@@ -96,6 +96,12 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, reply) => {
  * and the background reads wait while one of their drafts is going. */
 const draftPages = new DraftPages<chrome.runtime.Port>();
 
+/** A draft page's link says its draft ended, or goes on after all. */
+function draftOver(port: chrome.runtime.Port, over: boolean): void {
+  draftPages.over(port, over);
+  if (over && !draftPages.drafting) void background.lookAgain();
+}
+
 const relay = new DraftRelay({
   loadSettings: () => loadServerSettings(chrome.storage.local),
   openSettings: () => void chrome.runtime.openOptionsPage(),
@@ -115,7 +121,7 @@ const relay = new DraftRelay({
       version: chrome.runtime.getManifest().version,
       fetch: (url, init) => fetch(url, { ...init, credentials: "omit", cache: "no-store" }),
     }),
-  over: (port, over) => draftPages.over(port as chrome.runtime.Port, over),
+  over: (port, over) => draftOver(port as chrome.runtime.Port, over),
   fetch: (url, init) => fetch(url, { ...init, credentials: "omit", cache: "no-store" }),
   fetchTags: (url, init) => fetch(url, { ...init, credentials: "omit", cache: "no-store" }),
   // Sleeper's picks are read here, from the person's own address, and handed to the
@@ -132,7 +138,7 @@ const relay = new DraftRelay({
 // the token and each feed's write key stay.
 const espn = new EspnRelay({
   over: (port, over, room) => {
-    draftPages.over(port as chrome.runtime.Port, over);
+    draftOver(port as chrome.runtime.Port, over);
     if (room === null) return;
     if (!over) void background.draftResumed(room.leagueId);
     else if (room.teamId !== null)

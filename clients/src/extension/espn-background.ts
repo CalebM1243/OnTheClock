@@ -255,6 +255,12 @@ export class BackgroundLeagues {
       const entry = { season, teamId, step: 0, at: this.deps.now(), done: false };
       return { ...all, [leagueId]: entry };
     });
+    await this.lookAgain();
+  }
+
+  /** No draft page has a draft going any more. The page's other link can still count as
+   * drafting when the room says the draft is over, so a read after it waits for this. */
+  async lookAgain(): Promise<void> {
     // A round already going may be past the drafts: let it end, then look.
     await this.running?.catch(() => undefined);
     await this.wake();

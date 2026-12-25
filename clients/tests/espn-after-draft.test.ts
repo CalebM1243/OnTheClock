@@ -203,3 +203,14 @@ describe("the reads after a draft", () => {
     expect(t.reads).toEqual([]);
   });
 });
+
+describe("the page's other link still counts as drafting when the room ends", () => {
+  it("reads as soon as no draft is going", async () => {
+    const t = setup();
+    t.state.drafting = true;
+    await t.end();
+    t.state.drafting = false;
+    await t.bg.lookAgain();
+    expect(t.reads).toEqual(["7:3"]);
+  });
+});
