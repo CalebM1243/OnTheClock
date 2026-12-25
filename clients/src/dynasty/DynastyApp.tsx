@@ -14,7 +14,6 @@ import { type DynastyFetch, type LoadedValues, loadValues } from "./load";
 import { TradeBuilder } from "./TradeBuilder";
 import { PickTable, ValueList } from "./ValueTables";
 import { useView, Views, type View } from "./views";
-import { PageTitle } from "../site/PageTitle";
 import { PageHeader } from "../site/PageHeader";
 import { Loading } from "../league/Loading";
 import { KeyForm } from "../site/KeyForm";
@@ -77,8 +76,7 @@ export function DynastyApp(props: DynastyAppProps): JSX.Element {
   return (
     <div class="ots-frame">
       <PlayerOpener platform="sleeper">
-        <PageHeader page={"dynasty"} heading={null} />
-        <PageTitle line={line(loaded)}>Dynasty values</PageTitle>
+        <PageHeader page="dynasty" heading="Dynasty values" line={line(loaded)} />
         <Views
           view={view}
           onPick={(next) => {

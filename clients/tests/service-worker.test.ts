@@ -84,6 +84,27 @@ describe("the service worker", () => {
     }
   });
 
+  it("opens the usage page in a window of its own, and no other address outside", async () => {
+    const league = { url: `${SCOPE}league/`, postMessage: vi.fn(), focus: vi.fn() };
+    const w = worker([league]);
+    await w.fire("push", data({ title: "T", url: "/admin/usage", tag: "signups" }));
+    const shown = w.shown.mock.calls as unknown as [string, { data: { url: string } }][];
+    expect(shown[0]![1].data.url).toBe("https://s/admin/usage");
+    await w.fire("notificationclick", tap("https://s/admin/usage"));
+    expect(w.openWindow).toHaveBeenCalledWith("https://s/admin/usage");
+    expect(league.postMessage).not.toHaveBeenCalled();
+    for (const url of [
+      "/admin",
+      "/admin/usage/../x",
+      "//other.site/admin/usage",
+      "https://other.site/admin/usage",
+      "/admin/usage?x=1",
+    ]) {
+      await w.fire("push", data({ title: "T", url }));
+    }
+    for (const call of shown.slice(1)) expect(call[1].data.url).toBe(`${SCOPE}league/`);
+  });
+
   it("opens the league page on a tap, or tells the one already open", async () => {
     const closed = worker();
     const event = tap(`${SCOPE}league/#lineup`);

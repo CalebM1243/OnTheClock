@@ -42,10 +42,10 @@ describe("the facts body", () => {
         { name: "Value rank", value: "RB4", under: "tier 2" },
         { name: "Projected", value: "241", under: "points" },
       ],
-      ways: [{ label: "See the tier list", href: "/app/board/" }],
+      ways: [{ label: "See the Board", href: "/app/board/" }],
     });
     expect(tiles(sheet)).toEqual(["Value rankRB4 tier 2", "Projected241 points"]);
-    const link = within(sheet).getByRole("link", { name: "See the tier list" });
+    const link = within(sheet).getByRole("link", { name: "See the Board" });
     expect(link.getAttribute("href")).toBe("/app/board/");
     expect(within(sheet).queryByRole("status")).toBeNull();
   });

@@ -28,6 +28,14 @@ answer. For what locks at that kickoff:
 * open changes, with the man to start or to sit playing then, worth 1 point or more
   together (from 45 minutes before, when the inactive lists are out).
 
+A Sleeper team with too many players hears "Drop a player first: your lineup is locked."
+before the rest; it never gets a message for that alone. The pickup messages (Sunday, the
+late looks and the evening before a run) begin "Drop a player first: your pickups are
+locked." the same way. With several leagues on it stands beside the league's name
+("Office League: drop a player first, your lineup is locked."), so it takes no line from who
+is out. An alert counts the players and no more: naming the drop is a second
+read, left to the pages.
+
 "Fix your lineup by 1:00 PM: Player A is out. Start Player B (+8.4)." ("Check your lineup
 by 1:00 PM" when nothing it names can be changed.) The title names the
 kickoff time, never the minutes left: the push service holds a message for a phone with
@@ -218,7 +226,7 @@ such a game has no alert). It names what the Waivers tab's own answer says can s
 done: up to 2 moves and 1 defense swap for players who can be added now (docs/WAIVERS.md,
 "Who can be added now"), never one "from next week". One that can't be told is named with
 "Check that Player A isn't on waivers". "Waivers before kickoff: Add Player A, drop Player B
-(+7.4 over the next weeks)." A tap opens that league's Waivers tab, or "Your leagues" when the message is about several.
+(+7.4 over the next 4 weeks)." A tap opens that league's Waivers tab, or "Your leagues" when the message is about several.
 
 An ESPN league the person opened this season is also read in the background while Chrome
 runs (docs/WAIVERS.md, "Kept up to date by itself"), so these alerts see fresh data without
@@ -339,6 +347,9 @@ Monday, after the last game of week 11." A tap opens the league's **Trades** tab
   keeper leagues get it.
 * A Sleeper league is read at most once in three hours, and only in the days the message could
   be due; an ESPN league once a day and when its message comes due.
+* **A few leagues at a time.** A check asks Sleeper for about ten leagues (a twelfth of the
+  leagues if that is more) and the next goes on from there, so a restart doesn't hold up the
+  pages people open that minute. A message can come up to an hour after noon.
 
 The code is `backend/src/ontheclock/alerts_push/deadline_day.py`.
 
@@ -456,6 +467,15 @@ turns it off.
 
 The code is `backend/src/ontheclock/alerts_push/draft_day.py`; what was said is saved
 before it is sent, sealed, in `phone_alerts.sqlite3`.
+
+## Telling the owner about sign-ups
+
+When someone signs up, the phones turned on for alerts by an account in
+`ONTHECLOCK_ADMIN_EMAILS` get a message. The first in an hour goes at once; after that at
+most one an hour, which counts everything since the last; nothing from 10 PM to 8 AM
+Central (it goes at 8). It holds numbers only, never a name or an email. The switch and a
+test button are on `/admin/usage`, and a tap opens that page. It needs the accounts file,
+the data key and `ONTHECLOCK_USAGE_COUNTS` on.
 
 ## Limits that keep it safe
 

@@ -7,6 +7,7 @@
 import type { JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
+import { BrowserFirst } from "../ui/BrowserFirst";
 import { currentPath, googleStartHref, useAccountProbe } from "./account-probe";
 
 /** Sign in with Google first, the access key folded under it. Used by every page that
@@ -19,9 +20,11 @@ export function GoogleOrKey(props: {
 }): JSX.Element {
   return (
     <>
-      <a class="otd-google" href={props.href}>
-        Sign in with Google
-      </a>
+      <BrowserFirst href={props.href}>
+        <a class="otd-google" href={props.href}>
+          Sign in with Google
+        </a>
+      </BrowserFirst>
       <details class="otd-key" open={props.open === true ? true : undefined}>
         <summary>Use an access key instead</summary>
         {props.children}

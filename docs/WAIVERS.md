@@ -1074,6 +1074,11 @@ be added (`waivers/addable.py`). Each move, defense swap and trending player say
 be told, **check that the player isn't on waivers**
 (the page names the added player).
 
+A claim also says when it runs (`claimRuns`; the row reads "Runs Wed 2:00 AM") where that is sure:
+on ESPN the player's own `waiverProcessDate`; on Sleeper the league's next weekly run, for a player
+his team's game put on waivers. It is left out with daily waivers, and for one dropped so lately
+that he is still held back at that run.
+
 * **Sleeper.** A player whose game has kicked off since the league's last weekly run
   (`waiver_day_of_week` at 3 AM Eastern; with daily waivers, `daily_waivers_hour`,
   Pacific) is a claim; a player with no game that week (a bye) counts from the week's last
@@ -1088,6 +1093,17 @@ be told, **check that the player isn't on waivers**
   moves, the defense, the trending players and any pickup in the news; the news on the team's
   own players and the roster stay. Waivers says "Your league has pickups switched off". The
   commissioner can change it any day, so it is read each time and no page says for how long.
+  **Too many players** (more than the league's spots outside injured reserve and the taxi
+  squad, once drafted): Sleeper locks the lineup and pickups, so the lineup and waiver
+  answers carry `overRoster`: how many, whom to drop (the helper's cheapest drop one after
+  another; in a dynasty league the lowest trade value; never a kept player, and nobody
+  when the trade values can't be read), and who may go to a free injured-reserve or taxi
+  spot instead (`waivers/roster_size.py`). Trade values cover only quarterbacks, running
+  backs, receivers and tight ends: in a dynasty league a kicker or defense beyond the
+  league's spots for one is named first, and one the lineup needs, or a defender, never.
+  The taxi squad is offered only before week 1: leagues close it on a day of their own, and
+  what Sleeper's `taxi_deadline` numbers mean isn't documented. The Lineup page waits five
+  seconds for the names, then says only how many. The moves and their numbers don't change.
 * **ESPN.** ESPN's own `status` for the player: `FREEAGENT` or `WAIVERS`. A
   `waiverProcessDate` that has passed since the read counts as free. A free agent whose
   game has started since the read, and any read from an older extension, is unknown.
@@ -1267,7 +1283,7 @@ projections (or ESPN's snapshot) and Sleeper's trending adds.
   inactives", and none when the later weeks cost nothing. A Questionable player a platform
   has at 0 is healthy at his per-game number, so his stake is not 0 (as for one ruled out).
   Each alert carries `in_set_lineup` (ESPN's slots, Sleeper's starters; `null` when
-  unknown) and `started`: "Bench player: no change needed" is said only for a player known
+  unknown) and `started`: "No effect on your lineup" stands alone only for a player known
   to be on the bench who would not start healthy; one in the set lineup is told "He's in your
   lineup. See the Lineup tab." The answer's `played` lists roster players whose game has
   started, and once any has, "Your roster this week" is ordered by the number shown and marks
@@ -1366,6 +1382,10 @@ what the server made of it.
   your team (a visit can't end those), not past the season's end, and not while the
   background reading is switched off. The mark goes away by itself when the cause does and is
   put back when the worker starts. No notification, no new permission.
+* **A read without a schedule**: the extension reads the schedule in a request of its own.
+  When ESPN doesn't give it, the read names no opponent, so the server keeps the opponent of
+  the last read of the same week and team (`waivers/last_schedule.py`). Rosters and scores
+  are the new ones. A bye stays a bye, and a new week starts without an opponent.
 * **How many free agents**: 250, in one request (about 0.9 MB from ESPN, at most every 30
   minutes). Replaying 218 Sleeper leagues of 2025 as a stand-in (most owned across 240
   leagues; 4,153 team-weeks with a suggested move), the helper's best pickup was outside

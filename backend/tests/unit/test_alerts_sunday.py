@@ -119,7 +119,7 @@ def test_one_alert_at_eleven_central(store: PushStore) -> None:
     [sent] = world.sent
     assert sent["title"] == "Waivers before kickoff"
     assert sent["body"].startswith(LINE)
-    assert sent["body"].endswith("over the next weeks).")
+    assert sent["body"].endswith("over the next 4 weeks).")
     assert sent["url"] == "/app/league/#waivers/sleeper/1/someone"
     assert world.ttls == [65 * 60]
     assert world.waivers_asked == ["1"]  # once a week
@@ -510,9 +510,11 @@ class _Advice:
     def injuries_known(self, season: str, week: int) -> bool:
         return True
 
-    async def advice(self, league_id: str, username: str, **asked: Any) -> LiveAdvice:
+    async def advice_and_roster_size(
+        self, league_id: str, username: str, **asked: Any
+    ) -> tuple[LiveAdvice, None]:
         self.owners.append(asked["owner"])
-        return advise(
+        live = advise(
             week=4,
             roster_positions=["RB"],
             roster=[],
@@ -521,6 +523,7 @@ class _Advice:
             budget_left=None,
             projections_at=self._read_at,
         )
+        return live, None
 
 
 @pytest.mark.parametrize(("minutes", "stale"), [(9, False), (11, True)])

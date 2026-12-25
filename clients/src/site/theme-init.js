@@ -1,1 +1,1 @@
-try{var t=localStorage.getItem("ontheclock.theme.v1");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t)}catch(e){}
+try{var d=document.documentElement,s=localStorage,t=s.getItem("ontheclock.theme.v1"),i;if(t==="light"||t==="dark")d.setAttribute("data-theme",t);for(i=0;i<s.length;i++)if(/^ontheclock\.(?!theme|probe)/.test(s.key(i))&&s.getItem(s.key(i)))d.setAttribute("data-known","")}catch(e){}

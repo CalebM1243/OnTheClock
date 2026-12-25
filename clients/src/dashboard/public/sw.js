@@ -4,7 +4,12 @@
 
 const HOME = "league/";
 
-/** A page of this dashboard, whatever the message says: never another site. */
+/** The one page outside the app a tap may open: the owner's usage page. */
+function usagePage() {
+  return new URL("/admin/usage", self.registration.scope).href;
+}
+
+/** A page of this dashboard (or the usage page), whatever the message says: never another site. */
 function page(url) {
   const scope = new URL(self.registration.scope);
   const fallback = new URL(HOME, scope).href;
@@ -15,7 +20,8 @@ function page(url) {
   } catch {
     return fallback;
   }
-  return asked.href.startsWith(scope.href) ? asked.href : fallback;
+  const allowed = asked.href.startsWith(scope.href) || asked.href === usagePage();
+  return allowed ? asked.href : fallback;
 }
 
 function read(data) {
@@ -45,6 +51,11 @@ self.addEventListener("push", (event) => {
 });
 
 async function open(url) {
+  if (url === usagePage()) {
+    // An open League page can't show it, so it gets a window of its own.
+    await self.clients.openWindow(url);
+    return;
+  }
   const league = new URL(HOME, self.registration.scope).href;
   const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
   // A League page can only show League links: a draft reminder's gets a window of its own.

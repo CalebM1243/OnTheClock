@@ -129,7 +129,7 @@ describe("OpponentsGate after a guillotine league's season (issue #1599)", () =>
       root,
     );
     await new Promise((done) => setTimeout(done, 200));
-    expect(root.textContent).toContain("This league's games are all played.");
+    expect(root.textContent).toContain("This season is over");
     expect(root.textContent).not.toContain("didn't load");
   });
 });

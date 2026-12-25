@@ -58,6 +58,8 @@ from ontheclock.api import (
     admin_copied,
     admin_espn_numbers,
     admin_models,
+    admin_problems,
+    admin_usage,
     admin_wednesday,
     alerts,
     auth,
@@ -73,22 +75,26 @@ from ontheclock.api import (
     playoff_odds,
     powerrank,
     practice,
+    problems,
     rewind,
     rivalries,
     scouting,
     share,
     sheet,
     sleeper,
-    stats,
+    story,
     trades,
     transactions,
+    usage,
     waivers,
     web,
     yahoo,
 )
+from ontheclock.api import handcuffs as handcuffs_api
 from ontheclock.api.channel import ChannelLimits, LiveChannels, channels_for
 from ontheclock.api.lineup import hrrr_of
 from ontheclock.api.restore import release_league, restore_read
+from ontheclock.api.search import SearchListing
 from ontheclock.api.security import (
     Caller,
     ClientRateLimit,
@@ -132,6 +138,7 @@ from ontheclock.powerrank.store import PowerStore
 from ontheclock.practice.drafts import PracticeDrafts, PracticeLimits
 from ontheclock.practice.espn import KeptLeague
 from ontheclock.prediction.corpus import CorpusDraft
+from ontheclock.problems.store import PROBLEMS_FILE, AddressLimit, ProblemStore
 from ontheclock.recommend.plan_process import planning_in_a_process
 from ontheclock.rewind.service import RewindService
 from ontheclock.rivalry.store import RivalryStore
@@ -213,6 +220,17 @@ async def _warming(app: FastAPI, settings: Settings) -> AsyncIterator[None]:
 
 PROBE_DELAY_SECONDS = 20.0
 """How long after a start the server waits before it tries its outside reads once."""
+
+
+@asynccontextmanager
+async def _handcuffs_kept(app: FastAPI) -> AsyncIterator[None]:
+    """Read the depth charts for the handcuffs page a little after a start and daily."""
+    task = asyncio.create_task(app.state.handcuffs.run(), name="handcuff-list")
+    try:
+        yield
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
 
 
 @asynccontextmanager
@@ -323,27 +341,32 @@ def create_app(
             counting_errors(_started_monitor(app)),
             _account_store(settings, app.state.data_health) as accounts,
             _import_store(settings, app.state.data_health) as imported,
+            _problem_store(settings, app.state.data_health) as reports,
             _board_stores(app, settings),
             _league_copies(app, settings),
             # Auction sheets' roster plans, off this process's interpreter lock.
             planning_in_a_process(),
         ):
             app.state.accounts = app.state.gate.accounts = accounts
-            app.state.imports = imported
+            app.state.imports, app.state.problems = imported, reports
             try:
                 async with (
+                    usage.counting(app, settings),
                     _phone_alerts(app, settings),
+                    usage.telling_the_owner(app),
                     connector.running(app, settings),
                     serving(app),
                     _warming(app, settings),
                     _probing(app, settings),
+                    _handcuffs_kept(app),
                     _alert_loop(app),
                     earlier_assets.keeping(settings.dashboard_dir, settings.earlier_assets_dir),
+                    _pruning_reports(app),
                 ):
                     yield
             finally:
                 app.state.accounts = app.state.gate.accounts = None
-                app.state.imports = None
+                app.state.imports = app.state.problems = None
 
     @asynccontextmanager
     async def serving(app: FastAPI) -> AsyncIterator[None]:
@@ -429,11 +452,14 @@ def create_app(
                 await hub.close()
 
     if problem := (
-        settings.api_token_problem or settings.signup_problem or settings.consensus_problem
+        settings.api_token_problem
+        or settings.signup_problem
+        or settings.consensus_problem
+        or settings.search_problem
     ):
         # Refuse to start with a token that could be guessed, sign-up open without the
-        # data key, or the expert ranks for everyone on an open server; the message has
-        # no secret.
+        # data key, the expert ranks for everyone on an open server, or search engines
+        # let in without the site's own address; the message has no secret.
         raise RuntimeError(problem)
     production = settings.environment == "production"
     # The interactive docs and the schema are for development; a deployed server keeps
@@ -447,8 +473,7 @@ def create_app(
         openapi_url=None if production else "/openapi.json",
     )
     app.state.settings = settings
-    # Gives each request a place to say who it is from, so Sleeper calls can take turns.
-    app.add_middleware(AccountScope)
+    _add_request_notes(app)
     # The accounts file is opened when the server starts (the lifespan): until then the
     # gate has no accounts, which in production means closed.
     _start_without_accounts(app, settings)
@@ -462,7 +487,10 @@ def create_app(
             "the API answers 503 until one is"
         )
     _add_signin(app, settings)
-    web.add_security_headers(app, hsts=production, pictures=settings.player_pictures)
+    listing = SearchListing(settings)
+    web.add_security_headers(
+        app, hsts=production, listing=listing, pictures=settings.player_pictures
+    )
     for router in (
         sleeper.router,
         dynasty.router,
@@ -473,6 +501,7 @@ def create_app(
         keepers.router,
         playoff_odds.router,
         powerrank.router,
+        story.router,
         draft_report.router,
         trades.router,
         lineup.router,
@@ -482,6 +511,7 @@ def create_app(
         espn.router,
         yahoo.router,
         imports.router,
+        problems.router,
         scouting.router,
         share.router,
         espn.channel_router,
@@ -492,14 +522,28 @@ def create_app(
         sheet.router,
     ):
         app.include_router(router)
-    stats.add_routes(app)
+    handcuffs_api.add_public_routes(app, settings.kept_dir)
     _include_admin(app, settings)
     if settings.dashboard_dir is not None:
-        web.mount_dashboard(app, settings.dashboard_dir, settings.earlier_assets_dir)
+        web.mount_dashboard(
+            app,
+            settings.dashboard_dir,
+            listing,
+            settings,
+            handcuffs_api.page_fill(app.state.handcuffs),
+            settings.earlier_assets_dir,
+        )
 
     _add_healthz(app, settings)
 
     return app
+
+
+def _add_request_notes(app: FastAPI) -> None:
+    """The innermost layers, which note who a request is from."""
+    app.add_middleware(usage.CountUse)  # first: it reads the route and the caller
+    # Gives each request a place to say who it is from, so Sleeper calls can take turns.
+    app.add_middleware(AccountScope)
 
 
 def _data_key(settings: Settings) -> DataKey | None:
@@ -576,7 +620,8 @@ async def _phone_alerts(app: FastAPI, settings: Settings) -> AsyncIterator[None]
 def _start_without_accounts(app: FastAPI, settings: Settings) -> None:
     """No accounts until the lifespan opens the file; the feature switches read them
     from ``app.state`` once it has."""
-    app.state.accounts = app.state.imports = None
+    app.state.accounts = app.state.imports = app.state.problems = None
+    app.state.problem_address_limit = AddressLimit()
     app.state.gate = Gate(settings, None)
     app.state.features = app.state.gate.features
 
@@ -1123,6 +1168,7 @@ def _add_account_data(app: FastAPI) -> None:
     )
 
     _register_board_notes(app, holders)
+    usage.add_holder(app, holders)
     _register_trade_offers(app, holders)
     holders.register(
         "espn-transactions",
@@ -1196,7 +1242,41 @@ def _add_account_data(app: FastAPI) -> None:
         count=imports_count,
         forget=imports_forget,
     )
+    _add_problems_holder(app, holders)
     app.state.account_data = holders
+
+
+def _add_problems_holder(app: FastAPI, holders: AccountDataHolders) -> None:
+    """Problem reports the account sent (:mod:`ontheclock.problems`), kept on disk."""
+
+    def reports() -> ProblemStore | None:
+        return getattr(app.state, "problems", None)
+
+    def unopened() -> int:
+        """No store: nothing kept, unless there is a file this server couldn't open
+        (see the log). Then an account must not be deleted without its reports (as for
+        imported drafts): raising makes the delete answer 503 and keep the account."""
+        settings: Settings = app.state.settings
+        if settings.accounts_db is not None and (
+            settings.accounts_db.with_name(PROBLEMS_FILE).exists()
+        ):
+            raise RuntimeError("the problem reports file can't be opened")
+        return 0
+
+    def reports_count(account_id: int) -> int:
+        store = reports()
+        return unopened() if store is None else store.count(account_id)
+
+    def reports_forget(account_id: int) -> int:
+        store = reports()
+        return unopened() if store is None else store.delete_account(account_id)
+
+    holders.register(
+        "problem-reports",
+        "Problem reports you sent",
+        count=reports_count,
+        forget=reports_forget,
+    )
 
 
 def _add_rewind_holder(app: FastAPI, holders: AccountDataHolders) -> None:
@@ -1232,6 +1312,8 @@ def _add_signin(app: FastAPI, settings: Settings) -> None:
     if problem is not None and settings.google_client_id is not None:
         logging.getLogger(__name__).warning("Sign in with Google is off: %s", problem)
     app.include_router(auth.router)
+    app.include_router(admin_problems.router)
+    app.include_router(admin_usage.router)
     app.include_router(access.router)
     _add_account_data(app)
     app.include_router(account.router)
@@ -1642,6 +1724,45 @@ def _import_limits(settings: Settings) -> _ImportLimits:
         "max_total_bytes": settings.imports_total_limit_mb * 1_000_000,
         "min_free_bytes": settings.imports_min_free_mb * 1_000_000,
     }
+
+
+def _problem_store(
+    settings: Settings, health: DataHealth
+) -> contextlib.AbstractContextManager[ProblemStore | None]:
+    """Problem reports (:mod:`ontheclock.problems`): a file beside the accounts file. Without
+    the data key the store only deletes and prunes (reports are switched off); a file
+    that can't be opened leaves reports off and the server running."""
+    if settings.accounts_db is None:
+        return contextlib.nullcontext()
+    path = settings.accounts_db.with_name(PROBLEMS_FILE)
+    found = opened_or_replaced(
+        lambda: ProblemStore(path, key=_data_key(settings)), path, "problem reports", health
+    )
+    return contextlib.nullcontext() if found is None else found
+
+
+@contextlib.asynccontextmanager
+async def _pruning_reports(app: FastAPI) -> AsyncIterator[None]:
+    """Once a day, drop the reports past their time (also done as the store opens)."""
+
+    async def loop() -> None:
+        while True:
+            await asyncio.sleep(24 * 3600)
+            store: ProblemStore | None = app.state.problems
+            if store is None:
+                continue
+            try:
+                await asyncio.to_thread(store.expire)
+            except (sqlite3.Error, OSError) as exc:
+                log.error("old problem reports could not be dropped (%s)", type(exc).__name__)
+
+    task = asyncio.create_task(loop())
+    try:
+        yield
+    finally:
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
 
 
 def _imports_for_deletion(
@@ -2271,6 +2392,7 @@ def _start_practice(
         settings, predictions, advice, sleeper, reports=reports, gate=app.state.gate
     )
     app.state.practice_drafts, _hub, app.state.practice_channels = parts
+    usage.watch_channels(app)  # the last of the channels to be made
     return parts
 
 

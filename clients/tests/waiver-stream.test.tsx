@@ -82,17 +82,20 @@ describe("the defense stream block", () => {
     expect(screen.getByText(/The Bills' seed is settled/)).toBeTruthy();
   });
 
-  it("shows both numbers, the drop, the bid, the source and when it was read", () => {
+  it("shows the difference, the drop and the bid, with both totals in the notes", () => {
     view({ streams: [SWAP] });
     const card = screen.getByRole("heading", { name: title }).parentElement;
     const text = card?.textContent ?? "";
     expect(text).toMatch(/Add Houston\s+DEF\s+KC/);
-    expect(text).toContain("11.5 pts");
-    expect(text).toMatch(/Drop Chicago\s+DEF\s+KC\s+6\.2 pts/);
+    expect(text).toContain("+5.3 pts");
+    expect(text).toMatch(/Drop Chicago\s+DEF\s+KC/);
+    expect(text).not.toContain("11.5");
+    expect(text).not.toContain("6.2");
     expect(text).toContain("Bid $0");
     const fold = document.querySelector(".ots-about")?.textContent;
     expect(fold).toContain("default scoring");
     expect(fold).toContain("nflverse (CC BY 4.0), read 2 h ago");
+    expect(fold).toContain("By the line: Houston 11.5 pts, Chicago 6.2 pts.");
   });
 
   it("names an empty spot and leaves out the bid without FAAB", () => {
@@ -103,17 +106,22 @@ describe("the defense stream block", () => {
     expect(text).not.toContain("drop someone");
   });
 
-  it("says what the defense in the spot projects when someone else is dropped", () => {
+  it("gives the defense in the spot in the notes when someone else is dropped", () => {
     const other = { ...SWAP.add, playerId: "other", name: "Spare Back", position: "RB" };
     view({ streams: [{ ...SWAP, drop: other }] });
     const text = document.body.textContent ?? "";
     expect(text).toContain("Drop Spare Back");
-    expect(text).toContain("Chicago projects 6.2 pts");
+    expect(text).toContain("Chicago 6.2 pts");
   });
 
   it("says someone must be dropped when the roster is full", () => {
     view({ streams: [{ ...SWAP, current: null, drop: null, needsDrop: true }] });
     expect(document.body.textContent).toContain("drop someone to make room");
+  });
+
+  it("gives the whole total as the gain of an empty spot", () => {
+    view({ streams: [{ ...SWAP, current: null, currentPoints: 0, drop: null }] });
+    expect(document.body.textContent).toContain("+11.5 pts");
   });
 
   it("says when nothing is a point better", () => {
