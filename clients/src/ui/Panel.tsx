@@ -61,7 +61,7 @@ import type {
   PanelView,
   UpcomingView,
 } from "../core/view";
-import { Empty, Logo, Notes } from "./common";
+import { Empty, Logo, Notes, Waiting } from "./common";
 import { LikelyChips, Pos } from "./words";
 import { useBackCloses } from "./back-closes";
 import { FindToggle, Finder } from "./Finder";
@@ -1179,6 +1179,11 @@ function AdviceTab(props: Parameters<typeof AdviceList>[0]) {
   );
 }
 
+function NoAdvice(props: { readonly advice: AdviceView }): JSX.Element {
+  const { status, reason } = props.advice;
+  return status === "pending" ? <Waiting>{reason}</Waiting> : <Empty>{reason}</Empty>;
+}
+
 /** The options after the card or the plan. */
 function OtherOptions({ advice, mine }: { readonly advice: AdviceView; readonly mine: boolean }) {
   const plan = advice.plan;
@@ -1234,7 +1239,7 @@ function AdviceList(props: {
   if (advice.status !== "ready" || advice.best === null) {
     return (
       <>
-        <Empty busy={advice.status === "pending"}>{advice.reason}</Empty>
+        <NoAdvice advice={advice} />
         <Notes notes={advice.notes} />
       </>
     );
@@ -2272,6 +2277,12 @@ export function tabKey(key: string, at: number, count: number): number | null {
   return null;
 }
 
+function Connecting(props: { readonly connection: ConnectionView }): JSX.Element {
+  const { detail, label } = props.connection;
+  const trying = label === "Reconnecting" ? label : "Connecting";
+  return <Waiting whole>{detail ?? `${trying} to the draft…`}</Waiting>;
+}
+
 /** Before the first board: the wait for it, or what went wrong, with the buttons
  * (try again, the settings) that can help right under it. */
 function Start(props: {
@@ -2282,7 +2293,7 @@ function Start(props: {
 }) {
   const { connection } = props;
   if (connection.tone !== "problem" && connection.tone !== "ended") {
-    return <Empty busy>Connecting to the draft…</Empty>;
+    return <Connecting connection={connection} />;
   }
   const settings = connection.needsSettings && props.onOpenSettings;
   const actions =

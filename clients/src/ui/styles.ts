@@ -136,6 +136,23 @@ export const PANEL_CSS = `
 .otc-body { position: relative; flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 12px 12px 24px; -webkit-mask-image: linear-gradient(#000 calc(100% - 24px), transparent); mask-image: linear-gradient(#000 calc(100% - 24px), transparent); display: flex; flex-direction: column; gap: 12px; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 .otc-fade { display: flex; flex-direction: column; gap: 16px; }
 .otc-empty { margin: auto; max-width: 320px; text-align: center; color: var(--soft); font-size: calc(15 * var(--otc-u)); line-height: 1.45; display: flex; flex-direction: column; gap: 16px; align-items: center; padding: 24px 0; overflow-wrap: anywhere; }
+.otc-wait { display: flex; flex-direction: column; gap: 12px; color: var(--soft); font-size: calc(15 * var(--otc-u)); line-height: 1.45; text-align: center; overflow-wrap: anywhere; }
+.otc-wait[data-whole="true"] { margin-top: -12px; }
+.otc-shapes, .otc-shape-card, .otc-shape-lines { display: flex; flex-direction: column; gap: 12px; }
+@media (prefers-reduced-motion: no-preference) { .otc-shapes { animation: otc-shapes 1.6s ease-in-out infinite alternate; } }
+.otc-shape { display: block; height: 12px; border-radius: 6px; background: var(--line); }
+.otc-shape[data-is="clock"] { height: 76px; border-radius: 14px; background: var(--raised); }
+.otc-shape-tabs { display: flex; justify-content: space-around; padding: 12px 0; border-bottom: 1px solid var(--line-soft); }
+.otc-shape-tabs .otc-shape { width: 56px; }
+.otc-shape-card { min-height: 232px; box-sizing: border-box; padding: 16px; border-radius: 14px; background: var(--raised); box-shadow: var(--card-shadow, none); }
+.otc-shape-pick { display: flex; align-items: center; gap: 12px; }
+.otc-shape-lines { flex: 1 1 auto; min-width: 0; }
+.otc-shape[data-is="disc"] { width: 64px; height: 64px; border-radius: 50%; flex-shrink: 0; }
+.otc-shape[data-is="name"] { height: 24px; width: 80%; }
+.otc-shape[data-is="value"] { width: 64px; height: 32px; flex-shrink: 0; }
+.otc-shape[data-is="short"] { width: 40%; }
+.otc-shape[data-is="long"] { width: 70%; }
+@keyframes otc-shapes { from { opacity: 1; } to { opacity: 0.6; } }
 .otc-empty-mark { width: 56px; height: 56px; border-radius: 14px; background: var(--raised); color: var(--muted); display: flex; align-items: center; justify-content: center; }
 .otc-empty-text::first-letter { text-transform: uppercase; }
 .otc-empty-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
