@@ -13,6 +13,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import math
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import datetime, time, timedelta
@@ -51,6 +52,11 @@ message could be due; an ESPN read is also opened again when its deadline comes 
 TOO_LATE = timedelta(hours=1)
 READ_SECONDS = 25.0
 RUN_SECONDS = 120.0
+SPREAD_CHECKS = 12
+READS_A_CHECK = 10
+"""A check starts no more accounts once it has asked Sleeper this often, or for a twelfth
+of the accounts if that is more; the next goes on from there. After a restart every league
+is due at once: read in one go, they would hold up the pages people open that minute."""
 
 
 @dataclass(frozen=True)
@@ -187,6 +193,8 @@ class DeadlineAlerts:
         self._next: dict[tuple[int, str, str], datetime] = {}
         """When each league read lately may be read again (:data:`LOOK_AGAIN`). Forgotten
         by a restart, which only costs a read."""
+        self._asked = 0
+        """Sleeper reads begun in this check."""
 
     async def tick(self, now: datetime) -> None:
         slate: Slate | None = None
@@ -197,7 +205,11 @@ class DeadlineAlerts:
         clock = asyncio.get_running_loop()
         end = clock.time() + RUN_SECONDS
         accounts = await asyncio.to_thread(self.store.listening)
+        self._asked = 0
+        most = max(READS_A_CHECK, math.ceil(len(accounts) / SPREAD_CHECKS))
         for account in self._turns.order(accounts):
+            if self._asked >= most:
+                return
             if clock.time() >= end:
                 log.warning("phone alerts: the trade deadlines ran out of time")
                 return
@@ -236,6 +248,7 @@ class DeadlineAlerts:
                 last_game is None or not is_time(now, last_game, league.zone)
             ):
                 continue  # Sleeper isn't asked until this week's deadline would be due
+            self._asked += league.platform == "sleeper"
             try:
                 clock = asyncio.get_running_loop()
                 async with asyncio.timeout_at(min(clock.time() + READ_SECONDS, end)):
