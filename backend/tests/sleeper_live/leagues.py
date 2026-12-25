@@ -66,17 +66,19 @@ RUN_SECONDS = 900.0
 ROUTE_SECONDS = 60.0
 ROUTE_LIMITS = {
     "lineup": 35.0,
+    "matchup": 35.0,
     "trade-analysis": 35.0,
     "trade-ideas": 35.0,
     "trade-league": 35.0,
     "waivers": 45.0,
 }
 MAY_REFUSE = frozenset(
-    {"draft", "draft-report", "keepers", "playoff-odds", "power", "practice", "rivalries",
-     "scouting", "transactions"}
+    {"draft", "draft-report", "keepers", "matchup", "playoff-odds", "power", "practice",
+     "rivalries", "scouting", "transactions"}
 )  # fmt: skip
 """History and draft routes may answer with their documented refusal (a league with no
-finished draft, too few weeks played). The in-season pages may not: the league is."""
+finished draft, too few weeks played, no opponent this week). The in-season pages may
+not: the league is."""
 REFUSALS = frozenset({404, 409, 422})
 HEALTHY_SHARE = 0.7
 """Of healthy starters whose team plays, the share that must have points."""

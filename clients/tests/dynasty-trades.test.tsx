@@ -339,7 +339,9 @@ describe("DynastyApp", () => {
     const table = await screen.findByRole("table", { name: "Player values" });
     expect(table.querySelectorAll("tbody tr")).toHaveLength(50);
     fireEvent.click(screen.getByRole("button", { name: "Show more" }));
-    expect(table.querySelectorAll("tbody tr")).toHaveLength(60);
+    const rows = table.querySelectorAll("tbody tr");
+    expect(rows).toHaveLength(60);
+    expect(document.activeElement).toBe(rows[50]);
   });
 
   it("says a trade was cleared when the format changes under it", async () => {

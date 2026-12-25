@@ -143,5 +143,6 @@ export const CHARTKIT_CSS = `
 .otc-legend-val { color: var(--ot-text); font-variant-numeric: tabular-nums; font-weight: 600; }
 .otc-grid { stroke: var(--ot-line); stroke-width: 1; }
 .otc-zero { stroke: var(--ot-axis); stroke-width: 1; }
+@media (forced-colors: active) { .ots-frame .otc-tick { fill: CanvasText; } }
 .otc-tick { fill: var(--ot-muted); font-size: var(--ot-text-xs); font-variant-numeric: tabular-nums; }
 `;

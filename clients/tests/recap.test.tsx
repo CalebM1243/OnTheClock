@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { TransactionCard } from "../src/core/api.gen";
 import { Recap } from "../src/league/Recap";
+import { leaderboard } from "../src/league/insights";
 import { buildAwards, recapText } from "../src/league/recap-text";
 
 afterEach(cleanup);
@@ -318,5 +319,72 @@ describe("recap boundaries", () => {
     expect(text).toContain("Most active manager: Team 1 (3 moves) Never met");
     const zero = buildAwards({ transactions: tradeCard(0.04, -0.04) });
     expect(zero[0]?.stat).toBe("+0.0 pts");
+  });
+});
+
+type Move = TransactionCard["moves"][number];
+const gotSide = (over: Partial<Move["sides"][number]>): Move["sides"][number] => ({
+  team: 1,
+  gets: [],
+  gives: [],
+  gain: 0,
+  weeks: 5,
+  firstWeek: 1,
+  getsPlayers: [],
+  givesPlayers: [],
+  trail: [],
+  trailWeeks: [],
+  ...over,
+});
+const cardOf = (moves: Move[]): TransactionCard => ({
+  ...CARD,
+  teams: [{ team: 1, trades: 40, waivers: 6, total: 46, moves: 2 }],
+  moves,
+});
+const gradedTrade = (over: Partial<Move>): Move => ({
+  kind: "trade",
+  week: 2,
+  winner: 1,
+  swing: 64,
+  sides: [gotSide({ gets: ["Star"], gain: 40 }), gotSide({ team: 2, gives: ["Star"], gain: -24 })],
+  ...over,
+});
+
+describe("moves that bring no player, and trades with picks or money", () => {
+  it("leaves no hole in the best trade when one side got no player", () => {
+    const awards = buildAwards({ transactions: cardOf([gradedTrade({})]) });
+    expect(awards.find((a) => a.id === "best-trade")?.detail).not.toContain("for .");
+  });
+
+  it("names no best or worst trade when picks or money changed hands", () => {
+    for (const extra of [{ picks: 2 }, { money: true }]) {
+      const ids = buildAwards({ transactions: cardOf([gradedTrade(extra)]) }).map((a) => a.id);
+      expect(ids).not.toContain("best-trade");
+      expect(ids).not.toContain("worst-trade");
+    }
+  });
+
+  it("keeps a trade with picks out of the gap and trader tiles", () => {
+    const got = cardOf([gradedTrade({ picks: 2 })]);
+    const board = leaderboard({
+      ...got,
+      teams: got.teams.map((t) => ({ ...t, moves: 1, trades: t.team === 1 ? -20 : 20 })),
+    });
+    expect(board.biggestTrade).toBeNull();
+    expect(leaderboard(cardOf([gradedTrade({})])).biggestTrade).not.toBeNull();
+  });
+
+  it("does not call a player who was only dropped the best pickup", () => {
+    const got = cardOf([
+      {
+        kind: "free_agent",
+        week: 3,
+        winner: null,
+        swing: 6,
+        sides: [gotSide({ gives: ["Dropped Dan"], gain: 6 })],
+      },
+    ]);
+    expect(leaderboard(got).bestPickup).toBeNull();
+    expect(buildAwards({ transactions: got }).some((a) => a.id === "best-pickup")).toBe(false);
   });
 });
