@@ -102,6 +102,7 @@ export const LEAGUE_CSS = `
 .ots-frame .otl-leagues button .ots-icon { flex: none; color: var(--ot-muted); }
 .ots-frame .otl-leagues button[aria-pressed="true"] .ots-team { box-shadow: 0 0 0 2px var(--ot-surface), 0 0 0 4px var(--ot-accent-mark); }
 .ots-frame .otl-leagues button[aria-pressed="true"] .otl-league-name { color: var(--ot-accent-text); }
+.ots-card .otl-last-season { margin: var(--ot-space-4) 0 0; font-size: var(--ot-text-sm); color: var(--ot-muted); }
 .otl-old-read { display: block; color: var(--ot-muted); font-size: var(--ot-text-sm); font-weight: 400; overflow-wrap: anywhere; }
 .otl-league-name { font-weight: 600; max-width: 100%; overflow-wrap: anywhere; }
 .otl-league-meta { color: var(--ot-muted); font-size: var(--ot-text-sm); }

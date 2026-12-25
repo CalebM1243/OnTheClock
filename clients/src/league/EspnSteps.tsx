@@ -8,6 +8,7 @@ import type { JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
 import { EXTENSION_PAGE, isPhone, shareLink } from "../getext/load";
+import { platformLink } from "./platform-link";
 
 /** Coming back to the page asks again, but not more often than this. */
 const LOOK_EVERY_MS = 5_000;
@@ -15,6 +16,32 @@ const LOOK_EVERY_MS = 5_000;
 function onPhone(): boolean {
   if (typeof navigator === "undefined" || typeof matchMedia !== "function") return false;
   return isPhone(navigator.userAgent, matchMedia("(pointer: coarse)").matches);
+}
+
+/** Before a league is renewed, ESPN's site asks for a season that doesn't exist yet, so
+ * last season's has to be asked for. Shown from February to September, while no league of
+ * this season has been found. */
+export function NotRenewed(props: {
+  readonly leagueId: string | null;
+  readonly now: number;
+}): JSX.Element | null {
+  const today = new Date(props.now);
+  if (today.getMonth() < 1 || today.getMonth() > 8) return null;
+  const page = props.leagueId === null ? null : platformLink("espn", props.leagueId);
+  return (
+    <p class="otl-note">
+      {page === null ? (
+        "Not renewed yet? On ESPN, pick last season on your league's page."
+      ) : (
+        <>
+          Not renewed yet?{" "}
+          <a href={`${page}&seasonId=${today.getFullYear() - 1}`} target="_blank" rel="noopener">
+            Open last season's league on ESPN
+          </a>
+        </>
+      )}
+    </p>
+  );
 }
 
 function useLookOnReturn(onLook: () => void): void {
@@ -102,6 +129,9 @@ export function EspnSteps(props: {
   readonly onLook: () => void;
   /** Tests say which; the browser's own answer by default. */
   readonly phone?: boolean;
+  /** The ESPN league used here last, for the way to last season. */
+  readonly lastLeague?: string | null;
+  readonly now?: number | undefined;
 }): JSX.Element {
   const phone = props.phone ?? onPhone();
   useLookOnReturn(props.onLook);
@@ -110,6 +140,7 @@ export function EspnSteps(props: {
       {phone ? <SendToComputer /> : null}
       {phone ? <h3>On the computer</h3> : null}
       <Steps phone={phone} />
+      <NotRenewed leagueId={props.lastLeague ?? null} now={props.now ?? Date.now()} />
       <p class="otl-espn-look">
         <span>{phone ? "Done on the computer?" : "This page looks again when you come back."}</span>
         <button type="button" class="ot-btn" onClick={props.onLook}>

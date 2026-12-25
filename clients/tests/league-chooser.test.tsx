@@ -550,3 +550,55 @@ describe("browserTabHistory", () => {
     expect(seen).toEqual(["lineup"]);
   });
 });
+
+describe("last season, before a new one is renewed (#1489)", () => {
+  const OLD = { ...LISTED[0]!, name: "Old League", season: "2026", lastSeason: true };
+  const march = () => Date.parse("2027-03-10T12:00:00Z");
+
+  function search(rows: unknown[]) {
+    const { fetch, urls } = server(() => answer(200, rows));
+    view(new Store(), fetch, { now: march });
+    fireEvent.input(screen.getByLabelText("Your Sleeper username"), { target: { value: "me" } });
+    fireEvent.click(screen.getByRole("button", { name: "Find my leagues" }));
+    return urls;
+  }
+
+  it("asks for it, lists it when nothing is renewed, and waits to be picked", async () => {
+    const urls = search([OLD]);
+    const list = await screen.findByRole("list", { name: "Last season's Sleeper leagues" });
+    expect(screen.getByText("Not renewed for 2027 yet. Here is last season.")).toBeTruthy();
+    expect(within(list).getByRole("button", { name: /Old League/ })).toBeTruthy();
+    expect(screen.queryByRole("list", { name: "Your Sleeper leagues" })).toBeNull();
+    expect(urls.some((url) => url.endsWith("/users/me/leagues?last=true"))).toBe(true);
+  });
+
+  it("puts a renewed league first, with last season's under its own heading", async () => {
+    search([{ ...LISTED[1]!, season: "2027" }, OLD]);
+    const now = await screen.findByRole("list", { name: "Your Sleeper leagues" });
+    const last = screen.getByRole("list", { name: "Last season's Sleeper leagues" });
+    expect(screen.getByRole("heading", { name: "Last season" })).toBeTruthy();
+    expect(now.compareDocumentPosition(last) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it.each([
+    ["2027-03-10", "123456", "seasonId=2026"],
+    ["2027-03-10", null, "pick last season"],
+    ["2027-01-10", "123456", null],
+    ["2027-10-10", "123456", null],
+  ])("on %s with league %s, ESPN's way to last season is %s", async (day, league, found) => {
+    const store = new Store();
+    if (league !== null) store.data.set("ontheclock.league.espn.v1", league);
+    const { fetch } = server();
+    const empty: LeagueFetch = (url, init) =>
+      url.endsWith("/espn/leagues") ? Promise.resolve(answer(200, [])) : fetch(url, init);
+    view(store, empty, { now: () => Date.parse(`${day}T12:00:00Z`) });
+    fireEvent.click(screen.getByRole("button", { name: /^ESPN/ }));
+    // A league used before is opened at once: the list is then under "Switch league".
+    if (league !== null) fireEvent.click(screen.getByRole("button", { name: "Switch league" }));
+    await screen.findByRole("button", { name: /Look again/ });
+    const link = screen.queryByRole("link", { name: "Open last season's league on ESPN" });
+    if (found?.startsWith("seasonId")) expect(link?.getAttribute("href")).toContain(found);
+    else expect(link).toBeNull();
+    expect(screen.queryByText(/pick last season/) !== null).toBe(found === "pick last season");
+  });
+});
