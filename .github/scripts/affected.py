@@ -87,7 +87,10 @@ RULES: dict[str, tuple[str, str | None]] = {
         + "|"
         + re.escape("clients/tests/fixtures/name-search-cases.json")
         + "|"
-        + re.escape("clients/src/site/theme-init.js"),
+        + re.escape("clients/src/site/theme-init.js")
+        + "|"
+        # The broken-page test holds the server's error types to the clients'.
+        + re.escape("clients/src/core/reports.ts"),
     ),
     # The real drafts in backend/tests, through the Python server and nothing else.
     "replay": (_under("clients", "deploy", ".railway") + r"|\.dockerignore", None),
