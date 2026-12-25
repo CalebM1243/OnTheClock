@@ -56,6 +56,7 @@ from ontheclock.api import (
     admin_copied,
     admin_espn_numbers,
     admin_models,
+    admin_usage,
     admin_wednesday,
     alerts,
     auth,
@@ -80,6 +81,7 @@ from ontheclock.api import (
     stats,
     trades,
     transactions,
+    usage,
     waivers,
     web,
     yahoo,
@@ -330,7 +332,9 @@ def create_app(
             app.state.imports = imported
             try:
                 async with (
+                    usage.counting(app, settings),
                     _phone_alerts(app, settings),
+                    usage.telling_the_owner(app),
                     connector.running(app, settings),
                     serving(app),
                     _warming(app, settings),
@@ -445,8 +449,7 @@ def create_app(
         openapi_url=None if production else "/openapi.json",
     )
     app.state.settings = settings
-    # Gives each request a place to say who it is from, so Sleeper calls can take turns.
-    app.add_middleware(AccountScope)
+    _add_request_notes(app)
     # The accounts file is opened when the server starts (the lifespan): until then the
     # gate has no accounts, which in production means closed.
     _start_without_accounts(app, settings)
@@ -498,6 +501,13 @@ def create_app(
     _add_healthz(app, settings)
 
     return app
+
+
+def _add_request_notes(app: FastAPI) -> None:
+    """The innermost layers, which note who a request is from."""
+    app.add_middleware(usage.CountUse)  # first: it reads the route and the caller
+    # Gives each request a place to say who it is from, so Sleeper calls can take turns.
+    app.add_middleware(AccountScope)
 
 
 def _data_key(settings: Settings) -> DataKey | None:
@@ -1097,6 +1107,7 @@ def _add_account_data(app: FastAPI) -> None:
     )
 
     _register_board_notes(app, holders)
+    usage.add_holder(app, holders)
     _register_trade_offers(app, holders)
     holders.register(
         "espn-transactions",
@@ -1206,6 +1217,7 @@ def _add_signin(app: FastAPI, settings: Settings) -> None:
     if problem is not None and settings.google_client_id is not None:
         logging.getLogger(__name__).warning("Sign in with Google is off: %s", problem)
     app.include_router(auth.router)
+    app.include_router(admin_usage.router)
     app.include_router(access.router)
     _add_account_data(app)
     app.include_router(account.router)
@@ -2238,6 +2250,7 @@ def _start_practice(
         settings, predictions, advice, sleeper, reports=reports, gate=app.state.gate
     )
     app.state.practice_drafts, _hub, app.state.practice_channels = parts
+    usage.watch_channels(app)  # the last of the channels to be made
     return parts
 
 

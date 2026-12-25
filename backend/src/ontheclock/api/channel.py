@@ -389,6 +389,8 @@ class LiveChannels:
         self._closing = asyncio.Event()
         self._nobody = asyncio.Event()
         self._nobody.set()
+        self.on_watch: Callable[[Caller], None] | None = None
+        """Told of each caller let in to watch a draft (usage counts)."""
         # The board as text, per followed draft: serialised once per change, not once
         # per connection.
         self._frames: WeakKeyDictionary[DraftSession, tuple[object, str]] = WeakKeyDictionary()
@@ -559,6 +561,8 @@ class LiveChannels:
                     socket, NOT_FOUND, f"no team in slot {hello.slot} of this draft"
                 )
                 return
+        if self.on_watch is not None:
+            self.on_watch(caller)
         await _Connection(self, socket, draft_id, session, manager_id, hello, caller).run()
 
     async def tell_moved(

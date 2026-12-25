@@ -14,7 +14,7 @@ import { useEffect, useState } from "preact/hooks";
 
 import type { AccountDataOut, DeletedOut, ImportedLeagueOut, KeptOut } from "../core/api.gen";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
-import { useAccountProbe } from "../site/account-probe";
+import { startHref, useAccountProbe } from "../site/account-probe";
 import { PageHeader } from "../site/PageHeader";
 import { Loading } from "../league/Loading";
 import { forgetOnDevice, signOutHere } from "../site/sign-out";
@@ -37,8 +37,6 @@ import {
   type OthersSignedOut,
   type LoadedImports,
 } from "./load";
-
-export const SIGN_IN_HREF = `/auth/google/start?${new URLSearchParams({ next: "/app/account/" })}`;
 
 export interface AccountAppProps {
   readonly serverUrl: string;
@@ -583,7 +581,7 @@ function Deleted(props: { readonly result: DeletedOut }): JSX.Element {
 function GoogleLink(): JSX.Element | null {
   if (useAccountProbe()?.google !== true) return null;
   return (
-    <a class="otd-google" href={SIGN_IN_HREF}>
+    <a class="otd-google" href={startHref("/app/account/")}>
       Sign in with Google
     </a>
   );
