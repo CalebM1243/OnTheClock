@@ -16,7 +16,6 @@ export function GetExtension(): JSX.Element {
       >
         Get the extension
       </a>
-      .
     </>
   );
 }
