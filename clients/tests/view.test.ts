@@ -1190,6 +1190,12 @@ describe("buildView: the player on the block", () => {
     });
   });
 
+  it("drops the likely price once the bids have passed it", () => {
+    const at = (bid: number) => onBlock(up({ playerId: "a1", bid, bidderSlot: 3 }))!.detail;
+    expect(at(48)).toBe("Worth $60 to you · likely to go for $48");
+    expect(at(49)).toBe("Worth $60 to you");
+  });
+
   it("uses the row the server sent for a player who ranks past the list", () => {
     const row = auctionOption("zz", 7, 16);
     const sheet = auctionState({ onBlock: { ...row, name: "A.J. Brown", position: "WR" } });

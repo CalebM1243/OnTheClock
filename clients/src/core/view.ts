@@ -1686,7 +1686,9 @@ function onSheet(
     const worth = capped
       ? `Worth $${option.worth} to you, more than you can bid`
       : `Worth $${option.worth} to you`;
-    const detail = `${worth} · likely to go for $${option.price}`;
+    // A guess the bids have already passed says nothing more.
+    const detail =
+      block.bid > option.price ? worth : `${worth} · likely to go for $${option.price}`;
     return { verdict: "bid", headline: `Bid up to $${most}`, detail, bidUpTo: most };
   }
   // A team defense is "it" (#1490).
