@@ -272,8 +272,17 @@
                 .site-row {
                     display: none;
                 }
+                .site-foot {
+                    display: grid;
+                    grid-template-columns: repeat(2, minmax(0, 200px));
+                    justify-content: center;
+                    gap: 0 12px;
+                }
+                .site-foot a,
                 .site-foot a.site-phone {
                     display: inline-flex;
+                    justify-content: center;
+                    text-align: center;
                 }
                 .site-tabs {
                     display: grid;
@@ -283,7 +292,8 @@
                     right: 0;
                     bottom: 0;
                     height: calc(68px + env(safe-area-inset-bottom, 0px));
-                    padding-bottom: env(safe-area-inset-bottom, 0px);
+                    padding: 0 env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px)
+                        env(safe-area-inset-left, 0px);
                     box-sizing: border-box;
                     z-index: 20;
                     background: var(--ot-bg);

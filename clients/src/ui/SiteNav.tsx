@@ -126,8 +126,10 @@ export const SITE_NAV_CSS = `
 .ot-bar, .ot-sitefoot a.ot-sitefoot-phone { display: none; }
 @media ${PHONE} {
   .ot-sitenav { display: none; }
-  .ot-sitefoot a.ot-sitefoot-phone { display: inline-flex; }
-  .ot-bar { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; height: calc(68px + ${SAFE}); padding-bottom: ${SAFE}; box-sizing: border-box; background: var(--ot-surface); border-top: 1px solid var(--ot-line); }
+  footer.ot-sitefoot { display: grid; grid-template-columns: repeat(2, minmax(0, 200px)); justify-content: center; gap: 0 var(--ot-space-3, 12px); }
+  .ot-sitefoot a, .ot-sitefoot a.ot-sitefoot-phone { display: inline-flex; justify-content: center; text-align: center; }
+  .ot-sitefoot .ot-theme-foot { grid-column: 1 / -1; }
+  .ot-bar { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; height: calc(68px + ${SAFE}); padding: 0 env(safe-area-inset-right, 0px) ${SAFE} env(safe-area-inset-left, 0px); box-sizing: border-box; background: var(--ot-surface); border-top: 1px solid var(--ot-line); }
   .ot-bar a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-width: 0; border-top: 3px solid transparent; color: var(--ot-muted); font-size: var(--ot-text-xs); line-height: 1.2; text-decoration: none; white-space: nowrap; }
   .ot-bar a[aria-current="page"] { color: var(--ot-text); font-weight: 700; border-top-color: var(--ot-accent-mark); }
   .ot-bar + .ot-sitefoot { padding-bottom: calc(68px + ${SAFE}); }
