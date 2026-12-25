@@ -17,7 +17,7 @@ from datetime import datetime
 from itertools import combinations
 from typing import TYPE_CHECKING
 
-from ontheclock.domain.enums import Position
+from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.waivers.espn import (
     NFL_WEEKS,
     EspnWaiverSnapshot,
@@ -89,8 +89,13 @@ def _likely_to_sit(players: Mapping[str, LivePlayer], settled: frozenset[str]) -
 
 
 def _lineup_total(view: SeatView, roster: Sequence[str], week: int) -> float:
+    """The best lineup's points. This week a locked starter's slot is taken, and his own
+    points are left out: no claim changes them."""
+    seats = view.seats
+    if week == view.week and view.locked:
+        seats, roster = view.open_seats(), [p for p in roster if p not in view.locked]
     worth = {p: view.knowledge.outlook(p, week, view.week) for p in roster}
-    return sum(worth[p] for p in best_lineup(view.seats, roster, view.positions, worth))
+    return sum(worth[p] for p in best_lineup(seats, roster, view.positions, worth))
 
 
 def rest_of_season(view: SeatView, player: str) -> float:
@@ -222,6 +227,7 @@ def guillotine_bids(
     settled: frozenset[str] = frozenset(),
     returns: Sequence[IrReturn] = (),
     frozen: frozenset[str] = frozenset(),
+    locked: Mapping[str, RosterSlot] | None = None,
 ) -> tuple[LiveMove, ...] | None:
     """This run's claims for the person's team in an ESPN Knockout league.
 
@@ -233,7 +239,8 @@ def guillotine_bids(
     as for :func:`~ontheclock.waivers.espn.espn_players`. ``settled``: the NFL clubs whose
     playoff seed is settled before week 18 (:mod:`ontheclock.waivers.resting`).
     ``returns``: who has to come out of IR first, and who goes for each of them;
-    ``frozen``: players who may not be dropped now.
+    ``frozen``: players who may not be dropped now. ``locked``: the starters whose game has
+    started, by the slot each holds this week.
     """
     mine = next((t for t in state.alive if t.team_id == snapshot.team_id), None)
     if (
@@ -267,6 +274,7 @@ def guillotine_bids(
         positions=positions,
         knowledge=knowledge,
         frozen=frozen,
+        locked=locked or {},
     )
     view = horizon(view, len(state.alive))
     weeks = len(view.remaining)

@@ -6,7 +6,7 @@ import asyncio
 import json
 import random
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import replace
 from datetime import UTC, datetime
 from itertools import combinations
@@ -33,7 +33,7 @@ from ontheclock.waivers.guillotine_bids import (
     horizon,
     simple_claims,
 )
-from ontheclock.waivers.live import LivePlayer
+from ontheclock.waivers.live import LiveAdvice, LivePlayer
 from ontheclock.waivers.matchup import GameLines, WeekLines
 from ontheclock.waivers.replay import SeatView, best_lineup, lineup_seats
 
@@ -212,6 +212,49 @@ def test_a_free_player_who_has_played_counts_from_next_week() -> None:
         ("901", 24.0, False),
         ("902", 7.5, False),
     ]
+
+
+LOCKED = {"100": 0, "101": 2, "102": 2, "103": 4, "104": 4}
+"""The person's QB, RBs and WRs, by ESPN's slot id; the TE (105) is still to play."""
+
+
+def _in_the_last_week(free: tuple[tuple[int, int, float], ...]) -> EspnWaiverSnapshot:
+    """The last week, once everyone in ``LOCKED`` has played."""
+    raw = _snapshot(free=free, finalScoringPeriod=16).model_dump(by_alias=True)
+    lineup = [{"playerId": int(p), "slotId": s, "locked": True} for p, s in LOCKED.items()]
+    raw["lineup"] = [*lineup, {"playerId": 105, "slotId": 6, "locked": False}]
+    return EspnWaiverSnapshot.model_validate(raw)
+
+
+Played = Callable[[EspnWaiverSnapshot], LiveAdvice]
+
+
+@pytest.fixture
+def played(monkeypatch: pytest.MonkeyPatch) -> Played:
+    """The page's advice once the games of everyone in ``LOCKED`` have started."""
+    clubs = {nfl_team(1 + int(p) % 30) for p in LOCKED}
+    monkeypatch.setattr(WeekLines, "started", lambda self, team, now: team in clubs)
+    read = datetime(2026, 12, 27, tzinfo=UTC)
+    return lambda snapshot: league_advice(snapshot, read, WeekLines(games={}, read_at=read), read)
+
+
+def test_nobody_is_claimed_for_a_slot_a_played_starter_holds(played: Played) -> None:
+    # The RB and the QB are better than the ones who played, whose slots are taken.
+    assert played(_in_the_last_week(((900, 2, 24.0), (901, 1, 30.0)))).moves == ()
+
+
+def test_a_slot_still_open_this_week_gets_a_claim(played: Played) -> None:
+    advice = played(_in_the_last_week(((900, 2, 24.0), (902, 4, 12.0))))
+    # Only the TE's slot is open: 12 points for 9.
+    assert [(m.add.player_id, round(m.gain, 2)) for m in advice.moves] == [("902", 3.0)]
+
+
+def test_a_taken_slot_is_open_again_next_week(played: Played) -> None:
+    raw = _in_the_last_week(((900, 2, 24.0),)).model_dump(by_alias=True)
+    snapshot = EspnWaiverSnapshot.model_validate(raw | {"finalScoringPeriod": 17})
+    (move,) = played(snapshot).moves
+    # The RB (24 for 12) helps in week 17 alone, where a player counts for 0.92 of his game.
+    assert (move.add.player_id, round(move.gain, 2)) == ("900", 11.04)
 
 
 def test_the_page_knows_which_games_have_kicked_off(monkeypatch: pytest.MonkeyPatch) -> None:
