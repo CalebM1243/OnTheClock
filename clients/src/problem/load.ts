@@ -19,9 +19,10 @@ export const PROBLEMS_PATH = "/api/v1/problems";
 export const MAX_TEXT = 2000;
 export const LOAD_TIMEOUT_MS = 15_000;
 
+/** Short enough for one line each on the narrowest phone, under "What is it?". */
 export const KINDS = [
-  { id: "wrong", label: "Something is wrong" },
-  { id: "off", label: "Something looks off" },
+  { id: "wrong", label: "Wrong" },
+  { id: "off", label: "Looks off" },
   { id: "idea", label: "An idea" },
 ] as const;
 export type Kind = (typeof KINDS)[number]["id"];

@@ -77,6 +77,7 @@ const WORDS: Readonly<Record<string, string>> = {
   guide: "Guide",
   privacy: "Privacy",
   terms: "Terms",
+  new: "What's new",
   account: "Account",
   extension: "Extension page",
   "extension-settings": "Extension settings",

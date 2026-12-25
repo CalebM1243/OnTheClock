@@ -107,12 +107,12 @@ describe("the form", () => {
     page(server({}));
     await ready();
     const kinds = screen.getAllByRole("button", { pressed: true });
-    expect(kinds.map((k) => k.textContent)).toEqual(["Something is wrong"]);
+    expect(kinds.map((k) => k.textContent)).toEqual(["Wrong"]);
     expect(
       within(screen.getByRole("group", { name: "What is it?" }))
         .getAllByRole("button")
         .map((b) => b.textContent),
-    ).toEqual(["Something is wrong", "Something looks off", "An idea"]);
+    ).toEqual(["Wrong", "Looks off", "An idea"]);
     expect(screen.getByText("0 / 2,000")).toBeTruthy();
     write("héllo");
     expect(screen.getByText("5 / 2,000")).toBeTruthy();
@@ -134,7 +134,7 @@ describe("what is sent and what is listed", () => {
     const fake = server({});
     page(fake);
     await ready();
-    fireEvent.click(screen.getByRole("button", { name: "Something looks off" }));
+    fireEvent.click(screen.getByRole("button", { name: "Looks off" }));
     write("  The waiver list showed a player twice.  ");
     expect(listed()).toEqual({
       Page: "League, Waivers",

@@ -53,6 +53,11 @@ describe("the lists the server takes", () => {
     for (const name of PROBLEM_FROM) expect(fromWords(name)).not.toBe("");
     expect(fromWords("league-waivers")).toBe("League, Waivers");
     expect(fromWords("panel-espn")).toBe("Draft panel on ESPN");
+    // A name with no words of its own would read as a League tab ("League, New").
+    for (const name of PROBLEM_FROM) {
+      if (!name.startsWith("league-")) expect(fromWords(name), name).not.toMatch(/^League, /);
+    }
+    expect(fromWords("new")).toBe("What's new");
   });
 });
 
