@@ -298,7 +298,11 @@ async def test_a_room_with_a_full_spread_of_taste_drafts_from_its_own_board() ->
     assert list(room) != sorted(room)
 
 
-async def test_a_board_that_runs_out_ends_the_draft_with_an_error() -> None:
+async def test_a_board_that_runs_out_ends_the_draft_with_an_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # A list this short is refused before the draft; past that check, it still ends cleanly.
+    monkeypatch.setattr(PracticeDraft, "for_everyone", 1_000)
     ended: list[str] = []
     held = drafts(service(players=2), on_end=lambda d: ended.append(d.draft_id))
     last = PracticeSettings(teams=4, bench=6, slot=4)  # three computer picks, two players
@@ -709,4 +713,4 @@ async def test_a_draft_longer_than_the_player_list_is_refused_at_the_start(draft
     before = await held.create(SETTINGS, owner="me", client="me")
     with pytest.raises(PracticeError, match="enough players"):
         await held.create(long, owner="me", client="me")
-    assert held.get(before.draft_id, "me") is before
+    assert held.get(before.draft_id) is before

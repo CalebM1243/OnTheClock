@@ -78,7 +78,9 @@ AVAILABLE_MAX = 300
 BUDGET_TOO_SMALL = (
     "This league's budget is less than $1 for each roster spot, so its auction can't be practiced."
 )
-TOO_MANY_PICKS = "There aren't enough players for a draft this long. Use fewer teams or bench spots."
+TOO_MANY_PICKS = (
+    "There aren't enough players for a draft this long. Use fewer teams or bench spots."
+)
 
 
 class PracticeError(Exception):

@@ -246,7 +246,7 @@ describe("changing the ESPN league", () => {
       />
     );
     const { rerender } = render(form("20"));
-    await screen.findByText("Practice takes 4 to 16 teams. Yours has 20.");
+    await screen.findByText("Practice takes 8 to 16 teams. Yours has 20.");
     rerender(form("22"));
     await screen.findByRole("heading", { name: "Family" });
     expect(screen.queryByText(/Yours has 20/)).toBeNull();
@@ -254,7 +254,7 @@ describe("changing the ESPN league", () => {
     await start(starts);
     expect(starts[0]).toMatchObject({ espnLeague: "22" });
     rerender(form("20"));
-    await screen.findByText("Practice takes 4 to 16 teams. Yours has 20.");
+    await screen.findByText("Practice takes 8 to 16 teams. Yours has 20.");
   });
 });
 
