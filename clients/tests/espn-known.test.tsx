@@ -35,6 +35,7 @@ class Memory {
 }
 
 const kept = (id: string, over: Record<string, unknown> = {}) => ({
+  name: null,
   leagueId: id,
   season: 2027,
   readAt: "2027-08-01T00:00:00Z",
