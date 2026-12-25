@@ -36,7 +36,9 @@ LAST_MINUTES = 10
 SWAPS_FROM_MINUTES = 45
 MIN_POINTS = 1.0
 MAX_ALERTS = 2
-"""Alerts (not the reminder) for one league and kickoff."""
+"""Alerts (not the reminder) for one league and kickoff, but for one more about a starter
+ruled out after them who can be replaced (:data:`RULED_OUT`, issue #1691)."""
+RULED_OUT = frozenset({"out", "ir", "inactive"})
 REMIND_FROM_MINUTES = 25
 REMIND_AFTER_MINUTES = 15
 """The reminder needs the last alert to be at least this old."""
@@ -190,11 +192,12 @@ def stuck_alert_due(
     """Whether :func:`alert_for` could name a spot nobody on the bench can fill for this
     kickoff, so the Waivers answer is worth reading (issue #943): such a spot of a player
     locking now, not yet told, with an alert left to send."""
-    if week.out or told.count >= MAX_ALERTS:
+    if week.out or told.count > MAX_ALERTS:
         return False
     look = _Week(week, kickoffs)
     return any(
         hole.fix is None
+        and (told.count < MAX_ALERTS or hole.reason.strip().lower() in RULED_OUT)
         and (look.kickoff(hole.player) == kickoff or _empty_here(hole, kickoffs, kickoff))
         and (hole.player or f"empty:{hole.slot}") not in told.out
         for hole in advice.holes
@@ -223,6 +226,7 @@ def alert_for(
     can_alert = told.count < MAX_ALERTS
     look = _Week(week, kickoffs, pickups, kickoff - timedelta(minutes=minutes))
     out, hole_of, fixable, later = _hole_lines(look, advice, kickoffs, kickoff)
+    late = _ruled_out_late(advice, out, fixable, told)
     locks = [
         s
         for s in (*later, *advice.changes)
@@ -240,9 +244,9 @@ def alert_for(
     open_ = minutes <= SWAPS_FROM_MINUTES and sum(s.points for s in swaps) >= MIN_POINTS - 1e-9
     # Swaps are sent once, also after an alert for a starter who is out.
     include = can_alert and open_ and not swaps_told(told)
-    new = set(out) - told.out if can_alert else set()
+    new = set(out) - told.out if can_alert else late
     again: list[str] = []
-    if remind and _remind_due(told, kickoff, minutes):
+    if remind and not late and _remind_due(told, kickoff, minutes):
         # A change locks at the earlier of its two kickoffs: it is reminded there, once.
         mine = [key for key in out if key in told.out and key in fixable]
         mine = [key for key in mine if _locks_at(look, hole_of[key], fixable[key]) == kickoff]
@@ -271,6 +275,20 @@ def alert_for(
     last = kickoff.timestamp() - minutes * 60.0
     record = Told(count, told.out | set(out) | named, True, last, told.reminded or bool(again))
     return Alert(tuple(lines), record, reminder_only=bool(again) and count == told.count)
+
+
+def _ruled_out_late(
+    advice: Advice, out: dict[str, str], fixable: dict[str, Swap], told: Told
+) -> set[str]:
+    """Once both alerts have gone, the keys of ``out`` still worth one more: a starter who
+    has since been ruled out and can be replaced. Never after that third message."""
+    if told.count != MAX_ALERTS:
+        return set()
+    ruled = {h.player for h in advice.holes if h.reason.strip().lower() in RULED_OUT}
+    found = {
+        key for key, line in out.items() if key in ruled and (key in fixable or " is free." in line)
+    }
+    return found - told.out
 
 
 def _hole_lines(

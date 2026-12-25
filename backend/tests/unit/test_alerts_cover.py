@@ -340,7 +340,8 @@ def test_stuck_alert_due_only_when_an_alert_can_still_be_sent() -> None:
     mine = week(LONELY, ["A"])
     advice = advise(mine)
     assert stuck_alert_due(mine, advice, kickoffs, EARLY, Told()) is True
-    assert stuck_alert_due(mine, advice, kickoffs, EARLY, Told(MAX_ALERTS)) is False
+    assert stuck_alert_due(mine, advice, kickoffs, EARLY, Told(MAX_ALERTS)) is True  # ruled out
+    assert stuck_alert_due(mine, advice, kickoffs, EARLY, Told(MAX_ALERTS + 1)) is False
     assert stuck_alert_due(mine, advice, kickoffs, LATE, Told()) is False  # another kickoff
     named = Told(1, frozenset({"A"}))
     assert stuck_alert_due(mine, advice, kickoffs, EARLY, named) is False  # already told
@@ -469,3 +470,18 @@ def test_two_empty_spots_of_one_kind_are_both_told(store: PushStore) -> None:
     text = " ".join(world.bodies)
     assert "One is free" in text
     assert "Two is free" in text
+
+
+def test_a_late_out_with_a_free_player_gets_the_third_message() -> None:
+    from ontheclock.alerts_push.decide import alert_for
+    from ontheclock.alerts_push.store import Told
+    from ontheclock.lineups.advice import advise
+
+    kickoffs = slate(BUF=EARLY, MIA=LATE).kickoffs
+    mine = week(LONELY, ["A"])
+    pickups = _answer([_mv("Now", team="BUF")]).advice
+    alert = alert_for(mine, advise(mine), kickoffs, EARLY, 40.0, Told(2), pickups=pickups)
+    assert alert is not None
+    assert alert.lines[0].startswith(STUCK)
+    assert "Now" in alert.lines[0]
+    assert alert.told.count == 3
