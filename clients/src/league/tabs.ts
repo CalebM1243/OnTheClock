@@ -49,6 +49,11 @@ export const MORE_GROUPS: readonly MoreGroup[] = [
   {
     title: "Looking back",
     items: [
+      {
+        tab: more("story"),
+        about: "Every game, awards, and text for the group chat.",
+        icon: "book-open",
+      },
       { tab: more("moves"), about: "Every trade and pickup, graded.", icon: "arrow-left-right" },
       { tab: more("whatif"), about: "The standings with the trades switched off.", icon: "undo-2" },
       {
