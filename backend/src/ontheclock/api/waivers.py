@@ -78,6 +78,7 @@ from ontheclock.waivers.espn_inputs import EspnInputs
 from ontheclock.waivers.espn_news import (
     EspnNews,
     News,
+    newer_defenders,
     newer_statuses,
     week_points,
     with_reserve_facts,
@@ -93,6 +94,7 @@ from ontheclock.waivers.live import LiveAdvice, LiveMove, LivePlayer, LockHold
 from ontheclock.waivers.matchup import Candidate, GameLines, picks
 from ontheclock.waivers.news import news_window, refresh_seconds
 from ontheclock.waivers.resting import LAST_WEEK, settled_notes
+from ontheclock.waivers.rules import IDP_SLOTS
 from ontheclock.waivers.season_end import season_over_text
 from ontheclock.waivers.service import LeagueNotReadyError, WaiverService, opener_near
 from ontheclock.waivers.sleeper_average import SleeperAverage
@@ -963,6 +965,11 @@ def sheet_slots(shape: LeagueShape) -> dict[RosterSlot, int]:
     return slots
 
 
+def _starts_defenders(snapshot: EspnWaiverSnapshot) -> bool:
+    counts = snapshot.lineup_slot_counts.items()
+    return any(n > 0 and LINEUP_SLOTS.get(slot) in IDP_SLOTS for slot, n in counts)
+
+
 def get_espn_store_of(app: FastAPI) -> EspnWaiverStore:
     store: EspnWaiverStore | None = getattr(app.state, "espn_waivers", None)
     if store is None:
@@ -1022,7 +1029,7 @@ async def espn_waivers_from_snapshot(
         _read_news(request.app, snapshot.season, snapshot.period),
         _corrected(request.app, _caller_key(request), snapshot),
     )
-    sleeper = _from_sleeper(request.app, snapshot, news, read_at)
+    sleeper = await _todays_news(request.app, snapshot, news, read_at)
     # Off the event loop: a big league takes a fair part of a second (docs/WAIVERS.md).
     games = await lines.week(snapshot.season, snapshot.period)
     byes = await lines.byes(snapshot.season)
@@ -1321,12 +1328,32 @@ def _from_sleeper(
     )
 
 
+async def _todays_news(
+    app: FastAPI, snapshot: EspnWaiverSnapshot, news: News | None, read_at: datetime
+) -> _FromSleeper:
+    """:func:`_from_sleeper`, with the defenders' statuses in a league that starts them: a
+    read of their own, one copy for everybody (issue #1692)."""
+    found = _from_sleeper(app, snapshot, news, read_at)
+    service = get_espn_news(app)
+    if (
+        news is None
+        or news.players is None
+        or service is None
+        or found.injuries_at is None
+        or not _starts_defenders(snapshot)
+    ):
+        return found
+    defenders = await service.defenders(snapshot.season, snapshot.period)
+    newer = newer_defenders(snapshot.players, defenders, news.players, read_at)
+    return replace(found, statuses={**newer, **found.statuses})
+
+
 async def espn_alert_week(
     app: FastAPI, snapshot: EspnWaiverSnapshot, read_at: datetime, news: News | None
 ) -> tuple[LineupWeek, datetime | None]:
     """The week the Lineup tab works from, for a phone alert (docs/ALERTS.md), and when
     the injury news in it was read (``None``: there was none)."""
-    sleeper = _from_sleeper(app, snapshot, news, read_at)
+    sleeper = await _todays_news(app, snapshot, news, read_at)
     lines = game_lines_of(app)
     games = await lines.week(snapshot.season, snapshot.period)
     byes = await lines.byes(snapshot.season)
@@ -1450,7 +1477,7 @@ async def _refreshed(
     if not store.due(kept, seconds):
         return kept
     snapshot = EspnWaiverSnapshot.model_validate_json(kept.sent())
-    sleeper = _from_sleeper(app, snapshot, news, kept.read_at)
+    sleeper = await _todays_news(app, snapshot, news, kept.read_at)
     if sleeper.read_at is None:
         return kept  # Sleeper down or slow: what was there
     games = await lines.week(snapshot.season, snapshot.period)
