@@ -5,6 +5,7 @@
  * page never holds a number of its own.
  */
 import type { ComponentChildren, JSX } from "preact";
+import { useEffect, useRef } from "preact/hooks";
 
 import type {
   Auction,
@@ -18,6 +19,7 @@ import type {
 } from "../core/api.gen";
 import { PageTitle } from "../site/PageTitle";
 import { IntervalChart, Legend, PairedBars, Sized, type IntervalRow } from "./charts";
+import { headToHead, pooledEdge, seasonList } from "./pooled";
 
 export const REPO_URL = "https://github.com/CalebM1243/OnTheClock/blob/main/";
 
@@ -99,57 +101,77 @@ function Hero(props: {
   readonly edge: Edge;
   readonly seasons: Seasons | null;
 }): JSX.Element | null {
-  const [main, ...others] = props.edge.rows;
-  if (main === undefined) return null;
-  const titles = props.seasons?.rows.find((row) => row.season === main.season);
+  const pooled = pooledEdge(props.edge);
+  if (pooled === null) return null;
+  const many = pooled.seasons.length > 1;
+  const head = headToHead(props.seasons);
   return (
     <section class="ots-hero" aria-labelledby="ots-hero-title">
       <div class="ots-hero-main">
         <div>
-          <p class="ots-kicker">Draft advice vs the real managers, {main.season} season</p>
+          <p class="ots-kicker">
+            Draft advice vs the real managers, {seasonList(pooled.seasons)}
+            {many ? " together" : ""}
+          </p>
           <h3 id="ots-hero-title">
-            <span class="ots-big">{signed(main.withOdds.value)}</span>
-            <span class="ots-big-unit">points a season</span>
+            <span class="ots-big">{signed(pooled.value)}</span>
+            <span class="ots-big-unit">points per 17 weeks on average, likely between</span>
+            <span class="ots-big">
+              {signed(pooled.low)} and {signed(pooled.high)}
+            </span>
           </h3>
           <p class="ots-sub ots-who">
             The real manager is whoever drafted that seat, of any skill. We have not shown that the
             draft advice beats the most active managers.
           </p>
           <p class="ots-sub">
-            95% interval {signed(main.withOdds.low)} to {signed(main.withOdds.high)} ·{" "}
-            {count(main.drafts)} real Sleeper drafts, {count(main.seats)} seats
-          </p>
-          <p class="ots-sub">
-            In any season, with its own breakouts and busts: {signed(main.withOddsAnySeason.low)} to{" "}
-            {signed(main.withOddsAnySeason.high)}
+            {many
+              ? "All measured seasons pooled, each scaled to 17 weeks; no single season is the headline. "
+              : ""}
+            {count(pooled.drafts)} real Sleeper drafts, {count(pooled.seats)} seats. The range is
+            for the average: one season alone could end below zero, because every draft of a season
+            shares the same player results.
           </p>
         </div>
         <div class="ots-share">
-          <SeatGrid share={main.betterSeat} />
-          <Tile value={pct(main.betterSeat)} label="of seats did better with the advice" />
+          <SeatGrid share={pooled.betterSeat} />
+          <Tile value={pct(pooled.betterSeat)} label="of seats did better with the advice" />
         </div>
       </div>
       <div class="ots-tiles">
         <Tile
-          value={`${pct(main.firstPlaceAdvice, 1)} vs ${pct(main.firstPlaceManager, 1)}`}
+          value={`${pct(pooled.firstPlaceAdvice, 1)} vs ${pct(pooled.firstPlaceManager, 1)}`}
           label="finished first: advice vs the real manager"
-          pair={[main.firstPlaceAdvice, main.firstPlaceManager]}
+          pair={[pooled.firstPlaceAdvice, pooled.firstPlaceManager]}
         />
-        {titles !== undefined && (
+        {head !== null && (
           <Tile
-            value={`${pct(titles.title.advice, 1)} vs ${pct(titles.title.manager, 1)}`}
-            label="won the league title: advice vs the real manager"
-            pair={[titles.title.advice, titles.title.manager]}
+            value={`${pct(head.titleLift)} more`}
+            label={`championships in replays: ${pct(head.titles.advice, 1)} vs ${pct(head.titles.manager, 1)} for the real manager`}
+            pair={[head.titles.advice, head.titles.manager]}
           />
         )}
-        {others.map((row) => (
+        {head !== null && (
           <Tile
-            key={row.season}
+            value={`${pct(head.playoffs.advice)} vs ${pct(head.playoffs.manager)}`}
+            label="made the playoffs: advice vs the real manager"
+            pair={[head.playoffs.advice, head.playoffs.manager]}
+          />
+        )}
+        {props.edge.rows.map((row) => (
+          <Tile
+            key={`${row.season} ${row.scope}`}
             value={signed(row.withOdds.value)}
-            label={`in ${row.season}, out of sample (${row.weeks} weeks so far)`}
+            label={`in ${row.season} alone (${row.weeks} weeks)`}
           />
         ))}
       </div>
+      <p class="ots-sub">
+        <a class="ots-source" href="#how-we-tested">
+          How we tested
+        </a>
+        : the complete small print for every number here.
+      </p>
     </section>
   );
 }
@@ -194,9 +216,9 @@ function edgeRows(edge: Edge): IntervalRow[] {
 }
 
 function edgeHeadline(edge: Edge): string {
-  const row = edge.rows[0];
-  if (row === undefined) return "";
-  return `Advice finished ${signed(row.withOdds.value)} points ahead of the real manager in ${row.season}`;
+  const pooled = pooledEdge(edge);
+  if (pooled === null) return "";
+  return `Advice finished ${signed(pooled.value)} points per 17 weeks ahead of the real manager on average over ${seasonList(pooled.seasons)}, likely between ${signed(pooled.low)} and ${signed(pooled.high)}`;
 }
 
 function EdgeSection({ edge }: { readonly edge: Edge }): JSX.Element {
@@ -648,6 +670,91 @@ function Highlights({ items }: { readonly items: readonly Highlight[] }): JSX.El
   );
 }
 
+/** The season holding more than half of the summed title leads, worked out from the rows. */
+function titleLeader(rows: readonly Seasons["rows"][number][]): string | null {
+  const leads = rows.map((row) => ({
+    season: row.season,
+    lead: Math.max(0, row.title.advice - row.title.manager),
+  }));
+  const total = leads.reduce((sum, row) => sum + row.lead, 0);
+  const top = leads.toSorted((a, b) => b.lead - a.lead)[0];
+  return top !== undefined && leads.length > 1 && top.lead > total / 2 ? top.season : null;
+}
+
+/** The complete small print for every claim made elsewhere in short form (ads, the front
+ * page, the store): who the comparison was with, what was and was not included, and the
+ * numbers we keep out of headlines. Linked as "How we tested" (docs/CLAIMS.md). */
+function HowWeTested(props: { readonly board: Scoreboard }): JSX.Element {
+  const { seasons } = props.board;
+  const head = headToHead(seasons);
+  const rows = seasons?.rows.filter((row) => row.scope.startsWith("test part")) ?? [];
+  const target = useRef<HTMLElement>(null);
+  // The section is drawn only after the numbers arrive, so the browser cannot jump to
+  // `#how-we-tested` itself: scroll to it, and move focus, once it exists.
+  useEffect(() => {
+    if (globalThis.location?.hash === "#how-we-tested") {
+      target.current?.scrollIntoView();
+      target.current?.focus({ preventScroll: true });
+    }
+  }, []);
+  return (
+    <section
+      class="ots-card"
+      id="how-we-tested"
+      aria-labelledby="ots-how"
+      tabIndex={-1}
+      ref={target}
+    >
+      <Head
+        id="ots-how"
+        kicker="How we tested"
+        headline="What each claim rests on, and what it does not show"
+        sub="Short claims elsewhere (the store, the front page) point here for the full detail."
+      />
+      <ul class="ots-notes">
+        <li>
+          Draft claims come from replays of real Sleeper drafts: one team in each draft is drafted
+          by our advice instead of the real manager, scored on real results. Same draft spot, no
+          trades or waiver claims for either side. The real managers are of any skill. We have not
+          shown that the draft advice beats the most active managers, and the replays are not
+          results users got.
+        </li>
+        {rows.map((row) => (
+          <li key={`${row.season} ${row.scope}`}>
+            {row.season}: {count(row.drafts)} drafts, made the playoffs {pct(row.playoffs.advice)}{" "}
+            vs {pct(row.playoffs.manager)}, won the title {pct(row.title.advice, 1)} vs{" "}
+            {pct(row.title.manager, 1)}. Scored on {row.regularWeeks + row.playoffWeeks} weeks, with
+            weeks {row.regularWeeks + 1} to {row.regularWeeks + row.playoffWeeks} as the playoffs.
+          </li>
+        ))}
+        {head !== null && (
+          <li>
+            Championships,{" "}
+            {rows.length > 1
+              ? `${seasonList(rows.map((r) => r.season))} together`
+              : "all measured seasons"}
+            : {pct(head.titles.advice, 1)} vs {pct(head.titles.manager, 1)}, {pct(head.titleLift)}{" "}
+            more than the real managers, over {count(head.drafts)} drafts.
+            {titleLeader(rows) !== null && ` ${titleLeader(rows)} did most of it.`} Titles swing
+            with one hot player, so no single season is a headline. This was measured on the version
+            at commit {props.board.commit.slice(0, 7)}, dated {props.board.updated}.
+          </li>
+        )}
+        <li>
+          Lineups: on past Sleeper leagues, checking before every kickoff gained about 0.9 points a
+          week over managers who check often; about half that with ESPN's lineup spots. It needs you
+          to act on the messages.
+        </li>
+        <li>
+          Waivers and trades are suggestions. They are not shown to beat active managers. Nothing
+          here is a promise or a guarantee.
+        </li>
+      </ul>
+      <SourceLink path="docs/CLAIMS.md" />
+    </section>
+  );
+}
+
 export function StatsPage({ board }: { readonly board: Scoreboard }): JSX.Element {
   return (
     <div class="ots-page">
@@ -665,6 +772,7 @@ export function StatsPage({ board }: { readonly board: Scoreboard }): JSX.Elemen
         <SpeedSection speed={board.speed} />
       </div>
       <Highlights items={board.highlights} />
+      <HowWeTested board={board} />
       <footer class="ots-footer">
         Updated {board.updated} from the scoreboard at commit {board.commit.slice(0, 7)}. Every
         number is a measurement of past drafts and seasons, not a promise; intervals are 95%.
