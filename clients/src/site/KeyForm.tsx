@@ -10,6 +10,11 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { BrowserFirst } from "../ui/BrowserFirst";
 import { currentPath, googleStartHref, useAccountProbe } from "./account-probe";
 
+/** Google sign-in needs its cookie: say so rather than go round and come back signed out. */
+export const NO_COOKIES =
+  "Your browser blocks cookies, so Google sign-in can't work here. An access key works until " +
+  "you close this page.";
+
 /** Sign in with Google first, the access key folded under it. Used by every page that
  * offers both, the draft page's setup included. */
 export function GoogleOrKey(props: {
@@ -86,6 +91,7 @@ export function KeyForm(props: {
                 : "This page is open to invited users. Sign in with the Google account you were invited with."}
             </p>
           )}
+          {!navigator.cookieEnabled && <p class="otd-problem">{NO_COOKIES}</p>}
           <GoogleOrKey href={googleStartHref(currentPath())} open={props.wrongKey}>
             <>
               {field}

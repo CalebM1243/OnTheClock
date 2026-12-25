@@ -5,6 +5,7 @@ import { DASHBOARD_CSS } from "../dashboard/styles";
 import { SITE_NAV_CSS } from "../ui/SiteNav";
 import { StatsApp } from "./StatsApp";
 import { STATS_CSS } from "./styles";
+import { browserStore } from "../site/browser-store";
 
 const host = document.getElementById("app");
 if (host !== null) {
@@ -15,7 +16,7 @@ if (host !== null) {
   render(
     <StatsApp
       serverUrl={location.origin}
-      storage={localStorage}
+      storage={browserStore()}
       fetch={(url, init) => fetch(url, init)}
     />,
     host,

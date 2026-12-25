@@ -12,6 +12,7 @@ import { browserTabHistory } from "./tab-history";
 import { START_CSS } from "./start.styles";
 import { LEAGUE_CSS } from "./styles";
 import { tabsCss } from "./tabs";
+import { browserStore } from "../site/browser-store";
 
 const host = document.getElementById("app");
 if (host !== null) {
@@ -28,7 +29,7 @@ if (host !== null) {
   render(
     <LeagueApp
       serverUrl={location.origin}
-      storage={pageLeague(localStorage)}
+      storage={pageLeague(browserStore())}
       fetch={(url, init) => fetch(url, init)}
       now={() => Date.now()}
       links={links}

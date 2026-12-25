@@ -10,11 +10,18 @@ import type { JSX } from "preact";
 
 import { Logo } from "../ui/common";
 import { PageTitle } from "./PageTitle";
+import { storageBlocked } from "./browser-store";
 import { ALL_PAGES, SiteNav, sectionOf, type SitePage } from "../ui/SiteNav";
 
 /** The tier list and the cheat sheet have their `h1` for screen readers only: the players
  * stay within the first screen, and the cheat sheet's setup names itself. */
 const TITLE_UNSEEN: readonly (SitePage | null)[] = ["board", "cheatsheet"];
+
+export const BLOCKED_STORAGE =
+  "Your browser blocks saved data, so we'll forget your league when you close this page.";
+
+/** The pages where forgetting matters. */
+const REMEMBERS: readonly (SitePage | null)[] = ["league", "panel", "practice"];
 
 export function PageHeader(props: {
   /** Which page this is (null: none, as on the account page). */
@@ -48,6 +55,9 @@ export function PageHeader(props: {
         </p>
         <SiteNav current={props.page} />
       </header>
+      {storageBlocked() && REMEMBERS.includes(props.page) && (
+        <p class={`ots-blocked${extra}`}>{BLOCKED_STORAGE}</p>
+      )}
       {grouped && links !== undefined && (
         <nav class={`ots-pages${extra}`} aria-label={`${section.label} pages`}>
           {links.map((p) => (

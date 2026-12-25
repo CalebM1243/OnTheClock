@@ -15,13 +15,14 @@ import { App, type Account } from "./app";
 import { noteSignedIn } from "./front/stranger";
 import { DASHBOARD_CSS } from "./styles";
 import { watchedFetch } from "./watched-fetch";
+import { browserStore } from "../site/browser-store";
 
 /** Who is signed in. The session is an HttpOnly cookie: this page never sees it. */
 async function loadAccount(): Promise<Account> {
   const answer = await fetch("/auth/me", { credentials: "same-origin", cache: "no-store" });
   if (!answer.ok) throw new Error(`/auth/me answered ${answer.status}`);
   const body = (await answer.json()) as Record<string, unknown>;
-  noteSignedIn(localStorage, body.signedIn === true);
+  noteSignedIn(browserStore(), body.signedIn === true);
   return {
     google: body.google === true,
     signedIn: body.signedIn === true,
@@ -31,7 +32,7 @@ async function loadAccount(): Promise<Account> {
 
 async function signOut(): Promise<void> {
   await endSession();
-  noteSignedIn(localStorage, false);
+  noteSignedIn(browserStore(), false);
 }
 
 export function bootApp(host: HTMLElement): void {
@@ -40,12 +41,12 @@ export function bootApp(host: HTMLElement): void {
   const style = document.createElement("style");
   style.textContent = DASHBOARD_CSS + PANEL_CSS + SITE_NAV_CSS + TAP_CSS;
   document.head.append(style);
-  const choice = loadChoice(localStorage);
+  const choice = loadChoice(browserStore());
   render(
     <PicturesFrom platform="sleeper">
       <App
         serverUrl={location.origin}
-        storage={localStorage}
+        storage={browserStore()}
         draftFromAddress={new URLSearchParams(location.search).get("draft")}
         pasteFromAddress={new URLSearchParams(location.search).get("paste")}
         leagueId={choice?.leagueId ?? null}

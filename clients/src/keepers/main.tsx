@@ -8,6 +8,7 @@ import { KeepersApp } from "./KeepersApp";
 import { PLAYER_PIC_CSS } from "../ui/player-pic.styles";
 import { KEEPERS_CSS } from "./styles";
 import { TAP_CSS } from "../player/Tap";
+import { browserStore } from "../site/browser-store";
 
 const host = document.getElementById("app");
 if (host !== null) {
@@ -18,7 +19,7 @@ if (host !== null) {
   render(
     <KeepersApp
       serverUrl={location.origin}
-      storage={localStorage}
+      storage={browserStore()}
       fetch={(url, init) => fetch(url, init)}
       search={location.search}
       hash={location.hash}

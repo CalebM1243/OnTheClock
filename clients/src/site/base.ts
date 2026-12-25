@@ -18,6 +18,7 @@ ${RESET_CSS}
 :where(.ots-card, .ots-page, .ots-title, .ots-empty, .ots-about, .ots-problem, .otl-calm) > p, .ots-meaning, .ots-footer, .otl-note, .otl-menu-text span { text-wrap: pretty; }
 #app:has(> .ots-frame) { display: block; height: auto; }
 .ots-frame { width: 100%; min-width: 0; max-width: 1080px; margin: 0 auto; padding: var(--ot-space-5) var(--ot-space-5) var(--ot-space-8); box-sizing: border-box; display: flex; flex-direction: column; gap: var(--ot-space-4); }
+.ots-blocked { margin: var(--ot-space-2) 0; color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .ots-header { display: flex; align-items: center; justify-content: space-between; gap: var(--ot-space-2) var(--ot-space-4); flex-wrap: wrap; padding-bottom: var(--ot-space-3); margin-bottom: var(--ot-space-1); border-bottom: 1px solid var(--ot-line); }
 .ots-header .ots-logoline { margin: 0; font-size: var(--ot-text-lg); font-weight: 700; display: flex; align-items: center; gap: 10px; letter-spacing: -0.01em; }
 .ots-header .ots-logoline svg { color: var(--ot-accent-text); flex: none; }

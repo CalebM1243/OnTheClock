@@ -6,6 +6,7 @@ import { LEAGUE_CSS } from "../league/styles";
 import { STATS_CSS } from "../stats/styles";
 import { RewindApp } from "./RewindApp";
 import { REWIND_CSS } from "./styles";
+import { browserStore } from "../site/browser-store";
 
 const host = document.getElementById("app");
 if (host !== null) {
@@ -15,7 +16,7 @@ if (host !== null) {
   render(
     <RewindApp
       serverUrl={location.origin}
-      storage={localStorage}
+      storage={browserStore()}
       fetch={(url, init) => fetch(url, init)}
     />,
     host,

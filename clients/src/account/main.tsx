@@ -5,6 +5,7 @@ import { DASHBOARD_CSS } from "../dashboard/styles";
 import { STATS_CSS } from "../stats/styles";
 import { AccountApp } from "./AccountApp";
 import { ACCOUNT_CSS } from "./styles";
+import { browserStore } from "../site/browser-store";
 
 const host = document.getElementById("app");
 if (host !== null) {
@@ -14,7 +15,7 @@ if (host !== null) {
   render(
     <AccountApp
       serverUrl={location.origin}
-      storage={localStorage}
+      storage={browserStore()}
       fetch={(url, init) => fetch(url, init)}
     />,
     host,
