@@ -54,6 +54,7 @@ class Feature:
 
 STAND_IN: Final = "stand_in"
 EXPERT_MIX: Final = "expert_mix"
+RECAP_AI: Final = "recap_ai"
 
 FEATURES: Final[dict[str, Feature]] = {
     feature.name: feature
@@ -72,6 +73,13 @@ FEATURES: Final[dict[str, Feature]] = {
             "account). ONTHECLOCK_ADVICE_CONSENSUS must also let it "
             "through; ``off`` here stops the mix for everyone, whatever that says.",
             widest="owner",
+            default="owner",
+        ),
+        Feature(
+            RECAP_AI,
+            "Week recaps written by a model, in two voices (costs money; also needs "
+            "ONTHECLOCK_STORY_AI).",
+            widest="all",
             default="owner",
         ),
     )

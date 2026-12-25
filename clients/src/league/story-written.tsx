@@ -120,7 +120,7 @@ function VoiceNote(props: {
       {state === "writing" && "AI is writing this version. The built-in recap shows until then."}
       {(state === "failed" || state === "none") &&
         "No AI version of this week, so this is the built-in recap."}
-      {state === "limit" && "No more AI writing for now, so this is the built-in recap."}
+      {state === "limit" && "AI writing is busy or used up for now, so this is the built-in recap."}
       {state === "writing" && (
         <button type="button" class="otl-refresh" onClick={props.onCheck}>
           Check again

@@ -102,7 +102,7 @@ describe("Claude's version of the week recap", () => {
 
   it.each([
     ["failed", /No AI version of this week/],
-    ["limit", /No more AI writing for now/],
+    ["limit", /AI writing is busy or used up for now/],
   ] as const)("says why the built-in recap stays: %s", async (state, words) => {
     show(server([{ ...none, state, style: "friendly" }]));
     fireEvent.click(await screen.findByRole("button", { name: "Friendly" }));

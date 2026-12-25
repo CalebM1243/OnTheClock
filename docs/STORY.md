@@ -178,10 +178,12 @@ for any part that didn't pass the check, and for a failed or capped writing.
   rewrite is asked for the failed parts. **Limits:** it is a word list and arithmetic, so a
   false claim in ordinary words, or an invented name that opens a sentence, can pass.
 * **One writing** per league, week and voice (`story/writer.py`), kept 200 days with tokens,
-  filled in and checked again when read, and dropped if the week's figures change. An ESPN
+  filled in and checked again when read, and dropped if the week's figures change (a renamed
+  team or a later head-to-head read doesn't count). An ESPN
   one belongs to the account that sent the league; a Sleeper one is shared.
 * **Money:** docs/SECURITY.md "Week recaps written by a model". No server-side fallback
   model is asked for, since its bill would fall outside the reserved ceiling.
+* **Who has it:** the `recap_ai` feature, the owner alone by default (docs/DEPLOY.md).
 * **Settings:** `ONTHECLOCK_STORY_AI=true`, `ONTHECLOCK_STORY_DIR` (on the volume),
   `ANTHROPIC_API_KEY`, and optionally `ONTHECLOCK_STORY_MODEL` (default
   `claude-haiku-5-5`), `ONTHECLOCK_STORY_WEEK_CAP`, `_ACCOUNT_DAY_CAP`, `_DAY_CAP`,

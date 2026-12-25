@@ -48,7 +48,7 @@ from ontheclock.sessions.news import KEY_VARIABLE, MAX_PRICE_AGE_DAYS, SPEND_FIL
 from ontheclock.sessions.tasks import stop_tasks
 from ontheclock.story.check import faults
 from ontheclock.story.facts import WeekFacts
-from ontheclock.story.sheet import Allowed, Sheet, fact_sheet, fill
+from ontheclock.story.sheet import MEETINGS, Allowed, Sheet, fact_sheet, fill
 
 log = logging.getLogger(__name__)
 
@@ -61,7 +61,10 @@ LIMITS = Usage(input_tokens=12_000, output_tokens=8_000)
 out. The output limit is also ``max_tokens``."""
 TIMEOUT_SECONDS = 180.0
 AT_ONCE = 2
-"""Writings under way on the whole server."""
+"""Writings under way on the whole server; one account has one at a time."""
+PAUSE = timedelta(minutes=10)
+"""How long nothing new is written after a request was turned away for nothing (the key's
+own limit, a wrong key, a busy provider): the next would be too."""
 KEEP_DAYS = 200
 """Kept texts older than this are removed when the server starts: past a season's end."""
 HEADLINE_CHARS = 90
@@ -157,11 +160,13 @@ class Ask:
 
 
 class WriteFailedError(Exception):
-    """No usable reply. ``usage`` is what was billed, or ``None`` when that is not known."""
+    """No usable reply. ``usage`` is what was billed, or ``None`` when that is not known.
+    ``refused``: turned away before any work, for a reason that is not this week's."""
 
-    def __init__(self, why: str, usage: Usage | None = None) -> None:
+    def __init__(self, why: str, usage: Usage | None = None, *, refused: bool = False) -> None:
         super().__init__(why)
         self.usage = usage
+        self.refused = refused
 
 
 class StoryWriter:
@@ -188,7 +193,10 @@ class StoryWriter:
         self._clock = clock
         self._tasks: set[asyncio.Task[None]] = set()
         self._writing: set[str] = set()
+        self._busy: set[str] = set()
+        """The accounts with a writing under way."""
         self._forgotten: set[str] = set()
+        self._paused_until: datetime | None = None
         prices.ceiling(model, LIMITS)  # a model without a price: refuse now
         self._prune()
 
@@ -215,7 +223,7 @@ class StoryWriter:
         found = self.read(ask)
         if found.state != "none" or not self.on:
             return found
-        if len(self._tasks) >= AT_ONCE:
+        if not self._free_for(ask):
             return Written("limit")
         sheet = fact_sheet(ask.facts)
         path = self._path(ask)
@@ -230,6 +238,7 @@ class StoryWriter:
             self._settle(hold, Decimal(0))
             return Written("failed")
         self._writing.add(path.name)
+        self._busy.add(ask.who)
         task = asyncio.create_task(self._write(ask, sheet, path, hold), name="week-recap")
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
@@ -274,6 +283,15 @@ class StoryWriter:
         return len(files)
 
     # ------------------------------------------------------------------ pieces
+
+    def _free_for(self, ask: Ask) -> bool:
+        """Whether a writing may start for this person now, money aside."""
+        if self._paused_until is not None and self._clock() < self._paused_until:
+            return False
+        if len(self._tasks) >= AT_ONCE or ask.who in self._busy:
+            return False
+        # Nothing would be kept for a forgotten account: each visit would pay again.
+        return self._scope("espn", ask.who) not in self._forgotten
 
     def _scope(self, platform: str, who: str) -> str:
         """The start of a file's name: Sleeper leagues are public and share their texts;
@@ -340,6 +358,7 @@ class StoryWriter:
         kept: dict[str, Any] = {"facts": _digest(sheet), "state": "failed"}
         spent = Decimal(0)
         open_hold: Hold | None = hold
+        refused = False
         try:
             messages: list[MessageParam] = [{"role": "user", "content": _prompt(sheet, ask.style)}]
             message, usage = await self._ask(messages)
@@ -364,6 +383,7 @@ class StoryWriter:
                         kept.update(state="ready", parts=parts, model=self.model)
         except WriteFailedError as exc:
             log.warning("week recap: %s", exc)
+            refused = exc.refused
             if open_hold is not None:
                 cost = None if exc.usage is None else self.prices.cost(self.model, exc.usage)
                 spent += self._settle(open_hold, cost)
@@ -373,8 +393,14 @@ class StoryWriter:
                 spent += self._settle(open_hold, None)
             kept["spent"] = str(spent)
             self._writing.discard(path.name)
+            self._busy.discard(ask.who)
+            if refused:
+                self._paused_until = self._clock() + PAUSE
             try:
-                self._keep(path, ask, kept)
+                if refused and not spent:  # free, and not this week's fault: ask again later
+                    path.unlink(missing_ok=True)  # noqa: ASYNC240  (one small file)
+                else:
+                    self._keep(path, ask, kept)
             except OSError:
                 log.exception("week recap: the text could not be kept")
             log.info("week recap: %s, %s", kept["state"], dollars(spent))
@@ -391,7 +417,7 @@ class StoryWriter:
             )
         except anthropic.APIError as error:
             raise WriteFailedError(
-                _why("the prompt could not be counted", error), NO_USE
+                _why("the prompt could not be counted", error), NO_USE, refused=True
             ) from error
         tokens = getattr(counted, "input_tokens", None)
         if not isinstance(tokens, int) or tokens > LIMITS.input_tokens:
@@ -407,7 +433,9 @@ class StoryWriter:
         except anthropic.APIStatusError as error:
             unsure = error.status_code >= 500 or error.status_code == 408
             raise WriteFailedError(
-                _why("the request failed", error), None if unsure else NO_USE
+                _why("the request failed", error),
+                None if unsure else NO_USE,
+                refused=not unsure,
             ) from error
         except (anthropic.APIError, ValueError) as error:
             raise WriteFailedError(f"no usable reply ({type(error).__name__})") from error
@@ -487,8 +515,12 @@ def _clean(value: object) -> str:
 
 
 def _digest(sheet: Sheet) -> str:
-    """Changes when a figure, or who a token stands for, changes."""
-    said = json.dumps([sheet.facts, dict(sheet.names)], sort_keys=True)
+    """Changes when a figure of the week, or the player a token stands for, changes. Not
+    when a team is renamed (its token is its number) or the head-to-head records arrive
+    later: a part that needs a number no longer there is turned down when it is read."""
+    games = [{k: v for k, v in g.items() if k != MEETINGS} for g in sheet.facts["games"]]
+    players = {token: name for token, name in sheet.names.items() if token.startswith("[P")}
+    said = json.dumps([{**sheet.facts, "games": games}, players], sort_keys=True)
     return hashlib.sha256(said.encode()).hexdigest()
 
 

@@ -543,7 +543,8 @@ the simulation and advice queues. The whole server follows at most 15 drafts at 
 
 Costs money. To turn it on: first run `ontheclock story try` (docs/STORY.md "Before turning
 it on"), then set `ONTHECLOCK_STORY_AI=true`, `ONTHECLOCK_STORY_DIR` to a folder on the
-volume and `ANTHROPIC_API_KEY`, and restart. Unset `ONTHECLOCK_STORY_AI` to turn it off.
+volume and `ANTHROPIC_API_KEY`, and restart. Only you see it then; the `recap_ai` feature
+("Feature switches" below) opens it to chosen accounts or everyone. Unset `ONTHECLOCK_STORY_AI` to turn it off.
 
 ## Feature switches (turn a feature on for you, chosen accounts or everyone)
 

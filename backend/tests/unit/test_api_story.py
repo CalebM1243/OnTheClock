@@ -10,12 +10,14 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+from ontheclock.main import create_app
 from ontheclock.research.costs import LIST_PRICES
 from ontheclock.research.live import LiveBudget, LiveSettings
 from ontheclock.story.writer import StoryWriter
 from tests.anthropic_fake import FakeApi, message
 from tests.conftest import FakeSleeperAPI
 from tests.unit.test_api_transactions import LEAGUE, _api, _history, league  # noqa: F401
+from tests.unit.test_features import ADMIN_EMAIL, FRIEND, ORIGIN, _as, _session, _settings
 
 ROUTE = f"/api/v1/sleeper/leagues/{LEAGUE}/story"
 
@@ -257,3 +259,16 @@ def test_a_link_on_another_site_starts_no_writing(tmp_path: Path) -> None:
             assert found["state"] == "none"
         assert fake.counts == []
 
+
+def test_claudes_version_is_the_owners_alone_until_opened(tmp_path: Path) -> None:
+    url = "/api/v1/espn/leagues/555/story"
+    with TestClient(create_app(_settings(tmp_path)), base_url=ORIGIN) as api:
+        _with_writer(api, tmp_path, 1)
+        seen = []
+        for subject, email in (("f", FRIEND), ("b", ADMIN_EMAIL)):
+            key = _as(_session(api, subject, email)[1])
+            api.post("/api/v1/espn/leagues/555/transactions", json=_history(), headers=key)
+            answer = api.get(url, params={"style": "roast"}, headers=key)
+            seen.append(answer.json()["written"])
+        assert seen[0] is None
+        assert seen[1]["state"] == "writing"

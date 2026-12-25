@@ -29,9 +29,10 @@ from ontheclock.adapters.errors import (
 from ontheclock.api import rivalries, transactions
 from ontheclock.api.league_names import own_team
 from ontheclock.api.my_team import MyUser, sleeper_my_team
-from ontheclock.api.security import limit_client, require_token
+from ontheclock.api.security import bearer, limit_client, require_token, same_origin
 from ontheclock.api.waivers import _caller_key, league_place
 from ontheclock.domain.models import DomainModel
+from ontheclock.features import RECAP_AI, feature_on
 from ontheclock.league_copies import Kind, restored
 from ontheclock.rivalry.compute import Game
 from ontheclock.rivalry.service import RivalriesNotReadyError, RivalryService
@@ -329,14 +330,17 @@ def _written(
     style: Style | None,
 ) -> WeekStory:
     """The story with Claude's version beside it. Asking for a style starts its writing
-    when nobody has."""
+    when nobody has: only from our own pages or with a key, so a link on another site
+    can't spend in a signed-in person's name."""
     writer: StoryWriter | None = getattr(request.app.state, "story_writer", None)
-    if writer is None or not writer.on:
+    if writer is None or not writer.on or not feature_on(request, RECAP_AI):
         return story
     if style is None:
         out = WrittenOut(state="none", style=None)
     else:
-        found = writer.write(Ask(platform, league_id, facts, style, _caller_key(request)))
+        ask = Ask(platform, league_id, facts, style, _caller_key(request))
+        ours = bearer(request) is not None or same_origin(request)
+        found = writer.write(ask) if ours else writer.read(ask)
         out = WrittenOut(
             state=found.state,
             style=style,

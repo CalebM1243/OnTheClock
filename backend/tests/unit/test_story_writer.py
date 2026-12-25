@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -18,9 +19,11 @@ import pytest
 from ontheclock.config import Settings
 from ontheclock.research.costs import LIST_PRICES
 from ontheclock.research.live import LiveBudget, LiveSettings
-from ontheclock.story.facts import WeekFacts, story_of
+from ontheclock.rivalry.compute import Game
+from ontheclock.story.facts import Series, WeekFacts, story_of, with_history
 from ontheclock.story.writer import (
     LIMITS,
+    PAUSE,
     Ask,
     StoryWriter,
     Written,
@@ -77,6 +80,14 @@ def make(
     api = FakeApi(*answers, counted=counted)
     budget = LiveBudget(LiveSettings(model=MODEL, **caps), spend_file=tmp_path / "spend.json")
     return StoryWriter(api.sdk(), budget, LIST_PRICES, tmp_path, model=MODEL), api, budget
+
+
+class Clock:
+    def __init__(self) -> None:
+        self.now = datetime.now(UTC)
+
+    def __call__(self) -> datetime:
+        return self.now
 
 
 def ask(who: str = "account:1", **changes: Any) -> Ask:
@@ -165,8 +176,6 @@ async def test_a_reply_that_cant_be_used_is_paid_for_and_not_retried(
     [
         (httpx2.ReadTimeout("slow"), CEILING),
         (failure(500), CEILING),
-        (failure(400, "invalid_request_error"), Decimal(0)),
-        (failure(429, "rate_limit_error"), Decimal(0)),
     ],
 )
 async def test_an_unknown_cost_is_charged_in_full(
@@ -228,9 +237,107 @@ async def test_only_two_are_written_at_once(tmp_path: Path) -> None:
     writer, _api, _ = make(tmp_path, good, good)
     assert writer.write(ask(league_id="1")).state == "writing"
     assert writer.write(ask(league_id="1")).state == "writing"  # the same: not twice
-    assert writer.write(ask(league_id="2")).state == "writing"
-    assert writer.write(ask(league_id="3")).state == "limit"
+    assert writer.write(ask(league_id="2", who="account:2")).state == "writing"
+    assert writer.write(ask(league_id="3", who="account:3")).state == "limit"
     await writer.close()
+
+
+async def test_one_account_has_one_writing_at_a_time(tmp_path: Path) -> None:
+    writer, _api, _ = make(tmp_path, good, good, good)
+    assert writer.write(ask(league_id="1")).state == "writing"
+    assert writer.write(ask(league_id="2")).state == "limit"
+    assert writer.write(ask(league_id="2", who="account:2")).state == "writing"
+    await asyncio.gather(*writer._tasks)
+    assert writer.write(ask(league_id="3")).state == "writing"  # the first is done
+    await writer.close()
+
+
+FREE = [
+    failure(429, "rate_limit_error"),
+    failure(400, "invalid_request_error"),
+    failure(401, "authentication_error"),
+]
+
+
+@pytest.mark.parametrize("at_count", [True, False])
+@pytest.mark.parametrize("refusal", FREE, ids=["busy", "limit", "key"])
+async def test_a_free_refusal_is_not_kept_and_stops_all_writing_for_a_while(
+    tmp_path: Path, refusal: httpx2.Response, at_count: bool
+) -> None:
+    clock = Clock()
+    api = FakeApi(refusal, good, counted=refusal if at_count else 5000)
+    if at_count:
+        api.answers.pop(0)
+    budget = LiveBudget(LiveSettings(model=MODEL), spend_file=tmp_path / "spend.json")
+    writer = StoryWriter(api.sdk(), budget, LIST_PRICES, tmp_path, model=MODEL, clock=clock)
+    assert (await written(writer, ask())).state == "none"
+    assert budget.spent_today == 0
+    assert list(tmp_path.glob("sleeper-*")) == []
+    asked = len(api.counts)
+    assert writer.write(ask()).state == "limit"
+    assert writer.write(ask(league_id="9", who="account:2")).state == "limit"
+    assert len(api.counts) == asked
+    clock.now += PAUSE
+    api.counted = 5000
+    assert (await written(writer, ask())).state == "ready"
+
+
+async def test_a_refused_rewrite_keeps_what_was_paid_for(tmp_path: Path) -> None:
+    writer, _api, _ = make(tmp_path, one_bad_game, failure(429, "rate_limit_error"))
+    found = await written(writer, ask())
+    assert [i for i, _h, _t in found.games] == [0, 2, 3]
+    assert writer.write(ask(league_id="9")).state == "limit"  # the pause holds
+
+
+async def test_records_that_come_later_keep_the_text(tmp_path: Path) -> None:
+    writer, api, _ = make(tmp_path, good)
+    week = facts()
+    await written(writer, ask(facts=week))
+    past = [
+        Game(week.season, week.week, g.first.team, g.second.team, g.first.points, g.second.points)
+        for g in week.games
+    ]
+    told = with_history(week, past)
+    assert told != week
+    assert writer.write(ask(facts=told)).state == "ready"
+    assert len(api.sent) == 1
+
+
+async def test_a_part_about_records_no_longer_there_is_left_out(tmp_path: Path) -> None:
+    def tells_the_run(body: dict[str, Any]) -> dict[str, Any]:
+        said = json.loads(reply(body))
+        said["games"][0]["text"] = "That is 87 in a row now."
+        return message(json.dumps(said), used=(5000, 1000, 0))
+
+    week = facts()
+    first = week.games[0]
+    run = Series(first_wins=87, second_wins=0, ties=0, run_before=86, run_after=87, ended_run=0)
+    told = replace(week, games=(replace(first, series=run), *week.games[1:]))
+    writer, _api, _ = make(tmp_path, tells_the_run)
+    assert [i for i, _h, _t in (await written(writer, ask(facts=told))).games] == [0, 1, 2, 3]
+    found = writer.read(ask(facts=week))
+    assert (found.state, [i for i, _h, _t in found.games]) == ("ready", [1, 2, 3])
+
+
+async def test_a_renamed_team_keeps_the_text_under_its_new_name(tmp_path: Path) -> None:
+    writer, _api, _ = make(tmp_path, good)
+    week = facts()
+    await written(writer, ask(facts=week))
+    table = tuple(
+        replace(line, name="Brand New") if line.name == "Gridiron Goats" else line
+        for line in week.table
+    )
+    found = writer.write(ask(facts=replace(week, table=table)))
+    assert found.state == "ready"
+    assert "Brand New" in json.dumps(found.games)
+    assert "Gridiron Goats" not in json.dumps(found.games)
+
+
+async def test_nothing_is_paid_for_an_account_whose_texts_are_not_kept(tmp_path: Path) -> None:
+    writer, api, _ = make(tmp_path, good)
+    writer.forget("account:1")
+    assert writer.write(ask(platform="espn")).state == "limit"
+    assert api.counts == []
 
 
 async def test_a_changed_week_shows_the_built_in_text(tmp_path: Path) -> None:

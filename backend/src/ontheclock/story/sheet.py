@@ -18,6 +18,8 @@ from ontheclock.story.facts import GameFacts, PlayerLine, Record, SideFacts, Wee
 
 STARTERS = 4
 BENCH = 3
+MEETINGS = "meetings_after_this_game"
+"""A game's head-to-head record; the one part that can come after the week's own read."""
 
 
 @dataclass
@@ -114,7 +116,7 @@ class _Maker:
         }
         if g.series is not None:
             s = g.series
-            out["meetings_after_this_game"] = {
+            out[MEETINGS] = {
                 "winner_wins": allowed.number(s.first_wins),
                 "loser_wins": allowed.number(s.second_wins),
                 "losing_run_ended": allowed.number(s.ended_run),
@@ -171,4 +173,4 @@ def fact_sheet(facts: WeekFacts) -> Sheet:
     return Sheet(sent, tuple(per_game), week, maker.names)
 
 
-__all__ = ["Allowed", "Sheet", "fact_sheet", "fill"]
+__all__ = ["MEETINGS", "Allowed", "Sheet", "fact_sheet", "fill"]

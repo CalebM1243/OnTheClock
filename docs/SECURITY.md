@@ -362,13 +362,15 @@ draft and on one ESPN league.
 ## Week recaps written by a model (money)
 
 When the owner turns them on (`ONTHECLOCK_STORY_AI`, docs/STORY.md "Written by Claude"),
-anyone signed in with a league can start a writing by opening its recap and picking a
-voice.
+anyone the `recap_ai` feature is on for (the owner alone at first) can start a writing by
+opening a league's recap and picking a voice. Only our own pages, or a request with a key,
+can start one.
 
 * **What bounds it.** One writing per league, week and voice, whoever asks. Per league week
   $0.50, per account $1 a day, $3 a day and $20 a month for the server (UTC), each
   request's ceiling reserved before it is sent; an unknown cost is charged in full; no
-  retries by the SDK; two writings at once on the server. The spend survives restarts.
+  retries by the SDK; two writings at once on the server, one an account. After a request
+  that was turned away for nothing, no new one for ten minutes. The spend survives restarts.
 * **What's left.** Many accounts, or many public Sleeper league ids, can use the day's
   and then the month's money, after which everyone gets the built-in recap. Money stays
   within the caps. Also set a spend limit on the key itself in the Claude Console.
