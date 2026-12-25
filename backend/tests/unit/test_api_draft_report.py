@@ -37,6 +37,7 @@ def test_a_sleeper_draft_is_graded_against_the_season(league: FakeSleeperAPI) ->
         assert body["kind"] == "snake"
         assert body["weeksGraded"] == 3
         assert [p["name"] for p in body["picks"]] == ["P star", "P other", "P bad1", "P bad2"]
+        assert body["picks"][0]["playerId"] == "star"  # for his picture
         assert [t["rank"] for t in body["teamDrafts"]] == [1, 2]
         assert body["teamDrafts"][0]["grade"] in {"A+", "A", "A-", "B+", "B"}
         assert body["curve"][0]["slot"] == 1

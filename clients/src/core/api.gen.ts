@@ -1724,6 +1724,7 @@ export interface SeasonDraftPick {
   readonly name: string;
   readonly over: number;
   readonly pickNo: number;
+  readonly playerId?: string;
   readonly position: string | null;
   readonly round: number;
   readonly slot: number;

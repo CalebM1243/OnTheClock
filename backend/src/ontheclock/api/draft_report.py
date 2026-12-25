@@ -24,7 +24,7 @@ from ontheclock.api.league_names import own_team
 from ontheclock.api.look_back import history_is_current
 from ontheclock.api.my_team import MyUser, sleeper_my_team
 from ontheclock.api.security import limit_client, require_token
-from ontheclock.api.transactions import EspnLeagueId, get_card_store, get_service
+from ontheclock.api.transactions import OMITTED_WHEN_OFF, EspnLeagueId, get_card_store, get_service
 from ontheclock.api.waivers import OMITTED, _caller_key, league_place
 from ontheclock.domain.models import DomainModel
 from ontheclock.league_copies import Kind, restored
@@ -54,10 +54,15 @@ class SeasonDraftPick(DomainModel):
     expected: float
     """What the slot returned across this league's draft."""
     over: float
+    player_id: str | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED_WHEN_OFF
+    )
+    """The platform's id: it finds his picture."""
 
     @classmethod
     def of(cls, g: PickGrade) -> SeasonDraftPick:
         return cls(
+            player_id=g.player,
             pick_no=g.pick_no,
             slot=g.slot,
             round=g.round,

@@ -9139,6 +9139,18 @@
       "title": "Pickno",
       "type": "integer"
      },
+     "playerId": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Playerid",
+      "x-omitted": true
+     },
      "position": {
       "anyOf": [
        {

@@ -258,6 +258,7 @@ export function draftReport(extremes = false) {
         teams: TEAMS,
         weeksGraded: WEEKS,
         readAt: "2026-12-16T01:00:00Z",
+        myTeam: 12,
         teamNames: Object.fromEntries(names.map((n, i) => [String(i + 1), n])),
         picks,
         curve: picks.map((p) => ({ slot: p.pickNo, expected: p.expected })),

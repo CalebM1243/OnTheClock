@@ -183,6 +183,41 @@ describe("draft vs reality page", () => {
     }
   });
 
+  it("leads with your own grade, place and picks when your team is known", () => {
+    const draft = REPORT.teamDrafts[1]!;
+    const mine = {
+      ...REPORT,
+      myTeam: 2,
+      teamDrafts: [REPORT.teamDrafts[0]!, { ...draft, worst: STAR }],
+    };
+    const { container } = render(<ReportView report={mine} names={undefined} />);
+    const lead = screen
+      .getByRole("heading", { name: "Draft grades in hindsight" })
+      .closest("section") as HTMLElement;
+    expect(lead.querySelector(".otv-yours-grade")?.textContent).toBe("D");
+    expect(lead.querySelector(".otv-yours-sub")?.textContent).toContain("2nd of 2");
+    expect(lead.querySelector(".otv-yours-sub")?.textContent).toContain("-60.0 pts");
+    const picks = [...lead.querySelectorAll("li")].map((li) => li.textContent);
+    expect(picks[0]).toMatch(/Cold Receiver.*your best/);
+    expect(picks[1]).toMatch(/Star Back.*your worst/);
+    expect(screen.getByRole("heading", { name: "Every team" })).toBeTruthy();
+    expect(container.querySelectorAll("[data-page-heading]")).toHaveLength(1);
+  });
+
+  it("says one pick once, and leads with the list when your team is unknown or ungraded", () => {
+    const { container, rerender } = render(
+      <ReportView report={{ ...REPORT, myTeam: 2 }} names={undefined} />,
+    );
+    expect(container.querySelectorAll(".otv-yours li")).toHaveLength(1);
+    const ungraded = REPORT.teamDrafts.map((t) => (t.team === 2 ? { ...t, grade: "" } : t));
+    for (const report of [REPORT, { ...REPORT, myTeam: 2, teamDrafts: ungraded }]) {
+      rerender(<ReportView report={report} names={undefined} />);
+      expect(container.querySelector(".otv-yours")).toBeNull();
+      expect(screen.queryByRole("heading", { name: "Every team" })).toBeNull();
+      expect(container.querySelectorAll("[data-page-heading]")).toHaveLength(1);
+    }
+  });
+
   it("labels an auction by price", () => {
     const priced = {
       ...REPORT,
