@@ -291,6 +291,13 @@ describe("the page of all leagues", () => {
     expect(document.querySelector(".ola-last")).toBeNull();
   });
 
+  it("adds no card for last year's league once it is renewed (#1617)", async () => {
+    const renewed = { ...change("Chosen", SUNDAY), listed: { previousLeagueId: id(80) } };
+    visit(server({ [id(81)]: renewed, [id(2)]: change("B", SUNDAY) }));
+    await waitFor(() => expect(names()).toHaveLength(2));
+    expect(document.querySelector(".ola-last")).toBeNull();
+  });
+
   it("finishes its look at ten leagues when one of them turns out finished", async () => {
     const over = (): Reply => [409, { detail: "this league's season is over" }];
     const many: Record<string, League> = {};

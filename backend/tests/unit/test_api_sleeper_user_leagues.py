@@ -56,10 +56,10 @@ def test_lists_this_seasons_leagues(sleeper: FakeSleeperAPI) -> None:
     assert response.json() == [
         {"leagueId": "1180000000000000001", "name": "Secret league 1", "teams": 12,
          "guillotine": False, "status": None, "draftId": None,
-         "season": "2026", "lastSeason": False},
+         "season": "2026", "previousLeagueId": None, "lastSeason": False},
         {"leagueId": "1180000000000000002", "name": "Secret league 2", "teams": 10,
          "guillotine": False, "status": None, "draftId": None,
-         "season": "2026", "lastSeason": False},
+         "season": "2026", "previousLeagueId": None, "lastSeason": False},
     ]  # fmt: skip
 
 
@@ -247,3 +247,13 @@ def test_when_a_season_has_had_no_games(
     state = {"season": str(played), "season_type": kind}
     now = datetime.fromisoformat(today).replace(tzinfo=UTC)
     assert _not_started(state, season, now) is expected
+
+
+@pytest.mark.parametrize(("sent", "given"), [("77", "77"), ("0", None), (None, None)])
+def test_a_league_says_which_it_was_renewed_from(
+    sleeper: FakeSleeperAPI, sent: str | None, given: str | None
+) -> None:
+    _offseason(sleeper, this=[_league(3, previous_league_id=sent)], last=[])
+    with _api() as api:
+        (listed,) = api.get("/api/v1/sleeper/users/me_user/leagues").json()
+    assert listed["previousLeagueId"] == given

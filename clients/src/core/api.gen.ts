@@ -1884,6 +1884,7 @@ export interface SleeperUserLeague {
   readonly lastSeason: boolean;
   readonly leagueId: string;
   readonly name: string;
+  readonly previousLeagueId: string | null;
   readonly season: string | null;
   readonly status: string | null;
   readonly teams: number | null;

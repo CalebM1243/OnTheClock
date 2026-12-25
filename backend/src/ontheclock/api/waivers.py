@@ -859,6 +859,8 @@ class SleeperUserLeague(DomainModel):
     """The league's draft, when Sleeper names one."""
     season: str | None = None
     """The season the league is for."""
+    previous_league_id: str | None = None
+    """Last year's league this one was renewed from, when Sleeper names it."""
     last_season: bool = False
     """Last season's league, not renewed: listed only when asked for (``last=true``)."""
 
@@ -911,8 +913,15 @@ def _listed(league: SleeperLeague, season: str, *, last: bool = False) -> Sleepe
         status=league_status(league.status),
         draft_id=league_draft_id(league.draft_id),
         season=season,
+        previous_league_id=_earlier_id(league.previous_league_id),
         last_season=last,
     )
+
+
+def _earlier_id(value: str | None) -> str | None:
+    """Sleeper sends "0" or nothing for a league that wasn't renewed."""
+    found = league_draft_id(value)  # the same shape: digits, not too long
+    return None if found == "0" else found
 
 
 def _not_started(state: Mapping[str, Any], season: int, now: datetime) -> bool:

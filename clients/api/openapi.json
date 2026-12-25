@@ -9993,6 +9993,17 @@
       "title": "Name",
       "type": "string"
      },
+     "previousLeagueId": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Previousleagueid"
+     },
      "season": {
       "anyOf": [
        {
