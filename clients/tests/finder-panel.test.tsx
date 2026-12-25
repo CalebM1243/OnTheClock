@@ -463,3 +463,35 @@ describe("the Find button", () => {
     expect(screen.queryByRole("searchbox")).toBeNull();
   });
 });
+
+describe("the finder on a phone", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("goes to the top, over the keyboard, and has a Close that goes back to the card", () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query === "(max-width: 600px)",
+      addEventListener() {},
+      removeEventListener() {},
+    }));
+    const to: string[] = [];
+    Element.prototype.scrollIntoView = function (this: Element) {
+      to.push(this.className);
+    };
+    render(draw(onClock()));
+    expect(to).toEqual([]);
+    const box = input();
+    expect(to).toEqual(["otc-finder"]);
+    type("metcalf");
+    expect(input()).toBe(box);
+    expect(to).toEqual(["otc-finder"]); // typing moves nothing
+    press("Close");
+    expect(screen.queryByRole("searchbox")).toBeNull();
+    expect(to.at(-1)).toBe("otc-fade");
+  });
+
+  it("has no Close of its own on a wide screen, where the card's button is in sight", () => {
+    render(draw(onClock()));
+    open();
+    expect(screen.queryByRole("button", { name: "Close" })).toBeNull();
+  });
+});

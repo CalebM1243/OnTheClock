@@ -805,7 +805,8 @@ function OnBlock({ block }: { readonly block: OnBlockView }) {
 /** How many of the players found are brought into sight. */
 const FOUND_IN_SIGHT = 3;
 
-/** On a phone the finder's box stands below the player on the block, off the screen (#1572).
+/** On a phone the finder's box stands below the player on the block (#1572) or the best
+ * pick, off the screen or with the keyboard over what it finds.
  * The box must stay where it is in the page (moving a box that has the cursor puts an
  * iPhone's keyboard away), so while it is in use the panel is scrolled to it: the box and
  * what it found are then first under the tabs, and the header says who is being sold.
@@ -1208,6 +1209,7 @@ function AdviceFinder({
       what="the options"
       focusOnOpen={finder.focusNow}
       onFocusChange={finder.hasCursor}
+      onClose={isNarrowScreen() ? finder.toggle : undefined}
     />
   );
 }
@@ -1237,11 +1239,22 @@ function AdviceList(props: {
       </>
     );
   }
-  // One shape whatever the card is (best pick or the plan), so that the finder keeps its
-  // place, its text and its focus when the advice changes under it.
+  return <AdviceOptions advice={advice} mine={mine} odds={props.odds} finder={finder} />;
+}
+
+/** The best pick or the plan, and the other options. One shape whatever the card is, so that
+ * the finder keeps its place, its text and its focus when the advice changes under it. */
+function AdviceOptions(props: {
+  readonly advice: AdviceView;
+  readonly mine: boolean;
+  readonly odds: OddsView;
+  readonly finder: FinderCtx;
+}) {
+  const { advice, mine, finder } = props;
   const plan = advice.plan;
+  const list = useBoxOnTop(finder.expanded, null, false);
   return (
-    <div class="otc-fade">
+    <div class="otc-fade" ref={list} data-open={finder.expanded || undefined}>
       <Dynasty banner={advice.dynasty} />
       {plan === null ? (
         <BestCard advice={advice} mine={mine} finder={finder} />
