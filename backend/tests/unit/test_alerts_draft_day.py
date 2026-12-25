@@ -304,7 +304,7 @@ async def test_an_espn_date_from_an_old_visit_says_so(store: PushStore) -> None:
         "Draft Saturday at 6:00 PM\n"
         "Gamma. You pick 1st.\n"
         "ESPN: use a computer with the Handcuff extension.\n"
-        "ESPN dates are as of your last ESPN visit."
+        "Open your league on ESPN to check its date."
     ]
 
 

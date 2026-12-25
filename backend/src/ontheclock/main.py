@@ -1257,7 +1257,7 @@ def _add_prediction_marks(app: FastAPI, holders: AccountDataHolders) -> None:
 
     holders.register(
         "autopick-marks",
-        "Which teams you marked as on autopick in drafts (server memory only)",
+        "Which teams you marked as on autopick in drafts (gone when we restart)",
         count=marks_count,
         forget=marks_forget,
     )
@@ -1433,7 +1433,7 @@ def _add_yahoo_data(app: FastAPI, holders: AccountDataHolders) -> None:
 
     holders.register(
         "yahoo-live-drafts",
-        "Yahoo drafts being followed live (server memory only)",
+        "Yahoo drafts being followed live (gone when we restart)",
         count=yahoo_count,
         forget=yahoo_forget,
     )

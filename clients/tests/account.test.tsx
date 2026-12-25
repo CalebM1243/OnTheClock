@@ -532,15 +532,13 @@ describe("the page's cards", () => {
       );
     render(<AccountApp serverUrl={BASE} storage={keyed()} fetch={fetch} />);
     await screen.findByText(
-      "We keep something about you in 1 of 4 places. Some counts couldn't be read just now.",
+      "Besides your account, we keep 1 thing about you. We couldn't check all of them just now.",
     );
     const outer = document.querySelector<HTMLDetailsElement>(".ota-fold");
     expect(outer?.open).toBe(false);
     const inner = outer?.querySelector<HTMLDetailsElement>("details");
     expect(inner?.open).toBe(false);
-    expect(inner?.textContent).toContain(
-      "Nothing is kept in the other 2 places we could keep something",
-    );
+    expect(inner?.textContent).toContain("2 more things we could keep, and don't have from you");
     // Shown outside the inner fold: the count and the failed one.
     const shown = [...(outer?.querySelectorAll(":scope > dl dt") ?? [])].map((d) => d.textContent);
     expect(shown).toEqual(["Notes", "Failed"]);
@@ -559,9 +557,7 @@ describe("the page's cards", () => {
       );
     render(<AccountApp serverUrl={BASE} storage={keyed()} fetch={fetch} />);
     await screen.findByText("We keep nothing about you beyond this account.");
-    expect(
-      screen.getByText("Nothing is kept in any of the 1 places we could keep something"),
-    ).toBeTruthy();
+    expect(screen.getByText("1 thing we could keep, and don't have from you")).toBeTruthy();
   });
 
   it("tells an access-key account that signing out forgets the key on this device", async () => {

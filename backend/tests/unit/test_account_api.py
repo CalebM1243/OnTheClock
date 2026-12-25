@@ -131,7 +131,7 @@ def test_an_account_sees_what_is_kept_about_it(
     assert body["sessions"] == []
     assert body["kept"] == [
         {
-            "what": "Which teams you marked as on autopick in drafts (server memory only)",
+            "what": "Which teams you marked as on autopick in drafts (gone when we restart)",
             "count": 0,
         },
         {"what": "Your notes and tags on players (prep board)", "count": 0},
@@ -170,7 +170,7 @@ def test_an_account_sees_what_is_kept_about_it(
             "count": 0,
         },
         {"what": "Written week recaps of ESPN leagues", "count": 0},
-        {"what": "Yahoo drafts being followed live (server memory only)", "count": 0},
+        {"what": "Yahoo drafts being followed live (gone when we restart)", "count": 0},
         {
             "what": "Your connection to Yahoo, encrypted (it can only read your fantasy leagues)",
             "count": 0,

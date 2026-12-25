@@ -33,8 +33,8 @@ export const RECAP_LABEL = "Week recap";
 export const DRAFTS_LABEL = "Before my drafts";
 export const ALL_LABEL = "All my leagues";
 export const ALL_NOTE =
-  "Adds each league you join. Turning it on turns draft reminders on too; off drops the " +
-  "leagues it added.";
+  "A league you join later is added by itself. Turning this on also turns on draft " +
+  "reminders. Turning it off takes out the leagues it added.";
 export const LEAGUES_HEAD = "Leagues";
 export const NO_LEAGUE =
   "No league is chosen yet. Turn on all my leagues, or tick one on its Lineup tab.";

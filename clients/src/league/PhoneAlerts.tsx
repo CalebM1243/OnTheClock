@@ -456,7 +456,7 @@ function Switch(props: {
           {...hold(busy)}
           onClick={() => !busy && props.alerts.retry()}
         >
-          Finish
+          Alert me for my leagues
         </button>
       )}
       {!state.almost && (

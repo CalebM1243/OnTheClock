@@ -73,7 +73,7 @@ TabReader = Callable[[int, str], Awaitable[tuple[WaiverAdvice, Kept] | None]]
 
 
 def read_note(read_at: datetime, zone: str) -> str:
-    """ "As of ESPN at Sat 9:10 PM.", in the person's time zone when known."""
+    """ "From ESPN, Sat 9:10 PM.", in the person's time zone when known."""
     local, label = in_zone(read_at, zone)
     return f"{AGE_LINE}{local:%a} {clock_text(local)}{label}."
 

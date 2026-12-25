@@ -799,7 +799,7 @@ describe("connectionView", () => {
     ["finished", "ended", "Draft over", false, false],
     ["unauthorized", "problem", "Not signed in", true, true],
     ["notFound", "problem", "Not found", true, false],
-    ["refused", "problem", "Refused", true, false],
+    ["refused", "problem", "Update needed", true, false],
     ["gaveUp", "problem", "Offline", true, true],
     ["unconfigured", "problem", "Not set up", false, true],
     ["reload", "problem", "Reload needed", false, false],
