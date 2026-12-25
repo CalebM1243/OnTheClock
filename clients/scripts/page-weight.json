@@ -1,6 +1,6 @@
 {
   ".": 6600,
-  ". +boot-app": 114600,
+  ". +boot-app": 115100,
   ". +open": 30000,
   "account": 43100,
   "board": 85800,
@@ -21,10 +21,14 @@
   "terms": 5700,
   "board+later": 11100,
   "dynasty+later": 5100,
-  "keepers+later": 7700,
-  "practice+later": 6900,
-  "scouting+later": 7700,
+  "keepers+later": 8700,
+  "practice+later": 7900,
+  "scouting+later": 8700,
   "guillotine": 35000,
   "handcuffs": 38700,
-  "cheatsheet+later": 3300
+  "cheatsheet+later": 3300,
+  "account+later": 1000,
+  "rewind+later": 1000,
+  "stats+later": 1000,
+  "strategies+later": 1000
 }
