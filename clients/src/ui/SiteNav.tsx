@@ -113,6 +113,9 @@ export const SIDEWAYS = "(min-width: 641px) and (max-height: 450px)";
 const PHONE = "(max-width: 720px), (max-height: 450px) and (pointer: coarse)";
 /** A narrow page with little height and a mouse: a computer zoomed far in. */
 const ZOOMED = "(max-width: 720px) and (max-height: 400px) and (pointer: fine)";
+/** A touch screen on its side, wide enough for a word beside each picture. An iPhone page
+ * zoomed to 150% has as little height, but only 260 px of width. */
+const TURNED = "(min-width: 480px) and (max-height: 450px) and (pointer: coarse)";
 const SAFE = "env(safe-area-inset-bottom, 0px)";
 
 /** CSS for the menu; each page adds it to its own styles. */
@@ -140,7 +143,7 @@ export const SITE_NAV_CSS = `
   /* With the keyboard up the bar would float over the field being typed in. */
   body:has(input:not([type="checkbox"], [type="radio"], [type="range"], [type="button"], [type="submit"]):focus, textarea:focus) .ot-bar { display: none; }
 }
-@media (max-height: 450px) and (pointer: coarse) {
+@media ${TURNED} {
   .ot-bar { height: calc(48px + ${SAFE}); }
   .ot-bar a { flex-direction: row; gap: 6px; }
   .ot-bar + .ot-sitefoot { padding-bottom: calc(48px + ${SAFE}); }

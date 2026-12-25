@@ -87,6 +87,8 @@ export const LEAGUE_CSS = `
 @media ${SIDEWAYS} {
   /* "Back to More" stands right under the tabs, where "More" leads to the same list. */
   .ots-frame .otl-stick ~ .otl-back { display: none; }
+  /* The league's name stays inside the header, which is lower here. */
+  .ots-frame .otl-headpick { top: calc(env(safe-area-inset-top, 0px) + 2px); }
   /* "Back to All leagues" keeps its place, at the start of the line. */
   .otl-bar { flex-flow: row wrap; align-items: center; }
   .ots-frame .otl-bar > .otl-back { align-self: center; margin-block: 0; }
