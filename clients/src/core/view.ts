@@ -39,7 +39,7 @@ import {
   slotsByManager,
 } from "./format";
 import type { GoneHit } from "./finder";
-import { teamSheet, type TeamSheet } from "./my-team";
+import { openStarterFor, teamSheet, type TeamSheet } from "./my-team";
 import { injuryLookup, type InjuryLookup, type InjuryView } from "./injury";
 import type { LiveMessage, NewsFlag } from "./messages";
 import { reportView, type ReportView } from "./report-view";
@@ -126,6 +126,17 @@ export interface ClockView {
   readonly picksBefore?: number;
   /** Names the person's turn now under way (`mine`): the pick they are up for. */
   readonly turn?: string;
+  /** In an auction: the person's money and the spots it still has to fill. */
+  readonly money?: { readonly left: number; readonly spots: number };
+  /** In an auction: the latest player sold is the person's, until the next sale. */
+  readonly won?: boolean;
+}
+
+/** The most the person was ready to pay for the player sold last, where the page knows it
+ * (practice). Matched by name: the page may hear of a sale before the board does. */
+export interface LastBid {
+  readonly name: string;
+  readonly most: number;
 }
 
 /** One research finding behind a player's numbers, in words. The summary is text
@@ -223,8 +234,6 @@ export interface AuctionRow {
 }
 
 export interface AuctionView {
-  /** "$112 left · 13 spots to fill". */
-  readonly budget: string;
   /** The most the team can bid on one player and still fill every spot at $1. */
   readonly maxBid: number;
   /** The most any other team can bid. */
@@ -261,6 +270,8 @@ export interface OnBlockView {
   readonly name: string | null;
   readonly position: Position | null;
   readonly nflTeam: string | null;
+  /** The high bid, in dollars. */
+  readonly bid: number;
   /** The high bid and who holds it: "$3 by Team 2", "$3 by you". */
   readonly bidLine: string;
   /** Seconds until bidding ends, as Sleeper set it; null when unknown. */
@@ -272,6 +283,8 @@ export interface OnBlockView {
   readonly detail: string;
   /** The most to bid on him; null when he isn't on the sheet. */
   readonly bidUpTo: number | null;
+  /** What he will likely go for (it is in `detail`); null when he isn't on the sheet. */
+  readonly likelyPrice: number | null;
 }
 
 /** The player the person has just drafted, shown where the grey shapes of the wait for
@@ -831,20 +844,21 @@ function clockView(
   snapshot: DraftSnapshot,
   managerId: string | null,
   nowMs: number,
-  choosing: number | null = null,
+  auction: { readonly choosing: number | null; readonly lastBid: LastBid | null },
 ): ClockView | null {
   if (snapshot.status === "complete") {
     return { mode: "complete", headline: "Draft complete", sub: "", secondsLeft: null };
   }
   if (snapshot.status === "pre_draft") return preDraftClock(snapshot, managerId, nowMs);
   const up = snapshot.onTheClock;
-  if (snapshot.context.settings.draftType === "auction" || up === null) {
-    return noOrderClock(snapshot, managerId, choosing);
+  if (snapshot.context.settings.draftType === "auction") {
+    return auctionClock(snapshot, managerId, auction.choosing, auction.lastBid);
   }
+  if (up === null) return noOrderClock(snapshot);
   return pickClock(snapshot, up, managerId, nowMs);
 }
 
-/** "1 player bought", "30 players bought". */
+/** "1 pick made", "30 picks made". */
 function countOf(n: number, one: string, many: string): string {
   return `${n} ${n === 1 ? one : many}`;
 }
@@ -870,32 +884,71 @@ function nominatingWords(
   return { mine: false, headline: `${name} is nominating` };
 }
 
-/** The clock when no one is on it in order: an auction, or a board without an order. */
-function noOrderClock(
-  snapshot: DraftSnapshot,
-  managerId: string | null = null,
-  choosing: number | null = null,
-): ClockView {
-  const auction = snapshot.context.settings.draftType === "auction";
-  const sub = auction
-    ? countOf(snapshot.picksMade, "player bought", "players bought")
-    : countOf(snapshot.picksMade, "pick made", "picks made");
-  const nominating = auction ? nominatingWords(snapshot, managerId, choosing) : null;
-  if (nominating !== null) {
-    return {
-      mode: nominating.mine ? "mine" : "noOrder",
-      headline: nominating.headline,
-      sub,
-      secondsLeft: null,
-      ...(nominating.mine ? { turn: `nominate-${snapshot.picksMade}` } : {}),
-    };
-  }
+/** The clock of a board without an order. */
+function noOrderClock(snapshot: DraftSnapshot): ClockView {
   return {
     mode: "noOrder",
     headline: snapshot.status === "paused" ? "Draft paused" : "Draft in progress",
-    sub,
+    sub: countOf(snapshot.picksMade, "pick made", "picks made"),
     secondsLeft: null,
   };
+}
+
+/** The latest sale in words, and whether the player went to the person. */
+function saleWords(
+  snapshot: DraftSnapshot,
+  sale: DraftPick,
+  managerId: string | null,
+  lastBid: LastBid | null,
+): { readonly mine: boolean; readonly words: string } {
+  const { name } = sale.player;
+  const price = sale.auctionAmount === null ? "" : ` for $${sale.auctionAmount}`;
+  const buyer = snapshot.context.slotToManagerId[String(sale.draftSlot)];
+  if (managerId !== null && buyer === managerId) {
+    return { mine: true, words: `You got ${name}${price}` };
+  }
+  const by = managerName(sale.manager, sale.draftSlot);
+  const tried = lastBid !== null && lastBid.name === name && lastBid.most > 0;
+  const stopped = tried ? `. You stopped at $${lastBid.most}` : "";
+  return { mine: false, words: `${name} to ${by}${price}${stopped}` };
+}
+
+/** The person's own money, where the board knows it. */
+function moneyOf(snapshot: DraftSnapshot, managerId: string | null): Pick<ClockView, "money"> {
+  const team = snapshot.teams.find((candidate) => candidate.managerId === managerId);
+  if (team === undefined || team.budgetLeft === null) return {};
+  return { money: { left: team.budgetLeft, spots: team.rosterSpotsLeft } };
+}
+
+/** The clock of an auction: which sale it is or whose turn it is to put a player up, how
+ * the last sale went, and the person's money, always in the same place. */
+function auctionClock(
+  snapshot: DraftSnapshot,
+  managerId: string | null,
+  choosing: number | null,
+  lastBid: LastBid | null,
+): ClockView {
+  // Keepers were not bid on.
+  const sold = snapshot.picks.filter((pick) => !pick.isKeeper).sort((a, b) => a.pickNo - b.pickNo);
+  const latest = sold.at(-1);
+  const sale = latest === undefined ? null : saleWords(snapshot, latest, managerId, lastBid);
+  const sub = sale?.words ?? "Nobody sold yet";
+  const same = { secondsLeft: null, ...moneyOf(snapshot, managerId) };
+  if (snapshot.status === "paused") {
+    return { ...same, mode: "noOrder", headline: "Draft paused", sub };
+  }
+  const nominating = nominatingWords(snapshot, managerId, choosing);
+  if (nominating?.mine === true) {
+    const turn = `nominate-${snapshot.picksMade}`;
+    return { ...same, mode: "mine", headline: nominating.headline, sub, turn };
+  }
+  if (latest !== undefined && sale?.mine === true) {
+    const price = latest.auctionAmount === null ? "" : `Yours for $${latest.auctionAmount}`;
+    const headline = `You got ${latest.player.name}`;
+    return { ...same, mode: "noOrder", headline, sub: price, won: true };
+  }
+  const headline = nominating?.headline ?? `Sale ${sold.length + 1}`;
+  return { ...same, mode: "noOrder", headline, sub };
 }
 
 /** "Sat, Aug 28, 7:00 PM", in the device's own time zone. */
@@ -1583,9 +1636,25 @@ function offSheet(
 
 function notListed(sheet: AuctionAdvice): string {
   const most = sheet.options.at(-1)?.worth ?? 0;
-  return most > 0
-    ? `Not on your sheet: worth at most $${most} to you`
-    : "Not on your sheet: he adds nothing to your team";
+  return most > 0 ? `Worth at most $${most} to you` : "He adds nothing to your team";
+}
+
+/** For a player who adds nothing while a starting spot he could fill is open: what that
+ * means, so it doesn't read against "Need K" (#1510). Null with no such spot. */
+function stillNeeded(
+  block: AuctionBlock,
+  position: Position | null,
+  team: TeamState | null,
+): string | null {
+  if (position === null) return null;
+  const slot = team === null ? null : openStarterFor(team.openSlots, position);
+  if (team === null || slot === null) return null;
+  const name = slotName(slot);
+  const need = `No better than a free agent. You still need ${/^(RB|LB|IDP)/.test(name) ? "an" : "a"} ${name}`;
+  // The next bid, said only while a dollar or two gets him and every spot keeps its dollar.
+  const next = block.bid + 1;
+  if (next > 2 || (team.maxBid ?? 0) < next) return `${need}.`;
+  return `${need}, and $${next} is fine if you like ${position === "DEF" ? "it" : "him"}.`;
 }
 
 /** A player on the sheet: raise while the bid is under the most to bid on him (his
@@ -1595,6 +1664,7 @@ function onSheet(
   youLead: boolean,
   option: AuctionOption,
   maxBid: number | null,
+  team: TeamState | null,
 ): Verdict {
   const most = Math.min(option.bidUpTo, maxBid ?? option.bidUpTo);
   const capped = most < option.worth;
@@ -1609,11 +1679,17 @@ function onSheet(
     const worth = capped
       ? `Worth $${option.worth} to you, more than you can bid`
       : `Worth $${option.worth} to you`;
-    const detail = `${worth} · likely $${option.price}`;
+    const detail = `${worth} · likely to go for $${option.price}`;
     return { verdict: "bid", headline: `Bid up to $${most}`, detail, bidUpTo: most };
   }
   // A team defense is "it" (#1490).
   const defense = option.position === "DEF";
+  if (option.worth === 0) {
+    const open = stillNeeded(block, option.position, team);
+    if (open !== null) {
+      return { verdict: "letGo", headline: "No need to bid", detail: open, bidUpTo: most };
+    }
+  }
   const detail =
     option.worth === 0
       ? `${defense ? "It" : "He"} adds nothing to your team`
@@ -1662,18 +1738,21 @@ function onBlockView(
   const mySlot = slotsByManager(snapshot.context).get(managerId) ?? null;
   const youLead = block.bidderSlot !== null && block.bidderSlot === mySlot;
   const option = sheetOption(sheet, block.playerId);
-  const maxBid = snapshot.teams.find((team) => team.managerId === managerId)?.maxBid ?? null;
+  const team = snapshot.teams.find((each) => each.managerId === managerId) ?? null;
+  const maxBid = team?.maxBid ?? null;
   const verdict =
     option === null
       ? offSheet(block, youLead, sheet, maxBid)
-      : onSheet(block, youLead, option, maxBid);
+      : onSheet(block, youLead, option, maxBid, team);
   const left = block.endsAt === null ? null : Math.ceil((block.endsAt - sleeperNow) / 1000);
   return {
     playerId: block.playerId,
     injury: injury(block.playerId),
     ...blockPlayer(option, nflTeams),
+    bid: block.bid,
     bidLine: bidLine(block, snapshot, mySlot),
     secondsLeft: left === null ? null : Math.max(0, left),
+    likelyPrice: option?.price ?? null,
     ...verdict,
   };
 }
@@ -1742,7 +1821,6 @@ function auctionView(
   notes.push(...sourceNotes(served));
   if (sheet.spotsLeft === 0) return noAdvice("none", "Your roster is full.", notes);
   if (sheet.options.length === 0) return noAdvice("none", "No players left to buy.", notes);
-  const spots = sheet.spotsLeft === 1 ? "1 spot" : `${sheet.spotsLeft} spots`;
   const fresh = served.advice.engineVersion === snapshot.version;
   const taken = takenPlayers(snapshot);
   const injury = injuryLookup(served);
@@ -1759,7 +1837,6 @@ function auctionView(
     title: "Worth to you",
     dynasty: dynastyBanner(served.dynasty),
     auction: {
-      budget: `$${sheet.budgetLeft} left · ${spots} to fill`,
       maxBid: sheet.maxBid,
       othersMaxBid: Number.isFinite(sheet.othersMaxBid) ? sheet.othersMaxBid : null,
       heat: heatLine(sheet.roomHeat),
@@ -2845,10 +2922,14 @@ function shownClock(
   snapshot: DraftSnapshot,
   managerId: string | null,
   nowMs: number,
+  lastBid: LastBid | null,
 ): ClockView | null {
   return followingStopped(state)
     ? null
-    : clockView(snapshot, managerId, nowMs, choosingSlot(state));
+    : clockView(snapshot, managerId, nowMs, {
+        choosing: choosingSlot(state),
+        lastBid,
+      });
 }
 
 /** Words for a chosen team that is not in the draft; null when it is, or none chosen. */
@@ -2867,6 +2948,7 @@ export function buildView(
   slot: number | null,
   nowMs: number,
   refind: Refind | null = null,
+  lastBid: LastBid | null = null,
 ): PanelView {
   const snapshot = state.live?.snapshot ?? null;
   const base = connectionView(state.connection, snapshot !== null, {
@@ -2879,7 +2961,7 @@ export function buildView(
   const managerId = slot === null ? null : (snapshot.context.slotToManagerId[String(slot)] ?? null);
   const nflTeams = knownNflTeams(snapshot, state.advice);
   const teams = teamChoices(snapshot);
-  const clock = shownClock(state, snapshot, managerId, nowMs);
+  const clock = shownClock(state, snapshot, managerId, nowMs, lastBid);
   const behind = state.live.feed === "stopped" || snapshot.stale;
   const report = reportView(state, slot);
   const moment = momentOf(clock, nowMs);

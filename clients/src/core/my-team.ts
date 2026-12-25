@@ -171,3 +171,15 @@ function byPosition(
   const rows = sorted.map((entry) => row(entry.player.position ?? "?", entry));
   return { summary, rows, bench: [], benchOpen: 0, byPosition: true };
 }
+
+/** The narrowest open starting slot that would take this position, or null: the same
+ * open slots the "My team" bar's "Need …" counts. */
+export function openStarterFor(
+  openSlots: Readonly<Record<string, number | undefined>>,
+  position: Position,
+): string | null {
+  const open = Object.keys(openSlots).filter(
+    (slot) => (openSlots[slot] ?? 0) > 0 && (ELIGIBLE[slot]?.includes(position) ?? false),
+  );
+  return open.sort(bySpecificity)[0] ?? null;
+}

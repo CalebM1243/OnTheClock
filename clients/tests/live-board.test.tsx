@@ -69,11 +69,9 @@ describe("the just taken line", () => {
     );
   });
 
-  it("says price and team in an auction", () => {
+  it("is gone in an auction: its clock says the last sale", () => {
     const sold = [pick(1, 12, { auctionAmount: 41 })];
-    expect(justTaken(draft(sold, { type: "auction" }))).toBe(
-      "Just taken: Player Number1 $41 to Team name 1",
-    );
+    expect(justTaken(draft(sold, { type: "auction" }))).toBeNull();
   });
 
   it("leaves out keepers, and an undone pick leaves the line", () => {

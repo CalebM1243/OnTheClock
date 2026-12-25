@@ -3,11 +3,14 @@ import { PANEL_CSS } from "../ui/styles";
 
 /** The live draft on a phone held sideways (#1513): the league, the clock and My team share one
  * row, and under the tabs the best pick stands beside the other options, which scroll while he
- * stays. The other tabs keep the whole width. For the draft page and a practice draft; the
+ * stays. The other tabs keep the whole width. An auction's box stays wide enough to read,
+ * with the position buttons under it (#1572). For the draft page and a practice draft; the
  * extension's panel is narrow. */
 const PANEL = ":is(#app > .otc, #app .otp-advice > .otc)";
-/** An answer with a card and a list to put beside it. */
-const TWO = ".otc-fade:has(> :is(.otc-card, .otc-nominate) ~ :is(.otc-table, .otc-finder))";
+/** An answer with a card and a list to put beside it. The search box counts as its list, so
+ * the columns stay when nothing is found (#1572). */
+const TWO =
+  ".otc-fade:has(> :is(.otc-card, .otc-nominate, .otc-money-card) ~ :is(.otc-table, .otc-finder))";
 /** What stands on the left: the best pick or the plan; in an auction who is up for bids,
  * else whom to put up on the person's turn to do so, else the money. */
 const PUT_UP = "> .otc-nominate ~ .otc-money-card";
@@ -48,6 +51,10 @@ export const PAGE_PANEL_CSS = `${PANEL_CSS}
   ${PANEL} .otc-finder-top { flex: 1 1 auto; min-width: 0; max-width: 410px; }
   ${PANEL} .otc-find-pos { flex-wrap: nowrap; align-items: center; }
   ${PANEL} .otc-find-btn { min-width: 40px; padding: 0 8px; }
+  ${PANEL} .otc-money-card ~ .otc-finder { flex-wrap: wrap; }
+  ${PANEL} .otc-money-card ~ .otc-finder .otc-finder-top { flex: 1 0 200px; }
+  ${PANEL} .otc-money-card ~ .otc-finder .otc-find-btn { min-width: 40px; padding: 0 8px; }
+  ${PANEL} .otc-fade[data-open] .otc-finder ~ .otc-nominate { display: none; }
   ${PANEL} ${TWO} .otc-row { min-height: 0; padding-block: 7px; }
   ${PANEL} ${TWO} .otc-row-head { padding-bottom: 4px; white-space: nowrap; }
   ${PANEL} ${TWO} .otc-table[data-cols="options"] :is(.otc-row, .otc-row-head) { grid-template-columns: 16px minmax(0, 1fr) 52px 52px; }

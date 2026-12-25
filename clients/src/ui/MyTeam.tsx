@@ -7,7 +7,7 @@ import type { ComponentChildren, JSX } from "preact";
 import { createContext } from "preact";
 import { useContext, useEffect, useRef, useState } from "preact/hooks";
 
-import type { MyTeamView } from "../core/view";
+import type { MyTeamView, OnBlockView } from "../core/view";
 import type { SheetRow } from "../core/my-team";
 import { Pos } from "./words";
 import { Pic } from "./pics";
@@ -25,6 +25,8 @@ function focusIn(element: HTMLElement): boolean {
 export interface TeamPlayers {
   /** The row's picture, as a way into his details. */
   readonly picture: (row: SheetRow & { name: string; playerId: string }) => JSX.Element;
+  /** The same for the player up for bids. */
+  readonly block?: (block: OnBlockView, name: string) => JSX.Element;
   /** The person's turn has started: anything over the advice must go. */
   readonly myTurn: () => void;
 }

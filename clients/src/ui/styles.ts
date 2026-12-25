@@ -83,6 +83,23 @@ export const PANEL_CSS = `
 .otc-clock[data-mode="waiting"] .otc-clock-sub { display: block; white-space: nowrap; text-overflow: ellipsis; }
 .otc-clock-time { font-weight: 700; font-size: 32px; line-height: 1; color: var(--soft); flex-shrink: 0; padding: 6px 0; }
 .otc-clock[data-mode="mine"] .otc-clock-time { font-size: 40px; color: var(--accent-ink); }
+/* An auction has no pick clock: the person's money stands in its place, and a player won
+   lights the block until the next sale. */
+.otc-clock-text[data-now] { position: relative; }
+.otc-clock-text[data-now] > span { visibility: hidden; }
+.otc-now { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; gap: 2px; min-width: 0; padding: 0; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.otc-now::after { content: ""; position: absolute; inset: -10px 0; }
+.otc-now-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 700; font-size: 20px; line-height: 1.15; }
+.otc-now-facts { display: flex; flex-wrap: wrap; gap: 0 4px; font-size: 13px; line-height: 1.3; white-space: nowrap; }
+.otc-now-time { margin-left: 4px; font-weight: 700; }
+.otc-now-time[data-low="true"] { color: var(--low); }
+.otc-clock-money { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; flex-shrink: 0; }
+.otc-clock-money b { font-weight: 700; font-size: 32px; line-height: 1; }
+.otc-clock-money span { font-size: 13px; line-height: 1.3; color: var(--muted); white-space: nowrap; }
+.otc-clock[data-mode="mine"] .otc-clock-money span { color: var(--accent-ink); font-weight: 600; }
+.otc-clock[data-mode="mine"][data-behind="true"] .otc-clock-money span { color: inherit; }
+.otc-clock[data-won="true"] { background: color-mix(in srgb, var(--good) 18%, var(--raised)); box-shadow: inset 0 0 0 2px var(--good); }
+.otc-clock[data-won="true"] :is(.otc-clock-sub, .otc-clock-money span) { color: var(--text); }
 .otc-clock-time[data-low="true"] { color: var(--low); }
 .otc-clock[data-mode="mine"] .otc-clock-time[data-low="true"] { margin-right: -8px; padding: 6px 8px; border-radius: 10px; background: var(--accent-ink); color: var(--accent); }
 
@@ -111,7 +128,7 @@ export const PANEL_CSS = `
 .otc-tabs .otc-tab:focus-visible { outline-offset: -3px; border-radius: 6px; }
 
 .otc-body:focus-visible { outline: 2px solid var(--link); outline-offset: -2px; }
-.otc-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 12px 12px 24px; -webkit-mask-image: linear-gradient(#000 calc(100% - 24px), transparent); mask-image: linear-gradient(#000 calc(100% - 24px), transparent); display: flex; flex-direction: column; gap: 12px; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.otc-body { position: relative; flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 12px 12px 24px; -webkit-mask-image: linear-gradient(#000 calc(100% - 24px), transparent); mask-image: linear-gradient(#000 calc(100% - 24px), transparent); display: flex; flex-direction: column; gap: 12px; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 .otc-fade { display: flex; flex-direction: column; gap: 16px; }
 .otc-empty { margin: auto; max-width: 320px; text-align: center; color: var(--soft); font-size: 15px; line-height: 1.45; display: flex; flex-direction: column; gap: 16px; align-items: center; padding: 24px 0; overflow-wrap: anywhere; }
 .otc-empty-mark { width: 56px; height: 56px; border-radius: 14px; background: var(--raised); color: var(--muted); display: flex; align-items: center; justify-content: center; }
@@ -119,6 +136,7 @@ export const PANEL_CSS = `
 .otc-empty-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
 .otc-updating { position: sticky; top: 0; z-index: 3; align-self: center; height: 32px; margin: -4px 0 -40px; padding: 0 14px 0 10px; border-radius: 999px; background: var(--text); color: var(--bg); box-shadow: 0 4px 16px var(--shadow); display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; white-space: nowrap; flex-shrink: 0; }
 .otc-body:not([data-scrolled="true"]) > .otc-updating[data-quiet="true"] { visibility: hidden; }
+.otc-updating[data-under="card"] { order: 0; top: 0; bottom: auto; width: max-content; margin: -16px auto -32px; }
 .otc-updating .otc-spinner { border-color: var(--faint); border-top-color: var(--bg); }
 .otc-spinner[data-size="small"] { width: 14px; height: 14px; border-width: 2px; flex-shrink: 0; }
 .otc-spinner { width: 24px; height: 24px; border-radius: 50%; border: 2.5px solid var(--line); border-top-color: var(--accent); animation: otc-spin 0.9s linear infinite; }
@@ -198,6 +216,9 @@ export const PANEL_CSS = `
 .otc:is([data-rails="team"], [data-rails="both"]) .otc-lead-who { gap: 20px; }
 .otc:is([data-rails="team"], [data-rails="both"]) .otc-lead-band { flex-direction: column; flex-wrap: nowrap; align-items: flex-end; gap: 4px; padding: 0; border: 0; }
 .otc:is([data-rails="team"], [data-rails="both"]) .otc-lead .otc-best-value { flex-direction: column; align-items: flex-end; gap: 0; }
+/* A sentence, not a number: it gives way to the name, which has no place to break. */
+.otc:is([data-rails="team"], [data-rails="both"]) .otc-block .otc-lead { grid-template-columns: minmax(0, 1fr) fit-content(42%); }
+.otc:is([data-rails="team"], [data-rails="both"]) .otc-lead .otc-block-verdict { align-items: flex-end; max-width: 340px; padding: 0; border: 0; text-align: right; --otc-key: 44px; }
 /* Too narrow for a long name beside its number: the number goes under the name. */
 @media (max-width: 360px) { .otc-best { flex-wrap: wrap; row-gap: 8px; } .otc-best-main { flex: 1 1 120px; } .otc-best-value { flex: 1 0 100%; flex-direction: row; align-items: baseline; gap: 8px; } .otc-best-name { font-size: min(var(--otc-name, 24px), 28px); } }
 .otc-reasons { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; font-size: 15px; line-height: 1.35; color: var(--text); }
@@ -245,33 +266,30 @@ export const PANEL_CSS = `
 .otc-row[data-letgo="true"] .op-pic { opacity: 0.6; }
 .otc-budget { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; }
 .otc-budget div { display: flex; flex-direction: column; gap: 4px; }
-.otc-budget b { font-weight: 700; font-size: 24px; line-height: 1; color: var(--accent-text); }
+.otc-budget b { font-weight: 700; font-size: 24px; line-height: 1; color: var(--text); }
 .otc-budget div + div b { color: var(--soft); }
 .otc-budget span { font-size: 13px; line-height: 1.3; color: var(--muted); }
 .otc-money-card { background: var(--raised); }
-.otc-money-card .otc-card-role { font-size: 15px; font-weight: 600; color: var(--text); }
 .otc-heat { margin: 0; font-size: 13px; color: var(--soft); }
 .otc-dynasty { box-shadow: var(--card-shadow, none); display: flex; flex-direction: column; gap: 4px; padding: 12px 16px; border-radius: 14px; background: var(--raised); }
 .otc-dynasty-title { font-size: 15px; font-weight: 600; color: var(--soft); }
 .otc-dynasty-note { font-size: 13px; color: var(--muted); }
 .otc-dynasty-line { display: block; font-size: 13px; color: var(--soft); }
 .otc-plan-who > .otc-dynasty-line, [role="cell"] > .otc-dynasty-line, .otc-plan-who > .otc-why, [role="cell"] > .otc-why, .otc-plan-who > .otc-news, [role="cell"] > .otc-news { margin-left: 52px; }
-.otc-block { background: var(--raised); }
-.otc-block[data-verdict="bid"] { background: linear-gradient(100deg, var(--accent-bg), var(--raised) 75%); }
+/* The player up for bids stands where a snake draft's best pick does, on the same card. Lit
+   while he is one to bid on; plain once he is one to let go, so a glance tells them apart. */
+.otc-block[data-verdict="letGo"] { background: var(--raised); box-shadow: var(--card-shadow, none); }
 .otc-block[data-verdict="bid"] .otc-card-top .otc-label { color: var(--accent-text); }
 .otc-block .otc-card-role { font-family: var(--ot-font-head, inherit); font-size: 24px; font-weight: 700; line-height: 1; color: var(--soft); }
 .otc-block .otc-card-role[data-low="true"] { color: var(--low); }
-.otc-block-verdict { display: flex; flex-direction: column; gap: 4px; padding-top: 12px; border-top: 1px solid var(--line-soft); }
-.otc-block-verdict b { font-weight: 700; font-size: var(--otc-key, 32px); line-height: 1; color: var(--soft); }
-.otc-block[data-verdict="bid"] .otc-block-verdict b { color: var(--accent-text); }
+.otc-block-verdict { display: flex; flex-direction: column; gap: 4px; padding-top: 10px; border-top: 1px solid color-mix(in srgb, var(--text) 14%, transparent); }
+.otc-block-verdict b { font-weight: 700; font-size: var(--otc-key, 32px); line-height: 1; color: var(--text); }
+.otc-block[data-verdict="letGo"] .otc-block-verdict b { color: var(--soft); }
 .otc-block[data-verdict="lead"] .otc-block-verdict b { color: var(--good); }
-.otc-block-verdict span { font-size: 15px; color: var(--soft); overflow-wrap: anywhere; }
+.otc-block-verdict span { font-size: 15px; color: var(--soft); overflow-wrap: anywhere; text-wrap: balance; }
 .otc-nominate { display: flex; flex-direction: column; gap: 4px; padding: 0 4px; }
-.otc-putups { display: flex; flex-direction: column; }
-.otc-putup { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 8px 0; border-top: 1px solid var(--line-soft); font-size: 15px; line-height: 1.35; color: var(--soft); }
-.otc-putup:first-child { border-top: 0; }
-.otc-putup > span:last-child { min-width: 0; overflow-wrap: anywhere; }
-.otc-putup b { color: var(--text); }
+.otc-nominate h3 { margin: 0; font-size: 20px; font-weight: 700; line-height: 1.15; }
+.otc-nominate p { margin: 0 0 8px; font-size: 13px; line-height: 1.35; color: var(--muted); }
 .otc-rank { font-size: 13px; color: var(--faint); }
 .otc-player { display: flex; align-items: center; gap: 12px; min-width: 0; min-height: 40px; }
 .otc-player-text { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
@@ -298,6 +316,7 @@ export const PANEL_CSS = `
 .otc-notes { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--faint); padding: 0 4px; overflow-wrap: anywhere; }
 .otc-more { align-self: center; }
 .otc-finder { display: flex; flex-direction: column; gap: 8px; }
+@media (max-width: 600px) { .otc-fade[data-open] { padding-bottom: 55vh; } .otc-fade[data-open] .otc-finder ~ .otc-nominate { display: none; } }
 .otc-finder-top { display: flex; gap: 8px; align-items: center; }
 .otc-find-open { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 10px; border: 0; background: var(--chip); color: var(--text); font-size: 13px; font-weight: 600; }
 .otc-find-open[aria-expanded="true"] { background: var(--text); color: var(--bg); }
@@ -530,6 +549,10 @@ button.otc-foot:focus-visible { outline: 2px solid var(--link); outline-offset: 
   .otc-clock[data-mode="mine"] { animation: none; }
   .otc-clock-head, .otc-clock[data-mode="mine"] .otc-clock-head { font-size: 15px; }
   .otc-clock-sub { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .otc-now { flex-direction: row; justify-content: flex-start; align-items: center; gap: 8px; }
+  .otc-now-name { min-width: 0; font-size: 15px; }
+  .otc-now-facts { flex-wrap: nowrap; }
+  .otc-clock-money b { font-size: 20px; } .otc-clock-money span { display: none; }
   .otc-clock-time, .otc-clock[data-mode="mine"] .otc-clock-time { font-size: 20px; padding-top: 2px; padding-bottom: 2px; }
 }
 

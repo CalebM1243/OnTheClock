@@ -3,7 +3,8 @@
  * as the panel is, folded or open, so it is never born with its text (a live message that
  * appears already filled is often skipped). It says, each when it changes: "You're up in N
  * picks", "You're on the clock. Best pick: X", "You took X", "X is gone. Best pick now: Y", and that a
- * draft has not started, is paused or is over. The clock's seconds are never in it.
+ * draft has not started, is paused or is over, and in an auction "You got X". The clock's
+ * seconds are never in it.
  */
 import type { JSX, Ref } from "preact";
 
@@ -13,7 +14,7 @@ import type { ClockView, PanelView } from "../core/view";
  * started, has stopped or is over. Not who else is picking or nominating, at every pick. */
 function saysHeadline(clock: ClockView): boolean {
   if (clock.mode === "waiting") return clock.headline.startsWith("You're up");
-  if (clock.mode === "noOrder") return clock.headline === "Draft paused";
+  if (clock.mode === "noOrder") return clock.won === true || clock.headline === "Draft paused";
   return clock.mode !== "mine";
 }
 

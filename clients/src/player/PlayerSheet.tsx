@@ -29,13 +29,22 @@ export interface SheetProps {
 }
 
 /** On a computer in the practice room: next to the row that was tapped, its top level
- * with the row's, so the list, the title and the advice stay readable. */
+ * with the row's, so the list, the title and the advice stay readable. Where the page has
+ * one column (an upright tablet) there is no room beside it: it opens under the row, or
+ * over it near the bottom. */
 function besideRow(dialog: HTMLElement | null, from: HTMLElement): void {
   const row = from.closest(".ot-taps");
   if (dialog === null || row === null || globalThis.innerWidth < 700) return;
   const at = row.getBoundingClientRect();
-  dialog.style.setProperty("left", `${Math.round(at.right + 16)}px`);
-  dialog.style.setProperty("top", `${Math.round(at.top)}px`);
+  const { offsetWidth: width, offsetHeight: height } = dialog;
+  // Someone up for bids is on the right with the advice: the view goes to its left.
+  const left = row.matches(".otc-block") ? at.left - 16 - width : at.right + 16;
+  const fits = left >= 8 && left + width <= globalThis.innerWidth - 8;
+  const under = at.bottom + 8;
+  const over = at.top - 8 - height;
+  const top = fits ? at.top : under + height <= globalThis.innerHeight - 8 ? under : over;
+  dialog.style.setProperty("left", `${Math.round(fits ? left : Math.max(at.left, 8))}px`);
+  dialog.style.setProperty("top", `${Math.round(top)}px`);
 }
 
 /** A card opened beside a row near the bottom is moved up until it is all on the screen. */
@@ -65,9 +74,10 @@ function useSheet(props: SheetProps) {
     box.current?.style.setProperty("--otv-top", `${Math.max(0, Math.round(menu))}px`);
     const { from } = props;
     const dialog = box.current;
-    if (props.place === "left") besideRow(dialog, from);
     if (dialog?.showModal) dialog.showModal();
     else dialog?.setAttribute("open", "");
+    // Once it is open: only then does it have a width.
+    if (props.place === "left") besideRow(dialog, from);
     keepInWindow(dialog);
     return () => {
       dialog?.close?.();

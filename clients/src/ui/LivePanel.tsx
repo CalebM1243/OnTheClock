@@ -7,7 +7,13 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import type { DraftSnapshot } from "../core/api.gen";
 import type { FinderState } from "../core/finder";
 import type { DraftState, DraftStore } from "../core/state";
-import { buildView, type ByHandOffer, type PanelView, type Refind } from "../core/view";
+import {
+  buildView,
+  type ByHandOffer,
+  type LastBid,
+  type PanelView,
+  type Refind,
+} from "../core/view";
 import { shownLeagueName } from "../core/turn-signal";
 import type { PlayerTag } from "../core/tags";
 import {
@@ -33,6 +39,8 @@ export interface LivePanelProps {
   readonly theme?: PanelTheme | undefined;
   /** An ESPN draft being looked for again after a restart, or given up on. */
   readonly refind?: Refind | null;
+  /** In a practice auction: what the person bid on the player sold last. */
+  readonly lastBid?: LastBid | null;
   readonly onChooseSlot: (slot: number) => void;
   /** Looking up which team is the person's: the picker waits instead of asking. */
   readonly findingTeam?: boolean;
@@ -122,7 +130,7 @@ function useFoldFocus(
 
 /** The view for this state and time, with the page's notice and the by-hand offer's wait. */
 function useShownView(state: DraftState, time: number, props: LivePanelProps): PanelView {
-  const built = buildView(state, props.slot, time, props.refind ?? null);
+  const built = buildView(state, props.slot, time, props.refind ?? null, props.lastBid ?? null);
   return shownView(built, useBehindFor(built.boardBehind, time), props.notice);
 }
 
