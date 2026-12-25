@@ -5157,6 +5157,17 @@
       ],
       "title": "Opponentpoints"
      },
+     "playoffs": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/LineupPlayoffsOut"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "x-omitted": true
+     },
      "pointsBest": {
       "title": "Pointsbest",
       "type": "number"
@@ -5368,6 +5379,35 @@
      "high"
     ],
     "title": "LineupPlayerOut",
+    "type": "object"
+   },
+   "LineupPlayoffsOut": {
+    "additionalProperties": false,
+    "properties": {
+     "lastWeek": {
+      "title": "Lastweek",
+      "type": "boolean"
+     },
+     "round": {
+      "title": "Round",
+      "type": "string"
+     },
+     "state": {
+      "enum": [
+       "in",
+       "bye",
+       "out"
+      ],
+      "title": "State",
+      "type": "string"
+     }
+    },
+    "required": [
+     "round",
+     "state",
+     "lastWeek"
+    ],
+    "title": "LineupPlayoffsOut",
     "type": "object"
    },
    "LineupRiskOut": {
@@ -11125,6 +11165,12 @@
    "WaiverAdvice": {
     "additionalProperties": false,
     "properties": {
+     "addsOff": {
+      "default": false,
+      "title": "Addsoff",
+      "type": "boolean",
+      "x-omitted": true
+     },
      "alerts": {
       "items": {
        "$ref": "#/components/schemas/WaiverAlert"
@@ -11181,6 +11227,12 @@
       "default": false,
       "title": "Keepsplayers",
       "type": "boolean"
+     },
+     "lastWeek": {
+      "default": false,
+      "title": "Lastweek",
+      "type": "boolean",
+      "x-omitted": true
      },
      "linesAt": {
       "anyOf": [

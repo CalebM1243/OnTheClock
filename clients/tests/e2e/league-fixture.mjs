@@ -884,6 +884,11 @@ export function lineupAdvice(extremes = false, guillotine = false, fine = false)
         };
         advice.best[0].player = { ...advice.best[0].player, locked: true, scored: 24.3 };
     }
+    // A playoff week, with the longest words it can have in the card's title.
+    if (!guillotine)
+        advice.playoffs = extremes
+            ? { round: "quarterfinals", state: "bye", lastWeek: false }
+            : { round: "semifinals", state: "in", lastWeek: false };
     // Nothing worth changing: the one small swap sits with the close calls.
     if (fine)
         return {

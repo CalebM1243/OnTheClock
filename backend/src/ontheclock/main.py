@@ -120,6 +120,7 @@ from ontheclock.inseason.store import CaptureStore
 from ontheclock.league_copies import COPIES_FILE, Kind, Restorer, opened_copies
 from ontheclock.lineups.espn import LineupStore, get_lineup_store_of
 from ontheclock.lineups.league import LineupWeek
+from ontheclock.lineups.playoffs import with_espn_playoffs
 from ontheclock.lineups.sleeper import LineupService
 from ontheclock.log_privacy import redact_server_logs
 from ontheclock.model_upload import ModelSwapper
@@ -696,7 +697,13 @@ def _espn_alert_reader(app: FastAPI) -> espn_alerts.EspnReader:
     ) -> tuple[LineupWeek, datetime | None]:
         return await waivers.espn_alert_week(app, snapshot, read_at, told)
 
-    return espn_alerts.EspnReader(_espn_kept(app), news, week_of)
+    async def label(account_id: int, league_id: str, week: LineupWeek) -> LineupWeek:
+        restorer: Restorer | None = app.state.league_restorer
+        async with _reading(app, restorer, account_id, league_id, Kind.HISTORY):
+            store = playoff_odds.get_odds_store_of(app)
+            return with_espn_playoffs(week, store.get(caller_key(account_id), league_id))
+
+    return espn_alerts.EspnReader(_espn_kept(app), news, week_of, label=label)
 
 
 def _espn_waiver_reader(app: FastAPI) -> espn_alerts.EspnWaiverReader:

@@ -119,12 +119,46 @@ function Icon(props: { readonly name: IconName }): JSX.Element {
   );
 }
 
-/** What the app covers, in the order of a season. Drafts first: they are the specialty. */
+/** The three things shown with a picture of the app's own page (made by scripts/front-images.mjs
+ * from the League pages, in the dark look and the light one), under the first screen. */
+export const SHOWS: readonly {
+  readonly id: "week" | "lineup" | "chances";
+  readonly title: string;
+  readonly text: string;
+  readonly alt: string;
+  readonly height: number;
+  readonly number?: { readonly line: string; readonly note: string };
+}[] = [
+  {
+    id: "week",
+    title: "Your week at a glance",
+    text: "Your chance to win this week, and the changes worth making.",
+    alt: "The week card: both teams' projected points, your chance to win this week, and the chance once you make the suggested lineup changes.",
+    height: 236,
+  },
+  {
+    id: "lineup",
+    title: "Your lineup, player by player",
+    text: "Any starter who is out or on a bye, and the swaps worth making. A phone alert before kickoff, only when something needs a change. One switch covers up to ten leagues.",
+    alt: "The lineup page: five slots, each with the player, the range of points he usually scores and his projection.",
+    height: 351,
+    number: LINEUP_NUMBER,
+  },
+  {
+    id: "chances",
+    title: "Will you make the playoffs?",
+    text: "Your odds after every week, in Sleeper leagues.",
+    alt: "The playoff chances card: your team's chance of making the playoffs after week 14, how it moved since last week, and a bar for the twelve teams.",
+    height: 218,
+  },
+];
+
+/** What else the app covers, one line each, in the order of a season. Drafts come first:
+ * they are the specialty. */
 export const COVERS: readonly {
   readonly icon: IconName;
   readonly title: string;
   readonly text: string;
-  readonly number?: { readonly line: string; readonly note: string };
 }[] = [
   {
     icon: "clock",
@@ -135,12 +169,6 @@ export const COVERS: readonly {
     icon: "board",
     title: "Before the draft",
     text: "Practice drafts against computer teams, a board of player tiers, a keeper calculator and a cheat sheet to print.",
-  },
-  {
-    icon: "lineup",
-    title: "Lineups, every week",
-    text: "Your odds for the week, any starter who is out or on a bye, and the swaps worth making. A phone alert before kickoff, only when something needs a change. One switch covers up to ten leagues.",
-    number: LINEUP_NUMBER,
   },
   {
     icon: "swap",
@@ -236,21 +264,66 @@ function Result(): JSX.Element {
   );
 }
 
-/** What the app covers, and what it does not cover yet. */
+/** A picture of the app's own page, in the look the visitor's device is in. Both are in the
+ * page, and the style rules show one; the one that is hidden is never fetched. */
+function Shot(props: {
+  readonly id: string;
+  readonly alt: string;
+  readonly height: number;
+}): JSX.Element {
+  return (
+    <>
+      <img
+        class="otf-shot-dark"
+        src={`front-${props.id}-dark.jpg`}
+        width={366}
+        height={props.height}
+        loading="lazy"
+        decoding="async"
+        alt={props.alt}
+      />
+      <img
+        class="otf-shot-light"
+        src={`front-${props.id}-light.jpg`}
+        width={366}
+        height={props.height}
+        loading="lazy"
+        decoding="async"
+        alt={props.alt}
+      />
+    </>
+  );
+}
+
+/** What the app covers: three things shown, then the rest in a list, and what it does not
+ * cover yet. */
 function Covers(): JSX.Element {
   return (
     <section class="otf-covers" aria-labelledby="otf-covers-h">
       <h2 id="otf-covers-h">Help all season, not just on draft night</h2>
-      <ul>
+      <ul class="otf-shows">
+        {SHOWS.map((item) => (
+          <li key={item.id} class="otf-show">
+            <div class="otf-show-text">
+              <h3>{item.title}</h3>
+              <p>{item.text}</p>
+              {item.number === undefined ? null : (
+                <p class="otf-card-number">
+                  {item.number.line} <small>{item.number.note}</small>
+                </p>
+              )}
+            </div>
+            <div class="otf-show-picture">
+              <Shot id={item.id} alt={item.alt} height={item.height} />
+            </div>
+          </li>
+        ))}
+      </ul>
+      <ul class="otf-more">
         {COVERS.map((item) => (
           <li key={item.title}>
             <Icon name={item.icon} />
             <strong>{item.title}</strong> <span>{item.text}</span>
-            {item.number === undefined ? null : (
-              <p class="otf-card-number">
-                {item.number.line} <small>{item.number.note}</small>
-              </p>
-            )}
           </li>
         ))}
       </ul>
@@ -458,7 +531,16 @@ body:has(.otf) { background: radial-gradient(90% 520px at 0 0, color-mix(in srgb
 .otf-actions { display: flex; flex-direction: column; gap: 10px; }
 .otf-covers h2 { margin: 8px 0 12px; font: 700 var(--ot-text-title)/1 var(--ot-font-head); }
 .otf-covers ul { padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; }
-.otf-covers li { background: var(--ot-surface); border-radius: var(--ot-radius-lg); padding: 14px 16px; color: var(--ot-text-2); font-size: var(--ot-text-base); display: grid; grid-template-columns: 28px 1fr; column-gap: 12px; row-gap: 2px; }
+.otf-show { background: var(--ot-surface); border-radius: var(--ot-radius-lg); padding: 16px; display: flex; flex-direction: column; gap: 14px; color: var(--ot-text-2); font-size: var(--ot-text-base); }
+.otf-show h3 { margin: 0; font: 700 var(--ot-text-xl)/1.1 var(--ot-font-head); color: var(--ot-text); text-wrap: balance; }
+.otf-show p { margin: 6px 0 0; }
+.otf-show-picture img { display: block; width: 100%; height: auto; border-radius: var(--ot-radius-md); }
+.otf-show-picture .otf-shot-light { display: none; }
+@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) .otf-show-picture .otf-shot-dark { display: none; } :root:not([data-theme="dark"]) .otf-show-picture .otf-shot-light { display: block; } }
+:root[data-theme="light"] .otf-show-picture .otf-shot-dark { display: none; } :root[data-theme="light"] .otf-show-picture .otf-shot-light { display: block; }
+.otf-covers .otf-more { margin-top: 18px; gap: 0; }
+.otf-more li { display: grid; align-content: start; grid-template-columns: 28px 1fr; column-gap: 12px; padding: 12px 0; border-top: 1px solid var(--ot-line); color: var(--ot-text-2); font-size: var(--ot-text-base); }
+.otf-more li:first-child { border-top: 0; }
 .otf-icon { grid-row: 1 / span 2; color: var(--ot-accent-mark); margin-top: 2px; }
 .otf-covers strong { color: var(--ot-text); font-size: var(--ot-text-base); }
 .otf-limits { margin-top: 12px !important; color: var(--ot-muted); font-size: var(--ot-text-sm); }
@@ -490,9 +572,12 @@ body:has(.otf) { background: radial-gradient(90% 520px at 0 0, color-mix(in srgb
   .otf-result-playoffs { border-top: 0; padding-top: 0; border-left: 1px solid var(--ot-line); padding-left: 56px; }
   .otf-result-numbers { column-gap: 40px; }
   .otf-result-print { grid-column: 1 / -1; border-top: 1px solid var(--ot-line); padding-top: 8px; }
-  .otf-covers ul { display: grid; grid-template-columns: repeat(6, 1fr); gap: 16px; }
-  .otf-covers li { grid-column: span 2; grid-template-columns: 1fr; align-content: start; row-gap: 6px; padding: 20px; }
-  .otf-icon { grid-row: auto; }
+  .otf-covers ul { gap: 24px; }
+  .otf-show { display: grid; grid-template-columns: 1fr 1fr; align-items: center; column-gap: 48px; padding: 28px 32px; }
+  .otf-show:nth-child(even) .otf-show-text { order: 2; }
+  .otf-show-picture { justify-self: center; width: 100%; max-width: 420px; }
+  .otf-covers .otf-more { display: grid; grid-template-columns: 1fr 1fr; column-gap: 48px; }
+  .otf-more li:nth-child(2) { border-top: 0; }
   .otf-again { flex-direction: row; align-items: flex-start; justify-content: center; gap: 24px; }
   .otf-again .otf-primary { min-width: 320px; padding: 0 24px; }
   .otf-again .otf-note { align-self: center; }
