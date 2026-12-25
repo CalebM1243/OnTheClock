@@ -481,6 +481,24 @@ describe("the page of all leagues", () => {
     expect(said("Game")).not.toMatch(/scores/);
   });
 
+  it("says no age of the scores once a guillotine week is settled", async () => {
+    const team = {
+      chance: 1,
+      holes: 0,
+      left: 0,
+      name: "A",
+      points: 90,
+      projected: 90,
+      rosterId: 1,
+    };
+    const survive = { teams: [team, { ...team, rosterId: 2 }], teamsLeft: 2 };
+    const over = { survive } as unknown as Partial<LineupOut>;
+    const at = playing("espn", { ended: true }, over);
+    visit(server({ [espnId(1)]: at, [id(2)]: change("Two", SUNDAY) }));
+    await waitFor(() => expect(said("Game")).toContain("38.9"));
+    expect(said("Game")).not.toMatch(/scores/);
+  });
+
   it("waits a minute when there were too many tries, then goes on by itself", async () => {
     vi.useFakeTimers();
     let full = true;

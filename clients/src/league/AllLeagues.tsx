@@ -408,7 +408,8 @@ function draftText(league: MyLeague, now: number): string {
  * those scores are not the game's, however new the read is. */
 function behind(lineup: LineupOut | null): string {
   const live = lineup?.live;
-  if (!live?.known || !(live.unscored || live.ended)) return "";
+  // "read" is also a matchup of two weeks, whose scores can be new.
+  if (!live || stageOf(lineup) !== "read" || !(live.unscored || live.ended)) return "";
   const at = live.asOf === null ? "" : dayAndTime(live.asOf);
   return at === "" ? "older scores" : `scores from ${at}`;
 }

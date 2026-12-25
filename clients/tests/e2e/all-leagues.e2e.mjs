@@ -43,7 +43,7 @@ const LEAGUES = {
         lineup: lineupAdvice(false, true),
     },
     424242: { site: "espn", name: LONG, lineup: behind(lineupAdvice(true)) },
-    434343: { site: "espn", name: "Family League", lineup: fine, waivers: calm },
+    434343: { site: "espn", name: "Family League", lineup: behind(fine), waivers: calm },
 };
 
 const of = (site) => Object.entries(LEAGUES).filter(([, league]) => league.site === site);
@@ -129,7 +129,18 @@ try {
             await remember(page);
             await page.goto(url);
             await settled(page);
-            await page.getByText(/ESPN · scores from \w{3} \d+:22/).waitFor({ timeout: WAIT });
+            const notes = page.getByText(/ESPN · scores from \w{3} \d+:22/);
+            await notes.nth(1).waitFor({ timeout: WAIT });
+            const beside = await notes.nth(1).evaluate((note) => {
+                const title = note.previousElementSibling;
+                const { right } = title.getBoundingClientRect();
+                const button = title.firstElementChild;
+                return (
+                    note.getBoundingClientRect().left - right < 12 &&
+                    button.scrollWidth <= button.clientWidth
+                );
+            });
+            check(beside, `${name}: the note stands beside a short name, which is whole`);
             if (process.env.SHOTS)
                 await page.screenshot({
                     path: `${process.env.SHOTS}/${name.replace(" ", "")}-${colorScheme}.png`,
