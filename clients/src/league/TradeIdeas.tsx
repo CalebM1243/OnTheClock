@@ -9,7 +9,7 @@
  */
 import { plainProblem } from "../site/Problem";
 import type { JSX } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 
 import type { TradeIdeaOut, TradeIdeasOut } from "../core/api.gen";
 import type { LeagueFetch, Platform } from "./load";
@@ -68,7 +68,8 @@ function useIdeas(props: TradeIdeasProps): [LoadedTradeIdeas | null, () => void]
     ).then((r) => {
       if (!live) return;
       setLoaded(r);
-      onAvailable(r.kind === "ok" && !r.found.hidden);
+      // A failed read says nothing about the league: stay here, with "Look again".
+      onAvailable(r.kind !== "ok" || !r.found.hidden);
       if (r.kind === "ok" && r.found.offers !== undefined) seen(r.found.offers);
     });
     return () => {
@@ -90,22 +91,39 @@ function useIdeas(props: TradeIdeasProps): [LoadedTradeIdeas | null, () => void]
   return [loaded, () => setAttempt((n) => n + 1)];
 }
 
+/** No ideas here (after the deadline, the last weeks, dynasty). They were asked for, so why
+ * there are none is said, and the person's open offers still need their answers. */
+function NoIdeas(props: {
+  readonly why: string | null | undefined;
+  readonly offers: OffersState;
+}): JSX.Element {
+  const { why, offers } = props;
+  const reason = useRef<HTMLParagraphElement>(null);
+  // The heading or button that had the focus is gone with the ideas: it goes on to the reason.
+  useEffect(() => {
+    if (document.activeElement === document.body) reason.current?.focus();
+  }, []);
+  return (
+    <div aria-live="polite">
+      {typeof why === "string" && (
+        <p ref={reason} tabIndex={-1} class="otl-note">
+          {why}
+        </p>
+      )}
+      {hasOffers(offers) && <OffersPanel state={offers} />}
+    </div>
+  );
+}
+
 export function TradeIdeas(props: TradeIdeasProps): JSX.Element | null {
   const { platform, named } = props;
   const [loaded, retry] = useIdeas(props);
   if (loaded?.kind === "ok" && loaded.found.hidden) {
-    // No ideas here (after the deadline, the last weeks, dynasty): the person's open
-    // offers still need their answers.
-    if (!hasOffers(props.offers)) return null;
-    return (
-      <div aria-live="polite">
-        <OffersPanel state={props.offers} />
-      </div>
-    );
+    return <NoIdeas why={loaded.found.unavailable} offers={props.offers} />;
   }
   return (
     <section class="otl-found" aria-labelledby="otl-ideas-title" aria-live="polite">
-      <h2 id="otl-ideas-title">
+      <h2 id="otl-ideas-title" tabIndex={-1}>
         {named === null ? "Trades worth offering" : `Offers for ${named.name}`}
       </h2>
       {named !== null && (

@@ -12,6 +12,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from functools import partial
 
+from ontheclock.waivers.alerts import following
 from ontheclock.waivers.espn import (
     EspnSnapshotTeam,
     EspnWaiverSnapshot,
@@ -190,7 +191,8 @@ def league_advice(
         if moves is None:
             return advice
         held = not moves and bool(frozen) and bool(bids())
-        return replace(advice, moves=moves, lock_hold="drops" if held else "")
+        alerts = following(advice.alerts, moves)
+        return replace(advice, moves=moves, alerts=alerts, lock_hold="drops" if held else "")
     return replace(advice, moves=(), alerts=(), ir_returns=(), budget_left=None, stream_pool=None)
 
 

@@ -145,19 +145,26 @@ def espn_week(
     )
     no_odds = None
     out = False
+    out_week = None
     knockout = None
     if is_guillotine(snapshot):
         # Only the lowest score goes out, so beating any one team is the wrong goal,
         # whatever the schedule pairs.
         state = elimination_state(snapshot)
         out = state is not None and snapshot.team_id in state.out
+        out_week = state.out.get(snapshot.team_id) if state is not None else None
         other, no_odds = None, KNOCKED_OUT if out else GUILLOTINE
         if state is not None and not out:
             # The chance to survive takes the place of win odds.
             no_odds = None
             alive = {t.team_id for t in state.alive}
+            still_in = [t for t in snapshot.teams if t.id in alive]
             knockout = Knockout(
-                tuple(team(t) for t in snapshot.teams if t.id in alive and t.id != mine.id)
+                tuple(team(t) for t in still_in if t.id != mine.id),
+                last_week=state.week >= state.final_week,
+                all_known=all(
+                    len(t.starters or ()) == len(team(t).starters or ()) for t in still_in
+                ),
             )
     elif (snapshot.matchup_weeks or 1) > 1:
         no_odds = LONG_MATCHUP
@@ -172,6 +179,7 @@ def espn_week(
         no_odds=no_odds,
         projections_at=read_at,
         out=out,
+        out_week=out_week,
         knockout=knockout,
         season=snapshot.season,
         scored={str(p.id): p.actual or 0.0 for p in snapshot.players} if snapshot.actuals else None,

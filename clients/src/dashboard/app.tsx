@@ -31,7 +31,7 @@ import { GoogleOrKey } from "../site/KeyForm";
 import { PageHeader } from "../site/PageHeader";
 import { GetReadyLineLater } from "../site/GetReadyLine";
 import { EspnDrafts, type EspnDraft, type ReadFeeds } from "./espn-drafts";
-import { DraftBox, FollowLeague, submitDraft, type ReadLeague } from "./league-draft";
+import { DraftBox, FollowLeague, submitDraft, type ReadLeague, Unread } from "./league-draft";
 import { browserReadFeeds, useRefind, type DraftShape } from "./espn-refind";
 import { loadRemembered, saveRemembered, type Remembered, type TextStore } from "./remembered";
 import { signOutHere } from "../site/sign-out";
@@ -155,16 +155,21 @@ const WAIT_STYLE = { minHeight: "136px" };
  * server has said, neither is offered unless a key is kept here (#1498). */
 function Who(props: {
   readonly account: Account | null | undefined;
-  /** A place to keep for the sign-in button while the answer is out. */
-  readonly hold: boolean;
+  readonly storage: TextStore;
+  /** The access key this device had already. */
+  readonly kept: string;
   readonly draftId: string | null;
   readonly token: string;
   readonly onToken: (token: string) => void;
   readonly onSignOut: () => void;
 }): JSX.Element {
   const { account } = props;
+  const before = !!props.storage.getItem(SIGNED_IN_NOTE);
+  // Who is here couldn't be asked, and somebody was, last time (#1548).
+  if (account === null && props.kept === "" && before) return <Unread />;
   if (account === undefined && props.token === "") {
-    return props.hold ? <div class="otd-who-wait" style={WAIT_STYLE} aria-hidden="true" /> : <></>;
+    // A place to keep for the sign-in button while the answer is out.
+    return before ? <></> : <div class="otd-who-wait" style={WAIT_STYLE} aria-hidden="true" />;
   }
   if (account?.signedIn === true) {
     return (
@@ -255,7 +260,8 @@ function Setup(props: {
         <DraftBox value={draft} onInput={setDraft} />
         <Who
           account={props.account}
-          hold={!props.storage.getItem(SIGNED_IN_NOTE)}
+          storage={props.storage}
+          kept={props.remembered.token}
           draftId={draftIdFromInput(draft)}
           token={token}
           onToken={setToken}

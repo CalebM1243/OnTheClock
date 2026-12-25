@@ -65,6 +65,8 @@ export const WEEK_CSS = `
 /* On the matchup the bar is flat, with a mark at even odds. */
 .otl-match .otl-chance { height: 10px; border-radius: var(--ot-radius-sm); background: var(--ot-inset); box-shadow: inset 0 0 0 1px var(--ot-line); overflow: visible; }
 .otl-match .otl-chance::after { inset: -3px 0; background: linear-gradient(90deg, transparent calc(50% - 1px), var(--ot-text-2) calc(50% - 1px), var(--ot-text-2) calc(50% + 1px), transparent calc(50% + 1px)); }
+.otl-match .otl-chance[data-solo]::after { content: none; }
+.otl-match .otl-standing { margin: var(--ot-space-2) 0 0; color: var(--ot-text); font-weight: 600; }
 .otl-match .otl-chance > :first-child { border-radius: var(--ot-radius-sm) 0 0 var(--ot-radius-sm); }
 .ots-card .otl-odds-line strong { display: inline-block; margin-right: var(--ot-space-1); font-family: var(--ot-font-head); font-size: var(--ot-text-title); line-height: 1; color: var(--ot-accent-text); }
 .otl-odds-more { display: block; color: var(--ot-good); font-size: var(--ot-text-sm); font-weight: 650; }
@@ -146,6 +148,11 @@ export const WEEK_CSS = `
 .otl-calm-mark { display: flex; align-items: center; justify-content: center; width: 56px; height: 56px; border-radius: 50%; background: var(--ot-good-bg); color: var(--ot-good); }
 .otl-calm-mark[data-kind="flag"] { background: var(--ot-accent-bg); color: var(--ot-accent-text); }
 .ots-card .otl-week-nothing { font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; }
+.otl-gone { display: flex; flex-direction: column; gap: var(--ot-space-3); align-items: flex-start; }
+.ots-card .otl-gone-place { margin: 0; font-family: var(--ot-font-head); font-size: var(--ot-text-xl); font-weight: 700; }
+.otl-gone .otl-group { margin: 0; }
+.ots-card .otl-gone-teams { list-style: none; margin: 0; padding: 0; width: 100%; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--ot-space-2) var(--ot-space-4); }
+.otl-gone-teams li { display: flex; align-items: center; gap: var(--ot-space-2); min-width: 0; overflow-wrap: anywhere; }
 .otl-shapes { animation: otl-appear .15s .2s both; }
 .otl-shapes i { animation: otl-shapes 1.6s ease-in-out infinite; display: block; background: var(--ot-raised); border-radius: var(--ot-radius-sm); }
 .otl-shapes .otl-shape-face { flex: none; width: 40px; height: 40px; border-radius: 50%; }

@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { BACKGROUND_ALARM, WAKE_MINUTES } from "../src/extension/espn-background";
 import {
-  draftIsOpen,
+  DraftPages,
   ensureAlarm,
   onStorageChange,
   readInBackground,
@@ -163,16 +163,28 @@ describe("rememberFromSend", () => {
   });
 });
 
-describe("draftIsOpen and reloadBusy", () => {
+describe("DraftPages and reloadBusy", () => {
   const none = () => Promise.resolve([]);
   const one = () => Promise.resolve([{}]);
-  const broken = () => Promise.reject(new Error("no tabs permission"));
 
-  it("a draft page link or tab means open; a tab query that can't be asked means none", async () => {
-    expect(await draftIsOpen(1, none)).toBe(true);
-    expect(await draftIsOpen(0, one)).toBe(true);
-    expect(await draftIsOpen(0, none)).toBe(false);
-    expect(await draftIsOpen(0, broken)).toBe(false);
+  it("counts a page as drafting only while its draft goes on", () => {
+    const pages = new DraftPages<string>();
+    expect(pages.drafting).toBe(false);
+    pages.add("live");
+    pages.add("done");
+    pages.over("done", true);
+    expect(pages.drafting).toBe(true);
+    pages.delete("live");
+    expect(pages.drafting).toBe(false);
+    expect(pages.size).toBe(1);
+    // Retried: it goes on again.
+    pages.over("done", false);
+    expect(pages.drafting).toBe(true);
+    pages.over("done", true);
+    pages.delete("done");
+    pages.over("gone", true);
+    pages.add("gone");
+    expect(pages.drafting).toBe(true);
   });
 
   it("a reload waits for a draft page and for a background read", async () => {

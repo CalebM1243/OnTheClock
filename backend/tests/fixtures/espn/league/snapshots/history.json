@@ -15840,6 +15840,7 @@
  ],
  "regularWeeks": 14,
  "playoffTeams": 6,
+ "finalScoringPeriod": 17,
  "teams": [
   {
    "id": 1,
