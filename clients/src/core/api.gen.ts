@@ -35,6 +35,7 @@ export interface AlertsOut {
   readonly allWaivers: boolean;
   readonly available: boolean;
   readonly devices: number;
+  readonly draftReminders: boolean;
   readonly leagues: readonly WatchedOut[];
   readonly leftOut: readonly LeftOutOut[];
   readonly publicKey: string | null;
@@ -51,6 +52,7 @@ export interface AllIn {
 export interface AllOut {
   readonly allLeagues: boolean;
   readonly allWaivers: boolean;
+  readonly draftReminders: boolean;
   readonly leagues: readonly WatchedOut[];
   readonly leftOut: readonly LeftOutOut[];
 }
@@ -447,6 +449,16 @@ export type DraftStatus = (typeof DraftStatus_VALUES)[number];
 
 export const DraftType_VALUES = ["snake", "linear", "auction"] as const;
 export type DraftType = (typeof DraftType_VALUES)[number];
+
+export interface DraftsIn {
+  readonly on: boolean;
+  readonly timeZone: string;
+  readonly username: string;
+}
+
+export interface DraftsOut {
+  readonly draftReminders: boolean;
+}
 
 export interface DropRegretOut {
   readonly player: string;

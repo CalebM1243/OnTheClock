@@ -1,0 +1,406 @@
+"""The reminders before a draft (docs/ALERTS.md): the evening before and an hour before.
+
+The daily look keeps when each undrafted league drafts. When a reminder is due that one
+draft is read again, what is about to be said is saved, and only then is it sent, so a
+restart can't send it twice. Only leagues are looked at, so practice and mock drafts
+never remind. No log line names a league, a person or a draft.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, replace
+from datetime import UTC, datetime, timedelta
+from typing import Protocol
+from urllib.parse import quote
+
+from ontheclock.alerts_push.loop import PLATFORMS, clock_text, in_zone
+from ontheclock.alerts_push.names import clean_title
+from ontheclock.alerts_push.store import LOOK_EVERY_SECONDS, RETRY_SECONDS, DraftNote, PushStore
+from ontheclock.alerts_push.webpush import Delivery, Sender
+from ontheclock.practice.espn import KeptLeague, espn_draft_date
+from ontheclock.waivers.service import WaiverService
+
+log = logging.getLogger(__name__)
+
+HOUR = 3600.0
+DAY_BEFORE = 24 * HOUR
+TOO_LATE_FOR_THE_DAY_BEFORE = 3 * HOUR
+QUIET_FROM, QUIET_TO = 21, 9
+"""A day-before reminder falling between 9 PM and 9 AM goes out at :data:`EVENING` instead."""
+EVENING = 19
+OLD_VISIT = 7 * DAY_BEFORE
+READ_SECONDS = 25.0
+RUN_SECONDS = 120.0
+MOCK_STATUS = "pre_draft"
+"""Sleeper's word for a draft that hasn't started."""
+EXTENSION_LINE = "ESPN: have the extension ready on a computer."
+VISIT_LINE = "ESPN dates are as of your last ESPN visit."
+
+
+@dataclass(frozen=True)
+class Upcoming:
+    """A league's draft as just read. ``start`` 0: no date, or nothing left to draft."""
+
+    platform: str
+    league_id: str
+    draft_id: str = ""
+    name: str = ""
+    start: float = 0.0
+    slot: int = 0
+    seen: float = 0.0
+
+
+class DraftFinder(Protocol):
+    async def sleeper(self, username: str) -> list[Upcoming] | None:
+        """The user's league drafts still ahead, or ``None`` when Sleeper can't be read."""
+
+    async def sleeper_draft(self, username: str, note: DraftNote) -> Upcoming | None:
+        """That one draft again, or ``None`` when it can't be read."""
+
+    async def espn(self, account: int) -> list[Upcoming] | None:
+        """The ESPN leagues the account's extension sent, or ``None`` when not readable."""
+
+
+def day_before(start: float, zone: str) -> float:
+    """When the day-before reminder is due: a day ahead, or 7 PM when that is at night."""
+    local, _ = in_zone(datetime.fromtimestamp(start, UTC), zone)
+    local -= timedelta(days=1)  # the same clock time, also over a clock change
+    if local.hour >= QUIET_FROM or local.hour < QUIET_TO:
+        local = local.replace(hour=EVENING, minute=0, second=0, microsecond=0)
+    return local.timestamp()
+
+
+def _same(one: float, other: float) -> bool:
+    return int(one // 60) == int(other // 60)
+
+
+def due_now(note: DraftNote, now: float, zone: str) -> str | None:
+    """``"hour"``, ``"moved"``, ``"day"`` or ``None``."""
+    if note.start <= now:
+        return None
+    if now >= note.start - HOUR:
+        return None if _same(note.hour_for, note.start) else "hour"
+    if note.told and not _same(note.told, note.start):
+        return "moved"
+    if (
+        not _same(note.day_for, note.start)
+        and day_before(note.start, zone) <= now < note.start - TOO_LATE_FOR_THE_DAY_BEFORE
+    ):
+        return "day"
+    return None
+
+
+def marked(note: DraftNote, what: str, now: float, zone: str) -> DraftNote:
+    """The record once ``what`` has been said."""
+    told = replace(note, told=note.start)
+    if what == "hour":
+        return replace(told, hour_for=note.start)
+    if what == "day" or now >= day_before(note.start, zone):
+        return replace(told, day_for=note.start)  # "moved" already said what that would
+    return told
+
+
+def merged(
+    held: list[DraftNote],
+    sleeper: list[Upcoming] | None,
+    espn: list[Upcoming] | None,
+    now: float,
+) -> list[DraftNote]:
+    """The records after a look. What was already said stays with its league. A Sleeper
+    draft that is gone loses its date; an ESPN one the look missed is kept, since the
+    server forgets an ESPN page after a while."""
+    notes = {(n.platform, n.league_id): n for n in held}
+    for platform, found in (("sleeper", sleeper), ("espn", espn)):
+        if found is None:
+            continue
+        for draft in found:
+            key = (platform, draft.league_id)
+            notes[key] = updated(notes.get(key), draft)
+        if platform == "sleeper":
+            listed = {d.league_id for d in found}
+            for key, note in list(notes.items()):
+                if key[0] == platform and note.league_id not in listed:
+                    notes[key] = replace(note, start=0.0)
+    keep = []
+    for note in notes.values():
+        if note.start > now or note.told > now - 2 * DAY_BEFORE:
+            keep.append(note)
+    return keep
+
+
+def updated(old: DraftNote | None, draft: Upcoming) -> DraftNote:
+    base = old or DraftNote(draft.platform, draft.league_id)
+    return replace(
+        base,
+        draft_id=draft.draft_id,
+        name=draft.name or base.name,
+        start=draft.start,
+        slot=draft.slot,
+        seen=draft.seen,
+    )
+
+
+def _ordinal(n: int) -> str:
+    suffix = "th" if 10 <= n % 100 <= 20 else {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")
+    return f"{n}{suffix}"
+
+
+def _day_word(start: float, now: float, zone: str) -> str:
+    local, _ = in_zone(datetime.fromtimestamp(start, UTC), zone)
+    today, _ = in_zone(datetime.fromtimestamp(now, UTC), zone)
+    days = (local.date() - today.date()).days
+    if days == 0:
+        return "today"
+    if days == 1:
+        return "tomorrow"
+    return f"on {local:%a}"
+
+
+def _time(start: float, zone: str) -> str:
+    local, label = in_zone(datetime.fromtimestamp(start, UTC), zone)
+    return f"{clock_text(local)}{label}"
+
+
+def _moved_to(start: float, now: float, zone: str) -> str:
+    local, _ = in_zone(datetime.fromtimestamp(start, UTC), zone)
+    far = timedelta(seconds=start - now) > timedelta(days=6)
+    day = f"{local:%a, %b} {local.day}," if far else f"{local:%a}"
+    return f"{day} {_time(start, zone)}"
+
+
+def message(due: list[tuple[str, DraftNote]], now: float, zone: str) -> dict[str, str]:
+    """One notification for every draft due now, the soonest first."""
+    due = sorted(due, key=lambda pair: pair[1].start)
+    lines = []
+    extension = stale = False
+    for what, note in due:
+        name = note.name or f"{PLATFORMS.get(note.platform, note.platform)} league"
+        start = note.start
+        if what == "hour":
+            line = f"Your draft starts at {_time(start, zone)}: {name}."
+        elif what == "moved":
+            line = f"Moved to {_moved_to(start, now, zone)}: {name}."
+        else:
+            line = f"Your draft is {_day_word(start, now, zone)} at {_time(start, zone)}: {name}."
+            if note.slot:
+                line += f" You pick {_ordinal(note.slot)}."
+            extension = extension or note.platform == "espn"
+        stale = stale or (note.platform == "espn" and now - note.seen > OLD_VISIT)
+        lines.append(line)
+    lines += [EXTENSION_LINE] * extension + [VISIT_LINE] * stale
+    what, first = due[0]
+    kinds = {kind for kind, _ in due}
+    titles = {
+        "day": f"Draft {_day_word(first.start, now, zone)}",
+        "hour": "Draft starting soon",
+        "moved": "Draft moved",
+    }
+    link = "/app/"
+    if len(due) == 1 and first.platform == "sleeper" and first.draft_id:
+        link = f"/app/?draft={quote(first.draft_id, safe='')}"
+    return {
+        "title": titles[what] if len(kinds) == 1 else "Draft reminders",
+        "body": "\n".join(lines),
+        "url": link,
+        "tag": f"draft-{what}-{int(first.start)}",
+    }
+
+
+class DraftReminders:
+    def __init__(
+        self,
+        store: PushStore,
+        sender: Sender,
+        finder: DraftFinder,
+        *,
+        active: Callable[[int], bool],
+    ) -> None:
+        self.store = store
+        self.sender = sender
+        self.finder = finder
+        self.active = active
+
+    async def tick(self, now: datetime) -> None:
+        stamp = now.timestamp()
+        try:
+            async with asyncio.timeout(RUN_SECONDS):
+                for account in await asyncio.to_thread(self.store.draft_accounts):
+                    try:
+                        if self.active(account):
+                            await self._account(account, stamp)
+                    except Exception:
+                        log.exception("phone alerts: an account's draft reminders failed")
+        except TimeoutError:
+            log.warning("phone alerts: the draft reminders ran out of time")
+
+    async def look(self, account: int, now: float) -> None:
+        """Find the account's drafts and keep when they are."""
+        setting = await asyncio.to_thread(self.store.setting, account)
+        if not setting.drafts:
+            return
+        username = setting.username
+        if not username:
+            leagues = await asyncio.to_thread(self.store.leagues, account)
+            username = next((x.username for x in leagues if x.username), "")
+        async with asyncio.timeout(READ_SECONDS):
+            sleeper = await self.finder.sleeper(username) if username else None
+            espn = await self.finder.espn(account)
+        held = await asyncio.to_thread(self.store.draft_notes, account)
+        failed = espn is None or (bool(username) and sleeper is None)
+        looked = now - LOOK_EVERY_SECONDS + RETRY_SECONDS if failed else now
+        await asyncio.to_thread(
+            self.store.keep_drafts, account, merged(held, sleeper, espn, now), looked
+        )
+
+    async def _account(self, account: int, now: float) -> None:
+        setting = await asyncio.to_thread(self.store.setting, account)
+        if now - setting.drafts_looked >= LOOK_EVERY_SECONDS:
+            try:
+                await self.look(account, now)
+            except Exception as exc:  # what is kept still reminds; the next look is in an hour
+                log.warning("phone alerts: drafts weren't looked up (%s)", type(exc).__name__)
+                later = now - LOOK_EVERY_SECONDS + RETRY_SECONDS
+                await asyncio.to_thread(
+                    self.store.update_setting, account, lambda s: replace(s, drafts_looked=later)
+                )
+            setting = await asyncio.to_thread(self.store.setting, account)
+        notes = await asyncio.to_thread(self.store.draft_notes, account)
+        zone = setting.zone
+        ready = [n for n in notes if due_now(n, now, zone)]
+        if not ready:
+            return
+        fresh = {(n.platform, n.league_id): n for n in notes}
+        for note in ready:
+            read = await self._read_again(account, setting.username, note)
+            if read is not None:
+                fresh[note.platform, note.league_id] = updated(note, read)
+        due = []
+        for note in ready:
+            key = (note.platform, note.league_id)
+            what = due_now(fresh[key], now, zone)
+            if what:
+                due.append((what, fresh[key]))
+        # What is about to be said is saved first. The switch may have gone off meanwhile.
+        after = dict(fresh)
+        for what, note in due:
+            after[note.platform, note.league_id] = marked(note, what, now, zone)
+        kept = await asyncio.to_thread(self.store.keep_drafts, account, list(after.values()))
+        if due and kept:
+            await self._deliver(account, due, list(fresh.values()), now, zone)
+
+    async def _read_again(self, account: int, username: str, note: DraftNote) -> Upcoming | None:
+        try:
+            async with asyncio.timeout(READ_SECONDS):
+                if note.platform == "sleeper":
+                    return await self.finder.sleeper_draft(username, note)
+                found = await self.finder.espn(account)
+        except Exception as exc:  # what the daily look read stands
+            log.warning("phone alerts: a draft wasn't read again (%s)", type(exc).__name__)
+            return None
+        return next((d for d in found or [] if d.league_id == note.league_id), None)
+
+    async def _deliver(
+        self,
+        account: int,
+        due: list[tuple[str, DraftNote]],
+        before: list[DraftNote],
+        now: float,
+        zone: str,
+    ) -> None:
+        payload = json.dumps(message(due, now, zone), ensure_ascii=False).encode()
+        ttl = max(60, int(min(note.start for _, note in due) - now))
+        outcomes = []
+        for device in await asyncio.to_thread(self.store.devices, account):
+            outcome = await self.sender.send(device, payload, ttl=ttl)
+            outcomes.append(outcome)
+            if outcome is Delivery.GONE:
+                await asyncio.to_thread(self.store.remove, account, device.endpoint)
+        if outcomes and Delivery.SENT not in outcomes and Delivery.FAILED in outcomes:
+            # Nothing got through: leave it due, so the next check tries again.
+            await asyncio.to_thread(self.store.keep_drafts, account, before)
+
+
+class AppDraftFinder:
+    def __init__(
+        self,
+        service: WaiverService,
+        espn: Callable[[int], Awaitable[list[tuple[KeptLeague, float]]]],
+        clock: Callable[[], float],
+    ) -> None:
+        """``espn``: the account's kept ESPN league pages, each with its age in seconds."""
+        self._service = service
+        self._espn = espn
+        self._clock = clock
+
+    async def sleeper(self, username: str) -> list[Upcoming] | None:
+        client = self._service.client
+        try:
+            state = await client.get_raw_nfl_state()
+            season = str(state.get("league_season") or state.get("season") or "")
+            if not season.isdecimal():
+                return None
+            user = await client.get_user(username)
+            out = []
+            for league in await client.get_user_leagues(user.user_id, season):
+                if league.sport not in (None, "nfl") or league.status not in (
+                    "pre_draft",
+                    "drafting",
+                ):
+                    continue
+                if league.draft_id:
+                    name = clean_title(league.name or "")
+                    out.append(
+                        await self._draft(user.user_id, league.league_id, league.draft_id, name)
+                    )
+        except Exception as exc:  # Sleeper down, a bad name: keep what was found before
+            log.warning("phone alerts: Sleeper drafts weren't listed (%s)", type(exc).__name__)
+            return None
+        return out
+
+    async def _draft(self, user_id: str, league_id: str, draft_id: str, name: str) -> Upcoming:
+        draft = await self._service.client.get_draft(draft_id, fresh=True)
+        ahead = draft.status == MOCK_STATUS and draft.start_time is not None
+        auction = draft.type == "auction"
+        return Upcoming(
+            "sleeper",
+            league_id,
+            draft_id,
+            name,
+            start=draft.start_time / 1000 if ahead and draft.start_time else 0.0,
+            slot=0 if auction else (draft.draft_order or {}).get(user_id, 0),
+            seen=self._clock(),
+        )
+
+    async def sleeper_draft(self, username: str, note: DraftNote) -> Upcoming | None:
+        if not note.draft_id:
+            return None
+        user_id = (await self._service.client.get_user(username)).user_id if username else ""
+        return await self._draft(user_id, note.league_id, note.draft_id, note.name)
+
+    async def espn(self, account: int) -> list[Upcoming] | None:
+        try:
+            kept = await self._espn(account)
+        except Exception as exc:
+            log.warning("phone alerts: ESPN drafts weren't listed (%s)", type(exc).__name__)
+            return None
+        newest = max((k.season for k, _ in kept), default=0)
+        return [self._espn_one(k, age) for k, age in kept if k.season == newest]
+
+    def _espn_one(self, kept: KeptLeague, age: float) -> Upcoming:
+        settings = kept.league.settings.draft_settings
+        date = None if kept.league.draft_detail.drafted else espn_draft_date(kept)
+        order = settings.pick_order
+        auction = (settings.type or "").upper() == "AUCTION"
+        mine = not auction and kept.team_id in order
+        return Upcoming(
+            "espn",
+            kept.league_id,
+            name=clean_title(kept.league.settings.name or ""),
+            start=date / 1000 if date else 0.0,
+            slot=order.index(kept.team_id) + 1 if mine else 0,
+            seen=self._clock() - age,
+        )

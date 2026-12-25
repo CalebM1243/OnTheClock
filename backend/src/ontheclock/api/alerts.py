@@ -6,6 +6,8 @@
 * ``POST /api/v1/alerts/test``: send this phone a test notification.
 * ``POST /api/v1/alerts/leagues``: alerts before kickoff for one league, on or off,
   and with them the Sunday waiver alert.
+* ``POST /api/v1/alerts/drafts``: "Remind me before my drafts", on or off
+  (:mod:`ontheclock.alerts_push.draft_day`).
 * ``POST /api/v1/alerts/all``: "Alert me for all my leagues", on or off, with the waiver
   alerts for all of them (:mod:`ontheclock.alerts_push.all_leagues`).
 """
@@ -26,6 +28,7 @@ from pydantic import Field, model_validator
 from ontheclock.account_data import caller_key, forget_if_deleted
 from ontheclock.accounts import Account
 from ontheclock.alerts_push.all_leagues import CARD_FRESH_SECONDS, Finder, look_failed, refresh
+from ontheclock.alerts_push.draft_day import DraftReminders
 from ontheclock.alerts_push.store import MAX_LEAGUES, League, PushStore, Setting
 from ontheclock.alerts_push.webpush import Delivery, PushError, Sender, Subscription
 from ontheclock.api.security import Caller, limit_client, require_token
@@ -58,6 +61,8 @@ class Alerts:
     sender: Sender
     finder: Finder | None = None
     """Finds an account's leagues for "Alert me for all my leagues" (``None``: off)."""
+    drafts: DraftReminders | None = None
+    """The reminders before a draft (``None``: off)."""
 
 
 class WatchedOut(DomainModel):
@@ -91,6 +96,18 @@ class AlertsOut(DomainModel):
     """With it, also the waiver alerts for all of them."""
     left_out: list[LeftOutOut] = Field(default_factory=list)
     """Leagues found but not watched, because :data:`MAX_LEAGUES` are."""
+    draft_reminders: bool = False
+    """"Remind me before my drafts"."""
+
+
+class DraftsIn(DomainModel):
+    on: bool
+    username: Annotated[str, Field(pattern=r"^[A-Za-z0-9_]{0,40}$")] = ""
+    time_zone: Annotated[str, Field(pattern=r"^[A-Za-z0-9_+/-]{0,64}$")] = ""
+
+
+class DraftsOut(DomainModel):
+    draft_reminders: bool
 
 
 class AllIn(DomainModel):
@@ -106,6 +123,8 @@ class AllOut(DomainModel):
     all_waivers: bool
     leagues: list[WatchedOut]
     left_out: list[LeftOutOut]
+    draft_reminders: bool = False
+    """Turning all leagues on turns the draft reminders on too."""
 
 
 class LeagueIn(DomainModel):
@@ -242,7 +261,44 @@ async def alerts_status(request: Request) -> AlertsOut:
         all_leagues=setting.on if setting.chosen else None,
         all_waivers=setting.waivers,
         left_out=_left_out(setting),
+        draft_reminders=setting.drafts,
     )
+
+
+async def _look_drafts(alerts: Alerts, account: int) -> None:
+    """Keep the drafts' dates now, so one that is close still gets its reminder."""
+    if alerts.drafts is None:
+        return
+    try:
+        async with asyncio.timeout(LOOK_BUDGET):
+            await alerts.drafts.look(account, time.time())
+    except Exception:  # the next check looks again
+        log.warning("phone alerts: the drafts weren't looked up for a request")
+
+
+@router.post("/drafts", response_model=DraftsOut)
+async def remind_drafts(request: Request, body: DraftsIn) -> DraftsOut:
+    alerts, account = _ready(request)
+
+    def change(now: Setting) -> Setting:
+        return replace(
+            now,
+            drafts=body.on,
+            username=body.username or now.username,
+            zone=body.time_zone or now.zone,
+            drafts_looked=0.0,
+        )
+
+    setting = await asyncio.to_thread(
+        partial(alerts.store.update_setting, account.id, change, create=True)
+    )
+    if await forget_if_deleted(request.app, account):
+        raise HTTPException(status_code=401, detail="That account was deleted.")
+    if setting.drafts:
+        await _look_drafts(alerts, account.id)
+    else:
+        await asyncio.to_thread(alerts.store.drop_drafts, account.id)
+    return DraftsOut(draft_reminders=setting.drafts)
 
 
 @router.post("/all", response_model=AllOut)
@@ -252,7 +308,10 @@ async def watch_all(request: Request, body: AllIn) -> AllOut:
     def change(now: Setting) -> Setting:
         return replace(
             now,
+            chosen=True,
             on=body.on,
+            drafts=body.on,
+            drafts_looked=0.0,
             waivers=body.waivers if body.on else now.waivers,
             username=body.username or now.username,
             zone=body.time_zone or now.zone,
@@ -267,14 +326,18 @@ async def watch_all(request: Request, body: AllIn) -> AllOut:
         raise HTTPException(status_code=401, detail="That account was deleted.")
     if not setting.on:
         await asyncio.to_thread(alerts.store.drop_found, account.id)
-    elif alerts.finder is not None:
-        await _look(request, alerts, alerts.finder, account.id)
+        await asyncio.to_thread(alerts.store.drop_drafts, account.id)
+    else:
+        if alerts.finder is not None:
+            await _look(request, alerts, alerts.finder, account.id)
+        await _look_drafts(alerts, account.id)
     setting = await asyncio.to_thread(alerts.store.setting, account.id)
     return AllOut(
         all_leagues=setting.on,
         all_waivers=setting.waivers,
         leagues=await asyncio.to_thread(_watched, alerts, account.id),
         left_out=_left_out(setting),
+        draft_reminders=setting.drafts,
     )
 
 
