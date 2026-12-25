@@ -1,5 +1,6 @@
-"""An ESPN league's kept advice, worked out again once its kicker and defense values are in,
-still knows everything else it was worked out from (issue #1101)."""
+"""An ESPN league's kept advice, worked out again for late kicker and defense values or newer
+injury news, still knows everything else it was worked out from, and so do the other tabs
+(issue #1101)."""
 
 from __future__ import annotations
 
@@ -7,16 +8,19 @@ import asyncio
 from collections.abc import Mapping
 from dataclasses import replace
 from datetime import UTC, datetime
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 
 from ontheclock.adapters.espn.mapping import nfl_team
+from ontheclock.adapters.espn.players import SleeperIndex
 from ontheclock.api import waivers as waiver_api
 from ontheclock.api.waivers import get_espn_store_of
 from ontheclock.waivers.elimination import league_advice
 from ontheclock.waivers.espn import SleeperStatus
 from ontheclock.waivers.espn_inputs import NOTHING, EspnInputs
+from ontheclock.waivers.espn_news import News
 from ontheclock.waivers.espn_store import Kept
 from ontheclock.waivers.live import LivePlayer
 from ontheclock.waivers.matchup import WeekLines
@@ -70,6 +74,46 @@ def test_late_kicker_values_keep_the_injury_news(monkeypatch: pytest.MonkeyPatch
     kept = _late_look(monkeypatch, replace(NOTHING, statuses=out))
     assert str(FREE) not in _picked_up(kept)
     assert kept.inputs.statuses == out  # and so does the next look
+
+
+def test_newer_injury_news_keeps_the_kicker_values(monkeypatch: pytest.MonkeyPatch) -> None:
+    given: list[object] = []
+
+    def spy(*args: Any, **kwargs: Any) -> Any:
+        given.append(args[5])
+        return league_advice(*args, **kwargs)
+
+    monkeypatch.setattr(waiver_api, "league_advice", spy)
+    news = News(False, {}, READ, SleeperIndex.from_payload({}))
+    app = _quiet_app()
+    with TestClient(app):
+        store = get_espn_store_of(app)
+        store.put(
+            "me", "1", 2026, league_advice(LEAGUE, READ), READ, snapshot=LEAGUE,
+            upload=LEAGUE.model_dump_json(by_alias=True).encode(),
+            inputs=replace(NOTHING, corrected={"5": 3.0}),
+        )  # fmt: skip
+        kept = asyncio.run(waiver_api._refreshed(app, "me", "1", news, _Schedule()))
+    assert kept is not None
+    assert kept.checked is not None  # the news was used
+    assert kept.inputs.corrected == {"5": 3.0}
+    assert given == [{"5": 3.0}]
+
+
+def test_the_lineup_tab_and_title_odds_are_kept_with_all_the_advice_had(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    given: dict[str, tuple[object, ...]] = {}
+    for name in ("keep_espn_week", "keep_espn_lines"):
+        monkeypatch.setattr(waiver_api, name, lambda *args, name=name: given.update({name: args}))
+    news = {FREE: SleeperStatus("IR", projected=False)}
+    byes, points, games = {CLUB: 12}, {FREE: 9.0}, WeekLines({}, READ)
+    inputs = replace(NOTHING, statuses=news, byes=byes, sleeper=points, games=games)
+    app = _quiet_app()
+    with TestClient(app):
+        waiver_api._keep_for_other_tabs(app, "me", "1", LEAGUE, READ, 5.0, inputs)
+    everything = (app, "me", "1", LEAGUE, READ, 5.0, news, byes, games, points)
+    assert given == {"keep_espn_week": everything, "keep_espn_lines": everything}
 
 
 def test_late_kicker_values_come_with_the_byes(monkeypatch: pytest.MonkeyPatch) -> None:
