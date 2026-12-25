@@ -163,6 +163,8 @@ async function boardAndFinish(page, practice, name) {
     await button(page, "Finish for me").click();
     await page.locator(".otp-finish .otp-grade").waitFor();
     check(practice.picks.length === 1, `${name}: Finish for me ends the draft, with a grade`);
+    const heading = await page.evaluate(() => document.activeElement?.textContent);
+    check(heading === "Draft complete", `${name}: the keyboard is on the end's heading`);
     const said = await page.locator(".otp-finish").innerText();
     check(said.includes("50% playoff odds"), `${name}: the card has the odds`);
     check(said.includes("1 player was picked for you"), `${name}: the card says who picked`);
@@ -212,10 +214,16 @@ async function pastDrafts(page, name) {
     await clean(page, `${name}, the past drafts`);
     await page.setViewportSize({ width: 320, height: 640 });
     check(!(await sideways(page)), `${name}: no sideways scroll at 320 px`);
-    await button(page, "Clear the list").click();
-    check((await rows.count()) === 2, `${name}: Clear the list asks first`);
-    await button(page, "Yes, clear them").click();
+    await button(page, "Clear the list").focus();
+    await page.keyboard.press("Enter");
+    await button(page, "Yes, clear them").waitFor();
+    await page.keyboard.press("Enter");
+    check((await rows.count()) === 2, `${name}: Clear the list asks first, a second Enter too`);
+    await button(page, "Yes, clear them").focus();
+    await page.keyboard.press("Enter");
     await rows.first().waitFor({ state: "detached" });
+    const title = page.locator("h1:focus");
+    check((await title.count()) === 1, `${name}: the keyboard is on the page's heading`);
     check(true, `${name}: then it is empty`);
 }
 

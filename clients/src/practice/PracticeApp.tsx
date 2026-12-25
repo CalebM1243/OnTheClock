@@ -39,6 +39,7 @@ import {
 import { PastDrafts } from "./Past";
 import { forgetPast, freshLast, lastAlone, loadLast, loadPast, saveLast } from "./past-list";
 import { DraftLater } from "./PanelLater";
+import { useHeadingAfter } from "./place";
 import { useSender } from "./sender";
 import { KeyForm } from "../site/KeyForm";
 import { loadSetupWithLeague, sleeperUserOf } from "../site/league-link";
@@ -323,6 +324,7 @@ export function PracticeApp(props: PracticeAppProps): JSX.Element {
     draft,
     setDraft,
   );
+  useHeadingAfter(draft !== null);
   const [gone, endedId] = useGone(props.storage, draft, setLost, setDraft);
   const sender = useSender(api, setDraft, gone);
   useReadyList(props.storage, draft);

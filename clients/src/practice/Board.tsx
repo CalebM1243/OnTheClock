@@ -3,7 +3,7 @@ import type { ComponentChildren, JSX } from "preact";
 import { roundPick } from "../core/round-pick";
 import { Tap } from "../player/Tap";
 import { tappedPick } from "../player/draft-players";
-import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 
 import { About } from "../site/About";
 import { Pic } from "../ui/pics";
@@ -30,7 +30,7 @@ import {
 } from "./load";
 import { bareId } from "../core/player-id";
 import type { DraftSnapshot } from "../core/api.gen";
-import { HEADING_ID, TURN_ID, usePlaceKept } from "./place";
+import { HEADING_ID, TURN_ID, usePlaceKept, useQuestion } from "./place";
 
 const POSITIONS = ["QB", "RB", "WR", "TE", "K", "DEF"] as const;
 const SEARCH_WAIT_MS = 250;
@@ -310,16 +310,7 @@ function NewDraft(props: {
   readonly onNew: () => void;
 }): JSX.Element | null {
   const { draft } = props;
-  const [asking, setAsking] = useState(false);
-  const button = useRef<HTMLButtonElement>(null);
-  const question = useRef<HTMLDivElement>(null);
-  const was = useRef(false);
-  // Opening the question moves focus to it; closing it (Stay, Escape) gives focus back.
-  useLayoutEffect(() => {
-    if (asking) question.current?.focus();
-    else if (was.current) button.current?.focus();
-    was.current = asking;
-  }, [asking]);
+  const { asking, ask, stay, button, box } = useQuestion();
   // A finished draft has the site's menu again: the form is there.
   if (draft.complete) return null;
   const count = draft.mine.length;
@@ -328,7 +319,7 @@ function NewDraft(props: {
       type="button"
       class="otp-secondary"
       ref={button}
-      onClick={count === 0 ? props.onNew : () => setAsking(true)}
+      onClick={count === 0 ? props.onNew : ask}
     >
       New draft
     </button>
@@ -337,16 +328,7 @@ function NewDraft(props: {
   const auction = draft.auction;
   const what = auction === null ? "draft" : "auction";
   return (
-    <div
-      class="otp-confirm"
-      role="group"
-      aria-labelledby="otp-leave-text"
-      tabIndex={-1}
-      ref={question}
-      onKeyDown={(event) => {
-        if (event.key === "Escape") setAsking(false);
-      }}
-    >
+    <div {...box} aria-labelledby="otp-leave-text">
       <span id="otp-leave-text">
         <strong>Leave this {what}?</strong> Your {count} {count === 1 ? "player" : "players"}
         {auction === null ? "" : ` and $${auction.budgetLeft} left`}{" "}
@@ -355,7 +337,7 @@ function NewDraft(props: {
       <button type="button" class="otp-secondary" onClick={props.onNew}>
         Yes, leave
       </button>
-      <button type="button" class="otp-secondary" onClick={() => setAsking(false)}>
+      <button type="button" class="otp-secondary" onClick={stay}>
         Stay
       </button>
     </div>

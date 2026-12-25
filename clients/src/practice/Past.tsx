@@ -1,11 +1,12 @@
 /** The practice drafts already finished: a list on the first screen, and the small chart
  * of the last few beside a draft that has just ended. */
-import type { JSX } from "preact";
-import { useState } from "preact/hooks";
+import type { ComponentChildren, JSX } from "preact";
+import { useLayoutEffect, useRef, useState } from "preact/hooks";
 
 import { gradeTone } from "../core/grade-tone";
 import { Pic } from "../ui/pics";
 import { Position } from "./Position";
+import { useHeadingAfter, useQuestion } from "./place";
 import { agreedWords, helpedWords, type Choice, type PastDraft } from "./past-list";
 
 const FIRST = 5;
@@ -110,6 +111,36 @@ function Row({ draft }: { readonly draft: PastDraft }): JSX.Element {
   );
 }
 
+/** "Clear the list" asks first, as "New draft" does (Board.tsx): focus goes to the question,
+ * so a second press of Enter clears nothing, and back to the button on "Keep them". */
+function Clear(props: {
+  readonly count: number;
+  readonly onClear: () => void;
+  readonly children: ComponentChildren;
+}): JSX.Element {
+  const { asking, ask, stay, button, box } = useQuestion();
+  if (!asking)
+    return (
+      <div class="otp-confirm" key="ask">
+        {props.children}
+        <button type="button" key="clear" ref={button} onClick={ask}>
+          Clear the list
+        </button>
+      </div>
+    );
+  return (
+    <div key="question" {...box} aria-labelledby="otp-clear-text">
+      <span id="otp-clear-text">Clear all {props.count}? They are kept only in this browser.</span>
+      <button type="button" onClick={props.onClear}>
+        Yes, clear them
+      </button>
+      <button type="button" onClick={stay}>
+        Keep them
+      </button>
+    </div>
+  );
+}
+
 /** "Your practice drafts" on the first screen; nothing before the first one is finished. */
 export function PastDrafts(props: {
   readonly past: readonly PastDraft[];
@@ -117,40 +148,28 @@ export function PastDrafts(props: {
 }): JSX.Element | null {
   const { past } = props;
   const [all, setAll] = useState(false);
-  const [asking, setAsking] = useState(false);
+  const list = useRef<HTMLOListElement>(null);
+  // "Show all" goes: focus is on the first draft it brought.
+  useLayoutEffect(() => {
+    if (all) list.current?.children[FIRST]?.querySelector("summary")?.focus();
+  }, [all]);
+  useHeadingAfter(past.length > 0);
   if (past.length === 0) return null;
   return (
     <section class="otp-past" aria-labelledby="otp-past-title">
       <h2 id="otp-past-title">Your practice drafts</h2>
-      <ol class="otp-past-list">
+      <ol class="otp-past-list" ref={list}>
         {(all ? past : past.slice(0, FIRST)).map((d) => (
           <Row draft={d} key={d.draftId} />
         ))}
       </ol>
-      <div class="otp-confirm">
-        {asking ? (
-          <>
-            <span>Clear all {past.length}? They are kept only in this browser.</span>
-            <button type="button" onClick={props.onClear}>
-              Yes, clear them
-            </button>
-            <button type="button" onClick={() => setAsking(false)}>
-              Keep them
-            </button>
-          </>
-        ) : (
-          <>
-            {all || past.length <= FIRST ? null : (
-              <button type="button" onClick={() => setAll(true)}>
-                Show all {past.length}
-              </button>
-            )}
-            <button type="button" onClick={() => setAsking(true)}>
-              Clear the list
-            </button>
-          </>
+      <Clear count={past.length} onClear={props.onClear}>
+        {all || past.length <= FIRST ? null : (
+          <button type="button" key="all" onClick={() => setAll(true)}>
+            Show all {past.length}
+          </button>
         )}
-      </div>
+      </Clear>
     </section>
   );
 }

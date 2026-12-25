@@ -208,6 +208,41 @@ describe("the list on the first screen", () => {
     expect(onClear).toHaveBeenCalledOnce();
   });
 
+  it("keeps the keyboard's place: a second Enter on Clear the list clears nothing", () => {
+    const onClear = vi.fn();
+    const seven = [1, 2, 3, 4, 5, 6, 7].map((n) => past(n));
+    const list = (drafts: readonly PastDraft[]) => (
+      <>
+        <h1>Practice draft</h1>
+        <PastDrafts past={drafts} onClear={onClear} />
+      </>
+    );
+    const { container, rerender } = render(list(seven));
+    // A keyboard's press: focus is on the button first.
+    const press = (name: string): void => {
+      const button = screen.getByRole("button", { name });
+      button.focus();
+      fireEvent.click(button);
+    };
+    press("Show all 7");
+    expect(document.activeElement).toBe(container.querySelectorAll("summary")[5]);
+    const asked = (): HTMLElement =>
+      screen.getByRole("group", { name: "Clear all 7? They are kept only in this browser." });
+    press("Clear the list");
+    expect(document.activeElement).toBe(asked());
+    press("Keep them");
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Clear the list" }));
+    press("Clear the list");
+    fireEvent.keyDown(asked(), { key: "Escape" });
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Clear the list" }));
+    expect(onClear).not.toHaveBeenCalled();
+    press("Clear the list");
+    press("Yes, clear them");
+    expect(onClear).toHaveBeenCalledOnce();
+    rerender(list([]));
+    expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1 }));
+  });
+
   it("isn't there before the first draft; the chart needs two", () => {
     const { container } = render(
       <>

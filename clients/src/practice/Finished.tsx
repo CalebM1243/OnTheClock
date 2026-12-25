@@ -14,6 +14,7 @@ import {
 import { NextRow } from "./next";
 import { Agreed, GradeTile, PastChart } from "./Past";
 import { compared, gradesBySpot, helpedWords, type PastDraft } from "./past-list";
+import { useEndHeading } from "./place";
 import { StartProblem } from "./Setup";
 import { NO_SPOT, SpotChoice } from "./Spot";
 
@@ -134,6 +135,7 @@ export function Finished(props: {
   readonly storage: Parameters<typeof NextRow>[0]["storage"];
 }): JSX.Element {
   const { result, past } = props;
+  useEndHeading("otp-finish-title");
   const grades = result === null ? new Map<number, string>() : gradesBySpot(result.kind, past);
   return (
     <section class="otp-finish" aria-labelledby="otp-finish-title">
