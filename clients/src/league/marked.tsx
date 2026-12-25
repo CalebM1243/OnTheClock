@@ -8,6 +8,7 @@ import { useContext, useState } from "preact/hooks";
 
 import type { LineupOut, WaiverAdvice } from "../core/api.gen";
 import type { TextStore } from "../dashboard/remembered";
+import { Icon } from "../site/Icon";
 import { seenMark, type Platform } from "./load";
 import { goalOf, holeMove, lineupMove } from "./move-row";
 import { changeMark, holeMark } from "./this-week";
@@ -130,7 +131,9 @@ export function DoneButton(props: {
         aria-label={`Done: ${props.what}`}
         onClick={() => marks.mark(mark, runs)}
       >
-        Done
+        <span>
+          <Icon name="check" size={16} />
+        </span>
       </button>
     </div>
   );
