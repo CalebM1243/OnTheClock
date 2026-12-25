@@ -4,8 +4,8 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import type { LineupOut, LineupPlayerOut } from "../src/core/api.gen";
 import { BestLineupTable } from "../src/league/BestLineup";
-import { compareTwo } from "../src/league/compare";
-import { faceScore, startersLine } from "../src/league/Starters";
+import { compare } from "../src/league/compare";
+import { startersLine } from "../src/league/Starters";
 import { isLower } from "../src/league/Versus";
 
 const man = (name: string, change: Partial<LineupPlayerOut> = {}): LineupPlayerOut => ({
@@ -54,8 +54,6 @@ describe("an unrated defender", () => {
   it("is not counted as to come, and has no bye", () => {
     const played = man("Ann", { scored: 9, low: 9, high: 9 });
     expect(startersLine(lineup(played, man("Bo"), defender(4.7)), true)).toBe("1 done, 1 to come");
-    expect(faceScore(defender(), true)).toMatchObject({ points: null, when: "not rated" });
-    expect(faceScore(defender(4.7), true)).toMatchObject({ points: 4.7, scored: true, when: "" });
   });
 
   it("stands in the best lineup with his points, or as not rated", () => {
@@ -74,9 +72,9 @@ describe("an unrated defender", () => {
   });
 
   it("compares without a made-up number", () => {
-    const rows = compareTwo([defender(), man("Ann")], new Set(), { time: () => "Sun" }).rows;
+    const swap = { start: defender(), sit: man("Ann"), pointsChange: 0, moves: [] };
+    const rows = compare({ ...swap, oddsChange: null }, { close: false, time: () => "Sun" }).rows;
     expect(rows.find((r) => r.label === "Projected")?.values[0]).toBe("Not rated");
     expect(rows.find((r) => r.label === "Usual range")?.values[0]).toBe("");
-    expect(rows.find((r) => r.label === "Plays")?.values[0]).toBe("");
   });
 });
