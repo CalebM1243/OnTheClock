@@ -19,6 +19,7 @@ POINTS = {"star": 20.0, "bad1": 6.0, "bad2": 5.0, "bad3": 5.0, "other": 8.0}
 class _Player:
     def __init__(self, pid: str) -> None:
         self.first_name, self.last_name, self.position = "P", pid, "RB"
+        self.fantasy_positions: tuple[str, ...] = ("RB",)
         self.team = "KC"
 
 
@@ -371,3 +372,41 @@ def test_a_plain_trade_has_no_extras() -> None:
     card = asyncio.run(_service(_Client(answers)).report(LEAGUE))
     assert [(m.picks, m.money) for m in card.moves] == [(0, False)]
     assert card.ungraded_trades == 0
+
+
+def test_a_cornerback_who_also_plays_receiver_counts_as_a_receiver() -> None:
+    """Issue #1596: Sleeper lists him as a DB with DB and WR as his fantasy positions."""
+
+    class TwoWay(_Client):
+        async def get_season_projections(self, season: str) -> list[_Row]:
+            rows = [_Row(p) for p in POINTS]
+            for row in rows:
+                if row.player_id == "star":
+                    row.player.position, row.player.fantasy_positions = "DB", ("DB", "WR")
+            return rows
+
+    answers = _with_draft(_league(), "snake")
+    answers[f"/league/{LEAGUE}"] |= {"roster_positions": ["WR", "RB", "BN"]}
+    for week in (2, 3):  # he scores 20 on his team's bench
+        for side in answers[f"/league/{LEAGUE}/matchups/{week}"]:
+            if side["roster_id"] == 1:
+                side["starters"], side["points"] = ["other"], POINTS["other"]
+    answers[f"/league/{LEAGUE}/transactions/1"] = [
+        {"type": "trade", "status": "complete", "leg": 1, "roster_ids": [1, 2],
+         "adds": {"star": 1, "bad1": 2, "bad2": 2, "bad3": 2},
+         "drops": {"bad1": 1, "bad2": 1, "bad3": 1, "star": 2}},
+    ]  # fmt: skip
+    service = _service(TwoWay(answers))
+    card = asyncio.run(service.report(LEAGUE))
+    draft = asyncio.run(service.draft(LEAGUE))
+    assert draft is not None
+    star = next(p for p in draft.picks if p.player == "star")
+    assert (star.position, star.unrated) == ("WR", False)
+    assert star.value > 0
+    # Lineup regret: he belonged in the receiver's spot.
+    assert card.regret is not None
+    mine = next(t for t in card.regret.teams if t.team == 1)
+    assert [w.regret for w in mine.weeks if w.week > 1] == [20.0, 20.0]
+    # What if: without the trade his team loses his points.
+    assert card.whatif is not None
+    assert any(effect != 0 for cell in card.whatif.cells for effect in cell.effects)

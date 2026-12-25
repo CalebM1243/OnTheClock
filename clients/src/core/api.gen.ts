@@ -1719,6 +1719,7 @@ export interface SeasonDraftPick {
   readonly round: number;
   readonly slot: number;
   readonly team: number;
+  readonly unrated?: boolean;
   readonly value: number;
 }
 

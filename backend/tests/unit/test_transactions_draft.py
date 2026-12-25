@@ -451,3 +451,69 @@ def test_a_knocked_out_team_is_graded_on_the_weeks_it_was_in() -> None:
 def test_no_knockout_changes_no_number() -> None:
     data, picks = _guillotine()
     assert grade_draft(data, picks, {}, out={}) == grade_draft(data, picks, {})
+
+
+def _with_defenders() -> tuple[SeasonData, list[DraftPick]]:
+    """The two-team league again, with a defender or an unknown player before, between and
+    after its picks. The defenders score; the seats could take one."""
+    base = _data()
+    positions = {**base.positions, "back": Position.LB, "corner": Position.DB}
+    points = {w: {**p, "back": 30.0, "corner": 9.0} for w, p in base.points.items()}
+    data = SeasonData(
+        (*SEATS, RosterSlot.IDP_FLEX), positions, base.rosters, points, base.replacement
+    )
+    picks = [
+        DraftPick(1, 1, 1, "star", 40),
+        DraftPick(2, 1, 2, "other", 30),
+        DraftPick(3, 2, 2, "bad1", 9),
+        DraftPick(4, 2, 1, "bad2", 5),
+        DraftPick(5, 3, 1, "back", 35),
+        DraftPick(6, 3, 2, "nobody", 1),
+        DraftPick(7, 4, 2, "corner", 1),
+    ]
+    return data, picks
+
+
+@pytest.mark.parametrize("auction", [False, True])
+def test_defenders_are_listed_and_change_no_other_number(auction: bool) -> None:
+    """Issue #1596: every other number is the one of the same draft without them."""
+    data, picks = _with_defenders()
+    card = grade_draft(data, picks, NAMES, auction=auction)
+    plain = grade_draft(data, picks[:4], NAMES, auction=auction)
+    assert card is not None
+    assert plain is not None
+    assert [(g.pick_no, g.value, g.expected) for g in card.picks if g.unrated] == [
+        (5, 0.0, 0.0),
+        (6, 0.0, 0.0),
+        (7, 0.0, 0.0),
+    ]
+    assert tuple(g for g in card.picks if not g.unrated) == plain.picks
+    assert [(t.team, t.value, t.over, t.grade, t.best, t.worst) for t in card.team_drafts] == [
+        (t.team, t.value, t.over, t.grade, t.best, t.worst) for t in plain.team_drafts
+    ]
+    assert (card.curve, card.steals, card.busts, card.round_bests) == (
+        plain.curve,
+        plain.steals,
+        plain.busts,
+        plain.round_bests,
+    )
+
+
+def test_a_team_that_drafted_only_defenders_has_no_grade() -> None:
+    data, picks = _with_defenders()
+    only = [*picks[:4], DraftPick(5, 3, 3, "back"), DraftPick(6, 3, 3, "corner")]
+    card = grade_draft(data, only, NAMES)
+    plain = grade_draft(data, picks[:4], NAMES)
+    assert card is not None
+    assert plain is not None
+    last = card.team_drafts[-1]
+    assert (last.team, last.grade, last.over, last.best, last.worst) == (3, "", 0.0, None, None)
+    assert [t.grade for t in card.team_drafts[:-1]] == [t.grade for t in plain.team_drafts]
+
+
+def test_a_draft_of_defenders_only_grades_nobody() -> None:
+    data, picks = _with_defenders()
+    card = grade_draft(data, picks[4:], NAMES)
+    assert card is not None
+    assert {t.grade for t in card.team_drafts} == {""}
+    assert (card.steals, card.busts, card.round_bests) == ((), (), ())

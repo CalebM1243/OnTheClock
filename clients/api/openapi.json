@@ -9145,6 +9145,12 @@
       "title": "Team",
       "type": "integer"
      },
+     "unrated": {
+      "default": false,
+      "title": "Unrated",
+      "type": "boolean",
+      "x-omitted": true
+     },
      "value": {
       "title": "Value",
       "type": "number"

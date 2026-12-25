@@ -21,6 +21,10 @@ Keeper picks sit outside the curve and the totals (their slot is not a real choi
 their slots returned (issue #1579). The curve is fitted to what picks returned for
 each share of the season, so a short stay doesn't pull it down.
 
+**Not rated.** A player without one of the six lineup positions (an individual defender,
+or one the platform's list doesn't know) has no value to grade: he is listed, and left
+out of the curve, the totals, the best and worst picks and the lists (issue #1596).
+
 Grades are relative to the league (the same shape as the report card): the spread of
 the teams' totals, so an average draft is a B.
 """
@@ -29,12 +33,13 @@ from __future__ import annotations
 
 import math
 from collections import defaultdict
-from collections.abc import Mapping, Sequence
+from collections.abc import Container, Mapping, Sequence
 from dataclasses import dataclass, field
 
 from ontheclock.domain.enums import Position
 from ontheclock.inseason.seasons import DraftRecord
 from ontheclock.transactions.grade import SeasonData, hindsight_lineup_points
+from ontheclock.waivers.rules import VALUED
 
 MAX_PICKS = 600
 BEST_AND_WORST = 8
@@ -76,6 +81,8 @@ class PickGrade:
     keeper: bool
     value: float
     expected: float
+    unrated: bool = False
+    """He has none of the six lineup positions: no value, and in none of the grades."""
 
     @property
     def over(self) -> float:
@@ -91,6 +98,7 @@ class TeamDraft:
     over: float
     """Sum of its picks' (value - expected); keepers left out."""
     grade: str
+    """Empty for a team that drafted nobody we rate."""
     rank: int
     best: PickGrade | None
     worst: PickGrade | None
@@ -143,20 +151,21 @@ def grade_draft(
     weeks = data.weeks
     if not picks or not weeks:
         return None
+    rated = {p.pick_no for p in picks if data.positions.get(p.player) in VALUED}
     classes: dict[int, frozenset[str]] = {}
     for team in sorted({p.team for p in picks}):
-        classes[team] = frozenset(p.player for p in picks if p.team == team)
+        classes[team] = frozenset(p.player for p in picks if p.team == team and p.pick_no in rated)
     out = out or {}
     held = {t: tuple(w for w in weeks if t not in out or w <= out[t]) for t in classes}
     share = {t: len(held[t]) / len(weeks) for t in classes}
     values = _values(data, picks, classes, held)
-    slots = _slots(picks, auction)
+    slots = _slots(picks, auction, rated)
     teams = len(classes)
-    fitted = [p for p in picks if not p.keeper and share[p.team] > 0]
+    fitted = [p for p in picks if p.pick_no in rated and not p.keeper and share[p.team] > 0]
     curve = _curve(
         [(slots[p.pick_no], values[p.pick_no] / share[p.team]) for p in fitted],
         max(teams, 4),
-        max(slots.values()),
+        max(slots[no] for no in rated or slots),
         [share[p.team] for p in fitted],
     )
     expected = {slot: value for slot, value in curve}
@@ -172,12 +181,15 @@ def grade_draft(
             p.amount,
             p.keeper,
             round(values[p.pick_no], 1),
-            round(expected.get(slots[p.pick_no], 0.0) * share[p.team], 1),
+            round(expected.get(slots[p.pick_no], 0.0) * share[p.team], 1)
+            if p.pick_no in rated
+            else 0.0,
+            p.pick_no not in rated,
         )
         for p in picks
     )
     team_drafts = _team_drafts(data, graded, classes, held, out)
-    counted = [g for g in graded if not g.keeper]
+    counted = [g for g in graded if not g.keeper and not g.unrated]
     steals = tuple(sorted(counted, key=lambda g: (-g.over, g.pick_no))[:BEST_AND_WORST])
     busts = tuple(sorted(counted, key=lambda g: (g.over, g.pick_no))[:BEST_AND_WORST])
     by_round: dict[int, PickGrade] = {}
@@ -219,11 +231,12 @@ def _values(
     return out
 
 
-def _slots(picks: Sequence[DraftPick], auction: bool) -> dict[int, int]:
-    """Overall pick -> slot. An auction ranks by price (ties by nomination order)."""
+def _slots(picks: Sequence[DraftPick], auction: bool, rated: Container[int]) -> dict[int, int]:
+    """Overall pick -> slot. An auction ranks by price (ties by nomination order), the
+    players we don't rate after all the others."""
     if not auction:
         return {p.pick_no: p.pick_no for p in picks}
-    ranked = sorted(picks, key=lambda p: (-(p.amount or 0), p.pick_no))
+    ranked = sorted(picks, key=lambda p: (p.pick_no not in rated, -(p.amount or 0), p.pick_no))
     return {p.pick_no: i + 1 for i, p in enumerate(ranked)}
 
 
@@ -281,7 +294,7 @@ def _team_drafts(
         by_team[g.team].append(g)
     rows = []
     for team, picks in by_team.items():
-        counted = [g for g in picks if not g.keeper]
+        counted = [g for g in picks if not g.keeper and not g.unrated]
         class_value = sum(
             hindsight_lineup_points(data, week, classes[team])
             - hindsight_lineup_points(data, week, frozenset())
@@ -297,17 +310,19 @@ def _team_drafts(
                 min(counted, key=lambda g: (g.over, g.pick_no), default=None),
             )
         )
-    overs = [r[3] for r in rows]
-    mean = sum(overs) / len(overs)
-    sd = math.sqrt(sum((o - mean) ** 2 for o in overs) / len(overs))
-    ordered = sorted(rows, key=lambda r: (-r[3], r[0]))
+    # A team that drafted nobody we rate has no grade: it stands last, outside the spread.
+    judged = {team for team, picks in by_team.items() if not all(g.unrated for g in picks)}
+    overs = [r[3] for r in rows if r[0] in judged]
+    mean = sum(overs) / max(len(overs), 1)
+    sd = math.sqrt(sum((o - mean) ** 2 for o in overs) / max(len(overs), 1))
+    ordered = sorted(rows, key=lambda r: (r[0] not in judged, -r[3], r[0]))
     return tuple(
         TeamDraft(
             team,
             n,
             round(class_value, 1),
             round(over, 1),
-            _letter((over - mean) / sd if sd > 1e-9 else 0.0),
+            _letter((over - mean) / sd if sd > 1e-9 else 0.0) if team in judged else "",
             rank,
             best,
             worst,

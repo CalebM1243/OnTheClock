@@ -60,6 +60,10 @@ class SeasonDraftPick(DomainModel):
         default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED_WHEN_OFF
     )
     """His NFL team letters; left out for a player no longer listed (and on ESPN)."""
+    unrated: bool = Field(
+        default=False, exclude_if=lambda v: not v, json_schema_extra=OMITTED_WHEN_OFF
+    )
+    """A player we don't rate (a defender): in none of the grades, and his points mean nothing."""
 
     @classmethod
     def of(cls, g: PickGrade, clubs: Mapping[str, str]) -> SeasonDraftPick:
@@ -77,6 +81,7 @@ class SeasonDraftPick(DomainModel):
             value=g.value,
             expected=g.expected,
             over=round(g.over, 1),
+            unrated=g.unrated,
         )
 
 
@@ -86,6 +91,7 @@ class SeasonDraftTeam(DomainModel):
     value: float
     over: float
     grade: str
+    """Empty for a team that drafted nobody we rate."""
     rank: int
     best: SeasonDraftPick | None
     worst: SeasonDraftPick | None

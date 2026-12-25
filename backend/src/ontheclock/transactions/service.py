@@ -17,11 +17,11 @@ from ontheclock.adapters.errors import (
 )
 from ontheclock.adapters.espn.players import SleeperPlayer
 from ontheclock.adapters.sleeper import SleeperClient
+from ontheclock.adapters.sleeper.projections import position_of
 from ontheclock.adapters.sleeper.seasons import finished_week, obj, to_league_season
 from ontheclock.adapters.sleeper.team_names import read_team_names
 from ontheclock.adapters.sleeper.weeks import read_week, with_set_scores
 from ontheclock.domain.enums import Position
-from ontheclock.domain.nfl import normalize_position
 from ontheclock.inseason.seasons import LeagueKindCode, LeagueSeason
 from ontheclock.luck.compute import Standing, luck_of
 from ontheclock.transactions.draft import DraftCard, grade_draft, picks_of
@@ -264,7 +264,7 @@ class TransactionService:
                     continue
                 full = " ".join(p for p in (player.first_name, player.last_name) if p)
                 names[row.player_id] = full or row.player_id
-                position = normalize_position(player.position)
+                position = position_of(row)
                 if position is not None:
                     positions[row.player_id] = position
                 if player.team:

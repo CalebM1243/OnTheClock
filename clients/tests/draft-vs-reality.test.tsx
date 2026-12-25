@@ -370,3 +370,53 @@ describe("a dynasty league (#1579)", () => {
     expect(screen.queryByText(/season only/)).toBeNull();
   });
 });
+
+describe("players we don't rate", () => {
+  const BACKER = pick({
+    pickNo: 21,
+    slot: 21,
+    round: 3,
+    team: 1,
+    name: "Line Backer",
+    position: "LB",
+    value: 0,
+    expected: 0,
+    over: 0,
+    unrated: true,
+  });
+  const WITH = { ...REPORT, picks: [...REPORT.picks, BACKER] };
+
+  it("lists a defender as not rated, and draws no dot for him", () => {
+    const { container } = render(<ReportView report={WITH} names={{}} />);
+    const fold = screen.getByText("1 pick not rated").closest("details")!;
+    expect(fold.textContent).toContain("Line Backer");
+    expect(fold.textContent).toContain("Not rated");
+    expect(fold.textContent).not.toContain("pts");
+    expect(container.querySelectorAll("circle")).toHaveLength(REPORT.picks.length);
+    expect(container.textContent).toContain("Neither are defenders: we don't rate them.");
+    expect(
+      container.querySelector(`[aria-label^="Each of the ${REPORT.picks.length} rated picks"]`),
+    ).not.toBeNull();
+  });
+
+  it("says why a team of defenders has no grade", () => {
+    const [first, second] = REPORT.teamDrafts;
+    const none = { ...second!, grade: "", over: 0, best: null, worst: null };
+    const { container } = render(
+      <ReportView report={{ ...WITH, teamDrafts: [first!, none] }} names={{}} />,
+    );
+    const rows = container.querySelectorAll(".otv-teams > li");
+    expect(rows[1]!.textContent).toContain("Not graded: only defenders drafted");
+    expect(rows[1]!.querySelector(".otv-grade")).toBeNull();
+    expect(rows[1]!.textContent).not.toContain("0.0 pts");
+  });
+
+  it("keeps them out of the season recap's draft awards", () => {
+    expect(recapDraft(WITH)).toEqual(recapDraft(REPORT));
+  });
+
+  it("opens an answer saved before they were marked", () => {
+    const { container } = render(<ReportView report={REPORT} names={{}} />);
+    expect(container.textContent).not.toContain("ot rated");
+  });
+});
