@@ -64,6 +64,22 @@ export interface FeedDeps {
   readonly now: () => number;
 }
 
+/** The draft page's own times (the extension hears picks from the Sleeper page and keeps
+ * to the slow ones above). Nothing tells our page of a pick, so it looks often while the
+ * draft runs. While the draft runs and the page is in sight that is 28 calls a minute
+ * from the person's address (picks every 2.5 s, the draft and its trades every 30 s).
+ * Before the start and in a pause the draft itself is read as often as the picks, to
+ * notice the start. */
+export const PAGE_PACE = { runningMs: 2_500, hiddenMs: 5_000, waitingMs: 10_000 } as const;
+/** A paced feeder gives up after this many tries in a row on which Sleeper could not be
+ * read: the server reads the draft itself. */
+export const PAGE_GIVE_UP = 3;
+
+export interface Pace {
+  /** Whether the page is out of sight. */
+  readonly hidden: () => boolean;
+}
+
 type Json = Record<string, unknown>;
 
 function isRecord(value: unknown): value is Json {
@@ -80,6 +96,12 @@ export class SleeperFeeder {
   private auction = false;
   private followUps: number[] = [];
   private lastCount = -1;
+  /** Paced only: Sleeper's word for the draft's state at its last read. */
+  private status: unknown = undefined;
+  /** Paced only: what was last taken by the server, and when. */
+  private sent: { readonly picks: string; readonly at: number } | null = null;
+  /** Paced only: tries in a row on which Sleeper could not be read. */
+  private unread = 0;
   /** Who Sleeper's draft said was up for bids at its last read. */
   private nominated: unknown = undefined;
   /** After the page heard a new player: who the draft named before; the draft is read
@@ -102,6 +124,10 @@ export class SleeperFeeder {
     readonly draftId: string,
     /** Told when `state` changes (the diagnostics keep up with the feed). */
     private readonly onState?: (state: string) => void,
+    /** The draft page's way: read often, post only what changed (and often enough that
+     * the server counts the feed as live), stop when the draft is over or Sleeper
+     * cannot be read. */
+    private readonly pace?: Pace,
   ) {
     if (!DRAFT_ID.test(draftId)) throw new RangeError("a Sleeper draft id is a number");
   }
@@ -134,6 +160,26 @@ export class SleeperFeeder {
     this.stopped = true;
     if (this.timer !== null) this.deps.clearTimeout(this.timer);
     this.timer = null;
+  }
+
+  /** Stopped, by `stop` or (paced) by itself. */
+  get ended(): boolean {
+    return this.stopped;
+  }
+
+  /** Paced: the draft's last read said it is over. */
+  get over(): boolean {
+    return this.status === "complete";
+  }
+
+  /** The page is in sight or back on the network: read and post everything now. */
+  lookNow(): void {
+    if (this.stopped) return;
+    this.failures = 0;
+    this.unread = 0;
+    this.sent = null;
+    this.lastDraftAt = -Infinity;
+    this.kick();
   }
 
   /** The draft page heard a pick: read now, and again shortly if it isn't there yet. */
@@ -225,7 +271,19 @@ export class SleeperFeeder {
     if (this.failures > 0) return Math.min(RETRY_MS * 2 ** (this.failures - 1), MAX_RETRY_MS);
     const next = this.followUps.shift();
     if (next !== undefined) return next;
+    if (this.pace !== undefined) return this.pacedWait(this.pace);
     return this.auction ? AUCTION_EVERY_MS : HEARTBEAT_MS;
+  }
+
+  private pacedWait(pace: Pace): number {
+    if (this.status !== "drafting") return PAGE_PACE.waitingMs;
+    return pace.hidden() ? PAGE_PACE.hiddenMs : PAGE_PACE.runningMs;
+  }
+
+  /** How long until the draft itself is read again. */
+  private draftEvery(): number {
+    if (this.pace !== undefined && this.status !== "drafting") return PAGE_PACE.waitingMs;
+    return this.auction ? AUCTION_EVERY_MS : DRAFT_EVERY_MS;
   }
 
   private async cycle(): Promise<boolean> {
@@ -245,7 +303,8 @@ export class SleeperFeeder {
       if (picks.length > this.lastCount && this.blockWatch === null) this.followUps = [];
       this.lastCount = picks.length;
       this.sleeperFailed = false; // the picks were read; what fails now is the server
-      const taken = await this.post(picks, draft, traded);
+      this.unread = 0;
+      const taken = await this.postIfNews(picks, draft, traded);
       if (taken) {
         this.failures = 0;
         this.toldUnreadable = false;
@@ -262,12 +321,31 @@ export class SleeperFeeder {
     }
   }
 
+  /** `post`, but a paced feeder keeps quiet while there is nothing new and the server
+   * heard from it lately. A finished draft is posted once more and ends the feeding. */
+  private async postIfNews(picks: unknown[], draft: unknown, traded: unknown): Promise<boolean> {
+    if (this.pace === undefined) return this.post(picks, draft, traded);
+    const text = JSON.stringify(picks);
+    const now = this.deps.now();
+    const sent = this.sent;
+    // A pick before the start was seen: the draft has begun, so read it on the next try.
+    if (this.status !== "drafting" && sent !== null && sent.picks !== text) {
+      this.lastDraftAt = -Infinity;
+    }
+    const quiet = draft === undefined && sent?.picks === text && now - sent.at < HEARTBEAT_MS - 100;
+    if (quiet) return true;
+    const taken = await this.post(picks, draft, traded);
+    if (taken) this.sent = { picks: text, at: now };
+    if (this.over) this.stop();
+    return taken;
+  }
+
   /** The draft itself, when it is due (or a sale or a new player on the block asks for
    * it), with its traded picks: both go with the picks. Each is undefined when not
    * read or not of the right shape. */
   private async readDraftIfDue(picks: unknown[]): Promise<[unknown, unknown]> {
     const now = this.deps.now();
-    const every = this.auction ? AUCTION_EVERY_MS : DRAFT_EVERY_MS;
+    const every = this.draftEvery();
     // An auction's sale: the server looks for it when the draft says one happened,
     // so the draft goes with these picks, not at its own next turn.
     const sold = this.auction && this.lastCount >= 0 && picks.length > this.lastCount;
@@ -280,6 +358,7 @@ export class SleeperFeeder {
     if (!isRecord(read)) return [undefined, undefined];
     this.lastDraftAt = now;
     this.auction = read.type === "auction";
+    this.status = read.status;
     this.noteBlock(read);
     return [read, traded];
   }
@@ -326,7 +405,10 @@ export class SleeperFeeder {
   private fail(problem: string): boolean {
     this.failures = Math.min(this.failures + 1, 5);
     this.lastProblem = problem;
-    if (this.sleeperFailed) this.tellUnreadable();
+    if (this.sleeperFailed) {
+      this.tellUnreadable();
+      if (this.pace !== undefined && ++this.unread >= PAGE_GIVE_UP) this.stop();
+    }
     return false;
   }
 

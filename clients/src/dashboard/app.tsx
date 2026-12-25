@@ -5,8 +5,9 @@
  * that, gives an access key; then a draft (its link or number). It then holds the
  * live channel itself.
  *
- * It is meant to be served by the backend, so the server is the page's own origin
- * and nothing is asked across origins. What it remembers (the token, the last
+ * It is meant to be served by the backend, so the server is the page's own origin.
+ * The one thing asked elsewhere is a followed Sleeper draft, read from Sleeper's public
+ * API (page-feed.ts). What it remembers (the token, the last
  * draft, the team per draft) is kept in this browser's local storage, on this
  * device only.
  */
@@ -39,6 +40,7 @@ import { SIGN_IN_FIRST_TO_FOLLOW, type Problem } from "../league/pasted";
 import { useLeagueKind, type LeagueKind } from "./league-kind";
 import { DraftBox, FollowLeague, submitDraft, type ReadLeague, Unread } from "./league-draft";
 import { browserReadFeeds, useRefind, type DraftShape } from "./espn-refind";
+import { pageFeed, type PageFeed, type PageFeedDeps } from "./page-feed";
 import {
   followed,
   loadRemembered,
@@ -96,6 +98,9 @@ export interface AppProps {
   /** The Sleeper username saved with that league: with it, a followed draft of that
    * league opens on the person's own team. Sent only to our own server. */
   readonly leagueUser?: string | null;
+  /** For reading a followed Sleeper draft here and handing it to the server
+   * (page-feed.ts). Without it the server reads Sleeper itself. */
+  readonly sleeperFeed?: PageFeedDeps;
   /** Reads the person's prep-board tags (badges in the panel); without it, none. */
   readonly loadTags?: (token: string) => Promise<readonly PlayerTag[] | null>;
 }
@@ -600,6 +605,32 @@ function followingEspn(was: Remembered, found: EspnDraft, token: string): Rememb
   return { ...was, draftId: found.feedId, token, slots };
 }
 
+/** The feeding of a followed Sleeper draft from this page; only where the channel may go. */
+function feedFor(props: AppProps, draftId: string, token: string): PageFeed | null {
+  const checked = checkServerUrl(props.serverUrl);
+  if (!checked.ok) return null;
+  return pageFeed(props.sleeperFeed, { draftId, baseUrl: checked.url, token });
+}
+
+/** Run `open` (which returns what undoes it) once `feed` has made its first hand-over,
+ * or at once with no feed. Returns what stops both. */
+function afterPrime(feed: PageFeed | null, open: () => (() => void) | undefined): () => void {
+  if (feed === null) {
+    const close = open();
+    return () => close?.();
+  }
+  let close: (() => void) | undefined;
+  let left = false;
+  void feed.ready.then(() => {
+    if (!left) close = open();
+  });
+  return () => {
+    left = true;
+    feed.stop();
+    close?.();
+  };
+}
+
 /** Hold the live channel of the draft being followed (none while `draftId` is null),
  * passing what it says to `store`. */
 function useChannel(
@@ -627,30 +658,33 @@ function useChannel(
     if (draftId === null) return undefined;
     opened.current += 1;
     store.dispatch({ kind: "reset" });
-    const made = openChannel(
-      store,
-      {
-        baseUrl: props.serverUrl,
-        draftId,
-        hello: helloFor(token, slot),
-        onStatus: (status) => store.dispatch({ kind: "status", status, at: Date.now() }),
-        onMessage: (message) => {
-          if (message.type === "moved") moved.current(message.draftId, message.slot);
-          else {
-            store.dispatch({ kind: "message", message, heardAt: Date.now() });
-            if (message.type === "live") live.current(message.snapshot.context);
-          }
-        },
+    const options: ChannelOptions = {
+      baseUrl: props.serverUrl,
+      draftId,
+      hello: helloFor(token, slot),
+      onStatus: (status) => {
+        feed?.follow(status);
+        store.dispatch({ kind: "status", status, at: Date.now() });
       },
-      props.createClient,
-    );
-    if (made === null) return undefined;
-    setClient(made);
-    const stop = run(made, store);
-    return () => {
-      stop();
-      setClient(null);
+      onMessage: (message) => {
+        if (message.type === "moved") moved.current(message.draftId, message.slot);
+        else {
+          store.dispatch({ kind: "message", message, heardAt: Date.now() });
+          if (message.type === "live") live.current(message.snapshot.context);
+        }
+      },
     };
+    const feed = feedFor(props, draftId, token);
+    return afterPrime(feed, () => {
+      const made = openChannel(store, options, props.createClient);
+      if (made === null) return undefined;
+      setClient(made);
+      const stop = run(made, store);
+      return () => {
+        stop();
+        setClient(null);
+      };
+    });
   }, [draftId, slot, token, props.serverUrl, props.createClient, store]);
 }
 

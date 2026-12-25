@@ -73,7 +73,7 @@ def test_the_dashboard_is_served_with_its_own_policy(dashboard: Path) -> None:
         page = client.get("/app/")
         assert page.status_code == 200
         assert "OnTheClock" in page.text
-        assert page.headers["Content-Security-Policy"] == DASHBOARD_CSP
+        assert page.headers["Content-Security-Policy"] == dashboard_csp(draft_page=True)
         assert page.headers["Cache-Control"] == "no-cache"
         assert page.headers["Referrer-Policy"] == "no-referrer"
         script = client.get("/app/assets/index-abc123.js")
@@ -151,6 +151,26 @@ def test_pictures_off_leaves_both_image_servers_out_of_the_policy() -> None:
     assert "espncdn" not in off
     assert "sleepercdn" not in off
     assert dashboard_csp(pictures=True) == DASHBOARD_CSP
+
+
+@pytest.mark.parametrize("pictures", [True, False])
+def test_only_the_draft_page_may_ask_sleeper_and_only_for_that(
+    dashboard: Path, pictures: bool
+) -> None:
+    (dashboard / "league").mkdir()
+    (dashboard / "league" / "index.html").write_text("<p>league</p>")
+    switch = "on" if pictures else "off"
+    with api(dashboard_dir=dashboard, player_pictures=switch) as client:
+        for path in ("/app/", "/app/?draft=1180000000000000101", "/app/index.html"):
+            policy = client.get(path).headers["Content-Security-Policy"]
+            assert "connect-src 'self' https://api.sleeper.app;" in policy
+            # Nothing else differs from every other page's policy.
+            assert policy.replace(" https://api.sleeper.app", "") == dashboard_csp(
+                pictures=pictures
+            )
+        for path in ("/app/league/", "/app/assets/index-abc123.js", "/app/nothing"):
+            policy = client.get(path).headers.get("Content-Security-Policy", "")
+            assert "api.sleeper.app" not in policy
 
 
 def test_the_pictures_switch_reaches_the_served_policy(tmp_path: Path) -> None:
