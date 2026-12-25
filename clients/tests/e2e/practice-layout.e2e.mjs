@@ -208,6 +208,17 @@ try {
         if (shots) await page.screenshot({ path: join(shots, `${width}x${height}.png`) });
         await page.close();
     }
+    // "Hide advice" from down the page: what stands in the panel's place comes into view.
+    {
+        const { page } = await open(browser, base, { width: 390, height: 664 }, true);
+        await page.getByRole("button", { name: "Hide advice" }).click();
+        await page.waitForFunction(() => {
+            const box = document.querySelector(".otp-covered")?.getBoundingClientRect();
+            return box !== undefined && box.top >= 0 && box.bottom <= globalThis.innerHeight;
+        });
+        check(true, "390x664: Hide advice shows what took the panel's place");
+        await page.close();
+    }
 } finally {
     clearTimeout(watchdog);
     await browser.close();

@@ -46,6 +46,9 @@ export const PAGE_PANEL_CSS = `${PANEL_CSS}
   ${PANEL} ${TWO} > .otc-dynasty { margin-bottom: 8px; padding: 8px 12px; }
   ${PANEL} .otc-finder { flex-direction: row; gap: 8px; margin-bottom: 8px; }
   ${PANEL} .otc-finder-top { flex: 1 1 auto; min-width: 0; max-width: 410px; }
+  /* The box keeps room for a name, with the positions under it where both don't fit. */
+  ${PANEL} .otc-finder:not(.otc-money-card ~ *) { flex-wrap: wrap; }
+  ${PANEL} .otc-finder:not(.otc-money-card ~ *) .otc-finder-top { flex-basis: 240px; }
   ${PANEL} .otc-find-pos { flex-wrap: nowrap; align-items: center; }
   ${PANEL} .otc-find-btn { min-width: 40px; padding: 0 8px; }
   ${PANEL} ${TWO} .otc-row { min-height: 0; padding-block: 7px; }

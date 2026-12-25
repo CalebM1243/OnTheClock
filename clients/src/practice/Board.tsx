@@ -444,6 +444,10 @@ function Toolbar(props: {
               alone.set(true);
               // This button goes away: focus stays on whose turn it is.
               document.getElementById(TURN_ID)?.focus({ preventScroll: true });
+              // On a phone the page above gets far shorter: show what stands there now.
+              requestAnimationFrame(() =>
+                document.querySelector(".otp-covered")?.scrollIntoView({ block: "nearest" }),
+              );
             }}
           >
             Hide advice
@@ -518,6 +522,10 @@ function PlayersLeft(props: {
   );
 }
 
+/** The server's note as a sentence of its own ("no past drafts were found"). */
+const sentence = (note: string): string =>
+  `${note.charAt(0).toUpperCase()}${note.slice(1)}${/[.!?]$/.test(note) ? "" : "."}`;
+
 /** What the server says about how this draft was set up: on the page until the person's
  * first pick, then folded under "How this works". */
 function SetupNotes(props: {
@@ -528,7 +536,7 @@ function SetupNotes(props: {
   if ((mine.length === 0) !== (props.atStart === true) || notes.length === 0) return null;
   const lines = notes.map((note) => (
     <p class="otp-note" key={note}>
-      {note}
+      {sentence(note)}
     </p>
   ));
   return props.atStart === true ? <>{lines}</> : <About label="How this works">{lines}</About>;
