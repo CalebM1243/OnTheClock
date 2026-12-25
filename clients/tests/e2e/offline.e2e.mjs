@@ -53,7 +53,8 @@ async function app() {
             each.closeAllConnections();
         }
     };
-    return { base: `http://127.0.0.1:${server.address().port}/app/`, state, stop };
+    const drop = () => server.closeAllConnections();
+    return { base: `http://127.0.0.1:${server.address().port}/app/`, state, stop, drop };
 }
 
 /** A phone; `home`: the app was opened from the home screen. */
@@ -96,7 +97,7 @@ async function openingTime(page, base) {
 
 const executablePath = process.env.OTC_CHROMIUM;
 const browser = await chromium.launch(executablePath ? { executablePath } : {});
-const { base, state, stop } = await app();
+const { base, state, stop, drop } = await app();
 if (shots) mkdirSync(shots, { recursive: true });
 try {
     // A browser tab: no worker comes on its own.
@@ -162,6 +163,9 @@ try {
             await tab.getByRole("heading", { name: "No signal" }).waitFor();
             check(true, `${mode} server: our screen shows`);
             state.mode = "up";
+            // The restarted server drops what it never answered: left open, those requests
+            // hold every connection the browser allows, and nothing new can be asked.
+            drop();
             await context.setOffline(true);
             await context.setOffline(false);
             await started(tab);
