@@ -783,7 +783,13 @@ class AlertLoop:
                 advice = await asyncio.to_thread(advise, week)
                 pickups = await self._pickups(account, league, slate) if _stuck(advice) else None
                 lines = saturday_lines(
-                    week, advice, slate.kickoffs, said.get(_key(league), ()), pickups, self.clock()
+                    week,
+                    advice,
+                    slate.kickoffs,
+                    said.get(_key(league), ()),
+                    pickups,
+                    self.clock(),
+                    PLATFORMS.get(league.platform, league.platform),
                 )
             except Exception:
                 log.exception("phone alerts: a league's Saturday check failed")
@@ -1074,6 +1080,7 @@ class AlertLoop:
                 sent,
                 remind=self.reminders and self._reads_now(league, read, told, now),
                 pickups=pickups,
+                site=PLATFORMS.get(league.platform, league.platform),
             )
             if alert is not None:
                 sent |= told_keys(alert.told)

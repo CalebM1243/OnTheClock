@@ -403,6 +403,52 @@ def out_defenders(week: LineupWeek) -> list[tuple[str, str, str]]:
     return found
 
 
+_DEFENDER_GROUPS = {
+    "DE": "DL",
+    "DT": "DL",
+    "NT": "DL",
+    "ILB": "LB",
+    "MLB": "LB",
+    "OLB": "LB",
+    "CB": "DB",
+    "S": "DB",
+    "SS": "DB",
+    "FS": "DB",
+}
+BENCH_DEFENDERS_NAMED = 2
+
+
+def defender_gaps(week: LineupWeek) -> list[tuple[str, str, str, tuple[str, ...]]]:
+    """(seat, player, why, bench) for the alerts (issue #1688): :func:`out_defenders`, and
+    in a league whose defenders we don't rate each empty defender seat (player ``""``, why
+    ``"empty"``). ``bench``: the person's defenders who could sit there and play this week,
+    at most :data:`BENCH_DEFENDERS_NAMED`, in no order of merit: we have none."""
+    set_to = week.mine.starters
+    if week.out or week.best_ball or set_to is None:
+        return []
+    gaps = out_defenders(week)
+    if doesnt_rate_defenders(week) and len(set_to) == len(week.seats):
+        gaps += [
+            (slot.value, "", "empty")
+            for slot, player_id in zip(week.seats, set_to, strict=True)
+            if player_id in ("", EMPTY) and slot.value in DEFENDER_SEATS
+        ]
+    started = week.locked if week.live is None else week.live.started
+    free = [
+        (player_id, _DEFENDER_GROUPS.get(d.position or "", d.position))
+        for player_id in week.mine.active
+        if (d := week.defenders.get(player_id)) is not None
+        and player_id not in set_to
+        and player_id not in started
+        and d.injury not in SITS_OUT
+        and d.bye_week != week.week
+    ]
+    return [
+        (slot, player_id, why, tuple(p for p, group in free if slot in (group, "IDP_FLEX")))
+        for slot, player_id, why in gaps
+    ]
+
+
 def _kicked_off(week: LineupWeek) -> bool:
     """Whether a starter on either side has had his game begin."""
     live = week.live
