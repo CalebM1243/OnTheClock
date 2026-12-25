@@ -449,10 +449,13 @@ turns it off.
 * **Several drafts at once** share a message ("2 drafts coming up"), with the day and time
   on each league's line.
 * **A moved draft** says "Draft moved to Sat 6:00 PM" once something was already said, then
-  reminds for the new time. A cancelled or finished draft says nothing.
+  reminds for the new time; between 9 PM and 9 AM it waits for the morning, unless the new
+  time is less than 3 hours off. A draft now starting within the hour gets the hour's message
+  at once. A cancelled or finished draft says nothing.
 * **Where the date comes from**: the daily look (Sleeper: your leagues that haven't
-  drafted; ESPN: the league pages the extension sent). The draft is read again when a
-  reminder is due, never more often. An ESPN date from a visit over 7 days old says so.
+  drafted; ESPN: the league pages the extension sent). A Sleeper draft due within a day is
+  read again every 15 minutes and when a reminder is due; others only when due. An ESPN date
+  from a visit over 7 days old says so.
   Mock and practice drafts are never reminded about.
 * **A server that was stopped** still sends the hour-before message up to the start, and
   the day-before one until 3 hours before.
