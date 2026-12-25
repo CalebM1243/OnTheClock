@@ -418,3 +418,27 @@ def test_a_refresh_after_the_cache_time_reads_the_league_again(league: FakeSleep
         body = _swap(api, add="fa")
         assert _reads(league) > calls
         assert body["drop"] is None  # he has an open spot now
+
+
+@pytest.mark.parametrize("level", ["off", "owner"])
+def test_the_stand_in_switch_is_read_as_the_waiver_page_reads_it(
+    league: FakeSleeperAPI,
+    monkeypatch: pytest.MonkeyPatch,
+    level: str,
+) -> None:
+    from ontheclock.waivers.service import WaiverService
+
+    seen: list[bool] = []
+    real = WaiverService.advice_inputs
+
+    async def spy(self: WaiverService, *args: Any, **kwargs: Any) -> Any:
+        seen.append(kwargs["owner"])
+        return await real(self, *args, **kwargs)
+
+    monkeypatch.setattr(WaiverService, "advice_inputs", spy)
+    with _api(features=f"stand_in={level}") as api:
+        _page(api)
+        _swap(api, add="fa")
+        assert api.get(f"{ROUTE}/player", params={**USER, "name": "Fay Free"}).status_code == 200
+    assert len(seen) == 2  # the page, then one read for swap and player together
+    assert seen[0] is seen[1] is (level != "off")

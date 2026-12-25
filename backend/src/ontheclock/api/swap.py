@@ -24,7 +24,7 @@ from ontheclock.adapters.errors import (
     PlatformUnavailableError,
     UnexpectedPayloadError,
 )
-from ontheclock.api.security import is_owner, limit_client, require_token
+from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.turns import turns_of
 from ontheclock.api.waivers import (
     AddState,
@@ -39,6 +39,7 @@ from ontheclock.api.waivers import (
     waiver_player,
 )
 from ontheclock.domain.models import DomainModel
+from ontheclock.features import STAND_IN, feature_on
 from ontheclock.league_copies import Kind, restored
 from ontheclock.waivers.live import LivePlayer
 from ontheclock.waivers.service import LeagueNotReadyError, WaiverService
@@ -251,7 +252,9 @@ async def _sleeper(
     reads: SwapReads,
 ) -> Context:
     with _sleeper_errors():
-        return await reads.context(service, league_id, user, lines=lines, owner=is_owner(request))
+        return await reads.context(
+            service, league_id, user, lines=lines, owner=feature_on(request, STAND_IN)
+        )
 
 
 @router.get(

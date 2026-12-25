@@ -9,7 +9,7 @@ import pytest
 
 from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.waivers.addable import Add
-from ontheclock.waivers.live import LivePlayer, prepare
+from ontheclock.waivers.live import LivePlayer, advise, prepare
 from ontheclock.waivers.swap import (
     MAX_CHOICES,
     Context,
@@ -69,6 +69,9 @@ def _context(
         owners=dict(others or {}),
         addable=prep.addable,
         helper=prep.helper,
+        bench_locked=prep.bench_locked,
+        claims=prep.ahead,
+        keep=kwargs.get("keep", frozenset()),  # type: ignore[arg-type]
         week_source="a",
         later_source="b",
         read_at=NOW,
@@ -375,3 +378,75 @@ def test_only_a_few_choices_are_listed() -> None:
 def test_a_name_that_fits_nobody(query: str) -> None:
     with pytest.raises(PlayerNotFoundError):
         find(_named("Justin Jefferson", "Ja'Marr Chase"), query)
+
+
+def _locked_bench() -> Context:
+    """r3, the worst player, played Thursday and his bench spot is locked until the games
+    are over; the free RB can only be claimed (it runs after them)."""
+    roster = ["q1", "q2", "r1", "r2", "r3", "w1", "w2"]
+    points = {"q1": 20.0, "q2": 1.0, "r1": 15.0, "r2": 14.0, "r3": 0.5, "w1": 12.0, "w2": 11.0,
+              "rfree": 16.0, "wfree": 13.0}  # fmt: skip
+    return _context(
+        roster,
+        ["rfree", "wfree"],
+        points=points,
+        frozen=frozenset({"r3"}),
+        bench_locked=frozenset({"r3"}),
+        started=frozenset({"r3"}),
+        addable={"rfree": Add.CLAIM, "wfree": Add.NOW},
+        add_now_first=True,
+    )
+
+
+def test_a_claim_may_drop_a_bench_player_whose_spot_is_locked_as_the_page_does() -> None:
+    ctx = _locked_bench()
+    claim = swap(ctx, ctx.players["rfree"], ctx.players["r3"])
+    assert claim.reasons == ()
+    assert claim.allowed
+    # ... and with no drop named, the page's own drop is the locked one
+    chosen = swap(ctx, ctx.players["rfree"])
+    assert chosen.drop is not None
+    assert chosen.drop.player_id == "r3"
+    # an add that can be made now still can't take that spot
+    now = swap(ctx, ctx.players["wfree"], ctx.players["r3"])
+    assert not now.allowed
+    assert "locked" in now.reasons[0]
+
+
+def test_the_locked_drop_is_the_one_the_waiver_page_moves_with() -> None:
+    ctx = _locked_bench()
+    advice = advise(
+        week=11,
+        roster_positions=LINEUP,
+        roster=sorted(ctx.view.roster),
+        rostered=frozenset(ctx.view.roster),
+        players=ctx.players,
+        budget_left=None,
+        projections_at=None,
+        season_end=14,
+        started=frozenset({"r3"}),
+        frozen=frozenset({"r3"}),
+        bench_locked=frozenset({"r3"}),
+        addable={"rfree": Add.CLAIM, "wfree": Add.NOW},
+        add_now_first=True,
+    )
+    page = next(m for m in advice.moves if m.add.player_id == "rfree")
+    assert page.drop is not None
+    assert page.drop.player_id == "r3"
+    answer = swap(ctx, ctx.players["rfree"], page.drop)
+    assert answer.allowed
+    assert answer.gain == pytest.approx(page.gain)
+
+
+def test_a_player_worth_keeping_is_refused_with_that_reason() -> None:
+    roster = ["q1", "q2", "r1", "r2", "r3", "w1", "w2"]
+    points = {"q1": 20.0, "q2": 1.0, "r1": 15.0, "r2": 14.0, "r3": 0.5, "w1": 12.0, "w2": 11.0,
+              "rfree": 16.0}  # fmt: skip
+    ctx = _context(roster, ["rfree"], points=points, keep=frozenset({"r3"}))
+    refused = swap(ctx, ctx.players["rfree"], ctx.players["r3"])
+    assert not refused.allowed
+    assert "worth keeping" in refused.reasons[0]
+    assert "game has started" not in refused.reasons[0]
+    chosen = swap(ctx, ctx.players["rfree"])
+    assert chosen.drop is not None
+    assert chosen.drop.player_id != "r3"

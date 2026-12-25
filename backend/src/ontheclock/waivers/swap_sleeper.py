@@ -83,6 +83,9 @@ def sleeper_context(read: AdviceInputs, users: object) -> Context:
         later_source=LATER_SOURCE,
         notes=tuple(notes),
         out=out,
+        bench_locked=prep.bench_locked,
+        claims=prep.ahead,
+        keep=inputs.get("keep", frozenset()),
         read_at=inputs.get("projections_at"),
     )
 

@@ -122,6 +122,8 @@ def espn_context(
         week_source=week_source,
         later_source=later,
         out=OUT if out else None,
+        bench_locked=prep.bench_locked,
+        claims=prep.ahead,
         read_at=read_at,
     )
 

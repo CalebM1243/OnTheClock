@@ -71,6 +71,14 @@ class Context:
     estimate in place of Sleeper's week)."""
     out: str | None = None
     """Why this team has no moves at all (it has been knocked out)."""
+    bench_locked: frozenset[str] = frozenset()
+    """Bench players the platform won't let go until the games are over; a claim, which
+    runs after them, may still drop them."""
+    claims: frozenset[str] = frozenset()
+    """The free players the page's claim run is for (they can't be added now): a swap
+    adding one of them may drop a ``bench_locked`` player."""
+    keep: frozenset[str] = frozenset()
+    """Players worth keeping for later seasons: the page never drops them."""
     read_at: datetime | None = None
     """When the projections behind the numbers were read."""
 
@@ -205,6 +213,10 @@ def _status(
 def swap(ctx: Context, add: LivePlayer, drop: LivePlayer | None = None) -> Swap:
     """What adding ``add`` and dropping ``drop`` is worth to this team. ``drop`` left out:
     the page's own drop for ``add`` when the roster is full, else nobody."""
+    if ctx.bench_locked and add.player_id in ctx.claims:
+        # A claim runs after the games, so (as on the page) it may drop a locked bench player.
+        eased = replace(ctx.view, frozen=ctx.view.frozen - ctx.bench_locked)
+        ctx = replace(ctx, view=eased)
     view = ctx.view
     status, owner = _status(ctx, add)
     state = ctx.addable.get(add.player_id) if status == "free" else None
@@ -314,6 +326,8 @@ def _drop_reasons(ctx: Context, drop: LivePlayer) -> list[str]:
         ]
     if pid in view.locked:
         return [f"{drop.name} is a starter whose game has started: he is locked."]
+    if pid in ctx.keep:
+        return [f"{drop.name} is worth keeping for later seasons, so the page never drops him."]
     if pid in view.frozen:
         return [f"{drop.name}'s roster spot is locked now (his game has started)."]
     if ctx.helper is not None and not droppable(view, pid):
