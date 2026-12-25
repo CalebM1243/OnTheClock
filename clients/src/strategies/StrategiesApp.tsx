@@ -18,19 +18,24 @@ import { useRewindLinked } from "../rewind/ready";
 import { SiteFooter } from "../ui/SiteNav";
 
 export interface StrategiesAppProps {
+  /** The data the built page was drawn from (`draw.tsx`): shown at once, not fetched. */
+  readonly drawn?: Strategies | null;
   readonly serverUrl: string;
   readonly storage: TextStore;
   readonly fetch: StatsFetch;
 }
 
 export function StrategiesApp(props: StrategiesAppProps): JSX.Element {
-  const { serverUrl, storage, fetch } = props;
+  const { serverUrl, storage, fetch, drawn = null } = props;
   const [token, setToken] = useState(() => loadRemembered(storage).token);
-  const [loaded, setLoaded] = useState<Loaded<Strategies> | null>(null);
+  const [loaded, setLoaded] = useState<Loaded<Strategies> | null>(() =>
+    drawn === null ? null : { kind: "ok", board: drawn },
+  );
   const [attempt, setAttempt] = useState(0);
   const rewindLinked = useRewindLinked(fetch, serverUrl, token);
 
   useEffect(() => {
+    if (drawn !== null) return;
     let live = true;
     setLoaded(null);
     void loadStrategies(fetch, serverUrl, token).then((result) => {
@@ -39,7 +44,7 @@ export function StrategiesApp(props: StrategiesAppProps): JSX.Element {
     return () => {
       live = false;
     };
-  }, [fetch, serverUrl, token, attempt]);
+  }, [fetch, serverUrl, token, attempt, drawn]);
 
   const useKey = (key: string): void => {
     saveRemembered(storage, { ...loadRemembered(storage), token: key });
@@ -51,8 +56,8 @@ export function StrategiesApp(props: StrategiesAppProps): JSX.Element {
     <div class="ots-frame">
       <PageHeader
         page="strategies"
-        heading="Draft strategies"
-        line="Well-known plans, tested against the advice."
+        heading="Which draft strategies work?"
+        line="Against our draft advice, not an average manager."
         hide={rewindLinked ? [] : ["rewind"]}
       />
       <Body loaded={loaded} onKey={useKey} onRetry={() => setAttempt((n) => n + 1)} />

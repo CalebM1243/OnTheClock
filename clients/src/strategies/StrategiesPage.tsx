@@ -1,15 +1,19 @@
 /**
- * The strategies page: draft strategies tested on real drafts. The answer comes first,
+ * The strategies page: draft strategies tested on real drafts. It is drawn into the built
+ * HTML (`draw.tsx`), so it reads without scripts. The answer comes first,
  * a headline worked out from the data, then one row per strategy grouped by verdict
  * (Helps, Hurts, Mixed or leaning, No clear effect, Pending). Tapping a row opens its
  * rule, finding and table; the method and the chart are folded away. Adding a strategy
  * is a data change only (backend `showcase/strategies.json`).
  */
 import type { JSX } from "preact";
+import { useEffect, useState } from "preact/hooks";
+
+import { NextStep } from "../site/NextStep";
 
 import type { SeasonResult, Strategies, Strategy, Verdict } from "../core/api.gen";
 import { IntervalChart, type IntervalRow, Legend, Sized } from "../stats/charts";
-import { count, REPO_URL, signed } from "../stats/StatsPage";
+import { count, longDate, REPO_URL, signed } from "../stats/words";
 
 export const VERDICT_TEXT: Record<Verdict, string> = {
   helps: "Helps",
@@ -84,7 +88,6 @@ function StrategyBody({ strategy }: { readonly strategy: Strategy }): JSX.Elemen
   const odds = strategy.withOdds.length > 0;
   return (
     <div class="otg-body">
-      <span class={`otg-verdict otg-${seen(strategy)}`}>{SEEN_TEXT[seen(strategy)]}</span>
       <p class="otg-rule">{strategy.rule}</p>
       <p class="ots-meaning">{strategy.finding}</p>
       {strategy.evidence !== null && <p class="otg-evidence">{strategy.evidence}</p>}
@@ -106,10 +109,14 @@ function StrategyBody({ strategy }: { readonly strategy: Strategy }): JSX.Elemen
   );
 }
 
-/** A rounded effect with its sign; a gap that rounds to nothing is a plain 0. */
-export const plain = (value: number): string => (Math.round(value) === 0 ? "0" : signed(value));
+/** An effect to one decimal with its sign; a gap that rounds to nothing is a plain 0. */
+export function plain(value: number): string {
+  const size = Math.abs(value).toFixed(1);
+  if (size === "0.0") return "0";
+  return (value < 0 ? "−" : "+") + size;
+}
 
-/** "+19 and +12 points a season": each measured season's effect, in season order. */
+/** "+19.0 and +12.3 points a season": each measured season's effect, in season order. */
 export function effects(strategy: Strategy): string {
   const results = shown(strategy);
   if (results.length === 0)
@@ -151,23 +158,28 @@ function EffectBars(props: {
   );
 }
 
-/** One strategy as a row: its name and what it did, opening to the rule, the finding and
- * the table. `tag` shows its verdict word where the row's group mixes verdicts. */
+/** One strategy as a row: its name, its verdict in words, then what it did, opening to
+ * the rule, the finding and the table. The name is a heading with the strategy's id, so a
+ * link ending in `#zero-rb` lands on it. */
 export function StrategyCard(props: {
   readonly strategy: Strategy;
+  /** Shows the verdict word: only where the row's group mixes verdicts. Elsewhere the
+   * group's heading says it, and the word stays for screen readers. */
   readonly tag?: boolean;
   readonly reach?: { readonly down: number; readonly up: number };
 }): JSX.Element {
   const { strategy } = props;
   return (
-    <details class="otg-row" id={`otg-${strategy.id}`}>
+    <details class="otg-row">
       <summary>
-        <span class="otg-name">{strategy.name}</span>
+        <h4 class="otg-name" id={strategy.id}>
+          {strategy.name}
+        </h4>
+        <span class={props.tag === true ? `otg-verdict otg-${seen(strategy)}` : "ot-sr"}>
+          {SEEN_TEXT[seen(strategy)]}
+        </span>
         <span class="otg-effects">{effects(strategy)}</span>
         <EffectBars strategy={strategy} reach={props.reach ?? reach([strategy])} />
-        {props.tag === true && (
-          <span class={`otg-verdict otg-${seen(strategy)}`}>{SEEN_TEXT[seen(strategy)]}</span>
-        )}
       </summary>
       <StrategyBody strategy={strategy} />
     </details>
@@ -281,19 +293,50 @@ export function breakdown(list: readonly Strategy[]): string {
   );
 }
 
+/** False while the page is drawn at build time and on its first draw over it: the chart,
+ * folded away and of no use without scripts, is left out of the built page. */
+function useStarted(): boolean {
+  const [started, setStarted] = useState(false);
+  useEffect(() => setStarted(true), []);
+  return started;
+}
+
+/** Opens the row a link names (`#zero-rb`) and brings it into view, on arriving and on
+ * every later jump. The row's summary takes the focus, so Enter closes it again. */
+function useLinkedRow(): void {
+  useEffect(() => {
+    const open = (): void => {
+      const row = document.getElementById(location.hash.slice(1))?.closest("details.otg-row");
+      if (!(row instanceof HTMLDetailsElement)) return;
+      row.open = true;
+      row.querySelector("summary")?.focus({ preventScroll: true });
+      row.scrollIntoView({ block: "start" });
+    };
+    open();
+    window.addEventListener("hashchange", open);
+    return () => window.removeEventListener("hashchange", open);
+  }, []);
+}
+
 export function StrategiesPage({ page }: { readonly page: Strategies }): JSX.Element {
   const rows = chartRows(page.strategies);
   const most = reach(page.strategies);
+  const short = partSeasons(page.strategies);
+  useLinkedRow();
+  const started = useStarted();
   return (
     <div class="ots-page">
-      <section class="ots-hero otg-answer" aria-labelledby="otg-answer">
+      <section class="otg-answer" aria-labelledby="otg-answer">
         <h2 id="otg-answer">{headline(page.strategies)}</h2>
-        <p class="ots-sub">{breakdown(page.strategies)} Tap a strategy for its numbers.</p>
+        <p class="otg-dated">
+          Updated {longDate(page.updated)}.{short === "" ? "" : ` ${short}.`}
+        </p>
         <p class="otg-key">
           <span class="otg-less">Worse than the advice</span>
           <span class="otg-more">Better</span>
           <span>One bar a season, {seasonsTested(page.strategies)}</span>
         </p>
+        <NextStep />
       </section>
       {grouped(page.strategies).map(({ group, items }) => (
         <section
@@ -313,8 +356,15 @@ export function StrategiesPage({ page }: { readonly page: Strategies }): JSX.Ele
         </section>
       ))}
       <details class="ots-card otg-fold">
-        <summary>How this was tested</summary>
+        <summary>How this works</summary>
+        <p class="ots-meaning">{breakdown(page.strategies)}</p>
         <p class="ots-meaning">{page.method}</p>
+        <p class="ots-meaning">
+          A verdict needs the interval to clear zero; anything else is labelled noise.{" "}
+          <a class="ots-source" href={REPO_URL + page.source} rel="noreferrer">
+            How we tested
+          </a>
+        </p>
       </details>
       <details class="ots-card otg-fold">
         <summary>Chart: every strategy's points per season against the advice</summary>
@@ -322,27 +372,24 @@ export function StrategiesPage({ page }: { readonly page: Strategies }): JSX.Ele
           Each dot is a strategy's average effect in one season, with its 95% interval. Right of the
           line means the strategy's teams scored more than the advice's.
         </p>
-        <Legend names={["2025 season", "2026 season"]} />
-        <Sized>
-          {(g) => (
-            <IntervalChart
-              g={g}
-              rows={rows}
-              step={20}
-              zeroLabel="advice"
-              format={signed}
-              title="Each strategy's points per season against the advice, with 95% intervals"
-            />
-          )}
-        </Sized>
+        {started && (
+          <>
+            <Legend names={["2025 season", "2026 season"]} />
+            <Sized>
+              {(g) => (
+                <IntervalChart
+                  g={g}
+                  rows={rows}
+                  step={20}
+                  zeroLabel="advice"
+                  format={signed}
+                  title="Each strategy's points per season against the advice, with 95% intervals"
+                />
+              )}
+            </Sized>
+          </>
+        )}
       </details>
-      <p class="ots-footer">
-        Updated {page.updated}. Method and every number:{" "}
-        <a class="ots-source" href={REPO_URL + page.source} rel="noreferrer">
-          {page.source}
-        </a>
-        . A verdict needs the interval to clear zero; anything else is labelled noise.
-      </p>
     </div>
   );
 }

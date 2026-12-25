@@ -1062,6 +1062,7 @@ file works too). See `src/ontheclock/config.py`.
 | `ONTHECLOCK_CAPTURES_MAX_MB` | `300` | The most the captures may take on disk |
 | `ONTHECLOCK_CAPTURES_MIN_FREE_MB` | `100` | Captures stop saving when the disk has less than this left |
 | `ONTHECLOCK_STATS_PUBLIC` | `false` | Opens `GET /api/v1/stats` and `GET /api/v1/strategies` (the stats and strategies pages' data) to callers without a key. Nothing else is opened |
+| `ONTHECLOCK_SEARCH_LISTING` | `false` | Lets search engines list the pages anyone can read, under `ONTHECLOCK_PUBLIC_URL` only, which must then be the site's own address ([DEPLOY.md](../docs/DEPLOY.md#being-found-on-google-and-bing)). Off: every answer says "noindex" |
 | `ONTHECLOCK_PUBLIC_URL` | none (`https://` + `RAILWAY_PUBLIC_DOMAIN` if set) | This server's own address: where Google sends people back after sign-in, and the only origin that may use a sign-in cookie |
 | `ONTHECLOCK_GOOGLE_CLIENT_ID` | none | The Google OAuth client's id. With the secret and `ONTHECLOCK_ACCOUNTS_DB` it turns on Sign in with Google (`docs/DEPLOY.md`) |
 | `ONTHECLOCK_GOOGLE_CLIENT_SECRET` | none | The Google OAuth client's secret |

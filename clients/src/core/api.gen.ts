@@ -666,6 +666,19 @@ export interface GuillotineTeam {
   readonly waiverRank: number | null;
 }
 
+export interface HandcuffTeam {
+  readonly backup: string;
+  readonly logo: string;
+  readonly name: string;
+  readonly starter: string;
+  readonly team: string;
+}
+
+export interface Handcuffs {
+  readonly line: string | null;
+  readonly teams: readonly HandcuffTeam[];
+}
+
 export interface Highlight {
   readonly detail: string;
   readonly id: string;

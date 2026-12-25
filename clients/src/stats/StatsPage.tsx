@@ -19,13 +19,10 @@ import type {
 } from "../core/api.gen";
 import { IntervalChart, Legend, PairedBars, Sized, type IntervalRow } from "./charts";
 import { headToHead, pooledEdge, seasonList } from "./pooled";
+import { count, longDate, REPO_URL, signed } from "./words";
 
-export const REPO_URL = "https://github.com/CalebM1243/OnTheClock/blob/main/";
+export { count, longDate, REPO_URL, signed };
 
-export const signed = (value: number): string =>
-  `${value > 0 ? "+" : value < 0 ? "−" : ""}${Math.abs(Math.round(value))}`;
-/** A whole count with thousands separators, the same everywhere on the page. */
-export const count = (n: number): string => n.toLocaleString("en-US");
 export const pct = (share: number, digits = 0): string => `${(share * 100).toFixed(digits)}%`;
 export const seconds = (value: number): string => `${value.toFixed(value < 10 ? 1 : 0)} s`;
 /** A difference of two shares in percentage points, e.g. "+11.5 pts". */

@@ -74,16 +74,17 @@ from ontheclock.api import (
     share,
     sheet,
     sleeper,
-    stats,
     trades,
     transactions,
     waivers,
     web,
     yahoo,
 )
+from ontheclock.api import handcuffs as handcuffs_api
 from ontheclock.api.channel import ChannelLimits, LiveChannels, channels_for
 from ontheclock.api.lineup import hrrr_of
 from ontheclock.api.restore import release_league, restore_read
+from ontheclock.api.search import SearchListing
 from ontheclock.api.security import (
     Caller,
     ClientRateLimit,
@@ -209,6 +210,17 @@ PROBE_DELAY_SECONDS = 20.0
 
 
 @asynccontextmanager
+async def _handcuffs_kept(app: FastAPI) -> AsyncIterator[None]:
+    """Read the depth charts for the handcuffs page a little after a start and daily."""
+    task = asyncio.create_task(app.state.handcuffs.run(), name="handcuff-list")
+    try:
+        yield
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+
+@asynccontextmanager
 async def _probing(app: FastAPI, settings: Settings) -> AsyncIterator[None]:
     """Soon after a start, try once the two outside reads that fail without a sign
     (NOAA's rain forecast, one small field; ESPN's projections for Sleeper lineups, in
@@ -330,6 +342,7 @@ def create_app(
                     serving(app),
                     _warming(app, settings),
                     _probing(app, settings),
+                    _handcuffs_kept(app),
                     _alert_loop(app),
                 ):
                     yield
@@ -421,11 +434,14 @@ def create_app(
                 await hub.close()
 
     if problem := (
-        settings.api_token_problem or settings.signup_problem or settings.consensus_problem
+        settings.api_token_problem
+        or settings.signup_problem
+        or settings.consensus_problem
+        or settings.search_problem
     ):
         # Refuse to start with a token that could be guessed, sign-up open without the
-        # data key, or the expert ranks for everyone on an open server; the message has
-        # no secret.
+        # data key, the expert ranks for everyone on an open server, or search engines
+        # let in without the site's own address; the message has no secret.
         raise RuntimeError(problem)
     production = settings.environment == "production"
     # The interactive docs and the schema are for development; a deployed server keeps
@@ -454,7 +470,10 @@ def create_app(
             "the API answers 503 until one is"
         )
     _add_signin(app, settings)
-    web.add_security_headers(app, hsts=production, pictures=settings.player_pictures)
+    listing = SearchListing(settings)
+    web.add_security_headers(
+        app, hsts=production, listing=listing, pictures=settings.player_pictures
+    )
     for router in (
         sleeper.router,
         dynasty.router,
@@ -484,10 +503,16 @@ def create_app(
         sheet.router,
     ):
         app.include_router(router)
-    stats.add_routes(app)
+    handcuffs_api.add_public_routes(app, settings.kept_dir)
     _include_admin(app, settings)
     if settings.dashboard_dir is not None:
-        web.mount_dashboard(app, settings.dashboard_dir)
+        web.mount_dashboard(
+            app,
+            settings.dashboard_dir,
+            listing,
+            settings,
+            handcuffs_api.page_fill(app.state.handcuffs),
+        )
 
     _add_healthz(app, settings)
 

@@ -122,6 +122,19 @@ the same pull request.
 | Keeper surplus correlation 0.50 v 0.23 | guide section 9 | Plain measurement against "round kept minus ADP"; no claim about winning |
 | Strategy verdicts and their points | Strategies page | Draft (compared with the advice, two seasons, "clearly" defined on the page) |
 
+## Handcuffs page
+
+`/app/handcuffs/`. The costs are against the pick our own advice made, not against an average
+manager, and they are about drafting: never "don't own him".
+
+| May be said | Where it is tested |
+| --- | --- |
+| "Usually not in the draft": taking the backup in the last six rounds cost 13.2 points a season (range 9.6 to 17.0) in 2025 and 4.6 (1.6 to 7.6) in 2026, 13 weeks; over these drafts, not season luck | [STRATEGIES.md](STRATEGIES.md), Draft handcuff |
+| Picking him up late, a different question from drafting him: for top 4 seeds with a weak bench in weeks 11 to 14 of 2022 to 2025 Sleeper leagues, your own handcuff did about the same as your worst healthy bench player and worse than the best free agent; a backup who really takes over is worth more but is hard to know beforehand. Never "handcuffs are worthless", never a gain from guessing who takes over | the late-season handcuff test of 25 Dec 2026 (second look at the same leagues: tested, not proven) |
+| 303 team seasons, 2015 to 2024, Week 1 starter by the depth chart: 68% missed at least one week, 30% four or more, 15% eight or more, 3.1 weeks on average | `backend/src/ontheclock/handcuffs/study.py` |
+| With the starter out the backup scored 8.5 PPR points a week (5.6 when the starter played; the starter 13.6); 12 or more in 29% of those weeks, 20 or more in 10%, no touches in 23% | the same |
+| 2022 Seattle: Rashaad Penny missed 11 weeks and Kenneth Walker scored 12 or more in 8 of them | the same |
+
 ## Stats page headline
 
 The first line is the joint result over **all** seasons in

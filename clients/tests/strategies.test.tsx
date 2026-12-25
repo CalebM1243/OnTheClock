@@ -201,11 +201,11 @@ describe("the headline", () => {
   });
 
   it("rounds a gap of nothing to a plain 0, with no sign", () => {
-    expect(plain(0.1)).toBe("0");
-    expect(plain(-0.4)).toBe("0");
-    expect(plain(-0.6)).toBe("−1");
-    expect(effects(strategy("z", "noise", [-0.4, 0.1]))).toBe("0 and 0 points a season");
-    expect(effects(strategy("z", "noise", [-1.2, 0.2]))).toBe("−1 and 0 points a season");
+    expect(plain(0.04)).toBe("0");
+    expect(plain(-0.04)).toBe("0");
+    expect(plain(-0.6)).toBe("−0.6");
+    expect(effects(strategy("z", "noise", [-0.04, 0.01]))).toBe("0 and 0 points a season");
+    expect(effects(strategy("z", "noise", [-1.2, 0.02]))).toBe("−1.2 and 0 points a season");
   });
 
   it("says 2026 is not a whole season", () => {
@@ -236,7 +236,7 @@ describe("the page", () => {
   it("reaches every strategy and every number on the data file", () => {
     render(<StrategiesPage page={PAGE} />);
     for (const s of PAGE.strategies) {
-      const row = document.getElementById(`otg-${s.id}`) as HTMLElement;
+      const row = document.getElementById(s.id)?.closest("details") as HTMLElement;
       expect(row, s.name).toBeTruthy();
       const text = row.textContent ?? "";
       expect(text).toContain(s.name);
@@ -260,21 +260,21 @@ describe("the page", () => {
       const title = group.querySelector("h3")?.textContent ?? "";
       verdictsIn.set(
         title,
-        [...group.querySelectorAll(".otg-row")].map((row) => row.id),
+        [...group.querySelectorAll(".otg-row h4")].map((row) => row.id),
       );
     }
     const all = [...verdictsIn.values()].flat();
-    expect(all.toSorted()).toEqual(PAGE.strategies.map((s) => `otg-${s.id}`).toSorted());
-    const hurts = PAGE.strategies.filter((s) => seen(s) === "hurts").map((s) => `otg-${s.id}`);
+    expect(all.toSorted()).toEqual(PAGE.strategies.map((s) => s.id).toSorted());
+    const hurts = PAGE.strategies.filter((s) => seen(s) === "hurts").map((s) => s.id);
     expect(verdictsIn.get(`Clearly hurts ${hurts.length}`)).toEqual(hurts);
     expect(hurts).toEqual(
-      ["otg-early-qb", "otg-zero-rb"].sort((x, y) => hurts.indexOf(x) - hurts.indexOf(y)),
+      ["early-qb", "zero-rb"].sort((x, y) => hurts.indexOf(x) - hurts.indexOf(y)),
     );
   });
 
   it("shows the answer and each strategy's effect, with the details closed", () => {
     render(<StrategiesPage page={pageOf(strategy("a", "helps", [39.2, 32.4]))} />);
-    expect(screen.getByText("+39 and +32 points a season")).toBeTruthy();
+    expect(screen.getByText("+39.2 and +32.4 points a season")).toBeTruthy();
     for (const details of document.querySelectorAll("details")) {
       expect(details.open).toBe(false);
     }
@@ -310,7 +310,7 @@ describe("the page", () => {
     expect(headline([strategy("a", "hurts", BIG)])).toMatch(/^No strategy clearly/);
   });
 
-  it("shows the verdict word on a row in the mixed group", () => {
+  it("shows the verdict word on every row, before its numbers", () => {
     render(<StrategiesPage page={pageOf(strategy("a", "leans-hurts"), strategy("b", "mixed"))} />);
     const rows = [...document.querySelectorAll(".otg-row > summary")].map((e) => e.textContent);
     expect(rows[0]).toContain("Leans hurts");
@@ -336,9 +336,9 @@ describe("the page", () => {
   });
 
   it("words one, two and three seasons of effects", () => {
-    expect(effects(strategy("a", "helps", [3]))).toBe("+3 points a season");
-    expect(effects(strategy("a", "helps", [3, -4]))).toBe("+3 and −4 points a season");
-    expect(effects(strategy("a", "helps", [3, -4, 0]))).toBe("+3, −4 and 0 points a season");
+    expect(effects(strategy("a", "helps", [3]))).toBe("+3.0 points a season");
+    expect(effects(strategy("a", "helps", [3, -4]))).toBe("+3.0 and −4.0 points a season");
+    expect(effects(strategy("a", "helps", [3, -4, 0]))).toBe("+3.0, −4.0 and 0 points a season");
   });
 
   it("groups cover every verdict exactly once", () => {
@@ -356,13 +356,13 @@ describe("StrategiesApp", () => {
     const input = await screen.findByLabelText("Access key");
     fireEvent.input(input, { target: { value: TOKEN } });
     fireEvent.submit(input.closest("form") as HTMLFormElement);
-    await waitFor(() => expect(screen.getByText("Draft strategies")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("Which draft strategies work?")).toBeTruthy());
     expect([...storage.data.values()].join("")).toContain(TOKEN);
   });
 
   it("shows the page with no key when the server is open", async () => {
     const { fetch } = server(true);
     render(<StrategiesApp serverUrl="https://otc.example" storage={new Store()} fetch={fetch} />);
-    await waitFor(() => expect(screen.getByText("Draft strategies")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("Which draft strategies work?")).toBeTruthy());
   });
 });
