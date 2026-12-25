@@ -16,6 +16,7 @@ import type {
   LineupSwapOut,
   WaiverAdvice,
   WaiverMove,
+  WaiverStream,
 } from "../core/api.gen";
 import type { LoadedLineup } from "./lineup-load";
 import { outcomeOf } from "./guillotine-week";
@@ -48,6 +49,27 @@ export interface Job extends Move {
   /** By when it has to be done (ms): the kickoff a lineup change locks at, or a free
    * pickup's own kickoff. Left out where no such time is known. */
   readonly due?: number;
+  /** What it is marked done under (marked-done.ts); left out where nothing can be done. */
+  readonly mark?: string;
+  /** It is a waiver claim: we can't see that one is in. */
+  readonly claim?: boolean;
+  /** It adds a defense. */
+  readonly defense?: boolean;
+}
+
+/** What a move is marked done under, the same on every tab that lists it. */
+export const changeMark = (swap: LineupSwapOut): string =>
+  `change-${swap.start?.playerId}-${swap.sit?.playerId}`;
+export const holeMark = (hole: LineupHoleOut): string | undefined =>
+  hole.fix === null ? undefined : `fix-${hole.slot}-${hole.fix.start?.playerId}`;
+export const pickupMark = (move: WaiverMove): string =>
+  `add-${move.add.playerId}-${move.drop?.playerId ?? move.toIr?.playerId ?? ""}`;
+export const streamMark = (stream: WaiverStream): string =>
+  `stream-${stream.add.playerId}-${stream.drop?.playerId ?? ""}`;
+
+/** What marking a pickup needs; a player who can't be added today has no job to mark. */
+function marking(how: WaiverMove["addable"] | undefined, mark: string) {
+  return how === "no" ? {} : { mark, claim: how === "claim" };
 }
 
 /** The waiver rows, and what was left off them. */
@@ -103,6 +125,7 @@ function pickupDue(
 
 function holeJob(hole: LineupHoleOut, i: number, cover: string, goal: Goal): Job {
   const move = holeMove(hole, goal);
+  const mark = holeMark(hole);
   const none = DEFENDER_SLOTS.includes(hole.slot)
     ? DEFENDER_HOLE
     : `${NO_ONE_THERE}${cover === "" ? "" : ` ${cover}`}`;
@@ -111,6 +134,7 @@ function holeJob(hole: LineupHoleOut, i: number, cover: string, goal: Goal): Job
     // Also where nobody on the bench can fill it: the spot still locks at his kickoff.
     ...dueAt(move.before ?? deadline([hole.player])),
     notes: hole.fix === null ? [none] : move.notes,
+    ...(mark === undefined ? {} : { mark }),
     key: `hole-${hole.slot}-${i}`,
     from: "lineup",
   };
@@ -121,7 +145,8 @@ function changeJob(swap: LineupSwapOut, goal: Goal): Job {
   return {
     ...move,
     ...dueAt(move.before),
-    key: `change-${swap.start?.playerId}-${swap.sit?.playerId}`,
+    key: changeMark(swap),
+    mark: changeMark(swap),
     from: "lineup",
   };
 }
@@ -161,6 +186,7 @@ export function irJobs(advice: WaiverAdvice): Job[] {
     const { name } = back.player;
     return {
       key: `ir-${back.player.playerId}`,
+      mark: `ir-${back.player.playerId}`,
       first: {
         text: dropHim ? `Drop ${name}` : `Move ${name} out of IR`,
         player: back.player,
@@ -235,6 +261,8 @@ export function pickupJobs(
         key: `add-${move.add.playerId}`,
         from: "waivers" as const,
         later: move.addable === "no",
+        defense: move.add.position === "DEF",
+        ...marking(move.addable, pickupMark(move)),
         ...pickupDue(move.addable, move.fromNextWeek ? undefined : startOf(move.add.team)),
       })),
       ...(stream === undefined
@@ -245,6 +273,8 @@ export function pickupJobs(
               key: `stream-${stream.add.playerId}`,
               from: "waivers" as const,
               later: stream.addable === "no",
+              defense: true,
+              ...marking(stream.addable, streamMark(stream)),
               // A stream is for this week by what it is.
               ...pickupDue(stream.addable, startOf(stream.add.team)),
             },
@@ -348,6 +378,10 @@ export function workOut(lineup: LoadedLineup | null, advice: Loaded | null) {
     mine,
     theirs,
     picked,
+    /** The jobs marked done, left out of the lists and counts (`withoutDone`). */
+    done: [] as readonly Job[],
+    /** Two listed rows add a defense for one spot: they are one change (`oneDefense`). */
+    twin: false,
     /** A pickup is listed, under its own heading or for an empty spot. */
     adds: all !== null && all.pickups.length > 0,
     changes,
@@ -389,3 +423,55 @@ function rowsOf(
 }
 
 export type Work = ReturnType<typeof workOut>;
+
+/** The work without the jobs marked done, which are listed apart. The chance to win and all
+ * points stay as the server sent them. */
+export function withoutDone(work: Work, isDone: (job: Job) => boolean): Work {
+  const all = [...work.ir, ...work.jobs, ...(work.picked?.pickups ?? [])];
+  const done = all.filter(isDone);
+  if (done.length === 0) return work;
+  const left = (jobs: readonly Job[]): readonly Job[] => jobs.filter((job) => !isDone(job));
+  const ir = left(work.ir);
+  const jobs = left(work.jobs);
+  const picked =
+    work.picked === null ? null : { ...work.picked, pickups: left(work.picked.pickups) };
+  return {
+    ...work,
+    ir,
+    jobs,
+    picked,
+    done,
+    changes: work.changes - done.filter((job) => job.from === "lineup").length,
+    todo: work.todo - done.filter((job) => job.later !== true).length,
+    count: ir.length + jobs.length + (picked?.pickups.length ?? 0),
+  };
+}
+
+/** A league that starts one defense. With nothing to say otherwise: no. */
+export const startsOneDefense = (lineup: LineupOut | null): boolean =>
+  lineup !== null && lineup.best.filter((seat) => seat.slot === "DEF").length === 1;
+
+export const ONE_DEFENSE = "You need only one of these two defenses.";
+
+/** Where a listed move adds a defense and the defense for this week is another one, and the
+ * league starts one: a note on the second, and the two count as one change. Which is advised,
+ * their order, points and bids stay as they are. */
+export function oneDefense(work: Work): Work {
+  if (!startsOneDefense(work.mine)) return work;
+  const rows = [...work.jobs, ...(work.picked?.pickups ?? [])].filter(
+    (job) => job.defense === true && job.later !== true,
+  );
+  const [first, ...rest] = rows;
+  const second = rest.find((job) => job.first.player?.playerId !== first?.first.player?.playerId);
+  if (first === undefined || second === undefined) return work;
+  const noted = (jobs: readonly Job[]): readonly Job[] =>
+    jobs.map((job) => (job === second ? { ...job, notes: [...job.notes, ONE_DEFENSE] } : job));
+  const { picked } = work;
+  return {
+    ...work,
+    jobs: noted(work.jobs),
+    picked: picked === null ? null : { ...picked, pickups: noted(picked.pickups) },
+    todo: work.todo - 1,
+    twin: true,
+  };
+}

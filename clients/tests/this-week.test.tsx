@@ -250,7 +250,7 @@ describe.each([["sleeper"], ["espn"]] as const)("the This week tab on %s", (plat
     fireEvent.click(screen.getAllByRole("button", { name: /Start Good One/ })[0] as HTMLElement);
     expect(pressed("Lineup")).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "This week" }));
-    fireEvent.click(await screen.findByRole("button", { name: /Add Cal Pickup/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Add Cal Pickup/ }));
     expect(pressed("Waivers")).toBe(true);
   });
 

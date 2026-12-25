@@ -250,7 +250,7 @@ const ESPN_SEEN_KEY = "ontheclock.league.espn.seen.v1";
 
 /** A short mark of an access key (not the key): the "seen" note belongs to one account,
  * so another account in the same browser never reads it. */
-function seenMark(token: string): string {
+export function seenMark(token: string): string {
   let hash = 5381;
   for (let i = 0; i < token.length; i += 1) {
     hash = ((hash * 33) ^ token.charCodeAt(i)) >>> 0;

@@ -4,7 +4,6 @@
  * own This week page asks, and its jobs come from the same functions (this-week.ts), so a
  * card here never says something else than the league's own page. No browser globals here.
  */
-import type { LineupOut, WaiverAdvice } from "../core/api.gen";
 import { outOf } from "./guillotine-week";
 import { loadLineup, type LoadedLineup } from "./lineup-load";
 import {
@@ -204,7 +203,7 @@ function place(league: MyLeague, week: LeagueWeek | null, now: number): readonly
     const job = dueFirst(jobsOf(work), now);
     return [0, job === undefined ? Infinity : dueOf(job, now)];
   }
-  return [allSet(work) ? 2 : 1, 0];
+  return [allSet(work) || allMarked(work) ? 2 : 1, 0];
 }
 
 export function inOrder(
@@ -221,9 +220,12 @@ export function inOrder(
 /** Infinity - Infinity is not a number, so times are compared, not subtracted. */
 const compare = (a: number, b: number): number => (a === b ? 0 : a < b ? -1 : 1);
 
+type Listed = Pick<Work, "mine" | "theirs" | "count" | "done">;
+
 /** "All set" is said only where the league's own page says "Nothing to do right now". */
-export const allSet = (work: {
-  readonly mine: LineupOut | null;
-  readonly theirs: WaiverAdvice | null;
-  readonly count: number;
-}): boolean => nothingToDo(work.mine, work.theirs, work.count);
+export const allSet = (work: Listed): boolean =>
+  work.done.length === 0 && nothingToDo(work.mine, work.theirs, work.count);
+
+/** Everything there was to do is marked done. */
+export const allMarked = (work: Listed): boolean =>
+  work.done.length > 0 && nothingToDo(work.mine, work.theirs, work.count);
