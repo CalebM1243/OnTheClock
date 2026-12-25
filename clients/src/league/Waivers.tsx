@@ -14,6 +14,7 @@ import type { ComponentChildren, JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import type { Guillotine, WaiverAdvice, WaiverStream, WaiverTrend } from "../core/api.gen";
+import { ratesDefenders } from "../core/idp";
 import { GetExtension } from "../ui/GetExtension";
 import { about, ifHePlays, shownPoints, sinceRead } from "./counted";
 import {
@@ -383,6 +384,7 @@ function AboutWaivers(props: {
   /** The last read failed: "checked every N min" would not be true. */
   readonly readFailed: boolean;
   readonly sources: readonly string[];
+  readonly platform: Go["platform"] | undefined;
 }): JSX.Element {
   const { advice, now, out } = props;
   const age = ageText(advice.projectionsAt, now);
@@ -407,7 +409,7 @@ function AboutWaivers(props: {
       {lines.map((line) => (
         <p key={line}>{line}</p>
       ))}
-      {!out && <MovesNote advice={advice} />}
+      {!out && <MovesNote advice={advice} platform={props.platform} />}
       {!out && (
         <>
           {suggestedAges(advice, now).map((line) => (
@@ -443,7 +445,10 @@ export function lookAgainText(at: string): string {
 }
 
 /** Where the moves come from: the usual helper, or the late guillotine bid rule. */
-function MovesNote(props: { readonly advice: WaiverAdvice }): JSX.Element {
+function MovesNote(props: {
+  readonly advice: WaiverAdvice;
+  readonly platform: Go["platform"] | undefined;
+}): JSX.Element {
   const { moves, smallMoves, hasDefenders } = props.advice;
   // Missing from an answer saved or served before the field existed.
   const late = moves.some((move) => typeof move.weeksLeft === "number");
@@ -463,7 +468,11 @@ function MovesNote(props: { readonly advice: WaiverAdvice }): JSX.Element {
         overnight.
       </p>
       {hasDefenders && (
-        <p>We don't have projections for defensive players, so we never suggest dropping them.</p>
+        <p>
+          {ratesDefenders(props.platform)
+            ? "We never suggest dropping a defensive player."
+            : "We don't have projections for defensive players, so we never suggest dropping them."}
+        </p>
       )}
     </>
   );
@@ -477,6 +486,7 @@ function AboutFor(props: {
   readonly onRefresh: () => void;
   readonly fresh?: Fresh | undefined;
   readonly sources?: readonly string[];
+  readonly go?: Go;
 }): JSX.Element {
   return (
     <AboutWaivers
@@ -487,6 +497,7 @@ function AboutFor(props: {
       onRefresh={props.onRefresh}
       readFailed={props.fresh?.failed === true}
       sources={props.sources ?? []}
+      platform={props.go?.platform}
     />
   );
 }

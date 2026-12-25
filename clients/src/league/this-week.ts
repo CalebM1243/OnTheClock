@@ -6,7 +6,8 @@
  * Order: lineup holes, then lineup changes, then at most 3 waiver moves, then the defense
  * to stream. Within a group the server's order is kept.
  */
-import { DEFENDER_HOLE, DEFENDER_SLOTS } from "../core/idp";
+import { DEFENDER_SLOTS, defenderHole, unratedSpot } from "../core/idp";
+import type { Platform } from "./load";
 import { NO_ONE_THERE, coverTexts } from "./cover";
 import type {
   LineupHoleOut,
@@ -48,11 +49,17 @@ export interface Pickups {
   readonly more: number;
 }
 
-function holeJob(hole: LineupHoleOut, i: number, cover: string, goal: Goal): Job {
+function holeJob(
+  hole: LineupHoleOut,
+  i: number,
+  cover: string,
+  goal: Goal,
+  site: Platform | undefined,
+): Job {
   const move = holeMove(hole, goal);
-  const none = DEFENDER_SLOTS.includes(hole.slot)
-    ? DEFENDER_HOLE
-    : `${NO_ONE_THERE}${cover === "" ? "" : ` ${cover}`}`;
+  // A defender spot we have no numbers for, or that nobody free can fill, sends to the site.
+  const pick = unratedSpot(hole.slot, site) || (DEFENDER_SLOTS.includes(hole.slot) && cover === "");
+  const none = pick ? defenderHole(site) : `${NO_ONE_THERE}${cover === "" ? "" : ` ${cover}`}`;
   return {
     ...move,
     notes: hole.fix === null ? [none] : move.notes,
@@ -133,12 +140,16 @@ export function changeCount(lineup: LineupOut): number {
 }
 
 /** The lineup's jobs. Nothing for a knocked-out team (no seats): its tab says why. */
-export function lineupJobs(lineup: LineupOut, advice: WaiverAdvice | null = null): Job[] {
+export function lineupJobs(
+  lineup: LineupOut,
+  advice: WaiverAdvice | null = null,
+  site?: Platform,
+): Job[] {
   if (lineup.best.length === 0) return [];
   const covers = coverTexts(lineup.holes, advice);
   const goal = goalOf(lineup);
   return [
-    ...lineup.holes.map((hole, i) => holeJob(hole, i, covers[i] ?? "", goal)),
+    ...lineup.holes.map((hole, i) => holeJob(hole, i, covers[i] ?? "", goal, site)),
     ...lineup.changes.map((swap) => changeJob(swap, goal)),
   ];
 }
@@ -218,10 +229,10 @@ const hadLowest = (mine: LineupOut | null): boolean =>
   mine?.survive ? outcomeOf(mine.survive) === "lowest" : false;
 
 /** What the two answers come to, so far. */
-export function workOut(lineup: LoadedLineup | null, advice: Loaded | null) {
+export function workOut(lineup: LoadedLineup | null, advice: Loaded | null, site?: Platform) {
   const mine = lineup?.kind === "ok" ? lineup.lineup : null;
   const theirs = advice?.kind === "ok" ? advice.advice : null;
-  const jobs = mine === null ? [] : lineupJobs(mine, theirs);
+  const jobs = mine === null ? [] : lineupJobs(mine, theirs, site);
   const lost = hadLowest(mine);
   const ir = theirs === null || lost ? [] : irJobs(theirs);
   // A pickup is checked against the lineup changes, so it waits for the lineup's answer.

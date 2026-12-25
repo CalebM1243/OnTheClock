@@ -13,7 +13,8 @@ import type { CardMoveOut, TransactionCard } from "../core/api.gen";
 import { TeamDisc } from "../site/TeamDisc";
 import { Faces, Face } from "./faces";
 import { Charts } from "./Charts";
-import { extrasWords, hasExtras, leaderboard, type Highlight } from "./insights";
+import { extrasWords, halfRated, hasExtras, leaderboard, type Highlight } from "./insights";
+import { listed } from "../core/idp";
 import { teamLabel, type TeamNames as Names } from "./names";
 import { Figure, toneOf, type Tone } from "./TeamRow";
 import { Profiles } from "./Profiles";
@@ -420,6 +421,8 @@ function SideColumn(props: {
   readonly names: Names;
   /** What a side that got no player got instead. */
   readonly instead: string;
+  /** The trade has no grade, so no points either. */
+  readonly ungraded: boolean;
 }): JSX.Element {
   const { side, names, instead } = props;
   const name = teamLabel(names, side.team);
@@ -429,7 +432,7 @@ function SideColumn(props: {
         <TeamDisc team={side.team} name={name} size="s" />
         <span class="otl-team-name">{name}</span>
       </div>
-      <Figure tone={toneOf(side.gain)}>{points(side.gain)} pts</Figure>
+      {!props.ungraded && <Figure tone={toneOf(side.gain)}>{points(side.gain)} pts</Figure>}
       <p class="otl-side-label">Got</p>
       {side.gets.length === 0 ? (
         <p class="otl-gave">{instead}</p>
@@ -458,23 +461,45 @@ function nothingBut(move: CardMoveOut): string {
   return extrasWords(move).replace(/^\d+ draft picks?/, "draft picks") || "nothing";
 }
 
+/** A trade of nobody we rate, in a league that starts individual defenders. */
+const UNGRADED = "Not graded: only defenders changed teams";
+
+/** Said under a trade that moved players we rate and players we don't. */
+const noWinner = (leftOut: readonly string[]): string =>
+  `We don't rate ${listed(leftOut)}, so this trade has no winner.`;
+
 function TradeItem(props: { readonly move: CardMoveOut; readonly names: Names }): JSX.Element {
   const { move, names } = props;
   const extras = extrasWords(move);
   const winner = hasExtras(move) ? null : move.winner;
+  const ungraded = move.unrated === true;
+  const half = halfRated(move);
   const title = winner === null ? "Even trade" : `${teamLabel(names, winner)} won the trade`;
   return (
     <li class="otl-trade">
       <div class="otl-trade-head">
         <span class="otl-team-words">
-          <strong class="otl-trade-title">{extras === "" ? title : "Trade"}</strong>
-          <span class="otl-team-sub">Week {move.week}, points over the weeks after it</span>
+          <strong class="otl-trade-title">
+            {ungraded ? UNGRADED : half ? "Not graded" : extras === "" ? title : "Trade"}
+          </strong>
+          <span class="otl-team-sub">
+            Week {move.week}
+            {!ungraded && !half && ", points over the weeks after it"}
+          </span>
         </span>
-        <Figure under="pts gap">{points(Math.abs(move.swing))}</Figure>
+        {!ungraded && !half && <Figure under="pts gap">{points(Math.abs(move.swing))}</Figure>}
       </div>
+      {half && <p class="otl-note">{noWinner(move.leftOut ?? [])}</p>}
       <div class="otl-sides">
         {move.sides.map((side) => (
-          <SideColumn key={side.team} side={side} names={names} instead={nothingBut(move)} />
+          <SideColumn
+            key={side.team}
+            side={side}
+            names={names}
+            instead={nothingBut(move)}
+            // A side that got a player we don't rate has no figure: it would count him as 0.
+            ungraded={ungraded || side.gets.some((name) => move.leftOut?.includes(name))}
+          />
         ))}
       </div>
       {extras !== "" && <p class="otl-note">{`Also traded, but not in the points: ${extras}.`}</p>}

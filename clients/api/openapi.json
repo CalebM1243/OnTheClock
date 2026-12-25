@@ -1480,6 +1480,14 @@
       "title": "Kind",
       "type": "string"
      },
+     "leftOut": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Leftout",
+      "type": "array",
+      "x-omitted": true
+     },
      "money": {
       "default": false,
       "title": "Money",
@@ -1502,6 +1510,12 @@
      "swing": {
       "title": "Swing",
       "type": "number"
+     },
+     "unrated": {
+      "default": false,
+      "title": "Unrated",
+      "type": "boolean",
+      "x-omitted": true
      },
      "week": {
       "title": "Week",
@@ -5538,6 +5552,12 @@
        }
       ],
       "title": "Team"
+     },
+     "unrated": {
+      "default": false,
+      "title": "Unrated",
+      "type": "boolean",
+      "x-omitted": true
      }
     },
     "required": [
@@ -11779,6 +11799,12 @@
        }
       ],
       "title": "Team"
+     },
+     "unrated": {
+      "default": false,
+      "title": "Unrated",
+      "type": "boolean",
+      "x-omitted": true
      }
     },
     "required": [

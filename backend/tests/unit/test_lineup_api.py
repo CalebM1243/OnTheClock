@@ -393,3 +393,17 @@ def test_the_lineup_and_trade_tabs_call_a_finished_sleeper_league_over(
     with _api() as api:
         answer = api.get(f"{ROUTE}/{tab}", params={"user": "me_user"})
     assert ("season ended after week 15" in answer.text) is over
+
+
+def test_espn_answers_are_not_named_from_sleepers_list(monkeypatch: pytest.MonkeyPatch) -> None:
+    """``with_names`` matches Sleeper's ids, which ESPN's overlap."""
+
+    def never(answer: object, listed: object) -> object:
+        raise AssertionError("an ESPN answer was named by Sleeper's ids")
+
+    monkeypatch.setattr("ontheclock.api.lineup.with_names", never)
+    route = f"/api/v1/espn/leagues/{ESPN_LEAGUE}"
+    with _api() as api:
+        assert api.post(f"{route}/waivers", content=json.dumps(_espn())).status_code == 200
+        assert api.get(f"{route}/lineup").status_code == 200
+        assert api.get(f"{route}/lineup/matchup").status_code == 200

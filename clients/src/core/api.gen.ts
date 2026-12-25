@@ -250,10 +250,12 @@ export interface BracketTeamOut {
 
 export interface CardMoveOut {
   readonly kind: "trade" | "waiver" | "free_agent";
+  readonly leftOut?: readonly string[];
   readonly money?: boolean;
   readonly picks?: number;
   readonly sides: readonly CardSideOut[];
   readonly swing: number;
+  readonly unrated?: boolean;
   readonly week: number;
   readonly winner: number | null;
 }
@@ -1020,6 +1022,7 @@ export interface LineupPlayerOut {
   readonly rain?: boolean;
   readonly scored?: number;
   readonly team: string | null;
+  readonly unrated?: boolean;
 }
 
 export interface LineupPlayoffsOut {
@@ -2215,6 +2218,7 @@ export interface TradePlayerOut {
   readonly position: string | null;
   readonly rosPoints: number;
   readonly team: string | null;
+  readonly unrated?: boolean;
 }
 
 export interface TradeRequest {

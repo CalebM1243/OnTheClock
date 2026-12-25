@@ -85,6 +85,7 @@ from ontheclock.trades.points import PlayerPoints
 from ontheclock.trades.sleeper import TradeService
 from ontheclock.trades.store import get_trade_store_of
 from ontheclock.waivers.live import LivePlayer
+from ontheclock.waivers.rules import IDP_SLOTS
 from ontheclock.waivers.service import LeagueNotReadyError, WaiverService
 
 router = APIRouter(
@@ -106,6 +107,11 @@ class TradePlayerOut(DomainModel):
     injury: str | None
     ros_points: float
     """Expected points over the weeks counted, if he started every week."""
+    unrated: bool = Field(
+        default=False, exclude_if=lambda v: not v, json_schema_extra={"x-omitted": True}
+    )
+    """A player we have no numbers for in a league that starts individual defenders: the
+    pages say so instead of showing 0 (issue #1538)."""
 
 
 class TradeTeamOut(DomainModel):
@@ -224,6 +230,17 @@ def _player(points: PlayerPoints, player_id: str) -> TradePlayerOut:
         team=None if known is None else known.team,
         injury=None if known is None else known.injury,
         ros_points=round(points.of(player_id), 1),
+        unrated=_unrated(points.league, player_id),
+    )
+
+
+def _unrated(league: TradeLeague, player_id: str) -> bool:
+    """ESPN sends its own numbers for defenders, so there they are among ``players``. Someone
+    this week's projections leave out (a bye) but the season's hold is rated too."""
+    return (
+        player_id not in league.players
+        and league.unseated.get(player_id) is None
+        and not IDP_SLOTS.isdisjoint(league.seats)
     )
 
 

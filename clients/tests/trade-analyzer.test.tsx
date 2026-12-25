@@ -1072,6 +1072,27 @@ describe("remembering offers", () => {
     expect(calls.filter((c) => c.includes("/trade-ideas"))).toHaveLength(2);
   });
 
+  it("shows no number for an offer that holds a player we don't rate (#1685)", async () => {
+    const { fetch } = keeping(true);
+    const unjudged: LeagueFetch = async (url, init) => {
+      const res = await fetch(url, init);
+      if (!url.includes("/trade-offers") && !url.endsWith("/trade-ideas")) return res;
+      const body = (await res.json()) as { offers?: OffersOut };
+      const offers = body.offers?.offers.map((offer) => ({
+        ...offer,
+        gets: offer.gets.map((player) => ({ ...player, unrated: true })),
+      }));
+      return answer(res.status, offers ? { ...body, offers: { ...body.offers, offers } } : body);
+    };
+    show(unjudged);
+    await findView();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "I offered this: Wide One for Other Back" }),
+    );
+    await screen.findByText("Not judged");
+    expect(screen.queryByText("a week planned")).toBeNull();
+  });
+
   it("records the answer and takes a mark back", async () => {
     const { fetch, calls } = keeping(true);
     show(fetch);

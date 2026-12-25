@@ -64,7 +64,7 @@ from ontheclock.transactions.espn import (
 )
 from ontheclock.transactions.grade import grade_season
 from ontheclock.transactions.regret import RegretCard, regret_of
-from ontheclock.transactions.report import Card, CardPlayer, card_of
+from ontheclock.transactions.report import Card, CardPlayer, card_of, counted_trades
 from ontheclock.transactions.service import TransactionService, TransactionsNotReadyError
 from ontheclock.transactions.store import CardStore
 from ontheclock.transactions.whatif import WhatIf, whatif_of
@@ -122,6 +122,15 @@ class CardMoveOut(DomainModel):
         default=False, exclude_if=lambda v: not v, json_schema_extra=OMITTED_WHEN_OFF
     )
     """Waiver money changed hands too."""
+    unrated: bool = Field(
+        default=False, exclude_if=lambda v: not v, json_schema_extra=OMITTED_WHEN_OFF
+    )
+    """Only players we don't rate changed teams (defenders): the trade has no grade."""
+    left_out: list[str] = Field(
+        default_factory=list, exclude_if=lambda v: not v, json_schema_extra=OMITTED_WHEN_OFF
+    )
+    """Players we don't rate in a trade that also moved players we do: the trade has no
+    winner and adds to no total."""
 
 
 class CardTeamOut(DomainModel):
@@ -434,6 +443,8 @@ class TransactionCard(DomainModel):
                     winner=m.winner,
                     swing=m.swing,
                     picks=m.picks,
+                    unrated=m.unrated,
+                    left_out=list(m.left_out),
                     money=m.money,
                 )
                 for m in card.moves
@@ -613,7 +624,9 @@ async def _grade(snapshot: EspnHistorySnapshot, read_at: datetime) -> _Graded:
     report = await asyncio.to_thread(grade_season, data, moves)
     schedule = espn_schedule(snapshot)
     matchups = espn_matchup_weeks(snapshot)
-    whatif = await asyncio.to_thread(whatif_of, data, moves, schedule, names, matchups)
+    whatif = await asyncio.to_thread(
+        whatif_of, data, counted_trades(moves, data), schedule, names, matchups
+    )
     regret = await asyncio.to_thread(regret_of, data, names, schedule, matchups)
     drafted = await asyncio.to_thread(
         grade_draft,
