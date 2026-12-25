@@ -1,8 +1,7 @@
 /**
  * "Your starters" on This week: the lineup as it is set, one face a starter, with a ring
  * on each one to take out and a dashed circle for an empty slot. The lineup's full table is
- * the Lineup tab's; this card opens it. Nothing here is new advice: the set lineup is the
- * best lineup with the server's changes undone.
+ * the Lineup tab's; this card opens it. Nothing here is new advice.
  */
 import type { JSX } from "preact";
 
@@ -20,10 +19,26 @@ export interface Starter {
   readonly change: boolean;
 }
 
-/** The set lineup, in the order of the best lineup's seats. When the server couldn't read
- * the set lineup it lists no changes, and these are the best lineup's players. A defender,
- * or a slot with nobody in the best lineup and no hole, is left out. */
+/** The set lineup as the server read it (#1680): only who is in an advised change, or can't
+ * score, is marked. A swap too small to advise shows whom I set, unmarked. */
+function asSet(lineup: LineupOut, seats: NonNullable<LineupOut["setSeats"]>): Starter[] {
+  const out = new Set(
+    [...lineup.changes.map((swap) => swap.sit), ...lineup.holes.map((hole) => hole.player)].map(
+      (player) => player?.playerId,
+    ),
+  );
+  const empty = lineup.holes.filter((hole) => hole.player === null).map((hole) => hole.slot);
+  return ratedSeats(seats).flatMap(({ slot, player }): Starter[] => {
+    if (player !== null) return [{ player, change: out.has(player.playerId) }];
+    return empty.includes(slot) ? [{ player: null, change: true }] : [];
+  });
+}
+
+/** The set lineup, in the order of its seats. Without `setSeats` it is the best lineup, or it
+ * wasn't sent, or the answer is an older one: then each change is undone. A defender, or a
+ * slot with nobody in the best lineup and no hole, is left out. */
 export function setStarters(lineup: LineupOut): Starter[] {
+  if (lineup.setSeats !== undefined) return asSet(lineup, lineup.setSeats);
   const swaps = [...lineup.changes, ...lineup.holes.flatMap((h) => (h.fix ? [h.fix] : []))];
   const inPlaceOf = new Map(
     swaps.flatMap((swap) => (swap.start ? [[swap.start.playerId, swap.sit] as const] : [])),

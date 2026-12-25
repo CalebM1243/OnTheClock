@@ -5212,6 +5212,14 @@
       "type": "boolean",
       "x-omitted": true
      },
+     "setSeats": {
+      "items": {
+       "$ref": "#/components/schemas/LineupSeatOut"
+      },
+      "title": "Setseats",
+      "type": "array",
+      "x-omitted": true
+     },
      "startersKnown": {
       "title": "Startersknown",
       "type": "boolean"

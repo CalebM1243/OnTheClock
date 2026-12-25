@@ -41,7 +41,14 @@ from ontheclock.api.waivers import (
 from ontheclock.domain.models import DomainModel
 from ontheclock.features import STAND_IN, feature_on
 from ontheclock.league_copies import Kind, restored
-from ontheclock.lineups.advice import DEFENDER_SEATS, Advice, Swap, advise, doesnt_rate_defenders
+from ontheclock.lineups.advice import (
+    DEFENDER_SEATS,
+    Advice,
+    Swap,
+    advise,
+    doesnt_rate_defenders,
+    set_seats,
+)
 from ontheclock.lineups.espn import get_lineup_store_of
 from ontheclock.lineups.league import LineupWeek
 from ontheclock.lineups.live import live_week
@@ -243,6 +250,11 @@ class LineupOut(DomainModel):
     upside: LineupUpsideOut | None
     close_calls: list[LineupSwapOut]
     best: list[LineupSeatOut]
+    set_seats: list[LineupSeatOut] = Field(
+        default_factory=list, exclude_if=lambda v: not v, json_schema_extra=OMITTED
+    )
+    """My lineup as it is set, when it isn't ``best``. The two can differ by a swap too
+    small to be in ``changes``."""
     best_ball: bool = Field(default=False, exclude_if=lambda v: not v, json_schema_extra=OMITTED)
     """A best ball league: the platform counts the best lineup, so none is ever "set"."""
     fine: bool
@@ -401,6 +413,9 @@ def lineup_out(week: LineupWeek, kickoffs: Mapping[str, datetime] | None = None)
         starter, sub = player(pair.starter), player(pair.sub)
         if starter is not None and sub is not None:
             pairs.append(AutoSubOut(starter=starter, sub=sub, before=pair.before))
+    held = set_seats(week) or []
+    if {p for _, p in held} == {p for _, p in advice.best}:
+        held = []
     return LineupOut(
         auto_subs=pairs,
         live=board,
@@ -439,6 +454,7 @@ def lineup_out(week: LineupWeek, kickoffs: Mapping[str, datetime] | None = None)
         upside=upside,
         close_calls=[swap(s) for s in advice.close_calls],
         best=[LineupSeatOut(slot=slot, player=player(p, slot=slot)) for slot, p in advice.best],
+        set_seats=[LineupSeatOut(slot=slot, player=player(p, slot=slot)) for slot, p in held],
         fine=advice.fine,
         best_ball=week.best_ball,
         projections_at=week.projections_at,
