@@ -188,6 +188,26 @@ async function practiceSideways(browser, base) {
     }
 }
 
+/** Players without a picture whose circle has their club's color: they would look like one
+ * of the league's teams. */
+function clubDiscs(page) {
+    return page.evaluate(() =>
+        [...document.querySelectorAll(".op-disc")]
+            .filter((disc) => disc.querySelector("img") === null)
+            .filter((disc) => {
+                const probe = document.createElement("i");
+                probe.style.background = "var(--team)";
+                disc.append(probe);
+                const club = globalThis.getComputedStyle(probe).backgroundColor;
+                probe.remove();
+                const own = globalThis.getComputedStyle(disc).backgroundColor;
+                return club !== "rgba(0, 0, 0, 0)" && own === club;
+            })
+            .map((disc) => `the circle "${disc.textContent}" has a club's color`)
+            .slice(0, 5),
+    );
+}
+
 /** On a 390 x 844 phone and a 360 x 780 one, the first job on "This week" is in view
  * without scrolling, and the five buttons fit the width (nothing scrolls sideways). */
 async function firstJobInView(browser, base) {
@@ -1100,6 +1120,7 @@ async function main() {
                         ...errors,
                         ...(await pageProblems(page, null, settings)),
                         ...(await brokenHeadings(page)),
+                        ...(await clubDiscs(page)),
                         ...(screen.verify ? await screen.verify(page, settings) : []),
                     ];
                     for (const line of found) problems.push(`${screen.name} ${device}: ${line}`);

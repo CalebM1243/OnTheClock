@@ -45,7 +45,14 @@ describe("a team's disc", () => {
   it("makes letters from any name", () => {
     expect(teamLetters("Sunday Scaries")).toBe("SS");
     expect(teamLetters("The Blitzkrieg")).toBe("B");
-    expect(teamLetters("team 12")).toBe("T1");
+    expect(teamLetters("team 12")).toBe("12");
+    expect(teamLetters("Team 1")).toBe("1");
+    expect(teamLetters("Team 10")).toBe("10");
+    expect(teamLetters("Team 10 Losers")).toBe("TL");
+    expect(teamLetters("Sunday Scaries (you)")).toBe("SS");
+    expect(teamLetters("Team 10 (you)")).toBe("10");
+    const defaults = Array.from({ length: 12 }, (_, i) => teamLetters(`Team ${i + 1}`));
+    expect(new Set(defaults).size).toBe(12);
     expect(teamLetters("🏈🔥 Chopped")).toBe("C");
     expect(teamLetters("Édouard's Élite")).toBe("ÉÉ");
     expect(teamLetters("👨‍👩‍👧 🏈")).toBe("👨‍👩‍👧");

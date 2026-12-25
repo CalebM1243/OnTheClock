@@ -45,7 +45,20 @@ export const LINEUP_CSS = `
 .otl-swap:first-child { padding-top: 0; }
 .otl-swaps:last-child > .otl-swap:last-child, .otl-lone > .otl-swap { padding-bottom: 0; }
 .otl-swap + .otl-swap { border-top: 1px solid var(--ot-line); }
-.otl-hole .otl-effect + .ot-btn { margin-top: var(--ot-space-3); }
+.otl-compare { display: flex; flex-direction: column; gap: var(--ot-space-2); }
+.otl-compare-fold table { display: table; width: 100%; min-width: 0; table-layout: fixed; border-collapse: collapse; font-size: var(--ot-text-sm); }
+.otl-compare-fold th, .otl-compare-fold td { text-align: left; vertical-align: top; padding: var(--ot-space-2) var(--ot-space-2) var(--ot-space-2) 0; white-space: normal; overflow-wrap: break-word; text-transform: none; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+.otl-compare-fold tbody tr { border-top: 1px solid var(--ot-line); }
+.otl-compare-fold tbody th { font-weight: 400; color: var(--ot-muted); }
+.otl-compare-fold col.otl-compare-label { width: 30%; }
+.otl-compare-fold thead th { color: var(--ot-text); font-weight: 600; }
+.otl-compare-fold small { display: block; font-size: var(--ot-text-xs); color: var(--ot-muted); }
+.otl-compare-fold p { margin: var(--ot-space-2) 0 0; }
+.otl-compare-fold td { color: var(--ot-text); }
+@media (max-width: 359px) { .otl-compare-fold table, .otl-compare-fold small { font-size: var(--ot-text-xs); } .otl-compare-fold col.otl-compare-label { width: 33%; } }
+.otl-compare-panel thead th { color: var(--ot-text); font-weight: 600; }
+.otl-compare-panel p { margin: var(--ot-space-2) 0 0; }
+.otl-hole > .ot-btn { margin: var(--ot-space-2) 0 0 50px; }
 section.otl-danger { border: 2px solid var(--ot-bad); }
 .ots-card .otl-warning { margin: 0 0 var(--ot-space-3); color: var(--ot-bad); font-weight: 700; }
 .otl-mine td { font-weight: 700; }

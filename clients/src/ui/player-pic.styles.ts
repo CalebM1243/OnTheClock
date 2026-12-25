@@ -3,6 +3,7 @@ export const PLAYER_PIC_CSS = `
 .op-pic { --logo-plate: #f8f1e6; --d: 40px; position: relative; flex: none; display: inline-block; width: var(--d); height: var(--d); vertical-align: middle; }
 .op-s { --d: 28px; } .op-l { --d: 64px; }
 .op-disc { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; border-radius: 50%; overflow: hidden; background: var(--team); color: var(--team-ink); box-shadow: inset 0 0 0 1px rgb(0 0 0 / .18); }
+.op-disc-letters { background: var(--ot-raised, var(--team)); color: var(--ot-text-2, var(--team-ink)); box-shadow: inset 0 0 0 1px var(--ot-line, rgb(0 0 0 / .18)); }
 .op-disc-logo { background: var(--logo-plate); box-shadow: inset 0 0 0 1px var(--ot-line-strong, var(--line)); }
 .op-pic img { display: block; margin: 0; border: 0; max-width: none; background: none; }
 .op-head { width: 100%; height: 100%; object-fit: cover; transform: scale(1.3); transform-origin: 50% 4%; }
@@ -19,6 +20,10 @@ export const PLAYER_PIC_CSS = `
 .op-pos { font-weight: 750; font-size: var(--ot-text-xs); color: var(--ot-text-2); }
 .op-pos[data-pos="QB"] { color: var(--ot-pos-qb); } .op-pos[data-pos="RB"] { color: var(--ot-pos-rb); } .op-pos[data-pos="WR"] { color: var(--ot-pos-wr); }
 .op-pos[data-pos="TE"] { color: var(--ot-pos-te); } .op-pos[data-pos="K"] { color: var(--ot-pos-k); } .op-pos[data-pos="DEF"] { color: var(--ot-pos-def); }
+.op-name-line { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; min-width: 0; }
+.op-turn { flex-basis: 100%; }
+.op-injury { flex: none; padding: 1px 6px; border-radius: 6px; background: linear-gradient(var(--ot-bad-bg, var(--bad-bg)) 0 0) var(--ot-surface, var(--bg)); color: var(--ot-bad, var(--bad)); font-size: 12px; font-weight: 600; line-height: 1.4; white-space: nowrap; }
+.op-injury[data-quiet="true"] { background: var(--ot-raised, var(--chip)); color: var(--ot-text-2, var(--muted)); }
 @media (forced-colors: active) { .op-disc, .op-logo { border: 1px solid CanvasText; } }
 @media print { .op-pic { display: none; } }
 `;

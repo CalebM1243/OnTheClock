@@ -140,6 +140,9 @@ function measure({ scope, gap }) {
             if (a.e.contains(b.e) || b.e.contains(a.e)) continue;
             if (a.layer !== b.layer || a.scroller !== b.scroller) continue;
             if (a.inline || b.inline) continue; // links in a sentence
+            // A row that opens a tab is one button stretched under the others in it.
+            const go = a.e.matches(".otl-job-go") ? a : b.e.matches(".otl-job-go") ? b : null;
+            if (go?.e.parentElement.contains(a.e) && go.e.parentElement.contains(b.e)) continue;
             const x = across(a.box, b.box);
             const y = down(a.box, b.box);
             if (x > 1 && y > 1) {
