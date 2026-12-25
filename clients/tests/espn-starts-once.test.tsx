@@ -1,5 +1,5 @@
-/** An ESPN league in week 1 has no look-back history to show: all ten pages say when they
- * start, calmly and without "Try again" or the ESPN steps (issue #1038). */
+/** An ESPN league in week 1 has no look-back history to show: all ten pages say they
+ * start with week 1, calmly and without "Try again" or the ESPN steps (issue #1038). */
 import { cleanup, render, screen, waitFor } from "@testing-library/preact";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -70,7 +70,7 @@ describe("the loaders", () => {
   });
 
   it("keep their own words for any other 409", async () => {
-    const other = server(409, { detail: "no week has been played yet" });
+    const other = server(409, { detail: "something else" });
     const got = await loadPower(other, SERVER, TOKEN, "sleeper", LEAGUE);
     expect(got).toEqual({
       kind: "problem",
@@ -83,7 +83,7 @@ describe("the loaders", () => {
 
 describe("the ten pages", () => {
   const noTry = async () => {
-    await waitFor(() => expect(screen.getByText(SAID)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("Starts with week 1")).toBeTruthy());
     expect(screen.queryByText("Try again")).toBeNull();
     expect(screen.queryByRole("alert")).toBeNull();
     expect(document.body.textContent).not.toContain("open any page of the league");

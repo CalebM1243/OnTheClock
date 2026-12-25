@@ -22,6 +22,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from ontheclock.alerts_push.cover import cover_for
+from ontheclock.alerts_push.names import A_PLAYER, player_name
 from ontheclock.alerts_push.store import Told
 from ontheclock.alerts_push.sunday import EARLIEST_KICKOFF
 from ontheclock.alerts_push.words import NOBODY_TO_FILL, THEN_START
@@ -53,9 +54,13 @@ swap isn't pushed again for the next kickoff (a 4:05 and a 4:25 PM game, say).""
 _INJURY = {"ir": "on IR", "out": "out", "doubtful": "doubtful", "questionable": "questionable"}
 
 
-def _on_bye(week: LineupWeek) -> bool:
-    """A playoff bye: the week doesn't count, so there is no lineup message."""
-    return week.playoffs is not None and week.playoffs.state == "bye"
+def no_game(week: LineupWeek) -> bool:
+    """A playoff week without a game that counts: a bye, or a knocked-out team nobody plays
+    against (a third of the teams in a league's last week, in real 2025 leagues). There is
+    no lineup message."""
+    if week.playoffs is None:
+        return False
+    return week.playoffs.state == "bye" or (week.playoffs.state == "out" and week.opponent is None)
 
 
 CONSOLATION = "Consolation game: "
@@ -129,7 +134,7 @@ class _Week:
 
     def name(self, player_id: str) -> str:
         known = self.week.players.get(player_id)
-        return player_id if known is None else known.name
+        return A_PLAYER if known is None else player_name(known.name)
 
     def kickoff(self, player_id: str | None) -> datetime | None:
         known = None if player_id is None else self.week.players.get(player_id)
@@ -150,6 +155,7 @@ class _Week:
         if hole.player is None:
             return f"Your {hole.slot.replace('_', ' ')} spot is empty."
         name = self.name(hole.player)
+        name = name.capitalize() if name == A_PLAYER else name
         status = _INJURY.get(hole.reason.strip().lower())
         if status is not None:
             return f"{name} is {status}."
@@ -234,7 +240,7 @@ def alert_for(
     the reminder may be due (a lineup read as of now: Sleeper, or an ESPN read newer than
     the last message). ``pickups``: the league's Waivers answer, read only when a spot has
     nobody on the bench to fill it: its free player for the spot is named."""
-    if week.out or _on_bye(week):
+    if week.out or no_game(week):
         return None
     can_alert = told.count < MAX_ALERTS
     look = _Week(week, kickoffs, pickups, kickoff - timedelta(minutes=minutes))
@@ -374,7 +380,7 @@ def saturday_lines(
     left to do: a hole nobody on the bench can fill is named only beside something that
     can be done, which includes a free player named for it (``pickups``, issue #943;
     ``now``: his game must still be ahead)."""
-    if week.out or _on_bye(week):
+    if week.out or no_game(week):
         return []
     look = _Week(week, kickoffs, pickups, now)
     done: list[str] = []

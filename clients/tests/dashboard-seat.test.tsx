@@ -238,7 +238,7 @@ describe("a team the person chose always wins", () => {
     const { last, store } = show(readLeague, { store: withToken() });
     last().feed({ slot: null });
     await screen.findByText("Finding your team…");
-    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    fireEvent.click(screen.getByRole("button", { name: "Your drafts" }));
     await screen.findByRole("button", { name: "Follow the draft" });
     await act(() => {
       answer(read(7));
@@ -339,7 +339,7 @@ describe("a seat found by the page is looked for again when the draft is opened"
     const store = remembered(true);
     const { last } = show(readLeague, { store });
     last().feed();
-    fireEvent.click(await screen.findByRole("button", { name: "Settings" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Your drafts" }));
     await screen.findByRole("button", { name: "Follow the draft" });
     await act(() => {
       answer(read(9));
@@ -388,14 +388,14 @@ describe("a seat found by the page is looked for again when the draft is opened"
       looked: [DRAFT],
     });
     const { last } = await moved(store);
-    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    fireEvent.click(screen.getByRole("button", { name: "Your drafts" }));
     const box = await screen.findByLabelText("Draft link or number");
     fireEvent.input(box, { target: { value: "8002" } });
     fireEvent.click(screen.getByRole("button", { name: "Follow the draft" }));
     await screen.findByTestId("otc-panel");
     last().feed();
     expect(screen.queryByText(/Your seat changed/)).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    fireEvent.click(screen.getByRole("button", { name: "Your drafts" }));
     fireEvent.input(await screen.findByLabelText("Draft link or number"), {
       target: { value: DRAFT },
     });

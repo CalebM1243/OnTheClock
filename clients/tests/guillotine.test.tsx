@@ -127,7 +127,7 @@ describe("a knocked-out team", () => {
         root,
       );
     show(3);
-    expect(root.textContent).toContain("+24.0 pts over 3 weeks");
+    expect(root.textContent).toContain("+24.0 pts next 3 weeks");
     expect(root.textContent).toContain("A bid is a quarter of the money");
     show(1);
     expect(root.textContent).toContain("+24.0 pts this week");

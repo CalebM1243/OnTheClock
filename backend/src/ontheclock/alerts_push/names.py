@@ -18,3 +18,12 @@ def clean_title(raw: str) -> str:
         for c in raw
     )
     return " ".join(kept.split())[:TITLE_CHARS].strip()
+
+
+A_PLAYER = "a player we don't know yet"
+"""Who a player is called whose name nobody sent, never by his number."""
+
+
+def player_name(name: str) -> str:
+    """``name``, or :data:`A_PLAYER` when the read gave his number for a name."""
+    return A_PLAYER if name.lstrip("-").isdecimal() else name
