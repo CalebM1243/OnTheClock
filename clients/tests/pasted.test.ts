@@ -21,6 +21,7 @@ describe("what was pasted", () => {
     ["https://football.fantasysports.yahoo.com/f1/12345", "yahoo"],
     ["me_user", "username"],
     ["Caleb123", "username"],
+    ["@Caleb123", "username"],
     ["", "other"],
     ["two words", "other"],
     ["../..", "other"],

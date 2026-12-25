@@ -10,17 +10,22 @@
  * draft, the team per draft) is kept in this browser's local storage, on this
  * device only.
  */
+import { findPast, type LookPast } from "../core/find-past";
+import type { TagsFetch } from "../core/tags";
+import { LookPastContext } from "../ui/FurtherDown";
 import { useSiteTheme } from "../ui/useSiteTheme";
 import { type PlayerTag } from "../core/tags";
 import { useTags } from "./useTags";
 import type { JSX } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 
-import type { Presence } from "../core/api.gen";
+import type { DraftContext, Presence } from "../core/api.gen";
 import { ChannelClient, ESPN_FEED_ID, type ChannelOptions } from "../core/channel";
 import type { Hello } from "../core/messages";
 import { sayPresence, type FetchLike } from "../core/presence";
 import { checkServerUrl } from "../core/server-url";
+import { checkSeat } from "../core/seat-follow";
+import { draftInAddress, followInAddress, leaveInAddress, moveInAddress } from "./draft-address";
 import { draftIdFromInput } from "../core/sleeper";
 import { DraftStore } from "../core/state";
 import type { ByHandOffer, Refind } from "../core/view";
@@ -29,6 +34,7 @@ import { DraftPlayers } from "../player/draft-players";
 import { SiteFooter } from "../ui/SiteNav";
 import { GoogleOrKey } from "../site/KeyForm";
 import { PageHeader } from "../site/PageHeader";
+import { startHref } from "../site/account-probe";
 import { GetReadyLineLater } from "../site/GetReadyLine";
 import { EspnDrafts, type EspnDraft, type ReadFeeds } from "./espn-drafts";
 import { wasRead } from "../league/draft-state";
@@ -37,9 +43,16 @@ import { SIGN_IN_FIRST_TO_FOLLOW, type Problem } from "../league/pasted";
 import { useLeagueKind, type LeagueKind } from "./league-kind";
 import { DraftBox, FollowLeague, submitDraft, type ReadLeague, Unread } from "./league-draft";
 import { browserReadFeeds, useRefind, type DraftShape } from "./espn-refind";
-import { loadRemembered, saveRemembered, type Remembered, type TextStore } from "./remembered";
-import { signOutHere } from "../site/sign-out";
+import {
+  followed,
+  loadRemembered,
+  saveRemembered,
+  type Remembered,
+  type TextStore,
+} from "./remembered";
+import { signOutHere, STILL_SIGNED_IN } from "../site/sign-out";
 import { SIGNED_IN_NOTE } from "../site/signed-in-note";
+import { liveBoard } from "./live-board";
 import { keepScreenOn } from "./wakelock";
 
 export { loadRemembered, saveRemembered, type Remembered, type TextStore };
@@ -61,6 +74,8 @@ export interface Account {
   readonly google: boolean;
   readonly signedIn: boolean;
   readonly email: string | null;
+  /** A sign-out the server never heard: the session is still open. */
+  readonly stillIn?: boolean;
 }
 
 export interface AppProps {
@@ -105,7 +120,7 @@ export function signInHref(draftId: string | null, leagueId: string | null = nul
       : leagueId !== null
         ? `/app/?${new URLSearchParams({ paste: leagueId })}`
         : "/app/";
-  return `/auth/google/start?${new URLSearchParams({ next: back })}`;
+  return startHref(back);
 }
 
 /** Whether the channel open now is still the one open when this was called. */
@@ -202,6 +217,12 @@ function Who(props: {
         <button type="button" class="otd-link" onClick={props.onSignOut}>
           Sign out
         </button>
+        {account.stillIn && (
+          <span class="otd-problem" role="alert">
+            {" "}
+            {STILL_SIGNED_IN}
+          </span>
+        )}
       </p>
     );
   }
@@ -432,11 +453,16 @@ function openChannel(
   }
 }
 
+/** Tells of a change from Wi-Fi to mobile data, where the browser has it (Android's do). */
+type Network = Pick<EventTarget, "addEventListener" | "removeEventListener"> & {
+  readonly type?: string;
+};
+
 /** Start `client`, and have it try at once (not after its back-off, up to 30 s) when
- * the phone says its network is back, or when the page is looked at again: a phone
- * that slept in a pocket drops the connection, and a browser slows a hidden page's
- * timers, so the board could still be the old one when the person looks to pick.
- * The screen is kept on meanwhile (a locked phone drops the connection too), until
+ * the phone says its network is back or another one, or when the page is looked at
+ * again: a phone that slept in a pocket drops the connection, and a browser slows a
+ * hidden page's timers, so the board could still be the old one when the person looks
+ * to pick. The screen is kept on meanwhile (a locked phone drops the connection too), until
  * `store` hears that the draft is over. Returns what stops all of it. */
 function run(client: ClientLike, store: DraftStore): () => void {
   client.start();
@@ -447,6 +473,14 @@ function run(client: ClientLike, store: DraftStore): () => void {
   };
   window.addEventListener("online", online);
   window.addEventListener("offline", offline);
+  const network = (navigator as Navigator & { connection?: Network }).connection;
+  let through = network?.type;
+  const moved = (): void => {
+    if (network?.type === through) return; // only a new guess at its speed
+    through = network?.type;
+    client.online();
+  };
+  network?.addEventListener("change", moved);
   document.addEventListener("visibilitychange", shown);
   let releaseScreen: (() => void) | null = keepScreenOn();
   const letScreenSleep = (): void => {
@@ -461,6 +495,7 @@ function run(client: ClientLike, store: DraftStore): () => void {
     letScreenSleep();
     window.removeEventListener("online", online);
     window.removeEventListener("offline", offline);
+    network?.removeEventListener("change", moved);
     document.removeEventListener("visibilitychange", shown);
     client.stop();
   };
@@ -497,14 +532,36 @@ function useAccount(
 
 type AccountChange = (was: Account | null | undefined) => Account | null | undefined;
 
-/** End the session at the server, then show the page signed out (whatever it said). */
+/** End the session at the server, then show the page signed out. A session the server
+ * never ended stays shown, with why, so it can be tried again. */
 async function signOutThen(
   signOut: AppProps["signOut"],
   store: TextStore,
   setAccount: (change: AccountChange) => void,
 ): Promise<void> {
-  await signOutHere(store, async () => signOut?.());
-  setAccount((was) => (was ? { ...was, signedIn: false, email: null } : was));
+  const ended = await signOutHere(store, async () => signOut?.());
+  setAccount((was) => {
+    if (!was) return was;
+    return ended ? { ...was, signedIn: false, email: null } : { ...was, stillIn: true };
+  });
+}
+
+/** Signing out of this page. `left` counts it: the form starts empty again, with nothing
+ * of the person who left (their key and drafts are in this page's memory too). */
+function useSignOut(
+  props: AppProps,
+  setAccount: Parameters<typeof signOutThen>[2],
+  setRemembered: (next: Remembered) => void,
+): { readonly left: number; readonly signOut: () => void } {
+  const [left, setLeft] = useState(0);
+  const signOut = (): void => {
+    void signOutThen(props.signOut, props.storage, setAccount).then(() => {
+      // Read back without saving: what was cleared stays cleared.
+      setRemembered(loadRemembered(props.storage));
+      setLeft((n) => n + 1);
+    });
+  };
+  return { left, signOut };
 }
 
 /** What is remembered once the draft is followed under the id `to`, as the team in
@@ -512,23 +569,54 @@ async function signOutThen(
 function movedTo(was: Remembered, to: string, slot: number | null): Remembered {
   const { [to]: _old, ...others } = was.slots;
   return withoutLooked(
-    { ...was, draftId: to, slots: slot === null ? others : { ...others, [to]: slot } },
+    withoutManager(
+      { ...was, draftId: to, slots: slot === null ? others : { ...others, [to]: slot } },
+      to,
+    ),
     to,
   );
+}
+
+/** `draftId`'s team is no manager in particular until a live board says who holds it. */
+function withoutManager(was: Remembered, draftId: string): Remembered {
+  const { managers, ...rest } = was;
+  if (managers === undefined || !Object.hasOwn(managers, draftId)) return was;
+  const { [draftId]: _old, ...left } = managers;
+  return Object.keys(left).length === 0 ? rest : { ...rest, managers: left };
+}
+
+/** The board says who holds the team's column. */
+function withManager(was: Remembered, draftId: string, managerId: string): Remembered {
+  return { ...was, managers: { ...was.managers, [draftId]: managerId } };
+}
+
+/** The team's manager moved to `slot` in the draft order: the team stays, its column moves. */
+function withMovedSeat(was: Remembered, draftId: string, slot: number): Remembered {
+  const { [draftId]: _old, ...others } = was.slots;
+  return { ...was, slots: { ...others, [draftId]: slot } };
+}
+
+/** The team's manager left the draft: no team is held for it (the panel asks). */
+function withoutSeat(was: Remembered, draftId: string): Remembered {
+  const { [draftId]: _old, ...others } = was.slots;
+  return withoutLooked(withoutManager({ ...was, slots: others }, draftId), draftId);
 }
 
 /** What is remembered once `slot` is chosen for `draftId`: the newest choice goes
  * last, so the oldest drafts are the ones forgotten. */
 function withSlot(was: Remembered, draftId: string, slot: number): Remembered {
   const { [draftId]: _old, ...others } = was.slots;
-  return withoutLooked({ ...was, slots: { ...others, [draftId]: slot } }, draftId);
+  return withoutLooked(
+    withoutManager({ ...was, slots: { ...others, [draftId]: slot } }, draftId),
+    draftId,
+  );
 }
 
 /** `slot` was found by the page (not chosen by hand): it is looked up again next time. */
 function withLookedSlot(was: Remembered, draftId: string, slot: number): Remembered {
   const { [draftId]: _old, ...others } = was.slots;
   const looked = [...(was.looked ?? []).filter((id) => id !== draftId), draftId];
-  return { ...was, slots: { ...others, [draftId]: slot }, looked };
+  return withoutManager({ ...was, slots: { ...others, [draftId]: slot }, looked }, draftId);
 }
 
 /** `draftId`'s team is a hand-made choice from now on. */
@@ -559,12 +647,16 @@ function useChannel(
     readonly token: string;
     /** The ESPN draft room was reloaded: this id took over the one followed. */
     readonly onMoved: (to: string, slot: number | null) => void;
+    /** A live board arrived: the draft order may have changed under the team. */
+    readonly onLive: (context: DraftContext) => void;
   },
 ): void {
   const { draftId, slot, token } = following;
   // The latest one, without opening the channel again when only it has changed.
   const moved = useRef(following.onMoved);
   moved.current = following.onMoved;
+  const live = useRef(following.onLive);
+  live.current = following.onLive;
   useEffect(() => {
     if (draftId === null) return undefined;
     opened.current += 1;
@@ -578,7 +670,10 @@ function useChannel(
         onStatus: (status) => store.dispatch({ kind: "status", status, at: Date.now() }),
         onMessage: (message) => {
           if (message.type === "moved") moved.current(message.draftId, message.slot);
-          else store.dispatch({ kind: "message", message, heardAt: Date.now() });
+          else {
+            store.dispatch({ kind: "message", message, heardAt: Date.now() });
+            if (message.type === "live") live.current(message.snapshot.context);
+          }
         },
       },
       props.createClient,
@@ -645,6 +740,7 @@ function useEspnRefind(
         feedId: found.feedId,
         shape: { leagueName: found.leagueName, teams: found.teams },
       };
+      moveInAddress(window.location, window.history, found.feedId);
       update(movedTo(remembered, found.feedId, slot ?? found.slot));
     },
   });
@@ -664,48 +760,103 @@ export function openPractice(offer: ByHandOffer): void {
   window.open(`practice/?${ask.toString()}`, "_blank", "noopener");
 }
 
-export function App(props: AppProps): JSX.Element {
-  const store = useMemo(() => new DraftStore(), []);
-  // A draft named in the address, if it is one: nonsense there is as good as nothing.
-  const named = useMemo(
-    () => (props.draftFromAddress ? draftIdFromInput(props.draftFromAddress) : null),
-    [props.draftFromAddress],
-  );
+/** What the page remembers, with the draft `named` in the address put first; every
+ * change is saved, beside what another tab saved for its own drafts. */
+function useRemembered(
+  store: TextStore,
+  named: string | null,
+): [Remembered, (next: Remembered) => void, (next: Remembered) => void] {
   const [remembered, setRemembered] = useState(() => {
-    const loaded = loadRemembered(props.storage);
+    const loaded = loadRemembered(store);
     return named === null ? loaded : { ...loaded, draftId: named };
   });
-  // Following starts by itself only for a draft named in the address: a link someone
-  // was sent should just work. Otherwise the person presses the button.
+  const update = (next: Remembered): void => {
+    setRemembered(next);
+    saveRemembered(store, next, remembered);
+  };
+  return [remembered, update, setRemembered];
+}
+
+/** How the panel asks the server for a name past an auction sheet's first players. An
+ * ESPN draft has no such read. */
+function useLookUp(
+  props: AppProps,
+  token: string,
+  draftId: string | null,
+  slot: number | null,
+): LookPast | undefined {
+  const { serverUrl, fetch: given } = props;
+  return useMemo(() => {
+    const checked = checkServerUrl(serverUrl);
+    if (!checked.ok || draftId === null || slot === null || ESPN_FEED_ID.test(draftId))
+      return undefined;
+    // Same origin only: a signed-in page's cookie goes with it, nowhere else.
+    // The page's own fetch, which a GET suits as well as the PUT it is typed for.
+    const get = (given ?? fetch) as unknown as TagsFetch;
+    const ask: TagsFetch = (url, init) =>
+      get(url, { ...init, credentials: "same-origin" } as typeof init);
+    return (name) => findPast(ask, checked.url, token, draftId, slot, name);
+  }, [serverUrl, given, token, draftId, slot]);
+}
+
+/** The live draft's place on the page. Gives the panel its way to ask. */
+function LookUp(at: {
+  readonly app: AppProps;
+  readonly token: string;
+  readonly draftId: string;
+  readonly slot: number | null;
+  readonly children: JSX.Element;
+}): JSX.Element {
+  const look = useLookUp(at.app, at.token, at.draftId, at.slot);
+  return (
+    <DraftPlayers place="rail">
+      <h1 class="ot-sr">Live draft</h1>
+      <LookPastContext.Provider value={look}>{at.children}</LookPastContext.Provider>
+    </DraftPlayers>
+  );
+}
+/** Where the draft panel's links lead on the website. */
+const SITE_PAGES = { keepersPage: "keepers/", teamPage: "/app/league/" };
+
+/** The draft named in the address, if it is one: nonsense there is as good as nothing. */
+const useNamed = (address: AppProps["draftFromAddress"]) =>
+  useMemo(() => (address ? followed(address.trim()) : null), [address]);
+
+export function App(props: AppProps): JSX.Element {
+  const store = useMemo(() => new DraftStore(), []);
+  const named = useNamed(props.draftFromAddress);
+  const [remembered, update, setRemembered] = useRemembered(props.storage, named);
+  // Only a draft named in the address is followed by itself: a sent link should just work.
   const [following, setFollowing] = useState(named !== null);
   const [client, setClient] = useState<ClientLike | null>(null);
   const [account, setAccount] = useAccount(props.loadAccount);
-  // Counts channels opened, so an answer about an earlier draft or team is dropped.
-  const opened = useRef(0);
+  const opened = useRef(0); // channels opened: a late answer about an earlier one is dropped
+  const { left, signOut } = useSignOut(props, setAccount, setRemembered);
   const draftId = remembered.draftId;
   const slot = draftId === null ? null : (remembered.slots[draftId] ?? null);
   const tags = useTags(props.loadTags, following ? remembered.token : null);
   const siteTheme = useSiteTheme();
 
-  const update = (next: Remembered): void => {
-    setRemembered(next);
-    saveRemembered(props.storage, next);
-  };
-
   const now = { following, draftId, slot, remembered, update };
   const { refind, noteDraft } = useEspnRefind(props, store, now);
-  const seat = useSeat(props, now);
+  const team = useTeam(props, now);
+  const leave = useDraftAddress({ ...now, setFollowing });
 
   useChannel(props, store, opened, setClient, {
     draftId: following ? draftId : null,
     slot,
     token: remembered.token,
-    onMoved: (to, column) => update(movedTo(remembered, to, column)),
+    onMoved: (to, column) => {
+      moveInAddress(window.location, window.history, to);
+      update(movedTo(remembered, to, column));
+    },
+    onLive: team.onLive,
   });
 
   if (!following || draftId === null) {
     return (
       <Setup
+        key={left}
         serverUrl={props.serverUrl}
         storage={props.storage}
         readFeeds={props.readFeeds}
@@ -716,7 +867,7 @@ export function App(props: AppProps): JSX.Element {
         }}
         remembered={remembered}
         account={account}
-        onSignOut={() => void signOutThen(props.signOut, props.storage, setAccount)}
+        onSignOut={signOut}
         readLeague={props.readLeague}
         leagueId={props.leagueId ?? null}
         pasted={pastedNumber(props.pasteFromAddress)}
@@ -728,29 +879,114 @@ export function App(props: AppProps): JSX.Element {
     );
   }
   return (
-    <DraftPlayers place="rail">
-      <h1 class="ot-sr">Live draft</h1>
+    <LookUp app={props} token={remembered.token} draftId={draftId} slot={slot}>
       <LivePanel
         wholePage
+        ownPage
+        turnSignal={{ storage: props.storage }}
         theme={siteTheme}
         store={store}
         refind={refind}
         slot={slot}
-        findingTeam={seat.finding}
-        notice={seat.notice}
+        findingTeam={team.finding}
+        notice={team.notice}
         tags={tags}
-        keepersPage="keepers/"
+        {...SITE_PAGES}
+        board={liveBoard}
         onGoByHand={openPractice}
-        onChooseSlot={(chosen) => chooseSlot(store, now, chosen)}
+        onChooseSlot={(chosen) => chooseSlot(store, now, chosen, team.forget)}
         onSayPresence={(team, presence) => {
           const to = { draftId, token: remembered.token };
           sendPresence(props, store, { ...to, current: sameChannel(opened) }, team, presence);
         }}
         onRetry={() => client?.retry()}
-        onOpenSettings={() => setFollowing(false)}
+        onOpenSettings={leave}
       />
-    </DraftPlayers>
+    </LookUp>
   );
+}
+
+/** The team held belongs to a manager, not to a column: when a live board puts that
+ * manager in another column (the commissioner reshuffled), the page follows them there
+ * and says so once. A manager who left the draft clears the team, so the panel asks. */
+function useOrderChange(now: SeatNow): {
+  readonly onLive: (context: DraftContext) => void;
+  readonly notice: string | null;
+  readonly clear: () => void;
+} {
+  const [said, setSaid] = useState<{ draftId: string; text: string } | null>(null);
+  const latest = useRef(now);
+  latest.current = now;
+  useEffect(() => {
+    if (!now.following) setSaid(null);
+  }, [now.following]);
+  const onLive = (context: DraftContext): void => {
+    const { following, draftId, slot, remembered, update } = latest.current;
+    if (!following || draftId === null || slot === null) return;
+    const check = checkSeat(context, remembered.managers?.[draftId] ?? null, slot);
+    if (check.kind === "same") return;
+    if (check.kind === "learn") {
+      update(withManager(remembered, draftId, check.managerId));
+      return;
+    }
+    setSaid({ draftId, text: check.notice });
+    update(
+      check.kind === "gone"
+        ? withoutSeat(remembered, draftId)
+        : withMovedSeat(remembered, draftId, check.slot),
+    );
+  };
+  const notice = said !== null && said.draftId === now.draftId ? said.text : null;
+  return { onLive, notice, clear: () => setSaid(null) };
+}
+
+/** What keeps the person's team right: their seat in a league's draft, and their
+ * manager when the order changes. */
+function useTeam(props: AppProps, now: SeatNow) {
+  const seat = useSeat(props, now);
+  const order = useOrderChange(now);
+  return {
+    finding: seat.finding,
+    notice: seat.notice ?? order.notice,
+    onLive: order.onLive,
+    forget: order.clear,
+  };
+}
+
+/** The followed draft and the page's address go together (`draft-address.ts` has the rule):
+ * following puts the draft in the address, so a reload or the Back button of a phone that
+ * threw the page away finds it again; Back leaves the draft for the setup form, Forward
+ * follows it again. Returns what leaves the draft for the form, taking it out of the
+ * address too. */
+function useDraftAddress(
+  now: SeatNow & { readonly setFollowing: (following: boolean) => void },
+): () => void {
+  const latest = useRef(now);
+  latest.current = now;
+  const { following, draftId } = now;
+  useEffect(() => {
+    if (following && draftId !== null) followInAddress(window.location, window.history, draftId);
+  }, [following, draftId]);
+  useEffect(() => {
+    const onPop = (): void => {
+      const { remembered, update, setFollowing } = latest.current;
+      const named = followed((draftInAddress(window.location.href) ?? "").trim());
+      if (named === null) {
+        setFollowing(false);
+        return;
+      }
+      if (named !== remembered.draftId) update({ ...remembered, draftId: named });
+      setFollowing(true);
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+  return () => {
+    // Back one step when following added one (the page hears that Back too and shows the
+    // form again); else the address is cleaned where it is.
+    leaveInAddress(window.location, window.history);
+    now.setFollowing(false);
+  };
 }
 
 /** How long the panel says "Finding your team…" before it asks, as it always has. */
@@ -817,13 +1053,15 @@ function useSeat(
 /** The person picked a team by hand: it is kept, and never looked for again. The same
  * team as is held changes nothing but that; another one drops what the old team's
  * channel held, now and not a frame later. */
-function chooseSlot(store: DraftStore, now: SeatNow, chosen: number): void {
+function chooseSlot(store: DraftStore, now: SeatNow, chosen: number, forget: () => void): void {
   const { draftId, slot, remembered } = now;
   if (draftId === null) return;
   if (chosen === slot) {
     if ((remembered.looked ?? []).includes(draftId)) now.update(withoutLooked(remembered, draftId));
     return;
   }
+  // What is held is another team's (or no team's): drop it now, not a frame later.
+  forget();
   store.dispatch({ kind: "reset" });
   now.update(withSlot(remembered, draftId, chosen));
 }

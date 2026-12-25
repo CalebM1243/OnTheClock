@@ -6,7 +6,7 @@
 # Deploying it: docs/DEPLOY.md.
 
 # ---- dashboard: the phone page, built to static files ----------------------
-FROM node:22-slim AS dashboard
+FROM node:24-slim AS dashboard
 WORKDIR /clients
 COPY clients/package.json clients/package-lock.json ./
 # --ignore-scripts: no package's install script runs (none is needed for the build).

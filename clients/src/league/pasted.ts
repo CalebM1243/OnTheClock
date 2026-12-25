@@ -42,13 +42,15 @@ export function whatWasPasted(input: string): Pasted {
   if (host !== null && isHost(host, "yahoo.com")) return "yahoo";
   if (leagueIdFromInput(text) !== null) return "sleeper-league";
   if (draftIdFromInput(text) !== null) return "sleeper-draft";
-  return USERNAME.test(text) ? "username" : "other";
+  return USERNAME.test(text.replace(/^@/, "")) ? "username" : "other";
 }
 
 /** A sentence for a box's problem line, and a page to go to for it. */
 export interface Problem {
   readonly message: string;
   readonly link?: { readonly href: string; readonly label: string };
+  /** A username that is wrong: offer to say where the right one is. */
+  readonly where?: true;
 }
 
 export const ESPN_PASTED: Problem = {

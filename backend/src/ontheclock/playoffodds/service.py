@@ -19,7 +19,7 @@ from ontheclock.adapters.errors import (
 )
 from ontheclock.adapters.sleeper import SleeperClient
 from ontheclock.adapters.sleeper.seasons import obj, to_league_season
-from ontheclock.adapters.sleeper.team_names import read_team_names
+from ontheclock.adapters.sleeper.team_names import read_team_names, rosters_by_owner
 from ontheclock.adapters.sleeper.weeks import read_week, with_set_scores
 from ontheclock.playoffodds.convert import NotASeasonError, games_of
 from ontheclock.playoffodds.lineup_basis import TeamLine, fill_all, lineup_forecast
@@ -163,11 +163,11 @@ class OddsService:
         kept = await self._league(league_id)
         mine = None
         if user:
-            owner = await self._user_id(user)
+            owner = await self.user_id(user)
             mine = kept.owners.get(owner) if owner is not None else None
         return kept.report, mine
 
-    async def _user_id(self, user: str) -> str | None:
+    async def user_id(self, user: str) -> str | None:
         key = user.lower()
         if key not in self._users:
             try:
@@ -276,7 +276,9 @@ class OddsService:
                     league_id, league_season, settings, divisions, through, start
                 ),
             )
-        return _Kept(replace(report, team_names=names), _owners(rosters), self._monotonic())
+        return _Kept(
+            replace(report, team_names=names), rosters_by_owner(rosters), self._monotonic()
+        )
 
     async def _bracket(
         self,
@@ -370,19 +372,6 @@ def _week(value: Any) -> int | None:
     if isinstance(value, str) and value.strip().isdecimal() and len(value.strip()) <= 3:
         return int(value.strip())
     return value if isinstance(value, int) else None
-
-
-def _owners(rosters: list[Any]) -> dict[str, int]:
-    """Each owner's and co-owner's Sleeper user id -> their roster id."""
-    out: dict[str, int] = {}
-    for roster in rosters:
-        if not isinstance(roster, dict) or not isinstance(roster.get("roster_id"), int):
-            continue
-        co_owners = roster.get("co_owners")
-        for owner in [roster.get("owner_id"), *(co_owners if isinstance(co_owners, list) else [])]:
-            if isinstance(owner, str):
-                out[owner] = int(roster["roster_id"])
-    return out
 
 
 def _divisions(league: Mapping[str, Any], rosters: list[Any]) -> dict[int, int]:

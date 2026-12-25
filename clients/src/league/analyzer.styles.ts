@@ -34,15 +34,20 @@ export const ANALYZER_CSS = `
 .otl-roster-top { display: flex; gap: var(--ot-space-2); }
 .ots-frame .ots-card .otl-roster-top input { flex: 1 1 0; width: 0; max-width: none; }
 .otl-roster .otl-fig-under, .otl-roster p { margin: 0; }
-.otl-trade-players { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: var(--ot-space-1); }
+.otl-trade-players { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(max(76px, 4.6 * var(--ot-text-xs)), 1fr)); gap: var(--ot-space-1); }
 .otl-trade-players li { min-width: 0; }
+.otl-others { margin: 0; font-size: var(--ot-text-sm); color: var(--ot-muted); }
+.otl-tile-pick small { max-width: 100%; font-size: var(--ot-text-xs); color: var(--ot-muted); line-height: 1.25; overflow-wrap: anywhere; }
+/* A laptop has room for tiles that hold the longest last names. */
+@media (min-width: 700px) { .otl-trade-players { grid-template-columns: repeat(auto-fill, minmax(max(88px, 5 * var(--ot-text-xs)), 1fr)); } }
 .otl-tile-pick { position: relative; display: flex; flex-direction: column; align-items: center; gap: var(--ot-space-1); height: 100%; box-sizing: border-box; padding: var(--ot-space-2) 2px; border-radius: var(--ot-radius-md); text-align: center; cursor: pointer; }
 .otl-tile-pick:hover { background: var(--ot-raised); }
 /* The whole tile is the checkbox: it lies over the face and the words, unseen. */
 .otl-tile-pick input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; scroll-margin: 16px 0 140px; z-index: 2; }
 .otl-tile-pick:focus-within:has(:focus-visible) { outline: 2px solid var(--ot-focus); outline-offset: 1px; }
 .otl-tile-pick .op-lead { margin: 0; } .otl-tile-pick .op-pic { --d: 48px; }
-.otl-tile-pick strong { font-size: var(--ot-text-xs); font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
+.otl-tile-pick strong { margin-inline: calc(-1 * var(--ot-space-1)); font-size: var(--ot-text-xs); font-weight: 600; line-height: 1.25; overflow-wrap: normal; }
+.otl-tile-pick strong[data-long] { font-size: min(var(--ot-text-xs), 2.8vw, 14px); letter-spacing: -0.01em; }
 .otl-tile-pick .op-meta { justify-content: center; gap: 0 var(--ot-space-1); font-size: var(--ot-text-xs); font-variant-numeric: tabular-nums; }
 .otl-tile-pick[data-chosen] { background: var(--ot-accent-bg); box-shadow: inset 0 0 0 2px var(--ot-accent-mark); }
 .otl-tile-pick[data-chosen]::after { content: ""; position: absolute; top: 8px; right: 8px; width: 20px; height: 20px; border-radius: 50%; background: conic-gradient(var(--ot-accent) 0 0); clip-path: circle(); }
@@ -58,9 +63,20 @@ export const ANALYZER_CSS = `
 .otl-analyzer:has(input[type="search"]:focus) .otl-analyze-bar { position: static; }
 @media (min-width: 700px) { .otl-analyze-bar .ot-btn { width: 320px; } }
 .otl-verdict { display: flex; align-items: center; gap: var(--ot-space-3); }
+.otl-without { display: flex; justify-content: space-between; align-items: center; gap: var(--ot-space-3); }
 .otl-verdict strong { font-family: var(--ot-font-head); font-size: var(--ot-text-xl); line-height: 1.15; }
 .otl-verdict .otl-side-words { gap: var(--ot-space-2); }
 .ots-frame .otl-verdict .otl-fig-num { font-size: var(--ot-text-display); }
+.otl-change { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; text-align: right; }
+.otl-change-total { color: var(--ot-muted); font-size: var(--ot-text-sm); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.otl-send { display: flex; flex-direction: column; gap: var(--ot-space-2); padding-top: var(--ot-space-3); border-top: 1px solid var(--ot-line); }
+.ots-card .otl-send h3, .ots-card .otl-send p { margin: 0; }
+.otl-send h3 { font-size: var(--ot-text-md); }
+.otl-send-row { display: flex; flex-direction: column; gap: var(--ot-space-2); }
+.otl-send-row .otl-go { margin: 0; display: flex; flex-direction: column; }
+.otl-send-row .ot-btn { min-height: 48px; justify-content: center; }
+@media (min-width: 700px) { .otl-send-row { flex-direction: row; flex-wrap: wrap; } .otl-send-row .ot-btn { min-width: 200px; } }
+.otl-send textarea { width: 100%; box-sizing: border-box; resize: none; }
 .otl-answer { display: flex; flex-direction: column; gap: var(--ot-space-4); scroll-margin: var(--ot-space-4); }
 .ots-card.otl-answer > h2, .ots-card.otl-answer > p { margin: 0; }
 .ots-card .otl-trade-confidence { color: var(--ot-text-2); font-size: var(--ot-text-sm); line-height: 1.45; }
@@ -82,10 +98,10 @@ export const ANALYZER_CSS = `
 .otl-trade-notes { display: flex; flex-direction: column; gap: var(--ot-space-1); margin: 0; }
 .otl-trade-notes:empty { display: none; }
 .otl-trade-notes p { margin: 0; color: var(--ot-text-2); font-size: var(--ot-text-sm); }
-.otl-found { display: flex; flex-direction: column; gap: var(--ot-space-3); }
-.otl-found > h2, .otl-found > p { margin: 0; }
-.otl-found > h2 { font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; }
-.otl-found > .ot-btn { align-self: flex-start; }
+.otl-offers-found { display: flex; flex-direction: column; gap: var(--ot-space-3); }
+.otl-offers-found > h2, .otl-offers-found > p { margin: 0; }
+.otl-offers-found > h2 { font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; }
+.otl-offers-found > .ot-btn { align-self: flex-start; }
 .otl-ideas { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ot-space-3); }
 @media (min-width: 900px) { .otl-ideas { grid-template-columns: repeat(auto-fit, minmax(400px, 1fr)); gap: var(--ot-space-4); } }
 .otl-idea { display: flex; flex-direction: column; gap: var(--ot-space-3); min-width: 0; }

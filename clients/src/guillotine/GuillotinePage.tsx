@@ -66,7 +66,7 @@ export function GuillotinePage(): JSX.Element {
         <Checked />
         <HowItWorks />
       </div>
-      <SiteFooter />
+      <SiteFooter from="guillotine" />
     </div>
   );
 }

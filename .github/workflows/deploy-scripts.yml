@@ -37,6 +37,7 @@ on:
       # (not the page-weight budgets: only "clients" reads them, and most pull requests
       # that change a page change them)
       - "!clients/scripts/page-weight.json"
+      - "!clients/scripts/page-weight-raises/**"
       - "clients/*.config.*"
 
 permissions:
@@ -75,6 +76,9 @@ jobs:
       - name: The health check starts its next run only after a real wait
         timeout-minutes: 2
         run: python3 deploy/tests/test_health_chain.py
+      - name: The check of the copied captures finds what is missing or changed
+        timeout-minutes: 2
+        run: python3 deploy/tests/test_captures_copy_check.py
       - name: The deploy script parses
         shell: pwsh
         run: |
@@ -258,7 +262,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
           cache-dependency-path: .railway/package-lock.json
       - name: Install the pinned SDK

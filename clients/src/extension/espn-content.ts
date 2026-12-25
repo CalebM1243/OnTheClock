@@ -1,6 +1,8 @@
 /** The ESPN draft page's content script: glue between the page, `chrome`, the
  * capture (`EspnCapture`) and the panel (`Overlay`). */
+import { useCardFonts } from "./card-font";
 import { parsePanelTheme, THEME_STORAGE_KEY } from "./settings";
+import { draftRoomFromUrl } from "../core/espn";
 import { EspnCapture, type CapturePortLike } from "./espn-capture";
 import { ESPN_PORT_NAME } from "./espn-relay";
 import { ESPN_DOCK } from "./dock";
@@ -38,6 +40,7 @@ function showNotice(text: string | null): void {
 }
 
 if (window.top === window) {
+  const loadFont = useCardFonts();
   const timers = {
     setTimeout: (callback: () => void, ms: number) => setTimeout(callback, ms),
     clearTimeout: (handle: unknown) => clearTimeout(handle as ReturnType<typeof setTimeout>),
@@ -60,6 +63,7 @@ if (window.top === window) {
       document,
       href: () => location.href,
       connect: () => port(PORT_NAME),
+      onMount: () => void loadFont(),
       build: chrome.runtime.getManifest().version,
       storage: chrome.storage.sync,
       setInterval: (callback, ms) => setInterval(callback, ms),
@@ -68,6 +72,10 @@ if (window.top === window) {
       draftId: () => capture.feedId,
       moved: (feedId, slot) => capture.adopt(feedId, slot),
       notice: () => capture.notice,
+      room: () => {
+        const room = draftRoomFromUrl(location.href);
+        return room === null ? null : `${room.leagueId}/${room.season}/${room.teamId ?? ""}`;
+      },
       defaultSlot: () => capture.slot,
       ownTeam: () => capture.room?.teamId?.toString() ?? null,
       dock: ESPN_DOCK,

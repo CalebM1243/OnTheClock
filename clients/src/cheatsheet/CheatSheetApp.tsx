@@ -1,5 +1,5 @@
 /**
- * The backup cheat sheet: pick a Sleeper draft and your team, and get one printed page
+ * The cheat sheet: pick a Sleeper draft and your team, and get one printed page
  * (tiers per position, targets at each of your picks, an auction's prices) to draft
  * from if the screen or the connection fails. Read-only; the numbers come from what
  * the server already works out for the draft panel.
@@ -12,7 +12,7 @@ import type { DraftSnapshot, Sheet as SheetBody, SheetSettings } from "../core/a
 import { bareId } from "../core/player-id";
 import { draftIdFromInput } from "../core/sleeper";
 import { tagOf, type PlayerTag, type TagKind } from "../core/tags";
-import { projectionNotes } from "../core/view";
+import { projectionNotes } from "../core/projection-notes";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import { useTags } from "../dashboard/useTags";
 import {
@@ -25,8 +25,10 @@ import {
 } from "./load";
 import {
   picksToCome,
+  priceText,
   rowsOf,
   sameRows,
+  isUnavailable,
   targetsMissing,
   targetsOut,
   tiersByPosition,
@@ -37,11 +39,20 @@ import {
   type Window,
 } from "./sheet";
 import { SettingsForm } from "./SettingsForm";
+import { roundPick } from "../core/round-pick";
+import { NO_ROOKIES } from "../core/no-rookies";
 import { PageHeader } from "../site/PageHeader";
 import { KeyForm } from "../site/KeyForm";
+import { About } from "../site/About";
 import { LeagueBar, type LeagueBarProps } from "../site/LeagueBar";
 import { namedLeague } from "../site/named-league";
-import { loadSetup, saveSetup, sheetSettings, type LeagueSetup } from "../site/league-setup";
+import {
+  loadSetup,
+  saveSetup,
+  sheetSettings,
+  type LeagueSetup,
+  type RookieDraft,
+} from "../site/league-setup";
 import { leagueKey, loadReady, printedFor, rememberPrinted, type Printed } from "../site/ready";
 import { SiteFooter } from "../ui/SiteNav";
 
@@ -63,6 +74,8 @@ interface Made {
   readonly spotNotKnown?: boolean;
   /** What this sheet is for, as of when it was made (the Get ready list keeps it at Print). */
   readonly for?: { readonly key: string; readonly printed: Printed };
+  /** The sheet is for a rookie draft: rookies only, its rounds and the person's picks. */
+  readonly rookie?: RookieDraft;
 }
 
 type Step =
@@ -76,7 +89,9 @@ export function teamLabel(snapshot: DraftSnapshot, slot: number): string {
   const id = snapshot.context.slotToManagerId[String(slot)];
   const manager = snapshot.context.managers.find((m) => m.platformId === id);
   const name = manager?.teamName ?? manager?.displayName;
-  return name === undefined || name === null || name === "" ? `Slot ${slot}` : `${slot}. ${name}`;
+  return name === undefined || name === null || name === ""
+    ? `Draft spot ${slot}`
+    : `${slot}. ${name}`;
 }
 
 function serverOf(props: CheatSheetProps, token: string): Server {
@@ -142,7 +157,12 @@ export function CheatSheetApp(props: CheatSheetProps): JSX.Element {
   };
   return (
     <div class="ots-frame cs-frame">
-      <PageHeader page="cheatsheet" heading="Cheat sheet" class="cs-noprint" />
+      <PageHeader
+        page="cheatsheet"
+        heading="Cheat sheet"
+        line="One page to print, in case the screen or the connection fails."
+        class="cs-noprint"
+      />
       <StepView
         step={step}
         text={text}
@@ -190,8 +210,11 @@ function madeFrom(
   storage: TextStore,
 ): Made {
   const key = leagueKey(setup.source);
-  const spotNotKnown = setup.slot === 0 && !setup.auction;
+  const rookie = settings.pool === "rookies" ? setup.rookie : undefined;
+  // A rookie sheet lists the picks the person holds, so it is not for a spot.
+  const spotNotKnown = setup.slot === 0 && !setup.auction && rookie === undefined;
   const base = {
+    ...(rookie === undefined ? {} : { rookie }),
     sheet,
     slot: settings.slot,
     spotNotKnown,
@@ -264,18 +287,22 @@ function StepView(props: StepProps): JSX.Element {
   }
   return (
     <div class="cs-setup cs-noprint">
-      <div class="ots-title">
-        <h2>Print a backup sheet</h2>
-        <p>
-          One page to print and keep next to you in case the screen or the connection fails: tiers
-          per position, who should still be there at each of your picks, and in an auction what to
-          pay.
-        </p>
-      </div>
       <PaperPreview />
       <section class="ots-card" aria-label="Make the sheet">
         <SheetSource {...props} />
         <Progress {...props} />
+        <About label="How this works">
+          <p>
+            The sheet has tiers per position, who should still be there at each of your picks, and
+            in an auction what to pay.
+          </p>
+          {props.mode === "settings" && (
+            <p>
+              Players are in the order Sleeper drafters usually take them. ESPN's own list can
+              differ.
+            </p>
+          )}
+        </About>
       </section>
     </div>
   );
@@ -428,10 +455,6 @@ function takenIds(snapshot: DraftSnapshot): ReadonlySet<string> {
 
 const NO_TAGS: ReadonlyMap<string, PlayerTag> = new Map();
 
-function money(n: number | null): string {
-  return n === null ? "" : `$${n}`;
-}
-
 /** The marks that are printed: a star for a target, a cross for a player to avoid. They
  * read in black and white, and have a word for screen readers. */
 const MARKS: Partial<Record<TagKind, { readonly glyph: string; readonly word: string }>> = {
@@ -458,6 +481,8 @@ function PlayerName(props: {
   readonly row: Row;
   readonly auction: boolean;
   readonly tags: ReadonlyMap<string, PlayerTag>;
+  /** Say his position, on a list that mixes them. */
+  readonly position?: boolean;
 }): JSX.Element {
   const { row } = props;
   return (
@@ -465,15 +490,12 @@ function PlayerName(props: {
       <Mark kind={markOf(props.tags, row)} />
       {row.name}
       {row.team !== null && <small> {row.team}</small>}
+      {props.position === true && <small> {row.position}</small>}
       {row.injury !== undefined && row.injury !== null && (
         <small class="cs-injury"> ({row.injury})</small>
       )}
       {props.auction && row.price !== null && (
-        <small class="cs-price">
-          {" "}
-          {money(row.price)}
-          {row.bidUpTo !== null && row.bidUpTo > row.price ? `–${money(row.bidUpTo)}` : ""}
-        </small>
+        <small class="cs-price"> {priceText(row.price, row.bidUpTo)}</small>
       )}
     </span>
   );
@@ -671,7 +693,27 @@ export function sheetTitle(made: Made): string {
   const name =
     made.league ?? manager?.teamName ?? manager?.displayName ?? `${context.season} draft`;
   if (served.advice.auction !== null) return name;
-  return made.spotNotKnown === true ? name : `${name}, pick ${made.slot}`;
+  const noSpot = made.spotNotKnown === true || made.rookie !== undefined;
+  return noSpot ? name : `${name}, pick ${made.slot}`;
+}
+
+/** An auction's money. */
+const moneyWords = (auction: { readonly budgetLeft: number; readonly maxBid: number }): string =>
+  `, $${auction.budgetLeft} to spend, no bid above $${auction.maxBid}`;
+
+/** The draft in one line. */
+function SheetFacts({ made }: { readonly made: Made }): JSX.Element {
+  const { snapshot, advice: served } = made.sheet;
+  const { teams, rounds, draftType } = snapshot.context.settings;
+  const auction = served.advice.auction;
+  const { rookie } = made;
+  return (
+    <p>
+      {teams} teams, {rookie?.rounds ?? rounds} rounds,{" "}
+      {rookie === undefined ? draftType : "rookies only"}
+      {auction !== null && moneyWords(auction)}
+    </p>
+  );
 }
 
 function SheetHead(props: {
@@ -682,18 +724,14 @@ function SheetHead(props: {
 }): JSX.Element {
   const { snapshot, advice: served } = props.made.sheet;
   const context = snapshot.context;
-  const auction = served.advice.auction;
   return (
     <header class="cs-head">
       <h2>{sheetTitle(props.made)}</h2>
       {props.made.spotNotKnown === true && (
         <SpotLine slot={props.made.slot} teams={context.settings.teams} onSpot={props.onSpot} />
       )}
-      <p>
-        {context.settings.teams} teams, {context.settings.rounds} rounds,{" "}
-        {context.settings.draftType}
-        {auction !== null && `, $${auction.budgetLeft} to spend, no bid above $${auction.maxBid}`}
-      </p>
+      <SheetFacts made={props.made} />
+      <YourPicks rookie={props.made.rookie} teams={context.settings.teams} />
       <p class="cs-readat">{readAtLine(served.projections.readAt)}</p>
       {props.onBack !== undefined && (
         <button type="button" class="cs-noprint cs-back" onClick={props.onBack}>
@@ -712,6 +750,46 @@ function SheetHead(props: {
       </button>
     </header>
   );
+}
+
+/** The picks the person holds in a rookie draft, traded ones counted. */
+function YourPicks(props: {
+  readonly rookie: RookieDraft | undefined;
+  readonly teams: number;
+}): JSX.Element | null {
+  const picks = props.rookie?.picks ?? [];
+  if (picks.length === 0) return null;
+  return <p>Your picks: {picks.map((n) => roundPick(n, props.teams)).join(", ")}</p>;
+}
+
+/** Every rookie on one list, best first, beside the lists by position: a rookie draft is
+ * short enough to read straight down. */
+function ByPlace(props: {
+  readonly rows: readonly Row[];
+  readonly auction: boolean;
+  readonly tags: ReadonlyMap<string, PlayerTag>;
+}): JSX.Element {
+  return (
+    <section class="cs-pos cs-place">
+      <h3>By place</h3>
+      {props.rows.map((row, i) => (
+        <p key={row.id} class="cs-tier">
+          <b>{i + 1}</b>
+          <PlayerName row={row} auction={props.auction} tags={props.tags} position />
+        </p>
+      ))}
+    </section>
+  );
+}
+
+/** The rows of the list by place: a whole rookie draft and a round over. */
+function placedRows(made: Made, rows: readonly Row[]): readonly Row[] {
+  if (made.rookie === undefined) return [];
+  const teams = made.sheet.snapshot.context.settings.teams;
+  return rows
+    .filter((r) => !isUnavailable(r))
+    .sort((a, b) => b.value - a.value)
+    .slice(0, teams * (made.rookie.rounds + 1));
 }
 
 const ORDINALS: Record<number, string> = { 1: "st", 2: "nd", 3: "rd" };
@@ -792,7 +870,7 @@ function MarksNote(props: {
           {missing === 1
             ? "1 of your targets isn't on this sheet."
             : `${missing} of your targets aren't on this sheet.`}{" "}
-          Look at My notes on the prep board.
+          Look at My notes on the Board.
         </p>
       )}
     </div>
@@ -814,18 +892,27 @@ export function Sheet(props: {
   const context = snapshot.context;
   const rows = rowsOf(served, board);
   const auction = served.advice.auction;
-  const groups = tiersByPosition(rows, context, served.projections.standsInFor !== null);
-  const windows = windowsOf(picksToCome(snapshot, slot), rows, report, context.settings.teams);
+  const rookie = props.made.rookie;
+  const groups = tiersByPosition(rows, context, served.projections.standsInFor !== null).filter(
+    (g) => rookie === undefined || g.tiers.length + g.out.length > 0,
+  );
+  // Who should still be there is worked out from full drafts: not for a rookie draft.
+  const windows =
+    rookie === undefined
+      ? windowsOf(picksToCome(snapshot, slot), rows, report, context.settings.teams)
+      : [];
+  const placed = placedRows(props.made, rows);
   const standsIn = served.projections.standsInFor !== null;
   // Only what is printed counts for the marks, the key and "isn't on this sheet".
   const printed = [
     ...groups.flatMap((g) => [...g.tiers.flatMap((t) => t.rows), ...g.out]),
     ...windows.flatMap((w) => [...w.targets, ...w.ifFalls]),
+    ...placed,
   ];
   // Injury statuses of a season that is over are not shown as out (as in the tiers).
   const out = standsIn ? [] : targetsOut(rows, tags);
   return (
-    <article class="cs-sheet" aria-label="Backup draft cheat sheet">
+    <article class="cs-sheet" aria-label="Draft cheat sheet">
       <SheetHead
         made={props.made}
         onBack={props.onBack}
@@ -834,7 +921,9 @@ export function Sheet(props: {
       />
       <MarksNote printed={printed} out={out} tags={tags} taken={takenIds(snapshot)} />
       <Jumps groups={groups} picks={windows.length > 0} />
+      {rookie !== undefined && rows.length === 0 && <p class="cs-foot">{NO_ROOKIES}</p>}
       <div class="cs-grid">
+        {placed.length > 0 && <ByPlace rows={placed} auction={auction !== null} tags={tags} />}
         {groups.map((g) => (
           <PositionCard key={g.position} group={g} auction={auction !== null} tags={tags} />
         ))}
@@ -846,9 +935,9 @@ export function Sheet(props: {
           No pick predictions{noOddsText(props.made)}, so every pick here is a rougher guess.
         </p>
       )}
-      {windows.length === 0 && auction === null && (
+      {windows.length === 0 && auction === null && rookie === undefined && (
         <p class="cs-foot">
-          No pick windows: there are no pick predictions or ADP for this draft
+          We can't say who lasts: there are no predictions or average picks for this draft
           {noOddsText(props.made)}.
         </p>
       )}
@@ -858,10 +947,10 @@ export function Sheet(props: {
         </p>
       ))}
       <p class="cs-foot">
-        Tiers group players of one position whose value is close; take the last of a tier before
-        reaching for the next position. Printed from Handcuff
+        Players in a tier are about equal: take the last one of a tier before you move to another
+        position. Printed from Handcuff
         {auction !== null &&
-          "; prices are what the room is likely to pay up to the most worth bidding"}
+          "; prices run from what others will likely pay to the most worth bidding"}
         .
       </p>
     </article>

@@ -17,14 +17,15 @@ from __future__ import annotations
 import time
 import zlib
 from collections import OrderedDict
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import datetime
 
 from ontheclock.config import MAX_ACCOUNTS_LIMIT
 from ontheclock.keep_seconds import WEEK_SECONDS
 from ontheclock.waivers.elimination import GuillotineView
-from ontheclock.waivers.espn import EspnWaiverSnapshot, SleeperStatus
+from ontheclock.waivers.espn import EspnWaiverSnapshot
+from ontheclock.waivers.espn_inputs import NOTHING, EspnInputs
 from ontheclock.waivers.live import LiveAdvice
 
 KEEP_SECONDS = WEEK_SECONDS
@@ -38,6 +39,9 @@ their advice, only without newer injury news."""
 MAX_CALLER_UPLOAD_BYTES = 4_000_000
 """One account's share of them: its own oldest uploads go first, so a few made-up large
 leagues can't use up the total for everyone."""
+
+REFUSED_SECONDS = 24 * 3600.0
+"""How long the pages say that a league's newest read wasn't whole."""
 
 
 @dataclass(frozen=True)
@@ -77,15 +81,9 @@ class Kept:
     snapshot: EspnWaiverSnapshot | None = None
     started: frozenset[str] = frozenset()
     """Who had already kicked off when ``advice`` was worked out."""
-    statuses: Mapping[int, SleeperStatus] | None = None
-    """The injury news ``advice`` was worked out with, newer than the ESPN read."""
-    sleeper: Mapping[int, float] | None = None
-    """Sleeper's numbers ``advice`` was averaged with."""
-    corrected: Mapping[str, float] | None = None
-    """The kicker and defense values it was worked out with
-    (:mod:`ontheclock.waivers.espn_form`)."""
-    settled: frozenset[str] = frozenset()
-    """The settled-seed clubs ``advice`` was worked out with (week 18 only)."""
+    inputs: EspnInputs = NOTHING
+    """What ``advice`` was worked out with. The schedule in it is not used again: it is read
+    fresh on each look (:meth:`~ontheclock.waivers.espn_inputs.EspnInputs.again`)."""
     keep: float = WEEK_SECONDS
     """How long this read lives (a league that has not drafted: longer)."""
 
@@ -99,6 +97,29 @@ class EspnWaiverStore:
         self._monotonic = monotonic
         self._max_upload_bytes = max_upload_bytes
         self._by_caller: OrderedDict[str, OrderedDict[str, Kept]] = OrderedDict()
+        self._refused: OrderedDict[tuple[str, str], float] = OrderedDict()
+
+    def refuse(self, caller: str, league_id: str) -> None:
+        """A read of this league came that wasn't whole (:mod:`ontheclock.waivers.espn_whole`):
+        what is kept stays, and the pages say so until a whole one comes, for a day."""
+        now = self._monotonic()
+        while self._refused and now - next(iter(self._refused.values())) >= REFUSED_SECONDS:
+            self._refused.popitem(last=False)
+        self._refused[caller, league_id] = now
+        self._refused.move_to_end((caller, league_id))
+        mine = [key for key in self._refused if key[0] == caller]
+        for key in mine[:-MAX_LEAGUES_PER_CALLER]:  # oldest first, as for the reads
+            del self._refused[key]
+        while len(self._refused) > MAX_CALLERS:
+            self._refused.popitem(last=False)
+
+    def refused(self, caller: str, league_id: str) -> bool:
+        """Whether the league's newest read, at most a day ago, was refused."""
+        at = self._refused.get((caller, league_id))
+        return at is not None and self._monotonic() - at < REFUSED_SECONDS
+
+    def any_refused(self, caller: str) -> bool:
+        return any(self.refused(*key) for key in list(self._refused) if key[0] == caller)
 
     def put(
         self,
@@ -115,13 +136,12 @@ class EspnWaiverStore:
         period: int = 0,
         snapshot: EspnWaiverSnapshot | None = None,
         started: frozenset[str] = frozenset(),
-        statuses: Mapping[int, SleeperStatus] | None = None,
-        sleeper: Mapping[int, float] | None = None,
-        corrected: Mapping[str, float] | None = None,
-        settled: frozenset[str] = frozenset(),
+        inputs: EspnInputs = NOTHING,
         keep: float = WEEK_SECONDS,
     ) -> None:
         now = self._monotonic()
+        if not age:
+            self._refused.pop((caller, league_id), None)
         leagues = self._by_caller.setdefault(caller, OrderedDict())
         self._by_caller.move_to_end(caller)
         if snapshot is not None:
@@ -141,10 +161,7 @@ class EspnWaiverStore:
             now if checked else None,
             snapshot,
             started,
-            statuses,
-            sleeper,
-            corrected,
-            settled,
+            inputs,
             keep,
         )
         leagues.move_to_end(league_id)
@@ -201,10 +218,8 @@ class EspnWaiverStore:
         caller: str,
         old: Kept,
         advice: LiveAdvice,
-        statuses: Mapping[int, SleeperStatus],
         started: frozenset[str],
-        sleeper: Mapping[int, float] | None = None,
-        settled: frozenset[str] = frozenset(),
+        inputs: EspnInputs,
     ) -> Kept | None:
         """``old``'s advice worked out again; its age and place are unchanged. ``None``
         when something newer has replaced ``old`` meanwhile."""
@@ -215,10 +230,8 @@ class EspnWaiverStore:
             old,
             advice=advice,
             checked=self._monotonic(),
-            statuses=statuses,
-            sleeper=sleeper,
             started=started,
-            settled=settled,
+            inputs=inputs,
         )
         return new
 
@@ -228,20 +241,13 @@ class EspnWaiverStore:
         kept: Kept,
         advice: LiveAdvice,
         started: frozenset[str],
-        corrected: Mapping[str, float] | None = None,
-        settled: frozenset[str] | None = None,
+        inputs: EspnInputs,
     ) -> None:
         """``kept``'s advice worked out again; its age and place stay. Nothing happens
         if a newer snapshot has arrived meanwhile."""
         leagues = self._by_caller.get(caller)
         if leagues is not None and leagues.get(kept.league_id) is kept:
-            leagues[kept.league_id] = replace(
-                kept,
-                advice=advice,
-                started=started,
-                corrected=kept.corrected if corrected is None else corrected,
-                settled=kept.settled if settled is None else settled,
-            )
+            leagues[kept.league_id] = replace(kept, advice=advice, started=started, inputs=inputs)
 
     def leagues(self, caller: str) -> list[Kept]:
         """The caller's leagues, most recently sent first."""
@@ -256,6 +262,8 @@ class EspnWaiverStore:
     def forget(self, caller: str) -> int:
         """Drop everything kept for ``caller`` (their account was deleted). How many
         leagues were dropped."""
+        for key in [k for k in self._refused if k[0] == caller]:
+            del self._refused[key]
         return len(self._by_caller.pop(caller, {}))
 
     def drop_league(self, caller: str, league_id: str) -> bool:

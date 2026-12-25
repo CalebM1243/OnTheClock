@@ -24,6 +24,7 @@ from ontheclock.transactions.regret import RegretCard, TeamRegret, WeekRegret
 from ontheclock.transactions.report import Card
 from ontheclock.transactions.service import TransactionsNotReadyError
 from tests.conftest import FakeSleeperAPI
+from tests.espn_helpers import read_player_list, whole_list
 
 LEAGUE = "1180000000000000777"
 ROUTE = f"/api/v1/sleeper/leagues/{LEAGUE}/transactions"
@@ -276,8 +277,49 @@ def test_too_many_moves_are_refused_and_grading_runs_one_at_a_time() -> None:
         assert slot._value == 1  # released after each grading
 
 
-def test_a_second_history_is_turned_away_while_one_is_graded() -> None:
+def test_histories_are_read_by_account(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from ontheclock.api import transactions as module
+
+    monkeypatch.setattr(module, "_caller_key", lambda request: "second")
+    with _api() as api:
+        url = "/api/v1/espn/leagues/555/transactions"
+        module._reading(api.app).add("first")  # type: ignore[arg-type]
+        assert api.post(url, json=_history()).status_code == 200
+
+
+def test_an_account_sends_one_history_at_a_time(monkeypatch: pytest.MonkeyPatch) -> None:
+    from ontheclock.api import transactions as module
+
+    monkeypatch.setattr(module, "_caller_key", lambda request: "me")
+    with _api() as api:
+        url = "/api/v1/espn/leagues/555/transactions"
+        module._reading(api.app).add("me")  # type: ignore[arg-type]
+        busy = api.post(url, json=_history())
+        assert busy.status_code == 429
+        assert busy.headers["Retry-After"] == "10"
+        module._reading(api.app).discard("me")  # type: ignore[arg-type]
+        assert api.post(url, json=_history()).status_code == 200
+
+
+def test_only_so_many_histories_are_read_at_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    from ontheclock.api import transactions as module
+
+    monkeypatch.setattr(module, "_caller_key", lambda request: "late")
+    with _api() as api:
+        url = "/api/v1/espn/leagues/555/transactions"
+        reading = module._reading(api.app)  # type: ignore[arg-type]
+        reading.update(f"other{n}" for n in range(module.HISTORIES_READ_AT_ONCE))
+        assert api.post(url, json=_history()).status_code == 429
+        reading.pop()
+        assert api.post(url, json=_history()).status_code == 200
+        assert len(reading) == module.HISTORIES_READ_AT_ONCE - 1  # its place was given back
+
+
+def test_a_history_waits_for_the_grading_slot_instead_of_being_turned_away() -> None:
     import asyncio
+    import threading
 
     from ontheclock.api.transactions import grading_slot
 
@@ -285,11 +327,12 @@ def test_a_second_history_is_turned_away_while_one_is_graded() -> None:
         url = "/api/v1/espn/leagues/555/transactions"
         slot = grading_slot(api.app)  # type: ignore[arg-type]
         asyncio.run(slot.acquire())  # one is being graded
-        busy = api.post(url, json=_history())
-        assert busy.status_code == 429
-        assert busy.headers["Retry-After"] == "10"
-        slot.release()
-        assert api.post(url, json=_history()).status_code == 200
+        release = threading.Timer(0.3, slot.release)
+        release.start()
+        try:
+            assert api.post(url, json=_history()).status_code == 200
+        finally:
+            release.cancel()
 
 
 def test_a_refused_history_gives_the_slot_back() -> None:
@@ -451,3 +494,21 @@ def test_the_espn_week_being_played_is_not_in_the_luck_table(
         assert response.status_code == 200, response.text
         luck = response.json()["luck"]
         assert (None if luck is None else luck["weeks"]) == weeks
+
+
+def test_a_defender_without_a_projection_is_named_from_sleepers_list(
+    league: FakeSleeperAPI,
+) -> None:
+    league.responses["/players/nfl"] = whole_list({
+        "lb1": {"player_id": "lb1", "first_name": "Bobby", "last_name": "Backer",
+                "position": "LB", "team": "WAS", "active": True},
+    })  # fmt: skip
+    pickup = {"type": "free_agent", "status": "complete", "leg": 1, "roster_ids": [1],
+              "adds": {"lb1": 1}, "drops": None}  # fmt: skip
+    league.responses[f"/league/{LEAGUE}/transactions/1"] = [TRADE, pickup]
+    with _api() as api:
+        read_player_list(api)
+        body = api.get(ROUTE).json()
+    shown = json.dumps(body)
+    assert '"name": "Bobby Backer"' in shown
+    assert "Unknown player" not in shown

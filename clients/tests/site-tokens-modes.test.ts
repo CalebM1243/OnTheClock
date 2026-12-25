@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { CHART, COLOR, LIGHT, POSITION, TOKENS_CSS } from "../src/site/tokens";
+import { DRAFT_BOARD_CSS } from "../src/ui/draft-board.styles";
 import { PANEL_CSS } from "../src/ui/styles";
 
 function luminance(hex: string): number {
@@ -66,6 +67,20 @@ for (const [mode, set] of Object.entries(SETS)) {
         it(`${text} is readable on ${s}`, () => {
           expect(contrast(c[text] as string, c[s] as string)).toBeGreaterThanOrEqual(4.5);
         });
+
+    it("the draft board's words are readable on every position's cell", () => {
+      const share = /data-pos\] \{ background: color-mix\(in srgb, var\(--pos\) (\d+)%/;
+      const word = /otp-cell-line b \{ color: color-mix\(in srgb, var\(--pos\) (\d+)%/;
+      const [cellShare, wordShare] = [share, word].map(
+        (rule) => Number(rule.exec(DRAFT_BOARD_CSS)?.[1]) / 100,
+      ) as [number, number];
+      for (const name of ["qb", "rb", "wr", "te", "k", "def"]) {
+        const pos = set.position[name] as string;
+        const cell = mix(pos, c.surface as string, cellShare);
+        for (const text of [c.text, c.text2, mix(pos, c.text as string, wordShare)])
+          expect(contrast(text as string, cell), name).toBeGreaterThanOrEqual(4.5);
+      }
+    });
 
     it("words are readable on their own tints, and ink on fills", () => {
       expect(contrast(c.accentText as string, c.accentBg as string)).toBeGreaterThanOrEqual(4.5);

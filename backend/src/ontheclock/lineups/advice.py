@@ -130,6 +130,9 @@ class Scoreboard:
     """Some counted score is real (a game began before the read)."""
     as_of: datetime | None = None
     """With ``unscored``: when the scores were read."""
+    left_ids: tuple[str, ...] = ()
+    """The players ``left`` counts, in lineup order."""
+    opponent_left_ids: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -340,6 +343,25 @@ def _set_lineup(
         if p == EMPTY or (roster.points(p) == 0.0 and not _unrated(roster.week, seats[i].value, p))
     ]
     return starters, by_seat, holes
+
+
+def set_seats(week: LineupWeek) -> list[tuple[str, str | None]] | None:
+    """Who I have set in each seat (``None``: nobody), read and not advised. ``None`` when
+    there is no set lineup to show: it wasn't sent, my team is out, or it is best ball.
+    Seats of one name are alike and platforms order them differently, so the higher
+    projection stands first."""
+    if week.out or week.best_ball or week.mine.starters is None:
+        return None
+    full = _Roster(week)
+    _, held, _ = _set_lineup(full, week.mine, week.mine.starters)
+    for name in set(week.seats):
+        same = [i for i, seat in enumerate(week.seats) if seat == name]
+        ranked = sorted((held[i] for i in same), key=lambda p: (p == EMPTY, -full.points(p), p))
+        for i, p in zip(same, ranked, strict=True):
+            held[i] = p
+    return [
+        (seat.value, None if p == EMPTY else p) for seat, p in zip(week.seats, held, strict=True)
+    ]
 
 
 def _unrated(week: LineupWeek, slot: str, player: str) -> bool:
@@ -765,10 +787,83 @@ def _best_set(week: LineupWeek) -> LineupWeek:
     )
 
 
+FILLED = 1000.0
+"""Added to each score so a seat is filled even by a player below zero, as the platform does."""
+
+
+def scored_best(week: LineupWeek, team: LineupTeam) -> float:
+    """A best ball team's points so far: those of the best lineup of what has been
+    scored, which need not be the one expected to end up best."""
+    live = week.live
+    if live is None:
+        return 0.0
+    roster = _Roster(week)
+    # A defender we don't rate can't be weighed: the platform's own pick stands.
+    kept = {
+        i: p
+        for i, (seat, p) in enumerate(zip(week.seats, team.starters or (), strict=False))
+        if p in live.share and _unrated(week, seat.value, p)
+    }
+    seats = tuple(s for i, s in enumerate(week.seats) if i not in kept)
+    played = sorted(p for p in set(team.active) if p in live.share)[:MAX_PLAYERS_SHOWN]
+    worth = {p: roster.banked(p) + FILLED for p in played}
+    chosen = best_lineup(seats, played, roster.positions, worth)
+    return sum(roster.banked(p) for p in [*kept.values(), *sorted(chosen)])
+
+
+def _best_ball_board(week: LineupWeek, board: Scoreboard) -> Scoreboard:
+    """``board`` of the lineups expected to end up best, with best ball's points so far.
+    Anyone on a roster can still count, so it isn't over while one of them has to play."""
+    live, roster = week.live, _Roster(week)
+    if live is None:  # there is a scoreboard only once games have started
+        return board
+
+    def left(team: LineupTeam, expected: tuple[str, ...]) -> tuple[str, ...]:
+        return expected or tuple(
+            p for p in sorted(set(team.active)) if p in live.pending and roster.left(p).mean
+        )
+
+    teams = [week.mine, *([] if week.opponent is None else [week.opponent])]
+    active = {p for t in teams for p in t.active}
+    other = week.opponent
+    mine = left(week.mine, board.left_ids)
+    theirs = (
+        None
+        if other is None or board.opponent_left is None
+        else left(other, board.opponent_left_ids)
+    )
+    return replace(
+        board,
+        points=scored_best(week, week.mine),
+        opponent_points=None if other is None else scored_best(week, other),
+        left=len(mine),
+        left_ids=mine,
+        opponent_left=None if theirs is None else len(theirs),
+        opponent_left_ids=theirs or (),
+        rough=any(0.0 < live.share.get(p, 1.0) < 1.0 for p in active),
+        known=any(p in live.share for p in active),
+    )
+
+
+def _best_ball_survive(week: LineupWeek, survive: Survive) -> Survive:
+    rivals = () if week.knockout is None else week.knockout.rivals
+    teams = {t.team_id: t for t in (week.mine, *rivals)}
+    return replace(
+        survive,
+        teams=tuple(
+            r if r.points is None else replace(r, points=scored_best(week, teams[r.team_id]))
+            for r in survive.teams
+        ),
+    )
+
+
 def _best_ball(week: LineupWeek) -> Advice:
     advice = advise(_best_set(week))
+    board, survive = advice.scoreboard, advice.survive
     return replace(
         advice,
+        scoreboard=None if board is None else _best_ball_board(week, board),
+        survive=None if survive is None else _best_ball_survive(week, survive),
         holes=(),
         changes=(),
         upside=None,
@@ -870,18 +965,23 @@ def _scoreboard(
     full: _Roster, mine: Sequence[str], theirs: Sequence[str] | None
 ) -> Scoreboard | None:
     live = full.week.live
-    if live is None or not live.scores or not live.started:
+    # Best ball locks no one (``started`` is empty), so scores show by ``share``.
+    if live is None or not live.scores or not (live.started or live.share):
         return None
 
-    def left(lineup: Sequence[str]) -> int:
-        return sum(full.left(p).mean > 0.0 and p not in live.finished for p in lineup)
+    def left(lineup: Sequence[str]) -> tuple[str, ...]:
+        return tuple(p for p in lineup if full.left(p).mean > 0.0 and p not in live.finished)
 
+    mine_left = left(mine)
+    theirs_left = () if theirs is None else left(theirs)
     both = [*mine, *(theirs or ())]
     return Scoreboard(
         points=sum(full.banked(p) for p in mine),
         opponent_points=None if theirs is None else sum(full.banked(p) for p in theirs),
-        left=left(mine),
-        opponent_left=None if theirs is None else left(theirs),
+        left=len(mine_left),
+        left_ids=mine_left,
+        opponent_left=None if theirs is None else len(theirs_left),
+        opponent_left_ids=theirs_left,
         rough=any(0.0 < live.share.get(p, 1.0) < 1.0 for p in both),
         unscored=bool(live.unscored),
         ended=bool(live.ended),
@@ -927,13 +1027,8 @@ def _risk(
     # A starter whose game has begun but whose score wasn't sent (a rival's Sleeper matchup
     # can be missing) is counted as 0: no score is better than one that is too low.
     unsent = live is not None and any(p in live.share and p not in scored for p in lineup)
-    if (
-        live is not None
-        and live.scores
-        and live.started
-        and team.starters is not None
-        and not unsent
-    ):
+    games_on = live is not None and bool(live.started or live.share)
+    if live is not None and live.scores and games_on and team.starters is not None and not unsent:
         points = sum(roster.banked(p) for p in sorted(lineup))
         # A score missing or cut short, or a starter we know nothing about (a defensive
         # player), leaves open who is still to play.

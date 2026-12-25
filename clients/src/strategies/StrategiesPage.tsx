@@ -266,7 +266,7 @@ const WORDS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eig
 export function seasonsTested(list: readonly Strategy[]): string {
   const seasons = [
     ...new Set(list.flatMap((s) => [...s.results, ...s.withOdds].map((r) => r.season))),
-  ].toSorted();
+  ].sort();
   return seasons.length <= 1
     ? (seasons[0] ?? "no season")
     : `${seasons.slice(0, -1).join(", ")} and ${seasons.at(-1)}`;
@@ -294,7 +294,7 @@ export function partSeasons(list: readonly Strategy[]): string {
   const weeks = new Map<string, number>();
   for (const r of list.flatMap((s) => [...s.results, ...s.withOdds]))
     weeks.set(r.season, Math.min(weeks.get(r.season) ?? r.weeks, r.weeks));
-  const part = [...weeks].filter(([, n]) => n < 17).toSorted(([x], [y]) => x.localeCompare(y));
+  const part = [...weeks].filter(([, n]) => n < 17).sort(([x], [y]) => x.localeCompare(y));
   return part.map(([season, n]) => `${season} has ${n} weeks so far`).join("; ");
 }
 

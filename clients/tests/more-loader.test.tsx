@@ -85,7 +85,7 @@ describe("MorePage", () => {
     let online = false;
     const { MorePage } = await loader(() => online);
     render(<MorePage {...PROPS} page="luck" />);
-    await screen.findByText(/This page didn't load/);
+    await screen.findByText(/We couldn't load the luck page/);
     expect(reload).not.toHaveBeenCalled();
     online = true;
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));

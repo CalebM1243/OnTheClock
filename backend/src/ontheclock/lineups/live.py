@@ -90,6 +90,8 @@ def live_week(week: LineupWeek, games: WeekLines | None, now: datetime) -> Lineu
         elif over and share_left(game.kickoff, at) > 0.0:
             ended.add(player_id)  # on at the read, over now: the score stops mid-game
     starters = _starters(week)
+    if week.best_ball:  # anyone on a roster can count
+        starters |= {p for t in (week.mine, week.opponent) if t is not None for p in t.active}
     pending = {p for p in starters if _to_play(week, games, p, now)}
     unscored &= starters
     ended &= starters

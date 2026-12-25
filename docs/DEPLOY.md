@@ -751,6 +751,53 @@ at once, or your email or the data key is missing, nothing is removed and `/heal
 restoring the whole volume from any backup, switch it off and leave it off for more than 30
 days: the note that shows an older accounts file goes back with the volume.
 
+## Reading problem reports
+
+People write "Report a problem" at `/app/problem/` (linked from every page's footer). Reports go to `problems.sqlite3` beside the
+accounts file and nowhere else (the repository is public, so never to GitHub).
+
+* **Read them:** sign in with an admin email (`ONTHECLOCK_ADMIN_EMAILS`), then open
+  `/admin`: its first line says "Problem reports: N open" and links to `/admin/problems`.
+  Open reports come first, newest first, 50 a page. "Handled", "Open again" and "Delete"
+  are buttons on each report.
+* **Needs** the accounts file (`ONTHECLOCK_ACCOUNTS_DB`) and the data key
+  (`ONTHECLOCK_DATA_KEY`): the text is sealed with it. Without either, the page says
+  "Reports are switched off on this server" and the route answers 503. Reports stored
+  before the key went missing can still be deleted, and go with their account.
+* **Kept** 180 days; a report marked handled goes 30 days after that; 1,000 at most (a
+  full store drops handled ones first and never an open one, and tells the sender "We
+  have more reports than we can take right now"). Of the 1,000, at most 500 may be from
+  people who are signed out. Pruned at start and once a day.
+* **Limits:** 5 a day per account; signed out, 3 an hour per address (counted in memory
+  only) and 30 a day in all.
+* Someone's email shows next to a report only when they ticked "You may email me about
+  this"; it is looked up from the account, never stored with the report.
+
+## Usage counts
+
+The server notes which parts of the app each account used on which day, for totals only
+(`usage.sqlite3` beside the accounts file; docs/DATA_MAP.md says what is kept and for how
+long). Days are Central time. Your own account and the shared token are not counted, nor
+are the extension's uploads. `ONTHECLOCK_USAGE_COUNTS=off` stops noting without a
+deploy; what is already kept is still deleted on time and with its account.
+
+**Read them:** sign in with an admin email, open `/admin` and follow "Usage" (or go to
+`/admin/usage`). `?days=7`, `30`, `90` or `365` picks how far back.
+
+* **New** counts accounts made by signing in; **active** is people who used any part.
+  "Before" is the same length of time just before, and shows once counting has run that long.
+* **Newcomers still here:** of the accounts made 8 to 35 days ago, how many used the app
+  in the last 7 days.
+* **What people used:** different people per part over the last 30 days, then how many
+  people used it on an average day of the chosen time (and the time before it).
+* Totals only: the page names nobody.
+
+**Where new people came from:** share a link with a tag on the end of the site's address,
+such as `/?from=reddit`. A tag is up to 24 letters, digits and `-`. A new account that
+signs in from that link counts under the tag on the usage page. Someone who goes to
+another page before signing in counts as `direct`, as does a bad tag. At most 20 different
+tags are counted a day; more go to `other`.
+
 ## If something goes wrong
 
 * **502 from the domain while the deploy is healthy**: the domain's target port is
