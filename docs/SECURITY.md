@@ -212,7 +212,7 @@ tool PRs (300-333).
   draft.
 * **Logs.** No new log line carries a league id, team, owner or account; validation
   errors name fields, never values.
-* **Pictures.** Player headshots and team logos on the site's pages load from `a.espncdn.com` and
+* **Pictures.** Player pictures and team logos, on every page that lists players, load from `a.espncdn.com` and
   `sleepercdn.com` only (the dashboard CSP's `img-src`), with no referrer; the privacy
   notice says so. Addresses are built on the server or the page from player ids and checked
   to be plain numbers. `ONTHECLOCK_PLAYER_PICTURES=off` drops both hosts from `img-src`: no

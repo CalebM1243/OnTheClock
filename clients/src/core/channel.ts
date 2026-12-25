@@ -415,6 +415,9 @@ export class ChannelClient {
         );
         return;
       }
+      if (result.repaired !== undefined) {
+        this.options.onProblem?.(`left out of a message: ${result.repaired.join("; ")}`);
+      }
       if (!this.heard) {
         this.heard = true;
         this.heardAt = this.timers.now();

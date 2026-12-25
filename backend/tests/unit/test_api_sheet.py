@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import copy
 import json
 import os
 from datetime import date
@@ -25,7 +26,7 @@ from ontheclock.sessions.sheet import (
     SheetSettings,
     sheet_context,
 )
-from tests.conftest import FakeSleeperAPI
+from tests.conftest import FakeSleeperAPI, load_sleeper
 from tests.prediction_helpers import make_table
 from tests.unit.test_api import LIVE_ID, live_api, models_dir, projection_rows, serve_projections
 from tests.unit.test_presence import two_ways
@@ -330,6 +331,40 @@ def test_a_followed_sleeper_draft_has_a_sheet_without_the_players_taken(
         assert not taken & {p["playerId"] for p in sheet["board"]}
         assert sheet["noOddsBecause"] == "predictions are not set up on this server"
         assert api.get(LIVE_SHEET, params={"slot": 40}).status_code == 404
+
+
+@pytest.mark.parametrize(
+    ("scenario", "draft_id"),
+    [("league_snake_3rr", LIVE_ID), ("league_auction", None)],
+)
+def test_a_keeper_leagues_sheet_leaves_out_players_kept_before_the_draft(
+    fake_sleeper: FakeSleeperAPI, scenario: str, draft_id: str | None
+) -> None:
+    fake_sleeper.load_scenario(scenario)
+    draft_id = draft_id or load_sleeper(scenario, "draft")["draft_id"]
+    rows = projection_rows()
+    for place, row in enumerate(rows, start=1):
+        for field in ("adp_ppr", "adp_half_ppr", "adp_std"):  # the lists an auction prices by
+            row["stats"][field] = float(place)
+    serve_projections(fake_sleeper, rows)
+    answers = fake_sleeper.responses
+    draft = answers[f"/draft/{draft_id}"]
+    answers[f"/draft/{draft_id}"] = draft | {"status": "pre_draft"}
+    answers[f"/draft/{draft_id}/picks"] = []
+    best = sorted(rows, key=lambda row: -row["stats"].get("pts_ppr", 0))[:3]
+    ids = [row["player_id"] for row in best]
+    path = f"/league/{draft['league_id']}/rosters"
+    rosters = copy.deepcopy(answers[path])
+    rosters[3]["keepers"] = ids
+    answers[path] = rosters
+    with live_api(advice_projections="sleeper") as api:
+        answer = api.get(f"/api/v1/sleeper/drafts/{draft_id}/sheet", params={"slot": 3})
+        assert answer.status_code == 200, answer.text
+        sheet = answer.json()
+        kept = {f"sleeper:{player_id}" for player_id in ids}
+        assert {k["playerPlatformId"] for k in sheet["snapshot"]["context"]["keepers"]} == set(ids)
+        assert not kept & {p["playerId"] for p in sheet["board"]}
+        assert sheet["board"]
 
 
 def test_a_leagues_own_lineup_sets_the_roster_rounds_and_qb_format() -> None:

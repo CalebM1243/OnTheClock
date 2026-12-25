@@ -529,9 +529,11 @@ def age_of(copy: Copy) -> float:
 @dataclass
 class _Hold:
     """An ask reading leagues (see :meth:`Restorer.reading`). ``began``: when its restore
-    was done (until then it holds for as long as the restore takes, however long that is)."""
+    was done. It holds nothing while it waits for its account's turn (asks waiting behind
+    others would keep the room those need), and from its turn on it holds for as long as
+    the restore takes."""
 
-    began: float = float("inf")
+    began: float = float("-inf")
 
 
 Release = Callable[[str, str, frozenset[Kind]], None]
@@ -767,7 +769,9 @@ class Restorer:
         hold = _Hold()
         self._asks.setdefault(ask, []).append(hold)
         try:
-            await self.restore(app, account, league_id, kinds, exact=exact, background=background)
+            await self.restore(
+                app, account, league_id, kinds, exact=exact, background=background, hold=hold
+            )
             hold.began = self._clock()
             yield
         finally:
@@ -788,6 +792,7 @@ class Restorer:
         exact: bool = False,
         background: bool = False,
         each: Callable[[str], None] | None = None,
+        hold: _Hold | None = None,
     ) -> None:
         """Restore what a route reads: these ``kinds``, of one league or of all. Kinds that
         stand for the same upload are restored together unless ``exact``. ``background``:
@@ -799,6 +804,8 @@ class Restorer:
         too: its reader counts that as a read that failed, not as a league that was never
         sent)."""
         async with self._locks.setdefault(account, asyncio.Lock()):
+            if hold is not None:
+                hold.began = float("inf")
             busy = await self._restore_locked(
                 app, account, league_id, kinds, exact, background, each
             )

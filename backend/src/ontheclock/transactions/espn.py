@@ -8,6 +8,7 @@ names: teams are numbers, players are ESPN's public ids and names.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
@@ -196,13 +197,14 @@ def kept_for_the_winter(snapshot: EspnHistorySnapshot, read_at: datetime) -> boo
     return season_is_over(snapshot, read_at)
 
 
-def espn_photo(player: str) -> str:
-    """ESPN's headshot for a player ("" for a defense, whose ids are negative)."""
-    return (
-        f"https://a.espncdn.com/i/headshots/nfl/players/full/{player}.png"
-        if player.isdecimal()
-        else ""
-    )
+def espn_about(snapshot: EspnHistorySnapshot) -> Callable[[str], tuple[str | None, str | None]]:
+    """Each player's position for the card. ESPN's history has no NFL team."""
+    positions = {
+        str(p.id): POSITIONS[p.default_position_id]
+        for p in snapshot.players
+        if p.default_position_id in POSITIONS
+    }
+    return lambda player: (positions.get(player), None)
 
 
 def team_names(snapshot: EspnHistorySnapshot) -> dict[int, str]:
@@ -267,11 +269,14 @@ def espn_draft_picks(snapshot: EspnHistorySnapshot) -> list[DraftPick]:
 
 
 def espn_schedule(snapshot: EspnHistorySnapshot) -> Schedule:
+    # ESPN also lists the week being played, and an older extension sends its score so
+    # far. A game's number is never above its week, so this also suits two-week matchups.
+    held = last_week_in(snapshot)
     return Schedule(
         tuple(
             Game(g.week, g.home, g.away, g.home_score, g.away_score)
             for g in snapshot.games
-            if not (g.home_score == 0 and g.away_score == 0)
+            if g.week <= held and not (g.home_score == 0 and g.away_score == 0)
         ),
         snapshot.regular_weeks or DEFAULT_REGULAR_WEEKS,
         snapshot.playoff_teams,
