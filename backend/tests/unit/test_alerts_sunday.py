@@ -507,6 +507,9 @@ class _Advice:
         self.owners: list[bool] = []
         self._read_at = now - projections_age
 
+    def injuries_known(self, season: str, week: int) -> bool:
+        return True
+
     async def advice_and_roster_size(
         self, league_id: str, username: str, **asked: Any
     ) -> tuple[LiveAdvice, None]:

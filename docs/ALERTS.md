@@ -41,10 +41,14 @@ kickoff time, never the minutes left: the push service holds a message for a pho
 no signal until kickoff, so a count of minutes would be wrong when it arrives late. The
 time is in the time zone kept with the league's alert settings (the first league's, when
 leagues share a message); with none, or an unknown one, it is Eastern with "ET" ("1:00 PM
-ET"). A tap opens that league's
-Lineup tab. All leagues due at the same moment share one notification. The same alert is
+ET"). A tap on a message about one
+league opens that league's Lineup tab; a tap on a message about two leagues or more opens
+"Your leagues", read afresh. This holds for the kickoff, Saturday and waiver messages.
+All leagues due at the same moment share one notification. The same alert is
 not sent twice, even across a restart; a second one for a kickoff only when another
-starter is out, never a third. A swap that spans two nearby kickoffs (a 4:05 and a
+starter is out. A third, about that alone, only for a starter ruled out (Out, inactive or on
+IR) after both who can be replaced from the bench or by a free player, and never a fourth
+(issue #1691; byes, empty spots and swaps don't open it). A swap that spans two nearby kickoffs (a 4:05 and a
 4:25 PM game) is named once, not again for the second kickoff. A starter who is out is
 still told about twice when his cover locks first: the first alert names the cover, and
 the swap's own alert (45 minutes before the cover's kickoff) gives the real deadline. When
@@ -54,15 +58,23 @@ from 45 minutes before even when an alert for a starter who is out went out for 
 kickoff (+0.05 [+0.03, +0.07] a week for 0.01 more alerts a week, 2022-2025).
 If a league could not be
 read at all by 20 minutes before, you are told it wasn't checked. A guillotine team that is out gets nothing.
+An answer from Sleeper with something missing that is always there (no players in any roster,
+no points in the projections, nobody with an injury status) counts as not read, so nothing
+worked out from it is sent (`adapters/sleeper/whole.py`, issue #1664).
+So is a league that plays today in which no team has filled half its spots (not best ball):
+its lineups are missing, so nobody is told that a spot is empty. An ESPN read with something
+missing never becomes the league's read ([WAIVERS.md](WAIVERS.md), `waivers/espn_whole.py`):
+the alerts use the last whole one, or say that the lineup wasn't checked.
 
 ### Which league a line is about
 
 All leagues due at one moment share one notification. With **two or more** leagues that
 have alerts on, each league's lines come after a line with its name and a colon, also
 when only one of them is due ("Alpha:" then its changes). With one league, messages are as
-they were. The name is the league's own name on Sleeper and the person's own team on
-ESPN (ESPN leagues have no stored name), read from the last good read and kept with the
-league, so a league that can't be read is still named. With none known it is "Sleeper
+they were. The name is the league's own name, read from the last good read and kept with the
+league, so a league that can't be read is still named. For ESPN it comes from the
+extension's read, else from the page kept for practice drafts; the person's own team names
+the league only when neither has one. With none known it is "Sleeper
 league" or "ESPN league", and equal names get their place in the list ("ESPN league 2").
 A name is other people's text: line breaks and control characters are removed and it is
 cut at 40 characters. It is never logged. Equal lines are merged only inside one league.
@@ -150,7 +162,8 @@ before kickoff" ticked, or all leagues switched on, gets it, Sleeper and ESPN; a
 one notification. ESPN messages
 end with the age of the last read; with no ESPN read of this week nothing is sent here
 ("Couldn't check your ESPN lineup" keeps its own rule and time). A guillotine team that is
-out gets nothing. A league that can't be read is tried again at each check until 8:30 PM,
+out gets nothing, nor does the winner once the league is decided, nor a team that is out of
+the playoffs and has no game that week (one with a consolation game does). A league that can't be read is tried again at each check until 8:30 PM,
 then skipped in silence.
 
 Measured with the live alert code on real Sleeper redraft leagues, the lineup set once
@@ -188,7 +201,7 @@ before. Sleeper and ESPN, waiver messages on or off.
 
 ## The Sunday waiver alert
 
-A second checkbox, **Also waiver moves: the evening before claims run, Sunday and Monday night**, off at first. Looking
+A second checkbox, **Also waiver moves: the evening before claims run, Sunday and Monday night, and before your trade deadline**, off at first. Looking
 again on Sunday was worth about +2 points a week over moving only on Wednesday
 (docs/WAIVERS.md, "What the Sunday look is worth", which also says how much a small lean in the
 replay lowers it); it is not proven to beat competitive
@@ -200,7 +213,7 @@ such a game has no alert). It names what the Waivers tab's own answer says can s
 done: up to 2 moves and 1 defense swap for players who can be added now (docs/WAIVERS.md,
 "Who can be added now"), never one "from next week". One that can't be told is named with
 "Check that Player A isn't on waivers". "Waivers before kickoff: Add Player A, drop Player B
-(+7.4 over the next 4 weeks)." A tap opens that league's Waivers tab.
+(+7.4 over the next 4 weeks)." A tap opens that league's Waivers tab, or "Your leagues" when the message is about several.
 
 An ESPN league the person opened this season is also read in the background while Chrome
 runs (docs/WAIVERS.md, "Kept up to date by itself"), so these alerts see fresh data without
@@ -301,6 +314,32 @@ from an earlier week, or none, names nobody: "Open your league on ESPN to see Su
 waiver moves.", once a week. A news outage with a read more than 15 minutes old is the
 "Couldn't check your waivers" message.
 
+## Before the trade deadline (issue #1356)
+
+Part of the waiver moves box, for each league with it on: "Trades close Monday" over "Alpha:
+Monday, after the last game of week 11." A tap opens the league's **Trades** tab.
+
+* **When:** noon your phone's time, two days before trades close. A message that is late (the
+  switch just turned on, the date moved closer) goes out from 9 AM to 9 PM on the days after,
+  never in the last hour.
+* **The date** is read by the functions the Trades page uses (docs/TRADES.md, "Trade
+  deadline"), so both say the same. Sleeper gives a week: its last game on the schedule is the
+  day named. ESPN gives a moment: "Saturday, December 4 at 11:00 AM", as of the extension's
+  last read this season. With no read kept, nothing is said.
+* **Once a season for each league.** Which deadline was told is kept, sealed, with the league,
+  and saved before the message is sent; only a date the commissioner moves is told again (a
+  Sleeper game that moves inside its week is not). Leagues due together share one message.
+* **Nothing** for a league with no deadline, one that closes after the league's last week, a
+  guillotine league, a one-season best ball league, or one not drafted or over. Dynasty and
+  keeper leagues get it.
+* A Sleeper league is read at most once in three hours, and only in the days the message could
+  be due; an ESPN league once a day and when its message comes due.
+* **A few leagues at a time.** A check asks Sleeper for about ten leagues (a twelfth of the
+  leagues if that is more) and the next goes on from there, so a restart doesn't hold up the
+  pages people open that minute. A message can come up to an hour after noon.
+
+The code is `backend/src/ontheclock/alerts_push/deadline_day.py`.
+
 ## ESPN leagues
 
 The server can't read ESPN itself, so it uses what the extension sent the last time the
@@ -318,7 +357,8 @@ It never stays silent about a league it could not check:
 * a read of this week with no set lineup in it (an old copy of the extension): the same, once
   a week, but saying to update the extension, then open the league;
 * a league whose last scoring period is behind this NFL week gets nothing, whichever week it was
-  last read in (an ESPN league that ended in week 17 is silent in week 18);
+  last read in (an ESPN league that ended in week 17 is silent in week 18). The last week is
+  kept with the league, so this holds after the read itself expires (7 days);
 * Sleeper's news can't be had and the read is more than 15 minutes old: the same
   "wasn't checked" message as for Sleeper, 20 minutes before kickoff.
 
@@ -412,6 +452,15 @@ turns it off.
 
 The code is `backend/src/ontheclock/alerts_push/draft_day.py`; what was said is saved
 before it is sent, sealed, in `phone_alerts.sqlite3`.
+
+## Telling the owner about sign-ups
+
+When someone signs up, the phones turned on for alerts by an account in
+`ONTHECLOCK_ADMIN_EMAILS` get a message. The first in an hour goes at once; after that at
+most one an hour, which counts everything since the last; nothing from 10 PM to 8 AM
+Central (it goes at 8). It holds numbers only, never a name or an email. The switch and a
+test button are on `/admin/usage`, and a tap opens that page. It needs the accounts file,
+the data key and `ONTHECLOCK_USAGE_COUNTS` on.
 
 ## Limits that keep it safe
 

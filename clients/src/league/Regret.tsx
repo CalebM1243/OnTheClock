@@ -9,6 +9,7 @@ import type { RegretBlunderOut, RegretOut, RegretTeamOut } from "../core/api.gen
 import { TeamDisc } from "../site/TeamDisc";
 import { More } from "./More";
 import { plural } from "./plural";
+import { ShowAll } from "./ShowAll";
 import { Figure, TeamRow } from "./TeamRow";
 
 /** The tab's panel, given the graded card's regret (``null``: nothing scored yet). */
@@ -61,11 +62,15 @@ function RegretView(props: { readonly regret: RegretOut; readonly label: Label }
           {regret.blunders.length === 0 ? (
             <p>Every lineup was the best one. Nothing to show.</p>
           ) : (
-            <ol class="otl-teams">
-              {regret.blunders.map((b, index) => (
-                <BlunderItem key={index} blunder={b} label={label} />
-              ))}
-            </ol>
+            <ShowAll items={regret.blunders} what="weeks" first={3}>
+              {(shown) => (
+                <ol class="otl-teams">
+                  {shown.map((b, index) => (
+                    <BlunderItem key={index} blunder={b} label={label} />
+                  ))}
+                </ol>
+              )}
+            </ShowAll>
           )}
         </section>
       </div>

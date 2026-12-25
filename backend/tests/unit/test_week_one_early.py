@@ -421,6 +421,9 @@ class Planned:
     def __init__(self, week: int) -> None:
         self.week = week
 
+    def injuries_known(self, season: str, week: int) -> bool:
+        return True
+
     async def advice_and_roster_size(self, *args: Any, **kwargs: Any) -> Any:
         return CLAIM.model_copy(update={"week": self.week}), None
 

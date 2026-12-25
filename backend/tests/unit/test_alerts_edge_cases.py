@@ -276,7 +276,8 @@ def test_the_stuck_check_skips_a_league_that_is_out_or_has_used_its_alerts() -> 
     kickoff = kickoffs["BUF"]
     assert stuck_alert_due(found, advice, kickoffs, kickoff, Told()) is True
     assert stuck_alert_due(found, advice, kickoffs, kickoff, Told(count=1)) is True
-    assert stuck_alert_due(found, advice, kickoffs, kickoff, Told(count=2)) is False
+    assert stuck_alert_due(found, advice, kickoffs, kickoff, Told(count=2)) is True  # ruled out
+    assert stuck_alert_due(found, advice, kickoffs, kickoff, Told(count=3)) is False
     gone = week([player("A", "BUF", 12.0, "IR")], ["A"], out=True)
     assert stuck_alert_due(gone, advice, kickoffs, kickoff, Told()) is False
     # already told for this player: no new read

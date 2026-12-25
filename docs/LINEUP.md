@@ -23,14 +23,17 @@ player when that really raises the chance. Read-only: it never changes a lineup.
    the heading is not shown.
 6. The best lineup.
 
+On a phone, 2 and 3 stand in one card, "Do now", and 4 and 5 are closed lines under "Other
+options", after the best lineup.
+
 Each empty-or-injured fix and each change says "Before Sun 12:00 PM": the first
 kickoff, in your time zone, that locks a player in it (nothing when the week's schedule isn't
 known; a saved copy or Sleeper's kickoffs stand in while the file can't be read, docs/ALERTS.md). An ESPN league with a set lineup also says when the extension last read it, since a change made on ESPN
 after that isn't seen.
 
 Each row of the best lineup says when he plays; while the schedule isn't known, that is left out.
-Before kickoff it shows the projection over its likely range, while he plays his real points over
-the final score they point to ("proj 20.3"), and after his game only his points. With an ESPN read
+Before kickoff it shows the projection over its likely range (or "on bench" for one to put in),
+while he plays his real points over the final score they point to ("proj 20.3"), and after his game only his points. With an ESPN read
 that is older than his game the row says "locked", not "playing".
 
 **Both lineups.** "See both lineups" on the matchup card (This week and Lineup) opens your set
@@ -67,6 +70,11 @@ answer is read only when such a spot exists, so every other visit makes no extra
 while it loads or if it fails the page shows today's sentence and the button. The same
 rule, `cover_for` in `alerts_push/cover.py`, names him in the phone messages
 (docs/ALERTS.md); `clients/src/league/cover.ts` is the page's twin.
+
+On This week such a spot and its pickup are one row (`joinPickups` in `this-week.ts`): the
+pickup's own row in the spot's place, with "Fills your QB spot. Start him after you add him."
+The spot stays a row of its own when the pickup isn't one This week lists, or has to wait for
+another pickup.
 
 ## Changes too small to act on
 
@@ -151,6 +159,13 @@ left, taken as 195 minutes from kickoff, and the page calls the odds rough.
 * Scores: Sleeper's `players_points` in the week's matchups; ESPN's actual stats in the
   extension's read, so they are as old as that read (open the league page on ESPN for newer
   ones). Without them, started players stay locked and the page says scores aren't included.
+* **Who is still to play** (issue #1718). With three or fewer left on each side the card
+  names them ("Still to play: J. Williams. Theirs: J. Gibbs."); the server sends the names
+  from the same count (`left_names`, `opponent_left_names`). Both lineups on a phone puts
+  the rows still to play first once half the rows are done.
+* **An old ESPN read on a phone** (issue #1716): the card's tag says "Scores from Sat 7:20
+  PM" ("Last read Sat 7:20 PM" when nothing had scored by then), and the full sentence is in
+  "About these numbers" instead of in the card.
 * **An old ESPN read** (issue #811). A starter's game that kicked off after the read has
   no score in it. The page then says "Games have started since ESPN was read (Wed 7:10
   AM), so their scores aren't counted. Open the league on ESPN on your computer to see

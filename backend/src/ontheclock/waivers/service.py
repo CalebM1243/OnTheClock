@@ -31,6 +31,12 @@ from ontheclock.adapters.sleeper.projections import (
 )
 from ontheclock.adapters.sleeper.seasons import log_guillotine_shape, obj
 from ontheclock.adapters.sleeper.team_names import team_names_of
+from ontheclock.adapters.sleeper.whole import (
+    NotWholeError,
+    check_drafted,
+    check_season,
+    injuries_known,
+)
 from ontheclock.backtest.scoring import league_scoring
 from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.domain.models import ScoringSettings
@@ -45,6 +51,7 @@ from ontheclock.waivers.addable import (
 )
 from ontheclock.waivers.advice_inputs import AdviceInputs
 from ontheclock.waivers.claims import last_results
+from ontheclock.waivers.defenders import Defender, defenders_in
 from ontheclock.waivers.elimination_sleeper import (
     SleeperElimination,
     elimination_state,
@@ -112,6 +119,12 @@ PROJECTIONS_TTL_SECONDS = float(CALM_SECONDS)
 STALE_FALLBACK_SECONDS = 2 * PROJECTIONS_TTL_SECONDS
 """When a re-read fails, the kept projections are shown instead while younger than
 this (an hour); the answer's read time shows their age."""
+NOT_WHOLE_FALLBACK_SECONDS = 24 * 3600.0
+"""The same when Sleeper answers with something missing: that lasts until somebody mends it,
+and the numbers of the same week, with their age, are better than none for a day."""
+NOT_WHOLE_RETRY_SECONDS = 60.0
+"""How long Sleeper isn't asked again for projections that came back not whole (several
+megabytes a time, asked for by every page)."""
 FORCED_MIN_SECONDS = 60.0
 """A Refresh reads this week's projections again only once they are this old, so a
 row of Refresh taps costs Sleeper one big read a minute at most."""
@@ -124,6 +137,9 @@ holding an answer up for (the client alone can retry for half a minute)."""
 TRENDING_RETRY_SECONDS = 5 * 60.0
 """After a failed read, how long requests go without asking Sleeper again."""
 WEEKLY_READ_SECONDS = 8.0
+DEFENDER_RETRY_SECONDS = 60.0
+"""After a failed read of the defenders, how long until it is tried again: the pages that
+ask for them don't each wait for a source that isn't answering."""
 """The longest an answer waits for this season's weekly stats, all weeks together. Weeks
 read before the time ran out are kept, so a slow first read finishes over later asks."""
 WEEKLY_RETRY_SECONDS = 60.0
@@ -348,13 +364,18 @@ class WaiverService:
         """The Wednesday forecast (#723), for the owner's account only."""
         self._monotonic = monotonic
         self._clock = clock
+        self._defenders: dict[tuple[str, int], tuple[float, dict[str, Defender]]] = {}
+        self._defenders_failed = float("-inf")
+        self._defender_lock = asyncio.Lock()
         self._kept: dict[tuple[str, int], _Kept] = {}
         self._locks: dict[tuple[str, int], asyncio.Lock] = {}
+        self._not_whole: dict[tuple[str, int], tuple[float, str]] = {}
         self._trending: tuple[Trending, float] | None = None
         self._trending_lock = asyncio.Lock()
         self._trending_failed: float | None = None
         self._moves_kept: OrderedDict[tuple[str, int], tuple[list[object], float]] = OrderedDict()
         self._best_ball_kept: OrderedDict[str, bool] = OrderedDict()
+        self._league_read: OrderedDict[str, dict[str, Any]] = OrderedDict()
         self._weekly = WeeklyStatsStore(client, monotonic=monotonic) if in_season_form else None
         self._weekly_failed: float | None = None
         if wednesday is not None and self._weekly is not None:
@@ -396,6 +417,7 @@ class WaiverService:
         league is advised for week 1 when the first game is near *and* Sleeper's week 1
         projections hold points for at least half of the league's rostered quarterbacks,
         backs, receivers and tight ends; otherwise it is told what it was told before."""
+        check_season(league)
         season = str(league.get("season") or "")
         week = state.get("week")
         early = _early(state, season, league) and state.get("season_type") != "regular"
@@ -406,6 +428,7 @@ class WaiverService:
         )
         if found is None:
             raise LeagueNotReadyError(why or before_season)
+        check_drafted(league, rosters)
         if early and not await self._week_one_usable(season, rosters):
             day = _day(first)
             raise LeagueNotReadyError(before_season if day is None else first_game_words(day))
@@ -484,8 +507,11 @@ class WaiverService:
         self, season: str, week: int, *, max_age: float
     ) -> tuple[list[SleeperStatRow], datetime]:
         """Week ``week``'s projection rows and when they were read, from the kept copy
-        while younger than ``max_age`` seconds."""
+        while younger than ``max_age`` seconds. For alerts and for an ESPN league's injury
+        news, so rows that no longer say who is hurt are :class:`NotWholeError`."""
         kept = await self._rows(season, week, max_age=max_age)
+        if not injuries_known(kept.rows, self._clock().date()):
+            raise NotWholeError("nobody has an injury status")
         return kept.rows, kept.read_at
 
     async def league_players(
@@ -562,7 +588,7 @@ class WaiverService:
         if average is None or season is None or not average.held(str(season), week):
             return {}
         try:
-            league = obj(await self._client.get_raw(f"/league/{league_id}"))
+            league = await self._last_read(league_id)
             numbers = await self._numbers(str(season), week, owner=owner)
             if numbers.stand_in is not None:
                 return {}
@@ -570,7 +596,14 @@ class WaiverService:
             table = league_scoring(
                 scoring.get("rec", 0.0), scoring.get("bonus_rec_te", 0.0), table=scoring
             )
-            players = await self._players_of(numbers, str(season), week, table)
+            # Off the event loop: every player's numbers, again.
+            players = await asyncio.to_thread(
+                live_players,
+                numbers.this_week.rows,
+                None if numbers.next_week is None else numbers.next_week.rows,
+                numbers.season.rows,
+                table,
+            )
             players = await average.apply(
                 players, numbers.this_week.rows, str(season), week, table, held_only=True
             )
@@ -579,6 +612,19 @@ class WaiverService:
             _log.warning("the averaged numbers can't be shown (%s)", type(exc).__name__)
             return {}
         return {key: player for key, player in players.items() if player.averaged}
+
+    def _remember_league(self, league_id: str, league: dict[str, Any]) -> dict[str, Any]:
+        self._league_read[league_id] = league
+        self._league_read.move_to_end(league_id)
+        while len(self._league_read) > BEST_BALL_KEPT:
+            self._league_read.popitem(last=False)
+        return league
+
+    async def _last_read(self, league_id: str) -> dict[str, Any]:
+        """The league as :meth:`advice` last read it, for what is added to its answer
+        without asking Sleeper again; read now when it never was."""
+        kept = self._league_read.get(league_id)
+        return obj(await self._client.get_raw(f"/league/{league_id}")) if kept is None else kept
 
     async def season_rows(self, season: str, *, owner: bool = False) -> list[SleeperStatRow]:
         """The season projections (the copy kept for advice). ``owner``: as for
@@ -601,6 +647,34 @@ class WaiverService:
             return held
         saved = await stand_in.kept_season_rows(season)
         return None if saved is None else _Kept(saved, self._clock(), self._monotonic())
+
+    async def defenders(self, season: str, week: int) -> Mapping[str, Defender]:
+        """This week's defensive players by id, one copy for everybody, read again as often
+        as the projections are. Empty when it can't be read: the pages are then as they
+        are without it."""
+        if not season.isdecimal():
+            return {}
+        async with self._defender_lock:
+            kept = self._defenders.get((season, week))
+            kickoffs = await self._week_times(self._lines, int(season), week)
+            max_age = refresh_seconds(news_window(self._clock(), kickoffs=kickoffs))
+            if kept is not None and self._monotonic() - kept[0] < max_age:
+                return kept[1]
+            if self._monotonic() - self._defenders_failed < DEFENDER_RETRY_SECONDS:
+                return {} if kept is None else kept[1]
+            try:
+                rows = await asyncio.wait_for(
+                    self._client.get_week_defenders(season, week), WEEKLY_READ_SECONDS
+                )
+            except (AdapterError, ValueError, TimeoutError) as exc:
+                _log.warning("the defenders can't be read (%s)", type(exc).__name__)
+                self._defenders_failed = self._monotonic()
+                if kept is not None and self._monotonic() - kept[0] < STALE_FALLBACK_SECONDS:
+                    return kept[1]
+                return {}
+            found = defenders_in(rows)
+            self._defenders[(season, week)] = (self._monotonic(), found)
+            return found
 
     async def _week_times(
         self, lines: GameLines | None, season: int, week: int
@@ -803,7 +877,11 @@ class WaiverService:
             client.get_user(username),
             self._trending_adds(),
         )
-        league, rosters, state = obj(value(league_r)), value(rosters_r), obj(value(state_r))
+        league, rosters, state = (
+            self._remember_league(league_id, obj(value(league_r))),
+            value(rosters_r),
+            obj(value(state_r)),
+        )
         season, week = str(league.get("season") or ""), state.get("week")
         week = await self.week_for(
             state, league, rosters, "waiver advice is for the regular season", lines=lines
@@ -1358,7 +1436,7 @@ class WaiverService:
         numbers = range(max(1, advice.week - 1), advice.week + 1)
         games = [await lines.week(advice.season, n) for n in numbers]
         try:
-            league = obj(await self._client.get_raw(f"/league/{league_id}"))
+            league = await self._last_read(league_id)
             moves = [await self._transactions(league_id, n) for n in numbers]
         except AdapterError:
             return {}
@@ -1405,11 +1483,11 @@ class WaiverService:
                 if age < max_age and (min_age is None or age < min_age):
                     return kept
             try:
-                rows = await (
-                    self._client.get_season_projections(season)
-                    if week == 0
-                    else self._client.get_week_projections(season, week)
-                )
+                rows = await self._projections(key)
+            except NotWholeError:
+                if kept is not None and self._monotonic() - kept.at < NOT_WHOLE_FALLBACK_SECONDS:
+                    return kept
+                raise
             except AdapterError:
                 # A failed re-read shows the copy kept (its read time says how old it
                 # is) rather than failing the advice, while it isn't too old.
@@ -1425,6 +1503,37 @@ class WaiverService:
                 kept = _Kept(rows, self._clock(), now_at)
             self._kept[key] = kept
             return kept
+
+    async def _projections(self, key: tuple[str, int]) -> list[SleeperStatRow]:
+        """One read for :meth:`_rows`; soon after one that wasn't whole, that error again."""
+        season, week = key
+        failed = self._not_whole.get(key)
+        if failed is not None and self._monotonic() - failed[0] < NOT_WHOLE_RETRY_SECONDS:
+            raise NotWholeError(failed[1])
+        try:
+            rows = await (
+                self._client.get_season_projections(season)
+                if week == 0
+                else self._client.get_week_projections(season, week)
+            )
+        except NotWholeError as exc:
+            self._not_whole[key] = (self._monotonic(), str(exc))
+            raise
+        self._not_whole.pop(key, None)
+        return rows
+
+    def standing_in(self, season: str, week: int) -> timedelta | None:
+        """How old the projections kept for ``week`` are while they stand in for ones that
+        came back not whole; ``None`` when they don't."""
+        kept = self._kept.get((season, week))
+        if kept is None or (season, week) not in self._not_whole:
+            return None
+        return timedelta(seconds=self._monotonic() - kept.at)
+
+    def injuries_known(self, season: str, week: int) -> bool:
+        """Whether the projections kept for ``week`` say who is hurt (nothing read: yes)."""
+        kept = self._kept.get((season, week))
+        return kept is None or injuries_known(kept.rows, self._clock().date())
 
     async def _trending_adds(self) -> Trending | None:
         """The players most added across Sleeper in the last day, kept for a while.

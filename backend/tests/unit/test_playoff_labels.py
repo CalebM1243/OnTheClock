@@ -70,6 +70,45 @@ def test_no_label_when_it_would_not_be_sure(report: BracketReport | None) -> Non
     assert playoffs_of(report, 1, 15) is None
 
 
+def _decided(final_week: int | None) -> BracketReport:
+    teams = (
+        BracketTeam(1, 1.0, "champion"),
+        BracketTeam(2, 0.0, "out", "final"),
+        BracketTeam(3, 0.0, "out", "semifinals"),
+        BracketTeam(4, 0.0, "out"),
+    )
+    read_at = datetime(2026, 12, 29, tzinfo=UTC)
+    return BracketReport("done", None, "points", read_at, teams, final_week=final_week)
+
+
+def test_a_decided_final_keeps_its_label_in_its_own_week_only() -> None:
+    states = {t: playoffs_of(_decided(17), t, 17) for t in range(1, 6)}
+    assert states == {
+        1: Playoffs("final", "in", True),
+        2: Playoffs("final", "in", True),
+        3: Playoffs("final", "out", True),
+        4: Playoffs("final", "out", True),
+        5: None,
+    }
+    assert playoffs_of(_decided(17), 1, 18) is None
+    assert playoffs_of(_decided(None), 1, 17) is None
+
+
+def test_a_kept_report_with_one_game_decided_changes_no_label() -> None:
+    teams = (
+        BracketTeam(1, 0.4, "in"),
+        BracketTeam(4, 0.3, "in", opponent=5),
+        BracketTeam(3, 0.3, "in", opponent=6),
+        BracketTeam(5, 0.0, "out", "quarterfinals"),
+        BracketTeam(7, 0.0, "out"),
+    )
+    read_at = datetime(2026, 12, 15, tzinfo=UTC)
+    report = BracketReport("quarterfinals", 15, "points", read_at, teams)
+    labels = {t.team: playoffs_of(report, t.team, 15) for t in teams}
+    states = {1: "bye", 4: "in", 3: "in", 5: "in", 7: "out"}
+    assert {t: x and x.state for t, x in labels.items()} == states
+
+
 def test_no_label_for_a_team_the_bracket_does_not_know() -> None:
     assert playoffs_of(_report(), 9, 15) is None
 
@@ -118,6 +157,23 @@ SEMIS = [
 def test_the_lineup_names_the_round(league: FakeSleeperAPI) -> None:
     _playoff_week(league, bracket=SEMIS)
     assert _lineup()["playoffs"] == {"round": "semifinals", "state": "in", "lastWeek": False}
+
+
+@pytest.mark.parametrize("champion", [1, 2])
+def test_the_lineup_still_names_the_final_once_it_is_decided(
+    league: FakeSleeperAPI, champion: int
+) -> None:
+    """Won or lost: the page tells the two apart by the scores."""
+    games: list[dict[str, Any]] = [*SEMIS]  # type: ignore[list-item]
+    first, second, final = games
+    bracket = [
+        {**first, "w": 1, "l": 4},
+        {**second, "w": 2, "l": 3},
+        {**final, "t1": 1, "t2": 2, "w": champion, "l": 3 - champion},
+    ]
+    _playoff_week(league, bracket=bracket)
+    league.responses[f"/league/{LEAGUE}"]["settings"]["playoff_week_start"] = 8
+    assert _lineup()["playoffs"] == {"round": "final", "state": "in", "lastWeek": True}
 
 
 def test_the_label_costs_one_call(league: FakeSleeperAPI) -> None:
@@ -172,8 +228,23 @@ async def test_the_bracket_alone_says_what_the_whole_season_says(
         assert alone == playoffs_of(report.bracket, team, case.week)
 
 
-def test_a_round_decided_early_is_the_same_either_way() -> None:
-    """Six teams, one game of the first round already decided."""
+@pytest.mark.parametrize(
+    "case", [c for c in CASES if not c.two_week_final and c.week < c.start + c.rounds], ids=str
+)
+def test_a_week_keeps_its_label_once_its_games_are_decided(case: Case) -> None:
+    """Sleeper names the winners before its week moves on: the final stays the final, or a
+    title win would look like any other win from that moment."""
+    settings = {"playoff_week_start": case.start, "playoff_teams": case.teams}
+    at = PlayoffWeek(settings, range(1, twin.TEAMS + 1), case.week)
+    during = sleeper_bracket(case)
+    decided = sleeper_bracket(replace(case, week=case.week + 1))
+    assert decided != during
+    for team in at.teams:
+        assert playoffs_from_games(decided, team, at) == playoffs_from_games(during, team, at)
+
+
+def test_a_game_decided_before_the_others_changes_no_label() -> None:
+    """Six teams, one game of the first round already decided: its loser still played it."""
     raw = [
         {"r": 1, "m": 1, "t1": 4, "t2": 5, "w": 4, "l": 5},
         {"r": 1, "m": 2, "t1": 3, "t2": 6, "w": None, "l": None},
@@ -189,7 +260,7 @@ def test_a_round_decided_early_is_the_same_either_way() -> None:
         assert label is not None
         assert label.round == "quarterfinals"
         states[team] = label.state
-    assert states == {1: "bye", 2: "bye", 3: "in", 4: "in", 5: "out", 6: "in", 7: "out", 8: "out"}
+    assert states == {1: "bye", 2: "bye", 3: "in", 4: "in", 5: "in", 6: "in", 7: "out", 8: "out"}
 
 
 def _semifinals(*seconds: int | None) -> list[dict[str, Any]]:
@@ -260,6 +331,7 @@ def test_a_knocked_out_team_is_told_it_is_a_consolation_game(
     store: PushStore,  # noqa: F811
 ) -> None:
     found = replace(week(swap_squad(3.0), ["A"]), playoffs=Playoffs("final", "out", True))
+    found = replace(found, opponent=replace(found.mine, team_id="2"))
     world = world_at(store, Read(found))
     world.run_to(SATURDAY + timedelta(hours=2))
     assert world.bodies == ["Consolation game: Start Player B over Player A (+3.0)."]

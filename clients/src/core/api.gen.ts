@@ -111,6 +111,14 @@ export interface AuctionBlockNow {
   readonly sentAt: string;
 }
 
+/**
+ * Players of an auction's sheet found by name, those past its list included.
+ */
+export interface AuctionFoundRows {
+  readonly engineVersion: number;
+  readonly rows: readonly AuctionOption[];
+}
+
 export interface AuctionOption {
   readonly bidUpTo: number;
   readonly gain: number;
@@ -252,10 +260,12 @@ export interface BracketTeamOut {
 
 export interface CardMoveOut {
   readonly kind: "trade" | "waiver" | "free_agent";
+  readonly leftOut?: readonly string[];
   readonly money?: boolean;
   readonly picks?: number;
   readonly sides: readonly CardSideOut[];
   readonly swing: number;
+  readonly unrated?: boolean;
   readonly week: number;
   readonly winner: number | null;
 }
@@ -568,6 +578,7 @@ export interface DynastyValuedPlayer {
   readonly place: number;
   readonly playerId: string;
   readonly position: string;
+  readonly rookie?: boolean;
   readonly team: string | null;
   readonly value: number;
 }
@@ -731,6 +742,19 @@ export interface GuillotineTeam {
   readonly waiverRank: number | null;
 }
 
+export interface HandcuffTeam {
+  readonly backup: string;
+  readonly logo: string;
+  readonly name: string;
+  readonly starter: string;
+  readonly team: string;
+}
+
+export interface Handcuffs {
+  readonly line: string | null;
+  readonly teams: readonly HandcuffTeam[];
+}
+
 export interface Highlight {
   readonly detail: string;
   readonly id: string;
@@ -803,9 +827,11 @@ export interface KeeperLeague {
   readonly kicker: boolean;
   readonly lineup: "1qb" | "sf" | "2qb";
   readonly maxKeepers: number;
+  readonly passTd: 4 | 6;
   readonly reversalRound: number;
   readonly scoring: "ppr" | "half" | "std";
   readonly slot: number | null;
+  readonly slots: Readonly<Partial<Record<RosterSlot, number>>> | null;
   readonly tePremium: number;
   readonly teams: number;
 }
@@ -873,16 +899,26 @@ export interface LastWeekAnswer {
 export interface LeagueFormat {
   readonly bench: number;
   readonly budget: number;
+  readonly catchPoints: number | null;
   readonly draftDate: number | null;
+  readonly draftRounds?: number;
   readonly draftType: "snake" | "linear" | "auction";
   readonly drafted: boolean;
   readonly flex: number;
+  readonly formatName: string;
   readonly kicker: boolean;
+  readonly leagueBudget: number | null;
+  readonly leagueTeams: number | null;
   readonly lineup: "1qb" | "sf" | "2qb";
   readonly maxKeepers: number | null;
+  readonly myPicks?: readonly number[];
   readonly passTd: number | null;
   readonly reversalRound: number;
+  readonly rookieDraft?: boolean;
   readonly scoring: "ppr" | "half" | "std";
+  readonly scoringLeftOut: readonly (
+    "receptions" | "first_downs" | "carries" | "yardage_bonuses" | "quarterback"
+  )[];
   readonly slot: number | null;
   readonly slots: Readonly<Partial<Record<RosterSlot, number>>>;
   readonly tePremium: number;
@@ -909,6 +945,7 @@ export type LeagueKind = (typeof LeagueKind_VALUES)[number];
 export interface LeagueReadOut {
   readonly costSeason: string | null;
   readonly league: LeagueFormat;
+  readonly leagueName: string | null;
   readonly players: readonly ReadPlayer[];
   readonly roundsEarlier: number;
 }
@@ -978,7 +1015,9 @@ export interface LineupLiveOut {
   readonly ended: boolean;
   readonly known: boolean;
   readonly left: number;
+  readonly leftNames?: readonly LineupNameOut[];
   readonly opponentLeft: number | null;
+  readonly opponentLeftNames?: readonly LineupNameOut[];
   readonly opponentPoints: number | null;
   readonly points: number;
   readonly rough: boolean;
@@ -988,6 +1027,14 @@ export interface LineupLiveOut {
 export interface LineupMoveOut {
   readonly player: LineupPlayerOut;
   readonly slot: string;
+}
+
+/**
+ * A player by name, as much as a line of text needs.
+ */
+export interface LineupNameOut {
+  readonly name: string;
+  readonly position: string | null;
 }
 
 export interface LineupOut {
@@ -1015,6 +1062,7 @@ export interface LineupOut {
   readonly pointsSet: number;
   readonly projectionsAt: string | null;
   readonly rainPending?: boolean;
+  readonly setSeats?: readonly LineupSeatOut[];
   readonly startersKnown: boolean;
   readonly survive?: LineupSurviveOut;
   readonly team: string;
@@ -1026,6 +1074,7 @@ export interface LineupOut {
 
 export interface LineupPlayerOut {
   readonly counted: number | null;
+  readonly game?: PlayerGameOut;
   readonly high: number;
   readonly injury: string | null;
   readonly kickoff?: string;
@@ -1038,6 +1087,7 @@ export interface LineupPlayerOut {
   readonly rain?: boolean;
   readonly scored?: number;
   readonly team: string | null;
+  readonly unrated?: boolean;
 }
 
 export interface LineupPlayoffsOut {
@@ -1229,6 +1279,17 @@ export interface MyFeeds {
   readonly feeds: readonly MyFeed[];
 }
 
+export interface MyReport {
+  readonly at: string;
+  readonly handledAt: string | null;
+  readonly kind: string;
+  readonly text: string;
+}
+
+export interface MyReports {
+  readonly reports: readonly MyReport[];
+}
+
 export interface NoteIn {
   readonly note: string;
   readonly tag: "target" | "avoid" | "sleeper" | "watch" | null;
@@ -1356,6 +1417,18 @@ export interface PairOut {
 export const Platform_VALUES = ["sleeper", "espn", "yahoo"] as const;
 export type Platform = (typeof Platform_VALUES)[number];
 
+/**
+ * His club's real game, to show: no number in the advice reads it.
+ */
+export interface PlayerGameOut {
+  readonly against: number;
+  readonly asOf: string;
+  readonly opponent: string;
+  readonly points: number;
+  readonly state: "on" | "over";
+  readonly time: string | null;
+}
+
 export interface PlayerOdds {
   readonly adp: number;
   readonly name: string;
@@ -1407,6 +1480,7 @@ export interface PowerRankings {
   readonly includesPlayoffs: boolean;
   readonly leagueAveragePoints: number;
   readonly leagueRecentPoints: number;
+  readonly myTeam?: number;
   readonly readAt: string | null;
   readonly teams: readonly PowerTeamOut[];
   readonly week: number;
@@ -1500,6 +1574,33 @@ export interface PredictionScores {
  */
 export const Presence_VALUES = ["auto", "autopick", "present"] as const;
 export type Presence = (typeof Presence_VALUES)[number];
+
+/**
+ * What the report page sends: the same object its list "Sent with your report"
+ * is drawn from.
+ */
+export interface ProblemIn {
+  readonly browser: string;
+  readonly browserVersion: number;
+  readonly extension: string;
+  readonly from: string;
+  readonly height: number;
+  readonly kind: string;
+  readonly mayEmail: boolean;
+  readonly system: string;
+  readonly text: string;
+  readonly version: string;
+  readonly width: number;
+}
+
+export interface ProblemSent {
+  readonly sent: boolean;
+}
+
+export interface ProblemsAbout {
+  readonly on: boolean;
+  readonly version: string;
+}
 
 /**
  * Where the baselines behind an advice came from.
@@ -1767,11 +1868,13 @@ export interface ScoutingReport {
   readonly leaguemates: readonly LeaguemateReport[];
   readonly method: string;
   readonly notes: readonly string[];
+  readonly openPicks: readonly EarlyPick[];
   readonly platform: string;
   readonly readAt: string | null;
   readonly season: number | null;
   readonly seasonsRead: readonly string[];
   readonly teams: number;
+  readonly unused: readonly UnusedDraft[];
 }
 
 export interface SeasonDraftCurvePoint {
@@ -1797,6 +1900,7 @@ export interface SeasonDraftReport {
   readonly busts: readonly SeasonDraftPick[];
   readonly curve: readonly SeasonDraftCurvePoint[];
   readonly kind: "snake" | "auction";
+  readonly myTeam?: number;
   readonly picks: readonly SeasonDraftPick[];
   readonly readAt: string | null;
   readonly roundBests: readonly SeasonDraftRound[];
@@ -1931,10 +2035,13 @@ export interface SheetPlayer {
 export interface SheetSettings {
   readonly auction: boolean;
   readonly bench: number;
+  readonly budget: number;
   readonly flex: number;
   readonly kicker: boolean;
   readonly lineup: "1qb" | "sf" | "2qb";
+  readonly passTd: 4 | 6;
   readonly platform: "espn" | "sleeper";
+  readonly pool: "all" | "rookies";
   readonly scoring: "ppr" | "half" | "std";
   readonly slot: number;
   readonly slots: Readonly<Partial<Record<RosterSlot, number>>> | null;
@@ -2241,6 +2348,7 @@ export interface TradeLeagueOut {
   readonly deadlineWeek: number | null;
   readonly keepsPlayers: boolean;
   readonly maxPlayers: number;
+  readonly notes?: readonly string[];
   readonly projectionsAt: string | null;
   readonly teams: readonly TradeTeamOut[];
   readonly week: number;
@@ -2255,6 +2363,7 @@ export interface TradePlayerOut {
   readonly position: string | null;
   readonly rosPoints: number;
   readonly team: string | null;
+  readonly unrated?: boolean;
 }
 
 export interface TradeRequest {
@@ -2302,6 +2411,7 @@ export interface TradedPick {
 
 export interface TransactionCard {
   readonly luck: LuckOut | null;
+  readonly mine?: number;
   readonly moves: readonly CardMoveOut[];
   readonly profiles: readonly ManagerProfileOut[];
   readonly readAt: string | null;
@@ -2311,6 +2421,14 @@ export interface TransactionCard {
   readonly ungradedTrades?: number;
   readonly weeksGraded: number;
   readonly whatif: WhatIfOut | null;
+}
+
+/**
+ * A past season whose draft was read but says nothing about habits.
+ */
+export interface UnusedDraft {
+  readonly season: string;
+  readonly why: "auction" | "incomplete";
 }
 
 export interface UpcomingPick {
@@ -2362,6 +2480,7 @@ export interface WaiverAdvice {
   readonly lookAgain: string | null;
   readonly moves: readonly WaiverMove[];
   readonly newsWindow: string | null;
+  readonly notes?: readonly string[];
   readonly overRoster?: OverRosterOut;
   readonly played: readonly string[];
   readonly projectionsAt: string | null;
@@ -2437,6 +2556,7 @@ export interface WaiverPlayer {
   readonly shown?: WaiverShown;
   readonly statusChanged: boolean;
   readonly team: string | null;
+  readonly unrated?: boolean;
   readonly updatedAt: string | null;
 }
 
