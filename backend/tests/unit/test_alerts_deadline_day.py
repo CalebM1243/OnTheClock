@@ -404,3 +404,21 @@ async def test_leagues_that_hang_do_not_keep_the_others_from_their_message(
     for minutes in range(0, 60, 5):
         await alerts.tick(at(20, 12, minutes))
     assert len(fakes.sent) == 1
+
+
+async def test_a_send_that_outlasts_the_time_limit_is_still_delivered(
+    store: PushStore, fakes: Fakes, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(deadline_day, "RUN_SECONDS", 0.5)
+    on(store)
+    fakes.sleeper()
+    send = fakes.send
+
+    async def slow(subscription: Subscription, payload: bytes, *, ttl: int) -> Delivery:
+        await asyncio.sleep(0.8)
+        return await send(subscription, payload, ttl=ttl)
+
+    fakes.send = slow  # type: ignore[assignment,method-assign]
+    await fakes.alerts().tick(at(20, 12))
+    assert len(fakes.sent) == 1
+    assert store.leagues(1)[0].deadline == "2027-week-11"

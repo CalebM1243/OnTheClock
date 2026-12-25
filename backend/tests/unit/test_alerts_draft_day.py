@@ -17,6 +17,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from ontheclock.adapters.fair import ALERT, current_turn
+from ontheclock.alerts_push import draft_day
 from ontheclock.alerts_push.draft_day import (
     MAX_DRAFTS,
     AppDraftFinder,
@@ -388,3 +389,22 @@ async def test_a_look_from_the_card_and_the_round_do_not_overwrite_each_other(
     assert set(notes) == {"1", "2"}  # the card's new league is not lost
     await reminders.tick(at(zone, 27, 19, 5))
     assert len(fakes.sent) == 1  # and the reminder just told is not told again
+
+
+async def test_a_reminder_still_being_sent_at_the_time_limit_is_delivered(
+    store: PushStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    zone = "America/Chicago"
+    monkeypatch.setattr(draft_day, "RUN_SECONDS", 0.5)
+    on(store, zone)
+    fakes = Fakes(store)
+    fakes.drafts = [draft(at(zone, 28, 19))]
+    send = fakes.send
+
+    async def slow(subscription: Subscription, payload: bytes, *, ttl: int) -> Delivery:
+        await asyncio.sleep(0.8)
+        return await send(subscription, payload, ttl=ttl)
+
+    fakes.send = slow  # type: ignore[assignment,method-assign]
+    await fakes.reminders().tick(at(zone, 28, 18))
+    assert len(fakes.sent) == 1

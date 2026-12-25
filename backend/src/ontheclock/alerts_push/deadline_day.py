@@ -192,35 +192,42 @@ class DeadlineAlerts:
         slate: Slate | None = None
         looked = False
         self._next = {key: at for key, at in self._next.items() if at > now}
-        try:
-            async with asyncio.timeout(RUN_SECONDS):
-                for account in self._turns.of(await asyncio.to_thread(self.store.listening)):
-                    try:
-                        if not self.active(account):
-                            continue
-                        wanted = [
-                            x
-                            for x in await asyncio.to_thread(self.store.leagues, account)
-                            if x.waivers
-                            and x.platform in self.readers
-                            and by_day(now, x.zone)
-                            and (account, x.platform, x.league_id) not in self._next
-                        ]
-                        if not wanted:
-                            continue
-                        if not looked:
-                            slate, looked = await self.lines.upcoming(), True
-                        if slate is not None:
-                            with alert_turn(account):
-                                await self._account(account, wanted, slate, now)
-                    except Exception:
-                        log.exception("phone alerts: an account's trade deadlines failed")
-        except TimeoutError:
-            log.warning("phone alerts: the trade deadlines ran out of time")
+        # The limit is on starting an account and on the reads, never on a send: a message
+        # cut off after its mark was saved would be lost for the season.
+        clock = asyncio.get_running_loop()
+        end = clock.time() + RUN_SECONDS
+        accounts = await asyncio.to_thread(self.store.listening)
+        for account in self._turns.order(accounts):
+            if clock.time() >= end:
+                log.warning("phone alerts: the trade deadlines ran out of time")
+                return
+            self._turns.begun(account)
+            try:
+                if not self.active(account):
+                    continue
+                wanted = [
+                    x
+                    for x in await asyncio.to_thread(self.store.leagues, account)
+                    if x.waivers
+                    and x.platform in self.readers
+                    and by_day(now, x.zone)
+                    and (account, x.platform, x.league_id) not in self._next
+                ]
+                if not wanted:
+                    continue
+                if not looked:
+                    async with asyncio.timeout_at(end):
+                        slate, looked = await self.lines.upcoming(), True
+                if slate is not None:
+                    with alert_turn(account):
+                        await self._account(account, wanted, slate, now, end)
+            except Exception:
+                log.exception("phone alerts: an account's trade deadlines failed")
 
     async def _account(
-        self, account: int, leagues: list[League], slate: Slate, now: datetime
+        self, account: int, leagues: list[League], slate: Slate, now: datetime, end: float
     ) -> None:
+        """``end``: when reads stop, on the event loop's clock."""
         last_game = max(slate.kickoffs.values(), default=None)
         due: list[tuple[League, Deadline]] = []
         for league in leagues:
@@ -230,7 +237,8 @@ class DeadlineAlerts:
             ):
                 continue  # Sleeper isn't asked until this week's deadline would be due
             try:
-                async with asyncio.timeout(READ_SECONDS):
+                clock = asyncio.get_running_loop()
+                async with asyncio.timeout_at(min(clock.time() + READ_SECONDS, end)):
                     found = await self.readers[league.platform](account, league, slate)
             except Exception as exc:  # the next check tries again
                 log.warning("phone alerts: a trade deadline wasn't read (%s)", type(exc).__name__)

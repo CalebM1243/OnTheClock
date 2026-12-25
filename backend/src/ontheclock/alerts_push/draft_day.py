@@ -28,6 +28,7 @@ from ontheclock.alerts_push.store import (
     PushStore,
     Setting,
 )
+from ontheclock.alerts_push.turns import Turns
 from ontheclock.alerts_push.webpush import Delivery, Sender
 from ontheclock.practice.espn import KeptLeague, espn_draft_date
 from ontheclock.waivers.service import WaiverService
@@ -242,20 +243,25 @@ class DraftReminders:
         self._locks: defaultdict[int, asyncio.Lock] = defaultdict(asyncio.Lock)
         """One per account: a look from the card and the round each read the records
         and write the whole list back."""
+        self._turns = Turns()
 
     async def tick(self, now: datetime) -> None:
         stamp = now.timestamp()
-        try:
-            async with asyncio.timeout(RUN_SECONDS):
-                for account in await asyncio.to_thread(self.store.draft_accounts):
-                    try:
-                        if self.active(account):
-                            with alert_turn(account):
-                                await self._account(account, stamp)
-                    except Exception:
-                        log.exception("phone alerts: an account's draft reminders failed")
-        except TimeoutError:
-            log.warning("phone alerts: the draft reminders ran out of time")
+        # The limit is on starting an account, never on a send: a message cut off after
+        # its mark was saved would be lost. Each read has its own limit.
+        clock = asyncio.get_running_loop()
+        end = clock.time() + RUN_SECONDS
+        for account in self._turns.order(await asyncio.to_thread(self.store.draft_accounts)):
+            if clock.time() >= end:
+                log.warning("phone alerts: the draft reminders ran out of time")
+                return
+            self._turns.begun(account)
+            try:
+                if self.active(account):
+                    with alert_turn(account):
+                        await self._account(account, stamp)
+            except Exception:
+                log.exception("phone alerts: an account's draft reminders failed")
 
     async def look(self, account: int, now: float) -> None:
         """Find the account's drafts and keep when they are."""
