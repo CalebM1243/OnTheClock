@@ -14,6 +14,7 @@ import type {
   LineupHoleOut,
   LineupOut,
   LineupSwapOut,
+  OverRosterOut,
   WaiverAdvice,
   WaiverMove,
 } from "../core/api.gen";
@@ -223,9 +224,17 @@ export function nothingToDo(
   advice: WaiverAdvice | null,
   rows: number,
 ): boolean {
-  if (lineup === null || advice === null || rows > 0) return false;
+  if (lineup === null || advice === null || rows > 0 || overFrom(lineup, advice)) return false;
   const quiet = lineup.best.length > 0 && lineup.startersKnown;
   return quiet && advice.lockHold === "" && advice.guillotine?.over !== true;
+}
+
+/** A team over the league's limit. Both answers carry it; one that names someone is used. */
+export function overFrom(
+  ...answers: readonly ({ readonly overRoster?: OverRosterOut } | null)[]
+): OverRosterOut | null {
+  const found = answers.flatMap((a) => (a?.overRoster ? [a.overRoster] : []));
+  return found.find((o) => o.drop.length > 0) ?? found[0] ?? null;
 }
 
 const weekOf = (mine: LineupOut | null, theirs: WaiverAdvice | null): number | undefined =>
@@ -293,6 +302,7 @@ export function workOut(lineup: LoadedLineup | null, advice: Loaded | null, site
   return {
     mine,
     theirs,
+    over: overFrom(mine, theirs),
     picked,
     /** A pickup is listed, under its own heading or for an empty spot. */
     adds: all !== null && all.pickups.length > 0,

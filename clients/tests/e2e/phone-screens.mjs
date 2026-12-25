@@ -164,6 +164,22 @@ export const playoffWeek = (round, state, score) => {
     const body = { ...advice, week: 17, playoffs, ...game };
     return answered({ "/lineup": [200, body] });
 };
+/** Two players over the league's limit, with a long name and every other way out. */
+const who = (playerId, name, position, team) => ({ playerId, name, position, team });
+const OVER = {
+    count: 2,
+    drop: [
+        who("91", "Marquez Valdes-Scantling", "WR", "SEA"),
+        who("92", "Josh Palmer", "WR", "BUF"),
+    ],
+    ir: [who("93", "Christian McCaffrey", "RB", "SF")],
+    taxi: [who("94", "Jaxon Smith-Njigba", "WR", "SEA")],
+    pickupsOnly: false,
+};
+const TOO_MANY = answered({
+    "/lineup": [200, { ...made.lineupAdvice(), overRoster: OVER }],
+    "/waivers": [200, { ...made.waiverAdvice(), overRoster: OVER }],
+});
 const NO_WEEK = answered({ "/transactions": [409, { detail: "no week has been played yet" }] });
 
 const address = (server) => `http://127.0.0.1:${server.address().port}`;
@@ -220,6 +236,12 @@ export const screensOf = (site, demo, only) =>
                 act: press([tab]),
             })),
         ),
+        ...["This week", "Lineup", "Waivers"].map((tab) => ({
+            name: `too many players: ${tab}`,
+            url: `${address(site)}/league/`,
+            before: TOO_MANY,
+            act: press([tab]),
+        })),
         ...["Your draft", "Waivers"].map((tab) => ({
             name: `before the draft: ${tab}`,
             url: `${address(site)}/league/`,
