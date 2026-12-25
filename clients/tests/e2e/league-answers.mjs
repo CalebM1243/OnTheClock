@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
+    bothLineups,
     draftReport,
     keeperLeague,
     keeperPlan,
@@ -68,6 +69,7 @@ export async function answerAll(page, extremes, guillotine = false, fine = false
                     knockedOut: { week: 8 },
                 });
             }
+            if (path.endsWith("/lineup/matchup")) return json(route, bothLineups(extremes));
             if (path.endsWith("/power")) return json(route, powerRankings(extremes));
             if (path.endsWith("/rivalries")) return json(route, rivalries(extremes));
             if (path.endsWith("/playoff-odds")) return json(route, playoffOdds(extremes));
