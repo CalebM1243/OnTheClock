@@ -42,8 +42,13 @@ export async function loadSleeperState(
   leagueId: string,
   timeoutMs = STATE_TIMEOUT_MS,
   user: string | null = null,
+  /** Called when the read failed for a reason asking again may fix: no answer, too many
+   * tries, or a 5xx. A league that isn't there, or no sign-in, is not that. */
+  onFail?: () => void,
 ): Promise<SleeperLeagueRead | null> {
-  const result = await request<{ kind: "ok"; read: SleeperLeagueRead | null }>(
+  const result = await request<
+    { kind: "ok"; read: SleeperLeagueRead | null } | { kind: "problem"; message: string }
+  >(
     fetchFn,
     baseUrl,
     token,
@@ -51,11 +56,13 @@ export async function loadSleeperState(
       user === null ? "" : `?user=${encodeURIComponent(user)}`
     }`,
     async (answer) => {
+      if (answer.status === 429 || answer.status >= 500) return { kind: "problem", message: "" };
       if (answer.status !== 200) return { kind: "ok", read: null };
       return { kind: "ok", read: readState(await answer.json()) };
     },
     timeoutMs,
   );
+  if (result.kind === "problem") onFail?.();
   return "read" in result ? result.read : null;
 }
 

@@ -48,7 +48,7 @@ export function bootApp(host: HTMLElement): void {
         draftFromAddress={new URLSearchParams(location.search).get("draft")}
         leagueId={choice?.leagueId ?? null}
         leagueUser={choice?.username ?? null}
-        readLeague={(leagueId, token, user) =>
+        readLeague={(leagueId, token, user, onFail) =>
           loadSleeperState(
             (url, init) => fetch(url, init),
             location.origin,
@@ -56,6 +56,7 @@ export function bootApp(host: HTMLElement): void {
             leagueId,
             10_000,
             user ?? null,
+            onFail,
           )
         }
         loadAccount={loadAccount}
