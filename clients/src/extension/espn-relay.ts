@@ -143,8 +143,8 @@ export interface EspnRelayDeps {
     init: { method: "POST"; headers: Record<string, string>; body: string; signal: AbortSignal },
   ) => Promise<Reply>;
   readonly timers: Timers;
-  /** A page's draft ended (true), or goes on after all. */
-  readonly over?: (port: CapturePort, over: boolean) => void;
+  /** A page's draft ended (true), or goes on after all. `room` is the draft's. */
+  readonly over?: (port: CapturePort, over: boolean, room: Room | null) => void;
   readonly log?: (text: string) => void;
   readonly requestSeconds?: number;
   readonly maxFailures?: number;
@@ -629,14 +629,14 @@ export class EspnRelay {
     capture.finished = true;
     capture.sent = capture.lines.length;
     this.clearTimer(capture);
-    this.deps.over?.(port, true);
+    this.deps.over?.(port, true, capture.start?.room ?? null);
     this.tell(port, { kind: "espnFinished" });
   }
 
   private wake(port: CapturePort, capture: Capture): void {
     if (!capture.finished) return;
     capture.finished = false;
-    this.deps.over?.(port, false);
+    this.deps.over?.(port, false, capture.start?.room ?? null);
   }
 
   /** The server ended this page's feed for a newer page's: follow that one. */

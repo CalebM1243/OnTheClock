@@ -152,6 +152,8 @@ export interface ReadReport {
   /** A finished league whose final was not read now because this wake may not read a
    * history (the reader was not asked for one): nothing was sent and nothing failed. */
   readonly deferred?: true;
+  /** The league has not drafted yet, or no team has a player. */
+  readonly empty?: true;
 }
 
 /** ESPN's account id from the page's cookies (`SWID={GUID}`), or null. */
@@ -201,6 +203,8 @@ export class LeagueReader {
   private note: NoteKind | null = null;
   /** Whether the league has drafted, as the last read of it said (null: not known). */
   private drafted: boolean | null = null;
+  /** The last read found no rosters to show (see `ReadReport.empty`). */
+  private empty = false;
   private signedInMeanwhile = false;
   private noteSent = false;
   /** How the last read ended, and the status of the last ESPN request that failed
@@ -292,6 +296,7 @@ export class LeagueReader {
       text,
       historySent: this.historyOutcome === HISTORY_SENT,
       ...(this.finalDeferred ? { deferred: true as const } : {}),
+      ...(this.empty ? { empty: true as const } : {}),
     };
   }
 
@@ -376,6 +381,7 @@ export class LeagueReader {
     this.finalDeferred = false;
     this.note = null;
     this.drafted = null;
+    this.empty = false;
     this.noteSent = false;
     this.failedStatus = 0;
     this.historyOutcome = "";
@@ -417,6 +423,7 @@ export class LeagueReader {
       this.visiting = null;
     }
     this.drafted = draftedOf(league);
+    this.empty = this.drafted === false || made.snapshot.teams.every((t) => t.players.length === 0);
     this.note = classifySend(result);
     // Say so now, before the slower reads (about a minute late in the season).
     this.emitNote(page);

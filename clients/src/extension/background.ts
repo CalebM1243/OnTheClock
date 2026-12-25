@@ -9,7 +9,7 @@ import {
   DRAFT_PAGE_PATTERNS,
 } from "./dev-reload";
 import { agreed, CONSENT_KEY, CONSENT_VERSION, consentMessage } from "./consent";
-import { BACKGROUND_ALARM, BackgroundLeagues } from "./espn-background";
+import { AFTER_DRAFT_ALARM, BACKGROUND_ALARM, BackgroundLeagues } from "./espn-background";
 import {
   DraftPages,
   ensureAlarm,
@@ -131,7 +131,13 @@ const relay = new DraftRelay({
 // ESPN draft rooms: the league and the room's lines go to the server from here, where
 // the token and each feed's write key stay.
 const espn = new EspnRelay({
-  over: (port, over) => draftPages.over(port as chrome.runtime.Port, over),
+  over: (port, over, room) => {
+    draftPages.over(port as chrome.runtime.Port, over);
+    if (room === null) return;
+    if (!over) void background.draftResumed(room.leagueId);
+    else if (room.teamId !== null)
+      void background.afterDraft(room.leagueId, Number(room.season), room.teamId);
+  },
   loadSettings: () => loadServerSettings(chrome.storage.local),
   fetch: (url, init): Promise<Reply> => fetch(url, init),
   timers: {
@@ -188,6 +194,7 @@ const background: BackgroundLeagues = new BackgroundLeagues({
       withHistory,
     ),
   log: (text) => console.info(`Handcuff: ${text}`),
+  alarm: (when) => void chrome.alarms.create(AFTER_DRAFT_ALARM, { when }),
 });
 
 // "!" on the toolbar button when the extension needs something from the person.
@@ -262,7 +269,7 @@ const devReload = new DevReloader({
 // before the draft page's link is known.
 void ensureAlarm(chrome.alarms);
 chrome.alarms.onAlarm.addListener((alarm) => {
-  if (alarm.name === BACKGROUND_ALARM) void background.wake();
+  if (alarm.name === BACKGROUND_ALARM || alarm.name === AFTER_DRAFT_ALARM) void background.wake();
 });
 
 if (__OTC_DEV_BUILD__ !== null) {

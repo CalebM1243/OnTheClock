@@ -18,6 +18,10 @@
  * signing out or the switch on the settings page stops everything. Without the permission
  * for ESPN's data host (the Web Store build, until asked: espn-access.ts) nothing is read
  * here, though visits are still remembered for when it is given.
+ *
+ * A draft that ends in a draft room is the exception to the rhythm ({@link
+ * BackgroundLeagues.afterDraft}): the league is read at once, and while ESPN still shows
+ * no rosters, again after each of {@link AFTER_DRAFT_MS}.
  */
 import type { ReadReport } from "./espn-league";
 import {
@@ -28,6 +32,7 @@ import {
   LEAGUES_KEY,
   afterVisit,
   readLeagues,
+  STOPPED_BY_PERSON,
   seasonEnd,
   withLeague,
   type RememberedLeague,
@@ -53,6 +58,13 @@ export const MAX_BUSY_MS = 3 * 60_000;
 export { seasonEnd };
 export const WAITS_KEY = "espnBackgroundWaits";
 export const BUSY_KEY = "espnBackgroundBusyUntil";
+export const AFTER_DRAFT_KEY = "espnBackgroundAfterDraft";
+/** The one-off alarm for the next read after a draft. */
+export const AFTER_DRAFT_ALARM = "ontheclock-espn-after-draft";
+/** The waits between the reads after a draft, while ESPN shows no rosters yet. */
+export const AFTER_DRAFT_MS = [60_000, 3 * 60_000, 10 * 60_000] as const;
+/** How long a finished one is remembered: a second tab in the room reads nothing. */
+export const AFTER_DRAFT_DONE_MS = 10 * 60_000;
 
 /** Game days (Thursday, Saturday, Sunday, Monday), 9 AM to 9 PM Eastern. */
 export function isPeak(now: number): boolean {
@@ -89,6 +101,38 @@ function readWaits(raw: unknown): Waits {
   return out;
 }
 
+/** A draft that just ended, kept in `chrome.storage.session` until its reads are done. */
+interface AfterDraft {
+  readonly season: number;
+  readonly teamId: number;
+  /** Reads made so far. */
+  readonly step: number;
+  /** When the next one is due, or when it was done. */
+  readonly at: number;
+  readonly done: boolean;
+}
+type AfterDrafts = Record<string, AfterDraft>;
+
+function readAfterDrafts(raw: unknown, now: number): AfterDrafts {
+  if (typeof raw !== "object" || raw === null) return {};
+  const out: AfterDrafts = {};
+  for (const [id, value] of Object.entries(raw as Record<string, unknown>)) {
+    const v = value as Partial<Record<keyof AfterDraft, unknown>> | null;
+    if (!/^\d{1,12}$/.test(id) || typeof v !== "object" || v === null) continue;
+    const { season, teamId, step, at, done } = v;
+    if (![season, teamId, step, at].every((n) => Number.isInteger(n))) continue;
+    if (done === true && now - (at as number) >= AFTER_DRAFT_DONE_MS) continue;
+    out[id] = {
+      season: season as number,
+      teamId: teamId as number,
+      step: step as number,
+      at: at as number,
+      done: done === true,
+    };
+  }
+  return out;
+}
+
 export interface BackgroundDeps {
   /** `chrome.storage.local`: the leagues and the switch (kept). */
   readonly local: KeyValueStore;
@@ -106,6 +150,8 @@ export interface BackgroundDeps {
    * each request to ESPN. Never throws. */
   readonly read: (league: RememberedLeague, withHistory: boolean) => Promise<ReadReport>;
   readonly log: (text: string) => void;
+  /** Wake the worker at `when` (a stopped worker loses its own timers). */
+  readonly alarm?: (when: number) => void;
 }
 
 export type WakeOutcome = "off" | "signed-out" | "draft" | "busy" | "done";
@@ -199,8 +245,94 @@ export class BackgroundLeagues {
     );
   }
 
+  /** A draft ended in this league's draft room: read it now rather than at the next
+   * round. The league is kept only once a read finds the person's team in it, so a mock
+   * draft's number is not. Nothing while the switch is off or nobody is signed in. */
+  async afterDraft(leagueId: string, season: number, teamId: number): Promise<void> {
+    await this.changeAfter(async (all) => {
+      if (all[leagueId] !== undefined) return all;
+      if (!(await this.enabled()) || !(await this.deps.signedIn())) return all;
+      const entry = { season, teamId, step: 0, at: this.deps.now(), done: false };
+      return { ...all, [leagueId]: entry };
+    });
+    // A round already going may be past the drafts: let it end, then look.
+    await this.running?.catch(() => undefined);
+    await this.wake();
+  }
+
+  /** The draft goes on after all (a commissioner's undo): drop the waiting reads. */
+  async draftResumed(leagueId: string): Promise<void> {
+    await this.changeAfter((all) =>
+      Object.fromEntries(Object.entries(all).filter(([id]) => id !== leagueId)),
+    );
+  }
+
+  private async afterDrafts(): Promise<AfterDrafts> {
+    const kept = await this.deps.session.get([AFTER_DRAFT_KEY]);
+    return readAfterDrafts(kept[AFTER_DRAFT_KEY], this.deps.now());
+  }
+
+  /** Change the drafts waiting to be read, in turn with the other changes. */
+  private changeAfter(
+    change: (all: AfterDrafts) => AfterDrafts | Promise<AfterDrafts>,
+  ): Promise<void> {
+    const next = this.writing.then(async () => {
+      const after = await change(await this.afterDrafts());
+      await this.deps.session.set({ [AFTER_DRAFT_KEY]: after });
+    });
+    this.writing = next.catch(() => undefined);
+    return next;
+  }
+
+  /** The reads that are due after a draft, or why the round stops here. */
+  private async readDrafted(): Promise<WakeOutcome | null> {
+    for (const [id, waiting] of Object.entries(await this.afterDrafts())) {
+      if (waiting.done || waiting.at > this.deps.now()) continue;
+      if (!(await this.reading())) return "off";
+      if (!(await this.deps.signedIn())) return "signed-out";
+      if (await this.deps.draftOpen()) return "draft";
+      await this.readOneDrafted(id, waiting);
+    }
+    const next = Object.values(await this.afterDrafts())
+      .filter((waiting) => !waiting.done)
+      .map((waiting) => waiting.at);
+    if (next.length > 0) this.deps.alarm?.(Math.min(...next));
+    return null;
+  }
+
+  private async readOneDrafted(id: string, waiting: AfterDraft): Promise<void> {
+    const { season, teamId } = waiting;
+    const kept = (await this.leagues()).find((entry) => entry.leagueId === id);
+    let settled = kept?.problem === STOPPED_BY_PERSON || (kept?.season ?? season) > season;
+    if (!settled) {
+      await this.progress();
+      const league = { leagueId: id, season, teamId, lastSentAt: null, lastHistoryAt: null };
+      const report = await this.deps.read({ ...league, problem: null }, false);
+      this.deps.log(`ESPN league ${id} after its draft: ${report.text}`);
+      // Undone or signed out while it was read.
+      const still = async () => (await this.afterDrafts())[id] !== undefined;
+      if (!(await still())) return;
+      if (report.kind === "sent") {
+        const visit = { leagueId: id, season, teamId };
+        await this.update((all) => afterVisit(all, visit, this.deps.now(), false), still);
+        await this.clearWait(id);
+      }
+      // Only a read that found no rosters, or failed, is worth asking again.
+      settled = report.kind === "sent" ? report.empty !== true : report.kind !== "failed";
+    }
+    const wait = AFTER_DRAFT_MS[waiting.step];
+    const done = settled || wait === undefined;
+    const at = this.deps.now() + (done ? 0 : (wait ?? 0));
+    await this.changeAfter((all) =>
+      all[id] === undefined
+        ? all
+        : { ...all, [id]: { season, teamId, step: waiting.step + 1, at, done } },
+    );
+  }
+
   /** Forget everything (signing out). */
   async clear(): Promise<void> {
+    await this.changeAfter(() => ({}));
     await this.update(() => []);
     await this.deps.session.set({ [WAITS_KEY]: {}, [BUSY_KEY]: 0 });
   }
@@ -237,11 +369,17 @@ export class BackgroundLeagues {
   }
 
   private async pass(): Promise<WakeOutcome> {
+    const stopped = await this.readDrafted();
+    if (stopped !== null) return stopped;
+    // A league still waited for after its draft has its own times.
+    const waited = Object.entries(await this.afterDrafts()).filter(([, w]) => !w.done);
+    const skip = new Set(waited.map(([id]) => id));
     let historyDone = false;
     // The newest visit first. Each league is looked up again just before it is read, so
     // a Stop, the switch or a sign-out during the wake ends it at the next league.
     const ids = [...(await this.leagues())].reverse().map((league) => league.leagueId);
     for (const id of ids) {
+      if (skip.has(id)) continue;
       if (!(await this.reading())) return "off";
       if (!(await this.deps.signedIn())) return "signed-out";
       if (await this.deps.draftOpen()) return "draft";
