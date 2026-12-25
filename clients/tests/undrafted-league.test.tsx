@@ -175,6 +175,46 @@ describe("the first tab until the draft", () => {
     await waitFor(() => expect(asked(urls, "lineup")).toBe(true));
     expect(screen.queryByText("Your lineup opens after your draft")).toBeNull();
   });
+
+  // Sleeper's word for the playoffs is not one the server passes on: its state is null.
+  it.each(["in_season", null])("is the off-season page after the last week (%s)", async (was) => {
+    const HOUR = 60 * 60_000;
+    let status = was;
+    let now = 0;
+    const urls: string[] = [];
+    const fetch: LeagueFetch = (url) => {
+      urls.push(url);
+      return url.endsWith("/format") && status !== "down"
+        ? reply(200, { status, draftId: "9002" })
+        : reply(503);
+    };
+    render(
+      <LeagueApp
+        serverUrl="https://x.test"
+        storage={sleeperStore()}
+        fetch={fetch}
+        now={() => now}
+        tabHistory={startOn("lineup")}
+      />,
+    );
+    await waitFor(() => expect(asked(urls, "lineup")).toBe(true));
+    const back = (): void => void document.dispatchEvent(new Event("visibilitychange"));
+    const reads = () => urls.filter((u) => u.endsWith("/format")).length;
+    await waitFor(() => expect(reads()).toBeGreaterThan(0));
+    await new Promise((r) => setTimeout(r));
+    const before = reads();
+    now = HOUR - 1;
+    back();
+    expect(reads()).toBe(before); // a league in season is not asked about at every look
+    now = HOUR;
+    status = "down";
+    back();
+    await waitFor(() => expect(reads()).toBe(before + 1));
+    expect(screen.queryByText("This season is over")).toBeNull();
+    status = "complete";
+    back();
+    await screen.findByText("This season is over");
+  });
 });
 
 describe.each([

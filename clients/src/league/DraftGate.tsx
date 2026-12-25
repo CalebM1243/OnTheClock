@@ -44,11 +44,19 @@ const ESPN_ID = /^\d{1,20}$/;
 
 /** Answers kept for a short while per page, so moving between tabs doesn't ask again. */
 const KEPT_MS = 20_000;
+/** How old the answer for a league that plays must be before a page that wakes asks again:
+ * only the end of its season can change it. */
+const SEASON_KEPT_MS = 60 * 60_000;
 const kept = new WeakMap<LeagueFetch, Map<string, { at: number; known: Known }>>();
 
-function recall(fetchFn: LeagueFetch, key: string, now: number): Known | null {
+function recall(
+  fetchFn: LeagueFetch,
+  key: string,
+  now: number,
+  keptMs: number = KEPT_MS,
+): Known | null {
   const found = kept.get(fetchFn)?.get(key);
-  return found !== undefined && now - found.at < KEPT_MS ? found.known : null;
+  return found !== undefined && now - found.at < keptMs ? found.known : null;
 }
 
 function remember(fetchFn: LeagueFetch, key: string, now: number, known: Known): void {
@@ -126,14 +134,19 @@ function useLeagueState(props: TabProps): Known | null {
     };
   }, [key, token, fetch, serverUrl]);
   const waiting = known !== null && isWaiting(known.state);
-  // Back from the draft room: ask again, so the tabs open without a reload.
+  // No state is no reason to stop looking: Sleeper calls the playoffs something else.
+  const playing = known !== null && !waiting && known.state?.kind !== "over" && platform !== "espn";
+  // Back from the draft room, or after the last week: ask again, so the tabs open, or the
+  // off-season page comes, without a reload.
   useEffect(() => {
-    if (!waiting) return undefined;
+    if (!waiting && !playing) return undefined;
+    const keptMs = waiting ? KEPT_MS : SEASON_KEPT_MS;
     let live = true;
     const look = (): void => {
-      if (document.visibilityState !== "visible" || recall(fetch, key, now()) !== null) return;
+      if (document.visibilityState !== "visible") return;
+      if (recall(fetch, key, now(), keptMs) !== null) return;
       void readKnown(props, league, sleeperId, () => live).then((next) => {
-        // A read that failed says nothing new: the draft card stays.
+        // A read that failed says nothing new: what is shown stays.
         if (!live || (next.state === null && (next.espnId ?? null) === null)) return;
         remember(fetch, key, now(), next);
         setKnown(next);
@@ -144,7 +157,7 @@ function useLeagueState(props: TabProps): Known | null {
       live = false;
       document.removeEventListener("visibilitychange", look);
     };
-  }, [waiting, key, token, fetch, serverUrl]);
+  }, [waiting, playing, key, token, fetch, serverUrl]);
   return known !== null && known.league === league ? known : null;
 }
 
