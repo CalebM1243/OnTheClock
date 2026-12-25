@@ -27,10 +27,11 @@ export const WEEK_CSS = `
 .otl-match:has(> .otl-seeboth) :is(a, button:not(.otl-seeboth)) { position: relative; z-index: 1; }
 .otl-under { display: contents; }
 .otl-under[hidden] { display: none; }
-.otl-match-head { display: flex; align-items: center; justify-content: space-between; gap: var(--ot-space-3); min-height: 24px; }
+.otl-match-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ot-space-1) var(--ot-space-3); min-height: 24px; }
 .ots-card .otl-match-week { flex: none; white-space: nowrap; font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; color: var(--ot-text); }
 .otl-match-proj { display: none; color: var(--ot-muted); font-size: var(--ot-text-sm); font-weight: 600; }
 .otl-stage { flex: none; white-space: nowrap; padding: 3px 10px; border-radius: var(--ot-radius-sm); background: var(--ot-raised); color: var(--ot-text-2); font-size: var(--ot-text-xs); font-weight: 700; }
+.ots-card .otl-round-note { flex: 0 0 100%; max-width: none; margin: 0; color: var(--ot-text-2); }
 .otl-match[data-stage="live"] .otl-stage { background: var(--ot-good-bg); color: var(--ot-good); }
 .otl-match[data-stage="live"] .otl-stage::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: currentColor; vertical-align: 1px; }
 /* Side by side while both scores fit, one under the other when the text is set large. */
