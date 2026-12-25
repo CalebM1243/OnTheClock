@@ -666,8 +666,8 @@ class SleeperDraftSource:
         unreachable, or an answer we can't read) are retried with backoff and reported
         as :class:`SourceDegraded` / :class:`SourceRecovered`, until
         ``give_up_after_failures`` in a row, which raises
-        :class:`PlatformUnavailableError`. Running past ``max_watch_seconds`` raises
-        :class:`WatchTimeoutError`.
+        :class:`PlatformUnavailableError`. ``max_watch_seconds`` without news of the
+        draft raises :class:`WatchTimeoutError`.
 
         A single pick that doesn't fit the board (the commissioner added a round and we
         haven't re-read the draft yet) never ends the stream: it is held back, the draft
@@ -676,7 +676,7 @@ class SleeperDraftSource:
         a client can warn that the board is incomplete; :class:`SourceRecovered` follows
         once no pick is missing (and the platform is reachable).
         """
-        deadline = self._monotonic() + self._config.max_watch_seconds
+        self._news_came()
         context = await self.load_context()
         self._context = context
         self._seen.clear()
@@ -696,11 +696,8 @@ class SleeperDraftSource:
 
         failures = 0
         while True:
-            if self._monotonic() >= deadline:
-                raise WatchTimeoutError(
-                    f"stopped watching draft {self._draft_id} after "
-                    f"{self._config.max_watch_seconds:.0f}s without it completing"
-                )
+            if self._monotonic() >= self._deadline:
+                raise WatchTimeoutError("nothing has happened in it for a long time")
             had_stuck_picks = bool(self._stuck)
             self._last_tick_at = self._monotonic()
             self._wake.clear()  # a hint from now on is about a pick this read may miss
@@ -735,8 +732,15 @@ class SleeperDraftSource:
             if done:
                 return
             if any(isinstance(e, PickMade | PicksInvalidated) for e in events):
-                self._follow_ups.clear()  # the pick a hint was about is in
+                self._news_came()
             await self._wait_for_next_read()
+
+    def _news_came(self) -> None:
+        """The draft was opened, or a pick was made or taken back: the pick a hint was
+        about is in, and ``max_watch_seconds`` runs from here (a slow draft goes on for
+        weeks)."""
+        self._follow_ups.clear()
+        self._deadline = self._monotonic() + self._config.max_watch_seconds
 
     async def _wait_for_next_read(self) -> None:
         wait = self._next_wait()
