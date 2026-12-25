@@ -7,6 +7,9 @@
 import type { TextStore } from "../dashboard/remembered";
 
 /** Every local-storage key that holds league choices or settings. */
+/** The League page's own league, noted in a tab's storage for a reload (league/page-league.ts). */
+export const TAB_LEAGUE_KEY = "ontheclock.league.tab.v1";
+
 export const SAVED_LEAGUE_KEYS: readonly string[] = [
   "ontheclock.setup.v1",
   "ontheclock.espn.seen.v1",
@@ -26,12 +29,23 @@ export const SAVED_LEAGUE_KEYS: readonly string[] = [
   "ontheclock.keepers.extras.v1",
   "ontheclock.rewind.user.v1",
   "ontheclock.ready.v1",
+  TAB_LEAGUE_KEY,
 ];
+
+/** Forget that note in this tab. Never throws. */
+export function dropTabLeague(): void {
+  try {
+    sessionStorage.removeItem(TAB_LEAGUE_KEY);
+  } catch {
+    // Blocked, or no browser: nothing was noted.
+  }
+}
 
 type Clearable = TextStore & { removeItem?(key: string): void };
 
 /** Forget the saved league. Never throws (blocked storage has nothing to forget). */
 export function clearSavedLeague(store: TextStore): void {
+  dropTabLeague();
   const target = store as Clearable;
   for (const key of SAVED_LEAGUE_KEYS) {
     try {

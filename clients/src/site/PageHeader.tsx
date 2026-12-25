@@ -7,10 +7,12 @@
  * separate, each at its own address.
  */
 import type { JSX } from "preact";
+import { useEffect } from "preact/hooks";
 
 import { Logo } from "../ui/common";
 import { PageTitle } from "./PageTitle";
-import { storageBlocked } from "./browser-store";
+import { browserStore, storageBlocked } from "./browser-store";
+import { watchLeaving } from "./left-elsewhere";
 import { ALL_PAGES, SiteNav, sectionOf, type SitePage } from "../ui/SiteNav";
 
 /** The tier list and the cheat sheet have their `h1` for screen readers only: the players
@@ -39,6 +41,8 @@ export function PageHeader(props: {
   /** Extra classes (the cheat sheet hides the header when printing). */
   readonly class?: string;
 }): JSX.Element {
+  // Every page with a league has this header: signing out in another window loads it again.
+  useEffect(() => watchLeaving(window, browserStore(), () => location.reload()), []);
   const section = sectionOf(props.page);
   const grouped = section !== null && section.pages.length > 1;
   const links = section?.pages.filter(

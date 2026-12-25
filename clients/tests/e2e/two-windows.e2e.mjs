@@ -1,5 +1,5 @@
 // The site open in two windows, in Chromium: a league chosen in one never puts its moves
-// under the other league's name in the other.
+// under the other league's name in the other, and signing out in one signs out the other.
 //
 //   npm run build:dashboard && node tests/e2e/two-windows.e2e.mjs
 //
@@ -15,13 +15,30 @@ import { lineupAdvice, waiverAdvice } from "./league-fixture.mjs";
 const ONE = "1180208371531350016";
 const TWO = "1180208371531350027";
 const NAMES = { [ONE]: "One League", [TWO]: "Two League" };
+const ACCOUNT = {
+    name: "jake",
+    signIn: "google",
+    email: "jake@example.com",
+    createdAt: "2026-12-01T10:00:00Z",
+    lastSeenAt: "2026-12-14T22:00:00Z",
+    sessions: [],
+    kept: [],
+};
+let signedIn = true;
 const asked = [];
 
 function answer(route, window) {
     const { pathname } = new URL(route.request().url());
     const json = (body, status = 200) => route.fulfill({ status, json: body });
     asked.push(`${window} ${pathname}`);
-    if (pathname === "/auth/me") return json({ google: false, signedIn: false });
+    if (pathname === "/auth/me")
+        return json({ google: true, signedIn, email: signedIn ? ACCOUNT.email : null });
+    if (pathname === "/auth/signout") {
+        signedIn = false;
+        return json({});
+    }
+    if (!signedIn) return json({ detail: "Sign in." }, 401);
+    if (pathname === "/api/v1/account") return json(ACCOUNT);
     if (/\/users\/[^/]+\/leagues$/.test(pathname))
         return json(
             Object.entries(NAMES).map(([leagueId, name]) => ({
@@ -94,6 +111,16 @@ try {
         read.length > 0 && read.every((line) => line.includes(ONE)),
         `and shows that league's moves (${read.join(", ")})`,
     );
+    const account = await open("account", "/account/");
+    await account.getByRole("button", { name: "Sign out", exact: true }).click();
+    await account.getByText("You're signed out.").waitFor();
+    for (const page of [first, second])
+        await page.getByRole("heading", { name: "Sign in to see your league" }).waitFor();
+    check(true, "signing out in one window signs out the others");
+    const left = await first.evaluate(() =>
+        globalThis.localStorage.getItem("ontheclock.league.v1"),
+    );
+    check(left === null, "and no league is left in the browser");
     console.log("e2e: passed");
 } finally {
     await browser.close();
