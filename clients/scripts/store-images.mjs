@@ -129,6 +129,8 @@ async function week(browser, base) {
         isMobile: true,
         hasTouch: true,
         colorScheme: "light",
+        // Kickoffs read the same on every machine that runs this.
+        timezoneId: "America/New_York",
     });
     page.setDefaultTimeout(WAIT);
     // The made-up league's own Tuesday, so nothing on the page reads as days old.
