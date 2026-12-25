@@ -16,6 +16,7 @@ import {
 } from "../src/league/DraftVsReality";
 import { LeagueApp } from "../src/league/LeagueApp";
 import { saveChoice, type LeagueFetch } from "../src/league/load";
+import { MovesPanel } from "../src/league/MovesPanel";
 
 afterEach(cleanup);
 
@@ -297,6 +298,29 @@ describe("draft vs reality page", () => {
       true,
     );
   });
+
+  it.each(["sleeper", "espn"] as const)(
+    "draws your two picks' pictures on %s",
+    async (platform) => {
+      const store = new Store();
+      if (platform === "sleeper") saveChoice(store, { leagueId: LEAGUE, username: "someone" });
+      else store.setItem("ontheclock.league.espn.v1", "555");
+      const best = pick({ playerId: "4046" });
+      const worst = { ...BUST, team: 1, playerId: "4047" };
+      const teamDrafts = [{ ...REPORT.teamDrafts[0]!, best, worst }];
+      const fetch: LeagueFetch = (url) =>
+        Promise.resolve(
+          url.endsWith("/espn/leagues")
+            ? answer(200, { leagues: [{ leagueId: "555", name: "Work" }] })
+            : answer(200, { ...REPORT, myTeam: 1, teamDrafts }),
+        );
+      const panel = { serverUrl: BASE, fetch, token: TOKEN, storage: store, now: () => 0 };
+      render(<MovesPanel {...panel} platform={platform} as="draft" onKey={() => undefined} />);
+      await screen.findByText("Your draft");
+      const faces = [...document.querySelectorAll<HTMLImageElement>(".otv-yours img")];
+      expect(faces.map((img) => /404[67]/.exec(img.src)?.[0])).toEqual(["4046", "4047"]);
+    },
+  );
 
   it("feeds the season recap's draft awards, keepers left out", () => {
     const named = { ...REPORT, teamNames: { "2": "Little Lambs" } };

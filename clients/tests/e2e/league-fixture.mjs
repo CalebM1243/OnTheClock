@@ -230,6 +230,7 @@ export function draftReport(extremes = false) {
                 value,
                 expected,
                 over: tenth(value - expected),
+                playerId: String(pickNo),
             });
         }
     const teamDrafts = Array.from({ length: TEAMS }, (_, i) => {
