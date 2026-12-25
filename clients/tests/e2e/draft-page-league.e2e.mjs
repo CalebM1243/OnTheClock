@@ -95,7 +95,11 @@ const background = (page, selector) =>
     page
         .locator(selector)
         .first()
-        .evaluate((e) => globalThis.getComputedStyle(e).backgroundColor);
+        .evaluate((e) => {
+            // A button fades to a new colour: read the one it ends at.
+            for (const fade of e.getAnimations()) fade.finish();
+            return globalThis.getComputedStyle(e).backgroundColor;
+        });
 
 const browser = await chromium.launch({ executablePath: process.env.OTC_CHROMIUM });
 const server = await serve(join(root, "dist/dashboard"));

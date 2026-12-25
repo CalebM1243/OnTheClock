@@ -27,6 +27,7 @@ from ontheclock.adapters.errors import (
     UnexpectedPayloadError,
 )
 from ontheclock.adapters.hrrr import Hrrr
+from ontheclock.api.over_roster import OverRosterOut, over_roster_out
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.trades import EspnId, SleeperId, SleeperUser
 from ontheclock.api.waivers import (
@@ -42,6 +43,7 @@ from ontheclock.domain.models import DomainModel
 from ontheclock.features import STAND_IN, feature_on
 from ontheclock.league_copies import Kind, restored
 from ontheclock.lineups.advice import Advice, Swap, advise
+from ontheclock.lineups.around import TeamScore, around_league
 from ontheclock.lineups.espn import get_lineup_store_of
 from ontheclock.lineups.league import LineupWeek
 from ontheclock.lineups.live import live_week
@@ -51,7 +53,7 @@ from ontheclock.lineups.rain import PLACES, rained
 from ontheclock.lineups.side_by_side import Side, side_by_side
 from ontheclock.lineups.sleeper import LineupService
 from ontheclock.lineups.subs import auto_subs
-from ontheclock.waivers.matchup import GameLines
+from ontheclock.waivers.matchup import GameLines, WeekLines
 from ontheclock.waivers.resting import LAST_WEEK, settled_notes
 from ontheclock.waivers.service import LeagueNotReadyError
 
@@ -187,6 +189,32 @@ class LineupLiveOut(DomainModel):
     """With ``unscored``: when the scores were read."""
 
 
+class TeamScoreOut(DomainModel):
+    team_id: str
+    name: str
+    points: float | None
+    left: int | None
+    """Starters with some of their game left, where all of them are known."""
+
+
+class LeagueGameOut(DomainModel):
+    first: TeamScoreOut
+    second: TeamScoreOut
+
+
+class AroundOut(DomainModel):
+    """The league's games this week, once the first NFL game has kicked off."""
+
+    games: list[LeagueGameOut]
+    """My game first, and I am its first side."""
+    ranked: list[TeamScoreOut]
+    """Teams whose opponent isn't known or who have none (guillotine), best score first."""
+    idle: list[str]
+    """Names of the teams without a game this week."""
+    as_of: datetime | None = None
+    """ESPN: when the scores were read."""
+
+
 AVERAGED_NOTE = "This week: average of Sleeper's and ESPN's projections."
 
 
@@ -240,6 +268,10 @@ class LineupOut(DomainModel):
     opponent_points: float | None
     holes: list[LineupHoleOut]
     changes: list[LineupSwapOut]
+    over_roster: OverRosterOut | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    """The team holds too many players: do this first."""
     upside: LineupUpsideOut | None
     close_calls: list[LineupSwapOut]
     best: list[LineupSeatOut]
@@ -267,6 +299,10 @@ class LineupOut(DomainModel):
     )
     """Sleeper leagues with auto-subs on: whom to name for a Questionable starter; left out
     when there is no one to name and in every other league."""
+    around: AroundOut | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    """The league's other scores; left out before the week's first kickoff."""
     rain_pending: bool = Field(default=False, exclude_if=lambda v: not v, json_schema_extra=OMITTED)
     """The rain forecast was still being read, so this answer has no rain in it; ask again
     in a few seconds."""
@@ -386,6 +422,7 @@ def lineup_out(week: LineupWeek, kickoffs: Mapping[str, datetime] | None = None)
         if starter is not None and sub is not None:
             pairs.append(AutoSubOut(starter=starter, sub=sub, before=pair.before))
     return LineupOut(
+        over_roster=over_roster_out(week.over),
         auto_subs=pairs,
         live=board,
         survive=survive,
@@ -524,6 +561,34 @@ def _slot(app: FastAPI) -> asyncio.Semaphore:
     return slot
 
 
+def around_out(
+    week: LineupWeek, games: WeekLines | None, now: datetime, live: LineupLiveOut | None
+) -> AroundOut | None:
+    found = around_league(week, games, now)
+    if found is None:
+        return None
+
+    def side(team: TeamScore) -> TeamScoreOut:
+        return TeamScoreOut(
+            team_id=team.team_id, name=team.name, points=team.points, left=team.left
+        )
+
+    pairs = [LeagueGameOut(first=side(a), second=side(b)) for a, b in found.games]
+    if live is not None and live.known and pairs and pairs[0].first.team_id == week.mine.team_id:
+        # My own game says what the matchup card above it says.
+        ours, theirs = pairs[0].first, pairs[0].second
+        pairs[0] = LeagueGameOut(
+            first=ours.model_copy(update={"points": live.points, "left": live.left}),
+            second=theirs.model_copy(
+                update={"points": live.opponent_points, "left": live.opponent_left}
+            ),
+        )
+    return AroundOut(
+        games=pairs, ranked=[side(t) for t in found.ranked], idle=list(found.idle),
+        as_of=found.as_of,
+    )  # fmt: skip
+
+
 async def _rested(out: LineupOut, week: LineupWeek, lines: GameLines) -> LineupOut:
     """In week 18, a note for each of my players' clubs whose seed is settled."""
     if week.week != LAST_WEEK or week.out:
@@ -543,6 +608,8 @@ class _Now:
     lines: GameLines
     ahead: Mapping[str, datetime]
     """The games still to start, by NFL team."""
+    games: WeekLines | None
+    at: datetime
 
 
 async def _now(request: Request, week: LineupWeek) -> _Now:
@@ -552,7 +619,7 @@ async def _now(request: Request, week: LineupWeek) -> _Now:
     week = await rained(week, games, hrrr_of(request.app), now)
     kickoffs = {} if games is None else {t: g.kickoff for t, g in games.games.items()}
     ahead = {t: kickoff for t, kickoff in kickoffs.items() if kickoff > now}
-    return _Now(week, lines, ahead)
+    return _Now(week, lines, ahead, games, now)
 
 
 async def _worked_out[T](app: FastAPI, work: Callable[[], T]) -> T:
@@ -567,6 +634,7 @@ async def _worked_out[T](app: FastAPI, work: Callable[[], T]) -> T:
 async def _answer(request: Request, week: LineupWeek) -> LineupOut:
     now = await _now(request, week)
     out = await _worked_out(request.app, partial(lineup_out, now.week, now.ahead))
+    out = out.model_copy(update={"around": around_out(now.week, now.games, now.at, out.live)})
     return await _rested(out, now.week, now.lines)
 
 

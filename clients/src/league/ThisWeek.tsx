@@ -9,12 +9,15 @@ import { GoLink, type Go } from "./GoLink";
 import { rememberKind } from "./kind";
 import { ClaimsLine } from "./ClaimsLine";
 import type { ComponentChildren, JSX } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 
 import type { LineupOut, WaiverAdvice } from "../core/api.gen";
 import { PicturesFrom } from "./pics";
 import { MoveRow } from "./move-row";
 import { MatchupCard } from "./MatchupCard";
+import { Icon } from "../site/Icon";
+import type { LastWeek } from "./last-week";
+import { lastShown, useLastWeek } from "./news-day";
 import { WithBoth } from "./WithBoth";
 import { RAIN_RETRY_MS, ReadAt } from "./Lineup";
 import { loadLineup, type LoadedLineup } from "./lineup-load";
@@ -445,12 +448,52 @@ function goneCard(props: {
   );
 }
 
+/** How last week ended, until the next one starts: a tap opens that week's recap. While it
+ * is being read its place is held by words nobody sees, so the page under it stays put. */
+function LastWeekRow(props: {
+  readonly last: LastWeek | null | undefined;
+  readonly coming: boolean;
+  readonly guillotine: boolean;
+  readonly onOpen: (id: string) => void;
+}): JSX.Element | null {
+  const waited = useRef(false);
+  if (!props.last) {
+    if (!props.coming) return null;
+    waited.current = true;
+    return (
+      <div class="otl-lastweek" data-wait aria-hidden="true">
+        <span>
+          {props.guillotine
+            ? "Week 11: you got through, 111.1 points. Out: Team name, 11.1."
+            : "Week 11: you won 111.1 to 111.1"}
+        </span>
+        <Icon name="chevron-right" />
+      </div>
+    );
+  }
+  return (
+    <button
+      type="button"
+      class="otl-lastweek"
+      data-late={waited.current}
+      onClick={() => props.onOpen("week-recap")}
+    >
+      <span>{props.last.long}</span>
+      <Icon name="chevron-right" />
+    </button>
+  );
+}
+
 export function ThisWeekView(props: {
   readonly lineup: LoadedLineup | null;
   readonly advice: Loaded | null;
   readonly platform: TabProps["platform"];
   /** What to say when an answer on screen may be older than it looks (`Freshness`). */
   readonly notice?: JSX.Element;
+  /** How last week ended, while that is news. */
+  readonly last?: LastWeek | null;
+  /** It is still being read, and there is likely to be a row. */
+  readonly lastComing?: boolean;
   /** The league's id, for the link to where the changes are made. */
   readonly leagueId?: string;
   readonly onOpen: (id: string) => void;
@@ -468,6 +511,12 @@ export function ThisWeekView(props: {
   const best = w.mine !== null && w.mine.best.length > 0 ? w.mine : null;
   return (
     <div class="otl-weekpage" data-wide={best !== null}>
+      <LastWeekRow
+        last={props.last}
+        coming={props.lastComing === true}
+        guillotine={Boolean(w.theirs?.guillotine)}
+        onOpen={props.onOpen}
+      />
       {w.mine !== null && (
         <MatchupCard
           lineup={w.mine}
@@ -554,6 +603,12 @@ function WeekLoaded(props: TabProps & { readonly leagueId: string }): JSX.Elemen
   const { lineup, advice, again } = useAnswers(props, props.leagueId);
   const { serverUrl, fetch, token, platform, storage, leagueId } = props;
   const mine = lineup.loaded?.kind === "ok" ? lineup.loaded.lineup : null;
+  const username = platform === "sleeper" ? (loadChoice(storage)?.username ?? "") : "";
+  const last = useLastWeek(
+    { serverUrl, fetch, token, platform, leagueId, username },
+    lineup.loaded !== null && advice.loaded !== null,
+    props.now,
+  );
   return (
     <WithBoth
       {...{ serverUrl, fetch, token, platform, leagueId }}
@@ -565,6 +620,7 @@ function WeekLoaded(props: TabProps & { readonly leagueId: string }): JSX.Elemen
       <ThisWeekView
         lineup={lineup.loaded}
         advice={advice.loaded}
+        {...lastShown(last, props.now(), mine?.week)}
         notice={<Notices lineup={lineup} advice={advice} />}
         platform={platform}
         leagueId={leagueId}

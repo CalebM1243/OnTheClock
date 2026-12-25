@@ -22,9 +22,11 @@ from ontheclock.waivers.addable import (
     add_now_first,
     day_digit,
     espn_addable,
+    espn_claim_runs,
     last_run,
     look_again,
     sleeper_addable,
+    sleeper_claim_runs,
 )
 from ontheclock.waivers.helper import Helper
 from ontheclock.waivers.live import SMALL_MOVES_HELPER, LiveAdvice, LivePlayer, advise
@@ -230,6 +232,49 @@ def test_unreadable_transactions_or_no_schedule() -> None:
     assert state(settings=daily(1), unread=True) is Add.CLAIM
 
 
+def runs(
+    player: str = "p",
+    *,
+    settings: Mapping[str, float] = SETTINGS,
+    moves: list[Any] | None = None,
+    now: datetime,
+) -> datetime | None:
+    found = sleeper_claim_runs({player: TEAMS[player]}, settings, moves or [], WEEKS, now)
+    return found.get(player)
+
+
+def test_a_claim_runs_at_the_leagues_next_weekly_run() -> None:
+    wednesday = at("2027-10-06", "03:00")
+    after_his_game = at("2027-10-03", "17:00")
+    assert runs(now=after_his_game) == wednesday
+    # Still held back when the week's run comes: when his own claim runs isn't known.
+    late = [move(at("2027-10-05", "12:00"), drops={"p": 1})]
+    assert runs(now=at("2027-10-05", "13:00"), moves=late) is None
+    early = [move(at("2027-10-03", "16:30"), drops={"p": 1})]
+    assert runs(now=after_his_game, moves=early) == wednesday
+
+
+def test_no_claim_time_where_it_isnt_sure() -> None:
+    now = at("2027-10-03", "17:00")
+    assert runs(now=SUNDAY) is None  # his game hasn't put him on waivers
+    assert runs(now=now, settings=daily(1)) is None
+    assert runs(now=now, settings={}) is None
+    teams = {"p": TEAMS["p"]}
+    assert sleeper_claim_runs(teams, SETTINGS, None, WEEKS, now) == {}
+    assert sleeper_claim_runs(teams, SETTINGS, [], None, now) == {}
+
+
+def test_espns_claim_time_is_its_own_for_each_player() -> None:
+    run = at("2027-10-06", "03:00")
+    free = {
+        "a": ("WAIVERS", ms(run)),
+        "past": ("WAIVERS", ms(at("2027-10-02", "03:00"))),
+        "free": ("FREEAGENT", ms(run)),
+        "undated": ("WAIVERS", None),
+    }
+    assert espn_claim_runs(free, SUNDAY) == {"a": run}
+
+
 def test_espn_by_its_own_status() -> None:
     read = at("2027-10-03", "08:00")
     run_before = ms(read - timedelta(hours=1))
@@ -390,9 +435,80 @@ def test_the_sleeper_page_says_how_each_move_is_made(
         ]
         [first, *_] = get(api)["moves"]
         assert (first["addable"], first["bid"] is not None) == ("claim", True)
+        assert "claimRuns" not in first  # his team's game didn't put him there
         league.broken[f"/league/{LEAGUE}/transactions/15"] = 500
         [first, *_] = get(api)["moves"]
         assert first["addable"] == "unknown"
+
+
+def test_the_sleeper_page_says_when_a_claim_runs(
+    league: FakeSleeperAPI,  # noqa: F811
+) -> None:
+    settings = league.responses[f"/league/{LEAGUE}"]["settings"]
+    settings |= {"waiver_day_of_week": 2, "waiver_clear_days": 2}
+    for week in (14, 15):
+        league.responses[f"/league/{LEAGUE}/transactions/{week}"] = []
+
+    class Lines:
+        def now(self) -> datetime:
+            return at("2026-12-15", "10:00")  # Tuesday: last week's players are still on waivers
+
+        async def byes(self, season: int) -> None:
+            return None
+
+        async def week(self, season: int, week: int) -> WeekLines | None:
+            return lines(KC=at("2026-12-20" if week == 15 else "2026-12-13", "13:00"))
+
+    with _api() as api:
+        api.app.state.game_lines = Lines()  # type: ignore[attr-defined]
+        moves = api.get(ROUTE, params={"user": "me_user"}).json()["moves"]
+        claimed = [m for m in moves if m["addable"] == "claim"]
+        assert claimed
+        for move_ in claimed:
+            assert datetime.fromisoformat(move_["claimRuns"]) == at("2026-12-16", "03:00")
+        league.broken[f"/league/{LEAGUE}/transactions/15"] = 500
+        api.app.state.waivers._moves_kept.clear()  # type: ignore[attr-defined]
+        moves = api.get(ROUTE, params={"user": "me_user"}).json()["moves"]
+        assert all("claimRuns" not in m for m in moves)
+
+
+def test_the_espn_page_says_when_a_claim_runs() -> None:
+    def player(pid: int, points: float, **more: Any) -> dict[str, Any]:
+        return {"id": pid, "fullName": f"P{pid}", "defaultPositionId": 2, "proTeamId": 2,
+                "projected": points, "seasonProjected": points * 10, **more}  # fmt: skip
+
+    run = at("2026-12-16", "03:00")
+
+    class Lines:
+        def now(self) -> datetime:
+            return at("2026-12-15", "10:00")
+
+        async def byes(self, season: int) -> None:
+            return None
+
+        async def week(self, season: int, week: int) -> WeekLines | None:
+            return lines(BUF=at("2026-12-20", "13:00"))
+
+    body = {
+        "season": 2026,
+        "period": 15,
+        "teamId": 1,
+        "lineupSlotCounts": {"2": 1, "20": 1},
+        "regularWeeks": 14,
+        "finalScoringPeriod": 17,
+        "teams": [{"id": 1, "players": [1, 2]}],
+        "players": [
+            player(1, 5),
+            player(2, 4),
+            player(3, 20, status="WAIVERS", waiverProcessDate=ms(run)),
+        ],
+    }
+    with _api() as api:
+        api.app.state.game_lines = Lines()  # type: ignore[attr-defined]
+        route = "/api/v1/espn/leagues/42/waivers"
+        for answer in (api.post(route, json=body), api.get(route)):
+            [move_] = answer.json()["moves"]
+            assert datetime.fromisoformat(move_["claimRuns"]) == run
 
 
 def test_a_left_over_hour_counts_only_with_daily_waivers() -> None:

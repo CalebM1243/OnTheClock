@@ -7,7 +7,7 @@ export const WEEK_CSS = `
 .otl-weekpage h2, .otl-calm h2 { font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; }
 @media (min-width: 900px) {
   .otl-weekpage[data-wide="true"] { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--ot-space-4); align-items: start; }
-  .otl-weekpage[data-wide="true"] > :is(.otl-match, .otl-claims) { grid-column: 1 / -1; }
+  .otl-weekpage[data-wide="true"] > :is(.otl-match, .otl-lastweek, .otl-claims) { grid-column: 1 / -1; }
 }
 /* Your claims: one row that opens in place. */
 .ots-frame details.otl-claims { padding: 0 var(--ot-space-4); border: 1px solid var(--ot-line); font-size: inherit; }
@@ -183,6 +183,13 @@ export const WEEK_CSS = `
 .otl-shapes .otl-shape-bar { height: 16px; }
 .otl-week .otl-shapes + .ots-status { padding: var(--ot-space-3) 0; }
 @keyframes otl-appear { from { opacity: 0; } }
+.ots-frame .otl-lastweek { display: flex; align-items: center; justify-content: space-between; gap: var(--ot-space-2); width: 100%; min-height: 44px; padding: var(--ot-space-2) var(--ot-space-4); border: 1px solid var(--ot-line); border-radius: var(--ot-radius-lg); background: var(--ot-surface); color: inherit; font: inherit; font-weight: 700; text-align: left; white-space: normal; overflow-wrap: anywhere; cursor: pointer; }
+.otl-lastweek > .ots-icon { flex: none; color: var(--ot-muted); }
+.ots-frame .otl-lastweek[data-wait] { box-sizing: border-box; cursor: default; }
+.otl-lastweek[data-wait] > span { color: transparent; border-radius: var(--ot-radius-sm); background: var(--ot-waiting); }
+.otl-lastweek[data-wait] > .ots-icon { visibility: hidden; }
+.otl-lastweek[data-late="true"] > * { animation: otl-appear .2s; }
+@media (prefers-reduced-motion: reduce) { .otl-lastweek[data-late="true"] > * { animation: none; } }
 @keyframes otl-shapes { 0%, 100% { opacity: .6; } 50% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .otl-shapes i { animation: none; } }
 @media ${WIDE_FROM} {

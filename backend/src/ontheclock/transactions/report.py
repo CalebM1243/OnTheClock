@@ -6,6 +6,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 
 from ontheclock.luck.compute import LuckTable
+from ontheclock.story.facts import StoryBook
 from ontheclock.transactions.extras import Extras, move_key
 from ontheclock.transactions.grade import MoveGrade, MoveKind, Report, SeasonData, TeamTotal
 from ontheclock.transactions.profiles import Profile, profiles_of
@@ -73,8 +74,14 @@ class Card:
     """Points left on each team's bench (:mod:`.regret`)."""
     luck: LuckTable | None = None
     """Schedule luck of the regular season (:mod:`ontheclock.luck.compute`)."""
+    story: StoryBook | None = None
+    """The facts of every finished week (:mod:`ontheclock.story.facts`)."""
     ungraded_trades: int = 0
     """Completed trades with no grade (picks or money only, or three teams or more)."""
+    owners: Mapping[str, int] = field(default_factory=dict)
+    """Sleeper user id (owner or co-owner) -> roster id; empty for an ESPN league."""
+    long_matchups: Mapping[int, tuple[int, int]] = field(default_factory=dict)
+    """Sleeper: each week of a two-week matchup, with both its weeks."""
 
 
 def card_of(
@@ -88,6 +95,7 @@ def card_of(
     regret: RegretCard | None = None,
     *,
     luck: LuckTable | None = None,
+    story: StoryBook | None = None,
     extras: Extras | None = None,
 ) -> Card:
     extras = extras or Extras()
@@ -107,6 +115,7 @@ def card_of(
         whatif,
         regret,
         luck=luck,
+        story=story,
         ungraded_trades=extras.ungraded,
     )
 

@@ -421,8 +421,8 @@ class Planned:
     def __init__(self, week: int) -> None:
         self.week = week
 
-    async def advice(self, *args: Any, **kwargs: Any) -> Any:
-        return CLAIM.model_copy(update={"week": self.week})
+    async def advice_and_roster_size(self, *args: Any, **kwargs: Any) -> Any:
+        return CLAIM.model_copy(update={"week": self.week}), None
 
     client: Any = None
 

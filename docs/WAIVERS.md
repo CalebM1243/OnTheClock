@@ -1074,6 +1074,11 @@ be added (`waivers/addable.py`). Each move, defense swap and trending player say
 be told, **check that the player isn't on waivers**
 (the page names the added player).
 
+A claim also says when it runs (`claimRuns`; the row reads "Runs Wed 2:00 AM") where that is sure:
+on ESPN the player's own `waiverProcessDate`; on Sleeper the league's next weekly run, for a player
+his team's game put on waivers. It is left out with daily waivers, and for one dropped so lately
+that he is still held back at that run.
+
 * **Sleeper.** A player whose game has kicked off since the league's last weekly run
   (`waiver_day_of_week` at 3 AM Eastern; with daily waivers, `daily_waivers_hour`,
   Pacific) is a claim; a player with no game that week (a bye) counts from the week's last
@@ -1088,6 +1093,17 @@ be told, **check that the player isn't on waivers**
   moves, the defense, the trending players and any pickup in the news; the news on the team's
   own players and the roster stay. Waivers says "Your league has pickups switched off". The
   commissioner can change it any day, so it is read each time and no page says for how long.
+  **Too many players** (more than the league's spots outside injured reserve and the taxi
+  squad, once drafted): Sleeper locks the lineup and pickups, so the lineup and waiver
+  answers carry `overRoster`: how many, whom to drop (the helper's cheapest drop one after
+  another; in a dynasty league the lowest trade value; never a kept player, and nobody
+  when the trade values can't be read), and who may go to a free injured-reserve or taxi
+  spot instead (`waivers/roster_size.py`). Trade values cover only quarterbacks, running
+  backs, receivers and tight ends: in a dynasty league a kicker or defense beyond the
+  league's spots for one is named first, and one the lineup needs, or a defender, never.
+  The taxi squad is offered only before week 1: leagues close it on a day of their own, and
+  what Sleeper's `taxi_deadline` numbers mean isn't documented. The Lineup page waits five
+  seconds for the names, then says only how many. The moves and their numbers don't change.
 * **ESPN.** ESPN's own `status` for the player: `FREEAGENT` or `WAIVERS`. A
   `waiverProcessDate` that has passed since the read counts as free. A free agent whose
   game has started since the read, and any read from an older extension, is unknown.
