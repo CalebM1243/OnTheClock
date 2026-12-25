@@ -67,6 +67,7 @@ from ontheclock.signin import (
     FLOW_SECONDS,
     SESSION_COOKIE,
     Flow,
+    MissingFlowCookieError,
     SignIn,
     SignInError,
 )
@@ -77,6 +78,10 @@ log = logging.getLogger(__name__)
 SIGNIN_REQUESTS_PER_MINUTE = 30
 """Sign-in steps one address may take a minute (each start holds a little memory)."""
 MAX_FORM_BYTES = 4096
+IPHONE_WAY = (
+    "On an iPhone: close this page, then sign in in Safari, remove the app from your "
+    "Home Screen and add it again."
+)
 
 router = APIRouter(include_in_schema=False)
 
@@ -162,7 +167,10 @@ def start(
             return _message_page("Sign-in refused", str(exc), status=400, again=False)
         return RedirectResponse(url, status_code=302)
     tag = link_tag(request.query_params.getlist("from"))
-    url, binding = signin.start_web(next_path, tag=tag, address=request_address(request))
+    tried = request.query_params.getlist("tried") == ["1"]
+    url, binding = signin.start_web(
+        next_path, tag=tag, tried=tried, address=request_address(request)
+    )
     response = RedirectResponse(url, status_code=302)
     _set_cookie(response, FLOW_COOKIE, binding, int(FLOW_SECONDS))
     return response
@@ -183,6 +191,8 @@ async def callback(
         )
     try:
         flow = signin.take_flow(state, request.cookies.get(FLOW_COOKIE))
+    except MissingFlowCookieError as exc:
+        return _message_page("Sign-in didn't finish", f"{exc} {IPHONE_WAY}", status=400)
     except SignInError as exc:
         return _message_page("Sign-in didn't finish", str(exc), status=400)
     if error is not None:
@@ -197,7 +207,13 @@ async def callback(
             store.admit_google,
             user.subject,
             user.email,
-            on_new=partial(usage.signed_up, request.app, user.email.strip().lower(), source),
+            on_new=partial(
+                usage.signed_up,
+                request.app,
+                user.email.strip().lower(),
+                source,
+                tried=flow.tried,
+            ),
         )
     except SignInRefusedError as exc:
         usage.turned_away(request.app, exc.reason)
@@ -324,8 +340,9 @@ class Me(DomainModel):
     """``invite``: only invited people may sign up; ``open``: anyone may; ``full``: open,
     but at a cap right now. Pages word themselves by it."""
     features: list[str] = Field(default_factory=list)
-    """The switchable features that are on for this person, sorted; none when signed out.
-    A page uses it only to show or hide things: the server checks every feature itself."""
+    """The switchable features that are on for this person, sorted; signed out, only
+    those open to strangers. A page uses it only to show or hide things: the server
+    checks every feature itself."""
     front_results: bool = False
     """Whether the public front page may show the replay results (a server setting, off by
     default)."""
@@ -348,10 +365,16 @@ def me(request: Request) -> Me:
     signup = store.signup_stats().state if store is not None else "invite"
     results = request.app.state.settings.front_results
     account = _session_account(request, bearer(request) or cookie_session(request))
-    if account is None:
-        return Me(signed_in=False, google=google, signup=signup, front_results=results)
-    admins: frozenset[str] = request.app.state.settings.admin_email_set
     features: Features = request.app.state.features
+    if account is None:
+        return Me(
+            signed_in=False,
+            google=google,
+            signup=signup,
+            front_results=results,
+            features=features.names_for_strangers(),
+        )
+    admins: frozenset[str] = request.app.state.settings.admin_email_set
     return Me(
         signed_in=True,
         features=features.names_on(account),

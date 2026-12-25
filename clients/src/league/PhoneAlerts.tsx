@@ -6,6 +6,7 @@
 import type { JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
+import { keepCarry } from "./iphone-carry";
 import type { LeagueFetch, Platform } from "./load";
 import {
   loadAlerts,
@@ -173,10 +174,22 @@ function allBody(props: PhoneAlertsProps, on: boolean, waivers: boolean): object
   };
 }
 
-function InstallSteps(): JSX.Element {
+/** The steps, and while they show, the league kept for the app they add. */
+function InstallSteps(props: {
+  readonly platform: Platform;
+  readonly leagueId: string;
+  readonly username: string | null;
+  readonly withKey: boolean;
+}): JSX.Element {
+  const { platform, leagueId, username } = props;
+  useEffect(
+    () => keepCarry(document, platform, leagueId, username),
+    [platform, leagueId, username],
+  );
   return (
     <details class="otl-more">
       <summary>An iPhone only sends alerts to apps on your Home Screen. Do this once</summary>
+      <p class="otl-note">Sign in first, then add it: your sign-in comes along.</p>
       <ol class="otl-steps">
         <li>
           In Safari, tap the <strong>Share</strong> button.
@@ -184,7 +197,12 @@ function InstallSteps(): JSX.Element {
         <li>
           Choose <strong>Add to Home Screen</strong>, then <strong>Add</strong>.
         </li>
-        <li>Open Handcuff from your Home Screen and sign in again there.</li>
+        <li>
+          Open Handcuff from your Home Screen.{" "}
+          {props.withKey
+            ? "Enter your key once more in the app."
+            : "If it asks, sign in once there."}
+        </li>
         <li>Come back to the Lineup tab and turn alerts on.</li>
       </ol>
       <p class="otl-note">Needs iOS 16.4 or newer.</p>
@@ -625,7 +643,14 @@ function CardBody(props: {
         </>
       )}
       {state.kind === "unavailable" && <p class="otl-note">{state.reason}</p>}
-      {state.kind === "install" && <InstallSteps />}
+      {state.kind === "install" && (
+        <InstallSteps
+          platform={props.platform}
+          leagueId={props.leagueId}
+          username={props.username}
+          withKey={props.token !== ""}
+        />
+      )}
       {state.kind === "unsupported" && (
         <p class="otl-note">This browser can't receive alerts. Try Chrome or Safari on a phone.</p>
       )}

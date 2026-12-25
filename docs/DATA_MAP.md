@@ -126,6 +126,20 @@ Shared, not per account (public data, or counters):
 | Sleeper API | league, draft and user ids the person asks about | Sleeper league pages and drafts (read by the server) |
 | Fantasy Football Calculator API | nothing about a person: public ADP lists, read by the `ffc snapshot` command | daily July to mid-September, run by the owner or a scheduled job, never by the server |
 
+## In the browser (the web app's cache)
+
+The service worker (`clients/src/dashboard/public/sw.js`) keeps two files of ours in the
+browser's cache, `offline.html` and `offline.js`, the "No signal" screen, and, once the
+app is on the home screen, a record holding only the word `installed`. Never a league,
+a lineup, an API answer or a normal page.
+
+While the League page shows an iPhone or iPad the steps to add it to the Home Screen, it
+keeps one cookie, `otc_carry` (that page's path only, `Secure`, `SameSite=Strict`, one
+day): the chosen league as an alert's link writes it, `lineup/sleeper/{league}/{username}`
+or `lineup/espn/{league}`, never an access key or a sign-in. It comes to the server with
+that page's requests; the server reads and logs none of it. The home-screen app reads it
+once and deletes it; signing out, deleting the account or saving another key deletes it.
+
 ## In the browser (extension storage)
 
 Settings, the sign-in (or access key), the panel's layout, and for the ESPN leagues kept

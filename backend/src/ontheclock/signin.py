@@ -84,6 +84,11 @@ class SignInError(Exception):
     """A sign-in that can't go on. The message is safe to show the person."""
 
 
+class MissingFlowCookieError(SignInError):
+    """A browser's sign-in came back with no sign-in cookie at all: cookies are blocked,
+    or (on an iPhone) it was finished somewhere with cookies of its own."""
+
+
 @dataclass(frozen=True)
 class Flow:
     """A sign-in sent to Google and not back yet."""
@@ -268,7 +273,8 @@ class SignIn:
             or flow.binding is None
             or not secrets.compare_digest(_digest(binding), flow.binding)
         ):
-            raise SignInError(
+            refusal = MissingFlowCookieError if binding is None else SignInError
+            raise refusal(
                 "This sign-in was started in another browser (or its cookie was blocked). "
                 "Start again here."
             )

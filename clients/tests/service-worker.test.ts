@@ -25,9 +25,14 @@ function worker(windows: any[] = []) {
     skipWaiting: vi.fn(),
     addEventListener: (type: string, f: Handler) => void handlers.set(type, f),
   };
+  // What tests/offline.test.ts looks at closely; here it only has to be there.
+  const caches = {
+    open: () => Promise.reject(new Error("no storage here")),
+    keys: () => Promise.resolve([]),
+  };
   // The worker is a plain script, not a module: run it with this `self`.
   // eslint-disable-next-line @typescript-eslint/no-implied-eval
-  new Function("self", readFileSync(join(PUBLIC, "sw.js"), "utf8"))(self);
+  new Function("self", "caches", readFileSync(join(PUBLIC, "sw.js"), "utf8"))(self, caches);
   const fire = async (type: string, event: object = {}): Promise<void> => {
     let work: Promise<unknown> = Promise.resolve();
     handlers.get(type)?.({ ...event, waitUntil: (p: Promise<unknown>) => (work = p) });
@@ -124,10 +129,6 @@ describe("the service worker", () => {
       url: `${SCOPE}league/#lineup`,
     });
     expect(open.openWindow).not.toHaveBeenCalled();
-  });
-
-  it("answers no request, so nothing is ever served from a cache", () => {
-    expect(worker().handlers.has("fetch")).toBe(false);
   });
 });
 
