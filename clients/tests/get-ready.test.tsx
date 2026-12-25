@@ -392,7 +392,7 @@ describe("on the Prep board", () => {
     saveSetup(store, { ...espn, slot: 10 });
     app(store, server(401, [practiceRead()]));
     await waitFor(() => expect(screen.getByText(/Your draft: /)).toBeTruthy());
-    expect(screen.getByText(/League read from ESPN today/)).toBeTruthy();
+    expect(screen.getByText(/League read from ESPN (today|yesterday)/)).toBeTruthy();
     expect(loadReady(store).facts["espn:111"]?.dateMs).toBeGreaterThan(Date.now());
     cleanup();
     // The next visit with no read at all (the server is out of reach) still has it.

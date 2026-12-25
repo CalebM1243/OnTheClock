@@ -287,7 +287,7 @@ function Swap(props: {
           ""
         ) : (
           <span class="otl-by-when">
-            <Icon name="clock" size={14} /> Do this before {dayAndTime(at)}.
+            <Icon name="clock" size={14} /> Do this before {dayAndTime(at, Date.now())}.
           </span>
         ),
       ]}
