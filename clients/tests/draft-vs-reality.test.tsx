@@ -258,7 +258,9 @@ describe("draft vs reality page", () => {
     render(<LeagueApp serverUrl={BASE} storage={store} fetch={fetch} now={() => 0} />);
     await openTab("Draft vs reality");
     expect(await screen.findByText("Draft grades in hindsight")).toBeTruthy();
-    expect(urls.some((u) => u.endsWith(`/sleeper/leagues/${LEAGUE}/draft-report`))).toBe(true);
+    expect(urls.some((u) => u.includes(`/sleeper/leagues/${LEAGUE}/draft-report?user=`))).toBe(
+      true,
+    );
   });
 
   it("feeds the season recap's draft awards, keepers left out", () => {
@@ -274,7 +276,7 @@ describe("draft vs reality page", () => {
     saveChoice(store, { leagueId: LEAGUE, username: "someone" });
     const card = { moves: [], teams: [], weeksGraded: 9, readAt: null, teamNames: {} };
     const fetch: LeagueFetch = (url) =>
-      Promise.resolve(answer(200, url.endsWith("/draft-report") ? REPORT : card));
+      Promise.resolve(answer(200, url.includes("/draft-report") ? REPORT : card));
     render(<LeagueApp serverUrl={BASE} storage={store} fetch={fetch} now={() => 0} />);
     await openTab("Season recap");
     expect(await screen.findByText("Draft steal")).toBeTruthy();

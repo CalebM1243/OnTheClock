@@ -4,6 +4,24 @@ import { UNREACHABLE } from "../core/words";
 export const OUR_SIDE = "Something went wrong on our side. Try again in a minute.";
 export const NO_CONNECTION = UNREACHABLE;
 
+/** A server sentence that starts with the site it could not read from. */
+const NAMED = /^(Sleeper|ESPN) (?:isn't answering|is unavailable)/;
+/** The same, as the pages say it. */
+const DOWN = /^(Sleeper|ESPN) isn't answering right now\. Try again in a minute\.$/;
+
+/** The site a 503 says it couldn't read from, as a whole sentence; `null` when it says none. */
+export function siteDown(status: number, detail: unknown): string | null {
+  if (status !== 503 || typeof detail !== "string") return null;
+  const site = NAMED.exec(detail)?.[1];
+  return site === undefined ? null : `${site} isn't answering right now. Try again in a minute.`;
+}
+
+/** Whose fault a failed read was, from what it said: for the line over a kept answer. */
+export function siteWhy(message: unknown): string | undefined {
+  const site = typeof message === "string" ? DOWN.exec(message)?.[1] : undefined;
+  return site === undefined ? undefined : `We can't reach ${site} right now.`;
+}
+
 /** Words that show the text was not written for the person reading it. */
 const INTERNAL = /internal server error|traceback|\.json\b|\.py\b|[\\/][\w.-]+[\\/]/i;
 

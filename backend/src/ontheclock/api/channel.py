@@ -93,7 +93,7 @@ import json
 import logging
 import math
 import time
-from collections import Counter
+from collections import Counter, OrderedDict
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Annotated, Any, Literal, Protocol
@@ -272,6 +272,8 @@ class ChannelLimits:
     Counted before the hello, when nothing else is known."""
     per_account: int = 6
     """Connections one account may hold (counted after its hello)."""
+    max_waiting: int = 200
+    """Connections waiting to sign in, counted apart from ``max_connections``."""
     hello_seconds: float = 5.0
     max_hello_bytes: int = 2048
     send_seconds: float = 10.0
@@ -382,9 +384,13 @@ class LiveChannels:
         self.monotonic = monotonic
         self._by_client: Counter[str] = Counter()
         self._by_account: Counter[str] = Counter()
+        self._waiting: OrderedDict[int, tuple[str, Socket]] = OrderedDict()
+        self._signed_in = 0
         self._closing = asyncio.Event()
         self._nobody = asyncio.Event()
         self._nobody.set()
+        self.on_watch: Callable[[Caller], None] | None = None
+        """Told of each caller let in to watch a draft (usage counts)."""
         # The board as text, per followed draft: serialised once per change, not once
         # per connection.
         self._frames: WeakKeyDictionary[DraftSession, tuple[object, str]] = WeakKeyDictionary()
@@ -449,12 +455,19 @@ class LiveChannels:
         if limited:
             await self.close_socket(socket, TOO_MANY, "too many requests; try again in a minute")
             return
-        if len(self) >= limits.max_connections or self._by_client[client] >= limits.per_client:
+        if self._by_client[client] >= limits.per_client:
             await self.close_socket(socket, TOO_MANY, "too many connections")
             return
         self._by_client[client] += 1
         self._nobody.clear()
+        self._waiting[id(socket)] = (client, socket)
         try:
+            if len(self._waiting) > limits.max_waiting:
+                held = Counter(who for who, _ in self._waiting.values())
+                most = max(held.values())
+                drop = next(k for k, (who, _) in self._waiting.items() if held[who] == most)
+                oldest = self._waiting.pop(drop)[1]
+                await self.close_socket(oldest, TOO_MANY, "too many connections")
             await self._serve(socket, draft_id, client, cookie_token)
         except _GoneError:
             pass
@@ -462,6 +475,7 @@ class LiveChannels:
             log.exception("live channel for draft %s failed (%s)", draft_id, type(exc).__name__)
             await self.close_socket(socket, UNAVAILABLE, "something went wrong; connect again")
         finally:
+            self._waiting.pop(id(socket), None)
             self._by_client[client] -= 1
             if self._by_client[client] <= 0:
                 del self._by_client[client]
@@ -481,6 +495,20 @@ class LiveChannels:
             code = {401: UNAUTHORIZED, 429: TOO_MANY}.get(status, UNAVAILABLE)
             await self.close_socket(socket, code, detail)
             return
+        if self._waiting.pop(id(socket), None) is None:
+            return  # closed while its key was being checked
+        if self._signed_in >= self.limits.max_connections:
+            await self.close_socket(socket, TOO_MANY, "too many connections")
+            return
+        self._signed_in += 1
+        try:
+            await self._serve_signed_in(socket, draft_id, hello, verdict)
+        finally:
+            self._signed_in -= 1
+
+    async def _serve_signed_in(
+        self, socket: Socket, draft_id: str, hello: Hello, verdict: Caller
+    ) -> None:
         if self._may_read is not None and not self._may_read(verdict, draft_id):
             # The same answer as for a draft that doesn't exist: an id says nothing.
             await self.close_socket(socket, NOT_FOUND, "no such draft")
@@ -533,6 +561,8 @@ class LiveChannels:
                     socket, NOT_FOUND, f"no team in slot {hello.slot} of this draft"
                 )
                 return
+        if self.on_watch is not None:
+            self.on_watch(caller)
         await _Connection(self, socket, draft_id, session, manager_id, hello, caller).run()
 
     async def tell_moved(
@@ -1108,7 +1138,7 @@ class _Connection:
         else:
             if served.advice.engine_version != self.session.engine.version:
                 self.advise_after = 0.0  # the board moved while it was worked out
-            elif served is not self.sent_advice:
+            elif served is not self.sent_advice and not self._outdone(served):
                 self.sent_advice = served
                 self.sent_no_advice = None
                 await self._send_advice(served)
@@ -1140,6 +1170,21 @@ class _Connection:
                     # service may not hold the new report yet), the tick will do.
                     self.reasked_for = fresher
                     self.advise_after = 0.0
+
+    def _outdone(self, served: ServedAdvice) -> bool:
+        """Whether this is a quick answer and the advice last sent a finished one for the
+        same team and board. Newer odds start the work again with a quick answer, which
+        may name another player for a second and then go back: the finished one stands
+        until the next finished one (at a tick)."""
+        sent = self.sent_advice
+        return (
+            served.plan_pending
+            and sent is not None
+            and not sent.plan_pending
+            and self.advised_board == (self.session, served.advice.engine_version)
+            and sent.advice.engine_version == served.advice.engine_version
+            and sent.advice.manager_id == served.advice.manager_id
+        )
 
     async def _busy(self) -> None:
         """No place for advice yet: say so once (the panel keeps the board)."""

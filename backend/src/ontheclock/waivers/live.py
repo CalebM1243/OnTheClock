@@ -634,6 +634,10 @@ def advise(
         else m
         for m in moves
     )
+    # (imported here: it builds on this module's types)
+    from ontheclock.waivers.counted import counted
+
+    moves = counted(moves, view, helper.horizon)
     ordered = sorted(listed, key=lambda p: (-worth.get(p, 0.0), p))
     if started:
         # Played players are worth 0 to the lineup, so the table would read as random:

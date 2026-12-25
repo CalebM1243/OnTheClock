@@ -121,6 +121,9 @@ class Settings(BaseSettings):
     Waivers or Lineup page would (this and next week's projections, the season's, this
     season's weekly stats, the schedule, ESPN's week), so the first page after a deploy
     doesn't wait for them. Off: the first page reads them itself."""
+    usage_counts: bool = True
+    """Note which parts of the app each account used on which day, for totals only
+    (:mod:`ontheclock.usage`; needs ``accounts_db``). Off: nothing new is noted."""
     espn_waiver_form: bool = True
     """ESPN waiver pages: corrected kicker and defense values from Sleeper's weekly stats,
     and the lower claim floor (docs/WAIVERS.md, "ESPN leagues"). Off: ESPN's own numbers
@@ -309,6 +312,10 @@ class Settings(BaseSettings):
     where Google sends people back after sign-in, and the only origin whose pages may
     use a sign-in cookie. Not set: ``https://`` + Railway's ``RAILWAY_PUBLIC_DOMAIN``
     if there is one (see :attr:`public_origin`)."""
+    search_listing: bool = False
+    """Let search engines list the public pages (:mod:`ontheclock.api.search`). Off, every
+    answer says "noindex" and nothing is listed. On, only the pages a stranger can read are,
+    and only under ``public_url``, which must then be set (:attr:`search_problem`)."""
     google_client_id: str | None = None
     """The Google OAuth client's id (Google Cloud console, "Credentials"). With
     ``google_client_secret`` and ``accounts_db`` it turns on Sign in with Google."""
@@ -640,6 +647,25 @@ class Settings(BaseSettings):
                 "ONTHECLOCK_ADVICE_CONSENSUS=all can't be used with ONTHECLOCK_SIGNUP=open: "
                 "on an open server the expert ranks stay with the operator. Use "
                 "ONTHECLOCK_ADVICE_CONSENSUS=owner (only the operator's drafts use them) or off"
+            )
+        return None
+
+    @property
+    def search_problem(self) -> str | None:
+        """Why search engines can't be let in, if they can't: a listed address is hard to
+        take back, so it must be the site's own, not the host's."""
+        if not self.search_listing:
+            return None
+        origin = self.public_origin
+        if self.public_url is None or origin is None or not origin.startswith("https://"):
+            return (
+                "ONTHECLOCK_SEARCH_LISTING=true needs ONTHECLOCK_PUBLIC_URL set to the "
+                "site's own https:// address: that is the address search engines will list"
+            )
+        if origin.endswith(".railway.app"):
+            return (
+                "ONTHECLOCK_SEARCH_LISTING=true can't be used with a railway.app address: "
+                "set ONTHECLOCK_PUBLIC_URL to the site's own domain first"
             )
         return None
 

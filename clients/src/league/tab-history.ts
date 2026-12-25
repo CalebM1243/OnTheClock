@@ -32,12 +32,10 @@ export interface HistoryPage {
   };
   readonly scrollY?: number;
   addEventListener(type: "popstate", listener: (event: { readonly state: unknown }) => void): void;
-  addEventListener(type: "pagehide" | "pageshow", listener: () => void): void;
   removeEventListener(
     type: "popstate",
     listener: (event: { readonly state: unknown }) => void,
   ): void;
-  removeEventListener(type: "pagehide" | "pageshow", listener: () => void): void;
 }
 
 const MARK = "ontheclock-league-tab";
@@ -64,21 +62,13 @@ function keepScroll(page: HistoryPage): void {
 }
 
 /** The browser's own restoring runs before the tab is drawn, so it lands short. It is
- * turned off while the page is open and back on as it is left, for a return from another
- * page. */
-function ownScrolling(page: HistoryPage): () => void {
-  const set = (value: "auto" | "manual") => (): void => {
-    if (page.history.scrollRestoration !== undefined) page.history.scrollRestoration = value;
+ * turned off while the page is open; coming back from another page is site/place.ts's. */
+function ownScrolling({ history }: HistoryPage): () => void {
+  const set = (value: "auto" | "manual"): void => {
+    if (history.scrollRestoration !== undefined) history.scrollRestoration = value;
   };
-  const [mine, theirs] = [set("manual"), set("auto")];
-  mine();
-  page.addEventListener("pagehide", theirs);
-  page.addEventListener("pageshow", mine);
-  return () => {
-    theirs();
-    page.removeEventListener("pagehide", theirs);
-    page.removeEventListener("pageshow", mine);
-  };
+  set("manual");
+  return () => set("auto");
 }
 
 export function browserTabHistory(page: HistoryPage): TabHistory {
