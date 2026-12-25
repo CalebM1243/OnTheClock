@@ -137,6 +137,12 @@ class WhatIfSideOut(DomainModel):
 class WhatIfTradeOut(DomainModel):
     week: int
     sides: list[WhatIfSideOut]
+    picks: int = Field(default=0, exclude_if=lambda v: not v, json_schema_extra=OMITTED_WHEN_OFF)
+    """How many draft picks changed hands too."""
+    money: bool = Field(
+        default=False, exclude_if=lambda v: not v, json_schema_extra=OMITTED_WHEN_OFF
+    )
+    """Waiver money changed hands too."""
 
 
 class WhatIfGameOut(DomainModel):
@@ -202,6 +208,8 @@ class WhatIfOut(DomainModel):
                         WhatIfSideOut(team=s.team, gets=list(s.gets), gives=list(s.gives))
                         for s in t.sides
                     ],
+                    picks=t.picks,
+                    money=t.money,
                 )
                 for t in w.trades
             ],

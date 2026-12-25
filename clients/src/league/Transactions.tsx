@@ -14,7 +14,7 @@ import type { CardMoveOut, TransactionCard } from "../core/api.gen";
 import { TeamDisc } from "../site/TeamDisc";
 import { Faces, Face } from "./faces";
 import { Charts } from "./Charts";
-import { extrasWords, hasExtras, leaderboard, type Highlight } from "./insights";
+import { extrasWords, hasExtras, leaderboard, nothingBut, type Highlight } from "./insights";
 import { teamLabel, type TeamNames as Names } from "./names";
 import { Figure, toneOf, type Tone } from "./TeamRow";
 import { ShowAll } from "./ShowAll";
@@ -469,11 +469,6 @@ function SideColumn(props: {
       </p>
     </div>
   );
-}
-
-/** What a side with no player got instead, without the number of picks. */
-function nothingBut(move: CardMoveOut): string {
-  return extrasWords(move).replace(/^\d+ draft picks?/, "draft picks") || "nothing";
 }
 
 function capital(words: string): string {

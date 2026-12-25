@@ -23,6 +23,7 @@ from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 
+from ontheclock.transactions.extras import MoveKey, move_key
 from ontheclock.transactions.grade import (
     Move,
     MoveKind,
@@ -88,6 +89,10 @@ class WhatIfSide:
 class WhatIfTrade:
     week: int
     sides: tuple[WhatIfSide, WhatIfSide]
+    picks: int = 0
+    """Draft picks that changed hands too."""
+    money: bool = False
+    """Waiver money changed hands too."""
 
 
 @dataclass(frozen=True)
@@ -130,9 +135,11 @@ def whatif_of(
     schedule: Schedule,
     names: Mapping[str, str],
     matchup_weeks: Mapping[int, tuple[int, ...]] | None = None,
+    money: frozenset[MoveKey] = frozenset(),
 ) -> WhatIf | None:
     """``None`` when there is nothing to show: no trades, or no scored games.
-    ``matchup_weeks``: see :func:`weeks_of`."""
+    ``matchup_weeks``: see :func:`weeks_of`. ``money``: the trades waiver money moved
+    in."""
     trades = [m for m in moves if m.kind is MoveKind.TRADE and len(m.sides) == 2]
     games = tuple(g for g in schedule.games if g.week <= schedule.regular_weeks)
     if not trades or not games:
@@ -160,7 +167,7 @@ def whatif_of(
                 cells.append(_cell(data, trades, team, matchup, spans))
     return WhatIf(
         tuple(teams),
-        tuple(_trade(t, names) for t in trades),
+        tuple(_trade(t, names, move_key(t) in money) for t in trades),
         games,
         tuple(cells),
         schedule.regular_weeks,
@@ -266,7 +273,7 @@ def _undo(
     return without | {player for player, count in net.items() if count < 0}
 
 
-def _trade(move: Move, names: Mapping[str, str]) -> WhatIfTrade:
+def _trade(move: Move, names: Mapping[str, str], money: bool) -> WhatIfTrade:
     a, b = (
         WhatIfSide(
             s.team,
@@ -275,7 +282,7 @@ def _trade(move: Move, names: Mapping[str, str]) -> WhatIfTrade:
         )
         for s in move.sides
     )
-    return WhatIfTrade(move.week, (a, b))
+    return WhatIfTrade(move.week, (a, b), move.picks, money)
 
 
 def schedule_of_weeks(

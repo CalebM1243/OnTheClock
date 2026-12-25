@@ -59,20 +59,28 @@ function addSide(row: number[], side: Side): void {
   }
 }
 
+/** What changed hands in a move besides players. */
+type Extras = Pick<CardMoveOut, "picks" | "money">;
+
 /** A trade with draft picks or waiver money in it: the points leave them out, so it has
  * no winner. */
-export function hasExtras(move: CardMoveOut): boolean {
+export function hasExtras(move: Extras): boolean {
   return (move.picks ?? 0) > 0 || move.money === true;
 }
 
 /** What else changed hands, in words ("" when only players did). */
-export function extrasWords(move: CardMoveOut): string {
+export function extrasWords(move: Extras): string {
   const picks = move.picks ?? 0;
   const parts = [
     ...(picks > 0 ? [picks === 1 ? "1 draft pick" : `${picks} draft picks`] : []),
     ...(move.money === true ? ["waiver money"] : []),
   ];
   return parts.join(" and ");
+}
+
+/** What one team got when it got no player, without the number of picks. */
+export function nothingBut(move: Extras): string {
+  return extrasWords(move).replace(/^\d+ draft picks?/, "draft picks") || "nothing";
 }
 
 export interface Highlight {

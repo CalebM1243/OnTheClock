@@ -197,7 +197,10 @@ class TransactionService:
             return positions.get(player), teams.get(player)
 
         schedule = sleeper_schedule(league_season)
-        whatif = await asyncio.to_thread(whatif_of, data, moves_in, schedule, names)
+        extras = extras_of(league_season)
+        whatif = await asyncio.to_thread(
+            whatif_of, data, moves_in, schedule, names, None, extras.money
+        )
         regret = await asyncio.to_thread(regret_of, data, names, schedule, None, about)
         if league_season.best_ball:
             regret = replace(regret, best_ball=True)
@@ -214,7 +217,7 @@ class TransactionService:
             whatif=whatif,
             luck=luck_of(schedule, _standings(league_season)),
             regret=regret,
-            extras=extras_of(league_season),
+            extras=extras,
         )
         return replace(card, trades_closed=trades_closed(league, upto))
 

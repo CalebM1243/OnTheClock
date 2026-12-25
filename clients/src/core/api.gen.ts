@@ -2332,6 +2332,8 @@ export interface WhatIfSideOut {
 }
 
 export interface WhatIfTradeOut {
+  readonly money?: boolean;
+  readonly picks?: number;
   readonly sides: readonly WhatIfSideOut[];
   readonly week: number;
 }

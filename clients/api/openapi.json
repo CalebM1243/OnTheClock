@@ -12478,6 +12478,18 @@
    "WhatIfTradeOut": {
     "additionalProperties": false,
     "properties": {
+     "money": {
+      "default": false,
+      "title": "Money",
+      "type": "boolean",
+      "x-omitted": true
+     },
+     "picks": {
+      "default": 0,
+      "title": "Picks",
+      "type": "integer",
+      "x-omitted": true
+     },
      "sides": {
       "items": {
        "$ref": "#/components/schemas/WhatIfSideOut"

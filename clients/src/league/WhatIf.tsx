@@ -12,6 +12,7 @@ import type { WhatIfOut } from "../core/api.gen";
 import { TeamDisc } from "../site/TeamDisc";
 import { teamLabel, type TeamNames } from "./names";
 import { More } from "./More";
+import { nothingBut } from "./insights";
 import { plural } from "./plural";
 import { toneOf } from "./TeamRow";
 import { finding, isOver, winsApart } from "./whatif-words";
@@ -136,7 +137,7 @@ function TradeList(props: {
           WhatIfOut["trades"][number]["sides"][number],
           (typeof trade.sides)[number],
         ];
-        const got = (side: typeof a): string => side.gets.join(", ") || "nothing";
+        const got = (side: typeof a): string => side.gets.join(", ") || nothingBut(trade);
         return (
           <li key={index}>
             <label class="otw-trade">

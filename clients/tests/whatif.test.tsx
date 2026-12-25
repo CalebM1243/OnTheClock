@@ -217,4 +217,22 @@ describe("the what-if table", () => {
     fireEvent.click(screen.getByRole("button", { name: "Turn all off" }));
     expect(finding()).toContain("Without the trades,");
   });
+
+  it("says a team got picks or money, not nothing (#1579)", () => {
+    const sold: WhatIfOut["trades"][number]["sides"] = [
+      { team: 1, gets: ["Star Back"], gives: [] },
+      { team: 2, gets: [], gives: ["Star Back"] },
+    ];
+    const line = (extra: Partial<WhatIfOut["trades"][number]>): string => {
+      const trade = { week: 1, sides: sold, ...extra };
+      render(<WhatIf whatif={{ ...WHATIF, trades: [trade] }} names={{}} />);
+      const text = document.querySelector(".otw-got")?.textContent ?? "";
+      cleanup();
+      return text;
+    };
+    expect(line({ picks: 2 })).toContain("Team 2 got draft picks");
+    expect(line({ money: true })).toContain("Team 2 got waiver money");
+    // An answer saved before the fields existed.
+    expect(line({})).toContain("Team 2 got nothing");
+  });
 });
