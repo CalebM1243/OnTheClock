@@ -44,6 +44,13 @@ are **not** in any training run yet: ESPN rooms draft from ESPN's ranking, which
 models don't have for past seasons, so whether these drafts help the models must be
 measured first (Caleb's rule: nothing that makes the predictions worse).
 
+**Packed on disk** (#1638): a draft's JSON repeats its field names for every pick, so it
+is stored compressed (:func:`_pack`), about a seventh of the size. Nothing is left out:
+unpacking gives the same JSON back. The packed row is itself a small JSON object that
+names its platform, so a server gone back to an earlier version starts, lists and deletes
+such a league as before; only its export leaves it out. Rows written unpacked stay as
+they are and are read as before.
+
 **Encryption at rest** (security review, December 2026): with a data key
 (``ONTHECLOCK_DATA_KEY``, :mod:`ontheclock.sealing`) each stored draft is sealed with
 AES-256-GCM, bound to its row (account, league, season). The key and the hashing salt
@@ -62,19 +69,19 @@ listed so its owner can delete it.
 
 from __future__ import annotations
 
+import base64
 import contextlib
 import json
 import logging
 import shutil
 import sqlite3
 import threading
+import zlib
 from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-
-from pydantic import ValidationError
 
 from ontheclock.damaged import verify
 from ontheclock.prediction.corpus import CorpusDraft, UserHasher
@@ -101,6 +108,10 @@ draft an account starts imports its league's recent past seasons again (ESPN: up
 which restarts their clocks; older seasons, and leagues nobody has drafted in for three
 years, are dropped. So an active league keeps about 8 seasons, not the 10 the store
 allows."""
+MAX_UNPACKED_BYTES = 5_000_000
+"""Far above the largest draft :data:`MAX_PICKS` allows: unpacking stops there."""
+_PACKED = '{"packed":'
+"""How a packed row starts. A draft's own JSON never starts this way."""
 IMPORTS_FILE = "imports.sqlite3"
 """The file, beside the accounts file."""
 
@@ -125,6 +136,28 @@ class ImportLimitError(ValueError):
 
 class ImportsClosedError(RuntimeError):
     """The store was opened only to delete (its key or salt is missing or wrong)."""
+
+
+def _pack(draft: CorpusDraft) -> str:
+    """The text a draft is kept as: its JSON compressed, and the platform in the clear
+    (inside the seal). Base85 keeps it plain text that needs no escaping."""
+    packed = base64.b85encode(zlib.compress(draft.model_dump_json().encode(), 9)).decode()
+    return json.dumps({"packed": packed, "platform": draft.platform}, separators=(",", ":"))
+
+
+def _unpack(text: str) -> str:
+    """The draft's JSON from a stored text, packed or not. Raises ``ValueError`` for a
+    packed row that is damaged."""
+    if not text.startswith(_PACKED):
+        return text
+    try:
+        unzip = zlib.decompressobj()
+        data = unzip.decompress(base64.b85decode(json.loads(text)["packed"]), MAX_UNPACKED_BYTES)
+    except (zlib.error, KeyError, TypeError) as exc:
+        raise ValueError("a packed draft that can't be unpacked") from exc
+    if not unzip.eof:
+        raise ValueError("a packed draft that is cut short or too large")
+    return data.decode()
 
 
 @dataclass(frozen=True)
@@ -473,7 +506,7 @@ class ImportStore:
             if league not in leagues and len(leagues) >= MAX_LEAGUES:
                 raise ImportLimitError(f"an account may keep {MAX_LEAGUES} imported leagues")
             sealed = [
-                (a, lg, season, self._seal(a, lg, season, d.model_dump_json()))
+                (a, lg, season, self._seal(a, lg, season, _pack(d)))
                 for a, lg, season, d in rows
             ]
             self._check_room(db, account, league, sealed)
@@ -599,9 +632,10 @@ class ImportStore:
             ).fetchall()
         unread = 0
         for account, league, season, stored in rows:
+            text = self._open(account, league, season, stored)
             try:
-                draft = CorpusDraft.model_validate_json(self._open(account, league, season, stored))
-            except ValidationError:
+                draft = CorpusDraft.model_validate_json(_unpack(text))
+            except ValueError:  # pydantic's ValidationError is one too
                 unread += 1
                 continue
             yield draft
