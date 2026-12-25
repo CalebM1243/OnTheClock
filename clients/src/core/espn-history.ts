@@ -161,8 +161,9 @@ export function scheduleUrl(page: LeaguePage): string {
   return `${READS}/${page.season}/segments/0/leagues/${page.leagueId}` + "?view=mStandings";
 }
 
-/** The games in a schedule payload that have a score for both teams (a bye or an
- * unplayed week is left out), at most `MAX_WEEKS` weeks. */
+/** The finished games in a schedule payload that have a score for both teams (a bye, an
+ * unplayed week or a game ESPN still calls `UNDECIDED` is left out), at most
+ * `MAX_WEEKS` weeks. */
 export function parseGames(payload: unknown): HistoryGame[] {
   const out: HistoryGame[] = [];
   for (const raw of list(obj(payload).schedule)) {
@@ -175,6 +176,7 @@ export function parseGames(payload: unknown): HistoryGame[] {
     const homeScore = home.totalPoints;
     const awayScore = away.totalPoints;
     if (
+      game.winner === "UNDECIDED" ||
       week === null ||
       week < 1 ||
       week > MAX_WEEKS ||

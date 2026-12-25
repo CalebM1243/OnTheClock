@@ -19,6 +19,7 @@ POINTS = {"star": 20.0, "bad1": 6.0, "bad2": 5.0, "bad3": 5.0, "other": 8.0}
 class _Player:
     def __init__(self, pid: str) -> None:
         self.first_name, self.last_name, self.position = "P", pid, "RB"
+        self.team = "KC"
 
 
 class _Row:
@@ -316,3 +317,15 @@ def test_a_cancelled_read_cancels_its_waiters_and_is_forgotten() -> None:
         assert service._kept == {}
 
     asyncio.run(run())
+
+
+def test_the_card_uses_the_score_the_commissioner_set() -> None:
+    answers = _league()
+    first, second = answers[f"/league/{LEAGUE}/matchups/2"]
+    answers[f"/league/{LEAGUE}/matchups/2"] = [first | {"custom_points": 0.0}, second]
+    card = asyncio.run(_service(_Client(answers)).report(LEAGUE))
+    assert card.luck is not None
+    one = next(t for t in card.luck.teams if t.team == 1)
+    assert one.points_for == sum(
+        answers[f"/league/{LEAGUE}/matchups/{w}"][0]["points"] for w in (1, 3)
+    )

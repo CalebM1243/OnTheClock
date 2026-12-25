@@ -324,7 +324,7 @@ or rolls back opens a `deploy-alert` issue, which GitHub emails
 ([MONITORING.md](MONITORING.md)). The steps:
 
 1. it picks what to deploy: the **newest commit on main whose checks have all passed**,
-   at or after the merged commit (`deploy/deploy_target.py`). It waits (30 minutes at
+   at or after the merged commit (`deploy/deploy_target.py`). It waits (an hour at
    most) while the merged commit's checks run, and deploys nothing if one failed. When
    merges come faster than the checks run, each run still deploys the newest ready
    commit, so the server never falls more than one round of checks behind (before
@@ -334,7 +334,8 @@ or rolls back opens a `deploy-alert` issue, which GitHub emails
    drafts, captures health, the weekly audit) attaches to whatever commit is newest on
    main, and a Sleeper or ESPN that misbehaves must not hold back a finished fix; each
    of those reports its own failure (#981). The server health check's own checks
-   (`monitor:`) aren't waited for either;
+   (`monitor:`) aren't waited for either, nor are the dependency audit and the store
+   zip, though a failure of theirs seen by then stops the deploy;
 2. it waits while a draft is under way: `/healthz` says how many running (or paused)
    drafts someone follows (`"liveDrafts"`; a practice draft used in the last 10 minutes
    and a by-hand board used in the last 30 count too), and a deploy restarts the server, which with
@@ -666,7 +667,9 @@ session. The database keeps only hashes of sessions, like keys. Details:
   phone alerts and their settings, ESPN copies), so nobody sees another's data.
 * **Changing `SCHEMA_VERSION`** in `accounts.py` or `imports.py`: a rolled-back server
   refuses a newer file. Release a version that can run on the new schema first, then the
-  one that writes it (`test_damaged_files.py` pins both numbers).
+  one that writes it (`test_damaged_files.py` pins both numbers). The drafts stored
+  inside `imports.sqlite3` follow no such rule: an older server skips one it can't read
+  (it stays in the file, and is read again on the newer version).
 * **"The API is closed"** (503): `ONTHECLOCK_ACCOUNTS_DB` is not set.
 * **"Sign-in is not set up"**: one of `ONTHECLOCK_GOOGLE_CLIENT_ID`,
   `ONTHECLOCK_GOOGLE_CLIENT_SECRET` or `ONTHECLOCK_ACCOUNTS_DB` is missing (the server's

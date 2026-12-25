@@ -34,8 +34,9 @@ Store = Annotated[EspnNumbers, Depends(_store)]
 
 @router.get("")
 def espn_numbers(request: Request, store: Store) -> dict[str, Any]:
-    """Every kept copy, with its size and SHA-256, and the numbers of the accounts that
-    exist (so the PC drops the copies of an account that was deleted)."""
+    """Every kept copy, with its size and SHA-256, the numbers of the accounts that
+    exist (so the PC drops the copies of an account that was deleted), and the accounts
+    file's random id (another one means the numbers started again, #1296)."""
     try:
         files = store.files()
     except OSError as exc:
@@ -47,6 +48,7 @@ def espn_numbers(request: Request, store: Store) -> dict[str, Any]:
         "total": len(files),
         "files": [asdict(kept) for kept in files],
         "accounts": None if accounts is None else sorted(a.id for a in accounts.accounts()),
+        "accountsFile": None if accounts is None else accounts.file_id,
     }
 
 

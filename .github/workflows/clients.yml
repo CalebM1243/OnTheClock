@@ -13,11 +13,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: clients-${{ github.ref }}
+  group: clients-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
   # A newer push replaces a pull request's run. On main nothing is cancelled: the deploy
   # follows only a completed backend run and waits for every check on the commit, so a
   # merge cancelling the run before it left main undeployed (12-16, five merges in a row).
-  # A main run waits for the one under way; GitHub keeps only the newest waiting.
+  # On main every commit is its own group: a merge used to wait for the whole run of the
+  # merge before it (up to 13 minutes, 12-24), and the deploy takes the newest that passed.
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 defaults:
@@ -155,6 +156,49 @@ jobs:
             echo "the connection check passed against a server that drops every connection"
             exit 1
           fi
+
+  # The same page checks that need no extension, in WebKit: every browser on an iPhone uses
+  # Safari's engine, and Chromium alone cannot see a fault that only it has (#1219 is one).
+  # Not here: extension checks (WebKit has no extensions), Firefox (it showed no fault of
+  # its own), and boot-guard, which joins when #1219 is fixed. Run one on your own machine:
+  # `npx playwright-core install webkit && OTC_ENGINE=webkit node tests/e2e/dashboard.e2e.mjs`.
+  e2e-webkit:
+    name: the dashboard pages in WebKit (Safari's engine)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 2
+      - id: affected
+        name: Can these changes affect this job?
+        working-directory: .
+        run: python3 .github/scripts/affected.py browser
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        if: steps.affected.outputs.run == 'true'
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: clients/package-lock.json
+      - name: Install
+        if: steps.affected.outputs.run == 'true'
+        run: npm ci --no-audit --no-fund
+      - name: Install WebKit
+        if: steps.affected.outputs.run == 'true'
+        timeout-minutes: 10
+        run: |
+          # As in the Chromium job: leave out the package source that has answered 403.
+          sudo grep -rl packages.microsoft.com /etc/apt/sources.list.d 2>/dev/null \
+            | xargs -r sudo rm -f || true
+          npx playwright-core install --with-deps webkit
+      - name: Build the extension, the dashboard and the demo
+        if: steps.affected.outputs.run == 'true'
+        timeout-minutes: 3
+        run: npm run build:extension && npm run build:dashboard && npm run build:demo
+      - name: Run them in WebKit
+        if: steps.affected.outputs.run == 'true'
+        timeout-minutes: 4
+        run: npm run test:e2e:webkit
 
   contract:
     name: types match the backend
