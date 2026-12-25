@@ -21,7 +21,8 @@ export const ICON_SIZES = [16, 32, 48, 128];
 export const APP_ICON_SIZES = [180, 192, 512];
 export const AMBER = [0xff, 0xb2, 0x24];
 export const CREAM = [0xf6, 0xf1, 0xe6];
-export const DARK = [0x0f, 0x13, 0x18];
+/** The tile behind the mark: the app's page color in dark mode (site/tokens.ts). */
+export const DARK = [0x1a, 0x12, 0x10];
 
 /** Transparent space around the artwork, in pixels, at each size. */
 export function paddingFor(size) {

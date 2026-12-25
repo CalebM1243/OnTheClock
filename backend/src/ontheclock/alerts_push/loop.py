@@ -28,11 +28,13 @@ from ontheclock.adapters.fair import alert_turn, for_alerts
 from ontheclock.adapters.hrrr import Hrrr
 from ontheclock.alerts_push.all_leagues import Finder, refresh
 from ontheclock.alerts_push.decide import (
+    CONSOLATION,
     FIRST_MINUTES,
     LAST_MINUTES,
     SATURDAY_TITLE,
     UNCHECKED_MINUTES,
     alert_for,
+    consolation,
     saturday_lines,
     stuck_alert_due,
     told_keys,
@@ -628,7 +630,9 @@ class AlertLoop:
         mark = look.kickoff.timestamp() + SATURDAY_MARK
         said: dict[tuple[str, str], set[str]] = {}
         for item in sent:
-            said.setdefault(_key(item.league), set()).update(item.lines)
+            said.setdefault(_key(item.league), set()).update(
+                line.removeprefix(CONSOLATION) for line in item.lines
+            )
         due: list[_Due] = []
         for league in await asyncio.to_thread(self.store.leagues, account):
             read = reads.get(_key(league))
@@ -651,6 +655,7 @@ class AlertLoop:
                 continue
             done = Told(1, checked=True)
             if lines:
+                lines = consolation(week, lines)
                 lines = [*lines, read.note] if read.note else lines
                 due.append(_Due(league, look.kickoff, tuple(lines), done, told))
             else:
@@ -901,9 +906,17 @@ class AlertLoop:
             )
             if alert is not None:
                 sent |= told_keys(alert.told)
-                lines = (*alert.lines, read.note) if read.note else alert.lines
+                lines = consolation(week, list(alert.lines))
+                lines = [*lines, read.note] if read.note else lines
                 out.append(
-                    _Due(league, kickoff, lines, alert.told, told, reminder=alert.reminder_only)
+                    _Due(
+                        league,
+                        kickoff,
+                        tuple(lines),
+                        alert.told,
+                        told,
+                        reminder=alert.reminder_only,
+                    )
                 )
             elif not told.checked:
                 seen = replace(told, checked=True)

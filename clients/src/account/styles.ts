@@ -1,10 +1,18 @@
-import { WIDE_FROM } from "../site/wide";
+import { TWO_FROM } from "../site/wide";
 
 /** The account page's own styles, over the shared site look and the stats page's. */
 export const ACCOUNT_CSS = `
 /* The frame is as wide as every other page's (#1308); reading text stays narrow. */
 .ots-frame > :not(.ots-header, .ot-sitefoot) { max-width: 760px; }
-@media ${WIDE_FROM} { .ots-frame > .ots-cards2 { max-width: 1180px; } }
+/* Two columns, each card as tall as what it holds: the person's own things on the left, what
+   is kept and deleting it on the right. Not CSS columns: Safari carries the last card's margin
+   and shadow over to the top of the second one. */
+@media ${TWO_FROM} {
+  .ots-frame > .ots-cards2.ots-cards2 { display: flow-root; max-width: 1180px; }
+  .ots-cards2 > * { margin-bottom: var(--ot-space-4); }
+  .ots-cards2 > :not(.ota-slot ~ *) { float: left; clear: left; width: calc(50% - var(--ot-space-2)); }
+  .ots-cards2 > .ota-slot ~ * { margin-left: calc(50% + var(--ot-space-2)); }
+}
 .ots-card p { color: var(--ot-text-2); }
 .ota-facts { display: grid; grid-template-columns: minmax(120px, 16em) minmax(0, 1fr); gap: var(--ot-space-2) var(--ot-space-4); margin: 0 0 var(--ot-space-3); }
 /* A phone has no room for two columns: each value goes under its name. */

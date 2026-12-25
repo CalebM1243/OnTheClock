@@ -2,6 +2,7 @@
 import type { JSX } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 
+import { useAccountProbe } from "../site/account-probe";
 import type { LeagueSetup } from "../site/league-setup";
 import { GetExtension } from "../ui/GetExtension";
 
@@ -472,6 +473,26 @@ function About(): JSX.Element {
   );
 }
 
+/** The Start button. Signed out (with Google on) it says what a press leads to (#1130); the
+ * league's settings are saved in the browser, so they are still there after the sign-in. */
+function StartButton(props: {
+  readonly api: Client;
+  readonly busy: boolean;
+  readonly disabled: boolean;
+}): JSX.Element {
+  const probe = useAccountProbe();
+  const signedOut = probe?.google === true && !probe.signedIn && props.api.token === "";
+  return (
+    <button type="submit" disabled={props.disabled}>
+      {props.busy
+        ? "The other teams are drafting…"
+        : signedOut
+          ? "Sign in and start"
+          : "Start the practice draft"}
+    </button>
+  );
+}
+
 export function SetupForm(props: {
   readonly api: Client;
   /** The league as "Your league" has it: the settings practiced with, and the league
@@ -549,9 +570,7 @@ export function SetupForm(props: {
       {asking ? (
         <KeptConfirm kept={kept} onYes={() => void start()} onNo={() => setAsking(false)} />
       ) : null}
-      <button type="submit" disabled={!ready || busy}>
-        {busy ? "The other teams are drafting…" : "Start the practice draft"}
-      </button>
+      <StartButton api={props.api} busy={busy} disabled={!ready || busy} />
       <About />
     </form>
   );

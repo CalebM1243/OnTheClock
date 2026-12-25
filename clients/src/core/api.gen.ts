@@ -242,6 +242,8 @@ export interface BracketTeamOut {
 
 export interface CardMoveOut {
   readonly kind: "trade" | "waiver" | "free_agent";
+  readonly money?: boolean;
+  readonly picks?: number;
   readonly sides: readonly CardSideOut[];
   readonly swing: number;
   readonly week: number;
@@ -951,6 +953,7 @@ export interface LineupMoveOut {
 export interface LineupOut {
   readonly autoSubs?: readonly AutoSubOut[];
   readonly best: readonly LineupSeatOut[];
+  readonly bestBall?: boolean;
   readonly changes: readonly LineupSwapOut[];
   readonly closeCalls: readonly LineupSwapOut[];
   readonly fine: boolean;
@@ -965,6 +968,7 @@ export interface LineupOut {
   readonly opponent: string | null;
   readonly opponentId?: string;
   readonly opponentPoints: number | null;
+  readonly playoffs?: LineupPlayoffsOut;
   readonly pointsBest: number;
   readonly pointsSet: number;
   readonly projectionsAt: string | null;
@@ -992,6 +996,12 @@ export interface LineupPlayerOut {
   readonly rain?: boolean;
   readonly scored?: number;
   readonly team: string | null;
+}
+
+export interface LineupPlayoffsOut {
+  readonly lastWeek: boolean;
+  readonly round: string;
+  readonly state: "in" | "bye" | "out";
 }
 
 export interface LineupRiskOut {
@@ -1133,6 +1143,32 @@ export interface MarketView {
   readonly gain: number;
   readonly leagueRank: number;
   readonly unit: "picks" | "dollars";
+}
+
+/**
+ * Both lineups of this week's matchup, slot by slot.
+ */
+export interface MatchupOut {
+  readonly current: boolean;
+  readonly mine: MatchupSideOut;
+  readonly seats: readonly MatchupSeatOut[];
+  readonly theirs: MatchupSideOut;
+  readonly week: number;
+}
+
+export interface MatchupSeatOut {
+  readonly mine: LineupPlayerOut | null;
+  readonly slot: string;
+  readonly theirs: LineupPlayerOut | null;
+}
+
+export interface MatchupSideOut {
+  readonly bench: readonly LineupPlayerOut[];
+  readonly name: string;
+  readonly projected: number;
+  readonly scored: number | null;
+  readonly shown: "set" | "assumed";
+  readonly teamId: string;
 }
 
 /**
@@ -1464,6 +1500,7 @@ export interface RegretBlunderOut {
  * Each team's real starting lineup against its best lineup in hindsight.
  */
 export interface RegretOut {
+  readonly bestBall?: boolean;
   readonly blunders: readonly RegretBlunderOut[];
   readonly opponentsKnown: boolean;
   readonly teams: readonly RegretTeamOut[];
@@ -2069,6 +2106,7 @@ export interface TransactionCard {
   readonly regret: RegretOut | null;
   readonly teamNames: Readonly<Partial<Record<string, string>>>;
   readonly teams: readonly CardTeamOut[];
+  readonly ungradedTrades?: number;
   readonly weeksGraded: number;
   readonly whatif: WhatIfOut | null;
 }
@@ -2106,13 +2144,16 @@ export const Verdict_VALUES = [
 export type Verdict = (typeof Verdict_VALUES)[number];
 
 export interface WaiverAdvice {
+  readonly addsOff?: boolean;
   readonly alerts: readonly WaiverAlert[];
+  readonly bestBall?: boolean;
   readonly budgetLeft: number | null;
   readonly guillotine: Guillotine | null;
   readonly hasDefenders: boolean;
   readonly injuriesAt: string | null;
   readonly irReturns: readonly WaiverIrReturn[];
   readonly keepsPlayers: boolean;
+  readonly lastWeek?: boolean;
   readonly linesAt: string | null;
   readonly lockHold: "" | "ir" | "drops";
   readonly lookAgain: string | null;
@@ -2140,6 +2181,7 @@ export interface WaiverAdvice {
 export interface WaiverAlert {
   readonly action: "sit" | "replace" | "watch" | "claim" | "played";
   readonly adds: number | null;
+  readonly bestBall?: boolean;
   readonly inLineup: boolean;
   readonly inSetLineup: boolean | null;
   readonly inactivesOut: boolean;

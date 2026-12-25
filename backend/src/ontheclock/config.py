@@ -280,6 +280,10 @@ class Settings(BaseSettings):
     dashboard_dir: Path | None = None
     """The built phone dashboard (``clients/dist/dashboard``), served at ``/app/``.
     Not set: not served. The Docker image sets it."""
+    earlier_assets_dir: Path | None = None
+    """Where the dashboard's script files of earlier versions are kept for a few days, so
+    a page opened before an update goes on working (``api/earlier_assets.py``). The
+    image's entrypoint sets it to ``/data/earlier_assets``. Not set: nothing is kept."""
     stats_public: bool = False
     """Opens ``GET /api/v1/stats`` and ``GET /api/v1/strategies`` (the data of the
     stats page, ``/app/stats/``, and the strategies page, ``/app/strategies/``) to
@@ -486,6 +490,7 @@ class Settings(BaseSettings):
         "profile_salt_file",
         "accounts_db",
         "dashboard_dir",
+        "earlier_assets_dir",
         "rewind_dir",
         "kept_dir",
         "own_week_dir",

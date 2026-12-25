@@ -14,12 +14,14 @@ import type { LineupOut, WaiverAdvice } from "../core/api.gen";
 import { PicturesFrom } from "./pics";
 import { MoveRow } from "./move-row";
 import { MatchupCard } from "./MatchupCard";
+import { WithBoth } from "./WithBoth";
 import { RAIN_RETRY_MS, ReadAt } from "./Lineup";
 import { loadLineup, type LoadedLineup } from "./lineup-load";
 import { Loading } from "./Loading";
 import { Freshness, useLiveRead, type Fresh, type LiveRead } from "./keep-current";
 import { isOld } from "./age";
 import { ageText, loadAdvice, loadChoice, loadEspnAdvice, type Failure, type Loaded } from "./load";
+import { BYE_HEADING, onBye } from "./playoff-week";
 import { NoLeague, useChosenLeague } from "./Moves";
 import { NeedsKey } from "./NeedsKey";
 import { Sure } from "./Sure";
@@ -282,6 +284,12 @@ function PickupNotes(props: {
   );
 }
 
+/** On a bye there is nothing that has to be done, so the list is not called "Do now". */
+function weekTitle(week: number | undefined, mine: LineupOut | null): string {
+  if (week === undefined) return "This week";
+  return onBye(mine) ? `Week ${week}` : `Do now, week ${week}`;
+}
+
 /** The title of the jobs, and the reason a knocked-out team has nothing to do. */
 function Head(props: {
   readonly week: number | undefined;
@@ -290,9 +298,7 @@ function Head(props: {
   const { mine } = props;
   return (
     <>
-      <h2 id="otl-week-title">
-        {props.week === undefined ? "This week" : `Do now, week ${props.week}`}
-      </h2>
+      <h2 id="otl-week-title">{weekTitle(props.week, mine)}</h2>
       {mine !== null && mine.best.length === 0 && <p class="otl-note">{outLine(mine)}</p>}
     </>
   );
@@ -329,7 +335,7 @@ function Rows(props: {
   const pickups = w.picked?.pickups ?? [];
   const groups = [
     { name: null, jobs: w.ir },
-    { name: "Your lineup", jobs: w.jobs },
+    { name: onBye(w.mine) ? BYE_HEADING : "Your lineup", jobs: w.jobs },
     { name: "Pickups", jobs: pickups },
   ].filter((group) => group.jobs.length > 0);
   // The one link to the site stands under what it is for: the lineup, else the last group.
@@ -339,7 +345,7 @@ function Rows(props: {
       {groups.map((group) => (
         <Group
           key={group.name ?? "first"}
-          name={groups.length > 1 ? group.name : null}
+          name={groups.length > 1 || group.name === BYE_HEADING ? group.name : null}
           jobs={group.jobs}
           onOpen={onOpen}
         >
@@ -387,7 +393,9 @@ function Foot(props: {
 function AboutWeek(props: Parameters<typeof Foot>[0]): JSX.Element {
   const { mine, theirs } = props;
   const lateBid =
-    theirs === null ? null : theirs.moves.some((move) => typeof move.weeksLeft === "number");
+    theirs === null || theirs.addsOff === true
+      ? null
+      : theirs.moves.some((move) => typeof move.weeksLeft === "number");
   return (
     <About age={ageText((mine ?? theirs)?.projectionsAt ?? null, props.now)}>
       {mine?.notes
@@ -539,17 +547,27 @@ function Notices(props: { readonly lineup: Fresh; readonly advice: Fresh }): JSX
 
 function WeekLoaded(props: TabProps & { readonly leagueId: string }): JSX.Element {
   const { lineup, advice, again } = useAnswers(props, props.leagueId);
+  const { serverUrl, fetch, token, platform, storage, leagueId } = props;
+  const mine = lineup.loaded?.kind === "ok" ? lineup.loaded.lineup : null;
   return (
-    <ThisWeekView
-      lineup={lineup.loaded}
-      advice={advice.loaded}
-      notice={<Notices lineup={lineup} advice={advice} />}
-      platform={props.platform}
-      leagueId={props.leagueId}
-      onOpen={props.onOpenTab ?? (() => undefined)}
-      onAgain={again}
-      now={props.now()}
-    />
+    <WithBoth
+      {...{ serverUrl, fetch, token, platform, leagueId }}
+      username={platform === "sleeper" ? (loadChoice(storage)?.username ?? null) : null}
+      lineup={mine}
+      tab="This week"
+      onOpenTab={props.onOpenTab}
+    >
+      <ThisWeekView
+        lineup={lineup.loaded}
+        advice={advice.loaded}
+        notice={<Notices lineup={lineup} advice={advice} />}
+        platform={platform}
+        leagueId={leagueId}
+        onOpen={props.onOpenTab ?? (() => undefined)}
+        onAgain={again}
+        now={props.now()}
+      />
+    </WithBoth>
   );
 }
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
+from typing import Literal
 
 from ontheclock.domain.enums import RosterSlot
 from ontheclock.waivers.live import LivePlayer
@@ -70,6 +71,16 @@ class Live:
 
 
 @dataclass(frozen=True)
+class Playoffs:
+    round: str
+    """``quarterfinals``, ``semifinals``, ``final`` or ``round N``."""
+    state: Literal["in", "bye", "out"]
+    """``out``: knocked out, or never made the bracket."""
+    last_week: bool
+    """The league's final is this week: nothing comes after it."""
+
+
+@dataclass(frozen=True)
 class LineupWeek:
     week: int
     seats: tuple[RosterSlot, ...]
@@ -103,9 +114,14 @@ class LineupWeek:
     max_subs: int | None = None
     """Sleeper leagues with auto-subs on (best ball and guillotine leagues left out): the
     most subs a team may name; ``None`` everywhere else (:mod:`ontheclock.lineups.subs`)."""
+    best_ball: bool = False
+    """Sleeper best ball: the platform counts each team's best lineup by itself, so the set
+    lineup means nothing and no player is locked (issue #1227)."""
     rain_pending: bool = False
     """The rain forecast for a game of this week is still being read and none is held, so
     this answer has no rain in it yet; a later ask will."""
     rain_in: Mapping[str, str] = field(default_factory=dict)
     """NFL team -> the city of its game where rain is forecast and the rain rule counts
     its players for less (:mod:`ontheclock.lineups.rain`); empty when it doesn't."""
+    playoffs: Playoffs | None = None
+    """From the first playoff week: the round, a bye or out (``lineups/playoffs.py``)."""

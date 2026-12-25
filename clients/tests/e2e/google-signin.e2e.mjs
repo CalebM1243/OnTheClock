@@ -87,7 +87,10 @@ async function visitor(browser, settings, me) {
 /** What a page needs done before it asks for a sign-in: nothing, or one first step. */
 const FIRST_STEP = {
     "/app/practice/": async (page) =>
-        page.getByRole("button", { name: "Start the practice draft" }).click(),
+        // Signed out with Google on, the button says so (issue #1130).
+        page
+            .getByRole("button", { name: /^(Start the practice draft|Sign in and start)$/ })
+            .click(),
     "/app/keepers/": async (page) => {
         await page.getByText("Read my keepers from Sleeper").click();
         await page.getByLabel("League link or id").fill("1180208371531350016");

@@ -20,6 +20,7 @@ from weakref import WeakValueDictionary
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path, Query, Request
 from pydantic import Field, ValidationError
+from pydantic.config import JsonDict
 
 from ontheclock.account_data import forget_if_deleted
 from ontheclock.accounts import Account
@@ -85,6 +86,7 @@ from ontheclock.waivers.espn_store import EspnWaiverStore, Kept, LeagueShape
 from ontheclock.waivers.keeping import KeepingAdvice, ReadChart
 from ontheclock.waivers.kickoff_times import Matchup, sleeper_kickoffs
 from ontheclock.waivers.last_pool import with_last_pool
+from ontheclock.waivers.last_week import in_last_week
 from ontheclock.waivers.live import LiveAdvice, LiveMove, LivePlayer, LockHold
 from ontheclock.waivers.matchup import Candidate, GameLines, WeekLines, picks
 from ontheclock.waivers.news import news_window, refresh_seconds
@@ -181,6 +183,10 @@ class WaiverTrend(DomainModel):
     it can't be told (``unknown``); ``None``: not worked out."""
 
 
+OMITTED: JsonDict = {"x-omitted": True}
+"""Marks a flag that is left out of the answer while it is off (as in the Lineup answer)."""
+
+
 class WaiverAlert(DomainModel):
     """News that changes a player's value (docs/WAIVERS.md)."""
 
@@ -206,6 +212,8 @@ class WaiverAlert(DomainModel):
     starters); ``None``: not known."""
     started: bool = False
     """``injury``: his game this week has started."""
+    best_ball: bool = Field(default=False, exclude_if=lambda v: not v, json_schema_extra=OMITTED)
+    """Sleeper best ball: the lineup sets itself, so he is never told to sit."""
     inactives_out: bool = False
     """``injury``, Questionable: the inactive list is out and his number is counted in full
     (the alert doesn't ask to check the inactives); not set for a number of 0."""
@@ -349,6 +357,12 @@ class WaiverAdvice(DomainModel):
     settled."""
     has_defenders: bool = False
     """The league starts, or the team holds, individual defensive players."""
+    best_ball: bool = Field(default=False, exclude_if=lambda v: not v, json_schema_extra=OMITTED)
+    """Sleeper best ball: the lineup sets itself, so no one is told to bench a player."""
+    last_week: bool = Field(
+        default=False, exclude_if=lambda v: not v, json_schema_extra={"x-omitted": True}
+    )
+    """This is the league's last week: there are no next weeks for a move to pay off in."""
     weekly_source: str = "sleeper"
     """Where this week's numbers came from: ``sleeper``; or, when Sleeper's can't be
     read, our ``own`` forecast or the season estimate (``form``)."""
@@ -367,6 +381,37 @@ class WaiverAdvice(DomainModel):
     look_again: datetime | None = None
     """Wednesday to Saturday: when on Sunday to look again (late news often changes the
     moves)."""
+    adds_off: bool = Field(
+        default=False, exclude_if=lambda v: not v, json_schema_extra={"x-omitted": True}
+    )
+    """The league has pickups switched off now (Sleeper): nobody can be added, so no move, no
+    defense and no free player is listed."""
+
+    def without_adds(self) -> WaiverAdvice:
+        """The same answer for a league with pickups switched off (issue #1565): what a pickup
+        needs is left out, and the news about the team's own players stays."""
+        alerts = [
+            a.model_copy(update={"replacement": None}) for a in self.alerts if a.kind != "rising"
+        ]
+        return self.model_copy(
+            update={
+                "adds_off": True,
+                "moves": [],
+                "streams": [],
+                "lines_at": None,
+                "trending": [],
+                "trending_at": None,
+                "alerts": alerts,
+                "budget_left": None,
+                "lock_hold": "",
+                "look_again": None,
+            }
+        )
+
+    def as_best_ball(self) -> WaiverAdvice:
+        """The same answer for a Sleeper best ball league (issue #1227): no news says to sit."""
+        alerts = [a.model_copy(update={"best_ball": True}) for a in self.alerts]
+        return self.model_copy(update={"best_ball": True, "alerts": alerts})
 
     @classmethod
     def of(cls, advice: LiveAdvice, view: GuillotineView | None = None) -> WaiverAdvice:
@@ -417,6 +462,7 @@ class WaiverAdvice(DomainModel):
                 for a in advice.alerts
             ],
             has_defenders=advice.has_defenders,
+            last_week=in_last_week(advice),
             weekly_source=advice.weekly_source,
             small_moves=advice.small_moves,
             wednesday_forecast=advice.wednesday_forecast,
@@ -673,7 +719,10 @@ async def league_waivers(
             advice = await service.advice(
                 league_id, user, refresh=refresh, lines=lines, owner=feature_on(request, STAND_IN)
             )
-        return await streamed(advice, lines, advice.guillotine)
+        out = await streamed(advice, lines, advice.guillotine)
+        if advice.guillotine is None and await service.is_best_ball(league_id):
+            out = out.as_best_ball()
+        return out.without_adds() if await service.adds_off(league_id) else out
     except NotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except LeagueNotReadyError as exc:
