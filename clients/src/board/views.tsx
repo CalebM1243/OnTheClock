@@ -133,7 +133,17 @@ export function TiersView(
           {props.dynasty === true && <OneSeason />}
         </p>
       </div>
-      <Filters position={position} onPosition={choose} query={query} onQuery={setQuery} />
+      <Filters
+        positions={
+          rookies
+            ? POSITIONS.filter((p) => p === position || visible(board.players, p, "").length > 0)
+            : POSITIONS
+        }
+        position={position}
+        onPosition={choose}
+        query={query}
+        onQuery={setQuery}
+      />
       {!searching && <TierStrip tiers={tiers} />}
       <HurtTargetsNotice board={board} notes={notes} onSeeNotes={onSeeNotes} />
       {tiers.some((t) => t.number === 0) && <InjuredNote />}
@@ -236,6 +246,7 @@ function TierCard(props: {
 
 /** The position chips and the search box, over every list of tiers. */
 function Filters(props: {
+  readonly positions: readonly (typeof POSITIONS)[number][];
   readonly position: PositionFilter;
   readonly onPosition: (position: PositionFilter) => void;
   readonly query: string;
@@ -244,7 +255,7 @@ function Filters(props: {
   return (
     <div class="otb-filters">
       <div class="ot-chips otb-chips" role="group" aria-label="Position">
-        {(["all", ...POSITIONS] as const).map((p) => (
+        {(["all", ...props.positions] as const).map((p) => (
           <button
             key={p}
             type="button"

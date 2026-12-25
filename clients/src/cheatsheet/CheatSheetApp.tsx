@@ -41,6 +41,7 @@ import {
 } from "./sheet";
 import { SettingsForm } from "./SettingsForm";
 import { roundPick } from "../core/round-pick";
+import { drafted } from "../core/drafted";
 import { NO_ROOKIES } from "../core/no-rookies";
 import { PageHeader } from "../site/PageHeader";
 import { KeyForm } from "../site/KeyForm";
@@ -832,11 +833,11 @@ function ByPlace(props: {
 /** The rows of the list by place: a whole rookie draft and a round over. */
 function placedRows(made: Made, rows: readonly Row[]): readonly Row[] {
   if (made.rookie === undefined) return [];
-  const teams = made.sheet.snapshot.context.settings.teams;
+  const { settings, roster } = made.sheet.snapshot.context;
   return rows
-    .filter((r) => !isUnavailable(r))
+    .filter((r) => !isUnavailable(r) && drafted(roster.slots, r.position))
     .sort((a, b) => b.value - a.value)
-    .slice(0, teams * (made.rookie.rounds + 1));
+    .slice(0, settings.teams * (made.rookie.rounds + 1));
 }
 
 const ORDINALS: Record<number, string> = { 1: "st", 2: "nd", 3: "rd" };

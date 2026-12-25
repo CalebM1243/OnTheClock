@@ -24,6 +24,7 @@ import {
   type Format,
   type Result,
 } from "./load";
+import { rookieBoard } from "./model";
 import { NotesView } from "./NotesView";
 import {
   AuctionContext,
@@ -216,6 +217,13 @@ export function BoardApp(props: BoardAppProps): JSX.Element {
     setSetup(loadSetupWithLeague(storage));
     setToken(key);
   };
+  const listed = useMemo(
+    () =>
+      rookies && board?.kind === "ok"
+        ? { ...board, value: rookieBoard(board.value, setup.slots) }
+        : board,
+    [board, rookies, setup.slots],
+  );
   const signedOut = useSignedOut(token, board?.kind === "needs-key");
   if (signedOut) {
     const wrong = board?.kind === "needs-key" && board.wrongKey;
@@ -245,7 +253,7 @@ export function BoardApp(props: BoardAppProps): JSX.Element {
           <KeptContext.Provider value={kept}>
             <RookiesContext.Provider value={rookies}>
               <Body
-                board={board}
+                board={listed}
                 view={shown}
                 twoQb={lineupOf(setup.slots) === "2qb"}
                 dynasty={sourceIsDynasty(storage, setup.source)}
