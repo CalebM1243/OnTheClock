@@ -515,6 +515,24 @@ async function signOutThen(
   setAccount((was) => (was ? { ...was, signedIn: false, email: null } : was));
 }
 
+/** Signing out of this page. `left` counts it: the form starts empty again, with nothing
+ * of the person who left (their key and drafts are in this page's memory too). */
+function useSignOut(
+  props: AppProps,
+  setAccount: Parameters<typeof signOutThen>[2],
+  setRemembered: (next: Remembered) => void,
+): { readonly left: number; readonly signOut: () => void } {
+  const [left, setLeft] = useState(0);
+  const signOut = (): void => {
+    void signOutThen(props.signOut, props.storage, setAccount).then(() => {
+      // Read back without saving: what was cleared stays cleared.
+      setRemembered(loadRemembered(props.storage));
+      setLeft((n) => n + 1);
+    });
+  };
+  return { left, signOut };
+}
+
 /** What is remembered once the draft is followed under the id `to`, as the team in
  * column `slot` there (null: not known, so the panel asks). */
 function movedTo(was: Remembered, to: string, slot: number | null): Remembered {
@@ -716,7 +734,7 @@ export function openPractice(offer: ByHandOffer): void {
 function useRemembered(
   store: TextStore,
   named: string | null,
-): [Remembered, (next: Remembered) => void] {
+): [Remembered, (next: Remembered) => void, (next: Remembered) => void] {
   const [remembered, setRemembered] = useState(() => {
     const loaded = loadRemembered(store);
     return named === null ? loaded : { ...loaded, draftId: named };
@@ -725,7 +743,7 @@ function useRemembered(
     setRemembered(next);
     saveRemembered(store, next, remembered);
   };
-  return [remembered, update];
+  return [remembered, update, setRemembered];
 }
 
 export function App(props: AppProps): JSX.Element {
@@ -735,12 +753,13 @@ export function App(props: AppProps): JSX.Element {
     () => (props.draftFromAddress ? followed(props.draftFromAddress.trim()) : null),
     [props.draftFromAddress],
   );
-  const [remembered, update] = useRemembered(props.storage, named);
+  const [remembered, update, setRemembered] = useRemembered(props.storage, named);
   // Only a draft named in the address is followed by itself: a sent link should just work.
   const [following, setFollowing] = useState(named !== null);
   const [client, setClient] = useState<ClientLike | null>(null);
   const [account, setAccount] = useAccount(props.loadAccount);
   const opened = useRef(0); // channels opened: a late answer about an earlier one is dropped
+  const { left, signOut } = useSignOut(props, setAccount, setRemembered);
   const draftId = remembered.draftId;
   const slot = draftId === null ? null : (remembered.slots[draftId] ?? null);
   const tags = useTags(props.loadTags, following ? remembered.token : null);
@@ -765,6 +784,7 @@ export function App(props: AppProps): JSX.Element {
   if (!following || draftId === null) {
     return (
       <Setup
+        key={left}
         serverUrl={props.serverUrl}
         storage={props.storage}
         readFeeds={props.readFeeds}
@@ -775,7 +795,7 @@ export function App(props: AppProps): JSX.Element {
         }}
         remembered={remembered}
         account={account}
-        onSignOut={() => void signOutThen(props.signOut, props.storage, setAccount)}
+        onSignOut={signOut}
         readLeague={props.readLeague}
         leagueId={props.leagueId ?? null}
         pasted={pastedNumber(props.pasteFromAddress)}
