@@ -14,6 +14,7 @@ import { MoreHome } from "./more-home";
 import type { MoreId } from "./more-meta";
 import { sameGameWeek } from "./stale-lineup";
 import type { TabProps } from "./types";
+import { isRecord } from "../core/guards";
 
 const WHAT = "more";
 const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
@@ -29,9 +30,6 @@ type Facts = Readonly<Partial<Record<MoreId, Fact>>>;
 /** Headlines by page: `null` says that the page has none now, a page left out says nothing. */
 export type Lines = Readonly<Partial<Record<MoreId, string | null>>>;
 
-const looksLikeFacts = (body: unknown): body is Facts =>
-  typeof body === "object" && body !== null && !Array.isArray(body);
-
 function isFact(value: unknown): value is Fact {
   if (typeof value !== "object" || value === null) return false;
   const { line, at } = value as Record<string, unknown>;
@@ -42,7 +40,7 @@ function isFact(value: unknown): value is Fact {
 
 function kept(whose: Whose, now: number): Facts {
   const id = answerId(whose, WHAT);
-  return (id && lastAnswer(whose.storage, id, MAX_AGE_MS, now, looksLikeFacts)?.body) ?? {};
+  return (id && lastAnswer(whose.storage, id, MAX_AGE_MS, now, isRecord)?.body) ?? {};
 }
 
 /** Adds a page's headlines to the league's record. */
