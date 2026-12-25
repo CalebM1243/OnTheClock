@@ -7,6 +7,7 @@
 //
 // Nothing here reaches the internet. Every wait has a limit, and the whole run is stopped
 // after two minutes whatever happens.
+/* global localStorage, sessionStorage */
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";

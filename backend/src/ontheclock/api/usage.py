@@ -108,6 +108,7 @@ def watch_channels(app: FastAPI) -> None:
     for name, features in (
         ("live_channels", Feature.LIVE_DRAFT | PLATFORMS["sleeper"]),
         ("espn_channels", Feature.LIVE_DRAFT | PLATFORMS["espn"]),
+        ("yahoo_channels", Feature.LIVE_DRAFT | PLATFORMS["yahoo"]),
         ("practice_channels", Feature.PRACTICE),
     ):
 

@@ -87,6 +87,8 @@ COUNTED: Mapping[tuple[str, str], Feature] = {
         "PUT /sleeper/drafts/{draft_id}/presence",
         "GET /espn/feeds/{feed_id}/live",
         "PUT /espn/feeds/{feed_id}/presence",
+        "GET /yahoo/feeds/{feed_id}/live",
+        "PUT /yahoo/feeds/{feed_id}/presence",
     ),
     **_each(
         Feature.PRACTICE,
@@ -113,9 +115,6 @@ COUNTED: Mapping[tuple[str, str], Feature] = {
     **_both("GET", f"{_LEAGUE}/rivalries", Feature.RIVALRIES),
     **_both("GET", f"{_LEAGUE}/scouting", Feature.SCOUTING),
     **_both("GET", f"{_LEAGUE}/transactions", Feature.REPORT_CARDS),
-    **_both("GET", f"{_LEAGUE}/swap", Feature.WAIVERS),
-    **_both("GET", f"{_LEAGUE}/player", Feature.WAIVERS),
-    **_both("GET", f"{_LEAGUE}/story", Feature.WEEK_RECAP),
     **_both("GET", f"{_LEAGUE}/draft-report", Feature.DRAFT_REPORT),
     **_each(Feature.DRAFT_REPORT, "GET /sleeper/drafts/{draft_id}/report"),
     **_each(
@@ -166,6 +165,10 @@ NOT_COUNTED: Mapping[tuple[str, str], str] = {
         "POST /espn/leagues/{league_id}/scouting",
         "POST /espn/leagues/{league_id}/practice",
         "POST /espn/leagues/{league_id}/share",
+        "POST /yahoo/feeds",
+        "GET /yahoo/feeds/mine",
+        "POST /yahoo/feeds/{feed_id}/goodbye",
+        "POST /yahoo/feeds/{feed_id}/frames",
     ),
     **_not(
         "a lookup on the way to a page, or one a page makes by itself",
@@ -190,6 +193,7 @@ NOT_COUNTED: Mapping[tuple[str, str], str] = {
         "DELETE /imports/{league}",
         "GET /alerts",
         "POST /alerts/all",
+        "POST /alerts/drafts",
         "POST /alerts/leagues",
         "POST /alerts/devices",
         "POST /alerts/devices/remove",
@@ -199,8 +203,6 @@ NOT_COUNTED: Mapping[tuple[str, str], str] = {
         "about the app, not a part of it",
         "GET /stats",
         "GET /strategies",
-        "GET /problems/about",
-        "POST /problems",
     ),
 }
 

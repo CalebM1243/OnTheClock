@@ -105,7 +105,7 @@ def _limited(request: Request) -> bool:
     return limit.retry_after(client_address(request)) is not None
 
 
-def page(title: str, body: str, *, status: int = 200) -> HTMLResponse:
+def page(title: str, body: str, *, status: int = 200, extra_css: str = "") -> HTMLResponse:
     """A small server-made page (``body`` is HTML the caller has escaped)."""
     text = f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
@@ -128,7 +128,7 @@ form.inline{{display:inline}}
 input[type=email]{{min-height:44px;border-radius:10px;border:1px solid #3a4452;background:#171c23;
 color:#eef1f5;padding:0 12px;font:inherit;min-width:16em}}
 .note{{color:#5fe3b5}} .bad{{color:#ff8a5c}}
-</style></head><body>{body}</body></html>"""
+{extra_css}</style></head><body>{body}</body></html>"""
     response = HTMLResponse(text, status_code=status)
     response.headers["Content-Security-Policy"] = PAGE_CSP
     return response

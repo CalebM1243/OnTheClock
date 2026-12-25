@@ -182,6 +182,19 @@ def test_counting_that_breaks_does_not_break_the_answer(
     assert len([r for r in caplog.records if r.name == "ontheclock.api.usage"]) == 1
 
 
+def test_every_kind_of_live_channel_is_watched(tmp_path: Path) -> None:
+    app = create_app(settings(tmp_path))
+    with TestClient(app, base_url=ORIGIN):
+        state = app.state
+        for channels in (
+            state.live_channels,
+            state.espn_channels,
+            state.yahoo_channels,
+            state.practice_channels,
+        ):
+            assert channels.on_watch is not None
+
+
 def test_a_live_draft_channel_marks_who_is_let_in(
     tmp_path: Path, fake_sleeper: FakeSleeperAPI
 ) -> None:
