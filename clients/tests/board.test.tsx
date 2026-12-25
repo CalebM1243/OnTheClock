@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/preact";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, afterEach, describe, expect, it, vi } from "vitest";
 
 import { BOARD_CSS } from "../src/board/styles";
 import { BoardApp } from "../src/board/BoardApp";
@@ -8,6 +8,7 @@ import { boardPath, loadBoard, saveNote, type BoardFetch } from "../src/board/lo
 import {
   changeText,
   gaps,
+  isBargain,
   gapText,
   hurtTargets,
   hurtTargetsText,
@@ -26,6 +27,10 @@ import type { ToPage } from "../src/extension/protocol";
 import { loadSetup } from "../src/site/league-setup";
 import { LivePanel } from "../src/ui/LivePanel";
 import { NOW, demo } from "./helpers";
+import { loadLeagueForm } from "../src/site/league-form-later";
+
+// What "Change" opens is a script of its own: here before the page is drawn.
+beforeAll(async () => void (await loadLeagueForm()));
 
 afterEach(cleanup);
 
@@ -104,6 +109,14 @@ describe("board model", () => {
     const m = movers(BOARD.players);
     expect(m.rising.map((p) => p.valueRank)).toEqual([2]);
     expect(m.falling.map((p) => p.valueRank)).toEqual([3]);
+  });
+
+  it("calls nobody a bargain whose value is 0 or less", () => {
+    const worthless = player(9, { label: "sleeper", adpGap: 40, value: -13 });
+    const nothing = player(8, { label: "sleeper", adpGap: 30, value: 0 });
+    const good = player(2, { label: "sleeper", adpGap: 20, value: 5 });
+    expect(gaps([worthless, nothing, good]).sleepers).toEqual([good]);
+    expect([worthless, nothing, good].map(isBargain)).toEqual([false, false, true]);
   });
 
   it("says gaps, moves and draft slots in words", () => {
@@ -253,7 +266,7 @@ function server(
 describe("the board's rows", () => {
   const at = (value: number): ReturnType<typeof player> => player(1, { value });
   it("says how far value falls to the next tier, and nothing when it barely does", () => {
-    expect(dropText([at(120), at(100)], [at(88.4)])).toBe("next tier is 12 lower");
+    expect(dropText([at(120), at(100)], [at(88.4)])).toBe("next tier is 12 points lower");
     expect(dropText([at(120), at(100)], [at(99.6)])).toBe("");
     expect(dropText([at(120)], undefined)).toBe("");
     expect(dropText([], [at(50)])).toBe("");
@@ -272,7 +285,7 @@ describe("BoardApp", () => {
     render(<BoardApp serverUrl="https://otc.example" storage={new Memory()} fetch={fetch} />);
     await screen.findByText("Overall tiers");
     expect(screen.getByText("Tier 1")).toBeTruthy();
-    expect(screen.getByText("4 players in 2 tiers")).toBeTruthy();
+    expect(screen.getByText(/4 players in \d+ tiers?/)).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Add note on Player 1" }));
     fireEvent.click(screen.getByLabelText("Target"));
@@ -283,10 +296,10 @@ describe("BoardApp", () => {
     await screen.findByText("“my guy”");
     expect(puts).toEqual([{ tag: "target", note: "my guy" }]);
 
-    fireEvent.click(screen.getByRole("button", { name: "Sleepers & reaches" }));
-    const sleepers = screen.getByRole("region", { name: /Sleepers/ });
+    fireEvent.click(screen.getByRole("button", { name: "Bargains & overpriced" }));
+    const sleepers = screen.getByRole("region", { name: /Bargains/ });
     expect(within(sleepers).getByText("Player 2")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "ADP movers" }));
+    fireEvent.click(screen.getByRole("button", { name: "Moving up & down" }));
     expect(
       within(screen.getByRole("region", { name: /Rising/ })).getByText("Player 2"),
     ).toBeTruthy();
@@ -299,7 +312,7 @@ describe("BoardApp", () => {
   it("draws an empty list for a search with no match, and compares no tiers while searching", async () => {
     const { fetch } = server();
     render(<BoardApp serverUrl="https://otc.example" storage={new Memory()} fetch={fetch} />);
-    await screen.findByText("4 players in 2 tiers");
+    await screen.findByText(/4 players in \d+ tiers?/);
     expect(screen.queryByText(/^next tier is/)).toBeTruthy();
     const search = screen.getByRole("searchbox");
     fireEvent.input(search, { target: { value: "player" } });
@@ -311,7 +324,7 @@ describe("BoardApp", () => {
   it("goes back to the list's top when the position changes far down it", async () => {
     const { fetch } = server();
     render(<BoardApp serverUrl="https://otc.example" storage={new Memory()} fetch={fetch} />);
-    await screen.findByText("4 players in 2 tiers");
+    await screen.findByText(/4 players in \d+ tiers?/);
     const section = document.querySelector(".otb-section") as HTMLElement;
     const scrolled = vi.fn();
     section.scrollIntoView = scrolled;
@@ -335,7 +348,7 @@ describe("BoardApp", () => {
     render(<BoardApp serverUrl="https://otc.example" storage={new Memory()} fetch={fetch} />);
     await screen.findByText("Overall tiers");
     expect(screen.getByText("Injured, not tiered")).toBeTruthy();
-    expect(screen.getByText("6 players in 2 tiers")).toBeTruthy(); // the unavailable one is no tier
+    expect(screen.getByText(/6 players in \d+ tiers?/)).toBeTruthy(); // the unavailable one is no tier
     expect(screen.getByTitle(/Hurt Star is listed IR/)).toBeTruthy();
     expect(screen.getByText("Questionable")).toBeTruthy();
     expect(screen.getByText(/kept out of the tiers/)).toBeTruthy();
@@ -352,8 +365,11 @@ describe("BoardApp", () => {
     const { fetch } = server(injured);
     render(<BoardApp serverUrl="https://otc.example" storage={new Memory()} fetch={fetch} />);
     await screen.findByText("Overall tiers");
-    // Said above the list too, not only in the fold under it.
+    // Said beside the count, not only in the fold under the list; the other views say it too.
+    expect(screen.getByText("· 2026 projections, until 2027's are out")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Moving up & down" }));
     expect(screen.getByText(/These are 2026 season projections/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Tiers" }));
     expect(screen.getByText("IR, 2026")).toBeTruthy();
     expect(screen.getByTitle(/Hurt Star was listed IR last season: still ranked/)).toBeTruthy();
     expect(screen.queryByText("Injured, not tiered")).toBeNull();

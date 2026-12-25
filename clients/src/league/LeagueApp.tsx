@@ -49,12 +49,13 @@ import { BOTH_LABEL, BothContext, bothOver, splitBoth } from "./both";
 import { TabBar } from "./TabBar";
 import { scrollWhenTall, toTabTop } from "./tab-scroll";
 import type { TabProps } from "./types";
-import { AllLeaguesPage, loadAllLeagues } from "./more-loader";
+import { AllLeaguesPage, forgetAllLeagues, loadAllLeagues } from "./more-loader";
 import { MORE_ID, MORE_TITLE_ID, MoreList } from "./MoreList";
 import { FIRST_TAB, MAIN_TABS, TABS, isMoreTab } from "./tabs";
 import type { LeagueAppProps } from "./types";
 import { PageHeader } from "../site/PageHeader";
 import { PageTitle } from "../site/PageTitle";
+import type { ProblemFrom } from "../site/problem-from";
 import { SiteFooter } from "../ui/SiteNav";
 
 export type { LeagueAppProps } from "./types";
@@ -126,8 +127,11 @@ function useOpenTab(props: LeagueAppProps, linkedTab: string | null) {
   return { view, open, show, pick, both };
 }
 
+/** What the first tab is called until the league has drafted. */
+const YOUR_DRAFT = "Your draft";
+
 /** The name of an open page: a tab's label, or "More" for the list. `first` is what the
- * first tab is called now: "This week" or "Off-season". */
+ * first tab is called now: "Your draft", "This week" or "Off-season". */
 function tabLabel(view: string, first = FIRST_TAB.label): string {
   if (view === LEAGUES_ID) return LEAGUES_LABEL;
   if (view === FIRST_TAB.id) return first;
@@ -169,7 +173,10 @@ function usePageBehaviour(view: string, open: (id: string) => void, league: stri
   // The league (as opened) whose tabs said its season is over: it stays so on every page,
   // until another league is opened.
   const [offLeague, setOff] = useState<string | null>(null);
-  const first = offLeague === league ? OFF_SEASON : FIRST_TAB.label;
+  // The same for a league that hasn't drafted, until its tabs say that it has.
+  const [draftLeague, setDraft] = useState<string | null>(null);
+  const first =
+    draftLeague === league ? YOUR_DRAFT : offLeague === league ? OFF_SEASON : FIRST_TAB.label;
   const frame = useRef<HTMLDivElement>(null);
   const arm = usePageFocus(view, frame);
   useTabTitle(view, first);
@@ -182,7 +189,12 @@ function usePageBehaviour(view: string, open: (id: string) => void, league: stri
     arm(id);
     open(id);
   };
-  return { frame, openPage, readAgain, first, onOffSeason: () => setOff(league) };
+  const says = {
+    firstTab: first,
+    onOffSeason: () => setOff(league),
+    onBeforeDraft: (waiting: boolean) => setDraft(waiting ? league : null),
+  };
+  return { frame, openPage, readAgain, first, says };
 }
 
 /** Switching the site in the chooser keeps focus on that site's button; when the chooser
@@ -265,7 +277,7 @@ function OpenPage(
   if (view === MORE_ID) return <MoreList {...shared} onPick={onOpen} />;
   return (
     <>
-      {isMoreTab(view) && <Back to="More" onBack={() => onOpen(MORE_ID)} />}
+      {isMoreTab(view) && <Back to="More" title={tabLabel(view)} onBack={() => onOpen(MORE_ID)} />}
       <OpponentsGate
         {...shared}
         onOpenTab={onOpen}
@@ -423,6 +435,8 @@ function useAlertLinks(
       const link = parseDeepLink(hash);
       if (link === null) return;
       if (handedOver(hash)) return void show(link.tab); // acted on before the first draw
+      // "Your leagues" asked for by an alert: what was read a while ago isn't shown again.
+      if (link.tab === LEAGUES_ID) forgetAllLeagues();
       followLink(storage, link);
       show(link.tab);
       changed();
@@ -532,6 +546,7 @@ function TheLeague(props: {
     readonly open: boolean;
     readonly onOpen: (open: boolean) => void;
     readonly epoch: number;
+    readonly tabHistory: LeagueAppProps["tabHistory"];
   };
   readonly onAll: (() => void) | undefined;
   readonly view: string;
@@ -605,7 +620,7 @@ function LeaguePage(
   const { several, onListed } = useSeveral(props, token, needsLeague, view, openPage);
   const platformFocus = useKeepPlatformFocus(platform, frame);
   const at = { platform, token, storage, onKey: useKey };
-  const ways = { view, onOpen: openPage, onReplace: show, onOffSeason: page.onOffSeason };
+  const ways = { view, onOpen: openPage, onReplace: show, ...page.says };
   const chooser: ChooserProps = {
     ...at,
     serverUrl,
@@ -631,13 +646,13 @@ function LeaguePage(
         <ReadyLine view={view} name={tabLabel(view, first)} frame={frame} />
         <PageHeader page="league" heading={null} />
         {view === LEAGUES_ID ? (
-          <EveryLeague chooser={chooser} storage={storage} />
+          <EveryLeague key={epoch} chooser={chooser} storage={storage} />
         ) : needsLeague && watch.gone === null ? (
           <StartPage {...chooser} />
         ) : (
           <TheLeague
             {...{ chooser, both, view, first }}
-            bar={{ open: switching, onOpen: setSwitching, epoch }}
+            bar={{ open: switching, onOpen: setSwitching, epoch, tabHistory: props.tabHistory }}
             onAll={several ? () => openPage(LEAGUES_ID) : undefined}
             onPick={(id) => pick(id, frame.current)}
           >
@@ -646,7 +661,7 @@ function LeaguePage(
             </Gone>
           </TheLeague>
         )}
-        <SiteFooter />
+        <SiteFooter from={`league-${view}` as ProblemFrom} />
       </div>
     </KeyContext.Provider>
   );

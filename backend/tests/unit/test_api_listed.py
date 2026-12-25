@@ -6,7 +6,7 @@ import pytest
 from fastapi import FastAPI
 
 from ontheclock.adapters.espn.players import SleeperPlayer
-from ontheclock.api.listed import listed_players, with_names
+from ontheclock.api.listed import DEFENDER, UNKNOWN_PLAYER, listed_players, with_names
 from ontheclock.api.trades import TradePlayerOut, TradeTeamOut
 from ontheclock.domain import Position
 
@@ -35,7 +35,7 @@ def test_only_a_player_shown_by_his_id_gets_a_name_and_club() -> None:
         ("Bobby Backer", "WAS"),
         ("Cut Player", None),
         ("Quin Back", None),
-        ("9", None),
+        (UNKNOWN_PLAYER, None),
     ]
     assert [(p.position, p.ros_points) for p in after.players] == [(None, 0.0)] * 4
     assert before.players[0].name == "4148"
@@ -49,3 +49,9 @@ def test_an_answer_with_nothing_to_name_is_left_as_it_is(listed: dict[str, Sleep
 
 def test_a_server_without_the_list_has_no_names() -> None:
     assert listed_players(FastAPI()) == {}
+
+
+def test_a_defender_stays_a_defender_while_there_is_no_list() -> None:
+    team = _team(_player("4148", DEFENDER))
+    assert with_names(team, {}) is team
+    assert with_names(team, LISTED).players[0].name == "Bobby Backer"

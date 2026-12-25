@@ -6,6 +6,7 @@
  * Team and player names come from other people (a team can be called anything).
  * They pass through here as plain strings and are only ever rendered as text.
  */
+import { defenderNeeds, defenderSpotsIn } from "./idp";
 import { allPicksIn, gradeLine, ownDraftEnd, shortWords } from "./your-team";
 import type {
   AuctionAdvice,
@@ -242,6 +243,9 @@ export interface AuctionView {
   /** "This room pays about 25% over usual prices…" when its sales so far have run
    * well over or under the usual prices (the likely prices count it); else null. */
   readonly heat: string | null;
+  /** A row the server found past the list, with the status and club the list's rows get. */
+  /** For the rows found past the list: who carries a status tag. */
+  readonly injured: ReadonlyMap<string, InjuryView>;
   /** Most worth to the team first. */
   readonly rows: readonly AuctionRow[];
   /** Players to put up: the room will pay more for them than they are worth here. */
@@ -257,6 +261,8 @@ export interface AuctionView {
   /** It is the person's turn to put a player up: the suggestions to nominate go above
    * the list of players, where they can be seen. */
   readonly nominateFirst: boolean;
+  /** Said where whom to put up is listed, when there is nobody to list. */
+  readonly putUpWords: string | null;
 }
 
 /** What to do about the player up for bids: raise up to `bidUpTo`, hold (the person
@@ -265,6 +271,8 @@ export type BlockVerdict = "bid" | "lead" | "letGo";
 
 /** The player up for bids in an auction, and what he is worth to the person. */
 export interface OnBlockView {
+  /** What the card calls him when `name` is null. */
+  readonly stranger: string;
   readonly injury: InjuryView | null;
   readonly playerId: string;
   /** Null when he isn't on the value sheet: the page shows his name. */
@@ -1627,40 +1635,65 @@ function bidLine(block: AuctionBlock, snapshot: DraftSnapshot, mySlot: number | 
 
 type Verdict = Pick<OnBlockView, "verdict" | "headline" | "detail" | "bidUpTo">;
 
-/** A player with no row on the sheet. From a server that sends rows (`onBlock` is
- * null, not absent) he has no projection, so no number is given for him. From an older
- * server (the field is absent) he is worth no more to the person than the last one
- * listed: raise while the bid is under that, as far as the team can bid, and let go
- * from there. */
+/** A player with no row on the sheet. Only a server from before the rows (no `onBlock`
+ * field at all) lets a number be worked out: he is worth no more to the person than the
+ * last one listed. From any other server no number is made up, whoever leads. */
 function offSheet(
   block: AuctionBlock,
   youLead: boolean,
   sheet: AuctionAdvice,
-  maxBid: number | null,
+  snapshot: DraftSnapshot,
+  team: TeamState | null,
 ): Verdict {
-  if (youLead) {
-    return {
-      verdict: "lead",
-      headline: `You lead at $${block.bid}`,
-      detail: notListed(sheet),
-      bidUpTo: null,
-    };
+  const sent = (sheet as { onBlock?: AuctionOption | null }).onBlock;
+  if (sent !== undefined) {
+    // A row for somebody else is the last player's: his own is on its way.
+    if (sent !== null) return noNumber(block, youLead, "Working out his price…", "");
+    const why = ratesDefender(snapshot)
+      ? "No projection for him, or it is still being worked out"
+      : unratedDefender(team);
+    return noNumber(block, youLead, "No number for him", why);
   }
-  if (sheet.onBlock === null) {
-    return {
-      verdict: "letGo",
-      headline: "No number for him",
-      detail: "No projection for him, or it is still being worked out",
-      bidUpTo: null,
-    };
+  const maxBid = team?.maxBid ?? null;
+  const detail = notListed(sheet);
+  if (youLead) {
+    return { verdict: "lead", headline: `You lead at $${block.bid}`, detail, bidUpTo: null };
   }
   const most = sheet.options.at(-1)?.worth ?? 0;
   const cap = Math.min(most, maxBid ?? most);
-  const detail = notListed(sheet);
   if (block.bid < cap) {
     return { verdict: "bid", headline: `Bid up to $${cap} at most`, detail, bidUpTo: cap };
   }
   return { verdict: "letGo", headline: "Let go", detail, bidUpTo: null };
+}
+
+/** The card with no number on it: `words` are its headline, or, under "You lead", the
+ * first of the lines below. */
+function noNumber(block: AuctionBlock, youLead: boolean, words: string, why: string): Verdict {
+  if (!youLead) return { verdict: "letGo", headline: words, detail: why, bidUpTo: null };
+  const detail = why === "" ? words : `${words}. ${why}`;
+  return { verdict: "lead", headline: `You lead at $${block.bid}`, detail, bidUpTo: null };
+}
+
+/** False in a league that starts individual defenders, where the player with no row may
+ * well be one. */
+function ratesDefender(snapshot: DraftSnapshot): boolean {
+  return defenderSpotsIn(snapshot.context.roster.slots) === 0;
+}
+
+function unratedDefender(team: TeamState | null): string {
+  const needs = defenderNeeds(team?.openSlots ?? {});
+  const rest = needs === null ? "Your defender spots are full." : `You still need ${needs}.`;
+  return `We don't rate defenders. ${rest}`;
+}
+
+/** What is said about whom to put up once only defender spots are left and no player is
+ * worth a dollar to the team. */
+function defenderNomination(team: TeamState | null): string | null {
+  const open = defenderSpotsIn(team?.openSlots ?? {});
+  if (team === null || open === 0 || team.rosterSpotsLeft > open) return null;
+  const needs = defenderNeeds(team.openSlots);
+  return needs === null ? null : `Put up a defender you want: you still need ${needs}.`;
 }
 
 function notListed(sheet: AuctionAdvice): string {
@@ -1775,7 +1808,7 @@ function onBlockView(
   const maxBid = team?.maxBid ?? null;
   const verdict =
     option === null
-      ? offSheet(block, youLead, sheet, maxBid)
+      ? offSheet(block, youLead, sheet, snapshot, team)
       : onSheet(block, youLead, option, maxBid, team, team === null ? {} : openNow(snapshot, team));
   const left = block.endsAt === null ? null : Math.ceil((block.endsAt - sleeperNow) / 1000);
   return {
@@ -1785,6 +1818,10 @@ function onBlockView(
     bid: block.bid,
     bidLine: bidLine(block, snapshot, mySlot),
     secondsLeft: left === null ? null : Math.max(0, left),
+    stranger:
+      sheet.onBlock === null && !ratesDefender(snapshot)
+        ? "A player we don't rate"
+        : "A player not on our list",
     likelyPrice: option?.price ?? null,
     ...verdict,
   };
@@ -1819,6 +1856,25 @@ function auctionUnreadable(served: ServedAdvice): boolean {
 function auctionItemsDropped(served: ServedAdvice): number {
   const n = (served as { auctionItemsDropped?: unknown }).auctionItemsDropped;
   return typeof n === "number" && n > 0 ? n : 0;
+}
+
+/** A row the server found past the list, with its player's status tag. */
+export function pastRow(
+  injured: ReadonlyMap<string, InjuryView>,
+  option: AuctionOption,
+): AuctionRow {
+  return auctionRow(option, new Map(), () => injured.get(option.playerId) ?? null);
+}
+
+/** The status tag of everyone the advice has one for, listed or not. */
+function injuredPlayers(served: ServedAdvice): ReadonlyMap<string, InjuryView> {
+  const injury = injuryLookup(served);
+  return new Map(
+    Object.keys(served.injuries ?? {}).flatMap((id) => {
+      const view = injury(id);
+      return view === null ? [] : [[id, view] as const];
+    }),
+  );
 }
 
 /** An auction's advice: the person's budget, and each player's worth, likely price
@@ -1874,8 +1930,12 @@ function auctionView(
       othersMaxBid: Number.isFinite(sheet.othersMaxBid) ? sheet.othersMaxBid : null,
       heat: heatLine(sheet.roomHeat),
       rows: rows.map(row),
+      injured: injuredPlayers(served),
       ...nominations(withoutTaken(sheet.nominate, fresh, taken).map(row), rows, row),
       nominateFirst: moment.myTurn,
+      putUpWords: defenderNomination(
+        snapshot.teams.find((each) => each.managerId === served.advice.managerId) ?? null,
+      ),
       onBlock: onBlockView(
         moment.block,
         sheet,
@@ -2515,8 +2575,9 @@ function snakeAdvice(
     hasOdds,
     following,
     mine,
+    // Nothing is said about slots in a rookie draft.
     open:
-      checking || !fresh || !onTheClock
+      checking || !fresh || !onTheClock || rookieDraft(snapshot.context)
         ? null
         : openSpotsFor(
             snapshot,

@@ -17,6 +17,7 @@ import {
   ESPN_SLOTS,
   SETTINGS_KEY as CHEAT_SHEET_KEY,
   type Slots,
+  usualStarters,
 } from "../cheatsheet/settings";
 
 export const SETUP_KEY = "ontheclock.setup.v1";
@@ -55,7 +56,7 @@ export function sizeNote(teams: number): string {
 
 export type Source =
   | { readonly kind: "typed" }
-  | { readonly kind: "sleeper"; readonly id: string }
+  | { readonly kind: "sleeper"; readonly id: string; readonly name?: string }
   | { readonly kind: "espn"; readonly id: string; readonly name?: string };
 
 export type Lineup = "1qb" | "sf" | "2qb";
@@ -80,12 +81,34 @@ export interface LeagueSetup {
    * is read again once. */
   readonly formatRead: boolean;
   readonly auction: boolean;
+  /** A draft in the same order every round (known only from a Sleeper read). */
+  readonly linear?: boolean;
   readonly budget: number;
   /** The person's first-round spot (1 to teams); 0: not known. */
   readonly slot: number;
   /** The whole lineup and bench, slot by slot: the one truth for the lineup, bench and
    * flex spots below. */
   readonly slots: Slots;
+  /** The league's own number of teams, which `teams` is fitted from (#1569). */
+  readonly leagueTeams?: number;
+  /** "guillotine", "dynasty" and so on; "" or absent: a one-year league or not read. */
+  readonly formatName?: string;
+  /** A league whose coming Sleeper draft takes rookies only (issue #1578). */
+  readonly rookie?: RookieDraft | undefined;
+}
+
+export interface RookieDraft {
+  /** The Sleeper league it was read from: it says nothing about another one. */
+  readonly id: string;
+  readonly rounds: number;
+  /** The person's picks, by number in the whole draft. */
+  readonly picks: readonly number[];
+}
+
+/** A saved rookie draft, or `undefined` when it is not one. */
+function rookieOf(raw: unknown): RookieDraft | undefined {
+  const v = raw as Partial<RookieDraft> | null | undefined;
+  return (v?.rounds ?? 0) > 0 && Array.isArray(v?.picks) ? (v as RookieDraft) : undefined;
 }
 
 export const DEFAULT_SETUP: LeagueSetup = {
@@ -152,9 +175,7 @@ function sourceOf(raw: unknown): Source {
     if ((v.kind === "sleeper" || v.kind === "espn") && typeof v.id === "string") {
       if (/^\d{1,25}$/.test(v.id)) {
         const name = typeof v.name === "string" ? v.name.trim().slice(0, MAX_LEAGUE_NAME) : "";
-        return v.kind === "espn" && name !== ""
-          ? { kind: "espn", id: v.id, name }
-          : { kind: v.kind, id: v.id };
+        return name === "" ? { kind: v.kind, id: v.id } : { kind: v.kind, id: v.id, name };
       }
     }
   }
@@ -171,6 +192,10 @@ function flagFields(v: Record<string, unknown>): Partial<LeagueSetup> {
   if (typeof tep === "number" && tep >= 0 && tep <= 2) out.tePremium = tep;
   if (v.passTd === 4 || v.passTd === 6) out.passTd = v.passTd;
   if (typeof v.auction === "boolean") out.auction = v.auction;
+  if (typeof v.linear === "boolean") out.linear = v.linear;
+  if (typeof v.formatName === "string" && /^[a-z ]{0,24}$/.test(v.formatName)) {
+    out.formatName = v.formatName;
+  }
   return out;
 }
 
@@ -183,6 +208,8 @@ function wholeFields(v: Record<string, unknown>): Partial<LeagueSetup> {
   if (budget > 0) out.budget = budget;
   const slot = whole(v.slot, 0, MAX_TEAMS, -1);
   if (slot >= 0) out.slot = slot;
+  const real = whole(v.leagueTeams, 1, 64, 0);
+  if (real > 0) out.leagueTeams = real;
   return out;
 }
 
@@ -194,16 +221,30 @@ function validPart(raw: unknown): Partial<LeagueSetup> {
   if (v.scoring === "ppr" || v.scoring === "half" || v.scoring === "std") out.scoring = v.scoring;
   Object.assign(out, flagFields(v), wholeFields(v));
   if ("source" in v) out.source = sourceOf(v.source);
+  if ("rookie" in v) out.rookie = rookieOf(v.rookie);
   // `cleanSlots` answers ESPN's lineup itself for one that is no lineup: not a saved one.
   const slots = cleanSlots(v.slots);
   if ("slots" in v && slots !== ESPN_SLOTS) out.slots = slots;
   return out;
 }
 
+type Patch = { -readonly [K in keyof LeagueSetup]?: LeagueSetup[K] };
+
+const leagueOf = (source: Source): string =>
+  source.kind === "typed" ? "typed" : `${source.kind} ${source.id}`;
+
 /** The setup with `raw`'s good fields over `base`; the draft spot stays among the teams. */
 export function cleanSetup(raw: unknown, base: LeagueSetup = DEFAULT_SETUP): LeagueSetup {
-  const merged = { ...base, ...validPart(raw) };
-  return { ...merged, slot: Math.min(merged.slot, merged.teams) };
+  const part = validPart(raw);
+  const merged = { ...base, ...part };
+  // Another league's real size and kind say nothing about this one.
+  if (part.source !== undefined && leagueOf(part.source) !== leagueOf(base.source)) {
+    if (part.leagueTeams === undefined) delete (merged as Patch).leagueTeams;
+    if (part.formatName === undefined) delete (merged as Patch).formatName;
+  }
+  const { rookie, ...rest } = { ...merged, slot: Math.min(merged.slot, merged.teams) };
+  const theirs = rest.source.kind === "sleeper" && rest.source.id === rookie?.id;
+  return theirs ? { ...rest, rookie } : rest;
 }
 
 // ------------------------------------------------------------ the old keys
@@ -309,6 +350,9 @@ export function sheetSettings(setup: LeagueSetup): SheetSettings {
     // 0 (not known) becomes the sheet's usual spot, 1.
     slot: setup.slot,
     slots,
+    budget: setup.budget,
+    passTd: setup.passTd,
+    pool: setup.rookie === undefined ? "all" : "rookies",
   });
 }
 
@@ -318,12 +362,22 @@ export function boardFormat(setup: LeagueSetup): {
   readonly superflex: boolean;
   readonly teams: number;
   readonly passTd: 4 | 6;
+  readonly tePremium?: number;
+  readonly slots?: Slots;
 } {
+  const superflex = lineupOf(setup.slots) !== "1qb";
+  const usual = usualStarters(setup.slots, {
+    lineup: superflex ? "sf" : "1qb",
+    flex: 1,
+    kicker: true,
+  });
   return {
     scoring: setup.scoring,
-    superflex: lineupOf(setup.slots) !== "1qb",
+    superflex,
     teams: setup.teams,
     passTd: setup.passTd,
+    ...(setup.tePremium > 0 ? { tePremium: setup.tePremium } : {}),
+    ...(usual ? {} : { slots: setup.slots }),
   };
 }
 
@@ -332,9 +386,36 @@ const SCORING_WORDS: Record<Scoring, string> = {
   half: "half PPR",
   std: "standard",
 };
-const LINEUP_WORDS: Record<Lineup, string> = { "1qb": "1 QB", sf: "superflex", "2qb": "2 QB" };
+export const LINEUP_WORDS: Record<Lineup, string> = {
+  "1qb": "1 QB",
+  sf: "superflex",
+  "2qb": "2 QB",
+};
 
+export const isScoring = (v: unknown): v is Scoring => v === "ppr" || v === "half" || v === "std";
 export const scoringWords = (scoring: Scoring): string => SCORING_WORDS[scoring];
+
+const SITE_NAMES = { sleeper: "Sleeper", espn: "ESPN" } as const;
+
+/** The league by name, never by its number: "Your league" for settings that were typed. */
+export function leagueLabel(source: Source): string {
+  if (source.kind === "typed") return "Your league";
+  return source.name ?? `${SITE_NAMES[source.kind]} league`;
+}
+
+/** The settings line for a narrow screen: what every league has (1 QB, a snake draft) is
+ * left out; scoring nobody confirmed is said in two words. */
+export function describeShort(setup: LeagueSetup): string {
+  if (!setup.settingsRead) return "Settings not read yet";
+  const skip = [LINEUP_WORDS["1qb"], "snake"];
+  return describeSetup(setup)
+    .split(" · ")
+    .filter((part) => !skip.includes(part))
+    .map((part) => (part === UNCHECKED ? "check scoring" : part))
+    .join(" · ");
+}
+
+const UNCHECKED = "scoring: check this";
 
 /** "10 teams · PPR · 1 QB · snake · pick 5": the bar's one line (a snake draft's spot is
  * left out while it isn't known). */
@@ -343,12 +424,15 @@ export function describeSetup(setup: LeagueSetup): string {
     ? "settings: check these"
     : setup.scoringChecked
       ? SCORING_WORDS[setup.scoring]
-      : "scoring: check this";
+      : UNCHECKED;
+  const { leagueTeams: real = 0, formatName = "" } = setup;
   return [
-    `${setup.teams} teams`,
+    // The league's own size, unless the pages' size was changed since.
+    `${fitTeams(real) === setup.teams && real > 0 ? real : setup.teams} teams`,
+    ...(formatName === "" ? [] : [formatName]),
     scoring,
     LINEUP_WORDS[lineupOf(setup.slots)],
-    setup.auction ? "auction" : "snake",
+    setup.auction ? "auction" : setup.linear === true ? "linear" : "snake",
     ...(setup.auction || setup.slot === 0 ? [] : [`pick ${setup.slot}`]),
   ].join(" · ");
 }
@@ -359,7 +443,7 @@ export function passTdFrom(points: number | null): { value: 4 | 6; note: string 
   if (points === null) {
     return {
       value: 4,
-      note: "Sleeper didn't say what a passing touchdown pays: 4 points is used, check it.",
+      note: `Sleeper didn't say what a passing touchdown pays: 4 points is used, check it.`,
     };
   }
   const value = points > 5 ? 6 : 4;
@@ -380,31 +464,91 @@ function sleeperSlots(l: LeagueFormat): Slots | null {
   return slots === ESPN_SLOTS ? null : slots;
 }
 
+type LeftOut = LeagueFormat["scoringLeftOut"][number];
+
+/** How a scoring rule the pages don't count reads in a sentence. Catches have their own. */
+const LEFT_OUT_WORDS: Record<Exclude<LeftOut, "receptions">, string> = {
+  first_downs: "first downs",
+  carries: "carries",
+  yardage_bonuses: "yardage bonuses",
+  quarterback: "quarterback completions, attempts or sacks",
+};
+
+/** "a, b and c". */
+function listed(words: readonly string[]): string {
+  const last = words[words.length - 1] ?? "";
+  return words.length < 2 ? last : `${words.slice(0, -1).join(", ")} and ${last}`;
+}
+
+/** What the prep pages don't count of a league's scoring, in words; "" for none. */
+function leftOutNote(l: LeagueFormat): string {
+  // An answer from a server older than this page has no such list.
+  const leftOut = (l.scoringLeftOut as LeagueFormat["scoringLeftOut"] | undefined) ?? [];
+  if (leftOut.length === 0) return "";
+  const used = SCORING_WORDS[l.scoring];
+  const paid = l.catchPoints === null ? "some catches differently" : `${l.catchPoints} a catch`;
+  const catches = leftOut.includes("receptions")
+    ? `Your league pays ${paid}. These pages use ${used} scoring.`
+    : "";
+  const rest = listed(leftOut.flatMap((c) => (c === "receptions" ? [] : [LEFT_OUT_WORDS[c]])));
+  const others =
+    rest === ""
+      ? ""
+      : catches === ""
+        ? `Your league also scores ${rest}. These pages count ${used} scoring, so its players will be ranked a little differently.`
+        : `It also scores ${rest}, which these pages don't count.`;
+  return [catches, others, "Your live draft uses your league's own scoring."]
+    .filter((part) => part !== "")
+    .join(" ");
+}
+
 /** The words after a Sleeper fill: what was read, and what had to be changed to fit. */
 export function sleeperFillNote(l: LeagueFormat): string {
   const lineup =
     sleeperSlots(l) === null
       ? "Your lineup is one these pages can't hold, so the usual 2 RB, 2 WR, 1 TE is used: check it."
       : "";
-  return ["Filled in from your Sleeper league.", lineup, passTdFrom(l.passTd).note]
+  const budget =
+    l.draftType === "auction" && l.leagueBudget !== null
+      ? `Your league's auction budget is $${l.leagueBudget}; these pages take up to $1000, so $${l.budget} is used.`
+      : "";
+  return [
+    "Filled in from your Sleeper league.",
+    lineup,
+    passTdFrom(l.passTd).note,
+    budget,
+    leftOutNote(l),
+  ]
     .filter((part) => part !== "")
     .join(" ");
 }
 
 /** The setup a Sleeper league read gives (a draft spot it doesn't name stays not known). */
-export function setupFromSleeper(l: LeagueFormat, id: string): Partial<LeagueSetup> {
+export function setupFromSleeper(
+  l: LeagueFormat,
+  id: string,
+  leagueName?: string | null,
+): Partial<LeagueSetup> {
+  const name = (leagueName ?? "").trim().slice(0, MAX_LEAGUE_NAME);
   return {
-    source: { kind: "sleeper", id },
+    source: name === "" ? { kind: "sleeper", id } : { kind: "sleeper", id, name },
     platform: "sleeper",
     teams: fitTeams(l.teams),
+    leagueTeams: l.leagueTeams ?? l.teams,
+    formatName: l.formatName,
     scoring: l.scoring,
     scoringChecked: true,
     settingsRead: true,
     tePremium: l.tePremium,
     ...sleeperFormat(l),
     auction: l.draftType === "auction",
+    linear: l.draftType === "linear",
     budget: l.budget,
     slot: l.slot !== null && l.slot > 0 ? Math.min(l.slot, fitTeams(l.teams)) : 0,
+    rookie:
+      l.rookieDraft === true
+        ? { id, rounds: l.draftRounds ?? 0, picks: l.myPicks ?? [] }
+        : undefined,
   };
 }
 

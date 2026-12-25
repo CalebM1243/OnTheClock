@@ -22,6 +22,7 @@ beforeEach(() => {
           tell: (whole) => this.told([{ intersectionRatio: whole ? 1 : 0.4 }]),
         });
       }
+      unobserve(): void {}
       disconnect(): void {}
     },
   );
@@ -66,6 +67,27 @@ describe("the button to the league's page (#1527)", () => {
     expect(go.dataset["sticking"]).toBe("true");
     void act(() => watching.at(-1)?.tell(false));
     expect(go.dataset["sticking"]).toBe("false");
+  });
+
+  it("doesn't come loose while the first change is still on its way up", async () => {
+    const go = show("68px");
+    void act(() => watching.at(-1)?.tell(true));
+    let arrive = (): void => undefined;
+    const target = go.parentElement?.querySelectorAll(".otl-jobs")[1]?.firstElementChild;
+    const finished = new Promise<void>((resolve) => (arrive = resolve));
+    const running = [{ effect: { target }, finished }] as unknown as Animation[];
+    document.getAnimations = () => running;
+    void act(() => watching.at(-1)?.tell(false));
+    expect(go.dataset["sticking"]).toBe("true");
+
+    // Once it stands, it is looked at again, and what is so then counts.
+    const before = watching.length;
+    running.length = 0;
+    arrive();
+    await vi.waitFor(() => expect(watching.length).toBe(before + 1));
+    void act(() => watching.at(-1)?.tell(false));
+    expect(go.dataset["sticking"]).toBe("false");
+    delete (document as { getAnimations?: unknown }).getAnimations;
   });
 
   it("stays in its place on a laptop, and when it would take over a quarter of the screen", () => {

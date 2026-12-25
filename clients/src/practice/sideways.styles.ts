@@ -32,7 +32,7 @@ export const PRACTICE_SIDEWAYS_CSS = `
   ${PAGE} > .otp-advice > .otc > .otc-foot { width: 164px; }
   ${PAGE} .otp-head { position: absolute; z-index: 3; top: calc(56px + env(safe-area-inset-top)); left: auto; right: calc(12px + env(safe-area-inset-right)); max-width: 36vw; min-height: 0; padding: 0; }
   ${PAGE} .otp-head h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  ${PAGE} .otp-head button { height: 36px; min-height: 0; }
+  ${PAGE} .otp-head button { height: 36px; min-height: 0; font-size: min(var(--ot-text-base), 2.4vw); }
   ${PAGE} .otp-head:has(.otp-confirm) { max-width: min(420px, 60vw); padding: 12px; border-radius: var(--ot-radius-md); background: var(--ot-raised); border: 1px solid var(--ot-line-strong); }
 }
 `;

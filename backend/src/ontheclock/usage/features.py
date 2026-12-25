@@ -1,0 +1,227 @@
+"""What counts as using the app (#1157): one list from (method, route) to a feature.
+
+A request counts when it is answered 2xx for a signed-in account that is not the
+operator. Every API route is in :data:`COUNTED` or, with the reason, in
+:data:`NOT_COUNTED` (or under :data:`NOT_COUNTED_UNDER`); ``test_usage_app.py`` fails on
+one that is in neither, so a new page can't be forgotten. The two live channels are not
+HTTP requests and are noted where a channel is let in (:mod:`ontheclock.api.usage`).
+
+The Lineup tab also asks for the Waivers answer when nobody on the bench can fill a spot,
+so a few Lineup visits count as Waivers too. That is rare and left as it is.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from enum import IntFlag, auto
+
+
+class Feature(IntFlag):
+    """One bit each, as stored. Only ever add at the end: a bit is never reused."""
+
+    LIVE_DRAFT = auto()
+    PRACTICE = auto()
+    LINEUP = auto()
+    WAIVERS = auto()
+    TRADES = auto()
+    PLAYOFF_ODDS = auto()
+    POWER_RANKINGS = auto()
+    RIVALRIES = auto()
+    SCOUTING = auto()
+    REPORT_CARDS = auto()
+    DRAFT_REPORT = auto()
+    WEEK_RECAP = auto()
+    PREP_BOARD = auto()
+    CHEAT_SHEET = auto()
+    KEEPERS = auto()
+    DYNASTY = auto()
+    REWIND = auto()
+    CLAUDE_CONNECTOR = auto()
+    SLEEPER = auto()
+    ESPN = auto()
+    YAHOO = auto()
+
+
+PLATFORMS: Mapping[str, Feature] = {
+    "sleeper": Feature.SLEEPER,
+    "espn": Feature.ESPN,
+    "yahoo": Feature.YAHOO,
+}
+
+
+def name_of(feature: Feature) -> str:
+    """The name a total is kept under (``live_draft``)."""
+    return str(feature.name).lower()
+
+
+_API = "/api/v1"
+_SLEEPER = f"{_API}/sleeper"
+_ESPN = f"{_API}/espn"
+
+
+def _both(method: str, path: str, feature: Feature) -> dict[tuple[str, str], Feature]:
+    return {(method, f"{root}{path}"): feature for root in (_SLEEPER, _ESPN)}
+
+
+def _each(feature: Feature, *routes: str) -> dict[tuple[str, str], Feature]:
+    """``"GET /path"`` strings under ``/api/v1``."""
+    found: dict[tuple[str, str], Feature] = {}
+    for route in routes:
+        method, path = route.split(" ", 1)
+        found[(method, f"{_API}{path}")] = feature
+    return found
+
+
+_LEAGUE = "/leagues/{league_id}"
+_OFFERS = "/{platform}/leagues/{league_id}/trade-offers"
+
+COUNTED: Mapping[tuple[str, str], Feature] = {
+    **_each(
+        Feature.LIVE_DRAFT,
+        "GET /sleeper/drafts/{draft_id}/live",
+        "GET /sleeper/drafts/{draft_id}/block",
+        "GET /sleeper/drafts/{draft_id}/availability",
+        "GET /sleeper/drafts/{draft_id}/advice",
+        "PUT /sleeper/drafts/{draft_id}/presence",
+        "GET /espn/feeds/{feed_id}/live",
+        "PUT /espn/feeds/{feed_id}/presence",
+        "GET /yahoo/feeds/{feed_id}/live",
+        "PUT /yahoo/feeds/{feed_id}/presence",
+    ),
+    **_each(
+        Feature.PRACTICE,
+        "POST /practice",
+        "POST /practice/from-draft",
+        "GET /practice/leagues/{league_id}",
+        "GET /practice/{draft_id}",
+        "GET /practice/{draft_id}/players",
+        "POST /practice/{draft_id}/pick",
+        "POST /practice/{draft_id}/undo",
+        "POST /practice/{draft_id}/nominate",
+        "POST /practice/{draft_id}/bid",
+        "DELETE /practice/by-hand",
+        "DELETE /practice/{draft_id}",
+    ),
+    **_both("GET", f"{_LEAGUE}/lineup", Feature.LINEUP),
+    **_both("GET", f"{_LEAGUE}/lineup/matchup", Feature.LINEUP),
+    **_both("GET", f"{_LEAGUE}/waivers", Feature.WAIVERS),
+    **_both("GET", f"{_LEAGUE}/trade-league", Feature.TRADES),
+    **_both("POST", f"{_LEAGUE}/trade-analysis", Feature.TRADES),
+    **_both("POST", f"{_LEAGUE}/trade-ideas", Feature.TRADES),
+    **_each(Feature.TRADES, f"GET {_OFFERS}", f"PUT {_OFFERS}", f"DELETE {_OFFERS}/{{idea}}"),
+    **_both("GET", f"{_LEAGUE}/playoff-odds", Feature.PLAYOFF_ODDS),
+    **_both("GET", f"{_LEAGUE}/power", Feature.POWER_RANKINGS),
+    **_both("GET", f"{_LEAGUE}/rivalries", Feature.RIVALRIES),
+    **_both("GET", f"{_LEAGUE}/scouting", Feature.SCOUTING),
+    **_both("GET", f"{_LEAGUE}/transactions", Feature.REPORT_CARDS),
+    **_both("GET", f"{_LEAGUE}/draft-report", Feature.DRAFT_REPORT),
+    **_both("GET", f"{_LEAGUE}/story", Feature.WEEK_RECAP),
+    **_each(Feature.DRAFT_REPORT, "GET /sleeper/drafts/{draft_id}/report"),
+    **_each(
+        Feature.PREP_BOARD,
+        "GET /board",
+        "GET /board/notes",
+        "PUT /board/notes/{player_id}",
+        "DELETE /board/notes/{player_id}",
+    ),
+    **_each(Feature.CHEAT_SHEET, "POST /sheet", "GET /sleeper/drafts/{draft_id}/sheet"),
+    **_each(
+        Feature.KEEPERS,
+        "POST /keepers",
+        "GET /keepers/players",
+        "GET /keepers/sleeper/{league_id}",
+    ),
+    **_each(Feature.DYNASTY, "GET /dynasty/trade-values", "POST /dynasty/trade-check"),
+    **_each(
+        Feature.REWIND,
+        "GET /rewind",
+        "GET /rewind/sleeper/drafts",
+        "GET /rewind/{platform}/{draft_id}",
+    ),
+}
+
+
+def _not(reason: str, *routes: str) -> dict[tuple[str, str], str]:
+    found: dict[tuple[str, str], str] = {}
+    for route in routes:
+        method, path = route.split(" ", 1)
+        found[(method, f"{_API}{path}")] = reason
+    return found
+
+
+_UPLOAD = "sent by the extension, which also does it by itself"
+
+NOT_COUNTED: Mapping[tuple[str, str], str] = {
+    **_not(
+        _UPLOAD,
+        "POST /sleeper/drafts/{draft_id}/feed",
+        "POST /espn/feeds",
+        "GET /espn/feeds/mine",
+        "POST /espn/feeds/{feed_id}/goodbye",
+        "POST /espn/feeds/{feed_id}/frames",
+        "POST /espn/leagues/{league_id}/waivers",
+        "POST /espn/leagues/{league_id}/transactions",
+        "POST /espn/leagues/{league_id}/rivalries",
+        "POST /espn/leagues/{league_id}/scouting",
+        "POST /espn/leagues/{league_id}/practice",
+        "POST /espn/leagues/{league_id}/share",
+        "POST /yahoo/feeds",
+        "GET /yahoo/feeds/mine",
+        "POST /yahoo/feeds/{feed_id}/goodbye",
+        "POST /yahoo/feeds/{feed_id}/frames",
+    ),
+    **_not(
+        "a lookup on the way to a page, or one a page makes by itself",
+        "GET /sleeper/drafts/{draft_id}/context",
+        "GET /sleeper/drafts/{draft_id}/picks",
+        "GET /sleeper/drafts/{draft_id}/find",
+        "GET /sleeper/leagues/{league_id}/draft",
+        "GET /sleeper/leagues/{league_id}/format",
+        "GET /sleeper/users/{username}/leagues",
+        "GET /espn/leagues",
+        "GET /espn/leagues/{league_id}/share",
+        "GET /practice/espn-leagues",
+        "GET /sleeper/leagues/{league_id}/last-week",
+    ),
+    **_not(
+        "the account and its settings",
+        "GET /access",
+        "GET /account",
+        "DELETE /account",
+        "GET /account/connections",
+        "DELETE /account/connections/{connection_id}",
+        "DELETE /espn/leagues/{league_id}/share",
+        "GET /imports",
+        "DELETE /imports/{league}",
+        "GET /alerts",
+        "POST /alerts/all",
+        "POST /alerts/drafts",
+        "POST /alerts/leagues",
+        "POST /alerts/devices",
+        "POST /alerts/devices/remove",
+        "POST /alerts/test",
+    ),
+    **_not(
+        "about the app, not a part of it",
+        "GET /stats",
+        "GET /strategies",
+        "GET /handcuffs",
+        "GET /problems/about",
+        "POST /problems",
+        # Reading your own reports is not using a fantasy feature.
+        "GET /problems/mine",
+    ),
+}
+
+NOT_COUNTED_UNDER: Mapping[str, str] = {f"{_API}/admin/": "the operator's tools"}
+
+
+def features_of(method: str, route: str, platform: str | None = None) -> Feature:
+    """The bits a 2xx answer of this route counts as (none for a route not counted).
+    ``platform``: the path's, for a route that takes it as a parameter."""
+    feature = COUNTED.get((method, route))
+    if feature is None:
+        return Feature(0)
+    if platform is None:
+        platform = next((name for name in PLATFORMS if route.startswith(f"{_API}/{name}/")), "")
+    return feature | PLATFORMS.get(platform, Feature(0))

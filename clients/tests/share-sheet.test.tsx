@@ -159,12 +159,39 @@ describe("the share sheet", () => {
     expect(names).toEqual(["handcuff-rivalry.png"]);
   });
 
+  it("closes on Back, on a tap beside it, and not on a tap in its padding", async () => {
+    browser({});
+    const place = window.location.href;
+    await open();
+    window.history.back();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(window.location.href).toBe(place);
+
+    fireEvent.click(screen.getByRole("button", { name: "Share" }));
+    const sheet = await screen.findByRole("dialog");
+    vi.spyOn(sheet, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 100, 390, 500));
+    fireEvent.click(sheet, { clientX: 5, clientY: 300 });
+    await new Promise((done) => setTimeout(done, 20));
+    expect(screen.queryByRole("dialog")).not.toBeNull();
+    fireEvent.click(sheet, { clientX: 5, clientY: 40 });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
   it("closes on Escape and gives focus back", async () => {
     browser({});
     const button = await open();
-    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    fireEvent(screen.getByRole("dialog"), new Event("cancel", { cancelable: true }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     await waitFor(() => expect(document.activeElement).toBe(button));
+  });
+
+  it("closes on Back, with a history entry of its own", async () => {
+    browser({});
+    const push = vi.spyOn(history, "pushState");
+    await open();
+    expect(push).toHaveBeenCalledTimes(1);
+    fireEvent(window, new PopStateEvent("popstate", { state: null }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
   it("has no button without two games against anyone", () => {

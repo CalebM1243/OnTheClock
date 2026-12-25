@@ -118,6 +118,43 @@ describe("the move since today's first look", () => {
     expect(look(friday, 0.8, NOON - 47 * HOUR)).toBeNull();
   });
 
+  const scored = (points: Record<string, number>, theirs: number | null) => ({
+    best: Object.entries(points).map(([name, value]) => ({
+      slot: "RB",
+      player: {
+        playerId: name,
+        name,
+        scored: value,
+        kickoff: new Date(NOON - HOUR).toISOString(),
+      },
+    })),
+    live: { opponentPoints: theirs },
+  });
+
+  it("names your best scorer since then when it went up, and their team when down", () => {
+    const mine = whose();
+    look(mine, 0.4, NOON, scored({ Ann: 10, Bo: 5 }, 30));
+    const up = look(mine, 0.6, NOON + HOUR, scored({ Ann: 12, Bo: 13.4 }, 31));
+    expect(up?.who?.name).toBe("Bo");
+    expect(up?.who?.by).toBeCloseTo(8.4);
+    const down = look(mine, 0.2, NOON + HOUR, scored({ Ann: 12, Bo: 13.4 }, 44));
+    expect(down?.who).toEqual({ name: "Theirs", by: 14 });
+  });
+
+  it("names nobody who wasn't there then, or for less than a point", () => {
+    const mine = whose();
+    look(mine, 0.4, NOON, scored({ Ann: 10 }, 30));
+    const later = look(mine, 0.6, NOON + HOUR, scored({ Ann: 10.5, Cy: 20 }, 30));
+    expect(later?.up).toBe(true);
+    expect(later?.who).toBeNull();
+  });
+
+  it("does not count their points as new when they were unknown at the first look", () => {
+    const mine = whose();
+    look(mine, 0.6, NOON, scored({ Ann: 10 }, null));
+    expect(look(mine, 0.2, NOON + HOUR, scored({ Ann: 10 }, 44))?.who).toBeNull();
+  });
+
   it("is quiet with storage blocked or without it", () => {
     const mine = whose({ storage: blocked });
     look(mine, 0.58, NOON);
@@ -146,7 +183,7 @@ describe("on the matchup card", () => {
   it("shows the move and reads it out as one sentence", () => {
     const { container } = card(seenAtNoon(), lineup(0.8));
     expect(screen.getByText("up from 58% at noon").getAttribute("aria-hidden")).toBe("true");
-    expect(container.querySelector(".otl-odds-line")?.textContent).toBe(
+    expect(container.querySelector(".otl-odds-said")?.textContent).toBe(
       "80% to win this week, up from 58% at noon.",
     );
     expect(container.querySelector(".otl-chance-moved")).not.toBeNull();
@@ -200,13 +237,32 @@ describe("a second chance that says something", () => {
       } as unknown as Partial<LineupOut>);
     expect(oddsSentence(survive(0.93, 0.932, null), 1)).toBe("93% to survive this week.");
     expect(oddsSentence(survive(0.93, 0.97, null), 1, true)).toContain("before any pickup.");
-    expect(gapLine(survive(0.93, 0.93, 0.933))).toBe("");
-    expect(gapLine(survive(0.93, 0.93, 0.9))).toBe("90% if rivals fill their gaps.");
+    expect(gapLine(survive(0.93, 0.93, 0.933), 0)).toBe("");
+    expect(gapLine(survive(0.93, 0.93, 0.9), 0)).toBe("90% if rivals fill their gaps.");
   });
 
   it("drops their gap when filling it changes nothing shown", () => {
-    expect(gapLine(made(0.4, 0.4, { oddsIfTheyFix: 0.404 }))).toBe("");
-    expect(gapLine(made(0.4, 0.4, { oddsIfTheyFix: 0.31 }))).toBe("31% if they fill their gap.");
+    expect(gapLine(made(0.4, 0.4, { oddsIfTheyFix: 0.404 }), 0)).toBe("");
+    expect(gapLine(made(0.4, 0.4, { oddsIfTheyFix: 0.31 }), 0)).toBe("31% if they fill their gap.");
+    expect(gapLine(made(0.4, 0.4), 0)).toBe("");
+  });
+
+  it("sets their gap beside the chance with your own changes made (issue #1625)", () => {
+    // Read under "50% to win", a bare "68% if they fill their gap" said their repair helps you.
+    expect(gapLine(made(0.5, 0.684, { oddsIfTheyFix: 0.682 }), 3)).toBe("");
+    expect(gapLine(made(0.5, 0.68, { oddsIfTheyFix: 0.61 }), 3)).toBe(
+      "61% if both lineups are fixed.",
+    );
+    // The same as the chance now, and still 18 under the one with the changes.
+    expect(gapLine(made(0.5, 0.68, { oddsIfTheyFix: 0.5 }), 1)).toBe(
+      "50% if both lineups are fixed.",
+    );
+    const survive = { teamsLeft: 8, chanceSet: 0.9, chanceBest: 0.94, teams: [] };
+    const field = (chanceIfTheyFix: number) =>
+      lineup(0.5, { survive: { ...survive, chanceIfTheyFix } } as unknown as Partial<LineupOut>);
+    expect(gapLine(field(0.91), 2)).toBe("91% if every lineup is fixed.");
+    expect(gapLine(field(0.941), 2)).toBe("");
+    expect(gapLine(field(0.004), 2)).toBe("Under 1% if every lineup is fixed.");
   });
 
   it("draws no green without its sentence", () => {

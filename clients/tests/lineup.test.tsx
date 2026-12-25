@@ -304,7 +304,7 @@ describe("the Lineup tab's words", () => {
     const upside = { ...LINEUP.upside!, kind: "safer" as const };
     const text = view({ ...LINEUP, upside, oddsIfTheyFix: 0.28 });
     expect(text).toContain("Play it safer");
-    expect(text).toContain("28% if they fill their gap.");
+    expect(text).toContain("28% if both lineups are fixed.");
   });
 
   it("says changes stand alone only when there are several and one moves somebody", () => {
@@ -378,6 +378,40 @@ describe("the Lineup tab's words", () => {
     expect(text).toContain("5 of yours and 5 of theirs left.");
     expect(text).toContain("The odds leave out games that began after ESPN was read.");
     expect(standingText(stale)).toBeNull();
+  });
+
+  it("says it on a phone in the tag and under About, not in the card (#1716)", () => {
+    vi.stubGlobal("matchMedia", () => ({
+      matches: false,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    const live = {
+      points: 14,
+      opponentPoints: 9,
+      left: 5,
+      opponentLeft: 5,
+      rough: false,
+      unscored: true,
+      ended: false,
+      known: true,
+      asOf: "2026-12-23T13:10:00Z",
+    };
+    view({ ...LINEUP, live });
+    const card = document.querySelector(".otl-match")!;
+    expect(card.querySelector(".otl-stage [aria-hidden]")?.textContent).toMatch(/^Scores from /);
+    expect(card.textContent).not.toContain("The odds leave out");
+    expect([...card.querySelectorAll("p")].map((p) => p.textContent).join()).not.toContain(
+      "Games have started",
+    );
+    expect(document.body.textContent).toContain("Games have started since ESPN was read (");
+    // Nothing had scored at the read: the same, in words that don't call them scores.
+    cleanup();
+    view({ ...LINEUP, live: { ...live, points: 0, opponentPoints: 0, known: false } });
+    const tag = document.querySelector(".otl-match .otl-stage [aria-hidden]");
+    expect(tag?.textContent).toMatch(/^Last read /);
+    expect(document.body.textContent).toContain("Games have started since ESPN was read (");
+    vi.unstubAllGlobals();
   });
 
   it("says games ended since the visit, with no margin beside the old scores", () => {
@@ -534,7 +568,7 @@ describe("a guillotine league", () => {
 
   it("adds what happens if rivals fill their gaps", () => {
     const survive = { ...SURVIVING.survive!, chanceIfTheyFix: 0.9 };
-    expect(view({ ...SURVIVING, survive })).toContain("90% if rivals fill their gaps.");
+    expect(view({ ...SURVIVING, survive })).toContain("90% if every lineup is fixed.");
     cleanup();
     expect(view({ ...SURVIVING, survive, holes: [], changes: [] })).toContain(
       "90% if rivals fill their gaps.",

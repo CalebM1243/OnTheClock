@@ -30,7 +30,8 @@ export interface Remembered {
   readonly managers?: Readonly<Record<string, string>>;
 }
 
-const KEY = "ontheclock.dashboard.v1";
+export const REMEMBERED_KEY = "ontheclock.dashboard.v1";
+const KEY = REMEMBERED_KEY;
 const MAX_DRAFTS = 50;
 
 /** Read what was remembered. Anything that is not what we wrote is dropped: local

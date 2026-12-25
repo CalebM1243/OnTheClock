@@ -54,16 +54,19 @@ LARGER: tuple[tuple[str, int], ...] = (
 )
 """Path prefixes allowed more than :data:`DEFAULT_LIMIT` (they cap the body themselves)."""
 
+SMALLER: tuple[tuple[str, int], ...] = (
+    ("/api/v1/problems", 12 * 1024),
+    ("/mcp", 12 * 1024),
+)
+"""Routes that take a body but check the caller themselves, with a smaller ceiling: a
+problem report (open without a key: 2,000 characters and a few short fields), and Claude's
+connector (it checks its own token and is sent a few hundred bytes)."""
+
 _MAX_LENGTH_DIGITS = 18
 
 
-SMALL: tuple[tuple[str, int], ...] = (("/mcp", 12 * 1024),)
-"""Path prefixes allowed less than the rest: Claude's connector sends a few hundred bytes
-(and checks its own token), so more than this is not one."""
-
-
 def limit_for(path: str) -> int:
-    for prefix, limit in SMALL:
+    for prefix, limit in SMALLER:
         if path == prefix or path.startswith(prefix + "/"):
             return limit
     for prefix, limit in LARGER:
