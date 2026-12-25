@@ -257,7 +257,7 @@ describe("alerts before kickoff for the league shown", () => {
     });
     // Turning the league off takes the waiver alert with it.
     fireEvent.click(screen.getByRole("checkbox", { name: /before kickoff/ }));
-    await waitFor(() => expect(screen.getAllByRole("checkbox")).toHaveLength(2));
+    await waitFor(() => expect(screen.getAllByRole("checkbox")).toHaveLength(3));
     expect(sent.at(-1)?.body).toMatchObject({ on: false, waivers: false });
   });
 

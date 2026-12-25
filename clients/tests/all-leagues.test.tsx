@@ -78,6 +78,7 @@ function lineup(team: string, kickoff: string | null, more: Partial<LineupOut> =
 }
 
 const waivers = (more: Partial<WaiverAdvice> = {}): WaiverAdvice => ({
+  season: 2026,
   played: [],
   lookAgain: null,
   guillotine: null,
@@ -384,6 +385,7 @@ describe("the page of all leagues", () => {
       chanceIfTheyFix: null,
       teams: [],
       teamsLeft: 5,
+      lastWeek: false,
     };
     const odds = { oddsSet: null, oddsBest: null, opponent: null, opponentPoints: null };
     const out: League = {

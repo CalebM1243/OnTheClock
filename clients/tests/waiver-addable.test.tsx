@@ -39,6 +39,7 @@ const MOVE: WaiverMove = {
 
 function adviceWith(extra: Partial<WaiverAdvice>): WaiverAdvice {
   return {
+    season: 2026,
     week: 16,
     played: [],
     guillotine: null,

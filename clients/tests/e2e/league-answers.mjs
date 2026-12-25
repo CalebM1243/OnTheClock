@@ -9,6 +9,7 @@ import {
     draftReport,
     keeperLeague,
     keeperPlan,
+    guillotineLeague,
     lineupAdvice,
     playoffOdds,
     powerRankings,
@@ -57,8 +58,16 @@ export async function answerAll(page, extremes, guillotine = false, fine = false
         const path = url.pathname;
         if (state !== null && path.endsWith("/format")) return json(route, state);
         if (path.includes("/sleeper/leagues/")) {
-            if (path.endsWith("/lineup"))
-                return json(route, lineupAdvice(extremes, guillotine, fine));
+            if (path.endsWith("/lineup")) {
+                const lineup = lineupAdvice(extremes, guillotine === true, fine);
+                if (guillotine !== "out") return json(route, lineup);
+                return json(route, {
+                    ...lineup,
+                    opponent: null,
+                    best: [],
+                    knockedOut: { week: 8 },
+                });
+            }
             if (path.endsWith("/power")) return json(route, powerRankings(extremes));
             if (path.endsWith("/rivalries")) return json(route, rivalries(extremes));
             if (path.endsWith("/playoff-odds")) return json(route, playoffOdds(extremes));
@@ -67,7 +76,10 @@ export async function answerAll(page, extremes, guillotine = false, fine = false
             if (path.endsWith("/trade-ideas")) return json(route, tradeIdeas(extremes));
             if (path.endsWith("/draft-report")) return json(route, draftReport(extremes));
             if (path.endsWith("/transactions")) return json(route, transactionsCard(extremes));
-            return json(route, waiverAdvice());
+            if (!guillotine) return json(route, waiverAdvice());
+            if (path.endsWith("/format")) return json(route, { guillotine: true });
+            const league = guillotineLeague(extremes, guillotine === "out");
+            return json(route, { ...waiverAdvice(), guillotine: league });
         }
         if (path.startsWith("/api/v1/sleeper/users/")) return json(route, userLeagues(extremes));
         if (path.endsWith("/stats")) return json(route, showcase("scoreboard.json"));

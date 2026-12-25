@@ -232,11 +232,22 @@ class WaiverStream(DomainModel):
 
 
 class GuillotineTeam(DomainModel):
+    team_id: int
     name: str
     mine: bool
     budget_left: int | None
     """FAAB left, as ESPN shows it; ``None``: unknown."""
     waiver_rank: int | None
+
+
+class GuillotineGone(DomainModel):
+    """A team that has been knocked out."""
+
+    team_id: int
+    name: str
+    mine: bool
+    week: int | None
+    """The week it went out; ``None`` when the platform didn't say."""
 
 
 class Guillotine(DomainModel):
@@ -248,6 +259,8 @@ class Guillotine(DomainModel):
     teams: list[GuillotineTeam]
     """Teams still in, most money first."""
     teams_out: int
+    out: list[GuillotineGone] = Field(default_factory=list)
+    """Every team that is out, latest first; those with no week said come last."""
     you_are_out: bool
     out_week: int | None
     """The week ESPN marks your team out; ``None`` while in, or when it was told from an
@@ -273,6 +286,7 @@ class Guillotine(DomainModel):
             final_week=state.final_week,
             teams=[
                 GuillotineTeam(
+                    team_id=t.team_id,
                     name=view.names[t.team_id],
                     mine=t.team_id == view.my_team,
                     budget_left=t.budget_left,
@@ -281,6 +295,14 @@ class Guillotine(DomainModel):
                 for t in richest
             ],
             teams_out=len(state.out),
+            out=[
+                GuillotineGone(
+                    team_id=team, name=view.names[team], mine=team == view.my_team, week=week
+                )
+                for team, week in sorted(
+                    state.out.items(), key=lambda o: (o[1] is None, -(o[1] or 0), o[0])
+                )
+            ],
             you_are_out=view.my_team in state.out,
             out_week=state.out.get(view.my_team),
             uses_faab=view.uses_faab,
@@ -290,6 +312,8 @@ class Guillotine(DomainModel):
 
 class WaiverAdvice(DomainModel):
     week: int
+    season: int | None = None
+    """The season the advice is about (``None``: not known)."""
     starters: list[str]
     roster: list[WaiverPlayer]
     moves: list[WaiverMove]
@@ -349,6 +373,7 @@ class WaiverAdvice(DomainModel):
         return cls(
             guillotine=None if view is None else Guillotine.of(view),
             week=advice.week,
+            season=advice.season,
             starters=list(advice.starters),
             roster=[_player(p) for p in advice.roster],
             moves=[_move(m, advice.addable) for m in advice.moves],
@@ -900,7 +925,8 @@ EspnLeagueId = Annotated[str, Path(pattern=r"^\d{1,12}$")]
 @router.post(
     "/espn/leagues/{league_id}/waivers",
     response_model=WaiverAdvice,
-    # After a restart the saved read is back first, for its free agents.
+    # After a restart the saved read is back first, so an older season is seen as older
+    # and a read without free agents keeps the last one's.
     dependencies=[restored(Kind.WAIVERS)],
 )
 async def espn_waivers_from_snapshot(
@@ -914,6 +940,9 @@ async def espn_waivers_from_snapshot(
     raw = await _body(request, MAX_SNAPSHOT_BYTES)
     snapshot = _parse(EspnWaiverSnapshot, raw)
     before = store.get(_caller_key(request), league_id)
+    if before is not None and before.season > snapshot.season:
+        # Last season's page changes nothing: the answer is this season's (#1267).
+        return await _kept_answer(request.app, _caller_key(request), before, lines)
     if before is not None:
         week = await lines.week(snapshot.season, snapshot.period)
         # Off the event loop: an upload may be large.

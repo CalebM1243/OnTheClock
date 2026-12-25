@@ -45,6 +45,7 @@ if (window.top === window) {
   const capture: EspnCapture = new EspnCapture({
     window,
     fetch: (url, init) => fetch(url, init),
+    hidden: () => document.hidden,
     connect: () => port(ESPN_PORT_NAME),
     ...timers,
     onChange: () => {

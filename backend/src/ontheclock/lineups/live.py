@@ -89,6 +89,7 @@ def live_week(week: LineupWeek, games: WeekLines | None, now: datetime) -> Lineu
         elif over and share_left(game.kickoff, at) > 0.0:
             ended.add(player_id)  # on at the read, over now: the score stops mid-game
     starters = _starters(week)
+    pending = {p for p in starters if _to_play(week, games, p, now)}
     unscored &= starters
     ended &= starters
     return replace(
@@ -101,9 +102,16 @@ def live_week(week: LineupWeek, games: WeekLines | None, now: datetime) -> Lineu
             unscored=frozenset(unscored),
             ended=frozenset(ended),
             finished=frozenset(finished),
+            pending=frozenset(pending),
             as_of=week.scored_at if unscored or ended else None,
         ),
     )
+
+
+def _to_play(week: LineupWeek, games: WeekLines, player_id: str, now: datetime) -> bool:
+    player = week.players.get(player_id)
+    game = None if player is None or player.team is None else games.games.get(player.team)
+    return game is not None and share_left(game.kickoff, now) > 0.0
 
 
 def _starters(week: LineupWeek) -> set[str]:

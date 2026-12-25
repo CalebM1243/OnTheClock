@@ -135,6 +135,7 @@ const ADVICE: WaiverAdvice = {
   played: [],
   lookAgain: null,
   guillotine: null,
+  season: 2026,
   week: 16,
   budgetLeft: null,
   projectionsAt: "2026-12-27T12:00:00Z",
@@ -361,6 +362,7 @@ describe.each([["sleeper"], ["espn"]] as const)("the This week tab on %s", (plat
       chanceIfTheyFix: null,
       teams: [],
       teamsLeft: 8,
+      lastWeek: false,
     };
     app(ok({ ...LINEUP, survive }), platform);
     await screen.findByText(/to survive this week/);
@@ -606,21 +608,22 @@ describe("the This week tab keeps the caution the other tabs give", () => {
       over: false,
       teams: [],
       teamsOut: 3,
+      out: [],
       usesFaab: false,
       weeksLeft: 1,
       youAreOut: true,
     };
     app(ok(LINEUP, { ...ADVICE, guillotine }));
-    await waitFor(() => expect(rows()).toHaveLength(2));
-    expect(rows().some((r) => r.startsWith("Add"))).toBe(false);
+    await screen.findByRole("heading", { name: "Your team is out" });
+    expect(rows()).toHaveLength(0);
     cleanup();
     app(ok(LINEUP, { ...ADVICE, guillotine: { ...guillotine, youAreOut: false, over: true } }));
     await screen.findByText("This league is over, so there are no more moves to make.");
     cleanup();
     const back = { player: wp("Iris Reserve"), drop: null, toIr: null, noRoom: false };
     app(ok(LINEUP, { ...ADVICE, irReturns: [back], guillotine }));
-    await waitFor(() => expect(rows()).toHaveLength(2));
-    expect(rows().some((r) => r.includes("out of IR"))).toBe(false);
+    await screen.findByRole("heading", { name: "Your team is out" });
+    expect(document.body.textContent).not.toContain("out of IR");
     cleanup();
     app(ok(LINEUP, { ...ADVICE, guillotine: { ...guillotine, youAreOut: false, over: true } }));
     await screen.findByText("This league is over, so there are no more moves to make.");
@@ -890,13 +893,13 @@ describe.each([
   it("is shown on the Lineup tab with changes to make, and not without", async () => {
     app(ok(), platform);
     await screen.findByRole("heading", { name: "Do now, week 16" });
-    openTab("Lineup");
+    await openTab("Lineup");
     await screen.findByRole("heading", { name: "Changes to make" });
     expect(link(`Change it on ${site}`)?.getAttribute("href")).toBe(href);
     cleanup();
     app(ok(quiet, nothing), platform);
     await screen.findByRole("heading", { name: "Do now, week 16" });
-    openTab("Lineup");
+    await openTab("Lineup");
     await screen.findByText(/already has the most projected points|Your lineup is fine/);
     expect(link(`Change it on ${site}`)).toBeNull();
   });
@@ -904,13 +907,13 @@ describe.each([
   it("is shown on the Waivers tab under the moves, and not without any", async () => {
     app(ok(), platform);
     await screen.findByRole("heading", { name: "Do now, week 16" });
-    openTab("Waivers");
+    await openTab("Waivers");
     await screen.findByRole("heading", { name: /waiver moves/ });
     expect(link(`Make the move on ${site}`)?.getAttribute("href")).toBe(href);
     cleanup();
     app(ok(LINEUP, { ...ADVICE, moves: [] }), platform);
     await screen.findByRole("heading", { name: "Do now, week 16" });
-    openTab("Waivers");
+    await openTab("Waivers");
     await screen.findByRole("heading", { name: /waiver moves/ });
     expect(link(`Make the move on ${site}`)).toBeNull();
   });

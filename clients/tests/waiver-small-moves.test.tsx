@@ -39,6 +39,7 @@ function move(id: string, name: string, gain: number): WaiverMove {
 function view(extra: Partial<WaiverAdvice>): void {
   const advice: WaiverAdvice = {
     week: 5,
+    season: 2026,
     played: [],
     guillotine: null,
     starters: [],

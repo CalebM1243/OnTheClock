@@ -21,6 +21,8 @@
  *   room's lines, and asks the old feed id every `HEARTBEAT_MS` with an empty batch.
  *   Only when that answers 404 (the newer page closed, or went quiet) does it start a
  *   feed of its own, with every line;
+ * - an answer that says the draft is `complete` ends the sending: no heartbeats and
+ *   no new feed until the room sends a pick or a bid again (a commissioner's undo);
  * - the lines kept per page are capped at `MAX_LINES`.
  */
 import { BAD_ANSWER, errorText } from "../core/words";
@@ -65,6 +67,8 @@ export type WorkerToCapture =
   | { readonly kind: "espnFeed"; readonly feedId: string; readonly slot: number | null }
   /** The server can't take a newer start: the one before it stays in use. */
   | { readonly kind: "espnRefused" }
+  /** The draft is over: the page need not reconnect until a pick or a bid. */
+  | { readonly kind: "espnFinished" }
   | { readonly kind: "espnProblem"; readonly detail: string; readonly fatal: boolean };
 
 /** Check a message from an ESPN page before acting on it. */
@@ -142,6 +146,8 @@ export interface EspnRelayDeps {
     init: { method: "POST"; headers: Record<string, string>; body: string; signal: AbortSignal },
   ) => Promise<Reply>;
   readonly timers: Timers;
+  /** A page's draft ended (true), or goes on after all. */
+  readonly over?: (port: CapturePort, over: boolean) => void;
   readonly log?: (text: string) => void;
   readonly requestSeconds?: number;
   readonly maxFailures?: number;
@@ -174,6 +180,8 @@ interface Capture {
   /** When this run of failures began (`timers.now()`), or null. */
   troubleSince: number | null;
   restarts: number;
+  /** The server said the draft is over: nothing is sent until a pick or a bid. */
+  finished: boolean;
   timer: unknown;
   /** When `timer` is due (`timers.now()`). */
   due: number;
@@ -227,6 +235,11 @@ function detailOf(answer: Answer): string {
   return errorText(answer.status);
 }
 
+function saysComplete(answer: Answer | null): boolean {
+  const body = answer?.json as { complete?: unknown } | null | undefined;
+  return typeof body === "object" && body !== null && body.complete === true;
+}
+
 function whyRefused(answer: Answer | null): string | undefined {
   return answer?.status === 429 ? detailOf(answer) : undefined;
 }
@@ -275,6 +288,7 @@ export class EspnRelay {
       failures: 0,
       troubleSince: null,
       restarts: 0,
+      finished: false,
       timer: null,
       due: 0,
       holdUntil: 0,
@@ -446,6 +460,7 @@ export class EspnRelay {
     const start = capture.start;
     if (start === null || capture.stopped) return;
     this.clearTimer(capture);
+    this.wake(port, capture);
     capture.generation += 1;
     const generation = capture.generation;
     capture.busy = true;
@@ -572,6 +587,10 @@ export class EspnRelay {
         capture.sent = Math.min(capture.lines.length, capture.sent + count);
         capture.failures = 0;
         capture.troubleSince = null;
+        if (saysComplete(reply)) {
+          this.finish(port, capture);
+          return;
+        }
         capture.restarts = 0;
         this.scheduleRest(port, capture);
         return;
@@ -598,6 +617,26 @@ export class EspnRelay {
       default:
         this.failed(port, capture, reply, () => void this.flush(port, capture));
     }
+  }
+
+  /** The board is full: stop here, unless a pick the answer had not reached waits. The
+   * lines are kept, so a later pick (a commissioner's undo) can start a feed again. */
+  private finish(port: CapturePort, capture: Capture): void {
+    if (capture.lines.slice(capture.sent).some(isUrgent)) {
+      this.scheduleRest(port, capture);
+      return;
+    }
+    capture.finished = true;
+    capture.sent = capture.lines.length;
+    this.clearTimer(capture);
+    this.deps.over?.(port, true);
+    this.tell(port, { kind: "espnFinished" });
+  }
+
+  private wake(port: CapturePort, capture: Capture): void {
+    if (!capture.finished) return;
+    capture.finished = false;
+    this.deps.over?.(port, false);
   }
 
   /** The server ended this page's feed for a newer page's: follow that one. */
@@ -679,6 +718,8 @@ export class EspnRelay {
   private linesArrived(port: CapturePort, capture: Capture, urgent: boolean): void {
     // Following: the lines are kept (for a take-over); the heartbeat asks, nothing else.
     if (capture.following !== null) return;
+    if (capture.finished && !urgent) return;
+    this.wake(port, capture);
     const now = this.deps.timers.now();
     const gap = capture.postedAt === null ? 0 : capture.postedAt + MIN_BATCH_GAP_MS - now;
     const ms = Math.max(urgent ? 0 : FLUSH_DELAY_MS, gap, capture.holdUntil - now);
