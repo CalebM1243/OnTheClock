@@ -219,7 +219,8 @@ export const PANEL_CSS = `
 .otc-head-short, .otc-notice-short, .otc-tight { display: none; }
 /* A phone on the person's own turn: the second choice stays in the first screen. */
 @media (max-width: 600px) {
-  .otc-card-lead[data-turn="true"] .otc-reasons-row[data-open="false"] > ul { gap: 0; min-height: 2.7em; max-height: 2.7em; overflow: hidden; }
+  .otc-card-lead[data-turn="true"] .otc-reasons-row[data-open="false"] > ul { gap: 0; min-height: 2.7em; max-height: 2.7em; overflow: hidden; flex-wrap: wrap; }
+  .otc-card-lead[data-turn="true"] .otc-reasons-row[data-open="false"] > ul > li { width: 100%; }
   .otc-card-lead[data-turn="true"][data-was="true"] .otc-reasons-row[data-open="false"] > ul { min-height: 1.35em; max-height: 1.35em; }
   .otc-card-lead[data-turn="true"] .otc-was { margin-top: -8px; line-height: 20px; }
   .otc-card-lead[data-turn="true"] .otc-reasons-row[data-open="false"] ~ .otc-why { display: none; }
@@ -245,6 +246,9 @@ export const PANEL_CSS = `
 @media (max-width: 360px) { .otc-best { flex-wrap: wrap; row-gap: 8px; } .otc-best-main { flex: 1 1 calc(400 * var(--otc-u) - 280px); } .otc-best-value { flex: 1 0 100%; flex-direction: row; align-items: baseline; gap: 8px; } .otc-best-name { font-size: min(var(--otc-name, calc(24 * var(--otc-u))), calc(28 * var(--otc-u))); } }
 .otc-reasons { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; font-size: calc(15 * var(--otc-u)); line-height: 1.35; color: var(--text); }
 .otc-reasons li { display: flex; gap: 10px; overflow-wrap: anywhere; }
+.otc-reason-stop, .otc-reasons li[data-lead] .otc-reason-rest { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.otc-reasons li + li[data-lead] { order: 1; min-height: 3em; }
+.otc-reasons li[data-lead] .otc-reason-stop { position: static; width: auto; height: auto; clip-path: none; }
 .otc-reasons li::before { content: ""; flex-shrink: 0; width: 6px; height: 6px; margin-top: 7px; border-radius: 50%; background: var(--accent-mark); }
 
 .otc-plan-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }

@@ -37,7 +37,7 @@ import {
   type GoneHit,
 } from "../core/finder";
 import type { InjuryView } from "../core/injury";
-import { DIAGNOSTICS_AFTER_SECONDS, GONE_BY_THEN, IF_GONE, agoWords } from "../core/view";
+import { DIAGNOSTICS_AFTER_SECONDS, GONE_BY_THEN, IF_GONE, agoWords, leadPart } from "../core/view";
 import type {
   AdviceView,
   DynastyBanner,
@@ -965,6 +965,36 @@ const shownNow = (best: BestPick) => ({ id: best.playerId, name: best.name });
 /** Whether the person has opened the longer reasons: kept for as long as the panel is. */
 const ReasonsOpen = createContext<readonly [boolean, () => void]>([false, () => {}]);
 
+/** A reason; one about lasting can be cut back to its opening (see `fitReasons`). */
+function Reason({ text }: { readonly text: string }): JSX.Element {
+  const lead = leadPart(text);
+  if (lead === null) return <span>{text}</span>;
+  return (
+    <span>
+      {lead}
+      <span class="otc-reason-rest">{text.slice(lead.length)}</span>
+      <span class="otc-reason-stop" aria-hidden="true">
+        .
+      </span>
+    </span>
+  );
+}
+
+/** Where the reasons keep to two lines (the closed card on the person's turn), shows none
+ * of them in part: one that would wrap is marked, and the styles show the first one's
+ * opening alone and keep a later one back for "Why". True when any was. */
+function fitReasons(list: HTMLUListElement): boolean {
+  // The closed card's styles are the ones that let a reason move to a second, unseen column.
+  const closed = getComputedStyle(list).flexWrap === "wrap";
+  for (const item of list.children) {
+    item.removeAttribute("data-lead");
+    if (closed && item.scrollHeight > 1.5 * parseFloat(getComputedStyle(item).lineHeight)) {
+      item.setAttribute("data-lead", "");
+    }
+  }
+  return list.querySelector("[data-lead]") !== null;
+}
+
 /** The card's reasons. On a phone, on the person's turn, they keep to two lines and the
  * research is put away (see the styles); "Why" opens the rest. `more`: there is research. */
 function Reasons(props: {
@@ -976,10 +1006,15 @@ function Reasons(props: {
   const [cut, setCut] = useState(false);
   useLayoutEffect(() => {
     const element = list.current;
-    if (element === null || open) return;
+    if (element === null) return;
+    const short = fitReasons(element);
+    if (open) return;
     const research = element.closest(".otc-card")?.querySelector(".otc-why");
     setCut(
-      element.scrollHeight > element.clientHeight + 1 ||
+      short ||
+        element.scrollHeight > element.clientHeight + 1 ||
+        // A reason that doesn't fit whole stands in a second column, out of sight.
+        element.scrollWidth > element.clientWidth + 1 ||
         (!!research && getComputedStyle(research).display === "none"),
     );
   });
@@ -993,7 +1028,7 @@ function Reasons(props: {
       <ul class="otc-reasons" ref={list} tabIndex={-1}>
         {props.reasons.map((reason) => (
           <li key={reason}>
-            <span>{reason}</span>
+            <Reason text={reason} />
           </li>
         ))}
       </ul>
