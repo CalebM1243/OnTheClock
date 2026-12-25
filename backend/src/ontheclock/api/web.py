@@ -26,12 +26,15 @@ from collections.abc import Awaitable, Callable
 from pathlib import Path
 
 from fastapi import FastAPI, Request, Response
-from fastapi.responses import RedirectResponse
+from fastapi.exception_handlers import http_exception_handler
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.requests import HTTPConnection
 
 from ontheclock.api import drawn, search
 from ontheclock.api.body_limit import BodyLimit
 from ontheclock.api.earlier_assets import AssetFiles
+from ontheclock.api.pages import missing_page, wants_missing_page
 from ontheclock.api.security import holds_a_key
 from ontheclock.config import Settings
 from ontheclock.usage.tags import link_tag
@@ -94,6 +97,7 @@ def _is_dashboard(path: str) -> bool:
 def add_security_headers(
     app: FastAPI, *, hsts: bool, listing: search.SearchListing, pictures: bool = True
 ) -> None:
+    add_missing_page(app)
     # The body ceiling first, so it runs inside the headers and a 413 carries them too.
     dashboard_policy = dashboard_csp(pictures=pictures)
     draft_policy = dashboard_csp(pictures=pictures, draft_page=True)
@@ -112,7 +116,9 @@ def add_security_headers(
         if not listing.may_list(request, response):
             headers["X-Robots-Tag"] = search.NOINDEX
         path = request.url.path
-        if _is_dashboard(path):
+        if getattr(request.state, "server_page", False):
+            pass  # a page the server made (e.g. "no such page"): it set its own policy
+        elif _is_dashboard(path):
             draft = path in DRAFT_PAGE_PATHS
             headers["Content-Security-Policy"] = draft_policy if draft else dashboard_policy
             # Built scripts carry a hash in their name, fonts a version: neither changes.
@@ -153,6 +159,8 @@ def mount_dashboard(
         app.mount(DASHBOARD_PATH + "/assets", scripts, name="dashboard-assets")
     app.mount(DASHBOARD_PATH, drawn.DashboardFiles(pages), name="dashboard")
 
+    add_favicon(app, folder)
+
     @app.get("/", include_in_schema=False)
     async def home(request: Request) -> RedirectResponse:
         # A link's tag (issue #1160) is the only part of the query passed on.
@@ -161,3 +169,32 @@ def mount_dashboard(
         # Once listed, the move is for good, so links to the bare address count for the page.
         status = 308 if listing.on else 307
         return RedirectResponse(DASHBOARD_PATH + "/" + query, status_code=status)
+
+
+def add_missing_page(app: FastAPI) -> None:
+    """A browser that asks for an address the server doesn't know gets a small page that
+    looks like the app (:func:`ontheclock.api.pages.missing_page`); everything else keeps
+    the JSON ``{"detail": "Not Found"}``. A 404 a route chose to send stays JSON too."""
+
+    @app.exception_handler(StarletteHTTPException)
+    async def not_found(request: Request, exc: StarletteHTTPException) -> Response:
+        if exc.status_code == 404 and wants_missing_page(request):
+            request.state.server_page = True
+            return missing_page()
+        return await http_exception_handler(request, exc)
+
+
+FAVICON_FILE = "icons/icon-180.png"
+"""The dashboard's own home-screen icon, which a browser's ``/favicon.ico`` asks for."""
+
+
+def add_favicon(app: FastAPI, folder: Path) -> None:
+    icon = folder / FAVICON_FILE
+
+    @app.get("/favicon.ico", include_in_schema=False)
+    async def favicon() -> Response:
+        if not icon.is_file():
+            return JSONResponse({"detail": "Not Found"}, status_code=404)
+        return FileResponse(
+            icon, media_type="image/png", headers={"Cache-Control": "public, max-age=86400"}
+        )

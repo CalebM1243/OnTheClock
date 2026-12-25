@@ -122,7 +122,7 @@ describe("keyboard focus on the League page", () => {
     screen.getByRole("button", { name: "More" }).click();
     await waitFor(() => expect(screen.getByRole("heading", { name: "More" })).toBeTruthy());
     screen.getByRole("button", { name: "Playoff odds" }).click();
-    await waitFor(() => expect(document.title).toBe("Playoff odds - Handcuff"));
+    await waitFor(() => expect(document.title).toBe("Playoff odds · League · Handcuff"));
     const heading = document.createElement("h2");
     heading.textContent = "Your title chance";
     heading.setAttribute("data-page-heading", ""); // only a page's own heading takes focus
@@ -145,18 +145,18 @@ describe("keyboard focus on the League page", () => {
 describe("the browser title on the League page", () => {
   it("follows the open page", async () => {
     open("lineup");
-    await waitFor(() => expect(document.title).toBe("Lineup - Handcuff"));
+    await waitFor(() => expect(document.title).toBe("Lineup · League · Handcuff"));
     fireEvent.click(screen.getByRole("button", { name: "Waivers" }));
-    await waitFor(() => expect(document.title).toBe("Waivers - Handcuff"));
+    await waitFor(() => expect(document.title).toBe("Waivers · League · Handcuff"));
     fireEvent.click(screen.getByRole("button", { name: "More" }));
-    await waitFor(() => expect(document.title).toBe("More - Handcuff"));
+    await waitFor(() => expect(document.title).toBe("More · League · Handcuff"));
     press("Playoff odds");
-    await waitFor(() => expect(document.title).toBe("Playoff odds - Handcuff"));
+    await waitFor(() => expect(document.title).toBe("Playoff odds · League · Handcuff"));
   });
 
   it("opens a page named by the history with that page's title", async () => {
     open("odds");
-    await waitFor(() => expect(document.title).toBe("Playoff odds - Handcuff"));
+    await waitFor(() => expect(document.title).toBe("Playoff odds · League · Handcuff"));
   });
 });
 

@@ -241,7 +241,7 @@ describe("both lineups on the League page", () => {
     expect(screen.getByText("Your set lineup")).toBeTruthy();
     expect(screen.queryByText(/isn't your best/)).toBeNull();
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Both lineups");
-    expect(document.title).toContain("Both lineups");
+    expect(document.title).toBe("Both lineups · League · Handcuff");
     expect(asked.filter((url) => url.includes("/lineup/matchup"))).toHaveLength(1);
   });
 
