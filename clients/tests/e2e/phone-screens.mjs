@@ -141,6 +141,29 @@ const UNDRAFTED = answered({
         },
     ],
 });
+/** A playoff week: what it is for your team, and its game over ("Won by 15.6") or not on. */
+export const playoffWeek = (round, state, score) => {
+    const { live: _live, ...advice } = made.lineupAdvice();
+    const live = {
+        points: score?.[0],
+        opponentPoints: score?.[1],
+        left: 0,
+        opponentLeft: 0,
+        rough: false,
+        unscored: false,
+        ended: false,
+        known: true,
+        asOf: null,
+    };
+    const playoffs = { round, state, lastWeek: round === "final" };
+    // Without a score there is no game: nobody to play, so no chance either.
+    const game =
+        score === undefined
+            ? { opponent: null, opponentPoints: null, oddsSet: null, oddsBest: null }
+            : { live, oddsIfTheyFix: null, holes: [], changes: [], upside: null, closeCalls: [] };
+    const body = { ...advice, week: 17, playoffs, ...game };
+    return answered({ "/lineup": [200, body] });
+};
 const NO_WEEK = answered({ "/transactions": [409, { detail: "no week has been played yet" }] });
 
 const address = (server) => `http://127.0.0.1:${server.address().port}`;
@@ -183,6 +206,17 @@ export const screensOf = (site, demo, only) =>
             url: `${address(site)}/league/`,
             act: press(["More", name]),
         })),
+        ...["This week", "Lineup"].flatMap((tab) =>
+            [
+                ["title won", playoffWeek("final", "in", [128.4, 112.8])],
+                ["bye", playoffWeek("quarterfinals", "bye")],
+            ].map(([week, before]) => ({
+                name: `${week}: ${tab}`,
+                url: `${address(site)}/league/`,
+                before,
+                act: press([tab]),
+            })),
+        ),
         ...["Your draft", "Waivers"].map((tab) => ({
             name: `before the draft: ${tab}`,
             url: `${address(site)}/league/`,

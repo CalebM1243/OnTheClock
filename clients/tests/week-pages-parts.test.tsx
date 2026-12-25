@@ -17,6 +17,7 @@ import type {
 } from "../src/core/api.gen";
 import { LineupView } from "../src/league/Lineup";
 import { resultText, stageOf } from "../src/league/MatchupCard";
+import { BYE_HEADING } from "../src/league/playoff-week";
 import { irJobs, lineupJobs } from "../src/league/this-week";
 import { ThisWeekView } from "../src/league/ThisWeek";
 import { AdviceView } from "../src/league/Waivers";
@@ -517,5 +518,43 @@ describe("the Waivers tab", () => {
       [...row.querySelectorAll(".op-meta span")].map((part) => part.textContent),
     );
     expect(rows).toEqual([["WR", "KC"], []]);
+  });
+});
+
+describe("a playoff week off", () => {
+  const off: LineupOut = {
+    ...LINEUP,
+    playoffs: { round: "semifinals", state: "bye", lastWeek: false },
+  };
+  const page = (lineup: LineupOut): string =>
+    render(<LineupView lineup={lineup} now={NOW} onRefresh={nothing} />).container.textContent ??
+    "";
+
+  it("lists the lineup changes as a choice on Lineup", () => {
+    expect(page(off)).toContain(BYE_HEADING);
+    cleanup();
+    expect(page(LINEUP)).not.toContain(BYE_HEADING);
+    cleanup();
+    expect(page({ ...off, changes: [] })).not.toContain(BYE_HEADING);
+  });
+
+  it("does not call them something to do now on This week", () => {
+    const week = (lineup: LineupOut): string =>
+      render(
+        <ThisWeekView
+          lineup={{ kind: "ok", lineup }}
+          advice={{ kind: "ok", advice: { ...ADVICE, moves: [] } }}
+          platform="sleeper"
+          leagueId="1180208371531350016"
+          onOpen={nothing}
+          onAgain={nothing}
+          now={NOW}
+        />,
+      ).container.textContent ?? "";
+    expect(week(off)).toContain(BYE_HEADING);
+    expect(screen.queryByRole("heading", { name: /Do now/ })).toBeNull();
+    cleanup();
+    expect(week(LINEUP)).not.toContain(BYE_HEADING);
+    expect(screen.getByRole("heading", { name: "Do now, week 16" })).toBeTruthy();
   });
 });

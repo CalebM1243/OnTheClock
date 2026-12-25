@@ -20,13 +20,13 @@ export const WEEK_CSS = `
 .otl-match[data-won="true"] { background: conic-gradient(from 200deg at 0 0, transparent 64deg, color-mix(in srgb, var(--ot-accent) 10%, transparent) 64deg 70deg, transparent 70deg 78deg, color-mix(in srgb, var(--ot-accent) 8%, transparent) 78deg 88deg, transparent 88deg), linear-gradient(var(--ot-lead-top), var(--ot-surface)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ot-accent-mark) 45%, transparent), var(--ot-lead-shadow); }
 .otl-match[data-won="true"]::before { opacity: 1; }
 .otl-match[data-won="true"] .otl-mside[data-you="false"] .otl-mside-pts, .otl-match[data-won="false"] .otl-mside[data-you="true"] .otl-mside-pts { color: var(--ot-muted); }
-/* The title, once a year: the whole card in amber, with the cup. */
+/* The title, once a year: the whole card in amber, with the cup. The cup goes, and its room with it, where larger text needs the width. */
 .otl-match.otl-match[data-title] { background: conic-gradient(from 200deg at 0 0, transparent 58deg, rgb(255 255 255 / .22) 58deg 66deg, transparent 66deg 74deg, rgb(255 255 255 / .16) 74deg 86deg, transparent 86deg), var(--ot-accent); box-shadow: var(--ot-lead-shadow); color: var(--ot-accent-ink); }
-.otl-match.otl-match[data-title]::before { inset: 52px var(--ot-space-4) auto auto; width: 104px; height: 104px; border-radius: 0; background: var(--ot-accent-ink); opacity: 1; -webkit-mask: var(--cup) center / contain no-repeat; mask: var(--cup) center / contain no-repeat; --cup: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10 14.66V17a1 1 0 0 1-1 1 2 2 0 0 0-2 2v2M14 14.66V17a1 1 0 0 0 1 1 2 2 0 0 1 2 2v2M17.916 10H19.5A2.5 2.5 0 0 0 22 7.5V5a1 1 0 0 0-1-1h-3M4 22h16M6 9a6 6 0 0 0 12 0V3a1 1 0 0 0-1-1H7a1 1 0 0 0-1 1zM6.084 10H4.5A2.5 2.5 0 0 1 2 7.5V5a1 1 0 0 1 1-1h3'/%3E%3C/svg%3E"); }
+.otl-match.otl-match[data-title]::before { inset: 52px var(--ot-space-4) auto auto; width: clamp(0px, (100% - 148px - 175 * var(--ot-u)) * 999, 104px); height: 104px; border-radius: 0; background: var(--ot-accent-ink); opacity: 1; -webkit-mask: var(--cup) center / contain no-repeat; mask: var(--cup) center / contain no-repeat; --cup: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10 14.66V17a1 1 0 0 1-1 1 2 2 0 0 0-2 2v2M14 14.66V17a1 1 0 0 0 1 1 2 2 0 0 1 2 2v2M17.916 10H19.5A2.5 2.5 0 0 0 22 7.5V5a1 1 0 0 0-1-1h-3M4 22h16M6 9a6 6 0 0 0 12 0V3a1 1 0 0 0-1-1H7a1 1 0 0 0-1 1zM6.084 10H4.5A2.5 2.5 0 0 1 2 7.5V5a1 1 0 0 1 1-1h3'/%3E%3C/svg%3E"); }
 .ots-card.otl-match[data-title] :is(p, h2, strong, a, .otl-match-head > :not(.otl-stage), .otl-mside-pts, .otl-mside-name), .ots-frame .otl-match.otl-match[data-title] button { color: var(--ot-accent-ink); }
 .otl-match[data-title] .otl-stage { background: var(--ot-accent-ink); color: var(--ot-accent); }
 .otl-match[data-title] .otl-mside[data-you="true"] .otl-crest { --ring: var(--ot-accent-ink); }
-.ots-card.otl-match[data-title] .otl-odds-line { min-height: 118px; padding-right: 116px; font-weight: 600; }
+.ots-card.otl-match[data-title] .otl-odds-line { min-height: 118px; padding-right: clamp(0px, (100% - 116px - 175 * var(--ot-u)) * 999, 116px); font-weight: 600; }
 .ots-card.otl-match[data-title][data-stage="final"] .otl-odds-line strong { font-size: var(--ot-text-big); line-height: .95; text-wrap: balance; }
 .otl-match[data-title] > .otl-odds-line { order: 1; } .otl-match[data-title] > .otl-msides { order: 2; } .otl-match[data-title] > :is(.otl-note, .otl-seeboth) { order: 3; }
 .otl-match[data-title][data-won] .otl-mside[data-you] .otl-mside-pts { font-size: var(--ot-text-title); color: inherit; }
@@ -41,7 +41,7 @@ export const WEEK_CSS = `
 .otl-under { display: contents; }
 .otl-under[hidden] { display: none; }
 .otl-match-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ot-space-1) var(--ot-space-3); min-height: 24px; }
-.ots-card .otl-match-week { flex: none; white-space: nowrap; font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; color: var(--ot-text); }
+.ots-card .otl-match-week { flex: none; max-width: 100%; font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; color: var(--ot-text); }
 .otl-match-proj { display: none; color: var(--ot-muted); font-size: var(--ot-text-sm); font-weight: 600; }
 .otl-stage { flex: none; white-space: nowrap; padding: 3px 10px; border-radius: var(--ot-radius-sm); background: var(--ot-raised); color: var(--ot-text-2); font-size: var(--ot-text-xs); font-weight: 700; }
 .ots-card .otl-round-note { flex: 0 0 100%; max-width: none; margin: 0; color: var(--ot-text-2); }
@@ -96,6 +96,7 @@ export const WEEK_CSS = `
 @media (max-width: 520px) { .ots-card.otl-match .otl-note { margin: 0; } .ots-frame .otl-weekmain .otl-job { padding: var(--ot-space-1) 0; } }
 @media (max-width: 379px) { .otl-mside-pts { font-size: var(--ot-text-display); } .ots-card .otl-odds-line strong { font-size: var(--ot-text-xl); } .otl-odds-line .otl-odds-more { font-size: var(--ot-text-xs); } }
 @media (max-width: 379px) { .ots-frame .otl-weekmain .otl-job { column-gap: var(--ot-space-2); } .otl-weekmain .otl-job-right { min-width: 0; max-width: 92px; } .otl-weekmain .otl-job-by { font-size: var(--ot-text-xs); } }
+@media (max-width: 359px) { .otl-match.otl-match[data-title]::before { width: clamp(0px, (100% - 116px - 150 * var(--ot-u)) * 999, 72px); height: 72px; } .ots-card.otl-match[data-title] .otl-odds-line { min-height: 84px; padding-right: clamp(0px, (100% - 84px - 150 * var(--ot-u)) * 999, 84px); } .ots-card.otl-match[data-title][data-stage="final"] .otl-odds-line strong { font-size: var(--ot-text-display); } }
 @media (max-width: 379px) { .otl-mside-name { -webkit-line-clamp: 3; } }
 @media (max-width: 339px) { .otl-mside-pts { font-size: var(--ot-text-title); } }
 /* The bar is a field: a line every ten yards, brighter at midfield. */
@@ -291,6 +292,6 @@ export const WEEK_CSS = `
 .otl-match[data-small="true"] .otl-mside-pts { grid-column: 2; font-size: var(--ot-text-title); line-height: 1; }
 .otl-match[data-small="true"] .otl-mside:last-child:not(:first-child) .otl-mside-pts { grid-column: 1; }
 .otl-match[data-small="true"][data-stage="before"] .otl-mside-under { display: none; }
-.otl-match[data-small="true"] .otl-vs { display: none; }
+:is(.otl-match[data-small="true"], .otl-match[data-title]) .otl-vs { display: none; }
 .ots-card.otl-match[data-small="true"] .otl-odds-line strong { font-size: var(--ot-text-lg); }
 `;

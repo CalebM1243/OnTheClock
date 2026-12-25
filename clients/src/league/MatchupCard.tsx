@@ -12,6 +12,7 @@ import { useContext } from "preact/hooks";
 import type { LineupOut } from "../core/api.gen";
 import { Icon } from "../site/Icon";
 import { RISE, SETTLE, useMove } from "../ui/motion";
+import { playoffWords, roundResult } from "./playoff-week";
 import { BothContext, hasBoth } from "./both";
 import { playoffWords, roundResult } from "./playoff-week";
 import { ChanceContext, type Moved, movedSince } from "./chance-seen";
@@ -276,6 +277,17 @@ function Sides(props: { readonly lineup: LineupOut; readonly stage: Stage }): JS
   );
 }
 
+/** The result with what it means in the playoffs. The title and second place lead it, the
+ * way on ("You're through to the final.") follows. */
+function withRound(lineup: LineupOut, result: string): string {
+  const won = result.startsWith("You won");
+  const round = result === "You tied." ? null : roundResult(lineup, won);
+  if (round === null) return result;
+  return lineup.playoffs?.round === "final"
+    ? `${round} ${result.replace(/^You w/, "W").replace(/^You l/, "L")}`
+    : `${result} ${round}`;
+}
+
 /** Who has done most to move the chance since then ("Tony Pollard +8.4"), and how far it has
  * come. Heard as the end of the chance's own sentence. */
 function Move({ moved }: { readonly moved: Moved }): JSX.Element {
@@ -295,6 +307,21 @@ function Move({ moved }: { readonly moved: Moved }): JSX.Element {
   );
 }
 
+/** What the line under the bar says, parted after what leads it: the chance itself, or the
+ * first sentence of the result ("You won by 5.8."). */
+function said(
+  lineup: LineupOut,
+  changes: number,
+  pickup: boolean,
+): { readonly first: string; readonly rest: string } | null {
+  const result = resultText(lineup);
+  const sentence =
+    result === null ? oddsSentence(lineup, changes, pickup) : withRound(lineup, result);
+  if (sentence === null) return null;
+  const end = sentence.indexOf(result === null ? "%" : ". ") + 1 || sentence.length;
+  return { first: sentence.slice(0, end), rest: sentence.slice(end) };
+}
+
 /** The one line under the bar: the result once it is over, else the chance, with how far
  * it has moved at the right where there is room, else on its own line. */
 function Verdict(props: {
@@ -305,13 +332,10 @@ function Verdict(props: {
   readonly heard: string;
   readonly moved: Moved | null;
 }): JSX.Element | null {
-  const { lineup, heard, moved } = props;
-  const sentence = resultText(lineup) ?? oddsSentence(lineup, props.changes, props.pickup);
-  // The chance leads its sentence; the result ("You won by 5.8.") is all of it.
-  const cut = (sentence?.indexOf("%") ?? -1) + 1 || sentence?.length;
-  const first = sentence?.slice(0, cut);
-  const lead = useMove<HTMLElement>(first, RISE);
-  if (!sentence) return null;
+  const { heard, moved } = props;
+  const words = said(props.lineup, props.changes, props.pickup);
+  const lead = useMove<HTMLElement>(words?.first, RISE);
+  if (words === null) return null;
   // What the changes would make it stands on its own line, in green.
   const { first, rest } = words;
   const split = rest.indexOf(". ") + 1 || rest.length;
@@ -335,14 +359,22 @@ function Verdict(props: {
 }
 
 /** A win or a lead lights the card, a loss or being behind leaves it plain; a tie, or a week
- * without scores, neither. */
-function litMarks(lineup: LineupOut): { "data-won"?: boolean; "data-ahead"?: boolean } {
+ * without scores, neither. The title fills it. */
+function litMarks(lineup: LineupOut): {
+  "data-won"?: boolean;
+  "data-ahead"?: boolean;
+  "data-title"?: true;
+} {
   const result = resultText(lineup);
   if (result === null) {
     const ahead = leadOf(lineup)?.ahead ?? null;
     return ahead === null ? {} : { "data-ahead": ahead };
   }
-  return result === "You tied." ? {} : { "data-won": result.startsWith("You won") };
+  if (result === "You tied.") return {};
+  const won = result.startsWith("You won");
+  const { playoffs } = lineup;
+  const title = won && playoffs?.round === "final" && playoffs.state === "in";
+  return { "data-won": won, ...(title ? { "data-title": true } : {}) };
 }
 
 type Bar = ReturnType<typeof barChances>;
@@ -402,6 +434,12 @@ function SeeBoth(props: { readonly lineup: LineupOut }): JSX.Element | null {
   );
 }
 
+/** Why a bye or a lost title run changes what the page asks of you. */
+function RoundNote({ of }: { readonly of: ReturnType<typeof playoffWords> }): JSX.Element | null {
+  if (!of?.note) return null;
+  return <p class="otl-round-note">{of.note}</p>;
+}
+
 /** The week, or the tab's title, with its playoff round, and what stage the games are at. */
 function Head(props: {
   readonly lineup: LineupOut;
@@ -412,7 +450,6 @@ function Head(props: {
   const { lineup, title, stage } = props;
   const playoffs = playoffWords(lineup);
   const round = playoffs?.title ?? null;
-  const note = playoffs?.note ?? null;
   return (
     <div class="otl-match-head">
       {title === undefined ? (
@@ -431,7 +468,7 @@ function Head(props: {
       )}
       <StageTag lineup={lineup} stage={stage} />
       {props.aside}
-      {note !== null && <p class="otl-round-note">{note}</p>}
+      <RoundNote of={playoffs} />
     </div>
   );
 }
@@ -471,22 +508,7 @@ export function MatchupCard(props: {
         ? { "aria-label": `Week ${lineup.week} matchup` }
         : { "aria-labelledby": "otl-lineup-title" })}
     >
-      <div class="otl-match-head">
-        {props.title === undefined ? (
-          <p class="otl-match-week">
-            Week {lineup.week}
-            {/* On a phone This week drops the word under each number: said once here, unless
-                the age of the projections is beside it and says what they are. */}
-            {stage === "before" && !props.aside && <span class="otl-match-proj"> · projected</span>}
-          </p>
-        ) : (
-          <h2 id="otl-lineup-title" data-page-heading>
-            {props.title}
-          </h2>
-        )}
-        <StageTag lineup={lineup} stage={stage} />
-        {props.aside}
-      </div>
+      <Head lineup={lineup} title={props.title} stage={stage} aside={props.aside} />
       <Sides lineup={lineup} stage={stage} />
       <Verdict
         lineup={lineup}

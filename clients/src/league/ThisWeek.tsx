@@ -25,6 +25,7 @@ import { ageText, loadAdvice, loadChoice, loadEspnAdvice, type Failure, type Loa
 import { BYE_HEADING, onBye } from "./playoff-week";
 import { ChanceContext } from "./chance-seen";
 import { coverTexts } from "./cover";
+import { BYE_HEADING, onBye } from "./playoff-week";
 import { NoLeague, useChosenLeague } from "./Moves";
 import { NeedsKey } from "./NeedsKey";
 import { Sure } from "./Sure";
@@ -328,7 +329,7 @@ function Rows(props: {
   const pickups = beside ? [] : (w.picked?.pickups ?? []);
   const groups = [
     { name: null, jobs: beside ? [] : w.ir },
-    { name: "Your lineup", jobs: w.jobs },
+    { name: onBye(w.mine) ? BYE_HEADING : "Your lineup", jobs: w.jobs },
     { name: "Pickups", jobs: pickups },
   ].filter((group) => group.jobs.length > 0);
   const changes = w.todo;

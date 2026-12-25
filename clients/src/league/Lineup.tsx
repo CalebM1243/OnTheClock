@@ -27,6 +27,7 @@ import type {
 import { BestLineupTable } from "./BestLineup";
 import { BothContext } from "./both";
 import { MatchupCard } from "./MatchupCard";
+import { BYE_HEADING, onBye } from "./playoff-week";
 import { WithBoth } from "./WithBoth";
 import { BYE_HEADING, onBye } from "./playoff-week";
 import { hasStandings, isSettled } from "./guillotine-week";
@@ -942,6 +943,7 @@ export function LineupView(props: {
       {/* No seats: a knocked-out team, with nothing to set. The matchup says why. */}
       {!out && (
         <div ref={left} class="otl-lineup-left">
+          {onBye(lineup) && todo.length > 0 && <h2 class="otl-anyway">{BYE_HEADING}</h2>}
           <ToDo lineup={lineup} {...(go ? { go } : {})} />
         </div>
       )}

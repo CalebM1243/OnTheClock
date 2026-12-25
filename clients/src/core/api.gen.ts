@@ -969,6 +969,12 @@ export interface LineupOut {
   readonly weeklySource: string;
 }
 
+export interface LineupPlayoffsOut {
+  readonly lastWeek: boolean;
+  readonly round: string;
+  readonly state: "in" | "bye" | "out";
+}
+
 export interface LineupPlayerOut {
   readonly counted: number | null;
   readonly high: number;
