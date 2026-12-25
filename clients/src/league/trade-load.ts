@@ -5,7 +5,7 @@
  * (`POST .../trade-ideas`). Read-only: none ever proposes a trade on the platform.
  * No browser globals here: the page passes its own `fetch`.
  */
-import { readableDetail } from "../site/problem-words";
+import { readableDetail, siteDown } from "../site/problem-words";
 import { ask, noAnswerProblem, unanswered } from "../core/ask";
 import { BAD_ANSWER, NEEDS_HTTPS, errorText } from "../core/words";
 import type {
@@ -93,7 +93,7 @@ function failure(status: number, sent: string, json: unknown, platform: Platform
     case 429:
       return { kind: "problem", message: "Too many tries from here. Wait a minute." };
     default:
-      return { kind: "problem", message: errorText(status) };
+      return { kind: "problem", message: siteDown(status, detail(json)) ?? errorText(status) };
   }
 }
 
@@ -181,7 +181,8 @@ export async function loadTradeIdeas(
   const got = await call(fetchFn, baseUrl, token, path, body, timeoutMs);
   if ("kind" in got) return got;
   if (got.status === 503) {
-    return { kind: "problem", message: "We couldn't look for trades just now." };
+    const said = siteDown(got.status, detail(got.json));
+    return { kind: "problem", message: said ?? "We couldn't look for trades just now." };
   }
   if (got.status !== 200) return failure(got.status, got.sent, got.json, platform);
   return looksLikeIdeas(got.json)

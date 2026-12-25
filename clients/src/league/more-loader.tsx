@@ -8,6 +8,8 @@
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
+import { CHECK_INTERNET } from "../site/ask-again";
+import { Problem } from "../site/Problem";
 import { Loading } from "./Loading";
 import type { AllLeaguesProps } from "./AllLeagues";
 import type { MoreId } from "./more-meta";
@@ -60,23 +62,21 @@ async function whyMissing(): Promise<Trouble> {
   return "updated";
 }
 
-function NotLoaded(props: { readonly why: Trouble; readonly onAgain: () => void }): JSX.Element {
+function NotLoaded(props: {
+  readonly what: string;
+  readonly why: Trouble;
+  readonly onAgain: () => void;
+}): JSX.Element {
   const updated = props.why === "updated";
   return (
-    <div class="ots-status">
-      <p class="otd-problem" role="alert">
-        {updated
-          ? "The app was updated since you opened it. Reload to see this page."
-          : "This page didn't load. Check your internet, then try again."}
-      </p>
-      <button
-        type="button"
-        class="ot-btn"
-        onClick={updated ? () => location.reload() : props.onAgain}
-      >
-        {updated ? "Reload" : "Try again"}
-      </button>
-    </div>
+    <Problem
+      what={props.what}
+      message={
+        updated ? "The app was updated since you opened it. Reload to see it." : CHECK_INTERNET
+      }
+      onRetry={updated ? () => location.reload() : props.onAgain}
+      button={updated ? "Reload" : undefined}
+    />
   );
 }
 
@@ -100,7 +100,9 @@ function part<T>(bring: () => Promise<T>, cssOf: (loaded: T) => string) {
     );
     return loading;
   };
-  const useIt = (): { readonly here: T } | { readonly here: null; readonly wait: JSX.Element } => {
+  const useIt = (
+    what: string,
+  ): { readonly here: T } | { readonly here: null; readonly wait: JSX.Element } => {
     const [, setArrived] = useState(false);
     const [trouble, setTrouble] = useState<Trouble | null>(null);
     const [attempt, setAttempt] = useState(0);
@@ -128,7 +130,7 @@ function part<T>(bring: () => Promise<T>, cssOf: (loaded: T) => string) {
     const again = (): void => setAttempt((n) => n + 1);
     const wait =
       trouble !== null ? (
-        <NotLoaded why={trouble} onAgain={again} />
+        <NotLoaded what={what} why={trouble} onAgain={again} />
       ) : (
         <Loading>Opening this page…</Loading>
       );
@@ -146,10 +148,25 @@ const more = part<Pages>(
 );
 export const loadMorePages = more.load;
 
+/** Each page as it reads after "We couldn't load ". */
+const WHAT: Record<MoreId, string> = {
+  who: "who's left",
+  odds: "playoff odds",
+  power: "power rankings",
+  luck: "the luck page",
+  rivalries: "rivalries",
+  moves: "trades and pickups",
+  whatif: "the what if page",
+  regret: "lineup regret",
+  recap: "the season recap",
+  managers: "the managers page",
+  draft: "draft vs reality",
+};
+
 /** One page under More: a loading line until its code is here, then the page itself. */
 export function MorePage(props: TabProps & { readonly page: MoreId }): JSX.Element {
   const { page, ...shared } = props;
-  const it = more.useIt();
+  const it = more.useIt(WHAT[page]);
   // Called, not mounted: pages that share a component keep its state between them.
   return it.here !== null ? it.here[page].panel(shared) : it.wait;
 }
@@ -162,6 +179,6 @@ export const loadAllLeagues = allLeagues.load;
 
 /** The page of all leagues, for someone in two or more. */
 export function AllLeaguesPage(props: AllLeaguesProps): JSX.Element {
-  const it = allLeagues.useIt();
+  const it = allLeagues.useIt("your leagues");
   return it.here !== null ? <it.here.AllLeagues {...props} /> : it.wait;
 }

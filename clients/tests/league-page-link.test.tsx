@@ -53,7 +53,7 @@ describe("the League page and Your league", () => {
     expect(loadSetup(store).source).toEqual({ kind: "sleeper", id: A });
   });
 
-  it("writes a tapped alert's league into the record, and stays there on the next open", () => {
+  it("writes a tapped alert's league into the record, and stays there on the next open", async () => {
     const store = new Store();
     saveSetup(store, { ...DEFAULT_SETUP, source: { kind: "sleeper", id: A } });
     saveChoice(store, { leagueId: A, username: "me" });
@@ -64,10 +64,13 @@ describe("the League page and Your league", () => {
     });
     tap(`#waivers/sleeper/${B}/me`);
     expect(loadChoice(store)?.leagueId).toBe(B);
-    expect(loadSetup(store)).toMatchObject({
-      source: { kind: "sleeper", id: B },
-      settingsRead: false,
-    });
+    // "Your league" hears of it once it has answered.
+    await waitFor(() =>
+      expect(loadSetup(store)).toMatchObject({
+        source: { kind: "sleeper", id: B },
+        settingsRead: false,
+      }),
+    );
     cleanup();
     open(store);
     expect(loadChoice(store)?.leagueId).toBe(B);

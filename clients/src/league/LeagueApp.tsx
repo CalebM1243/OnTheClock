@@ -10,13 +10,11 @@ import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import { Back } from "./Back";
 import { parseDeepLink } from "./deep-link";
-import {
-  rememberEspn,
-  rememberLinked,
-  rememberPlatform,
-  rememberSleeper,
-} from "../site/league-link";
+import { rememberEspn, rememberPlatform, rememberSleeper } from "../site/league-link";
 import type { OpenedLeague } from "./AllLeagues";
+import { GoneLeague } from "./GoneLeague";
+import { useGoneWatch, type GoneWatch } from "./gone-watch";
+import { followLink, type LinkStore } from "./linked";
 import { countIsOld, hasSeveral, LEAGUES_ID, LEAGUES_LABEL, rememberCount } from "./league-count";
 import { LeagueBar, type ChooserProps } from "./LeagueChooser";
 import {
@@ -27,6 +25,7 @@ import {
   loadPlatform,
   loadUserLeagues,
   saveChoice,
+  SLEEPER_CHOICE_KEY,
   TYPED_USER_KEY,
   type LeagueChoice,
   type Platform,
@@ -385,7 +384,7 @@ function useNoEspnLeague(props: LeagueAppProps, token: string, platform: Platfor
 function useStartLink(props: LeagueAppProps) {
   const [startLink] = useState(() => {
     const link = parseDeepLink(props.startHash ?? "");
-    if (link !== null) rememberLinked(props.storage, link);
+    if (link !== null) followLink(props.storage, link);
     return link;
   });
   const startHash = useRef(startLink === null ? null : (props.startHash ?? null));
@@ -410,7 +409,7 @@ function useAlertLinks(
       const link = parseDeepLink(hash);
       if (link === null) return;
       if (handedOver(hash)) return void show(link.tab); // acted on before the first draw
-      rememberLinked(storage, link);
+      followLink(storage, link);
       show(link.tab);
       changed();
     };
@@ -462,10 +461,88 @@ function EveryLeague(props: {
   );
 }
 
+/** "This league isn't here any more", with the way back, in the open tab's place. The
+ * person's tap, never the page, forgets a saved league. */
+function Gone(props: {
+  readonly gone: GoneWatch["gone"];
+  readonly storage: LinkStore;
+  /** Reads the saved league again. */
+  readonly reload: () => void;
+  /** The open page, for a league that is there. */
+  readonly children: JSX.Element;
+}): JSX.Element {
+  const { storage, reload } = props;
+  if (props.gone === null) return props.children;
+  const { platform, back, redo } = props.gone;
+  const leave = (): void => {
+    if (back === null && redo === null) {
+      const key = platform === "espn" ? ESPN_CHOICE_KEY : SLEEPER_CHOICE_KEY;
+      if (storage.removeItem !== undefined) storage.removeItem(key);
+      else storage.setItem(key, "");
+    }
+    reload();
+  };
+  const retry = (): void => {
+    redo?.();
+    reload();
+  };
+  return (
+    <GoneLeague
+      back={back?.name ?? null}
+      espn={platform === "espn"}
+      onBack={leave}
+      onRetry={retry}
+    />
+  );
+}
+
+/** A league has to be chosen before any tab has anything to read: the start page takes the
+ * tabs' place. It stays while the person moves between its two sites, until a league is
+ * chosen. */
+function useNeedsLeague(
+  props: LeagueAppProps,
+  token: string,
+  platform: Platform,
+  choice: LeagueChoice | null,
+  starting: boolean,
+): boolean {
+  const noEspn = useNoEspnLeague(props, token, platform);
+  return platform === "sleeper" ? choice === null : starting || noEspn;
+}
+
+/** One league: its bar with the page's title, the four tabs, and the open page. */
+function TheLeague(props: {
+  readonly chooser: ChooserProps;
+  readonly both: ReturnType<typeof useOpenTab>["both"];
+  readonly bar: {
+    readonly open: boolean;
+    readonly onOpen: (open: boolean) => void;
+    readonly epoch: number;
+  };
+  readonly onAll: (() => void) | undefined;
+  readonly view: string;
+  readonly first: string;
+  readonly onPick: (id: string) => void;
+  readonly children: JSX.Element;
+}): JSX.Element {
+  const { view, first } = props;
+  return (
+    <BothContext.Provider value={props.both}>
+      <LeagueBar {...props.chooser} {...props.bar} onAll={props.onAll}>
+        <ViewTitle view={view} first={first} />
+      </LeagueBar>
+      <Tabs view={view} first={first} onPick={props.onPick} />
+      {props.children}
+    </BothContext.Provider>
+  );
+}
+
 function LeaguePage(
-  props: LeagueAppProps & { readonly start: ReturnType<typeof useStartLink> },
+  given: LeagueAppProps & { readonly start: ReturnType<typeof useStartLink> },
 ): JSX.Element {
-  const { storage, serverUrl, fetch } = props;
+  const { storage, serverUrl } = given;
+  const watch = useGoneWatch(given.fetch, storage);
+  const props = { ...given, fetch: watch.fetch };
   const [token, useKey] = useRememberedKey(storage, () => changed());
   const { startLink, handedOver } = props.start;
   const { platform, setPlatform, choice, setChoice, reload } = useSavedLeague(storage);
@@ -478,6 +555,7 @@ function LeaguePage(
   const { frame, openPage, readAgain, first } = page;
   const changed = (): void => {
     reload(); // what is saved now: a different key may have cleared the league
+    watch.reset(false);
     setSwitching(false);
     setStarting(false);
     setEpoch((n) => n + 1);
@@ -489,17 +567,18 @@ function LeaguePage(
   const picked = (): void => {
     readAgain(view === LEAGUES_ID ? FIRST_TAB.id : view);
     changed();
+    watch.reset(true);
   };
-  const at = { platform, token, onKey: useKey };
+  const at = { platform, token, storage, onKey: useKey };
   const ways = { view, onOpen: openPage, onReplace: show, onOffSeason: page.onOffSeason };
   const chooser: ChooserProps = {
     ...at,
     serverUrl,
-    storage,
-    fetch,
+    fetch: watch.fetch,
     now: props.now,
     choice,
     onPlatform: (next: Platform): void => {
+      watch.reset(true);
       rememberPlatform(storage, next);
       // An ESPN league was chosen or listed here before: the tab shows it, or says that its
       // read expired.
@@ -516,33 +595,26 @@ function LeaguePage(
       picked();
     },
   };
-  // A league has to be chosen before any tab has anything to read: the start page takes the
-  // tabs' place. It stays while the person moves between its two sites, until a league is
-  // chosen.
-  const noEspn = useNoEspnLeague(props, token, platform);
-  const needsLeague = platform === "sleeper" ? choice === null : starting || noEspn;
+  const needsLeague = useNeedsLeague(props, token, platform, choice, starting);
   return (
     <KeyContext.Provider value={useKey}>
       <div class="ots-frame" ref={frame}>
         <PageHeader page="league" heading={null} />
         {view === LEAGUES_ID ? (
           <EveryLeague chooser={chooser} storage={storage} />
-        ) : needsLeague ? (
+        ) : needsLeague && watch.gone === null ? (
           <StartPage {...chooser} />
         ) : (
-          <BothContext.Provider value={both}>
-            <LeagueBar
-              {...chooser}
-              onAll={several ? () => openPage(LEAGUES_ID) : undefined}
-              open={switching}
-              onOpen={setSwitching}
-              epoch={epoch}
-            >
-              <ViewTitle view={view} first={first} />
-            </LeagueBar>
-            <Tabs view={view} first={first} onPick={(id) => pick(id, frame.current)} />
-            <OpenPage key={epoch} {...props} {...at} {...ways} />
-          </BothContext.Provider>
+          <TheLeague
+            {...{ chooser, both, view, first }}
+            bar={{ open: switching, onOpen: setSwitching, epoch }}
+            onAll={several ? () => openPage(LEAGUES_ID) : undefined}
+            onPick={(id) => pick(id, frame.current)}
+          >
+            <Gone gone={watch.gone} storage={storage} reload={changed}>
+              <OpenPage key={epoch} {...props} {...at} {...ways} />
+            </Gone>
+          </TheLeague>
         )}
         <SiteFooter />
       </div>

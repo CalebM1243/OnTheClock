@@ -53,7 +53,7 @@ async function open(settings, live, tab) {
                 { ...waiverAdvice(), irReturns: [] }
               : null;
         return route.fulfill({
-            status: answer === null ? 404 : 200,
+            status: answer === null ? 503 : 200,
             contentType: "application/json",
             body: JSON.stringify(answer ?? { detail: "Not found" }),
         });
@@ -169,7 +169,7 @@ async function quiet(settings) {
               ? { ...waiverAdvice(), ...nothing }
               : null;
         return route.fulfill({
-            status: answer === null ? 404 : 200,
+            status: answer === null ? 503 : 200,
             contentType: "application/json",
             body: JSON.stringify(answer ?? { detail: "Not found" }),
         });

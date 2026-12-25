@@ -92,7 +92,7 @@ export async function answerAll(page, extremes, guillotine = false, fine = false
         if (path.endsWith("/players") && path.startsWith("/api/v1/practice/"))
             return json(route, practicePlayers());
         if (path.startsWith("/api/v1/practice/")) return json(route, practiceState());
-        return json(route, { detail: "Not in this test." }, 404);
+        return json(route, { detail: "Not in this test." }, 503);
     });
 }
 

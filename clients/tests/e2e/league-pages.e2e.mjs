@@ -566,6 +566,27 @@ function screens() {
                 await page.locator(".otl-bk").waitFor();
             },
         });
+    // A link to a league that isn't there any more (#1549), and one that Sleeper can't read.
+    for (const [name, status] of [
+        ["league-gone", 404],
+        ["league-site-down", 503],
+    ])
+        list.push({
+            name,
+            path: "/league/",
+            extremes: false,
+            act: async (page) => {
+                await page.route("**/leagues/1180208371531350099/**", (route) =>
+                    json(route, { detail: "Sleeper is unavailable" }, status),
+                );
+                await page.locator(".otl-tabs").waitFor();
+                await page.evaluate(() => {
+                    globalThis.location.hash = "#lineup/sleeper/1180208371531350099/someone";
+                });
+                const said = { 404: "This league isn't here any more", 503: "Sleeper isn't" };
+                await page.getByText(said[status]).waitFor();
+            },
+        });
     for (const extremes of [false, true])
         list.push({
             name: `league-switch${extremes ? "-extremes" : ""}`,

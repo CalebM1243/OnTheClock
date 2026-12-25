@@ -5,6 +5,7 @@
  */
 import { ask, noAnswerProblem, unanswered } from "../core/ask";
 import type { HostCheckable } from "../core/host-answer";
+import { siteDown } from "../site/problem-words";
 import { BAD_ANSWER, NEEDS_HTTPS, UNREACHABLE, errorText } from "../core/words";
 import type {
   EspnLeagueKept,
@@ -134,11 +135,27 @@ export async function request<R>(
     {},
     timeoutMs,
     async (answer, { secure, sent }): Promise<R | Failure> => {
-      const loaded = await read(answer, sent);
+      const loaded =
+        answer.status === 503 ? await named(answer, sent, read) : await read(answer, sent);
       return isNeedsKey(loaded) && !secure ? { kind: "problem", message: NEEDS_HTTPS } : loaded;
     },
   );
   return unanswered(got) ? noAnswerProblem(got) : got;
+}
+
+/** A 503 that was Sleeper's or ESPN's says so, in place of "Something went wrong on our
+ * side". A page's own words for it stay. */
+async function named<R>(
+  answer: Answer,
+  sent: string,
+  read: (answer: Answer, sentToken: string) => Promise<R | Failure>,
+): Promise<R | Failure> {
+  const json: unknown = await answer.json().catch(() => null); // once: a body reads only once
+  const found = await read({ status: 503, json: () => Promise.resolve(json) }, sent);
+  const said = siteDown(503, (json as { detail?: unknown } | null)?.detail);
+  const failed = found as { kind?: string; message?: string };
+  if (said === null || failed.kind !== "problem" || failed.message !== errorText(503)) return found;
+  return { ...(found as object), message: said } as R | Failure;
 }
 
 /** A Sleeper league's advice, read by the server. Never throws. */

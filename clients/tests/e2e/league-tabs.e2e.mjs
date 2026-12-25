@@ -49,7 +49,7 @@ async function open(browser, base, width, scheme, wait = 0) {
         if (path.startsWith("/api/v1/sleeper/users/"))
             return json(route, [{ leagueId: LEAGUE, name: "Office League", teams: 12 }]);
         if (path.endsWith("/waivers")) return json(route, waiverAdvice());
-        return route.fulfill({ status: 404, contentType: "application/json", body: "{}" });
+        return route.fulfill({ status: 503, contentType: "application/json", body: "{}" });
     });
     await page.addInitScript((league) => {
         const store = globalThis.localStorage;

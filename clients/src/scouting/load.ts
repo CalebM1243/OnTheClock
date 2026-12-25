@@ -5,6 +5,7 @@
  * No browser globals here: the page passes its own `fetch`.
  */
 import { ask, noAnswerProblem, unanswered } from "../core/ask";
+import { siteDown } from "../site/problem-words";
 import { BAD_ANSWER, NEEDS_HTTPS } from "../core/words";
 import type { ScoutingReport } from "../core/api.gen";
 import type { LeagueFetch, Platform } from "../league/load";
@@ -31,6 +32,16 @@ const UNAVAILABLE: Record<Platform, string> = {
   espn: "Something went wrong on our side. Try again soon.",
 };
 const UNEXPECTED = BAD_ANSWER;
+
+/** A failed read: the site the server names, else what is usual for the platform. */
+async function unavailable(
+  answer: { readonly status: number; json: () => Promise<unknown> },
+  platform: Platform,
+): Promise<Scouted> {
+  const body = (await answer.json().catch(() => null)) as { detail?: unknown } | null;
+  const said = siteDown(answer.status, body?.detail);
+  return { kind: "problem", message: said ?? UNAVAILABLE[platform] };
+}
 
 /** A league's scouting report. Never throws; gives up after `timeoutMs`. */
 export async function loadScouting(
@@ -60,9 +71,7 @@ export async function loadScouting(
       if (answer.status === 429) {
         return { kind: "problem", message: "Too many requests. Wait a minute and try again." };
       }
-      if (answer.status !== 200) {
-        return { kind: "problem", message: UNAVAILABLE[platform] };
-      }
+      if (answer.status !== 200) return unavailable(answer, platform);
       const body = await answer.json();
       return looksLikeReport(body)
         ? { kind: "ok", report: body }

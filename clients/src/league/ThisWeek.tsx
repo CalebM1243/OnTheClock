@@ -183,7 +183,8 @@ function Missing(props: {
   }
   if (loaded.kind === "ok") return null;
   const part = props.name.charAt(0).toUpperCase() + props.name.slice(1);
-  return <ProblemRow part={part} onRetry={props.onAgain} />;
+  const message = "message" in loaded ? loaded.message : undefined;
+  return <ProblemRow part={part} message={message} onRetry={props.onAgain} />;
 }
 
 /** A knocked-out team has no seats: its own line says why, not an empty list. */

@@ -41,6 +41,7 @@ import {
   ESPN_CHOICE_KEY,
   loadPlatform,
 } from "./load";
+import { neverAnswered } from "./linked";
 import { Loading } from "./Loading";
 import { LeagueChooser, type ChooserProps } from "./LeagueChooser";
 import { barChances, resultText, stageOf } from "./MatchupCard";
@@ -608,7 +609,10 @@ function lastUsed(storage: TextStore): OpenedLeague | null {
 function LastUsed(
   props: AllLeaguesProps & { readonly mine: MyLeagues | null },
 ): JSX.Element | null {
-  const last = lastUsed(props.storage);
+  const used = lastUsed(props.storage);
+  // One a link named and that never answered gets no card.
+  const last =
+    used !== null && neverAnswered(props.storage, used.platform, used.leagueId) ? null : used;
   const listed = props.mine?.leagues.some(
     (league) => league.platform === last?.platform && league.leagueId === last.leagueId,
   );

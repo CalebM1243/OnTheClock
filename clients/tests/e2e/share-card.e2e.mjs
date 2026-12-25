@@ -55,7 +55,7 @@ async function open(settings, tab, extremes, asked) {
                 ? lineupAdvice()
                 : null;
         return route.fulfill({
-            status: answer === null ? 404 : 200,
+            status: answer === null ? 503 : 200,
             contentType: "application/json",
             body: JSON.stringify(answer ?? { detail: "Not found" }),
         });

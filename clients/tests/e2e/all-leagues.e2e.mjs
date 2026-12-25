@@ -76,7 +76,7 @@ async function answerAll(page) {
                     seasonOver: false,
                 })),
             );
-        return json(route, { detail: "Not in this test." }, 404);
+        return json(route, { detail: "Not in this test." }, 503);
     });
 }
 

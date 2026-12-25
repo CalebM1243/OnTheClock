@@ -77,7 +77,7 @@ export interface LineupProps {
   /** Show the small "Phone alerts" link in the heading (the card is below). */
   readonly alertsLink?: boolean;
   /** Called once the lineup has arrived or failed (the page below it waits for that). */
-  readonly onSettled?: ((knockedOut: boolean) => void) | undefined;
+  readonly onSettled?: ((knockedOut: boolean, failed: boolean) => void) | undefined;
   readonly serverUrl: string;
   readonly fetch: LeagueFetch;
   readonly token: string;
@@ -208,9 +208,10 @@ export function Lineup(props: LineupProps): JSX.Element {
   const asked = useRainAgain(read, props.rainRetryMs);
   const settled = loaded !== null;
   const gone = isGone(loaded);
+  const failed = loaded?.kind === "problem";
   useEffect(() => {
-    if (settled) props.onSettled?.(gone);
-  }, [settled, gone]);
+    if (settled) props.onSettled?.(gone, failed);
+  }, [settled, gone, failed]);
   if (loaded === null) return <Loading onAgain={read.restart}>Working out your lineup…</Loading>;
   if (loaded.kind === "needs-key") return <NeedsKey wrongKey={loaded.wrongKey} />;
   if (loaded.kind === "stale")
@@ -915,8 +916,9 @@ function Lower(props: { readonly lineup: LineupOut }): JSX.Element {
 function LineupPanel(props: TabProps): JSX.Element {
   const leagueId = useChosenLeague(props);
   const both = useContext(BothContext);
-  // A knocked-out team is offered no alerts about a lineup it no longer has.
-  const [knockedOut, setKnockedOut] = useState(false);
+  // A knocked-out team is offered no alerts about a lineup it no longer has, and a lineup
+  // that didn't load is one failure on the page, not two (#1551).
+  const [noAlerts, setNoAlerts] = useState(false);
   if (typeof leagueId !== "string") {
     return (
       <NoLeague
@@ -941,10 +943,10 @@ function LineupPanel(props: TabProps): JSX.Element {
           username={username}
           now={now}
           onOpenTab={props.onOpenTab}
-          onSettled={setKnockedOut}
+          onSettled={(gone, failed) => setNoAlerts(gone || failed)}
           {...(push ? { alertsLink: true } : {})}
         />
-        {push && !knockedOut && (
+        {push && !noAlerts && (
           <div class="otl-under" hidden={both?.shown === true}>
             <PhoneAlerts
               serverUrl={serverUrl}

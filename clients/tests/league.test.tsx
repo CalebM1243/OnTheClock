@@ -411,7 +411,7 @@ describe("LeagueApp", () => {
     store.setItem("ontheclock.dashboard.v1", JSON.stringify({ token: TOKEN }));
     const { calls, fetch } = server(404);
     app(store, fetch);
-    await waitFor(() => screen.getByText(/wasn't found/));
+    await waitFor(() => screen.getByText("This league isn't here any more"));
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     // The league's state is asked once (the draft gate); the advice is asked twice.
     await waitFor(() => expect(calls.filter((c) => !c.url.endsWith("/format")).length).toBe(2));

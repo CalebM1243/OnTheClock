@@ -110,6 +110,10 @@ function standIn(asked) {
                 return;
             }
         }
+        // The league waits for week 1: a 404 would mean it is gone (#1549), and a lineup that
+        // fails takes the alerts card with it (#1551).
+        if (path.startsWith("/api/v1/sleeper/leagues/"))
+            return void json({ detail: "lineup advice is for the regular season" }, 409);
         json({ detail: "Not found" }, 404);
     });
 }
