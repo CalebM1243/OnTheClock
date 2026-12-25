@@ -205,6 +205,7 @@ NOT_COUNTED: Mapping[tuple[str, str], str] = {
         "about the app, not a part of it",
         "GET /stats",
         "GET /strategies",
+        "GET /handcuffs",
     ),
 }
 
