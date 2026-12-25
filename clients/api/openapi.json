@@ -10496,6 +10496,75 @@
     "title": "StoryGameOut",
     "type": "object"
    },
+   "StoryGotThroughOut": {
+    "additionalProperties": false,
+    "description": "A guillotine week the asking person's team is still in after.",
+    "properties": {
+     "outName": {
+      "title": "Outname",
+      "type": "string"
+     },
+     "outPoints": {
+      "title": "Outpoints",
+      "type": "number"
+     },
+     "points": {
+      "title": "Points",
+      "type": "number"
+     },
+     "until": {
+      "format": "date-time",
+      "title": "Until",
+      "type": "string"
+     }
+    },
+    "required": [
+     "points",
+     "outName",
+     "outPoints",
+     "until"
+    ],
+    "title": "StoryGotThroughOut",
+    "type": "object"
+   },
+   "StoryLastWeekOut": {
+    "additionalProperties": false,
+    "description": "How the asking person's own last week ended (:mod:`ontheclock.story.last_week`).",
+    "properties": {
+     "opponentPoints": {
+      "title": "Opponentpoints",
+      "type": "number"
+     },
+     "points": {
+      "title": "Points",
+      "type": "number"
+     },
+     "until": {
+      "format": "date-time",
+      "title": "Until",
+      "type": "string"
+     },
+     "won": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Won"
+     }
+    },
+    "required": [
+     "points",
+     "opponentPoints",
+     "won",
+     "until"
+    ],
+    "title": "StoryLastWeekOut",
+    "type": "object"
+   },
    "StoryNextGameOut": {
     "additionalProperties": false,
     "properties": {
@@ -12910,6 +12979,16 @@
       "title": "Games",
       "type": "array"
      },
+     "gotThrough": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/StoryGotThroughOut"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "guillotine": {
       "title": "Guillotine",
       "type": "boolean"
@@ -12927,6 +13006,16 @@
       },
       "title": "Knockedout",
       "type": "array"
+     },
+     "lastWeek": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/StoryLastWeekOut"
+       },
+       {
+        "type": "null"
+       }
+      ]
      },
      "median": {
       "anyOf": [
@@ -17222,6 +17311,25 @@
         }
        ],
        "title": "Week"
+      }
+     },
+     {
+      "description": "Sleeper username, to find your team",
+      "in": "query",
+      "name": "user",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "pattern": "^[A-Za-z0-9_]{1,40}$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Sleeper username, to find your team",
+       "title": "User"
       }
      }
     ],

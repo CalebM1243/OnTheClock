@@ -1,0 +1,110 @@
+"""How the asking person's own last week ended, while that is still the news (issue #1475):
+from the end of the week's games until the next week's first kickoff. Pure.
+
+Said only when it is certain: the week is the newest finished one, both weeks of a two-week
+matchup are in, and an ESPN read is from after the week's last game.
+
+A guillotine league has no result to tell, only that you got through (issue #1628), and only
+once the site has marked who went out: scores are corrected after the games, so the lowest
+one is not yet the one out."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+
+from ontheclock.story.facts import StoryBook, WeekFacts
+from ontheclock.waivers.matchup import WeekLines
+
+GAME_LENGTH = timedelta(hours=4)
+"""From a kickoff to a score that is complete, overtime included."""
+
+
+@dataclass(frozen=True, slots=True)
+class LastWeek:
+    points: float
+    opponent_points: float
+    won: bool | None
+    """``None``: a tie."""
+    until: datetime
+    """The next week's first kickoff."""
+
+
+@dataclass(frozen=True, slots=True)
+class GotThrough:
+    """A guillotine week you are still in after."""
+
+    points: float
+    out_name: str
+    """Who the site marks out; the lowest scorer of them when two went."""
+    out_points: float
+    until: datetime
+
+
+def _got_through(facts: WeekFacts, team: int, until: datetime) -> GotThrough | None:
+    """``None``: nobody is marked out yet, you went out, you did not play, or the league is
+    decided (the season's end says it then)."""
+    out = facts.knocked_out
+    if not out or facts.champion is not None or facts.finishes:
+        return None
+    mine = next((line.points for line in facts.table if line.team == team), None)
+    if mine is None or any(t.team == team for t in out):
+        return None
+    scored = [(t.points, t.name) for t in out if t.points is not None]
+    if len(scored) != len(out):
+        return None
+    points, name = min(scored)
+    return GotThrough(round(mine, 2), name, round(points, 2), until)
+
+
+def _scores(book: StoryBook, weeks: tuple[int, ...], team: int) -> tuple[float, float] | None:
+    """``team``'s points and its opponent's over ``weeks``; ``None`` without a game in each."""
+    mine = theirs = 0.0
+    for week in weeks:
+        facts = book.weeks.get(week)
+        games = () if facts is None or facts.guillotine else facts.games
+        game = next((g for g in games if team in (g.first.team, g.second.team)), None)
+        if game is None:
+            return None
+        me, other = game.first, game.second
+        if me.team != team:
+            me, other = other, me
+        mine += me.points
+        theirs += other.points
+    return round(mine, 2), round(theirs, 2)
+
+
+def last_week_of(
+    book: StoryBook,
+    week: int,
+    team: int | None,
+    *,
+    long_matchups: Mapping[int, tuple[int, int]],
+    played: WeekLines | None,
+    coming: WeekLines | None,
+    read_at: datetime | None,
+) -> LastWeek | GotThrough | None:
+    """``played``: the games of ``week``; ``coming``: of the week after. ``read_at``: when
+    an ESPN history was read (``None``: a Sleeper league, read by the server just now)."""
+    if team is None or not book.weeks or week != max(book.weeks):
+        return None
+    if coming is None or not coming.games:
+        return None
+    if read_at is not None and (
+        played is None
+        or not played.games
+        or read_at < max(g.kickoff for g in played.games.values()) + GAME_LENGTH
+    ):
+        return None
+    until = min(g.kickoff for g in coming.games.values())
+    facts = book.weeks[week]
+    if facts.guillotine:
+        return _got_through(facts, team, until)
+    span = long_matchups.get(week, (week,))
+    scores = None if week != span[-1] else _scores(book, span, team)
+    if scores is None:
+        return None
+    mine, theirs = scores
+    won = None if mine == theirs else mine > theirs
+    return LastWeek(mine, theirs, won, until)

@@ -26,7 +26,10 @@ import {
   type LeagueWeek,
   type MyLeague,
   type MyLeagues,
+  withLastWeek,
 } from "./all-leagues";
+import { lastShown } from "./news-day";
+import type { LastWeek } from "./last-week";
 import { isOld } from "./age";
 import { chance, RAIN_RETRY_MS } from "./Lineup";
 import { dayAndTime } from "./move-row";
@@ -76,6 +79,8 @@ interface Reading {
 function startReader(
   load: (league: MyLeague) => Promise<LeagueWeek>,
   keep: (league: MyLeague, week: LeagueWeek) => void,
+  /** What the card can do without: read once it is on the page. */
+  more: (league: MyLeague, week: LeagueWeek) => Promise<LeagueWeek>,
 ) {
   const queue: MyLeague[] = [];
   const askedForRain = new Set<string>();
@@ -113,6 +118,9 @@ function startReader(
     }
     queue.shift();
     rainToo(league, week);
+    const fuller = await more(league, week);
+    if (stopped) return;
+    if (fuller !== week) keep(league, fuller);
     reading = false;
     void next();
   };
@@ -140,13 +148,24 @@ function useWeeks(props: AllLeaguesProps, leagues: readonly MyLeague[]): Reading
     // A lost answer never replaces a good one that is on screen; "last week's read", a
     // finished season or a refused key does, or old advice would stay up.
     const lost = week.kind === "problem" || week.kind === "busy";
-    if (!lost || kept.get(id(league))?.week.kind !== "ok") {
-      kept.set(id(league), { week, at: week.kind === "ok" ? now() : -Infinity });
+    const was = kept.get(id(league))?.week;
+    // Last week's line stays while the rest is read again.
+    const next =
+      week.kind === "ok" && week.last === undefined && was?.kind === "ok"
+        ? { ...week, last: was.last }
+        : week;
+    if (!lost || was?.kind !== "ok") {
+      kept.set(id(league), { week: next, at: week.kind === "ok" ? now() : -Infinity });
     }
     draw((n) => n + 1);
   };
   useEffect(() => {
-    const mine = startReader((league) => loadWeek({ fetch, serverUrl, token }, league), keep);
+    const at = { fetch, serverUrl, token };
+    const mine = startReader(
+      (league) => loadWeek(at, league),
+      keep,
+      (league, week) => withLastWeek(at, league, week, now),
+    );
     reader.current = mine;
     const isOldRead = (league: MyLeague): boolean =>
       now() - (kept.get(id(league))?.at ?? -Infinity) >= KEEP_MS;
@@ -343,9 +362,29 @@ function Again(props: { readonly children: string; readonly onAgain: () => void 
 const LAST_WEEK =
   "This is last week's read. Open the league on ESPN on your computer to see this week.";
 
+/** How last week ended, or its place until that is read. */
+function LastNews(props: {
+  readonly last: LastWeek | null | undefined;
+  readonly week: number | undefined;
+  readonly now: number;
+}): JSX.Element | null {
+  const { last, lastComing } = lastShown(props.last, props.now, props.week);
+  if (lastComing)
+    return (
+      <p class="ola-news" data-wait aria-hidden="true">
+        <span>Last week: won 111.1 to 111.1</span>
+      </p>
+    );
+  if (!last || !(props.now < last.until)) return null;
+  return (
+    <p class="ola-news">Last week: {last.short.charAt(0).toLowerCase() + last.short.slice(1)}</p>
+  );
+}
+
 /** What stands under the league's name, by what is known of its week. */
 function WeekPart(props: {
   readonly week: Exclude<LeagueWeek, { kind: "needs-key" }>;
+  readonly now: number;
   readonly onAgain: () => void;
 }): JSX.Element {
   const { week, onAgain } = props;
@@ -355,10 +394,11 @@ function WeekPart(props: {
     return <Quiet>{week.message === ESPN_REOPEN ? LAST_WEEK : week.message}</Quiet>;
   if (week.kind === "problem")
     return <Again onAgain={onAgain}>We couldn&apos;t load this league.</Again>;
-  const { work, missing } = week;
+  const { work, missing, last } = week;
   const [first, ...rest] = jobsOf(work);
   return (
     <>
+      <LastNews last={last} week={work.mine?.week} now={props.now} />
       <Match work={work} />
       {first !== undefined && <FirstJob job={first} more={rest.length} />}
       {missing !== null && <Again onAgain={onAgain}>{`Your ${missing} didn't load.`}</Again>}
@@ -442,7 +482,7 @@ function LeagueCard(props: {
         {league.undrafted ? (
           <Quiet>{draftText(league, now)}</Quiet>
         ) : week?.kind === "needs-key" ? null : week !== null ? (
-          <WeekPart week={week} onAgain={() => reading.read(league)} />
+          <WeekPart week={week} now={now} onAgain={() => reading.read(league)} />
         ) : props.byHand ? (
           <button type="button" class="ot-btn ola-check" onClick={() => reading.read(league)}>
             Check this league

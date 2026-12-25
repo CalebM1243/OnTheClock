@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 
+from ontheclock.api import story as story_api
+from ontheclock.waivers.matchup import Game, WeekLines
 from tests.conftest import FakeSleeperAPI
 from tests.unit.test_api_transactions import LEAGUE, _api, _history, league  # noqa: F401
 
@@ -188,3 +191,86 @@ def test_a_sleeper_guillotine_story_reads_the_marks_from_the_rosters(
         assert [t["team"] for t in story["knockedOut"]] == [2]
         assert story["champion"]["team"] == 1
         assert story["recap"]["lead"].startswith("Last one standing: ")
+
+
+class _Schedule:
+    """Week 2 ended on a Monday, week 3 starts on a Thursday."""
+
+    MONDAY = datetime(2026, 9, 22, 0, 15, tzinfo=UTC)
+    THURSDAY = datetime(2026, 9, 25, 0, 15, tzinfo=UTC)
+
+    async def week(self, season: int, week: int) -> WeekLines:
+        kickoff = self.MONDAY if week == 2 else self.THURSDAY
+        return WeekLines({"KC": Game(None, None, True, kickoff)}, self.MONDAY)
+
+
+def test_your_own_last_week_is_told_until_the_next_one_starts(
+    league: FakeSleeperAPI,  # noqa: F811
+) -> None:
+    league.responses["/state/nfl"] = {"season": "2026", "season_type": "regular", "week": 3}
+    league.responses["/user/ann"] = {"user_id": "1", "username": "ann"}
+    with _api() as api:
+        api.app.state.game_lines = _Schedule()  # type: ignore[attr-defined]
+        story = api.get(ROUTE, params={"user": "ann"}).json()
+        assert story["lastWeek"] == {
+            "points": 28.0,
+            "opponentPoints": 11.0,
+            "won": True,
+            "until": "2026-09-25T00:15:00Z",
+        }
+        # Nobody's team, or an older week: no result of your own to tell.
+        assert api.get(ROUTE).json()["lastWeek"] is None
+        assert api.get(ROUTE, params={"user": "ann", "week": 1}).json()["lastWeek"] is None
+
+
+def test_a_sleeper_guillotine_team_is_told_it_got_through(
+    league: FakeSleeperAPI,  # noqa: F811
+) -> None:
+    league.responses["/state/nfl"] = {"season": "2026", "season_type": "regular", "week": 3}
+    league.responses["/user/ann"] = {"user_id": "1", "username": "ann"}
+    league.responses[f"/league/{LEAGUE}"]["settings"] = {"type": 3}
+    rosters = league.responses[f"/league/{LEAGUE}/rosters"]
+    rosters[1]["settings"] = {"eliminated": 2}
+    rosters.append({"roster_id": 3, "owner_id": "3", "players": [], "settings": {}})
+    for week in (1, 2, 3):
+        rows = league.responses[f"/league/{LEAGUE}/matchups/{week}"]
+        rows.append(rows[0] | {"roster_id": 3})
+        for row in rows:
+            row["matchup_id"] = None
+    with _api() as api:
+        api.app.state.game_lines = _Schedule()  # type: ignore[attr-defined]
+        story = api.get(ROUTE, params={"user": "ann"}).json()
+        assert story["lastWeek"] is None
+        assert story["gotThrough"] == {
+            "points": 28.0,
+            "outName": story["knockedOut"][0]["name"],
+            "outPoints": story["knockedOut"][0]["points"],
+            "until": "2026-09-25T00:15:00Z",
+        }
+        assert api.get(ROUTE).json()["gotThrough"] is None  # nobody's team
+
+
+def test_an_espn_team_is_told_how_its_last_week_ended(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    url = "/api/v1/espn/leagues/555/story"
+    history = _history() | {
+        "games": [
+            {"week": 1, "home": 1, "away": 2, "homeScore": 10.0, "awayScore": 20.0},
+            {"week": 2, "home": 1, "away": 2, "homeScore": 23.0, "awayScore": 3.0},
+        ],
+        "regularWeeks": 14,
+        "playoffTeams": 1,
+    }
+    with _api() as api:
+        api.app.state.game_lines = _Schedule()  # type: ignore[attr-defined]
+        assert api.post("/api/v1/espn/leagues/555/transactions", json=history).status_code == 200
+        monkeypatch.setattr(story_api, "own_team", lambda app, caller, league: 2)
+        assert api.get(url).json()["lastWeek"] == {
+            "points": 3.0,
+            "opponentPoints": 23.0,
+            "won": False,
+            "until": "2026-09-25T00:15:00Z",
+        }
+        monkeypatch.setattr(story_api, "own_team", lambda app, caller, league: None)
+        assert api.get(url).json()["lastWeek"] is None

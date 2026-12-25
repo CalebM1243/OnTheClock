@@ -18,7 +18,7 @@ from ontheclock.adapters.errors import (
 from ontheclock.adapters.espn.players import SleeperPlayer
 from ontheclock.adapters.sleeper import SleeperClient
 from ontheclock.adapters.sleeper.seasons import finished_week, obj, to_league_season
-from ontheclock.adapters.sleeper.team_names import read_team_names
+from ontheclock.adapters.sleeper.team_names import read_team_names, rosters_by_owner
 from ontheclock.adapters.sleeper.weeks import read_week, with_set_scores
 from ontheclock.domain.enums import Position
 from ontheclock.domain.nfl import normalize_position
@@ -229,7 +229,7 @@ class TransactionService:
         if len(self._drafts) >= MAX_KEPT:
             self._drafts.pop(next(iter(self._drafts)))
         self._drafts[league_id] = graded
-        return card_of(
+        card = card_of(
             report,
             names,
             len(data.rosters),
@@ -241,6 +241,11 @@ class TransactionService:
             regret=regret,
             story=story,
             extras=extras_of(league_season),
+        )
+        return replace(
+            card,
+            owners=rosters_by_owner(rosters),
+            long_matchups=sleeper_long_matchups(league_season.settings, league_season.teams),
         )
 
     async def _week(self, league_id: str, kind: str, number: int, league: Any, state: Any) -> Any:

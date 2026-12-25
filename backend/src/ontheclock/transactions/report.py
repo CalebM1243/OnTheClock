@@ -78,6 +78,10 @@ class Card:
     """The facts of every finished week (:mod:`ontheclock.story.facts`)."""
     ungraded_trades: int = 0
     """Completed trades with no grade (picks or money only, or three teams or more)."""
+    owners: Mapping[str, int] = field(default_factory=dict)
+    """Sleeper user id (owner or co-owner) -> roster id; empty for an ESPN league."""
+    long_matchups: Mapping[int, tuple[int, int]] = field(default_factory=dict)
+    """Sleeper: each week of a two-week matchup, with both its weeks."""
 
 
 def card_of(
