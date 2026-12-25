@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import ast
 import re
-from datetime import date
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -18,9 +18,10 @@ import pytest
 from fastapi.testclient import TestClient
 
 from ontheclock import main
-from ontheclock.accounts import AccountStore
-from ontheclock.api.security import Caller, caller_is_owner
+from ontheclock.accounts import Account, AccountStore
+from ontheclock.api.security import Caller, Gate
 from ontheclock.config import Settings
+from ontheclock.features import EXPERT_MIX
 from ontheclock.main import create_app
 from ontheclock.sessions import advice as advice_module
 from ontheclock.sessions import findings as findings_module
@@ -127,16 +128,22 @@ def test_open_sign_up_with_the_ranks_for_everyone_does_not_start(
 
 
 def test_the_owner_is_the_shared_token_or_an_admin_account() -> None:
-    admins = frozenset({BOSS})
+    settings = Settings(_env_file=None, admin_emails=BOSS)
+    features = Gate(settings, None).features
 
-    class Account:
-        def __init__(self, email: str) -> None:
-            self.email = email
+    def account(number: int, email: str) -> Caller:
+        made = Account(
+            number, f"a{number}", "otc_xxxx", datetime(2026, 1, 1, tzinfo=UTC), email=email
+        )
+        return Caller(f"account:{number}", made)
 
-    assert caller_is_owner(Caller("1.2.3.4"), admins)
-    assert caller_is_owner(Caller("account:1", Account(BOSS)), admins)  # type: ignore[arg-type]
-    assert not caller_is_owner(Caller("account:2", Account(FRIEND)), admins)  # type: ignore[arg-type]
-    assert not caller_is_owner(Caller("account:2", Account(FRIEND)), frozenset())  # type: ignore[arg-type]
+    assert features.on_for_caller(Caller("1.2.3.4"), EXPERT_MIX)
+    assert features.on_for_caller(account(1, BOSS), EXPERT_MIX)
+    assert not features.on_for_caller(account(2, FRIEND), EXPERT_MIX)
+    nobody = Gate(Settings(_env_file=None), None).features
+    assert not nobody.on_for_caller(account(2, FRIEND), EXPERT_MIX)
+    off = Gate(Settings(_env_file=None, admin_emails=BOSS, features="expert_mix=off"), None)
+    assert not off.features.on_for_caller(Caller("1.2.3.4"), EXPERT_MIX)  # the kill switch
 
 
 # --- the service ---------------------------------------------------------------------
@@ -380,3 +387,10 @@ def calls_missing_the_caller() -> list[str]:
 
 def test_every_way_into_a_drafts_advice_says_who_is_asking() -> None:
     assert calls_missing_the_caller() == []
+
+
+def test_the_expert_mix_switch_off_stops_the_mix_for_everyone() -> None:
+    on = Settings(_env_file=None, advice_consensus="all")
+    assert main._expert_mix(on) is not None
+    off = Settings(_env_file=None, advice_consensus="all", features="expert_mix=off")
+    assert main._expert_mix(off) is None

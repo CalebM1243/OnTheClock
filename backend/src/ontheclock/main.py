@@ -108,7 +108,7 @@ from ontheclock.damaged import (
 )
 from ontheclock.domain.enums import Platform
 from ontheclock.domain.models import DraftContext
-from ontheclock.features import STAND_IN, Features
+from ontheclock.features import EXPERT_MIX, STAND_IN, Features
 from ontheclock.imports import IMPORTS_FILE, ImportStore
 from ontheclock.inseason import service as captures
 from ontheclock.inseason.copied import CopyMarker
@@ -396,7 +396,6 @@ def create_app(
                 advice=advice,
                 reports=reports,
                 drafts=app.state.draft_allowance,
-                admin_emails=settings.admin_email_set,
             )
             app.state.live_channels = channels
             # ESPN drafts: fed by the extension in the draft room, so they cost no
@@ -445,7 +444,6 @@ def create_app(
     # The accounts file is opened when the server starts (the lifespan): until then the
     # gate has no accounts, which in production means closed.
     _start_without_accounts(app, settings)
-    app.state.gate = Gate(settings, None)
     app.state.client_limit = ClientRateLimit(settings.api_requests_per_minute)
     app.state.draft_allowance = DraftAllowance(
         settings.live_drafts_per_account, settings.live_idle_seconds
@@ -571,9 +569,8 @@ def _start_without_accounts(app: FastAPI, settings: Settings) -> None:
     """No accounts until the lifespan opens the file; the feature switches read them
     from ``app.state`` once it has."""
     app.state.accounts = app.state.imports = None
-    app.state.features = Features(
-        settings.feature_levels, settings.admin_email_set, lambda: app.state.accounts
-    )
+    app.state.gate = Gate(settings, None)
+    app.state.features = app.state.gate.features
 
 
 def _alert_loop(app: FastAPI) -> contextlib.AbstractAsyncContextManager[None]:
@@ -1946,7 +1943,7 @@ def advised_drafts_limit(settings: Settings) -> int:
 def _expert_mix(settings: Settings) -> ExpertMix | None:
     """FantasyPros' expert ranks mixed into draft advice, only when switched on (they
     are for personal, non-commercial use)."""
-    if settings.advice_consensus == "off":
+    if settings.advice_consensus == "off" or settings.feature_levels[EXPERT_MIX] == "off":
         return None
     return ExpertMix(ConsensusSource(http_fetch()), settings.advice_consensus_weight)
 
@@ -2054,7 +2051,6 @@ def _followed_hub(
         drafts=drafts,
         may_read=may_read,
         moved_to=moved_to,
-        admin_emails=settings.admin_email_set,
     )
     return hub, channels
 
@@ -2257,7 +2253,6 @@ def practice_parts(
         advice=advice,
         reports=reports,
         may_read=may_read,
-        admin_emails=settings.admin_email_set,
     )
     return drafts, hub, channels
 

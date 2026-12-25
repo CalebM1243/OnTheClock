@@ -551,6 +551,10 @@ opened to (`owner`, `chosen` or `all`) and a default (normally `off`).
   the `feature_on` calls, then drop it from the variable (a name that is no longer listed
   stops the server from starting, which is how a stale setting is noticed).
 
+Listed now: `stand_in` (default `owner`) and `expert_mix` (default `owner`, never wider; it
+only matters when `ONTHECLOCK_ADVICE_CONSENSUS` is not `off`, and `expert_mix=off` stops the
+mix for everyone, the owner too).
+
 The server's check protects a feature (`feature_on(request, name)` in routes,
 `feature_on_for(features, account_id, name)` in background work). `GET /auth/me` lists the
 features that are on for the caller (`features`) only so a page can show or hide things.
