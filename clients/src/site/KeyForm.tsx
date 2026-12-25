@@ -1,8 +1,8 @@
 /**
  * The one access-key form every page outside the draft panel shows when the server says
  * it needs a key (`wrongKey`: a key was sent and turned away). The same words and button
- * everywhere; a page gives only what to do with the key. The account page and the
- * extension's settings keep their own, which also manage the saved key.
+ * everywhere; a page gives only what to do with the key. The extension's settings
+ * keep their own, which also manage the saved key.
  */
 import type { JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
@@ -33,13 +33,19 @@ export function GoogleOrKey(props: {
 export function KeyForm(props: {
   readonly wrongKey: boolean;
   readonly onKey: (key: string) => void;
+  /** Inside the sign-in gate, which has its own words. */
+  readonly bare?: boolean;
 }): JSX.Element {
   const [value, setValue] = useState("");
   // The key form shows at once; Google's button joins it if and when the server says so.
-  const google = useAccountProbe()?.google === true;
+  const probe = useAccountProbe();
+  const google = probe?.google === true;
+  const open = probe?.signup === "open";
   // It can sit far from the button that needs it, so bring it into view.
   const form = useRef<HTMLFormElement>(null);
-  useEffect(() => form.current?.scrollIntoView?.({ block: "center" }), []);
+  useEffect(() => {
+    if (props.bare !== true) form.current?.scrollIntoView?.({ block: "center" });
+  }, []);
   const field = (
     <label>
       Access key
@@ -70,10 +76,13 @@ export function KeyForm(props: {
     >
       {google ? (
         <>
-          <p>
-            This page is open to invited users. Sign in with the Google account you were invited
-            with.
-          </p>
+          {props.bare !== true && (
+            <p>
+              {open
+                ? "Sign in to use this page."
+                : "This page is open to invited users. Sign in with the Google account you were invited with."}
+            </p>
+          )}
           <GoogleOrKey href={googleStartHref(currentPath())} open={props.wrongKey}>
             <>
               {field}
@@ -84,7 +93,7 @@ export function KeyForm(props: {
         </>
       ) : (
         <>
-          <p>This page is open to invited users. Enter your access key.</p>
+          {props.bare !== true && <p>This page is open to invited users. Enter your access key.</p>}
           {field}
           {wrong}
           <button type="submit">Use this key</button>

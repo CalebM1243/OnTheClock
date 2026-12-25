@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AccountApp, SIGN_IN_HREF } from "../src/account/AccountApp";
 import {
   ACCOUNT_PATH,
+  ALERTS_PATH,
+  splitKept,
   confirms,
   dayText,
   deleteAccount,
@@ -51,13 +53,13 @@ const DATA: AccountDataOut = {
     { kind: "web", createdAt: "2026-12-14T22:00:00Z", expiresAt: "2027-01-13T22:00:00Z" },
     { kind: "extension", createdAt: "2026-12-10T22:00:00Z", expiresAt: "2027-01-09T22:00:00Z" },
   ],
-  kept: [{ what: "ESPN leagues read for waiver advice (server memory only)", count: 2 }],
+  kept: [{ what: "ESPN leagues read for waiver advice", count: 2 }],
 };
 
 const DELETED: DeletedOut = {
   sessionsEnded: 2,
   inviteRemoved: true,
-  removed: [{ what: "ESPN leagues read for waiver advice (server memory only)", count: 2 }],
+  removed: [{ what: "ESPN leagues read for waiver advice", count: 2 }],
 };
 
 class Store implements TextStore {
@@ -95,6 +97,8 @@ function server(
       return Promise.resolve(answer(result.status, result.body));
     }
     if (url.includes(IMPORTS_PATH)) return Promise.resolve(answer(200, []));
+    if (url.includes(ALERTS_PATH))
+      return Promise.resolve(answer(200, { available: true, devices: 1 }));
     return Promise.resolve(answer(200, DATA));
   };
   return { calls, fetch };
@@ -135,7 +139,13 @@ describe("loading the account", () => {
   it.each([
     [409, { kind: "no-account" }],
     [429, { kind: "problem", message: "Too many requests. Wait a minute." }],
-    [500, { kind: "problem", message: "The server answered 500." }],
+    [
+      500,
+      {
+        kind: "problem",
+        message: "Something went wrong on our side. Try again in a minute. (500)",
+      },
+    ],
   ])("reads a %i", async (status, expected) => {
     const loaded = await loadAccount(() => Promise.resolve(answer(status, null)), BASE, TOKEN);
     expect(loaded).toEqual(expected);
@@ -156,7 +166,7 @@ describe("loading the account", () => {
     const broken = () => Promise.resolve({ status: 500, json: () => Promise.reject(new Error()) });
     expect(await loadAccount(broken, BASE, "")).toEqual({
       kind: "problem",
-      message: "The server answered 500.",
+      message: "Something went wrong on our side. Try again in a minute. (500)",
     });
   });
 
@@ -205,7 +215,10 @@ describe("deleting the account", () => {
         TOKEN,
         "jake",
       );
-      expect(result).toEqual({ kind: "problem", message: "The server answered 422." });
+      expect(result).toEqual({
+        kind: "problem",
+        message: "Something went wrong on our side. Try again in a minute. (422)",
+      });
     }
   });
 
@@ -229,35 +242,40 @@ describe("the small helpers", () => {
 });
 
 describe("the page", () => {
+  function withKey(): Store {
+    const store = new Store();
+    store.setItem(KEY, JSON.stringify({ token: TOKEN }));
+    return store;
+  }
+
   function remembered(store: Store): string {
     return (JSON.parse(store.getItem(KEY) ?? "{}") as { token?: string }).token ?? "";
   }
 
   it("asks a signed-out person to sign in with Google or a key, then shows the account", async () => {
+    history.replaceState(null, "", "/app/account/");
     const store = new Store();
     const { fetch } = server();
     render(<AccountApp serverUrl={BASE} storage={store} fetch={fetch} />);
     const google = await screen.findByRole("link", { name: "Sign in with Google" });
     expect(google.getAttribute("href")).toBe(SIGN_IN_HREF);
     expect(SIGN_IN_HREF).toBe("/auth/google/start?next=%2Fapp%2Faccount%2F");
-    fireEvent.input(screen.getByLabelText("Or use your access key"), {
+    fireEvent.input(screen.getByLabelText("Access key"), {
       target: { value: ` ${TOKEN} ` },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Show my account" }));
+    fireEvent.click(screen.getByRole("button", { name: "Use this key" }));
     await screen.findByText("jake@example.com");
     expect(remembered(store)).toBe(TOKEN);
     expect(screen.getByText("Google")).toBeTruthy();
     expect(screen.getByText("Dec 1, 2026")).toBeTruthy();
     expect(screen.getByText("2 browsers and extensions")).toBeTruthy();
-    expect(
-      screen.getByText("ESPN leagues read for waiver advice (server memory only)"),
-    ).toBeTruthy();
+    expect(screen.getByText("ESPN leagues read for waiver advice")).toBeTruthy();
   });
 
   it("shows no Google button where the server doesn't offer it (and the key form still works)", async () => {
     stubGoogle(false);
     render(<AccountApp serverUrl={BASE} storage={new Store()} fetch={server().fetch} />);
-    await screen.findByLabelText("Your access key");
+    await screen.findByLabelText("Access key");
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(screen.queryByRole("link", { name: "Sign in with Google" })).toBeNull();
   });
@@ -286,7 +304,9 @@ describe("the page", () => {
     expect(screen.getByText("Your email is off the invite list.")).toBeTruthy();
     expect(remembered(store)).toBe("");
     // It doesn't go back to the server to load an account that is gone.
-    expect(calls.filter((call) => call.method === "GET")).toHaveLength(1);
+    expect(
+      calls.filter((call) => call.method === "GET" && call.url.endsWith(ACCOUNT_PATH)),
+    ).toHaveLength(1);
   });
 
   it("keeps the account on screen and says why when the delete fails", async () => {
@@ -307,7 +327,7 @@ describe("the page", () => {
 
   it("explains that the shared key has no account", async () => {
     const fetch: AccountFetch = () => Promise.resolve(answer(409, { detail: "x" }));
-    render(<AccountApp serverUrl={BASE} storage={new Store()} fetch={fetch} />);
+    render(<AccountApp serverUrl={BASE} storage={withKey()} fetch={fetch} />);
     await screen.findByRole("heading", { name: "No account here" });
     expect(screen.queryByRole("button", { name: /Delete/ })).toBeNull();
   });
@@ -316,7 +336,7 @@ describe("the page", () => {
     let up = false;
     const fetch: AccountFetch = () =>
       up ? Promise.resolve(answer(200, DATA)) : Promise.reject(new Error("down"));
-    render(<AccountApp serverUrl={BASE} storage={new Store()} fetch={fetch} />);
+    render(<AccountApp serverUrl={BASE} storage={withKey()} fetch={fetch} />);
     await screen.findByRole("alert");
     up = true;
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
@@ -324,7 +344,7 @@ describe("the page", () => {
   });
 
   it("links the privacy policy and the terms", async () => {
-    render(<AccountApp serverUrl={BASE} storage={new Store()} fetch={server().fetch} />);
+    render(<AccountApp serverUrl={BASE} storage={withKey()} fetch={server().fetch} />);
     const links = await screen.findAllByRole("link", { name: "Privacy policy" });
     expect(links[0]?.getAttribute("href")).toBe("../privacy/");
     expect(screen.getByRole("link", { name: "Terms of use" }).getAttribute("href")).toBe(
@@ -385,5 +405,145 @@ describe("shared league drafts", () => {
     expect(off).toEqual({ kind: "problem", message: "Off." });
     const gone = await deleteImport(() => Promise.resolve(answer(404)), BASE, TOKEN, LEAGUE.league);
     expect(gone).toEqual({ kind: "deleted" });
+  });
+});
+
+describe("the page's cards", () => {
+  const keyed = (): Store => {
+    const store = new Store();
+    store.setItem(KEY, JSON.stringify({ token: TOKEN, draftId: null, slots: {} }));
+    store.setItem("ontheclock.setup.v1", "{}");
+    return store;
+  };
+
+  it("starts with Your account: email, how you sign in, since when, and Sign out", async () => {
+    render(<AccountApp serverUrl={BASE} storage={keyed()} fetch={server().fetch} />);
+    const first = (await screen.findByRole("heading", { name: "Your account" })).closest("section");
+    expect(first?.textContent).toContain("jake@example.com");
+    expect(first?.textContent).toContain("Google");
+    expect(first?.textContent).toContain("Dec 1, 2026");
+    expect(screen.getByRole("button", { name: "Sign out" })).toBeTruthy();
+    // It is the first card on the page.
+    expect(document.querySelector(".ots-page section h2")?.textContent).toBe("Your account");
+  });
+
+  it("says what is on the devices: browsers, phone alerts and the extension", async () => {
+    render(<AccountApp serverUrl={BASE} storage={keyed()} fetch={server().fetch} />);
+    const card = (await screen.findByRole("heading", { name: "On your devices" })).closest(
+      "section",
+    );
+    await waitFor(() => expect(card?.textContent).toContain("on for 1 phone"));
+    expect(card?.textContent).toContain("2 browsers and extensions");
+    expect(screen.getByRole("link", { name: "Get the Chrome extension" })).toBeTruthy();
+    expect(
+      screen.getByRole("link", { name: "Set them up in the Lineup tab" }).getAttribute("href"),
+    ).toBe("/app/league/#lineup");
+  });
+
+  it("signs out: the key and saved league are forgotten and the sign-in form comes back", async () => {
+    const store = keyed();
+    const { fetch } = server();
+    const posts: string[] = [];
+    vi.stubGlobal("fetch", (url: string, init?: { method?: string }) => {
+      if (init?.method === "POST") posts.push(url);
+      return Promise.resolve(
+        new Response(JSON.stringify({ google: true, signedIn: false }), { status: 200 }),
+      );
+    });
+    render(<AccountApp serverUrl={BASE} storage={store} fetch={fetch} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+    await screen.findByLabelText("Access key");
+    expect(posts).toEqual(["/auth/signout"]);
+    expect((JSON.parse(store.getItem(KEY) ?? "{}") as { token?: string }).token).toBe("");
+    expect(store.getItem("ontheclock.setup.v1") ?? "").toBe("");
+    expect(screen.getByText("You're signed out.")).toBeTruthy();
+  });
+
+  it("leaves the same storage as the Draft page's sign-out (one shared function)", async () => {
+    const { signOutHere } = await import("../src/site/sign-out");
+    const a = keyed();
+    const b = keyed();
+    await signOutHere(a, () => Promise.resolve());
+    await signOutHere(b, () => Promise.reject(new Error("offline")));
+    expect([...a.data]).toEqual([...b.data]);
+    expect((JSON.parse(a.getItem(KEY) ?? "{}") as { token?: string }).token).toBe("");
+  });
+
+  it("splits what is kept into places with something, a failed count, and empty ones", () => {
+    const split = splitKept([
+      { what: "notes", count: 3 },
+      { what: "leagues", count: 0 },
+      { what: "broken", count: -1 },
+    ]);
+    expect(split.shown.map((k) => k.what)).toEqual(["notes", "broken"]);
+    expect(split.empty.map((k) => k.what)).toEqual(["leagues"]);
+  });
+
+  it("keeps the details closed, shows only what is not 0, and the rest one tap further", async () => {
+    const data: AccountDataOut = {
+      ...DATA,
+      kept: [
+        { what: "Notes", count: 3 },
+        { what: "Gone", count: 0 },
+        { what: "Failed", count: -1 },
+        { what: "Empty too", count: 0 },
+      ],
+    };
+    const fetch: AccountFetch = (url, init) =>
+      Promise.resolve(
+        url.includes(IMPORTS_PATH)
+          ? answer(200, [])
+          : url.includes(ALERTS_PATH)
+            ? answer(200, { available: false, devices: 0 })
+            : init.method === "GET"
+              ? answer(200, data)
+              : answer(500),
+      );
+    render(<AccountApp serverUrl={BASE} storage={keyed()} fetch={fetch} />);
+    await screen.findByText(
+      "We keep something about you in 1 of 4 places. Some counts couldn't be read just now.",
+    );
+    const outer = document.querySelector<HTMLDetailsElement>(".ota-fold");
+    expect(outer?.open).toBe(false);
+    const inner = outer?.querySelector<HTMLDetailsElement>("details");
+    expect(inner?.open).toBe(false);
+    expect(inner?.textContent).toContain(
+      "Nothing is kept in the other 2 places we could keep something",
+    );
+    // Shown outside the inner fold: the count and the failed one.
+    const shown = [...(outer?.querySelectorAll(":scope > dl dt") ?? [])].map((d) => d.textContent);
+    expect(shown).toEqual(["Notes", "Failed"]);
+    expect(outer?.textContent).toContain("couldn't be counted just now");
+    await waitFor(() => expect(document.body.textContent).toContain("not available here"));
+  });
+
+  it("says plainly when nothing is kept", async () => {
+    const fetch: AccountFetch = (url) =>
+      Promise.resolve(
+        url.includes(IMPORTS_PATH)
+          ? answer(200, [])
+          : url.includes(ALERTS_PATH)
+            ? answer(200, { available: true, devices: 0 })
+            : answer(200, { ...DATA, kept: [{ what: "Notes", count: 0 }] }),
+      );
+    render(<AccountApp serverUrl={BASE} storage={keyed()} fetch={fetch} />);
+    await screen.findByText("We keep nothing about you beyond this account.");
+    expect(
+      screen.getByText("Nothing is kept in any of the 1 places we could keep something"),
+    ).toBeTruthy();
+  });
+
+  it("tells an access-key account that signing out forgets the key on this device", async () => {
+    const fetch: AccountFetch = (url) =>
+      Promise.resolve(
+        url.includes(IMPORTS_PATH)
+          ? answer(200, [])
+          : url.includes(ALERTS_PATH)
+            ? answer(200, { available: true, devices: 0 })
+            : answer(200, { ...DATA, signIn: "key", email: null }),
+      );
+    render(<AccountApp serverUrl={BASE} storage={keyed()} fetch={fetch} />);
+    await screen.findByText("Signing out also forgets your access key on this device.");
+    expect(screen.getByText("an access key")).toBeTruthy();
   });
 });

@@ -20,11 +20,11 @@ export const CONSENT_LINES: readonly string[] = [
     "for each manager.",
   "Not sent: your ESPN password or cookies, ESPN account ids, or any person's, team's or " +
     "league's name.",
-  "The Handcuff server keeps the drafts for your account, encrypted, with the league and " +
-    "managers replaced by codes. Whoever runs the server may use them to improve the pick " +
+  "Handcuff keeps the drafts for your account, encrypted, with the league and " +
+    "managers replaced by codes. Whoever runs Handcuff may use them to improve the pick " +
     "predictions.",
   "Delete them any time here or on your account page. Drafts already copied into a training " +
-    "set are removed if you ask whoever runs the server.",
+    "set are removed if you ask whoever runs Handcuff.",
   "These drafts include your leaguemates' picks, so only share if your league is fine with it.",
 ];
 

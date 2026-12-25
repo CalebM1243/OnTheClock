@@ -4,6 +4,7 @@ import { useEffect, useState } from "preact/hooks";
 
 import type { AuctionOut } from "../core/api.gen";
 import { Pic } from "../ui/pics";
+import { Position } from "./Position";
 import { dollars, placeBid, type Client, type PracticeState } from "./load";
 
 function Money({ auction }: { readonly auction: AuctionOut }): JSX.Element {
@@ -91,8 +92,7 @@ function BidBox(props: {
         if (!busy) void send(typed === 0 ? null : typed);
       }}
     >
-      <p>
-        <strong>Up for bids:</strong>{" "}
+      <div class="otp-up">
         <Pic
           player={{
             playerId: block.playerId,
@@ -100,22 +100,28 @@ function BidBox(props: {
             position: block.position,
             team: block.nflTeam,
           }}
+          size="m"
         />
-        <span class="ot-pos" data-pos={block.position ?? ""}>
-          {block.position ?? "?"}
-        </span>{" "}
-        {block.name}
-        {block.nflTeam === null ? "" : ` (${block.nflTeam})`}, put up by{" "}
-        {block.nominator ?? "a team"}. The panel's auction card says what he is worth to you.
-      </p>
-      <MostField value={text} most={auction.maxBid} onInput={setText} />
-      <div class="otp-actions">
-        <button type="submit" disabled={busy}>
-          Bid
-        </button>
-        <button type="button" class="otp-secondary" disabled={busy} onClick={() => void send(0)}>
-          Pass
-        </button>
+        <p>
+          <span class="otp-up-label">Up for bids:</span>{" "}
+          <strong class="otp-up-name">{block.name}</strong>{" "}
+          <span>
+            <Position position={block.position} />
+            {block.nflTeam === null ? "" : ` ${block.nflTeam}`}, put up by{" "}
+            {block.nominator ?? "a team"}
+          </span>
+        </p>
+      </div>
+      <div class="otp-bid">
+        <MostField value={text} most={auction.maxBid} onInput={setText} />
+        <div class="otp-actions">
+          <button type="submit" disabled={busy}>
+            Bid
+          </button>
+          <button type="button" class="otp-secondary" disabled={busy} onClick={() => void send(0)}>
+            Pass
+          </button>
+        </div>
       </div>
       {problem === null ? null : (
         <div class="otd-problem" role="alert">

@@ -24,6 +24,8 @@ export const COLOR = {
   inset: "#201613",
   line: "#443229",
   lineStrong: "#5e473a",
+  /** The border of anything you type or choose in: 3:1 on the page (WCAG 1.4.11). */
+  field: "#8a7362",
   text: "#f8f1e6",
   text2: "#e4d8c8",
   muted: "#c0ae9b",
@@ -130,6 +132,7 @@ export const LIGHT = {
     inset: "#faf7f1",
     line: "#dcd4c6",
     lineStrong: "#b9ad9b",
+    field: "#8c7e6d",
     text: "#1c1713",
     text2: "#3a322b",
     muted: "#5f5449",
@@ -218,8 +221,9 @@ export const TOKENS_CSS = `
   ${SPACE.map((px, i) => `--ot-space-${i}: ${px}px;`).join(" ")}
   --ot-radius-sm: ${RADIUS.sm}px; --ot-radius-md: ${RADIUS.md}px; --ot-radius-lg: ${RADIUS.lg}px; --ot-radius-pill: ${RADIUS.pill}px;
   --ot-control: ${CONTROL}px;
-  --ot-font: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --ot-font-head: var(--ot-font);
+  --ot-fast: 120ms; --ot-slow: 200ms;
+  --ot-font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --ot-font-head: "Barlow Condensed", "Barlow Condensed Fallback", "Arial Narrow", sans-serif;
 }
 @media (prefers-color-scheme: light) {
   :root:not([data-theme="dark"]) { color-scheme: light; ${LIGHT_VARS} }

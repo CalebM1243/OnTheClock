@@ -7,6 +7,7 @@ import { fetchTags } from "../core/tags";
 import { loadSleeperState } from "../league/draft-state";
 import { loadChoice } from "../league/load";
 import { PicturesFrom } from "../ui/pics";
+import { endSession } from "../site/sign-out";
 import { PANEL_CSS } from "../ui/styles";
 import { SITE_NAV_CSS } from "../ui/SiteNav";
 import { App, type Account } from "./app";
@@ -27,7 +28,7 @@ async function loadAccount(): Promise<Account> {
 }
 
 async function signOut(): Promise<void> {
-  await fetch("/auth/signout", { method: "POST", credentials: "same-origin" });
+  await endSession();
   noteSignedIn(localStorage, false);
 }
 

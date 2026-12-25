@@ -103,6 +103,7 @@ def test_the_dashboard_policy_is_what_the_clients_expect() -> None:
         "connect-src 'self'",
         "img-src 'self' data: https://a.espncdn.com https://sleepercdn.com",
         "style-src 'unsafe-inline'",
+        "font-src 'self'",
         "frame-ancestors 'none'",
         "base-uri 'none'",
     ):
@@ -122,6 +123,14 @@ def test_the_colour_script_hash_is_that_of_the_file_the_build_puts_inline() -> N
     script = (REPO_ROOT / "clients/src/site/theme-init.js").read_text(encoding="utf-8").strip()
     digest = base64.b64encode(hashlib.sha256(script.encode("utf-8")).digest()).decode("ascii")
     assert f"sha256-{digest}" == THEME_INIT_HASH
+
+
+def test_the_fonts_are_kept_for_a_year(dashboard: Path) -> None:
+    (dashboard / "fonts").mkdir()
+    (dashboard / "fonts" / "barlow-v1.woff2").write_bytes(b"wOF2")
+    with api(dashboard_dir=dashboard) as client:
+        font = client.get("/app/fonts/barlow-v1.woff2")
+    assert font.headers["Cache-Control"] == "public, max-age=31536000, immutable"
 
 
 def test_a_dashboard_folder_without_its_page_is_refused_at_start(tmp_path: Path) -> None:

@@ -3,10 +3,9 @@
  * globals: the page passes its own `fetch`. Every call is bounded by a timeout and never
  * throws; an access key goes only to a server the dashboard would send it to.
  */
-import { hostAnswered, SERVER_OFF } from "../core/host-answer";
+import { ask, noAnswerProblem, unanswered } from "../core/ask";
+import { BAD_ANSWER, NEEDS_HTTPS, errorText } from "../core/words";
 import type { BoardOut, NoteOut } from "../core/api.gen";
-import { checkServerUrl } from "../core/server-url";
-import { NEEDS_HTTPS } from "../stats/load";
 import { TAGS, type Tag } from "./model";
 
 export type BoardFetch = (
@@ -62,14 +61,14 @@ function failure(status: number, token: string): Result<never> {
     case 503:
       return {
         kind: "problem",
-        message: "The server can't read the projections right now. Try again in a minute.",
+        message: "We can't read the projections right now. Try again in a minute.",
       };
     default:
-      return { kind: "problem", message: `The server answered ${status}. Try again soon.` };
+      return { kind: "problem", message: errorText(status) };
   }
 }
 
-const UNEXPECTED = "The server's answer wasn't what this page expects.";
+const UNEXPECTED = BAD_ANSWER;
 
 async function call<T>(
   fetchFn: BoardFetch,
@@ -80,30 +79,24 @@ async function call<T>(
   read: (body: unknown) => T | undefined,
   timeoutMs: number,
 ): Promise<Result<T>> {
-  const secure = checkServerUrl(baseUrl).ok;
-  const headers: Record<string, string> = { Accept: "application/json" };
-  if (token !== "" && secure) headers.Authorization = `Bearer ${token}`;
-  if (init.body !== undefined) headers["Content-Type"] = "application/json";
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const answer = await fetchFn(`${baseUrl}${path}`, {
+  const got = await ask(
+    fetchFn,
+    baseUrl,
+    token,
+    path,
+    {
       method: init.method ?? "GET",
-      headers,
       ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
-      signal: controller.signal,
-      credentials: "same-origin",
-    });
-    if (answer.status === 401 && !secure) return { kind: "problem", message: NEEDS_HTTPS };
-    if (await hostAnswered(answer)) return { kind: "problem", message: SERVER_OFF };
-    if (answer.status !== 200) return failure(answer.status, secure ? token : "");
-    const value = read(await answer.json());
-    return value === undefined ? { kind: "problem", message: UNEXPECTED } : { kind: "ok", value };
-  } catch {
-    return { kind: "problem", message: "Couldn't reach the server. Try again in a moment." };
-  } finally {
-    clearTimeout(timer);
-  }
+    },
+    timeoutMs,
+    async (answer, { secure, sent }): Promise<Result<T>> => {
+      if (answer.status === 401 && !secure) return { kind: "problem", message: NEEDS_HTTPS };
+      if (answer.status !== 200) return failure(answer.status, sent);
+      const value = read(await answer.json());
+      return value === undefined ? { kind: "problem", message: UNEXPECTED } : { kind: "ok", value };
+    },
+  );
+  return unanswered(got) ? noAnswerProblem(got) : got;
 }
 
 export function looksLikeBoard(body: unknown): body is BoardOut {

@@ -129,9 +129,11 @@ describe("callShare", () => {
     const signedOut = await callShare(server, status, answers(401, {}));
     expect(!signedOut.ok && signedOut.problem).toContain("Sign in");
     const broken = await callShare(server, status, answers(500, null));
-    expect(!broken.ok && broken.problem).toBe("The server answered 500.");
+    expect(!broken.ok && broken.problem).toBe(
+      "Something went wrong on our side. Try again in a minute. (500)",
+    );
     const down = await callShare(server, status, () => Promise.reject(new Error("offline")));
-    expect(!down.ok && down.problem).toContain("Couldn't reach");
+    expect(!down.ok && down.problem).toContain("We can't connect");
     const unset = await callShare({ ok: false, problem: "No server." }, status, answers(200, {}));
     expect(unset).toEqual({ ok: false, problem: "No server." });
   });

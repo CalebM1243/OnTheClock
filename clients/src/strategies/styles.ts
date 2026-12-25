@@ -16,7 +16,7 @@ export const STRATEGIES_CSS = `
 .otg-pending { color: var(--ot-link); }
 .otg-caption { caption-side: top; text-align: left; color: var(--ot-muted); font-size: var(--ot-text-sm); padding-bottom: var(--ot-space-1); }
 .otg-weeks { color: var(--ot-faint); font-weight: 400; }
-.otg-answer h3 { margin: 0; display: block; font: 700 var(--ot-text-xl)/1.15 var(--ot-font-head); text-wrap: balance; } .otg-answer { gap: var(--ot-space-3); }
+.otg-answer h2 { margin: 0; display: block; font: 700 var(--ot-text-xl)/1.15 var(--ot-font-head); text-wrap: balance; } .otg-answer { gap: var(--ot-space-3); }
 .otg-answer .ots-sub { max-width: 80ch; }
 .otg-key { margin: var(--ot-space-1) 0 0; display: flex; flex-wrap: wrap; gap: 4px var(--ot-space-4); color: var(--ot-text-2); font-size: var(--ot-text-sm); }
 .otg-key span[class]::before { content: ""; display: inline-block; width: 14px; height: 7px; margin-right: 6px; border-radius: 2px; background: currentColor; }

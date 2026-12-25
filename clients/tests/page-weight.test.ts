@@ -8,7 +8,7 @@ import { gzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 
 import {
-  dynamicImports,
+  laterImports,
   pageWeights,
   referencedFiles,
   staticImports,
@@ -32,10 +32,10 @@ describe("staticImports", () => {
   });
 });
 
-describe("dynamicImports", () => {
+describe("laterImports", () => {
   it("finds code fetched on demand, in any quote style, and not static imports", () => {
     const js = 'import"./a.js";x=()=>import("./b.js");y=import(`./c.js`);z=import(\'./d.js\')';
-    expect(dynamicImports(js).sort()).toEqual(["./b.js", "./c.js", "./d.js"]);
+    expect(laterImports(js).sort()).toEqual(["./b.js", "./c.js", "./d.js"]);
   });
 });
 
@@ -86,6 +86,8 @@ describe("pageWeights", () => {
     const size = (text: string): number => gzipSync(text).length;
     // The page, main.js, shared.js (imported and preloaded: counted once) and dep.js (reached
     // only by a static import); never lazy.js.
+    // lazy.js is weighed by itself, under its own name.
+    expect(pageWeights(dist)["p+later"]).toBe(size(files.lazy));
     expect(pageWeights(dist).p).toBe(
       size(files.html) + size(files.main) + size(files.shared) + size(files.dep),
     );

@@ -107,8 +107,8 @@ export function KeepersApp(props: KeepersAppProps): JSX.Element {
   useLinkedKeepers(props, token, setCandidates);
   return (
     <div class="ots-frame">
-      <PageHeader page="keepers" />
-      <PageTitle title="Keepers">For leagues where you keep players from last season.</PageTitle>
+      <PageHeader page="keepers" heading={null} />
+      <PageTitle line="For leagues where you keep players from last season.">Keepers</PageTitle>
       <LeagueBar
         setup={setup}
         onChange={changeSetup}

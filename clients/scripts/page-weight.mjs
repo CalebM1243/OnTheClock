@@ -24,6 +24,11 @@ export function referencedFiles(html) {
     return [...found];
 }
 
+/** Scripts a built script loads later, with `import("./x.js")`. */
+export function laterImports(js) {
+    return [...js.matchAll(/\bimport\(\s*["'`](\.[^"'`]+\.js)["'`]/g)].map((m) => m[1]);
+}
+
 /** Static imports of a built script (`import ... from "./x.js"`), the code it needs at once. */
 export function staticImports(js) {
     const found = new Set();
@@ -31,40 +36,6 @@ export function staticImports(js) {
         found.add(m[1]);
     }
     return [...found];
-}
-
-/** Scripts a built script loads on demand (`import("./x.js")`), not at once. */
-export function dynamicImports(js) {
-    const found = new Set();
-    for (const m of js.matchAll(/\bimport\(\s*["'`](\.[^"'`]+)["'`]\s*\)/g)) found.add(m[1]);
-    return [...found];
-}
-
-/** The gzip size of `roots` and everything they load at once, each file counted once.
- * Also returns the scripts they fetch later (`import()`), for the caller to weigh on top. */
-function weigh(roots, already = new Set()) {
-    const seen = new Set(already);
-    const queue = [...roots];
-    const later = [];
-    let bytes = 0;
-    while (queue.length > 0) {
-        const [current, isHtml] = queue.pop();
-        if (seen.has(current)) continue;
-        seen.add(current);
-        const body = readFileSync(current);
-        bytes += gzipSync(body).length;
-        const text = body.toString("utf8");
-        const refs = isHtml
-            ? referencedFiles(text)
-            : current.endsWith(".js")
-              ? staticImports(text)
-              : [];
-        for (const ref of refs) queue.push([resolve(dirname(current), ref), false]);
-        if (current.endsWith(".js")) {
-            for (const ref of dynamicImports(text)) later.push(resolve(dirname(current), ref));
-        }
-    }
-    return { bytes, seen, later };
 }
 
 export function pageWeights(dist) {
@@ -79,17 +50,45 @@ export function pageWeights(dist) {
     walk(dist);
     const out = {};
     for (const [page, file] of Object.entries(pages)) {
-        const first = weigh([[file, true]]);
-        out[page] = first.bytes;
-        // A page that fetches more code once it has started (the home page fetches the
-        // front page or the draft page, whichever the visit needs) has one more weight for
-        // each piece: what that visit downloads in all. Named by the piece's file name.
-        for (const target of new Set(first.later)) {
-            const name = basename(target).replace(/-[A-Za-z0-9_-]{8}\.js$/, "");
-            out[`${page} +${name}`] = first.bytes + weigh([[target, false]], first.seen).bytes;
+        const seen = new Set();
+        const later = [];
+        out[page] = weigh([file], seen, later);
+        if (page === ".") {
+            // The home page fetches the front page or the draft page, whichever the visit
+            // needs: one weight for each piece (what that visit downloads in all), not their sum.
+            for (const target of new Set(later)) {
+                const name = basename(target).replace(/-[A-Za-z0-9_-]{8}\.js$/, "");
+                out[`${page} +${name}`] = out[page] + weigh([target], new Set(seen), []);
+            }
+        } else if (later.length > 0) {
+            // What the page fetches only when asked has a budget of its own.
+            out[`${page}+later`] = weigh(later, seen, []);
         }
     }
     return out;
+}
+
+/** The gzip size of these files and all they need at once, skipping what `seen` holds. */
+function weigh(files, seen, later) {
+    const queue = [...files];
+    let bytes = 0;
+    while (queue.length > 0) {
+        const current = queue.pop();
+        if (seen.has(current)) continue;
+        seen.add(current);
+        const body = readFileSync(current);
+        bytes += gzipSync(body).length;
+        const text = body.toString("utf8");
+        const js = current.endsWith(".js");
+        const refs = current.endsWith(".html")
+            ? referencedFiles(text)
+            : js
+              ? staticImports(text)
+              : [];
+        for (const ref of refs) queue.push(resolve(dirname(current), ref));
+        if (js) for (const ref of laterImports(text)) later.push(resolve(dirname(current), ref));
+    }
+    return bytes;
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
@@ -99,6 +98,17 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     );
     const weights = pageWeights(dist);
     let bad = 0;
+    // The fonts are cached for a year and shared by every page: one budget of their own.
+    const fontLimit = budgets.fonts;
+    delete budgets.fonts;
+    const fontBytes = readdirSync(resolve(dist, "fonts"))
+        .filter((name) => name.endsWith(".woff2"))
+        .reduce((sum, name) => sum + statSync(resolve(dist, "fonts", name)).size, 0);
+    const fontsOver = fontLimit === undefined || fontBytes > fontLimit;
+    if (fontsOver) bad += 1;
+    console.log(
+        `${fontsOver ? "OVER" : "ok"}        fonts        ${String(fontBytes).padStart(7)} B      (budget ${fontLimit ?? "-"})`,
+    );
     for (const [page, bytes] of Object.entries(weights).sort()) {
         const limit = budgets[page];
         const note = limit === undefined ? "NO BUDGET" : bytes > limit ? "OVER" : "ok";

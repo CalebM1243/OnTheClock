@@ -3,6 +3,7 @@
  * wants one, then shows the page. The key is the dashboard's own (same origin, same
  * stored settings), so a person who has used the dashboard here is not asked again.
  */
+import { Problem } from "../site/Problem";
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
@@ -10,7 +11,7 @@ import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/rem
 import { loadStats, type Loaded, type StatsFetch } from "./load";
 import { StatsPage } from "./StatsPage";
 import { PageHeader } from "../site/PageHeader";
-import { LoadingShapes } from "../site/PageTitle";
+import { Loading } from "../league/Loading";
 import { useRewindLinked } from "../rewind/ready";
 import { KeyForm } from "../site/KeyForm";
 import { SiteFooter } from "../ui/SiteNav";
@@ -47,7 +48,11 @@ export function StatsApp(props: StatsAppProps): JSX.Element {
 
   return (
     <div class="ots-frame">
-      <PageHeader page="stats" hide={rewindLinked ? [] : ["rewind"]} />
+      <PageHeader
+        page="stats"
+        line="What the advice would have done in past drafts, and how that was measured."
+        hide={rewindLinked ? [] : ["rewind"]}
+      />
       <Body loaded={loaded} onKey={useKey} onRetry={() => setAttempt((n) => n + 1)} />
       <SiteFooter />
     </div>
@@ -60,18 +65,9 @@ function Body(props: {
   readonly onRetry: () => void;
 }): JSX.Element {
   const { loaded } = props;
-  if (loaded === null) return <LoadingShapes>Loading the numbers…</LoadingShapes>;
+  if (loaded === null) return <Loading>Loading the numbers…</Loading>;
   if (loaded.kind === "ok") return <StatsPage board={loaded.board} />;
   if (loaded.kind === "needs-key")
     return <KeyForm wrongKey={loaded.wrongKey} onKey={props.onKey} />;
-  return (
-    <div class="ots-status">
-      <p class="otd-problem" role="alert">
-        {loaded.message}
-      </p>
-      <button type="button" onClick={props.onRetry}>
-        Try again
-      </button>
-    </div>
-  );
+  return <Problem page what="the results" message={loaded.message} onRetry={props.onRetry} />;
 }

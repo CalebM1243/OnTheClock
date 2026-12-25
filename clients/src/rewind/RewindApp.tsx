@@ -3,6 +3,8 @@
  * see it replayed with Handcuff's advice in your seat, pick by pick, scored on the
  * real season. Read-only.
  */
+import { SignInPage, useSignedOut } from "../site/SignInGate";
+import { Problem } from "../site/Problem";
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
@@ -29,9 +31,11 @@ import {
   type RewindFetch,
 } from "./load";
 import { noSeasons, useSeasons } from "./ready";
+import { Empty } from "../site/Empty";
 import { PageHeader } from "../site/PageHeader";
+import { Loading } from "../league/Loading";
 import { KeyForm } from "../site/KeyForm";
-import { LoadingShapes, PageTitle } from "../site/PageTitle";
+import { PageTitle } from "../site/PageTitle";
 import { PlayerCell } from "../ui/PlayerPic";
 import { SiteFooter } from "../ui/SiteNav";
 
@@ -76,14 +80,18 @@ export function RewindApp(props: RewindAppProps): JSX.Element {
     setUser(name);
     setAttempt((n) => n + 1);
   };
+  const signedOut = useSignedOut(token, seasons?.kind === "needs-key");
+  if (signedOut) {
+    const wrong = seasons?.kind === "needs-key" && seasons.wrongKey;
+    return <SignInPage page="rewind" wrongKey={wrong} onKey={useKey} />;
+  }
   return (
     <div class="ots-frame">
-      <PageHeader page="rewind" />
+      <PageHeader page="rewind" heading={null} />
       <Intro />
-      {seasons === null && <LoadingShapes>Checking which seasons are ready…</LoadingShapes>}
-      {seasons?.kind === "needs-key" && <KeyForm wrongKey={seasons.wrongKey} onKey={useKey} />}
+      {seasons === null && <Loading shape="card">Checking which seasons are ready…</Loading>}
       {chosen === null && <Start seasons={seasons} user={user} onChoose={choose} />}
-      {!none && seasons?.kind !== "needs-key" && user !== "" && chosen === null && (
+      {!none && user !== "" && chosen === null && (
         <DraftsBody
           loaded={drafts}
           onKey={useKey}
@@ -108,10 +116,8 @@ export function RewindApp(props: RewindAppProps): JSX.Element {
 
 function Intro(): JSX.Element {
   return (
-    <PageTitle title="Your past draft">
-      Replay one of your past drafts with Handcuff in your seat. Everyone else keeps their real
-      picks, the advice knows only what was known on draft day, and both teams are scored on how the
-      season really went.
+    <PageTitle line="Replay one of your past drafts with Handcuff in your seat. Everyone else keeps their real picks, the advice knows only what was known on draft day, and both teams are scored on how the season really went.">
+      Your past draft
     </PageTitle>
   );
 }
@@ -148,15 +154,20 @@ function Start(props: {
 }): JSX.Element | null {
   const { seasons, user } = props;
   if (seasons === null || seasons.kind === "needs-key") return null;
-  const none = noSeasons(seasons);
+  if (noSeasons(seasons)) {
+    return (
+      <Empty
+        heading="No past season is ready to replay yet"
+        action={{ label: "Practice a draft", href: "/app/practice/" }}
+      >
+        Your past draft replays here, pick by pick, once a season's results are in.
+      </Empty>
+    );
+  }
   return (
     <section class="ots-card otw-start">
-      {none ? (
-        <p>No past season is ready to replay yet.</p>
-      ) : (
-        <UserForm user={user} onChoose={props.onChoose} />
-      )}
-      {(none || user === "") && <SidesArt />}
+      <UserForm user={user} onChoose={props.onChoose} />
+      {user === "" && <SidesArt />}
     </section>
   );
 }
@@ -203,19 +214,6 @@ function UserForm(props: {
   );
 }
 
-function Problem(props: { readonly message: string; readonly onRetry: () => void }): JSX.Element {
-  return (
-    <div class="ots-status">
-      <p class="otd-problem" role="alert">
-        {props.message}
-      </p>
-      <button type="button" class="otl-refresh" onClick={props.onRetry}>
-        Try again
-      </button>
-    </div>
-  );
-}
-
 function DraftsBody(props: {
   readonly loaded: LoadedDrafts | null;
   readonly onKey: (key: string) => void;
@@ -223,11 +221,11 @@ function DraftsBody(props: {
   readonly onPick: (draft: RewindDraftOut) => void;
 }): JSX.Element {
   const { loaded } = props;
-  if (loaded === null) return <LoadingShapes>Looking for your drafts…</LoadingShapes>;
+  if (loaded === null) return <Loading shape="rows">Looking for your drafts…</Loading>;
   if (loaded.kind === "needs-key")
     return <KeyForm wrongKey={loaded.wrongKey} onKey={props.onKey} />;
   if (loaded.kind === "problem")
-    return <Problem message={loaded.message} onRetry={props.onRetry} />;
+    return <Problem page what="your drafts" message={loaded.message} onRetry={props.onRetry} />;
   if (loaded.drafts.length === 0) {
     return <p class="ots-status">No finished 2025 or 2026 Sleeper drafts for that username.</p>;
   }
@@ -299,13 +297,18 @@ function RewindPanel(props: {
         ← All my drafts
       </button>
       {loaded === null ? (
-        <LoadingShapes>
-          Replaying {draftName(draft)} with the advice… this takes a few seconds.
-        </LoadingShapes>
+        <Loading>
+          {`Replaying ${draftName(draft)} with the advice… this takes a few seconds.`}
+        </Loading>
       ) : loaded.kind === "needs-key" ? (
         <KeyForm wrongKey={loaded.wrongKey} onKey={props.onKey} />
       ) : loaded.kind === "problem" ? (
-        <Problem message={loaded.message} onRetry={() => setAttempt((n) => n + 1)} />
+        <Problem
+          page
+          what="this replay"
+          message={loaded.message}
+          onRetry={() => setAttempt((n) => n + 1)}
+        />
       ) : (
         <RewindView rewind={loaded.rewind} title={draftName(draft)} />
       )}

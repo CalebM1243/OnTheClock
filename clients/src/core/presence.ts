@@ -5,6 +5,7 @@
  * channel by itself; the answer here only says what now holds, so the panel can show
  * it at once.
  */
+import { BAD_ANSWER, BUSY, UNREACHABLE, errorText } from "./words";
 import { hostAnswered, SERVER_OFF } from "./host-answer";
 import type { Presence, TeamPresence } from "./api.gen";
 import { Presence_VALUES } from "./api.gen";
@@ -69,10 +70,10 @@ export function readSaid(value: unknown): TeamPresence[] | null {
 
 function problemFor(status: number): string {
   if (status === 401 || status === 403)
-    return "The server did not accept your access key or sign-in. Check you copied all of the key (it starts with otc_), or ask the person who invited you for a new one.";
-  if (status === 404) return "The server is not following this draft or team right now.";
-  if (status === 429) return "Too many requests to the server; try again in a minute.";
-  return `The server could not take that (HTTP ${status}).`;
+    return "We couldn't accept your access key or sign-in. Check you copied all of the key (it starts with otc_), or ask the person who invited you for a new one.";
+  if (status === 404) return "We aren't following this draft or team right now.";
+  if (status === 429) return BUSY;
+  return errorText(status);
 }
 
 /** Tell the server who is making the picks of the team in `slot`. Never throws. */
@@ -97,10 +98,10 @@ export async function sayPresence(
     if (!reply.ok && (await hostAnswered(reply))) return { ok: false, detail: SERVER_OFF };
     if (!reply.ok) return { ok: false, detail: problemFor(reply.status) };
     const teams = readSaid(await reply.json());
-    if (teams === null) return { ok: false, detail: "The server's answer could not be read." };
+    if (teams === null) return { ok: false, detail: BAD_ANSWER };
     return { ok: true, teams };
   } catch {
-    return { ok: false, detail: "The server could not be reached." };
+    return { ok: false, detail: UNREACHABLE };
   } finally {
     deps.clearTimeout(timer);
   }
