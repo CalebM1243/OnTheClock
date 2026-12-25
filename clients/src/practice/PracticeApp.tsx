@@ -46,7 +46,8 @@ import { AdvisedButton } from "./Advised";
 import { Board, useSender, type Sender } from "./Board";
 import { KeyForm } from "../site/KeyForm";
 import { loadSetupWithLeague } from "../site/league-link";
-import { ESPN_ID, SetupForm, StartProblem, type WantedEspn } from "./Setup";
+import { LeagueBar } from "../site/LeagueBar";
+import { SetupForm, StartProblem } from "./Setup";
 
 export interface PracticeAppProps {
   readonly serverUrl: string;
@@ -75,19 +76,6 @@ export interface PracticeAppProps {
 
 const KEY = "ontheclock.practice.v1";
 const ADVICE = { top: 150, advice: true, adviceTop: 40, report: true } as const;
-
-/** The ESPN league the form should open on: the one in the address (said so when it can't
- * be practiced), else, with no league in the address, the "Your league" bar's, if it is
- * an ESPN league. */
-function wantedEspn(props: PracticeAppProps): WantedEspn | null {
-  const linked = props.espnFromAddress ?? "";
-  if (ESPN_ID.test(linked)) return { id: linked, fromLink: true };
-  if (props.leagueFromAddress) return null;
-  const { source } = loadSetupWithLeague(props.storage);
-  return source.kind === "espn" && ESPN_ID.test(source.id)
-    ? { id: source.id, fromLink: false }
-    : null;
-}
 
 /** The practice draft this browser was last in, if any. */
 export function rememberedDraft(storage: TextStore): string | null {
@@ -418,6 +406,7 @@ export function PracticeApp(props: PracticeAppProps): JSX.Element {
         show={show}
         lost={lost}
         carry={carry}
+        token={token}
         resume={{ trouble, retry }}
         restart={{ restartProblem, startAgain, dropHand }}
       />
@@ -450,6 +439,7 @@ function BeforeDraft(a: {
   readonly show: (next: PracticeState | null, settings?: PracticeSettings) => void;
   readonly lost: HandCopy | null;
   readonly carry: ReturnType<typeof useCarryOver>;
+  readonly token: string;
   readonly resume: { readonly trouble: string | null; readonly retry: () => void };
   readonly restart: ReturnType<typeof useRestart>;
 }): JSX.Element {
@@ -461,7 +451,9 @@ function BeforeDraft(a: {
     <SetupScreen
       api={api}
       league={props.leagueFromAddress ?? null}
-      espn={wantedEspn(props)}
+      espn={props.espnFromAddress ?? null}
+      app={props}
+      token={a.token}
       keyForm={keyForm}
       onStarted={show}
       keptPicks={kept?.entered.length ?? 0}
@@ -636,13 +628,19 @@ function ResumeTrouble(props: {
 function SetupScreen(props: {
   readonly api: Client;
   readonly league: string | null;
-  readonly espn: WantedEspn | null;
+  readonly espn: string | null;
+  /** The page's own settings (storage, server, fetch) for the "Your league" bar. */
+  readonly app?: PracticeAppProps;
+  readonly token?: string;
   readonly keyForm: ComponentChildren;
   readonly onStarted: (draft: PracticeState, settings: PracticeSettings) => void;
   readonly keptPicks: number;
   readonly hideForm?: boolean;
   readonly children: ComponentChildren;
 }): JSX.Element {
+  const [setup, setSetup] = useState(() =>
+    props.app === undefined ? null : loadSetupWithLeague(props.app.storage),
+  );
   return (
     <div class="ots-frame">
       <PageHeader
@@ -655,14 +653,26 @@ function SetupScreen(props: {
       />
       <div class="otp-setup-wrap">
         {props.children}
-        {props.hideForm === true ? null : (
-          <SetupForm
-            api={props.api}
-            league={props.league}
-            espn={props.espn}
-            onStarted={props.onStarted}
-            keptPicks={props.keptPicks}
-          />
+        {props.hideForm === true || props.app === undefined || setup === null ? null : (
+          <>
+            <LeagueBar
+              setup={setup}
+              onChange={setSetup}
+              storage={props.app.storage}
+              serverUrl={props.app.serverUrl}
+              token={props.token ?? ""}
+              fetch={props.app.fetch}
+              note="Leave the draft spot empty to be drawn one at random."
+            />
+            <SetupForm
+              api={props.api}
+              setup={setup}
+              league={props.league}
+              espn={props.espn}
+              onStarted={props.onStarted}
+              keptPicks={props.keptPicks}
+            />
+          </>
         )}
         {props.keyForm}
       </div>

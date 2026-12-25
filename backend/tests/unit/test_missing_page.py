@@ -185,4 +185,4 @@ def test_a_page_that_went_wrong_is_a_block_with_one_amber_button(client) -> None
         assert 'class="mark"' in answer.text
         assert answer.text.count('class="button primary"') <= 1
     assert client.get("/nope", headers=HTML).text.count('class="button primary"') == 1
-    assert "button primary" not in page("Admin", "<p>x</p>").body.decode()
+    assert "button primary" not in bytes(page("Admin", "<p>x</p>").body).decode()

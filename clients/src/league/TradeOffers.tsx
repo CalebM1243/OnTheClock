@@ -9,14 +9,14 @@
  * (`offers.available`).
  */
 import type { JSX } from "preact";
-import { useCallback, useState } from "preact/hooks";
+import { useCallback, useEffect, useState } from "preact/hooks";
 
 import type { OfferOut, OffersOut, Status } from "../core/api.gen";
 import { More } from "./More";
 import { Figure, TeamRow, toneOf } from "./TeamRow";
 import { Swap, teamNumber } from "./TradePieces";
 import type { LeagueFetch, Platform } from "./load";
-import { markTradeOffer, signed, undoTradeOffer } from "./trade-load";
+import { loadTradeOffers, markTradeOffer, signed, undoTradeOffer } from "./trade-load";
 
 /** The idea or trade being marked: the person's team gives `gives` for `gets`. */
 export interface MarkEntry {
@@ -48,11 +48,24 @@ interface Env {
   readonly leagueId: string;
 }
 
-export function useOffers(env: Env): OffersState {
+/** `readFor`: the person's team, to read their offers here; null while the ideas, which
+ * bring them, are read instead. */
+export function useOffers(env: Env, readFor: string | null): OffersState {
   const { serverUrl, fetch, token, platform, leagueId } = env;
   const [offers, setOffers] = useState<OffersOut | null>(null);
   const [version, setVersion] = useState(0);
   const [problem, setProblem] = useState<string | null>(null);
+  useEffect(() => {
+    if (readFor === null) return;
+    let live = true;
+    void loadTradeOffers(fetch, serverUrl, token, platform, leagueId, readFor).then((r) => {
+      // Without them there are no offer buttons, and nothing else changes.
+      if (live && r !== null) setOffers(r);
+    });
+    return () => {
+      live = false;
+    };
+  }, [fetch, serverUrl, token, platform, leagueId, readFor, version]);
   const done = useCallback((r: { readonly kind: string }, message?: string): void => {
     if (r.kind === "ok") {
       setProblem(null);

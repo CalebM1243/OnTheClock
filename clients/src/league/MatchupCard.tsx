@@ -9,6 +9,8 @@ import { teamFill, teamLetters } from "../site/TeamDisc";
 import type { ComponentChildren, JSX } from "preact";
 
 import type { LineupOut } from "../core/api.gen";
+import { playoffWords } from "./playoff-week";
+import { aimWords, isSettled, standingLine, type Site } from "./guillotine-week";
 import { chance } from "./Lineup";
 
 /** The sentence under the bar: the chance now, and once the lineup changes are made. */
@@ -26,8 +28,8 @@ export function oddsSentence(lineup: LineupOut, changes: number): string | null 
       : `once you make the ${changes} lineup changes`;
   const { survive } = lineup;
   if (survive) {
-    if (survive.teamsLeft < 2) return null;
-    return `${opening(survive.chanceSet)} to survive this week.${
+    if (survive.teamsLeft < 2 || isSettled(survive)) return null;
+    return `${opening(survive.chanceSet)} to ${aimWords(survive)}.${
       changes > 0 ? ` ${opening(survive.chanceBest)} ${once}.` : ""
     }`;
   }
@@ -43,7 +45,7 @@ export function oddsSentence(lineup: LineupOut, changes: number): string | null 
 export function barChances(lineup: LineupOut): { now: number; best: number } | null {
   const { survive } = lineup;
   const [now, best] = survive
-    ? survive.teamsLeft < 2
+    ? survive.teamsLeft < 2 || isSettled(survive)
       ? [null, null]
       : [survive.chanceSet, survive.chanceBest]
     : [lineup.oddsSet, lineup.oddsBest];
@@ -56,11 +58,13 @@ export function barChances(lineup: LineupOut): { now: number; best: number } | n
  * theirs. The sentence under it says the same, so it is hidden from screen readers. */
 function ChanceBar(props: {
   readonly bar: { readonly now: number; readonly best: number } | null;
+  /** No one opponent, so no mark for an even game. */
+  readonly solo: boolean;
 }): JSX.Element | null {
   const { bar } = props;
   if (bar === null) return null;
   return (
-    <div class="otl-chance" aria-hidden="true">
+    <div class="otl-chance" data-solo={props.solo ? "true" : undefined} aria-hidden="true">
       <span class="otl-chance-now" style={{ width: `${(bar.now * 100).toFixed(1)}%` }} />
       {bar.best > bar.now && (
         <span
@@ -85,7 +89,8 @@ const canStillFill = (lineup: LineupOut): boolean =>
 export type Stage = "before" | "live" | "read" | "final";
 
 export function stageOf(lineup: LineupOut): Stage {
-  const { live } = lineup;
+  const { live, survive } = lineup;
+  if (survive && isSettled(survive)) return "final";
   if (live === undefined || live === null || !live.known) return "before";
   if (live.unscored || live.ended) return "read";
   if (lineup.opponent === null || live.left !== 0 || live.opponentLeft !== 0) return "live";
@@ -100,7 +105,7 @@ export function stageOf(lineup: LineupOut): Stage {
 export function gapLine(lineup: LineupOut): string {
   const { survive } = lineup;
   if (survive) {
-    return survive.teamsLeft < 2 || survive.chanceIfTheyFix === null
+    return survive.teamsLeft < 2 || survive.chanceIfTheyFix === null || isSettled(survive)
       ? ""
       : `${opening(survive.chanceIfTheyFix)} if rivals fill their gaps.`;
   }
@@ -235,6 +240,41 @@ function wonMark(lineup: LineupOut): { "data-won"?: boolean } {
   return { "data-won": result.startsWith("You won") };
 }
 
+/** The week, or the tab's title, with its playoff round, and what stage the games are at. */
+function Head(props: {
+  readonly lineup: LineupOut;
+  readonly title: string | undefined;
+  readonly stage: Stage;
+  readonly aside: ComponentChildren;
+}): JSX.Element {
+  const { lineup, title, stage } = props;
+  const words = STAGE_WORDS[stage];
+  const playoffs = playoffWords(lineup);
+  const round = playoffs?.title ?? null;
+  const note = playoffs?.note ?? null;
+  return (
+    <div class="otl-match-head">
+      {title === undefined ? (
+        <p class="otl-match-week">
+          Week {lineup.week}
+          {round !== null && ` · ${round}`}
+          {/* On a phone This week drops the word under each number: said once here, unless
+              the age of the projections is beside it and says what they are. */}
+          {stage === "before" && !props.aside && <span class="otl-match-proj"> · projected</span>}
+        </p>
+      ) : (
+        <h2 id="otl-lineup-title">
+          {title}
+          {round !== null && ` · ${round}`}
+        </h2>
+      )}
+      {words !== null && <span class="otl-stage">{words}</span>}
+      {props.aside}
+      {note !== null && <p class="otl-round-note">{note}</p>}
+    </div>
+  );
+}
+
 export function MatchupCard(props: {
   readonly lineup: LineupOut;
   readonly changes: number;
@@ -246,12 +286,14 @@ export function MatchupCard(props: {
   readonly children?: ComponentChildren;
   /** Small, at the right end of the heading: costs no height. */
   readonly aside?: ComponentChildren;
+  /** The league's site, named once a guillotine week is decided. */
+  readonly site?: Site | undefined;
 }): JSX.Element {
   const { lineup, changes } = props;
   const stage = stageOf(lineup);
-  const words = STAGE_WORDS[stage];
   const gap = stage === "final" ? "" : gapLine(lineup);
   const left = leftLine(lineup);
+  const standing = lineup.survive ? standingLine(lineup.survive, props.site) : null;
   return (
     <section
       class="ots-card otl-match"
@@ -261,23 +303,11 @@ export function MatchupCard(props: {
         ? { "aria-label": `Week ${lineup.week} matchup` }
         : { "aria-labelledby": "otl-lineup-title" })}
     >
-      <div class="otl-match-head">
-        {props.title === undefined ? (
-          <p class="otl-match-week">
-            Week {lineup.week}
-            {/* On a phone This week drops the word under each number: said once here, unless
-                the age of the projections is beside it and says what they are. */}
-            {stage === "before" && !props.aside && <span class="otl-match-proj"> · projected</span>}
-          </p>
-        ) : (
-          <h2 id="otl-lineup-title">{props.title}</h2>
-        )}
-        {words !== null && <span class="otl-stage">{words}</span>}
-        {props.aside}
-      </div>
+      <Head lineup={lineup} title={props.title} stage={stage} aside={props.aside} />
       <Sides lineup={lineup} stage={stage} />
       <Verdict lineup={lineup} changes={changes} />
-      {stage !== "final" && <ChanceBar bar={barChances(lineup)} />}
+      {stage !== "final" && <ChanceBar bar={barChances(lineup)} solo={Boolean(lineup.survive)} />}
+      {standing !== null && <p class="otl-standing">{standing}</p>}
       {left !== "" && <p class="otl-note otl-left">{left}</p>}
       {gap !== "" && <p class="otl-note">{gap}</p>}
       {props.scope !== undefined && props.scope !== "" && <p class="otl-note">{props.scope}</p>}

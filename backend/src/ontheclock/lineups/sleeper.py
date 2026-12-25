@@ -13,7 +13,8 @@ from ontheclock.adapters.errors import NotFoundError, UnexpectedPayloadError
 from ontheclock.adapters.sleeper.seasons import obj
 from ontheclock.inseason.seasons import finite_numbers
 from ontheclock.lineups.espn import GUILLOTINE, KNOCKED_OUT, LONG_MATCHUP
-from ontheclock.lineups.league import EMPTY, Knockout, LineupTeam, LineupWeek
+from ontheclock.lineups.league import EMPTY, Knockout, LineupTeam, LineupWeek, Playoffs
+from ontheclock.lineups.playoffs import Brackets, PlayoffWeek
 from ontheclock.lineups.subs import valid_max_subs
 from ontheclock.trades.league import TradeLeague, TradeTeam
 from ontheclock.trades.sleeper import sleeper_league
@@ -33,6 +34,7 @@ NO_OPPONENT = "No opponent this week."
 class LineupService:
     def __init__(self, waivers: WaiverService) -> None:
         self._waivers = waivers
+        self._brackets: Brackets | None = None
 
     async def week(self, league_id: str, username: str, *, owner: bool = False) -> LineupWeek:
         client = self._waivers.client
@@ -71,7 +73,21 @@ class LineupService:
             weekly_source=source,
             averaged=any(p.averaged for p in players.values()),
             league_name=str(league.get("name") or ""),
+            playoffs=await self._playoffs(league_id, league, rosters, made),
         )
+
+    async def _playoffs(
+        self, league_id: str, league: Mapping[str, Any], rosters: Any, made: LineupWeek
+    ) -> Playoffs | None:
+        settings = finite_numbers(league.get("settings"))
+        start = settings.get("playoff_week_start", 0)
+        if is_guillotine(league) or not 1 < start <= made.week:
+            return None
+        if self._brackets is None:
+            self._brackets = Brackets(self._waivers.client)
+        listed = [r.get("roster_id") for r in rosters if isinstance(r, dict)] if rosters else []
+        at = PlayoffWeek(settings, [t for t in listed if type(t) is int], made.week)
+        return await self._brackets.label(league_id, int(made.mine.team_id), at)
 
     async def team_weeks(self, league_id: str, *, owner: bool = False) -> dict[int, LineupWeek]:
         """Every team's week, each as that team's own Lineup tab would read it, keyed by
@@ -169,11 +185,13 @@ def sleeper_week(
     ):
         no_odds = LONG_MATCHUP  # the projections cover one week of the two
     out = False
+    out_week = None
     knockout = None
     if is_guillotine(league):
         # Only the lowest score goes out: there is no one team to beat.
         state = elimination_state(league, rosters if isinstance(rosters, list) else [], week=week)
         out = state is not None and int(mine.team_id) in state.out
+        out_week = state.out.get(int(mine.team_id)) if state is not None else None
         opponent, no_odds = None, KNOCKED_OUT if out else GUILLOTINE
         if state is not None and not out:
             # The chance to survive takes the place of win odds.
@@ -184,7 +202,8 @@ def sleeper_week(
                     _team(t, entries.get(int(t.team_id)), raw.get(int(t.team_id)))
                     for t in read.teams
                     if t.team_id in alive and t.team_id != mine.team_id
-                )
+                ),
+                last_week=state.week >= state.final_week,
             )
     return LineupWeek(
         week=week,
@@ -197,6 +216,7 @@ def sleeper_week(
         no_odds=no_odds,
         projections_at=projections_at,
         out=out,
+        out_week=out_week,
         knockout=knockout,
         season=_season(league),
         scored=_scored(entries, own, None if opponent is None else opponent.team_id),

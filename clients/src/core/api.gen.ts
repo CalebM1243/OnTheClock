@@ -35,6 +35,7 @@ export interface AlertsOut {
   readonly allWaivers: boolean;
   readonly available: boolean;
   readonly devices: number;
+  readonly draftReminders: boolean;
   readonly leagues: readonly WatchedOut[];
   readonly leftOut: readonly LeftOutOut[];
   readonly publicKey: string | null;
@@ -51,6 +52,7 @@ export interface AllIn {
 export interface AllOut {
   readonly allLeagues: boolean;
   readonly allWaivers: boolean;
+  readonly draftReminders: boolean;
   readonly leagues: readonly WatchedOut[];
   readonly leftOut: readonly LeftOutOut[];
 }
@@ -448,6 +450,16 @@ export type DraftStatus = (typeof DraftStatus_VALUES)[number];
 export const DraftType_VALUES = ["snake", "linear", "auction"] as const;
 export type DraftType = (typeof DraftType_VALUES)[number];
 
+export interface DraftsIn {
+  readonly on: boolean;
+  readonly timeZone: string;
+  readonly username: string;
+}
+
+export interface DraftsOut {
+  readonly draftReminders: boolean;
+}
+
 export interface DropRegretOut {
   readonly player: string;
   readonly points: number;
@@ -650,6 +662,7 @@ export interface GameOut {
  */
 export interface Guillotine {
   readonly finalWeek: number;
+  readonly out: readonly GuillotineGone[];
   readonly outWeek: number | null;
   readonly over: boolean;
   readonly teams: readonly GuillotineTeam[];
@@ -659,10 +672,21 @@ export interface Guillotine {
   readonly youAreOut: boolean;
 }
 
+/**
+ * A team that has been knocked out.
+ */
+export interface GuillotineGone {
+  readonly mine: boolean;
+  readonly name: string;
+  readonly teamId: number;
+  readonly week: number | null;
+}
+
 export interface GuillotineTeam {
   readonly budgetLeft: number | null;
   readonly mine: boolean;
   readonly name: string;
+  readonly teamId: number;
   readonly waiverRank: number | null;
 }
 
@@ -885,6 +909,13 @@ export interface LineupHoleOut {
 }
 
 /**
+ * My team is out of a guillotine league.
+ */
+export interface LineupKnockedOut {
+  readonly week: number | null;
+}
+
+/**
  * Where the week stands once games have started.
  */
 export interface LineupLiveOut {
@@ -911,6 +942,7 @@ export interface LineupOut {
   readonly closeCalls: readonly LineupSwapOut[];
   readonly fine: boolean;
   readonly holes: readonly LineupHoleOut[];
+  readonly knockedOut?: LineupKnockedOut;
   readonly live?: LineupLiveOut;
   readonly noOdds: string | null;
   readonly notes: readonly string[];
@@ -920,6 +952,7 @@ export interface LineupOut {
   readonly opponent: string | null;
   readonly opponentId?: string;
   readonly opponentPoints: number | null;
+  readonly playoffs?: LineupPlayoffsOut;
   readonly pointsBest: number;
   readonly pointsSet: number;
   readonly projectionsAt: string | null;
@@ -949,10 +982,20 @@ export interface LineupPlayerOut {
   readonly team: string | null;
 }
 
+export interface LineupPlayoffsOut {
+  readonly lastWeek: boolean;
+  readonly round: string;
+  readonly state: "in" | "bye" | "out";
+}
+
 export interface LineupRiskOut {
   readonly chanceOut: number;
+  readonly left: number | null;
   readonly mine: boolean;
+  readonly points: number | null;
+  readonly projected: number;
   readonly team: string;
+  readonly teamId: string;
 }
 
 export interface LineupSeatOut {
@@ -967,6 +1010,7 @@ export interface LineupSurviveOut {
   readonly chanceBest: number;
   readonly chanceIfTheyFix: number | null;
   readonly chanceSet: number;
+  readonly lastWeek: boolean;
   readonly teams: readonly LineupRiskOut[];
   readonly teamsLeft: number;
 }
@@ -2056,6 +2100,7 @@ export const Verdict_VALUES = [
 export type Verdict = (typeof Verdict_VALUES)[number];
 
 export interface WaiverAdvice {
+  readonly addsOff?: boolean;
   readonly alerts: readonly WaiverAlert[];
   readonly budgetLeft: number | null;
   readonly guillotine: Guillotine | null;
@@ -2063,6 +2108,7 @@ export interface WaiverAdvice {
   readonly injuriesAt: string | null;
   readonly irReturns: readonly WaiverIrReturn[];
   readonly keepsPlayers: boolean;
+  readonly lastWeek?: boolean;
   readonly linesAt: string | null;
   readonly lockHold: "" | "ir" | "drops";
   readonly lookAgain: string | null;

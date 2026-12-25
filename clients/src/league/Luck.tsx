@@ -6,10 +6,11 @@ import type { JSX } from "preact";
 
 import type { LuckOut, LuckTeamOut } from "../core/api.gen";
 import { TeamDisc } from "../site/TeamDisc";
-import { ChartBox, LineLegend, niceTicks, tickText } from "./chartkit";
 import { DivergingBars } from "./DivergingBars";
+import { LuckLines } from "./LuckLines";
 import { More } from "./More";
 import { Figure, toneOf } from "./TeamRow";
+import { signed } from "./signed-wins";
 import { teamLabel } from "./names";
 import { MEDIAN_NOTE } from "./whatif-standings";
 
@@ -44,12 +45,6 @@ export const STANDINGS_NOTE =
   "Your league's standings don't match its weekly scores, which happens when scoring settings " +
   "change during the season. Records, points and luck here follow the standings. The record against everyone and " +
   "expected wins use the weekly scores as Sleeper shows them now, so there is no week-by-week chart.";
-
-/** "+1.2" / "-0.8" / "0.0": a signed one-decimal number. */
-export function signed(value: number): string {
-  const rounded = value.toFixed(1);
-  return value > 0 && rounded !== "0.0" ? `+${rounded}` : rounded === "-0.0" ? "0.0" : rounded;
-}
 
 export function record(wins: number, losses: number, ties: number): string {
   return ties > 0 ? `${wins}-${losses}-${ties}` : `${wins}-${losses}`;
@@ -96,9 +91,6 @@ function LuckView(props: { readonly luck: LuckOut; readonly label: Label }): JSX
         <section class="ots-card" aria-labelledby="otl-luckweeks-title">
           <h2 id="otl-luckweeks-title">How luck built up, week by week</h2>
           <LuckLines luck={luck} label={teamLabel} />
-          <p class="otl-note">
-            The luckiest and unluckiest teams are highlighted; the others are grey.
-          </p>
         </section>
       )}
       <LuckTable luck={luck} label={teamLabel} />
@@ -211,88 +203,5 @@ export function LuckBars(props: {
         text: signed(t.luck),
       }))}
     />
-  );
-}
-
-const CH = 280;
-const PAD = { left: 48, right: 26, top: 14, bottom: 30 };
-const LUCKY = "var(--ot-gain)";
-const UNLUCKY = "var(--ot-loss)";
-
-/** Cumulative luck by week: the luckiest and unluckiest teams in colour, the rest grey. */
-export function LuckLines(props: { readonly luck: LuckOut; readonly label?: Label }): JSX.Element {
-  const { luck } = props;
-  const teamLabel = props.label ?? plain;
-  const { weeks, teams } = luck;
-  const best = teams[0] as LuckTeamOut;
-  const worst = teams[teams.length - 1] as LuckTeamOut;
-  const others = teams.filter((t) => t !== best && t !== worst);
-  const values = teams.flatMap((t) => [0, ...t.byWeek]);
-  const top = Math.max(1, ...values);
-  const bottom = Math.min(-1, ...values);
-  const ticks = niceTicks(bottom, top, 4);
-  const lo = Math.min(bottom, ...ticks);
-  const hi = Math.max(top, ...ticks);
-  const label = `Cumulative luck by week. ${teamLabel(best.team)} ends at ${signed(best.luck)}, ${teamLabel(worst.team)} at ${signed(worst.luck)}.`;
-  return (
-    <>
-      <ChartBox height={CH} label={label}>
-        {(width) => {
-          const x = (i: number): number =>
-            PAD.left +
-            (weeks.length <= 1 ? 0.5 : i / (weeks.length - 1)) * (width - PAD.left - PAD.right);
-          const y = (v: number): number =>
-            PAD.top + ((hi - v) / (hi - lo)) * (CH - PAD.top - PAD.bottom);
-          const path = (t: LuckTeamOut): string =>
-            t.byWeek
-              .map((v, i) => `${i === 0 ? "M" : "L"}${x(i).toFixed(1)} ${y(v).toFixed(1)}`)
-              .join(" ");
-          const step = Math.max(1, Math.ceil(weeks.length / Math.max(2, Math.floor(width / 64))));
-          return (
-            <>
-              {ticks.map((t) => (
-                <g key={t}>
-                  <line
-                    class={t === 0 ? "otc-zero" : "otc-grid"}
-                    x1={PAD.left}
-                    x2={width - PAD.right}
-                    y1={y(t)}
-                    y2={y(t)}
-                  />
-                  <text class="otc-tick" x={PAD.left - 8} y={y(t) + 4} text-anchor="end">
-                    {t > 0 ? `+${tickText(t)}` : tickText(t)}
-                  </text>
-                </g>
-              ))}
-              {weeks.map((week, i) =>
-                i % step === 0 ? (
-                  <text key={week} class="otc-tick" x={x(i)} y={CH - 8} text-anchor="middle">
-                    {week}
-                  </text>
-                ) : null,
-              )}
-              {others.map((t) => (
-                <path key={t.team} class="otl-line-other" d={path(t)} fill="none" />
-              ))}
-              <path class="otl-line-unlucky" d={path(worst)} fill="none" />
-              <path class="otl-line-lucky" d={path(best)} fill="none" />
-              <circle
-                cx={x(weeks.length - 1)}
-                cy={y(worst.byWeek.at(-1) ?? 0)}
-                r={4}
-                fill={UNLUCKY}
-              />
-              <circle cx={x(weeks.length - 1)} cy={y(best.byWeek.at(-1) ?? 0)} r={4} fill={LUCKY} />
-            </>
-          );
-        }}
-      </ChartBox>
-      <LineLegend
-        items={[
-          { key: "best", colour: LUCKY, name: teamLabel(best.team), value: signed(best.luck) },
-          { key: "worst", colour: UNLUCKY, name: teamLabel(worst.team), value: signed(worst.luck) },
-        ]}
-      />
-    </>
   );
 }

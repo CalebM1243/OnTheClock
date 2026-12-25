@@ -142,7 +142,7 @@ describe("a followed draft opens on the person's own team", () => {
     await waitFor(() => expect(store.saved.slots).toEqual({ [DRAFT]: 9 }));
     await waitFor(() => expect(last().options.hello).toMatchObject({ slot: 9 }));
     // The button's own read asks nothing about the person.
-    expect(readLeague.mock.calls[0]).toEqual([LEAGUE, TOKEN]);
+    expect(readLeague.mock.calls[0]?.slice(0, 3)).toEqual([LEAGUE, TOKEN, undefined]);
   });
 });
 
