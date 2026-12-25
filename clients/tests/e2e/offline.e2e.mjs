@@ -31,10 +31,10 @@ const watchdog = setTimeout(() => {
 /** The built files under /app/, and nothing else; `state.mode` cuts it off. */
 async function app() {
     const files = await serve(join(root, "dist/dashboard"));
-    const state = { mode: "up" };
+    const state = { mode: "up", held: [] };
     const server = createServer(async (request, response) => {
         if (state.mode === "down") return request.socket.destroy();
-        if (state.mode === "silent") return; // connected, and never answered
+        if (state.mode === "silent") return void state.held.push(response); // never answered
         if (state.mode === "deploying") return response.writeHead(503).end("restarting");
         const url = new URL(request.url, "http://x");
         if (!url.pathname.startsWith("/app/")) return response.writeHead(404).end("{}");
@@ -162,6 +162,9 @@ try {
             await tab.getByRole("heading", { name: "No signal" }).waitFor();
             check(true, `${mode} server: our screen shows`);
             state.mode = "up";
+            // A server that comes back has dropped what it left unanswered. Left open, those
+            // fill the browser's six connections to this stand-in, and nothing else gets in.
+            for (const response of state.held.splice(0)) response.destroy();
             await context.setOffline(true);
             await context.setOffline(false);
             await started(tab);

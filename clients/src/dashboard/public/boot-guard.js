@@ -18,6 +18,8 @@
   var LIMIT = 8000;
   var failed = false;
   var reloading = false;
+  // A second tap reloads plainly: the reload that is being prepared then leaves it alone.
+  var hurried = false;
 
   function pending() {
     return document.querySelector("#app > [data-boot][data-pending]") !== null;
@@ -80,7 +82,7 @@
       if (reloading || !allowed()) return;
       reloading = true;
       fresh(function () {
-        if (waiting()) location.reload();
+        if (waiting() && !hurried) location.reload();
       });
     };
     window.addEventListener("online", reload);
@@ -109,10 +111,16 @@
     var link = target && target.closest ? target.closest("[data-boot-reload]") : null;
     if (link === null) return;
     event.preventDefault();
-    if (reloading) return;
-    reloading = true;
-    fresh(function () {
+    if (reloading) {
+      hurried = true;
       location.reload();
+      return;
+    }
+    reloading = true;
+    // Asking for the scripts can take 8 seconds on a weak signal: say the tap was heard.
+    link.textContent = "Reloading…";
+    fresh(function () {
+      if (!hurried) location.reload();
     });
   });
 

@@ -319,15 +319,27 @@ describe("the guard script", () => {
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
-  it("does the same from the Reload link, once however often it is pressed", async () => {
+  it("does the same from the Reload link, and says at once that it heard", async () => {
     vi.useFakeTimers();
     const fetch = vi.fn(answer);
     const { fire, reload } = page({ fetch });
-    const press = () => fire("click", { target: { closest: () => ({}) }, preventDefault: vi.fn() });
-    press();
-    press();
+    const link = { textContent: "Reload" };
+    fire("click", { target: { closest: () => link }, preventDefault: vi.fn() });
+    expect(link.textContent).toBe("Reloading…");
     await vi.advanceTimersByTimeAsync(0);
     expect(fetch).toHaveBeenCalledTimes(2);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("reloads plainly on a second tap, and only then", async () => {
+    vi.useFakeTimers();
+    const { fire, reload } = page({ fetch: () => new Promise(() => undefined) });
+    const press = () => fire("click", { target: { closest: () => ({}) }, preventDefault: vi.fn() });
+    press();
+    expect(reload).not.toHaveBeenCalled();
+    press();
+    expect(reload).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(60_000);
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
