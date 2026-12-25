@@ -34,6 +34,16 @@ export const LINEUP_CSS = `
   .otl-lineup[data-wide="true"] > .otl-lineup-right { grid-row: 3; }
   .otl-lineup[data-wide="true"] > .otl-lineup-low { grid-column: 3; grid-row: 3; }
 }
+/* Nothing to change: that line runs across, and the best lineup takes the wide side, so no
+   column is left empty under one sentence. */
+@media (min-width: 900px) {
+  .otl-lineup[data-wide="true"]:has(> .otl-lineup-left > .otl-fine:only-child) { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); grid-template-rows: none; }
+  .otl-lineup[data-wide="true"]:has(> .otl-lineup-left > .otl-fine:only-child) > .otl-lineup-left { grid-column: 1 / -1; }
+  .otl-lineup[data-wide="true"]:has(> .otl-lineup-left > .otl-fine:only-child) > .otl-lineup-right { grid-column: 1; grid-row: 4; }
+  .otl-lineup[data-wide="true"]:has(> .otl-lineup-left > .otl-fine:only-child) > .otl-lineup-low { grid-column: 2; grid-row: 4; }
+  .otl-lineup[data-wide="true"]:has(> .otl-lineup-left > .otl-fine:only-child):has(> .otl-lineup-low:empty) > .otl-lineup-right { grid-column: 1 / -1; }
+  .ots-frame .otl-lineup-left > .otl-fine:only-child { max-width: none; }
+}
 .otl-lineup p.ots-card { margin: 0; }
 .otl-notes:empty { display: none; }
 .otl-lineup-about { grid-column: 1 / -1; }

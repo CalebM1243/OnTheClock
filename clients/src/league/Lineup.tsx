@@ -625,7 +625,6 @@ function ToDo(props: { readonly lineup: LineupOut; readonly go?: Go }): JSX.Elem
         </section>
       )}
       {holes.length > 0 && changes.length === 0 && <GoLink go={props.go} what="lineup" />}
-      <AutoSubs lineup={props.lineup} />
       {startersKnown && holes.length === 0 && changes.length === 0 && (
         <p class="ots-card otl-fine">
           <span class="otl-fine-mark" aria-hidden="true">
@@ -638,6 +637,7 @@ function ToDo(props: { readonly lineup: LineupOut; readonly go?: Go }): JSX.Elem
           </span>
         </p>
       )}
+      <AutoSubs lineup={props.lineup} />
     </>
   );
 }

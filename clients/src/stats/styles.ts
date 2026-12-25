@@ -12,11 +12,11 @@ export const STATS_CSS = `
 .ots-sub { margin: 0 0 var(--ot-space-2); color: var(--ot-text-2); font-size: var(--ot-text-sm); max-width: 62ch; }
 .ots-sub a { display: inline-block; padding: 11px 0; margin: -11px 0; }
 .ots-share { display: flex; align-items: center; gap: var(--ot-space-4); }
-.ots-share .ots-tile { padding: 0; background: none; } .ots-share .ots-tile strong { font-size: var(--ot-text-display); }
+.ots-share .ots-tile { padding: 0; background: none; box-shadow: none; } .ots-share .ots-tile strong { font-size: var(--ot-text-display); }
 .ots-seats { flex: none; display: grid; grid-template-columns: repeat(10, 9px); gap: 4px; } .ots-seats i { height: 9px; border-radius: 2px; background: var(--ot-line-strong); } .ots-seats .ots-seat-on { background: var(--ot-series-1); }
 .ots-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: var(--ot-space-3); }
 @media ${WIDE_FROM} { .ots-tiles { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); } }
-.ots-tile { display: flex; flex-direction: column; gap: 6px; padding: var(--ot-space-3) var(--ot-space-4); border-radius: var(--ot-radius-md); background: var(--ot-inset); }
+.ots-tile { display: flex; flex-direction: column; gap: 6px; padding: var(--ot-space-3) var(--ot-space-4); border-radius: var(--ot-radius-md); background: var(--ot-inset); box-shadow: 0 0 0 1px var(--ot-tile-edge); }
 .ots-tile strong { font: 700 var(--ot-text-xl)/1 var(--ot-font-head); font-variant-numeric: tabular-nums; }
 .ots-tile span { color: var(--ot-text-2); font-size: var(--ot-text-sm); line-height: 1.35; }
 .ots-pair { display: grid; gap: 3px; } .ots-pair i { height: 6px; border-radius: 2px; background: var(--ot-series-1); } .ots-pair i + i { background: var(--ot-series-2); }

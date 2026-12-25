@@ -926,6 +926,7 @@ export function lineupAdvice(extremes = false, guillotine = false, fine = false)
             oddsIfTheyFix: null,
             pointsBest: 97,
             holes: [],
+            autoSubs: extremes ? advice.autoSubs : [],
             changes: [],
             upside: null,
             closeCalls: [

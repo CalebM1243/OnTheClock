@@ -56,7 +56,7 @@ export const PRACTICE_CSS = `
 .otp-name { flex: 1; min-width: 0; display: flex; flex-direction: column; font-weight: 650; line-height: 1.3; overflow-wrap: anywhere; }
 .otp-name small { font-weight: 400; color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .otp-name .op-pos { font-size: inherit; }
-.otp-players button { height: 40px; padding: 0 16px; border-radius: var(--ot-radius-md); border: 0; background: var(--ot-raised); color: var(--ot-text); font: inherit; font-size: var(--ot-text-sm); font-weight: 700; cursor: pointer; white-space: nowrap; }
+.otp-players button { height: 40px; padding: 0 16px; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-btn-edge); background: var(--ot-btn); box-shadow: var(--ot-btn-shadow); color: var(--ot-text); font: inherit; font-size: var(--ot-text-sm); font-weight: 700; cursor: pointer; white-space: nowrap; }
 .otp-players button:hover:not(:disabled) { background: var(--ot-text); color: var(--ot-bg); }
 .otp-players button:disabled { background: transparent; color: var(--ot-faint); font-weight: 500; cursor: default; }
 .otp-players button:focus-visible, .otp-secondary:focus-visible, .otp-filters input:focus-visible { outline: 2px solid var(--ot-link); outline-offset: 2px; }
