@@ -7,6 +7,7 @@ import {
   DevReloader,
   DRAFT_PAGE_PATTERNS,
 } from "./dev-reload";
+import { agreed, CONSENT_KEY, CONSENT_VERSION, consentMessage } from "./consent";
 import { BACKGROUND_ALARM, BackgroundLeagues } from "./espn-background";
 import {
   draftIsOpen,
@@ -33,12 +34,15 @@ import {
   firstTime,
   LEAGUE_PORT_NAME,
   noteMessage,
+  type NoteAnswer,
   SIGN_IN_COUNT_KEY,
   SIGNED_IN,
   forgetSeen,
   signedInChange,
 } from "./espn-league-note";
 import { LEAGUES_KEY, readLeagues } from "./espn-background-state";
+import { espnAccess } from "./espn-access";
+import { isOn } from "./keep-running";
 import { leaguePageFromUrl } from "../core/espn-waivers";
 import { hintForPage, PAGE_HINT_KEY, PAGE_READ_KEY, type PageHint } from "./page-hint";
 import { PORT_NAME } from "./protocol";
@@ -58,8 +62,32 @@ void chrome.storage.local
 // not only when a draft page first asks for it.
 chrome.runtime.onStartup.addListener(() => undefined);
 // A first install opens the settings page with a welcome, so a new person starts there.
+// Someone who already had the extension sees the step they must agree to, once.
 chrome.runtime.onInstalled.addListener((details) => {
   if (details.reason === "install") openSettingsWith("welcome");
+  else if (details.reason === "update") void askToAgree();
+});
+
+async function askToAgree(): Promise<void> {
+  if (await agreed(chrome.storage.local)) return;
+  if (await firstTime(chrome.storage.local, "consent", CONSENT_VERSION))
+    await chrome.runtime.openOptionsPage();
+}
+
+// A page asks whether it may read yet, or for the settings page to be opened.
+chrome.runtime.onMessage.addListener((message: unknown, sender, reply) => {
+  const request = consentMessage(message);
+  if (request === null || sender.id !== chrome.runtime.id) return false;
+  if (request.action === "open") {
+    void chrome.runtime.openOptionsPage();
+    reply({ agreed: false });
+    return false;
+  }
+  void agreed(chrome.storage.local).then(
+    (yes) => reply({ agreed: yes }),
+    () => reply({ agreed: false }),
+  );
+  return true;
 });
 
 const relay = new DraftRelay({
@@ -133,6 +161,7 @@ const background: BackgroundLeagues = new BackgroundLeagues({
   local: chrome.storage.local,
   session: chrome.storage.session,
   now: () => Date.now(),
+  mayRead: () => isOn(espnAccess),
   signedIn: async () => (await serverNow()).ok,
   draftOpen: () => draftIsOpen(draftPages.size, draftTabs),
   read: (league, withHistory) =>
@@ -152,6 +181,7 @@ const background: BackgroundLeagues = new BackgroundLeagues({
 // "!" on the toolbar button when the extension needs something from the person.
 const freshness = new Freshness({
   local: chrome.storage.local,
+  agreed: () => agreed(chrome.storage.local),
   now: () => Date.now(),
   builtSource: __OTC_EXT__ ?? __OTC_SOURCE__,
   kind: __OTC_EXT__ === null ? "home" : "hand",
@@ -335,11 +365,14 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, reply) => {
 });
 
 chrome.storage.onChanged.addListener((changes, area) => {
-  // Signing out stops the background reads and forgets the leagues.
-  if (onStorageChange(changes, area, background)) void forgetSeen(chrome.storage.local);
+  // Signing out, or someone else signing in, stops the background reads and forgets the leagues.
+  const signedInAs = async () => (await loadServerSettings(chrome.storage.local)).signedInAs ?? "";
+  void onStorageChange(changes, area, background, signedInAs).then((forgot) =>
+    forgot ? forgetSeen(chrome.storage.local) : undefined,
+  );
   onFreshnessStorage(changes, area, freshness);
   if (signedInChange(changes, area)) void announceSignIn();
-  if (area === "local" && SERVER_KEYS.some((key) => key in changes)) {
+  if (area === "local" && [...SERVER_KEYS, CONSENT_KEY].some((key) => key in changes)) {
     relay.settingsChanged();
     espn.settingsChanged();
   }
@@ -372,6 +405,23 @@ function openSettingsWith(hint: PageHint, href?: string): void {
 // this click only.
 chrome.action.onClicked.addListener((tab) => openSettingsWith(hintForPage(tab.url), tab.url));
 
+/** What the first "sent" note of a league may say: whether Handcuff also reads it with no
+ * tab open, and, once in all, whether to offer that. */
+async function firstNote(leagueId: string, season: number): Promise<NoteAnswer> {
+  try {
+    const first = await firstTime(chrome.storage.local, leagueId, season);
+    const away = await isOn(espnAccess);
+    const offer =
+      first &&
+      !away &&
+      (await background.enabled()) &&
+      (await firstTime(chrome.storage.local, "offer", 0));
+    return { first, away, offer };
+  } catch {
+    return { first: false };
+  }
+}
+
 // The note on an ESPN league page (espn-league-note.ts): whether it is the first time this
 // league shows "sent", and the two buttons, which open pages from here.
 chrome.runtime.onMessage.addListener((message: unknown, sender, reply) => {
@@ -381,10 +431,13 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, reply) => {
     return false;
   }
   if (request.action === "first-time") {
-    void firstTime(chrome.storage.local, request.leagueId, request.season)
-      .catch(() => false)
-      .then((first) => reply({ first }));
+    void firstNote(request.leagueId, request.season).then(reply);
     return true;
+  }
+  if (request.action === "keep-current") {
+    openSettingsWith("keep-espn");
+    reply({ first: false });
+    return false;
   }
   if (request.action === "open-settings") {
     void chrome.runtime.openOptionsPage();

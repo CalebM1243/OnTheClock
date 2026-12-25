@@ -1306,6 +1306,13 @@ what the server made of it.
   history again on the next wake, and nothing half-read is sent. **Not yet seen with real
   ESPN:** whether ESPN answers a request from the worker (no `Origin` or referrer); the
   visit-based way above keeps working either way.
+* **Who it is on for** (issue #1112). The hand-installed copy has ESPN's data host from
+  install, so the above is on unless switched off. In the Web Store build that host is an
+  optional permission: nothing is read with no tab open until the person ticks "Keep my ESPN leagues up
+  to date when ESPN isn't open" on the settings page and allows it (`espn-access.ts`).
+  Until then visits are still remembered, the first "read" note of a league says it is read
+  when opened on ESPN, and offers the switch once. Without it, a phone alert for an ESPN
+  league works from the last visit.
 * **Keeps reading with Chrome closed** (`clients/src/extension/keep-running.ts`, issue
   #802): Chrome's `background` permission makes Chrome start when the person signs in to the
   computer and keep running with no window (in the tray), so the reads above go on with every

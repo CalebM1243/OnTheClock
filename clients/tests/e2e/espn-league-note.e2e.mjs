@@ -19,6 +19,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { chromium } from "playwright-core";
+import { agreeFirst } from "./agreed.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 // Generous: the first run after a build starts Chromium and the worker cold, and a busy
@@ -157,6 +158,7 @@ async function main() {
             (await context.waitForEvent("serviceworker", { timeout: WAIT }));
         // Nobody is signed in: the built-in server address and no token.
         await worker.evaluate(() => globalThis.chrome.storage.local.clear());
+        await agreeFirst(worker);
         await context.addCookies([
             { name: "SWID", value: SWID, domain: ".fantasy.espn.com", path: "/", secure: true },
             {
@@ -221,6 +223,7 @@ async function main() {
         // 4. The worker is stopped when the person signs in (it sleeps after ~30 s idle): a
         // second league opened signed out must still be sent once they sign in.
         await worker.evaluate(() => globalThis.chrome.storage.local.clear());
+        await agreeFirst(worker);
         const second = await context.newPage();
         await second.goto("https://fantasy.espn.com/football/team?leagueId=2222222&seasonId=2026");
         await until("the second league read", () => espnRequests.length > readsAfterSignIn + 2);

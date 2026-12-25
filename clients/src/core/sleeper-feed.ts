@@ -238,7 +238,9 @@ export class SleeperFeeder {
         this.sleeperFailed = true; // JSON that is no list (null, an error body) is no read
         return this.fail(this.sleeperProblem);
       }
+      if (this.stopped) return false;
       const [draft, traded] = await this.readDraftIfDue(picks);
+      if (this.stopped) return false;
       if (this.blockWatch !== null && this.followUps.length === 0) this.blockWatch = null;
       // The pick is in. (Not while a new player is awaited: a sale in the picks does not
       // show that the draft already names him.)

@@ -31,10 +31,15 @@ NO_OPPONENT = "No opponent this week."
 
 
 class LineupService:
-    def __init__(self, waivers: WaiverService) -> None:
+    def __init__(self, waivers: WaiverService, *, espn_for_all: bool = True) -> None:
+        """``espn_for_all``: whether every account's numbers are averaged with ESPN's. Off
+        once sign-up is open: then only the operator's own page and alert are."""
         self._waivers = waivers
+        self._espn_for_all = espn_for_all
 
-    async def week(self, league_id: str, username: str, *, owner: bool = False) -> LineupWeek:
+    async def week(
+        self, league_id: str, username: str, *, owner: bool = False, operator: bool = False
+    ) -> LineupWeek:
         client = self._waivers.client
         # Side by side; their errors are raised in the order the reads used to run.
         league_r, rosters_r, users_r, state_r, who_r = await settled(
@@ -58,7 +63,14 @@ class LineupService:
         user_id = value(who_r).user_id
         matchups_r, players_r = await settled(
             client.get_raw(f"/league/{league_id}/matchups/{week}"),
-            self._waivers.league_players(league, season, week, rosters, owner=owner, average=True),
+            self._waivers.league_players(
+                league,
+                season,
+                week,
+                rosters,
+                owner=owner,
+                average=self._espn_for_all or operator,
+            ),
         )
         matchups = value(matchups_r)
         players, read_at, _, _, source = value(players_r)
@@ -94,7 +106,9 @@ class LineupService:
         )
         matchups_r, players_r = await settled(
             client.get_raw(f"/league/{league_id}/matchups/{week}"),
-            self._waivers.league_players(league, season, week, rosters, owner=owner, average=True),
+            self._waivers.league_players(
+                league, season, week, rosters, owner=owner, average=self._espn_for_all
+            ),
         )
         matchups = value(matchups_r)
         players, read_at, _, _, source = value(players_r)

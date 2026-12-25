@@ -15,6 +15,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { chromium } from "playwright-core";
+import { agreeFirst } from "./agreed.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const WAIT = 15_000;
@@ -61,6 +62,7 @@ async function main() {
         const worker =
             context.serviceWorkers()[0] ??
             (await context.waitForEvent("serviceworker", { timeout: WAIT }));
+        await agreeFirst(worker);
         check(
             (await worker.evaluate(() => globalThis.__otcRebuilt)) === undefined,
             "the first build is running",

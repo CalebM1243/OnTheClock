@@ -1,7 +1,11 @@
 /** The Chrome Web Store build: icons, the manifest changes, and the store's rules. */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+import { DEFAULT_SERVER_URL, loadServerSettings } from "../src/extension/settings";
+import { forStoreVersion, STORE_FOLD_TITLE } from "../src/extension/store-page";
+import { FakeStorage } from "./helpers";
 
 import { drawIcon, ICON_SIZES, iconPng, paddingFor } from "../scripts/icons.mjs";
 import { encodePng, readPng } from "../scripts/png.mjs";
@@ -114,15 +118,13 @@ describe("the Chrome Web Store build's manifest", () => {
     expect(storeProblems(store, builtFiles(store), sizesOf(store))).toEqual([]);
   });
 
-  it("drops the key and asks for localhost only when needed, leaving the source alone", () => {
+  it("drops the key and asks at install only for Handcuff's own host", () => {
     expect("key" in store).toBe(false);
-    expect(store.host_permissions).toEqual([
-      `https://${SERVER_HOST}/*`,
-      `https://${ESPN_API_HOST}/*`,
-    ]);
-    expect(store.optional_host_permissions).toEqual(
-      expect.arrayContaining(["https://*/*", "http://localhost/*", "http://127.0.0.1/*"]),
-    );
+    expect(store.host_permissions).toEqual([`https://${SERVER_HOST}/*`]);
+    // No server of one's own, and so no "any website": only ESPN's data host, later.
+    expect(store.optional_host_permissions).toEqual([`https://${ESPN_API_HOST}/*`]);
+    // The hand-installed copy keeps reading ESPN from install, as before.
+    expect(MANIFEST.host_permissions).toContain(`https://${ESPN_API_HOST}/*`);
     expect("key" in MANIFEST).toBe(true); // unpacked installs keep their fixed id
     expect(MANIFEST.host_permissions).toContain("http://localhost/*");
   });
@@ -179,7 +181,16 @@ describe("the store's rules catch", () => {
       (m) => m.permissions.push("background"),
       /permission "background"/,
     ],
-    ["an http optional host", (m) => m.optional_host_permissions.push("http://*/*"), /not https/],
+    [
+      "any website as an optional host",
+      (m) => m.optional_host_permissions.push("https://*/*"),
+      /optional host permission https:\/\/\*\/\*/,
+    ],
+    [
+      "localhost as an optional host",
+      (m) => m.optional_host_permissions.push("http://localhost/*"),
+      /optional host permission http/,
+    ],
     ["<all_urls>", (m) => m.content_scripts[0]?.matches.push("<all_urls>"), /all_urls/],
     [
       "a page on another site",
@@ -254,5 +265,45 @@ describe("code the store refuses", () => {
     expect(codeProblems("x.html", '<script type="module" src="./options.js"></script>')).toEqual(
       [],
     );
+  });
+});
+
+describe("the store version's settings page", () => {
+  const html = read("../src/extension/options.html").toString();
+  const parse = () => new DOMParser().parseFromString(html, "text/html");
+
+  it("has no server address and no Test button, and takes an access key", () => {
+    const page = parse();
+    forStoreVersion(page);
+    expect(page.getElementById("serverUrl")).toBeNull();
+    expect(page.getElementById("test")).toBeNull();
+    expect(page.getElementById("token")).not.toBeNull();
+    expect(page.getElementById("advanced-title")?.textContent).toBe(STORE_FOLD_TITLE);
+    expect(page.getElementById("fold-name")?.textContent).toBe(STORE_FOLD_TITLE);
+    expect(page.getElementById("advanced")?.textContent).not.toMatch(/server/i);
+  });
+
+  it("keeps both in the hand-installed version", () => {
+    const page = parse();
+    expect(page.getElementById("serverUrl")).not.toBeNull();
+    expect(page.getElementById("test")).not.toBeNull();
+  });
+
+  it("ignores a saved address other than our own, and what was kept for it", async () => {
+    const store = new FakeStorage();
+    store.data = { serverUrl: "https://mine.example", token: "otc_x", signedInAs: "a@b.test" };
+    expect((await loadServerSettings(store)).serverUrl).toBe("https://mine.example");
+    vi.stubGlobal("__OTC_WEBSTORE__", true);
+    try {
+      expect(await loadServerSettings(store)).toMatchObject({
+        serverUrl: DEFAULT_SERVER_URL,
+        token: "",
+        signedInAs: "",
+      });
+      store.data = { serverUrl: DEFAULT_SERVER_URL, token: "otc_x" };
+      expect((await loadServerSettings(store)).token).toBe("otc_x");
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

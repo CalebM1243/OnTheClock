@@ -33,27 +33,44 @@ function normalised(key: string, value: unknown): string {
   return key === "serverUrl" && text === "" ? DEFAULT_SERVER_URL : text;
 }
 
-/** A change in `chrome.storage` that ends the leagues: signing out (the token emptied), or
- * a different key or server saved over the old one. The first sign-in (nothing before),
- * the same values saved again, and an unset server address becoming the default one change
- * nothing. The leagues belong to the sign-in they were opened under. */
-export function onStorageChange(
-  changes: Record<string, { oldValue?: unknown; newValue?: unknown }>,
+type Changes = Record<string, { oldValue?: unknown; newValue?: unknown }>;
+
+/** A change in `chrome.storage` that ends the leagues: signing out (the token emptied),
+ * another person, a key instead of a sign-in (or the other way round), or a different key
+ * or server saved over the old one. The same person signing in again on the same server
+ * keeps them, and so do the first sign-in (nothing before), the same values saved again,
+ * and an unset server address becoming the default one. The leagues belong to the person
+ * they were opened under. `signedInAs` reads who is signed in now. */
+export async function onStorageChange(
+  changes: Changes,
   area: string,
   background: Pick<BackgroundLeagues, "clear">,
-): boolean {
-  if (area !== "local") return false;
-  const emptied = "token" in changes && !changes.token?.newValue;
-  const replaced = ["token", "serverUrl"].some((key) => {
+  signedInAs: () => Promise<string>,
+): Promise<boolean> {
+  if (area !== "local" || !(await endsLeagues(changes, signedInAs))) return false;
+  void background.clear();
+  return true;
+}
+
+async function endsLeagues(changes: Changes, signedInAs: () => Promise<string>): Promise<boolean> {
+  if ("token" in changes && !changes.token?.newValue) return true;
+  const replaced = (key: string): boolean => {
     const change = changes[key];
     if (change === undefined) return false;
     const before = normalised(key, change.oldValue);
     const after = normalised(key, change.newValue);
     return before !== "" && after !== "" && before !== after;
-  });
-  if (!emptied && !replaced) return false;
-  void background.clear();
-  return true;
+  };
+  if (replaced("serverUrl")) return true;
+  if (!replaced("token")) return false;
+  // Who is signed in changed with the token: another person, or to or from a key.
+  if ("signedInAs" in changes) return true;
+  // It did not change, so it is either one sign-in replacing another, or one key another.
+  try {
+    return (await signedInAs()) === "";
+  } catch {
+    return true;
+  }
 }
 
 /** Whether the saved server and key are still the ones a send was made with (a sign-out
@@ -141,14 +158,26 @@ export async function readInBackground(
   withHistory: boolean,
 ): Promise<ReadReport> {
   const server = await wiring.server();
+  // Asked again before every request: one read is dozens of them, and withdrawing the
+  // agreement, signing out or another sign-in ends it at the next one.
+  const goOn = async (): Promise<void> => {
+    const now = await wiring.server();
+    if (server.ok && now.ok && now.url === server.url && now.token === server.token) return;
+    throw new Error("not allowed any more");
+  };
   return new LeagueReader({
     href: () => "",
     cookies: () => "",
     fetch: async (url, init) => {
+      await goOn();
       await wiring.progress();
       return wiring.espnFetch(url, init);
     },
-    send: (message: SnapshotMessage) => sendSnapshot(server, message, wiring.post),
+    send: (message: SnapshotMessage) =>
+      sendSnapshot(server, message, async (url, init) => {
+        await goOn();
+        return wiring.post(url, init);
+      }),
     setTimeout: (callback, ms) => setTimeout(callback, ms),
     clearTimeout: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
     setInterval: () => undefined,

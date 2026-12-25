@@ -99,13 +99,14 @@ describe("where the extension connects", () => {
 describe("what is remembered", () => {
   it("round-trips the server settings and reads nonsense as empty", async () => {
     const storage = new FakeStorage();
-    const nothing = { serverUrl: DEFAULT_SERVER_URL, token: "", signedInAs: "" };
+    const nothing = { serverUrl: DEFAULT_SERVER_URL, token: "", signedInAs: "", agreed: false };
     expect(await loadServerSettings(storage)).toEqual(nothing);
     await saveServerSettings(storage, { serverUrl: "https://example.test", token: "  abc  " });
     expect(await loadServerSettings(storage)).toEqual({
       serverUrl: "https://example.test",
       token: "abc",
       signedInAs: "",
+      agreed: false,
     });
     storage.data = { serverUrl: 5, token: null, signedInAs: 7 };
     expect(await loadServerSettings(storage)).toEqual(nothing);
@@ -306,7 +307,7 @@ describe("the settings page", () => {
           "https://example.test",
         )
       ).text,
-    ).toMatch(/Can't reach the server/);
+    ).toMatch(/We can't connect/);
     expect((await testConnection(deps(), "nope")).kind).toBe("bad");
   });
 
@@ -469,5 +470,63 @@ describe("signing in with Google", () => {
     away.storage.data = { token: SESSION, signedInAs: "a@b.com" };
     expect((await signOut(away)).kind).toBe("good");
     expect(away.storage.data).toMatchObject({ token: "", signedInAs: "" });
+  });
+});
+
+describe("Save while signed in with Google (#1269)", () => {
+  const SESSION = `ots_${"s".repeat(43)}`;
+  const EMAIL = "sam@example.test";
+  function signedIn() {
+    const storage = new FakeStorage();
+    storage.data = { serverUrl: DEFAULT_SERVER_URL, token: SESSION, signedInAs: EMAIL };
+    const fetch = vi.fn<OptionsDeps["fetch"]>(() =>
+      Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({}) }),
+    );
+    const deps: OptionsDeps = { storage, requestOrigin: () => Promise.resolve(true), fetch };
+    return { deps, storage, fetch };
+  }
+  const endedAt = (url: string) => [
+    `${url}/auth/signout`,
+    expect.objectContaining({ method: "POST", headers: { Authorization: `Bearer ${SESSION}` } }),
+  ];
+
+  it("keeps the sign-in when nothing was typed for the same server", async () => {
+    const { deps, storage, fetch } = signedIn();
+    const before = { ...storage.data };
+    expect(await save(deps, "", "  ")).toEqual({
+      kind: "good",
+      text: `Nothing to save: you're signed in as ${EMAIL}.`,
+    });
+    expect(storage.data).toEqual(before);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("signs out, ending the old session, when the server changes", async () => {
+    const { deps, storage, fetch } = signedIn();
+    expect(await save(deps, "https://example.test", "")).toEqual({
+      kind: "good",
+      text: "Saved. You're signed out: sign in on this server.",
+    });
+    expect(fetch.mock.calls).toEqual([endedAt(DEFAULT_SERVER_URL)]);
+    expect(storage.data).toEqual({
+      serverUrl: "https://example.test",
+      token: "",
+      signedInAs: "",
+    });
+  });
+
+  it("ends the old session when a typed key replaces the sign-in", async () => {
+    const { deps, storage, fetch } = signedIn();
+    expect(await save(deps, "", "otc_typed")).toEqual({ kind: "good", text: "Saved." });
+    expect(fetch.mock.calls).toEqual([endedAt(DEFAULT_SERVER_URL)]);
+    expect(storage.data).toMatchObject({ token: "otc_typed", signedInAs: "" });
+  });
+
+  it("changes nothing at all when the new server's permission is refused", async () => {
+    const { deps, storage, fetch } = signedIn();
+    const refused = { ...deps, requestOrigin: () => Promise.resolve(false) };
+    expect((await save(refused, "https://example.test", "")).kind).toBe("bad");
+    expect(fetch).not.toHaveBeenCalled();
+    expect(storage.data).toMatchObject({ token: SESSION, signedInAs: EMAIL });
   });
 });

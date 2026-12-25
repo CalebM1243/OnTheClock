@@ -15,7 +15,9 @@
  * open tab sent lately is skipped; never while a draft page is open; each league only
  * for the season it was visited in; a 401, 403, missing league or missing team stops
  * that league until the next visit; other failures wait 30 minutes, then 1, 2, 4 hours;
- * signing out or the switch on the settings page stops everything.
+ * signing out or the switch on the settings page stops everything. Without the permission
+ * for ESPN's data host (the Web Store build, until asked: espn-access.ts) nothing is read
+ * here, though visits are still remembered for when it is given.
  */
 import type { ReadReport } from "./espn-league";
 import {
@@ -94,6 +96,8 @@ export interface BackgroundDeps {
    * when the browser closes, kept while the worker sleeps). */
   readonly session: KeyValueStore;
   readonly now: () => number;
+  /** Whether Chrome lets the worker ask ESPN (espn-access.ts). */
+  readonly mayRead: () => Promise<boolean>;
   /** Signed in (or a key saved) with a server the extension may reach. */
   readonly signedIn: () => Promise<boolean>;
   /** A draft page is connected or open. */
@@ -137,6 +141,11 @@ export class BackgroundLeagues {
   async enabled(): Promise<boolean> {
     const kept = await this.deps.local.get([ENABLED_KEY]);
     return kept[ENABLED_KEY] !== false;
+  }
+
+  /** The switch is on and Chrome lets the worker ask ESPN. */
+  private async reading(): Promise<boolean> {
+    return (await this.enabled()) && (await this.deps.mayRead());
   }
 
   async leagues(): Promise<RememberedLeague[]> {
@@ -211,7 +220,7 @@ export class BackgroundLeagues {
   }
 
   private async run(): Promise<WakeOutcome> {
-    if (!(await this.enabled())) return "off";
+    if (!(await this.reading())) return "off";
     if (!(await this.deps.signedIn())) return "signed-out";
     if (await this.isBusyElsewhere()) return "busy";
     try {
@@ -233,7 +242,7 @@ export class BackgroundLeagues {
     // a Stop, the switch or a sign-out during the wake ends it at the next league.
     const ids = [...(await this.leagues())].reverse().map((league) => league.leagueId);
     for (const id of ids) {
-      if (!(await this.enabled())) return "off";
+      if (!(await this.reading())) return "off";
       if (!(await this.deps.signedIn())) return "signed-out";
       if (await this.deps.draftOpen()) return "draft";
       const league = (await this.leagues()).find((entry) => entry.leagueId === id);

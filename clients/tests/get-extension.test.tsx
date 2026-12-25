@@ -45,6 +45,11 @@ describe("the extension page", () => {
     await screen.findByText(new RegExp(`Version ${VERSION.replace(/\./g, "\\.")}, 140 KB`));
     const steps = [...document.querySelectorAll(".ote-steps li")].map((li) => li.textContent);
     expect(steps).toEqual(installList(`Handcuff-${VERSION}`));
+    // The fingerprint is there for whoever wants it, in a closed fold.
+    const fold = document.querySelector("details.ote-check");
+    expect(fold?.hasAttribute("open")).toBe(false);
+    expect(fold?.textContent).toContain(`SHA-256 ${INFO.sha256}`);
+    expect(document.getElementById("ote-version")?.textContent).not.toContain("SHA-256");
     // The text file in the zip carries the same steps (wrapped).
     const flat = installSteps(VERSION, `Handcuff-${VERSION}`).replace(/\r\n\s*/g, " ");
     for (const step of steps) expect(flat).toContain(step);

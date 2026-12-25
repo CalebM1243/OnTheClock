@@ -16,6 +16,7 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 
 import { sourceFingerprint } from "../../scripts/source-fingerprint.mjs";
+import { agreeFirst } from "./agreed.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const WAIT = 20_000;
@@ -86,6 +87,7 @@ async function main() {
             context.serviceWorkers()[0] ??
             (await context.waitForEvent("serviceworker", { timeout: WAIT }));
         const extensionId = new URL(worker.url()).host;
+        await agreeFirst(worker);
         await worker.evaluate(
             ([url, token, builtAs]) =>
                 globalThis.chrome.storage.local.set({

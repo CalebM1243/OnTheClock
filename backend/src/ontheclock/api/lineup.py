@@ -418,7 +418,9 @@ async def _answer(request: Request, week: LineupWeek) -> LineupOut:
 def get_lineups(request: Request) -> LineupService:
     service: LineupService | None = getattr(request.app.state, "lineups", None)
     if service is None:
-        service = LineupService(get_waivers(request))
+        service = LineupService(
+            get_waivers(request), espn_for_all=request.app.state.settings.signup != "open"
+        )
         request.app.state.lineups = service
     return service
 
@@ -436,7 +438,8 @@ async def sleeper_lineup(
 ) -> LineupOut:
     try:
         week = await asyncio.wait_for(
-            service.week(league_id, user, owner=is_owner(request)), ADVICE_SECONDS
+            service.week(league_id, user, owner=is_owner(request), operator=is_owner(request)),
+            ADVICE_SECONDS,
         )
     except NotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc

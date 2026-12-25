@@ -19,6 +19,8 @@ import {
   signedInChange,
   type WatchPort,
   SEEN_KEY,
+  KEEP_LABEL,
+  ONLY_WHEN_OPEN,
   type NoteKind,
   type NoteRequest,
 } from "../src/extension/espn-league-note";
@@ -231,6 +233,30 @@ describe("the note on the page", () => {
       ask: () => Promise.reject(new Error("Extension context invalidated")),
     });
     await expect(broken.reported("1249989", 2026, "sent")).resolves.toBeUndefined();
+  });
+
+  it("without the ESPN permission, says when it is read and offers to keep it current once", async () => {
+    const panel = pagePanel();
+    const asked: NoteRequest[] = [];
+    let offer = true;
+    const n = new LeagueNotes({
+      panel: { setNote: (v, h) => panel.setNote(v, h) },
+      ask: (request) => {
+        asked.push(request);
+        return Promise.resolve({ first: request.action === "first-time", away: false, offer });
+      },
+    });
+    await n.reported("1249989", 2026, "sent");
+    expect(shown(panel)).toContain(ONLY_WHEN_OPEN);
+    expect(shown(panel)).not.toContain("stays up to date");
+    press(panel, KEEP_LABEL);
+    await Promise.resolve();
+    expect(asked.map((a) => a.action)).toEqual(["first-time", "keep-current"]);
+    expect(noteMessage(asked[1])).not.toBeNull();
+    offer = false; // another league: offered already
+    await n.reported("555", 2026, "sent");
+    expect(shown(panel)).toContain(ONLY_WHEN_OPEN);
+    expect(shown(panel)).not.toContain(KEEP_LABEL);
   });
 
   it("ignores a click a page script made", () => {

@@ -343,6 +343,16 @@
             <h2>What the browser extension reads, and when</h2>
             <ul>
                 <li>
+                    Before any of it, the extension's settings page lists what it reads and sends
+                    and asks you to agree. Until you press "Agree and continue" it reads no league
+                    and sends the server nothing but two questions that carry nothing about you:
+                    whether it is there, and whether it offers sign-in. "Withdraw agreement" on the
+                    same page stops it again; it does not sign you out. In an ESPN draft room, the
+                    room's lines are held in the page from the start and sent once you agree,
+                    including lines heard while your agreement was withdrawn. If the extension
+                    starts to read or send something new, it asks you again.
+                </li>
+                <li>
                     It runs only on Sleeper (sleeper.com, sleeper.app) and on ESPN fantasy football
                     pages (fantasy.espn.com/football). It reads nothing on any other site.
                 </li>
@@ -357,8 +367,8 @@
                     needs (below, under "If you use it").
                 </li>
                 <li>
-                    It keeps its own settings, your sign-in and its panel's layout in the browser's
-                    extension storage. They stay on your computer.
+                    It keeps its own settings, your sign-in, your agreement and its panel's layout
+                    in the browser's extension storage. They stay on your computer.
                 </li>
                 <li>
                     It never reads your browsing history, other tabs, passwords, payment details,
@@ -478,19 +488,21 @@
                     is used in your browser to find your team and is never sent. The advice, and
                     what was sent to work it out (so that newer injury news from Sleeper can be
                     applied), are kept in the server's memory, for your account only, for up to a
-                    week (at most 10 leagues).
+                    week (at most 10 leagues). The copy installed by hand does this from the start;
+                    the Chrome Web Store version only after you turn it on in the extension's
+                    settings and allow it when Chrome asks.
                 </li>
                 <li>
-                    A league you opened this season is then read again in the background while
+                    A league you opened this season can also be read again in the background while
                     Chrome is running, with no ESPN tab open, so the advice stays current (at most
                     10 leagues). Chrome adds your ESPN login to those requests itself; the extension
                     never reads, saves or sends it. On your computer it remembers only each league's
                     number, season, your team number, when it was last sent and why it stopped.
-                    Signing out (or saving a different access key or server), the Stop button next
-                    to a league, or the switch in the extension's settings ends it. A second switch,
-                    off at first, asks Chrome for its "background" permission so Chrome starts with
-                    your computer and keeps running with no window; turning it off gives the
-                    permission back.
+                    Signing out (or signing in as someone else, or saving a different access key or
+                    server), the Stop button next to a league, the switch in the extension's
+                    settings or withdrawing your agreement ends it. A second switch, off at first,
+                    asks Chrome for its "background" permission so Chrome starts with your computer
+                    and keeps running with no window; turning it off gives the permission back.
                 </li>
                 <li>
                     So that a server restart does not empty your League page, the server also keeps

@@ -143,6 +143,10 @@ export class SharePanel {
     const note = this.element("div", "", { className: "note" });
     note.append(this.element("h2", view.title), ...view.lines.map((l) => this.element("p", l)));
     const row = this.element("div", "", { className: "row" });
+    const offer = view.offer;
+    if (offer !== undefined) {
+      row.append(this.button(offer.label, () => handlers.run(offer.run), "go"));
+    }
     const action = view.action;
     if (action !== null) {
       row.append(this.button(action.label, () => handlers.run(action.run), "go"));
