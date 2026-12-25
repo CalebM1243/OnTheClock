@@ -38,7 +38,7 @@ import {
 } from "./sheet";
 import { SettingsForm } from "./SettingsForm";
 import { PageHeader } from "../site/PageHeader";
-import { KeyForm } from "../site/KeyForm";
+import { KeyForm, SignInRanOut } from "../site/KeyForm";
 import { LeagueBar, type LeagueBarProps } from "../site/LeagueBar";
 import { namedLeague } from "../site/named-league";
 import { loadSetup, saveSetup, sheetSettings, type LeagueSetup } from "../site/league-setup";
@@ -364,7 +364,14 @@ function Progress(props: StepProps): JSX.Element | null {
   if (step.kind === "problem") {
     return <Problem what="the cheat sheet" message={step.message} />;
   }
-  if (step.kind === "needs-key") return <KeyForm wrongKey={step.wrongKey} onKey={props.onKey} />;
+  if (step.kind === "needs-key") {
+    return (
+      <>
+        <SignInRanOut />
+        <KeyForm wrongKey={step.wrongKey} onKey={props.onKey} />
+      </>
+    );
+  }
   if (step.kind === "teams") {
     return (
       <TeamPicker
