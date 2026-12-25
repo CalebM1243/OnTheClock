@@ -36,6 +36,7 @@ RULES: dict[str, tuple[str, str | None]] = {
     "clients": (
         _under("backend"),
         # The extension page's test reads the Dockerfile (it must build and publish the zip).
+        # The practice page's test reads the limits of the practice settings.
         _under("backend/src/ontheclock/showcase", "backend/tests/fixtures/espn")
         + "|"
         + re.escape("backend/Dockerfile")
@@ -47,6 +48,8 @@ RULES: dict[str, tuple[str, str | None]] = {
         + "|"
         # This week's test reads the words of a lineup note from the server.
         + re.escape("backend/src/ontheclock/api/lineup.py")
+        + "|"
+        + re.escape("backend/src/ontheclock/practice/league.py")
         + "|"
         # The search description test reads the listing, the calculator's test the cases.
         + re.escape("backend/src/ontheclock/api/search.py")

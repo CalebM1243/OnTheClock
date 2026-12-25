@@ -95,9 +95,7 @@ async function main() {
         });
         await card.page.getByRole("button", { name: "Lineup", exact: true }).click();
         await card.page.getByRole("link", { name: "Practice in this league" }).click();
-        const select = card.page.getByLabel("Which ESPN league?");
-        await card.page.waitForFunction(() => document.querySelector("select")?.value === "22");
-        check((await select.inputValue()) === "22", "the card's league is chosen");
+        await card.page.getByText(/ESPN league Family \(12 teams, snake/).waitFor();
         await card.page.getByRole("button", { name: "Start the practice draft" }).click();
         await card.page.getByText("You're on the clock.").waitFor();
         check(card.posts[0]?.espnLeague === "22", "the draft starts in the card's league");
@@ -112,10 +110,6 @@ async function main() {
         const missing = await open(browser, base, { chosen: "22", kept: [keptLeague("22")] });
         await missing.page.goto(`${base}/app/practice/?espn=99`);
         await missing.page.getByText(/Open this league on ESPN on your computer once/).waitFor();
-        const shown = await missing.page.evaluate(
-            () => document.querySelector("select")?.selectedOptions[0]?.textContent ?? "",
-        );
-        check(shown === "Choose a league", "the league box is not empty");
         check(
             await missing.page
                 .getByRole("button", { name: "Start the practice draft" })

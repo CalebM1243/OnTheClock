@@ -198,6 +198,11 @@
       "title": "Devices",
       "type": "integer"
      },
+     "draftReminders": {
+      "default": false,
+      "title": "Draftreminders",
+      "type": "boolean"
+     },
      "leagues": {
       "items": {
        "$ref": "#/components/schemas/WatchedOut"
@@ -285,6 +290,11 @@
      },
      "allWaivers": {
       "title": "Allwaivers",
+      "type": "boolean"
+     },
+     "draftReminders": {
+      "default": false,
+      "title": "Draftreminders",
       "type": "boolean"
      },
      "leagues": {
@@ -2521,6 +2531,46 @@
     ],
     "title": "DraftType",
     "type": "string"
+   },
+   "DraftsIn": {
+    "additionalProperties": false,
+    "properties": {
+     "on": {
+      "title": "On",
+      "type": "boolean"
+     },
+     "timeZone": {
+      "default": "",
+      "pattern": "^[A-Za-z0-9_+/-]{0,64}$",
+      "title": "Timezone",
+      "type": "string"
+     },
+     "username": {
+      "default": "",
+      "pattern": "^[A-Za-z0-9_]{0,40}$",
+      "title": "Username",
+      "type": "string"
+     }
+    },
+    "required": [
+     "on"
+    ],
+    "title": "DraftsIn",
+    "type": "object"
+   },
+   "DraftsOut": {
+    "additionalProperties": false,
+    "properties": {
+     "draftReminders": {
+      "title": "Draftreminders",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "draftReminders"
+    ],
+    "title": "DraftsOut",
+    "type": "object"
    },
    "DropRegretOut": {
     "additionalProperties": false,
@@ -12427,6 +12477,47 @@
      }
     },
     "summary": "Remove Device",
+    "tags": [
+     "alerts"
+    ]
+   }
+  },
+  "/api/v1/alerts/drafts": {
+   "post": {
+    "operationId": "remind_drafts_api_v1_alerts_drafts_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DraftsIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DraftsOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Remind Drafts",
     "tags": [
      "alerts"
     ]

@@ -199,11 +199,19 @@ async function main() {
                 ["320px", NARROW_PHONE],
             ])
                 problems.push(...(await problemsOf(browser, base, path, device)));
-        // Practice's three choices fit their buttons at 360 px.
+        // Practice's choices (who picks, and with a league chosen what to practice with) fit
+        // their buttons at 360 px.
         const page = await browser.newPage(SMALL_PHONE);
         await page.route("**/auth/me", (route) => json(route, { google: false, signedIn: false }));
         await page.route("**/api/**", (route) => json(route, [], 401));
         await page.goto(`${base}/practice/`);
+        await page.evaluate(() =>
+            globalThis.localStorage.setItem(
+                "ontheclock.setup.v1",
+                JSON.stringify({ source: { kind: "sleeper", id: "1180000000000000001" } }),
+            ),
+        );
+        await page.reload();
         const modes = page.getByRole("radio");
         await modes.first().waitFor();
         const cut = await modes.evaluateAll((all) =>
@@ -215,9 +223,11 @@ async function main() {
         );
         if (cut.length > 0) problems.push(`practice: choices cut off: ${cut.join(", ")}`);
         check(
-            (await page.getByRole("radiogroup", { name: "League" }).getByRole("radio").count()) ===
-                3,
-            "practice has its three choices",
+            (await page
+                .getByRole("radiogroup", { name: "Practice with" })
+                .getByRole("radio")
+                .count()) === 2,
+            "practice has its two choices of what to practice with",
         );
         check(
             (await page
