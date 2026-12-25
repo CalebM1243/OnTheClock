@@ -68,6 +68,19 @@ describe("the set lineup", () => {
     expect(named(setStarters(lineup({ changes })))).toEqual(["A", "Bench*", "C"]);
   });
 
+  it("leaves out a defender we don't rate, in the faces and in the counts", () => {
+    const defender = player("Defender", { position: null, team: null });
+    const found = lineup({
+      best: [
+        { slot: "RB", player: done("A") },
+        { slot: "LB", player: defender },
+        { slot: "DL", player: { ...defender, scored: 3, low: 3, high: 3 } },
+      ],
+    });
+    expect(named(setStarters(found))).toEqual(["A"]);
+    expect(startersLine(found, true)).toBe("1 done");
+  });
+
   it("has an empty slot where a fix fills one", () => {
     const holes = [{ slot: "RB", player: null, reason: "empty", fix: swap(player("A"), null) }];
     expect(named(setStarters(lineup({ holes })))).toEqual(["empty*", "B", "C"]);

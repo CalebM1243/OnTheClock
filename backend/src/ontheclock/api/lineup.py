@@ -41,7 +41,7 @@ from ontheclock.api.waivers import (
 from ontheclock.domain.models import DomainModel
 from ontheclock.features import STAND_IN, feature_on
 from ontheclock.league_copies import Kind, restored
-from ontheclock.lineups.advice import Advice, Swap, advise
+from ontheclock.lineups.advice import DEFENDER_SEATS, Advice, Swap, advise, doesnt_rate_defenders
 from ontheclock.lineups.espn import get_lineup_store_of
 from ontheclock.lineups.league import LineupWeek
 from ontheclock.lineups.live import live_week
@@ -276,16 +276,32 @@ class LineupOut(DomainModel):
     """From the league's first playoff week, when its bracket says where this team stands."""
 
 
+DEFENDER = "Defender"
+"""What a player who isn't in the week's players is called in a defender seat, and on the
+bench of a league whose defenders we don't rate."""
+
+
 def player_out(
-    week: LineupWeek, player_id: str | None, kickoffs: Mapping[str, datetime] | None = None
+    week: LineupWeek,
+    player_id: str | None,
+    kickoffs: Mapping[str, datetime] | None = None,
+    slot: str | None = None,
 ) -> LineupPlayerOut | None:
+    """``slot``: the seat he is in, where he has one."""
     if player_id is None:
         return None
     known = week.players.get(player_id)
     if known is None:
+        # A defender we don't rate has no name here, only his points. Before his game (and
+        # for one who has none yet) the platform says 0, which isn't a score to show.
+        so_far = 0.0 if week.live is None else round(week.live.points.get(player_id, 0.0), 2)
+        defends = doesnt_rate_defenders(week) if slot is None else slot in DEFENDER_SEATS
         return LineupPlayerOut(
-            player_id=player_id, name=player_id, position=None, team=None,
-            injury=None, projected=0.0, low=0.0, high=0.0,
+            player_id=player_id,
+            name=DEFENDER if defends else player_id,
+            position=None, team=None, injury=None,
+            projected=round(so_far, 1), low=round(so_far, 1), high=round(so_far, 1),
+            scored=so_far or None,
         )  # fmt: skip
     points = 0.0 if known.chance == 0.0 else max(known.this_week, 0.0)
     spread = player_spread(known.position, points)
@@ -422,7 +438,7 @@ def lineup_out(week: LineupWeek, kickoffs: Mapping[str, datetime] | None = None)
         changes=[swap(s) for s in advice.changes],
         upside=upside,
         close_calls=[swap(s) for s in advice.close_calls],
-        best=[LineupSeatOut(slot=slot, player=player(p)) for slot, p in advice.best],
+        best=[LineupSeatOut(slot=slot, player=player(p, slot=slot)) for slot, p in advice.best],
         fine=advice.fine,
         best_ball=week.best_ball,
         projections_at=week.projections_at,
@@ -496,7 +512,9 @@ def matchup_out(
         mine=side(sides.mine),
         theirs=side(sides.theirs),
         seats=[
-            MatchupSeatOut(slot=slot, mine=player(mine), theirs=player(theirs))
+            MatchupSeatOut(
+                slot=slot, mine=player(mine, slot=slot), theirs=player(theirs, slot=slot)
+            )
             for slot, mine, theirs in zip(
                 sides.slots, sides.mine.seats, sides.theirs.seats, strict=True
             )

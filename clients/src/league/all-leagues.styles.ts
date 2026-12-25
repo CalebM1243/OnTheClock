@@ -17,6 +17,8 @@ export const ALL_LEAGUES_CSS = `
 .ola-site { flex: none; color: var(--ot-muted); font-size: var(--ot-text-xs); }
 .ola-by { flex: none; display: inline-flex; align-items: center; gap: 5px; margin-left: auto; color: var(--ot-text-2); font-size: var(--ot-text-xs); font-weight: 600; }
 .ola-by[data-set] { color: var(--ot-good); font-weight: 700; }
+/* The longer note wraps before the league's name is cut. */
+.ots-card .ola-head [data-behind="true"] { flex: 0 99999 auto; min-width: 9.5em; text-wrap: balance; }
 .ola-site b { color: var(--ot-good); font-weight: 700; }
 .ola-match, .ola-job { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ot-space-2) var(--ot-space-3); min-width: 0; }
 .ola-job .op-lead { margin: 0; }

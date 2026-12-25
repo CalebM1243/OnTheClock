@@ -1,6 +1,7 @@
 /** Where a player of the best lineup is in his week, for his row: when he plays, that he is
  * playing, or that he is done. */
-import type { LineupPlayerOut } from "../core/api.gen";
+import type { LineupOut, LineupPlayerOut } from "../core/api.gen";
+import { DEFENDER_SLOTS } from "../core/idp";
 import { dayAndTime } from "./move-row";
 
 /** "done" and "playing" have points; "locked": his game has started, and no points are in. */
@@ -23,3 +24,10 @@ export function seatWhen(player: LineupPlayerOut, current: boolean): string {
   if (stage === "done") return "final";
   return stage === "playing" && current ? "playing" : "locked";
 }
+
+/** The best lineup's seats without a defender's: we don't rate defenders, so there is no
+ * name, number or game for one. */
+export const ratedSeats = (best: LineupOut["best"]): LineupOut["best"] =>
+  best.filter(
+    ({ player, slot }) => (player?.position ?? null) !== null || !DEFENDER_SLOTS.includes(slot),
+  );
