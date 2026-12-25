@@ -1,18 +1,22 @@
 /** The League page's news alerts card (see `news-alerts.ts`). */
 import type { JSX } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useMemo } from "preact/hooks";
 
-import type { WaiverAdvice, WaiverAlert, WaiverMove } from "../core/api.gen";
+import type { WaiverAdvice, WaiverAlert, WaiverMove, WaiverPlayer } from "../core/api.gen";
 import type { TextStore } from "../dashboard/remembered";
 import { Icon } from "../site/Icon";
-import { about } from "./counted";
+import { about, asShown } from "./counted";
 import { Half, PlayerRow, type RowTag } from "./PlayerRow";
 import {
   actionText,
   cleared,
+  foldedRisingText,
   isNew,
   loadSeen,
+  mustSit,
+  restLabel,
   saveSeen,
+  sortAlerts,
   stakeOf,
   statusesOf,
   type Seen,
@@ -28,34 +32,58 @@ export interface SeenStore {
 export const ALERTS_HOW =
   "Points are the best lineup your roster can field each week left in your league's regular season (this week alone in the playoffs), with the player as he is now against the same roster with him healthy. Injury news is the status your league's site (Sleeper or ESPN) gives the player; role changes show only as a rising add count, which only Sleeper sends. The suggested actions are not yet scored against real managers: past injury news isn't kept anywhere, so the 2027 season will score them.";
 
-export function AlertsSection(props: {
-  readonly advice: WaiverAdvice;
-  readonly seen?: SeenStore | undefined;
-  readonly now: number;
-  readonly onOpenTab?: ((id: string) => void) | undefined;
-  /** What else was checked and needs nothing, said in the same card. */
-  readonly also?: string | null;
-}): JSX.Element {
-  const { onOpenTab } = props;
-  const { advice, seen } = props;
-  // The baseline is what was seen before this page opened, so an alert stays "new"
-  // through auto-refreshes until the next visit.
-  const [before] = useState<Seen | null>(() =>
-    seen === undefined ? null : loadSeen(seen.storage, seen.key),
-  );
+/** The page's alerts, by where they stand. */
+export interface SortedAlerts {
+  /** Over the moves: what asks for something (see `sortAlerts`). */
+  readonly above: readonly WaiverAlert[];
+  /** Under them, in a fold. */
+  readonly below: readonly WaiverAlert[];
+  /** Players who came off the injury report since the last visit. */
+  readonly back: readonly WaiverPlayer[];
+  /** What this browser had seen before this visit. */
+  readonly before: Seen | null;
+}
+
+/** Sorts the alerts, and keeps what is shown as the next visit's baseline. */
+export function useSortedAlerts(
+  advice: WaiverAdvice,
+  seen: SeenStore | undefined,
+  now: number,
+): SortedAlerts {
   const storage = seen?.storage;
   const key = seen?.key;
-  const { now } = props;
+  // The baseline is what was seen before this page opened, so an alert stays "new"
+  // through auto-refreshes until the next visit.
+  const before = useMemo(
+    () => (storage === undefined || key === undefined ? null : loadSeen(storage, key)),
+    [key],
+  );
   useEffect(() => {
     if (storage !== undefined && key !== undefined) {
       saveSeen(storage, key, statusesOf(advice), now);
     }
     // `now` is when the answer arrived; a new clock tick alone is not a new visit.
   }, [advice, storage, key]);
-  const back = cleared(advice, before);
-  const fresh = advice.alerts.filter((a) => isNew(a, before)).length + back.length;
+  return {
+    ...sortAlerts(advice.alerts, advice.moves, before),
+    back: cleared(advice, before),
+    before,
+  };
+}
+
+/** The alerts that lead the page; with no news at all, the card that says what was checked. */
+export function AlertsSection(props: {
+  readonly advice: WaiverAdvice;
+  readonly alerts: SortedAlerts;
+  readonly onOpenTab?: ((id: string) => void) | undefined;
+  /** What else was checked and needs nothing, said in the same card. */
+  readonly also?: string | null;
+}): JSX.Element {
+  const { advice, onOpenTab } = props;
+  const { above, back, before } = props.alerts;
+  const fresh = above.filter((a) => isNew(a, before)).length + back.length;
   const also = props.also ?? null;
-  if (advice.alerts.length === 0 && back.length === 0) {
+  if (above.length === 0 && back.length === 0) {
     return (
       <Checked
         lines={[
@@ -74,17 +102,7 @@ export function AlertsSection(props: {
         {fresh > 0 && <span class="otl-new-count">{fresh} new since your last visit</span>}
       </h2>
       <ul class="otl-jobs otl-alert-list">
-        {advice.alerts.map((alert) => (
-          <AlertItem
-            key={alert.player.playerId}
-            alert={alert}
-            fresh={isNew(alert, before)}
-            benched={!advice.starters.includes(alert.player.playerId)}
-            moves={advice.moves}
-            addsOff={advice.addsOff === true}
-            onOpenTab={onOpenTab}
-          />
-        ))}
+        <AlertItems advice={advice} alerts={above} before={before} onOpenTab={onOpenTab} />
         {back.map((p) => (
           <li key={p.playerId} class="otl-advice otl-row">
             <PlayerRow
@@ -96,6 +114,51 @@ export function AlertsSection(props: {
       </ul>
       {also !== null && <p class="otl-note">{also}</p>}
     </section>
+  );
+}
+
+/** The alerts that ask for nothing the moves above don't say, folded under them. */
+export function AlertsFold(props: {
+  readonly advice: WaiverAdvice;
+  readonly alerts: SortedAlerts;
+  readonly onOpenTab?: ((id: string) => void) | undefined;
+}): JSX.Element | null {
+  const { below, before } = props.alerts;
+  if (below.length === 0) return null;
+  return (
+    <details class="ots-card otl-foldcard">
+      <summary>{restLabel(below)}</summary>
+      <ul class="otl-jobs otl-alert-list">
+        <AlertItems {...props} alerts={below} before={before} folded />
+      </ul>
+    </details>
+  );
+}
+
+function AlertItems(props: {
+  readonly advice: WaiverAdvice;
+  readonly alerts: readonly WaiverAlert[];
+  readonly before: Seen | null;
+  /** Under the moves. */
+  readonly folded?: boolean;
+  readonly onOpenTab?: ((id: string) => void) | undefined;
+}): JSX.Element {
+  const { advice, alerts, before, onOpenTab } = props;
+  return (
+    <>
+      {alerts.map((alert) => (
+        <AlertItem
+          key={alert.player.playerId}
+          alert={alert}
+          fresh={isNew(alert, before)}
+          benched={!advice.starters.includes(alert.player.playerId)}
+          moves={advice.moves}
+          folded={props.folded === true}
+          addsOff={advice.addsOff === true}
+          onOpenTab={onOpenTab}
+        />
+      ))}
+    </>
   );
 }
 
@@ -128,11 +191,16 @@ function AlertItem(props: {
   readonly moves: readonly WaiverMove[];
   /** Nobody can be added here, so no row speaks of a pickup, not even of there being none. */
   readonly addsOff: boolean;
+  readonly folded: boolean;
   readonly onOpenTab?: ((id: string) => void) | undefined;
 }) {
   const { alert, benched, moves, onOpenTab } = props;
   const added = alert.kind === "rising" ? alert.player : alert.replacement?.add;
   const listed = moves.find((move) => move.add.playerId === added?.playerId);
+  const words =
+    props.folded && alert.kind === "rising"
+      ? foldedRisingText(alert)
+      : actionText(alert, benched, moves.length > 0, listed !== undefined, props.addsOff);
   const marks = [...(alert.kind === "rising" ? [RISING] : []), ...(props.fresh ? [NEW] : [])];
   return (
     <li class="otl-advice otl-row">
@@ -141,18 +209,21 @@ function AlertItem(props: {
           <Half
             player={alert.player}
             text={alert.player.name}
-            note={about(alert.player)}
+            note={about(asShown(alert.player))}
             marks={marks}
           />
         }
         {...stakeOf(alert)}
         by={[
           onLineupTab(alert) ? (
-            <LineupLink onOpenTab={onOpenTab} />
+            <LineupLink text="Decide on the Lineup tab" onOpenTab={onOpenTab} />
+          ) : mustSit(alert) && onOpenTab !== undefined ? (
+            <>
+              {words} <LineupLink text="Fix your lineup" onOpenTab={onOpenTab} />
+            </>
           ) : (
             <>
-              {actionText(alert, benched, moves.length > 0, listed !== undefined, props.addsOff)}{" "}
-              {listed !== undefined && <SeeMove playerId={listed.add.playerId} />}
+              {words} {listed !== undefined && <SeeMove playerId={listed.add.playerId} />}
             </>
           ),
         ]}
@@ -190,12 +261,15 @@ function onLineupTab(alert: WaiverAlert): boolean {
   );
 }
 
-function LineupLink(props: { readonly onOpenTab: ((id: string) => void) | undefined }) {
-  const { onOpenTab } = props;
-  if (onOpenTab === undefined) return <>Decide on the Lineup tab</>;
+function LineupLink(props: {
+  readonly text: string;
+  readonly onOpenTab: ((id: string) => void) | undefined;
+}): JSX.Element {
+  const { text, onOpenTab } = props;
+  if (onOpenTab === undefined) return <>{text}</>;
   return (
     <button type="button" class="otl-textlink" onClick={() => onOpenTab("lineup")}>
-      Decide on the Lineup tab
+      {text}
     </button>
   );
 }
@@ -211,6 +285,7 @@ export const ALERTS_CSS = `
 /* The full-width card above the moves: two alerts to a line where there is room. */
 @media (min-width: 1200px) {
   .otl-wv-head .otl-alert-list { display: grid; grid-template-columns: 1fr 1fr; column-gap: var(--ot-space-8); }
+  .otl-wv-head .otl-alert-list > li:only-child { grid-column: 1 / -1; }
   .otl-wv-head .otl-alert-list > li:nth-child(2) { border-top: 0; padding-top: 0; }
 }
 `;

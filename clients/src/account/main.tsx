@@ -1,10 +1,9 @@
 /** The account page: glue between the browser and `AccountApp`. */
-import { render } from "preact";
-
 import { DASHBOARD_CSS } from "../dashboard/styles";
 import { STATS_CSS } from "../stats/styles";
 import { AccountApp } from "./AccountApp";
 import { ACCOUNT_CSS } from "./styles";
+import { render } from "../site/mount";
 import { browserStore } from "../site/browser-store";
 
 const host = document.getElementById("app");

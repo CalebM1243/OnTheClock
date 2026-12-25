@@ -165,11 +165,14 @@ one left open (`PracticeLimits.active_seconds`, `by_hand_active_seconds`).
 - A league in the address is for that visit and can be left: "Your league's settings" practices with
   the bar's numbers instead (an unsent ESPN league or an unreadable Sleeper one never blocks the
   page), and choosing another league in the bar replaces the address's.
-- The practice route takes a bench up to 20, up to 3 flex spots, a budget from $50 to $1000 and
-  a TE premium up to 2 (`PracticeSettings`; `clients/src/practice/fit.ts`, kept equal by a test).
-  "Your league" can hold more, so the settings are brought inside those limits and a line says
-  so. The budget is sent for an auction only. The route always starts 2 RB, 2 WR, 1 TE and
-  1 DEF and counts 4-point passing touchdowns; a line says so when the league differs.
+- The practice route takes the league's own lineup and bench slot by slot (`slots`, the names
+  "Your league" uses) and its passing touchdown value (`passTd`, 4 or 6). Limits
+  (`PracticeSettings`; `clients/src/practice/fit.ts`, kept equal by a test): 1 to 20 starting
+  slots, at most 10 of one, a bench up to 20, 36 starting and bench slots together, a budget
+  from $50 to $1000 and a TE premium up to 2. "Your league" can hold more, so the settings are
+  brought inside those limits and a line says so. The budget is sent for an auction only.
+  Without `slots` the route starts the usual lineup built from `lineup`, `flex`, `bench` and
+  `kicker`.
 - By hand ("I enter every pick") needs the draft spot: with it unknown the page says to set it in
   "Your league", since by hand it is a fact about the real room.
 
@@ -182,3 +185,31 @@ one left open (`PracticeLimits.active_seconds`, `by_hand_active_seconds`).
   line stay.
 - A new draft opens at the top of the page, once per draft and never on a pick, so the panel's
   best pick is on the first screen of a phone (browser test `practice-top.e2e.mjs`).
+
+## Trying a draft without an account
+
+A stranger will be able to make four picks before signing up (issues #1184 to #1188).
+The server does not work anything out for them: it plays every path once, in quiet time,
+and saves the answers, the "pack" (`backend/src/ontheclock/trydraft/`). 12 teams, PPR,
+one QB and one flex, spot 6, four choices a turn (our first three and the best player
+left by ADP), so 85 boards and 256 endings. After the fourth pick the other rounds are
+filled by ADP and the finished team gets the ordinary draft report.
+
+A pack holds only names, positions, NFL teams and our own worked-out numbers: no
+projections, ADP, injury status, research findings or news (`trydraft/pack.py` lists
+every field). Expert ranks and live news are never asked. It is made once a day from
+1 July to 15 September and once a week otherwise, and when the season or the pick
+models change; only while no draft is in use, at about half a CPU. A try that fails or
+takes over three hours keeps the last pack and waits a day. `ONTHECLOCK_TRY_DRAFT_PACK=true`
+turns the making on, and `/healthz` says when the pack was made (`tryDraftPack`).
+
+The page is `/app/try/` (`clients/src/try/`). Its place is in the address
+(`?d=<pack>.<path>`), so reload and Back work, and it stores nothing in the browser. It
+says the reasons with the live panel's own words (`reasonsFor`). It fills stand-ins for
+projected points, which a pack leaves out and the page never shows.
+
+After signing in, the Practice page (`?try=<pack>.<path>`) offers to go on with the same
+draft. `POST /api/v1/practice/from-try` takes `{pack, path}` only: the picks and the room's
+seed come from the server's own pack, placed one by one on an empty board, so the room is
+the one that was tried. It counts as one of the account's practice drafts, answers 404
+with `try_draft` off and 410 when the pack is gone or a player on it can't be taken.

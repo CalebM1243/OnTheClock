@@ -991,6 +991,7 @@ file works too). See `src/ontheclock/config.py`.
 | `ONTHECLOCK_IMPORT_SALT` | none (a file beside the imports) | Hex secret that imported drafts' league and manager ids are hashed with (`ontheclock admin new-secret --hex`). Required in production for imports to be kept |
 | `ONTHECLOCK_CONNECTOR` | `owner` | The Claude connector at `/mcp` (docs/CONNECTOR.md): `owner` lets the operator's own account (an `ONTHECLOCK_ADMIN_EMAILS` email) connect Claude to it, and works only with Google sign-in and a public address; `off` is the kill switch. Any other value stops startup |
 | `ONTHECLOCK_ADMIN_TOKEN` | none | Turns on `/api/v1/admin/accounts` for `ontheclock admin accounts ...`. Not set: those routes don't exist. At least 32 characters in production, and not the same as the API token. It can't read drafts |
+| `ONTHECLOCK_USAGE_COUNTS` | on | Notes which parts of the app each account used on which day, for totals only (needs the accounts file). `off`: nothing new is noted; what is kept is still deleted on time. See `docs/DEPLOY.md`, "Usage counts" |
 | `ONTHECLOCK_STATUS_TOKEN` | none | Hides `/healthz`'s details (commit, models, `liveDrafts`, alerts): without this token, or the admin or models token, it answers only `{"status": "ok"}`. Not set: the details are public. At least 32 characters in production, and not the same as the API token. See `docs/MONITORING.md` |
 | `ONTHECLOCK_API_TOKEN` | none | One shared key for the operator (local use, or beside accounts). **In production the API needs accounts or this token**: with neither (or with the token left blank) it answers 503 and only `/healthz` works. In production it must be at least 32 characters, or the server refuses to start. |
 | `ONTHECLOCK_API_REQUESTS_PER_MINUTE` | `240` | Per account (per client address for the shared token); over it the API answers 429 with `Retry-After`. Sized for a client that asks for the board every second or two and for predictions after each pick |
@@ -1058,11 +1059,13 @@ file works too). See `src/ontheclock/config.py`.
 | `ONTHECLOCK_CAPTURES_DIR` | none (`/data/captures` in the image) | Where the hourly in-season Sleeper captures are kept. Not set: nothing is captured. See `docs/CAPTURES.md` |
 | `ONTHECLOCK_REWIND_DIR` | none (`/data/rewind` in the image) | Where draft rewinds keep each season's files (Sleeper's projections and stats, and the operator's pack). Not set: rewinds answer 503. See `docs/REWIND.md` |
 | `ONTHECLOCK_KEPT_DIR` | none (`/data/kept` in the image) | Where copies of Sleeper's season projections and player list are kept, used after a restart. Not set: nothing is kept. See `docs/DEPLOY.md` |
+| `ONTHECLOCK_TRY_DRAFT_PACK` | `false` | Make the saved answers of the try-draft in quiet time (needs `ONTHECLOCK_KEPT_DIR`, pick models and advice). See `docs/PRACTICE.md` |
 | `ONTHECLOCK_OWN_WEEK_DIR` | none (`/data/own_week` in the image) | Where the files behind the stand-in for Sleeper's weekly numbers are kept (about 150 MB). Not set: no stand-in. See `docs/WAIVERS.md` |
 | `ONTHECLOCK_WEEKLY_SOURCE` | `auto` | This week's numbers on the Sleeper League pages: `auto` (Sleeper's; the stand-in, for the owner, when they can't be read), `sleeper` or `own` |
 | `ONTHECLOCK_CAPTURES_MAX_MB` | `300` | The most the captures may take on disk |
 | `ONTHECLOCK_CAPTURES_MIN_FREE_MB` | `100` | Captures stop saving when the disk has less than this left |
 | `ONTHECLOCK_STATS_PUBLIC` | `false` | Opens `GET /api/v1/stats` and `GET /api/v1/strategies` (the stats and strategies pages' data) to callers without a key. Nothing else is opened |
+| `ONTHECLOCK_SEARCH_LISTING` | `false` | Lets search engines list the pages anyone can read, under `ONTHECLOCK_PUBLIC_URL` only, which must then be the site's own address ([DEPLOY.md](../docs/DEPLOY.md#being-found-on-google-and-bing)). Off: every answer says "noindex" |
 | `ONTHECLOCK_PUBLIC_URL` | none (`https://` + `RAILWAY_PUBLIC_DOMAIN` if set) | This server's own address: where Google sends people back after sign-in, and the only origin that may use a sign-in cookie |
 | `ONTHECLOCK_GOOGLE_CLIENT_ID` | none | The Google OAuth client's id. With the secret and `ONTHECLOCK_ACCOUNTS_DB` it turns on Sign in with Google (`docs/DEPLOY.md`) |
 | `ONTHECLOCK_GOOGLE_CLIENT_SECRET` | none | The Google OAuth client's secret |

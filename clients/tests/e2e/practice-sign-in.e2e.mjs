@@ -39,7 +39,7 @@ try {
     await page.goto(`${base}/practice/`, { waitUntil: "load" });
     await page.getByRole("button", { name: "Sign in and start" }).waitFor({ timeout: WAIT });
     await page.getByRole("button", { name: "Change" }).click();
-    await page.getByLabel("Teams").fill("10");
+    await page.getByLabel("Teams", { exact: true }).fill("10");
     await page.getByLabel("Your draft spot").fill("7");
     await page.getByLabel("Scoring").selectOption("half");
     await page.getByRole("button", { name: "Done" }).click();
@@ -52,7 +52,10 @@ try {
     await page.getByRole("button", { name: "Start the practice draft" }).waitFor({ timeout: WAIT });
     check(state.starts.length === 0, "signing in starts no draft by itself");
     await page.getByRole("button", { name: "Change" }).click();
-    check((await page.getByLabel("Teams").inputValue()) === "10", "after sign-in: 10 teams");
+    check(
+        (await page.getByLabel("Teams", { exact: true }).inputValue()) === "10",
+        "after sign-in: 10 teams",
+    );
     check((await page.getByLabel("Your draft spot").inputValue()) === "7", "after sign-in: pick 7");
     check((await page.getByLabel("Scoring").inputValue()) === "half", "after sign-in: half PPR");
     await page.getByRole("button", { name: "Start the practice draft" }).click();

@@ -49,3 +49,12 @@ export function playoffWords(
   }
   return { title: roundTitle(round), note: null };
 }
+
+/** What a decided playoff week means, once it is won or lost: the title, second place, or
+ * the round it leads to. `null`: a week like any other. */
+export function roundResult(lineup: LineupOut, won: boolean): string | null {
+  const { playoffs } = lineup;
+  if (!playoffs || playoffs.state !== "in") return null;
+  if (playoffs.round === "final") return won ? "You won the title." : "You finished second.";
+  return won ? `You're through to ${after(playoffs.round)}.` : null;
+}

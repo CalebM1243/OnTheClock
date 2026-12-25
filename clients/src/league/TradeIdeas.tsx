@@ -123,8 +123,8 @@ export function TradeIdeas(props: TradeIdeasProps): JSX.Element | null {
     return <NoIdeas why={loaded.found.unavailable} offers={props.offers} />;
   }
   return (
-    <section class="otl-found" aria-labelledby="otl-ideas-title" aria-live="polite">
-      <h2 id="otl-ideas-title" tabIndex={-1}>
+    <section class="otl-offers-found" aria-labelledby="otl-ideas-title" aria-live="polite">
+      <h2 id="otl-ideas-title" tabIndex={-1} data-page-heading>
         {named === null ? "Trades worth offering" : `Offers for ${named.name}`}
       </h2>
       {named !== null && (

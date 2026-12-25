@@ -10,13 +10,15 @@ import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import type { EarlyPick, LeaguemateReport, LikelyPick, ScoutingReport } from "../core/api.gen";
+import { ordinal } from "../core/ordinal";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
-import { ageText, type LeagueFetch, type Platform } from "../league/load";
+import { ageText, type LeagueFetch } from "../league/load";
+import { Loading } from "../league/Loading";
 import { LeagueBar } from "../site/LeagueBar";
 import { loadSetupWithLeague } from "../site/league-link";
 import { practiceHref } from "../site/practice-link";
-import { loadScouting, shareText, type Scouted } from "./load";
-import { EmptyState, PageTitle } from "../site/PageTitle";
+import { loadScouting, shareText, type Platform, type Scouted } from "./load";
+import { EmptyState } from "../site/PageTitle";
 import { Empty } from "../site/Empty";
 import { PageHeader } from "../site/PageHeader";
 import { GetExtension } from "../ui/GetExtension";
@@ -45,6 +47,7 @@ export function ScoutingApp(props: ScoutingAppProps): JSX.Element {
     setToken(key);
     setLocked(null);
   };
+  const [choose, setChoose] = useState(0);
   const { source } = setup;
   if (signedOut) {
     return <SignInPage page="scouting" wrongKey={locked === true} onKey={useKey} />;
@@ -52,10 +55,11 @@ export function ScoutingApp(props: ScoutingAppProps): JSX.Element {
   return (
     <div class="ots-frame">
       <PlayerOpener platform="sleeper">
-        <PageHeader page={"scouting"} heading={null} />
-        <PageTitle line="How the people in your league draft, and who they may take first.">
-          Scouting
-        </PageTitle>
+        <PageHeader
+          page="scouting"
+          heading="Scouting"
+          line="How the people in your league draft, and who they may take first."
+        />
         <LeagueBar
           setup={setup}
           onChange={setSetup}
@@ -63,7 +67,7 @@ export function ScoutingApp(props: ScoutingAppProps): JSX.Element {
           serverUrl={props.serverUrl}
           token={token}
           fetch={props.fetch}
-          note="Scouting reads the league you choose here: its past drafts."
+          choose={choose}
         />
         {source.kind === "typed" ? (
           <section class="ots-card osc-summary" data-plain="rule">
@@ -84,6 +88,7 @@ export function ScoutingApp(props: ScoutingAppProps): JSX.Element {
             platform={source.kind}
             leagueId={source.id}
             mySlot={setup.settingsRead && setup.slot > 0 ? setup.slot : null}
+            onChoose={() => setChoose((n) => n + 1)}
           />
         )}
         <SiteFooter />
@@ -95,6 +100,8 @@ export function ScoutingApp(props: ScoutingAppProps): JSX.Element {
 interface PartProps extends ScoutingAppProps {
   readonly token: string;
   readonly onKey: (key: string) => void;
+  /** Opens the league row's Change panel. */
+  readonly onChoose: () => void;
 }
 
 /** One league's report, read again when the league or key changes. */
@@ -140,9 +147,10 @@ function Scout(
       scouted={scouted}
       waiting={
         props.platform === "sleeper"
-          ? "Reading the league's past drafts… the first look can take half a minute."
+          ? "Reading past drafts, up to half a minute…"
           : "Loading the report…"
       }
+      timed={props.platform === "sleeper"}
       onLock={props.onLock}
       onRetry={() => setAttempt((n) => n + 1)}
       now={props.now}
@@ -154,6 +162,8 @@ function Scout(
 function Body(props: {
   readonly scouted: Scouted | null;
   readonly waiting: string;
+  /** The waiting sentence says how long it takes. */
+  readonly timed?: boolean;
   readonly onLock: (wrongKey: boolean) => void;
   readonly onRetry: () => void;
   readonly now?: (() => number) | undefined;
@@ -162,16 +172,9 @@ function Body(props: {
   const { scouted } = props;
   if (scouted === null) {
     return (
-      <>
-        <p class="ots-status" role="status">
-          {props.waiting}
-        </p>
-        <div class="ots-skel osc-wait" aria-hidden="true">
-          {Array.from({ length: 6 }, (_, i) => (
-            <i key={i} />
-          ))}
-        </div>
-      </>
+      <Loading shape="card" timed={props.timed}>
+        {props.waiting}
+      </Loading>
     );
   }
   if (scouted.kind === "needs-key") {
@@ -217,9 +220,21 @@ const readFailed = (report: ScoutingReport): boolean =>
 const FAILED = "Past drafts couldn't be read just now";
 const FAILED_HELP = "Open this page again in a few minutes to see each manager's habits.";
 
+const UNUSED_WHY = { auction: "it was an auction", incomplete: "some of its picks are missing" };
+
+/** A sentence for each past draft that was read and left out. */
+export function unusedWords(report: ScoutingReport): readonly string[] {
+  return report.unused.map(
+    (u) => `We read the ${u.season} draft, but it can't be used: ${UNUSED_WHY[u.why]}.`,
+  );
+}
+
 /** Why the page is empty, in one sentence; a read that failed is not a league without drafts. */
 function emptyWords(report: ScoutingReport, platform: Platform): readonly [string, string] {
   if (readFailed(report)) return [FAILED, FAILED_HELP];
+  if (report.unused.length > 0) {
+    return ["No past drafts to learn from yet", unusedWords(report).join(" ")];
+  }
   return [
     "No past drafts to learn from yet",
     platform === "espn"
@@ -235,12 +250,15 @@ function NoPast(props: {
   readonly platform: Platform;
   readonly leagueId: string;
   readonly mySlot: number | null;
+  readonly onChoose: () => void;
 }): JSX.Element {
   const { report } = props;
   if (firstRound(report).length > 0) {
     const why = readFailed(report)
       ? `${FAILED}, so these come from how people usually draft. ${FAILED_HELP}`
-      : "This league has no earlier draft, so these come from how people usually draft.";
+      : report.unused.length > 0
+        ? `${unusedWords(report).join(" ")} So these come from how people usually draft.`
+        : "This league has no earlier draft, so these come from how people usually draft.";
     return <Board report={report} mySlot={props.mySlot} why={why} />;
   }
   const [title, why] = emptyWords(report, props.platform);
@@ -253,6 +271,7 @@ function NoPast(props: {
           label: "Practice against this league",
           href: practiceHref(props.platform, props.leagueId),
         }}
+        link={{ label: "Choose another league", onClick: props.onChoose }}
       >
         {why}
       </Empty>
@@ -274,9 +293,14 @@ export function Report(props: {
         <h2 id="osc-summary-title" class="osc-headline">
           {seasonsText(report)}
         </h2>
+        {unusedWords(report).map((words) => (
+          <p key={words} class="otl-note">
+            {words}
+          </p>
+        ))}
         {fresh !== "" && <p class="otl-note">{fresh}</p>}
         <details class="osc-fold">
-          <summary>How this is figured</summary>
+          <summary>How this works</summary>
           <p class="otl-note">{report.method}</p>
           {report.notes.length > 0 && (
             <ul class="osc-notes">
@@ -287,6 +311,10 @@ export function Report(props: {
           )}
         </details>
       </section>
+      {report.season !== null &&
+        report.season < new Date(props.now ?? Date.now()).getFullYear() && (
+          <p class="otl-note">Numbered by last season's draft spots.</p>
+        )}
       <Board report={report} mySlot={props.mySlot ?? null} />
     </>
   );
@@ -333,28 +361,33 @@ function tapped(player: LikelyPick, pick: string): TapPlayer {
       tiles: [
         { name: `Goes at ${pick}`, value: shareText(player.probability), under: "of test drafts" },
       ],
-      ways: [{ label: "See the tier list", href: "/app/board/" }],
+      ways: [{ label: "See the Board", href: "/app/board/" }],
     },
   };
 }
 
 interface Spot {
-  readonly team: string;
+  readonly team: string | null;
   readonly pick: EarlyPick;
   readonly player: LikelyPick;
-  /** "1.03" */
+  /** "1.03", or "3rd pick" while the draft order isn't set. */
   readonly at: string;
 }
 
 /** Each round 1 pick with a likeliest player, in order; none when there are fewer than two. */
 function firstRound(report: ScoutingReport): readonly Spot[] {
-  const spots = report.leaguemates.flatMap((mate) =>
-    mate.earlyPicks.flatMap((pick) => {
-      const player = pick.likely[0];
-      if (pick.round !== 1 || player === undefined) return [];
-      return [{ team: mate.teamName, pick, player, at: pickLabel(pick, report.teams) }];
-    }),
-  );
+  const unset = report.openPicks.length > 0;
+  const picks = unset
+    ? report.openPicks.map((pick) => ({ team: null, pick }))
+    : report.leaguemates.flatMap((mate) =>
+        mate.earlyPicks.map((pick) => ({ team: mate.teamName, pick })),
+      );
+  const spots = picks.flatMap(({ team, pick }) => {
+    const player = pick.likely[0];
+    if (pick.round !== 1 || player === undefined) return [];
+    const at = unset ? `${ordinal(pick.pickNo)} pick` : pickLabel(pick, report.teams);
+    return [{ team, pick, player, at }];
+  });
   return spots.length < 2 ? [] : spots.sort((a, b) => a.pick.pickNo - b.pick.pickNo);
 }
 
@@ -364,12 +397,18 @@ function FirstRound(props: {
   readonly why: string | undefined;
 }): JSX.Element | null {
   const { report, why } = props;
+  const unset = report.openPicks.length > 0;
   const spots = firstRound(report);
   if (spots.length === 0) return null;
   return (
     <section class="osc-first" aria-labelledby="osc-first-title">
       <h2 id="osc-first-title">Round 1, likeliest player at each pick</h2>
-      {why !== undefined && <p class="osc-why">{why}</p>}
+      {(why !== undefined || unset) && (
+        <p class="osc-why">
+          {why !== undefined && <span>{why} </span>}
+          {unset && <span>Your draft order isn't set yet.</span>}
+        </p>
+      )}
       <ol style={{ "--across": spots.length % 6 === 0 ? 6 : spots.length % 4 === 0 ? 4 : 5 }}>
         {spots.map(({ team, pick, player, at }) => (
           <li key={pick.pickNo} class="ot-taps" style={{ "--team": teamWash(player.nflTeam) }}>
@@ -377,7 +416,7 @@ function FirstRound(props: {
               <b>{at}</b> {team}
             </span>
             <Tap
-              player={tapped(player, at)}
+              player={tapped(player, unset ? `the ${at}` : at)}
               pic={<PlayerPic source="sleeper" player={{ ...player, team: player.nflTeam }} />}
             />
             <span class="osc-first-name">

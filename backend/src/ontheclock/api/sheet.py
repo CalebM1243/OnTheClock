@@ -73,6 +73,8 @@ async def _sheet(
     predictions: Predictions,
     session: DraftSession,
     manager_id: str,
+    *,
+    rookies: bool = False,
 ) -> Sheet:
     try:
         return await make_sheet(
@@ -82,6 +84,7 @@ async def _sheet(
             manager_id,
             client_address(request),
             owner=feature_on(request, EXPERT_MIX),
+            rookies=rookies,
         )
     except AdviceNotSetUpError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
@@ -116,7 +119,9 @@ async def sheet_from_settings(
     manager_id = context.slot_to_manager_id[body.slot]
     try:
         async with sessions.use(context) as session:
-            return await _sheet(request, advice, predictions, session, manager_id)
+            return await _sheet(
+                request, advice, predictions, session, manager_id, rookies=body.pool == "rookies"
+            )
     except SessionNotReadyError as exc:
         raise HTTPException(status_code=503, detail=str(exc), headers={"Retry-After": "2"}) from exc
 

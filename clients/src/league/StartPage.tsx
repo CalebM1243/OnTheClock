@@ -12,6 +12,7 @@ import { PageTitle } from "../site/PageTitle";
 import { useAccountProbe } from "../site/account-probe";
 import { LeagueChooser, type ChooserProps } from "./LeagueChooser";
 import { hasPlatform, loadEspnLeagues, TYPED_USER_KEY } from "./load";
+import { NoLeagueYet } from "./StartFoot";
 
 const GIVES: readonly { readonly icon: IconName; readonly name: string; readonly text: string }[] =
   [
@@ -89,9 +90,8 @@ export function StartPage(props: ChooserProps): JSX.Element {
             Where is your league?
           </h2>
           <LeagueChooser {...props} start />
-          <p class="otl-start-none">
-            No league yet? <a href="/app/practice/">Try a practice draft</a>
-          </p>
+          {/* ESPN's own line comes with its chooser, which knows what it is showing. */}
+          {props.platform === "espn" ? null : <NoLeagueYet />}
         </section>
         <WhatYouGet />
       </div>

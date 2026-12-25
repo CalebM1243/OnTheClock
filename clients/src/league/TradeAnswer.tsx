@@ -7,15 +7,17 @@ import type { JSX } from "preact";
 import { useEffect, useRef } from "preact/hooks";
 
 import type { StartOut, TradeAnalysisOut, TradeSideOut } from "../core/api.gen";
+import { listed, unratedWords } from "../core/idp";
 import { TeamDisc } from "../site/TeamDisc";
+import type { Go } from "./GoLink";
 import { More } from "./More";
 import { NeedsKey } from "./NeedsKey";
 import { Pic } from "./pics";
-import { plural } from "./plural";
 import { Figure, type Tone } from "./TeamRow";
 import { signed, type LoadedTrade } from "./trade-load";
-import { MarkButtons, type OffersState } from "./TradeOffers";
+import type { OffersState } from "./TradeOffers";
 import { Faces, names, teamNumber } from "./TradePieces";
+import { SendRow } from "./TradeSend";
 
 export function Result(props: {
   readonly result: LoadedTrade;
@@ -24,12 +26,16 @@ export function Result(props: {
   readonly mine: string | null;
   /** The person's own team, whichever side it is on (null: not known). */
   readonly you: string | null;
+  /** The league on ESPN or Sleeper, where an offer is made. */
+  readonly go: Go;
 }): JSX.Element {
   const { result } = props;
   // The answer is below the two sides: bring it into view.
   const shown = useRef<HTMLElement>(null);
   useEffect(() => {
     shown.current?.scrollIntoView?.({ block: "nearest" });
+    // The button that asked leaves with the answer: don't let focus fall to the page's top.
+    if (document.activeElement === document.body) shown.current?.focus({ preventScroll: true });
   }, [result]);
   if (result.kind === "needs-key") return <NeedsKey wrongKey={result.wrongKey} />;
   if (result.kind !== "ok") {
@@ -41,16 +47,25 @@ export function Result(props: {
   }
   const { analysis } = result;
   const you = analysis.sides.some((s) => s.teamId === props.you) ? props.you : null;
+  const { unrated, counted } = leftOut(analysis);
+  const judged = unrated.length === 0;
   return (
     <section
       ref={shown}
       class="ots-card otl-topcard otl-answer"
       aria-labelledby="otl-trade-result"
       aria-live="polite"
+      tabIndex={-1}
     >
-      <h2 id="otl-trade-result">What this trade changes</h2>
-      <Verdict analysis={analysis} you={you} />
-      <p class="otl-trade-confidence">{confidenceLine(analysis, you)}</p>
+      <h2 id="otl-trade-result">{judged ? "What this trade changes" : "Not judged"}</h2>
+      {judged ? (
+        <>
+          <Verdict analysis={analysis} you={you} />
+          <p class="otl-trade-confidence">{confidenceLine(analysis, you)}</p>
+        </>
+      ) : (
+        <p>{unratedWords(unrated)}</p>
+      )}
       <div class="otl-halves">
         {analysis.sides.map((side) => (
           <SideView
@@ -58,34 +73,64 @@ export function Result(props: {
             side={side}
             weeksCounted={analysis.weeksCounted}
             you={side.teamId === you}
+            without={judged ? null : counted ? listed(unrated) : ""}
           />
         ))}
       </div>
-      <AnalyzedMarks analysis={analysis} offers={props.offers} mine={props.mine} />
-      {!analysis.byesKnown && (
+      {props.mine !== null && analysis.sides[0]?.teamId === props.mine && (
+        <SendRow
+          analysis={analysis}
+          offers={props.offers}
+          go={props.go}
+          worse={judged && toneFor(analysis.sides[0].value) === "down"}
+        />
+      )}
+      {!analysis.byesKnown && counted && (
         <p class="otl-note">
           Byes are missing from the numbers: the season's schedule couldn't be read, so at most next
           week's bye is known.
         </p>
       )}
-      <More label="How far to trust this">
-        <p class="otl-note">
-          Estimate, not a promise, and not advice on whether to accept. Each team's number is the
-          change in its best starting lineup's projected points over weeks {analysis.week} to{" "}
-          {analysis.week + analysis.weeksCounted - 1}. The lineup counts players missing games as
-          often as their projections say and fills open spots from the waiver wire, so a player who
-          would not start for a team adds nothing to it. Playoff odds are not shown. The points
-          shown are scaled to what the lineup gap really brought on past trades.
-          {analysis.byesKnown && " Byes are in the numbers (from the season's schedule)."}
-        </p>
+      <Trust analysis={analysis} judged={judged} />
+    </section>
+  );
+}
+
+function Trust(props: {
+  readonly analysis: TradeAnalysisOut;
+  readonly judged: boolean;
+}): JSX.Element {
+  const { analysis, judged } = props;
+  return (
+    <More label="How far to trust this">
+      <p class="otl-note">
+        Estimate, not a promise, and not advice on whether to accept. Each team's number is the
+        change in its best starting lineup's projected points over weeks {analysis.week} to{" "}
+        {analysis.week + analysis.weeksCounted - 1}. The lineup counts players missing games as
+        often as their projections say and fills open spots from the waiver wire, so a player who
+        would not start for a team adds nothing to it. Playoff odds are not shown. The points shown
+        are scaled to what the lineup gap really brought on past trades.
+        {analysis.byesKnown && " Byes are in the numbers (from the season's schedule)."}
+      </p>
+      {judged && (
         <p class="otl-note">
           How far to trust it: on 8,116 real Sleeper trades from 2022 to 2025 with a clear winner,
           that weren't used to choose it, this number named the side that gained more 60% of the
           time. It's far from a sure call: injuries and the managers' later moves change a lot.
         </p>
-      </More>
-    </section>
+      )}
+    </More>
   );
+}
+
+/** The traded players the number can't count (individual defenders), and whether anyone
+ * rated changes hands. Half of such a trade isn't counted: nothing is said about who wins. */
+function leftOut(analysis: TradeAnalysisOut) {
+  const gets = analysis.sides.flatMap((s) => s.gets);
+  return {
+    unrated: gets.filter((p) => p.unrated === true).map((p) => p.name),
+    counted: gets.some((p) => p.unrated !== true),
+  };
 }
 
 /** Below this many points the trade is about even for the person. */
@@ -105,10 +150,27 @@ export function verdictWords(value: number): string {
       : "Worse for you";
 }
 
-/** " (+2.1 a week)", or nothing when a week rounds to 0.0 (a small total over many weeks). */
-export function perWeekText(value: number, weeksCounted: number): string {
-  const each = (Math.abs(value) / Math.max(weeksCounted, 1)).toFixed(1);
-  return weeksCounted <= 1 || Number(each) === 0 ? "" : ` (${value > 0 ? "+" : "-"}${each} a week)`;
+/** The time a gain covers, said the same way on every page (#1473). */
+function timeWords(weeks: number): string {
+  return weeks === 1 ? "this week" : `next ${weeks} weeks`;
+}
+
+/** A side's change: points a week large, as on a trade idea, and the whole stretch small
+ * under it. */
+function Change(props: { readonly total: number; readonly weeks: number }): JSX.Element {
+  const { total, weeks } = props;
+  return (
+    <span class="otl-change">
+      <Figure tone={toneFor(total)} under="a week">
+        {signed(total / Math.max(weeks, 1))}
+      </Figure>
+      {weeks > 1 && (
+        <span class="otl-change-total">
+          {signed(total)}, {timeWords(weeks)}
+        </span>
+      )}
+    </span>
+  );
 }
 
 /** The answer in one glance, when the person's own team is in the trade. It names what
@@ -124,42 +186,10 @@ function Verdict(props: {
     <div class="otl-verdict">
       <div class="otl-side-words">
         <strong>{verdictWords(side.value)}</strong>
-        <span class="otl-team-sub">
-          Change in your best lineup's projected points over {plural(weeksCounted, "week")}
-          {perWeekText(side.value, weeksCounted)}
-        </span>
+        <span class="otl-team-sub">Change in your best lineup's projected points</span>
       </div>
-      <Figure tone={toneFor(side.value)} under="pts">
-        {signed(side.value)}
-      </Figure>
+      <Change total={side.value} weeks={weeksCounted} />
     </div>
-  );
-}
-
-/** "I offered this" for a trade analyzed here, when it is the person's team giving. */
-function AnalyzedMarks(props: {
-  readonly analysis: TradeAnalysisOut;
-  readonly offers: OffersState;
-  readonly mine: string | null;
-}): JSX.Element | null {
-  const { analysis, mine } = props;
-  const [you, them] = analysis.sides;
-  if (you === undefined || them === undefined || you.teamId !== mine) return null;
-  const weeks = Math.max(analysis.weeksCounted, 1);
-  return (
-    <MarkButtons
-      state={props.offers}
-      what={`${names(you.gives, ", ")} for ${names(you.gets, ", ")}`}
-      entry={{
-        teamId: them.teamId,
-        label: them.label,
-        gives: you.gives.map((p) => p.playerId),
-        gets: you.gets.map((p) => p.playerId),
-        week: analysis.week,
-        yourWeekly: Math.round((you.value / weeks) * 10) / 10,
-        theirWeekly: Math.round((them.value / weeks) * 10) / 10,
-      }}
-    />
   );
 }
 
@@ -180,7 +210,7 @@ export function confidenceLine(analysis: TradeAnalysisOut, you: string | null = 
     const who = you === confidence.favoured ? "you" : (ahead?.label ?? "the other team");
     return `In past trades this lopsided, the side ahead (here ${who}) came out ahead ${percent} of the time.`;
   }
-  return `${ahead?.label ?? "One side"} is ahead by ${confidence.gap.toFixed(0)} points on this number, over ${plural(analysis.weeksCounted, "week")}. In real trades this lopsided, with about as many weeks left and players moving, the side ahead came out ahead ${percent} of the time.`;
+  return `${ahead?.label ?? "One side"} is ahead by ${confidence.gap.toFixed(0)} points on this number, ${timeWords(analysis.weeksCounted)}. In real trades this lopsided, with about as many weeks left and players moving, the side ahead came out ahead ${percent} of the time.`;
 }
 
 function SideView(props: {
@@ -188,17 +218,26 @@ function SideView(props: {
   readonly weeksCounted: number;
   /** This side is the person's own team. */
   readonly you: boolean;
+  /** `null`: the trade is judged. Else the players its number leaves out, or "" when no
+   * number is shown because nobody rated changes hands. */
+  readonly without: string | null;
 }): JSX.Element {
-  const { side } = props;
+  const { side, without } = props;
   return (
     <div class="otl-trade-side">
       <div class="otl-half-team">
         <TeamDisc team={teamNumber(side.teamId)} name={side.label} mine={props.you} />
         <h3>{props.you ? `${side.label} (you)` : side.label}</h3>
-        <Figure tone={toneFor(side.value)} under="pts">
-          {signed(side.value)}
-        </Figure>
+        {without === null && <Change total={side.value} weeks={props.weeksCounted} />}
       </div>
+      {without !== null && without !== "" && (
+        <div class="otl-without">
+          <span class="otl-team-sub">Without {without}</span>
+          <Figure tone="flat" under="pts">
+            {signed(side.value)}
+          </Figure>
+        </div>
+      )}
       <div>
         <h4>{props.you ? "You get" : "Gets"}</h4>
         <Faces players={side.gets} />
@@ -206,7 +245,7 @@ function SideView(props: {
       {side.dropped.length > 0 && (
         <p class="otl-team-sub">Has to drop {names(side.dropped, ", ")} to fit the roster.</p>
       )}
-      {(side.starts.length > 0 || side.weekly.length > 0) && (
+      {without === null && (side.starts.length > 0 || side.weekly.length > 0) && (
         <More label="Lineup changes and each week">
           <div class="otl-side-detail">
             <Starts side={side} weeks={props.weeksCounted} />
