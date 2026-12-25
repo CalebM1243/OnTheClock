@@ -39,6 +39,7 @@ from ontheclock.adapters.errors import (
     PlatformUnavailableError,
     UnexpectedPayloadError,
 )
+from ontheclock.api.listed import listed_players, with_names
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.turns import places_of
 from ontheclock.api.waivers import (
@@ -385,7 +386,8 @@ async def sleeper_trade_league(
     user: SleeperUser | None = None,
 ) -> TradeLeagueOut:
     league = await _sleeper_league(service, league_id, user, owner=feature_on(request, STAND_IN))
-    return await asyncio.to_thread(league_out, league)
+    out = await asyncio.to_thread(league_out, league)
+    return with_names(out, listed_players(request.app))
 
 
 @router.post(
@@ -400,7 +402,8 @@ async def sleeper_trade_analysis(
     service: Annotated[TradeService, Depends(get_trades)],
 ) -> TradeAnalysisOut:
     league = await _sleeper_league(service, league_id, None, owner=feature_on(request, STAND_IN))
-    return await _analyze(request.app, league, body)
+    out = await _analyze(request.app, league, body)
+    return with_names(out, listed_players(request.app))
 
 
 # ----------------------------------------------------------------- trade ideas

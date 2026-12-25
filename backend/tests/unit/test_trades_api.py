@@ -37,6 +37,7 @@ from ontheclock.trades.store import (
 )
 from ontheclock.waivers.espn import EspnWaiverSnapshot
 from tests.conftest import FakeSleeperAPI
+from tests.espn_helpers import read_player_list, whole_list
 from tests.trade_helpers import make_league
 from tests.unit.test_waiver_espn import LEAGUE as ESPN_LEAGUE
 from tests.unit.test_waiver_espn import _snapshot
@@ -813,3 +814,20 @@ def test_a_named_player_reaches_the_finder_and_is_kept_apart_from_the_usual_idea
         api.post(f"{ROUTE}/trade-ideas", json={"team": "1", "give": "r1"})
         api.post(f"{ROUTE}/trade-ideas", json={"team": "1"})  # kept
     assert asked == [(None, None), ("r2", None), (None, "r1")]
+
+
+def test_a_defender_is_shown_by_name(league: FakeSleeperAPI) -> None:
+    league.responses["/players/nfl"] = whole_list({
+        "4148": {"player_id": "4148", "first_name": "Bobby", "last_name": "Backer",
+                 "position": "LB", "team": "WAS", "active": True},
+    })  # fmt: skip
+    league.responses[f"/league/{LEAGUE}/rosters"] = [
+        _roster(1, ME, ["q1", "r1", "w1", "4148"], 6),
+        _roster(2, "2", ["q2", "r2", "w2"], 5),
+    ]
+    with _api() as api:
+        read_player_list(api)
+        teams = api.get(f"{ROUTE}/trade-league", params={"user": "me_user"}).json()["teams"]
+    backer = next(p for t in teams for p in t["players"] if p["playerId"] == "4148")
+    assert (backer["name"], backer["team"]) == ("Bobby Backer", "WAS")
+    assert (backer["position"], backer["rosPoints"]) == (None, 0)

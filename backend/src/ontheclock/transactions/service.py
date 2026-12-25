@@ -15,6 +15,7 @@ from ontheclock.adapters.errors import (
     PlatformUnavailableError,
     UnexpectedPayloadError,
 )
+from ontheclock.adapters.espn.players import SleeperPlayer
 from ontheclock.adapters.sleeper import SleeperClient
 from ontheclock.adapters.sleeper.seasons import finished_week, obj, to_league_season
 from ontheclock.adapters.sleeper.team_names import read_team_names
@@ -59,9 +60,16 @@ def _standings(season: LeagueSeason) -> dict[int, Standing]:
 
 class TransactionService:
     def __init__(
-        self, client: SleeperClient, *, monotonic: Callable[[], float] = time.monotonic
+        self,
+        client: SleeperClient,
+        *,
+        monotonic: Callable[[], float] = time.monotonic,
+        listed: Callable[[], Mapping[str, SleeperPlayer]] = dict,
     ) -> None:
+        """``listed``: Sleeper's player list as held now, for the names of players without
+        a projection (defensive players)."""
         self._client = client
+        self._listed = listed
         self._monotonic = monotonic
         self._kept: dict[str, _Kept] = {}
         self._lock = asyncio.Lock()
@@ -157,6 +165,9 @@ class TransactionService:
             raise TransactionsNotReadyError(str(exc)) from exc
         team_names = await read_team_names(self._client, league_id, rosters)
         names, positions, teams = await self._players(season)
+        listed = self._listed()
+        names = {**{p: x.name for p, x in listed.items() if x.name}, **names}
+        teams = {**{p: x.team for p, x in listed.items() if x.team}, **teams}
         try:
             data, moves_in = await asyncio.to_thread(season_input, league_season, positions)
         except ReplayError as exc:
