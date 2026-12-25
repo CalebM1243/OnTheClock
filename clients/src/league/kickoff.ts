@@ -16,6 +16,14 @@ export function nextKickoff(now: number): number {
   return now <= own ? own : openingThursday(year + 1);
 }
 
+/** No season is on or about to start: from early January (fantasy seasons are over) until a
+ * month before the next opening game. */
+export function isBetweenSeasons(now: number): boolean {
+  const year = new Date(now).getUTCFullYear();
+  const soon = now >= openingThursday(year) - 30 * DAY;
+  return now > openingThursday(soon ? year : year - 1) + 120 * DAY;
+}
+
 /** "About 16 weeks to kickoff"; days once it is under three weeks. */
 export function toKickoff(now: number): string {
   const days = Math.max(0, Math.round((nextKickoff(now) - now) / DAY));
