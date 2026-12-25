@@ -862,6 +862,12 @@ export interface LastSaleOut {
   readonly yourBid: number | null;
 }
 
+export interface LeagueChoice {
+  readonly leagueId: string;
+  readonly platform: "sleeper" | "espn";
+  readonly username: string | null;
+}
+
 /**
  * What This week says of the week before, without the rest of its story.
  */
@@ -1807,6 +1813,12 @@ export type RosterSlot = (typeof RosterSlot_VALUES)[number];
  */
 export interface SaidPresence {
   readonly teams: readonly TeamPresence[];
+}
+
+export interface SavedLeagueOut {
+  readonly leagueId: string | null;
+  readonly platform: "sleeper" | "espn" | null;
+  readonly username: string | null;
 }
 
 /**

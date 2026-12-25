@@ -13,14 +13,14 @@ const ONE_DAY_SECONDS = 86_400;
 const MAX_TEXT = 100;
 
 /** `text` as a whole league's link, or `null` for anything else. */
-function carried(text: string): DeepLink | null {
+export function carried(text: string): DeepLink | null {
   if (text.length > MAX_TEXT) return null;
   const link = parseDeepLink(text);
   if (link === null || link.tab !== "lineup" || link.leagueId === null) return null;
   return text === linkText(link.platform, link.leagueId, link.username) ? link : null;
 }
 
-function linkText(
+export function linkText(
   platform: Platform | null,
   leagueId: string,
   username: string | null,

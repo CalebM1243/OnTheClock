@@ -53,6 +53,7 @@ HOLDERS: dict[str, str] = {
     "ontheclock.problems.store.ProblemStore": "problem-reports",
     "ontheclock.rewind.service.RewindService": "draft-rewinds",
     "ontheclock.rivalry.store.RivalryStore": "espn-rivalries",
+    "ontheclock.saved_league.SavedLeagues": "saved-league",
     "ontheclock.scouting.store.ReportStore": "espn-scouting",
     "ontheclock.sessions.predictions.PredictionService": "autopick-marks",
     "ontheclock.trades.offers.OfferStore": "trade-offers",

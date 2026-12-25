@@ -194,6 +194,8 @@ NOT_COUNTED: Mapping[tuple[str, str], str] = {
         "GET /access",
         "GET /account",
         "DELETE /account",
+        "GET /account/league",
+        "PUT /account/league",
         "GET /account/connections",
         "DELETE /account/connections/{connection_id}",
         "DELETE /espn/leagues/{league_id}/share",
