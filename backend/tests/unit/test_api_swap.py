@@ -442,3 +442,42 @@ def test_the_stand_in_switch_is_read_as_the_waiver_page_reads_it(
         assert api.get(f"{ROUTE}/player", params={**USER, "name": "Fay Free"}).status_code == 200
     assert len(seen) == 2  # the page, then one read for swap and player together
     assert seen[0] is seen[1] is (level != "off")
+
+
+async def test_old_reads_are_let_go_and_only_a_few_are_kept() -> None:
+    from types import SimpleNamespace
+    from typing import cast
+
+    from ontheclock.waivers.service import WaiverService
+    from ontheclock.waivers.swap_sleeper import CACHE_KEPT, CACHE_SECONDS, SwapReads
+
+    clock = [0.0]
+    reads = SwapReads(monotonic=lambda: clock[0])
+
+    async def advice_inputs(*args: Any, **kwargs: Any) -> Any:
+        return object()
+
+    async def league_users(league_id: str) -> Any:
+        return []
+
+    service = cast(
+        WaiverService,
+        SimpleNamespace(advice_inputs=advice_inputs, league_users=league_users),
+    )
+    import ontheclock.waivers.swap_sleeper as module
+
+    monkey = pytest.MonkeyPatch()
+    monkey.setattr(module, "sleeper_context", lambda read, users: object())
+    try:
+        for n in range(CACHE_KEPT + 10):
+            await reads.context(service, str(n), "me", lines=None, owner=False)
+        assert len(reads._kept) == CACHE_KEPT
+        assert set(reads._kept) == {(str(n), "me", False) for n in range(10, CACHE_KEPT + 10)}
+        clock[0] = CACHE_SECONDS + 1
+        await reads.context(service, "new", "me", lines=None, owner=False)
+        assert list(reads._kept) == [("new", "me", False)]  # the old ones were let go
+        clock[0] = 3 * CACHE_SECONDS
+        reads._forget_old()
+        assert not reads._kept
+    finally:
+        monkey.undo()

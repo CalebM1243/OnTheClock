@@ -22,7 +22,7 @@ from ontheclock.waivers.swap import Context
 CACHE_SECONDS = 30.0
 """How long one league's context is reused. The waiver page reads the league on every ask
 (claims change it by the minute); a conversation asks several questions in a few seconds."""
-CACHE_KEPT = 64
+CACHE_KEPT = 16
 
 WEEK_SOURCES = {
     "sleeper": "Sleeper's projection for this week",
@@ -111,6 +111,7 @@ class SwapReads:
         refresh: bool = False,
     ) -> Context:
         key = (league_id, username.casefold(), owner)
+        self._forget_old()
         lock = self._locks.get(key)
         if lock is None:
             lock = self._locks[key] = asyncio.Lock()
@@ -126,6 +127,14 @@ class SwapReads:
             context = await asyncio.to_thread(sleeper_context, read, users)
             self._kept[key] = (context, self._monotonic())
             self._kept.move_to_end(key)
-            while len(self._kept) > CACHE_KEPT:
-                self._kept.popitem(last=False)
+            self._forget_old()
             return context
+
+    def _forget_old(self) -> None:
+        """Let go of reads older than :data:`CACHE_SECONDS`, and of the oldest beyond
+        :data:`CACHE_KEPT` (a read of a big league is about a megabyte)."""
+        now = self._monotonic()
+        for key in [k for k, (_, at) in self._kept.items() if now - at >= CACHE_SECONDS]:
+            del self._kept[key]
+        while len(self._kept) > CACHE_KEPT:
+            self._kept.popitem(last=False)
