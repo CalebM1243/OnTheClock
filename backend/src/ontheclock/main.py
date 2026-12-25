@@ -705,7 +705,9 @@ def _espn_alert_reader(app: FastAPI) -> espn_alerts.EspnReader:
             store = playoff_odds.get_odds_store_of(app)
             return with_espn_playoffs(week, store.get(caller_key(account_id), league_id))
 
-    return espn_alerts.EspnReader(_espn_kept(app), news, week_of, label=label)
+    return espn_alerts.EspnReader(
+        _espn_kept(app), news, week_of, label=label, pages=_espn_pages(app)
+    )
 
 
 def _espn_waiver_reader(app: FastAPI) -> espn_alerts.EspnWaiverReader:
