@@ -68,7 +68,8 @@ function useLeagueState(props: TabProps): Known | null {
         done({ league, state: null, name: null });
       } else {
         void loadSleeperState(fetch, serverUrl, token, sleeperId).then((read) => {
-          if (read?.leagueKind !== undefined) rememberKind(storage, sleeperId, read.leagueKind);
+          if (live && read?.leagueKind !== undefined)
+            rememberKind(storage, sleeperId, read.leagueKind);
           done({ league, state: read?.state ?? null, name: read?.name ?? null });
         });
       }
