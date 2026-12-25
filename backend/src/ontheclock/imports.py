@@ -53,11 +53,17 @@ production the server keeps no imports without both (:func:`ontheclock.main`). R
 written before a key was set are sealed when the store next opens with one. The
 account, league and season columns stay plain keyed hashes, so deleting by them works
 without the key.
+
+**After a rollback** a draft saved by a newer version may hold a field this one doesn't
+know (#1295). Opening the store only checks that the key opens each draft, so the server
+starts; the export skips such a draft and leaves it in the file, and its league is still
+listed so its owner can delete it.
 """
 
 from __future__ import annotations
 
 import contextlib
+import json
 import logging
 import shutil
 import sqlite3
@@ -67,6 +73,8 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+
+from pydantic import ValidationError
 
 from ontheclock.damaged import verify
 from ontheclock.prediction.corpus import CorpusDraft, UserHasher
@@ -342,30 +350,41 @@ class ImportStore:
     def _context(account: str, league: str, season: str) -> str:
         return f"imports\n{account}\n{league}\n{season}"
 
-    def _seal(self, account: str, league: str, season: str, draft: CorpusDraft) -> str:
-        text = draft.model_dump_json()
+    def _seal(self, account: str, league: str, season: str, text: str) -> str:
         if self._key is None:
             return text
         return self._key.seal(text, self._context(account, league, season))
 
-    def _draft(self, account: str, league: str, season: str, stored: str) -> CorpusDraft:
-        if is_sealed(stored):
-            if self._key is None:
-                raise SealError("imported drafts are sealed and no data key is set")
-            stored = self._key.open(stored, self._context(account, league, season))
-        return CorpusDraft.model_validate_json(stored)
+    def _open(self, account: str, league: str, season: str, stored: str) -> str:
+        """The stored draft's JSON. Raises :class:`SealError` if the key can't open it."""
+        if not is_sealed(stored):
+            return stored
+        if self._key is None:
+            raise SealError("imported drafts are sealed and no data key is set")
+        return self._key.open(stored, self._context(account, league, season))
+
+    def _platform(self, account: str, league: str, season: str, stored: str) -> str:
+        """Read from the plain JSON, so a league saved by a newer version is still listed."""
+        try:
+            found = json.loads(self._open(account, league, season, stored))["platform"]
+        except (ValueError, KeyError, TypeError, RecursionError) as exc:
+            if isinstance(exc, SealError):
+                raise
+            return ""
+        return found if isinstance(found, str) else ""
 
     def _check_and_seal(self) -> None:
         """At open: every sealed draft must open with this key (a wrong or missing key
         is found now, not at the first read), and with a key, drafts stored without
-        one are sealed. A migration's batch is tiny (at most 50 leagues x 10 seasons
-        per account)."""
+        one are sealed. Nothing else is checked: a draft this version can't read must
+        not stop the start (#1295). A migration's batch is tiny (at most 50 leagues x
+        10 seasons per account)."""
         rows = self._db.execute("SELECT id, account, league, season, draft FROM imports").fetchall()
         plain = []
         for row_id, account, league, season, stored in rows:
-            draft = self._draft(account, league, season, stored)  # raises if it can't
+            text = self._open(account, league, season, stored)  # raises if it can't
             if self._key is not None and not is_sealed(stored):
-                plain.append((self._seal(account, league, season, draft), row_id))
+                plain.append((self._seal(account, league, season, text), row_id))
         if plain:
             with self._writing() as db:
                 db.executemany("UPDATE imports SET draft = ? WHERE id = ?", plain)
@@ -453,7 +472,10 @@ class ImportStore:
                 return 0
             if league not in leagues and len(leagues) >= MAX_LEAGUES:
                 raise ImportLimitError(f"an account may keep {MAX_LEAGUES} imported leagues")
-            sealed = [(a, lg, season, self._seal(a, lg, season, d)) for a, lg, season, d in rows]
+            sealed = [
+                (a, lg, season, self._seal(a, lg, season, d.model_dump_json()))
+                for a, lg, season, d in rows
+            ]
             self._check_room(db, account, league, sealed)
             db.executemany(
                 "INSERT INTO imports (account, league, season, draft, added_at) "
@@ -556,7 +578,7 @@ class ImportStore:
             known = out.get(league)
             added_at = datetime.fromisoformat(added)
             if known is None:
-                platform = self._draft(account, league, season, draft).platform
+                platform = self._platform(account, league, season, draft)
                 out[league] = ImportedLeague(league, platform, (season,), added_at)
             else:
                 out[league] = ImportedLeague(
@@ -566,7 +588,8 @@ class ImportStore:
 
     def export(self) -> Iterator[CorpusDraft]:
         """Every imported draft once (a league imported by several accounts gives each
-        season once), in corpus format."""
+        season once), in corpus format. One this version can't read is left out, and
+        stays in the file."""
         self._require_readable()
         self.expire()
         with self._lock:
@@ -574,8 +597,16 @@ class ImportStore:
                 "SELECT account, league, season, draft FROM imports WHERE id IN ("
                 "SELECT MAX(id) FROM imports GROUP BY league, season) ORDER BY league, season"
             ).fetchall()
-        for account, league, season, draft in rows:
-            yield self._draft(account, league, season, draft)
+        unread = 0
+        for account, league, season, stored in rows:
+            try:
+                draft = CorpusDraft.model_validate_json(self._open(account, league, season, stored))
+            except ValidationError:
+                unread += 1
+                continue
+            yield draft
+        if unread:  # a count only: never whose
+            log.warning("imports: %d stored drafts can't be read by this version", unread)
 
     def count(self, account: str) -> int:
         """Drafts kept for ``account`` (one per league and season)."""

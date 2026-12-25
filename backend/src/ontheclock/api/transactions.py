@@ -44,10 +44,10 @@ from ontheclock.trades.tendency import Event
 from ontheclock.transactions.draft import DraftCard, grade_draft
 from ontheclock.transactions.espn import (
     EspnHistorySnapshot,
+    espn_about,
     espn_draft_names,
     espn_draft_picks,
     espn_input,
-    espn_photo,
     espn_schedule,
     kept_for_the_winter,
     last_week_in,
@@ -57,7 +57,7 @@ from ontheclock.transactions.espn import (
 )
 from ontheclock.transactions.grade import grade_season
 from ontheclock.transactions.regret import RegretCard, regret_of
-from ontheclock.transactions.report import Card, card_of
+from ontheclock.transactions.report import Card, CardPlayer, card_of
 from ontheclock.transactions.service import TransactionService, TransactionsNotReadyError
 from ontheclock.transactions.store import CardStore
 from ontheclock.transactions.whatif import WhatIf, whatif_of
@@ -72,6 +72,14 @@ BODY_SECONDS = 15.0
 """How long a client may take to send a history: the grading slot is held meanwhile."""
 
 
+class CardPlayerOut(DomainModel):
+    player_id: str
+    name: str
+    position: str | None
+    team: str | None
+    """NFL team letters; None for a player no longer listed (and everyone on ESPN)."""
+
+
 class CardSideOut(DomainModel):
     team: int
     gets: list[str]
@@ -80,9 +88,9 @@ class CardSideOut(DomainModel):
     """Starting-lineup points this side gained from the move over the weeks counted
     (negative: lost), against the same team had the move never happened."""
     weeks: int
-    gets_photos: list[str]
-    gives_photos: list[str]
-    """Headshot addresses lined up with gets and gives ("" for none, such as a defense)."""
+    gets_players: list[CardPlayerOut]
+    gives_players: list[CardPlayerOut]
+    """The same players as gets and gives, with what a page needs to draw them."""
     first_week: int | None
     trail: list[float]
     """Running total of the gain after each week counted from first_week on (for the chart)."""
@@ -360,6 +368,13 @@ class RegretOut(DomainModel):
         )  # fmt: skip
 
 
+def _card_players(players: tuple[CardPlayer, ...]) -> list[CardPlayerOut]:
+    return [
+        CardPlayerOut(player_id=p.player_id, name=p.name, position=p.position, team=p.team)
+        for p in players
+    ]
+
+
 class TransactionCard(DomainModel):
     moves: list[CardMoveOut]
     """Biggest swing first."""
@@ -387,8 +402,8 @@ class TransactionCard(DomainModel):
                     sides=[
                         CardSideOut(team=s.team, gets=list(s.gets), gives=list(s.gives),
                                     gain=s.gain, weeks=s.weeks,
-                                    gets_photos=list(s.gets_photos),
-                                    gives_photos=list(s.gives_photos),
+                                    gets_players=_card_players(s.gets_players),
+                                    gives_players=_card_players(s.gives_players),
                                     first_week=s.first_week, trail=list(s.trail),
                                     trail_weeks=list(s.trail_weeks))
                         for s in m.sides
@@ -564,7 +579,7 @@ async def _grade(snapshot: EspnHistorySnapshot, read_at: datetime) -> _Graded:
         len(data.rosters),
         team_names(snapshot),
         data,
-        espn_photo,
+        espn_about(snapshot),
         whatif=whatif,
         luck=luck_of(schedule),
         regret=regret,
