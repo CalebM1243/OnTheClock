@@ -30,10 +30,13 @@ from ontheclock.backtest.adp_check import adp_agreement, leak_check, payload_adp
 from ontheclock.backtest.auction import PAY_RULES
 from ontheclock.backtest.dynasty_cli import add_dynasty_parser, run_dynasty_command
 from ontheclock.backtest.in_season import cli as in_season_cli
+from ontheclock.backtest.pooled import format_pooled, pool
 from ontheclock.backtest.run import (
     AUCTION_STRATEGIES,
     LINEUPS,
     MAX_WORKERS,
+    OPTIONAL_STRATEGIES,
+    PREDICTING,
     SEASON_WORLDS,
     STRATEGIES,
     BacktestConfig,
@@ -145,7 +148,8 @@ def add_parser(platforms: argparse._SubParsersAction[argparse.ArgumentParser]) -
     run.add_argument("--models", type=Path, help="trained pick models (for the odds)")
     run.add_argument(
         "--strategies",
-        help=f"comma-separated, from {', '.join(STRATEGIES)} (default: all; with"
+        help=f"comma-separated, from {', '.join(STRATEGIES + OPTIONAL_STRATEGIES)}"
+        f" (default: all but {', '.join(OPTIONAL_STRATEGIES)}; with"
         f" --auction, {', '.join(AUCTION_STRATEGIES)})",
     )
     run.add_argument(
@@ -209,6 +213,13 @@ def add_parser(platforms: argparse._SubParsersAction[argparse.ArgumentParser]) -
     in_season_cli.add_quotes_parser(commands)
     add_dynasty_parser(commands)
     rewind_cli.add_pack_parser(commands)
+
+    pooled = commands.add_parser(
+        "pool", help="pool the reports of several seasons: titles, playoffs, places"
+    )
+    pooled.add_argument("--reports", type=Path, nargs="+", required=True, help="run --out files")
+    pooled.add_argument("--strategy", default="advice-planned")
+    pooled.add_argument("--versus", default="advice")
 
     check = commands.add_parser("adp-check", help="was a projections payload preseason?")
     check.add_argument("--corpus", type=Path, required=True)
@@ -322,6 +333,12 @@ def format_report(report: BacktestReport) -> str:
         lines.append(
             f"Pick model: replayed only drafts its training held out ({report.model_held_out})."
         )
+    if report.planner_picks is not None:
+        counts = report.planner_picks
+        lines.append(
+            f"Planner: {counts['planned']} picks planned, {counts['not_planned']} not planned"
+            f" (today's advice stood), {counts['failed']} failed (today's advice stood)."
+        )
     if report.advice_fell_back:
         lines.append(f"Advice had no option for {report.advice_fell_back} picks (ADP made them).")
     if report.overall is None:
@@ -381,7 +398,7 @@ def _run(args: argparse.Namespace) -> int:
                 f"{args.models / 'report.json'} does not say which drafts the model was "
                 "trained on, so its odds can't be tested fairly"
             ) from exc
-    elif "advice" in strategies:
+    elif set(PREDICTING) & set(strategies):
         print("No --models: the advice runs without pick odds only.", file=sys.stderr)
     data = SeasonData(
         season=args.season,
@@ -409,6 +426,15 @@ def _run(args: argparse.Namespace) -> int:
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(report.model_dump_json(indent=1))
     print(format_report(report))
+    return 0
+
+
+def _run_pool(args: argparse.Namespace) -> int:
+    try:
+        reports = [BacktestReport.model_validate_json(path.read_bytes()) for path in args.reports]
+        print(format_pooled(pool(reports, args.strategy, args.versus)))
+    except (OSError, ValueError) as exc:
+        raise SystemExit(str(exc)) from exc
     return 0
 
 
@@ -482,6 +508,5 @@ def run(args: argparse.Namespace) -> int:
         return waivers_cli.run_projections(args)
     if args.command == "dynasty":
         return run_dynasty_command(args)
-    if args.command == "rewind-pack":
-        return rewind_cli.run_pack(args)
-    return _adp_check(args)
+    last = {"rewind-pack": rewind_cli.run_pack, "pool": _run_pool}
+    return last.get(args.command, _adp_check)(args)
