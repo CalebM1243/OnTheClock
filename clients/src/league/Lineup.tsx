@@ -62,6 +62,7 @@ import {
 } from "./load";
 import { NoLeague, useChosenLeague } from "./Moves";
 import { isOld } from "./age";
+import { ChanceContext } from "./chance-seen";
 import { PhoneAlerts } from "./PhoneAlerts";
 import type { LeagueTab, TabProps } from "./types";
 import { Loading } from "./Loading";
@@ -276,6 +277,8 @@ function HoleItem(props: {
   readonly goal: Goal;
   /** What the Waivers tab lists for this spot, "" for none (see `coverTexts`). */
   readonly cover: string;
+  /** The first spot nobody on the bench fits: only it has the way to Waivers, one for all. */
+  readonly first: boolean;
 }): JSX.Element {
   const { hole, cover } = props;
   const pickups = useContext(PickupContext);
@@ -303,12 +306,12 @@ function HoleItem(props: {
           move={{ ...holeMove(hole, props.goal), notes: [defender ? DEFENDER_HOLE : none] }}
         />
       </div>
-      {!defender && pickups.again !== undefined && (
+      {props.first && pickups.again !== undefined && (
         <button type="button" class="ot-btn" onClick={pickups.again}>
           Try again
         </button>
       )}
-      {!defender && pickups.open !== undefined && (
+      {props.first && pickups.open !== undefined && (
         <button type="button" class="ot-btn" data-wrap="true" onClick={pickups.open}>
           See the pickup on Waivers
         </button>
@@ -402,8 +405,10 @@ function Matchup(props: {
 }): JSX.Element {
   const { lineup, now } = props;
   const changes = lineup.changes.length + lineup.holes.filter((hole) => hole.fix !== null).length;
+  const covers = coverTexts(lineup.holes, useContext(PickupContext).advice);
   return (
     <MatchupCard
+      pickup={covers.some((text) => text !== "")}
       lineup={lineup}
       changes={changes}
       title={`Week ${lineup.week} lineup`}
@@ -586,8 +591,12 @@ function RiskTable(props: { readonly survive: LineupSurviveOut }): JSX.Element {
 
 function ToDo(props: { readonly lineup: LineupOut; readonly go?: Go }): JSX.Element {
   const { holes, changes, startersKnown } = props.lineup;
+  const subs = hasAutoSubs(props.lineup);
   const goal = goalOf(props.lineup);
   const covers = coverTexts(holes, useContext(PickupContext).advice);
+  const firstStuck = holes.findIndex(
+    (hole) => hole.fix === null && !DEFENDER_SLOTS.includes(hole.slot),
+  );
   return (
     <>
       {holes.length > 0 && (
@@ -604,7 +613,13 @@ function ToDo(props: { readonly lineup: LineupOut; readonly go?: Go }): JSX.Elem
           )}
           <ul class="otl-swaps">
             {holes.map((hole, i) => (
-              <HoleItem key={`${hole.slot}-${i}`} hole={hole} goal={goal} cover={covers[i] ?? ""} />
+              <HoleItem
+                key={`${hole.slot}-${i}`}
+                hole={hole}
+                goal={goal}
+                cover={covers[i] ?? ""}
+                first={i === firstStuck}
+              />
             ))}
           </ul>
         </section>
@@ -623,27 +638,40 @@ function ToDo(props: { readonly lineup: LineupOut; readonly go?: Go }): JSX.Elem
               </li>
             ))}
           </ul>
-          <GoLink go={props.go} what="lineup" />
+          {!subs && <GoLink go={props.go} />}
         </section>
       )}
-      {holes.length > 0 && changes.length === 0 && <GoLink go={props.go} what="lineup" />}
       {startersKnown && holes.length === 0 && changes.length === 0 && (
-        <p class="ots-card otl-fine">
-          <span class="otl-fine-mark" aria-hidden="true">
-            <Icon name="check" />
-          </span>
-          <span>
-            {props.lineup.bestBall
-              ? "Best ball: Sleeper counts your best lineup by itself, so there is nothing to set."
-              : props.lineup.fine
-                ? "Your lineup is fine. Changing it would add too few points to matter; see Close calls."
-                : "Your set lineup already has the most projected points."}
-          </span>
-        </p>
+        <NothingToChange lineup={props.lineup} />
       )}
       <AutoSubs lineup={props.lineup} />
+      {/* Under the changes when they are the last to do, else after what is. */}
+      {(subs || (holes.length > 0 && changes.length === 0)) && <GoLink go={props.go} />}
     </>
   );
+}
+
+function NothingToChange({ lineup }: { readonly lineup: LineupOut }): JSX.Element {
+  return (
+    <p class="ots-card otl-fine">
+      <span class="otl-fine-mark" aria-hidden="true">
+        <Icon name="check" />
+      </span>
+      <span>
+        {lineup.bestBall
+          ? "Best ball: Sleeper counts your best lineup by itself, so there is nothing to set."
+          : lineup.fine
+            ? "Your lineup is fine. Changing it would add too few points to matter; see Close calls."
+            : "Your set lineup already has the most projected points."}
+      </span>
+    </p>
+  );
+}
+
+/** Whether someone is to be named as an auto-sub: the list is missing when nobody is. */
+function hasAutoSubs(lineup: LineupOut): boolean {
+  const named: readonly AutoSubOut[] | undefined = lineup.autoSubs;
+  return named !== undefined && named.length > 0;
 }
 
 /** Sleeper leagues with auto-subs on: whom to name for a Questionable starter. The server
@@ -902,33 +930,35 @@ function LineupPanel(props: TabProps): JSX.Element {
   const { serverUrl, fetch, token, platform, storage, now, push } = props;
   const username = platform === "sleeper" ? (loadChoice(storage)?.username ?? null) : null;
   return (
-    <div class="otl-lineup">
-      <Lineup
-        serverUrl={serverUrl}
-        fetch={fetch}
-        token={token}
-        platform={platform}
-        leagueId={leagueId}
-        username={username}
-        now={now}
-        onOpenTab={props.onOpenTab}
-        onSettled={setKnockedOut}
-        {...(push ? { alertsLink: true } : {})}
-      />
-      {push && !knockedOut && (
-        <div class="otl-under" hidden={both?.shown === true}>
-          <PhoneAlerts
-            serverUrl={serverUrl}
-            fetch={fetch}
-            token={token}
-            browser={push}
-            platform={platform}
-            leagueId={leagueId}
-            username={username}
-          />
-        </div>
-      )}
-    </div>
+    <ChanceContext.Provider value={{ storage, platform, leagueId, username }}>
+      <div class="otl-lineup">
+        <Lineup
+          serverUrl={serverUrl}
+          fetch={fetch}
+          token={token}
+          platform={platform}
+          leagueId={leagueId}
+          username={username}
+          now={now}
+          onOpenTab={props.onOpenTab}
+          onSettled={setKnockedOut}
+          {...(push ? { alertsLink: true } : {})}
+        />
+        {push && !knockedOut && (
+          <div class="otl-under" hidden={both?.shown === true}>
+            <PhoneAlerts
+              serverUrl={serverUrl}
+              fetch={fetch}
+              token={token}
+              browser={push}
+              platform={platform}
+              leagueId={leagueId}
+              username={username}
+            />
+          </div>
+        )}
+      </div>
+    </ChanceContext.Provider>
   );
 }
 

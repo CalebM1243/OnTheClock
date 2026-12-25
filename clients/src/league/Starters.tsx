@@ -7,10 +7,14 @@
 import type { JSX } from "preact";
 
 import type { LineupOut, LineupPlayerOut } from "../core/api.gen";
+import { statusWords } from "../core/injury-status";
 import { Icon } from "../site/Icon";
+import { RISE, useMove } from "../ui/motion";
+import { StatusTag } from "../ui/StatusTag";
+import { shownPoints } from "./counted";
 import { stageOf } from "./MatchupCard";
 import { Pic } from "./pics";
-import { seatStage } from "./seat-game";
+import { seatStage, seatWhen } from "./seat-game";
 
 /** One slot of the set lineup. */
 export interface Starter {
@@ -74,7 +78,68 @@ export function startersLine(lineup: LineupOut, current: boolean): string {
     .join(", ");
 }
 
-function Face(props: { readonly starter: Starter }): JSX.Element {
+/** Injury tags that mean he isn't playing: with no points, the tag says more than "0.0". */
+const NOT_PLAYING = ["IR", "PUP", "Out", "Suspended"];
+
+/** What stands under a face once games are on: his points, and where he is in his week. */
+export interface FaceScore {
+  /** Null: an injury tag (or nothing) stands in its place. */
+  readonly points: number | null;
+  /** Real points so far; otherwise what he is projected for. */
+  readonly scored: boolean;
+  readonly tag: string | null;
+  readonly when: string;
+  /** His game is on now, as of a read that can say so. */
+  readonly live: boolean;
+}
+
+/** The same figures the Lineup tab shows for him. `current` as in `startersLine`. */
+export function faceScore(player: LineupPlayerOut, current: boolean): FaceScore {
+  const stage = seatStage(player);
+  const scored = typeof player.scored === "number";
+  const tag = statusWords(player.injury)?.tag ?? null;
+  const out = tag !== null && NOT_PLAYING.includes(tag) && !player.scored;
+  // No kickoff alone may only mean that the schedule is not in.
+  const bye = stage === "before" && typeof player.kickoff !== "string" && shownPoints(player) === 0;
+  // "Sun 3:05": the column is too narrow for AM and PM, and games are not at 3 AM.
+  const time = seatWhen(player, current).replace(/ [AP]M$/, "");
+  const when = bye ? "bye" : stage !== "before" && !current ? "started" : time;
+  return {
+    points: out || bye ? null : (player.scored ?? shownPoints(player)),
+    scored,
+    tag: out ? player.injury : null,
+    when,
+    live: current && stage === "playing",
+  };
+}
+
+function Score(props: { readonly score: FaceScore }): JSX.Element {
+  const { points, scored, tag, when, live } = props.score;
+  // New points rise into place; they never count up.
+  const figure = useMove<HTMLSpanElement>(points, RISE);
+  return (
+    <span class="otl-face-score">
+      {tag !== null && <StatusTag status={tag} />}
+      {points !== null && (
+        <span ref={figure} class="otl-face-pts" data-scored={scored}>
+          {!scored && <span class="ot-sr">projected </span>}
+          {points.toFixed(1)}
+          {scored && <span class="ot-sr"> so far</span>}
+        </span>
+      )}
+      <span class="otl-face-when" data-live={live}>
+        {when}
+      </span>
+    </span>
+  );
+}
+
+function Face(props: {
+  readonly starter: Starter;
+  /** Null before the week's first kickoff: faces only. */
+  readonly score: FaceScore | null;
+}): JSX.Element {
+  const { score } = props;
   const { player, change } = props.starter;
   if (player === null)
     return (
@@ -87,6 +152,7 @@ function Face(props: { readonly starter: Starter }): JSX.Element {
     <li data-change={change}>
       <Pic player={player} />
       <span class="ot-sr">{change ? `${player.name}, to change` : player.name}</span>
+      {score !== null && <Score score={score} />}
     </li>
   );
 }
@@ -98,9 +164,17 @@ export function Starters(props: {
   const { lineup } = props;
   // Without the set lineup the faces are the best lineup, and are named that.
   const title = lineup.startersKnown ? "Your starters" : "Best lineup";
-  const line = startersLine(lineup, stageOf(lineup) !== "read");
+  const current = stageOf(lineup) !== "read";
+  const line = startersLine(lineup, current);
+  const gameDay = lineup.best.some(
+    ({ player }) => player !== null && seatStage(player) !== "before",
+  );
   return (
-    <section class="ots-card otl-starters" aria-labelledby="otl-starters-title">
+    <section
+      class="ots-card otl-starters"
+      data-scores={gameDay}
+      aria-labelledby="otl-starters-title"
+    >
       {/* The whole card opens Lineup: the button is stretched over it. */}
       <button
         type="button"
@@ -114,7 +188,11 @@ export function Starters(props: {
       </div>
       <ul class="otl-faces">
         {setStarters(lineup).map((starter, i) => (
-          <Face key={`${starter.player?.playerId ?? "empty"}-${i}`} starter={starter} />
+          <Face
+            key={`${starter.player?.playerId ?? "empty"}-${i}`}
+            starter={starter}
+            score={gameDay && starter.player !== null ? faceScore(starter.player, current) : null}
+          />
         ))}
       </ul>
       <p class="otl-starters-line">{line}</p>

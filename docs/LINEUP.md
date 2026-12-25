@@ -68,6 +68,11 @@ while it loads or if it fails the page shows today's sentence and the button. Th
 rule, `cover_for` in `alerts_push/cover.py`, names him in the phone messages
 (docs/ALERTS.md); `clients/src/league/cover.ts` is the page's twin.
 
+On This week such a spot and its pickup are one row (`joinPickups` in `this-week.ts`): the
+pickup's own row in the spot's place, with "Fills your QB spot. Start him after you add him."
+The spot stays a row of its own when the pickup isn't one This week lists, or has to wait for
+another pickup.
+
 ## Changes too small to act on
 
 * When all the changes together promise **under 1 point** and no starter is empty, out or on

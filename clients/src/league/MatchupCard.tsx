@@ -13,6 +13,7 @@ import type { LineupOut } from "../core/api.gen";
 import { Icon } from "../site/Icon";
 import { BothContext, hasBoth } from "./both";
 import { playoffWords } from "./playoff-week";
+import { ChanceContext, type Moved, movedSince } from "./chance-seen";
 import { aimWords, isSettled, standingLine, type Site } from "./guillotine-week";
 import { chance } from "./Lineup";
 
@@ -23,23 +24,32 @@ const opening = (value: number): string => {
   return words.charAt(0).toUpperCase() + words.slice(1);
 };
 
-/** The two sentences under the bar, and the first number in them (shown bold). */
-export function oddsSentence(lineup: LineupOut, changes: number): string | null {
+/** The chance with the lineup changes made, in words; `null` when there is nothing to make
+ * or the words would be the ones already said (issue #1530). */
+function changedChance(lineup: LineupOut, changes: number): string | null {
+  const { survive } = lineup;
+  const set = survive ? survive.chanceSet : lineup.oddsSet;
+  const best = survive ? survive.chanceBest : lineup.oddsBest;
+  if (changes === 0 || set === null || best === null) return null;
+  return chance(best) === chance(set) ? null : opening(best);
+}
+
+/** The two sentences under the bar, and the first number in them (shown bold). `pickup`: a
+ * spot nobody on the bench fits has a pickup listed, which the second chance leaves out. */
+export function oddsSentence(lineup: LineupOut, changes: number, pickup = false): string | null {
   const once =
     changes === 1
       ? "once you make the lineup change"
       : `once you make the ${changes} lineup changes`;
+  const changed = changedChance(lineup, changes);
+  const more = changed === null ? "" : ` ${changed} ${once}${pickup ? ", before any pickup" : ""}.`;
   const { survive } = lineup;
   if (survive) {
     if (survive.teamsLeft < 2 || isSettled(survive)) return null;
-    return `${opening(survive.chanceSet)} to ${aimWords(survive)}.${
-      changes > 0 ? ` ${opening(survive.chanceBest)} ${once}.` : ""
-    }`;
+    return `${opening(survive.chanceSet)} to ${aimWords(survive)}.${more}`;
   }
   if (lineup.oddsSet === null || lineup.oddsBest === null) return null;
-  return `${opening(lineup.oddsSet)} to win this week.${
-    changes > 0 ? ` ${opening(lineup.oddsBest)} ${once}.` : ""
-  }`;
+  return `${opening(lineup.oddsSet)} to win this week.${more}`;
 }
 
 /** Where the first number ends: "58%", "Under 1%". */
@@ -63,8 +73,9 @@ function ChanceBar(props: {
   readonly bar: { readonly now: number; readonly best: number } | null;
   /** No one opponent, so no mark for an even game. */
   readonly solo: boolean;
+  readonly moved: Moved | null;
 }): JSX.Element | null {
-  const { bar } = props;
+  const { bar, moved } = props;
   if (bar === null) return null;
   return (
     <div class="otl-chance" data-solo={props.solo ? "true" : undefined} aria-hidden="true">
@@ -73,6 +84,16 @@ function ChanceBar(props: {
         <span
           class="otl-chance-gain"
           style={{ width: `${((bar.best - bar.now) * 100).toFixed(1)}%` }}
+        />
+      )}
+      {moved !== null && (
+        <span
+          class="otl-chance-moved"
+          data-up={moved.up}
+          style={{
+            left: `${(Math.min(moved.from, moved.to) * 100).toFixed(1)}%`,
+            width: `${(Math.abs(moved.to - moved.from) * 100).toFixed(1)}%`,
+          }}
         />
       )}
     </div>
@@ -107,15 +128,15 @@ export function stageOf(lineup: LineupOut): Stage {
  * "" when nobody has a gap. */
 export function gapLine(lineup: LineupOut): string {
   const { survive } = lineup;
+  const set = survive ? survive.chanceSet : lineup.oddsSet;
+  const filled = survive ? survive.chanceIfTheyFix : lineup.oddsIfTheyFix;
+  if (set === null || filled === null || chance(filled) === chance(set)) return "";
   if (survive) {
-    return survive.teamsLeft < 2 || survive.chanceIfTheyFix === null || isSettled(survive)
+    return survive.teamsLeft < 2 || isSettled(survive)
       ? ""
-      : `${opening(survive.chanceIfTheyFix)} if rivals fill their gaps.`;
+      : `${opening(filled)} if rivals fill their gaps.`;
   }
-  if (lineup.oddsSet === null || lineup.oddsBest === null || lineup.oddsIfTheyFix === null) {
-    return "";
-  }
-  return `${opening(lineup.oddsIfTheyFix)} if they fill their gap.`;
+  return lineup.oddsBest === null ? "" : `${opening(filled)} if they fill their gap.`;
 }
 
 /** "You won by 5.8." once nobody is left to play; null before, or without their score. */
@@ -131,14 +152,17 @@ export function resultText(lineup: LineupOut): string | null {
 
 /** Who still has some of his game to play: "8 of yours and 8 of theirs left"; "" when nobody
  * has, or before games start. */
-export function leftLine(lineup: LineupOut): string {
+export function leftLine(lineup: LineupOut, short = false): string {
   const { live } = lineup;
   if (!live || (live.left === 0 && !live.opponentLeft)) return "";
   const yours = `${live.left} of yours`;
   if (live.opponentLeft === null) return `${yours} left.`;
   if (live.opponentLeft === 0) return `They are done. ${yours} left.`;
   if (live.left === 0) return `You are done. ${live.opponentLeft} of theirs left.`;
-  return `${yours} and ${live.opponentLeft} of theirs left.`;
+  // Short beside how the chance has moved, so the two share a line on a phone.
+  return short
+    ? `${live.left} yours, ${live.opponentLeft} theirs left`
+    : `${yours} and ${live.opponentLeft} of theirs left.`;
 }
 
 const STAGE_WORDS: Readonly<Record<Stage, string | null>> = {
@@ -217,9 +241,12 @@ function Sides(props: { readonly lineup: LineupOut; readonly stage: Stage }): JS
 function Verdict(props: {
   readonly lineup: LineupOut;
   readonly changes: number;
+  readonly pickup: boolean;
+  /** ", up from 58% at noon": the end of the first sentence, for a screen reader. */
+  readonly heard: string;
 }): JSX.Element | null {
-  const { lineup } = props;
-  const sentence = resultText(lineup) ?? oddsSentence(lineup, props.changes);
+  const { lineup, heard } = props;
+  const sentence = resultText(lineup) ?? oddsSentence(lineup, props.changes, props.pickup);
   // The chance leads its sentence; the result ("You won by 5.8.") is all of it.
   const cut = (sentence?.indexOf("%") ?? -1) + 1 || sentence?.length;
   const first = sentence?.slice(0, cut);
@@ -230,7 +257,14 @@ function Verdict(props: {
   return (
     <p class="otl-odds-line">
       <strong>{first}</strong>
-      {rest.slice(0, split)}
+      {heard === "" ? (
+        rest.slice(0, split)
+      ) : (
+        <>
+          {rest.slice(0, split).replace(/\.$/, "")}
+          <span class="ot-sr">{heard}</span>.
+        </>
+      )}
       {split < rest.length && <span class="otl-odds-more">{rest.slice(split)}</span>}
     </p>
   );
@@ -241,6 +275,44 @@ function wonMark(lineup: LineupOut): { "data-won"?: boolean } {
   const result = resultText(lineup);
   if (result === null || result === "You tied.") return {};
   return { "data-won": result.startsWith("You won") };
+}
+
+type Bar = ReturnType<typeof barChances>;
+
+/** The bar's two parts, the green one only where a sentence says what it is. */
+function shownBar(lineup: LineupOut, changes: number): Bar {
+  const bar = barChances(lineup);
+  return bar === null || changedChance(lineup, changes) !== null ? bar : { ...bar, best: bar.now };
+}
+
+/** "up from 58% at noon" */
+const movedWords = (moved: Moved): string =>
+  `${moved.up ? "up" : "down"} from ${chance(moved.from)} at ${moved.at}`;
+
+/** How far the chance has come since today's first look. Not said beside the green "with
+ * changes" part, after the last game, or of an older read. */
+function useMoved(lineup: LineupOut, bar: Bar, stage: Stage): Moved | null {
+  const whose = useContext(ChanceContext);
+  if (bar === null || stage === "final" || stage === "read") return null;
+  const found = movedSince(whose, lineup, bar.now);
+  return bar.best > bar.now ? null : found;
+}
+
+/** Who is left to play, and at the right how the chance has moved. */
+function Left(props: { readonly left: string; readonly moved: Moved | null }): JSX.Element | null {
+  const { left, moved } = props;
+  if (left === "" && moved === null) return null;
+  return (
+    <p class="otl-note otl-left" data-moved={moved !== null}>
+      {left !== "" && <span>{left}</span>}
+      {moved !== null && (
+        // Heard as the end of the chance's own sentence.
+        <span class="otl-moved" data-up={moved.up} aria-hidden="true">
+          {movedWords(moved)}
+        </span>
+      )}
+    </p>
+  );
 }
 
 /** The way to both lineups. Its touch area is the whole card. */
@@ -297,6 +369,8 @@ export function MatchupCard(props: {
   readonly title?: string;
   /** What else the odds leave out, said right under them. */
   readonly scope?: string;
+  /** A pickup is listed for a spot nobody on the bench fits. */
+  readonly pickup?: boolean;
   /** More lines that belong to the matchup: a gap in their lineup, a note about no odds. */
   readonly children?: ComponentChildren;
   /** Small, at the right end of the heading: costs no height. */
@@ -307,8 +381,10 @@ export function MatchupCard(props: {
   const { lineup, changes } = props;
   const stage = stageOf(lineup);
   const gap = stage === "final" ? "" : gapLine(lineup);
-  const left = leftLine(lineup);
   const standing = lineup.survive ? standingLine(lineup.survive, props.site) : null;
+  const bar = shownBar(lineup, changes);
+  const moved = useMoved(lineup, bar, stage);
+  const left = leftLine(lineup, moved !== null);
   return (
     <section
       class="ots-card otl-match"
@@ -320,10 +396,15 @@ export function MatchupCard(props: {
     >
       <Head lineup={lineup} title={props.title} stage={stage} aside={props.aside} />
       <Sides lineup={lineup} stage={stage} />
-      <Verdict lineup={lineup} changes={changes} />
-      {stage !== "final" && <ChanceBar bar={barChances(lineup)} solo={Boolean(lineup.survive)} />}
+      <Verdict
+        lineup={lineup}
+        changes={changes}
+        pickup={props.pickup === true}
+        heard={moved === null ? "" : `, ${movedWords(moved)}`}
+      />
+      {stage !== "final" && <ChanceBar bar={bar} solo={Boolean(lineup.survive)} moved={moved} />}
       {standing !== null && <p class="otl-standing">{standing}</p>}
-      {left !== "" && <p class="otl-note otl-left">{left}</p>}
+      <Left left={left} moved={moved} />
       {gap !== "" && <p class="otl-note">{gap}</p>}
       {props.scope !== undefined && props.scope !== "" && <p class="otl-note">{props.scope}</p>}
       {props.children}

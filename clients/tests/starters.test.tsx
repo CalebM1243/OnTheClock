@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { LineupOut, LineupPlayerOut, LineupSwapOut } from "../src/core/api.gen";
-import { setStarters, Starters, startersLine } from "../src/league/Starters";
+import { faceScore, setStarters, Starters, startersLine } from "../src/league/Starters";
 
 afterEach(cleanup);
 
@@ -179,5 +179,70 @@ describe("the card", () => {
     const best = [playing("A"), player("B")].map((p) => ({ slot: "RB", player: p }));
     show({ live, best });
     screen.getByText("1 started, 1 to come");
+  });
+});
+
+describe("points under the faces on game day", () => {
+  const starting = (more: Partial<LineupPlayerOut> = {}): LineupPlayerOut =>
+    player("A", { kickoff: "2026-12-27T21:05:00Z", ...more });
+
+  it("shows a projection, marked as one, before his game", () => {
+    const found = faceScore(starting(), true);
+    expect(found).toMatchObject({ points: 10, scored: false, live: false, tag: null });
+    expect(found.when).toMatch(/^\w{3} \d{1,2}:\d\d$/);
+  });
+
+  it("shows real points and playing, then final", () => {
+    expect(faceScore(playing("A"), true)).toMatchObject({
+      points: 4,
+      scored: true,
+      when: "playing",
+      live: true,
+    });
+    expect(faceScore(done("A"), true)).toMatchObject({ points: 12, when: "final", live: false });
+  });
+
+  it("says locked when his game has begun with no points in", () => {
+    expect(faceScore(starting({ locked: true }), true)).toMatchObject({
+      scored: false,
+      when: "locked",
+    });
+  });
+
+  it("shows an injury tag, not 0.0, for one ruled out who scored nothing", () => {
+    for (const scored of [undefined, 0]) {
+      const out = starting({ injury: "Out", ...(scored === undefined ? {} : { scored }) });
+      expect(faceScore(out, true)).toMatchObject({ points: null, tag: "Out" });
+    }
+    expect(faceScore(starting({ injury: "Questionable" }), true).points).toBe(10);
+  });
+
+  it("says bye for one with no game", () => {
+    const off = { ...player("A"), projected: 0, low: 0, high: 0 };
+    expect(faceScore(off, true)).toMatchObject({ points: null, when: "bye" });
+    // With points to come, it is only the schedule that is missing.
+    expect(faceScore(player("A"), true)).toMatchObject({ points: 10, when: "" });
+  });
+
+  it("can't say who plays from an older read", () => {
+    expect(faceScore(playing("A"), false)).toMatchObject({ when: "started", live: false });
+  });
+
+  it("says each number in words and leaves the card alone before the first kickoff", () => {
+    const best = [playing("A"), starting()].map((p) => ({ slot: "RB", player: p }));
+    render(<Starters lineup={lineup({ best })} onOpen={() => undefined} />);
+    const faces = [...document.querySelectorAll(".otl-face-pts")].map((f) => f.textContent);
+    expect(faces).toEqual(["4.0 so far", "projected 10.0"]);
+    cleanup();
+    render(<Starters lineup={lineup({})} onOpen={() => undefined} />);
+    expect(document.querySelector(".otl-face-score")).toBeNull();
+  });
+
+  it("draws no score under an empty slot", () => {
+    const holes = [{ slot: "RB", player: null, reason: "empty", fix: swap(starting(), null) }];
+    const best = [starting(), playing("B")].map((p) => ({ slot: "RB", player: p }));
+    render(<Starters lineup={lineup({ holes, best })} onOpen={() => undefined} />);
+    expect(document.querySelectorAll(".otl-faces li")).toHaveLength(2);
+    expect(document.querySelectorAll(".otl-face-score")).toHaveLength(1);
   });
 });

@@ -461,7 +461,7 @@ describe.each([["sleeper"], ["espn"]] as const)("the This week tab on %s", (plat
     );
   });
 
-  it("names the pickup that fills a seat nobody on the bench can, on its own row", async () => {
+  it("shows a seat nobody on the bench can fill and its pickup as one row", async () => {
     const stuck = {
       ...LINEUP,
       changes: [],
@@ -469,8 +469,11 @@ describe.each([["sleeper"], ["espn"]] as const)("the This week tab on %s", (plat
     };
     const cover = { ...move("Cal Cover", "Ben Bench", 20), addable: "now" as const };
     app(ok(stuck, { ...ADVICE, moves: [cover], streams: [] }), platform);
-    await waitFor(() =>
-      expect(rows()[0]).toContain("No one on your bench fits. Free now: Cal Cover"),
+    await waitFor(() => expect(rows()[0]).toContain("Add Cal Cover"));
+    expect(rows()[0]).toContain("Fills your WR spot. Start him after you add him.");
+    expect(rows()).toHaveLength(1);
+    expect(document.querySelector(".otl-jobs button")?.getAttribute("aria-label")).toBe(
+      "Add Cal Cover, Drop Ben Bench, fills your WR spot, +20.0 pts, next weeks",
     );
     // With no claimable player at that position, the row says no more than before.
     cleanup();
@@ -875,20 +878,20 @@ describe.each([
   it("ends the This week list, opens in a new tab and says where it goes", async () => {
     app(ok(), platform);
     await waitFor(() => expect(rows().length).toBeGreaterThan(2));
-    const a = link(`Change it on ${site}`);
+    const a = link(`Open ${site}`);
     expect(a?.getAttribute("href")).toBe(href);
     expect(a?.getAttribute("target")).toBe("_blank");
     expect(a?.getAttribute("rel")).toBe("noopener noreferrer");
     expect(a?.getAttribute("data-kind")).toBe("primary");
     expect(document.querySelectorAll('a.ot-btn[data-kind="primary"]')).toHaveLength(1);
-    const list = document.querySelector(".otl-jobs");
+    const list = [...document.querySelectorAll(".otl-jobs")].at(-1);
     expect(list?.compareDocumentPosition(a as Node)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
   it("is not shown on This week when there is nothing to do", async () => {
     app(ok(quiet, nothing), platform);
     await screen.findByText("Nothing to do right now.");
-    expect(link(`Change it on ${site}`)).toBeNull();
+    expect(link(`Open ${site}`)).toBeNull();
   });
 
   it("is shown on the Lineup tab with changes to make, and not without", async () => {
@@ -896,13 +899,13 @@ describe.each([
     await screen.findByRole("heading", { name: "Do now, week 16" });
     await openTab("Lineup");
     await screen.findByRole("heading", { name: "Changes to make" });
-    expect(link(`Change it on ${site}`)?.getAttribute("href")).toBe(href);
+    expect(link(`Open ${site}`)?.getAttribute("href")).toBe(href);
     cleanup();
     app(ok(quiet, nothing), platform);
     await screen.findByRole("heading", { name: "Do now, week 16" });
     await openTab("Lineup");
     await screen.findByText(/already has the most projected points|Your lineup is fine/);
-    expect(link(`Change it on ${site}`)).toBeNull();
+    expect(link(`Open ${site}`)).toBeNull();
   });
 
   it("is shown on the Waivers tab under the moves, and not without any", async () => {
@@ -910,13 +913,13 @@ describe.each([
     await screen.findByRole("heading", { name: "Do now, week 16" });
     await openTab("Waivers");
     await screen.findByRole("heading", { name: /waiver moves/ });
-    expect(link(`Make the move on ${site}`)?.getAttribute("href")).toBe(href);
+    expect(link(`Open ${site}`)?.getAttribute("href")).toBe(href);
     cleanup();
-    app(ok(LINEUP, { ...ADVICE, moves: [] }), platform);
+    app(ok(LINEUP, nothing), platform);
     await screen.findByRole("heading", { name: "Do now, week 16" });
     await openTab("Waivers");
     await screen.findByRole("heading", { name: /waiver moves/ });
-    expect(link(`Make the move on ${site}`)).toBeNull();
+    expect(link(`Open ${site}`)).toBeNull();
   });
 });
 
