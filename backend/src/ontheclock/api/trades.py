@@ -922,7 +922,7 @@ async def espn_trade_ideas(
     snapshot = read.snapshot
     byes = await get_game_lines(request).byes(snapshot.season)
     league = get_trade_store_of(app).labelled(
-        caller, league_id, as_trade_league(snapshot, read.read_at, read.statuses, byes)
+        caller, league_id, as_trade_league(snapshot, read.read_at, read.inputs.statuses, byes)
     )
     if league.team(body.team) is None:
         raise HTTPException(status_code=422, detail="that team is not in the league")
