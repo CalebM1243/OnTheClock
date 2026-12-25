@@ -159,6 +159,8 @@ const SWITCHES = `
 /* The mark under the chosen tab is its own box, so TabBar can slide it. */
 .ot-tabbar button[aria-pressed="true"]::after, .ot-tabbar button[aria-selected="true"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: -2px; border-bottom: 2px solid var(--ot-accent-mark); transform-origin: left; }
 .ot-tabbar button:focus-visible { outline-offset: -2px; }
+/* The smallest phones, in a wide system font: tabs keep 8 px between them. */
+@media (max-width: 340px) { .ot-tabbar { gap: var(--ot-space-2); } .ot-tabbar button { padding-left: var(--ot-space-2); padding-right: var(--ot-space-2); } }
 @media (forced-colors: active) { .ot-tabbar button { border-bottom-color: Canvas; } .ot-tabbar button[aria-pressed="true"], .ot-tabbar button[aria-selected="true"], .ot-tabbar button::after { border-bottom-color: Highlight; } }
 `;
 

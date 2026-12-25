@@ -49,6 +49,8 @@ export const WEEK_CSS = `
   .ots-card.otl-match { gap: var(--ot-space-1); }
 }
 @media (max-width: 379px) { .otl-match .otl-vs { display: none; } }
+/* The smallest phones in a wide system font: two jobs still show whole. */
+@media (max-width: 379px) { .ots-card.otl-match .otl-note { margin: 0; } .ots-card.otl-weekmain { padding-top: var(--ot-space-2); } .ots-frame .otl-weekmain .otl-job { padding: var(--ot-space-1) 0; } }
 @media (max-width: 339px) { .otl-mside-pts { font-size: var(--ot-text-xl); } }
 /* The bar is a field: a line every ten yards, brighter at midfield. */
 .otl-chance { position: relative; display: flex; height: 16px; border-radius: var(--ot-radius-sm); background: var(--ot-raised); overflow: hidden; }

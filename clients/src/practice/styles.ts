@@ -10,7 +10,9 @@ export const PRACTICE_CSS = `
 .otp-setup-wrap > .ots-title { margin-bottom: var(--ot-space-4); }
 .otp-setup { max-width: 560px; }
 .otp-setup-wrap > .otd-setup { padding: var(--ot-space-4) 0 0; }
-.otp-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.otp-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.otp-grid > * { min-width: 0; }
+.otp-grid select { width: 100%; min-width: 0; }
 .otp-setup select { height: 48px; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-field); background: var(--ot-surface); color: var(--ot-text); padding: 0 12px; font: inherit; }
 .otp-setup select:focus-visible { outline: 2px solid var(--ot-link); outline-offset: 2px; }
 .otp-modes { display: flex; align-self: stretch; }

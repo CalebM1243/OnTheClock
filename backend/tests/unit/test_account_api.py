@@ -191,9 +191,7 @@ def test_deleting_removes_the_account_and_what_is_kept_for_it_only(
     assert answer.json() == {
         "sessionsEnded": 0,
         "inviteRemoved": False,
-        "removed": [
-            {"what": "ESPN leagues read for waiver advice", "count": 1}
-        ],
+        "removed": [{"what": "ESPN leagues read for waiver advice", "count": 1}],
     }
     assert api.get(ACCOUNT, headers=_bearer(keys["jake"])).status_code == 401
     assert _espn(app).leagues(caller_key(jake)) == []
