@@ -75,16 +75,16 @@ another pickup.
 
 ## Changes too small to act on
 
-* When all the changes together promise **under 1 point** and no starter is empty, out or on
+- When all the changes together promise **under 1 point** and no starter is empty, out or on
   a bye, the tab says "Your lineup is fine" and lists those swaps under "Close calls".
-* When they promise 1 point or more, a single change under 0.5 points goes to "Close calls",
+- When they promise 1 point or more, a single change under 0.5 points goes to "Close calls",
   unless the others can't be seated without it. If that would hide every change, all are
   listed.
-* A hole is always shown, whatever filling it is worth. Guillotine leagues use the same
+- A hole is always shown, whatever filling it is worth. Guillotine leagues use the same
   limits, on points.
-* The best lineup, the points and every chance are worked out as before. The riskier pick
+- The best lineup, the points and every chance are worked out as before. The riskier pick
   and the other close calls are measured from the lineup you'll have after the listed changes.
-* No lineup set, or one that can't be seated as sent, is never called fine.
+- No lineup set, or one that can't be seated as sent, is never called fine.
 
 The measurements behind this are in "Small changes" below.
 
@@ -98,26 +98,26 @@ that is already out is told so and gets no advice. Which league is a guillotine 
 who is still in, comes from `waivers/elimination.py` (ESPN) and
 `waivers/elimination_sleeper.py` (Sleeper).
 
-* Each rival plays its set starters (its best lineup when they weren't sent). If one has a
+- Each rival plays its set starters (its best lineup when they weren't sent). If one has a
   hole, a second number says what my chance is once they fill it.
-* A team is lowest with the chance that every other living team beats its score, averaged
+- A team is lowest with the chance that every other living team beats its score, averaged
   over 4,000 evenly spaced points of its own bell curve (`lineups/survive.py`). Nothing is
   random, and two teams give the ordinary win chance.
-* A player's variance is held to at most 10 times his projection here. Otherwise somebody
+- A player's variance is held to at most 10 times his projection here. Otherwise somebody
   projected under a point could read as worse than an empty seat.
-* The scores are the same model as the win odds below.
+- The scores are the same model as the win odds below.
 
 **Checked on real seasons (22 December 2026):** 290 finished 2025 Sleeper Chopped leagues,
 4,068 league weeks, each living team's set starters. The five groups and the 4-point limit are
 issue #554's, fixed before the check. The odds are honest:
 
-| Said | Teams | Said, average | Went out | Gap, 95% range |
-|---|---|---|---|---|
-| under 10% | 23,042 | 5.1% | 5.2% | -0.4 to 0.5 |
-| 10-20% | 8,739 | 14.0% | 14.8% | -0.2 to 2.0 |
-| 20-30% | 2,711 | 24.2% | 24.0% | -2.1 to 1.7 |
-| 30-45% | 1,364 | 36.1% | 34.5% | -5.1 to 1.9 |
-| 45% and up | 849 | 61.2% | 60.2% | -5.7 to 3.9 |
+| Said       | Teams  | Said, average | Went out | Gap, 95% range |
+| ---------- | ------ | ------------- | -------- | -------------- |
+| under 10%  | 23,042 | 5.1%          | 5.2%     | -0.4 to 0.5    |
+| 10-20%     | 8,739  | 14.0%         | 14.8%    | -0.2 to 2.0    |
+| 20-30%     | 2,711  | 24.2%         | 24.0%    | -2.1 to 1.7    |
+| 30-45%     | 1,364  | 36.1%         | 34.5%    | -5.1 to 1.9    |
+| 45% and up | 849    | 61.2%         | 60.2%    | -5.7 to 3.9    |
 
 They beat "every team is equally likely" (log loss 1.83 against 2.03 a week), and making them
 bolder or more careful would not help. Limits: one season, and Sleeper's saved weekly
@@ -130,14 +130,14 @@ Code: `backend/src/ontheclock/lineups/` and `backend/src/ontheclock/api/lineup.p
 
 A player projected `m` points has variance `max(2, a + b*m)` (nothing when `m` is 0):
 
-| Position | a | b |
-|---|---|---|
-| QB | 50 | 0.6 |
-| RB | 3.6 | 4.4 |
-| WR (and unknown) | 6.7 | 3.9 |
-| TE | 0 | 4.5 |
-| K | 22 | 0 |
-| DEF | 11.3 | 3.3 |
+| Position         | a    | b   |
+| ---------------- | ---- | --- |
+| QB               | 50   | 0.6 |
+| RB               | 3.6  | 4.4 |
+| WR (and unknown) | 6.7  | 3.9 |
+| TE               | 0    | 4.5 |
+| K                | 22   | 0   |
+| DEF              | 11.3 | 3.3 |
 
 The chance to win is the normal curve of the gap in projected points over the square root
 of both lineups' variances added up. Teammate links were measured and add nothing. The
@@ -153,16 +153,17 @@ slot and are never suggested in or out. What they have scored counts as it stand
 game still being played, the projection and variance are multiplied by the share of the game
 left, taken as 195 minutes from kickoff, and the page calls the odds rough.
 
-* Scores: Sleeper's `players_points` in the week's matchups; ESPN's actual stats in the
+- Scores: Sleeper's `players_points` in the week's matchups; ESPN's actual stats in the
   extension's read, so they are as old as that read (open the league page on ESPN for newer
   ones). Without them, started players stay locked and the page says scores aren't included.
-* **Who is still to play** (issue #1718). With three or fewer left on each side the card
+- **Who is still to play** (issue #1718). With three or fewer left on each side the card
   names them ("Still to play: J. Williams. Theirs: J. Gibbs."); the server sends the names
   from the same count (`left_names`, `opponent_left_names`). Both lineups on a phone puts
   the rows still to play first once half the rows are done.
-* **An old ESPN read on a phone** (issue #1716): the card's tag says "Scores from Sat 7:20
-  PM", and the full sentence is in "About these numbers" instead of in the card.
-* **An old ESPN read** (issue #811). A starter's game that kicked off after the read has
+- **An old ESPN read on a phone** (issue #1716): the card's tag says "Scores from Sat 7:20
+  PM" ("ESPN read Sat 7:20 PM" when nothing had scored by then), and the full sentence is in
+  "About these numbers" instead of in the card.
+- **An old ESPN read** (issue #811). A starter's game that kicked off after the read has
   no score in it. The page then says "Games have started since ESPN was read (Wed 7:10
   AM), so their scores aren't counted. Open the league on ESPN on your computer to see
   them." and draws no "So far" line when no counted score is real; when some are (a visit on
@@ -170,27 +171,27 @@ left, taken as 195 minutes from kickoff, and the page calls the odds rough.
   stay, labelled as leaving those games out, and no margin is quoted. "Players still to
   finish" counts from the schedule and the clock now, not the visit. A visit after the last
   kickoff so far, and Sleeper leagues (their scores are live): as before.
-* With fewer than 6 players left on both sides together, a bell curve is poor, so the
+- With fewer than 6 players left on both sides together, a bell curve is poor, so the
   matchup is worked out from each player's own score curve on a fine grid. Nothing is
   drawn at random: equal players give equal odds, so luck can't suggest a swap.
-* A game isn't taken as finished until 4 hours after kickoff (overtime).
-* Once games have started, a team whose lineup wasn't sent means no odds.
-* A change that would add projected points and lower the chance is not suggested. A late
+- A game isn't taken as finished until 4 hours after kickoff (overtime).
+- Once games have started, a team whose lineup wasn't sent means no odds.
+- A change that would add projected points and lower the chance is not suggested. A late
   swap needs the same 0.5-point gain as before kickoff.
-* Without the schedule the answer is the one from before the games, and the page says so.
-* Best ball: nobody is locked, and the points so far are those of the best lineup of
+- Without the schedule the answer is the one from before the games, and the page says so.
+- Best ball: nobody is locked, and the points so far are those of the best lineup of
   what has been scored, bench players included, for both teams. It isn't "Final" while
   anyone on either roster still has to play. There are no lineup alerts, not even
   "couldn't check".
-* Before the first kickoff nothing above applies.
+- Before the first kickoff nothing above applies.
 
 ## Data
 
-* Sleeper: the league, its rosters, users and this week's matchups, with the projections
+- Sleeper: the league, its rosters, users and this week's matchups, with the projections
   the waiver helper keeps, averaged with ESPN's (below).
-* Guillotine leagues have no opponent, so there are no win odds (see above); a team
+- Guillotine leagues have no opponent, so there are no win odds (see above); a team
   that is out is told so.
-* ESPN: the extension's league snapshot, which now carries each team's starters and the
+- ESPN: the extension's league snapshot, which now carries each team's starters and the
   opponent from the league's schedule. An older extension sends neither: the tab then
   shows the best lineup only and says to update. A matchup lasting two weeks shows no
   odds, since the projections cover one. The league is kept in the server's memory and
@@ -213,12 +214,12 @@ The limit of 1 point was read off this table (2025 redraft leagues, tune part, 3
 at kickoff against the lineup the manager set):
 
 | Points the whole set of changes promises | Team-weeks | Real gain |
-|---|---|---|
-| under 1 | 8,227 | -0.10 |
-| 1 to 2 | 5,983 | +0.59 |
-| 2 to 4 | 5,805 | +1.47 |
-| 4 to 8 | 2,697 | +4.51 |
-| 8 or more | 1,383 | +10.94 |
+| ---------------------------------------- | ---------- | --------- |
+| under 1                                  | 8,227      | -0.10     |
+| 1 to 2                                   | 5,983      | +0.59     |
+| 2 to 4                                   | 5,805      | +1.47     |
+| 4 to 8                                   | 2,697      | +4.51     |
+| 8 or more                                | 1,383      | +10.94    |
 
 Limits: one season, tune part, Sleeper leagues, and the whole lineup picked at once from final
 numbers (so a 1 p.m. choice knew about later scratches), which flatters every row. The 0.5
@@ -237,11 +238,11 @@ part, 367 leagues, points a week (95%, leagues and players resampled). Leagues t
 start defensive players are left out: there are no projections for them, so the app's
 lineup would leave those slots empty against the manager's real points.
 
-| Managers | Gain | Team-weeks |
-|---|---|---|
-| All | +2.25 [+1.64, +2.86] | 51,676 |
-| Active (10+ adds, at most 3 starters not projected to play) | **+0.92 [+0.52, +1.33]** | 36,280 |
-| Active by the waiver replay's rule (at most 3 empty slots) | +1.22 [+0.77, +1.67] | 38,634 |
+| Managers                                                    | Gain                     | Team-weeks |
+| ----------------------------------------------------------- | ------------------------ | ---------- |
+| All                                                         | +2.25 [+1.64, +2.86]     | 51,676     |
+| Active (10+ adds, at most 3 starters not projected to play) | **+0.92 [+0.52, +1.33]** | 36,280     |
+| Active by the waiver replay's rule (at most 3 empty slots)  | +1.22 [+0.77, +1.67]     | 38,634     |
 
 Adds are counted over the regular-season weeks. The saved rosters don't say who sits on
 injured reserve, so the best lineup may pick such a player; leagues with those slots gave
@@ -257,22 +258,22 @@ numbers"), so this is for a lineup set just before kickoff. This table is the tu
 `--max-leagues`, run at commit d4b7ec92, **before leagues that start defensive players
 were left out**. It is not run again:
 
-| Managers | Gain | Team-weeks |
-|---|---|---|
-| All | +2.02 [+0.88, +3.25] | 609,029 |
-| Active (10+ adds, at most 3 starters not projected to play) | **+1.11 [+0.71, +1.54]** | 380,825 |
-| Active by the waiver replay's rule (at most 3 empty slots) | +0.13 [-0.60, +0.82] | 429,629 |
+| Managers                                                    | Gain                     | Team-weeks |
+| ----------------------------------------------------------- | ------------------------ | ---------- |
+| All                                                         | +2.02 [+0.88, +3.25]     | 609,029    |
+| Active (10+ adds, at most 3 starters not projected to play) | **+1.11 [+0.71, +1.54]** | 380,825    |
+| Active by the waiver replay's rule (at most 3 empty slots)  | +0.13 [-0.60, +0.82]     | 429,629    |
 
 The pass rule (issue #337, the second row's range above 0) passed. Do not read that as a
 proven edge over good managers:
 
-* The check sets the whole lineup at once, so a choice for a 1pm game already knows who
+- The check sets the whole lineup at once, so a choice for a 1pm game already knows who
   is out in the later games. That is kind to the app.
-* The first and third rows are pulled down by those defender leagues, so they are not
+- The first and third rows are pulled down by those defender leagues, so they are not
   comparable with the tune table above. On 1,000 tune leagues, 25 such leagues took the
   third row from +1.46 to +0.04, and none of them had a team in the second row (review of
   PR 721).
-* A stricter test failed. It decided the lineup kickoff by kickoff, changed only swaps
+- A stricter test failed. It decided the lineup kickoff by kickoff, changed only swaps
   worth more than 1 point, and counted competitive managers (picked by behaviour) in the
   held-out parts of 2022-2025: +0.39 [-0.74, +1.04], seasons -0.47, +0.50, +0.76, +0.75.
   It is a separate script, not part of `backtest lineups`.
@@ -285,12 +286,12 @@ number, so it is not a test of those.
 Replayed once on 1.18 million real team-weeks of 2025, with the spread fitted on
 2020-2024.
 
-* The odds are honest: said 26/45/65/84%, won 27/45/62/81%. Favorites run about 3 points
+- The odds are honest: said 26/45/65/84%, won 27/45/62/81%. Favorites run about 3 points
   high.
-* Choosing for win chance instead of most points raises the chance by 0.5 points of
+- Choosing for win chance instead of most points raises the chance by 0.5 points of
   percent or more in only 0.05% of team-weeks before kickoff. A matchup's margin misses by
   about 33 points, and one swap barely moves that. So the riskier pick is rare by design.
-* What matters is holes: 14.9% of lineups had an empty or inactive starter. Those teams
+- What matters is holes: 14.9% of lineups had an empty or inactive starter. Those teams
   won 36%; their best projected lineup would have won 46%.
 
 ## ESPN's number in Sleeper leagues
@@ -308,44 +309,44 @@ above 0 means no mark-down, a row without one means he is out (a hole). Details:
 docs/WAIVERS.md, "Questionable players" (#759). The 2026 league test reads its own numbers and does not
 use this.
 
-* **ESPN's read.** One shared read for every league of the week's public projections
+- **ESPN's read.** One shared read for every league of the week's public projections
   (`lm-api-reads.fantasy.espn.com`, `leaguedefaults/3?view=kona_player_info`, no login, no
   user or league data sent; about 9 MB for 600 players in December 2026). Read only when a
   Sleeper lineup is asked for, kept 10 minutes, one read at a time, 40 MB limit, 30 s
   timeout, no new try for 60 s after a failure. No answer waits more than 3 seconds for
   ESPN. A copy older than 6 hours is not used. This is not ESPN's published API; it can
   change without notice, and an answer in another shape counts as a failed read.
-* **The number.** ESPN's stat line replaces Sleeper's for the stats both project (pass
+- **The number.** ESPN's stat line replaces Sleeper's for the stats both project (pass
   attempts, completions, incompletions, yards, touchdowns, 2-point tries, interceptions,
   sacks, first downs, carries, rushing and receiving yards and touchdowns, catches, targets,
   fumbles, fumbles lost), a stat ESPN's line lacks counts as 0, then the league's own
   scoring pays both. Sleeper repeats catches as `bonus_rec_te`/`_rb`/`_wr`: the one the row
   has is set to ESPN's catches too (tight-end premium). ESPN's yardage bonuses are not
   used. First downs are paid from carries and yards for both sides, as for Sleeper's alone.
-* **Sleeper's alone, per player,** when ESPN's total is 0 or missing (ESPN shows 0 for
+- **Sleeper's alone, per player,** when ESPN's total is 0 or missing (ESPN shows 0 for
   anyone who isn't playing), Sleeper's number is 0, there is no sure match (ESPN id from
   Sleeper's player list, then name, position and team), or the read is for another week.
-* **Measured (23 December 2026, tune parts, 1,814 teams of competitive managers in 454
+- **Measured (23 December 2026, tune parts, 1,814 teams of competitive managers in 454
   Sleeper redraft leagues, points a week, leagues and players resampled):**
 
-| | Gain | 2023, 2024, 2025 |
-|---|---|---|
-| Average, minus Sleeper alone (main test) | +0.33 [+0.06, +0.59] | +0.39 +0.44 +0.14 |
-| The same differences dealt to the wrong, similar players | -0.14 [-0.29, +0.01] | -0.16 -0.07 -0.20 |
-| Decided once, Sunday noon Eastern | +0.36 [+0.12, +0.61] | +0.40 +0.51 +0.18 |
+|                                                                 | Gain                 | 2023, 2024, 2025  |
+| --------------------------------------------------------------- | -------------------- | ----------------- |
+| Average, minus Sleeper alone (main test)                        | +0.33 [+0.06, +0.59] | +0.39 +0.44 +0.14 |
+| The same differences dealt to the wrong, similar players        | -0.14 [-0.29, +0.01] | -0.16 -0.07 -0.20 |
+| Decided once, Sunday noon Eastern                               | +0.36 [+0.12, +0.61] | +0.40 +0.51 +0.18 |
 | With Questionable players at 0.63 on both sides (the app today) | +0.31 [+0.06, +0.56] | +0.36 +0.44 +0.14 |
-| Superflex and 2-QB leagues | +0.43 [-0.06, +0.90] | +0.36 +0.77 +0.17 |
-| One-QB leagues | +0.29 [0.00, +0.57] | +0.43 +0.31 +0.13 |
-| With sportsbook prices (#707) on both sides, 2024 and 2025 | -0.05 [-0.25, +0.13] | -0.07 -0.03 |
+| Superflex and 2-QB leagues                                      | +0.43 [-0.06, +0.90] | +0.36 +0.77 +0.17 |
+| One-QB leagues                                                  | +0.29 [0.00, +0.57]  | +0.43 +0.31 +0.13 |
+| With sportsbook prices (#707) on both sides, 2024 and 2025      | -0.05 [-0.25, +0.13] | -0.07 -0.03       |
 
-* **Limits.** Expected size +0.1 to +0.4 points a week. It passed its rule on seasons that
+- **Limits.** Expected size +0.1 to +0.4 points a week. It passed its rule on seasons that
   had been looked at before (the same players' weeks showed +0.33 under ESPN's scoring), so
   it is not a fresh confirmation. 2025, the largest season, gained least; without each
   season's five best players the gain is +0.17, +0.22 and -0.11. It is not a claimed edge
   over competitive managers. Only lineups were replayed, not waivers or trades. Once
   sportsbook prices (#707) are in the number, ESPN's adds nothing: this is the number to
   use until then, and the fallback where prices are missing.
-* **After a deploy,** check once that the live server can reach ESPN (the read was only
+- **After a deploy,** check once that the live server can reach ESPN (the read was only
   tried from a cloud session): open a Sleeper league's Lineup tab and look for the note
   above, or search the logs for "ESPN's projections could not be read". If ESPN refuses
   the server, the page stays as it was and the note never shows.
@@ -365,20 +366,20 @@ The rule (`lineups/subs.py`), on the lineup the page tells the manager to have: 
 seats with the hole fixes and the listed changes made (`Advice.after`; not the best lineup,
 which also has swaps too small to list), so a starter's slot is where he is set:
 
-* **Starter:** Questionable, still marked down (`QUESTIONABLE_SHARE` applies, so the
+- **Starter:** Questionable, still marked down (`QUESTIONABLE_SHARE` applies, so the
   inactive list isn't out), his game not started, his kickoff known. An Out starter is a
   hole and keeps "Fix first".
-* **Sub:** on the bench of that lineup, not on IR, not started, counted above 0 this week
+- **Sub:** on the bench of that lineup, not on IR, not started, counted above 0 this week
   (a Questionable sub counts at his marked-down number), his position fits the starter's
   slot, and his kickoff is the same time or later. The kickoff rule is always applied,
   whatever `sub_start_time_eligibility` says: Sleeper's help page doesn't say what happens
   to a sub who already played. A player the listed changes bring in is in the lineup, so
   never a sub.
-* **Pairs:** one sub per starter, one starter per sub, at most `max_subs`, the set with the
+- **Pairs:** one sub per starter, one starter per sub, at most `max_subs`, the set with the
   largest sum of the subs' counted numbers (greedy over the best sub first is exact here:
   the subs that can be paired form a matroid). Ties: the earlier starter kickoff first, then
   player id.
-* **No schedule, no advice:** if either kickoff isn't known the pair is left out.
+- **No schedule, no advice:** if either kickoff isn't known the pair is left out.
 
 Measured on 2019-2022 and 2025 leagues, competitive managers' rosters (held-back seasons):
 someone who sets the lineup once on Sunday morning gains **+0.26 points a week** from named
@@ -436,28 +437,28 @@ game and the roof is closed when rain is forecast (45 games since 2019 with one 
 had measurable rain). Games abroad never count. An unknown id gives no change and one log
 line. **The table is checked every August**, with NOAA's model (below).
 
-| stadium_id | Team | Name in 2026 | City | Grid column, row |
-|---|---|---|---|---|
-| BAL00 | BAL | M&T Bank Stadium | Baltimore | 1493, 626 |
-| BOS00 | NE | Gillette Stadium | Foxborough | 1613, 765 |
-| BUF00 | BUF | Highmark Stadium | Buffalo | 1406, 739 |
-| CAR00 | CAR | Bank of America Stadium | Charlotte | 1401, 453 |
-| CHI98 | CHI | Soldier Field | Chicago | 1172, 668 |
-| CIN00 | CIN | Paycor Stadium | Cincinnati | 1271, 577 |
-| CLE00 | CLE | Huntington Bank Field | Cleveland | 1336, 678 |
-| DEN00 | DEN | Empower Field at Mile High | Denver | 685, 584 |
-| GNB00 | GB | Lambeau Field | Green Bay | 1150, 765 |
-| JAX00 | JAX | EverBank Stadium | Jacksonville | 1409, 269 |
-| KAN00 | KC | GEHA Field at Arrowhead Stadium | Kansas City | 986, 551 |
-| MIA00 | MIA | Hard Rock Stadium | Miami | 1484, 116 |
-| NAS00 | TEN | Nissan Stadium | Nashville | 1220, 461 |
-| NYC01 | NYG, NYJ | MetLife Stadium | New Jersey | 1550, 698 |
-| PHI00 | PHI | Lincoln Financial Field | Philadelphia | 1528, 658 |
-| PIT00 | PIT | Acrisure Stadium | Pittsburgh | 1390, 648 |
-| SEA00 | SEA | Lumen Field | Seattle | 278, 952 |
-| SFO01 | SF | Levi's Stadium | Santa Clara | 187, 584 |
-| TAM00 | TB | Raymond James Stadium | Tampa | 1396, 177 |
-| WAS00 | WAS | Northwest Stadium | Landover | 1489, 611 |
+| stadium_id | Team     | Name in 2026                    | City         | Grid column, row |
+| ---------- | -------- | ------------------------------- | ------------ | ---------------- |
+| BAL00      | BAL      | M&T Bank Stadium                | Baltimore    | 1493, 626        |
+| BOS00      | NE       | Gillette Stadium                | Foxborough   | 1613, 765        |
+| BUF00      | BUF      | Highmark Stadium                | Buffalo      | 1406, 739        |
+| CAR00      | CAR      | Bank of America Stadium         | Charlotte    | 1401, 453        |
+| CHI98      | CHI      | Soldier Field                   | Chicago      | 1172, 668        |
+| CIN00      | CIN      | Paycor Stadium                  | Cincinnati   | 1271, 577        |
+| CLE00      | CLE      | Huntington Bank Field           | Cleveland    | 1336, 678        |
+| DEN00      | DEN      | Empower Field at Mile High      | Denver       | 685, 584         |
+| GNB00      | GB       | Lambeau Field                   | Green Bay    | 1150, 765        |
+| JAX00      | JAX      | EverBank Stadium                | Jacksonville | 1409, 269        |
+| KAN00      | KC       | GEHA Field at Arrowhead Stadium | Kansas City  | 986, 551         |
+| MIA00      | MIA      | Hard Rock Stadium               | Miami        | 1484, 116        |
+| NAS00      | TEN      | Nissan Stadium                  | Nashville    | 1220, 461        |
+| NYC01      | NYG, NYJ | MetLife Stadium                 | New Jersey   | 1550, 698        |
+| PHI00      | PHI      | Lincoln Financial Field         | Philadelphia | 1528, 658        |
+| PIT00      | PIT      | Acrisure Stadium                | Pittsburgh   | 1390, 648        |
+| SEA00      | SEA      | Lumen Field                     | Seattle      | 278, 952         |
+| SFO01      | SF       | Levi's Stadium                  | Santa Clara  | 187, 584         |
+| TAM00      | TB       | Raymond James Stadium           | Tampa        | 1396, 177        |
+| WAS00      | WAS      | Northwest Stadium               | Landover     | 1489, 611        |
 
 **The forecast.** NOAA's HRRR model, read straight from NOAA's public files
 (`noaa-hrrr-bdp-pds.s3.amazonaws.com`, no key; free to use, credit asked, and we don't

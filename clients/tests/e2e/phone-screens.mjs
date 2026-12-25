@@ -166,7 +166,7 @@ export const playoffWeek = (round, state, score) => {
 };
 /** A game day with `yours` and `theirs` still to play, by name; `asOf` makes it an older ESPN
  * read, whose note once pushed the first job off the screen (#1716, #1718). */
-const gameDay = (yours, theirs, asOf = null) => {
+const gameDay = (yours, theirs, asOf = null, known = true) => {
     const names = (all) => all.map((name) => ({ name, position: "WR" }));
     const live = {
         points: 61.4,
@@ -178,13 +178,17 @@ const gameDay = (yours, theirs, asOf = null) => {
         rough: true,
         unscored: asOf !== null,
         ended: false,
-        known: true,
+        known,
         asOf,
     };
     return answered({ "/lineup": [200, { ...made.lineupAdvice(), live }] });
 };
 const GAME_DAYS = [
     ["older ESPN scores", gameDay(["A", "B", "C", "D"], ["E"], "2026-12-20T01:20:00Z")],
+    [
+        "nothing scored at the read",
+        gameDay(["A", "B", "C", "D"], ["E"], "2026-12-20T01:20:00Z", false),
+    ],
     [
         "still to play",
         gameDay(
