@@ -12,6 +12,7 @@ export const MORE = {
   recap: { id: "recap", label: "Season recap" },
   managers: { id: "managers", label: "Managers" },
   draft: { id: "draft", label: "Draft vs reality" },
+  roster: { id: "dynasty-roster", label: "Your dynasty roster" },
 } as const;
 
 export type MoreId = keyof typeof MORE;

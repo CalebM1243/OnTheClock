@@ -38,7 +38,7 @@ from ontheclock.api.listed import listed_players, with_names
 from ontheclock.api.security import Caller, limit_client, require_token
 from ontheclock.api.turns import TooManyWaiting, places_of, turns_of
 from ontheclock.config import Settings
-from ontheclock.domain.enums import RosterSlot
+from ontheclock.domain.enums import LeagueKind, RosterSlot
 from ontheclock.domain.models import DomainModel, ExtensionModel
 from ontheclock.dynasty.current_chart import current_chart
 from ontheclock.dynasty.trade_value import Chart, TradeFormat
@@ -750,6 +750,16 @@ def league_draft_id(value: object) -> str | None:
     return value if isinstance(value, str) and value.isdecimal() and len(value) <= 25 else None
 
 
+_KINDS = (LeagueKind.REDRAFT, LeagueKind.KEEPER, LeagueKind.DYNASTY, LeagueKind.GUILLOTINE)
+
+
+def league_kind(league: dict[str, object]) -> LeagueKind | None:
+    """Sleeper's ``settings.type``: 0 redraft, 1 keeper, 2 dynasty, 3 guillotine."""
+    settings = league.get("settings")
+    value = settings.get("type") if isinstance(settings, dict) else None
+    return _KINDS[value] if type(value) is int and 0 <= value < len(_KINDS) else None
+
+
 class SleeperLeagueFormat(DomainModel):
     guillotine: bool
     """A guillotine ("Chopped") league: no head-to-head games."""
@@ -765,6 +775,16 @@ class SleeperLeagueFormat(DomainModel):
     draft_slot: int | None = None
     """Only when ``user`` was given: that user's seat in :attr:`draft_id`'s draft order;
     ``None``: no user, order not set, user not in the draft, or a read failed."""
+
+    league_kind: LeagueKind | None = None
+    """Whether teams keep no player, some or all; ``None``: not sent or an unknown kind."""
+    kept: list[str] | None = None
+    """A keeper league before its draft only: the players its teams have chosen to keep, or
+    all that their rosters hold once last season's players are gone. ``None``: not such a
+    league, or the rosters can't say."""
+    keepers_unset: bool = False
+    """A keeper league before its draft whose rosters still hold more players than a team may
+    keep (last season's players), with no keeper chosen: :attr:`kept` is ``None``."""
 
 
 @router.get("/sleeper/leagues/{league_id}/format", response_model=SleeperLeagueFormat)
@@ -793,14 +813,25 @@ async def sleeper_league_format(
     name = league.get("name")
     status = league_status(league.get("status"))
     draft_id = league_draft_id(league.get("draft_id"))
+    rosters = (
+        await _rosters(request, service, league_id) if status in ("pre_draft", "drafting") else None
+    )
+    has_players = None if rosters is None else any(_players_of(roster) for roster in rosters)
+    kind = league_kind(league)
+    kept, keepers_unset = (
+        _kept(league, rosters)
+        if kind == "keeper" and status == "pre_draft" and rosters is not None and has_players
+        else (None, False)
+    )
     return SleeperLeagueFormat(
         guillotine=is_sleeper_guillotine(league),
         name=name.strip()[:MAX_LEAGUE_NAME] or None if isinstance(name, str) else None,
         status=status,
         draft_id=draft_id,
-        has_players=await _rosters_have_players(request, service, league_id)
-        if status in ("pre_draft", "drafting")
-        else None,
+        has_players=has_players,
+        league_kind=kind,
+        kept=kept,
+        keepers_unset=keepers_unset,
         draft_slot=await _draft_slot(request, service, user, draft_id)
         if user is not None and draft_id is not None
         else None,
@@ -823,24 +854,53 @@ async def _draft_slot(
     return slot if slot is not None and slot >= 1 else None
 
 
-async def _rosters_have_players(
-    request: Request, service: WaiverService, league_id: str
-) -> bool | None:
-    """Whether any roster of the league lists a player; ``None`` when that can't be read.
-    A second Sleeper call, so it waits for the account's others (:func:`league_place`)."""
+async def _rosters(request: Request, service: WaiverService, league_id: str) -> list[object] | None:
+    """The league's rosters as Sleeper sends them; ``None`` when they can't be read. A second
+    Sleeper call, so it waits for the account's others (:func:`league_place`)."""
     try:
         async with places_of(request.app).place(_caller_key(request)):
             rosters = await service.client.get_raw(f"/league/{league_id}/rosters")
     except (TooManyWaiting, NotFoundError, UnexpectedPayloadError, PlatformUnavailableError):
         return None
-    if not isinstance(rosters, list):
-        return None
-    return any(
-        isinstance(roster, dict) and isinstance(roster.get("players"), list) and roster["players"]
-        for roster in rosters
-    )
+    return rosters if isinstance(rosters, list) else None
 
 
+def _players_of(roster: object) -> list[str]:
+    """The player ids one roster lists."""
+    players = roster.get("players") if isinstance(roster, dict) else None
+    if not isinstance(players, list):
+        return []
+    return [p for p in players if isinstance(p, str) and 0 < len(p) <= MAX_PLAYER_ID]
+
+
+def _chosen(roster: object) -> list[str]:
+    """The keepers a team has chosen: Sleeper lists them beside all its players, who stay on
+    the roster (and may be chosen instead) until the draft begins."""
+    return _players_of({"players": roster.get("keepers")} if isinstance(roster, dict) else None)
+
+
+def _kept(league: dict[str, object], rosters: list[object]) -> tuple[list[str] | None, bool]:
+    """A keeper league's kept players before its draft, and whether they aren't set yet: from
+    the spring Sleeper may still list all of last season's players. While a team holds more
+    than the league lets it keep, only the keepers the teams have chosen are kept; none
+    chosen anywhere, they aren't set yet."""
+    settings = league.get("settings")
+    most = settings.get("max_keepers") if isinstance(settings, dict) else None
+    if type(most) is not int or most < 1:
+        return None, False
+    rosters = rosters[:MAX_ROSTERS]
+    held = [_players_of(roster) for roster in rosters]
+    if any(len(players) > min(most, MAX_KEPT_EACH) for players in held):
+        held = [_chosen(roster)[:MAX_KEPT_EACH] for roster in rosters]
+        if not any(held):
+            return None, True
+    return sorted({p for players in held for p in players}), False
+
+
+MAX_ROSTERS = 64
+MAX_KEPT_EACH = 40
+"""More than any league's keeper count: above it the setting is not believed."""
+MAX_PLAYER_ID = 20
 MAX_LISTED_LEAGUES = 50
 MAX_LEAGUE_NAME = 100
 

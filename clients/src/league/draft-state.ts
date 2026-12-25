@@ -5,6 +5,7 @@
  * league is told from what the extension last sent. No browser globals here.
  */
 import type { EspnLeagueKept } from "../core/api.gen";
+import { kindIn, type Kind } from "../site/league-kind";
 import { request, TOO_MANY, type LeagueFetch } from "./load";
 
 /** How long the tabs wait for the league's state: a slow or failing read must cost the
@@ -30,6 +31,8 @@ export interface SleeperLeagueRead {
   /** The asked user's seat in the league's draft (only when `user` was given and the
    * order is set); `null` otherwise. */
   readonly draftSlot: number | null;
+  /** Whether its teams keep players, when the server says. */
+  readonly leagueKind?: Kind;
 }
 
 /** Why a league could not be read, when the reason is something the person can act on:
@@ -103,6 +106,12 @@ function seatOf(seat: unknown): number | null {
 }
 
 export function readState(body: unknown): SleeperLeagueRead | null {
+  const read = stateOf(body);
+  const leagueKind = kindIn(body);
+  return read === null || leagueKind === null ? read : { ...read, leagueKind };
+}
+
+function stateOf(body: unknown): SleeperLeagueRead | null {
   if (typeof body !== "object" || body === null) return null;
   const value = body as Record<string, unknown>;
   const name = typeof value.name === "string" && value.name !== "" ? value.name : null;

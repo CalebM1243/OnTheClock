@@ -9,14 +9,18 @@ import type { DynastyValuedPlayer, DynastyTradeValues } from "../core/api.gen";
 import { useAddedRows } from "../ui/added-rows";
 import { PlayerCell, PlayerPic } from "../ui/PlayerPic";
 import { Tap } from "../player/Tap";
+import { NO_ROOKIES } from "../core/no-rookies";
 import { tappedDynasty } from "./facts";
 import { ValueCurve } from "./ValueCurve";
 
 export const SHOWN = 150;
 /** Rows shown at first, and added by each "Show more". */
 export const PAGE = 50;
-const POSITIONS = ["All", "QB", "RB", "WR", "TE"] as const;
+const POSITIONS = ["All", "QB", "RB", "WR", "TE", "Rookies"] as const;
 const SLOTS_SHOWN = [1, 3, 6, 9, 12] as const;
+
+const isRookie = (p: DynastyValuedPlayer, position: string): boolean =>
+  position === "Rookies" && p.rookie === true;
 
 export function filterPlayers(
   players: readonly DynastyValuedPlayer[],
@@ -26,7 +30,7 @@ export function filterPlayers(
 ): DynastyValuedPlayer[] {
   const words = text.toLowerCase().split(/\s+/).filter(Boolean);
   return players
-    .filter((p) => position === "All" || p.position === position)
+    .filter((p) => position === "All" || p.position === position || isRookie(p, position))
     .filter((p) => words.every((w) => p.name.toLowerCase().includes(w)))
     .slice(0, limit);
 }
@@ -132,7 +136,7 @@ function PlayerTable(props: {
     <section class="ots-card" aria-label="Player values">
       <div class="otdy-filters">
         <label>
-          Find
+          Find a player
           <input
             type="search"
             value={text}
@@ -163,7 +167,13 @@ function PlayerTable(props: {
         {props.choice}
       </div>
       <PlayerRows shown={shown} all={props.players} topValue={topValue} />
-      {shown.length === 0 ? <p class="ots-meaning">No player matches.</p> : null}
+      {shown.length === 0 ? (
+        <p class="ots-meaning">
+          {position === "Rookies" && !props.players.some((p) => p.rookie === true)
+            ? NO_ROOKIES
+            : "No player matches."}
+        </p>
+      ) : null}
       {all.length > shown.length && (
         <button
           type="button"

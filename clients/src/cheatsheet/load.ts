@@ -3,6 +3,7 @@
  * (`/live`), the advice (`/advice`) and, for a snake draft, the pick predictions
  * (`/availability`). No browser globals: the page passes its own `fetch` and `sleep`.
  */
+import { kindIn, type Kind } from "../site/league-kind";
 import { readableDetail } from "../site/problem-words";
 import { ask, noAnswerProblem, unanswered } from "../core/ask";
 import { BAD_ANSWER, NEEDS_HTTPS, errorText } from "../core/words";
@@ -143,4 +144,12 @@ export function loadSheetFromSettings(
   settings: SheetSettings,
 ): Promise<Answered<Sheet>> {
   return get(server, "/api/v1/sheet", isSheet, settings);
+}
+
+/** What kind of league this is, for the line a dynasty league's sheet carries; `null` when
+ * the server can't say. */
+export async function loadKind(server: Server, leagueId: string): Promise<Kind | null> {
+  const path = `/api/v1/sleeper/leagues/${encodeURIComponent(leagueId)}/format`;
+  const answer = await get(server, path, isObject);
+  return answer.kind === "ok" ? kindIn(answer.value) : null;
 }

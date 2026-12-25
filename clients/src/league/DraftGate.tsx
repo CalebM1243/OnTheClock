@@ -7,6 +7,7 @@ import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import { Empty } from "../site/Empty";
+import { rememberKind } from "../site/league-kind";
 import { espnState, loadSleeperState, STATE_TIMEOUT_MS, type LeagueState } from "./draft-state";
 import { ESPN_CHOICE_KEY, loadChoice, loadEspnLeagues, type LeagueFetch } from "./load";
 import { chosenEspnLeague } from "./espn-choice";
@@ -66,9 +67,10 @@ function useLeagueState(props: TabProps): Known | null {
       if (sleeperId === null) {
         done({ league, state: null, name: null });
       } else {
-        void loadSleeperState(fetch, serverUrl, token, sleeperId).then((read) =>
-          done({ league, state: read?.state ?? null, name: read?.name ?? null }),
-        );
+        void loadSleeperState(fetch, serverUrl, token, sleeperId).then((read) => {
+          if (read?.leagueKind !== undefined) rememberKind(storage, sleeperId, read.leagueKind);
+          done({ league, state: read?.state ?? null, name: read?.name ?? null });
+        });
       }
     } else {
       // The read the bar shares; the gate itself waits no longer than its own limit.

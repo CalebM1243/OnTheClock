@@ -476,6 +476,23 @@ export interface DynastyPlayer {
   readonly seasons: readonly number[];
 }
 
+export interface DynastyRosterOut {
+  readonly format: TradeFormat;
+  readonly players: readonly DynastyRosterPlayer[];
+  readonly rank: number;
+  readonly teams: number;
+  readonly total: number;
+}
+
+export interface DynastyRosterPlayer {
+  readonly age: number | null;
+  readonly name: string | null;
+  readonly playerId: string;
+  readonly position: string | null;
+  readonly team: string | null;
+  readonly value: number | null;
+}
+
 export interface DynastyTradeIn {
   readonly format: TradeFormat;
   readonly sides: readonly DynastyTradeSideIn[];
@@ -1893,6 +1910,9 @@ export interface SleeperLeagueFormat {
   readonly draftSlot: number | null;
   readonly guillotine: boolean;
   readonly hasPlayers: boolean | null;
+  readonly keepersUnset: boolean;
+  readonly kept: readonly string[] | null;
+  readonly leagueKind: LeagueKind | null;
   readonly name: string | null;
   readonly status: string | null;
 }

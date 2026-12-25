@@ -89,12 +89,29 @@ export function moreGroups(guillotine: boolean | null): readonly MoreGroup[] {
   })).filter((group) => group.items.length > 0);
 }
 
+/** A dynasty league's own first row, under its own heading: the tabs count this season only (issue #1567). */
+const DYNASTY_ROSTER: MoreGroup["items"][number] = {
+  tab: more("roster"),
+  about: "What your players are worth over the next seasons.",
+  icon: "clock",
+};
+
+/** {@link moreGroups} with a dynasty league's roster first: the pages under it count one
+ * season, and it keeps its players for years. */
+export function moreRows(guillotine: boolean | null, dynasty: boolean): readonly MoreGroup[] {
+  const kept = moreGroups(guillotine);
+  // Nothing is added while the league's kind isn't known: the rows would jump.
+  if (!dynasty || guillotine === null) return kept;
+  return [{ title: "Your players", items: [DYNASTY_ROSTER] }, ...kept];
+}
+
 /** Every tab: the buttons first, then what is under More. Ids never change, so alert
  * links keep working. */
 export const TABS: readonly LeagueTab[] = [
   ...MAIN_TABS,
   ...MORE_GROUPS.flatMap((group) => group.items.map((item) => item.tab)),
   WHOS_LEFT.tab,
+  DYNASTY_ROSTER.tab,
 ];
 
 /** The page a fresh visit opens on. */

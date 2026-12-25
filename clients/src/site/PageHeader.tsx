@@ -7,14 +7,36 @@
  * separate, each at its own address.
  */
 import type { JSX } from "preact";
+import { useState } from "preact/hooks";
 
 import { Logo } from "../ui/common";
 import { PageTitle } from "./PageTitle";
 import { ALL_PAGES, SiteNav, sectionOf, type SitePage } from "../ui/SiteNav";
+import { keepersLast } from "./league-kind";
 
 /** The Board has its `h1` for screen readers only: the players stay within the first
  * screen. */
 const TITLE_UNSEEN: readonly (SitePage | null)[] = ["board"];
+
+/** Prep's pages, with Keepers moved to the end for a league that keeps nobody. */
+function keepersMoved<T extends { readonly page: SitePage }>(pages: readonly T[]): readonly T[] {
+  return [
+    ...pages.filter((p) => p.page !== "keepers"),
+    ...pages.filter((p) => p.page === "keepers"),
+  ];
+}
+
+/** A group's links: the hidden ones left out (never the page you are on). */
+function useLinks(
+  section: ReturnType<typeof sectionOf>,
+  page: SitePage | null,
+  hide: readonly SitePage[] = [],
+) {
+  // Decided once: a link never moves while it is looked at.
+  const [atEnd] = useState(() => keepersLast({ getItem: (key) => localStorage.getItem(key) }));
+  const shown = section?.pages.filter((p) => p.page === page || !hide.includes(p.page));
+  return section?.label === "Prep" && atEnd ? keepersMoved(shown ?? []) : shown;
+}
 
 export function PageHeader(props: {
   /** Which page this is (null: none, as on the account page). */
@@ -25,7 +47,7 @@ export function PageHeader(props: {
    * draws its own `PageTitle` (the League page, whose title follows its tab). */
   readonly heading?: string | null;
   /** The one line under the title. */
-  readonly line?: string;
+  readonly line?: string | undefined;
   /** Pages of the group to leave out of the row of links (Draft rewind, until a season is
    * ready to replay). The page you are on is never left out. */
   readonly hide?: readonly SitePage[];
@@ -34,9 +56,7 @@ export function PageHeader(props: {
 }): JSX.Element {
   const section = sectionOf(props.page);
   const grouped = section !== null && section.pages.length > 1;
-  const links = section?.pages.filter(
-    (p) => p.page === props.page || !(props.hide ?? []).includes(p.page),
-  );
+  const links = useLinks(section, props.page, props.hide);
   const named = ALL_PAGES.find((p) => p.page === props.page)?.label;
   const heading = props.heading === undefined ? (props.title ?? named ?? "") : props.heading;
   const extra = props.class === undefined ? "" : ` ${props.class}`;

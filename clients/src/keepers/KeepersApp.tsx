@@ -7,6 +7,7 @@ import type { JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
 import type { FoundPlayer, KeeperOption, KeeperPlanOut } from "../core/api.gen";
+import { sourceName } from "../core/words";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import {
   DEFAULT_FORMAT,
@@ -32,8 +33,11 @@ import {
 import { NumberField } from "./fields";
 import { FillIn, LeagueLoad, useLeagueReader } from "./FillIn";
 import { LeagueBar } from "../site/LeagueBar";
+import { Empty } from "../site/Empty";
+import { rememberAnyway } from "../site/league-kind";
+import { keepsNobody } from "./known-league";
 import { loadSetup, type LeagueSetup } from "../site/league-setup";
-import { EmptyState, PageTitle } from "../site/PageTitle";
+import { EmptyState } from "../site/PageTitle";
 import { PageHeader } from "../site/PageHeader";
 import { KeyForm } from "../site/KeyForm";
 import { PlayerCell, PlayerPic } from "../ui/PlayerPic";
@@ -121,11 +125,15 @@ export function KeepersApp(props: KeepersAppProps): JSX.Element {
     onKeyProblem: setNeedsKey,
   });
   const filling = { storage, setup, reader, empty: candidates.length === 0 };
+  const { fresh, choose, anyway, onChoose } = useNobody(storage, setup, props.search);
   return (
     <div class="ots-frame">
       <PlayerOpener platform="sleeper">
-        <PageHeader page="keepers" heading={null} />
-        <PageTitle line="For leagues where you keep players from last season.">Keepers</PageTitle>
+        <PageHeader
+          page="keepers"
+          heading="Keepers"
+          line="For leagues where you keep players from last season."
+        />
         <LeagueBar
           setup={setup}
           onChange={reader.leave}
@@ -133,43 +141,119 @@ export function KeepersApp(props: KeepersAppProps): JSX.Element {
           serverUrl={props.serverUrl}
           token={token}
           fetch={props.fetch}
+          choose={choose}
           {...(linked === null ? {} : { note: LINK_NOTE })}
         />
-        <div class="otk-two">
-          <Candidates
+        {fresh !== null ? (
+          <NobodyKept name={fresh.name} onAnyway={() => anyway(fresh.id)} onChoose={onChoose} />
+        ) : (
+          <KeeperForm
             {...props}
             token={token}
             format={format}
+            extras={extras}
             candidates={candidates}
-            onChange={setCandidates}
+            filling={filling}
+            needsKey={needsKey}
+            onKey={useKey}
+            onCandidates={setCandidates}
+            onExtras={changeExtras}
             onKeyProblem={setNeedsKey}
-          >
-            <FillIn
-              {...filling}
-              now={props.hash === "#fill" && keepersFromLink(props.search ?? "").length === 0}
-            />
-          </Candidates>
-          <div class="otk-side">
-            {needsKey?.kind === "needs-key" && (
-              <KeyForm wrongKey={needsKey.wrongKey} onKey={useKey} />
-            )}
-            <Compare
-              {...props}
-              token={token}
-              format={format}
-              candidates={candidates}
-              onKeyProblem={setNeedsKey}
-            />
-          </div>
-          <div class="otk-more">
-            <KeeperRules format={format} extras={extras} onChange={changeExtras} />
-            <LeagueLoad {...filling} />
-            <WhatItMeans />
-          </div>
-        </div>
+          />
+        )}
         <SiteFooter />
       </PlayerOpener>
     </div>
+  );
+}
+
+/** The "keeps nobody" block: which league it is for, and what its two buttons do. */
+function useNobody(storage: TextStore, setup: LeagueSetup, search: string | undefined) {
+  const [choose, setChoose] = useState(0);
+  const [, setAsked] = useState(0);
+  // A link that brings keepers with it was followed on purpose: show the page.
+  const fresh = keepersFromLink(search ?? "").length === 0 ? keepsNobody(storage, setup) : null;
+  return {
+    fresh,
+    choose,
+    anyway: (id: string): void => {
+      rememberAnyway(storage, id);
+      setAsked((n) => n + 1);
+    },
+    onChoose: (): void => setChoose((n) => n + 1),
+  };
+}
+
+/** The form: the players, the comparison and the rules. */
+function KeeperForm(
+  props: KeepersAppProps & {
+    readonly token: string;
+    readonly format: Format;
+    readonly extras: KeeperExtras;
+    readonly candidates: readonly Candidate[];
+    readonly filling: Parameters<typeof LeagueLoad>[0];
+    readonly needsKey: Failure | null;
+    readonly onKey: (key: string) => void;
+    readonly onCandidates: (next: readonly Candidate[]) => void;
+    readonly onExtras: (next: KeeperExtras) => void;
+    readonly onKeyProblem: (failure: Failure | null) => void;
+  },
+): JSX.Element {
+  return (
+    <div class="otk-two">
+      <Candidates
+        {...props}
+        token={props.token}
+        format={props.format}
+        candidates={props.candidates}
+        onChange={props.onCandidates}
+        onKeyProblem={props.onKeyProblem}
+      >
+        <FillIn
+          {...props.filling}
+          now={props.hash === "#fill" && keepersFromLink(props.search ?? "").length === 0}
+        />
+      </Candidates>
+      <div class="otk-side">
+        {props.needsKey?.kind === "needs-key" && (
+          <KeyForm wrongKey={props.needsKey.wrongKey} onKey={props.onKey} />
+        )}
+        <Compare
+          {...props}
+          token={props.token}
+          format={props.format}
+          candidates={props.candidates}
+          onKeyProblem={props.onKeyProblem}
+        />
+      </div>
+      <div class="otk-more">
+        <KeeperRules format={props.format} extras={props.extras} onChange={props.onExtras} />
+        <LeagueLoad {...props.filling} />
+        <WhatItMeans />
+      </div>
+    </div>
+  );
+}
+
+/** Instead of the form, for a league where every team starts from nothing. */
+function NobodyKept(props: {
+  readonly name: string;
+  readonly onAnyway: () => void;
+  readonly onChoose: () => void;
+}): JSX.Element {
+  return (
+    <Empty
+      heading={`${props.name} starts fresh every year`}
+      headingId="otk-nobody"
+      below={
+        <button type="button" class="ot-btn" onClick={props.onAnyway}>
+          Work it out anyway
+        </button>
+      }
+      link={{ label: "Choose another league", onClick: props.onChoose }}
+    >
+      There is nobody to keep, so nothing to work out here.
+    </Empty>
   );
 }
 
@@ -244,8 +328,8 @@ function KeeperRules(props: {
         )}
         {format.draftType === "snake" && (
           <NumberField
-            label="Reversal round"
-            hint="blank if none"
+            label="Order flips again in round"
+            hint={'3 for "third-round reversal", blank if none'}
             value={format.reversalRound}
             min={1}
             max={40}
@@ -257,7 +341,7 @@ function KeeperRules(props: {
   );
 }
 
-const SEE_TIERS = [{ label: "See the tier list", href: "/app/board/" }] as const;
+const SEE_TIERS = [{ label: "See the Board", href: "/app/board/" }] as const;
 
 /** The "Compare" button, so the player view can press it. */
 const COMPARE_ID = "otk-compare";
@@ -556,10 +640,10 @@ function PlanView(props: { readonly plan: KeeperPlanOut; readonly snake: boolean
             <th scope="col">Player</th>
             <th scope="col">{snake ? "Round" : "Price"}</th>
             <th scope="col" class="num">
-              Surplus
+              {snake ? "Surplus, points" : "Surplus, $"}
             </th>
             <th scope="col" class="num">
-              {snake ? "Chance still there" : "Room pays"}
+              {snake ? "Chance still there" : "Likely price"}
             </th>
             <th scope="col">Verdict</th>
           </tr>
@@ -632,7 +716,7 @@ function Row(props: {
       <td>
         {snake ? (
           <>
-            {o.round} <small>(pick {o.pickNo})</small>
+            {o.round} {o.pickNo !== null && <small>(pick {o.pickNo})</small>}
           </>
         ) : (
           `$${o.price}`
@@ -658,18 +742,18 @@ export function verdict(o: KeeperOption): string {
 }
 
 function notes(plan: KeeperPlanOut, snake: boolean): string {
-  const base = `${plan.season} projections${plan.source !== null ? ` from ${plan.source}` : ""}${
+  const base = `${plan.season} projections${plan.source !== null ? ` from ${sourceName(plan.source)}` : ""}${
     plan.research ? " with our research applied" : ""
   }${
     plan.standsInFor !== null
       ? ` (the ${plan.season} season stands in: ${
-          plan.unread ? "newer projections could not be read" : "next season is not projected yet"
+          plan.unread ? "newer projections couldn't be read" : "next season is not projected yet"
         })`
       : ""
   }.`;
   return snake
-    ? `Surplus is in season points: what he adds to your lineup, less what that pick is worth. A pick's worth is the best player you could expect to still be there, from how far players really go from their ADP (fitted on 7,900 past Sleeper drafts), counted for what such a pick really adds to a finished team (measured by replaying real keeper drafts). Without a draft spot, the middle of the round is used. ${base}`
-    : `Surplus is in dollars: what a room would pay for him, less his keeper price. ${base}`;
+    ? `Surplus is in season points: what he adds to your lineup, less what that pick is worth. A pick's worth is the best player you could expect to still be there, from how far players really go from their average pick (fitted on 7,900 past Sleeper drafts), counted for what such a pick really adds to a finished team (measured by replaying real keeper drafts). Without a draft spot, the middle of the round is used. ${base}`
+    : `Surplus is in dollars: what drafters would pay for him, less his keeper price. ${base}`;
 }
 
 /** Keepers the draft panel's link names: looked up and listed once, on opening. */

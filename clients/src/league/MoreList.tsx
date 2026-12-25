@@ -5,8 +5,8 @@ import { useEffect } from "preact/hooks";
 
 import { Icon } from "../site/Icon";
 import { loadMorePages } from "./more-loader";
-import { useGuillotine } from "./kind";
-import { moreGroups } from "./tabs";
+import { dynastyLeague, useGuillotine } from "./kind";
+import { moreRows } from "./tabs";
 
 export const MORE_ID = "more";
 /** The id of the page title while More is open: the list is named by it. */
@@ -16,13 +16,14 @@ export function MoreList(
   props: Parameters<typeof useGuillotine>[0] & { readonly onPick: (id: string) => void },
 ): JSX.Element {
   const guillotine = useGuillotine(props);
+  const dynasty = dynastyLeague(props);
   // Fetched while the person reads the list; a failure is said when a page is opened.
   useEffect(() => {
     loadMorePages().catch(() => undefined);
   }, []);
   return (
     <section class="ots-card otl-menu" aria-labelledby={MORE_TITLE_ID}>
-      {moreGroups(guillotine).map((group) => (
+      {moreRows(guillotine, dynasty).map((group) => (
         <div key={group.title} class="otl-menu-group">
           <h2>{group.title}</h2>
           <ul>

@@ -93,7 +93,12 @@ export function numbersFrom(board: BoardOut, twoQb: boolean): string {
   return `${season}${why}${twoQb ? " · superflex list" : ""}`;
 }
 
-export function TiersView(props: ListProps & { readonly twoQb?: boolean }): JSX.Element {
+export function TiersView(
+  props: ListProps & {
+    readonly twoQb?: boolean;
+    readonly dynasty?: boolean;
+  },
+): JSX.Element {
   const { board, notes, onSeeNotes } = props;
   const rookies = useContext(RookiesContext);
   const [position, setPosition] = useState<PositionFilter>("all");
@@ -125,6 +130,7 @@ export function TiersView(props: ListProps & { readonly twoQb?: boolean }): JSX.
           </span>{" "}
           <span>· {numbersFrom(board, props.twoQb === true)}</span>
           {auction !== null && <span> · {auction.words}</span>}
+          {props.dynasty === true && <OneSeason />}
         </p>
       </div>
       <Filters position={position} onPosition={choose} query={query} onQuery={setQuery} />
@@ -152,6 +158,22 @@ function NoRookies(): JSX.Element {
     <EmptyState>
       <p>{NO_ROOKIES}</p>
     </EmptyState>
+  );
+}
+
+/** The end of a dynasty league's count line (issue #1567): the list rates one season, and
+ * the way to the values that look further ahead. */
+function OneSeason(): JSX.Element {
+  return (
+    <>
+      {" "}
+      <span>
+        · one season only ·{" "}
+        <a class="otb-values" href="/app/dynasty/">
+          Dynasty values
+        </a>
+      </span>
+    </>
   );
 }
 
@@ -533,13 +555,19 @@ function priceLine(auction: Auction, player: BoardPlayer): string {
 /** Whether the list is only this season's rookies, for a rookie draft (#1578). */
 export const RookiesContext = createContext(false);
 
+/** The players a keeper league has kept: still listed, marked and grayed (#1539). */
+export const KeptContext = createContext<ReadonlySet<string>>(new Set());
+
 /** What he goes for, on his row: his average pick, or in an auction his prices. */
 function Cost(props: {
   readonly player: BoardPlayer;
   readonly board: BoardOut;
+  /** Kept by his team, so he is not up for a pick or a price. */
+  readonly kept: boolean;
 }): JSX.Element | null {
   const auction = useContext(AuctionContext);
   const rookies = useContext(RookiesContext);
+  if (props.kept) return <span class="otb-badge otb-kept">Kept</span>;
   // A rookie list carries no average picks.
   if (auction === null && props.player.adp === null && rookies) return null;
   if (auction !== null) {
@@ -564,6 +592,7 @@ export function PlayerRow(props: {
 }): JSX.Element {
   const { player, board, notes } = props;
   const [editing, setEditing] = useState(false);
+  const kept = useContext(KeptContext).has(player.playerId);
   const auction = useContext(AuctionContext);
   const note = notes.byId.get(player.playerId);
   const top = Math.max(1, ...board.players.map((p) => p.value));
@@ -575,7 +604,11 @@ export function PlayerRow(props: {
   const value = `Value ${player.value.toFixed(1)} (the top player is ${top.toFixed(0)})`;
   const done = (): void => setEditing(false);
   return (
-    <li class="otb-row ot-taps" style={{ "--team": teamWash(player.team) }}>
+    <li
+      class="otb-row ot-taps"
+      data-kept={kept ? "true" : undefined}
+      style={{ "--team": kept ? "var(--ot-muted)" : teamWash(player.team) }}
+    >
       <span class="otb-rank" title="Rank by our value">
         {player.valueRank}
       </span>
@@ -601,7 +634,7 @@ export function PlayerRow(props: {
           <span class="otb-num otb-pts" title="Projected points">
             {player.points.toFixed(0)} pts
           </span>
-          <Cost player={player} board={board} />
+          <Cost player={player} board={board} kept={kept} />
         </span>
         <Badges player={player} days={board.adpDays} note={note} />
         {note !== undefined && note.note !== "" && <span class="otb-note">“{note.note}”</span>}

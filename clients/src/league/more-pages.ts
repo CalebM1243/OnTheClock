@@ -7,6 +7,7 @@ import { managersTab, movesTab, recapTab } from "./MovesPanel";
 import { oddsTab } from "./Odds";
 import { powerTab } from "./PowerRankings";
 import { regretTab } from "./RegretTab";
+import { rosterTab } from "./RosterTab";
 import { rivalriesTab } from "./RivalriesTab";
 import type { LeagueTab } from "./types";
 import { whatifTab } from "./WhatIfTab";
@@ -24,4 +25,5 @@ export const PAGES: Readonly<Record<MoreId, LeagueTab>> = {
   recap: recapTab,
   managers: managersTab,
   draft: draftTab,
+  roster: rosterTab,
 };

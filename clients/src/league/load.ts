@@ -3,6 +3,7 @@
  * (`GET /api/v1/sleeper/leagues/{league}/waivers?user=`) and what each answer means
  * for the page. No browser globals here: the page passes its own `fetch`.
  */
+import { kindIn, type Kind } from "../site/league-kind";
 import { ask, noAnswerProblem, unanswered } from "../core/ask";
 import type { HostCheckable } from "../core/host-answer";
 import { BAD_ANSWER, NEEDS_HTTPS, UNREACHABLE, errorText } from "../core/words";
@@ -369,27 +370,35 @@ export async function loadEspnNames(
   return names;
 }
 
-/** Whether a Sleeper league is a guillotine one; `null` when the server can't say, so a page
- * is never hidden on a failed read. Never throws. */
-export async function loadSleeperGuillotine(
+/** What a Sleeper league says of itself: whether it is a guillotine one, and whether it keeps
+ * players. */
+export interface SleeperKind {
+  readonly guillotine: boolean;
+  readonly kind: Kind | null;
+}
+
+/** A Sleeper league's kind; `null` when the server can't say, so a page is never hidden on a
+ * failed read. Never throws. */
+export async function loadSleeperKind(
   fetchFn: LeagueFetch,
   baseUrl: string,
   token: string,
   leagueId: string,
   timeoutMs = LOAD_TIMEOUT_MS,
-): Promise<boolean | null> {
-  const result = await request<{ kind: "ok"; guillotine: boolean | null }>(
+): Promise<SleeperKind | null> {
+  const result = await request<{ kind: "ok"; found: SleeperKind | null }>(
     fetchFn,
     baseUrl,
     token,
     `/api/v1/sleeper/leagues/${encodeURIComponent(leagueId)}/format`,
     async (answer) => {
       const body = (await answer.json()) as { guillotine?: unknown } | null;
-      return { kind: "ok", guillotine: answer.status === 200 ? body?.guillotine === true : null };
+      if (answer.status !== 200) return { kind: "ok", found: null };
+      return { kind: "ok", found: { guillotine: body?.guillotine === true, kind: kindIn(body) } };
     },
     timeoutMs,
   );
-  return result.kind === "ok" ? result.guillotine : null;
+  return result.kind === "ok" ? result.found : null;
 }
 
 function looksLikeKept(value: unknown): value is EspnLeagueKept {

@@ -7,6 +7,7 @@ import { cleanSettings } from "../src/cheatsheet/settings";
 import type { BoardOut, BoardPlayer } from "../src/core/api.gen";
 import { NO_ROOKIES } from "../src/core/no-rookies";
 import type { TextStore } from "../src/dashboard/remembered";
+import { filterPlayers } from "../src/dynasty/ValueTables";
 import {
   DEFAULT_SETUP,
   cleanSetup,
@@ -178,5 +179,19 @@ describe("the Board before a rookie draft", () => {
     await screen.findByRole("heading", { name: "Overall tiers" });
     expect(asked.some((u) => u.includes("pool="))).toBe(false);
     expect(screen.queryByRole("button", { name: "Show every player" })).toBeNull();
+  });
+});
+
+describe("the Dynasty page's Rookies choice", () => {
+  it("shows the players marked as rookies", () => {
+    const row = (name: string, rookie?: true) =>
+      ({
+        playerId: name,
+        name,
+        position: "WR",
+        ...(rookie ? { rookie } : {}),
+      }) as unknown as Parameters<typeof filterPlayers>[0][number];
+    const found = filterPlayers([row("Old"), row("New", true)], "", "Rookies");
+    expect(found.map((p) => p.name)).toEqual(["New"]);
   });
 });

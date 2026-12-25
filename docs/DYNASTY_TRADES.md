@@ -75,3 +75,15 @@ exponential on held-out seasons).
 * Seasons past the third count nothing (for young players and picks alike).
 * League size: curves are for 12 teams; picks in other sizes are read by overall rookie
   place. Half/standard scoring uses the PPR curves.
+
+## Where a dynasty league meets it
+
+**More, Your dynasty roster** on the League page reads
+`GET /api/v1/sleeper/leagues/{id}/dynasty-roster?user=` (`api/dynasty_roster.py`,
+`dynasty/roster_value.py`): the user's players with these same values, for superflex when the
+league has a superflex or two quarterback spots; their total, and its place among the league's
+teams. The total adds the values up as the pages write them, in whole points. A player who is
+not on the dynasty list has no value (null, never 0), and draft picks aren't counted. Ages come
+from Sleeper's player list, when it is held. Nobody else's players or totals are sent. Sleeper
+only. The Board and the cheat sheet say that their tiers rate one season and link to the values
+here (issue #1567).

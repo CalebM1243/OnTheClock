@@ -340,6 +340,16 @@ export function LeagueLoad(props: {
   );
 }
 
+/** How many of your players the list leaves out for want of a projection, said (#1456).
+ * Defenses (their ids are team codes, not numbers) are left as before. */
+function unlistedLine(read: LeagueReadOut): string {
+  const n = read.players.filter((p) => p.name === null && /^\d+$/.test(p.playerId)).length;
+  if (n === 0) return "";
+  return n === 1
+    ? " 1 of your players has no projection yet, so he isn't listed."
+    : ` ${n} of your players have no projection yet, so they aren't listed.`;
+}
+
 /** The league and keeper rules a Sleeper read gives, over what is set now. */
 function setupAfterRead(
   read: LeagueReadOut,
@@ -359,8 +369,9 @@ function setupAfterRead(
 }
 
 export function readSummary(read: LeagueReadOut, candidates: readonly Candidate[]): string {
+  const unlisted = unlistedLine(read);
   if (read.costSeason === null) {
-    return "No finished draft was found for this league, so fill in each cost.";
+    return `No finished draft was found for this league, so fill in each cost.${unlisted}`;
   }
   const what = read.league.draftType === "auction" ? "prices" : "rounds";
   const early = read.roundsEarlier;
@@ -372,5 +383,5 @@ export function readSummary(read: LeagueReadOut, candidates: readonly Candidate[
       : blank === 1
         ? " Fill in the empty red box: he was a waiver pickup."
         : ` Fill in the ${blank} empty red boxes: they were waiver pickups.`;
-  return `Costs are the ${read.costSeason} draft's ${what}${moved}.${todo}`;
+  return `Costs are the ${read.costSeason} draft's ${what}${moved}.${todo}${unlisted}`;
 }

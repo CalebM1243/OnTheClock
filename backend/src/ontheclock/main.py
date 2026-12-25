@@ -63,6 +63,7 @@ from ontheclock.api import (
     channel,
     draft_report,
     dynasty,
+    dynasty_roster,
     earlier_assets,
     espn,
     imports,
@@ -464,6 +465,7 @@ def create_app(
     for router in (
         sleeper.router,
         dynasty.router,
+        dynasty_roster.router,
         waivers.router,
         transactions.router,
         rewind.router,
