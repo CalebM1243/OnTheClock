@@ -1928,7 +1928,6 @@ def _advice_service(
         planner_seconds=settings.planner_seconds,
         experts=_expert_mix(settings) if projections is not None else None,
         places=AdvicePlaces(advised_drafts_limit(settings), settings.kept_dir),
-        experts_for="all" if settings.advice_consensus == "all" else "owner",
     )
 
 

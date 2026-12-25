@@ -68,7 +68,8 @@ FEATURES: Final[dict[str, Feature]] = {
         Feature(
             EXPERT_MIX,
             "FantasyPros' expert ranks mixed into draft advice (#1111). They are for personal "
-            "use only: never past the owner. ONTHECLOCK_ADVICE_CONSENSUS must also let it "
+            "use only: never past the owner (the server never mixes them in for another "
+            "account). ONTHECLOCK_ADVICE_CONSENSUS must also let it "
             "through; ``off`` here stops the mix for everyone, whatever that says.",
             widest="owner",
             default="owner",

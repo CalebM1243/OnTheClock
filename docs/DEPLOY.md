@@ -551,7 +551,7 @@ opened to (`owner`, `chosen` or `all`) and a default (normally `off`).
   the `feature_on` calls, then drop it from the variable (a name that is no longer listed
   stops the server from starting, which is how a stale setting is noticed).
 
-Listed now: `stand_in` (default `owner`) and `expert_mix` (default `owner`, never wider; it
+Listed now: `stand_in` (default `owner`) and `expert_mix` (default `owner`, and the server never mixes the ranks in for another account; it
 only matters when `ONTHECLOCK_ADVICE_CONSENSUS` is not `off`, and `expert_mix=off` stops the
 mix for everyone, the owner too).
 
@@ -647,7 +647,7 @@ unsealed. Do this only after the security recheck in [SECURITY.md](SECURITY.md).
 | --- | --- |
 | `off` (default) | nobody |
 | `owner` | only you: the shared token, or an account signed in with one of your `ONTHECLOCK_ADMIN_EMAILS`; every other account gets Sleeper's numbers and no `expertRanks` |
-| `all` | every account (`true` means this). With `ONTHECLOCK_SIGNUP=open` the server **refuses to start** |
+| `all` | the same as `owner` for the mix (the ranks are never given to another account); `true` means this. With `ONTHECLOCK_SIGNUP=open` the server **refuses to start** |
 
 For your own draft on the server the public uses, set `ONTHECLOCK_ADVICE_CONSENSUS=owner`
 and deploy (in July, before the rehearsal), then sign in with your admin email. To check:

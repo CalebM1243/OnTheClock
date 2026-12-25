@@ -157,7 +157,6 @@ async def test_in_owner_mode_the_owner_is_mixed_and_everyone_else_is_not_whoever
         ranks.latest()
         await ranks.settled()
         advice = service(ExpertMix(ranks))
-        advice.experts_for = "owner"
         asked = [True, False] if owner_first else [False, True]
         got = {who: await advice.inputs(Followed().session, owner=who) for who in asked}
         assert points(got[True].payload.rows) == pytest.approx(MIXED)
@@ -170,15 +169,15 @@ async def test_in_owner_mode_the_owner_is_mixed_and_everyone_else_is_not_whoever
         await advice.close()
 
 
-async def test_for_all_everyone_is_mixed_and_the_owner_flag_changes_nothing() -> None:
+async def test_only_the_owner_is_ever_mixed_whatever_the_setting_word() -> None:
     ranks = source([rankings(ORDER)])
     ranks.latest()
     await ranks.settled()
     advice = service(ExpertMix(ranks))
-    assert advice.experts_for == "all"
-    for who in (True, False):
-        inputs = await advice.inputs(Followed().session, owner=who)
-        assert points(inputs.payload.rows) == pytest.approx(MIXED)
+    assert points((await advice.inputs(Followed().session, owner=True)).payload.rows) == (
+        pytest.approx(MIXED)
+    )
+    assert points((await advice.inputs(Followed().session, owner=False)).payload.rows) == RAW
     await advice.close()
 
 
@@ -199,7 +198,10 @@ def accounts_and_keys(tmp_path: Path) -> tuple[Path, str, str]:
 
 
 def owner_api(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, models_dir: Path | None = None
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    models_dir: Path | None = None,
+    consensus: str = "owner",
 ) -> tuple[TestClient, dict[str, str], dict[str, str]]:
     """A server with ``owner`` on and the mix made up (every mix has the marker stamp)."""
     from ontheclock.sessions.consensus import ExpertRanksUsed, Mixed
@@ -219,14 +221,16 @@ def owner_api(
         api_requests_per_minute=100_000,
         sleeper_retry_backoff_seconds=0,
         advice_projections="sleeper",
-        advice_consensus="owner",
+        advice_consensus=consensus,  # type: ignore[arg-type]
         **({} if models_dir is None else {"models_dir": models_dir, "prediction_runs": 100}),  # type: ignore[arg-type]
     )
     client = TestClient(create_app(settings, polling=FAST))
     return client, {"Authorization": f"Bearer {boss}"}, {"Authorization": f"Bearer {friend}"}
 
 
+@pytest.mark.parametrize("word", ["owner", "all"])
 def test_advice_report_sheet_and_channel_give_the_mix_to_the_owner_only(
+    word: str,
     fake_sleeper: FakeSleeperAPI,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -234,7 +238,7 @@ def test_advice_report_sheet_and_channel_give_the_mix_to_the_owner_only(
 ) -> None:
     fake_sleeper.load_scenario("league_snake_3rr")
     serve_projections(fake_sleeper)
-    client, boss, friend = owner_api(tmp_path, monkeypatch, models_dir)
+    client, boss, friend = owner_api(tmp_path, monkeypatch, models_dir, word)
     sheet = f"/api/v1/sleeper/drafts/{LIVE_ID}/sheet"
     with client as api:
         for _ in range(2):  # whoever asks first, and again

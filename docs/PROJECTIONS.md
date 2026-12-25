@@ -1020,8 +1020,8 @@ commit the block `seal` printed, before the deadline.
 ## The expert ranks for the owner's drafts only
 
 `ONTHECLOCK_ADVICE_CONSENSUS` takes `off` (default), `owner` or `all` (`true` and `false`
-still mean `all` and `off`). With `owner`, `AdviceService.inputs` mixes the ranks only when
-the caller says it is the operator (`owner=True`, from `is_owner` in `api/security.py`: the
+still mean `all` and `off`). `AdviceService.inputs` mixes the ranks only when
+the caller says it is the operator (`owner=True`, from `feature_on(request, EXPERT_MIX)`: the
 shared token, or an account signed in with an admin email, the rule the stand-in forecast
 uses). Every way in passes it: the live channel (Sleeper, ESPN and practice drafts),
 `/advice`, the sheet and the auction sheet, the planner (it runs on the advice's own
