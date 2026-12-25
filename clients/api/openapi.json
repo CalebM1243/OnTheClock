@@ -5318,6 +5318,21 @@
       "title": "Left",
       "type": "integer"
      },
+     "leftNames": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/LineupNameOut"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Leftnames",
+      "x-omitted": true
+     },
      "opponentLeft": {
       "anyOf": [
        {
@@ -5328,6 +5343,21 @@
        }
       ],
       "title": "Opponentleft"
+     },
+     "opponentLeftNames": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/LineupNameOut"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Opponentleftnames",
+      "x-omitted": true
      },
      "opponentPoints": {
       "anyOf": [
@@ -5380,6 +5410,33 @@
      "slot"
     ],
     "title": "LineupMoveOut",
+    "type": "object"
+   },
+   "LineupNameOut": {
+    "additionalProperties": false,
+    "description": "A player by name, as much as a line of text needs.",
+    "properties": {
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "position": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Position"
+     }
+    },
+    "required": [
+     "name",
+     "position"
+    ],
+    "title": "LineupNameOut",
     "type": "object"
    },
    "LineupOut": {

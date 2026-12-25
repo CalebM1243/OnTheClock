@@ -159,6 +159,12 @@ left, taken as 195 minutes from kickoff, and the page calls the odds rough.
 * Scores: Sleeper's `players_points` in the week's matchups; ESPN's actual stats in the
   extension's read, so they are as old as that read (open the league page on ESPN for newer
   ones). Without them, started players stay locked and the page says scores aren't included.
+* **Who is still to play** (issue #1718). With three or fewer left on each side the card
+  names them ("Still to play: J. Williams. Theirs: J. Gibbs."); the server sends the names
+  from the same count (`left_names`, `opponent_left_names`). Both lineups on a phone puts
+  the rows still to play first once half the rows are done.
+* **An old ESPN read on a phone** (issue #1716): the card's tag says "Scores from Sat 7:20
+  PM", and the full sentence is in "About these numbers" instead of in the card.
 * **An old ESPN read** (issue #811). A starter's game that kicked off after the read has
   no score in it. The page then says "Games have started since ESPN was read (Wed 7:10
   AM), so their scores aren't counted. Open the league on ESPN on your computer to see

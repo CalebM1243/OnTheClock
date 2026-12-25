@@ -26,8 +26,8 @@ import type {
 } from "../core/api.gen";
 import { BestLineupTable } from "./BestLineup";
 import { BothContext } from "./both";
-import { MatchupCard } from "./MatchupCard";
 import { AfterDrop, goUnder } from "./OverRosterCard";
+import { MatchupCard, oldScores, ScoresNote } from "./MatchupCard";
 import { WithBoth } from "./WithBoth";
 import { BYE_HEADING, onBye } from "./playoff-week";
 import { hasStandings, isSettled } from "./guillotine-week";
@@ -436,6 +436,7 @@ function Matchup(props: {
   const { lineup, now } = props;
   const changes = lineup.changes.length + lineup.holes.filter((hole) => hole.fix !== null).length;
   const covers = coverTexts(lineup.holes, useContext(PickupContext).advice);
+  const short = useShort();
   return (
     <MatchupCard
       pickup={covers.some((text) => text !== "")}
@@ -443,12 +444,12 @@ function Matchup(props: {
       changes={changes}
       title={`Week ${lineup.week} lineup`}
       aside={props.aside}
-      small={useShort()}
-      scope={oddsScope(lineup.live)}
+      small={short}
+      scope={short && oldScores(lineup) !== null ? "" : oddsScope(lineup.live)}
       site={props.platform}
     >
       <MatchupNotes lineup={lineup} />
-      {lineup.live && <Scoreboard live={lineup.live} />}
+      {!short && lineup.live && <Scoreboard live={lineup.live} />}
       {isOld(lineup.projectionsAt, now) && (
         <p class="otl-note">Projections {ageText(lineup.projectionsAt, now)}.</p>
       )}
@@ -489,6 +490,7 @@ function AboutLineup(props: {
   const source = weeklySourceText(lineup.weeklySource);
   return (
     <About state={<Since read={props.read} at={lineup.projectionsAt} now={props.now} />}>
+      <ScoresNote lineup={lineup} />
       <p>
         <button
           type="button"

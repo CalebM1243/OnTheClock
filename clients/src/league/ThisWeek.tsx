@@ -15,7 +15,7 @@ import { PicturesFrom } from "./pics";
 import { BriefRow } from "./BriefRow";
 import { MoveRow } from "./move-row";
 import { AroundLeague } from "./AroundLeague";
-import { MatchupCard, stageOf } from "./MatchupCard";
+import { MatchupCard, stageOf, ScoresNote } from "./MatchupCard";
 import { Icon } from "../site/Icon";
 import type { LastWeek } from "./last-week";
 import { lastShown, useLastWeek } from "./news-day";
@@ -433,6 +433,7 @@ function AboutWeek(props: Parameters<typeof Foot>[0]): JSX.Element {
         <Since read={props.read} at={(mine ?? theirs)?.projectionsAt ?? null} now={props.now} />
       }
     >
+      <ScoresNote lineup={mine} />
       {mine?.notes
         .filter((note) => note.startsWith(AVERAGED_START))
         .map((note) => (

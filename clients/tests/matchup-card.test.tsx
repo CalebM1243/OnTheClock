@@ -1,6 +1,6 @@
 /** The matchup card on This week, its states, and the one-line form of "how sure are we". */
 import { cleanup, render, screen } from "@testing-library/preact";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { LineupOut, LineupPlayerOut } from "../src/core/api.gen";
 import { howSureText, type Sureness } from "../src/league/HowSure";
@@ -412,5 +412,107 @@ describe("who is ahead while games are on", () => {
     cleanup();
     card(at(20, 10, { ended: true }));
     expect([tag(), ahead()]).toEqual(["Scores so far", null]);
+  });
+});
+
+describe("who is still to play, by name (#1718)", () => {
+  /** The line with the spaces that keep a name whole as plain ones. */
+  const line = (lineup: LineupOut): string => leftLine(lineup).replaceAll("\u00a0", " ");
+  const who = (...names: string[]) => names.map((name) => ({ name, position: "WR" }));
+  const at = (yours: string[], theirs: string[] | null, best = BASE.best): LineupOut => ({
+    ...BASE,
+    best,
+    live: {
+      points: 90,
+      opponentPoints: 87,
+      left: yours.length,
+      opponentLeft: theirs === null ? null : theirs.length,
+      leftNames: who(...yours),
+      ...(theirs === null ? {} : { opponentLeftNames: who(...theirs) }),
+      rough: false,
+      unscored: false,
+      ended: false,
+      known: true,
+      asOf: null,
+    },
+  });
+
+  it("names both sides once three or fewer are left on each", () => {
+    expect(line(at(["Jameson Williams"], ["Jahmyr Gibbs", "Jake Bates"]))).toBe(
+      "Still to play: J. Williams. Theirs: J. Gibbs, J. Bates.",
+    );
+    expect(line(at(["A One", "B Two", "C Three"], ["D Four", "E Five", "F Six"]))).toBe(
+      "Still to play: A. One, B. Two, C. Three. Theirs: D. Four, E. Five, F. Six.",
+    );
+  });
+
+  it("says which side is done, and names the other", () => {
+    expect(line(at(["Jameson Williams"], []))).toBe("They are done. Still to play: J. Williams.");
+    expect(line(at([], ["Kenneth Walker Jr."]))).toBe(
+      "You are done. Theirs still to play: K. Walker Jr.",
+    );
+    expect(line(at(["Jake Bates"], null))).toBe("Still to play: J. Bates.");
+    expect(line(at([], []))).toBe("");
+  });
+
+  it("counts when a side has more than three, or a name is missing", () => {
+    const four = at(["A One", "B Two", "C Three", "D Four"], ["E Five"]);
+    expect(line(four)).toBe("4 of yours and 1 of theirs left.");
+    const short = at(["A One"], ["E Five"]);
+    const live = { ...short.live!, opponentLeft: 2 };
+    expect(line({ ...short, live })).toBe("1 of yours and 2 of theirs left.");
+  });
+});
+
+describe("an older ESPN read on a phone (#1716)", () => {
+  const stale: LineupOut = {
+    ...BASE,
+    live: {
+      points: 14,
+      opponentPoints: 9,
+      left: 5,
+      opponentLeft: 5,
+      rough: false,
+      unscored: true,
+      ended: false,
+      known: true,
+      asOf: "2026-12-26T19:20:00Z",
+    },
+  };
+
+  // happy-dom's window is a laptop's; a phone's matches no width.
+  const screenIs = (wide: boolean): void => {
+    vi.stubGlobal("matchMedia", () => ({
+      matches: wide,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+  };
+  beforeEach(() => screenIs(false));
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("leaves a wide screen as it was", () => {
+    screenIs(true);
+    card(stale);
+    expect(document.querySelector(".otl-stage")?.textContent).toBe("Scores so far");
+  });
+
+  it("says it in the stage tag, with the whole sentence only read out", () => {
+    card(stale);
+    const tag = document.querySelector(".otl-stage")!;
+    expect(tag.querySelector("[aria-hidden]")?.textContent).toMatch(/^Scores from \w/);
+    expect(tag.querySelector(".ot-sr")?.textContent).toContain("Games have started since");
+    expect(document.querySelector(".otl-match p.otl-note:not(.otl-left)")).toBeNull();
+  });
+
+  it("says older scores without a time", () => {
+    card({ ...stale, live: { ...stale.live!, asOf: null } });
+    expect(document.querySelector(".otl-stage [aria-hidden]")?.textContent).toBe("Older scores");
+  });
+
+  it("changes nothing while the scores are current", () => {
+    card({ ...stale, live: { ...stale.live!, unscored: false } });
+    expect(document.body.textContent).not.toContain("Scores from");
+    expect(document.body.textContent).not.toContain("Games have started");
   });
 });
