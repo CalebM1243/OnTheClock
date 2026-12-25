@@ -30,6 +30,11 @@ ${BRAND_CSS}@media (max-width: 720px) {
   .ots-frame { gap: var(--ot-space-2); padding-top: env(safe-area-inset-top, 0px); }
   .ots-header { min-height: 48px; box-sizing: border-box; padding-bottom: 0; margin-bottom: 0; }
 }
+/* A tap is answered by the thing touched, at once, and never by the browser's blue box: a
+ * button shrinks; a link, a tab, a fold and a row that opens something are tinted, on top of
+ * whatever color they have. (A player's row and the matchup card tint their whole width.) */
+.ots-frame { -webkit-tap-highlight-color: transparent; }
+.ots-frame :is(a, summary, button):not(.ot-btn, .ot-tap, .otl-seeboth, :disabled):active { background-image: linear-gradient(var(--tint), var(--tint)); --tint: color-mix(in srgb, var(--ot-text) 9%, transparent); }
 .ots-pages { display: flex; flex-wrap: wrap; gap: 2px; margin: calc(-1 * var(--ot-space-1)) 0 0; }
 .ots-pages a { display: inline-flex; align-items: center; min-height: var(--ot-control); padding: 0 var(--ot-space-3); border-bottom: 2px solid transparent; color: var(--ot-muted); font-size: var(--ot-text-sm); font-weight: 600; text-decoration: none; white-space: nowrap; }
 .ots-pages a:hover { color: var(--ot-text); }
@@ -199,20 +204,25 @@ const BITS = `
 `;
 
 /** Small movements on what was touched or just arrived. Only opacity and transform move,
- * apart from the hover fill; the last rule turns all of it off. */
+ * apart from the hover fill; the last rule turns all of it off. What changes in its place is
+ * moved by ui/motion.ts. */
 const MOTION = `
 .ots-frame button, .ot-btn { transition: background-color var(--ot-fast), border-color var(--ot-fast), transform var(--ot-fast); }
-.ots-frame button:active:not(:disabled), .ot-btn:active:not(:disabled) { transform: scale(0.97); }
+.ots-frame button:not(.ot-tap, .otl-seeboth, :disabled):active, .ot-btn:not(:disabled):active { transform: scale(0.97); }
 @media (hover: hover) {
   .ot-btn:not([data-kind]):hover:not(:disabled) { background: var(--ot-btn-hover); }
   :where(.ots-frame) :where(tbody tr:hover) { background: var(--ot-raised); }
 }
 @keyframes ot-in { from { opacity: 0; } }
+/* A button whose answer takes a moment: a line runs along its foot, not before 300 ms. */
+@keyframes ot-wait { from { transform: scaleX(0); } 60% { transform: none; opacity: .7; } to { opacity: 0; } }
+button[data-busy="true"] { position: relative; overflow: hidden; }
+button[data-busy="true"]::after { content: ""; position: absolute; inset: auto 0 0; height: 3px; background: currentColor; transform-origin: left; animation: ot-wait 1.2s 300ms ease-out infinite backwards; }
 @keyframes ot-grow { from { transform: scaleX(0); } }
 .ots-frame details[open] > :not(summary) { animation: ot-in var(--ot-slow) ease-out; }
 /* A bar grows when it is first drawn; a redraw keeps the element, so it does not grow again. */
 .ots-frame :is(.otl-chance > span, .otdy-bartrack i, .otdy-bar i, .osc-lp-bar i, .otb-bar i, .otb-fill) { transform-origin: left; animation: ot-grow var(--ot-slow) ease-out; }
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } ::backdrop { animation: none !important; } .ots-frame button:active, .ot-btn:active { transform: none !important; opacity: .8; } }
 `;
 
 /** The "Your league" bar the draft prep pages share (see LeagueBar.tsx). */

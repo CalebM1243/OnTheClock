@@ -159,8 +159,8 @@ describe("the shared pieces", () => {
 describe("small movements (#1236)", () => {
   it("last 200 ms at most and stop when the device asks for less motion", () => {
     const times = [...SITE_CSS.matchAll(/(?:transition|animation):([^;}]*)/g)].map((m) => m[1]!);
-    // The loading shapes breathe for as long as the wait lasts.
-    const moves = times.filter((value) => !value.trim().startsWith("ots-skel-"));
+    // The loading shapes, and the line on a button that is working, last as long as the wait.
+    const moves = times.filter((value) => !/^\s*(ots-skel-|ot-wait\b)/.test(value));
     expect(moves.filter((value) => /\d(ms|s)\b/.test(value))).toEqual([]);
     expect(SITE_CSS).toContain("--ot-fast: 120ms; --ot-slow: 200ms;");
     expect(SITE_CSS).toContain("animation: none !important; transition: none !important;");

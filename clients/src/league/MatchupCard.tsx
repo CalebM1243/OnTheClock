@@ -11,6 +11,7 @@ import { useContext } from "preact/hooks";
 
 import type { LineupOut } from "../core/api.gen";
 import { Icon } from "../site/Icon";
+import { RISE, useMove } from "../ui/motion";
 import { BothContext, hasBoth } from "./both";
 import { playoffWords, roundResult } from "./playoff-week";
 import { ChanceContext, type Moved, movedSince } from "./chance-seen";
@@ -214,6 +215,8 @@ function Side(props: {
   readonly team?: string | undefined;
 }): JSX.Element {
   const { name, points, under } = props;
+  // A score that changes while the page is open rises into its place, never one just read.
+  const score = useMove<HTMLSpanElement>(points, RISE);
   return (
     <div class="otl-mside" data-you={props.you === true}>
       <span
@@ -223,7 +226,11 @@ function Side(props: {
         aria-hidden="true"
       />
       <span class="otl-mside-name">{name}</span>
-      {points !== null && <span class="otl-mside-pts">{points.toFixed(1)}</span>}
+      {points !== null && (
+        <span ref={score} class="otl-mside-pts">
+          {points.toFixed(1)}
+        </span>
+      )}
       {points !== null && under !== null && <span class="otl-mside-under">{under}</span>}
     </div>
   );
@@ -303,15 +310,19 @@ function Verdict(props: {
   /** ", up from 58% at noon": the end of the first sentence, for a screen reader. */
   readonly heard: string;
 }): JSX.Element | null {
-  const words = said(props.lineup, props.changes, props.pickup);
-  if (words === null) return null;
-  const { heard } = props;
+  const { lineup, heard } = props;
+  const sentence = resultText(lineup) ?? oddsSentence(lineup, props.changes, props.pickup);
+  // The chance leads its sentence; the result ("You won by 5.8.") is all of it.
+  const cut = (sentence?.indexOf("%") ?? -1) + 1 || sentence?.length;
+  const first = sentence?.slice(0, cut);
+  const lead = useMove<HTMLElement>(first, RISE);
+  if (!sentence) return null;
   // What the changes would make it stands on its own line, in green.
   const { first, rest } = words;
   const split = rest.indexOf(". ") + 1 || rest.length;
   return (
     <p class="otl-odds-line">
-      <strong>{first}</strong>
+      <strong ref={lead}>{first}</strong>
       {heard === "" ? (
         rest.slice(0, split)
       ) : (

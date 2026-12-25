@@ -38,7 +38,7 @@ export const TEAM_CSS = `${TEAM_DISC_CSS}
 @media (forced-colors: active) { .otl-meter { border: 1px solid CanvasText; } .otl-meter > span { forced-color-adjust: none; } }
 .otl-halves { display: grid; gap: var(--ot-space-3); margin: 0; padding: 0; list-style: none; }
 .otl-half-team { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ot-space-3); min-width: 0; }
-.otl-half-team > .otl-team-words { flex-basis: min(60%, var(--ot-large)); }
+.otl-half-team > .otl-team-words { flex-basis: min(60%, calc((var(--ot-u) - 1px) * 600)); }
 .otl-half-team > .otl-fig { margin-left: auto; }
 .otl-half-team .otl-fig-num { font-size: var(--ot-text-title); }
 .otl-half-team .otl-team-name { font-size: var(--ot-text-md); }

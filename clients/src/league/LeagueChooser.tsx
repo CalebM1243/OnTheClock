@@ -295,7 +295,13 @@ function UserForm(props: {
           <small id="otl-user-hint">It's on your Sleeper profile. No password needed.</small>
         )}
       </div>
-      <button type="submit" class="ot-btn" data-kind="primary" disabled={props.busy}>
+      <button
+        type="submit"
+        class="ot-btn"
+        data-kind="primary"
+        disabled={props.busy}
+        data-busy={props.busy}
+      >
         Find my leagues
       </button>
     </form>

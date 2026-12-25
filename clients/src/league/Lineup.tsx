@@ -48,8 +48,8 @@ import { ComparePanel } from "./ComparePanel";
 import { LINEUP_CSS } from "./lineup.styles";
 import { NO_ONE_THERE, coverTexts } from "./cover";
 import { loadLineup, type LoadedLineup } from "./lineup-load";
-import { WhatChanged, lineupItemHolds, useNews, whatChanged } from "./what-changed";
-import { Freshness, type LiveRead, useLiveRead } from "./keep-current";
+import { WhatChanged, lineupItemHolds, swapKey, useNews, whatChanged } from "./what-changed";
+import { Freshness, Since, type Fresh, type LiveRead, useLiveRead } from "./keep-current";
 import { DEFENDER_HOLE, DEFENDER_SLOTS } from "../core/idp";
 import {
   ageText,
@@ -68,6 +68,7 @@ import { PhoneAlerts } from "./PhoneAlerts";
 import type { LeagueTab, TabProps } from "./types";
 import { Loading } from "./Loading";
 import { About } from "../site/About";
+import { useSlide } from "../ui/motion";
 import { Stale } from "./Stale";
 import { NeedsKey } from "./NeedsKey";
 
@@ -242,6 +243,7 @@ export function Lineup(props: LineupProps): JSX.Element {
           now={now()}
           leagueId={leagueId}
           onRefresh={again}
+          read={read}
           rainAsked={asked}
           {...(props.alertsLink === true ? { aside: <AlertsLink /> } : {})}
           notice={<Freshness read={read} what="a newer lineup" />}
@@ -286,7 +288,7 @@ function HoleItem(props: {
   const pickups = useContext(PickupContext);
   if (hole.fix !== null) {
     return (
-      <li class="otl-swap otl-row otl-hole">
+      <li class="otl-swap otl-row otl-hole" data-row>
         <MoveRow move={holeMove(hole, props.goal)} />
       </li>
     );
@@ -302,7 +304,7 @@ function HoleItem(props: {
           : " Couldn't check again, so he may be gone.";
   const none = `${NO_ONE_THERE}${cover === "" ? "" : ` ${cover}`}${looked}`;
   return (
-    <li class="otl-swap otl-hole">
+    <li class="otl-swap otl-hole" data-row>
       <div class="otl-row">
         <MoveRow
           move={{ ...holeMove(hole, props.goal), notes: [defender ? DEFENDER_HOLE : none] }}
@@ -452,13 +454,19 @@ function AboutLineup(props: {
   readonly platform?: Platform;
   readonly now: number;
   readonly onRefresh: () => void;
+  readonly read: Fresh | undefined;
 }): JSX.Element {
   const { lineup } = props;
   const source = weeklySourceText(lineup.weeklySource);
   return (
-    <About age={ageText(lineup.projectionsAt, props.now)}>
+    <About state={<Since read={props.read} at={lineup.projectionsAt} now={props.now} />}>
       <p>
-        <button type="button" class="otl-refresh" onClick={props.onRefresh}>
+        <button
+          type="button"
+          class="otl-refresh"
+          data-busy={props.read?.checking === true}
+          onClick={props.onRefresh}
+        >
           Refresh
         </button>
       </p>
@@ -589,6 +597,9 @@ function RiskTable(props: { readonly survive: LineupSurviveOut }): JSX.Element {
   );
 }
 
+const holeKey = (hole: LineupHoleOut, i: number): string =>
+  `${hole.slot}-${i}-${hole.player?.playerId ?? ""}`;
+
 function ToDo(props: { readonly lineup: LineupOut; readonly go?: Go }): JSX.Element {
   const { holes, changes, startersKnown } = props.lineup;
   const subs = hasAutoSubs(props.lineup);
@@ -614,7 +625,7 @@ function ToDo(props: { readonly lineup: LineupOut; readonly go?: Go }): JSX.Elem
           <ul class="otl-swaps">
             {holes.map((hole, i) => (
               <HoleItem
-                key={`${hole.slot}-${i}`}
+                key={holeKey(hole, i)}
                 hole={hole}
                 goal={goal}
                 cover={covers[i] ?? ""}
@@ -631,7 +642,7 @@ function ToDo(props: { readonly lineup: LineupOut; readonly go?: Go }): JSX.Elem
           </h2>
           <ul class="otl-swaps">
             {changes.map((swap) => (
-              <li key={`${swap.start?.playerId}-${swap.sit?.playerId}`} class="otl-swap">
+              <li key={swapKey(swap)} class="otl-swap" data-row>
                 <ComparePanel swap={swap} options={{ close: false, time: dayAndTime }}>
                   <MoveRow move={lineupMove(swap, goal)} />
                 </ComparePanel>
@@ -759,6 +770,8 @@ export function LineupView(props: {
   readonly leagueId?: string;
   readonly now: number;
   readonly onRefresh: () => void;
+  /** The live read behind `lineup`: whether it is being read again, and when it was. */
+  readonly read?: Fresh | undefined;
   /** The page has already asked once more for the rain forecast. */
   readonly rainAsked?: boolean;
   readonly notice?: JSX.Element | null;
@@ -774,6 +787,9 @@ export function LineupView(props: {
       : { platform: props.platform, leagueId: props.leagueId };
   const out = lineup.best.length === 0;
   const gone = lineup.knockedOut;
+  // What has been done goes, and everything under it moves up.
+  const todo = [...lineup.holes.map(holeKey), ...lineup.changes.map(swapKey)];
+  const left = useSlide<HTMLDivElement>(todo.join(), true);
   if (gone) {
     return (
       <div class="otl-lineup">
@@ -793,10 +809,7 @@ export function LineupView(props: {
       />
       {/* No seats: a knocked-out team, with nothing to set. The matchup says why. */}
       {!out && (
-        <div class="otl-lineup-left">
-          {onBye(lineup) && lineup.holes.length + lineup.changes.length > 0 && (
-            <h2 class="otl-anyway">{BYE_HEADING}</h2>
-          )}
+        <div ref={left} class="otl-lineup-left">
           <ToDo lineup={lineup} {...(go ? { go } : {})} />
         </div>
       )}
@@ -820,6 +833,7 @@ export function LineupView(props: {
           {...(props.platform ? { platform: props.platform } : {})}
           now={props.now}
           onRefresh={props.onRefresh}
+          read={props.read}
         />
       </div>
       {props.news}

@@ -42,6 +42,7 @@ import {
 } from "./load";
 
 import { About } from "../site/About";
+import { useSlide } from "../ui/motion";
 import {
   ALERTS_CSS,
   ALERTS_HOW,
@@ -56,7 +57,7 @@ import type { LeagueTab, TabProps } from "./types";
 import { Loading } from "./Loading";
 import { chosenEspnLeague } from "./espn-choice";
 import { WhatChanged, useNews, waiverItemHolds, whatChangedWaivers } from "./what-changed";
-import { Freshness, useLiveRead, type Fresh } from "./keep-current";
+import { Freshness, Since, useLiveRead, type Fresh } from "./keep-current";
 import { isOld } from "./age";
 import { Stale } from "./Stale";
 import { Sure } from "./Sure";
@@ -326,6 +327,10 @@ function MovesSection(props: {
   readonly children: ComponentChildren;
 }): JSX.Element {
   const { advice } = props;
+  const list = useSlide<HTMLOListElement>(
+    advice.moves.map((move) => move.add.playerId).join(),
+    true,
+  );
   return (
     <section class="ots-card" aria-labelledby="otl-moves-title">
       <p class="otl-heading-tags">
@@ -352,13 +357,14 @@ function MovesSection(props: {
       {advice.moves.length === 0 ? (
         !advice.lockHold && <p>{noMovesText(advice)}</p>
       ) : (
-        <ol class="otl-jobs">
+        <ol ref={list} class="otl-jobs">
           {advice.moves.map((move) => (
             <li
               key={move.add.playerId}
               id={moveId(move.add.playerId)}
               tabIndex={-1}
               class="otl-advice otl-row"
+              data-row
             >
               <MoveRow move={pickupMove(move, advice, props.now)} />
             </li>
@@ -395,6 +401,7 @@ function AboutWaivers(props: {
   readonly onRefresh: () => void;
   /** The last read failed: "checked every N min" would not be true. */
   readonly readFailed: boolean;
+  readonly fresh?: Fresh | undefined;
   readonly sources: readonly string[];
 }): JSX.Element {
   const { advice, now, out } = props;
@@ -411,9 +418,14 @@ function AboutWaivers(props: {
     advice.lookAgain && !out ? "Late news often changes this: look again then." : "",
   ].filter((line) => line !== "");
   return (
-    <About age={age}>
+    <About state={<Since read={props.fresh} at={advice.projectionsAt} now={now} />}>
       <p>
-        <button type="button" class="otl-refresh" onClick={props.onRefresh}>
+        <button
+          type="button"
+          class="otl-refresh"
+          data-busy={props.fresh?.checking === true}
+          onClick={props.onRefresh}
+        >
           Refresh
         </button>
       </p>
@@ -499,6 +511,7 @@ function AboutFor(props: {
       out={props.out || props.advice.addsOff === true}
       onRefresh={props.onRefresh}
       readFailed={props.fresh?.failed === true}
+      fresh={props.fresh}
       sources={props.sources ?? []}
     />
   );

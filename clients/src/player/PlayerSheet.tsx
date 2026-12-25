@@ -10,6 +10,7 @@ import { injuryView } from "../core/injury";
 import type { Platform } from "../league/load";
 import { browserTabHistory, type TabHistory } from "../league/tab-history";
 import { Icon } from "../site/Icon";
+import { leave } from "../ui/leave";
 import { PlayerPic } from "../ui/PlayerPic";
 import { teamWash } from "../ui/team-colors";
 import { SHEET_CSS } from "./styles";
@@ -56,8 +57,8 @@ function keepInWindow(dialog: HTMLElement | null): void {
 }
 
 /** The sheet as a real dialog: focus goes in and comes back, Escape closes it, the page
- * behind stays still, and the phone's Back button closes it rather than the page. `close`
- * takes what to do once it is gone. */
+ * behind stays still, and the phone's Back button closes it rather than the page. Every way
+ * out ends in `gone`, which lets it move away first. `close` takes what to do after that. */
 function useSheet(props: SheetProps) {
   const { onClose } = props;
   // These pages keep no tab history; Back still closes the view.
@@ -66,6 +67,7 @@ function useSheet(props: SheetProps) {
   const tabHistory = own.current;
   const box = useRef<HTMLDialogElement>(null);
   const after = useRef<(() => void) | null>(null);
+  const shown = useRef(true);
   const back = useRef<(() => void) | null>(null);
   useLayoutEffect(() => {
     // Below the site's menu, or on the draft page below the clock, which stays in view.
@@ -80,14 +82,19 @@ function useSheet(props: SheetProps) {
     if (props.place === "left") besideRow(dialog, from);
     keepInWindow(dialog);
     return () => {
+      shown.current = false;
       dialog?.close?.();
       from.focus({ preventScroll: true });
     };
   }, []);
   const gone = (): void => {
+    after.current ??= () => undefined; // Back: a second close has nothing left to do
     const next = after.current;
-    onClose();
-    next?.();
+    leave(box.current, () => {
+      if (!shown.current) return; // the page it stood on is gone too
+      onClose();
+      next();
+    });
   };
   const latest = useRef(gone);
   latest.current = gone;

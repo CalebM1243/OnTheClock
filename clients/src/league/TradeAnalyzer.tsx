@@ -469,6 +469,7 @@ function AnalyzerCards(props: {
             data-kind="primary"
             data-analyze
             disabled={props.busy}
+            data-busy={props.busy}
             onClick={props.onAnalyze}
           >
             {props.busy ? "Analyzing…" : "Analyze trade"}

@@ -261,7 +261,7 @@ export const PANEL_CSS = `
 .otc-table[data-cols="auction"] .otc-row, .otc-table[data-cols="auction"] .otc-row-head { grid-template-columns: minmax(0, 1fr) calc(24px + 24 * var(--otc-u)) calc(34px + 30 * var(--otc-u)); }
 /* Large text: the player takes the whole line, his numbers stand under it with their headings. */
 .otc-table { container-type: inline-size; }
-@container (max-width: 14em) {
+@container (max-width: 16em) {
   .otc-table[data-cols^="options"] > * > :nth-child(2) { grid-column: 2 / -1; }
   .otc-table:not([data-cols^="options"]) > * > :nth-child(1) { grid-column: 1 / -1; }
   .otc-table:not([data-cols^="options"]) > * > :nth-child(2) { grid-column: 2; }
@@ -507,7 +507,7 @@ button.otc-foot:focus-visible { outline: 2px solid var(--link); outline-offset: 
 .otc:is([data-rails="team"], [data-rails="both"]) .otc-report-mine .otc-odds-grid { grid-template-columns: repeat(4, auto); justify-content: space-between; }
 .otc:is([data-rails="team"], [data-rails="both"]) .otc-report-mine .otc-grade[data-size="big"] { min-width: calc(32px + 96 * var(--otc-u)); height: calc(32px + 96 * var(--otc-u)); font-size: calc(96 * var(--otc-u)); }
 .otc:is([data-rails="team"], [data-rails="both"]) .otc-report-mine :is(.otc-report-mine-name, .otc-odds-grid dd) { font-size: calc(40 * var(--otc-u)); }
-.otc-report-mine-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 calc(240 * var(--otc-u) - 240px); }
+.otc-report-mine-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 min(100%, calc((var(--otc-u) - 1px) * 600)); }
 .otc-report-mine-name { font-family: var(--ot-font-head, inherit); font-weight: 700; font-size: calc(24 * var(--otc-u)); line-height: 1.1; overflow-wrap: anywhere; }
 .otc-report-mine-sub { font-size: calc(13 * var(--otc-u)); color: var(--soft); }
 .otc-report-caveat { padding-top: 12px; border-top: 1px solid var(--line-soft); font-size: calc(13 * var(--otc-u)); line-height: 1.45; color: var(--soft); } .otc-report-caveat p { margin: 0 0 8px; }
@@ -528,7 +528,7 @@ button.otc-foot:focus-visible { outline: 2px solid var(--link); outline-offset: 
 /* On one line each; with large text on two, which leaves room for his name. */
 .otc-lineup td.num :is(b, span) { display: block; width: max-content; max-width: clamp(4em, calc((1.4px - var(--otc-u)) * 9999), 999px); margin-left: auto; white-space: normal; }
 .otc-lineup-who { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; min-width: 0; } .otc-lineup-who .otc-sheet-hole { flex: none; }
-.otc-lineup-words { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1 1 calc(160 * var(--otc-u) - 160px); }
+.otc-lineup-words { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1 1 min(100%, calc((var(--otc-u) - 1px) * 600)); }
 .otc-lineup-name { font-size: min(1em, 6.6vw); font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
 .otc-lineup-sub { display: flex; flex-wrap: wrap; gap: 0 8px; font-size: calc(13 * var(--otc-u)); line-height: 1.3; color: var(--muted); }
 .otc-lineup-sub [data-tone="strong"] { color: var(--good); } .otc-lineup-sub [data-tone="weak"] { color: var(--low); }
@@ -545,7 +545,7 @@ button.otc-foot:focus-visible { outline: 2px solid var(--link); outline-offset: 
 .otc-report-row { width: 100%; min-height: 52px; display: grid; grid-template-columns: calc(8px + 14 * var(--otc-u)) auto 1fr auto; gap: 12px; align-items: center; padding: 8px 4px; border-radius: 6px; border: 0; background: transparent; text-align: left; }
 /* Large text: the team's name takes the whole line, its number stands under it. */
 .otc-report-list { container-type: inline-size; }
-@container (max-width: 14em) {
+@container (max-width: 16em) {
   .otc-report-row > :is(.otc-report-rank, .otc-grade) { grid-row: 1 / 3; }
   .otc-report-row > .otc-report-name { grid-column: 3 / -1; flex-wrap: wrap; }
   .otc-report-row > .otc-report-stat { grid-area: 2 / 3; }

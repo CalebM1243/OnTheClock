@@ -7,7 +7,7 @@
 import { Problem, ProblemRow } from "../site/Problem";
 import { GoLink, type Go } from "./GoLink";
 import { rememberKind } from "./kind";
-import type { JSX } from "preact";
+import type { ComponentChildren, JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import type { LineupOut, WaiverAdvice } from "../core/api.gen";
@@ -18,7 +18,7 @@ import { WithBoth } from "./WithBoth";
 import { RAIN_RETRY_MS, ReadAt } from "./Lineup";
 import { loadLineup, type LoadedLineup } from "./lineup-load";
 import { Loading } from "./Loading";
-import { Freshness, useLiveRead, type Fresh, type LiveRead } from "./keep-current";
+import { Freshness, Since, useLiveRead, type Fresh, type LiveRead } from "./keep-current";
 import { isOld } from "./age";
 import { ageText, loadAdvice, loadChoice, loadEspnAdvice, type Failure, type Loaded } from "./load";
 import { BYE_HEADING, onBye } from "./playoff-week";
@@ -35,6 +35,7 @@ import { KnockedOut } from "./KnockedOut";
 import { LEAGUE_OVER, nothingToDo, workOut, type Job, type Pickups, type Work } from "./this-week";
 import { useTwoColumns } from "./two-columns";
 import type { LeagueTab, TabProps } from "./types";
+import { useSlide } from "../ui/motion";
 import { WIDE_FROM } from "../site/wide";
 import { WEEK_CSS } from "./week.styles";
 import { autoRefreshMs, lookAgainText, LockNote } from "./Waivers";
@@ -114,7 +115,7 @@ function jobLabel(job: Job): string {
 function JobRow(props: { readonly job: Job; readonly onOpen: (id: string) => void }): JSX.Element {
   const { job } = props;
   return (
-    <li>
+    <li data-row>
       {/* The row opens its tab and each tag its sentence: buttons side by side, the row's own
           stretched under the others. */}
       <div class="otl-job">
@@ -380,6 +381,7 @@ function Foot(props: {
   readonly theirs: WaiverAdvice | null;
   readonly platform: TabProps["platform"];
   readonly now: number;
+  readonly read: Fresh | undefined;
   /** A pickup is listed above. */
   readonly pickups: boolean;
 }): JSX.Element {
@@ -410,7 +412,11 @@ function AboutWeek(props: Parameters<typeof Foot>[0]): JSX.Element {
       ? null
       : theirs.moves.some((move) => typeof move.weeksLeft === "number");
   return (
-    <About age={ageText((mine ?? theirs)?.projectionsAt ?? null, props.now)}>
+    <About
+      state={
+        <Since read={props.read} at={(mine ?? theirs)?.projectionsAt ?? null} now={props.now} />
+      }
+    >
       {mine?.notes
         .filter((note) => note.startsWith(AVERAGED_START))
         .map((note) => (
@@ -466,6 +472,7 @@ function WeekFoot(props: ViewProps): JSX.Element {
       theirs={w.theirs}
       platform={props.platform}
       now={props.now}
+      read={props.read}
       pickups={w.adds}
     />
   );
@@ -545,12 +552,31 @@ function Side(
   );
 }
 
+/** The page around its cards. A job that is done goes, and everything under it moves up. */
+function Page(props: {
+  readonly w: Work;
+  /** Both answers are in: until then rows come, and nothing is done. */
+  readonly settled: boolean;
+  readonly children: ComponentChildren;
+}): JSX.Element {
+  const { w } = props;
+  const jobs = [...w.ir, ...w.jobs, ...(w.picked?.pickups ?? [])].map((job) => job.key).join();
+  const page = useSlide<HTMLDivElement>(props.settled ? jobs : null, true);
+  return (
+    <div ref={page} class="otl-weekpage" data-wide={w.mine !== null && w.mine.best.length > 0}>
+      {props.children}
+    </div>
+  );
+}
+
 export function ThisWeekView(props: {
   readonly lineup: LoadedLineup | null;
   readonly advice: Loaded | null;
   readonly platform: TabProps["platform"];
   /** What to say when an answer on screen may be older than it looks (`Freshness`). */
   readonly notice?: JSX.Element;
+  /** The two live reads as one. */
+  readonly read?: Fresh;
   /** The league's id, for the link to where the changes are made. */
   readonly leagueId?: string;
   readonly onOpen: (id: string) => void;
@@ -569,7 +595,7 @@ export function ThisWeekView(props: {
   const best = w.mine !== null && w.mine.best.length > 0 ? w.mine : null;
   const beside = wide && best !== null && pickupsBeside(w, advice === null);
   return (
-    <div class="otl-weekpage" data-wide={best !== null}>
+    <Page w={w} settled={lineup !== null && advice !== null}>
       {w.mine !== null && (
         <MatchupCard
           lineup={w.mine}
@@ -586,7 +612,7 @@ export function ThisWeekView(props: {
       <Jobs {...props} w={w} go={go} withStarters={best !== null} beside={beside} />
       {best !== null && <Side {...props} w={w} best={best} beside={beside} />}
       {best !== null && <Underfoot {...props} w={w} />}
-    </div>
+    </Page>
   );
 }
 
@@ -605,20 +631,25 @@ function ThisWeekPanel(props: TabProps): JSX.Element {
   return <WeekLoaded {...props} leagueId={leagueId} />;
 }
 
-/** One "checking" line while either answer is being read again (with the older time), and a
- * failure notice for each answer that could not be had, since those name different things. */
-function Notices(props: { readonly lineup: Fresh; readonly advice: Fresh }): JSX.Element {
-  const { lineup, advice } = props;
+/** Both reads as one: "checking" while either is on its way, as old as the older one. */
+function together(lineup: Fresh, advice: Fresh): Fresh {
   const times = [lineup.arrivedAt, advice.arrivedAt].filter((t): t is number => t !== null);
-  const checking = {
+  return {
     arrivedAt: times.length === 0 ? null : Math.min(...times),
     checking: lineup.checking || advice.checking,
+    again: lineup.again === true && advice.again === true,
     failed: false,
     refresh: lineup.refresh,
   };
+}
+
+/** One "checking" line while either answer is being read again, and a failure notice for
+ * each answer that could not be had, since those name different things. */
+function Notices(props: { readonly lineup: Fresh; readonly advice: Fresh }): JSX.Element {
+  const { lineup, advice } = props;
   return (
     <>
-      <Freshness read={checking} what="" />
+      <Freshness read={together(lineup, advice)} what="" />
       <Freshness
         read={{ ...lineup, checking: false, failed: lineup.failed && !lineup.checking }}
         what="a newer lineup"
@@ -648,6 +679,7 @@ function WeekLoaded(props: TabProps & { readonly leagueId: string }): JSX.Elemen
           lineup={lineup.loaded}
           advice={advice.loaded}
           notice={<Notices lineup={lineup} advice={advice} />}
+          read={together(lineup, advice)}
           platform={platform}
           leagueId={leagueId}
           onOpen={props.onOpenTab ?? (() => undefined)}

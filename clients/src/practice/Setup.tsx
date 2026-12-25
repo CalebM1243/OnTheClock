@@ -570,7 +570,9 @@ export function SetupForm(props: {
       {asking ? (
         <KeptConfirm kept={kept} onYes={() => void start()} onNo={() => setAsking(false)} />
       ) : null}
-      <StartButton api={props.api} busy={busy} disabled={!ready || busy} />
+      <button type="submit" disabled={!ready || busy} data-busy={busy}>
+        {busy ? "The other teams are drafting…" : "Start the practice draft"}
+      </button>
       <About />
     </form>
   );

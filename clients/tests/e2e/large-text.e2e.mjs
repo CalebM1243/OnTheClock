@@ -1,6 +1,7 @@
 // The text follows the size a person asks their phone or browser for (#1018): twice as big on
 // every page, on two phones, nothing runs off the side, is cut off, stands on other words,
-// leaves its card or is squeezed to a few letters a line. At the default size the unit is 1 px.
+// leaves its card or is squeezed to a few letters a line. The narrow phone is looked at a third
+// bigger too, before any layout has given way. At the default size the unit is 1 px.
 //
 //   npm run build:dashboard && npm run build:demo && node tests/e2e/large-text.e2e.mjs [page]
 //
@@ -26,15 +27,21 @@ const watchdog = setTimeout(() => {
 
 /** The browser's own font size, which every size of the site follows. In the demo the panel
  * stands alone and sets no unit, so what the site's pages give it is set here. */
-const grow = (page, panel) =>
-    page.evaluate((panel) => {
-        document.documentElement.style.fontSize = "200%";
-        const box = panel && document.querySelector(".otc");
-        if (box) {
-            box.style.setProperty("--otc-u", "2px");
-            box.style.overflowY = "auto";
-        }
-    }, panel === true);
+const grow = (page, panel, times = 2) =>
+    page.evaluate(
+        ([panel, times]) => {
+            document.documentElement.style.fontSize = `${times * 100}%`;
+            const box = panel && document.querySelector(".otc");
+            if (box) {
+                box.style.setProperty("--otc-u", `${times}px`);
+                box.style.overflowY = "auto";
+            }
+        },
+        [panel === true, times],
+    );
+
+/** Each phone with how much bigger the text is on it. */
+const SIZES = [...Object.keys(PHONES).map((width) => [width, 2]), ["320 px", 1.35]];
 
 /** What large text breaks on the page as it stands. */
 async function broken(page) {
@@ -47,7 +54,7 @@ async function broken(page) {
     return wide === null ? words : [wide, ...words];
 }
 
-async function problemsOf(context, { name, url, before, act, panel }, width) {
+async function problemsOf(context, { name, url, before, act, panel }, width, times) {
     const page = await context.newPage();
     page.setDefaultTimeout(WAIT);
     try {
@@ -55,7 +62,7 @@ async function problemsOf(context, { name, url, before, act, panel }, width) {
         await page.goto(url);
         await settled(page);
         await act?.(page);
-        await grow(page, panel);
+        await grow(page, panel, times);
         await settled(page);
         if (SHOTS)
             await page.screenshot({
@@ -99,12 +106,13 @@ try {
     await context.close();
 
     const faults = [];
-    for (const [width, settings] of Object.entries(PHONES)) {
-        const each = await phone(browser, settings);
+    for (const [phoneWidth, times] of SIZES) {
+        const width = times === 2 ? phoneWidth : `${phoneWidth} at ${times * 100}%`;
+        const each = await phone(browser, PHONES[phoneWidth]);
         const queue = [...screens];
         const work = async () => {
             for (let screen = queue.shift(); screen !== undefined; screen = queue.shift()) {
-                const lines = await problemsOf(each, screen, width).catch((error) => [
+                const lines = await problemsOf(each, screen, width, times).catch((error) => [
                     `did not open: ${error.message.split("\n")[0]}`,
                 ]);
                 for (const line of lines) faults.push(`${width}, ${screen.name}: ${line}`);
@@ -114,7 +122,7 @@ try {
         await each.close();
     }
     for (const fault of faults) console.error(fault);
-    check(faults.length === 0, `text twice as big fits on ${screens.length} screens`);
+    check(faults.length === 0, `larger text fits on ${screens.length} screens`);
     console.log("e2e: passed");
 } finally {
     clearTimeout(watchdog);

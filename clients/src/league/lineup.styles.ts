@@ -4,7 +4,9 @@ export const LINEUP_CSS = `
 .otl-lineup, .otl-wv, .otl-lineup-left, .otl-lineup-right, .otl-lineup-low { display: flex; flex-direction: column; gap: var(--ot-space-3); min-width: 0; }
 .otl-wv-left, .otl-wv-right { display: flex; flex-direction: column; gap: var(--ot-space-3); min-width: 0; }
 .otl-wv-head { display: flex; flex-direction: column; gap: var(--ot-space-3); }
-.otl-wv-head:empty, .otl-lineup-low:empty { display: none; }
+.otl-lineup-low:empty { display: none; }
+/* With nothing in it to see, it takes no gap either. */
+.otl-wv-head:not(:has(> :not(.otl-sr))) { display: contents; }
 @media (min-width: 900px) {
   .otl-lineup[data-wide="true"], .otl-wv { display: grid; column-gap: var(--ot-space-4); grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: start; }
   .otl-lineup[data-wide="true"] > *, .otl-wv > * { grid-column: 1 / -1; }
@@ -21,7 +23,7 @@ export const LINEUP_CSS = `
   .otl-lineup[data-wide="true"] > .otl-lineup-about { grid-row: 6; }
   .otl-lineup[data-wide="true"] > .otl-whatsnew { grid-row: 7; }
   .otl-wv > .otl-whatsnew { grid-row: 4; }
-  .otl-lineup[data-wide="true"]:has(> .otl-match:first-child), .otl-wv:has(> .otl-wv-head:empty) { margin-top: calc(-1 * var(--ot-space-3)); }
+  .otl-lineup[data-wide="true"]:has(> .otl-match:first-child, > .otl-sr:first-child + .otl-match), .otl-wv:not(:has(> .otl-wv-head > :not(.otl-sr))) { margin-top: calc(-1 * var(--ot-space-3)); }
   .otl-wv > .otl-wv-head { grid-row: 1; }
   .otl-wv > .otl-wv-left { grid-row: 2; }
   /* The roster closes up under the moves, beside the defense and who is trending. */

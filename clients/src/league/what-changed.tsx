@@ -19,7 +19,8 @@ export interface Item {
 
 const MOST_NAMED = 2;
 
-function swapKey(swap: LineupSwapOut): string {
+/** One swap, by who starts and who sits. */
+export function swapKey(swap: LineupSwapOut): string {
   return `${swap.start?.playerId ?? ""}>${swap.sit?.playerId ?? ""}`;
 }
 

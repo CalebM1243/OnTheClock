@@ -33,11 +33,10 @@ export const WEEK_CSS = `
 .otl-match { display: flex; flex-direction: column; gap: var(--ot-space-3); }
 .otl-match p, .otl-match h2 { margin: 0; }
 .ots-frame .otl-seeboth { align-self: flex-end; display: inline-flex; align-items: center; gap: 2px; min-height: 28px; margin: calc(-1 * var(--ot-space-2)) -4px calc(-1 * var(--ot-space-2)) 0; padding: 0; border: 0; background: none; box-shadow: none; color: var(--ot-link); font: inherit; font-size: var(--ot-text-sm); font-weight: 600; cursor: pointer; }
-.ots-frame .otl-seeboth.otl-seeboth:active:not(:disabled) { transform: none; }
-.otl-seeboth::after { content: ""; position: absolute; inset: 0; border-radius: var(--ot-radius-lg); }
+.otl-seeboth::after { content: ""; position: absolute; inset: 0; border-radius: var(--ot-radius-lg); transition: background-color var(--ot-fast); }
 .otl-seeboth:focus-visible { outline: none; }
 .otl-seeboth:focus-visible::after { outline: 2px solid var(--ot-focus); outline-offset: 2px; }
-.otl-seeboth:active::after { background: color-mix(in srgb, var(--ot-text) 6%, transparent); }
+.otl-seeboth:active::after { background: color-mix(in srgb, var(--ot-text) 6%, transparent); transition-duration: 0s; }
 .otl-match:has(> .otl-seeboth) :is(a, button:not(.otl-seeboth)) { position: relative; z-index: 1; }
 .otl-under { display: contents; }
 .otl-under[hidden] { display: none; }
@@ -100,6 +99,7 @@ export const WEEK_CSS = `
 /* The bar is a field: a line every ten yards, brighter at midfield. */
 .otl-chance { position: relative; display: flex; height: 16px; border-radius: var(--ot-radius-sm); background: var(--ot-raised); overflow: hidden; }
 .otl-chance::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent calc(50% - 1px), var(--ot-surface) calc(50% - 1px), var(--ot-surface) calc(50% + 1px), transparent calc(50% + 1px)), repeating-linear-gradient(90deg, transparent 0, transparent calc(10% - 1px), color-mix(in srgb, var(--ot-surface) 55%, transparent) calc(10% - 1px), color-mix(in srgb, var(--ot-surface) 55%, transparent) 10%); }
+.otl-chance > span { transition: width var(--ot-slow) ease-out, left var(--ot-slow) ease-out; }
 .otl-chance-now { display: block; height: 100%; background: var(--ot-accent); }
 .otl-chance-gain { display: block; height: 100%; background: var(--ot-good); }
 /* How far it has moved today, flat, parted from the rest by a gap for eyes that can't tell the colors. */

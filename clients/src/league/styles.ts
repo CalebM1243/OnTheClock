@@ -22,6 +22,7 @@ export const LEAGUE_CSS = `
 .otl-form button:hover:not(:disabled) { background: var(--ot-accent-hover); }
 .otl-refresh { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 0 var(--ot-space-4); border-radius: var(--ot-radius-md); border: 1px solid var(--ot-line-strong); background: var(--ot-btn); box-shadow: var(--ot-btn-shadow); color: var(--ot-text); font-size: var(--ot-text-sm); font-weight: 600; }
 .otl-refresh:hover:not(:disabled) { border-color: var(--ot-muted); }
+.otl-since { display: inline-block; white-space: pre-wrap; }
 .otl-refresh:disabled { color: var(--ot-muted); border-color: var(--ot-line); }
 /* Busy while saving, but still focusable: see hold() in PhoneAlerts.tsx. */
 .ots-frame .otl-refresh[aria-disabled="true"] { background: var(--ot-raised); box-shadow: none; border-color: var(--ot-line); color: var(--ot-muted); cursor: not-allowed; }

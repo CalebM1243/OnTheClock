@@ -3,8 +3,10 @@
 import { render as draw, type ComponentChild } from "preact";
 
 import { keepPlace } from "./place";
+import { showPresses } from "./touch";
 
 export function render(page: ComponentChild, host: HTMLElement): void {
   draw(page, host);
   keepPlace();
+  showPresses();
 }
