@@ -375,7 +375,7 @@ describe("on the Prep board", () => {
     slots: { QB: 1, RB: 2, WR: 2, TE: 1, FLEX: 1, BN: 6 },
     budget: null,
     draftDate: Date.now() + 8 * DAY,
-    readAgeSeconds: 3600,
+    readAgeSeconds: 0, // an hour would be yesterday just after midnight
     ...over,
   });
   const server = (status: number, leagues: unknown) =>
