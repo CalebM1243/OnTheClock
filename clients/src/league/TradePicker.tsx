@@ -144,7 +144,9 @@ function TeamHead(props: TeamCardProps & { readonly id: string }): JSX.Element {
 }
 
 export function teamName(team: TradeTeamOut): string {
-  return `${team.label}${team.mine ? " (you)" : ""} · ${team.record}`;
+  // Before week 1, and in a league without matchups, a record says nothing.
+  const record = team.record === "0-0" ? "" : ` · ${team.record}`;
+  return `${team.label}${team.mine ? " (you)" : ""}${record}`;
 }
 
 function Chosen(
@@ -231,7 +233,13 @@ function Roster(
           </button>
         )}
       </div>
-      {players.length === 0 && <p class="otl-team-sub">Nobody by that name on this team.</p>}
+      {players.length === 0 && (
+        <p class="otl-team-sub">
+          {team?.players.length === 0
+            ? "This team has no players."
+            : "Nobody by that name on this team."}
+        </p>
+      )}
       <p class="otl-fig-under">
         Under each face: expected points over the {plural(league.weeksCounted, "week")} counted.
       </p>

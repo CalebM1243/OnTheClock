@@ -3,6 +3,7 @@
  * starting lineup points against the same team had the move never happened.
  */
 import { Problem } from "../site/Problem";
+import { NO_MATCHUPS_START } from "./season-over";
 import { Stale } from "./Stale";
 import type { JSX } from "preact";
 
@@ -99,12 +100,12 @@ export function Transactions(props: TransactionsProps): JSX.Element {
     );
   }
   if (props.as === "whatif") {
-    const whatif = loaded.card.whatif;
-    return whatif === null || whatif === undefined ? (
-      <p class="ots-status">{platform === "espn" ? NO_WHATIF : NO_WHATIF_SLEEPER}</p>
-    ) : (
-      <WhatIf whatif={whatif} names={loaded.card.teamNames} />
-    );
+    const { whatif, luck, teamNames } = loaded.card;
+    if (whatif) return <WhatIf whatif={whatif} names={teamNames} />;
+    // As on Luck: this page waits for week 1 elsewhere, so such a league has no matchups.
+    if (platform === "sleeper" && !luck)
+      return <Stale message={`${NO_MATCHUPS_START}, so there are no games to replay.`} />;
+    return <p class="ots-status">{platform === "espn" ? NO_WHATIF : NO_WHATIF_SLEEPER}</p>;
   }
   if (props.as === "recap")
     return (

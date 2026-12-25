@@ -13,7 +13,13 @@ import type {
   TransactionCard,
   WaiverAdvice,
 } from "../core/api.gen";
-import { seasonOverOf, seasonOverSentence, startsOnceOf } from "./season-over";
+import {
+  noMatchupsSentence,
+  seasonOverOf,
+  seasonOverSentence,
+  startsOnceOf,
+  startsSentence,
+} from "./season-over";
 
 export type LeagueFetch = (
   url: string,
@@ -639,7 +645,10 @@ export function loadRivalries(
     path,
     async (answer, sent) => {
       if (answer.status === 409) {
-        const starts = await startsOnceOf(answer);
+        const json: unknown = await answer.json().catch(() => null);
+        const never = noMatchupsSentence(json);
+        if (never !== null) return { kind: "stale", message: never };
+        const starts = startsSentence(json);
         if (starts !== null) return { kind: "stale", message: starts, waiting: true };
         return { kind: "problem", message: "No game of this league has been played yet." };
       }

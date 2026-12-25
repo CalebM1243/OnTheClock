@@ -20,7 +20,12 @@ from ontheclock.adapters.errors import (
 from ontheclock.adapters.sleeper import SleeperClient
 from ontheclock.adapters.sleeper.seasons import obj, to_league_season
 from ontheclock.adapters.sleeper.team_names import read_team_names
-from ontheclock.adapters.sleeper.weeks import read_week, with_set_scores
+from ontheclock.adapters.sleeper.weeks import (
+    NO_MATCHUPS,
+    read_week,
+    with_set_scores,
+    without_matchups,
+)
 from ontheclock.playoffodds.convert import NotASeasonError, games_of
 from ontheclock.playoffodds.lineup_basis import TeamLine, fill_all, lineup_forecast
 from ontheclock.playoffodds.title import BASIS_LINEUP, BracketReport, bracket_report, parse_bracket
@@ -43,8 +48,11 @@ _SEASON = re.compile(r"\d{4}")
 
 
 NO_PLAYOFFS = "This league has no playoffs, so there are no playoff odds."
-"""What a league with playoffs switched off (``playoff_week_start`` 0) is told. The start of
-the sentence is also in ``clients/src/league/season-over.ts``."""
+"""What a league with playoffs switched off (``playoff_week_start`` or ``playoff_teams`` 0)
+is told. The start of the sentence is also in ``clients/src/league/season-over.ts``."""
+
+
+NO_MATCHUPS_NO_ODDS = f"{NO_MATCHUPS}, so there are no playoff odds."
 
 
 class OddsNotReadyError(ValueError):
@@ -215,7 +223,7 @@ class OddsService:
         settings = obj(league.get("settings"))
         start = _week(settings.get("start_week")) or 1
         playoff_start = _week(settings.get("playoff_week_start")) or 0
-        if _week(settings.get("playoff_week_start")) == 0:
+        if 0 in (_week(settings.get("playoff_week_start")), _week(settings.get("playoff_teams"))):
             raise OddsNotReadyError(NO_PLAYOFFS)
         # Weeks are read one call each from ``start``: a start outside the NFL season
         # (or a setting that is not a number) would read thousands of empty weeks.
@@ -250,6 +258,8 @@ class OddsService:
             if not isinstance(matchups, list):
                 raise UnexpectedPayloadError("a week is not a list")
             weeks[number] = (with_set_scores(matchups), [])
+        if without_matchups(rows for rows, _ in weeks.values()):
+            raise OddsNotReadyError(NO_MATCHUPS_NO_ODDS)
         try:
             # The season is built from the weeks as read above, so text ("3") means the
             # same to the matchup reads and to the odds.

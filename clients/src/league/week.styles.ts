@@ -62,7 +62,7 @@ export const WEEK_CSS = `
   .ots-card.otl-match { gap: var(--ot-space-1); }
 }
 @media (max-width: 379px) { .otl-match .otl-vs { display: none; } }
-/* The smallest phones in a wide system font: two jobs still show whole. */
+/* On the smallest phones, and with a wide system font, two jobs still show whole. */
 @media (max-width: 520px) { .ots-card.otl-match .otl-note { margin: 0; } .ots-frame .otl-weekmain .otl-job { padding: var(--ot-space-1) 0; } }
 @media (max-width: 379px) { .otl-mside-pts { font-size: var(--ot-text-display); } .ots-card .otl-odds-line strong { font-size: var(--ot-text-xl); } .otl-odds-line .otl-odds-more { font-size: var(--ot-text-xs); } }
 @media (max-width: 379px) { .ots-frame .otl-weekmain .otl-job { column-gap: var(--ot-space-2); } .otl-weekmain .otl-job-right { min-width: 0; max-width: 92px; } .otl-weekmain .otl-job-by { font-size: var(--ot-text-xs); } }
@@ -185,6 +185,8 @@ export const WEEK_CSS = `
   .otl-match > .otl-chance { grid-area: 3 / 1; }
   .otl-match > .otl-odds-line { grid-area: 2 / 2; line-height: 1.4; }
   .otl-match > .otl-left { grid-area: 3 / 2; }
+  /* No opponent, so no bar: the line belongs under your score. */
+  .otl-match:not(:has([data-you="false"])) > .otl-left { grid-area: 3 / 1; }
   .otl-mside-pts { font-size: var(--ot-text-giant); }
   .otl-crest { width: 44px; height: 44px; font-size: var(--ot-text-md); }
   .otl-mside-name { font-size: var(--ot-text-md); }

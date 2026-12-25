@@ -228,7 +228,7 @@ describe("empty Luck and What if pages by platform", () => {
   it("never mentions ESPN, the extension or npm in a Sleeper league", async () => {
     for (const as of ["luck", "whatif"] as const) {
       const { container } = render(<Transactions {...sleeper} as={as} />);
-      await screen.findByText(/No (finished games|what-if standings)/);
+      await screen.findByText(/don't play each other|No what-if standings/);
       expect(container.textContent).not.toMatch(/ESPN|extension|npm/i);
       cleanup();
     }

@@ -137,6 +137,8 @@ export function leftLine(lineup: LineupOut): string {
   const yours = `${live.left} of yours`;
   if (live.opponentLeft === null) return `${yours} left.`;
   if (live.opponentLeft === 0) return `They are done. ${yours} left.`;
+  if (live.left === 0 && lineup.best.every(({ player }) => player === null))
+    return `Nobody is in your lineup. ${live.opponentLeft} of theirs left.`;
   if (live.left === 0) return `You are done. ${live.opponentLeft} of theirs left.`;
   return `${yours} and ${live.opponentLeft} of theirs left.`;
 }
