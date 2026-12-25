@@ -148,6 +148,17 @@ jobs:
         shell: pwsh
         timeout-minutes: 3
         run: ./deploy/tests/news-task.tests.ps1
+      - name: The move check script parses
+        shell: pwsh
+        run: |
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile(
+            (Resolve-Path deploy/move-check.ps1), [ref]$null, [ref]$errors) | Out-Null
+          if ($errors) { $errors; exit 1 }
+      - name: The move check lists what lives only on the PC, changes nothing and prints no secret
+        shell: pwsh
+        timeout-minutes: 3
+        run: ./deploy/tests/move-check.tests.ps1
       - name: The PC tasks keep themselves registered, queued and current
         # Stand-ins only: registration, the job queue and the daily tasks' program choice.
         shell: pwsh

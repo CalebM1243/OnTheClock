@@ -301,6 +301,7 @@ Each test has its own decision, so each has its own error rate. Neither can resc
 
 This is the one list for the summer. It replaces the lists in #427, #441, #238 and #408.
 "By itself" needs nothing from you if the tasks are registered and the PC is on.
+Don't move to a new PC between 9 July and 7 September: see [NEW_PC.md](NEW_PC.md).
 
 | When (2027) | What | Who | If missed |
 | --- | --- | --- | --- |
