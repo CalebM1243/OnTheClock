@@ -407,9 +407,7 @@ export class LeagueReader {
         kind: LEAGUE_MESSAGE,
         leagueId: page.leagueId,
         snapshot: made.snapshot,
-        ...(this.visiting === keyOf(page) && this.deps.knownTeam === undefined
-          ? { visit: true as const }
-          : {}),
+        ...this.visitOf(page),
       });
     } catch {
       return "waivers: the extension's worker didn't answer";
@@ -427,6 +425,12 @@ export class LeagueReader {
       await this.readSeason(page, { league, period: period as number, schedule, team, result });
     }
     return result;
+  }
+
+  /** The mark of a visit that the server hasn't had yet; the background reads never make one. */
+  private visitOf(page: LeaguePage): { readonly visit?: true } {
+    const first = this.visiting === keyOf(page) && this.deps.knownTeam === undefined;
+    return first ? { visit: true } : {};
   }
 
   /** The slower reads after the waivers: history, rivalries and past drafts. */
