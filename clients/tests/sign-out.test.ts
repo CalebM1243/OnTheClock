@@ -142,6 +142,8 @@ const HARMLESS: readonly string[] = [
   "ontheclock.theme.v1",
   // Tab session storage: that a lost page part was already tried again once.
   "ontheclock.league.moreReloaded",
+  // Tab session storage: how far down a page was, for the way back.
+  "ontheclock.place",
   // How this device likes it: a name left off shared pictures, and the sound for a turn.
   "ontheclock.share.leave-out.v1",
   "ontheclock.turnsignal.v1",
