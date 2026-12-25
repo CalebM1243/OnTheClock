@@ -144,6 +144,9 @@ export interface SnapshotPlayer {
 
 export interface WaiverSnapshot {
   readonly season: number;
+  /** The league's own name (ESPN's `settings.name`), trimmed and cut at 100 characters;
+   * absent when ESPN sends none. Shown as text only; never logged. */
+  readonly name?: string;
   readonly period: number;
   readonly teamId: number;
   readonly lineupSlotCounts: Record<string, number>;
@@ -316,6 +319,13 @@ function slotCounts(settings: Json): Record<string, number> {
     if (/^\d{1,2}$/.test(slot) && n !== null && n >= 0 && n <= 20) out[slot] = n;
   }
   return out;
+}
+
+/** `{ name }` from `settings.name`, or nothing: whole characters, at most 100. */
+function leagueName(settings: Json): { name?: string } {
+  const given = typeof settings.name === "string" ? settings.name.trim() : "";
+  const name = Array.from(given).slice(0, 100).join("").trim();
+  return name === "" ? {} : { name };
 }
 
 /** ESPN's name for each team: `name`, else "location nickname", cut at 60. */
@@ -595,6 +605,7 @@ export function waiverSnapshot(
   return {
     snapshot: {
       season,
+      ...leagueName(settings),
       period,
       teamId,
       lineupSlotCounts: slotCounts(settings),

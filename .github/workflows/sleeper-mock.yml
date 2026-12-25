@@ -34,6 +34,7 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - ".github/workflows/sleeper-mock.yml"
+      - ".github/scripts/install-browser.sh"
       - "clients/src/extension/sleeper-tap*.ts"
       - "clients/src/extension/content.ts"
       - "clients/src/extension/background.ts"
@@ -90,12 +91,8 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: Install Chromium
         working-directory: clients
-        timeout-minutes: 6
-        run: |
-          # As in clients.yml: leave out a package source this job needs nothing from.
-          sudo grep -rl packages.microsoft.com /etc/apt/sources.list.d 2>/dev/null \
-            | xargs -r sudo rm -f || true
-          npx playwright-core install --with-deps chromium
+        timeout-minutes: 3
+        run: ../.github/scripts/install-browser.sh chromium
       - name: Build the extension
         working-directory: clients
         timeout-minutes: 3
