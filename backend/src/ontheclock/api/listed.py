@@ -6,7 +6,7 @@ position or points here, so no advice does either."""
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any
+from typing import Any, cast
 
 from fastapi import FastAPI
 from pydantic import BaseModel
@@ -14,6 +14,9 @@ from pydantic import BaseModel
 from ontheclock.adapters.espn.players import SleeperPlayer
 from ontheclock.sessions.espn_players import SleeperPlayerList
 from ontheclock.waivers.defenders import Defender
+
+UNKNOWN_PLAYER = "A player we don't know yet"
+"""Shown for a player neither the projections nor the list can name, never his number."""
 
 
 def listed_players(app: FastAPI) -> Mapping[str, SleeperPlayer]:
@@ -28,8 +31,9 @@ DEFENDER = "Defender"
 
 def with_names[T](answer: T, listed: Mapping[str, SleeperPlayer]) -> T:
     """``answer`` with a name and club for every player in it who carries his id for a
-    name; the same object when there is none."""
-    return answer if not listed else _named(answer, listed)
+    name (:data:`UNKNOWN_PLAYER` for a number nobody knows); the same object when there is
+    none."""
+    return cast(T, _named(answer, listed))
 
 
 def _named(value: Any, listed: Mapping[str, SleeperPlayer]) -> Any:
@@ -40,10 +44,13 @@ def _named(value: Any, listed: Mapping[str, SleeperPlayer]) -> Any:
         return value
     changed: dict[str, Any] = {}
     player_id = getattr(value, "player_id", None)
-    if isinstance(player_id, str) and getattr(value, "name", None) in (player_id, DEFENDER):
+    name = getattr(value, "name", None)
+    if isinstance(player_id, str) and name in (player_id, DEFENDER):
         player = listed.get(player_id)
         if player is not None and player.name:
             changed = {"name": player.name, "team": player.team}
+        elif name == player_id and player_id.isdecimal():
+            changed = {"name": UNKNOWN_PLAYER}
     for field in type(value).model_fields:
         old = getattr(value, field)
         if (new := _named(old, listed)) is not old:

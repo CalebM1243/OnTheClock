@@ -34,6 +34,9 @@ export interface TeamCardProps {
   readonly gives: ReadonlySet<string>;
   readonly onTeam: (id: string) => void;
   readonly onGives: (next: ReadonlySet<string>) => void;
+  /** Given on the side that can look through the whole league (#1608): chooses a player of
+   * another team, and his team with him. */
+  readonly onTake?: ((teamId: string, playerId: string) => void) | undefined;
   /** Ask for offers for one player; null while ideas aren't shown. */
   readonly onFind: ((player: NamedPlayer) => void) | null;
   readonly named: NamedPlayer | null;
@@ -46,6 +49,12 @@ export function TeamCard(props: TeamCardProps): JSX.Element {
   const [wall, setWall] = useState<"start" | "tapped" | null>(
     fromStart && nothing ? "start" : null,
   );
+  // What a choice from another team changed, for a screen reader.
+  const [said, setSaid] = useState("");
+  const take = (from: TradeTeamOut, player: TradePlayerOut): void => {
+    setSaid(`${props.title}: ${teamName(from)}. ${player.name} chosen.`);
+    props.onTake?.(from.teamId, player.playerId);
+  };
   const add = useRef<HTMLButtonElement>(null);
   const closed = useRef(false);
   useEffect(() => {
@@ -79,7 +88,13 @@ export function TeamCard(props: TeamCardProps): JSX.Element {
     <section class="ots-card otl-trade-team" aria-labelledby={id}>
       <TeamHead {...props} id={id} />
       {wall !== null ? (
-        <Roster {...props} onToggle={toggle} onDone={done} takeFocus={wall === "tapped"} />
+        <Roster
+          {...props}
+          onToggle={toggle}
+          onPick={take}
+          onDone={done}
+          takeFocus={wall === "tapped"}
+        />
       ) : (
         <>
           <Chosen {...props} players={chosen} onRemove={toggle} />
@@ -103,6 +118,9 @@ export function TeamCard(props: TeamCardProps): JSX.Element {
           )}
         </>
       )}
+      <p class="otl-sr" role="status">
+        {said}
+      </p>
     </section>
   );
 }
@@ -199,6 +217,7 @@ function Chosen(
 function Roster(
   props: TeamCardProps & {
     readonly onToggle: (id: string) => void;
+    readonly onPick: (from: TradeTeamOut, player: TradePlayerOut) => void;
     /** Closes the roster; null while there is nothing to close it for. */
     readonly onDone: (() => void) | null;
     readonly takeFocus: boolean;
@@ -213,6 +232,9 @@ function Roster(
   const q = query.trim().toLowerCase();
   const players = (team?.players ?? []).filter((p) => q === "" || p.name.toLowerCase().includes(q));
   const full = gives.size >= league.maxPlayers;
+  // With nobody chosen here the whole league is looked through; then only this team.
+  const whole = props.onTake !== undefined && gives.size === 0;
+  const others = whole ? elsewhere(league, [team?.teamId, props.exclude], q) : null;
   return (
     <div
       class="otl-roster"
@@ -235,7 +257,14 @@ function Roster(
           </button>
         )}
       </div>
-      {players.length === 0 && <p class="otl-team-sub">Nobody by that name on this team.</p>}
+      <Found q={q} here={players.length} others={others?.length ?? null} />
+      {players.length === 0 && (
+        <NoneHere
+          empty={team?.players.length === 0}
+          chosen={props.onTake !== undefined && q !== "" ? chosenName(team, gives) : undefined}
+          everywhere={others?.length === 0}
+        />
+      )}
       <p class="otl-fig-under">
         Under each face: expected points over the {plural(league.weeksCounted, "week")} counted.
       </p>
@@ -251,8 +280,116 @@ function Roster(
           />
         ))}
       </ul>
+      {others !== null && (
+        <Elsewhere
+          faces={others}
+          onPick={(from, player) => {
+            setQuery("");
+            search.current?.focus({ preventScroll: true });
+            props.onPick(from, player);
+          }}
+        />
+      )}
     </div>
   );
+}
+
+/** Who has to go before the league is looked through again. */
+const chosenName = (team: TradeTeamOut | undefined, gives: ReadonlySet<string>) =>
+  team?.players.find((p) => gives.has(p.playerId))?.name;
+
+/** What the search found, for a screen reader: the faces change without a word. */
+function Found(props: {
+  readonly q: string;
+  readonly here: number;
+  /** null while only this team is looked through. */
+  readonly others: number | null;
+}): JSX.Element {
+  const others = props.others === null ? "" : `, ${props.others} on other teams`;
+  return (
+    <p class="otl-sr" role="status">
+      {props.q === "" ? "" : `${props.here} on this team${others}`}
+    </p>
+  );
+}
+
+/** No face of this team's to show; with someone chosen, how to look further. */
+function NoneHere(props: {
+  readonly empty: boolean;
+  readonly chosen: string | undefined;
+  /** The other teams were looked through too, and hold nobody by that name either. */
+  readonly everywhere: boolean;
+}): JSX.Element {
+  const nobody = `Nobody by that name on ${props.everywhere ? "any other team" : "this team"}.`;
+  return (
+    <p class="otl-team-sub">
+      {props.empty && !props.everywhere ? "This team has no players." : nobody}
+      {props.chosen === undefined ? null : ` Remove ${props.chosen} to look through the league.`}
+    </p>
+  );
+}
+
+function Elsewhere(props: {
+  readonly faces: NonNullable<ReturnType<typeof elsewhere>>;
+  readonly onPick: (from: TradeTeamOut, player: TradePlayerOut) => void;
+}): JSX.Element | null {
+  if (props.faces.length === 0) return null;
+  return (
+    <>
+      <h3 class="otl-others">On other teams</h3>
+      <ul class="otl-trade-players">
+        {props.faces.map(({ from, player: p }) => (
+          <Tile
+            key={`${from.teamId}:${p.playerId}`}
+            player={p}
+            reserve={from.reserve.includes(p.playerId)}
+            team={from.label}
+            chosen={false}
+            full={false}
+            onToggle={() => props.onPick(from, p)}
+          />
+        ))}
+      </ul>
+    </>
+  );
+}
+
+/** How many faces from other teams a search shows. */
+const OTHERS_SHOWN = 8;
+
+/** The players of every team but `skip` whose name holds `q`, the most expected
+ * points first; null with fewer than two letters, when nobody is looked for. */
+function elsewhere(
+  league: TradeLeagueOut,
+  skip: readonly (string | null | undefined)[],
+  q: string,
+): { from: TradeTeamOut; player: TradePlayerOut }[] | null {
+  if (q.length < 2) return null;
+  return league.teams
+    .filter((from) => !skip.includes(from.teamId))
+    .flatMap((from) =>
+      from.players
+        .filter((p) => p.name.toLowerCase().includes(q))
+        .map((player) => ({ from, player })),
+    )
+    .sort((a, b) => b.player.rosPoints - a.player.rosPoints)
+    .slice(0, OTHERS_SHOWN);
+}
+
+/** A name under a face: a defense by its club ("Commanders"), and never broken inside a
+ * word: one too long for the tile is set a step smaller. */
+export function FaceName(props: {
+  readonly player: { readonly name: string; readonly position: string | null };
+}): JSX.Element {
+  const { name, position } = props.player;
+  const club =
+    name
+      .replace(/ D\/ST$/, "")
+      .split(" ")
+      .pop() ?? name;
+  const shown = position === "DEF" ? club : name;
+  const long = shown.split(/[ -]/).some((word) => word.length > 9);
+  return <strong data-long={long ? "" : undefined}>{shown}</strong>;
 }
 
 /** One player of the roster: the whole tile is the checkbox. */
@@ -262,6 +399,8 @@ function Tile(props: {
   readonly chosen: boolean;
   readonly full: boolean;
   readonly onToggle: (id: string) => void;
+  /** His team, on a face from another one. */
+  readonly team?: string;
 }): JSX.Element {
   const { player: p, chosen } = props;
   return (
@@ -274,11 +413,13 @@ function Tile(props: {
           onChange={() => props.onToggle(p.playerId)}
         />
         <Pic player={p} />
-        <strong>{p.name}</strong>{" "}
+        <FaceName player={p} />{" "}
         <PlayerMeta
+          short
           player={{ position: p.position, injury: status(p, props.reserve) }}
           notes={[p.unrated === true ? "not rated" : p.rosPoints.toFixed(0)]}
         />
+        {props.team === undefined ? null : <small dir="auto"> {props.team}</small>}
       </label>
     </li>
   );

@@ -1895,6 +1895,39 @@ def test_auction_advice_for_a_team_names_worth_price_and_the_most_to_bid(
         assert len(few["advice"]["auction"]["options"]) == 3
 
 
+def test_an_auction_player_past_the_list_is_found_by_name(fake_sleeper: FakeSleeperAPI) -> None:
+    fake_sleeper.load_scenario("league_auction")
+    serve_projections(fake_sleeper, auction_projection_rows())
+    base = f"/api/v1/sleeper/drafts/{AUCTION_ID}"
+    with live_api(advice_projections="sleeper") as api:
+        listed = api.get(f"{base}/advice", params={"slot": 1}).json()["advice"]["auction"]
+        assert "sleeper:a100" not in {option["playerId"] for option in listed["options"]}
+
+        def found(name: str, slot: int = 1) -> Any:
+            return api.get(f"{base}/find", params={"slot": slot, "name": name})
+
+        deep = found("player 100")
+        assert deep.status_code == 200, deep.text
+        assert [row["playerId"] for row in deep.json()["rows"]] == ["sleeper:a100"]
+        assert deep.json()["engineVersion"] >= 0
+        assert found("sold").json()["rows"] == []  # everyone called that is sold
+        assert found("player 100", slot=60).status_code == 404
+        assert found("ab").status_code == 422
+
+
+def test_a_draft_that_is_not_an_auction_has_nobody_to_find(
+    fake_sleeper: FakeSleeperAPI,
+) -> None:
+    fake_sleeper.load_scenario("league_snake_3rr")
+    serve_projections(fake_sleeper, auction_projection_rows())
+    with live_api(advice_projections="sleeper") as api:
+        response = api.get(
+            "/api/v1/sleeper/drafts/1180000000000000101/find",
+            params={"slot": 1, "name": "player"},
+        )
+        assert response.status_code == 409, response.text
+
+
 # ------------------------------------------------------------- per-account drafts
 
 

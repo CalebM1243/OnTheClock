@@ -97,6 +97,20 @@ describe("design tokens", () => {
       expect(contrast(colour, surface)).toBeGreaterThanOrEqual(4.5);
   });
 
+  it("sizes text from one unit that follows the text size setting (#1018)", () => {
+    for (const name of ["xs", "sm", "base", "md", "lg", "xl", "title", "display", "hero"])
+      expect(TOKENS_CSS).toMatch(
+        new RegExp(`--ot-text-${name}: calc\\(\\d+ \\* var\\(--ot-u\\)\\);`),
+      );
+    // Never smaller than today, never more than twice.
+    expect(TOKENS_CSS).toContain("--ot-u: clamp(1px, calc(1rem / 16), 2px);");
+    const apple = /@supports \(font: -apple-system-body\)[^{]*\{([\s\S]*?)\n\}/.exec(TOKENS_CSS);
+    expect(apple?.[1]).toContain("font: -apple-system-body;");
+    expect(apple?.[1]).toContain("--ot-u: clamp(1px, calc(1rem / 17), 2px);");
+    // The root's own size is the browser's: a size of ours there would undo the setting.
+    expect(SITE_CSS).not.toMatch(/html[^{}]*\{[^}]*\bfont(-size)?:/);
+  });
+
   it("raises the greys when the person asks for more contrast", () => {
     expect(TOKENS_CSS).toMatch(
       /@media \(prefers-contrast: more\) \{\s*:root:root:root \{[^}]*--ot-muted: var\(--ot-text-2\)[^}]*--ot-faint: var\(--ot-text-2\)/,

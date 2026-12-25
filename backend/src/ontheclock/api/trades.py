@@ -43,13 +43,16 @@ from ontheclock.api.listed import listed_players, with_defenders, with_names
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.turns import places_of
 from ontheclock.api.waivers import (
+    OMITTED,
     _caller_account,
     _caller_key,
     current_league,
+    espn_notes,
     get_espn_store_of,
     get_game_lines,
     get_waivers,
     league_place,
+    news_notes,
     no_espn_read,
 )
 from ontheclock.domain.enums import RosterSlot
@@ -142,6 +145,10 @@ class TradeLeagueOut(DomainModel):
     """Trades close after this week's last game (Sleeper)."""
     keeps_players: bool = False
     """The league keeps players from year to year: the numbers count this season only."""
+    notes: list[str] = Field(
+        default_factory=list, exclude_if=lambda v: not v, json_schema_extra=OMITTED
+    )
+    """What to know about the numbers before going by them: no injury news, or an older read."""
 
 
 class TradeRequest(DomainModel):
@@ -242,6 +249,16 @@ def _unrated(league: TradeLeague, player_id: str) -> bool:
         and league.unseated.get(player_id) is None
         and not IDP_SLOTS.isdisjoint(league.seats)
     )
+
+
+def _for_a_trade(notes: list[str]) -> list[str]:
+    """The Lineup page's notes, for players of both sides and no kickoff."""
+    return [
+        note.replace("Check your players", "Check the players").replace(
+            "before kickoff", "before you trade"
+        )
+        for note in notes
+    ]
 
 
 def league_out(league: TradeLeague) -> TradeLeagueOut:
@@ -404,6 +421,8 @@ async def sleeper_trade_league(
 ) -> TradeLeagueOut:
     league = await _sleeper_league(service, league_id, user, owner=feature_on(request, STAND_IN))
     out = await asyncio.to_thread(league_out, league)
+    if notes := news_notes(service.waivers, league.season, league.week):
+        out = out.model_copy(update={"notes": _for_a_trade(notes)})
     out = await _with_defender_places(request, league, out)
     return with_names(out, listed_players(request.app))
 
@@ -922,7 +941,11 @@ async def _kept(request: Request, league_id: str) -> TradeLeague:
     dependencies=[restored(Kind.WAIVERS, Kind.HISTORY)],
 )
 async def espn_trade_league(request: Request, league_id: EspnId) -> TradeLeagueOut:
-    return await asyncio.to_thread(league_out, await _kept(request, league_id))
+    league = await _kept(request, league_id)
+    out = await asyncio.to_thread(league_out, league)
+    read = get_espn_store_of(request.app).get(_caller_key(request), league_id)
+    notes = [] if read is None else espn_notes(request.app, _caller_key(request), read)
+    return out.model_copy(update={"notes": _for_a_trade(notes)}) if notes else out
 
 
 @router.post(

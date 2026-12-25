@@ -22,6 +22,20 @@ export function defenderSpotsIn(slots: Readonly<Record<string, number | undefine
   return DEFENDER_SLOTS.reduce((sum, slot) => sum + (slots[slot] ?? 0), 0);
 }
 
+/** The open defender spots, as a sentence asks for them: "a DB and an IDP", "2 LBs".
+ * Null with none open. */
+export function defenderNeeds(
+  openSlots: Readonly<Record<string, number | undefined>>,
+): string | null {
+  const needs = DEFENDER_SLOTS.flatMap((slot) => {
+    const open = openSlots[slot] ?? 0;
+    const name = slot === "IDP_FLEX" ? "IDP" : slot;
+    if (open > 1) return [`${open} ${name}s`];
+    return open === 1 ? [`${name === "DB" || name === "DL" ? "a" : "an"} ${name}`] : [];
+  });
+  return needs.length === 0 ? null : needs.join(needs.length > 2 ? ", " : " and ");
+}
+
 /** What a really empty defender spot says on the Lineup pages, for the league's own site: no
  * Waivers link. ESPN sends its own numbers for defenders, so there it isn't said that we
  * don't rate them. */

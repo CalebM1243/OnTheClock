@@ -172,6 +172,7 @@ describe("a trade with a defender", () => {
         offers={{ offers: [], busy: false, problem: null } as never}
         mine={null}
         you={you}
+        go={{ platform: "sleeper", leagueId: "1" }}
       />,
     );
     return words(document.body);

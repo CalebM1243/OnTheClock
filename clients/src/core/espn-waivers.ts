@@ -161,6 +161,8 @@ export interface WaiverSnapshot {
    * Lineup tab's win odds); absent when the schedule couldn't be read. */
   readonly opponentTeamId?: number;
   readonly matchupWeeks?: number;
+  /** Every game of this matchup by team number, for the league's other scores. */
+  readonly games?: [number, number][];
   /** The last scoring period, playoffs included: no week after it is valued. */
   readonly finalScoringPeriod: number | null;
   /** The league's first scoring period (a Knockout league may start mid-season). */
@@ -382,17 +384,22 @@ export function matchupOf(
   league: Json,
   schedule: unknown,
   teamId: number,
-): Pick<WaiverSnapshot, "opponentTeamId" | "matchupWeeks"> {
+): Pick<WaiverSnapshot, "opponentTeamId" | "matchupWeeks" | "games"> {
   const status = isObject(league.status) ? league.status : {};
   const period = int(status.currentMatchupPeriod);
   if (period === null) return {};
   const weeks = matchupWeeks(league, period);
+  const games = gamesIn(schedule, period);
   const other = opponentIn(schedule, period, teamId);
   return {
     ...(weeks === null ? {} : { matchupWeeks: weeks }),
     ...(other === null ? {} : { opponentTeamId: other }),
+    ...(games.length === 0 ? {} : { games }),
   };
 }
+
+/** More than any league plays in one matchup (the server takes no more). */
+const MAX_GAMES = 32;
 
 function matchupWeeks(league: Json, period: number): number | null {
   const settings = isObject(league.settings) ? league.settings : {};
@@ -400,6 +407,18 @@ function matchupWeeks(league: Json, period: number): number | null {
   const periods = isObject(shape.matchupPeriods) ? shape.matchupPeriods : {};
   const weeks = list(periods[String(period)]).length;
   return weeks >= 1 && weeks <= 18 ? weeks : null;
+}
+
+/** The matchup's games with a team on both sides; a bye has one. */
+function gamesIn(schedule: unknown, period: number): [number, number][] {
+  const games: [number, number][] = [];
+  for (const game of list(isObject(schedule) ? schedule.schedule : null).slice(0, 1000)) {
+    if (!isObject(game) || game.matchupPeriodId !== period) continue;
+    const home = isObject(game.home) ? int(game.home.teamId) : null;
+    const away = isObject(game.away) ? int(game.away.teamId) : null;
+    if (home !== null && away !== null && games.length < MAX_GAMES) games.push([home, away]);
+  }
+  return games;
 }
 
 function opponentIn(schedule: unknown, period: number, teamId: number): number | null {
