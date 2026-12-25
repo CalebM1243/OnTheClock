@@ -70,7 +70,7 @@
                 background: var(--ot-bg);
                 color: var(--ot-text);
                 font:
-                    16px/1.6 system-ui,
+                    15px/1.6 system-ui,
                     -apple-system,
                     "Segoe UI",
                     Roboto,
@@ -78,9 +78,15 @@
             }
             main {
                 overflow-wrap: anywhere;
-                max-width: 44rem;
+                max-width: 1080px;
+                box-sizing: border-box;
                 margin: 0 auto;
-                padding: 2rem 1.25rem 4rem;
+                padding: 20px max(20px, env(safe-area-inset-right))
+                    max(4rem, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+            }
+            /* The text keeps a reading width, starting at the page's left edge (#1384). */
+            main > * {
+                max-width: 680px;
             }
             h1,
             h2 {
@@ -88,13 +94,17 @@
                     "Barlow Condensed", "Barlow Condensed Fallback", "Arial Narrow", sans-serif;
             }
             h1 {
-                font-size: 1.6rem;
-                line-height: 1.25;
+                font-size: 32px;
+                line-height: 1.1;
+                margin: 0 0 8px;
             }
             h2 {
-                font-size: 1.15rem;
+                font-size: 20px;
                 margin-top: 2rem;
                 color: var(--ot-text);
+            }
+            h3 {
+                font-size: 15px;
             }
             a {
                 color: var(--ot-link);
@@ -121,7 +131,7 @@
                 max-width: min(100%, 22rem);
             }
             figcaption {
-                font-size: 0.9rem;
+                font-size: 13px;
                 margin-top: 0.4rem;
             }
             /* Every link stands on its own line, tall enough to tap. */
@@ -146,11 +156,11 @@
                 max-width: 1080px;
                 margin: 0 auto;
                 box-sizing: border-box;
-                font-size: 14px;
+                font-size: 13px;
             }
             .site-bar {
                 padding: 0 20px;
-                margin-top: 36px;
+                margin-top: 20px;
             }
             .site-line {
                 display: flex;
@@ -342,9 +352,28 @@
             }
             /* A computer: the bar and the footer are as wide as the app's (site/wide.ts). */
             @media (min-width: 1200px) {
+                main,
                 .site-bar,
                 .site-foot {
                     max-width: clamp(1180px, 92vw, 1480px);
+                }
+            }
+            /* A phone: the same side margin as every other page (#1384). */
+            @media (max-width: 559px) {
+                main,
+                .site-bar,
+                .site-foot {
+                    padding-left: max(12px, env(safe-area-inset-left));
+                    padding-right: max(12px, env(safe-area-inset-right));
+                }
+                main {
+                    /* The title where every page has it. */
+                    padding-top: 16px;
+                }
+            }
+            @media (min-width: 641px) and (max-height: 450px) {
+                main {
+                    padding-top: 8px;
                 }
             }
         </style>

@@ -12,9 +12,9 @@ import { Logo } from "../ui/common";
 import { PageTitle } from "./PageTitle";
 import { ALL_PAGES, SiteNav, sectionOf, type SitePage } from "../ui/SiteNav";
 
-/** The tier list and the cheat sheet have their `h1` for screen readers only: the players
- * stay within the first screen, and the cheat sheet's setup names itself. */
-const TITLE_UNSEEN: readonly (SitePage | null)[] = ["board", "cheatsheet"];
+/** The tier list has its `h1` for screen readers only: the players stay within the first
+ * screen. */
+const TITLE_UNSEEN: readonly (SitePage | null)[] = ["board"];
 
 export function PageHeader(props: {
   /** Which page this is (null: none, as on the account page). */
@@ -25,7 +25,7 @@ export function PageHeader(props: {
    * draws its own `PageTitle` (the League page, whose title follows its tab). */
   readonly heading?: string | null;
   /** The one line under the title. */
-  readonly line?: string;
+  readonly line?: string | undefined;
   /** Pages of the group to leave out of the row of links (Draft rewind, until a season is
    * ready to replay). The page you are on is never left out. */
   readonly hide?: readonly SitePage[];
