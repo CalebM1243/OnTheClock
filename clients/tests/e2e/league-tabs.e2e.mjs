@@ -1,0 +1,199 @@
+/**
+ * The League page on a phone (issue #1448): from the end of a long tab, another tab is one
+ * tap away and starts under the stuck row, however slowly its answer comes; Back returns to
+ * the same place; a jump stops below the row.
+ *
+ *   npm run build:dashboard && node tests/e2e/league-tabs.e2e.mjs
+ *
+ * OTC_SHOTS=<folder> also saves pictures. Nothing reaches the internet.
+ */
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { check, serve } from "./audit.mjs";
+import { launchBrowser } from "./browser.mjs";
+import { lineupAdvice, waiverAdvice } from "./league-fixture.mjs";
+
+const root = fileURLToPath(new URL("../..", import.meta.url));
+const SHOTS = process.env.OTC_SHOTS;
+const LEAGUE = "1180208371531350016";
+const LIMIT_MS = 60_000;
+
+const watchdog = setTimeout(() => {
+    console.error("e2e: still running after a minute, giving up");
+    process.exit(2);
+}, LIMIT_MS);
+
+const json = (route, body) =>
+    route.fulfill({ contentType: "application/json", body: JSON.stringify(body) });
+
+async function open(browser, base, width, scheme, wait = 0) {
+    const phone = width < 720;
+    const context = await browser.newContext({
+        viewport: { width, height: phone ? 664 : 768 },
+        deviceScaleFactor: SHOTS ? 2 : 1,
+        hasTouch: phone,
+        isMobile: phone,
+        colorScheme: scheme,
+        reducedMotion: "reduce",
+    });
+    const page = await context.newPage();
+    page.setDefaultTimeout(10_000);
+    await page.route("https://sleepercdn.com/**", (route) => route.abort());
+    await page.route("https://a.espncdn.com/**", (route) => route.abort());
+    await page.route("**/api/v1/**", async (route) => {
+        if (wait > 0) await new Promise((done) => setTimeout(done, wait));
+        const path = new URL(route.request().url()).pathname;
+        if (path.endsWith("/lineup")) return json(route, lineupAdvice(false));
+        if (path.startsWith("/api/v1/sleeper/users/"))
+            return json(route, [{ leagueId: LEAGUE, name: "Office League", teams: 12 }]);
+        if (path.endsWith("/waivers")) return json(route, waiverAdvice());
+        return route.fulfill({ status: 404, contentType: "application/json", body: "{}" });
+    });
+    await page.addInitScript((league) => {
+        const store = globalThis.localStorage;
+        store.setItem(
+            "ontheclock.dashboard.v1",
+            JSON.stringify({ token: "k".repeat(24), draftId: null, slots: {} }),
+        );
+        store.setItem(
+            "ontheclock.league.v1",
+            JSON.stringify({ leagueId: league, username: "someone", name: "Office League" }),
+        );
+    }, LEAGUE);
+    await page.goto(`${base}/league/`);
+    await page.locator(".ot-tabbar").waitFor();
+    return page;
+}
+
+const rowTop = (page) =>
+    page.locator(".otl-stick").evaluate((el) => Math.round(el.getBoundingClientRect().top));
+const scrollY = (page) => page.evaluate(() => Math.round(globalThis.scrollY));
+const tab = (page, name) =>
+    page.locator(".ot-tabbar").getByRole("button", { name, exact: true }).click();
+/** The named tab's answer is on the screen: its page is as tall as it will be. */
+async function settled(page) {
+    await page.waitForFunction(() => !document.querySelector(".ots-frame .ots-skel"));
+    await page.waitForTimeout(150);
+}
+const shot = async (page, name) => {
+    if (!SHOTS) return;
+    mkdirSync(SHOTS, { recursive: true });
+    await page.screenshot({ path: join(SHOTS, `${name}.png`) });
+};
+const toEnd = (page) => page.evaluate(() => globalThis.scrollTo(0, document.body.scrollHeight));
+
+async function phone(browser, base, scheme) {
+    const page = await open(browser, base, 390, scheme);
+    await tab(page, "Waivers");
+    await settled(page);
+    await shot(page, `phone-${scheme}-top`);
+    await toEnd(page);
+    await page.waitForFunction(() => document.querySelector(".otl-stick[data-stuck]") !== null);
+    const left = await scrollY(page);
+    check((await rowTop(page)) === 0, `${scheme}: at the end of Waivers the tabs are at the top`);
+    await shot(page, `phone-${scheme}-end`);
+
+    // Focus reaching a stuck tab, as a keyboard or a screen reader brings it, moves nothing.
+    await page.locator(".ot-tabbar button").first().focus();
+    check((await scrollY(page)) === left, `${scheme}: focus on a stuck tab leaves the page`);
+
+    await tab(page, "Lineup");
+    await settled(page);
+    check((await rowTop(page)) === 0, `${scheme}: Lineup starts with the tabs at the top`);
+    const first = await page
+        .locator(".otl-stick ~ *")
+        .first()
+        .evaluate((el) => Math.round(el.getBoundingClientRect().top));
+    check(first >= 40 && first < 120, `${scheme}: Lineup's own top is under the row (${first})`);
+    await shot(page, `phone-${scheme}-switched`);
+
+    await page.goBack();
+    await page.waitForFunction((y) => Math.abs(globalThis.scrollY - y) < 2, left);
+    check(true, `${scheme}: Back returns to the same place (${left})`);
+
+    // A jump to a card: whatever scrolls something to the top leaves room for the row.
+    const headings = page.locator(".ots-card h2");
+    const last = headings.nth((await headings.count()) - 1);
+    await last.evaluate((el) => el.scrollIntoView({ block: "start" }));
+    const gap = await last.evaluate(
+        (el) =>
+            el.getBoundingClientRect().top -
+            document.querySelector(".otl-stick").getBoundingClientRect().bottom,
+    );
+    check(gap >= 0, `${scheme}: a jump shows the card's heading below the row (${gap})`);
+
+    await page.setViewportSize({ width: 320, height: 664 });
+    const sideways = await page.evaluate(() => document.documentElement.scrollWidth > 321);
+    check(!sideways, `${scheme}: nothing sticks out sideways at 320 px`);
+    await page.context().close();
+}
+
+/** Answers that come after the tap: the short loading page grows under the scroll. With
+ * `anchoring` off, as in a browser that has no scroll anchoring (older Safari). */
+async function slowAnswers(browser, base, anchoring) {
+    const how = anchoring ? "slow answers" : "slow answers, no scroll anchoring";
+    const page = await open(browser, base, 390, "dark", 400);
+    await settled(page);
+    if (!anchoring)
+        await page.addStyleTag({ content: "html, body { overflow-anchor: none !important; }" });
+    const to = async (y) => {
+        await page.evaluate((top) => globalThis.scrollTo(0, top), y);
+        await page.waitForFunction(() => document.querySelector(".otl-stick[data-stuck]") !== null);
+    };
+    /** Where the page rests once the answers are in. */
+    const rests = async () => {
+        await page.waitForTimeout(600);
+        await settled(page);
+        return await scrollY(page);
+    };
+    const top = await page.locator(".otl-stick").evaluate((el) => {
+        return Math.round(el.getBoundingClientRect().top + globalThis.scrollY);
+    });
+    const near = (y, wanted) => Math.abs(y - wanted) <= 2;
+    await to(700);
+    await tab(page, "Waivers");
+    const waivers = await rests();
+    check(near(waivers, top), `${how}: Waivers starts at its top (${waivers}, want ${top})`);
+    await to(900);
+    // Two quick taps: the second one's scroll outlives the first one's.
+    await tab(page, "This week");
+    await tab(page, "Lineup");
+    const lineup = await rests();
+    check(near(lineup, top), `${how}: so does Lineup after two quick taps (${lineup})`);
+    await page.goBack();
+    await page.goBack();
+    const back = await rests();
+    check(near(back, 900), `${how}: Back returns to the place left (${back}, want 900)`);
+    await page.context().close();
+}
+
+async function laptop(browser, base, scheme) {
+    const page = await open(browser, base, 1366, scheme);
+    await tab(page, "Waivers");
+    await settled(page);
+    await toEnd(page);
+    const position = await page
+        .locator(".otl-stick")
+        .evaluate((el) => globalThis.getComputedStyle(el).position);
+    check(position === "static", `${scheme}: on a laptop the row scrolls away as before`);
+    await shot(page, `laptop-${scheme}-end`);
+    await page.context().close();
+}
+
+const server = await serve(join(root, "dist/dashboard"));
+const browser = await launchBrowser();
+try {
+    const base = `http://127.0.0.1:${server.address().port}`;
+    for (const scheme of ["dark", "light"]) {
+        await phone(browser, base, scheme);
+        await laptop(browser, base, scheme);
+    }
+    for (const anchoring of [true, false]) await slowAnswers(browser, base, anchoring);
+} finally {
+    clearTimeout(watchdog);
+    await browser.close();
+    server.close();
+}
+console.log("e2e: passed");

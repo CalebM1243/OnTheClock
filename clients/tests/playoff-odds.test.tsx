@@ -343,7 +343,9 @@ describe("the playoff odds view", () => {
       screen.getByText("<b>Gurus</b> 🏈 (you): playoff odds down 30 points in week 2 (50% to 20%)"),
     ).toBeTruthy();
     expect(container.querySelector("b")).toBeNull(); // text, never markup
-    expect(container.querySelector("title")?.textContent).toBe("Little Lambs");
+    expect([...container.querySelectorAll("title")].map((t) => t.textContent)).toContain(
+      "Little Lambs",
+    );
   });
 
   it("opens an answer with no names, as an older server sends it", async () => {

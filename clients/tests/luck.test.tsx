@@ -6,15 +6,9 @@ import type { LuckOut, TransactionCard } from "../src/core/api.gen";
 import type { TextStore } from "../src/dashboard/remembered";
 import { LeagueApp } from "../src/league/LeagueApp";
 import type { LeagueFetch } from "../src/league/load";
-import {
-  LuckBars,
-  LuckPanel,
-  LuckLines,
-  STANDINGS_NOTE,
-  luckSentence,
-  record,
-  signed,
-} from "../src/league/Luck";
+import { LuckBars, LuckPanel, STANDINGS_NOTE, luckSentence, record } from "../src/league/Luck";
+import { LuckLines, strongLines } from "../src/league/LuckLines";
+import { signed } from "../src/league/signed-wins";
 import { Transactions } from "../src/league/Transactions";
 
 afterEach(cleanup);
@@ -162,6 +156,32 @@ describe("schedule luck", () => {
         expect(attribute.value).not.toContain("NaN");
       }
     }
+  });
+
+  it("draws at most three strong lines: luckiest, unluckiest and the one tapped", () => {
+    const teams = [3, 2, 1, 0, -1, -2].map((luck, i) => team(i + 1, luck, [0, luck]));
+    const kinds = (picked: number | null): string[] =>
+      strongLines(teams, picked).map((l) => `${l.team.team} ${l.kind}`);
+    expect(kinds(null)).toEqual(["1 lucky", "6 unlucky"]);
+    expect(kinds(4)).toEqual(["1 lucky", "4 picked", "6 unlucky"]);
+    // The one tapped keeps its color when it is the luckiest; a team that left the league is ignored.
+    expect(kinds(1)).toEqual(["1 picked", "6 unlucky"]);
+    expect(kinds(99)).toEqual(["1 lucky", "6 unlucky"]);
+    expect(strongLines(teams.slice(0, 1), null)).toHaveLength(1);
+  });
+
+  it("names the strong lines at their ends, and a tap adds a team or takes it away", () => {
+    const { container } = render(<LuckLines luck={LUCK} label={(t) => `Team ${t}`} />);
+    const ends = (): (string | null)[] =>
+      [...container.querySelectorAll(".otl-luckline text")].map((t) => t.textContent);
+    expect(ends()).toEqual(["7", "4"]);
+    const two = screen.getByRole("button", { name: "Team 2" });
+    fireEvent.click(two);
+    expect(two.getAttribute("aria-pressed")).toBe("true");
+    expect(ends()).toEqual(["7", "2", "4"]);
+    expect(container.querySelectorAll(".otl-line-other")).toHaveLength(0);
+    fireEvent.click(two);
+    expect(ends()).toEqual(["7", "4"]);
   });
 
   it("opens from the Luck button on the league page", async () => {

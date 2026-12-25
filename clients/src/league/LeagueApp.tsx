@@ -34,6 +34,7 @@ import { KeyContext, LockContext } from "./NeedsKey";
 import { StartPage } from "./StartPage";
 import { OpponentsGate } from "./OpponentsGate";
 import { TabBar } from "./TabBar";
+import { scrollWhenTall, toTabTop } from "./tab-scroll";
 import type { TabProps } from "./types";
 import { AllLeaguesPage, loadAllLeagues } from "./more-loader";
 import { Back, MORE_ID, MORE_TITLE_ID, MoreList } from "./MoreList";
@@ -65,7 +66,27 @@ function useOpenTab(props: LeagueAppProps, linkedTab: string | null) {
     if (start === LEAGUES_ID) tabHistory?.replace(start);
     return knownTab(start);
   });
-  useEffect(() => tabHistory?.listen((tab) => setView(knownTab(tab))), [tabHistory]);
+  // The view the latest draw shows: Back onto the same one (the player view closing) must
+  // not move the page.
+  const shown = useRef(view);
+  shown.current = view;
+  const moving = useRef<(() => void) | null>(null);
+  /** Ends the scroll still going on, then starts the next one. */
+  const move = (start: () => (() => void) | null): void => {
+    moving.current?.();
+    moving.current = start();
+  };
+  useEffect(() => {
+    const stop = tabHistory?.listen((tab, y) => {
+      const next = knownTab(tab);
+      if (next !== shown.current && y !== undefined) move(() => scrollWhenTall(y));
+      setView(next);
+    });
+    return () => {
+      move(() => null);
+      stop?.();
+    };
+  }, [tabHistory]);
   const open = (id: string): void => {
     if (id === view) return;
     tabHistory?.push(id);
@@ -75,7 +96,13 @@ function useOpenTab(props: LeagueAppProps, linkedTab: string | null) {
     tabHistory?.replace(id);
     setView(id);
   };
-  return { view, open, show };
+  /** A tap on the tab row: with the row stuck, the new tab starts at its top. */
+  const pick = (id: string, frame: HTMLElement | null): void => {
+    if (id === view) return;
+    open(id);
+    move(() => toTabTop(frame));
+  };
+  return { view, open, show, pick };
 }
 
 /** The name of an open page: a tab's label, or "More" for the list. */
@@ -106,7 +133,7 @@ function useTabTitle(view: string): void {
 }
 
 /** The heading a page opened from More (or by a jump) puts keyboard focus on. */
-const PAGE_HEADING = ".otl-tabs ~ h2, .otl-tabs ~ * h2:not(.ots-problem-title)";
+const PAGE_HEADING = ".otl-stick ~ h2, .otl-stick ~ * h2:not(.ots-problem-title)";
 const FOCUS_WAIT_MS = 5000;
 
 /**
@@ -420,7 +447,7 @@ function LeaguePage(
   const [switching, setSwitching] = useState(false);
   const [starting, setStarting] = useState(platform === "sleeper" && choice === null);
   const several = useSeveral(props, token);
-  const { view, open, show } = useOpenTab(props, startLink?.tab ?? null);
+  const { view, open, show, pick } = useOpenTab(props, startLink?.tab ?? null);
   const { frame, openPage, readAgain } = usePageBehaviour(view, open);
   const [epoch, setEpoch] = useState(0); // league changes and tapped alerts: tabs read again
   const changed = (): void => {
@@ -488,7 +515,7 @@ function LeaguePage(
             >
               <ViewTitle view={view} />
             </LeagueBar>
-            <Tabs view={view} onPick={open} />
+            <Tabs view={view} onPick={(id) => pick(id, frame.current)} />
             <OpenPage key={epoch} {...props} {...at} {...ways} />
           </>
         )}
