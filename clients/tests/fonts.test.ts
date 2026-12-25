@@ -21,7 +21,8 @@ describe("the headline font", () => {
     // Asked for first, and the drawn first screen's titles wait for it.
     expect(inner.indexOf('rel="preload"')).toBeLessThan(inner.indexOf("<title>"));
     expect(inner).toMatch(/"Barlow First"[^}]*font-display:block/);
-    expect(FIRST_CSS).toContain('h1{font-family:"Barlow First"');
+    // So does the name beside the logo: neither changes its shape.
+    expect(FIRST_CSS).toContain(':is(h1,.ot-brand-name){font-family:"Barlow First"');
   });
 
   it("has every letter of the drawn titles in the small cut they wait for", async () => {
@@ -29,6 +30,7 @@ describe("the headline font", () => {
       [...html.matchAll(/<h1[^>]*>(.*?)<\/h1>/g)].map((found) => found[1] ?? ""),
     );
     expect(titles.length).toBeGreaterThan(10);
+    titles.push("Handcuff");
     const missing = Array.from(titles.join("")).filter((letter) => !TITLE_LETTERS.includes(letter));
     expect(missing).toEqual([]);
     expect(statSync(join(fonts, "barlow-condensed-title-v1.woff2")).size).toBeLessThan(4000);

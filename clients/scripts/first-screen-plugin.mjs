@@ -167,7 +167,7 @@ const LINE_CSS = ".otc-first-line .ots-skel-bar{flex:none;width:46%}";
  * app's own shapes too, while it takes over), and the words later, under the shapes. */
 export const FIRST_CSS =
     ".otc-boot[data-first]{padding:0;width:100%;font:inherit}" +
-    '.otc-boot[data-first] h1{font-family:"Barlow First","Barlow Condensed Fallback",sans-serif}' +
+    '.otc-boot[data-first] :is(h1,.ot-brand-name){font-family:"Barlow First","Barlow Condensed Fallback",sans-serif}' +
     ".otc-boot-say{padding:0 24px 24px;text-align:center}" +
     ".otc-boot[data-first] .otc-boot-first{animation-delay:4s}" +
     ".otc-boot .ot-theme-toggle{visibility:hidden}" +
