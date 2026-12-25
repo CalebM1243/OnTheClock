@@ -15,9 +15,6 @@
 export const SERVER_OFF =
   "We're switched off or restarting. Your league is fine. Try again in a few minutes.";
 
-/** The same, for a page that is already showing something and keeps it. */
-export const SERVER_OFF_KEPT = `${SERVER_OFF} What you see below is from before.`;
-
 /** The same, for the extension while an ESPN draft is on. */
 export const SERVER_OFF_DRAFT = "We're switched off; trying again.";
 
