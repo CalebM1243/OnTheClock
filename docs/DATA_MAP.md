@@ -120,6 +120,12 @@ Shared, not per account (public data, or counters):
 | Sleeper API | league, draft and user ids the person asks about | Sleeper league pages and drafts (read by the server) |
 | Fantasy Football Calculator API | nothing about a person: public ADP lists, read by the `ffc snapshot` command | daily July to mid-September, run by the owner or a scheduled job, never by the server |
 
+## In the browser
+
+Someone who picked their team from a league link's list has its name kept in `localStorage`
+(`ontheclock.league.sleeper.teams.v1`, Sleeper's number for them -> the team's name), so the
+pages can print the name in place of the number. Signing out clears it.
+
 ## In the browser (extension storage)
 
 Settings, the sign-in (or access key), the panel's layout, and for the ESPN leagues kept

@@ -1,9 +1,9 @@
 """The names managers gave their Sleeper teams, for every League tab.
 
 Only the name given to the **team** is used (``metadata.team_name`` of the manager's
-user record). The manager's own display name is their Sleeper username, which the
-privacy notice promises never to show, so a team without a name has none here and the
-pages say "Team N" for it.
+user record). A team without a name has none here and the pages say "Team N" for it.
+The manager's own display name is shown in one place only, the "Which team is yours?"
+list (:mod:`ontheclock.league_teams`).
 """
 
 from __future__ import annotations
