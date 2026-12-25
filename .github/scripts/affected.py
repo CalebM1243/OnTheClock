@@ -49,6 +49,9 @@ RULES: dict[str, tuple[str, str | None]] = {
         # This week's test reads the words of a lineup note from the server.
         + re.escape("backend/src/ontheclock/api/lineup.py")
         + "|"
+        # The report page's test holds its page names to the server's.
+        + re.escape("backend/src/ontheclock/problems/names.py")
+        + "|"
         + re.escape("backend/src/ontheclock/practice/league.py"),
     ),
     # The same files, for the job that runs both in a real browser.
