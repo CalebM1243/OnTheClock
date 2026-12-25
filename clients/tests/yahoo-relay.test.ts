@@ -116,3 +116,17 @@ describe("the relay serving Yahoo", () => {
     ).not.toBeNull();
   });
 });
+
+describe("a Yahoo feed id in the panel's own code", () => {
+  const id = `yahoo-${"0a".repeat(16)}`;
+  it("is followable, with its own channel and presence routes", async () => {
+    const { channelUrl, isFollowable } = await import("../src/core/channel");
+    const { presencePath } = await import("../src/core/presence");
+    expect(isFollowable(id)).toBe(true);
+    expect(isFollowable("yahoo-xyz")).toBe(false);
+    expect(channelUrl("https://server.test", id)).toBe(
+      `wss://server.test/api/v1/yahoo/feeds/${id}/channel`,
+    );
+    expect(presencePath(id, 3)).toBe(`/api/v1/yahoo/feeds/${id}/presence?slot=3`);
+  });
+});

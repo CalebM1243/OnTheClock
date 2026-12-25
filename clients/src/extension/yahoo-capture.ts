@@ -74,6 +74,9 @@ export class YahooCapture {
   private league: Record<string, unknown> | null = null;
   private players: Record<string, unknown>[] | null = null;
   private orderRead = false;
+  private reading = false;
+  private retryTimer: unknown = null;
+  private retried = false;
   private dead = false;
   private readonly config: YahooRoomConfig;
 
@@ -95,6 +98,7 @@ export class YahooCapture {
     this.dead = true;
     if (this.flushTimer !== null) this.deps.clearTimeout(this.flushTimer);
     if (this.reconnectTimer !== null) this.deps.clearTimeout(this.reconnectTimer);
+    if (this.retryTimer !== null) this.deps.clearTimeout(this.retryTimer);
     this.port?.disconnect();
     this.port = null;
   }
@@ -130,7 +134,8 @@ export class YahooCapture {
     this.add(lines);
     if (!this.orderRead && lines.some((line) => line.startsWith("R|"))) {
       this.orderRead = true;
-      // The order is set: the league is read once more, for the draft positions.
+      // The order is set: the league is read once more, for the draft positions (or, when
+      // the first read is still running or was blocked, that one stands in for it).
       if (this.room !== null) void this.readAll(this.room);
     }
   }
@@ -150,12 +155,41 @@ export class YahooCapture {
   /** Read the league and the players once each, with no retry: a failed read is tried
    * again only when the order is set. Nothing is read while blocked. */
   private async readAll(room: YahooRoom): Promise<void> {
-    if (this.dead || this.now() < this.blockedUntil) return;
+    if (this.dead || this.reading) return;
+    if (this.now() < this.blockedUntil) {
+      this.retryWhenUnblocked(room);
+      return;
+    }
+    this.reading = true;
+    try {
+      await this.readOnce(room);
+    } finally {
+      this.reading = false;
+    }
+  }
+
+  /** After a block ends with no feed started, try once more (one retry only, never a
+   * timer loop), so one failed first read cannot leave the draft unfollowed. */
+  private retryWhenUnblocked(room: YahooRoom): void {
+    if (this.retried || this.retryTimer !== null || this.feedId !== null) return;
+    this.retried = true;
+    const wait = Math.max(0, this.blockedUntil - this.now()) + 1_000;
+    this.retryTimer = this.deps.setTimeout(() => {
+      this.retryTimer = null;
+      if (this.feedId === null && this.league === null) void this.readAll(room);
+    }, wait);
+  }
+
+  private async readOnce(room: YahooRoom): Promise<void> {
     const league = readUrl("league", room, this.config);
     const players = readUrl("players", room, this.config);
     if (league === null || players === null) return;
     const rawLeague = await this.read(league);
-    if (this.dead || this.now() < this.blockedUntil) return;
+    if (this.dead) return;
+    if (this.now() < this.blockedUntil) {
+      this.retryWhenUnblocked(room);
+      return;
+    }
     // The players are asked for once; the order being set does not ask for them again.
     const rawPlayers = this.players === null ? await this.read(players) : this.players;
     if (this.dead) return;
@@ -185,8 +219,10 @@ export class YahooCapture {
           this.told999 = true;
           this.problem = {
             detail:
-              "Yahoo asked us to slow down, so Handcuff stops asking it for two minutes. " +
-              "Your draft is still followed from the room itself.",
+              this.feedId === null
+                ? "Yahoo asked us to slow down, so Handcuff waits two minutes and then tries once more."
+                : "Yahoo asked us to slow down, so Handcuff stops asking it for two minutes. " +
+                  "Your draft is still followed from the room itself.",
             fatal: false,
           };
           this.change();

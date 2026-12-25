@@ -48,3 +48,7 @@ Only after the recording, and in the first store upload:
    reload and a dropped socket, and nothing is sent on the socket.
 5. The phone page's list of drafts a computer is following (as for ESPN) needs a Yahoo
    entry; the server's `/api/v1/yahoo/feeds/mine` already answers it.
+6. The panel already follows a `yahoo-` feed (`core/ids.ts`, `channel.ts`, `presence.ts`).
+   Still ESPN-only, to widen with the phone page: `extension/settings.ts` (remembered
+   drafts), `extension/protocol.ts` (`PRACTICE_FROM`), `practice/load.ts`,
+   `core/messages.ts` and the dashboard's ESPN feed checks.

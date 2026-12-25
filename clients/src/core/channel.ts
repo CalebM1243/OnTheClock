@@ -34,8 +34,8 @@
  * say after the hello is a hint that its draft page has just heard a pick
  * (`pickSeen`), so the server reads the picks sooner.
  */
-import { DRAFT_ID, ESPN_FEED_ID, PRACTICE_ID } from "./ids";
-export { DRAFT_ID, ESPN_FEED_ID, PRACTICE_ID };
+import { DRAFT_ID, ESPN_FEED_ID, PRACTICE_ID, YAHOO_FEED_ID } from "./ids";
+export { DRAFT_ID, ESPN_FEED_ID, PRACTICE_ID, YAHOO_FEED_ID };
 import { encodeHello, parseMessage, type ChannelMessage, type Hello } from "./messages";
 
 /** The pick hint, as the server expects it. */
@@ -116,7 +116,9 @@ export interface ChannelOptions {
 /** A Sleeper draft id, an ESPN feed id or a practice draft's id: what a channel can
  * follow. */
 export function isFollowable(id: string): boolean {
-  return DRAFT_ID.test(id) || ESPN_FEED_ID.test(id) || PRACTICE_ID.test(id);
+  return (
+    DRAFT_ID.test(id) || ESPN_FEED_ID.test(id) || YAHOO_FEED_ID.test(id) || PRACTICE_ID.test(id)
+  );
 }
 
 /** The channel's address for a draft. Throws on anything that is not a server URL
@@ -141,9 +143,11 @@ export function channelUrl(baseUrl: string, draftId: string): string {
   const path = url.pathname.replace(/\/+$/, "");
   const route = ESPN_FEED_ID.test(draftId)
     ? `api/v1/espn/feeds/${draftId}`
-    : PRACTICE_ID.test(draftId)
-      ? `api/v1/practice/drafts/${draftId}`
-      : `api/v1/sleeper/drafts/${draftId}`;
+    : YAHOO_FEED_ID.test(draftId)
+      ? `api/v1/yahoo/feeds/${draftId}`
+      : PRACTICE_ID.test(draftId)
+        ? `api/v1/practice/drafts/${draftId}`
+        : `api/v1/sleeper/drafts/${draftId}`;
   return `${scheme}//${url.host}${path}/${route}/channel`;
 }
 

@@ -153,6 +153,45 @@ describe("YahooCapture", () => {
     expect(rig.capture.problem).toBe(before);
   });
 
+  it("tries once more when the block ends with no feed started, and only once", async () => {
+    const rig = new Rig();
+    rig.status = 999;
+    await rig.open();
+    expect(rig.capture.problem?.detail).toMatch(/tries once more/);
+    expect(rig.reads).toHaveLength(1);
+    rig.status = 200;
+    rig.clock = BLOCKED_MS + 2_000;
+    rig.timers.advance(BLOCKED_MS + 2_000);
+    await settle();
+    expect(rig.reads.length).toBe(3); // the league and the players, once each
+    expect(rig.port.said.some((m) => m.kind === "espnStart")).toBe(true);
+    rig.timers.advance(10 * BLOCKED_MS);
+    await settle();
+    expect(rig.reads.length).toBe(3);
+  });
+
+  it("does not retry a second time when the retry is blocked again", async () => {
+    const rig = new Rig();
+    rig.status = 999;
+    await rig.open();
+    rig.clock = BLOCKED_MS + 2_000;
+    rig.timers.advance(BLOCKED_MS + 2_000);
+    await settle();
+    expect(rig.reads).toHaveLength(2);
+    rig.timers.advance(20 * BLOCKED_MS);
+    await settle();
+    expect(rig.reads).toHaveLength(2);
+  });
+
+  it("keeps one read in flight when the order arrives during the first read", async () => {
+    const rig = new Rig();
+    rig.capture.begin();
+    rig.win.tap(["R|1|2"]); // before the first read has answered
+    await settle();
+    expect(rig.reads.filter((u) => u.includes("/league/"))).toHaveLength(1);
+    expect(rig.reads.filter((u) => u.includes("/players/"))).toHaveLength(1);
+  });
+
   it("is never asked more than the issue allows, whatever the room says", async () => {
     const rig = new Rig();
     await rig.open();
