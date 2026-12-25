@@ -8,6 +8,7 @@
 import type { JSX } from "preact";
 import { Icon, type IconName } from "../site/Icon";
 import { ThemeSwitch, ThemeToggle, THEME_SWITCH_CSS } from "./ThemeSwitch";
+import type { ProblemFrom } from "../site/problem-from";
 
 export type SitePage =
   | "panel"
@@ -84,6 +85,8 @@ export const SITE_PAGES: readonly SiteSection[] = [
 /** The last menu link, set apart from the five page links: who you are and your settings.
  * Not a section: it has no pages of its own to list. */
 export const SITE_ACCOUNT: SiteLink = { page: "account", href: "/app/account/", label: "Account" };
+/** The report page: the footer's last link goes to it with `?from=` the page it is on. */
+export const PROBLEM_HREF = "/app/problem/";
 
 /** The links every page's footer carries: the pages kept out of the menu. One list here,
  * beside `SITE_PAGES`; the plain-HTML pages (guide, privacy, terms) repeat it and a test
@@ -92,6 +95,7 @@ export const SITE_FOOTER: readonly { readonly href: string; readonly label: stri
   { href: "/app/dynasty/", label: "Dynasty trades" },
   { href: "/app/privacy/", label: "Privacy" },
   { href: "/app/terms/", label: "Terms" },
+  { href: PROBLEM_HREF, label: "Report a problem" },
 ];
 
 /** Every page of the site that has a SitePage name: the menu's pages, then Dynasty. */
@@ -214,9 +218,23 @@ export function SiteBar(): JSX.Element {
   );
 }
 
+/** The folder of a page under /app/ (`/app/` itself is the draft panel): the footer's
+ * report link names the page with it. Only letters, from the path alone, never the query
+ * or the `#` part; the report page turns a name it doesn't know into "other". Written out
+ * here (not `fromForPath`) to keep the footer's few bytes on every page to a minimum. */
+const folder = (path: string): string => /^\/app\/([a-z]+)/.exec(path)?.[1] ?? "panel";
+
 /** The small footer on every page: the links that are not in the menu. `current` is the
  * footer page you are on, if it is one of them. */
-export function SiteFooter({ current }: { readonly current?: string }): JSX.Element {
+export function SiteFooter({
+  current,
+  from,
+}: {
+  readonly current?: string;
+  /** Where "Report a problem" says it was written from: a name from the fixed list. Left
+   * out, it comes from the page's folder (never its address after the folder). */
+  readonly from?: ProblemFrom;
+}): JSX.Element {
   return (
     <>
       <SiteBar />
@@ -230,7 +248,11 @@ export function SiteFooter({ current }: { readonly current?: string }): JSX.Elem
         {SITE_FOOTER.map((item) => (
           <a
             key={item.href}
-            href={item.href}
+            href={
+              item.href === PROBLEM_HREF
+                ? `${PROBLEM_HREF}?from=${from ?? folder(location.pathname)}`
+                : item.href
+            }
             aria-current={item.href === current ? "page" : undefined}
           >
             {item.label}

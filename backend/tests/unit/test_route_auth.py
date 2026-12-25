@@ -59,6 +59,14 @@ PUBLIC: dict[tuple[str, str], str] = {
     ("GET", "/admin/usage"): "redirects to sign-in; the page needs an operator session",
     ("GET", "/api/v1/handcuffs"): "each NFL team's first two running backs, from public "
     "depth charts, for the public handcuffs page; no account or league in it (#1378)",
+    ("GET", "/admin/problems"): "redirects to sign-in; the page needs an operator session",
+    ("POST", "/admin/problems/handled"): "redirects to sign-in; needs an operator session",
+    ("POST", "/admin/problems/reopen"): "redirects to sign-in; needs an operator session",
+    ("POST", "/admin/problems/delete"): "redirects to sign-in; needs an operator session",
+    ("GET", "/api/v1/problems/about"): "the server's version and whether reports are on, "
+    "for the report page (nothing else)",
+    ("POST", "/api/v1/problems"): "a report from someone who may be signed out: same origin "
+    "only, 12 kB, every field checked, limits per account, address and day (#1162)",
 }
 # Not an API route (the MCP app answers it itself): it must refuse a caller with no token.
 MCP_PATH = "/mcp"

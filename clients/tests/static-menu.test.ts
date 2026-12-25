@@ -9,7 +9,7 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { FRAME_WIDE } from "../src/site/wide";
-import { BAR_PAGES, SITE_ACCOUNT, SITE_FOOTER, SITE_PAGES } from "../src/ui/SiteNav";
+import { BAR_PAGES, PROBLEM_HREF, SITE_ACCOUNT, SITE_FOOTER, SITE_PAGES } from "../src/ui/SiteNav";
 
 function page(name: string): Document {
   const html = readFileSync(resolve(`src/dashboard/${name}/index.html`), "utf8");
@@ -36,13 +36,15 @@ describe.each(["guide", "privacy", "terms"])("the %s page", (name) => {
     expect(labels).toEqual(BAR_PAGES.map((p) => p.label));
     expect(doc.querySelectorAll(".site-tabs svg")).toHaveLength(5);
   });
-  it("has the footer as SITE_FOOTER", () => {
+  it("has the footer as SITE_FOOTER, the report link naming this page", () => {
     // Guide first, on a phone only: it has no place in the bar.
     expect(doc.querySelector("footer .site-phone")?.getAttribute("href")).toBe("/app/guide/");
     const links = "footer.site-foot a:not(.site-phone)";
-    expect(hrefs(doc.querySelector("footer.site-foot")).slice(1)).toEqual(
-      SITE_FOOTER.map((f) => f.href),
+    // One link is "Report a problem", which says which page it was pressed on.
+    const found = hrefs(doc.querySelector("footer.site-foot")).map((h) =>
+      h === `${PROBLEM_HREF}?from=${name}` ? PROBLEM_HREF : h,
     );
+    expect(found.slice(1)).toEqual(SITE_FOOTER.map((f) => f.href));
     const labels = [...doc.querySelectorAll(links)].map((a) => a.textContent);
     expect(labels).toEqual(SITE_FOOTER.map((f) => f.label));
   });
