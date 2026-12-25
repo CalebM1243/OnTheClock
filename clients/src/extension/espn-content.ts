@@ -1,6 +1,7 @@
 /** The ESPN draft page's content script: glue between the page, `chrome`, the
  * capture (`EspnCapture`) and the panel (`Overlay`). */
 import { parsePanelTheme, THEME_STORAGE_KEY } from "./settings";
+import { draftRoomFromUrl } from "../core/espn";
 import { EspnCapture, type CapturePortLike } from "./espn-capture";
 import { ESPN_PORT_NAME } from "./espn-relay";
 import { ESPN_DOCK } from "./dock";
@@ -68,6 +69,10 @@ if (window.top === window) {
       draftId: () => capture.feedId,
       moved: (feedId, slot) => capture.adopt(feedId, slot),
       notice: () => capture.notice,
+      room: () => {
+        const room = draftRoomFromUrl(location.href);
+        return room === null ? null : `${room.leagueId}/${room.season}/${room.teamId ?? ""}`;
+      },
       defaultSlot: () => capture.slot,
       ownTeam: () => capture.room?.teamId?.toString() ?? null,
       dock: ESPN_DOCK,

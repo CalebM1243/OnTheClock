@@ -65,12 +65,25 @@ export const COLOR = {
   posGround: "var(--ot-bg)",
   /** The empty end of a heat map: a cell with no color in it yet. */
   heatGround: "var(--ot-raised)",
-  /** A plain button: its fill, under the pointer, and the small shadow that lifts it. */
+  /** A plain button: its fill, under the pointer, the small shadow that lifts it, and its
+   * edge where a dark one has none (Draft in the practice list). */
   btn: "var(--ot-raised)",
   btnHover: "color-mix(in srgb, var(--ot-raised) 88%, var(--ot-text))",
   btnShadow: "none",
+  btnEdge: "transparent",
+  /** A figure's own small box inside a card (this week's points on a player's view), and
+   * its edge: a light one is cream with a hairline, not a slab of tan. */
+  tile: "var(--ot-raised)",
+  tileEdge: "transparent",
   /** The edge of a filled amber button. */
   accentEdge: "#ffb224",
+  /** How strong a team's color is behind its player, against the dark page's strength. White
+   * turns a full wash to candy pink or to mud. */
+  teamWash: "100%",
+  /** The shapes that stand in for what is still loading: quiet, on white too. */
+  waiting: "#33251f",
+  /** The top of the card with this week's score: lighter than the page, never tan on white. */
+  leadTop: "var(--ot-raised)",
   /** What sets a card off from the page. Dark cards are lighter than the page and need
    * nothing; a light card is a sheet of paper, so it gets a hairline and a soft brown
    * shadow. `leadShadow` is the same for the one amber-tinted card on a page. */
@@ -180,7 +193,13 @@ export const LIGHT = {
     btn: "var(--ot-surface)",
     btnHover: "var(--ot-inset)",
     btnShadow: "0 1px 2px rgb(94 58 22 / .14)",
+    btnEdge: "var(--ot-line-strong)",
+    tile: "var(--ot-inset)",
+    tileEdge: "var(--ot-line)",
     accentEdge: "#e2950c",
+    teamWash: "55%",
+    waiting: "#f4ead9",
+    leadTop: "var(--ot-inset)",
     cardShadow:
       "0 0 0 1px rgb(94 58 22 / .08), 0 1px 2px rgb(94 58 22 / .08), 0 10px 24px -12px rgb(94 58 22 / .22)",
     leadShadow:

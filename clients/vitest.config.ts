@@ -5,6 +5,8 @@ export default defineConfig({
   plugins: [preact()],
   test: {
     environment: "happy-dom",
+    // A window without the live draft's side columns, which start at 1000 px (ui/Rails.tsx).
+    environmentOptions: { happyDOM: { width: 960 } },
     include: ["tests/**/*.test.{ts,tsx}"],
     setupFiles: ["tests/setup.ts"],
     // Nothing in these tests waits on real time; a test that takes seconds is stuck.

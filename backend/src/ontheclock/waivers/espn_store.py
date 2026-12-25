@@ -17,14 +17,15 @@ from __future__ import annotations
 import time
 import zlib
 from collections import OrderedDict
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import datetime
 
 from ontheclock.config import MAX_ACCOUNTS_LIMIT
 from ontheclock.keep_seconds import WEEK_SECONDS
 from ontheclock.waivers.elimination import GuillotineView
-from ontheclock.waivers.espn import EspnWaiverSnapshot, SleeperStatus
+from ontheclock.waivers.espn import EspnWaiverSnapshot
+from ontheclock.waivers.espn_inputs import NOTHING, EspnInputs
 from ontheclock.waivers.live import LiveAdvice
 
 KEEP_SECONDS = WEEK_SECONDS
@@ -77,15 +78,9 @@ class Kept:
     snapshot: EspnWaiverSnapshot | None = None
     started: frozenset[str] = frozenset()
     """Who had already kicked off when ``advice`` was worked out."""
-    statuses: Mapping[int, SleeperStatus] | None = None
-    """The injury news ``advice`` was worked out with, newer than the ESPN read."""
-    sleeper: Mapping[int, float] | None = None
-    """Sleeper's numbers ``advice`` was averaged with."""
-    corrected: Mapping[str, float] | None = None
-    """The kicker and defense values it was worked out with
-    (:mod:`ontheclock.waivers.espn_form`)."""
-    settled: frozenset[str] = frozenset()
-    """The settled-seed clubs ``advice`` was worked out with (week 18 only)."""
+    inputs: EspnInputs = NOTHING
+    """What ``advice`` was worked out with. The schedule in it is not used again: it is read
+    fresh on each look (:meth:`~ontheclock.waivers.espn_inputs.EspnInputs.again`)."""
     keep: float = WEEK_SECONDS
     """How long this read lives (a league that has not drafted: longer)."""
 
@@ -115,10 +110,7 @@ class EspnWaiverStore:
         period: int = 0,
         snapshot: EspnWaiverSnapshot | None = None,
         started: frozenset[str] = frozenset(),
-        statuses: Mapping[int, SleeperStatus] | None = None,
-        sleeper: Mapping[int, float] | None = None,
-        corrected: Mapping[str, float] | None = None,
-        settled: frozenset[str] = frozenset(),
+        inputs: EspnInputs = NOTHING,
         keep: float = WEEK_SECONDS,
     ) -> None:
         now = self._monotonic()
@@ -141,10 +133,7 @@ class EspnWaiverStore:
             now if checked else None,
             snapshot,
             started,
-            statuses,
-            sleeper,
-            corrected,
-            settled,
+            inputs,
             keep,
         )
         leagues.move_to_end(league_id)
@@ -201,10 +190,8 @@ class EspnWaiverStore:
         caller: str,
         old: Kept,
         advice: LiveAdvice,
-        statuses: Mapping[int, SleeperStatus],
         started: frozenset[str],
-        sleeper: Mapping[int, float] | None = None,
-        settled: frozenset[str] = frozenset(),
+        inputs: EspnInputs,
     ) -> Kept | None:
         """``old``'s advice worked out again; its age and place are unchanged. ``None``
         when something newer has replaced ``old`` meanwhile."""
@@ -215,10 +202,8 @@ class EspnWaiverStore:
             old,
             advice=advice,
             checked=self._monotonic(),
-            statuses=statuses,
-            sleeper=sleeper,
             started=started,
-            settled=settled,
+            inputs=inputs,
         )
         return new
 
@@ -228,20 +213,13 @@ class EspnWaiverStore:
         kept: Kept,
         advice: LiveAdvice,
         started: frozenset[str],
-        corrected: Mapping[str, float] | None = None,
-        settled: frozenset[str] | None = None,
+        inputs: EspnInputs,
     ) -> None:
         """``kept``'s advice worked out again; its age and place stay. Nothing happens
         if a newer snapshot has arrived meanwhile."""
         leagues = self._by_caller.get(caller)
         if leagues is not None and leagues.get(kept.league_id) is kept:
-            leagues[kept.league_id] = replace(
-                kept,
-                advice=advice,
-                started=started,
-                corrected=kept.corrected if corrected is None else corrected,
-                settled=kept.settled if settled is None else settled,
-            )
+            leagues[kept.league_id] = replace(kept, advice=advice, started=started, inputs=inputs)
 
     def leagues(self, caller: str) -> list[Kept]:
         """The caller's leagues, most recently sent first."""

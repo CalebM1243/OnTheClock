@@ -273,6 +273,39 @@ describe("the page", () => {
     expect(screen.getByText(/Next best/).textContent).toContain("Ann Back + Bo Tight (+70)");
     const posted = seen.find((s) => s.method === "POST");
     expect(JSON.parse(posted?.body ?? "{}").candidates).toEqual([{ playerId: "1", round: 8 }]);
+    // Another cost is another question: the old answer goes.
+    fireEvent.input(screen.getByLabelText("Costs round"), { target: { value: "1" } });
+    await waitFor(() => expect(screen.queryByText(/worth about/)).toBeNull());
+  });
+
+  it("drops a late answer to the old question and lets the new one be asked", async () => {
+    const waiting: (() => void)[] = [];
+    const players = fake({
+      "/keepers/players": {
+        status: 200,
+        body: [{ playerId: "1", name: "Ann Back", position: "RB", team: "KC" }],
+      },
+    });
+    const fetchFn: typeof players = (url, init) =>
+      url.endsWith("/api/v1/keepers")
+        ? new Promise((done) => {
+            waiting.push(() => done({ status: 200, json: () => Promise.resolve(PLAN) }));
+          })
+        : players(url, init);
+    render(<KeepersApp serverUrl={SERVER} storage={store()} fetch={fetchFn} />);
+    fireEvent.input(screen.getByLabelText("Add a player (type a name)"), {
+      target: { value: "ann" },
+    });
+    fireEvent.click(await screen.findByRole("button", { name: /Ann Back/ }));
+    const cost = screen.getByLabelText("Costs round");
+    fireEvent.input(cost, { target: { value: "8" } });
+    fireEvent.click(screen.getByRole("button", { name: "Compare my keepers" }));
+    fireEvent.input(cost, { target: { value: "1" } });
+    const again = await screen.findByRole("button", { name: "Compare my keepers" });
+    expect((again as HTMLButtonElement).disabled).toBe(false);
+    waiting[0]?.();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByText(/worth about/)).toBeNull();
   });
 
   it("asks for a key when the server wants one", async () => {

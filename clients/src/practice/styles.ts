@@ -43,6 +43,9 @@ export const PRACTICE_CSS = `
 .otp-yours { background: linear-gradient(100deg, var(--ot-accent-bg), var(--ot-surface) 75%); color: var(--ot-text); box-shadow: var(--ot-lead-shadow); }
 .otp-yours strong { color: var(--ot-accent-text); }
 .otp-done { background: var(--ot-good-bg); color: var(--ot-good); }
+/* During a draft these pages have no .ots-frame, which gives this line its height elsewhere. */
+.otp-draft .ots-about > summary { display: flex; align-items: center; min-height: var(--ot-control); cursor: pointer; }
+@media (forced-colors: active) { #app .otd-setup button[type="submit"], .otp-draft .otp-advised button { border: 1px solid ButtonBorder; } }
 .otp-note { margin: 0; color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .otp-filters { display: flex; flex-direction: column; gap: 8px; }
 .otp-filters input { height: 48px; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-field); background: var(--ot-inset); color: var(--ot-text); padding: 0 14px; font: inherit; font-size: var(--ot-text-md); box-sizing: border-box; }
@@ -56,7 +59,7 @@ export const PRACTICE_CSS = `
 .otp-name { flex: 1; min-width: 0; display: flex; flex-direction: column; font-weight: 650; line-height: 1.3; overflow-wrap: anywhere; }
 .otp-name small { font-weight: 400; color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .otp-name .op-pos { font-size: inherit; }
-.otp-players button { height: 40px; padding: 0 16px; border-radius: var(--ot-radius-md); border: 0; background: var(--ot-raised); color: var(--ot-text); font: inherit; font-size: var(--ot-text-sm); font-weight: 700; cursor: pointer; white-space: nowrap; }
+.otp-players button { height: 40px; padding: 0 16px; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-btn-edge); background: var(--ot-btn); box-shadow: var(--ot-btn-shadow); color: var(--ot-text); font: inherit; font-size: var(--ot-text-sm); font-weight: 700; cursor: pointer; white-space: nowrap; }
 .otp-players button:hover:not(:disabled) { background: var(--ot-text); color: var(--ot-bg); }
 .otp-players button:disabled { background: transparent; color: var(--ot-faint); font-weight: 500; cursor: default; }
 .otp-players button:focus-visible, .otp-secondary:focus-visible, .otp-filters input:focus-visible { outline: 2px solid var(--ot-link); outline-offset: 2px; }
@@ -106,7 +109,7 @@ export const PRACTICE_CSS = `
 @media (min-width: 861px) {
   .otp-board { height: calc(100dvh - 24px); overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--ot-line) transparent; }
   .otp-board > * { flex-shrink: 0; }
-  .otp-board > .otp-players { flex: 1 1 auto; min-height: 200px; max-height: none; }
+  .otp-board > .otp-players { flex: 1 1 auto; min-height: min(420px, 50dvh); max-height: none; }
 }
 /* With room to spare the team and the latest picks get their own column, on the left. */
 @media (min-width: 1240px) {

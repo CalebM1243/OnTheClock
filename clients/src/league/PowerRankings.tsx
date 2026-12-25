@@ -243,6 +243,8 @@ export const POWER_CSS = `
   .otl-power-row .otl-fig { min-width: 80px; }
   .otl-power-line { width: 216px; height: 48px; }
 }
+/* A line of words a team: two columns only where they are wide enough to read. */
+@media (max-width: 1199px) { .ots-list2.ots-list2:has(> .otl-power-row) { columns: 1; } }
 @media ${WIDE_FROM} {
   .otl-power-row .otl-team-right { gap: var(--ot-space-3); }
   .otl-power-row .otl-fig { min-width: 72px; }
