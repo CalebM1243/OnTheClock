@@ -108,8 +108,13 @@ describe("the phone's list of ESPN drafts", () => {
       const moved = parseMessage(JSON.stringify({ type: "moved", draftId: SECOND, slot }));
       if (!moved.ok || moved.message.type === "beat") throw new Error("moved was not read");
       const message = moved.message;
+      const entries = window.history.length;
       await act(() => clients[0]!.onMessage(message));
       await pass(0);
+      // The same history entry, renamed: one Back still leaves the draft.
+      expect(window.history.length).toBe(entries);
+      expect(new URL(window.location.href).searchParams.get("draft")).toBe(SECOND);
+      expect(window.history.state).toEqual({ ontheclockFollow: true });
       expect(clients.map((c) => c.draftId)).toEqual([FIRST, SECOND]);
       expect(clients[1]!.hello.slot).toBe(asked.slot);
       expect(loadRemembered(store).draftId).toBe(SECOND);
