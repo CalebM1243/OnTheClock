@@ -278,7 +278,7 @@ describe("the Rivalries tab", () => {
     render(
       <LeagueApp serverUrl="https://example.test" storage={store} fetch={fetch} now={() => 0} />,
     );
-    openTab("Rivalries");
+    await openTab("Rivalries");
     await waitFor(() => expect(screen.getByText("Biggest blowouts")).toBeTruthy());
     expect(urls.some((u) => u.endsWith(`/sleeper/leagues/${LEAGUE}/rivalries`))).toBe(true);
   });

@@ -60,6 +60,15 @@ export const LINEUP_CSS = `
 section.otl-danger { border: 2px solid var(--ot-bad); }
 .ots-card .otl-warning { margin: 0 0 var(--ot-space-3); color: var(--ot-bad); font-weight: 700; }
 .otl-mine td { font-weight: 700; }
+.ots-card .otl-risks { list-style: none; margin: 0; padding: 0; }
+.otl-risk { display: flex; align-items: center; gap: var(--ot-space-3); min-height: 48px; padding: var(--ot-space-2) 0; border-top: 1px solid var(--ot-line); }
+.otl-risk:first-child { border-top: 0; }
+.otl-risk-who { display: flex; flex: 1; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.otl-risk-who small, .otl-risk-chance small { color: var(--ot-muted); font-size: var(--ot-text-sm); font-weight: 400; }
+.otl-risk.otl-mine { font-weight: 700; }
+.otl-risk-pts, .otl-risk-chance { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.otl-risk-pts { min-width: 3.2em; }
+.otl-risk-chance { min-width: 5.5em; }
 .ots-card .otl-line { margin: 0 0 var(--ot-space-1); overflow-wrap: anywhere; }
 .ots-card .otl-effect { margin: 0; color: var(--ot-muted); font-size: var(--ot-text-sm); font-variant-numeric: tabular-nums; }
 .ots-card .otl-face-line { display: flex; align-items: center; }

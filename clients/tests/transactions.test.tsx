@@ -348,7 +348,7 @@ describe("transactions", () => {
     render(
       <LeagueApp serverUrl="https://example.test" storage={store} fetch={fetch} now={() => 0} />,
     );
-    openTab("Trades and pickups");
+    await openTab("Trades and pickups");
     await waitFor(() => expect(screen.getByText(/Team 3 won the trade/)).toBeTruthy());
     expect(urls.some((u) => u.endsWith(`/sleeper/leagues/${LEAGUE}/transactions`))).toBe(true);
   });

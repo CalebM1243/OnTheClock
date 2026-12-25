@@ -95,7 +95,14 @@ describe("the matchup card", () => {
     const survive = (teamsLeft: number) =>
       ({
         ...BASE,
-        survive: { chanceSet: 0.8, chanceBest: 0.9, chanceIfTheyFix: null, teams: [], teamsLeft },
+        survive: {
+          chanceSet: 0.8,
+          chanceBest: 0.9,
+          chanceIfTheyFix: null,
+          teams: [],
+          teamsLeft,
+          lastWeek: false,
+        },
         opponent: null,
       }) as LineupOut;
     card(survive(6));
@@ -288,8 +295,15 @@ describe("a gap in their lineup", () => {
   });
 
   it("covers a guillotine league's teams", () => {
-    const survive = { teamsLeft: 9, chanceSet: 0.9, chanceBest: 0.9, chanceIfTheyFix: 0.8 };
-    card({ ...BASE, survive } as LineupOut);
+    const survive = {
+      teamsLeft: 9,
+      lastWeek: false,
+      chanceSet: 0.9,
+      chanceBest: 0.9,
+      chanceIfTheyFix: 0.8,
+      teams: [],
+    };
+    card({ ...BASE, survive });
     screen.getByText("80% if rivals fill their gaps.");
   });
 });

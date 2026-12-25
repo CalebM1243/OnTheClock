@@ -140,7 +140,7 @@ describe("choosing a league on the League page", () => {
     // The name is on top of every tab now.
     expect(screen.getByText("Chopped 🏈")).toBeTruthy();
     expect(screen.getByText("Sleeper · me")).toBeTruthy();
-    openTab("Rivalries");
+    await openTab("Rivalries");
     expect(screen.getByText("Chopped 🏈")).toBeTruthy();
   });
 
@@ -225,7 +225,7 @@ describe("choosing a league on the League page", () => {
     saveChoice(store, { leagueId: ONE, username: "me", name: "Office League" });
     const { fetch } = server();
     view(store, fetch);
-    openTab("Rivalries");
+    await openTab("Rivalries");
     const field = await screen.findByLabelText("Access key");
     expect(screen.queryByText(/on the Waivers tab/)).toBeNull();
     fireEvent.input(field, { target: { value: TOKEN } });
@@ -405,7 +405,7 @@ describe("the open tab and the browser's Back button", () => {
   const pressed = (name: string): boolean =>
     screen.getByRole("button", { name }).getAttribute("aria-pressed") === "true";
 
-  it("adds a history entry per tab, Back goes back a tab, a reload stays on the tab", () => {
+  it("adds a history entry per tab, Back goes back a tab, a reload stays on the tab", async () => {
     const fake = fakePage();
     const { fetch } = server();
     const tabHistory = browserTabHistory(fake.page);
@@ -414,7 +414,7 @@ describe("the open tab and the browser's Back button", () => {
     fireEvent.click(screen.getByRole("button", { name: "Waivers" }));
     fireEvent.click(screen.getByRole("button", { name: "Waivers" })); // same tab: no entry
     expect(fake.depth()).toBe(2);
-    openTab("Rivalries"); // the More list is one entry, the page under it another
+    await openTab("Rivalries"); // the More list is one entry, the page under it another
     expect(fake.depth()).toBe(4);
     expect(pressed("More")).toBe(true);
     fake.back();
