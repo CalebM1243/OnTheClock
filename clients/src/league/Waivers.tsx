@@ -368,7 +368,7 @@ function movesTitle(advice: WaiverAdvice): string {
 
 /** What the card says without a move. */
 function noMovesText(advice: WaiverAdvice): string {
-  if (advice.addsOff === true) return "Your commissioner can turn them back on in Sleeper.";
+  if (advice.addsOff === true) return "Your commissioner can turn pickups back on in Sleeper.";
   return streamed(advice).length > 0
     ? "No other pickup is worth a claim. The defense below is worth a look."
     : "No add beats your roster by enough to be worth a claim this week.";
@@ -531,7 +531,10 @@ function PlayingView(props: {
   const out = advice.guillotine?.youAreOut === true;
   const guillotine = advice.guillotine ?? null;
   // The table of teams leads only when there's no advice of your own to put above it.
-  const table = guillotine === null ? null : <GuillotineSection league={guillotine} />;
+  const table =
+    guillotine === null ? null : (
+      <GuillotineSection league={guillotine} addsOff={advice.addsOff === true} />
+    );
   const tableFirst = out || guillotine?.over === true;
   // News worth acting on leads; "no news" waits below the moves.
   const loud = advice.alerts.length > 0;

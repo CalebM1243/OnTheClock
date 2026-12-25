@@ -1086,7 +1086,8 @@ be told, **check that the player isn't on waivers**
   free agents. Missing settings, unreadable transactions or no schedule: unknown.
   **Pickups switched off** (`disable_adds` 1): the answer says `addsOff` and leaves out the
   moves, the defense, the trending players and any pickup in the news; the news on the team's
-  own players and the roster stay. Waivers says "Your league has pickups switched off". The
+  own players and the roster stay. Waivers says "Your league has pickups switched off", and no
+  phone message about waivers is sent. The
   commissioner can change it any day, so it is read each time and no page says for how long.
 * **ESPN.** ESPN's own `status` for the player: `FREEAGENT` or `WAIVERS`. A
   `waiverProcessDate` that has passed since the read counts as free. A free agent whose

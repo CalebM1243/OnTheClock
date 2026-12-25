@@ -43,6 +43,7 @@ from ontheclock.api.listed import listed_players, with_names
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.turns import places_of
 from ontheclock.api.waivers import (
+    OMITTED,
     _caller_account,
     _caller_key,
     current_league,
@@ -82,7 +83,7 @@ from ontheclock.trades.offers import (
     Status,
 )
 from ontheclock.trades.points import PlayerPoints
-from ontheclock.trades.sleeper import TradeService
+from ontheclock.trades.sleeper import TRADES_OFF, TradeService
 from ontheclock.trades.store import get_trade_store_of
 from ontheclock.waivers.live import LivePlayer
 from ontheclock.waivers.service import LeagueNotReadyError, WaiverService
@@ -134,6 +135,9 @@ class TradeLeagueOut(DomainModel):
     """When trades close (ESPN); ``None``: no deadline or not known."""
     deadline_week: int | None = None
     """Trades close after this week's last game (Sleeper)."""
+    trades_off: bool = Field(default=False, exclude_if=lambda v: not v, json_schema_extra=OMITTED)
+    """The league has trades switched off now (Sleeper): the page says so, and offers no
+    ideas."""
     keeps_players: bool = False
     """The league keeps players from year to year: the numbers count this season only."""
 
@@ -227,6 +231,11 @@ def _player(points: PlayerPoints, player_id: str) -> TradePlayerOut:
     )
 
 
+def trades_off(league: TradeLeague) -> bool:
+    """Whether the league has trades switched off now."""
+    return league.deadline_week == TRADES_OFF
+
+
 def league_out(league: TradeLeague) -> TradeLeagueOut:
     points = PlayerPoints(league)
     teams = []
@@ -251,7 +260,8 @@ def league_out(league: TradeLeague) -> TradeLeagueOut:
         projections_at=league.projections_at,
         weekly_source=league.weekly_source,
         deadline_at=league.deadline_at,
-        deadline_week=league.deadline_week,
+        deadline_week=None if trades_off(league) else league.deadline_week,
+        trades_off=trades_off(league),
         keeps_players=isinstance(league, KeepingTradeLeague),
     )
 
@@ -561,6 +571,9 @@ def offers_out(league: TradeLeague, found: list[Offer]) -> list[OfferOut]:
     ]
 
 
+SWITCHED_OFF = "Your league has trades switched off."
+
+
 def ideas_out(
     league: TradeLeague,
     ideas: list[Idea],
@@ -573,7 +586,7 @@ def ideas_out(
         week=league.week,
         weeks_counted=points.window(),
         hidden=hidden(league),
-        unavailable=why,
+        unavailable=SWITCHED_OFF if why is not None and trades_off(league) else why,
         ideas=[
             TradeIdeaOut(
                 team_id=i.team_id,

@@ -719,6 +719,9 @@ class Planned:
         self.week = week
         self.client = FakeClient({"settings": settings()})
 
+    async def adds_off(self, league_id: str) -> bool:
+        return False
+
     async def advice(self, *args: Any, **kwargs: Any) -> Any:
         from types import SimpleNamespace
 
@@ -739,6 +742,13 @@ def read_week(
         made._read(1, SLEEPER, Slate(2027, slate_week, {}), frozenset(), previous=previous)
     )
     return asked
+
+
+def test_a_league_with_pickups_switched_off_is_not_read() -> None:
+    off = look({"settings": settings(disable_adds=1)}, at(TUE, "20:10"))
+    assert off == EveningLook()
+    on = look({"settings": settings(disable_adds=0)}, at(TUE, "20:10"))
+    assert on.read == WaiverRead(CLAIM)
 
 
 def test_last_weeks_answer_counts_on_monday_evening_only_for_the_evening_alert(

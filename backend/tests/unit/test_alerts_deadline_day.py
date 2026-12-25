@@ -198,8 +198,18 @@ async def test_a_moved_sleeper_week_is_told_again_and_a_moved_game_is_not(
         {"playoff_week_start": 9, "playoff_teams": 2},
         {"type": 3},
         {"best_ball": 1},
+        {"disable_trades": 1},
     ],
-    ids=["none", "99", "next week", "passed", "after its last week", "guillotine", "best ball"],
+    ids=[
+        "none",
+        "99",
+        "next week",
+        "passed",
+        "after its last week",
+        "guillotine",
+        "best ball",
+        "off",
+    ],
 )
 async def test_sleeper_leagues_with_nothing_to_say(
     store: PushStore, fakes: Fakes, settings: dict[str, Any]

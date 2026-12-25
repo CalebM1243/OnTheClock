@@ -357,7 +357,9 @@ async def _waiver_advice(ctx: Context, picked: Picked) -> dict[str, Any]:
         "projections_at": d.get("projectionsAt"),
     }
     notes = [clean(d["lookAgain"], 300)] if d.get("lookAgain") else []
-    if not data["moves"]:
+    if d.get("addsOff"):
+        notes.append("This league has pickups switched off, so nobody can be added now.")
+    elif not data["moves"]:
         notes.append("No waiver move improves the lineup right now.")
     return package(picked, d.get("week"), data, ("moves", "alerts", "most_added"), notes)
 
@@ -401,6 +403,8 @@ async def _league_rosters(ctx: Context, picked: Picked, team: Any) -> dict[str, 
             break
         shown = shown - 2 if shown > 4 else shown - 1
     extra = [] if team else [f"Each team shows its best {shown} players by projected points."]
+    if d.get("tradesOff"):
+        extra.append("This league has trades switched off now.")
     return package(picked, d.get("week"), data, ("teams",), extra)
 
 

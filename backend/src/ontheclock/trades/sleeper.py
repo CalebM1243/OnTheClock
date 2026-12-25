@@ -162,9 +162,17 @@ class TradeService:
         return outlook, adp_of(rows, ppr=scoring.get("rec", 0.0), superflex=superflex)
 
 
+TRADES_OFF = 0
+"""A league's ``deadline_week`` while its commissioner has trades switched off: every week is
+past it, so it gets no trade ideas and no message about a deadline."""
+
+
 def deadline_week(settings: Mapping[str, float]) -> int | None:
     """The week whose last game closes trades (``settings.trade_deadline``); ``None``
-    for 0, 99 or nothing, a league without a deadline."""
+    for 0, 99 or nothing, a league without a deadline; :data:`TRADES_OFF` while trades are
+    switched off."""
+    if settings.get("disable_trades") == 1:
+        return TRADES_OFF
     week = int(settings.get("trade_deadline", 0))
     return week if 1 <= week <= LAST_NFL_WEEK else None
 

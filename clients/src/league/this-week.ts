@@ -217,6 +217,9 @@ const weekOf = (mine: LineupOut | null, theirs: WaiverAdvice | null): number | u
 const hadLowest = (mine: LineupOut | null): boolean =>
   mine?.survive ? outcomeOf(mine.survive) === "lowest" : false;
 
+/** Whether there may be pickups to list, once the lineup is in to check them against. */
+const canAdd = (advice: WaiverAdvice | null): boolean => advice !== null && advice.addsOff !== true;
+
 /** What the two answers come to, so far. */
 export function workOut(lineup: LoadedLineup | null, advice: Loaded | null) {
   const mine = lineup?.kind === "ok" ? lineup.lineup : null;
@@ -235,7 +238,7 @@ export function workOut(lineup: LoadedLineup | null, advice: Loaded | null) {
     jobs,
     count: ir.length + jobs.length + (picked?.pickups.length ?? 0),
     week: weekOf(mine, theirs),
-    waiting: theirs !== null && lineup === null,
+    waiting: lineup === null && canAdd(theirs),
   };
 }
 

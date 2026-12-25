@@ -2028,6 +2028,7 @@ export interface TradeLeagueOut {
   readonly maxPlayers: number;
   readonly projectionsAt: string | null;
   readonly teams: readonly TradeTeamOut[];
+  readonly tradesOff?: boolean;
   readonly week: number;
   readonly weeklySource: string;
   readonly weeksCounted: number;

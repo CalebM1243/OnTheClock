@@ -241,7 +241,7 @@ class SleeperWaiverReader:
             return EveningLook(failed=True)
         settings = finite_numbers(raw.get("settings") if isinstance(raw, dict) else None)
         schedule = run_schedule(settings)
-        if schedule is None:
+        if schedule is None or settings.get("disable_adds") == 1:
             return EveningLook()
         run = next_run(now, *schedule)
         if not is_due(now, run):

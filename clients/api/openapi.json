@@ -10793,6 +10793,12 @@
       "title": "Teams",
       "type": "array"
      },
+     "tradesOff": {
+      "default": false,
+      "title": "Tradesoff",
+      "type": "boolean",
+      "x-omitted": true
+     },
      "week": {
       "title": "Week",
       "type": "integer"

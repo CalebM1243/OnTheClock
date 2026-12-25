@@ -154,7 +154,8 @@ function Answer(props: {
     <Result
       result={result}
       offers={props.offers}
-      mine={a?.mine === true ? a.teamId : null}
+      // With trades switched off there is nowhere to send one.
+      mine={a?.mine === true && props.league.tradesOff !== true ? a.teamId : null}
       you={props.league.teams.find((t) => t.mine)?.teamId ?? null}
     />
   );
@@ -168,10 +169,11 @@ function useView(canFind: boolean) {
 }
 
 /** Whether this league can have trade ideas, as far as its own answer tells: not where
- * players are kept, nor after the deadline. The last weeks of a season say so only once
+ * players are kept, nor after the deadline or with trades switched off. The last weeks of a season say so only once
  * the ideas are opened. */
 function ideasOffered(league: TradeLeagueOut, now: number): boolean {
-  return !league.keepsPlayers && deadlineNotice(league, now) !== DEADLINE_PASSED;
+  if (league.keepsPlayers || league.tradesOff === true) return false;
+  return deadlineNotice(league, now) !== DEADLINE_PASSED;
 }
 
 /** Which of the two views is shown, the person's offers, and whether the ideas have been
@@ -521,8 +523,10 @@ const WEEK_MS = 7 * 86_400_000;
 const DEADLINE_RUSH = "Managers make almost twice as many trades this week as the week before.";
 
 /** What to say about the league's trade deadline at `now` (epoch ms), or null: there is
- * none, or it is more than seven days away. A day is shown in the reader's time zone. */
+ * none, or it is more than seven days away. A day is shown in the reader's time zone. A
+ * league with trades switched off has no deadline to speak of: that is said instead. */
 export function deadlineNotice(league: TradeLeagueOut, now: number): string | null {
+  if (league.tradesOff === true) return "Your league has trades switched off.";
   const at = typeof league.deadlineAt === "string" ? Date.parse(league.deadlineAt) : NaN;
   if (Number.isFinite(at)) {
     if (now > at) return DEADLINE_PASSED;
