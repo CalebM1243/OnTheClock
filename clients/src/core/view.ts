@@ -1066,28 +1066,28 @@ function nothingBetterAtRisk(runnerUp: Option | undefined, rest: readonly Option
 }
 
 /** The chance the best option is still there at the following pick, in words that fit
- * the number shown. */
+ * the number shown. Each sentence opens with a part that says the chance and the pick by
+ * itself, so a narrow card shows both on its first line. */
 function staysReason(
   stays: number,
   runnerUp: Option | undefined,
   followingLabel: string | null,
   extra: ReasonExtras,
 ): string {
-  const pick = extra.nextTurn === true ? "your next turn" : "your next pick";
-  const named = followingLabel === null ? pick : `${pick} (${followingLabel})`;
-  const next = extra.pair === true ? `${named}, after your two picks` : named;
+  const next = followingLabel ?? (extra.nextTurn === true ? "your next turn" : "your next pick");
+  const pair = extra.pair === true ? ", after your two picks" : "";
   // The bands go by the percent shown, so the words always fit the number.
   const shown = Math.round(stays * 100);
-  if (shown <= 35) return `Only ${percent(stays)} to still be there at ${next}.`;
+  if (shown < 1) return `Almost sure to be gone by ${next}${pair}.`;
+  const likely = `${percent(stays)} likely to last to ${next}${pair}`;
+  if (shown <= 35) return `Only ${likely}.`;
   if (shown >= SURE_TO_LAST && nothingBetterAtRisk(runnerUp, extra.rest)) {
     // The pick most worth making now is hardly at risk, so nothing else is more
     // at risk either: which of the two picks gets whom barely matters.
-    return `${percent(stays)} to still be there at ${next}. Nothing better is at risk before then, so the order barely matters.`;
+    return `${likely}. The order barely matters.`;
   }
-  if (shown >= LIKELY_TO_LAST) {
-    return `${percent(stays)} to still be there at ${next}, but still the best value now.`;
-  }
-  return `${percent(stays)} to still be there at ${next}: about a coin flip.`;
+  if (shown >= LIKELY_TO_LAST) return `${likely}, but still the best value.`;
+  return `${likely}: about a coin flip.`;
 }
 
 /** Plain-word reasons for the best option, from the numbers behind its score. At

@@ -297,6 +297,8 @@ function OpenPage(
 function useSeveral(props: LeagueAppProps, token: string): boolean {
   const { storage, fetch, serverUrl, now } = props;
   const [several, setSeveral] = useState(() => hasSeveral(storage));
+  // Another league's draft may have been kept too (OtherDraft): the page draws again.
+  const [, setReads] = useState(0);
   useEffect(() => {
     if (!countIsOld(storage, now())) return undefined;
     let live = true;
@@ -309,6 +311,7 @@ function useSeveral(props: LeagueAppProps, token: string): boolean {
           rememberCount(storage, mine, now());
           module.keepDrafts(storage, mine, now());
           setSeveral(hasSeveral(storage));
+          setReads((n) => n + 1);
         })
         .catch(() => undefined); // counted on another visit
     }, COUNT_AFTER_MS);

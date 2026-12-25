@@ -37,24 +37,15 @@ describe("which pick the chance is about", () => {
       advice.followingPickNo = advice.waitingPickNo = 42;
     });
     expect(heading).toBe("There at 4.06");
-    expect(reason).toBe("Only 7% to still be there at your next pick (4.06).");
+    expect(reason).toBe("Only 7% likely to last to 4.06.");
   });
 
   it.each([
-    [0.004, "Only <1% to still be there at your next pick (4.06), after your two picks."],
-    [0.07, "Only 7% to still be there at your next pick (4.06), after your two picks."],
-    [
-      0.56,
-      "56% to still be there at your next pick (4.06), after your two picks: about a coin flip.",
-    ],
-    [
-      0.8,
-      "80% to still be there at your next pick (4.06), after your two picks, but still the best value now.",
-    ],
-    [
-      0.99,
-      "99% to still be there at your next pick (4.06), after your two picks. Nothing better is at risk before then, so the order barely matters.",
-    ],
+    [0.004, "Almost sure to be gone by 4.06, after your two picks."],
+    [0.07, "Only 7% likely to last to 4.06, after your two picks."],
+    [0.56, "56% likely to last to 4.06, after your two picks: about a coin flip."],
+    [0.8, "80% likely to last to 4.06, after your two picks, but still the best value."],
+    [0.99, "99% likely to last to 4.06, after your two picks. The order barely matters."],
   ])("is the pick after the pair at %s", (stays, words) => {
     const [heading, reason] = shown((advice) => {
       chance(advice, stays);
@@ -74,7 +65,7 @@ describe("which pick the chance is about", () => {
       delete advice.waitingPickNo;
     });
     expect(heading).toBe("There next turn");
-    expect(reason).toBe("Only 7% to still be there at your next turn.");
+    expect(reason).toBe("Only 7% likely to last to your next turn.");
   });
 
   it("is the following pick from an older server otherwise", () => {

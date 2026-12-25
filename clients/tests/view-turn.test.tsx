@@ -388,7 +388,7 @@ describe("a first choice that changes while the turn is on", () => {
 
 describe("reasonsFor: 'nothing better is at risk'", () => {
   const best = option({ stays: 0.97 });
-  const sentence = "Nothing better is at risk before then";
+  const sentence = "The order barely matters";
 
   it("is said only when each of the next four is likely to last too", () => {
     const likely = [0.65, 0.9, 0.7, 0.99].map((stays) => option({ stays }));
@@ -397,9 +397,7 @@ describe("reasonsFor: 'nothing better is at risk'", () => {
     ).toContain(sentence);
     const risky = [option({ stays: 0.9 }), option({ stays: 0.09 }), option({ stays: 0.9 })];
     const words = reasonsFor(best, risky[0], true, "5.02", null, [], false, { rest: risky })[0];
-    expect(words).toBe(
-      "97% to still be there at your next pick (5.02), but still the best value now.",
-    );
+    expect(words).toBe("97% likely to last to 5.02, but still the best value.");
   });
 
   it("looks at four options, not the fifth, and counts the shown percent", () => {
@@ -464,7 +462,7 @@ describe("reasonsFor: 'nothing better is at risk'", () => {
       }),
     });
     const first = buildView(state, 7, NOW).advice.best!.reasons[0];
-    expect(first).toContain("but still the best value now");
+    expect(first).toContain("but still the best value");
     const calm = reduce(state, {
       kind: "message",
       message: adviceWith((m) => {

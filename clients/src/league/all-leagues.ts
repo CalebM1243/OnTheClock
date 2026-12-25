@@ -120,8 +120,9 @@ async function sleeperLeagues(at: Server, username: string | null): Promise<MyLe
     name: l.name,
     username,
     undrafted: l.status === "pre_draft" || l.status === "drafting",
-    draftAt: l.draftStart,
-    draftId: l.draftId,
+    // `??`: a server from before this field sends nothing.
+    draftAt: l.draftStart ?? null,
+    draftId: l.draftId ?? null,
     onNow: l.status === "drafting",
     over: l.status === "complete",
     readAt: null,

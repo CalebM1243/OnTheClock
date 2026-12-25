@@ -15,6 +15,9 @@ import {
   type Here,
 } from "../src/league/OtherDraft";
 import { COUNT_KEY } from "../src/league/league-count";
+import { forgetWeeks } from "../src/league/AllLeagues";
+import { LeagueApp } from "../src/league/LeagueApp";
+import { saveChoice } from "../src/league/load";
 import { clearSavedLeague } from "../src/site/saved-league";
 
 const NOW = Date.parse("2026-09-01T22:00:00Z");
@@ -43,6 +46,7 @@ function store(drafts: readonly KeptDraft[] | null, at = NOW, n = 2): TextStore 
 }
 
 beforeEach(() => {
+  forgetWeeks();
   vi.useFakeTimers({ now: NOW });
 });
 afterEach(() => {
@@ -172,6 +176,80 @@ describe("requests", () => {
       expect(fetchFn).toHaveBeenCalled();
       cleanup();
     }
+  });
+});
+
+describe("on the League page", () => {
+  const OFFICE = "1180208371531350016";
+  const TOKEN_KEY = "ontheclock.dashboard.v1";
+  /** Two leagues on Sleeper, the second about to draft; `listed` edits its row. */
+  function league(countAt: number, listed: Record<string, unknown>, hash: string) {
+    const kept = new Map<string, string>();
+    const storage: TextStore = {
+      getItem: (key) => kept.get(key) ?? null,
+      setItem: (key, value) => void kept.set(key, value),
+    };
+    storage.setItem(TOKEN_KEY, JSON.stringify({ token: "league-token-0123456789" }));
+    saveChoice(storage, { leagueId: OFFICE, name: "Office", username: "me" });
+    storage.setItem(COUNT_KEY, JSON.stringify({ n: 2, at: countAt }));
+    const urls: string[] = [];
+    const row = (leagueId: string, name: string) => ({
+      leagueId,
+      name,
+      teams: 12,
+      guillotine: false,
+      status: "in_season",
+      draftId: null,
+    });
+    const rows = [
+      row(OFFICE, "Office"),
+      { ...row("1180208371531350017", "Sunday Crew"), ...listed },
+    ];
+    const answer = (url: string) => {
+      urls.push(url);
+      const found = /users\/me\/leagues/.test(url);
+      const body: unknown = found ? rows : url.endsWith("/espn/leagues") ? [] : {};
+      return Promise.resolve({
+        status: found || url.endsWith("/espn/leagues") ? 200 : 404,
+        json: () => Promise.resolve(body),
+      });
+    };
+    location.hash = hash;
+    render(
+      <LeagueApp serverUrl="https://x.test" storage={storage} fetch={answer} now={Date.now} />,
+    );
+    return { reads: () => urls.filter((url) => /users\/me\/leagues/.test(url)).length };
+  }
+  const wait = async (): Promise<void> => {
+    // The row's own script is in before the count is read, as it is after a few seconds.
+    await vi.dynamicImportSettled();
+    await act(async () => void (await vi.advanceTimersByTimeAsync(100)));
+    for (let i = 0; i < 3; i += 1) {
+      await act(async () => void (await vi.advanceTimersByTimeAsync(IDLE_MS + 1000)));
+      await vi.dynamicImportSettled();
+    }
+  };
+  const soon = { status: "pre_draft", draftId: "222", draftStart: NOW + 19 * 60_000 };
+  afterEach(() => {
+    location.hash = "";
+  });
+
+  it("shows the row when the weekly count of leagues does the reading", async () => {
+    league(NOW - 8 * 24 * HOUR, soon, "#lineup");
+    await wait();
+    expect(document.querySelector(".otl-otherdraft")?.textContent).toContain("Sunday Crew drafts");
+  });
+
+  it("reads the list once on Your leagues", async () => {
+    const page = league(NOW, soon, "#leagues");
+    await wait();
+    expect(page.reads()).toBe(1);
+  });
+
+  it("stands up to a server that sends no draft start", async () => {
+    league(NOW, { status: "pre_draft", draftId: "222" }, "#leagues");
+    await wait();
+    expect(document.body.textContent).toContain("Sunday Crew");
   });
 });
 

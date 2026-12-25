@@ -56,7 +56,7 @@ describe("buildView: on the clock", () => {
       projectedPoints: 214,
     });
     expect(view.advice.best?.reasons).toEqual([
-      "Only 7% to still be there at your next pick (4.06).",
+      "Only 7% likely to last to 4.06.",
       "Fills your TE slot.",
       "11 points of team value ahead of the next option, Kyren Williams.",
     ]);
@@ -626,28 +626,28 @@ describe("reasonsFor", () => {
 
   it("words the chance to last by how likely it is", () => {
     expect(reasonsFor({ ...option, stays: 0.8 }, undefined, true, "5.02", null)[0]).toBe(
-      "80% to still be there at your next pick (5.02), but still the best value now.",
+      "80% likely to last to 5.02, but still the best value.",
     );
     // A best pick sure to last (a defense at 97%, say) is not a bug: nothing is in a
     // hurry, so the panel says the order barely matters.
     expect(reasonsFor({ ...option, stays: 0.97 }, undefined, true, "5.02", null)[0]).toBe(
-      "97% to still be there at your next pick (5.02). Nothing better is at risk before then, so the order barely matters.",
+      "97% likely to last to 5.02. The order barely matters.",
     );
     expect(reasonsFor({ ...option, stays: 0.896 }, undefined, true, null, null)[0]).toBe(
-      "90% to still be there at your next pick. Nothing better is at risk before then, so the order barely matters.",
+      "90% likely to last to your next pick. The order barely matters.",
     );
     expect(reasonsFor(option, undefined, true, null, null)[0]).toBe(
-      "50% to still be there at your next pick: about a coin flip.",
+      "50% likely to last to your next pick: about a coin flip.",
     );
     // The words go by the percent shown: 35% is not a coin flip, 65% is the best value.
     expect(reasonsFor({ ...option, stays: 0.351 }, undefined, true, null, null)[0]).toBe(
-      "Only 35% to still be there at your next pick.",
+      "Only 35% likely to last to your next pick.",
     );
     expect(reasonsFor({ ...option, stays: 0.36 }, undefined, true, null, null)[0]).toMatch(
       /about a coin flip/,
     );
     expect(reasonsFor({ ...option, stays: 0.649 }, undefined, true, null, null)[0]).toMatch(
-      /but still the best value now/,
+      /but still the best value/,
     );
   });
 

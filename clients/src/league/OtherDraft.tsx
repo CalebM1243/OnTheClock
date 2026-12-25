@@ -170,6 +170,11 @@ function useFreshList(props: Props): void {
     if (!due) return undefined;
     let live = true;
     const timer = setTimeout(() => {
+      // The page's own list may have come meanwhile ("Your leagues" reads it at once).
+      if (!worthAsking(storage, now())) {
+        redraw((n) => n + 1);
+        return;
+      }
       const who = loadChoice(storage)?.username ?? null;
       void loadAllLeagues()
         .then(async (code) => {
