@@ -12,6 +12,7 @@ import asyncio
 import copy
 import itertools
 from collections.abc import Callable
+from contextlib import suppress
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -1559,3 +1560,118 @@ async def test_league_settings_that_cannot_be_used_leave_the_old_ones_and_are_re
     assert not [e for e in events if isinstance(e, SourceDegraded)]
     assert any(isinstance(e, StatusChanged) for e in events)
     assert contexts(events)[-1].scoring.points_per_reception == 0.0
+
+
+def waiting(driver: Driver, client: SleeperClient, to_start: float | None) -> SleeperDraftSource:
+    """A source waiting for a draft whose start time is ``to_start`` seconds away."""
+    start = None if to_start is None else int((FIXED_NOW.timestamp() + to_start) * 1000)
+    driver.fake.responses[DRAFT] = driver.fake.responses[DRAFT] | {
+        "status": "pre_draft",
+        "start_time": start,
+    }
+    driver.fake.responses[PICKS] = []
+    source = driver.source(client, pre_draft_seconds=60)
+    source._clock = lambda: FIXED_NOW + timedelta(seconds=driver.now)
+    return source
+
+
+def stop_at(driver: Driver, seconds: float) -> None:
+    driver.at(seconds, set_status("complete"))
+
+
+@pytest.mark.parametrize(
+    ("to_start", "first_wait"),
+    [
+        (6 * 60, 60),  # not yet close
+        (5 * 60 + 20, 20),  # no sleeping past the opening
+        (4 * 60, 5),
+        (0, 5),
+        (-59 * 60, 5),  # a league that starts late
+        (-61 * 60, 60),  # waiting for the commissioner
+        (None, 60),
+    ],
+)
+async def test_how_often_a_waiting_draft_is_read(
+    driver: Driver, sleeper_client: SleeperClient, to_start: float | None, first_wait: float
+) -> None:
+    source = waiting(driver, sleeper_client, to_start)
+    stop_at(driver, 1)
+    await collect(source)
+    assert driver.sleeps[0] == first_wait
+
+
+async def test_a_start_is_noticed_within_five_seconds(
+    driver: Driver, sleeper_client: SleeperClient
+) -> None:
+    source = waiting(driver, sleeper_client, 30)
+    driver.at(31, set_status("drafting"))
+    stop_at(driver, 90)
+    seen: list[float] = []
+    async for event in source.events():
+        if isinstance(event, StatusChanged) and event.current is DraftStatus.DRAFTING:
+            seen.append(driver.now)
+    assert seen
+    assert seen[0] <= 36
+
+
+async def test_near_the_start_only_the_draft_is_read_most_times(
+    driver: Driver, sleeper_client: SleeperClient
+) -> None:
+    source = waiting(driver, sleeper_client, 0)
+    stop_at(driver, 120)
+    await collect(source)
+    reads = [c for c in driver.fake.calls if c.startswith(DRAFT)]
+    assert reads.count(DRAFT) <= 28  # every 5 s, plus one for each full read
+    assert reads.count(f"{DRAFT}/traded_picks") <= 4  # still about once a minute
+
+
+async def test_a_start_moved_while_waiting_is_followed(
+    driver: Driver, sleeper_client: SleeperClient
+) -> None:
+    source = waiting(driver, sleeper_client, 60)
+
+    def later(fake: FakeSleeperAPI) -> None:
+        moved = int((FIXED_NOW.timestamp() + 3600) * 1000)
+        fake.responses[DRAFT] = fake.responses[DRAFT] | {"start_time": moved}
+
+    driver.at(10, later)
+    stop_at(driver, 200)
+    await collect(source)
+    assert driver.sleeps[:2] == [5, 5]
+    assert driver.sleeps[2:4] == [60, 60]
+
+
+async def test_the_start_is_looked_for_less_often_when_told_to(
+    driver: Driver, sleeper_client: SleeperClient
+) -> None:
+    source = waiting(driver, sleeper_client, 0)
+    source.slow_start_by(3)
+    stop_at(driver, 1)
+    await collect(source)
+    assert driver.sleeps[0] == 15
+    source.slow_start_by(100)
+    driver.sleeps.clear()
+    waiting(driver, sleeper_client, 0)  # waiting again
+    stop_at(driver, driver.now + 1)
+    await collect(source)
+    assert driver.sleeps[0] == 60  # never slower than the waiting pace
+
+
+@pytest.mark.parametrize("to_start", [0, 60 * 60 - 600])
+async def test_settings_that_cant_be_used_near_the_start_are_reported(
+    driver: Driver, sleeper_client: SleeperClient, to_start: int
+) -> None:
+    source = waiting(driver, sleeper_client, to_start)
+
+    def broken(*_: Any) -> DraftContext:
+        raise ValueError("settings we can't use")
+
+    driver.at(1, lambda _: setattr(source, "_build", broken))
+    stop_at(driver, 500)
+    events: list[DraftEvent] = []
+    with suppress(PlatformUnavailableError):
+        async for event in source.events():
+            events.append(event)
+            if isinstance(event, SourceDegraded):
+                break
+    assert any(isinstance(e, SourceDegraded) for e in events)
