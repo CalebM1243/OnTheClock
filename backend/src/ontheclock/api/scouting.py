@@ -109,7 +109,12 @@ def get_report_store(request: Request) -> ReportStore:
     return get_report_store_of(request.app)
 
 
-@router.post("/espn/leagues/{league_id}/scouting", response_model=ScoutingReport)
+@router.post(
+    "/espn/leagues/{league_id}/scouting",
+    response_model=ScoutingReport,
+    # After a restart the saved report is back first, so an older season is seen as older.
+    dependencies=[restored(Kind.SCOUTING)],
+)
 async def espn_scouting_from_snapshot(
     request: Request,
     league_id: EspnLeagueId,
@@ -117,6 +122,10 @@ async def espn_scouting_from_snapshot(
     store: Annotated[ReportStore, Depends(get_report_store)],
 ) -> ScoutingReport:
     snapshot = _parse(EspnScoutingSnapshot, await _body(request, MAX_SCOUTING_BYTES))
+    newer = store.get(_caller_key(request), league_id)
+    if newer is not None and newer.season is not None and newer.season > snapshot.season:
+        # Last season's page changes nothing (#1267).
+        return newer
     players: SleeperPlayerList | None = getattr(request.app.state, "sleeper_players", None)
     index = None if players is None else await players.index()
     drafts, notes = past_drafts(
@@ -132,7 +141,7 @@ async def espn_scouting_from_snapshot(
     ]
     report = await service.espn(mates, drafts, notes)
     read_at = datetime.now(UTC)
-    report = report.model_copy(update={"read_at": read_at})
+    report = report.model_copy(update={"read_at": read_at, "season": snapshot.season})
     await keep_history(request, "espn", league_id, drafts)
     store.put(_caller_key(request), league_id, report, keep=keep_for(snapshot.drafted))
     # The report, not the upload: that holds past drafts, saved only with consent.

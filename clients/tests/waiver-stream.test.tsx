@@ -39,6 +39,7 @@ const SWAP: WaiverStream = {
 function view(extra: Partial<WaiverAdvice>): void {
   const advice: WaiverAdvice = {
     week: 16,
+    season: 2026,
     played: [],
     lookAgain: null,
     guillotine: null,
