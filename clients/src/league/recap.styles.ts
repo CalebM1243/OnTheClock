@@ -35,7 +35,7 @@ export const RECAP_CSS = `
   .otr-grid > .otr-award .otr-winner { font-family: var(--ot-font); font-size: var(--ot-text-md); font-weight: 650; line-height: 1.25; }
 }
 .otr-recap { container-type: inline-size; }
-@container (max-width: 24em) { .otr-grid.otr-grid { grid-template-columns: minmax(0, 1fr); } }
+@container (max-width: 30em) { .otr-grid.otr-grid { grid-template-columns: minmax(0, 1fr); } }
 /* Large text: the number under the winner, or both are cut in the middle of words. */
 @container (max-width: 17em) {
   .otr-award.otr-award:has(> .ots-team) { grid-template-columns: auto minmax(0, 1fr); }

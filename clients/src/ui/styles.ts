@@ -450,7 +450,7 @@ button.otc-foot:focus-visible { outline: 2px solid var(--link); outline-offset: 
 .otc-select { height: 36px; max-width: 170px; border-radius: 10px; border: 1px solid var(--field); background: var(--raised); color: var(--text); padding: 0 8px; font-size: calc(13 * var(--otc-u)); }
 .otc-whose { margin: 0; max-width: none; align-items: stretch; text-align: left; gap: 12px; padding: 20px 12px; }
 .otc-whose > div:first-child { font-family: var(--ot-font-head, inherit); font-size: calc(24 * var(--otc-u)); font-weight: 700; line-height: 1.15; color: var(--text); }
-.otc-picker { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; width: 100%; }
+.otc-picker { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(150 * var(--otc-u))), 1fr)); gap: 8px; width: 100%; }
 .otc-picker button { box-shadow: var(--card-shadow, none); min-height: 52px; border-radius: 10px; border: 0; background: var(--raised); color: var(--text); font-size: calc(15 * var(--otc-u)); font-weight: 600; text-align: left; padding: 0 16px; display: flex; gap: 12px; align-items: center; overflow: hidden; }
 .otc-picker button:hover { background: var(--chip); }
 .otc-picker .num { color: var(--faint); font-weight: 500; min-width: 18px; flex-shrink: 0; }

@@ -338,8 +338,12 @@ describe("the line on an open Lineup page", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Show me" }));
     expect(document.activeElement?.id).toBe("otl-lineup-holes");
-    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    const dismiss = screen.getByRole("button", { name: "Dismiss" });
+    dismiss.focus();
+    fireEvent.click(dismiss);
     expect(document.querySelector(".otl-whatsnew")?.textContent).toBe("");
+    // The button went with the line: the keyboard is on a heading, not at the top of the page.
+    expect(document.activeElement?.tagName).toMatch(/^H[12]$/);
   });
 
   it("says the time of the answer it is new against, not the time now", async () => {

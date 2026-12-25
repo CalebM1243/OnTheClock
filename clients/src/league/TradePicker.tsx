@@ -253,6 +253,7 @@ function Roster(
           </button>
         )}
       </div>
+      <Found q={q} here={players.length} others={others?.length ?? null} />
       {players.length === 0 && (
         <NoneHere
           empty={team?.players.length === 0}
@@ -292,6 +293,21 @@ function Roster(
 /** Who has to go before the league is looked through again. */
 const chosenName = (team: TradeTeamOut | undefined, gives: ReadonlySet<string>) =>
   team?.players.find((p) => gives.has(p.playerId))?.name;
+
+/** What the search found, for a screen reader: the faces change without a word. */
+function Found(props: {
+  readonly q: string;
+  readonly here: number;
+  /** null while only this team is looked through. */
+  readonly others: number | null;
+}): JSX.Element {
+  const others = props.others === null ? "" : `, ${props.others} on other teams`;
+  return (
+    <p class="otl-sr" role="status">
+      {props.q === "" ? "" : `${props.here} on this team${others}`}
+    </p>
+  );
+}
 
 /** No face of this team's to show; with someone chosen, how to look further. */
 function NoneHere(props: {

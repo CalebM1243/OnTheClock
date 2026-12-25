@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 
 import type { LineupOut, LineupSwapOut, WaiverAdvice } from "../core/api.gen";
 import { sinceText } from "../core/clock";
+import { focusHeading } from "../site/AgainButton";
 
 /** One thing that is new: a stable key (to see later whether it still holds), what to say,
  * and the heading "Show me" goes to. */
@@ -186,6 +187,10 @@ export function WhatChanged(props: {
   readonly onDismiss: () => void;
 }): JSX.Element {
   const { news } = props;
+  const dismiss = (): void => {
+    focusHeading(); // the button goes with the line
+    props.onDismiss();
+  };
   const named = news === null ? [] : news.items.slice(0, MOST_NAMED);
   const rest = news === null ? 0 : news.items.length - MOST_NAMED;
   return (
@@ -207,7 +212,7 @@ export function WhatChanged(props: {
             <button type="button" class="ot-btn" onClick={() => showMe(news.items)}>
               Show me
             </button>
-            <button type="button" class="ot-btn" onClick={props.onDismiss}>
+            <button type="button" class="ot-btn" onClick={dismiss}>
               Dismiss
             </button>
           </div>

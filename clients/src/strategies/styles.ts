@@ -37,6 +37,10 @@ export const STRATEGIES_CSS = `
   .otg-row > summary { grid-template-columns: 20px 190px minmax(0, 1fr) 215px 104px; }
   .otg-bars { grid-area: 1 / 3; } .otg-effects { grid-area: 1 / 4; } .otg-row > summary > .otg-verdict { grid-area: 1 / 5; justify-self: end; }
 }
+/* Large text on a phone: the verdict stands under the name, not over its end. */
+@container (max-width: 16em) {
+  .otg-row > summary > .otg-verdict { grid-area: auto / 2; justify-self: start; }
+}
 .otg-body { padding: 0 0 var(--ot-space-3); }
 .otg-fold > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 600; }
 @media (forced-colors: active) { .otg-bars::before { border-left: 1px solid; } .otg-bars i, .otg-key span[class]::before { forced-color-adjust: none; background: CanvasText !important; } }

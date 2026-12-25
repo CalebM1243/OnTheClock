@@ -1494,6 +1494,7 @@ describe("opening the tab (#1445)", () => {
     search("You get", "zz");
     expect(screen.getByText("Nobody by that name on any other team.")).toBeTruthy();
     search("You get", "other b");
+    expect(screen.getByText(/^\d+ on this team, 1 on other teams$/)).toBeTruthy();
     // The chosen team's man first, the namesake under his own team's name.
     expect(screen.getByText("On other teams")).toBeTruthy();
     fireEvent.click(screen.getByRole("checkbox", { name: /Other Back.*Bears/ }));

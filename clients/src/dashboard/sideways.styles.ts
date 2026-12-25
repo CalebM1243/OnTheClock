@@ -28,6 +28,12 @@ export const PAGE_PANEL_CSS = `${PANEL_CSS}
   ${PANEL} > .otc-head .otc-brand { max-width: 24vw; }
   ${PANEL} > .otc-clock { grid-area: clock; position: relative; align-self: center; min-height: 44px; margin: 6px 0; padding: 0 12px; box-shadow: none; }
   ${PANEL} > button.otc-foot { grid-area: foot; align-self: center; min-height: 44px; margin: 6px 12px 6px 0; padding: 0 12px; border: 0; border-radius: var(--ot-radius-md); }
+  /* One row for the league, the clock and the team: their words stop growing where it is full. */
+  ${PANEL} > .otc-clock .otc-clock-head { font-size: min(var(--ot-text-base), 2.4vw); }
+  ${PANEL} > .otc-head .otc-brand { font-size: min(var(--ot-text-lg), 3.2vw); }
+  ${PANEL} > .otc-head .otc-status, ${PANEL} > button.otc-foot { font-size: min(var(--ot-text-sm), 2.3vw); }
+  ${PANEL} > .otc-foot .otc-foot-title { font-size: min(var(--ot-text-base), 1.85vw); }
+  ${PANEL} .otc-tab { font-size: min(var(--ot-text-base), 2.7vw); }
   ${PANEL} > .otc-foot .otc-foot-main > :not(.otc-foot-line), ${PANEL} > .otc-foot .otc-foot-text { display: none; }
   /* What was just taken shares the tabs' line; notices, when there are any, stand above both. */
   ${PANEL} > .otc-main { grid-area: main; min-height: 0; display: grid; grid-template: repeat(6, auto) [tabs] auto [body] minmax(0, 1fr) / minmax(0, 62fr) minmax(0, 38fr); }
