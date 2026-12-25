@@ -711,7 +711,8 @@ accounts file and nowhere else (the repository is public, so never to GitHub).
   before the key went missing can still be deleted, and go with their account.
 * **Kept** 180 days; a report marked handled goes 30 days after that; 1,000 at most (a
   full store drops handled ones first and never an open one, and tells the sender "We
-  have more reports than we can take right now"). Pruned at start and once a day.
+  have more reports than we can take right now"). Of the 1,000, at most 500 may be from
+  people who are signed out. Pruned at start and once a day.
 * **Limits:** 5 a day per account; signed out, 3 an hour per address (counted in memory
   only) and 30 a day in all.
 * Someone's email shows next to a report only when they ticked "You may email me about

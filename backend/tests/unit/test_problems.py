@@ -167,14 +167,29 @@ def test_an_address_may_send_three_an_hour_and_is_forgotten_after() -> None:
     now = [0.0]
     limit = AddressLimit(clock=lambda: now[0])
     for _ in range(3):
-        assert limit.allowed("1.2.3.4")
-        limit.record("1.2.3.4")
-    assert not limit.allowed("1.2.3.4")
-    assert limit.allowed("5.6.7.8")
+        assert limit.take("1.2.3.4")
+    assert not limit.take("1.2.3.4")
+    assert limit.take("5.6.7.8")
+    limit.give_back("5.6.7.8")
+    assert list(limit._seen) == ["1.2.3.4"]  # a report that wasn't kept counts for nothing
     now[0] = 3601.0
-    assert limit.allowed("1.2.3.4")
-    limit.record("5.6.7.8")
+    assert limit.take("5.6.7.8")
     assert list(limit._seen) == ["5.6.7.8"]
+
+
+def test_signed_out_reports_leave_room_for_signed_in_ones(
+    store: ProblemStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(store_module, "SIGNED_OUT_KEPT", 2)
+    first = store.add(report("a"), None)
+    store.add(report("b"), None)
+    with pytest.raises(LimitError, match="Please sign in") as full:
+        store.add(report("c"), None)
+    assert full.value.full
+    store.add(report("mine"), 1)  # signed in is not held back
+    assert store.set_handled(first, True)
+    store.add(report("c"), None)  # the handled one makes room
+    assert sorted(r.text for r in store.page(1)) == ["b", "c", "mine"]
 
 
 def test_a_full_store_drops_handled_reports_first_and_never_an_open_one(

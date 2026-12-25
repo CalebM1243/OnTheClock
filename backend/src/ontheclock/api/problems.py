@@ -213,7 +213,7 @@ async def send(body: ProblemIn, request: Request) -> ProblemSent:
     account = await asyncio.to_thread(_account_of, request)
     address = request_address(request)
     limit: AddressLimit = request.app.state.problem_address_limit
-    if account is None and not limit.allowed(address):
+    if account is None and not limit.take(address):
         raise HTTPException(
             status_code=429, detail=ADDRESS_MESSAGE, headers={"Retry-After": "3600"}
         )
@@ -230,15 +230,18 @@ async def send(body: ProblemIn, request: Request) -> ProblemSent:
         height=body.height,
         may_email=body.may_email,
     )
+    kept = False
     try:
         await asyncio.to_thread(store.add, report, None if account is None else account.id)
+        kept = True
     except LimitError as exc:
         status = 503 if exc.full else 429
         raise HTTPException(status_code=status, detail=str(exc)) from None
     except ProblemsOffError:
         raise HTTPException(status_code=503, detail=OFF_MESSAGE) from None
-    if account is None:
-        limit.record(address)
+    finally:
+        if account is None and not kept:
+            limit.give_back(address)
     # An account deleted while this was being stored takes the report with it.
     await forget_if_deleted(request.app, account)
     return ProblemSent(sent=True)

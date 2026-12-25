@@ -48,6 +48,8 @@ SCHEMA_VERSION = 1
 BUSY_TIMEOUT_MS = 5000
 MAX_TEXT = 2000
 MAX_KEPT = 1000
+SIGNED_OUT_KEPT = 500
+"""Of those, the most that may come from people who are signed out."""
 PER_ACCOUNT_DAY = 5
 SIGNED_OUT_DAY = 30
 PER_ADDRESS_HOUR = 3
@@ -166,16 +168,44 @@ class AddressLimit:
             while times and now - times[0] >= 3600:
                 times.popleft()
 
-    def allowed(self, address: str) -> bool:
-        with self._lock:
-            self._forget_old(self._clock())
-            return len(self._seen.get(address, ())) < self._per_hour
-
-    def record(self, address: str) -> None:
+    def take(self, address: str) -> bool:
+        """Count one report from ``address`` if it may send one. Checked and counted in
+        one step, so requests sent side by side can't all get through."""
         with self._lock:
             now = self._clock()
             self._forget_old(now)
+            times = self._seen.get(address)
+            if times is not None and len(times) >= self._per_hour:
+                return False
             self._seen.setdefault(address, deque()).append(now)
+            return True
+
+    def give_back(self, address: str) -> None:
+        """The report was not kept after all."""
+        with self._lock:
+            times = self._seen.get(address)
+            if times:
+                times.pop()
+                if not times:
+                    del self._seen[address]
+
+
+def _room_for_signed_out(db: sqlite3.Connection) -> None:
+    """Anyone can send without signing in, so those reports get only part of the store:
+    at most :data:`SIGNED_OUT_KEPT`. A handled one goes to make room, never an open one."""
+    kept = db.execute("SELECT COUNT(*) FROM reports WHERE account IS NULL").fetchone()[0]
+    if kept < SIGNED_OUT_KEPT:
+        return
+    dropped = db.execute(
+        "DELETE FROM reports WHERE number = (SELECT number FROM reports "
+        "WHERE account IS NULL AND handled_at IS NOT NULL ORDER BY number LIMIT 1)"
+    ).rowcount
+    if not dropped:
+        raise LimitError(
+            "We have more reports than we can take right now from people who are signed "
+            "out. Please sign in, then send it again.",
+            full=True,
+        )
 
 
 class ProblemStore:
@@ -278,6 +308,7 @@ class ProblemStore:
                         "Too many reports have come in from people who are signed out today. "
                         "Please sign in, or try again tomorrow."
                     )
+                _room_for_signed_out(db)
             if db.execute("SELECT COUNT(*) FROM reports").fetchone()[0] >= MAX_KEPT:
                 dropped = db.execute(
                     "DELETE FROM reports WHERE number = (SELECT number FROM reports "
@@ -326,7 +357,7 @@ class ProblemStore:
     def delete(self, number: int) -> bool:
         with self._writing() as db:
             gone = bool(db.execute("DELETE FROM reports WHERE number = ?", (number,)).rowcount)
-        erase_log(self._db)
+        self._erase_log()
         return gone
 
     def delete_account(self, account: int) -> int:
@@ -334,7 +365,7 @@ class ProblemStore:
         with self._writing() as db:
             dropped = db.execute("DELETE FROM reports WHERE account = ?", (account,)).rowcount
         if dropped:
-            erase_log(self._db)
+            self._erase_log()
         return dropped
 
     def expire(self) -> int:
@@ -350,8 +381,14 @@ class ProblemStore:
                 ),
             ).rowcount
         if dropped:
-            erase_log(self._db)
+            self._erase_log()
         return dropped
+
+    def _erase_log(self) -> None:
+        """The connection is shared between threads, and a write in progress would make
+        the truncate fail: take the lock."""
+        with self._lock:
+            erase_log(self._db)
 
     def expire_if_due(self) -> None:
         if self._now() - self._last_prune >= PRUNE_EVERY:
