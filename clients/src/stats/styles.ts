@@ -5,7 +5,7 @@ export const STATS_CSS = `
 .ots-hero-main { display: grid; gap: var(--ot-space-5); }
 .ots-hero h2 { margin: var(--ot-space-3) 0 var(--ot-space-4); display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--ot-space-2) var(--ot-space-3); font-weight: 600; }
 .ots-big { font: 700 var(--ot-text-hero)/.9 var(--ot-font-head); color: var(--ot-text); font-variant-numeric: tabular-nums; }
-.ots-hero h2 .ots-big { white-space: nowrap; } .ots-hero h2 small { font: 500 var(--ot-text-lg)/1 var(--ot-font); color: var(--ot-text-2); }
+.ots-hero h2 small { font: 500 var(--ot-text-lg)/1 var(--ot-font); color: var(--ot-text-2); }
 .ots-big-unit { font-size: var(--ot-text-lg); color: var(--ot-text-2); font-weight: 500; }
 .ots-sub { margin: 0 0 var(--ot-space-2); color: var(--ot-text-2); font-size: var(--ot-text-sm); max-width: 62ch; }
 .ots-sub a { display: inline-block; padding: 11px 0; margin: -11px 0; }

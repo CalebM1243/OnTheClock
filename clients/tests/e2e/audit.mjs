@@ -5,7 +5,7 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
-import { extname, join, normalize } from "node:path";
+import { extname, join, posix } from "node:path";
 
 const axeSource = readFileSync(
     createRequire(import.meta.url).resolve("axe-core/axe.min.js"),
@@ -36,7 +36,7 @@ export function check(ok, what) {
 /** A folder served as it is, with index.html for any path that is no file. */
 export function serve(folder) {
     const server = createServer((request, response) => {
-        const path = normalize(decodeURIComponent(new URL(request.url, "http://x").pathname));
+        const path = posix.normalize(decodeURIComponent(new URL(request.url, "http://x").pathname));
         let file = join(folder, path);
         if (!file.startsWith(folder) || !existsSync(file) || !statSync(file).isFile())
             file = join(folder, path.endsWith("/") ? path : "", "index.html");

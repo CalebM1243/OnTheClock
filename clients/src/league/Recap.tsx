@@ -7,7 +7,7 @@ import { useState } from "preact/hooks";
 
 import { TeamDisc } from "../site/TeamDisc";
 import { Figure } from "./TeamRow";
-import { buildAwards, recapText, type RecapInput } from "./recap";
+import { buildAwards, recapText, type RecapInput } from "./recap-text";
 
 export function Recap({ input }: { readonly input: RecapInput }): JSX.Element {
   const awards = buildAwards(input);

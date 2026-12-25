@@ -14,6 +14,7 @@ import {
   type StatsFetch,
 } from "../src/stats/load";
 import { StatsApp } from "../src/stats/StatsApp";
+import { headToHead, pooledEdge } from "../src/stats/pooled";
 import { count, pct, points, rival, seconds, signed } from "../src/stats/StatsPage";
 import type { TextStore } from "../src/dashboard/remembered";
 
@@ -191,11 +192,9 @@ describe("StatsApp", () => {
     const store = new Store();
     store.setItem(KEY, JSON.stringify({ token: TOKEN, draftId: null, slots: {} }));
     render(<StatsApp serverUrl="https://x.test" storage={store} fetch={server().fetch} />);
-    const main = BOARD.edge.rows[0];
-    expect((await screen.findAllByText(signed(main!.withOdds.value))).length).toBeGreaterThan(1);
-    expect(document.body.textContent).toContain(
-      `95% interval ${signed(main!.withOdds.low)} to ${signed(main!.withOdds.high)}`,
-    );
+    const pooled = pooledEdge(BOARD.edge)!;
+    expect((await screen.findAllByText(signed(pooled.value))).length).toBeGreaterThan(0);
+    expect(document.body.textContent).toContain(`${signed(pooled.low)} and ${signed(pooled.high)}`);
     for (const item of BOARD.highlights) expect(screen.getByText(item.title)).toBeTruthy();
     expect(screen.getAllByText(/^Source: /).length).toBeGreaterThanOrEqual(3);
     expect(document.querySelectorAll("svg.ots-chart").length).toBe(5 + 2 + 1);
@@ -229,7 +228,7 @@ describe("StatsApp", () => {
     render(<StatsApp serverUrl="https://x.test" storage={new Store()} fetch={fetch} />);
     await screen.findByText("How fast advice arrives");
     expect(screen.queryByText("Head to head: weekly wins, playoffs and titles")).toBeNull();
-    expect(screen.queryByText(/won the league title/)).toBeNull();
+    expect(screen.queryByText(/made the playoffs: advice/)).toBeNull();
     expect(document.querySelectorAll("svg.ots-chart").length).toBe(5 + 1);
   });
 
@@ -320,10 +319,11 @@ describe("answers first, in plain words", () => {
 
   it("writes counts with thousands separators", async () => {
     await shownBoard();
-    const main = BOARD.edge.rows[0]!;
+    const drafts = BOARD.edge.rows.reduce((sum, row) => sum + row.drafts, 0);
+    const seats = BOARD.edge.rows.reduce((sum, row) => sum + row.seats, 0);
     const sub = document.querySelector(".ots-hero")?.textContent ?? "";
-    expect(sub).toContain(`${main.drafts.toLocaleString("en-US")} real Sleeper drafts`);
-    expect(sub).toContain(`${main.seats.toLocaleString("en-US")} seats`);
+    expect(sub).toContain(`${drafts.toLocaleString("en-US")} real Sleeper drafts`);
+    expect(sub).toContain(`${seats.toLocaleString("en-US")} seats`);
     expect(count(1500)).toBe("1,500");
     expect(count(12)).toBe("12");
   });
@@ -349,5 +349,180 @@ describe("answers first, in plain words", () => {
       expect(screen.getAllByText("Your past draft").length).toBeGreaterThan(0);
       unmount();
     }
+  });
+});
+
+describe("the headline is every season together", () => {
+  const row = (season: string, value: number, low: number, high: number) => ({
+    ...BOARD.edge.rows[0]!,
+    season,
+    withOdds: { value, low: value - 10, high: value + 10 },
+    withOddsAnySeason: { value, low, high },
+  });
+
+  it("with one good and one bad season shows the joint result and range, not the good one", async () => {
+    const edge = { ...BOARD.edge, rows: [row("2025", 100, 0, 200), row("2026", -20, -120, 80)] };
+    const pooled = pooledEdge(edge)!;
+    expect(pooled.value).toBe(40);
+    expect(pooled.low).toBeLessThan(0);
+    expect(pooled.high).toBeGreaterThan(40);
+    expect(pooled.seasons).toEqual(["2025", "2026"]);
+    const fetch: StatsFetch = () => Promise.resolve(answer(200, { ...BOARD, edge }));
+    render(<StatsApp serverUrl="https://x.test" storage={new Store()} fetch={fetch} />);
+    await screen.findByText("Who the other managers take");
+    const hero = document.querySelector(".ots-hero")!;
+    expect(hero.querySelector("h2")?.textContent).toContain(`+40`);
+    expect(hero.querySelector("h2")?.textContent).not.toContain("+100");
+    expect(hero.querySelector("h2")?.textContent).toContain(
+      `${signed(pooled.low)} and ${signed(pooled.high)}`,
+    );
+    expect(hero.querySelector(".ots-kicker")?.textContent).toContain("2025 and 2026 together");
+  });
+
+  it("with one season uses that season's own range, and with none shows nothing", () => {
+    const one = pooledEdge({ ...BOARD.edge, rows: [row("2025", 89, -12, 190)] })!;
+    expect([one.value, one.low, one.high]).toEqual([89, -12, 190]);
+    expect(pooledEdge({ ...BOARD.edge, rows: [] })).toBeNull();
+  });
+
+  it("the range is as prominent as the number", async () => {
+    await (async () => {
+      render(
+        <StatsApp serverUrl="https://x.test" storage={new Store()} fetch={server(true).fetch} />,
+      );
+      await screen.findByText("Who the other managers take");
+    })();
+    expect(document.querySelectorAll(".ots-hero h2 .ots-big").length).toBe(2);
+  });
+});
+
+describe("How we tested", () => {
+  it("holds the complete small print and both seasons' title numbers", async () => {
+    render(
+      <StatsApp serverUrl="https://x.test" storage={new Store()} fetch={server(true).fetch} />,
+    );
+    await screen.findByText("Who the other managers take");
+    const section = document.getElementById("how-we-tested")!;
+    const text = section.textContent ?? "";
+    expect(text).toContain("of any skill");
+    expect(text).toContain("most active managers");
+    expect(text).toContain("0.9 points a week");
+    const head = headToHead(BOARD.seasons)!;
+    expect(Math.round(head.titleLift * 100)).toBe(69);
+    expect(text).toContain("69% more than the real managers");
+    expect(text).toContain("weeks 11 to 13 as the playoffs");
+    expect(text).toContain("2025 did most of it");
+    expect(document.querySelector(".ots-hero")?.textContent).toContain("69% more");
+    for (const row of BOARD.seasons!.rows.filter((r) => r.scope.startsWith("test part"))) {
+      expect(text).toContain(`${row.season}:`);
+      expect(text).toContain(`won the title ${pct(row.title.advice, 1)} vs`);
+    }
+  });
+});
+
+describe("seasons of different lengths and sizes", () => {
+  const row = (
+    season: string,
+    weeks: number,
+    seats: number,
+    value: number,
+    low: number,
+    high: number,
+  ) => ({
+    ...BOARD.edge.rows[0]!,
+    season,
+    weeks,
+    seats,
+    drafts: seats,
+    withOdds: { value, low: value - 5, high: value + 5 },
+    withOddsAnySeason: { value, low, high },
+  });
+
+  it("scales a 13-week season to 17 weeks before pooling, value and range", () => {
+    const edge = {
+      ...BOARD.edge,
+      rows: [row("2025", 17, 1000, 100, 0, 200), row("2026", 13, 1000, 52, -13, 117)],
+    };
+    const pooled = pooledEdge(edge)!;
+    expect(pooled.value).toBeCloseTo((100 + (52 * 17) / 13) / 2, 6);
+    // each half-range scaled: 100 and 65 * 17/13, halved, added in quadrature
+    const expected = Math.sqrt(50 ** 2 + ((65 * 17) / 13 / 2) ** 2);
+    expect(pooled.high - pooled.value).toBeCloseTo(expected, 6);
+    expect(pooled.value - pooled.low).toBeCloseTo(expected, 6);
+  });
+
+  it("matches the published figure on the real scoreboard (+79 [+11, +147] per 17 weeks)", () => {
+    const pooled = pooledEdge(BOARD.edge)!;
+    expect([pooled.value, pooled.low, pooled.high].map(Math.round)).toEqual([79, 11, 147]);
+  });
+
+  it("weights seasons by their seats", () => {
+    const edge = {
+      ...BOARD.edge,
+      rows: [row("2025", 17, 3000, 100, 0, 200), row("2026", 17, 1000, 20, -80, 120)],
+    };
+    expect(pooledEdge(edge)!.value).toBe(80);
+  });
+
+  it("says per 17 weeks and that one season could end below zero", async () => {
+    render(
+      <StatsApp serverUrl="https://x.test" storage={new Store()} fetch={server(true).fetch} />,
+    );
+    await screen.findByText("Who the other managers take");
+    const hero = document.querySelector(".ots-hero")?.textContent ?? "";
+    expect(hero).toContain("points per 17 weeks on average, likely between");
+    expect(hero).toContain("one season alone could end below zero");
+    expect(hero).not.toContain("in any season between");
+  });
+});
+
+describe("the How we tested link", () => {
+  it("is in the hero and the page scrolls to the section after it is drawn", async () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    history.replaceState(null, "", "/#how-we-tested");
+    try {
+      render(
+        <StatsApp serverUrl="https://x.test" storage={new Store()} fetch={server(true).fetch} />,
+      );
+      await screen.findByText("Who the other managers take");
+      await waitFor(() => expect(scroll).toHaveBeenCalled());
+      expect(document.activeElement?.id).toBe("how-we-tested");
+      const link = document.querySelector('.ots-hero a[href="#how-we-tested"]');
+      expect(link?.textContent).toContain("How we tested");
+    } finally {
+      history.replaceState(null, "", "/");
+    }
+  });
+
+  it("works its sentences out from the rows", async () => {
+    render(
+      <StatsApp serverUrl="https://x.test" storage={new Store()} fetch={server(true).fetch} />,
+    );
+    await screen.findByText("Who the other managers take");
+    const text = document.getElementById("how-we-tested")?.textContent ?? "";
+    expect(text).toContain("Scored on 13 weeks, with weeks 11 to 13 as the playoffs");
+    expect(text).toContain("2025 did most of it");
+    const seventeen = {
+      ...BOARD,
+      seasons: {
+        ...BOARD.seasons!,
+        rows: BOARD.seasons!.rows.map((r) =>
+          r.season === "2026" ? { ...r, regularWeeks: 14, playoffWeeks: 3 } : r,
+        ),
+      },
+    };
+    cleanup();
+    render(
+      <StatsApp
+        serverUrl="https://x.test"
+        storage={new Store()}
+        fetch={() => Promise.resolve(answer(200, seventeen))}
+      />,
+    );
+    await screen.findByText("Who the other managers take");
+    const later = document.getElementById("how-we-tested")?.textContent ?? "";
+    expect(later).not.toContain("weeks 11 to 13");
+    expect(later).toContain("weeks 15 to 17 as the playoffs");
   });
 });

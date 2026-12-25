@@ -1,5 +1,5 @@
 {
-  ".": 83000,
+  ".": 83400,
   ".+later": 8500,
   "account": 33500,
   "board": 67000,
@@ -15,7 +15,7 @@
   "privacy": 9000,
   "rewind": 41200,
   "scouting": 56900,
-  "stats": 35000,
-  "strategies": 38500,
+  "stats": 36500,
+  "strategies": 40200,
   "terms": 4000
 }
