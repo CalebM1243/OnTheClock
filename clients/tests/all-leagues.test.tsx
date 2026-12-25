@@ -78,6 +78,7 @@ function lineup(team: string, kickoff: string | null, more: Partial<LineupOut> =
 }
 
 const waivers = (more: Partial<WaiverAdvice> = {}): WaiverAdvice => ({
+  season: 2026,
   played: [],
   lookAgain: null,
   guillotine: null,

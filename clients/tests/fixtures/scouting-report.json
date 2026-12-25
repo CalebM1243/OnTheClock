@@ -1152,5 +1152,6 @@
   "earlyRounds": 2,
   "notes": [],
   "method": "Habits are shown only if they repeat from one season to the next in the same league (correlation 0.3 or more on about 870 Sleeper leagues). The rest are listed as no pattern. Predicted picks come from the pick model with each manager's past drafts as a starting point; live picks override them.",
-  "readAt": null
+  "readAt": null,
+  "season": null
 }

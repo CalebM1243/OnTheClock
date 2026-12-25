@@ -40,6 +40,8 @@ dev = [
     "respx>=0.23.1",
     "ruff>=0.17.7",
     "scipy-stubs>=1.18.1.1",
+    # The short season in clients/tests/season moves the server's clock.
+    "time-machine>=3.6",
 ]
 # `news ranks` reads DynastyProcess' parquet history (#652). Installed by every
 # `uv sync` (the PC's too), left out of the server image (`--no-default-groups`).

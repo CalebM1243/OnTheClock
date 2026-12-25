@@ -1153,3 +1153,51 @@ describe("Overlay: the person's own team (ESPN)", () => {
     expect(best()).toBeNull();
   });
 });
+
+describe("Overlay on a finished draft", () => {
+  const finished = {
+    kind: "status",
+    status: { phase: "stopped", reason: "finished", detail: "" },
+  } as const;
+  const pings = (port: Port) => port.said.filter((m) => m.kind === "ping").length;
+
+  async function done() {
+    const r = rig({ defaultSlot: () => 1 });
+    await r.start();
+    r.feed();
+    await r.see("Live");
+    r.port.send(finished);
+    await r.see("Draft over");
+    return r;
+  }
+
+  it("stops pinging, and leaves a stopped worker alone", async () => {
+    const r = await done();
+    const port = r.port;
+    const before = pings(port);
+    r.timers.advance(10 * 60_000);
+    expect(pings(port)).toBe(before);
+    port.drop();
+    r.timers.advance(10 * 60_000);
+    await r.see("Draft over");
+    expect(r.ports).toHaveLength(1);
+  });
+
+  it("opens another draft in the same tab as usual", async () => {
+    const r = await done();
+    r.port.drop();
+    r.href = "https://sleeper.com/draft/nfl/999";
+    r.overlay.sync();
+    await settle();
+    expect(r.ports).toHaveLength(2);
+    expect(r.port.said[0]).toMatchObject({ kind: "watch", draftId: "999" });
+  });
+
+  it("asks a new worker for another team's finished board", async () => {
+    const r = await done();
+    r.port.drop();
+    await r.changeTeam(2);
+    expect(r.ports).toHaveLength(2);
+    expect(r.port.said).toContainEqual({ kind: "watch", draftId: "123", slot: 2 });
+  });
+});
