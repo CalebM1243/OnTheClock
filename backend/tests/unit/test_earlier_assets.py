@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -44,6 +45,13 @@ def aged(path: Path, seconds: float) -> Path:
     return path
 
 
+def wait_until(done: Callable[[], bool]) -> None:
+    end = time.monotonic() + 10
+    while not done():
+        assert time.monotonic() < end, "timed out"
+        time.sleep(0.01)
+
+
 def test_a_page_from_the_version_before_still_gets_its_scripts(tmp_path: Path) -> None:
     kept = tmp_path / "kept"
     old = build(tmp_path, "a", {"share-AAA.js": "old share", "same-SSS.js": "a's"})
@@ -58,6 +66,22 @@ def test_a_page_from_the_version_before_still_gets_its_scripts(tmp_path: Path) -
         assert page.get("/app/assets/share-BBB.js").text == "new share"
         assert page.get("/app/assets/same-SSS.js").text == "b's"  # this build's wins
         assert page.head("/app/assets/share-AAA.js").status_code == 200
+
+
+def test_a_version_that_ran_for_ten_days_is_still_served_after_the_update(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(earlier_assets, "RENEW_SECONDS", 0.01)
+    kept = tmp_path / "kept"
+    old = build(tmp_path, "a", {"share-AAA.js": "old share"})
+    copy = kept / "share-AAA.js"
+    with client(old, kept):
+        wait_until(copy.exists)
+        aged(copy, 10 * 24 * 60 * 60)  # as if it was dated at the start, ten days ago
+        wait_until(lambda: time.time() - copy.stat().st_mtime < 60)
+    with client(build(tmp_path, "b", {"share-BBB.js": "new"}), kept):
+        pass
+    assert copy.read_text(encoding="utf-8") == "old share"
 
 
 def test_only_scripts_that_are_plain_files_are_served_from_the_folder(tmp_path: Path) -> None:

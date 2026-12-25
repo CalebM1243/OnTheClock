@@ -314,9 +314,10 @@ keys. Deleting the folder is safe.
 Each build gives its script files new names, and a page opened before an update asks for
 the old ones when a part of it is first used. So each start copies its scripts to
 `/data/earlier_assets` on the volume (`ONTHECLOCK_EARLIER_ASSETS_DIR`; the image sets it),
-and `/app/assets/` answers from there for a file the new build no longer has. A file no
-start has used for 7 days is removed, and the oldest first above 60 MB (one version is about
-2 MB). Only scripts and style sheets, never pages. Deleting the folder is safe.
+and `/app/assets/` answers from there for a file the new build no longer has. A running
+server dates its own again once a day, so the 7 days start when its version is replaced: a
+file no server has used for 7 days is removed, and the oldest first above 60 MB (one
+version is about 2 MB). Only scripts and style sheets, never pages. Deleting the folder is safe.
 
 ## The stand-in for Sleeper's weekly numbers
 

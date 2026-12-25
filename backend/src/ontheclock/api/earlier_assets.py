@@ -2,7 +2,8 @@
 
 Each build names its scripts after what is in them, so an update removes the files a page
 opened before it still asks for when a part of it is first used. With a folder for them
-(``ONTHECLOCK_EARLIER_ASSETS_DIR``), every start copies its own ``assets/`` scripts there,
+(``ONTHECLOCK_EARLIER_ASSETS_DIR``), every start copies its own ``assets/`` scripts there
+(and dates them again daily while it runs),
 and ``/app/assets/NAME`` answers from that folder when this build has no such file.
 
 Only scripts and style sheets, never a page: an old HTML page must not be served.
@@ -28,7 +29,10 @@ from fastapi.staticfiles import StaticFiles
 log = logging.getLogger(__name__)
 
 KEEP_SECONDS = 7 * 24 * 60 * 60
-"""A file no start has used for this long is removed."""
+"""A file no running server has used for this long is removed."""
+RENEW_SECONDS = 24 * 60 * 60
+"""How often a running server dates its own files again, so a version that ran for weeks
+still has them after the update."""
 MAX_BYTES = 60 * 1024 * 1024
 """Above this the oldest go first. One version is about 2 MB."""
 MIN_FREE_BYTES = 100 * 1024 * 1024
@@ -53,7 +57,7 @@ def _plain_file(path: Path) -> os.stat_result | None:
 
 
 def _clean(folder: Path, current: frozenset[str], now: float) -> None:
-    """Remove what no start has used for :data:`KEEP_SECONDS`, then the oldest above
+    """Remove what no server has used for :data:`KEEP_SECONDS`, then the oldest above
     :data:`MAX_BYTES`. This build's files are never removed. A file that is already gone
     (two servers run for a moment during an update) is no error."""
     total = 0
@@ -128,13 +132,26 @@ class AssetFiles(StaticFiles):
 
 @contextlib.asynccontextmanager
 async def keeping(dashboard: Path | None, folder: Path | None) -> AsyncIterator[None]:
-    """:func:`keep` in the background once the server starts, when both are set."""
+    """:func:`keep` in the background once the server starts and then every
+    :data:`RENEW_SECONDS`, when both are set."""
+    stop = asyncio.Event()
     task = None
     if dashboard is not None and folder is not None:
-        work = asyncio.to_thread(keep, dashboard / "assets", folder)
+        work = _renewing(dashboard / "assets", folder, stop)
         task = asyncio.create_task(work, name="keep-earlier-assets")
     try:
         yield
     finally:
+        stop.set()
         if task is not None:
             await asyncio.gather(task, return_exceptions=True)
+
+
+async def _renewing(assets: Path, folder: Path, stop: asyncio.Event) -> None:
+    """Once, then again after each wait, until ``stop``. A copy under way is finished."""
+    while True:
+        await asyncio.to_thread(keep, assets, folder)
+        with contextlib.suppress(TimeoutError):
+            await asyncio.wait_for(stop.wait(), RENEW_SECONDS)
+        if stop.is_set():
+            return
