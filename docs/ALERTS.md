@@ -486,6 +486,19 @@ turns it off.
 The code is `backend/src/ontheclock/alerts_push/draft_day.py`; what was said is saved
 before it is sent, sealed, in `phone_alerts.sqlite3`.
 
+## Week recap (issue #1107)
+
+**Week recap**, under a league that is on, off until you turn it on. One message a week:
+Tuesday from 9 AM your phone's time (to 9 PM; Wednesday too, for a week with a Tuesday
+game or facts that came late), once the week is finished and its facts are ready. The
+title is the lead game's built-in headline (never a paid writing), and a tap opens the
+league's **Week recap** page. Leagues that are ready together share one message. An ESPN
+league is told only when the history the extension last sent holds the week just played.
+Which week was told is kept, sealed, with the league; no team name is. The NFL's last
+week has no message, since no next week is scheduled after it.
+
+The code is `backend/src/ontheclock/alerts_push/recap_day.py`.
+
 ## Telling the owner about sign-ups
 
 When someone signs up, the phones turned on for alerts by an account in

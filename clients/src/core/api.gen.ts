@@ -912,6 +912,7 @@ export interface LeagueIn {
   readonly leagueId: string;
   readonly on: boolean;
   readonly platform: "sleeper" | "espn";
+  readonly recap: boolean;
   readonly timeZone: string;
   readonly username: string;
   readonly waivers: boolean;
@@ -2579,6 +2580,7 @@ export interface WatchedOut {
   readonly found: boolean;
   readonly leagueId: string;
   readonly platform: "sleeper" | "espn";
+  readonly recap: boolean;
   readonly waivers: boolean;
 }
 

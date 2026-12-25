@@ -32,6 +32,8 @@ function hold(busy: boolean): {
 const ALL_LABEL = "Alert me for all my leagues";
 const ALL_WAIVERS_LABEL =
   "Also waiver moves: the evening before claims run, Sunday and Monday night, and before your trade deadline, in all leagues";
+export const RECAP_LABEL = "Week recap";
+export const RECAP_NOTE = "Tuesday, when last week's recap is ready";
 export const SLEEPER_NOTE =
   "To include your Sleeper leagues, turn this on once from a Sleeper league here.";
 export const LEFT_OUT = "Ten leagues is the most. Left out: ";
@@ -65,6 +67,8 @@ type State =
       readonly watching: boolean;
       /** Also the Sunday waiver alert and the three late looks. */
       readonly waivers: boolean;
+      /** The Tuesday recap alert for the league shown. */
+      readonly recap: boolean;
       /** "Remind me before my drafts". */
       readonly drafts: boolean;
       /** "Alert me for all my leagues": on, off, or `null` when never chosen. */
@@ -138,6 +142,7 @@ function onState(
     device,
     watching: watched !== undefined,
     waivers: watched?.waivers === true,
+    recap: watched?.recap === true,
     drafts: draftReminders ?? false,
     all: allLeagues ?? null,
     allWaivers: allWaivers,
@@ -154,6 +159,7 @@ function almost(device: Device): State {
     device,
     watching: false,
     waivers: false,
+    recap: false,
     drafts: false,
     all: null,
     allWaivers: false,
@@ -193,7 +199,12 @@ function InstallSteps(): JSX.Element {
 }
 
 /** What `/alerts/leagues` is sent for the league shown. */
-function leagueBody(props: PhoneAlertsProps, on: boolean, waivers: boolean): object {
+function leagueBody(
+  props: PhoneAlertsProps,
+  on: boolean,
+  waivers: boolean,
+  recap: boolean,
+): object {
   return {
     platform: props.platform,
     leagueId: props.leagueId,
@@ -201,6 +212,7 @@ function leagueBody(props: PhoneAlertsProps, on: boolean, waivers: boolean): obj
     timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     on,
     waivers: on && waivers,
+    recap: on && recap,
   };
 }
 
@@ -314,7 +326,7 @@ function phoneSteps(
 }
 
 /** Which box is waiting for the server's answer. */
-type Saving = "all" | "allWaivers" | "league" | "leagueWaivers" | "drafts";
+type Saving = "all" | "allWaivers" | "league" | "leagueWaivers" | "recap" | "drafts";
 
 /** What the card shows and what its buttons do. */
 function usePhoneAlerts(props: PhoneAlertsProps) {
@@ -376,21 +388,21 @@ function usePhoneAlerts(props: PhoneAlertsProps) {
       else setNote(problem);
       if (problem === null) setNote((now) => now ?? SAVED);
     }, "drafts");
-  const show = (watching: boolean, waivers: boolean): void =>
-    setState((now) => (now.kind === "on" ? { ...now, watching, waivers } : now));
-  const watch = (on: boolean, waivers: boolean, box: Saving): void =>
+  const show = (watching: boolean, waivers: boolean, recap: boolean): void =>
+    setState((now) => (now.kind === "on" ? { ...now, watching, waivers, recap } : now));
+  const watch = (on: boolean, waivers: boolean, recap: boolean, box: Saving): void =>
     act(async () => {
       if (state.kind !== "on") return;
       // Shown at once (with "Saving…"), and put back if the server says no.
-      show(on, on && waivers);
-      const problem = await send("leagues", leagueBody(props, on, waivers));
+      show(on, on && waivers, on && recap);
+      const problem = await send("leagues", leagueBody(props, on, waivers, recap));
       if (problem === null) {
         setNote(SAVED);
         return;
       }
       if (problem === LOST) return recheck();
       setNote(problem);
-      show(state.watching, state.waivers);
+      show(state.watching, state.waivers, state.recap);
     }, box);
   const retry = (): void =>
     act(async () => {
@@ -483,6 +495,7 @@ function League(props: {
   readonly platform: Platform;
   readonly watching: boolean;
   readonly waivers: boolean;
+  readonly recap: boolean;
 }): JSX.Element {
   const { busy, watch } = props.alerts;
   return (
@@ -492,7 +505,9 @@ function League(props: {
           type="checkbox"
           checked={props.watching}
           {...hold(busy)}
-          onChange={(event) => !busy && watch(event.currentTarget.checked, props.waivers, "league")}
+          onChange={(event) =>
+            !busy && watch(event.currentTarget.checked, props.waivers, props.recap, "league")
+          }
         />
         <span>Alert me before kickoff for this league</span>
       </label>
@@ -503,7 +518,9 @@ function League(props: {
             type="checkbox"
             checked={props.waivers}
             {...hold(busy)}
-            onChange={(event) => !busy && watch(true, event.currentTarget.checked, "leagueWaivers")}
+            onChange={(event) =>
+              !busy && watch(true, event.currentTarget.checked, props.recap, "leagueWaivers")
+            }
           />
           <span>
             Also waiver moves: the evening before claims run, Sunday and Monday night, and before
@@ -512,8 +529,49 @@ function League(props: {
         </label>
       )}
       <Saving on={props.alerts.saving === "leagueWaivers"} />
+      {props.watching && (
+        <label class="otl-watch">
+          <input
+            type="checkbox"
+            checked={props.recap}
+            {...hold(busy)}
+            onChange={(event) =>
+              !busy && watch(true, props.waivers, event.currentTarget.checked, "recap")
+            }
+          />
+          <span>
+            {RECAP_LABEL}: {RECAP_NOTE}
+          </span>
+        </label>
+      )}
+      <Saving on={props.alerts.saving === "recap"} />
       {props.platform === "espn" && <p class="otl-note">{ESPN_NOTE}</p>}
     </>
+  );
+}
+
+/** A test alert, and turning this phone off. */
+function Actions(props: { readonly alerts: Controls; readonly device: Device }): JSX.Element {
+  const { busy, test, turnOff } = props.alerts;
+  return (
+    <p class="otl-alert-actions">
+      <button
+        type="button"
+        class="ot-btn"
+        {...hold(busy)}
+        onClick={() => !busy && test(props.device)}
+      >
+        Send a test alert
+      </button>
+      <button
+        type="button"
+        class="otl-refresh"
+        {...hold(busy)}
+        onClick={() => !busy && turnOff(props.device)}
+      >
+        Turn off
+      </button>
+    </p>
   );
 }
 
@@ -522,7 +580,7 @@ function Switch(props: {
   readonly platform: Platform;
   readonly username: string | null;
 }): JSX.Element | null {
-  const { state, busy, turnOn, turnOff, test } = props.alerts;
+  const { state, busy, turnOn } = props.alerts;
   if (state.kind === "off") {
     return (
       <>
@@ -571,29 +629,13 @@ function Switch(props: {
             platform={props.platform}
             watching={state.watching}
             waivers={state.waivers}
+            recap={state.recap}
           />
           {(state.watching || state.all === true) && <p class="otl-note">{SATURDAY_NOTE}</p>}
           <Drafts alerts={props.alerts} on={state.drafts} all={state.all === true} />
         </>
       )}
-      <p class="otl-alert-actions">
-        <button
-          type="button"
-          class="ot-btn"
-          {...hold(busy)}
-          onClick={() => !busy && test(state.device)}
-        >
-          Send a test alert
-        </button>
-        <button
-          type="button"
-          class="otl-refresh"
-          {...hold(busy)}
-          onClick={() => !busy && turnOff(state.device)}
-        >
-          Turn off
-        </button>
-      </p>
+      <Actions alerts={props.alerts} device={state.device} />
     </>
   );
 }

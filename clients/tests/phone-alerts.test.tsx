@@ -228,6 +228,7 @@ describe("alerts before kickoff for the league shown", () => {
         timeZone,
         on: true,
         waivers: false,
+        recap: false,
       },
       {
         platform: "sleeper",
@@ -236,6 +237,7 @@ describe("alerts before kickoff for the league shown", () => {
         timeZone,
         on: false,
         waivers: false,
+        recap: false,
       },
     ]);
   });
@@ -261,6 +263,7 @@ describe("alerts before kickoff for the league shown", () => {
       timeZone: expect.any(String),
       on: true,
       waivers: true,
+      recap: false,
     });
     // Turning the league off takes the waiver alert with it.
     fireEvent.click(screen.getByRole("checkbox", { name: /before kickoff/ }));

@@ -72,6 +72,8 @@ class WatchedOut(DomainModel):
     """Also alerted on Sunday about waiver moves."""
     found: bool = False
     """Found by "Alert me for all my leagues" rather than ticked by hand."""
+    recap: bool = False
+    """Also alerted on Tuesday when the week's recap is ready."""
 
 
 class LeftOutOut(DomainModel):
@@ -137,6 +139,8 @@ class LeagueIn(DomainModel):
     """Alerts for this league; off turns the waiver ones off too."""
     waivers: bool = False
     """Also alert on Sunday about waiver moves."""
+    recap: bool = False
+    """Also alert on Tuesday when the week's recap is ready."""
 
     @model_validator(mode="after")
     def _whose_team(self) -> LeagueIn:
@@ -183,6 +187,7 @@ def _watched(alerts: Alerts, account: int) -> list[WatchedOut]:
             league_id=x.league_id,
             waivers=x.waivers,
             found=x.auto,
+            recap=x.recap,
         )
         for x in alerts.store.leagues(account)
     ]
@@ -360,6 +365,7 @@ async def watch_league(request: Request, league: LeagueIn) -> LeaguesOut:
             league.username,
             zone=league.time_zone,
             waivers=league.waivers,
+            recap=league.recap,
         )
         if not await asyncio.to_thread(alerts.store.watch, account.id, kept):
             raise HTTPException(

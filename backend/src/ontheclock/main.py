@@ -48,7 +48,8 @@ from ontheclock.alerts_push import loop as alert_loop
 from ontheclock.alerts_push.all_leagues import AppFinder
 from ontheclock.alerts_push.deadline_day import DeadlineAlerts, SleeperDeadlines, espn_deadlines
 from ontheclock.alerts_push.draft_day import AppDraftFinder, DraftReminders
-from ontheclock.alerts_push.store import PUSH_FILE, PushStore, opened_push_store
+from ontheclock.alerts_push.recap_day import RecapAlerts, RecapReader, Weekly, weekly_of
+from ontheclock.alerts_push.store import PUSH_FILE, League, PushStore, opened_push_store
 from ontheclock.alerts_push.webpush import Sender
 from ontheclock.api import (
     access,
@@ -694,8 +695,32 @@ def _alert_loop(app: FastAPI) -> contextlib.AbstractAsyncContextManager[None]:
                 },
                 active=active,
             ),
+            recaps=RecapAlerts(
+                ready.store,
+                ready.sender,
+                lines,
+                _recap_readers(app),
+                active=active,
+            ),
         )
     )
+
+
+def _recap_readers(app: FastAPI) -> dict[str, RecapReader]:
+    """The last finished week of a league, from the reads the Week recap page uses."""
+
+    async def sleeper(account_id: int, league: League) -> Weekly | None:
+        service = transactions.get_service_of(app)
+        return weekly_of(await service.report(league.league_id))
+
+    async def espn(account_id: int, league: League) -> Weekly | None:
+        restorer: Restorer | None = app.state.league_restorer
+        async with _reading(app, restorer, account_id, league.league_id, Kind.HISTORY):
+            store = transactions.get_card_store_of(app)
+            kept = store.get(caller_key(account_id), league.league_id)
+        return None if kept is None else weekly_of(kept.card)
+
+    return {"sleeper": sleeper, "espn": espn}
 
 
 def _espn_pages(app: FastAPI) -> Callable[[int], Awaitable[list[tuple[KeptLeague, float]]]]:
