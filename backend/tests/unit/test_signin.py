@@ -652,6 +652,7 @@ def test_an_invited_browser_signs_in_and_uses_the_api_with_its_cookie(
         "name": None,
         "admin": False,
         "signup": "invite",
+        "features": [],
     }
     accounts(api).allow_email(FRIEND)
     done = browser_sign_in(api, google, "/app/?draft=1180000000000000101")

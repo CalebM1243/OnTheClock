@@ -39,7 +39,7 @@ from ontheclock.adapters.errors import (
     PlatformUnavailableError,
     UnexpectedPayloadError,
 )
-from ontheclock.api.security import is_owner, limit_client, require_token
+from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.turns import places_of
 from ontheclock.api.waivers import (
     _caller_account,
@@ -53,6 +53,7 @@ from ontheclock.api.waivers import (
 )
 from ontheclock.domain.enums import RosterSlot
 from ontheclock.domain.models import DomainModel
+from ontheclock.features import STAND_IN, feature_on
 from ontheclock.league_copies import Kind, restored
 from ontheclock.trades.analysis import (
     MAX_TRADE_PLAYERS,
@@ -383,7 +384,7 @@ async def sleeper_trade_league(
     service: Annotated[TradeService, Depends(get_trades)],
     user: SleeperUser | None = None,
 ) -> TradeLeagueOut:
-    league = await _sleeper_league(service, league_id, user, owner=is_owner(request))
+    league = await _sleeper_league(service, league_id, user, owner=feature_on(request, STAND_IN))
     return await asyncio.to_thread(league_out, league)
 
 
@@ -398,7 +399,7 @@ async def sleeper_trade_analysis(
     body: TradeRequest,
     service: Annotated[TradeService, Depends(get_trades)],
 ) -> TradeAnalysisOut:
-    league = await _sleeper_league(service, league_id, None, owner=is_owner(request))
+    league = await _sleeper_league(service, league_id, None, owner=feature_on(request, STAND_IN))
     return await _analyze(request.app, league, body)
 
 
@@ -636,7 +637,9 @@ async def sleeper_trade_ideas(
     app = request.app
     # Only while the league is read: the search below has turns of its own.
     async with places_of(app).place(_caller_key(request)):
-        league = await _sleeper_league(service, league_id, None, owner=is_owner(request))
+        league = await _sleeper_league(
+            service, league_id, None, owner=feature_on(request, STAND_IN)
+        )
     if league.team(body.team) is None:
         raise HTTPException(status_code=422, detail="that team is not in the league")
     _check_named(league, body)
@@ -781,7 +784,7 @@ async def _league_of(
     if platform == "espn":
         return await _kept(request, league_id)
     async with places_of(request.app).place(_caller_key(request)):
-        return await _sleeper_league(service, league_id, None, owner=is_owner(request))
+        return await _sleeper_league(service, league_id, None, owner=feature_on(request, STAND_IN))
 
 
 @router.put("/{platform}/leagues/{league_id}/trade-offers", response_model=OfferIn)

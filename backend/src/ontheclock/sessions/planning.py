@@ -309,7 +309,7 @@ class Planning:
             raise ValueError("planner seconds must not be negative")
         self.seconds = seconds
         self._clock = clock
-        self._states: OrderedDict[tuple[str, str], _State] = OrderedDict()
+        self._states: OrderedDict[tuple[object, ...], _State] = OrderedDict()
         self._waiting: set[asyncio.Future[Plan]] = set()
         self._closed = False
         self._broken: str | None = None
@@ -384,7 +384,7 @@ class Planning:
     def pending(self) -> int:
         return len(self._waiting)
 
-    def _forget(self, key: tuple[str, str]) -> None:
+    def _forget(self, key: tuple[object, ...]) -> None:
         state = self._states.pop(key, None)
         if state is not None:
             state.stop.set()
@@ -399,13 +399,14 @@ class Planning:
         basis: Callable[[], PlanningBasis | None],
         request: Callable[[PlanningBasis, AvailabilityReport], PlanRequest],
         report: AvailabilityReport | None,
+        words: object = (),
     ) -> ServedAdvice:
         """``served`` (today's advice for the board as it is) in the planner's order if
         the plan for this board is in; else ``served`` itself, with a plan started for
         it if it is for the pick on the clock. Never waits and never raises."""
         if self._pool is None or self._closed:
             return served
-        key = (session.draft_id, manager_id)
+        key = (session.draft_id, manager_id, words)  # a plan per account's marks
         try:
             return self._applied(
                 key, session, served, stamp=stamp, basis=basis, request=request, report=report
@@ -416,7 +417,7 @@ class Planning:
 
     def _applied(
         self,
-        key: tuple[str, str],
+        key: tuple[object, ...],
         session: DraftSession,
         served: ServedAdvice,
         *,

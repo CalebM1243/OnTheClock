@@ -96,6 +96,7 @@ from ontheclock.board.adp_history import ADP_FILE, AdpHistory
 from ontheclock.board.notes import NOTES_FILE, NoteStore
 from ontheclock.board.snapshots import AdpSnapshotLoop
 from ontheclock.config import Settings, get_settings
+from ontheclock.connector import wiring as connector
 from ontheclock.damaged import (
     DataHealth,
     highest_account_number,
@@ -107,6 +108,7 @@ from ontheclock.damaged import (
 )
 from ontheclock.domain.enums import Platform
 from ontheclock.domain.models import DraftContext
+from ontheclock.features import STAND_IN, Features
 from ontheclock.imports import IMPORTS_FILE, ImportStore
 from ontheclock.inseason import service as captures
 from ontheclock.inseason.copied import CopyMarker
@@ -324,6 +326,7 @@ def create_app(
             try:
                 async with (
                     _phone_alerts(app, settings),
+                    connector.running(app, settings),
                     serving(app),
                     _warming(app, settings),
                     _probing(app, settings),
@@ -393,6 +396,7 @@ def create_app(
                 advice=advice,
                 reports=reports,
                 drafts=app.state.draft_allowance,
+                admin_emails=settings.admin_email_set,
             )
             app.state.live_channels = channels
             # ESPN drafts: fed by the extension in the draft room, so they cost no
@@ -417,9 +421,12 @@ def create_app(
                 # Before the clients close: a feed must not poll with a closed client.
                 await hub.close()
 
-    if problem := settings.api_token_problem or settings.signup_problem:
-        # Refuse to start with a token that could be guessed or sign-up open without
-        # the data key; the message has no secret.
+    if problem := (
+        settings.api_token_problem or settings.signup_problem or settings.consensus_problem
+    ):
+        # Refuse to start with a token that could be guessed, sign-up open without the
+        # data key, or the expert ranks for everyone on an open server; the message has
+        # no secret.
         raise RuntimeError(problem)
     production = settings.environment == "production"
     # The interactive docs and the schema are for development; a deployed server keeps
@@ -437,7 +444,7 @@ def create_app(
     app.add_middleware(AccountScope)
     # The accounts file is opened when the server starts (the lifespan): until then the
     # gate has no accounts, which in production means closed.
-    app.state.accounts = app.state.imports = None
+    _start_without_accounts(app, settings)
     app.state.gate = Gate(settings, None)
     app.state.client_limit = ClientRateLimit(settings.api_requests_per_minute)
     app.state.draft_allowance = DraftAllowance(
@@ -560,6 +567,15 @@ async def _phone_alerts(app: FastAPI, settings: Settings) -> AsyncIterator[None]
                 app.state.alerts = app.state.alerts_store = None
 
 
+def _start_without_accounts(app: FastAPI, settings: Settings) -> None:
+    """No accounts until the lifespan opens the file; the feature switches read them
+    from ``app.state`` once it has."""
+    app.state.accounts = app.state.imports = None
+    app.state.features = Features(
+        settings.feature_levels, settings.admin_email_set, lambda: app.state.accounts
+    )
+
+
 def _alert_loop(app: FastAPI) -> contextlib.AbstractAsyncContextManager[None]:
     """The kickoff alerts (:mod:`ontheclock.alerts_push.loop`), once the Sleeper client
     is up. Nothing runs when phone alerts are off."""
@@ -569,11 +585,11 @@ def _alert_loop(app: FastAPI) -> contextlib.AbstractAsyncContextManager[None]:
     service = waivers.get_waivers_of(app)
     lines = waivers.game_lines_of(app)
 
+    features: Features = app.state.features
+
     def owner(account_id: int) -> bool:
-        accounts: AccountStore | None = app.state.accounts
-        account = None if accounts is None else accounts.account_by_id(account_id)
-        settings: Settings = app.state.settings
-        return account is not None and account.email in settings.admin_email_set
+        """Who may be given the stand-in's numbers: the same rule as a request's."""
+        return features.on_for_id(account_id, STAND_IN)
 
     def active(account_id: int) -> bool:
         accounts: AccountStore | None = app.state.accounts
@@ -658,6 +674,11 @@ def _push_subject(settings: Settings) -> str:
     if origin is not None and origin.startswith("https://"):
         return origin
     return "https://github.com/CalebM1243/OnTheClock"
+
+
+def _add_phone_and_connector_holders(app: FastAPI, holders: AccountDataHolders) -> None:
+    _add_alerts_holder(app, holders)
+    connector.add_holder(app, holders)
 
 
 def _add_alerts_holder(app: FastAPI, holders: AccountDataHolders) -> None:
@@ -881,6 +902,25 @@ def _add_odds_data(app: FastAPI, holders: AccountDataHolders) -> None:
     )
 
 
+def _add_prediction_marks(app: FastAPI, holders: AccountDataHolders) -> None:
+    """Who is picking for a team, as the account said it, per draft (in memory)."""
+
+    def marks_count(account_id: int) -> int:
+        service = getattr(app.state, "predictions", None)
+        return 0 if service is None else service.count(account_id)
+
+    def marks_forget(account_id: int) -> int:
+        service = getattr(app.state, "predictions", None)
+        return 0 if service is None else service.forget(account_id)
+
+    holders.register(
+        "autopick-marks",
+        "Which teams you marked as on autopick in drafts (server memory only)",
+        count=marks_count,
+        forget=marks_forget,
+    )
+
+
 def _register_rivalries(app: FastAPI, holders: AccountDataHolders) -> None:
     """The ESPN head-to-head records kept per account (rivalry/store.py)."""
     app.state.espn_rivalries = RivalryStore()
@@ -1054,6 +1094,7 @@ def _add_account_data(app: FastAPI) -> None:
 
     _add_practice_data(app, holders)
     _add_odds_data(app, holders)
+    _add_prediction_marks(app, holders)
 
     holders.register(
         "espn-live-drafts",
@@ -1065,7 +1106,7 @@ def _add_account_data(app: FastAPI) -> None:
     _add_yahoo_data(app, holders)
     _add_rewind_holder(app, holders)
     _add_league_copies_holder(app, holders)
-    _add_alerts_holder(app, holders)
+    _add_phone_and_connector_holders(app, holders)
 
     # Imported league drafts (:mod:`ontheclock.imports`), kept on disk.
     def imported() -> ImportStore | None:
@@ -1136,6 +1177,7 @@ def _add_signin(app: FastAPI, settings: Settings) -> None:
     app.include_router(access.router)
     _add_account_data(app)
     app.include_router(account.router)
+    connector.add(app, settings)  # the Claude connector needs sign-in
 
 
 def _add_healthz(app: FastAPI, settings: Settings) -> None:
@@ -1895,6 +1937,7 @@ def _advice_service(
         planner_seconds=settings.planner_seconds,
         experts=_expert_mix(settings) if projections is not None else None,
         places=AdvicePlaces(advised_drafts_limit(settings), settings.kept_dir),
+        experts_for="all" if settings.advice_consensus == "all" else "owner",
     )
 
 
@@ -1909,7 +1952,7 @@ def advised_drafts_limit(settings: Settings) -> int:
 def _expert_mix(settings: Settings) -> ExpertMix | None:
     """FantasyPros' expert ranks mixed into draft advice, only when switched on (they
     are for personal, non-commercial use)."""
-    if not settings.advice_consensus:
+    if settings.advice_consensus == "off":
         return None
     return ExpertMix(ConsensusSource(http_fetch()), settings.advice_consensus_weight)
 
@@ -2017,6 +2060,7 @@ def _followed_hub(
         drafts=drafts,
         may_read=may_read,
         moved_to=moved_to,
+        admin_emails=settings.admin_email_set,
     )
     return hub, channels
 
@@ -2219,6 +2263,7 @@ def practice_parts(
         advice=advice,
         reports=reports,
         may_read=may_read,
+        admin_emails=settings.admin_email_set,
     )
     return drafts, hub, channels
 
