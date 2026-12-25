@@ -21,6 +21,7 @@ if (host !== null) {
       storage={localStorage}
       fetch={(url, init) => fetch(url, init)}
       search={location.search}
+      hash={location.hash}
     />,
     host,
   );

@@ -883,7 +883,9 @@ function screens() {
             path: "/keepers/",
             extremes,
             act: async (page) => {
-                await page.getByText("Read my keepers from Sleeper").click();
+                await page
+                    .getByText(/^(Use another league or username|Read my keepers from Sleeper)$/)
+                    .click();
                 await page.getByLabel("League link or id").fill(LEAGUE);
                 await page.getByLabel("Your Sleeper username").fill("someone");
                 await page.getByRole("button", { name: "Read my league" }).click();
