@@ -51,6 +51,18 @@ export const NO_WHATIF =
 export const NO_WHATIF_SLEEPER =
   "No what-if standings yet: the league needs at least one trade and one played head-to-head week.";
 
+function WhatIfTab(props: {
+  readonly card: TransactionCard;
+  readonly platform: Platform;
+}): JSX.Element {
+  const { whatif, luck, teamNames } = props.card;
+  if (whatif) return <WhatIf whatif={whatif} names={teamNames} />;
+  // As on Luck: this page waits for week 1 elsewhere, so such a league has no matchups.
+  if (props.platform === "sleeper" && !luck)
+    return <Stale message={`${NO_MATCHUPS_START}, so there are no games to replay.`} />;
+  return <p class="ots-status">{props.platform === "espn" ? NO_WHATIF : NO_WHATIF_SLEEPER}</p>;
+}
+
 export function Transactions(props: TransactionsProps): JSX.Element {
   const { serverUrl, fetch, token, platform, leagueId } = props;
   const [loaded, setLoaded] = useState<LoadedCard | null>(null);
@@ -99,14 +111,7 @@ export function Transactions(props: TransactionsProps): JSX.Element {
       />
     );
   }
-  if (props.as === "whatif") {
-    const { whatif, luck, teamNames } = loaded.card;
-    if (whatif) return <WhatIf whatif={whatif} names={teamNames} />;
-    // As on Luck: this page waits for week 1 elsewhere, so such a league has no matchups.
-    if (platform === "sleeper" && !luck)
-      return <Stale message={`${NO_MATCHUPS_START}, so there are no games to replay.`} />;
-    return <p class="ots-status">{platform === "espn" ? NO_WHATIF : NO_WHATIF_SLEEPER}</p>;
-  }
+  if (props.as === "whatif") return <WhatIfTab card={loaded.card} platform={platform} />;
   if (props.as === "recap")
     return (
       <Recap
