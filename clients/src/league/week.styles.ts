@@ -86,8 +86,8 @@ export const WEEK_CSS = `
   .ots-card .otl-group { margin-top: 0; }
   .ots-card.otl-match { gap: var(--ot-space-1); }
   /* The first job's name and points stand over the bottom bar when the page opens. */
-  .otl-weekpage > .otl-match > .otl-note:has(+ .otl-seeboth) { padding-right: max(0px, 9.5em - var(--ot-large)); }
-  .ots-frame .otl-weekpage > .otl-match > .otl-note + .otl-seeboth { margin-block: min(0px, var(--ot-large) - 24px - var(--ot-space-1)) -4px; }
+  .otl-weekpage > .otl-match > .otl-note:not([data-names]):has(+ .otl-seeboth) { padding-right: max(0px, 9.5em - var(--ot-large)); }
+  .ots-frame .otl-weekpage > .otl-match > .otl-note:not([data-names]) + .otl-seeboth { margin-block: min(0px, var(--ot-large) - 24px - var(--ot-space-1)) -4px; }
   .ots-frame .otl-weekmain > .otl-week:not(.otl-flat) { padding-top: var(--ot-space-3); gap: var(--ot-space-1); }
   /* How old the answer is stands in the fold ("About these numbers"); here it is only read out. */
   .otl-weeknotice:not(:has(> div)) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

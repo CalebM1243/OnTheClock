@@ -579,7 +579,12 @@ export function MatchupCard(props: {
       />
       {stage !== "final" && <ChanceBar bar={bar} solo={Boolean(lineup.survive)} moved={moved} />}
       {standing !== null && <p class="otl-standing">{standing}</p>}
-      {left !== "" && <p class="otl-note otl-left">{left}</p>}
+      {left !== "" && (
+        // Names take the card's width, with the link under them.
+        <p class="otl-note otl-left" data-names={/still to play/i.test(left) || undefined}>
+          {left}
+        </p>
+      )}
       {gap !== "" && <p class="otl-note">{gap}</p>}
       {props.scope !== undefined && props.scope !== "" && <p class="otl-note">{props.scope}</p>}
       {props.children}
