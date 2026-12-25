@@ -15,7 +15,7 @@ from collections.abc import AsyncIterator, Mapping
 from contextlib import nullcontext
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 from weakref import WeakValueDictionary
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path, Query, Request
@@ -32,6 +32,8 @@ from ontheclock.adapters.errors import (
 from ontheclock.adapters.espn.mapping import LINEUP_SLOTS
 from ontheclock.adapters.espn.projections import EspnProjections
 from ontheclock.adapters.sleeper import reading_fresh
+from ontheclock.adapters.sleeper.client import SleeperClient
+from ontheclock.adapters.sleeper.schemas import SleeperLeague
 from ontheclock.adapters.sleeper.seasons import GUILLOTINE_TYPE, obj
 from ontheclock.api.espn import _body, _parse
 from ontheclock.api.listed import listed_players, with_names
@@ -855,6 +857,10 @@ class SleeperUserLeague(DomainModel):
     """``pre_draft``, ``drafting``, ``in_season`` or ``complete``; ``None``: not sent or odd."""
     draft_id: str | None = None
     """The league's draft, when Sleeper names one."""
+    season: str | None = None
+    """The season the league is for."""
+    last_season: bool = False
+    """Last season's league, not renewed: listed only when asked for (``last=true``)."""
 
 
 @router.get(
@@ -865,10 +871,15 @@ class SleeperUserLeague(DomainModel):
 async def sleeper_user_leagues(
     username: Annotated[str, Path(pattern=r"^[A-Za-z0-9_]{1,40}$", description="Sleeper username")],
     service: Annotated[WaiverService, Depends(get_waivers)],
+    last: bool = False,
 ) -> list[SleeperUserLeague]:
     """The NFL leagues this Sleeper user is in this season, so the League page can offer
     a list instead of asking for a league link. This season is Sleeper's own
-    ``league_season``, not a constant; at most :data:`MAX_LISTED_LEAGUES`."""
+    ``league_season``, not a constant; at most :data:`MAX_LISTED_LEAGUES`.
+
+    ``last=true`` adds, after them, last season's leagues that no new one was renewed
+    from, while this season has no games yet (:func:`_not_started`). Only the League
+    page's list asks: everything else must not take one for a live league."""
     client = service.client
     try:
         state = obj(await client.get_raw_nfl_state())
@@ -883,18 +894,52 @@ async def sleeper_user_leagues(
         raise HTTPException(status_code=502, detail="Unexpected data from Sleeper") from exc
     except PlatformUnavailableError as exc:
         raise HTTPException(status_code=503, detail="Sleeper is unavailable") from exc
+    found = [league for league in found if league.sport in (None, "nfl")]
+    rows = [_listed(league, str(season)) for league in found]
+    if last and _not_started(state, int(season), datetime.now(UTC)):
+        renewed = {league.previous_league_id for league in found}
+        rows += await _last_season(client, user.user_id, int(season) - 1, renewed)
+    return rows[:MAX_LISTED_LEAGUES]
+
+
+def _listed(league: SleeperLeague, season: str, *, last: bool = False) -> SleeperUserLeague:
+    return SleeperUserLeague(
+        league_id=league.league_id,
+        name=(league.name or "").strip()[:MAX_LEAGUE_NAME] or "Sleeper league",
+        teams=league.total_rosters or league.settings.num_teams,
+        guillotine=league.settings.type == GUILLOTINE_TYPE,
+        status=league_status(league.status),
+        draft_id=league_draft_id(league.draft_id),
+        season=season,
+        last_season=last,
+    )
+
+
+def _not_started(state: Mapping[str, Any], season: int, now: datetime) -> bool:
+    """Whether ``season``, the one Sleeper lists leagues for, has had no games: it is this
+    calendar year's (Sleeper turns over about February) and the regular season isn't on.
+    In January Sleeper still lists the season just played."""
+    playing = str(state.get("season")) == str(season) and state.get("season_type") in (
+        "regular",
+        "post",
+    )
+    return season == now.year and not playing
+
+
+async def _last_season(
+    client: SleeperClient, user_id: str, season: int, renewed: set[str | None]
+) -> list[SleeperUserLeague]:
+    """``season``'s leagues that none of this season's was ``renewed`` from. A read that
+    fails leaves this season's list as it is."""
+    try:
+        found = await client.get_user_leagues(user_id, str(season))
+    except (NotFoundError, UnexpectedPayloadError, PlatformUnavailableError):
+        return []
     return [
-        SleeperUserLeague(
-            league_id=league.league_id,
-            name=(league.name or "").strip()[:MAX_LEAGUE_NAME] or "Sleeper league",
-            teams=league.total_rosters or league.settings.num_teams,
-            guillotine=league.settings.type == GUILLOTINE_TYPE,
-            status=league_status(league.status),
-            draft_id=league_draft_id(league.draft_id),
-        )
+        _listed(league, str(season), last=True)
         for league in found
-        if league.sport in (None, "nfl")
-    ][:MAX_LISTED_LEAGUES]
+        if league.sport in (None, "nfl") and league.league_id not in renewed
+    ]
 
 
 # ---------------------------------------------------------------------------- ESPN
