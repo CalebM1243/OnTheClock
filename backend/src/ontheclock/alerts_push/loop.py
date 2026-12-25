@@ -620,7 +620,9 @@ class AlertLoop:
             leagues[account] = [
                 x
                 for x in found
-                if x.platform in self.readers and (reading or saturday_look(slate, now, x.zone))
+                if x.platform in self.readers
+                and x.wants_kickoff
+                and (reading or saturday_look(slate, now, x.zone))
             ]
         slot = asyncio.Semaphore(AT_ONCE)
         loop = asyncio.get_running_loop()
@@ -705,7 +707,7 @@ class AlertLoop:
         leagues = [
             league
             for league in await asyncio.to_thread(self.store.leagues, account)
-            if league.platform in self.readers
+            if league.platform in self.readers and not league.muted
         ]
         if len(leagues) < 2:
             return None
@@ -824,14 +826,17 @@ class AlertLoop:
         # Read again: the lineup check may have saved what it read of each league.
         for league in await self._playing(account, slate):
             reader = self.waiver_readers.get(league.platform)
-            if not league.waivers or reader is None:
+            if not league.wants_waivers or reader is None:
                 continue
             told = await asyncio.to_thread(self.store.told, account, league, mark)
             if told.count:
                 continue
             try:
                 read = await reader(account, league, slate)
-                lines = [] if read.advice is None else waiver_lines(read.advice)
+                said = await asyncio.to_thread(
+                    self.store.told, account, league, kickoff.timestamp()
+                )
+                lines = [] if read.advice is None else waiver_lines(read.advice, said.added)
                 if lines and await self._done_playing(account, league, slate, read.advice):
                     lines = []
                 if lines and read.note:
@@ -867,7 +872,7 @@ class AlertLoop:
         due: list[_Due] = []
         for league in await self._playing(account, slate):
             reader = self.late_readers.get(league.platform)
-            if not league.waivers or reader is None:
+            if not league.wants_waivers or reader is None:
                 continue
             told = await asyncio.to_thread(self.store.told, account, league, self._late_at(look))
             if told.count:
@@ -929,7 +934,7 @@ class AlertLoop:
     ) -> tuple[_Due | None, datetime | None]:
         """One league's part of tonight's notification, and the run it is for."""
         reader = self.evening_readers.get(league.platform)
-        if not league.waivers or reader is None:
+        if not league.wants_waivers or reader is None:
             return None, None
         mark, skip = end.timestamp() + EVENING_MARK, end.timestamp() + SKIP_MARK
         told = await asyncio.to_thread(self.store.told, account, league, mark)
@@ -1172,7 +1177,9 @@ class AlertLoop:
                 continue
             name = PLATFORMS.get(league.platform, league.platform)
             line = f"Couldn't check your {name} lineup. Look before kickoff."
-            out.append(_Due(league, kickoff, (line,), Told(1, told.out, False), told))
+            out.append(
+                _Due(league, kickoff, (line,), Told(1, told.out, False, added=told.added), told)
+            )
         return out
 
     async def _send(self, account: int, due: list[_Due]) -> None:

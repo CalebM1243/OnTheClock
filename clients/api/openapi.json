@@ -174,6 +174,11 @@
    "AlertsOut": {
     "additionalProperties": false,
     "properties": {
+     "allKickoff": {
+      "default": true,
+      "title": "Allkickoff",
+      "type": "boolean"
+     },
      "allLeagues": {
       "anyOf": [
        {
@@ -184,6 +189,11 @@
        }
       ],
       "title": "Allleagues"
+     },
+     "allRecap": {
+      "default": false,
+      "title": "Allrecap",
+      "type": "boolean"
      },
      "allWaivers": {
       "default": false,
@@ -4575,6 +4585,30 @@
     "title": "KeptOut",
     "type": "object"
    },
+   "KindIn": {
+    "additionalProperties": false,
+    "properties": {
+     "kind": {
+      "enum": [
+       "kickoff",
+       "waivers",
+       "recap"
+      ],
+      "title": "Kind",
+      "type": "string"
+     },
+     "on": {
+      "title": "On",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "kind",
+     "on"
+    ],
+    "title": "KindIn",
+    "type": "object"
+   },
    "LastSaleOut": {
     "additionalProperties": false,
     "properties": {
@@ -4884,6 +4918,17 @@
    "LeagueIn": {
     "additionalProperties": false,
     "properties": {
+     "kickoff": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Kickoff"
+     },
      "leagueId": {
       "pattern": "^\\d{1,25}$",
       "title": "Leagueid",
@@ -4902,9 +4947,15 @@
       "type": "string"
      },
      "recap": {
-      "default": false,
-      "title": "Recap",
-      "type": "boolean"
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Recap"
      },
      "timeZone": {
       "default": "",
@@ -4919,9 +4970,15 @@
       "type": "string"
      },
      "waivers": {
-      "default": false,
-      "title": "Waivers",
-      "type": "boolean"
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Waivers"
      }
     },
     "required": [
@@ -5152,6 +5209,35 @@
      "leagues"
     ],
     "title": "LeaguesOut",
+    "type": "object"
+   },
+   "LeaveIn": {
+    "additionalProperties": false,
+    "properties": {
+     "leagueId": {
+      "pattern": "^\\d{1,25}$",
+      "title": "Leagueid",
+      "type": "string"
+     },
+     "out": {
+      "title": "Out",
+      "type": "boolean"
+     },
+     "platform": {
+      "enum": [
+       "sleeper",
+       "espn"
+      ],
+      "title": "Platform",
+      "type": "string"
+     }
+    },
+    "required": [
+     "platform",
+     "leagueId",
+     "out"
+    ],
+    "title": "LeaveIn",
     "type": "object"
    },
    "LeftOutOut": {
@@ -13137,6 +13223,14 @@
       ],
       "title": "Newswindow"
      },
+     "notes": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Notes",
+      "type": "array",
+      "x-omitted": true
+     },
      "overRoster": {
       "anyOf": [
        {
@@ -13146,14 +13240,6 @@
         "type": "null"
        }
       ],
-      "x-omitted": true
-     },
-     "notes": {
-      "items": {
-       "type": "string"
-      },
-      "title": "Notes",
-      "type": "array",
       "x-omitted": true
      },
      "played": {
@@ -13896,8 +13982,23 @@
       "title": "Found",
       "type": "boolean"
      },
+     "kickoff": {
+      "default": true,
+      "title": "Kickoff",
+      "type": "boolean"
+     },
      "leagueId": {
       "title": "Leagueid",
+      "type": "string"
+     },
+     "muted": {
+      "default": false,
+      "title": "Muted",
+      "type": "boolean"
+     },
+     "name": {
+      "default": "",
+      "title": "Name",
       "type": "string"
      },
      "platform": {
@@ -14668,6 +14769,47 @@
     ]
    }
   },
+  "/api/v1/alerts/kinds": {
+   "post": {
+    "operationId": "switch_kind_api_v1_alerts_kinds_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/KindIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LeaguesOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Switch Kind",
+    "tags": [
+     "alerts"
+    ]
+   }
+  },
   "/api/v1/alerts/leagues": {
    "post": {
     "operationId": "watch_league_api_v1_alerts_leagues_post",
@@ -14704,6 +14846,68 @@
      }
     },
     "summary": "Watch League",
+    "tags": [
+     "alerts"
+    ]
+   }
+  },
+  "/api/v1/alerts/leagues/leave": {
+   "post": {
+    "operationId": "leave_league_api_v1_alerts_leagues_leave_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/LeaveIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LeaguesOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Leave League",
+    "tags": [
+     "alerts"
+    ]
+   }
+  },
+  "/api/v1/alerts/off": {
+   "post": {
+    "operationId": "all_off_api_v1_alerts_off_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DevicesOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "All Off",
     "tags": [
      "alerts"
     ]

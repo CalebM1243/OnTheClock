@@ -221,7 +221,7 @@ class DeadlineAlerts:
                 wanted = [
                     x
                     for x in await asyncio.to_thread(self.store.leagues, account)
-                    if x.waivers
+                    if x.wants_waivers
                     and x.platform in self.readers
                     and by_day(now, x.zone)
                     and (account, x.platform, x.league_id) not in self._next
