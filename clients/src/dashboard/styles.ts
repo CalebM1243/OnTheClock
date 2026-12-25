@@ -15,7 +15,7 @@ html, body { height: 100%; }
 @media (min-width: 560px) { #app:has(> .otc) { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); box-sizing: border-box; } }
 .otd-setup { width: 100%; max-width: 440px; margin: auto; padding: 32px 22px; box-sizing: border-box; display: flex; flex-direction: column; gap: 18px; }
 .ots-frame > .otd-setup { margin: 0; max-width: 560px; padding: var(--ot-space-2) 0 0; }
-.otd-setup h1 { margin: 0; font-size: var(--ot-text-xl); display: flex; gap: 10px; align-items: center; }
+.otd-setup h1 { margin: 0; font: 700 var(--ot-text-title)/1.1 var(--ot-font-head); display: flex; gap: 10px; align-items: center; }
 .otd-setup h1 svg { color: var(--ot-accent-text); }
 .otd-setup p { margin: 0 0 6px; color: var(--ot-muted); }
 .otd-setup label { display: flex; flex-direction: column; gap: 6px; font-weight: 600; font-size: var(--ot-text-sm); color: var(--ot-text); }

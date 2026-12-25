@@ -79,6 +79,7 @@ export const LEAGUE_CSS = `
    bottom padding is all that is left under the words. */
 .ots-card > .otl-more:last-child:not([open]), .otl-chooser > .otl-more:last-child:not([open]) { margin-bottom: calc((var(--ot-control) - 1.4em) / -2); }
 .ots-card .otl-more .otl-note { margin-top: 0; }
+.ots-card > .otl-note + .ot-btn { margin-top: var(--ot-space-3); }
 .otl-sure-fold > summary { gap: 0 var(--ot-space-1); }
 .otl-sure { margin: 0 0 var(--ot-space-3); font-size: var(--ot-text-sm); color: var(--ot-text-2); font-weight: 600; }
 .otl-slow { color: var(--ot-muted); }
@@ -95,11 +96,12 @@ export const LEAGUE_CSS = `
 .otl-menu-group { display: flex; flex-direction: column; gap: var(--ot-space-2); }
 .otl-menu ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .ots-frame .otl-menu button { display: flex; flex-direction: row; align-items: center; gap: var(--ot-space-3); width: 100%; min-height: var(--ot-control); padding: var(--ot-space-2) 0; box-sizing: border-box; border: 0; border-bottom: 1px solid var(--ot-line); border-radius: 0; white-space: normal; background: transparent; color: var(--ot-text); font: inherit; text-align: left; cursor: pointer; }
+.ots-frame .otl-menu li:last-child button { border-bottom: 0; }
 .otl-menu-text { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; gap: 2px; }
 .otl-menu-tile { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; width: 40px; height: 40px; border-radius: var(--ot-radius-md); background: var(--ot-inset); color: var(--ot-accent); }
 .otl-menu-go { display: inline-flex; flex: 0 0 auto; color: var(--ot-muted); }
 .otl-menu-text span { overflow-wrap: anywhere; color: var(--ot-muted); font-size: var(--ot-text-sm); }
-.ots-frame .otl-back { align-self: flex-start; min-height: 44px; margin: calc(-1 * var(--ot-space-2)) 0 calc(-1 * var(--ot-space-2)) -6px; padding: 0 var(--ot-space-2) 0 0; border: 0; background: transparent; color: var(--ot-text-2); gap: var(--ot-space-1); }
+.ots-frame .otl-back { align-self: flex-start; min-height: 44px; margin: calc(-1 * var(--ot-space-1)) 0 calc(-1 * var(--ot-space-1)) -6px; padding: 0 var(--ot-space-2) 0 0; border: 0; background: transparent; color: var(--ot-text-2); gap: var(--ot-space-1); }
 .ots-frame .otl-back:hover:not(:disabled) { color: var(--ot-text); text-decoration: underline; text-underline-offset: 3px; }
 .otl-week { display: flex; flex-direction: column; gap: var(--ot-space-2); }
 .otl-week h2, .otl-week p { margin: 0; }

@@ -41,7 +41,7 @@ export function signed(value: number): string {
 
 /** "Name (RB), pick 14" or, in an auction, "Name (RB), $42". */
 export function pickText(pick: SeasonDraftPick, auction: boolean): string {
-  const where = auction && pick.amount !== null ? `$${pick.amount}` : `pick ${pick.pickNo}`;
+  const where = auction && pick.amount !== null ? `$${pick.amount}` : `pick\u00a0${pick.pickNo}`;
   return `${pick.name}${pick.position === null ? "" : ` (${pick.position})`}, ${where}`;
 }
 
@@ -328,8 +328,8 @@ export function PickScatter(props: { readonly report: SeasonDraftReport }): JSX.
       <p class="otl-note">
         The side numbers are starting-lineup points. The line is what each slot returned across this
         league. Filled green dots beat it, hollow red dots fell short
-        {counted.some((p) => p.keeper) ? "; grey dots are keepers" : ""}. Hover a dot for the
-        player.
+        {counted.some((p) => p.keeper) ? "; grey dots are keepers" : ""}. Hover or touch a dot for
+        the player.
       </p>
     </>
   );

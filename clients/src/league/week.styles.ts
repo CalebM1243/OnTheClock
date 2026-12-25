@@ -90,7 +90,7 @@ export const WEEK_CSS = `
   .otl-half-out .op-logo { display: flex; }
   .otl-half-out .otl-half-words { flex-direction: column; flex-wrap: nowrap; align-items: flex-start; gap: 2px; }
 }
-.otl-job-right { display: flex; flex-direction: column; align-items: flex-end; flex: none; min-width: 76px; max-width: 104px; text-align: right; }
+.otl-job-right { display: flex; flex-direction: column; align-items: flex-end; flex: none; min-width: 76px; max-width: 116px; text-align: right; }
 .otl-job-pts { font-family: var(--ot-font-head); font-size: var(--ot-text-lg); line-height: 1.15; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .otl-weekbest .op-lead { margin-right: 12px; }
 @media (min-width: 900px) { .otl-weekbest .op-s { --d: 40px; } }

@@ -246,7 +246,7 @@ function YourAccount(props: {
       </dl>
       <button
         type="button"
-        class="ota-signout"
+        class="ot-btn"
         disabled={busy}
         onClick={() => {
           setBusy(true);
@@ -302,7 +302,7 @@ function OnYourDevices(props: {
 
 function KeptList(props: { readonly items: readonly KeptOut[] }): JSX.Element {
   return (
-    <dl class="ota-facts">
+    <dl class="ota-facts ota-counts">
       {props.items.map((kept) => (
         <Fragment key={kept.what}>
           <dt>{kept.what}</dt>

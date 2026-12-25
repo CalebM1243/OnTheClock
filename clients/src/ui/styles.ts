@@ -394,8 +394,8 @@ button.otc-foot:focus-visible { outline: 2px solid var(--link); outline-offset: 
 .otc-lineup th, .otc-lineup td { padding: 8px 4px; text-align: left; border-top: 1px solid var(--line-soft); }
 .otc-lineup th:first-child { padding-left: 0; } .otc-lineup td:last-child, .otc-lineup th:last-child { padding-right: 0; text-align: right; }
 .otc-lineup thead th { border-top: 0; font-size: 13px; font-weight: 600; color: var(--muted); }
-.otc-lineup tbody th { font-weight: 700; overflow-wrap: anywhere; }
-.otc-lineup td:nth-child(2) { overflow-wrap: anywhere; }
+.otc-lineup tbody th { font-weight: 700; overflow-wrap: break-word; }
+.otc-lineup td:nth-child(2) { overflow-wrap: break-word; }
 .otc-lineup td.num { white-space: nowrap; }
 .otc-lineup tr[data-tone="strong"] th { color: var(--good); }
 .otc-lineup tr[data-tone="weak"] th { color: var(--low); }
@@ -449,6 +449,22 @@ button.otc-foot:focus-visible { outline: 2px solid var(--link); outline-offset: 
   .otc-news summary { line-height: 40px; }
   .otc-finding-links a { min-height: 40px; }
   button.otc-foot { padding-bottom: max(10px, env(safe-area-inset-bottom)); }
+}
+
+/* A phone: the four chances two by two, as "1st–6th" does not fit a quarter of the card. */
+@media (max-width: 430px) { .otc-odds-grid { grid-template-columns: 1fr 1fr; } }
+/* The narrowest phones: nothing pushed off the edge, no name broken inside a word. */
+@media (max-width: 359px) {
+  .otc-head { padding-left: 12px; padding-right: 12px; gap: 8px; }
+  .otc-brand { font-size: 18px; }
+  .otc-head-right { gap: 8px; }
+  .otc-status { white-space: nowrap; }
+  .otc-head:has(.otc-dot:not([data-tone="live"])) .otc-brand { gap: 0; font-size: 0; }
+  .otc-icon-btn { flex: none; }
+  .otc-tab { font-size: 13px; padding: 0 2px; white-space: nowrap; }
+  .otc-best { gap: 8px; }
+  .otc-best .op-l { --d: 48px; }
+  .otc-best-name { font-size: 20px; }
 }
 
 .otc-pill { all: initial; display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px 0 12px; border-radius: 20px; background: var(--bg); color: var(--text); border: 1px solid var(--line); box-shadow: 0 8px 24px var(--shadow); font: 600 13px/1 system-ui, sans-serif; cursor: pointer; font-variant-numeric: tabular-nums; }

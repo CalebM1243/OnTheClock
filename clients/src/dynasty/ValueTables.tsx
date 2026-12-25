@@ -150,7 +150,7 @@ function PlayerTable(props: {
       <PlayerRows shown={shown} topValue={topValue} />
       {shown.length === 0 ? <p class="ots-meaning">No player matches.</p> : null}
       {all.length > shown.length && (
-        <button type="button" class="ot-btn" onClick={() => setLimit((n) => n + PAGE)}>
+        <button type="button" class="ot-btn otdy-more" onClick={() => setLimit((n) => n + PAGE)}>
           Show more
         </button>
       )}

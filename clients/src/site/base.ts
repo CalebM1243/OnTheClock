@@ -16,6 +16,8 @@ html, body { margin: 0; min-height: 100%; background: var(--ot-bg); color: var(-
 :where(a) { color: var(--ot-link); text-underline-offset: 2px; }
 :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible { outline: 2px solid var(--ot-focus); outline-offset: 2px; }
 :where(h1, h2, h3, h4) { line-height: 1.25; text-wrap: balance; }
+/* No lone last word. */
+:where(.ots-card, .ots-page, .ots-title, .ots-empty, .ots-about, .ots-problem, .otl-calm) > p, .ots-meaning, .ots-footer, .otl-note, .otl-menu-text span { text-wrap: pretty; }
 :where(input[type="checkbox"], input[type="radio"]) { accent-color: var(--ot-accent-mark); width: 18px; height: 18px; }
 .ot-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .num { font-variant-numeric: tabular-nums; }
@@ -51,6 +53,7 @@ html, body { margin: 0; min-height: 100%; background: var(--ot-bg); color: var(-
 /* The one number-strip under a page's title: a line under it instead of a fill. */
 .ots-card[data-plain="rule"] { background: transparent; border: 0; border-bottom: 1px solid var(--ot-line); border-radius: 0; padding: var(--ot-space-3) 0 var(--ot-space-4); }
 /* A warning keeps its red edge: the line carries meaning. */
+.ots-card[data-plain="rule"]:has(+ .ot-sitefoot) { border-bottom: 0; }
 .ots-card[data-tone="danger"] { border: 2px solid var(--ot-bad); }
 /* This week's and Lineup's matchup card on a phone: the first jobs must still fit the screen. */
 @media (max-width: 520px) { .ots-card.otl-match { padding-top: var(--ot-space-2); padding-bottom: var(--ot-space-2); } }
@@ -84,6 +87,7 @@ html, body { margin: 0; min-height: 100%; background: var(--ot-bg); color: var(-
 /* The one fold of explanations: a line above it, no fill of its own (never a card in a card). */
 .ots-about { margin-top: var(--ot-space-3); border-top: 1px solid var(--ot-line); font-size: var(--ot-text-sm); color: var(--ot-muted); }
 .ots-frame .ots-about > summary { display: flex; align-items: center; min-height: var(--ot-control); padding: 0; line-height: 1.4; color: var(--ot-muted); }
+.ots-frame .ots-about > summary + p:has(button) { margin-top: var(--ot-space-2); }
 .ots-frame .ots-about p { margin: 0 0 var(--ot-space-3); color: var(--ot-muted); font-size: var(--ot-text-sm); font-weight: 400; }
 .ots-frame details.ots-card > summary { display: flex; gap: 0 var(--ot-space-1); align-items: center; min-height: 48px; padding: 0; line-height: 1.4; }
 .ots-frame details.ots-card[open] { padding-bottom: var(--ot-space-4); }
@@ -147,7 +151,7 @@ const SWITCHES = `
 /* In a Windows contrast theme the chosen one takes the system's highlight. */
 @media (forced-colors: active) { .ot-seg button[aria-pressed="true"], .otl-platforms button[aria-pressed="true"], .ot-chips button[aria-pressed="true"] { background: Highlight; color: HighlightText; border-color: Highlight; forced-color-adjust: none; } }
 
-.ot-tabbar { display: flex; gap: var(--ot-space-1); overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--ot-line); margin: 0 calc(-1 * var(--ot-space-1)); padding: 0 var(--ot-space-1); max-width: 100vw; box-sizing: border-box; }
+.ot-tabbar { display: flex; gap: var(--ot-space-1); overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--ot-line); margin: 0; padding: 0; max-width: 100vw; box-sizing: border-box; }
 .ot-tabbar::-webkit-scrollbar { display: none; }
 .ot-tabbar button { flex: none; min-height: var(--ot-control); padding: 0 var(--ot-space-3); border: 0; border-bottom: 2px solid transparent; position: relative; background: transparent; color: var(--ot-muted); font: inherit; font-size: var(--ot-text-sm); font-weight: 600; white-space: nowrap; cursor: pointer; }
 .ot-tabbar button:hover { color: var(--ot-text); }
@@ -165,7 +169,7 @@ const BITS = `
 .ot-badge[data-tone="good"] { background: var(--ot-good-bg); border-color: var(--ot-good-line); color: var(--ot-good); }
 .ot-badge[data-tone="bad"] { background: var(--ot-bad-bg); border-color: var(--ot-bad-line); color: var(--ot-bad); }
 /* Filter chips: one of a few, chosen white like .ot-seg. Amber is for actions only. */
-.ot-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.ot-chips { display: flex; flex-wrap: wrap; gap: var(--ot-space-2); }
 .ot-chips button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: var(--ot-control); min-width: 48px; padding: 0 14px; border-radius: var(--ot-radius-pill); border: 1px solid var(--ot-line-strong); background: transparent; color: var(--ot-text-2); font: inherit; font-size: var(--ot-text-sm); font-weight: 600; cursor: pointer; }
 .ot-chips button:hover { border-color: var(--ot-muted); }
 .ot-chips button[aria-pressed="true"] { background: var(--ot-text); border-color: var(--ot-text); color: var(--ot-bg); }

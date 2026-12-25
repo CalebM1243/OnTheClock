@@ -130,6 +130,9 @@ export const SITE_NAV_CSS = `
 }
 .ot-sitefoot { display: flex; flex-wrap: wrap; gap: 2px 4px; justify-content: center; margin-top: var(--ot-space-4, 16px); padding-top: var(--ot-space-3, 12px); border-top: 1px solid var(--ot-line, #2a323c); font-size: var(--ot-text-sm); }
 .ot-sitefoot a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; color: var(--ot-muted, #9aa6b2); text-decoration: none; }
+/* A phone: all four in one row, or two by two where they do not fit; never one left over. */
+@media (max-width: 520px) { .ot-sitefoot { gap: 2px 0; justify-content: space-between; } .ot-sitefoot a { padding: 0 var(--ot-space-1, 4px); } }
+@media (max-width: 374px) { .ot-sitefoot { display: grid; grid-template-columns: 1fr 1fr; } .ot-sitefoot a { justify-content: center; } }
 .ot-sitefoot a:hover { color: var(--ot-text, #f8f1e6); }
 .ot-sitefoot a[aria-current="page"] { color: var(--ot-text, #f8f1e6); font-weight: 650; }
 @media print { .ot-sitefoot { display: none; } }

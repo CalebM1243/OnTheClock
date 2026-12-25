@@ -134,9 +134,9 @@ describe("draft vs reality page", () => {
     expect(teamName({ "3": "Little Lambs" }, 3)).toBe("Little Lambs");
     expect(teamName({}, 3)).toBe("Team 3");
     expect(teamName(undefined, 3)).toBe("Team 3");
-    expect(pickText(STAR, false)).toBe("Star Back (RB), pick 1");
+    expect(pickText(STAR, false)).toBe("Star Back (RB), pick\u00a01");
     expect(pickText(pick({ amount: 42, position: null }), true)).toBe("Star Back, $42");
-    expect(pickText(pick({ amount: null }), true)).toBe("Star Back (RB), pick 1");
+    expect(pickText(pick({ amount: null }), true)).toBe("Star Back (RB), pick\u00a01");
   });
 
   it("shows grades, steals, busts and the best of each round", async () => {

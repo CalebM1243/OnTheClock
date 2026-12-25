@@ -132,8 +132,10 @@ function AlertItem(props: {
     <li class={`otl-move otl-alert otl-alert-${alert.kind}`}>
       <strong>
         <Pic player={alert.player} />
-        {label(alert.player)} <span class="otl-tag">{status}</span>
-        {fresh && <span class="otl-tag otl-tag-new">New</span>}
+        <span>
+          {label(alert.player)} <span class="otl-tag">{status}</span>{" "}
+          {fresh && <span class="otl-tag otl-tag-new">New</span>}
+        </span>
       </strong>
       <span class="otl-gain" data-none={alert.pointsAtStake < 0.05}>
         {onLineupTab(alert) && alert.pointsAtStake < 0.05 ? "In your lineup" : stakeText(alert)}
@@ -186,6 +188,9 @@ export const ALERTS_CSS = `
 .otl-alert .otl-gain[data-none="true"] { color: var(--ot-muted); font-weight: 600; }
 /* Side by side on a phone, a long verdict squeezes the player name onto three lines. */
 @media (max-width: 480px) { .otl-alert .otl-gain { grid-column: 1 / -1; text-align: left; } }
+.otl-alert > strong { display: flex; align-items: center; }
+.otl-alert > strong .op-lead { flex: none; }
+.otl-alert > strong .otl-tag { margin-left: 0; }
 .otl-tag { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: var(--ot-radius-sm); background: var(--ot-raised); color: var(--ot-text-2); font-size: var(--ot-text-xs); font-weight: 600; vertical-align: middle; }
 .otl-tag-new { background: var(--ot-accent); color: var(--ot-accent-ink); }
 `;

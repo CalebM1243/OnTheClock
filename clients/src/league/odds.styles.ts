@@ -13,7 +13,7 @@ export const ODDS_CSS = `
 .otl-picked .otl-end { fill: var(--ot-link); font-size: var(--ot-text-xs); font-weight: 700; }
 .otl-swing { fill: none; stroke: var(--ot-text); stroke-width: 2; }
 .otl-legend { display: flex; flex-direction: column; }
-.ots-frame .otl-legend button { display: flex; align-items: center; gap: var(--ot-space-3); width: 100%; min-height: 48px; padding: var(--ot-space-2); margin: 0; box-sizing: border-box; border: 0; border-radius: var(--ot-radius-md); background: transparent; color: var(--ot-text); font: inherit; text-align: left; white-space: normal; cursor: pointer; }
+.ots-frame .otl-legend button { display: flex; align-items: center; gap: var(--ot-space-3); width: calc(100% + 2 * var(--ot-space-2)); min-height: 48px; padding: var(--ot-space-2); margin: 0 calc(-1 * var(--ot-space-2)); box-sizing: border-box; border: 0; border-radius: var(--ot-radius-md); background: transparent; color: var(--ot-text); font: inherit; text-align: left; white-space: normal; cursor: pointer; }
 .ots-frame .otl-legend button:hover { background: var(--ot-raised); }
 .ots-frame .otl-legend button[aria-pressed="true"] { background: var(--ot-raised); box-shadow: inset 3px 0 0 var(--ot-series-2); }
 .otl-legend button[aria-pressed="true"] .otl-meter > span { background: var(--ot-series-2); }

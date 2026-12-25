@@ -35,7 +35,7 @@ export const LINEUP_CSS = `
 .otl-swap:first-child { padding-top: 0; }
 .otl-swaps:last-child > .otl-swap:last-child, .otl-lone > .otl-swap { padding-bottom: 0; }
 .otl-swap + .otl-swap { border-top: 1px solid var(--ot-line); }
-.otl-hole .otl-effect + .ot-btn { margin-top: var(--ot-space-2); }
+.otl-hole .otl-effect + .ot-btn { margin-top: var(--ot-space-3); }
 section.otl-danger { border: 2px solid var(--ot-bad); }
 .ots-card .otl-warning { margin: 0 0 var(--ot-space-3); color: var(--ot-bad); font-weight: 700; }
 .otl-mine td { font-weight: 700; }
@@ -69,14 +69,14 @@ section.otl-danger { border: 2px solid var(--ot-bad); }
 .otl-checked li { display: flex; gap: var(--ot-space-3); color: var(--ot-text-2); font-size: var(--ot-text-sm); line-height: 1.45; }
 .otl-checked span { flex: none; color: var(--ot-good); line-height: 0; }
 .otl-rows { list-style: none; margin: 0; padding: 0; }
-.otl-rows li { display: flex; align-items: center; min-height: 60px; min-width: 0; border-bottom: 1px solid var(--ot-line); }
+.otl-rows li { display: flex; align-items: center; box-sizing: border-box; min-height: 60px; padding: var(--ot-space-2) 0; min-width: 0; border-bottom: 1px solid var(--ot-line); }
 .otl-rows .op-lead { flex: none; }
 .otl-row-words { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding-right: var(--ot-space-3); overflow-wrap: anywhere; }
 .otl-row-words strong { font-weight: 650; line-height: 1.25; }
 .otl-rows li:last-child { border-bottom: 0; }
 /* The roster is the page's least important list: one line a player on a phone. */
 @media (max-width: 899px) {
-  .otl-rows li { min-height: 44px; }
+  .otl-rows li { min-height: 48px; }
   .otl-rows .op-pic { --d: 28px; }
   .otl-row-words { flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 0 var(--ot-space-2); }
 }

@@ -50,6 +50,9 @@ export const DYNASTY_CSS = `
 .otdy-list td { padding-top: 0; padding-bottom: 0; height: 60px; vertical-align: middle; }
 .ots-card table.otdy-list { display: table; width: 100%; }
 .otdy-list .op-cell { min-width: 0; }
+.otdy-more { margin-top: var(--ot-space-3); }
+.otdy-values { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ot-space-3); }
+.otdy-values[hidden] { display: none; }
 .otdy-rank { width: 32px; color: var(--ot-muted); font-variant-numeric: tabular-nums; }
 .otdy-curve { position: relative; width: 100%; touch-action: pan-y; }
 .otdy-curve svg { display: block; max-width: 100%; }
@@ -67,6 +70,7 @@ export const DYNASTY_CSS = `
 .otdy-bar i { display: block; height: 100%; background: var(--ot-accent-mark); }
 .otdy-short { display: none; }
 @media (max-width: 520px) {
+  .otdy-list .op-cell, .otdy-list .op-name { white-space: normal; overflow-wrap: anywhere; }
   .otdy-valcell { width: 72px; }
   .otdy-bar { width: 56px; }
   .otdy-long { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

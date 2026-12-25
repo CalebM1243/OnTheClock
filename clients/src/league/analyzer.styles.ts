@@ -6,6 +6,7 @@ export const ANALYZER_CSS = `
 @media (min-width: 700px) { .otl-trade-cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--ot-space-4); } }
 .otl-trade-team { min-width: 0; display: flex; flex-direction: column; gap: var(--ot-space-3); }
 .otl-side-top { display: flex; align-items: center; gap: var(--ot-space-3); min-width: 0; }
+.otl-side-top + * { margin-top: var(--ot-space-1); }
 .otl-side-words { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; }
 .otl-side-words label { min-width: 0; }
 .ots-card .otl-side-words h2 { margin: 0; color: var(--ot-muted); font-size: var(--ot-text-sm); font-weight: 600; line-height: 1.3; }
@@ -50,6 +51,8 @@ export const ANALYZER_CSS = `
 .otl-picked { margin: 0; max-width: 100%; color: var(--ot-text-2); font-size: var(--ot-text-sm); overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 /* On a phone "Analyze trade" is always in reach, however long the roster above it. */
 @media (max-width: 699px) { .otl-analyze-bar { position: sticky; bottom: 0; z-index: 3; margin: 0 calc(-1 * var(--ot-space-3)); padding: var(--ot-space-3) var(--ot-space-3) max(var(--ot-space-3), env(safe-area-inset-bottom, 0px)); background: linear-gradient(transparent, var(--ot-bg) 12px); } }
+/* With the keyboard up there is no room for it: it waits at its place under the teams. */
+.otl-analyzer:has(input:focus) .otl-analyze-bar { position: static; }
 @media (min-width: 700px) { .otl-analyze-bar .ot-btn { width: 320px; } }
 .otl-verdict { display: flex; align-items: center; gap: var(--ot-space-3); }
 .otl-verdict strong { font-family: var(--ot-font-head); font-size: var(--ot-text-xl); line-height: 1.15; }

@@ -151,7 +151,7 @@ function Body(p: {
   const choice = <FormatChoice format={p.format} onFormat={p.onFormat} />;
   return (
     <div class="ots-page">
-      <div hidden={p.view !== "values"}>
+      <div class="otdy-values" hidden={p.view !== "values"}>
         <ValueList values={loaded.values} choice={choice} />
       </div>
       <div hidden={p.view !== "trade"}>
