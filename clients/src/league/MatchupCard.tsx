@@ -422,11 +422,11 @@ function useMoved(lineup: LineupOut, bar: Bar, stage: Stage): Moved | null {
 /** The tag's few words. With no score known the card's big numbers are projections, so they
  * aren't called scores. */
 function oldWords(known: boolean, read: string): string {
-  if (read === "") return known ? "Older scores" : "Older ESPN read";
-  return known ? `Scores from ${read}` : `ESPN read ${read}`;
+  if (read === "") return known ? "Older scores" : "Older read";
+  return known ? `Scores from ${read}` : `Last read ${read}`;
 }
 
-/** Once games have begun or ended since ESPN was read: "Scores from Sun 11:22 AM", or "ESPN
+/** Once games have begun or ended since ESPN was read: "Scores from Sun 11:22 AM", or "Last
  * read Sat 7:20 PM" when nobody had scored by then, and the whole sentence for it; `null` while
  * the scores are current. */
 export function oldScores(lineup: LineupOut): { words: string; said: string } | null {

@@ -161,7 +161,7 @@ left, taken as 195 minutes from kickoff, and the page calls the odds rough.
   from the same count (`left_names`, `opponent_left_names`). Both lineups on a phone puts
   the rows still to play first once half the rows are done.
 * **An old ESPN read on a phone** (issue #1716): the card's tag says "Scores from Sat 7:20
-  PM" ("ESPN read Sat 7:20 PM" when nothing had scored by then), and the full sentence is in
+  PM" ("Last read Sat 7:20 PM" when nothing had scored by then), and the full sentence is in
   "About these numbers" instead of in the card.
 * **An old ESPN read** (issue #811). A starter's game that kicked off after the read has
   no score in it. The page then says "Games have started since ESPN was read (Wed 7:10

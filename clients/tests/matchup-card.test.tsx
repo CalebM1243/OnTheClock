@@ -508,7 +508,7 @@ describe("an older ESPN read on a phone (#1716)", () => {
   it("says it before anything had scored at the read, without calling them scores", () => {
     card({ ...stale, live: { ...stale.live!, points: 0, opponentPoints: 0, known: false } });
     const tag = document.querySelector(".otl-stage")!;
-    expect(tag.querySelector("[aria-hidden]")?.textContent).toMatch(/^ESPN read \w/);
+    expect(tag.querySelector("[aria-hidden]")?.textContent).toMatch(/^Last read \w/);
     expect(tag.querySelector(".ot-sr")?.textContent).toContain("Games have started since");
   });
 

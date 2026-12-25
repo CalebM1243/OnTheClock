@@ -409,7 +409,7 @@ describe("the Lineup tab's words", () => {
     cleanup();
     view({ ...LINEUP, live: { ...live, points: 0, opponentPoints: 0, known: false } });
     const tag = document.querySelector(".otl-match .otl-stage [aria-hidden]");
-    expect(tag?.textContent).toMatch(/^ESPN read /);
+    expect(tag?.textContent).toMatch(/^Last read /);
     expect(document.body.textContent).toContain("Games have started since ESPN was read (");
     vi.unstubAllGlobals();
   });
