@@ -15,6 +15,8 @@ export const WEEK_CSS = `
 .otl-match::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: var(--ot-radius-lg); background: radial-gradient(110% 150% at 0 0, color-mix(in srgb, var(--ot-accent) 46%, transparent), transparent 66%); opacity: .4; pointer-events: none; transition: opacity .4s ease-out; }
 .otl-match[data-ahead="true"]::before { opacity: .85; }
 .otl-match[data-ahead="false"]::before, .otl-match[data-won="false"]::before { opacity: 0; }
+/* Once games are on, a phone has room beside the week for the score line only; the card itself is further down. */
+@media (max-width: 599px) { .otl-match:not([data-stage="before"]) .otl-alertlink { display: none; } }
 /* A win is lit; a loss is left plain. Once it is final the loser's score steps back. */
 .otl-match[data-won="true"] { background: conic-gradient(from 200deg at 0 0, transparent 64deg, color-mix(in srgb, var(--ot-accent) 10%, transparent) 64deg 70deg, transparent 70deg 78deg, color-mix(in srgb, var(--ot-accent) 8%, transparent) 78deg 88deg, transparent 88deg), linear-gradient(var(--ot-lead-top), var(--ot-surface)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ot-accent-mark) 45%, transparent), var(--ot-lead-shadow); }
 .otl-match[data-won="true"]::before { opacity: 1; }
