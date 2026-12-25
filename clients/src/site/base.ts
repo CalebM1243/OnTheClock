@@ -225,7 +225,7 @@ const LEAGUE_BAR = `
 .ots-ready-head span { min-width: 0; overflow-wrap: anywhere; }
 .ots-ready ul { list-style: none; margin: 0 0 var(--ot-space-2); padding: 0; display: flex; flex-direction: column; gap: var(--ot-space-2); }
 .ots-ready li { display: flex; gap: var(--ot-space-2); font-size: var(--ot-text-sm); }
-.ots-ready-mark { flex: none; width: 1.2em; text-align: center; font-weight: 700; }
+.ots-ready-mark { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 1.5em; color: var(--ot-muted); }
 .ots-ready-done .ots-ready-mark { color: var(--ot-good); }
 .ots-ready-warn .ots-ready-mark { color: var(--ot-warn); }
 .ots-ready-text { min-width: 0; overflow-wrap: anywhere; }

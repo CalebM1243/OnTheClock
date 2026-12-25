@@ -61,6 +61,18 @@ const DRAWINGS: Record<string, readonly Part[]> = {
   plus: ["M5 12h14", "M12 5v14"],
   clock: ["M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z", "M12 7v5l3 2"],
   check: ["M20 6 9 17l-5-5"],
+  circle: [{ tag: "circle", cx: "12", cy: "12", r: "10" }],
+  "triangle-alert": [
+    "m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3",
+    "M12 9v4",
+    "M12 17h.01",
+  ],
+  printer: [
+    "M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2",
+    "M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6",
+    { tag: "rect", x: "6", y: "14", width: "12", height: "8", rx: "1" },
+  ],
+  timer: ["M10 2h4", "m12 14 3-3", { tag: "circle", cx: "12", cy: "14", r: "8" }],
 } as const;
 
 type Part = string | { readonly [attribute: string]: string };
@@ -81,7 +93,11 @@ export type IconName =
   | "x"
   | "plus"
   | "check"
-  | "clock";
+  | "clock"
+  | "circle"
+  | "triangle-alert"
+  | "printer"
+  | "timer";
 
 export const ICON_NAMES = Object.keys(DRAWINGS) as readonly IconName[];
 

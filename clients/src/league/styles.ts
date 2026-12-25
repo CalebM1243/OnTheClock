@@ -62,10 +62,8 @@ export const LEAGUE_CSS = `
 .otl-find { display: grid; grid-template-columns: 1fr auto; gap: var(--ot-space-3); align-items: end; }
 .otl-find label { display: flex; flex-direction: column; gap: var(--ot-space-1); min-width: 0; }
 @media (max-width: 480px) { .otl-find { grid-template-columns: 1fr; } }
-.otl-chooser .otl-platforms button { flex: 1 1 0; }
-.otl-chooser .otl-platforms { align-self: stretch; margin-bottom: var(--ot-space-1); }
 .otl-chooser .ots-status { padding: var(--ot-space-3) 0; }
-.otl-paste .otl-find { padding-bottom: var(--ot-space-2); }
+.otl-paste .otl-find { padding-top: var(--ot-space-1); }
 .otl-leagues { list-style: none; margin: 0; padding: 0; }
 .otl-leagues > li + li { border-top: 1px solid var(--ot-line); }
 .ots-frame .otl-leagues button { display: flex; align-items: center; gap: var(--ot-space-3); width: 100%; min-height: 60px; padding: 10px 0; border: 0; border-radius: var(--ot-radius-sm); background: none; color: var(--ot-text); font: inherit; text-align: left; white-space: normal; cursor: pointer; }
@@ -73,9 +71,6 @@ export const LEAGUE_CSS = `
 .ots-frame .otl-leagues button .ots-icon { flex: none; color: var(--ot-muted); }
 .ots-frame .otl-leagues button[aria-pressed="true"] .ots-team { box-shadow: 0 0 0 2px var(--ot-surface), 0 0 0 4px var(--ot-accent-mark); }
 .ots-frame .otl-leagues button[aria-pressed="true"] .otl-league-name { color: var(--ot-accent-text); }
-.otl-gives { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--ot-space-4); }
-.otl-gives > li { display: flex; align-items: center; gap: var(--ot-space-3); }
-.otl-give-icon { flex: none; display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: var(--ot-radius-md); background: var(--ot-raised); color: var(--ot-text-2); }
 .otl-old-read { display: block; color: var(--ot-muted); font-size: var(--ot-text-sm); font-weight: 400; overflow-wrap: anywhere; }
 .otl-league-name { font-weight: 600; max-width: 100%; overflow-wrap: anywhere; }
 .otl-league-meta { color: var(--ot-muted); font-size: var(--ot-text-sm); }

@@ -79,7 +79,7 @@ describe("the League page and Your league", () => {
     saveChoice(store, { leagueId: A, username: "me" });
     open(store);
     fireEvent.click(screen.getByRole("button", { name: "Switch league" }));
-    fireEvent.click(screen.getByRole("button", { name: "ESPN" }));
+    fireEvent.click(screen.getByRole("button", { name: /^ESPN/ }));
     expect(loadPlatform(store)).toBe("espn");
     cleanup();
     open(store);

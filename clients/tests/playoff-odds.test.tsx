@@ -518,11 +518,10 @@ describe("the league page's playoff odds tab", () => {
     const store = new Store();
     savePlatform(store, "espn");
     app(store, () => Promise.resolve(answer(200, [])));
-    openTab("Playoff odds");
-    await screen.findByText(/No ESPN league yet: open your league on ESPN with the extension\./);
-    expect(screen.getByRole("link", { name: "Get the extension" }).getAttribute("href")).toBe(
-      "/app/extension/",
-    );
+    // Nothing for any tab to read: the start page says how a league gets here.
+    await screen.findByRole("heading", { level: 1, name: "Find your team" });
+    const get = await screen.findByRole("link", { name: "Get the extension" });
+    expect(get.getAttribute("href")).toBe("/app/extension/");
   });
 
   it("says the visit is old when a league was known before", async () => {

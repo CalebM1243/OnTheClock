@@ -778,6 +778,8 @@ describe("practicing an ESPN league", () => {
     refuse = false;
     fireEvent.input(screen.getByLabelText("Access key"), { target: { value: "otc_good" } });
     fireEvent.click(screen.getByRole("button", { name: "Use this key" }));
-    await waitFor(() => expect(screen.queryByText(/Sign in to start your practice draft/)).toBeNull());
+    await waitFor(() =>
+      expect(screen.queryByText(/Sign in to start your practice draft/)).toBeNull(),
+    );
   });
 });

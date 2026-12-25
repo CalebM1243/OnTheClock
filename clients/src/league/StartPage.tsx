@@ -1,40 +1,51 @@
 /**
- * The League page before a league is chosen: find the league, beside what it gives. The tabs wait until there is a league
- * for them to read.
+ * The League page before a league is chosen: a new person's first page after signing in.
+ * It asks one thing at a time: where the league is, then the one thing that site needs
+ * (a Sleeper username; for ESPN the extension, once, on a computer). A person with one
+ * league never has to pick it: it opens. The tabs wait until there is a league to read.
  */
 import type { JSX } from "preact";
+import { useEffect, useRef } from "preact/hooks";
 
 import { Icon, type IconName } from "../site/Icon";
 import { PageTitle } from "../site/PageTitle";
+import { useAccountProbe } from "../site/account-probe";
 import { LeagueChooser, type ChooserProps } from "./LeagueChooser";
+import { hasPlatform, loadEspnLeagues, TYPED_USER_KEY } from "./load";
 
 const GIVES: readonly { readonly icon: IconName; readonly name: string; readonly text: string }[] =
   [
-    { icon: "swords", name: "This week", text: "Your matchup and your chance to win it" },
-    { icon: "clipboard-list", name: "Lineup", text: "Who to start and who to sit" },
-    { icon: "trending-up", name: "Waivers", text: "Who to pick up and who to drop" },
-    { icon: "arrow-left-right", name: "Trades", text: "Offers that help your team" },
     {
-      icon: "list-ordered",
-      name: "And more",
-      text: "Playoff odds, rankings, rivalries and awards",
+      icon: "clipboard-list",
+      name: "Before your draft",
+      text: "Practice in your own league, and players ranked for its scoring",
+    },
+    {
+      icon: "timer",
+      name: "On draft night",
+      text: "Who to take, and who will probably still be there next time",
+    },
+    {
+      icon: "trending-up",
+      name: "Every week after",
+      text: "Who to start, who to pick up, and offers worth making",
     },
   ];
 
 /** What choosing a league opens. */
 function WhatYouGet(): JSX.Element {
   return (
-    <section class="ots-card" aria-labelledby="otl-gives-title">
+    <section class="otl-gives" aria-labelledby="otl-gives-title">
       <h2 id="otl-gives-title">What you get</h2>
-      <ul class="otl-gives">
+      <ul>
         {GIVES.map((give) => (
           <li key={give.name}>
             <span class="otl-give-icon">
               <Icon name={give.icon} />
             </span>
-            <span class="otl-team-words">
-              <strong class="otl-team-name">{give.name}</strong>
-              <span class="otl-team-sub">{give.text}</span>
+            <span class="otl-give-words">
+              <strong>{give.name}</strong>
+              <span>{give.text}</span>
             </span>
           </li>
         ))}
@@ -43,20 +54,45 @@ function WhatYouGet(): JSX.Element {
   );
 }
 
+/** A person who set the extension up before signing in here, or signs in on a second device,
+ * already has an ESPN league at the server: it is used without asking where the league is.
+ * Asked once, only while nothing was chosen or typed in this browser. */
+function useEspnAlreadyRead(props: ChooserProps, ready: boolean): void {
+  const { fetch, serverUrl, token, storage } = props;
+  const latest = useRef(props);
+  latest.current = props;
+  useEffect(() => {
+    const untouched = (): boolean =>
+      !hasPlatform(storage) && (storage.getItem(TYPED_USER_KEY) ?? "") === "";
+    if (!ready || !untouched()) return undefined;
+    let live = true;
+    void loadEspnLeagues(fetch, serverUrl, token).then((result) => {
+      if (!live || result.kind !== "ok" || result.leagues.length === 0) return;
+      if (untouched()) latest.current.onPlatform("espn");
+    });
+    return () => {
+      live = false;
+    };
+  }, [ready, fetch, serverUrl, token, storage]);
+}
+
 /** Signed out, the page shows the sign-in gate instead (site/SignInGate.tsx). */
 export function StartPage(props: ChooserProps): JSX.Element {
+  const probe = useAccountProbe();
+  useEspnAlreadyRead(props, probe?.signedIn === true || props.token !== "");
   return (
     <>
-      <PageTitle id="otl-pick-title" line="Every page then reads your own team.">
-        Choose your league
-      </PageTitle>
-      <div class="otl-page otl-start" data-cols>
-        <div class="otl-col">
-          <section class="ots-card otl-topcard" aria-labelledby="otl-find-title">
-            <h2 id="otl-find-title">Where is your league?</h2>
-            <LeagueChooser {...props} />
-          </section>
-        </div>
+      <PageTitle line="Pick your league to see your team.">Find your team</PageTitle>
+      <div class="otl-start">
+        <section class="ots-card otl-topcard otl-start-card" aria-labelledby="otl-pick-title">
+          <h2 id="otl-pick-title" data-page-heading tabIndex={-1}>
+            Where is your league?
+          </h2>
+          <LeagueChooser {...props} start />
+          <p class="otl-start-none">
+            No league yet? <a href="/app/practice/">Try a practice draft</a>
+          </p>
+        </section>
         <WhatYouGet />
       </div>
     </>

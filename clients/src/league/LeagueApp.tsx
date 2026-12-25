@@ -17,10 +17,14 @@ import {
 } from "../site/league-link";
 import { LeagueBar } from "./LeagueChooser";
 import {
+  ESPN_CHOICE_KEY,
+  espnLeagueWasKnown,
   loadChoice,
+  loadEspnLeagues,
   loadPlatform,
   loadUserLeagues,
   saveChoice,
+  TYPED_USER_KEY,
   type LeagueChoice,
   type Platform,
 } from "./load";
@@ -216,23 +220,48 @@ function OpenPage(
   );
 }
 
-const SLEEPER_USER_KEY = "ontheclock.league.sleeperUser";
-
 /** The Sleeper username typed in the chooser, kept so a trip away to sign in loses nothing. */
 function rememberedUser(storage: TextStore): {
   readonly savedUser: string | undefined;
   readonly onUserTyped: (user: string) => void;
 } {
   return {
-    savedUser: storage.getItem(SLEEPER_USER_KEY) ?? undefined,
+    savedUser: storage.getItem(TYPED_USER_KEY) ?? undefined,
     onUserTyped: (user) => {
       try {
-        storage.setItem(SLEEPER_USER_KEY, user.slice(0, 40));
+        storage.setItem(TYPED_USER_KEY, user.slice(0, 40));
       } catch {
         // Nowhere to keep it: the person types it again after signing in.
       }
     },
   };
+}
+
+/** An ESPN league was chosen, or listed for this account, in this browser. */
+function hasEspnLeague(storage: TextStore, token: string): boolean {
+  return storage.getItem(ESPN_CHOICE_KEY) !== null || espnLeagueWasKnown(storage, token);
+}
+
+/** True once the server says this account has no ESPN league at all (and none was ever listed
+ * or chosen here: then its last read has expired, and the tab says so): there is nothing for a tab to read, so the start page takes its place. */
+function useNoEspnLeague(props: LeagueAppProps, token: string, platform: Platform): boolean {
+  const { storage, fetch, serverUrl } = props;
+  const ask = platform === "espn" && !hasEspnLeague(storage, token);
+  const [none, setNone] = useState(false);
+  useEffect(() => {
+    if (!ask) {
+      setNone(false);
+      return undefined;
+    }
+    let live = true;
+    void loadEspnLeagues(fetch, serverUrl, token).then((result) => {
+      if (live) setNone(result.kind === "ok" && result.leagues.length === 0);
+    });
+    return () => {
+      live = false;
+    };
+  }, [ask, fetch, serverUrl, token]);
+  return ask && none;
 }
 
 /** An alert's link is read before the first draw (issue #1008): the page starts at the
@@ -253,33 +282,14 @@ function useStartLink(props: LeagueAppProps) {
   return { startLink, handedOver };
 }
 
-export function LeagueApp(props: LeagueAppProps): JSX.Element {
-  const [locked, setLocked] = useState<boolean | null>(null);
-  const [token, useKey] = useRememberedKey(props.storage, () => setLocked(null));
-  if (useSignedOut(token, locked !== null)) {
-    return <SignInPage page="league" wrongKey={locked === true} onKey={useKey} />;
-  }
-  return (
-    <LockContext.Provider value={setLocked}>
-      <LeaguePage {...props} />
-    </LockContext.Provider>
-  );
-}
-
-function LeaguePage(props: LeagueAppProps): JSX.Element {
-  const { storage, links, tabHistory, serverUrl, fetch } = props;
-  const [token, useKey] = useRememberedKey(storage, () => changed());
-  const { startLink, handedOver } = useStartLink(props);
-  const { platform, setPlatform, choice, setChoice, reload } = useSavedLeague(storage);
-  const [switching, setSwitching] = useState(false);
-  const { view, open, show } = useOpenTab(tabHistory, startLink?.tab ?? null);
-  const { frame, openPage } = usePageBehaviour(view, open);
-  const [epoch, setEpoch] = useState(0); // league changes and tapped alerts: tabs read again
-  const changed = (): void => {
-    reload(); // what is saved now: a different key may have cleared the league
-    setSwitching(false);
-    setEpoch((n) => n + 1);
-  };
+/** A tapped alert's link while the page is open: its league and tab. */
+function useAlertLinks(
+  props: LeagueAppProps,
+  handedOver: (hash: string) => boolean,
+  show: (tab: string) => void,
+  changed: () => void,
+): void {
+  const { storage, links, tabHistory } = props;
   useEffect(() => {
     const opened = (hash: string): void => {
       const link = parseDeepLink(hash);
@@ -291,6 +301,41 @@ function LeaguePage(props: LeagueAppProps): JSX.Element {
     };
     return links?.(opened);
   }, [links, storage, tabHistory]);
+}
+
+export function LeagueApp(props: LeagueAppProps): JSX.Element {
+  const [locked, setLocked] = useState<boolean | null>(null);
+  const [token, useKey] = useRememberedKey(props.storage, () => setLocked(null));
+  const start = useStartLink(props); // before the saved league is read, and through a sign-in
+  if (useSignedOut(token, locked !== null)) {
+    return <SignInPage page="league" wrongKey={locked === true} onKey={useKey} />;
+  }
+  return (
+    <LockContext.Provider value={setLocked}>
+      <LeaguePage {...props} start={start} />
+    </LockContext.Provider>
+  );
+}
+
+function LeaguePage(
+  props: LeagueAppProps & { readonly start: ReturnType<typeof useStartLink> },
+): JSX.Element {
+  const { storage, tabHistory, serverUrl, fetch } = props;
+  const [token, useKey] = useRememberedKey(storage, () => changed());
+  const { startLink, handedOver } = props.start;
+  const { platform, setPlatform, choice, setChoice, reload } = useSavedLeague(storage);
+  const [switching, setSwitching] = useState(false);
+  const [starting, setStarting] = useState(platform === "sleeper" && choice === null);
+  const { view, open, show } = useOpenTab(tabHistory, startLink?.tab ?? null);
+  const { frame, openPage } = usePageBehaviour(view, open);
+  const [epoch, setEpoch] = useState(0); // league changes and tapped alerts: tabs read again
+  const changed = (): void => {
+    reload(); // what is saved now: a different key may have cleared the league
+    setSwitching(false);
+    setStarting(false);
+    setEpoch((n) => n + 1);
+  };
+  useAlertLinks(props, handedOver, show, changed);
   useLeagueName(props, token, choice, setChoice);
 
   const chooser = {
@@ -304,6 +349,9 @@ function LeaguePage(props: LeagueAppProps): JSX.Element {
     choice,
     onPlatform: (next: Platform): void => {
       rememberPlatform(storage, next);
+      // An ESPN league was chosen or listed here before: the tab shows it, or says that its
+      // read expired.
+      if (next === "espn" && hasEspnLeague(storage, token)) setStarting(false);
       setPlatform(next);
     },
     onSleeper: (next: LeagueChoice): void => {
@@ -316,8 +364,11 @@ function LeaguePage(props: LeagueAppProps): JSX.Element {
       changed();
     },
   };
-  // No Sleeper league chosen yet: the chooser takes the tab's place.
-  const needsLeague = platform === "sleeper" && choice === null;
+  // A league has to be chosen before any tab has anything to read: the start page takes the
+  // tabs' place. It stays while the person moves between its two sites, until a league is
+  // chosen.
+  const noEspn = useNoEspnLeague(props, token, platform);
+  const needsLeague = platform === "sleeper" ? choice === null : starting || noEspn;
   return (
     <KeyContext.Provider value={useKey}>
       <div class="ots-frame" ref={frame}>

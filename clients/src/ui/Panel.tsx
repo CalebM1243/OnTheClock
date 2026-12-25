@@ -369,7 +369,11 @@ function PlanCard(props: {
         ))}
       </ol>
       {/* Under the rows, so that the line coming and going moves none of them. */}
-      {advice.gone === null ? null : <p class="otc-gone" role="status">{advice.gone}</p>}
+      {advice.gone === null ? null : (
+        <p class="otc-gone" role="status">
+          {advice.gone}
+        </p>
+      )}
       {plan.note === null ? null : <p class="otc-plan-note">{plan.note}</p>}
     </section>
   );

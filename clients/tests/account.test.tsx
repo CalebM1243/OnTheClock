@@ -514,9 +514,7 @@ describe("the page's cards", () => {
     const shown = [...(outer?.querySelectorAll(":scope > dl dt") ?? [])].map((d) => d.textContent);
     expect(shown).toEqual(["Notes", "Failed"]);
     expect(outer?.textContent).toContain("couldn't be counted just now");
-    await waitFor(() =>
-      expect(document.body.textContent).toContain("not available here"),
-    );
+    await waitFor(() => expect(document.body.textContent).toContain("not available here"));
   });
 
   it("says plainly when nothing is kept", async () => {

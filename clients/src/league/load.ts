@@ -556,6 +556,14 @@ export function loadPlatform(store: { getItem(key: string): string | null }): Pl
   return store.getItem(PLATFORM_KEY) === "espn" ? "espn" : "sleeper";
 }
 
+/** Whether this browser was ever told which site the league is on. */
+export function hasPlatform(store: { getItem(key: string): string | null }): boolean {
+  return store.getItem(PLATFORM_KEY) !== null;
+}
+
+/** The Sleeper username typed in the chooser, kept so a trip away to sign in loses nothing. */
+export const TYPED_USER_KEY = "ontheclock.league.sleeperUser";
+
 export function savePlatform(
   store: { setItem(key: string, value: string): void },
   platform: Platform,

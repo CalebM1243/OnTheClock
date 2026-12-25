@@ -8,15 +8,10 @@ import { useEffect, useState } from "preact/hooks";
 
 import { Empty } from "../site/Empty";
 import { espnState, loadSleeperState, STATE_TIMEOUT_MS, type LeagueState } from "./draft-state";
-import {
-  ESPN_CHOICE_KEY,
-  loadChoice,
-  loadEspnLeagues,
-  oldReadText,
-  type LeagueFetch,
-} from "./load";
+import { ESPN_CHOICE_KEY, loadChoice, loadEspnLeagues, type LeagueFetch } from "./load";
 import { chosenEspnLeague } from "./espn-choice";
 import { Loading } from "./Loading";
+import { BeforeDraftLater } from "./BeforeDraftLater";
 import type { TabProps } from "./types";
 
 /** The tabs this stands in front of. */
@@ -116,61 +111,6 @@ function SeasonOver(props: { readonly onOpen?: ((id: string) => void) | undefine
   );
 }
 
-/** Where "Practice in this league" goes: Practice opens on the league (a Sleeper one as
- * `?league=`, an ESPN one as `?espn=`). */
-function practiceHref(props: {
-  readonly platform: TabProps["platform"];
-  readonly leagueId: string | null;
-  readonly espnId?: string | null;
-}): string {
-  const id = props.platform === "espn" ? props.espnId : props.leagueId;
-  if (id === undefined || id === null) return "/app/practice/";
-  return `/app/practice/?${new URLSearchParams({ [props.platform === "espn" ? "espn" : "league"]: id })}`;
-}
-
-/** What a league that hasn't played week 1 gets in place of the tab. */
-function BeforeDraft(props: {
-  readonly state: Extract<LeagueState, { kind: "pre-draft" | "drafting" }>;
-  readonly platform: TabProps["platform"];
-  readonly leagueId: string | null;
-  readonly espnId?: string | null;
-}): JSX.Element {
-  const { state } = props;
-  const drafting = state.kind === "drafting";
-  // A read kept for weeks before the draft: the draft may have happened since.
-  const old = state.kind === "pre-draft" && oldReadText(state.readAt ?? null, Date.now()) !== "";
-  const follow =
-    state.draftId === null ? null : `/app/?${new URLSearchParams({ draft: state.draftId })}`;
-  const practice = practiceHref(props);
-  const heading = drafting
-    ? "Your draft is on now"
-    : old
-      ? "Your draft hadn't happened when ESPN was last read"
-      : "Your draft hasn't happened yet";
-  const sentence = `${
-    drafting
-      ? "This page starts with week 1. Handcuff can help with the draft while it runs."
-      : "This page starts with week 1. Until then Handcuff helps you draft."
-  }${props.platform === "espn" ? " Open the draft room on your computer with the extension on." : ""}`;
-  const followLink =
-    props.platform === "espn" || follow === null
-      ? null
-      : { label: "Follow this league's draft", href: follow };
-  const practiceAction = { label: "Practice in this league", href: practice };
-  // One amber button: practice before the draft; the live draft while it is on.
-  const action = drafting ? followLink : practiceAction;
-  return (
-    <Empty
-      heading={heading}
-      headingId="otl-draft-title"
-      {...(action === null ? {} : { action })}
-      {...(!drafting && followLink !== null ? { link: followLink } : {})}
-    >
-      {sentence}
-    </Empty>
-  );
-}
-
 export function DraftGate(props: TabProps & { readonly children: () => JSX.Element }): JSX.Element {
   const { children, ...shared } = props;
   const known = useLeagueState(shared);
@@ -183,11 +123,6 @@ export function DraftGate(props: TabProps & { readonly children: () => JSX.Eleme
   const leagueId =
     shared.platform === "sleeper" ? (loadChoice(shared.storage)?.leagueId ?? null) : null;
   return (
-    <BeforeDraft
-      state={state}
-      platform={shared.platform}
-      leagueId={leagueId}
-      espnId={known.espnId ?? null}
-    />
+    <BeforeDraftLater {...shared} state={state} leagueId={leagueId} espnId={known.espnId ?? null} />
   );
 }

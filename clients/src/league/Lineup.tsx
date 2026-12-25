@@ -533,6 +533,7 @@ function AboutLineup(props: {
       <Sure lineup={lineup} lateBid={null} platform={props.platform} always />
       <ReadAt lineup={lineup} platform={props.platform} />
       {source !== "" && <p>{source}</p>}
+      {lineup.closeCalls.length === 0 && noRiskText(lineup) !== null && <p>{noRiskText(lineup)}</p>}
       {lineup.changes.length > 1 && lineup.changes.some((swap) => swap.moves.length > 0) && (
         <p>Each change is worked out on its own. The lineup below shows where everyone ends up.</p>
       )}
