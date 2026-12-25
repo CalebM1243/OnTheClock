@@ -14,6 +14,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import logging
+import threading
 import time
 from collections import Counter
 from collections.abc import Awaitable, Callable
@@ -105,11 +106,14 @@ class PackBuilder:
         self._between = between
         self._clock = clock
         self._sim = sim
+        self._stop = threading.Event()
 
     async def build(self, *, seed: int, models: str) -> Pack:
         started = time.monotonic()
         room = await self._room(seed)
-        with ThreadPoolExecutor(max_workers=1, thread_name_prefix="trydraft") as worker:
+        self._stop.clear()
+        worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="trydraft")
+        try:
             boards: dict[str, Board] = {}
             for length in range(TURNS):
                 for path in paths(length):
@@ -123,6 +127,11 @@ class PackBuilder:
                 draft = await self._replay(room, boards, path)
                 kept[path] = tuple(p.player.platform_id for p in draft.engine.picks)
                 endings[path] = await self._ending(worker, room, boards, path, draft)
+        finally:
+            # Never wait here: a cancelled build would hold the event loop until the
+            # running step ends.
+            self._stop.set()
+            worker.shutdown(wait=False, cancel_futures=True)
         used = room.inputs.payload
         digest = hashlib.sha256(
             f"{seed}|{sorted(boards.items())!r}|{sorted(endings.items())!r}".encode()
@@ -250,7 +259,7 @@ class PackBuilder:
             PlanRequest(
                 engine.copy(), me, lambda: baselines, findings, report, None, basis, served
             ),
-            lambda: False,
+            self._stop.is_set,
         )
         return reordered(served, plan).advice
 

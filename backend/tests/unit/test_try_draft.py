@@ -6,6 +6,8 @@ from __future__ import annotations
 import asyncio
 import gzip
 import json
+import threading
+import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
@@ -387,6 +389,60 @@ def test_a_build_that_takes_too_long_is_stopped(pack: Pack, tmp_path: Path) -> N
     asyncio.run(held.make_one())
     assert held.pack is None
     assert held.status() == "none: it took too long"
+
+
+def test_waiting_for_a_quiet_server_is_not_counted_in_the_limit(pack: Pack, tmp_path: Path) -> None:
+    busy = [True] * 5
+
+    async def sleep(_seconds: float) -> None:
+        await asyncio.sleep(0.05)
+
+    async def make(_s: int, _m: str, between: Callable[[], Awaitable[None]]) -> Pack:
+        await between()
+        await between()
+        return pack
+
+    held = keeper(
+        tmp_path,
+        make,
+        Clock(datetime(2027, 5, 1, tzinfo=UTC)),
+        busy=lambda: busy.pop() if busy else False,
+        sleep=sleep,
+        limit_seconds=0.1,
+    )
+    asyncio.run(held.make_one())
+    assert held.pack == pack
+
+
+def test_a_cancelled_build_does_not_wait_for_the_running_step() -> None:
+    running, let_go, ended = threading.Event(), threading.Event(), threading.Event()
+    stopped: list[bool] = []
+
+    async def run() -> float:
+        made = services()
+        maker = builder(made)
+
+        def slow(*_: object) -> Board:
+            running.set()
+            let_go.wait(5)
+            stopped.append(maker._stop.is_set())
+            ended.set()
+            raise RuntimeError("stopped")
+
+        maker._board = slow  # type: ignore[method-assign, assignment]
+        task = asyncio.create_task(maker.build(seed=3, models="m"))
+        assert await asyncio.to_thread(running.wait, 5)
+        began = time.monotonic()
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        waited = time.monotonic() - began
+        let_go.set()
+        return waited
+
+    assert asyncio.run(run()) < 1
+    assert ended.wait(5)
+    assert stopped == [True]
 
 
 def test_it_waits_for_a_quiet_server_and_rests_as_long_as_it_worked(
