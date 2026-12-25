@@ -312,6 +312,12 @@ class PushStore:
             row = self._db.execute("SELECT COUNT(DISTINCT account) FROM devices").fetchone()
         return int(row[0])
 
+    def leagues_watched(self) -> int:
+        """How many leagues all accounts have on, of every platform."""
+        with self._lock:
+            row = self._db.execute("SELECT COUNT(*) FROM leagues").fetchone()
+        return int(row[0])
+
     def remove(self, account: int, endpoint: str) -> bool:
         with self._writing() as db:
             gone = db.execute(
