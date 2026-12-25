@@ -375,6 +375,23 @@ def test_the_lineup_route_says_so_after_the_last_week(league: FakeSleeperAPI) ->
 
 
 @pytest.mark.parametrize("tab", ["lineup", "trade-league"])
+@pytest.mark.parametrize(("chopped", "over"), [(15, True), (17, False)])
+def test_a_decided_guillotine_league_is_over_for_its_winner(
+    league: FakeSleeperAPI, tab: str, chopped: int, over: bool
+) -> None:
+    """The only other team went out in week 15 (or hasn't: Sleeper's stamp is ahead)."""
+    body = league.responses[f"/league/{LEAGUE}"]
+    body["settings"] = {**body["settings"], "type": 3, "playoff_week_start": 0}
+    for roster in league.responses[f"/league/{LEAGUE}/rosters"]:
+        if roster["roster_id"] != 1:
+            roster["settings"] = {**roster.get("settings", {}), "eliminated": chopped}
+    league.responses["/state/nfl"] = {"season": "2026", "season_type": "regular", "week": 16}
+    with _api() as api:
+        answer = api.get(f"{ROUTE}/{tab}", params={"user": "me_user"})
+    assert ("season ended after week 15" in answer.text) is over
+
+
+@pytest.mark.parametrize("tab", ["lineup", "trade-league"])
 @pytest.mark.parametrize(
     ("change", "over"),
     [

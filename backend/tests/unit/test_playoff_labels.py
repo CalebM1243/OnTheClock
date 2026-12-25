@@ -331,6 +331,7 @@ def test_a_knocked_out_team_is_told_it_is_a_consolation_game(
     store: PushStore,  # noqa: F811
 ) -> None:
     found = replace(week(swap_squad(3.0), ["A"]), playoffs=Playoffs("final", "out", True))
+    found = replace(found, opponent=replace(found.mine, team_id="2"))
     world = world_at(store, Read(found))
     world.run_to(SATURDAY + timedelta(hours=2))
     assert world.bodies == ["Consolation game: Start Player B over Player A (+3.0)."]
