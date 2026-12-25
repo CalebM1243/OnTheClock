@@ -39,5 +39,6 @@ export const ACCOUNT_CSS = `
 .ota-form .ota-delete:disabled { background: var(--ot-raised); color: var(--ot-muted); border: 1px solid var(--ot-line); cursor: not-allowed; }
 .ots-meaning a { padding: var(--ot-space-3) 0; }
 .ota-links { display: flex; gap: 18px; flex-wrap: wrap; margin-top: var(--ot-space-6); }
+.ots-frame:has(.ots-loading .ots-skel) > .ota-links { visibility: hidden; }
 .ota-links a { display: inline-flex; align-items: center; min-height: var(--ot-control); font-size: var(--ot-text-sm); font-weight: 600; }
 `;

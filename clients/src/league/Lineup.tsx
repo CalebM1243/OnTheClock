@@ -52,7 +52,14 @@ import { LINEUP_CSS } from "./lineup.styles";
 import { NO_ONE_THERE, coverTexts } from "./cover";
 import { loadLineup, type LoadedLineup } from "./lineup-load";
 import { WhatChanged, lineupItemHolds, swapKey, useNews, whatChanged } from "./what-changed";
-import { Freshness, Since, type Fresh, type LiveRead, useLiveRead } from "./keep-current";
+import {
+  Freshness,
+  Since,
+  type Fresh,
+  type KeptAnswers,
+  type LiveRead,
+  useLiveRead,
+} from "./keep-current";
 import { DEFENDER_HOLE, DEFENDER_SLOTS } from "../core/idp";
 import {
   ageText,
@@ -68,7 +75,10 @@ import { NoLeague, useChosenLeague } from "./Moves";
 import { isOld } from "./age";
 import { ChanceContext } from "./chance-seen";
 import { PhoneAlerts } from "./PhoneAlerts";
+import type { TextStore } from "../dashboard/remembered";
 import type { LeagueTab, TabProps } from "./types";
+import { keptLineup } from "./kept";
+import { keptLineupLine } from "./stale-lineup";
 import { Loading } from "./Loading";
 import { useShort } from "./two-columns";
 import { About } from "../site/About";
@@ -90,6 +100,8 @@ export interface LineupProps {
   readonly platform: Platform;
   readonly leagueId: string;
   readonly username: string | null;
+  /** Where this device keeps the last lineup it was shown. */
+  readonly storage?: TextStore;
   readonly now: () => number;
   /** Tests only: how long to wait before asking again for the rain forecast. */
   readonly rainRetryMs?: number;
@@ -121,7 +133,9 @@ interface PickupState {
 
 /** The league's Waivers answer, asked for only when a spot has nobody on the bench to fill
  * it, so every other visit costs nothing. */
-function usePickups(props: LineupProps, loaded: LoadedLineup | null): Pickups {
+function usePickups(props: LineupProps, read: LiveRead<LoadedLineup>): Pickups {
+  // The last visit's lineup is on screen for a moment: only the new one says who is missing.
+  const loaded = read.kept === true ? null : read.loaded;
   const { serverUrl, fetch, token, platform, leagueId, username } = props;
   const key = [serverUrl, token, platform, leagueId, username ?? ""].join("\u0000");
   const [state, setState] = useState<PickupState | null>(null);
@@ -169,6 +183,19 @@ function usePickups(props: LineupProps, loaded: LoadedLineup | null): Pickups {
   };
 }
 
+/** Over the last visit's lineup: a spot nobody can fill waits for the new check. */
+function notChecked(failed: boolean): Pickups {
+  return { advice: null, status: failed ? "failed" : "looking" };
+}
+
+/** What is kept of this lineup on the device; `null` without storage. */
+function keptFor(props: LineupProps): KeptAnswers<LoadedLineup> | null {
+  const { storage, token, platform, leagueId, username } = props;
+  return storage === undefined
+    ? null
+    : keptLineup({ storage, token, platform, leagueId, username });
+}
+
 /** The rain forecast was still being read: ask once more, by itself, in a few seconds.
  * Returns whether that ask is behind us. */
 function useRainAgain(read: LiveRead<LoadedLineup>, retryMs: number | undefined): boolean {
@@ -201,7 +228,8 @@ export function Lineup(props: LineupProps): JSX.Element {
     read: () => loadLineup(fetch, serverUrl, token, platform, leagueId, username),
     now,
     // A "not in season" answer is a state (stale), not a lost read.
-    replaces: (answer) => answer.kind !== "problem",
+    replaces: (answer) => answer.kind !== "problem" || answer.gone === true,
+    kept: keptFor(props),
   });
   const { loaded, refresh: again } = read;
   const news = useNews(
@@ -210,7 +238,8 @@ export function Lineup(props: LineupProps): JSX.Element {
     whatChanged,
     lineupItemHolds,
   );
-  const pickups = usePickups(props, loaded);
+  const checked = usePickups(props, read);
+  const pickups = read.kept === true ? notChecked(read.failed) : checked;
   const asked = useRainAgain(read, props.rainRetryMs);
   const settled = loaded !== null;
   const gone = isGone(loaded);
@@ -238,6 +267,7 @@ export function Lineup(props: LineupProps): JSX.Element {
       <WithBoth
         {...{ serverUrl, fetch, token, platform, leagueId, username, onOpenTab }}
         lineup={loaded.lineup}
+        read={read}
         tab="Lineup"
       >
         <LineupView
@@ -249,8 +279,9 @@ export function Lineup(props: LineupProps): JSX.Element {
           onRefresh={again}
           read={read}
           rainAsked={asked}
+          kept={read.kept === true}
           {...(props.alertsLink === true ? { aside: <AlertsLink /> } : {})}
-          notice={<Freshness read={read} what="a newer lineup" />}
+          notice={<Freshness read={read} what="a newer lineup" keptText={keptLineupLine} />}
           compare={compareFold(props, loaded.lineup)}
           news={<WhatChanged news={news.news} now={now()} onDismiss={news.dismiss} />}
         />
@@ -421,6 +452,7 @@ function Matchup(props: {
   readonly lineup: LineupOut;
   readonly now: number;
   readonly platform: Platform | undefined;
+  readonly kept: boolean;
 }): JSX.Element {
   const { lineup, now } = props;
   const changes = lineup.changes.length + lineup.holes.filter((hole) => hole.fix !== null).length;
@@ -435,6 +467,8 @@ function Matchup(props: {
       small={useShort()}
       scope={oddsScope(lineup.live)}
       site={props.platform}
+      kept={props.kept}
+      old={props.kept}
     >
       <MatchupNotes lineup={lineup} />
       {lineup.live && <Scoreboard live={lineup.live} />}
@@ -620,6 +654,8 @@ const holeKey = (hole: LineupHoleOut, i: number): string =>
 
 interface ToDoProps {
   readonly lineup: LineupOut;
+  /** The lineup is the last visit's, kept on this device. */
+  readonly kept: boolean;
   readonly go?: Go;
 }
 
@@ -691,7 +727,7 @@ function RowsCard(props: {
 function Fine(props: ToDoProps): JSX.Element | null {
   const { startersKnown, holes, changes } = props.lineup;
   if (!startersKnown || holes.length > 0 || changes.length > 0) return null;
-  return <NothingToChange lineup={props.lineup} />;
+  return <NothingToChange lineup={props.lineup} kept={props.kept} />;
 }
 
 function ToDo(props: ToDoProps): JSX.Element {
@@ -739,18 +775,24 @@ function ToDo(props: ToDoProps): JSX.Element {
   );
 }
 
-function NothingToChange({ lineup }: { readonly lineup: LineupOut }): JSX.Element {
+function NothingToChange(props: {
+  readonly lineup: LineupOut;
+  readonly kept: boolean;
+}): JSX.Element {
+  const { lineup, kept } = props;
   return (
     <p class="ots-card otl-fine">
       <span class="otl-fine-mark" aria-hidden="true">
-        <Icon name="check" />
+        <Icon name={kept && !lineup.bestBall ? "clock" : "check"} />
       </span>
       <span>
         {lineup.bestBall
           ? "Best ball: Sleeper counts your best lineup by itself, so there is nothing to set."
-          : lineup.fine
-            ? "Your lineup is fine. Changing it would add too few points to matter; see Close calls."
-            : "Your set lineup already has the most projected points."}
+          : kept
+            ? "Nothing to change at the last check. Looking for anything newer."
+            : lineup.fine
+              ? "Your lineup is fine. Changing it would add too few points to matter; see Close calls."
+              : "Your set lineup already has the most projected points."}
       </span>
     </p>
   );
@@ -891,6 +933,10 @@ function Risk(props: { readonly lineup: LineupOut; readonly short: boolean }): J
   );
 }
 
+/** The league whose own page a change is made on, once both halves of its name are known. */
+const whereToSet = (platform: Platform | undefined, leagueId: string | undefined) =>
+  platform === undefined || leagueId === undefined ? undefined : { platform, leagueId };
+
 export function LineupView(props: {
   readonly lineup: LineupOut;
   readonly onOpenTab?: ((id: string) => void) | undefined;
@@ -904,6 +950,8 @@ export function LineupView(props: {
   /** The page has already asked once more for the rain forecast. */
   readonly rainAsked?: boolean;
   readonly notice?: JSX.Element | null;
+  /** The lineup is the last visit's, kept on this device. */
+  readonly kept?: boolean;
   /** The line saying what is new since the last read (`WhatChanged`). */
   readonly news?: JSX.Element | null;
   /** Small, at the right end of the matchup's heading. */
@@ -911,11 +959,8 @@ export function LineupView(props: {
   /** "Compare two of your players", under the best lineup or among the other options. */
   readonly compare?: JSX.Element;
 }): JSX.Element {
-  const { lineup, compare } = props;
-  const go =
-    props.platform === undefined || props.leagueId === undefined
-      ? undefined
-      : { platform: props.platform, leagueId: props.leagueId };
+  const { lineup, compare, kept = false } = props;
+  const go = whereToSet(props.platform, props.leagueId);
   const out = lineup.best.length === 0;
   const gone = lineup.knockedOut;
   const short = useShort();
@@ -931,19 +976,20 @@ export function LineupView(props: {
     );
   }
   return (
-    <div class="otl-lineup" data-wide={!out}>
+    <div class="otl-lineup" data-wide={!out} data-old={kept || undefined}>
       {props.notice}
       <Matchup
         lineup={lineup}
         now={props.now}
         aside={props.aside ?? null}
         platform={props.platform}
+        kept={kept}
       />
       {/* No seats: a knocked-out team, with nothing to set. The matchup says why. */}
       {!out && (
         <div ref={left} class="otl-lineup-left">
           {onBye(lineup) && todo.length > 0 && <h2 class="otl-anyway">{BYE_HEADING}</h2>}
-          <ToDo lineup={lineup} {...(go ? { go } : {})} />
+          <ToDo lineup={lineup} kept={kept} {...(go ? { go } : {})} />
         </div>
       )}
       {!out && (
@@ -1134,6 +1180,7 @@ function LineupPanel(props: TabProps): JSX.Element {
           platform={platform}
           leagueId={leagueId}
           username={username}
+          storage={storage}
           now={now}
           onOpenTab={props.onOpenTab}
           onSettled={(gone, failed) => setAlertsFit(!gone && !failed)}

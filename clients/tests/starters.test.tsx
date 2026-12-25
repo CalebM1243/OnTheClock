@@ -128,7 +128,7 @@ describe("the line under the faces", () => {
 describe("the card", () => {
   const show = (more: Partial<LineupOut> = {}) => {
     const onOpen = vi.fn();
-    render(<Starters lineup={lineup(more)} onOpen={onOpen} />);
+    render(<Starters lineup={lineup(more)} kept={false} onOpen={onOpen} />);
     return onOpen;
   };
 
@@ -235,18 +235,18 @@ describe("points under the faces on game day", () => {
 
   it("says each number in words and leaves the card alone before the first kickoff", () => {
     const best = [playing("A"), starting()].map((p) => ({ slot: "RB", player: p }));
-    render(<Starters lineup={lineup({ best })} onOpen={() => undefined} />);
+    render(<Starters lineup={lineup({ best })} kept={false} onOpen={() => undefined} />);
     const faces = [...document.querySelectorAll(".otl-face-pts")].map((f) => f.textContent);
     expect(faces).toEqual(["4.0 so far", "projected 10.0"]);
     cleanup();
-    render(<Starters lineup={lineup({})} onOpen={() => undefined} />);
+    render(<Starters lineup={lineup({})} kept={false} onOpen={() => undefined} />);
     expect(document.querySelector(".otl-face-score")).toBeNull();
   });
 
   it("draws no score under an empty slot", () => {
     const holes = [{ slot: "RB", player: null, reason: "empty", fix: swap(starting(), null) }];
     const best = [starting(), playing("B")].map((p) => ({ slot: "RB", player: p }));
-    render(<Starters lineup={lineup({ holes, best })} onOpen={() => undefined} />);
+    render(<Starters lineup={lineup({ holes, best })} kept={false} onOpen={() => undefined} />);
     expect(document.querySelectorAll(".otl-faces li")).toHaveLength(2);
     expect(document.querySelectorAll(".otl-face-score")).toHaveLength(1);
   });

@@ -4,7 +4,7 @@
  * after a few seconds the line says so, instead of looking stuck. After 15 seconds, a
  * page that can ask again offers "Try again" (issue #1007): on a weak signal the first
  * request may never come back, and the page gives up on its own only at 30 seconds.
- * Grey shapes of what is coming sit above the sentence (after 200 ms, so a quick answer never
+ * The sentence sits among grey shapes of what is coming (after 200 ms, so a quick answer never
  * flashes them); only the sentence is announced, politely.
  */
 import type { JSX } from "preact";
@@ -23,11 +23,11 @@ export function Loading(props: {
   readonly children: string;
   /** Drops the waiting request and sends a new one; without it there is no button. */
   readonly onAgain?: (() => void) | undefined;
-  /** The shapes drawn above the sentence: what is coming (default: a card and rows). "none"
-   * where the page draws its own. */
+  /** The shapes drawn around the sentence: what is coming (default: a card and rows).
+   * "none": the page draws its own. */
   readonly shape?: "card" | "rows" | "both" | "none" | undefined;
 }): JSX.Element {
-  const { onAgain, shape = "both" } = props;
+  const { onAgain } = props;
   const [slow, setSlow] = useState(false);
   const [stuck, setStuck] = useState(false);
   // Counts the taps, so the waits start over for the new request.
@@ -47,20 +47,26 @@ export function Loading(props: {
     setRound((n) => n + 1);
     onAgain?.();
   };
+  const sentence = (
+    <p class="ots-status" role="status" data-loading tabIndex={-1}>
+      {props.children}
+      {stuck && canAsk ? (
+        <>
+          <span class="otl-slow"> {STUCK_TEXT}</span>{" "}
+          <AgainButton what={props.children} onClick={again} />
+        </>
+      ) : (
+        slow && <span class="otl-slow"> {SLOW_TEXT}</span>
+      )}
+    </p>
+  );
   return (
     <div class="ots-loading">
-      {shape !== "none" && <Skeleton shape={shape} />}
-      <p class="ots-status" role="status" data-loading tabIndex={-1}>
-        {props.children}
-        {stuck && canAsk ? (
-          <>
-            <span class="otl-slow"> {STUCK_TEXT}</span>{" "}
-            <AgainButton what={props.children} onClick={again} />
-          </>
-        ) : (
-          slow && <span class="otl-slow"> {SLOW_TEXT}</span>
-        )}
-      </p>
+      {props.shape === "none" ? (
+        sentence
+      ) : (
+        <Skeleton shape={props.shape ?? "both"}>{sentence}</Skeleton>
+      )}
     </div>
   );
 }

@@ -34,7 +34,7 @@ from ontheclock.api.earlier_assets import AssetFiles
 from ontheclock.api.security import holds_a_key
 
 DASHBOARD_PATH = "/app"
-THEME_INIT_HASH = "sha256-+V8iH/tvOE/mWky5zl0fBy4GtGgTLPDG0i2BmoQsPrY="
+THEME_INIT_HASH = "sha256-KkQ2Lg3H1OFs+RzSeQn3sSd1FU+XUskQ9ltEqUV/PL4="
 """The one inline script the pages carry: it puts the saved light/dark choice on ``<html>``
 before the first paint, so there is no flash. Its source is ``clients/src/site/theme-init.js``
 (put inline by ``scripts/theme-init-plugin.mjs``); tests on both sides compare this hash

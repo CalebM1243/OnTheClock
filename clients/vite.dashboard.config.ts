@@ -4,6 +4,8 @@ import preact from "@preact/preset-vite";
 import { defineConfig } from "vite";
 
 import { bootGuardPlugin } from "./scripts/boot-guard-plugin.mjs";
+import { earlyStartPlugin } from "./scripts/early-start-plugin.mjs";
+import { firstScreenPlugin } from "./scripts/first-screen-plugin.mjs";
 import { staticPagesPlugin } from "./scripts/static-pages-plugin.mjs";
 import { cssCommentsPlugin } from "./scripts/css-comments-plugin.mjs";
 import { fontsPlugin } from "./scripts/fonts-plugin.mjs";
@@ -35,8 +37,11 @@ export default defineConfig({
     preact(),
     buildIdPlugin(import.meta.dirname),
     bootGuardPlugin(),
+    firstScreenPlugin(),
     staticPagesPlugin(),
     themeInitPlugin(),
+    // After the color script: it names files on its tag.
+    earlyStartPlugin(),
     fontsPlugin(),
   ],
   build: {
@@ -64,6 +69,8 @@ export default defineConfig({
         extension: resolve(root, "extension/index.html"),
         practice: resolve(root, "practice/index.html"),
         rewind: resolve(root, "rewind/index.html"),
+        // Not a page: the small script earlyStartPlugin puts at the top of every page.
+        early: resolve(import.meta.dirname, "src/site/early-start.ts"),
       },
     },
   },

@@ -1,4 +1,5 @@
 /** The account page: glue between the browser and `AccountApp`. */
+import { fetchEarly } from "../core/early";
 import { DASHBOARD_CSS } from "../dashboard/styles";
 import { STATS_CSS } from "../stats/styles";
 import { AccountApp } from "./AccountApp";
@@ -11,11 +12,7 @@ if (host !== null) {
   style.textContent = DASHBOARD_CSS + STATS_CSS + ACCOUNT_CSS;
   document.head.append(style);
   render(
-    <AccountApp
-      serverUrl={location.origin}
-      storage={localStorage}
-      fetch={(url, init) => fetch(url, init)}
-    />,
+    <AccountApp serverUrl={location.origin} storage={localStorage} fetch={fetchEarly} />,
     host,
   );
 }

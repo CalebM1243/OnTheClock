@@ -5,6 +5,7 @@
  * league is told from what the extension last sent. No browser globals here.
  */
 import type { EspnLeagueKept } from "../core/api.gen";
+import { formatPath } from "./paths";
 import { request, TOO_MANY, type LeagueFetch } from "./load";
 
 /** How long the tabs wait for the league's state: a slow or failing read must cost the
@@ -62,9 +63,7 @@ export async function loadSleeperLeague(
     fetchFn,
     baseUrl,
     token,
-    `/api/v1/sleeper/leagues/${encodeURIComponent(leagueId)}/format${
-      user === null ? "" : `?user=${encodeURIComponent(user)}`
-    }`,
+    `${formatPath(leagueId)}${user === null ? "" : `?user=${encodeURIComponent(user)}`}`,
     async (answer) => {
       if (answer.status === 401 || answer.status === 403) {
         return { kind: "ok", read: { problem: "signin", message: "" } };

@@ -37,7 +37,8 @@ export interface BoardAppProps {
 const RATE_WAIT_MS = 65_000;
 
 type View = "tiers" | "gaps" | "movers" | "notes";
-const VIEWS: readonly { readonly id: View; readonly label: string }[] = [
+/** The page's views, in the order of their buttons. */
+export const VIEWS: readonly { readonly id: View; readonly label: string }[] = [
   { id: "tiers", label: "Tiers" },
   { id: "gaps", label: "Sleepers & reaches" },
   { id: "movers", label: "ADP movers" },
@@ -207,6 +208,22 @@ function useNotes(props: BoardAppProps, token: string, attempt: number): NotesSt
   return { byId, save, readFailed, readAll, restore, problem };
 }
 
+/** The board on its way. */
+export function BoardWaiting(): JSX.Element {
+  return (
+    <div class="otb-loading">
+      <p class="otb-count" role="status">
+        Building your board…
+      </p>
+      <div class="ots-skel" aria-hidden="true">
+        {Array.from({ length: 8 }, (_, i) => (
+          <i key={i} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function Body(props: {
   readonly board: Result<BoardOut> | null;
   readonly view: View;
@@ -216,19 +233,7 @@ function Body(props: {
   readonly onRetry: () => void;
 }): JSX.Element {
   const { board, notes } = props;
-  if (board === null)
-    return (
-      <div class="otb-loading">
-        <p class="otb-count" role="status">
-          Building your board…
-        </p>
-        <div class="ots-skel" aria-hidden="true">
-          {Array.from({ length: 8 }, (_, i) => (
-            <i key={i} />
-          ))}
-        </div>
-      </div>
-    );
+  if (board === null) return <BoardWaiting />;
   if (board.kind === "needs-key") return <KeyForm wrongKey={board.wrongKey} onKey={props.onKey} />;
   if (board.kind === "problem")
     return <Problem page what="the tier list" message={board.message} onRetry={props.onRetry} />;

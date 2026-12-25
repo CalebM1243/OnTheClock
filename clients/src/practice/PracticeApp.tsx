@@ -18,7 +18,6 @@ import { DraftStore } from "../core/state";
 import type { PlayerTag } from "../core/tags";
 import { useTags } from "../dashboard/useTags";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
-import { LivePanel } from "../ui/LivePanel";
 import { PageHeader } from "../site/PageHeader";
 import { leagueOfPractice, rememberPracticeDone, rememberPracticeStart } from "../site/ready";
 import { SiteFooter } from "../ui/SiteNav";
@@ -44,6 +43,7 @@ import {
   type HandCopy,
 } from "./hand-copy";
 import { AdvisedButton } from "./Advised";
+import { PanelLater } from "./PanelLater";
 import { Board, useSender, type Sender } from "./Board";
 import { KeyForm } from "../site/KeyForm";
 import { loadSetupWithLeague } from "../site/league-link";
@@ -140,7 +140,7 @@ function Advice(props: {
     return () => made.stop();
   }, [serverUrl, createClient, draftId, slot, props.token, store]);
   return (
-    <LivePanel
+    <PanelLater
       turnSignal={{}}
       theme={siteTheme}
       store={store}

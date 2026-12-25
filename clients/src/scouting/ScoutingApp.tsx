@@ -140,7 +140,7 @@ function Scout(
       scouted={scouted}
       waiting={
         props.platform === "sleeper"
-          ? "Reading the league's past drafts… the first look can take half a minute."
+          ? "Reading past drafts, up to half a minute…"
           : "Loading the report…"
       }
       onLock={props.onLock}
@@ -148,6 +148,22 @@ function Scout(
       now={props.now}
       mySlot={props.mySlot}
     />
+  );
+}
+
+/** A report on its way: what it waits for, over the cards' shapes. */
+export function ScoutingWaiting(props: { readonly children: string }): JSX.Element {
+  return (
+    <>
+      <p class="ots-status" role="status">
+        {props.children}
+      </p>
+      <div class="ots-skel osc-wait" aria-hidden="true">
+        {Array.from({ length: 6 }, (_, i) => (
+          <i key={i} />
+        ))}
+      </div>
+    </>
   );
 }
 
@@ -160,20 +176,7 @@ function Body(props: {
   readonly mySlot: number | null;
 }): JSX.Element {
   const { scouted } = props;
-  if (scouted === null) {
-    return (
-      <>
-        <p class="ots-status" role="status">
-          {props.waiting}
-        </p>
-        <div class="ots-skel osc-wait" aria-hidden="true">
-          {Array.from({ length: 6 }, (_, i) => (
-            <i key={i} />
-          ))}
-        </div>
-      </>
-    );
-  }
+  if (scouted === null) return <ScoutingWaiting>{props.waiting}</ScoutingWaiting>;
   if (scouted.kind === "needs-key") {
     return <Locked wrongKey={scouted.wrongKey} onLock={props.onLock} />;
   }

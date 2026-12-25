@@ -9,6 +9,10 @@
  */
 import { useEffect, useState } from "preact/hooks";
 
+import { fetchEarly } from "../core/early";
+import { seenMark } from "../league/choice";
+import { noteSignedIn } from "./signed-in-note";
+
 export interface AccountProbe {
   /** The server offers Sign in with Google. */
   readonly google: boolean;
@@ -35,11 +39,20 @@ type ProbeFetch = (url: string, init: RequestInit) => Promise<Response>;
 let pending: Promise<AccountProbe | null> | null = null;
 /** The last answer, so that a part of the page drawn later starts from it. */
 let last: AccountProbe | null | undefined;
+/** Whose session it is, as a short mark (never the address itself). */
+let mark: string | null = null;
+
+/** The mark of the Google account signed in here, for what this browser keeps for it
+ * (league/kept.ts); `null` until the server has said, and when nobody is. */
+export function accountMark(): string | null {
+  return mark;
+}
 
 /** Forget the answer so the next ask goes to the server (tests, and after a failure). */
 export function forgetAccountProbe(): void {
   pending = null;
   last = undefined;
+  mark = null;
 }
 
 async function ask(fetchFn: ProbeFetch, timeoutMs: number): Promise<AccountProbe | null> {
@@ -61,6 +74,8 @@ async function ask(fetchFn: ProbeFetch, timeoutMs: number): Promise<AccountProbe
     const body: unknown = await answer.json();
     if (typeof body !== "object" || body === null) return null;
     const record = body as Record<string, unknown>;
+    const whose = record.signedIn === true && typeof record.email === "string";
+    mark = whose ? seenMark(`google:${record.email as string}`) : null;
     return {
       google: record.google === true,
       signedIn: record.signedIn === true,
@@ -75,9 +90,17 @@ async function ask(fetchFn: ProbeFetch, timeoutMs: number): Promise<AccountProbe
   }
 }
 
+function remember(signedIn: boolean): void {
+  try {
+    noteSignedIn(window.localStorage, signedIn);
+  } catch {
+    // No window (a test), or blocked storage: the next page finds out for itself.
+  }
+}
+
 /** The shared answer (null: the server can't say). Never throws. */
 export function probeAccount(
-  fetchFn: ProbeFetch | undefined = typeof fetch === "function" ? fetch : undefined,
+  fetchFn: ProbeFetch | undefined = typeof fetch === "function" ? fetchEarly : undefined,
   timeoutMs = PROBE_TIMEOUT_MS,
 ): Promise<AccountProbe | null> {
   if (pending !== null) return pending;
@@ -85,6 +108,8 @@ export function probeAccount(
   const asked = ask(fetchFn, timeoutMs).then((found) => {
     if (found === null && pending === asked) pending = null;
     if (found !== null && pending === asked) last = found;
+    // The next visit can then ask for the person's league at once (early-start.ts).
+    if (found !== null) remember(found.signedIn);
     return found;
   });
   pending = asked;

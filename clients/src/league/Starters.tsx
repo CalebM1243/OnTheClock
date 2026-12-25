@@ -160,12 +160,14 @@ function Face(props: {
 
 export function Starters(props: {
   readonly lineup: LineupOut;
+  /** The last visit's answer: its games may have moved on. */
+  readonly kept: boolean;
   readonly onOpen: () => void;
 }): JSX.Element {
   const { lineup } = props;
   // Without the set lineup the faces are the best lineup, and are named that.
   const title = lineup.startersKnown ? "Your starters" : "Best lineup";
-  const current = stageOf(lineup) !== "read";
+  const current = !props.kept && stageOf(lineup) !== "read";
   const line = startersLine(lineup, current);
   const starters = setStarters(lineup);
   const gameDay = lineup.best.some(

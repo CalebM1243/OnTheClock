@@ -1,0 +1,319 @@
+/**
+ * What each page shows before its own code has arrived: its real header, title and line, over
+ * the grey shapes of what is coming. The build (scripts/first-screen-plugin.mjs) draws these
+ * into every page's HTML once, so on a slow phone the page is there with the first answer
+ * from the server, and its links already work. The app replaces it when it starts, with the
+ * same header in the same place (tests/e2e/first-screen.e2e.mjs compares the two).
+ *
+ * Built only from the shared pieces the pages use, so a change to the header or the menu
+ * shows here by itself. A page's own title and line are repeated here: the e2e finds a
+ * difference. Nothing here may depend on the visitor: the same HTML goes to everyone.
+ */
+import type { ComponentChildren, JSX } from "preact";
+
+import { Front, FRONT_CSS } from "../dashboard/front/FrontPage";
+import { ACCOUNT_CSS } from "../account/styles";
+import { BoardWaiting, VIEWS as BOARD_VIEWS } from "../board/BoardApp";
+import { BOARD_CSS } from "../board/styles";
+import { DASHBOARD_CSS } from "../dashboard/styles";
+import { VIEWS as DYNASTY_VIEWS } from "../dynasty/views";
+import { MAIN_TAB_LABELS } from "../league/tab-labels";
+import { LEAGUE_CSS } from "../league/styles";
+import { PRACTICE_CSS } from "../practice/styles";
+import { ScoutingWaiting } from "../scouting/ScoutingApp";
+import { SCOUTING_CSS } from "../scouting/styles";
+import type { SitePage } from "../ui/SiteNav";
+import { SITE_CSS } from "./base";
+import { Icon } from "./Icon";
+import { PageHeader } from "./PageHeader";
+import { PageTitle } from "./PageTitle";
+import { gateTitle, type GatedPage } from "./SignInGate";
+import { Skeleton } from "./Skeleton";
+
+export interface FirstScreen {
+  readonly view: JSX.Element;
+  /** The styles it is drawn with; the build keeps only the rules it uses. */
+  readonly css: string;
+}
+
+/** The height of the waiting sentence, which the app writes there: the shapes under it are then
+ * in their place from the start. */
+const SENTENCE = (
+  <p class="otc-first-say" aria-hidden="true">
+    {"\u00a0"}
+  </p>
+);
+
+/** The shapes, where the app's own will be (league/Loading.tsx). */
+function Shapes({ shape = "both" }: { readonly shape?: Shape | undefined }): JSX.Element {
+  return <Skeleton shape={shape}>{SENTENCE}</Skeleton>;
+}
+type Shape = "card" | "rows" | "both";
+
+/** The place of "Your league" (site/LeagueBar.tsx). */
+function LeagueLine(props: { readonly note?: string }): JSX.Element {
+  return (
+    <section class="ots-league otc-first-line" aria-hidden="true">
+      <div class="ots-league-line">
+        <span class="ots-skel-bar" />
+      </div>
+      {props.note !== undefined && <p class="ots-league-note">{props.note}</p>}
+    </section>
+  );
+}
+
+/** A page's own views, as it opens: the first one chosen. */
+function ViewRow(props: {
+  readonly class: string;
+  readonly labels: readonly string[];
+}): JSX.Element {
+  return (
+    <div class={props.class} inert>
+      {props.labels.map((label, i) => (
+        <button key={label} type="button" aria-pressed={i === 0}>
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function Frame(props: { readonly children: ComponentChildren }): JSX.Element {
+  return <div class="ots-frame">{props.children}</div>;
+}
+
+/** The League page. Its title is the open tab's name, which the page's first script reads
+ * from the address or the browser's history (`data-tab`, theme-init.js): all are drawn and
+ * the styles show the one. A page under More, and the league's own name, are shapes. Someone
+ * in several leagues (`data-several`) sees the way back to them, or their page itself. */
+function LeagueFirst(): JSX.Element {
+  return (
+    <Frame>
+      <PageHeader page="league" heading={null} />
+      <div class="otl-bar otc-first-league">
+        <span class="ot-btn otl-back otc-first-all" aria-hidden="true">
+          <Icon name="chevron-left" />
+          All leagues
+        </span>
+        <div class="otl-bar-line">
+          <div class="otl-bar-text">
+            {[...MAIN_TAB_LABELS, ["leagues", "Your leagues"] as const].map(([id, label]) => (
+              <div key={id} class="otc-first-title" data-for={id}>
+                <PageTitle>{label}</PageTitle>
+              </div>
+            ))}
+            <span class="ots-skel-bar otc-first-other" />
+            <span class="ots-skel-bar" />
+          </div>
+        </div>
+      </div>
+      <div class="ot-tabbar otl-tabs" aria-hidden="true">
+        {MAIN_TAB_LABELS.map(([id, label]) => (
+          <button key={id} type="button" disabled>
+            {label}
+          </button>
+        ))}
+      </div>
+      <div class="ots-loading otc-first-tab">
+        <Shapes />
+      </div>
+      <div class="ots-loading otc-first-list">
+        <Shapes shape="rows" />
+      </div>
+    </Frame>
+  );
+}
+
+/** Header, title and shapes: the pages whose top is the same for everyone. */
+function plain(
+  page: SitePage | null,
+  title: string | null,
+  line?: string,
+  shape: Shape = "both",
+  above?: JSX.Element,
+  /** In place of the shapes, with its own styles. */
+  body: JSX.Element = <Shapes shape={shape} />,
+  css = "",
+): FirstScreen {
+  return {
+    view: (
+      <Frame>
+        <PageHeader page={page} heading={null} />
+        {title !== null && <PageTitle line={line}>{title}</PageTitle>}
+        {above}
+        {body}
+      </Frame>
+    ),
+    css: SITE_CSS + css,
+  };
+}
+
+/** The pages that hand their title to the header, which puts it above the group's links. */
+function titled(
+  page: SitePage | null,
+  title: string,
+  line: string | undefined,
+  more: {
+    readonly hide?: readonly SitePage[];
+    readonly shape?: Shape;
+    readonly above?: JSX.Element;
+    /** In place of the shapes. */
+    readonly body?: JSX.Element;
+  } = {},
+): FirstScreen {
+  return {
+    view: (
+      <Frame>
+        <PageHeader
+          page={page}
+          heading={title}
+          hide={more.hide ?? []}
+          {...(line === undefined ? {} : { line })}
+        />
+        {more.above}
+        {more.body ?? <Shapes shape={more.shape} />}
+      </Frame>
+    ),
+    css: SITE_CSS,
+  };
+}
+
+/** Practice: the league's line, then the form. */
+function PracticeForm(): JSX.Element {
+  return (
+    <div class="otp-setup-wrap">
+      <LeagueLine note="Leave the draft spot empty to be drawn one at random." />
+      <Shapes shape="card" />
+    </div>
+  );
+}
+
+/** A page that asks for a sign-in: someone new here sees the top of the sign-in screen, never
+ * a page that then vanishes (#1304); a browser with something saved sees the page's own. */
+function gated(page: GatedPage, screen: FirstScreen): FirstScreen {
+  return {
+    view: (
+      <>
+        <div class="otc-first-new">
+          <Frame>
+            <PageHeader page={page} heading={null} />
+            <PageTitle>{gateTitle(page)}</PageTitle>
+            <Skeleton shape="card" />
+          </Frame>
+        </div>
+        <div class="otc-first-known">{screen.view}</div>
+      </>
+    ),
+    css: screen.css,
+  };
+}
+
+/** `/app/` opens two ways: the front page for someone new, the draft page for the rest. The
+ * page's first script (theme-init.js) marks a browser that has something saved. */
+const HOME: FirstScreen = {
+  view: (
+    <>
+      <div class="otc-first-new">
+        <Front picture="front-panel.jpg" onSignedIn={() => undefined} onKey={() => undefined} />
+      </div>
+      <div class="otc-first-known">
+        <Frame>
+          <PageHeader page="panel" heading="Draft" />
+          <div class="otd-setup">
+            <p>Follow a draft from this device: who to take, and who will still be there.</p>
+            <Skeleton shape="card" />
+          </div>
+        </Frame>
+      </div>
+    </>
+  ),
+  css: DASHBOARD_CSS + FRONT_CSS,
+};
+
+/** By the page's place in the built folder. A page left out opens with the plain words. */
+export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
+  "/index.html": HOME,
+  "/league/index.html": gated("league", {
+    view: <LeagueFirst />,
+    css: SITE_CSS + LEAGUE_CSS,
+  }),
+  "/board/index.html": gated("board", {
+    ...titled("board", "Board", undefined, {
+      above: (
+        <>
+          <LeagueLine />
+          <ViewRow class="otl-platforms otb-views" labels={BOARD_VIEWS.map((v) => v.label)} />
+        </>
+      ),
+      body: <BoardWaiting />,
+    }),
+    css: SITE_CSS + BOARD_CSS,
+  }),
+  "/cheatsheet/index.html": titled("cheatsheet", "Cheat sheet", undefined),
+  "/practice/index.html": {
+    ...titled(
+      "practice",
+      "Practice",
+      "A whole draft against computer teams, with the same help as on draft night.",
+      {
+        body: <PracticeForm />,
+      },
+    ),
+    css: DASHBOARD_CSS + PRACTICE_CSS,
+  },
+  "/keepers/index.html": plain(
+    "keepers",
+    "Keepers",
+    "For leagues where you keep players from last season.",
+    "both",
+    <LeagueLine />,
+  ),
+  "/scouting/index.html": gated(
+    "scouting",
+    plain(
+      "scouting",
+      "Scouting",
+      "How the people in your league draft, and who they may take first.",
+      "card",
+      <LeagueLine note="Scouting reads the league you choose here: its past drafts." />,
+      <ScoutingWaiting>Reading past drafts…</ScoutingWaiting>,
+      SCOUTING_CSS,
+    ),
+  ),
+  "/stats/index.html": titled(
+    "stats",
+    "How it did",
+    "What the advice would have done in past drafts, and how that was measured.",
+    { hide: ["rewind"] },
+  ),
+  "/strategies/index.html": titled(
+    "strategies",
+    "Draft strategies",
+    "Well-known plans, tested against the advice.",
+    { hide: ["rewind"], shape: "rows" },
+  ),
+  "/rewind/index.html": gated(
+    "rewind",
+    plain(
+      "rewind",
+      "Your past draft",
+      "Replay one of your past drafts with Handcuff in your seat. Everyone else keeps their real picks, the advice knows only what was known on draft day, and both teams are scored on how the season really went.",
+      "card",
+    ),
+  ),
+  "/dynasty/index.html": gated(
+    "dynasty",
+    plain(
+      "dynasty",
+      "Dynasty values",
+      undefined,
+      "rows",
+      <ViewRow class="ot-seg" labels={DYNASTY_VIEWS.map(([, label]) => label)} />,
+    ),
+  ),
+  "/account/index.html": gated("account", {
+    ...titled("account", "Account", undefined, { shape: "card" }),
+    css: SITE_CSS + ACCOUNT_CSS,
+  }),
+  "/extension/index.html": plain(null, null, undefined, "card"),
+};

@@ -1,0 +1,151 @@
+/**
+ * The first script of every page with an app (scripts/early-start-plugin.mjs puts it there,
+ * `async`): a few kilobytes that ask the server for what this page shows first, while the
+ * page's own code, thirty times its size, is still on its way. The page then takes those
+ * answers over (core/early.ts). It draws nothing and changes nothing: without it, or when it
+ * guesses wrong, the page asks for itself as before.
+ */
+import { askEarly } from "../core/early";
+import { loadRemembered, type TextStore } from "../dashboard/remembered";
+import { ESPN_CHOICE_KEY, loadChoice, loadPlatform } from "../league/choice";
+import { parseDeepLink } from "../league/deep-link";
+import { advicePath, ESPN_LEAGUES, formatPath, lineupPath } from "../league/paths";
+import { browserTabHistory } from "../league/tab-history";
+import { wasSignedIn } from "./signed-in-note";
+
+/** Which first answers each League tab shows. The other tabs ask for their own. */
+const TABS: Readonly<Record<string, readonly (typeof lineupPath)[]>> = {
+  week: [lineupPath, advicePath],
+  lineup: [lineupPath],
+  waivers: [advicePath],
+};
+
+/** The league to ask for: the one in the link, else the one chosen on this device. */
+function sleeperChoice(link: ReturnType<typeof parseDeepLink>, store: TextStore) {
+  if (link !== null && link.leagueId !== null && link.username !== null)
+    return { leagueId: link.leagueId, username: link.username };
+  return loadChoice(store);
+}
+
+/** The page of all leagues, where a visit opens for someone in several (theme-init.js). */
+const ALL_LEAGUES = "leagues";
+
+function leaguePaths(store: TextStore, hash: string, savedTab: string | null): string[] {
+  const link = parseDeepLink(hash);
+  if (link === null && savedTab === ALL_LEAGUES) return [ESPN_LEAGUES];
+  const reads = TABS[link?.tab ?? savedTab ?? "week"] ?? [];
+  const platform = link?.platform ?? loadPlatform(store);
+  if (platform === "espn") {
+    const leagueId = link?.leagueId ?? store.getItem(ESPN_CHOICE_KEY);
+    // Which league it is comes from the list, so a wrong guess here costs one short answer.
+    const known = leagueId !== null && /^\d{1,20}$/.test(leagueId);
+    return [ESPN_LEAGUES, ...(known ? reads.map((path) => path("espn", leagueId, null)) : [])];
+  }
+  const choice = sleeperChoice(link, store);
+  if (choice === null) return [];
+  const { leagueId, username } = choice;
+  return [formatPath(leagueId), ...reads.map((path) => path("sleeper", leagueId, username))];
+}
+
+/** What the page at `pathname` asks for first. */
+export function firstPaths(
+  pathname: string,
+  store: TextStore,
+  hash = "",
+  savedTab: string | null = null,
+): string[] {
+  switch (/^\/app\/([a-z]*)/.exec(pathname)?.[1]) {
+    case "league":
+      return leaguePaths(store, hash, savedTab);
+    case "account":
+      return ["/api/v1/account", "/api/v1/imports", "/api/v1/alerts"];
+    case "stats":
+      return ["/api/v1/stats"];
+    case "strategies":
+      return ["/api/v1/strategies"];
+    default:
+      return [];
+  }
+}
+
+export function startEarly(page: Window & typeof globalThis): void {
+  try {
+    const store = page.localStorage;
+    const { origin, pathname, hash } = page.location;
+    const { token } = loadRemembered(store);
+    // Every page asks who is signed in (by the cookie, never the key); signed out, that is all.
+    askEarly(origin, "", "/auth/me");
+    if (token === "" && !wasSignedIn(store)) return;
+    const savedTab =
+      browserTabHistory(page).current() ?? page.document.documentElement.dataset.tab ?? null;
+    for (const path of firstPaths(pathname, store, hash, savedTab)) askEarly(origin, token, path);
+  } catch {
+    // Blocked storage: the page asks for itself.
+  }
+}
+
+/** How long a page has been still before the next page's code is fetched. */
+export const QUIET_MS = 3000;
+
+/** The pages a person goes to next: This week and the draft page. */
+const NEXT = ["league", "main"];
+
+interface Connection {
+  readonly saveData?: boolean;
+  readonly effectiveType?: string;
+}
+
+/** Whether the line can carry what may not be needed: not when the device asks to save data
+ * or the signal is weak. A browser that doesn't say (Safari) is taken to have room. */
+export function hasRoom(connection: Connection | undefined): boolean {
+  return connection?.saveData !== true && !/2g|3g/.test(connection?.effectiveType ?? "");
+}
+
+/**
+ * Fetches the code of the pages a person opens next into the browser's own store, so the
+ * next tap waits only for the league's numbers. Once the page is up and has been still for a
+ * moment, one file at a time, at the lowest priority; the files keep for a year, so a second
+ * visit fetches nothing. `app`: the address of the built pages' folder.
+ */
+export async function fetchNext(app: string, get: typeof fetch = fetch): Promise<void> {
+  try {
+    const answer = await get(`${app}next.json`, { priority: "low" });
+    if (!answer.ok) return;
+    const pages = (await answer.json()) as Record<string, readonly string[]>;
+    const files = new Set(NEXT.flatMap((page) => pages[page] ?? []));
+    for (const file of files) {
+      const got = await get(`${app}${file}`, { priority: "low", cache: "force-cache" });
+      await got.arrayBuffer();
+    }
+  } catch {
+    // Offline, or a new version was put up meanwhile: the next page fetches its own.
+  }
+}
+
+/** Calls `then` once the page has loaded and a few seconds have passed. */
+function whenQuiet(page: Window, then: () => void): void {
+  const wait = (): void => void page.setTimeout(then, QUIET_MS);
+  if (page.document.readyState === "complete") wait();
+  else page.addEventListener("load", wait, { once: true });
+}
+
+/** Only for someone with a league here, never while a draft may be running: on the draft page
+ * and in practice the advice has the line to itself. */
+export function prepareNext(page: Window & typeof globalThis): void {
+  const { connection } = page.navigator as { connection?: Connection };
+  const known = page.document.documentElement.hasAttribute("data-known");
+  const drafting = /^\/app\/(index\.html)?$/.test(page.location.pathname);
+  if (!known || !hasRoom(connection)) return;
+  if (drafting && loadRemembered(page.localStorage).draftId !== null) return;
+  if (page.location.pathname.startsWith("/app/practice/")) return;
+  whenQuiet(page, () => void fetchNext("/app/"));
+}
+
+if (typeof window !== "undefined" && window.location.pathname.startsWith("/app/")) {
+  startEarly(window);
+  try {
+    prepareNext(window);
+  } catch {
+    // Blocked storage: the next page fetches its own code.
+  }
+}

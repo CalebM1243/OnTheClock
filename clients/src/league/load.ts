@@ -16,6 +16,11 @@ import type {
 } from "../core/api.gen";
 import { beforeWeekOne, seasonOverOf, seasonOverSentence } from "./season-over";
 
+import { leagueIdFromInput, seenMark, validUsername } from "./choice";
+import { advicePath, ESPN_LEAGUES, formatPath } from "./paths";
+
+export * from "./choice";
+
 export type LeagueFetch = (
   url: string,
   init: {
@@ -98,20 +103,6 @@ export function notReady(json: unknown): NotReady {
 }
 export const LOST_REQUEST = UNREACHABLE;
 export const TOO_MANY = "Too many tries from here. Wait a minute.";
-const LEAGUE_ID = /^\d{6,25}$/;
-const LEAGUE_IN_LINK = /\/leagues\/(\d{6,25})(?:[/?#]|$)/;
-const USERNAME = /^[A-Za-z0-9_]{1,40}$/;
-
-/** A Sleeper league id from a league link or the bare number; `null` otherwise. */
-export function leagueIdFromInput(input: string): string | null {
-  const text = input.trim();
-  if (LEAGUE_ID.test(text)) return text;
-  return LEAGUE_IN_LINK.exec(text)?.[1] ?? null;
-}
-
-export function validUsername(input: string): boolean {
-  return USERNAME.test(input.trim());
-}
 
 export type Answer = HostCheckable;
 
@@ -168,10 +159,7 @@ export function loadAdvice(
   timeoutMs = LOAD_TIMEOUT_MS,
   refresh = false,
 ): Promise<Loaded> {
-  const path =
-    `/api/v1/sleeper/leagues/${encodeURIComponent(leagueId)}/waivers` +
-    `?user=${encodeURIComponent(username.trim())}` +
-    (refresh ? "&refresh=true" : "");
+  const path = advicePath("sleeper", leagueId, username.trim()) + (refresh ? "&refresh=true" : "");
   return request(fetchFn, baseUrl, token, path, (a, t) => readAnswer(a, t, SLEEPER_404), timeoutMs);
 }
 
@@ -183,7 +171,7 @@ export function loadEspnAdvice(
   leagueId: string,
   timeoutMs = LOAD_TIMEOUT_MS,
 ): Promise<Loaded> {
-  const path = `/api/v1/espn/leagues/${encodeURIComponent(leagueId)}/waivers`;
+  const path = advicePath("espn", leagueId, null);
   const read = async (answer: Answer, sent: string): Promise<Loaded> => {
     if (answer.status !== 409) return readAnswer(answer, sent, ESPN_404);
     const over = await seasonOverOf(answer);
@@ -247,16 +235,6 @@ function isNeedsKey(value: unknown): boolean {
 }
 
 const ESPN_SEEN_KEY = "ontheclock.league.espn.seen.v1";
-
-/** A short mark of an access key (not the key): the "seen" note belongs to one account,
- * so another account in the same browser never reads it. */
-function seenMark(token: string): string {
-  let hash = 5381;
-  for (let i = 0; i < token.length; i += 1) {
-    hash = ((hash * 33) ^ token.charCodeAt(i)) >>> 0;
-  }
-  return hash.toString(36);
-}
 
 /** Note that ESPN leagues have been listed here for this account (issue #813): an empty
  * list after that means a read expired, which isn't "no ESPN league yet". */
@@ -349,7 +327,7 @@ function readEspnLeagues(
     fetchFn,
     baseUrl,
     token,
-    "/api/v1/espn/leagues",
+    ESPN_LEAGUES,
     async (answer, sent) => {
       if (answer.status !== 200) return failure(answer.status, sent, ESPN_404);
       const body = await answer.json();
@@ -399,7 +377,7 @@ export async function loadSleeperGuillotine(
     fetchFn,
     baseUrl,
     token,
-    `/api/v1/sleeper/leagues/${encodeURIComponent(leagueId)}/format`,
+    formatPath(leagueId),
     async (answer) => {
       const body = (await answer.json()) as { guillotine?: unknown } | null;
       return { kind: "ok", guillotine: answer.status === 200 ? body?.guillotine === true : null };

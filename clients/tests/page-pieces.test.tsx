@@ -32,7 +32,9 @@ describe("the page title", () => {
 describe("loading", () => {
   it("draws shapes hidden from screen readers and announces only the sentence", () => {
     const { container } = render(<Loading>Reading the league…</Loading>);
-    expect(container.querySelector(".ots-skel")?.getAttribute("aria-hidden")).toBe("true");
+    const shapes = container.querySelectorAll(".ots-skel-bar, .ots-skel-disc");
+    expect(shapes.length).toBeGreaterThan(0);
+    for (const shape of shapes) expect(shape.closest("[aria-hidden='true']")).not.toBeNull();
     expect(screen.getByRole("status").textContent).toBe("Reading the league…");
   });
 });

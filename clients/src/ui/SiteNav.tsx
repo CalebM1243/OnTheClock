@@ -134,6 +134,9 @@ export const SITE_NAV_CSS = `
 /* A contrast theme drops the fill, the shadow and the shade that mark the page you are on. */
 @media (forced-colors: active) { :is(.ot-sitenav, .ot-sitefoot) a[aria-current="page"] { background: Highlight; color: HighlightText; forced-color-adjust: none; } }
 .ot-sitefoot { display: flex; flex-wrap: wrap; gap: 2px 4px; justify-content: center; margin-top: var(--ot-space-4, 16px); padding-top: var(--ot-space-3, 12px); border-top: 1px solid var(--ot-line, #2a323c); font-size: var(--ot-text-sm); }
+/* While the page waits for its first answer its foot isn't drawn: under the grey shapes it would
+ * jump away when the answer comes. */
+.ots-frame:has(.ots-loading .ots-skel) > .ot-sitefoot { visibility: hidden; }
 .ot-sitefoot a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; color: var(--ot-muted, #9aa6b2); text-decoration: none; }
 /* A phone: all four in one row, or two by two where they do not fit; never one left over. */
 @media (max-width: 520px) { .ot-sitefoot { gap: 2px 0; justify-content: space-between; } .ot-sitefoot a { padding: 0 var(--ot-space-1, 4px); } }

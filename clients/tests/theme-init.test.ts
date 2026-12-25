@@ -8,25 +8,56 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
+import { rememberCount } from "../src/league/league-count";
+import { browserTabHistory } from "../src/league/tab-history";
+import { SAVED_LEAGUE_KEYS } from "../src/site/saved-league";
+import { SIGNED_IN_NOTE } from "../src/site/signed-in-note";
 import { themeInitHash, themeInitScript, withThemeInit } from "../scripts/theme-init-plugin.mjs";
 
 const root = join(__dirname, "..", "..");
 const script = readFileSync(join(__dirname, "..", "src/site/theme-init.js"), "utf8").trim();
 
-function run(stored: string | null, throws = false): string | null {
+/** The files the last run asked for ahead of the page. */
+let asked: string[] = [];
+
+/** The attributes the script puts on the page, with this in storage and in the address. */
+function attributes(
+  saved: Readonly<Record<string, string>>,
+  search = "",
+  throws = false,
+  hash = "",
+  state: unknown = null,
+): ReadonlyMap<string, string> {
   const attrs = new Map<string, string>();
-  const fake = {
-    localStorage: {
-      getItem: (): string | null => {
-        if (throws) throw new Error("blocked");
-        return stored;
-      },
+  asked = [];
+  const names = Object.keys(saved);
+  const storage = {
+    length: names.length,
+    key: (i: number) => names[i] ?? null,
+    getItem: (name: string): string | null => {
+      if (throws) throw new Error("blocked");
+      return saved[name] ?? null;
     },
-    document: { documentElement: { setAttribute: (k: string, v: string) => attrs.set(k, v) } },
+  };
+  const page = {
+    documentElement: { setAttribute: (k: string, v: string) => attrs.set(k, v) },
+    currentScript: { getAttribute: () => "assets/a.js assets/b.js" },
+    createElement: () => ({ rel: "", href: "" }),
+    head: { appendChild: (link: { href: string }) => asked.push(link.href) },
   };
   // eslint-disable-next-line @typescript-eslint/no-implied-eval -- runs the repo's own file
-  new Function("localStorage", "document", script)(fake.localStorage, fake.document);
-  return attrs.get("data-theme") ?? null;
+  new Function("localStorage", "document", "location", "history", script)(
+    storage,
+    page,
+    { search, hash },
+    { state },
+  );
+  return attrs;
+}
+
+function run(stored: string | null, throws = false): string | null {
+  const saved = stored === null ? {} : { "ontheclock.theme.v1": stored };
+  return attributes(saved, "", throws).get("data-theme") ?? null;
 }
 
 describe("theme-init.js", () => {
@@ -37,6 +68,55 @@ describe("theme-init.js", () => {
     expect(hash).toBe(mine);
     expect(themeInitHash()).toBe(mine);
     expect(themeInitScript()).toBe(script);
+  });
+
+  it("names the League tab about to open as the page will: the link's, else the history's", () => {
+    const tab = (hash: string, state: unknown = null) =>
+      attributes({}, "", false, hash, state).get("data-tab");
+    const kept = { state: null as unknown };
+    browserTabHistory({
+      history: {
+        state: null,
+        pushState: () => undefined,
+        replaceState: (state) => void (kept.state = state),
+      },
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }).replace("trade");
+    expect(tab("")).toBe("week");
+    expect(tab("", kept.state)).toBe("trade");
+    expect(tab("#lineup/espn/123", kept.state)).toBe("lineup");
+    expect(tab("#waivers")).toBe("waivers");
+    expect(tab("#lineups")).toBe("week");
+  });
+
+  it("opens on all leagues for someone in several, as the page does, unless a tab is asked for", () => {
+    const opens = (n: number | null, hash = "", state: unknown = null) => {
+      const store = new Map<string, string>();
+      const list = Array.from({ length: n ?? 0 }, (_, i) => ({
+        name: `L${i}`,
+        over: false,
+        platform: "sleeper" as const,
+      }));
+      if (n !== null)
+        rememberCount(
+          {
+            getItem: (key) => store.get(key) ?? null,
+            setItem: (key, value) => void store.set(key, value),
+          },
+          { leagues: list, failed: [], needsKey: null },
+          1_798_000_000_000,
+        );
+      const attrs = attributes(Object.fromEntries(store), "", false, hash, state);
+      return [attrs.get("data-tab"), attrs.has("data-several")];
+    };
+    expect(opens(null)).toEqual(["week", false]);
+    expect(opens(0)).toEqual(["week", false]);
+    expect(opens(1)).toEqual(["week", false]);
+    expect(opens(2)).toEqual(["leagues", true]);
+    expect(opens(12)).toEqual(["leagues", true]);
+    expect(opens(2, "#lineup")).toEqual(["lineup", true]);
+    expect(opens(2, "", { "ontheclock-league-tab": "trade" })).toEqual(["trade", true]);
   });
 
   it("sets data-theme only for the two known words", () => {
@@ -51,6 +131,28 @@ describe("theme-init.js", () => {
     expect(run("dark", true)).toBeNull();
   });
 
+  it("notes someone who has been here, so the front page isn't drawn for them", () => {
+    const known = (saved: Record<string, string>, search = ""): boolean =>
+      attributes(saved, search).has("data-known");
+    expect(known({ "ontheclock.dashboard.v1": "{}" })).toBe(true);
+    expect(known({ [SIGNED_IN_NOTE]: "1" })).toBe(true);
+    for (const key of SAVED_LEAGUE_KEYS) expect(known({ [key]: "x" }), key).toBe(true);
+    expect(known({}, "?draft=1180")).toBe(true);
+    expect(known({}, "?a=b&paste=1180")).toBe(true);
+    // A stranger may have chosen a look, and signing out leaves empty notes behind.
+    expect(known({})).toBe(false);
+    expect(known({ "ontheclock.theme.v1": "dark" })).toBe(false);
+    expect(known({ [SIGNED_IN_NOTE]: "" })).toBe(false);
+    expect(known({ "someone-elses-key": "1" }, "?from=reddit")).toBe(false);
+  });
+
+  it("asks for the draft page's code at once, but never for a stranger", () => {
+    attributes({ "ontheclock.dashboard.v1": "{}" });
+    expect(asked).toEqual(["assets/a.js", "assets/b.js"]);
+    attributes({ "ontheclock.theme.v1": "dark" });
+    expect(asked).toEqual([]);
+  });
+
   it("goes inline right after the character set, first in the head", () => {
     const page = withThemeInit(
       '<html><head><meta charset="utf-8" /><title>x</title></head></html>',
@@ -60,6 +162,6 @@ describe("theme-init.js", () => {
   });
 
   it("is small", () => {
-    expect(script.length).toBeLessThan(250);
+    expect(script.length).toBeLessThan(850);
   });
 });

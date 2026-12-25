@@ -1,4 +1,5 @@
 /** The strategies page: glue between the browser and `StrategiesApp`. */
+import { fetchEarly } from "../core/early";
 import { DASHBOARD_CSS } from "../dashboard/styles";
 import { STATS_CSS } from "../stats/styles";
 import { SITE_NAV_CSS } from "../ui/SiteNav";
@@ -14,11 +15,7 @@ if (host !== null) {
   style.textContent = DASHBOARD_CSS + STATS_CSS + STRATEGIES_CSS + SITE_NAV_CSS;
   document.head.append(style);
   render(
-    <StrategiesApp
-      serverUrl={location.origin}
-      storage={localStorage}
-      fetch={(url, init) => fetch(url, init)}
-    />,
+    <StrategiesApp serverUrl={location.origin} storage={localStorage} fetch={fetchEarly} />,
     host,
   );
 }

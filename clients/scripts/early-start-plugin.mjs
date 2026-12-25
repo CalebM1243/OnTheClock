@@ -1,0 +1,77 @@
+// A Vite plugin for the dashboard build: puts the small script that asks for a page's first
+// answers (src/site/early-start.ts) ahead of the page's own code, `async`, so it runs as soon
+// as it is here instead of waiting its turn behind a script thirty times its size.
+
+/** The built file called `name` and everything it loads, itself first. `later`: also what it
+ * loads only when it is needed (the More pages, the draft page behind the front door). */
+export function files(bundle, name, later = false) {
+    const chunk = Object.values(bundle).find((one) => one.type === "chunk" && one.name === name);
+    if (chunk === undefined) return [];
+    const found = [chunk.fileName];
+    for (const file of found) {
+        const { imports = [], dynamicImports = [] } = bundle[file] ?? {};
+        for (const next of later ? [...imports, ...dynamicImports] : imports)
+            if (!found.includes(next)) found.push(next);
+    }
+    return found;
+}
+
+/** Drawn only on request, or only for a stranger: not worth fetching ahead. */
+const NOT_AHEAD = /^assets\/(sheets|open|FrontPage)-/;
+
+/** `next.json`: the files of the two pages people open next (src/site/early-start.ts). */
+export function nextPages(bundle) {
+    return Object.fromEntries(
+        ["league", "main"].map((page) => [
+            page,
+            files(bundle, page, true).filter((file) => !NOT_AHEAD.test(file)),
+        ]),
+    );
+}
+
+/** The page with the script before its own module scripts. `names`: from the built folder. */
+export function withEarlyStart(html, path, names) {
+    const own = html.search(/<script type="module"/);
+    if (own < 0 || names.length === 0) return html;
+    const up = "../".repeat(path.split("/").filter(Boolean).length - 1) || "./";
+    const [first, ...rest] = names;
+    const tags = [
+        `<script type="module" async crossorigin src="${up}${first}"></script>`,
+        ...rest.map((name) => `<link rel="modulepreload" crossorigin href="${up}${name}">`),
+    ].join("\n");
+    const later = rest.reduce(
+        (text, name) =>
+            text.replace(new RegExp(`\\n?\\s*<link rel="modulepreload"[^>]*${name}">`), ""),
+        html.slice(own),
+    );
+    return `${html.slice(0, own)}${tags}\n${later}`;
+}
+
+/** The draft page's code, named on the page's first script (src/site/theme-init.js): for a
+ * browser that has something saved it asks for the files at once, a round trip before the
+ * page's own script would. A stranger's browser never fetches them. */
+export function withFilesForKnown(html, path, names) {
+    if (path !== "/index.html" || names.length === 0) return html;
+    return html.replace("<script>", `<script data-files="${names.join(" ")}">`);
+}
+
+export function earlyStartPlugin() {
+    return {
+        name: "ontheclock-early-start",
+        generateBundle(_options, bundle) {
+            this.emitFile({
+                type: "asset",
+                fileName: "next.json",
+                source: JSON.stringify(nextPages(bundle)),
+            });
+        },
+        transformIndexHtml: {
+            order: "post",
+            handler: (html, { bundle, path }) => {
+                if (bundle === undefined) return html;
+                const page = withFilesForKnown(html, path, files(bundle, "boot-app"));
+                return withEarlyStart(page, path, files(bundle, "early"));
+            },
+        },
+    };
+}

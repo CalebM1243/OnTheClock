@@ -16,9 +16,19 @@ import {
   type LeagueFetch,
   type Platform,
 } from "./load";
+import { SERVER_OFF } from "../core/host-answer";
+import { lineupPath } from "./paths";
 import { seasonOverOf } from "./season-over";
+import { unreachedWords } from "./stale-lineup";
 
-export type LoadedLineup = { readonly kind: "ok"; readonly lineup: LineupOut } | Failure;
+export type LineupFailure = Failure & {
+  /** Why a server error happened, in words for above a kept lineup. */
+  readonly why?: string;
+  /** The league is gone: nothing kept of it may stay on screen. */
+  readonly gone?: boolean;
+};
+
+export type LoadedLineup = { readonly kind: "ok"; readonly lineup: LineupOut } | LineupFailure;
 
 /** `username` (Sleeper) says whose team it is. Never throws. */
 export function loadLineup(
@@ -36,18 +46,6 @@ export function loadLineup(
   return askLineups(fetchFn, baseUrl, token, platform, path, ok, timeoutMs);
 }
 
-/** The lineup's address; `part` is what stands behind it for another page of the same week. */
-export function lineupPath(
-  platform: Platform,
-  leagueId: string,
-  username: string | null,
-  part = "",
-): string {
-  const user =
-    platform === "sleeper" && username !== null ? `?user=${encodeURIComponent(username)}` : "";
-  return `/api/v1/${platform}/leagues/${encodeURIComponent(leagueId)}/lineup${part}${user}`;
-}
-
 /** What both lineup routes answer, refusals and all; `ok` reads a good answer's body, `null`
  * when it isn't one. */
 export function askLineups<T>(
@@ -58,8 +56,8 @@ export function askLineups<T>(
   path: string,
   ok: (body: unknown) => T | null,
   timeoutMs = LOAD_TIMEOUT_MS,
-): Promise<T | Failure> {
-  return request<T | Failure>(
+): Promise<T | LineupFailure> {
+  return request<T | LineupFailure>(
     fetchFn,
     baseUrl,
     token,
@@ -75,12 +73,26 @@ export function askLineups<T>(
         return staleFrom(await answer.json().catch(() => null));
       }
       if (answer.status !== 200) {
-        return failure(answer.status, sent, platform === "espn" ? ESPN_404 : SLEEPER_404);
+        return lineupFailure(answer, sent, platform === "espn" ? ESPN_404 : SLEEPER_404);
       }
       return ok(await answer.json()) ?? { kind: "problem", message: UNEXPECTED };
     },
     timeoutMs,
   );
+}
+
+async function lineupFailure(
+  answer: { readonly status: number; json: () => Promise<unknown> },
+  sent: string,
+  notFound: string,
+): Promise<LineupFailure> {
+  const failed = failure(answer.status, sent, notFound);
+  if (failed.kind !== "problem") return failed;
+  if (answer.status === 404) return { ...failed, gone: true };
+  const body = (await answer.json().catch(() => null)) as { detail?: unknown } | null;
+  const why =
+    failed.message === SERVER_OFF ? SERVER_OFF : unreachedWords(answer.status, body?.detail);
+  return { ...failed, why };
 }
 
 export function looksLikeLineup(body: unknown): body is LineupOut {

@@ -54,7 +54,7 @@ describe("a 503 that names a site", () => {
   });
 
   it("is said over a kept answer", () => {
-    const read = { arrivedAt: 0, checking: false, failed: true, why: siteWhy(SAID), refresh() {} };
+    const read = { arrivedAt: 0, checking: false, failed: true, site: siteWhy(SAID), refresh() {} };
     render(<Freshness read={read} what="a newer lineup" />);
     const said = screen.getByRole("alert").textContent;
     expect(said).toMatch(/^We can't reach Sleeper right now\. This one is from \d+:\d\d [AP]M\./);

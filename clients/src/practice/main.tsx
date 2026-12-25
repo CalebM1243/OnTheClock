@@ -4,6 +4,7 @@ import { fetchTags } from "../core/tags";
 import { DASHBOARD_CSS } from "../dashboard/styles";
 import { PicturesFrom } from "../ui/pics";
 import { PAGE_PANEL_CSS } from "../dashboard/sideways.styles";
+import { loadPanel } from "./PanelLater";
 import { PracticeApp } from "./PracticeApp";
 import { PRACTICE_CSS } from "./styles";
 import { render } from "../site/mount";
@@ -34,4 +35,6 @@ if (host !== null) {
     </PicturesFrom>,
     host,
   );
+  // The form is up: get the panel a draft needs. One that got lost is asked for at the start.
+  loadPanel().catch(() => undefined);
 }

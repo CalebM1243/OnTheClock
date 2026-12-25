@@ -10,7 +10,7 @@ import {
   validUsername,
   leagueIdFromInput,
   loadChoice,
-} from "./load";
+} from "./choice";
 
 export interface DeepLink {
   readonly tab: "lineup" | "waivers";
