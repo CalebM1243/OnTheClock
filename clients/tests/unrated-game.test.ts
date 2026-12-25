@@ -34,6 +34,18 @@ describe("a defender's game", () => {
     expect(seatWhen(defender({ team: null }), true)).toBe("");
   });
 
+  it("leaves one on a bye out of what is still to come", () => {
+    const off = defender({});
+    const played = defender({ playerId: "9002", scored: 4, finished: true });
+    const lineup = lineupOf(off);
+    const both = {
+      ...lineup,
+      best: [...lineup.best, { slot: "DL", player: played }],
+      holes: [{ slot: "LB", player: off, reason: "on a bye", fix: null }],
+    };
+    expect(startersLine(both, true)).toBe("1 done");
+  });
+
   it("counts him, and marks one who can't play", () => {
     const hurt = defender({ injury: "Out", kickoff: "2026-12-27T18:00:00Z" });
     const lineup = lineupOf(hurt);
