@@ -82,32 +82,18 @@ function RivalryView(props: {
     setMine(value);
   };
   return (
-    <div class="otl-page" data-cols="">
+    <div class="otl-page" data-cols="" data-unpicked={mine === null ? "" : undefined}>
       <section class="ots-card otl-leadcard otl-wide" aria-labelledby="otv-title">
         <h2 id="otv-title" data-page-heading>
           Your record against each leaguemate
         </h2>
-        <label class="otl-pick otv-pickteam">
-          Your team
-          <select
-            value={String(mine ?? "")}
-            onChange={(e) => choose(Number(e.currentTarget.value))}
-          >
-            {mine === null && (
-              <option value="" disabled>
-                Pick your team
-              </option>
-            )}
-            {data.teams.map((id) => (
-              <option key={id} value={String(id)}>
-                {teamLabel(data.teamNames, id)}
-              </option>
-            ))}
-          </select>
-        </label>
+        <TeamPick data={data} mine={mine} onChoose={choose} />
         <Highlights nemesis={nemesis} victim={victim} names={data.teamNames} />
       </section>
-      <section class="ots-card" aria-labelledby="otv-all-title">
+      <section
+        class={mine === null ? "ots-card otl-wide" : "ots-card"}
+        aria-labelledby="otv-all-title"
+      >
         <h2 id="otv-all-title">Everyone you have played</h2>
         {rows.length === 0 ? (
           <p class="otl-team-sub">
@@ -143,6 +129,34 @@ function RivalryView(props: {
         />
       </div>
     </div>
+  );
+}
+
+function TeamPick(props: {
+  readonly data: RivalriesOut;
+  readonly mine: number | null;
+  readonly onChoose: (team: number) => void;
+}): JSX.Element {
+  const { data, mine } = props;
+  return (
+    <label class="otl-pick otv-pickteam">
+      Your team
+      <select
+        value={String(mine ?? "")}
+        onChange={(e) => props.onChoose(Number(e.currentTarget.value))}
+      >
+        {mine === null && (
+          <option value="" disabled>
+            Pick your team
+          </option>
+        )}
+        {data.teams.map((id) => (
+          <option key={id} value={String(id)}>
+            {teamLabel(data.teamNames, id)}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }
 

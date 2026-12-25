@@ -4,7 +4,8 @@
  * layout are decided in `core/my-team.ts`; this only draws them.
  */
 import type { ComponentChildren, JSX } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { createContext } from "preact";
+import { useContext, useEffect, useRef, useState } from "preact/hooks";
 
 import type { MyTeamView } from "../core/view";
 import type { SheetRow } from "../core/my-team";
@@ -18,6 +19,17 @@ function focusIn(element: HTMLElement): boolean {
   const active = root.activeElement;
   return active !== null && element.contains(active);
 }
+
+/** What the website adds to the roster's rows; the extension gives nothing, so its rows
+ * stay pictures and it carries none of the player view. */
+export interface TeamPlayers {
+  /** The row's picture, as a way into his details. */
+  readonly picture: (row: SheetRow & { name: string; playerId: string }) => JSX.Element;
+  /** The person's turn has started: anything over the advice must go. */
+  readonly myTurn: () => void;
+}
+
+export const TeamPlayersContext = createContext<TeamPlayers | null>(null);
 
 /** What the panel needs to run the sheet: whether it is open, and the ways to change it. */
 export interface TeamSheetControl {
@@ -40,6 +52,10 @@ export function useTeamSheet(id: string, myTurn: boolean, hasTeam: boolean): Tea
   const footerRef = useRef<HTMLButtonElement | null>(null);
   const sheetRef = useRef<HTMLElement | null>(null);
   const shown = open && hasTeam;
+  const players = useContext(TeamPlayersContext);
+  useEffect(() => {
+    if (myTurn) players?.myTurn();
+  }, [myTurn]);
   useEffect(() => {
     if (!shown) return;
     // Focus without scrolling (it would scroll every box around the sheet, the Practice
@@ -148,11 +164,14 @@ export function TeamFooter(props: { readonly me: MyTeamView; readonly sheet: Tea
 
 function Row({ row }: { readonly row: SheetRow }) {
   const open = row.name === null;
+  const players = useContext(TeamPlayersContext);
   return (
-    <li class="otc-sheet-row" data-open={String(open)}>
+    <li class={`otc-sheet-row${players === null ? "" : " ot-taps"}`} data-open={String(open)}>
       <span class="otc-sheet-slot">{row.slot}</span>
       {row.name === null || row.playerId === null ? (
         <span class="otc-sheet-hole" aria-hidden="true" />
+      ) : players !== null ? (
+        players.picture({ ...row, name: row.name, playerId: row.playerId })
       ) : (
         <Pic
           player={{

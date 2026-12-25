@@ -18,6 +18,7 @@ import { PageTitle } from "../site/PageTitle";
 import { PageHeader } from "../site/PageHeader";
 import { Loading } from "../league/Loading";
 import { KeyForm } from "../site/KeyForm";
+import { PlayerOpener } from "../player/Tap";
 import { SiteFooter } from "../ui/SiteNav";
 
 export interface DynastyAppProps {
@@ -75,32 +76,34 @@ export function DynastyApp(props: DynastyAppProps): JSX.Element {
   }
   return (
     <div class="ots-frame">
-      <PageHeader page={"dynasty"} heading={null} />
-      <PageTitle line={line(loaded)}>Dynasty values</PageTitle>
-      <Views
-        view={view}
-        onPick={(next) => {
-          setCleared(false);
-          setView(next);
-        }}
-      />
-      {cleared && (
-        <p class="ots-meaning" role="status">
-          Your trade was cleared: the values differ between 1 QB and Superflex.
-        </p>
-      )}
-      <Body
-        loaded={loaded}
-        view={view}
-        format={format}
-        token={token}
-        props={props}
-        onKey={useKey}
-        onRetry={() => setAttempt((n) => n + 1)}
-        onFormat={pickFormat}
-        onInTrade={setInTrade}
-      />
-      <SiteFooter current="/app/dynasty/" />
+      <PlayerOpener platform="sleeper">
+        <PageHeader page={"dynasty"} heading={null} />
+        <PageTitle line={line(loaded)}>Dynasty values</PageTitle>
+        <Views
+          view={view}
+          onPick={(next) => {
+            setCleared(false);
+            setView(next);
+          }}
+        />
+        {cleared && (
+          <p class="ots-meaning" role="status">
+            Your trade was cleared: the values differ between 1 QB and Superflex.
+          </p>
+        )}
+        <Body
+          loaded={loaded}
+          view={view}
+          format={format}
+          token={token}
+          props={props}
+          onKey={useKey}
+          onRetry={() => setAttempt((n) => n + 1)}
+          onFormat={pickFormat}
+          onInTrade={setInTrade}
+        />
+        <SiteFooter current="/app/dynasty/" />
+      </PlayerOpener>
     </div>
   );
 }

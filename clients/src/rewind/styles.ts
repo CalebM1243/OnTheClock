@@ -5,7 +5,7 @@ export const REWIND_CSS = `
 @media (min-width: 760px) { .otw-start:has(.otw-art) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); padding: var(--ot-space-6); } }
 /* The drawing: your picks and the advice's in two columns, brighter where they part. */
 .otw-art { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; } .otw-art b { font: 700 var(--ot-text-md)/1 var(--ot-font-head); color: var(--ot-text-2); text-align: center; padding-bottom: 4px; }
-.otw-art i { display: grid; place-items: center; height: 38px; border-radius: var(--ot-radius-md); background: color-mix(in srgb, var(--pos) var(--ot-pos-tint), var(--ot-bg)); color: var(--pos); font: 700 var(--ot-text-md)/1 var(--ot-font-head); } .otw-art i[data-same="true"] { background: var(--ot-inset); color: var(--ot-muted); }
+.otw-art i { display: grid; place-items: center; height: 38px; border-radius: var(--ot-radius-md); background: color-mix(in srgb, var(--pos) var(--ot-pos-tint), var(--ot-pos-ground)); color: var(--pos); font: 700 var(--ot-text-md)/1 var(--ot-font-head); } .otw-art i[data-same="true"] { background: var(--ot-inset); color: var(--ot-muted); }
 .otw-drafts { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--ot-space-2); } @media (min-width: 760px) { .otw-drafts { grid-template-columns: 1fr 1fr; } }
 .otw-draft { width: 100%; min-height: 64px; display: grid; grid-template-columns: 48px minmax(0, 1fr); align-content: center; gap: 2px var(--ot-space-3); padding: var(--ot-space-2) var(--ot-space-3); border-radius: var(--ot-radius-md); border: 0; background: var(--ot-inset); color: var(--ot-text); font: inherit; text-align: left; cursor: pointer; }
 .otw-draft b { grid-row: 1 / span 2; display: grid; place-items: center; height: 48px; border-radius: var(--ot-radius-md); background: var(--ot-raised); font: 700 var(--ot-text-lg)/1 var(--ot-font-head); color: var(--ot-text-2); } .otw-draft strong { overflow-wrap: anywhere; }
@@ -20,7 +20,7 @@ export const REWIND_CSS = `
 .otw-lineups button { min-width: 0; font-size: var(--ot-text-sm); }
 .otw-headline { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px var(--ot-space-3); margin: 0 0 var(--ot-space-4); color: var(--ot-text-2); }
 .otw-big { font: 700 var(--ot-text-hero)/.9 var(--ot-font-head); font-variant-numeric: tabular-nums; color: var(--ot-text); }
-.otw-summary { background: linear-gradient(150deg, color-mix(in srgb, var(--ot-accent) 20%, var(--ot-surface)), var(--ot-surface) 58%); }
+.otw-summary { background: linear-gradient(150deg, color-mix(in srgb, var(--ot-accent) 20%, var(--ot-surface)), var(--ot-surface) 58%); box-shadow: var(--ot-lead-shadow); }
 .otw-both { display: grid; gap: var(--ot-space-5) var(--ot-space-8); } @media (min-width: 900px) { .otw-both { grid-template-columns: 1fr 1fr; align-items: end; } }
 .otw-up .otw-big { color: var(--ot-good); }
 .otw-down .otw-big { color: var(--ot-bad); }

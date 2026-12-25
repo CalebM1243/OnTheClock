@@ -205,6 +205,8 @@ async function firstJobInView(browser, base) {
             await page.reload();
             const job = page.locator(".otl-job").first();
             await job.waitFor();
+            // The lineup answer brings the matchup; the waivers can answer first.
+            await page.locator(".otl-match").first().waitFor();
             const box = await job.boundingBox();
             const bar = await page.getByRole("group", { name: "Section" }).evaluate((el) => ({
                 wide: el.scrollWidth > el.clientWidth + 1,
@@ -504,6 +506,7 @@ function screens() {
                         await leagueBarShowsWhole(page);
                         await page.getByRole("button", { name: shown }).click();
                         await leagueBarShowsWhole(page);
+                        await page.getByText("Use another username").click();
                         await page.getByText("Use a league link instead").click();
                         await page.getByLabel("Sleeper league link or number").fill(LEAGUE);
                         await page.getByLabel("Your Sleeper username").fill("someone");
@@ -541,6 +544,7 @@ function screens() {
                 await page.getByRole("button", { name: "Lineup", exact: true }).click();
                 await page.getByRole("button", { name: "Switch league" }).click();
                 await leagueBarShowsWhole(page);
+                await page.getByText("Use another username").click();
                 await page.getByLabel("Your Sleeper username").fill("someone");
                 await page.getByRole("button", { name: "Find my leagues" }).click();
                 await page.getByRole("list", { name: "Your Sleeper leagues" }).waitFor();

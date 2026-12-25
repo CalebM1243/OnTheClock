@@ -8,8 +8,8 @@ const EMPTY_APP = '<main id="app"></main>';
 
 export const BOOT_CSS = `<style>
 .otc-boot{box-sizing:border-box;min-height:100vh;padding:24px;background:#1a1210;color:#f8f1e6;font:16px/1.5 system-ui,-apple-system,sans-serif}
-@media(prefers-color-scheme:light){:root:not([data-theme=dark]) .otc-boot{background:#f4f1ea;color:#1c1713}}
-:root[data-theme=light] .otc-boot{background:#f4f1ea;color:#1c1713}
+@media(prefers-color-scheme:light){:root:not([data-theme=dark]) .otc-boot{background:#f5efe3;color:#2a1911}}
+:root[data-theme=light] .otc-boot{background:#f5efe3;color:#2a1911}
 .otc-boot:not(:only-child){display:none}
 .otc-boot p{margin:0 0 12px}
 .otc-boot-first,.otc-boot-slow{opacity:0;visibility:hidden;animation:otc-boot-show 0s forwards}

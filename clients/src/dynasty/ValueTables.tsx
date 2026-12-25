@@ -6,7 +6,9 @@ import type { ComponentChildren, JSX } from "preact";
 import { useState } from "preact/hooks";
 
 import type { DynastyValuedPlayer, DynastyTradeValues } from "../core/api.gen";
-import { PlayerCell } from "../ui/PlayerPic";
+import { PlayerCell, PlayerPic } from "../ui/PlayerPic";
+import { Tap } from "../player/Tap";
+import { tappedDynasty } from "./facts";
 import { ValueCurve } from "./ValueCurve";
 
 export const SHOWN = 150;
@@ -45,7 +47,7 @@ export function ValueList(props: {
   readonly choice: ComponentChildren;
 }): JSX.Element {
   return (
-    <>
+    <div class="ots-beside">
       <PlayerTable players={props.values.players} choice={props.choice} />
       <section class="ots-card" aria-labelledby="otdy-curve">
         <header class="ots-head">
@@ -57,15 +59,16 @@ export function ValueList(props: {
         </header>
         <ValueCurve players={props.values.players} />
       </section>
-    </>
+    </div>
   );
 }
 
 function PlayerRows(props: {
   readonly shown: readonly DynastyValuedPlayer[];
+  readonly all: readonly DynastyValuedPlayer[];
   readonly topValue: number;
 }): JSX.Element {
-  const { shown, topValue } = props;
+  const { shown, all, topValue } = props;
   return (
     <table class="otdy-list" aria-label="Player values">
       <thead class="ot-sr">
@@ -80,7 +83,9 @@ function PlayerRows(props: {
           <tr key={p.playerId}>
             <td class="otdy-rank">{p.place}</td>
             <td>
+              {/* Not the row: Safari before 2026 takes no `position` on a table row. */}
               <PlayerCell
+                class="ot-taps"
                 player={{
                   playerId: p.playerId,
                   name: p.name,
@@ -88,6 +93,12 @@ function PlayerRows(props: {
                   team: p.team ?? "FA",
                 }}
                 source="sleeper"
+                pic={
+                  <Tap
+                    player={tappedDynasty(p, all)}
+                    pic={<PlayerPic source="sleeper" player={{ ...p, team: p.team ?? "FA" }} />}
+                  />
+                }
               />
             </td>
             <td class="otdy-valcell">
@@ -147,7 +158,7 @@ function PlayerTable(props: {
         </label>
         {props.choice}
       </div>
-      <PlayerRows shown={shown} topValue={topValue} />
+      <PlayerRows shown={shown} all={props.players} topValue={topValue} />
       {shown.length === 0 ? <p class="ots-meaning">No player matches.</p> : null}
       {all.length > shown.length && (
         <button type="button" class="ot-btn otdy-more" onClick={() => setLimit((n) => n + PAGE)}>

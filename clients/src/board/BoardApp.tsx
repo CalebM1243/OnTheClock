@@ -22,6 +22,7 @@ import { LeagueBar } from "../site/LeagueBar";
 import { GetReady } from "../site/GetReady";
 import { loadReady } from "../site/ready";
 import { boardFormat, lineupOf, loadSetup, type LeagueSetup } from "../site/league-setup";
+import { PlayerOpener } from "../player/Tap";
 import { SiteFooter } from "../ui/SiteNav";
 
 export interface BoardAppProps {
@@ -85,41 +86,43 @@ export function BoardApp(props: BoardAppProps): JSX.Element {
   }
   return (
     <div class="ots-frame">
-      <PageHeader page={"board"} />
-      <LeagueBar
-        setup={setup}
-        onChange={setSetup}
-        storage={storage}
-        serverUrl={serverUrl}
-        token={token}
-        fetch={fetch}
-        onFacts={lookAgain}
-        {...(lineupOf(setup.slots) === "2qb"
-          ? { note: "This page has no 2-QB list: it shows the superflex one." }
-          : {})}
-      />
-      <GetReady setup={setup} ready={ready} />
-      <div class="otl-platforms otb-views" role="group" aria-label="Board view">
-        {VIEWS.map((v) => (
-          <button
-            key={v.id}
-            type="button"
-            aria-pressed={view === v.id}
-            onClick={() => setView(v.id)}
-          >
-            {v.label}
-          </button>
-        ))}
-      </div>
-      <Body
-        board={board}
-        view={view}
-        notes={notes}
-        onKey={useKey}
-        onSeeNotes={() => setView("notes")}
-        onRetry={() => setAttempt((n) => n + 1)}
-      />
-      <SiteFooter />
+      <PlayerOpener platform="sleeper">
+        <PageHeader page={"board"} />
+        <LeagueBar
+          setup={setup}
+          onChange={setSetup}
+          storage={storage}
+          serverUrl={serverUrl}
+          token={token}
+          fetch={fetch}
+          onFacts={lookAgain}
+          {...(lineupOf(setup.slots) === "2qb"
+            ? { note: "This page has no 2-QB list: it shows the superflex one." }
+            : {})}
+        />
+        <GetReady setup={setup} ready={ready} />
+        <div class="otl-platforms otb-views" role="group" aria-label="Board view">
+          {VIEWS.map((v) => (
+            <button
+              key={v.id}
+              type="button"
+              aria-pressed={view === v.id}
+              onClick={() => setView(v.id)}
+            >
+              {v.label}
+            </button>
+          ))}
+        </div>
+        <Body
+          board={board}
+          view={view}
+          notes={notes}
+          onKey={useKey}
+          onSeeNotes={() => setView("notes")}
+          onRetry={() => setAttempt((n) => n + 1)}
+        />
+        <SiteFooter />
+      </PlayerOpener>
     </div>
   );
 }

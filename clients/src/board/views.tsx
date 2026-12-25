@@ -5,6 +5,7 @@ import { useRef, useState } from "preact/hooks";
 import type { BoardOut, BoardPlayer, NoteOut } from "../core/api.gen";
 import { EmptyState } from "../site/PageTitle";
 import { PlayerPic } from "../ui/PlayerPic";
+import { Tap, type Facts } from "../player/Tap";
 import { teamWash } from "../ui/team-colors";
 import { MAX_NOTE } from "./load";
 import { TierStrip, tierHeadId } from "./TierStrip";
@@ -344,6 +345,68 @@ export function Rows(
   );
 }
 
+function noteFieldId(playerId: string): string {
+  return `otb-note-${playerId.replace(/[^A-Za-z0-9_-]/g, "")}`;
+}
+
+/** What the board already knows of him, for the player view. */
+export function boardFacts(player: BoardPlayer, board: BoardOut, write: () => void): Facts {
+  const ahead = board.players.filter(
+    (p) => p.position === player.position && p.valueRank < player.valueRank,
+  ).length;
+  const move = changeText(player, board.adpDays);
+  return {
+    tiles: [
+      {
+        name: "Value rank",
+        value: `${player.position ?? "No. "}${ahead + 1}`,
+        under: player.positionTier > 0 ? `tier ${player.positionTier}` : "out",
+      },
+      { name: "Projected", value: player.points.toFixed(0), under: "points" },
+      ...(player.adp === null || player.adp < 1
+        ? []
+        : [
+            {
+              name: "Avg pick",
+              value: roundPick(player.adp, board.teams),
+              under: move === "" ? undefined : move,
+            },
+          ]),
+    ],
+    ways: [{ label: "Write a note", run: write }],
+  };
+}
+
+function NoteButton(props: {
+  readonly player: BoardPlayer;
+  readonly noted: boolean;
+  readonly editing: boolean;
+  readonly onClick: () => void;
+}): JSX.Element {
+  const { player, noted, editing } = props;
+  return (
+    <button
+      type="button"
+      class="otb-edit"
+      data-noted={noted ? "true" : undefined}
+      aria-expanded={editing}
+      aria-label={`${noted ? "Edit" : "Add"} note on ${player.name}`}
+      title={noted ? "Edit note" : "Add a note"}
+      onClick={props.onClick}
+    >
+      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+        <path
+          d="M2.5 13.5l.7-3L10.8 2.9a1.3 1.3 0 0 1 1.8 0l.5.5a1.3 1.3 0 0 1 0 1.8L5.5 12.8z"
+          fill={noted ? "currentColor" : "none"}
+          stroke="currentColor"
+          stroke-width="1.4"
+          stroke-linejoin="round"
+        />
+      </svg>
+    </button>
+  );
+}
+
 export function PlayerRow(props: {
   readonly player: BoardPlayer;
   readonly board: BoardOut;
@@ -354,12 +417,21 @@ export function PlayerRow(props: {
   const [editing, setEditing] = useState(false);
   const note = notes.byId.get(player.playerId);
   const top = Math.max(1, ...board.players.map((p) => p.value));
+  const write = (): void => {
+    setEditing(true);
+    // After the view has closed and handed focus back.
+    setTimeout(() => document.getElementById(noteFieldId(player.playerId))?.focus(), 0);
+  };
   return (
-    <li class="otb-row" style={{ "--team": teamWash(player.team) }}>
+    <li class="otb-row ot-taps" style={{ "--team": teamWash(player.team) }}>
       <span class="otb-rank" title="Rank by our value">
         {player.valueRank}
       </span>
-      <PlayerPic player={player} source="sleeper" size={props.large === true ? "l" : "m"} />
+      <Tap
+        player={{ ...player, facts: boardFacts(player, board, write) }}
+        alone={editing}
+        pic={<PlayerPic player={player} source="sleeper" size={props.large === true ? "l" : "m"} />}
+      />
       <span class="otb-main">
         <span class="otb-name">{player.name}</span>
         <span class="otb-meta">
@@ -394,25 +466,12 @@ export function PlayerRow(props: {
           <i style={{ width: `${barPercent(player.value, top)}%` }} />
         </span>
       </span>
-      <button
-        type="button"
-        class="otb-edit"
-        data-noted={note === undefined ? undefined : "true"}
-        aria-expanded={editing}
-        aria-label={`${note ? "Edit" : "Add"} note on ${player.name}`}
-        title={note ? "Edit note" : "Add a note"}
+      <NoteButton
+        player={player}
+        noted={note !== undefined}
+        editing={editing}
         onClick={() => setEditing(!editing)}
-      >
-        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-          <path
-            d="M2.5 13.5l.7-3L10.8 2.9a1.3 1.3 0 0 1 1.8 0l.5.5a1.3 1.3 0 0 1 0 1.8L5.5 12.8z"
-            fill={note ? "currentColor" : "none"}
-            stroke="currentColor"
-            stroke-width="1.4"
-            stroke-linejoin="round"
-          />
-        </svg>
-      </button>
+      />
       {editing && (
         <NoteEditor
           player={player}
@@ -480,7 +539,7 @@ export function NoteEditor(props: {
     setBusy(false);
     if (ok) props.onDone();
   };
-  const id = `otb-note-${player.playerId.replace(/[^A-Za-z0-9_-]/g, "")}`;
+  const id = noteFieldId(player.playerId);
   return (
     <form
       class="otb-editor"

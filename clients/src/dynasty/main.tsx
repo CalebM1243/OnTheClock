@@ -6,11 +6,12 @@ import { STATS_CSS } from "../stats/styles";
 import { SITE_NAV_CSS } from "../ui/SiteNav";
 import { DynastyApp } from "./DynastyApp";
 import { DYNASTY_CSS } from "./styles";
+import { TAP_CSS } from "../player/Tap";
 
 const host = document.getElementById("app");
 if (host !== null) {
   const style = document.createElement("style");
-  style.textContent = DASHBOARD_CSS + STATS_CSS + SITE_NAV_CSS + DYNASTY_CSS;
+  style.textContent = DASHBOARD_CSS + STATS_CSS + SITE_NAV_CSS + DYNASTY_CSS + TAP_CSS;
   document.head.append(style);
   render(
     <DynastyApp

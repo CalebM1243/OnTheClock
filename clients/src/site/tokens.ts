@@ -61,6 +61,21 @@ export const COLOR = {
   warn: "#ffcb52",
   /** How much of its colour a position tag mixes into its own background. */
   posTint: "20%",
+  /** What that color is mixed into: white on a light page, or blue turns grey on cream. */
+  posGround: "var(--ot-bg)",
+  /** The empty end of a heat map: a cell with no color in it yet. */
+  heatGround: "var(--ot-raised)",
+  /** A plain button: its fill, under the pointer, and the small shadow that lifts it. */
+  btn: "var(--ot-raised)",
+  btnHover: "color-mix(in srgb, var(--ot-raised) 88%, var(--ot-text))",
+  btnShadow: "none",
+  /** The edge of a filled amber button. */
+  accentEdge: "#ffb224",
+  /** What sets a card off from the page. Dark cards are lighter than the page and need
+   * nothing; a light card is a sheet of paper, so it gets a hairline and a soft brown
+   * shadow. `leadShadow` is the same for the one amber-tinted card on a page. */
+  cardShadow: "none",
+  leadShadow: "none",
 } as const;
 
 /**
@@ -109,7 +124,10 @@ export const TYPE = {
   xl: 24,
   title: 32,
   display: 40,
+  /** The one big figure of a named moment (a score, a countdown), and its laptop size. */
+  big: 56,
   hero: 72,
+  giant: 96,
 } as const;
 
 /** The spacing scale, in px: everything is a multiple of 4. */
@@ -126,46 +144,56 @@ const kebab = (name: string): string => name.replace(/[A-Z0-9]/g, (c) => `-${c.t
 /** The light set: the same names as the dark ones above, with values for a light page. */
 export const LIGHT = {
   color: {
-    bg: "#f4f1ea",
-    surface: "#ffffff",
-    raised: "#efe9dd",
-    inset: "#faf7f1",
-    line: "#dcd4c6",
-    lineStrong: "#b9ad9b",
-    field: "#8c7e6d",
-    text: "#1c1713",
-    text2: "#3a322b",
-    muted: "#5f5449",
-    faint: "#675c50",
+    bg: "#f5efe3",
+    surface: "#fffdf9",
+    raised: "#eedfc7",
+    inset: "#fbf5ea",
+    line: "#e8dac5",
+    lineStrong: "#c9b291",
+    field: "#8f7457",
+    text: "#2a1911",
+    text2: "#443228",
+    muted: "#66513f",
+    faint: "#6d5746",
     accent: "#ffb224",
     accentInk: "#1f1204",
-    accentHover: "#f2a100",
-    accentMark: "#a86500",
-    accentText: "#7a4d00",
-    accentBg: "#fff0cf",
-    accentLine: "#e0b65c",
+    accentHover: "#f7a50f",
+    accentMark: "#ba6c00",
+    accentText: "#784600",
+    accentBg: "#ffe7b8",
+    accentLine: "#e5b45a",
     link: "#1a55a8",
     focus: "#1a55a8",
-    good: "#0e6b43",
-    goodBg: "#e2f3e8",
-    goodLine: "#9ccfb1",
-    bad: "#b3261e",
-    badBg: "#fde9e6",
-    badLine: "#e8b0a8",
+    good: "#0d6540",
+    goodBg: "#e0f1e2",
+    goodLine: "#9fceaf",
+    bad: "#ad231b",
+    badBg: "#fde7e0",
+    badLine: "#e9b1a4",
     badInk: "#ffffff",
     markStarter: "#d98a00",
-    markBackup: "#1c1713",
-    warn: "#7a4d00",
-    posTint: "10%",
+    markBackup: "#2a1911",
+    warn: "#784600",
+    posTint: "12%",
+    posGround: "var(--ot-surface)",
+    heatGround: "var(--ot-inset)",
+    btn: "var(--ot-surface)",
+    btnHover: "var(--ot-inset)",
+    btnShadow: "0 1px 2px rgb(94 58 22 / .14)",
+    accentEdge: "#e2950c",
+    cardShadow:
+      "0 0 0 1px rgb(94 58 22 / .08), 0 1px 2px rgb(94 58 22 / .08), 0 10px 24px -12px rgb(94 58 22 / .22)",
+    leadShadow:
+      "0 0 0 1px rgb(186 108 0 / .26), 0 1px 2px rgb(94 58 22 / .08), 0 12px 28px -12px rgb(186 108 0 / .32)",
   },
   chart: {
-    series: ["#b06a00", "#2f6fd0"] as const,
-    gain: "#12875a",
+    series: ["#ba6c00", "#2f6fd0"] as const,
+    gain: "#12835a",
     loss: "#c93a2d",
-    other: "#8c7e6d",
-    grid: "#dcd4c6",
-    axis: "#8c7e6d",
-    label: "#3a322b",
+    other: "#8c7d6e",
+    grid: "#e8dac5",
+    axis: "#8f7457",
+    label: "#443228",
   },
   position: {
     qb: "#a3123f",

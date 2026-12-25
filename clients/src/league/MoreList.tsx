@@ -50,12 +50,17 @@ export function MoreList(props: { readonly onPick: (id: string) => void }): JSX.
   );
 }
 
-/** The way back from a page opened under More. */
-export function BackToMore(props: { readonly onBack: () => void }): JSX.Element {
+/** The way back from a page to the one it was opened from: "‹ More", "‹ All leagues". */
+export function Back(props: { readonly to: string; readonly onBack: () => void }): JSX.Element {
   return (
-    <button type="button" class="ot-btn otl-back" aria-label="Back to More" onClick={props.onBack}>
+    <button
+      type="button"
+      class="ot-btn otl-back"
+      aria-label={`Back to ${props.to}`}
+      onClick={props.onBack}
+    >
       <Icon name="chevron-left" />
-      More
+      {props.to}
     </button>
   );
 }

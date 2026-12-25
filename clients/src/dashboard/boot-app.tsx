@@ -3,6 +3,7 @@
  * live-draft code. */
 import { render } from "preact";
 
+import { TAP_CSS } from "../player/Tap";
 import { fetchTags } from "../core/tags";
 import { loadSleeperState } from "../league/draft-state";
 import { loadChoice } from "../league/load";
@@ -36,7 +37,7 @@ export function bootApp(host: HTMLElement): void {
   // The page head names the front page's product; this page keeps the name it has always had.
   document.title = "Handcuff";
   const style = document.createElement("style");
-  style.textContent = DASHBOARD_CSS + PANEL_CSS + SITE_NAV_CSS;
+  style.textContent = DASHBOARD_CSS + PANEL_CSS + SITE_NAV_CSS + TAP_CSS;
   document.head.append(style);
   const choice = loadChoice(localStorage);
   render(

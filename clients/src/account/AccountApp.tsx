@@ -214,7 +214,7 @@ function Account(props: {
 }): JSX.Element {
   const { data } = props;
   return (
-    <div class="ots-page">
+    <div class="ots-page ots-cards2">
       <YourAccount data={data} onSignOut={props.onSignOut} />
       <OnYourDevices data={data} alerts={props.alerts} />
       {/* Room for the Colors control (#1168) and a later card (#1192). */}

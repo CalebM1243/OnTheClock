@@ -10,6 +10,7 @@
 import { PIECES_CSS } from "./pieces";
 import { SITE_NAV_CSS } from "../ui/SiteNav";
 import { RESET_CSS, TOKENS_CSS } from "./tokens";
+import { WIDE_CSS } from "./wide";
 
 const SHELL = `
 ${RESET_CSS}
@@ -39,9 +40,12 @@ ${RESET_CSS}
    contrast themes, where fills are dropped. A page never restyles this; it picks a
    variant below (tests/shared-pieces.test.ts). */
 .ots-card { background: var(--ot-surface); border: 1px solid transparent; border-radius: var(--ot-radius-lg); padding: var(--ot-space-4); min-width: 0; box-sizing: border-box; }
+.ots-card, .ots-league, .ots-ready { box-shadow: var(--ot-card-shadow); }
+.ots-card:is(.otl-leadcard, .otl-topcard, .otl-match) { box-shadow: var(--ot-lead-shadow); }
 .ots-card.otl-leadcard { background: linear-gradient(100deg, var(--ot-accent-bg), var(--ot-surface) 55%); }
 .ots-card.otl-topcard { background: linear-gradient(170deg, var(--ot-accent-bg), var(--ot-surface) 180px); }
 /* A section that is not a card: no fill, no inset (the Board's tier lists). */
+.ots-card[data-plain], .ots-card .ots-league { box-shadow: none; }
 .ots-card[data-plain="true"] { background: transparent; border: 0; border-radius: 0; padding: var(--ot-space-2) 0 0; }
 /* The one number-strip under a page's title: a line under it instead of a fill. */
 .ots-card[data-plain="rule"] { background: transparent; border: 0; border-bottom: 1px solid var(--ot-line); border-radius: 0; padding: var(--ot-space-3) 0 var(--ot-space-4); }
@@ -50,7 +54,8 @@ ${RESET_CSS}
 .ots-card[data-tone="danger"] { border: 2px solid var(--ot-bad); }
 /* This week's and Lineup's matchup card on a phone: the first jobs must still fit the screen. */
 @media (max-width: 520px) { .ots-card.otl-match { padding-top: var(--ot-space-2); padding-bottom: var(--ot-space-2); } }
-@media (max-width: 379px) { .ots-card.otl-weekmain { padding-top: var(--ot-space-2); } }
+@media (max-width: 520px) { .ots-card.otl-weekmain { padding-top: var(--ot-space-2); } }
+@media (max-width: 379px) { .ots-card.otl-match { padding-top: var(--ot-space-1); padding-bottom: var(--ot-space-1); } }
 .ots-card :where(h2) { margin: 0 0 var(--ot-space-3); font-size: var(--ot-text-lg); font-weight: 700; }
 /* The headline font: the name, headings and the big numbers. Body text stays the device's
    own. Numbers keep equal widths. */
@@ -99,14 +104,15 @@ ${RESET_CSS}
 const BUTTONS = `
 :where(.ots-frame) :where(button) { font: inherit; color: inherit; cursor: pointer; }
 :where(.ots-frame) :where(button:disabled) { cursor: not-allowed; }
-.ot-btn, :where(.ots-card) :where(button:not([class])) { display: inline-flex; align-items: center; justify-content: center; gap: var(--ot-space-2); min-height: var(--ot-control); padding: 0 var(--ot-space-4); border-radius: var(--ot-radius-md); border: 1px solid var(--ot-line-strong); background: var(--ot-raised); color: var(--ot-text); font: inherit; font-size: var(--ot-text-sm); font-weight: 600; cursor: pointer; white-space: nowrap; box-sizing: border-box; }
+.ot-btn, :where(.ots-card) :where(button:not([class])) { display: inline-flex; align-items: center; justify-content: center; gap: var(--ot-space-2); min-height: var(--ot-control); padding: 0 var(--ot-space-4); border-radius: var(--ot-radius-md); border: 1px solid var(--ot-line-strong); background: var(--ot-btn); color: var(--ot-text); font: inherit; font-size: var(--ot-text-sm); font-weight: 600; cursor: pointer; white-space: nowrap; box-sizing: border-box; }
+.ot-btn { box-shadow: var(--ot-btn-shadow); }
 a.ot-btn { text-decoration: none; }
 .ot-btn:hover:not(:disabled), :where(.ots-card) :where(button:not([class]):hover:not(:disabled)) { border-color: var(--ot-muted); }
 .ot-btn[data-wrap="true"] { white-space: normal; text-align: center; padding-top: var(--ot-space-1); padding-bottom: var(--ot-space-1); }
-.ot-btn[data-kind="primary"] { background: var(--ot-accent); border-color: var(--ot-accent-mark); color: var(--ot-accent-ink); font-weight: 700; }
+.ot-btn[data-kind="primary"] { background: var(--ot-accent); border-color: var(--ot-accent-edge); color: var(--ot-accent-ink); font-weight: 700; }
 .ot-btn[data-kind="primary"]:hover:not(:disabled) { background: var(--ot-accent-hover); border-color: var(--ot-accent-hover); }
-.ot-btn[data-kind="quiet"] { background: transparent; border-color: transparent; color: var(--ot-link); padding: 0 var(--ot-space-2); }
-.ot-btn:disabled, .ots-frame .ot-btn[aria-disabled="true"] { background: var(--ot-raised); border-color: var(--ot-line); color: var(--ot-muted); }
+.ot-btn[data-kind="quiet"] { background: transparent; box-shadow: none; border-color: transparent; color: var(--ot-link); padding: 0 var(--ot-space-2); }
+.ot-btn:disabled, .ots-frame .ot-btn[aria-disabled="true"] { background: var(--ot-raised); box-shadow: none; border-color: var(--ot-line); color: var(--ot-muted); }
 `;
 
 /** Form fields: a label above its input or select, all 44 px high. */
@@ -142,6 +148,7 @@ const SWITCHES = `
 .ot-seg button:hover:not([aria-pressed="true"]), .otl-platforms button:hover:not([aria-pressed="true"]) { color: var(--ot-text); background: var(--ot-raised); }
 .ot-seg button[aria-pressed="true"], .otl-platforms button[aria-pressed="true"] { background: var(--ot-text); color: var(--ot-bg); }
 @media (pointer: coarse) { .ot-seg button, .otl-platforms button { min-height: 40px; } }
+@media (max-width: 359px) { .ot-seg { display: flex; } .ot-seg button { flex: 1 1 auto; min-width: 0; padding: 0 var(--ot-space-2); } }
 /* In a Windows contrast theme the chosen one takes the system's highlight. */
 @media (forced-colors: active) { .ot-seg button[aria-pressed="true"], .otl-platforms button[aria-pressed="true"], .ot-chips button[aria-pressed="true"] { background: Highlight; color: HighlightText; border-color: Highlight; forced-color-adjust: none; } }
 
@@ -170,7 +177,7 @@ const BITS = `
 .ot-chips button:hover { border-color: var(--ot-muted); }
 .ot-chips button[aria-pressed="true"] { background: var(--ot-text); border-color: var(--ot-text); color: var(--ot-bg); }
 /* A player's position: the draft panel's tinted tag, on every page. */
-.ot-pos { --pos: var(--ot-pos-def); display: inline-flex; align-items: center; justify-content: center; flex: none; min-width: 34px; height: 20px; padding: 0 4px; box-sizing: border-box; border-radius: var(--ot-radius-sm); font-size: var(--ot-text-xs); font-weight: 700; background: var(--ot-raised); background: color-mix(in srgb, var(--pos) var(--ot-pos-tint), var(--ot-bg)); color: var(--pos); }
+.ot-pos { --pos: var(--ot-pos-def); display: inline-flex; align-items: center; justify-content: center; flex: none; min-width: 34px; height: 20px; padding: 0 4px; box-sizing: border-box; border-radius: var(--ot-radius-sm); font-size: var(--ot-text-xs); font-weight: 700; background: var(--ot-raised); background: color-mix(in srgb, var(--pos) var(--ot-pos-tint), var(--ot-pos-ground)); color: var(--pos); }
 /* .ot-hue: only the position's color, as --pos, for a bar or a drawn cell. */
 .ot-hue { --pos: var(--ot-line-strong); } .ot-hue[data-pos="DEF"] { --pos: var(--ot-pos-def); }
 .ot-pos[data-pos="QB"], .ot-hue[data-pos="QB"] { --pos: var(--ot-pos-qb); } .ot-pos[data-pos="RB"], .ot-hue[data-pos="RB"] { --pos: var(--ot-pos-rb); } .ot-pos[data-pos="WR"], .ot-hue[data-pos="WR"] { --pos: var(--ot-pos-wr); } .ot-pos[data-pos="TE"], .ot-hue[data-pos="TE"] { --pos: var(--ot-pos-te); } .ot-pos[data-pos="K"], .ot-hue[data-pos="K"] { --pos: var(--ot-pos-k); }
@@ -190,7 +197,7 @@ const MOTION = `
 .ots-frame button, .ot-btn { transition: background-color var(--ot-fast), border-color var(--ot-fast), transform var(--ot-fast); }
 .ots-frame button:active:not(:disabled), .ot-btn:active:not(:disabled) { transform: scale(0.97); }
 @media (hover: hover) {
-  .ot-btn:not([data-kind]):hover:not(:disabled) { background: color-mix(in srgb, var(--ot-raised) 88%, var(--ot-text)); }
+  .ot-btn:not([data-kind]):hover:not(:disabled) { background: var(--ot-btn-hover); }
   :where(.ots-frame) :where(tbody tr:hover) { background: var(--ot-raised); }
 }
 @keyframes ot-in { from { opacity: 0; } }
@@ -209,7 +216,7 @@ const LEAGUE_BAR = `
 .ots-league-line strong { font-size: var(--ot-text-sm); color: var(--ot-muted); font-weight: 600; }
 .ots-league-line span { font-size: var(--ot-text-sm); color: var(--ot-text); min-width: 0; overflow-wrap: anywhere; }
 .ots-league-line button { flex: none; }
-@media (max-width: 520px) { .ots-league { padding: 6px var(--ot-space-1) 6px var(--ot-space-3); } .ots-league-line strong { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); } .ots-league-line > div { position: relative; } .ots-league-line button { border-color: transparent; background: none; color: var(--ot-link); } }
+@media (max-width: 520px) { .ots-league { padding: 6px var(--ot-space-1) 6px var(--ot-space-3); } .ots-league-line strong { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); } .ots-league-line > div { position: relative; } .ots-league-line button { border-color: transparent; background: none; box-shadow: none; color: var(--ot-link); } }
 .ots-league-note { margin: 0; font-size: var(--ot-text-sm); color: var(--ot-muted); }
 .ots-league-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: var(--ot-space-3); padding-bottom: var(--ot-space-2); }
 .ots-league-form label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; }
@@ -244,4 +251,5 @@ export const SITE_CSS =
   LEAGUE_BAR +
   PIECES_CSS +
   SITE_NAV_CSS +
+  WIDE_CSS +
   MOTION;
