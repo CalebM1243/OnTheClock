@@ -37,6 +37,7 @@ on:
       # (not the page-weight budgets: only "clients" reads them, and most pull requests
       # that change a page change them)
       - "!clients/scripts/page-weight.json"
+      - "!clients/scripts/page-weight-raises/**"
       - "clients/*.config.*"
 
 permissions:

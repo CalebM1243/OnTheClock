@@ -7,6 +7,8 @@ import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import { googleStartHref, probeAccount, type AccountProbe } from "../../site/account-probe";
+import { openedInApp } from "../../site/in-app";
+import { BrowserFirst } from "../../ui/BrowserFirst";
 import { Clip } from "./Clip";
 import { signInWords } from "./sign-in-words";
 
@@ -365,9 +367,11 @@ function SignIn(props: {
   }
   return (
     <>
-      <a class="otf-primary" href={googleStartHref("/app/")}>
-        {props.words.button}
-      </a>
+      <BrowserFirst href={googleStartHref("/app/")}>
+        <a class="otf-primary" href={googleStartHref("/app/")}>
+          {props.words.button}
+        </a>
+      </BrowserFirst>
       {props.free === true ? (
         <p class="otf-free">
           {FREE}
@@ -416,7 +420,10 @@ export function FrontPage(props: {
         )}
         <a
           class="otf-secondary"
-          href={googleOffered ? googleStartHref("/app/practice/") : "practice/"}
+          href={
+            // Inside another app Google's page is a dead end: Practice says so itself.
+            googleOffered && !openedInApp() ? googleStartHref("/app/practice/") : "practice/"
+          }
         >
           Try a practice draft
           <small>{googleOffered ? "after you sign in" : "with your key"}</small>
