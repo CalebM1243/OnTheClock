@@ -300,8 +300,8 @@ function OpenPage(
   );
 }
 
-/** Keeps the league picked. A Sleeper username or an ESPN league not used here before means
- * the leagues are counted anew. */
+/** Keeps the league picked. A new Sleeper username means the leagues are counted anew; so
+ * does another ESPN league while only one is known (with two, the row already shows). */
 function keepSleeper(storage: TextStore, next: LeagueChoice): void {
   const { username } = next;
   if (username !== "" && username !== loadChoice(storage)?.username) ageCount(storage);
@@ -309,7 +309,7 @@ function keepSleeper(storage: TextStore, next: LeagueChoice): void {
 }
 
 function keepEspn(storage: TextStore, leagueId: string): void {
-  if (leagueId !== espnLeagueNow(storage)) ageCount(storage);
+  if (!hasSeveral(storage) && leagueId !== espnLeagueNow(storage)) ageCount(storage);
   rememberEspn(storage, leagueId);
 }
 

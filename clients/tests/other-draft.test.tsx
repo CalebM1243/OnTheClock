@@ -18,6 +18,8 @@ import { COUNT_KEY } from "../src/league/league-count";
 import { forgetWeeks } from "../src/league/AllLeagues";
 import { LeagueApp } from "../src/league/LeagueApp";
 import { saveChoice } from "../src/league/load";
+import { startOn } from "./more-tabs";
+import { rememberEspn, rememberPlatform } from "../src/site/league-link";
 import { clearSavedLeague } from "../src/site/saved-league";
 
 const NOW = Date.parse("2026-09-01T22:00:00Z");
@@ -252,6 +254,49 @@ describe("on the League page", () => {
     fireEvent.click(screen.getByRole("button", { name: /Office/ }));
     await wait();
     expect(document.querySelector(".otl-otherdraft")?.textContent).toContain("Sunday Crew drafts");
+  });
+
+  it("does not count again on a switch between two known ESPN leagues", async () => {
+    const kept = new Map<string, string>();
+    const storage: TextStore = {
+      getItem: (key) => kept.get(key) ?? null,
+      setItem: (key, value) => void kept.set(key, value),
+    };
+    storage.setItem(TOKEN_KEY, JSON.stringify({ token: "league-token-0123456789" }));
+    rememberPlatform(storage, "espn");
+    rememberEspn(storage, "111");
+    const counted = JSON.stringify({ n: 2, at: NOW });
+    storage.setItem(COUNT_KEY, counted);
+    const rows = ["111", "222"].map((leagueId) => ({
+      leagueId,
+      name: null,
+      season: 2026,
+      readAt: "2026-12-24T19:00:00Z",
+      teams: 12,
+      drafted: true,
+      seasonOver: false,
+    }));
+    const answer = (url: string) =>
+      Promise.resolve({
+        status: url.endsWith("/api/v1/espn/leagues") ? 200 : 404,
+        json: () => Promise.resolve(url.endsWith("/api/v1/espn/leagues") ? rows : {}),
+      });
+    render(
+      <LeagueApp
+        serverUrl="https://x.test"
+        storage={storage}
+        fetch={answer}
+        now={Date.now}
+        tabHistory={startOn("lineup")}
+      />,
+    );
+    await act(async () => void (await vi.advanceTimersByTimeAsync(100)));
+    fireEvent.click(screen.getByRole("button", { name: "Switch league" }));
+    await act(async () => void (await vi.advanceTimersByTimeAsync(100)));
+    fireEvent.click(screen.getByRole("button", { name: /League 222/ }));
+    await act(async () => void (await vi.advanceTimersByTimeAsync(100)));
+    expect(storage.getItem(ESPN_CHOICE_KEY)).toBe("222");
+    expect(storage.getItem(COUNT_KEY)).toBe(counted);
   });
 
   it("reads the list once on Your leagues", async () => {
