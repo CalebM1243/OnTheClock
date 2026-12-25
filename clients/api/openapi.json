@@ -9296,6 +9296,18 @@
       "title": "Grade",
       "type": "string"
      },
+     "outWeek": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Outweek",
+      "x-omitted": true
+     },
      "over": {
       "title": "Over",
       "type": "number"

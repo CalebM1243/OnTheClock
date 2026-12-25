@@ -150,6 +150,9 @@ function TeamGrades(props: {
               </Figure>
             }
           >
+            {team.outWeek !== undefined && team.outWeek !== null && (
+              <span class="otl-team-sub">Out in week {team.outWeek}</span>
+            )}
             {team.best !== null && (
               <span class="otl-team-sub">
                 Best: <span class="otv-pick">{pickShort(team.best, auction)}</span>
@@ -185,7 +188,10 @@ export function ReportView(props: { readonly report: SeasonDraftReport; readonly
               waiver pickup), whatever happened to him after the draft. The points beside a grade
               are "over expected": that value minus what the same draft slot returned across this
               whole league; the grade compares teams with each other, so an average draft is a B.
-              Keepers aren't counted. Hindsight, not a judgment of the pick when it was made.
+              Keepers aren't counted.
+              {report.teamDrafts.some((t) => t.outWeek) &&
+                " A team that was knocked out is graded on the weeks it was in, against the same share of what its picks returned."}{" "}
+              Hindsight, not a judgment of the pick when it was made.
             </p>
           </More>
         </section>

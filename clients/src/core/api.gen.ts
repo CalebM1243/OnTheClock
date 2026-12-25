@@ -1744,6 +1744,7 @@ export interface SeasonDraftRound {
 export interface SeasonDraftTeam {
   readonly best: SeasonDraftPick | null;
   readonly grade: string;
+  readonly outWeek?: number;
   readonly over: number;
   readonly picks: number;
   readonly rank: number;

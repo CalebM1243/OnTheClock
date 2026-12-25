@@ -58,6 +58,11 @@ def _standings(season: LeagueSeason) -> dict[int, Standing]:
     }
 
 
+def _knocked_out(season: LeagueSeason) -> dict[int, int]:
+    """In a guillotine league: team -> the week it went out."""
+    return {r.roster_id: r.eliminated_week for r in season.rosters if r.eliminated_week}
+
+
 def trades_closed(league: Mapping[str, Any], finished: int) -> bool:
     """Whether a Sleeper league takes no more trades once ``finished`` weeks are over:
     trades are switched off, or the deadline week has passed (0 or 99: no deadline)."""
@@ -187,7 +192,12 @@ class TransactionService:
             report = await asyncio.to_thread(grade_season, data, moves_in)
             if draft is not None:
                 graded = await asyncio.to_thread(
-                    grade_draft, data, picks_of(draft), names, auction=draft.type == "auction"
+                    grade_draft,
+                    data,
+                    picks_of(draft),
+                    names,
+                    auction=draft.type == "auction",
+                    out=_knocked_out(league_season),
                 )
         if graded is not None:
             clubs = {p.player: teams[p.player] for p in graded.picks if p.player in teams}

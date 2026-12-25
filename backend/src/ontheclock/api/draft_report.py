@@ -89,6 +89,10 @@ class SeasonDraftTeam(DomainModel):
     rank: int
     best: SeasonDraftPick | None
     worst: SeasonDraftPick | None
+    out_week: int | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    """The week a team in a guillotine league went out."""
 
     @classmethod
     def of(cls, t: TeamDraft, clubs: Mapping[str, str]) -> SeasonDraftTeam:
@@ -101,6 +105,7 @@ class SeasonDraftTeam(DomainModel):
             rank=t.rank,
             best=SeasonDraftPick.of(t.best, clubs) if t.best else None,
             worst=SeasonDraftPick.of(t.worst, clubs) if t.worst else None,
+            out_week=t.out_week,
         )
 
 

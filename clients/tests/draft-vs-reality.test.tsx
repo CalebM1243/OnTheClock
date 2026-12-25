@@ -343,3 +343,20 @@ describe("draft vs reality page", () => {
     expect(rows[0]?.textContent).toContain("+40.0 pts");
   });
 });
+
+describe("a knocked-out team (#1579)", () => {
+  it("says when it went out, and how it was graded", () => {
+    const out: SeasonDraftReport = {
+      ...REPORT,
+      teamDrafts: [REPORT.teamDrafts[0]!, { ...REPORT.teamDrafts[1]!, outWeek: 3 }],
+    };
+    render(<ReportView report={out} names={{}} />);
+    expect(screen.getByText("Out in week 3")).toBeTruthy();
+    expect(document.body.textContent).toContain("graded on the weeks it was in");
+  });
+
+  it("says nothing of it in a saved answer or another league", () => {
+    render(<ReportView report={REPORT} names={{}} />);
+    expect(document.body.textContent).not.toMatch(/out in week|weeks it was in/i);
+  });
+});

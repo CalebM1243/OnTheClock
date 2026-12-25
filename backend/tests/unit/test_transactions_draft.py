@@ -392,10 +392,10 @@ def test_a_huge_pick_number_is_left_out_and_the_rest_graded_as_before(
     real_curve = draft_module._curve
 
     def bounded(
-        points: list[tuple[int, float]], width: int, last: int
+        points: list[tuple[int, float]], width: int, last: int, counts: list[float]
     ) -> tuple[tuple[int, float], ...]:
         assert last <= MAX_PICKS, f"the curve would be drawn at {last} slots"
-        return real_curve(points, width, last)
+        return real_curve(points, width, last, counts)
 
     plain = grade_draft(_data(), _picks(), NAMES)
     monkeypatch.setattr(draft_module, "_curve", bounded)
@@ -410,3 +410,44 @@ def test_pick_600_is_graded_and_pick_601_is_not() -> None:
     assert card is not None
     assert [g.pick_no for g in card.picks] == [1, 2, 3, 4, 600]
     assert card.curve[-1][0] == 600
+
+
+def _guillotine() -> tuple[SeasonData, list[DraftPick]]:
+    """Four teams, four weeks. Each drafts two backs: team 1's score 13 a week, team 2's
+    10 and team 3's 7. Team 4 drafted an average pair (10) and went out in week 1, so
+    its players are on no team after that and have no points."""
+    per_week = {1: 13.0, 2: 10.0, 3: 7.0, 4: 10.0}
+    rows = [(round_, team) for round_ in (1, 2) for team in (1, 2, 3, 4)]
+    picks = [
+        DraftPick(n, round_, team, f"t{team}r{round_}") for n, (round_, team) in enumerate(rows, 1)
+    ]
+    points = {
+        week: {p.player: per_week[p.team] for p in picks if p.team != 4 or week == 1}
+        for week in (1, 2, 3, 4)
+    }
+    positions = {p.player: Position.RB for p in picks}
+    replacement = {week: {Position.RB: 4.0} for week in points}
+    rosters: dict[int, dict[int, frozenset[str]]] = {week: {} for week in points}
+    return SeasonData(SEATS, positions, rosters, points, replacement), picks
+
+
+def test_a_knocked_out_team_is_graded_on_the_weeks_it_was_in() -> None:
+    data, picks = _guillotine()
+    card = grade_draft(data, picks, {}, out={4: 1})
+    assert card is not None
+    rows = {t.team: t for t in card.team_drafts}
+    assert rows[4].grade == "B"
+    assert rows[4].out_week == 1
+    assert rows[1].out_week is None
+    # Its picks are held to one week of what their slots returned, not four.
+    assert [g.expected for g in card.picks if g.team == 4] == pytest.approx(
+        [g.expected / 4 for g in card.picks if g.team == 2], abs=1.5
+    )
+    unfair = grade_draft(data, picks, {})
+    assert unfair is not None
+    assert next(t for t in unfair.team_drafts if t.team == 4).grade in ("D", "F")
+
+
+def test_no_knockout_changes_no_number() -> None:
+    data, picks = _guillotine()
+    assert grade_draft(data, picks, {}, out={}) == grade_draft(data, picks, {})
