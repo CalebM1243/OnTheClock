@@ -219,6 +219,7 @@ def test_the_feed_is_asked_only_for_a_week_being_played() -> None:
 
         assert asked(None) == {}  # no schedule for it
         assert asked(_games(KC=AT + timedelta(minutes=1))) == {}  # nothing has kicked off
+        assert asked(_games(KC=AT - timedelta(days=8))) == {}  # a week gone by
         assert feed.calls == 0
         assert asked(_games(KC=AT))
         assert feed.calls == 1
