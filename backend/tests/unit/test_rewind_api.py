@@ -39,6 +39,7 @@ from ontheclock.rewind.data import (
     SeasonSource,
     build_pack,
     ensure_season,
+    files_signature,
     install_pack,
     leaks,
     load_season,
@@ -380,8 +381,49 @@ async def test_projections_are_saved_once_and_finished_weeks_are_kept(tmp_path: 
     calls.clear()
     await ensure_season(tmp_path, "2026", _source(calls), weeks_played=17, finished=True,
                         now=lambda: clock[0])  # fmt: skip
-    assert calls == [f"w{n}" for n in range(5, 18)]
+    # Over: the totals and every week are read once more, then nothing.
+    assert calls == ["stats", *(f"w{n}" for n in range(1, 18))]
     assert week_file(tmp_path, "2026", 17).is_file()
+    calls.clear()
+    await ensure_season(tmp_path, "2026", _source(calls), weeks_played=17, finished=True,
+                        now=lambda: clock[0])  # fmt: skip
+    assert calls == []
+
+
+async def test_a_season_read_in_october_is_read_again_once_it_is_over(tmp_path: Path) -> None:
+    played, down = [6], [False]
+
+    async def projections(season: str) -> list[Any]:
+        return [{"saved_after": played[0]}]
+
+    async def stats(season: str) -> list[Any]:
+        return [{"weeks": played[0]}]
+
+    async def week(season: str, number: int) -> list[Any]:
+        if down[0] and number == 3:
+            raise RuntimeError("Sleeper is down")
+        return [{"week": number, "read_after": played[0]}]
+
+    def read(path: Path) -> Any:
+        return json.loads(path.read_text())
+
+    folder = tmp_path / "2025"
+    source = SeasonSource(projections, stats, week)
+    await ensure_season(tmp_path, "2025", source, weeks_played=6, finished=False)
+    before = files_signature(folder)
+    played[0], down[0] = 17, True
+    with pytest.raises(RuntimeError):  # halfway: what was saved stays usable
+        await ensure_season(tmp_path, "2025", source, weeks_played=17, finished=True)
+    assert not (folder / "final.json").exists()
+    assert read(week_file(tmp_path, "2025", 6))[0]["read_after"] == 6
+    down[0] = False
+    await ensure_season(tmp_path, "2025", source, weeks_played=17, finished=True)
+    assert read(folder / "stats.json") == [{"weeks": 17}]
+    # Week 6 was the newest week when read, before its corrections were in.
+    assert read(week_file(tmp_path, "2025", 6))[0]["read_after"] == 17
+    # The projections stay what was known on draft day.
+    assert read(folder / "projections.json") == [{"saved_after": 6}]
+    assert files_signature(folder) != before
 
 
 @pytest.mark.parametrize("season", ["2024", "2027", "../x"])

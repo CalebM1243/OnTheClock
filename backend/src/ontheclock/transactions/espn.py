@@ -269,11 +269,14 @@ def espn_draft_picks(snapshot: EspnHistorySnapshot) -> list[DraftPick]:
 
 
 def espn_schedule(snapshot: EspnHistorySnapshot) -> Schedule:
+    # ESPN also lists the week being played, and an older extension sends its score so
+    # far. A game's number is never above its week, so this also suits two-week matchups.
+    held = last_week_in(snapshot)
     return Schedule(
         tuple(
             Game(g.week, g.home, g.away, g.home_score, g.away_score)
             for g in snapshot.games
-            if not (g.home_score == 0 and g.away_score == 0)
+            if g.week <= held and not (g.home_score == 0 and g.away_score == 0)
         ),
         snapshot.regular_weeks or DEFAULT_REGULAR_WEEKS,
         snapshot.playoff_teams,

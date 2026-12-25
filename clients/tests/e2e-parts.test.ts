@@ -9,7 +9,7 @@ import { join, resolve } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { filesOf, OWN_PARTS, PARTS, runFiles } from "../scripts/run-e2e.mjs";
+import { filesOf, OWN_PARTS, PARTS, runFiles, WEBKIT_FILES } from "../scripts/run-e2e.mjs";
 
 const root = resolve(__dirname, "..");
 const scripts = JSON.parse(readFileSync(resolve(root, "package.json"), "utf8")).scripts as Record<
@@ -64,6 +64,35 @@ function isRunning(pid: number): boolean {
     return true;
   }
 }
+
+describe("the checks that also run in WebKit", () => {
+  it("exist, and launch their browser through the shared helper so OTC_ENGINE decides", () => {
+    expect(filesOf("webkit", real)).toEqual(WEBKIT_FILES);
+    for (const file of WEBKIT_FILES) {
+      const code = readFileSync(resolve(root, "tests/e2e", file), "utf8");
+      expect(code, file).toContain("launchBrowser(");
+      expect(code, file).not.toMatch(/chromium\.launch|webkit\.launch/);
+    }
+  });
+
+  it("are all in rest too, so Chromium keeps running them", () => {
+    for (const file of WEBKIT_FILES) expect(filesOf("rest", real)).toContain(file);
+  });
+
+  it("use no extension, which WebKit cannot load", () => {
+    for (const file of WEBKIT_FILES) {
+      const code = readFileSync(resolve(root, "tests/e2e", file), "utf8");
+      expect(code, file).not.toMatch(/--load-extension|launchPersistentContext/);
+    }
+  });
+
+  it("run with OTC_ENGINE=webkit from the command line and in the workflow", () => {
+    expect(scripts["test:e2e:webkit"]).toBe("node scripts/run-e2e.mjs webkit");
+    const workflow = readFileSync(resolve(root, "../.github/workflows/clients.yml"), "utf8");
+    expect(workflow).toContain("npm run test:e2e:webkit");
+    expect(workflow).toContain("playwright-core install --with-deps webkit");
+  });
+});
 
 describe("the runner", () => {
   let dir = "";
@@ -130,6 +159,16 @@ describe("the runner", () => {
     });
     expect(result.failed).toEqual([]);
     expect(result.seconds).toBeLessThan(1.8);
+  });
+
+  it("gives each file the environment it was asked for", async () => {
+    add("e.e2e.mjs", "console.log('engine=' + process.env.OTC_ENGINE);");
+    await runFiles(["e.e2e.mjs"], {
+      dir: join(dir, "e2e"),
+      log,
+      env: { ...process.env, OTC_ENGINE: "webkit" },
+    });
+    expect(logs.join("\n")).toContain("engine=webkit");
   });
 
   it("exits 1 from the command line when no file matches", () => {

@@ -103,8 +103,9 @@ history (see above), so the real number is lower for people who open more tabs.
 A draft takes a **place** the first time someone following it asks for advice and keeps
 it until the draft ends, through reloads, a second device or a restart (the places are
 kept in `advice-places.json` beside the other kept files; one nobody asks for in two
-hours lets go). A draft that finds every place taken keeps its board and predictions
-and gets `{"type": "busy"}`: the panel says "Busy right now: the board works, advice is
+hours lets go). An account has at most five places, and when all are taken someone with
+fewer gets the least recently used one of the account with the most. A draft that finds
+every place taken keeps its board and predictions and gets `{"type": "busy"}`: the panel says "Busy right now: the board works, advice is
 waiting for a free place" and asks again every 30 s. Auctions need no place. Default
 when the setting is not set: **20 per advice worker, at most 60** (the table's "advice
 in about a second" rows); `0` means no limit. A server with a few users never reaches

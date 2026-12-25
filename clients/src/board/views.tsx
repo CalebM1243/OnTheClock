@@ -3,6 +3,7 @@ import type { JSX } from "preact";
 import { useRef, useState } from "preact/hooks";
 
 import type { BoardOut, BoardPlayer, NoteOut } from "../core/api.gen";
+import { EmptyState } from "../site/PageTitle";
 import { PlayerPic } from "../ui/PlayerPic";
 import { teamWash } from "../ui/team-colors";
 import { MAX_NOTE } from "./load";
@@ -196,11 +197,13 @@ function NoPlayers(props: {
 }): JSX.Element {
   const kind = props.position === "all" ? "player or team" : props.position;
   return (
-    <p class="otb-empty">
-      {props.query === ""
-        ? "There are no players here yet."
-        : `No ${kind} matches “${props.query}”. Check the spelling, or clear the search.`}
-    </p>
+    <EmptyState>
+      <p>
+        {props.query === ""
+          ? "There are no players here yet."
+          : `No ${kind} matches “${props.query}”. Check the spelling, or clear the search.`}
+      </p>
+    </EmptyState>
   );
 }
 

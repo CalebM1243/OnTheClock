@@ -8,7 +8,7 @@ and **news** read and priced by our own agents (the news layer, [PROJECTIONS.md]
 | --- | --- | --- |
 | Question | Is this week's number closer to the real points when Friday's expert ranks are mixed in? | Are the season's points closer when priced news and expert ranks are both added? |
 | Compared | Sleeper's weekly number with the 75/25 mix | `sleeper` with `sleeper-news-ranks` |
-| Chance that 2027 finds a real gain | 74 to 89% if it is as big as on Sleeper's saved numbers of 2020 to 2024 | 11 to 76%, depending on two things we don't know yet |
+| Chance that 2027 finds a real gain | 74 to 89% if it is as big as on Sleeper's saved numbers of 2020 to 2024 | 5 to 31%, depending on two things we don't know yet |
 | Decides | The number behind lineups and waivers in 2028 | The number behind draft advice in 2028 |
 
 The draft is what matters most, so the preseason test is run in full. But one season holds too
@@ -105,12 +105,32 @@ before 2025, so ESPN's dated ones stand in for it in the preseason table.
 The expert ranks are the dated ones of late August (early September in 2020); for 2019 there are
 none, so average draft position stands in.
 
+**Redone on 24 December 2026 with the real count of priced players** (amendment 7). The first table
+assumed 13 players on average with priced news: 9 out for a short time, 2 for a long time, 2
+suspended. The news we read for 2026 and audited holds far fewer.
+
+**The count.** Events of the July and 1 to 21 August 2026 news that passed the audit (runs
+`9ff1853d` and `7b651388`, retirement switched off), players with `adp_ppr` up to 200 (170 of them),
+priced by the code the seal uses. The cutoffs are the 2026 dates that match the plan's.
+
+| Cutoff (2026) | Priced players | Which | Injured with no length named (unpriced) | Any injury news |
+| --- | --- | --- | --- | --- |
+| Fri 17 July | 1 | 1 long absence | 0 | 1 |
+| Fri 14 August | 1 | 1 long absence | 13 | 31 |
+| Fri 21 August (all the news there is) | **2** | 1 long, 1 short | 21 | 44 |
+
+- **No season-ending injury and no suspension** touched one of the 170. Two players had reports that
+  disagreed on the length, which prices nothing.
+- **2 is not a firm number.** The late-August cutoff of the plan would be 28 August, a week past the
+  news read. 2027 is read once, while these events had to be found by two readings. In the other
+  direction, a player Sleeper has already cut doesn't move at all. The table below uses 2, and a
+  second one 4.
+
 **How it was simulated.** Each made-up season takes one real season with its real results
-(about 157 players). Thirteen players on average get news: 9 are out for a short time, 2 for a
-long time, 2 are suspended. They keep the share of their points found when the prices were
-checked against mid-July expectations (0.63 and 0.35), a suspended player 13 of 17 games. The
-full pass rule below runs on 800 such seasons for each case, so a chance is good to about 3
-points.
+(about 157 players). On average 1 player is out for a short time and 1 for a long time. They keep the
+share of their points found when the prices were checked against mid-July expectations (0.63 and
+0.35). The full pass rule below, at the 2.0% level of amendment 5, runs on 800 such seasons for each
+case, so a chance is good to about 3 points.
 
 Two things decide the result, and neither is known for Sleeper:
 
@@ -123,20 +143,40 @@ Two things decide the result, and neither is known for Sleeper:
 
 | Ranks help Sleeper | Share of the news not yet in Sleeper | Ranks only | News only | **Both** | **Both, 2027 and 2028 pooled** |
 | --- | --- | --- | --- | --- | --- |
-| half as much as ESPN | 1 in 10 | 6% | 2% | **11%** | 21% |
-| half as much | 1 in 4 | 6% | 14% | **24%** | 58% |
-| half as much | 1 in 2 | 6% | 48% | **58%** | 92% |
-| as much as ESPN | 1 in 10 | 19% | 2% | **34%** | 72% |
-| as much | 1 in 4 | 19% | 14% | **54%** | 91% |
-| as much | 1 in 2 | 19% | 48% | **76%** | 98% |
+| half as much as ESPN | 1 in 10 | 5% | 0% | **5%** | 9% |
+| half as much | 1 in 4 | 5% | 0% | **7%** | 10% |
+| half as much | 1 in 2 | 5% | 1% | **10%** | 24% |
+| as much as ESPN | 1 in 10 | 15% | 0% | **18%** | 44% |
+| as much | 1 in 4 | 15% | 0% | **26%** | 55% |
+| as much | 1 in 2 | 15% | 1% | **31%** | 68% |
 
-- **Why both together is the preseason question:** it has the best chance in every row.
-- **Why it isn't the main test of 2027:** no row reaches the usual 80%. With two seasons, three
-  of six do.
-- **Smallest effect one season finds four times in five:** a drop of about 400 in squared error,
-  6% of the total.
-- **False alarms:** when the additions are worth nothing on average, the rule says "shown" 1 to
-  2% of the time after one season, and 1 to 4% over both looks.
+With 4 priced players (2 short, 1 long, 1 suspended) instead of 2:
+
+| Ranks help Sleeper | Share not yet in Sleeper | News only | **Both** | **Both, pooled** |
+| --- | --- | --- | --- | --- |
+| half as much | 1 in 10 / 4 / 2 | 0% / 0% / 3% | **5% / 9% / 13%** | 8% / 18% / 34% |
+| as much | 1 in 10 / 4 / 2 | 0% / 0% / 3% | **20% / 27% / 35%** | 50% / 62% / 78% |
+
+- **The news alone can't be shown.** One season finds it 1 to 3 times in 100 at best.
+- **No row reaches the usual 80%,** with one season or with two. So the weekly test stays the main
+  test of 2027, as #426 allows. The preseason comparison, its versions and its pass rule are as
+  before, and it is still run in full: the files can't be made later.
+- **Why both together is still the preseason question:** it has the best chance in every row.
+- **Smallest effect one season finds four times in five.** For a gain that rests on players' news,
+  a drop of more than 400 in squared error (over 6% of the total), read off the cases with 13 players.
+  The largest drop with 2 players is 132, and with 4 it is 160. Even a made-up gain that is clean and
+  spread over every player (the expert numbers given 1 to 3% of the true result) needs about 150, more
+  than twice what the ranks gave on ESPN.
+- **False alarms,** checked for the first table with the 2.5% level: when the additions are worth
+  nothing on average, the rule says "shown" 1 to 2% of the time after one season, and 1 to 4% over
+  both looks. At 2.0% it can only say it less often.
+
+**Could an injury with no length be given a price from history?** Not from data we have. nflverse's
+injury and practice reports start with week 1 of the regular season, so there is no record of who
+was limited or out in preseason practice to set against games played. The other way would be to
+have the reader go through old Augusts and count the games those players went on to play. That is a
+new job that has not been done, and it could not add a price to this test: "No kind is added" above.
+So `length_unknown` stays unpriced in 2027.
 
 **Weekly.** Measured on Sleeper's own weekly numbers of 2020 to 2024, read on 22 December 2026.
 The change is in squared error, for about 3,170 player-weeks a season:
@@ -172,7 +212,7 @@ the time, because Sleeper projects season totals too high. Two other measures (a
 per position, and scoring the order only) either let another useless version through or cost
 much of the power. The rule below stops every version that keeps Sleeper's order. Four rules
 were tried, all on 2019 to 2024. The scripts are in the shared project folder,
-`swarm-1222/test-plan-2027/`.
+`swarm-1222/test-plan-2027/` (the count and the redone table in `counts-1224/`).
 
 ## The weekly test
 
@@ -356,8 +396,8 @@ Decided now, so nobody has to choose under pressure:
 ## Known limits
 
 - **ESPN isn't Sleeper.** The preseason power table rests on a stand-in.
-- **The number of players with news, and what they keep, comes from who was out in week 1.** The
-  agents read the news before that is known and will miss some.
+- **The number of players with priced news comes from one summer, 2026** (amendment 7). What they
+  keep comes from who was out in week 1.
 - **The same expert opinion may sit in both.** Sleeper's projections may already follow the ranks
   more closely than ESPN's did, which would make the mix worth less.
 - **The weekly test says nothing about drafts.** It shows whether the same mix works where there is
@@ -653,3 +693,11 @@ because the reader had to give every injury a length. The prompt is now `extract
 a fifth detail, `length_unknown`, which is unpriced like `back_by_week_1`; a few classes are defined
 more tightly; the reader is told when week 1 starts; and contract-listing pages are not read. The
 versions, prices, measures and pass rules are unchanged.
+
+**7. 24 December 2026: the power table with the real count of priced players (#1246).** No 2027 data
+existed and no 2026 result was opened: the count uses the audited 2026 events and the draft positions
+in Sleeper's saved 2026 preseason file. The assumed 13 players with priced news are replaced by 2
+(4 as a check), and the table is at amendment 5's 2.0% level. Run again with 13 players, the script
+gives back the first table at 2.5%. At 2.0% those cases lose up to 5 points after one season and 7
+after two, a little more than the "about 4" amendment 5 worked out. The versions, prices, measures,
+pass rules and decisions don't change. The weekly test was already the main one and stays so.

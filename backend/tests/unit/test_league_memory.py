@@ -1220,3 +1220,28 @@ def test_every_kind_of_read_is_taken_out_of_its_stores_when_it_is_let_go(
         seen.clear()
         restore.release_league(FastAPI(), "account:1", "1", frozenset({kind}))
         assert seen, kind
+
+
+def test_an_ask_waiting_its_turn_keeps_no_league_from_making_room(
+    store: LeagueCopies, memory: Memory, clock: Clock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Person 1's league is in memory and they ask for it again behind an ask for another
+    one that needs the room: the first ask gets it, the second waits and then gets its own."""
+    from ontheclock import league_copies
+
+    monkeypatch.setattr(league_copies, "RESERVE_WAIT_SECONDS", 0.3)
+    _on_file(store, range(1, 2), leagues=2)
+    restorer = make(store, memory, clock, memory_bytes=100 * MEMORY_PER_PAYLOAD_BYTE)
+    app = FastAPI()
+
+    async def one(league: str) -> None:
+        async with restorer.reading(app, 1, league, (Kind.WAIVERS,)):
+            assert ("account:1", league) in memory.held
+
+    async def run() -> None:
+        await one("l0")
+        clock.pass_(RECENT_SECONDS + 1)
+        await asyncio.gather(one("l1"), one("l0"))
+        assert not restorer._asks
+
+    asyncio.run(run())
