@@ -17,7 +17,7 @@ from datetime import datetime
 from itertools import combinations
 from typing import TYPE_CHECKING
 
-from ontheclock.domain.enums import Position
+from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.waivers.espn import (
     NFL_WEEKS,
     EspnWaiverSnapshot,
@@ -89,8 +89,13 @@ def _likely_to_sit(players: Mapping[str, LivePlayer], settled: frozenset[str]) -
 
 
 def _lineup_total(view: SeatView, roster: Sequence[str], week: int) -> float:
+    """The best lineup's points. This week a locked starter's slot is taken, and his own
+    points are left out: no claim changes them."""
+    seats = view.seats
+    if week == view.week and view.locked:
+        seats, roster = view.open_seats(), [p for p in roster if p not in view.locked]
     worth = {p: view.knowledge.outlook(p, week, view.week) for p in roster}
-    return sum(worth[p] for p in best_lineup(view.seats, roster, view.positions, worth))
+    return sum(worth[p] for p in best_lineup(seats, roster, view.positions, worth))
 
 
 def rest_of_season(view: SeatView, player: str) -> float:
@@ -176,6 +181,19 @@ def best_adds(view: SeatView, count: int) -> list[tuple[float, str]]:
     return sorted(out, key=lambda x: (-x[0], x[1]))[:count]
 
 
+def _worth_its_drop(view: SeatView, roster: Sequence[str], add: str, drop: str | None) -> bool:
+    """Whether the lineups over the weeks left gain by the claim, its drop counted, both if
+    the claims above it win (``roster``) and if they lose. Only once games have started:
+    then the players free to go may all be good ones."""
+    if drop is None or not view.frozen:
+        return True
+
+    def total(held: Set[str]) -> float:
+        return sum(_lineup_total(view, sorted(held), w) for w in view.remaining)
+
+    return all(total((held - {drop}) | {add}) > total(held) for held in (set(roster), view.roster))
+
+
 def horizon(view: SeatView, teams_left: int | None) -> SeatView:
     """``view`` over the weeks the rule counts: all left, or only the first
     :data:`EARLY_WEEKS` while more than :data:`MOST_TEAMS` teams are in."""
@@ -193,7 +211,7 @@ def simple_claims(view: SeatView, teams_left: int | None = None) -> list[Claim]:
     out: list[Claim] = []
     roster = list(view.roster)
     sure = list(view.roster)
-    for _ in range(MOST_CLAIMS):
+    while len(out) < MOST_CLAIMS:
         found = best_adds(replace(view, roster=frozenset(roster)), 1)
         if not found or money <= 0:
             break
@@ -201,12 +219,14 @@ def simple_claims(view: SeatView, teams_left: int | None = None) -> list[Claim]:
         drop = safe_drop(view, sure, add, out) if len(roster) >= view.roster_cap else None
         if drop is None and len(roster) >= view.roster_cap:
             break
+        view = replace(view, free=view.free - {add})
+        if not _worth_its_drop(view, roster, add, drop):
+            continue
         bid = max(1, round(money * BID_SHARE)) if lift >= WORTH_A_SHARE else 1
         out.append(Claim(add, drop, bid, lift))
         money -= bid
         sure = [p for p in sure if p != drop]
         roster = [p for p in roster if p != drop] + [add]
-        view = replace(view, free=view.free - {add})
     return out
 
 
@@ -222,6 +242,7 @@ def guillotine_bids(
     settled: frozenset[str] = frozenset(),
     returns: Sequence[IrReturn] = (),
     frozen: frozenset[str] = frozenset(),
+    locked: Mapping[str, RosterSlot] | None = None,
 ) -> tuple[LiveMove, ...] | None:
     """This run's claims for the person's team in an ESPN Knockout league.
 
@@ -233,7 +254,8 @@ def guillotine_bids(
     as for :func:`~ontheclock.waivers.espn.espn_players`. ``settled``: the NFL clubs whose
     playoff seed is settled before week 18 (:mod:`ontheclock.waivers.resting`).
     ``returns``: who has to come out of IR first, and who goes for each of them;
-    ``frozen``: players who may not be dropped now.
+    ``frozen``: players who may not be dropped now. ``locked``: the starters whose game has
+    started, by the slot each holds this week.
     """
     mine = next((t for t in state.alive if t.team_id == snapshot.team_id), None)
     if (
@@ -267,6 +289,7 @@ def guillotine_bids(
         positions=positions,
         knowledge=knowledge,
         frozen=frozen,
+        locked=locked or {},
     )
     view = horizon(view, len(state.alive))
     weeks = len(view.remaining)
