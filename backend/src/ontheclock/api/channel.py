@@ -1108,7 +1108,7 @@ class _Connection:
         else:
             if served.advice.engine_version != self.session.engine.version:
                 self.advise_after = 0.0  # the board moved while it was worked out
-            elif served is not self.sent_advice:
+            elif served is not self.sent_advice and not self._outdone(served):
                 self.sent_advice = served
                 self.sent_no_advice = None
                 await self._send_advice(served)
@@ -1140,6 +1140,21 @@ class _Connection:
                     # service may not hold the new report yet), the tick will do.
                     self.reasked_for = fresher
                     self.advise_after = 0.0
+
+    def _outdone(self, served: ServedAdvice) -> bool:
+        """Whether this is a quick answer and the advice last sent a finished one for the
+        same team and board. Newer odds start the work again with a quick answer, which
+        may name another player for a second and then go back: the finished one stands
+        until the next finished one (at a tick)."""
+        sent = self.sent_advice
+        return (
+            served.plan_pending
+            and sent is not None
+            and not sent.plan_pending
+            and self.advised_board == (self.session, served.advice.engine_version)
+            and sent.advice.engine_version == served.advice.engine_version
+            and sent.advice.manager_id == served.advice.manager_id
+        )
 
     async def _busy(self) -> None:
         """No place for advice yet: say so once (the panel keeps the board)."""
