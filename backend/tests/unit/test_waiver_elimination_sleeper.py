@@ -252,6 +252,7 @@ def live(fake_sleeper: FakeSleeperAPI) -> FakeSleeperAPI:
             {"user_id": ME, "display_name": "me", "metadata": {"team_name": "Mine"}},
         ],
         "/state/nfl": {"season": "2026", "season_type": "regular", "week": 15},
+        f"/league/{LEAGUE}/matchups/15": [],
         "/user/me_user": {"user_id": ME, "username": "me_user"},
         "/user/gone": {"user_id": "3", "username": "gone"},
     })  # fmt: skip
@@ -271,6 +272,13 @@ def _api() -> TestClient:
 
 def _advice(api: TestClient, user: str) -> dict[str, Any]:
     response = api.get(f"/api/v1/sleeper/leagues/{LEAGUE}/waivers", params={"user": user})
+    assert response.status_code == 200, response.text
+    body: dict[str, Any] = response.json()
+    return body
+
+
+def _lineup(api: TestClient, user: str) -> dict[str, Any]:
+    response = api.get(f"/api/v1/sleeper/leagues/{LEAGUE}/lineup", params={"user": user})
     assert response.status_code == 200, response.text
     body: dict[str, Any] = response.json()
     return body
@@ -297,6 +305,11 @@ def test_a_team_that_is_out_gets_no_advice(live: FakeSleeperAPI) -> None:
     assert body["guillotine"]["youAreOut"] is True
     assert body["moves"] == body["roster"] == body["starters"] == body["alerts"] == []
     assert body["budgetLeft"] is None
+    out = body["guillotine"]["out"]
+    assert [(t["mine"], t["week"]) for t in out] == [(True, body["guillotine"]["outWeek"])]
+    with _api() as api:
+        lineup = _lineup(api, "gone")
+    assert lineup["knockedOut"] == {"week": body["guillotine"]["outWeek"]}
 
 
 def test_only_a_team_that_is_out_loses_its_alerts(live: FakeSleeperAPI) -> None:
@@ -345,6 +358,43 @@ def test_games_under_way_in_a_guillotine_league(live: FakeSleeperAPI, out: bool)
                    for m in body["moves"])  # fmt: skip
 
 
+class _Night(_Sunday):
+    """Every game is over."""
+
+    def now(self) -> datetime:
+        return datetime(2026, 12, 21, 6, 0, tzinfo=UTC)
+
+
+@pytest.mark.parametrize(
+    ("theirs", "points"),
+    [
+        ([{"players_points": {"theirs": 31.0}}], 31.0),
+        ([{"players_points": None}], None),
+        ([{"players_points": {}}], None),
+        ([], None),
+    ],
+    ids=["sent", "no scores", "not in them", "no matchup"],
+)
+def test_a_rival_whose_score_was_not_sent_has_none(
+    live: FakeSleeperAPI, theirs: list[dict[str, Any]], points: float | None
+) -> None:
+    rosters = live.responses[f"/league/{LEAGUE}/rosters"]
+    for roster, starters in zip(rosters, (["q1", "r1"], ["theirs"], ["chopped"]), strict=False):
+        roster["starters"] = starters
+    mine = {"roster_id": 1, "matchup_id": None, "starters": ["q1", "r1"],
+            "players_points": {"q1": 3.0, "r1": 2.0}}  # fmt: skip
+    live.responses[f"/league/{LEAGUE}/matchups/15"] = [
+        mine,
+        *({"roster_id": 2, "matchup_id": None, "starters": ["theirs"], **t} for t in theirs),
+    ]
+    with _api() as api:
+        api.app.state.game_lines = _Night()  # type: ignore[attr-defined]
+        teams = _lineup(api, "me_user")["survive"]["teams"]
+    assert {t["teamId"]: t["points"] for t in teams} == {"1": 5.0, "2": points}
+    # Without it nobody can say who had the lowest score.
+    assert next(t for t in teams if t["teamId"] == "2")["left"] == (None if points is None else 0)
+
+
 def test_unreadable_team_names_do_not_fail_the_page(live: FakeSleeperAPI) -> None:
     del live.responses[f"/league/{LEAGUE}/users"]
     with _api() as api:
@@ -370,13 +420,6 @@ def test_an_ordinary_league_has_no_card(live: FakeSleeperAPI) -> None:
         form = api.get(f"/api/v1/sleeper/leagues/{LEAGUE}/format")
     assert body["guillotine"] is None
     assert form.json()["guillotine"] is False
-
-
-def _lineup(api: TestClient, user: str) -> dict[str, Any]:
-    response = api.get(f"/api/v1/sleeper/leagues/{LEAGUE}/lineup", params={"user": user})
-    assert response.status_code == 200, response.text
-    body: dict[str, Any] = response.json()
-    return body
 
 
 def test_the_lineup_tab_shows_the_chance_to_survive(live: FakeSleeperAPI) -> None:

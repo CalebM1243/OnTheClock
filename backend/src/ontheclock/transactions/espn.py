@@ -173,6 +173,8 @@ class EspnHistorySnapshot(ExtensionModel):
     """Each week every team in the top half of the scoring gets one more win."""
     teams: Annotated[list[HistoryTeam], Field(max_length=MAX_TEAMS)] = Field(default_factory=list)
     """Team names as ESPN shows them (older extensions send none: "Team 3")."""
+    final_scoring_period: Annotated[int, Field(ge=1, le=25)] | None = None
+    """The league's last week as ESPN names it (older extensions send none)."""
 
     @model_validator(mode="after")
     def _seats(self) -> EspnHistorySnapshot:
@@ -203,6 +205,22 @@ def league_last_week(snapshot: EspnHistorySnapshot) -> int:
     teams = len(snapshot.teams) or snapshot.playoff_teams or 2
     playoffs = playoff_weeks(min(snapshot.playoff_teams or DEFAULT_PLAYOFF_TEAMS, teams))
     return min(LAST_NFL_WEEK, (regular_last_week(snapshot) or DEFAULT_REGULAR_WEEKS) + playoffs)
+
+
+def without_later_weeks(snapshot: EspnHistorySnapshot) -> EspnHistorySnapshot:
+    """The history without weeks past the last one ESPN names (issue #1312): ESPN's week
+    counter stands past it all winter, and nobody played for those weeks."""
+    last = snapshot.final_scoring_period
+    if last is None:
+        return snapshot
+    return snapshot.model_copy(
+        update={
+            "weeks": [w for w in snapshot.weeks if w.week <= last],
+            "moves": [m for m in snapshot.moves if m.week <= last],
+            "games": [g for g in snapshot.games if g.week <= last],
+            "pairings": [p for p in snapshot.pairings if p.week <= last],
+        }
+    )
 
 
 def last_week_in(snapshot: EspnHistorySnapshot) -> int:

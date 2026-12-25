@@ -11,6 +11,7 @@ from __future__ import annotations
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime
+from typing import NamedTuple
 
 import numpy as np
 from scipy.optimize import linear_sum_assignment
@@ -86,6 +87,14 @@ class Risk:
     team: str
     chance_out: float
     mine: bool
+    team_id: str = ""
+    points: float | None = None
+    """Scored so far; ``None`` before the games, or when the set lineup or scores aren't
+    known."""
+    projected: float = 0.0
+    """The expected final score: the mean the chance is worked out from."""
+    left: int | None = None
+    """Starters with some of their game still to come; ``None`` when not known for sure."""
 
 
 @dataclass(frozen=True)
@@ -99,6 +108,7 @@ class Survive:
     """With the suggested lineup, if every rival with a hole fills it."""
     teams: tuple[Risk, ...] = ()
     """Highest risk first, mine with its set lineup."""
+    last_week: bool = False
 
 
 @dataclass(frozen=True)
@@ -670,6 +680,15 @@ def _unknown_score(full: _Roster, team: LineupTeam) -> bool:
     return team.starters is None and not full.started().isdisjoint(team.active)
 
 
+class _Rival(NamedTuple):
+    team: LineupTeam
+    now: Spread
+    """Its score as set (its best lineup when not sent)."""
+    later: Spread
+    """Its score once it fills any hole."""
+    lineup: list[str]
+
+
 @dataclass(frozen=True)
 class _Against:
     """Whom the week is played against, and the odds that gives."""
@@ -678,7 +697,7 @@ class _Against:
     theirs: list[str] | None = None
     theirs_best: list[str] | None = None
     survival: Survival | None = None
-    rivals: tuple[tuple[str, Spread, Spread], ...] = ()
+    rivals: tuple[_Rival, ...] = ()
 
 
 def _against(full: _Roster, mine: _Mine, notes: list[str]) -> _Against:
@@ -698,7 +717,7 @@ def _against(full: _Roster, mine: _Mine, notes: list[str]) -> _Against:
         return _Against()
     if week.knockout is not None:
         rivals = _rivals(full, week.knockout.rivals, notes)
-        survival = Survival([now for _, now, _ in rivals])
+        survival = Survival([rival.now for rival in rivals])
 
         def survive(lineup: Collection[str]) -> float:
             return survival.chance(full.spread([*kept, *lineup]))
@@ -798,9 +817,7 @@ def advise(week: LineupWeek) -> Advice:
     now_in, then_in = [*locked.values(), *current], [*locked.values(), *lineup]
     survive = None
     if against.survival is not None:
-        survive = _survive(
-            full, against.survival, against.rivals, full.spread(now_in), full.spread(then_in)
-        )
+        survive = _survive(full, against.survival, against.rivals, now_in, full.spread(then_in))
     wins = None if week.knockout is not None else planner
     theirs, known = against.theirs, week.mine.starters is not None
     open_seats = iter(roster.seating(lineup))
@@ -860,55 +877,91 @@ def _scoreboard(
     )
 
 
-def _rivals(
-    roster: _Roster, teams: Sequence[LineupTeam], notes: list[str]
-) -> list[tuple[str, Spread, Spread]]:
-    """Each rival's name, its score as set (its best lineup when not sent), and its
-    score once it fills any hole."""
-    out: list[tuple[str, Spread, Spread]] = []
+def _rivals(roster: _Roster, teams: Sequence[LineupTeam], notes: list[str]) -> list[_Rival]:
+    out: list[_Rival] = []
     unsent = 0
     for team in teams:
         active = sorted(dict.fromkeys(team.active))[:MAX_PLAYERS_SHOWN]
         if team.starters is None:
             unsent += 1
-            best = roster.spread(roster.locked_best(active, ()))
-            out.append((team.label, best, best))
+            assumed = roster.locked_best(active, ())
+            best = roster.spread(assumed)
+            out.append(_Rival(team, best, best, assumed))
             continue
         current, by_seat, holes = _set_lineup(roster, team, team.starters)
         spread = roster.spread(current)
         best = roster.spread(roster.locked_best(active, by_seat))
         fixes = bool(holes) and best.mean - spread.mean >= MIN_POINTS
-        out.append((team.label, spread, best if fixes else spread))
+        out.append(_Rival(team, spread, best if fixes else spread, current))
     if unsent:
         who = "1 team's set lineup" if unsent == 1 else f"{unsent} teams' set lineups"
         notes.append(f"{who} wasn't sent: the best lineup is assumed.")
     return out
 
 
+def _risk(
+    roster: _Roster,
+    team: LineupTeam,
+    lineup: Sequence[str],
+    spread: Spread,
+    chance_out: float,
+    mine: bool,
+) -> Risk:
+    """Where a living team stands: the numbers its chance is worked out from."""
+    live = roster.week.live
+    points = left = None
+    scored = roster.week.scored or {}
+    # A starter whose game has begun but whose score wasn't sent (a rival's Sleeper matchup
+    # can be missing) is counted as 0: no score is better than one that is too low.
+    unsent = live is not None and any(p in live.share and p not in scored for p in lineup)
+    if (
+        live is not None
+        and live.scores
+        and live.started
+        and team.starters is not None
+        and not unsent
+    ):
+        points = sum(roster.banked(p) for p in sorted(lineup))
+        # A score missing or cut short, or a starter we know nothing about (a defensive
+        # player), leaves open who is still to play.
+        short = (live.unscored | live.ended).intersection(lineup)
+        knockout = roster.week.knockout
+        known = all(p == EMPTY or p in roster.week.players for p in team.starters)
+        if known and knockout is not None and knockout.all_known and not short:
+            left = sum(p in live.pending for p in lineup)
+    return Risk(team.label, chance_out, mine, team.team_id, points, spread.mean, left)
+
+
 def _survive(
     roster: _Roster,
     survival: Survival,
-    rivals: Sequence[tuple[str, Spread, Spread]],
-    set_to: Spread,
+    rivals: Sequence[_Rival],
+    set_in: Sequence[str],
     suggested: Spread,
 ) -> Survive:
-    names = [roster.week.mine.label, *(name for name, _, _ in rivals)]
-    spreads = [set_to, *(now for _, now, _ in rivals)]
+    week = roster.week
+    set_to = roster.spread(set_in)
+    spreads = [set_to, *(rival.now for rival in rivals)]
     mine = survival.chance(set_to)
     chances = [1.0 - mine, *out_chances(spreads)[1:]]
-    teams = sorted(
-        (Risk(name, c, i == 0) for i, (name, c) in enumerate(zip(names, chances, strict=True))),
-        key=lambda r: (-r.chance_out, not r.mine, r.team),
-    )
+    standing = [
+        _risk(roster, week.mine, set_in, set_to, chances[0], True),
+        *(
+            _risk(roster, rival.team, rival.lineup, rival.now, chance, False)
+            for rival, chance in zip(rivals, chances[1:], strict=True)
+        ),
+    ]
+    teams = sorted(standing, key=lambda r: (-r.chance_out, not r.mine, r.team))
     fixed = None
-    if any(now != later for _, now, later in rivals):
-        fixed = Survival([later for _, _, later in rivals]).chance(suggested)
+    if any(rival.now != rival.later for rival in rivals):
+        fixed = Survival([rival.later for rival in rivals]).chance(suggested)
     return Survive(
-        teams_left=len(names),
+        teams_left=len(standing),
         chance_set=mine,
         chance_best=survival.chance(suggested),
         chance_if_they_fix=fixed,
         teams=tuple(teams),
+        last_week=week.knockout is not None and week.knockout.last_week,
     )
 
 

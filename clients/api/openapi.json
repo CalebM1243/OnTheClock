@@ -3557,6 +3557,13 @@
       "title": "Finalweek",
       "type": "integer"
      },
+     "out": {
+      "items": {
+       "$ref": "#/components/schemas/GuillotineGone"
+      },
+      "title": "Out",
+      "type": "array"
+     },
      "outWeek": {
       "anyOf": [
        {
@@ -3609,6 +3616,43 @@
     "title": "Guillotine",
     "type": "object"
    },
+   "GuillotineGone": {
+    "additionalProperties": false,
+    "description": "A team that has been knocked out.",
+    "properties": {
+     "mine": {
+      "title": "Mine",
+      "type": "boolean"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "teamId": {
+      "title": "Teamid",
+      "type": "integer"
+     },
+     "week": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Week"
+     }
+    },
+    "required": [
+     "teamId",
+     "name",
+     "mine",
+     "week"
+    ],
+    "title": "GuillotineGone",
+    "type": "object"
+   },
    "GuillotineTeam": {
     "additionalProperties": false,
     "properties": {
@@ -3631,6 +3675,10 @@
       "title": "Name",
       "type": "string"
      },
+     "teamId": {
+      "title": "Teamid",
+      "type": "integer"
+     },
      "waiverRank": {
       "anyOf": [
        {
@@ -3644,6 +3692,7 @@
      }
     },
     "required": [
+     "teamId",
      "name",
      "mine",
      "budgetLeft",
@@ -4810,6 +4859,28 @@
     "title": "LineupHoleOut",
     "type": "object"
    },
+   "LineupKnockedOut": {
+    "additionalProperties": false,
+    "description": "My team is out of a guillotine league.",
+    "properties": {
+     "week": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Week"
+     }
+    },
+    "required": [
+     "week"
+    ],
+    "title": "LineupKnockedOut",
+    "type": "object"
+   },
    "LineupLiveOut": {
     "additionalProperties": false,
     "description": "Where the week stands once games have started.",
@@ -4952,6 +5023,17 @@
       },
       "title": "Holes",
       "type": "array"
+     },
+     "knockedOut": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/LineupKnockedOut"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "x-omitted": true
      },
      "live": {
       "anyOf": [
@@ -5263,19 +5345,53 @@
       "title": "Chanceout",
       "type": "number"
      },
+     "left": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Left"
+     },
      "mine": {
       "title": "Mine",
       "type": "boolean"
      },
+     "points": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Points"
+     },
+     "projected": {
+      "title": "Projected",
+      "type": "number"
+     },
      "team": {
       "title": "Team",
+      "type": "string"
+     },
+     "teamId": {
+      "title": "Teamid",
       "type": "string"
      }
     },
     "required": [
      "team",
      "chanceOut",
-     "mine"
+     "mine",
+     "teamId",
+     "points",
+     "projected",
+     "left"
     ],
     "title": "LineupRiskOut",
     "type": "object"
@@ -5328,6 +5444,10 @@
       "title": "Chanceset",
       "type": "number"
      },
+     "lastWeek": {
+      "title": "Lastweek",
+      "type": "boolean"
+     },
      "teams": {
       "items": {
        "$ref": "#/components/schemas/LineupRiskOut"
@@ -5345,7 +5465,8 @@
      "chanceSet",
      "chanceBest",
      "chanceIfTheyFix",
-     "teams"
+     "teams",
+     "lastWeek"
     ],
     "title": "LineupSurviveOut",
     "type": "object"
@@ -8612,6 +8733,17 @@
       ],
       "title": "Readat"
      },
+     "season": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Season"
+     },
      "seasonsRead": {
       "items": {
        "type": "string"
@@ -11131,6 +11263,17 @@
       },
       "title": "Roster",
       "type": "array"
+     },
+     "season": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Season"
      },
      "smallMoves": {
       "default": false,

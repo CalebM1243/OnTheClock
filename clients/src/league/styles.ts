@@ -6,6 +6,9 @@ import { PLAYER_PIC_CSS } from "../ui/player-pic.styles";
 import { NEWS_CSS } from "./news.styles";
 import { TEAM_CSS } from "./team.styles";
 
+/** A phone: narrow, or a touch screen on its side. */
+const PHONE = "(max-width: 720px), (max-height: 450px) and (pointer: coarse)";
+
 export const LEAGUE_CSS = `
 #app { height: auto; display: block; }
 .otb-links { display: flex; gap: var(--ot-space-4); }
@@ -43,6 +46,18 @@ export const LEAGUE_CSS = `
   /* A table too wide even so sits in .otl-scroll and keeps every word whole. */
   .ots-frame .otl-scroll { overflow-x: auto; }
   .ots-frame .otl-scroll .otl-table td:first-child { overflow-wrap: break-word; }
+}
+/* A phone: the tab row stays at the top while the page scrolls under it, on the page's own
+   background from edge to edge. A jump to a card stops below it. */
+@media ${PHONE} {
+  .otl-stick:not([data-loose]) { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--ot-bg); margin: 0 calc(-1 * var(--ot-space-3)); padding: 0 var(--ot-space-3); }
+  .otl-stick[data-stuck] { box-shadow: inset 0 -1px var(--ot-line); }
+  .otl-stick[data-stuck] .otl-tabs { border-bottom-color: transparent; }
+  /* The strip under the iPhone's clock, when the app is on the Home Screen. */
+  .otl-stick[data-stuck]::before { content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: env(safe-area-inset-top, 0px); background: var(--ot-bg); }
+  html:has(.otl-stick:not([data-loose])) { scroll-padding-top: calc(var(--otl-stick-h, 48px) + var(--ot-space-2) + env(safe-area-inset-top, 0px)); }
+  /* The tabs are already in that room: focus on one must not scroll the page to clear it. */
+  .otl-stick:not([data-loose]) button { scroll-margin-top: calc(-1 * (var(--otl-stick-h, 48px) + var(--ot-space-2) + env(safe-area-inset-top, 0px))); }
 }
 .otl-tabs[data-more="right"] { mask-image: linear-gradient(to right, #000 calc(100% - 48px), transparent); }
 .otl-tabs[data-more="left"] { mask-image: linear-gradient(to left, #000 calc(100% - 48px), transparent); }
