@@ -198,14 +198,16 @@ function luckLook(luck: number): Look {
   };
 }
 
-function benchLook(bench: NonNullable<MySeason["bench"]>): Look {
+/** `versus`: the league plays head to head, so there are wins to have lost. */
+function benchLook(bench: NonNullable<MySeason["bench"]>, versus: boolean): Look {
   const { losses } = bench;
   return {
     id: "regret",
     icon: "armchair",
     name: "Left on your bench",
-    about:
-      losses === 0
+    about: !versus
+      ? "Points your best lineup would have added"
+      : losses === 0
         ? "It never cost you a win"
         : `${losses} ${losses === 1 ? "loss" : "losses"} your best lineup would have won`,
     figure: { text: bench.points.toFixed(0), under: "points", tone: "flat" },
@@ -241,7 +243,7 @@ export function looksBack(mine: MySeason | null, versus: boolean): readonly Look
           } as const,
         ]),
     ...(!versus || mine === null || mine.luck === null ? [] : [luckLook(mine.luck)]),
-    ...(mine === null || mine.bench === null ? [] : [benchLook(mine.bench)]),
+    ...(mine === null || mine.bench === null ? [] : [benchLook(mine.bench, versus)]),
     movesLook(mine?.moves),
     {
       id: "draft",

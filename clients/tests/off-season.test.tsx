@@ -100,6 +100,7 @@ describe("a finished season in facts", () => {
     // A guillotine league has no head-to-head games to look back at.
     const chopped = looksBack(mySeason(ODDS, CARD), false);
     expect(chopped.map((l) => l.id)).toEqual(["who", "regret", "moves", "draft"]);
+    expect(chopped[1]?.about).toBe("Points your best lineup would have added");
     const all = looksBack(mySeason(ODDS, CARD), true);
     expect(all.map((l) => l.id)).toEqual(["luck", "regret", "moves", "draft", "rivalries"]);
     expect(all.map((l) => l.figure?.text)).toEqual(["-2.5", "272", "+41.3", undefined, undefined]);
