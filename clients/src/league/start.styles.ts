@@ -9,7 +9,7 @@ export const START_CSS = `${TEAM_DISC_CSS}
 .otl-start .otl-chooser { gap: var(--ot-space-4); }
 /* The two sites: one card each, saying what it takes. The chosen one wears the amber ring. */
 .otl-sites { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ot-space-3); }
-.ots-frame .otl-sites button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-height: 76px; padding: var(--ot-space-3) var(--ot-space-4); border: 0; border-radius: var(--ot-radius-md); background: var(--ot-raised); color: var(--ot-text); text-align: left; white-space: normal; box-shadow: inset 0 0 0 1px var(--ot-line-strong); transition: box-shadow 120ms, background-color 120ms; }
+.ots-frame .otl-sites button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-height: 76px; padding: var(--ot-space-3) var(--ot-space-4); border: 0; border-radius: var(--ot-radius-md); background: var(--ot-btn); color: var(--ot-text); text-align: left; white-space: normal; box-shadow: inset 0 0 0 1px var(--ot-line-strong); transition: box-shadow 120ms, background-color 120ms; }
 .otl-sites strong { font-family: var(--ot-font-head); font-size: var(--ot-text-lg); line-height: 1.2; font-weight: 700; }
 .otl-sites span { color: var(--ot-muted); font-size: var(--ot-text-sm); line-height: 1.35; }
 .ots-frame .otl-sites button:hover:not([aria-pressed="true"]) { box-shadow: inset 0 0 0 1px var(--ot-muted); }
@@ -32,7 +32,7 @@ export const START_CSS = `${TEAM_DISC_CSS}
 .otl-gives ul, .otl-todos ul, .otl-around ul { list-style: none; margin: 0; padding: 0; }
 .otl-gives ul { display: grid; gap: var(--ot-space-4); }
 .otl-gives li { display: flex; align-items: center; gap: var(--ot-space-3); }
-.otl-give-icon { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 50%; background: var(--ot-raised); color: var(--ot-text-2); }
+.otl-give-icon { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 50%; background: var(--ot-tile); box-shadow: inset 0 0 0 1px var(--ot-tile-edge); color: var(--ot-text-2); }
 .otl-give-words { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 2px; color: var(--ot-muted); font-size: var(--ot-text-sm); line-height: 1.4; }
 .otl-give-words strong, .otl-give-words a { color: var(--ot-text); font-size: var(--ot-text-base); font-weight: 650; line-height: 1.3; }
 
@@ -55,7 +55,7 @@ export const START_CSS = `${TEAM_DISC_CSS}
 
 /* Before the draft. */
 /* The countdown is this page's headline moment: larger, in the same amber light as the matchup. */
-.otl-draft-lead.otl-draft-lead { background: radial-gradient(85% 120% at 0 0, color-mix(in srgb, var(--ot-accent) 18%, transparent), transparent 62%), linear-gradient(var(--ot-raised), var(--ot-surface)); }
+.otl-draft-lead.otl-draft-lead { background: radial-gradient(85% 120% at 0 0, color-mix(in srgb, var(--ot-accent) 18%, transparent), transparent 62%), linear-gradient(var(--ot-lead-top), var(--ot-surface)); }
 .otl-draft-lead h2 { font-size: var(--ot-text-big); line-height: 0.95; text-wrap: balance; margin: 0 0 var(--ot-space-2); }
 @media (min-width: 900px) { .otl-draft-lead h2 { font-size: var(--ot-text-giant); } }
 .ots-card .otl-draft-date { margin: 0 0 var(--ot-space-4); color: var(--ot-text-2); }
@@ -73,7 +73,7 @@ export const START_CSS = `${TEAM_DISC_CSS}
 .otl-usual strong { color: var(--ot-text); font-family: var(--ot-font-head); font-size: var(--ot-text-lg); line-height: 1.1; }
 .otl-usual span { font-size: var(--ot-text-xs); }
 .otl-around-all { display: flex; align-items: center; justify-content: space-between; min-height: var(--ot-control); margin: var(--ot-space-1) 0 calc(-1 * var(--ot-space-2)); font-size: var(--ot-text-sm); font-weight: 600; text-decoration: none; }
-.otl-around .ots-skel i { height: 52px; background: var(--ot-raised); }
+.otl-around .ots-skel i { height: 52px; background: var(--ot-waiting); }
 .otl-todos li { position: relative; display: flex; align-items: center; gap: var(--ot-space-3); min-height: 60px; padding: var(--ot-space-2) 0; box-sizing: border-box; }
 .otl-todos li + li { border-top: 1px solid var(--ot-line); }
 .otl-todos li > .ots-icon { flex: none; color: var(--ot-muted); }

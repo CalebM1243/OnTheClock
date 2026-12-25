@@ -329,3 +329,37 @@ def test_the_card_uses_the_score_the_commissioner_set() -> None:
     assert one.points_for == sum(
         answers[f"/league/{LEAGUE}/matchups/{w}"][0]["points"] for w in (1, 3)
     )
+
+
+def _traded(adds: dict[str, int], drops: dict[str, int], **more: Any) -> dict[str, Any]:
+    return {"type": "trade", "status": "complete", "adds": adds, "drops": drops, "leg": 2,
+            "status_updated": 1, "transaction_id": "1"} | more  # fmt: skip
+
+
+def _pick(round_: int) -> dict[str, Any]:
+    return {"season": "2027", "round": round_, "roster_id": 2, "owner_id": 1}
+
+
+def test_picks_and_waiver_money_are_on_the_move_and_ungraded_trades_are_counted() -> None:
+    money = [{"sender": 1, "receiver": 2, "amount": 5}]
+    picks = [_pick(1), _pick(2)]
+    three = _traded({"a": 1, "b": 2, "c": 3}, {"a": 2, "b": 3, "c": 1})
+    answers = _league()
+    answers[f"/league/{LEAGUE}/transactions/2"] = [
+        _traded({"star": 1}, {"star": 2}, draft_picks=picks, waiver_budget=money),
+        _traded({}, {}, draft_picks=picks, roster_ids=[1, 2]),
+        three,
+        _traded({}, {}, draft_picks=picks) | {"status": "failed"},
+        three | {"status": "failed"},
+    ]
+    card = asyncio.run(_service(_Client(answers)).report(LEAGUE))
+    assert [(m.picks, m.money) for m in card.moves] == [(2, True)]
+    assert card.ungraded_trades == 2
+
+
+def test_a_plain_trade_has_no_extras() -> None:
+    answers = _league()
+    answers[f"/league/{LEAGUE}/transactions/2"] = [_traded({"star": 1}, {"star": 2})]
+    card = asyncio.run(_service(_Client(answers)).report(LEAGUE))
+    assert [(m.picks, m.money) for m in card.moves] == [(0, False)]
+    assert card.ungraded_trades == 0

@@ -1,0 +1,65 @@
+"""Defender seats in Sleeper leagues: players we don't rate are not holes, and what they
+score counts once games have started (issue #1226)."""
+
+from __future__ import annotations
+
+from ontheclock.domain.enums import RosterSlot
+from ontheclock.lineups.advice import UNRATED_NOTE, advise, set_lineup_points
+from ontheclock.lineups.live import live_week
+from tests.unit.test_lineup_live import AFTER, GAMES, _player, _week
+
+SEATS = (RosterSlot.WR, RosterSlot.LB, RosterSlot.DL)
+
+
+def _league(**extra: object):  # type: ignore[no-untyped-def]
+    players = [_player("m1", "THU", 10.0), _player("o1", "THU", 8.0)]
+    return _week(
+        players,
+        ("m1", "dm", "0"),
+        ("o1", "do1", "do2"),
+        seats=SEATS,
+        **extra,  # type: ignore[arg-type]
+    )
+
+
+def test_a_defender_we_dont_rate_is_not_a_hole_but_an_empty_seat_is() -> None:
+    advice = advise(_league())
+    assert [(h.slot, h.player) for h in advice.holes] == [("DL", None)]
+    assert UNRATED_NOTE in advice.notes
+
+
+def test_playoff_odds_see_no_gap_from_a_set_defender() -> None:
+    assert set_lineup_points(_league()).holes == ("no DL set",)
+
+
+def test_no_note_without_defender_seats() -> None:
+    week = _week([_player("m1", "THU", 10.0)], ("m1",), ("m1",))
+    assert UNRATED_NOTE not in advise(week).notes
+
+
+def test_a_defenders_points_count_for_both_teams_once_games_have_started() -> None:
+    week = _league(scored={"m1": 10.0, "dm": 6.0, "do1": 3.0, "do2": 1.0, "o1": 8.0})
+    live = live_week(week, GAMES, AFTER)
+    advice = advise(live)
+    assert advice.points_set == 16.0
+    assert advice.opponent_points == 12.0
+
+
+def test_a_set_defender_adds_no_line_to_the_saturday_alert() -> None:
+    from dataclasses import replace
+
+    from ontheclock.alerts_push.decide import saturday_lines
+    from ontheclock.waivers.replay import lineup_seats
+    from tests.unit.test_alerts_loop import both_sunday, player, week
+
+    squad = [player("A", "BUF", 10.0), player("B", "MIA", 13.0)]
+    base = week(squad, ["A"])
+    found = replace(
+        base,
+        seats=lineup_seats([RosterSlot.RB, RosterSlot.LB]),
+        mine=replace(
+            base.mine, active=("A", "B", "9001"), starters=("A", "9001"), in_slot_order=True
+        ),
+    )
+    lines = saturday_lines(found, advise(found), both_sunday().kickoffs)
+    assert lines == ["Start Player B over Player A (+3.0)."]

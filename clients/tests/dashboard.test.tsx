@@ -620,6 +620,11 @@ describe("signing in", () => {
   it("builds sign-in links that only come back to this page", () => {
     expect(signInHref(null)).toBe("/auth/google/start?next=%2Fapp%2F");
     expect(signInHref("42")).toBe("/auth/google/start?next=%2Fapp%2F%3Fdraft%3D42");
+    // A league that was pasted comes back into the box; a draft still wins.
+    expect(signInHref(null, "1180208371531350016")).toBe(
+      "/auth/google/start?next=%2Fapp%2F%3Fpaste%3D1180208371531350016",
+    );
+    expect(signInHref("42", "1180208371531350016")).toBe(signInHref("42"));
   });
 });
 

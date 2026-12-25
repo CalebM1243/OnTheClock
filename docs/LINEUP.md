@@ -33,6 +33,12 @@ Before kickoff it shows the projection over its likely range, while he plays his
 the final score they point to ("proj 20.3"), and after his game only his points. With an ESPN read
 that is older than his game the row says "locked", not "playing".
 
+**Both lineups.** "See both lineups" on the matchup card (This week and Lineup) opens your set
+lineup beside your opponent's, one row a slot, with each team's bench in a fold. It shows the
+week the Lineup tab already read (`GET .../lineup/matchup`) and gives no advice. A team
+whose lineup wasn't sent is shown with its best lineup, and the page says so.
+With no opponent (a bye, a guillotine league) there is nothing to open.
+
 A player in an IR slot who is projected to play (and whose game hasn't started) is named
 in a note: he is left out of these lineups until he is moved off IR (the Waivers tab counts
 him as coming back).
