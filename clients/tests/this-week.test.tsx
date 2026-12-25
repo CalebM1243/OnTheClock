@@ -496,16 +496,18 @@ describe("the This week tab keeps the caution the other tabs give", () => {
     expect(screen.queryByText("Nothing to do right now.")).toBeNull();
   });
 
-  it("puts a player who must leave IR first, and does not say nothing to do", async () => {
+  it("lists a player who must leave IR, and does not say nothing to do", async () => {
     const back = { player: wp("Iris Reserve"), drop: null, toIr: null, noRoom: false };
+    const line = /^Move Iris Reserve out of IR WR KC You can't add anyone until this is done$/;
+    // A lineup change locks at a kickoff and nothing the IR move holds up has a time.
     app(ok(LINEUP, { ...ADVICE, irReturns: [back] }));
     await waitFor(() => expect(rows().length).toBeGreaterThan(2));
-    expect(rows()[0]).toMatch(
-      /^Move Iris Reserve out of IR WR KC You can't add anyone until this is done$/,
-    );
+    expect(rows()[0]).not.toMatch(line);
+    expect(rows().filter((row) => line.test(row))).toHaveLength(1);
     cleanup();
     app(ok(quiet, { ...none, irReturns: [back] }));
     await waitFor(() => expect(rows()).toHaveLength(1));
+    expect(rows()[0]).toMatch(line);
     expect(screen.queryByText("Nothing to do right now.")).toBeNull();
   });
 

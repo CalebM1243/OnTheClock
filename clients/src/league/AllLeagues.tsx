@@ -19,8 +19,8 @@ import { aimWords, outcomeOf, outOf, SITES, teamsLeftText } from "./guillotine-w
 import {
   allSet,
   BUSY_MS,
-  firstLock,
   inOrder,
+  jobsOf,
   KEEP_MS,
   leagueKey,
   loadMyLeagues,
@@ -53,7 +53,7 @@ import { LeagueChooser, type ChooserProps } from "./LeagueChooser";
 import { barChances, resultText, stageOf } from "./MatchupCard";
 import { NeedsKey } from "./NeedsKey";
 import { Pic, PicturesFrom } from "./pics";
-import type { Job, Work } from "./this-week";
+import { dueFirst, dueOf, type Job, type Work } from "./this-week";
 import type { TextStore } from "../dashboard/remembered";
 import { LEAGUES_LABEL, myUsername, rememberCount } from "./league-count";
 
@@ -382,12 +382,6 @@ function FirstJob(props: { readonly job: Job; readonly more: number }): JSX.Elem
   );
 }
 
-const jobsOf = (work: Work): readonly Job[] => [
-  ...work.ir,
-  ...work.jobs,
-  ...(work.picked?.pickups ?? []),
-];
-
 /** Why there is nothing to do or to show. */
 function Quiet(props: { readonly children: ComponentChildren }): JSX.Element {
   return <p class="ola-quiet">{props.children}</p>;
@@ -438,7 +432,9 @@ function WeekPart(props: {
   if (week.kind === "problem")
     return <Again onAgain={onAgain}>We couldn&apos;t load this league.</Again>;
   const { work, missing, last } = week;
-  const [first, ...rest] = jobsOf(work);
+  const jobs = jobsOf(work);
+  // The job due first; without any time, the one its own page lists first.
+  const first = dueFirst(jobs, props.now);
   return (
     <>
       <LastNews last={last} week={work.mine?.week} now={props.now} />
@@ -446,7 +442,7 @@ function WeekPart(props: {
       {work.over ? (
         <DropFirst over={work.over} more={jobsOf(work).length} />
       ) : (
-        first !== undefined && <FirstJob job={first} more={rest.length} />
+        first !== undefined && <FirstJob job={first} more={jobs.length - 1} />
       )}
       {missing !== null && <Again onAgain={onAgain}>{`Your ${missing} didn't load.`}</Again>}
     </>
@@ -466,11 +462,17 @@ function Waiting(): JSX.Element {
   );
 }
 
+/** By when the card's job has to be done (ms), `null` without a time. */
+function byWhen(work: Work, now: number): number | null {
+  const job = dueFirst(jobsOf(work), now);
+  const due = job === undefined ? Infinity : dueOf(job, now);
+  return due === Infinity ? null : due;
+}
+
 /** What stands at the end of the league's name: by when, or that all is done. */
 function Corner(props: { readonly week: LeagueWeek | null; readonly now: number }) {
   if (props.week?.kind !== "ok") return null;
-  const { mine } = props.week.work;
-  const at = firstLock(mine);
+  const at = byWhen(props.week.work, props.now);
   if (at !== null)
     return (
       <span class="ola-by">
@@ -627,7 +629,7 @@ function Cards(props: AllLeaguesProps & { readonly mine: MyLeagues }): JSX.Eleme
   const active = mine.leagues.filter((league) => !over(league));
   const playing = active.filter(canRead);
   const settled = !first.some((league) => isWaiting(reading.weekOf(league)));
-  const shown = useOrder(active, inOrder(active, reading.weekOf), settled);
+  const shown = useOrder(active, inOrder(active, reading.weekOf, props.now()), settled);
   const card = (league: MyLeague): JSX.Element => (
     <LeagueCard
       key={leagueKey(league)}

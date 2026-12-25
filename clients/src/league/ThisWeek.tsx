@@ -38,7 +38,15 @@ import { Stale } from "./Stale";
 import { Starters } from "./Starters";
 import { outOf } from "./guillotine-week";
 import { KnockedOut } from "./KnockedOut";
-import { LEAGUE_OVER, nothingToDo, workOut, type Job, type Pickups, type Work } from "./this-week";
+import {
+  LEAGUE_OVER,
+  lineupFirst,
+  nothingToDo,
+  workOut,
+  type Job,
+  type Pickups,
+  type Work,
+} from "./this-week";
 import { useShort, useTwoColumns } from "./two-columns";
 import type { LeagueTab, TabProps } from "./types";
 import { useSlide } from "../ui/motion";
@@ -324,11 +332,11 @@ function Group(props: {
   );
 }
 
-/** Who must leave injured reserve (first, so it needs no name), the lineup jobs, then the
- * pickups, each under its name. With the pickups in a card of their own, who must leave
- * injured reserve goes there too: nobody can be added before, and nothing here moves. */
+/** Who must leave injured reserve, the lineup jobs, then the pickups, each under its name.
+ * The first group needs none; a lineup change due before the IR move goes above it. */
 function Rows(props: {
   readonly w: Work;
+  readonly now: number;
   /** The pickups stand in a card of their own beside this one. */
   readonly beside: boolean;
   readonly go?: Go;
@@ -336,18 +344,25 @@ function Rows(props: {
 }): JSX.Element {
   const { w, beside, onOpen } = props;
   const pickups = beside ? [] : (w.picked?.pickups ?? []);
-  const groups = [
-    { name: null, jobs: beside ? [] : w.ir },
-    { name: onBye(w.mine) ? BYE_HEADING : "Your lineup", jobs: w.jobs },
-    { name: "Pickups", jobs: pickups },
-  ].filter((group) => group.jobs.length > 0);
+  const ir = { name: "Injured reserve", jobs: beside ? [] : w.ir };
+  const lineup = { name: onBye(w.mine) ? BYE_HEADING : "Your lineup", jobs: w.jobs };
+  const top = lineupFirst(beside ? [] : w.ir, w.jobs, props.now) ? [lineup, ir] : [ir, lineup];
+  const groups = [...top, { name: "Pickups", jobs: pickups }].filter(
+    (group) => group.jobs.length > 0,
+  );
   const changes = w.todo;
   return (
     <>
       {groups.map((group) => (
         <Group
-          key={group.name ?? "first"}
-          name={groups.length > 1 || group.name === BYE_HEADING ? group.name : null}
+          key={group.name}
+          // The players to take out of IR need no name while they stand first.
+          name={
+            (groups.length > 1 || group.name === BYE_HEADING) &&
+            !(group === groups[0] && group.jobs === w.ir)
+              ? group.name
+              : null
+          }
           jobs={group.jobs}
           onOpen={onOpen}
         />
@@ -571,7 +586,7 @@ function Jobs(
       >
         <Head w={w} hidden={flat} />
         {props.notice}
-        <Rows w={w} beside={props.beside} onOpen={props.onOpen} {...goUnder(w.over, go)} />
+        <Rows w={w} now={props.now} beside={props.beside} onOpen={props.onOpen} {...goUnder(w.over, go)} />
         {w.waiting && <Loading shape="none">Checking pickups against your lineup…</Loading>}
         <Missing name="lineup" loaded={lineup} onAgain={props.onAgain} />
         {!(props.beside && advice === null) && (

@@ -8,7 +8,6 @@ import type { LastWeek } from "./last-week";
 import { askLastWeek } from "./news-day";
 import type { LineupOut, WaiverAdvice } from "../core/api.gen";
 import { outOf } from "./guillotine-week";
-import { deadline, swapPlayers } from "./move-row";
 import { loadLineup, type LoadedLineup } from "./lineup-load";
 import {
   loadAdvice,
@@ -23,7 +22,7 @@ import {
   type Loaded,
   type Platform,
 } from "./load";
-import { nothingToDo, workOut, type Work } from "./this-week";
+import { dueFirst, dueOf, nothingToDo, workOut, type Job, type Work } from "./this-week";
 
 /** At most this many leagues are read by themselves; the rest wait for a tap. */
 export const MAX_READ = 10;
@@ -207,20 +206,16 @@ export async function withLastWeek(
   return { ...week, last };
 }
 
-/** The first kickoff a lineup change has to be made before (ms), `null` without one. */
-export function firstLock(lineup: LineupOut | null): number | null {
-  if (lineup === null) return null;
-  const players = [
-    ...lineup.holes.flatMap((h) => [h.player, ...(h.fix === null ? [] : swapPlayers(h.fix))]),
-    ...lineup.changes.flatMap(swapPlayers),
-  ];
-  const at = deadline(players);
-  return at === null ? null : Date.parse(at);
-}
+/** A league's jobs, in the order its own page lists them. */
+export const jobsOf = (work: Work): readonly Job[] => [
+  ...work.ir,
+  ...work.jobs,
+  ...(work.picked?.pickups ?? []),
+];
 
-/** Leagues with something to do first, the one that locks first on top; then the ones not
- * known yet or unreadable, the ones that are set, and those that haven't drafted. */
-function place(league: MyLeague, week: LeagueWeek | null): readonly [number, number] {
+/** Leagues with something to do first, the one with the job due first on top; then the ones
+ * not known yet or unreadable, the ones that are set, and those that haven't drafted. */
+function place(league: MyLeague, week: LeagueWeek | null, now: number): readonly [number, number] {
   if (league.undrafted) return [3, league.draftAt ?? Infinity];
   if (week?.kind !== "ok") return [1, 0];
   const { work } = week;
@@ -228,16 +223,20 @@ function place(league: MyLeague, week: LeagueWeek | null): readonly [number, num
   if (work.mine?.knockedOut || outOf(work.theirs?.guillotine)) return [2.5, 0];
   // A locked lineup comes before everything that only locks at a kickoff.
   if (work.over) return [0, -Infinity];
-  if (work.count > 0) return [0, firstLock(work.mine) ?? Infinity];
+  if (work.count > 0) {
+    const job = dueFirst(jobsOf(work), now);
+    return [0, job === undefined ? Infinity : dueOf(job, now)];
+  }
   return [allSet(work) ? 2 : 1, 0];
 }
 
 export function inOrder(
   leagues: readonly MyLeague[],
   weekOf: (league: MyLeague) => LeagueWeek | null,
+  now = Date.now(),
 ): readonly MyLeague[] {
   return leagues
-    .map((league, i) => ({ league, i, at: place(league, weekOf(league)) }))
+    .map((league, i) => ({ league, i, at: place(league, weekOf(league), now) }))
     .sort((a, b) => a.at[0] - b.at[0] || compare(a.at[1], b.at[1]) || a.i - b.i)
     .map((one) => one.league);
 }
