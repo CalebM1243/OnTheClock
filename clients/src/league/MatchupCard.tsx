@@ -455,7 +455,12 @@ function StageTag(props: {
   const tag = useMove<HTMLSpanElement>(lead?.ahead, lead === null ? null : SETTLE);
   if (words === null) return null;
   return (
-    <span ref={tag} class="otl-stage" data-ahead={lead?.ahead ?? undefined}>
+    <span
+      ref={tag}
+      class="otl-stage"
+      data-ahead={lead?.ahead ?? undefined}
+      data-read={old !== null || undefined}
+    >
       {lead !== null && <span class="ot-sr">Live. </span>}
       {old === null ? (
         words
