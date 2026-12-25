@@ -12,6 +12,7 @@ from collections.abc import Iterator
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -37,7 +38,7 @@ from ontheclock.sealing import DataKey
 from ontheclock.sessions.espn_players import PlayerListLimits, SleeperPlayerList
 from ontheclock.waivers.espn import EspnWaiverSnapshot
 from ontheclock.waivers.espn_news import EspnNews, News
-from ontheclock.waivers.espn_store import Kept
+from ontheclock.waivers.espn_store import Kept, LeagueShape
 from ontheclock.waivers.service import WaiverService
 from tests.unit.test_alerts_loop import SUNDAY, World, at, slate
 from tests.unit.test_espn_injury_news import (
@@ -103,7 +104,7 @@ class NoGames:
         return {}
 
 
-def read(found: Kept | None, told: News | None) -> Read:
+def read(found: Kept | None, told: News | None, pages: Any = None) -> Read:
     async def keeper(account: int, league_id: str) -> Kept | None:
         return found
 
@@ -117,7 +118,7 @@ def read(found: Kept | None, told: News | None) -> Read:
     async def week_of(snapshot: EspnWaiverSnapshot, read_at: datetime, latest: News | None) -> Any:
         return await espn_alert_week(app, snapshot, read_at, latest)
 
-    reader = EspnReader(keeper, reporter, week_of, clock=lambda: NOW)
+    reader = EspnReader(keeper, reporter, week_of, clock=lambda: NOW, pages=pages)
     league = League("espn", "11111111", zone="America/Chicago")
     return asyncio.run(reader(1, league, SCHEDULE))
 
@@ -127,6 +128,40 @@ def test_a_fresh_read_says_how_old_it_is() -> None:
     assert found.week is not None
     assert found.note == "As of ESPN at Sat 8:10 PM."
     assert found.read_at == kept().read_at
+
+
+def _pages(name: str | None, league_id: str = "11111111") -> Any:
+    """The pages kept for practice drafts, with one league called ``name``."""
+    league = SimpleNamespace(settings=SimpleNamespace(name=name))
+
+    async def pages(account: int) -> list[Any]:
+        return [(SimpleNamespace(league_id=league_id, league=league), 0.0)]
+
+    return pages
+
+
+def _called(found: Kept, pages: Any) -> str:
+    week = read(found, news(), pages).week
+    assert week is not None
+    return week.league_name
+
+
+def test_an_espn_league_is_called_by_its_own_name() -> None:
+    shape = LeagueShape(teams=10, lineup_slot_counts=(), guillotine=False, name="Neighbors")
+    assert _called(replace(kept(), shape=shape), _pages("From the draft")) == "Neighbors"
+    assert _called(kept(), _pages("From the draft")) == "From the draft"
+
+
+def test_with_no_read_that_has_a_name_the_league_has_none() -> None:
+    # The alert then goes by the person's team (loop.py).
+    assert _called(kept(), None) == ""
+    assert _called(kept(), _pages(None)) == ""
+    assert _called(kept(), _pages("Another one", league_id="22")) == ""
+
+    async def broken(account: int) -> list[Any]:
+        raise OSError("disk")
+
+    assert _called(kept(), broken) == ""
 
 
 def test_newer_sleeper_news_is_applied() -> None:

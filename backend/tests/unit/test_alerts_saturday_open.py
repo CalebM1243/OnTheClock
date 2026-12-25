@@ -70,7 +70,7 @@ def test_two_leagues_one_old_share_a_message_with_the_fix_first(store: PushStore
     (sent,) = saturday(world)
     assert sent["title"] == TITLE
     assert sent["body"].splitlines()[1::2] == [SWAP, OPEN_SATURDAY]
-    assert "/new" in sent["url"] or "new" in sent["url"]
+    assert sent["url"] == "/app/league/#leagues"  # two leagues: both are listed there
 
 
 def squads(count: int) -> Read:

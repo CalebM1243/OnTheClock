@@ -330,7 +330,7 @@ def due(number: str, *lines: str) -> _Due:
 
 
 def test_the_most_urgent_league_comes_first() -> None:
-    """A locked phone shows the first lines only, and a tap opens the first league."""
+    """A locked phone shows the first lines only."""
     given = [
         due("nobody", STUCK),
         due("unread", UNREAD),
@@ -349,13 +349,13 @@ def test_equal_leagues_keep_their_order_and_a_league_stays_together() -> None:
     assert order == ["2", "3", "1", "1"]
 
 
-def test_the_tap_opens_the_league_named_first(store: PushStore) -> None:  # noqa: F811
+def test_the_league_to_act_on_is_named_first(store: PushStore) -> None:  # noqa: F811
     world = world_of(store)
     world.watch("1", named("Alpha", [player("A", "BUF", 12.0, "Out")]))
     world.watch("2", named("Beta"))
     world.run_to(SUNDAY)
     assert world.bodies[0].startswith(f"Beta:\n{OUT}\nAlpha:\n")
-    assert world.sent[0]["url"] == "/app/league/#lineup/sleeper/2/someone"
+    assert world.sent[0]["url"] == "/app/league/#leagues"
 
 
 @pytest.mark.parametrize(
@@ -369,5 +369,23 @@ def test_the_tap_opens_the_league_named_first(store: PushStore) -> None:  # noqa
     ],
 )
 def test_a_free_agent_to_add_opens_the_waivers_tab(lines: tuple[str, ...], tab: str) -> None:
-    others = due("2", OUT)
-    assert _lineup_link([due("1", *lines), others]) == f"/app/league/#{tab}/sleeper/1/jo"
+    assert _lineup_link([due("1", *lines)]) == f"/app/league/#{tab}/sleeper/1/jo"
+    assert _lineup_link([due("1", *lines), due("2", OUT)]) == "/app/league/#leagues"
+
+
+def test_a_tap_on_two_leagues_opens_your_leagues(store: PushStore) -> None:  # noqa: F811
+    world = world_of(store)
+    world.watch("1", named("Alpha"))
+    world.watch("2", named("Beta"))
+    world.run_to(SUNDAY)
+    assert world.sent
+    assert all(s["url"] == "/app/league/#leagues" for s in world.sent)
+
+
+def test_of_two_leagues_the_one_with_nothing_to_do_does_not_count(store: PushStore) -> None:  # noqa: F811
+    world = world_of(store)
+    world.watch("1", named("Alpha"))
+    world.watch("2", named("Beta", fine()))
+    world.run_to(SUNDAY)
+    assert world.sent
+    assert all(s["url"] == "/app/league/#lineup/sleeper/1/someone" for s in world.sent)

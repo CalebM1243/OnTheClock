@@ -38,7 +38,7 @@ import { BOTH_LABEL, BothContext, bothOver, splitBoth } from "./both";
 import { TabBar } from "./TabBar";
 import { scrollWhenTall, toTabTop } from "./tab-scroll";
 import type { TabProps } from "./types";
-import { AllLeaguesPage, loadAllLeagues } from "./more-loader";
+import { AllLeaguesPage, forgetAllLeagues, loadAllLeagues } from "./more-loader";
 import { MORE_ID, MORE_TITLE_ID, MoreList } from "./MoreList";
 import { FIRST_TAB, MAIN_TABS, TABS, isMoreTab } from "./tabs";
 import type { LeagueAppProps } from "./types";
@@ -400,6 +400,8 @@ function useAlertLinks(
       const link = parseDeepLink(hash);
       if (link === null) return;
       if (handedOver(hash)) return void show(link.tab); // acted on before the first draw
+      // "Your leagues" asked for by an alert: what was read a while ago isn't shown again.
+      if (link.tab === LEAGUES_ID) forgetAllLeagues();
       rememberLinked(storage, link);
       show(link.tab);
       changed();
@@ -516,7 +518,7 @@ function LeaguePage(
       <div class="ots-frame" ref={frame}>
         <PageHeader page="league" heading={null} />
         {view === LEAGUES_ID ? (
-          <EveryLeague chooser={chooser} storage={storage} />
+          <EveryLeague key={epoch} chooser={chooser} storage={storage} />
         ) : needsLeague ? (
           <StartPage {...chooser} />
         ) : (

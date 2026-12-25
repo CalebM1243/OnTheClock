@@ -409,7 +409,7 @@ def test_a_swap_never_told_is_not_mixed_into_a_reminder() -> None:
     assert alert.lines == ("Player A is out. Start Player B (+8.4).",)
 
 
-def test_no_third_alert_and_no_reminder_for_a_starter_never_told() -> None:
+def test_a_third_alert_only_for_a_late_out_and_no_reminder_for_one_never_told() -> None:
     squad = [
         player("A", "BUF", 12.0, "Out"),
         player("E", "BUF", 11.0, "Out"),
@@ -420,8 +420,13 @@ def test_no_third_alert_and_no_reminder_for_a_starter_never_told() -> None:
     last = (SUNDAY - timedelta(minutes=80)).timestamp()
     told = Told(2, frozenset({"A", "Z"}), True, last)
     args = (found, advise(found), both_sunday().kickoffs, SUNDAY, 40.0, told)
-    assert alert_for(*args, remind=True) is None  # E is new, but both alerts are used
-    reminded = alert_for(*args[:4], 20.0, told, remind=True)
+    third = alert_for(*args, remind=True)  # E was ruled out after both alerts
+    assert third is not None
+    assert third.lines == ("Player E is out. Start Player F (+7.0).",)
+    assert third.told.count == 3
+    assert alert_for(*args[:5], third.told, remind=True) is None
+    later = replace(told, count=3)  # the third has gone
+    reminded = alert_for(*args[:4], 20.0, later, remind=True)
     assert reminded is not None
     assert reminded.lines == ("Player A is out. Start Player B (+8.4).",)
 
@@ -570,3 +575,44 @@ def test_a_swap_that_locks_at_an_earlier_kickoff_is_not_reminded_at_the_later_on
     last = (late - timedelta(minutes=80)).timestamp()
     told = Told(1, frozenset({f"{SWAP}D>A"}), True, last)
     assert alert_for(found, advice, kickoffs, late, 20.0, told, remind=True) is None
+
+
+@pytest.mark.parametrize(
+    ("injury", "bench", "sent"),
+    [
+        ("Out", 8.4, True),
+        ("IR", 8.4, True),
+        ("Out", None, False),  # nobody to start instead
+        ("Doubtful", 8.4, False),
+    ],
+)
+def test_after_two_alerts_only_a_replaceable_late_out_is_told(
+    injury: str, bench: float | None, sent: bool
+) -> None:
+    squad = [player("A", "BUF", 12.0, injury)]
+    if bench is not None:
+        squad.append(player("B", "MIA", bench))
+    found = week(squad, ["A"])
+    last = (SUNDAY - timedelta(minutes=80)).timestamp()
+    told = Told(2, frozenset({"Z"}), True, last)
+    alert = alert_for(found, advise(found), both_sunday().kickoffs, SUNDAY, 40.0, told)
+    assert (alert is not None) is sent
+
+
+def test_two_late_outs_share_the_third_message_and_a_late_bye_stays_quiet() -> None:
+    squad = [
+        player("A", "BUF", 12.0, "Out"),
+        player("E", "BUF", 11.0, "IR"),
+        player("B", "MIA", 8.4),
+        player("F", "MIA", 7.0),
+    ]
+    last = (SUNDAY - timedelta(minutes=80)).timestamp()
+    told = Told(2, frozenset({"Z"}), True, last)
+    found = week(squad, ["A", "E"])
+    both = alert_for(found, advise(found), both_sunday().kickoffs, SUNDAY, 40.0, told)
+    assert both is not None
+    assert len(both.lines) == 2
+    assert both.told.count == 3
+    squad = [replace(player("A", "BUF", 0.0), bye_week=4), player("B", "MIA", 8.4)]
+    found = week(squad, ["A"])
+    assert alert_for(found, advise(found), both_sunday().kickoffs, SUNDAY, 40.0, told) is None
