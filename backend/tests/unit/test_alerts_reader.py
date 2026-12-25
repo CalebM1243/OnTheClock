@@ -37,7 +37,8 @@ class Lineups:
     def __init__(self, answer: Callable[[], Any]) -> None:
         self.answer = answer
 
-    async def week(self, league_id: str, username: str) -> Any:
+    async def week(self, league_id: str, username: str, *, drops: bool) -> Any:
+        assert not drops  # a second read, for the pages only
         return self.answer()
 
 

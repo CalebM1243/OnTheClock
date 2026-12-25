@@ -67,7 +67,8 @@ from ontheclock.alerts_push.sunday import (
     UNCHECKED_MINUTES as WAIVERS_UNCHECKED_MINUTES,
 )
 from ontheclock.alerts_push.webpush import Delivery, Sender
-from ontheclock.alerts_push.words import AGE_LINE, NOBODY_TO_FILL, THEN_START
+from ontheclock.alerts_push.words import AGE_LINE, DROP_FIRST, LOCKED, NOBODY_TO_FILL, THEN_START
+from ontheclock.api.over_roster import over_roster_out
 from ontheclock.api.waivers import WaiverAdvice, streamed
 from ontheclock.domain.enums import Position
 from ontheclock.inseason.seasons import finite_numbers
@@ -213,14 +214,16 @@ class SleeperWaiverReader:
     ) -> WaiverRead:
         try:
             async with asyncio.timeout(READ_SECONDS):
-                live = await self._waivers.advice(
+                live, over = await self._waivers.advice_and_roster_size(
                     league.league_id,
                     league.username,
                     lines=self._lines,
                     owner=self._owner(account),
                     leave_out=leave_out,
+                    names=False,
                 )
                 advice = await streamed(live, self._lines, live.guillotine)
+                advice = advice.model_copy(update={"over_roster": over_roster_out(over)})
         except (LeagueNotReadyError, NotFoundError):
             return WaiverRead()
         except Exception as exc:
@@ -290,7 +293,7 @@ class SleeperReader:
                 )
                 if self._clock() - read_at > STALE:
                     return Read(failed=True)
-                week = await self._lineups.week(league.league_id, league.username)
+                week = await self._lineups.week(league.league_id, league.username, drops=False)
         except (LeagueNotReadyError, NotFoundError):
             return Read()
         except Exception as exc:
@@ -330,10 +333,15 @@ def _gain(line: str) -> float:
     return float(found[1]) if found else 0.0
 
 
+def _locked_first(week: LineupWeek, lines: list[str]) -> list[str]:
+    locked = week.over is not None and not week.over.pickups_only
+    return [LOCKED, *lines] if locked else lines
+
+
 def _rank(line: str) -> int:
-    """How much a line matters when the notification is too long: 0 a starter who is out
-    with a cover, 1 a swap, 2 anything else (couldn't check, open your league), 3 nobody
-    on the bench to fill in. The ESPN age line goes with its league (see
+    """How much a line matters when the notification is too long: 0 a starter who
+    is out with a cover, 1 a swap, 2 anything else (couldn't check, open your league), 3
+    nobody on the bench to fill in. The ESPN age line goes with its league (see
     :func:`_footer`)."""
     if NOBODY_TO_FILL in line:
         return 3
@@ -344,6 +352,14 @@ def _rank(line: str) -> int:
 
 def _footer(line: str) -> bool:
     return line.startswith(AGE_LINE)
+
+
+def _head(name: str, lines: list[str]) -> str:
+    """The row a league's lines come under."""
+    first = next((ln for ln in lines if ln.startswith(DROP_FIRST)), None)
+    if first is None:
+        return f"{name}:"
+    return f"{name}: d{first[1:].replace(': ', ', ', 1)}"
 
 
 def _block(lines: list[str], keep: int) -> list[str]:
@@ -380,7 +396,9 @@ def _compose(due: list[_Due], names: dict[tuple[str, str], str] | None, more: st
     Otherwise the leagues come most important first, each shortened to its most important
     lines (a starter who is out with a cover, then swaps by gain, then the rest, nobody to
     fill in last) before a whole league is left out, and the last line names the
-    leagues left out. The limit counts the names too and the message never ends on one."""
+    leagues left out. The limit counts the names too and the message never ends on one.
+    "Drop a player first" stands beside the league's name, so it takes no line from who is
+    out."""
     if names is None:
         lines = list(dict.fromkeys(line for item in due for line in item.lines))
         if len(lines) > MAX_LINES:
@@ -389,19 +407,22 @@ def _compose(due: list[_Due], names: dict[tuple[str, str], str] | None, more: st
     blocks: dict[tuple[str, str], list[str]] = {}
     for item in due:
         blocks.setdefault(_key(item.league), []).extend(item.lines)
-    named = [(f"{names.get(k, 'League')}", list(dict.fromkeys(b))) for k, b in blocks.items()]
-    if sum(1 + len(b) for _, b in named) <= MAX_LINES:
-        return [row for n, b in named for row in (f"{n}:", *b)]
+    raw = [(f"{names.get(k, 'League')}", list(dict.fromkeys(b))) for k, b in blocks.items()]
+    named = [(_head(n, b), n, [ln for ln in b if not ln.startswith(DROP_FIRST)]) for n, b in raw]
+    if sum(1 + len(b) for _, _, b in named) <= MAX_LINES:
+        return [row for head, _, b in named for row in (head, *b)]
     named.sort(
-        key=lambda nb: (
-            min((_rank(ln), -_gain(ln)) for ln in nb[1] if not _footer(ln)) if nb[1] else (9, 0.0)
+        key=lambda block: (
+            min((_rank(ln), -_gain(ln)) for ln in block[2] if not _footer(ln))
+            if block[2]
+            else (9, 0.0)
         )
     )
     room = MAX_LINES - 1  # the last line says what was cut
     shown = len(named)
-    keep = max(len(b) for _, b in named)
+    keep = max(len(b) for _, _, b in named)
     while keep > 1 or shown > 1:
-        cost = sum(1 + len(_block(b, keep)) for _, b in named[:shown])
+        cost = sum(1 + len(_block(b, keep)) for _, _, b in named[:shown])
         if cost <= room:
             break
         if keep > 1:
@@ -409,10 +430,10 @@ def _compose(due: list[_Due], names: dict[tuple[str, str], str] | None, more: st
         else:
             shown -= 1
     out: list[str] = []
-    for name, block in named[:shown]:
-        out += [f"{name}:", *_block(block, keep)]
-    left = [n for n, _ in named[shown:]]
-    cut = any(len(_block(b, keep)) < len(b) for _, b in named[:shown])
+    for head, _, block in named[:shown]:
+        out += [head, *_block(block, keep)]
+    left = [n for _, n, _ in named[shown:]]
+    cut = any(len(_block(b, keep)) < len(b) for _, _, b in named[:shown])
     last = (more if cut else "") if not left else (f"{more} " if cut else "") + _also(left)
     return [*out[:room], last] if last else out[:room]
 
@@ -687,6 +708,7 @@ class AlertLoop:
             if lines:
                 lines = consolation(week, lines)
                 lines = [*lines, read.note] if read.note else lines
+                lines = _locked_first(week, lines)
                 due.append(_Due(league, look.kickoff, tuple(lines), done, told))
             else:
                 await asyncio.to_thread(self.store.tell, account, league, mark, done)
@@ -944,6 +966,7 @@ class AlertLoop:
                 sent |= told_keys(alert.told)
                 lines = consolation(week, list(alert.lines))
                 lines = [*lines, read.note] if read.note else lines
+                lines = _locked_first(week, lines)
                 out.append(
                     _Due(
                         league,

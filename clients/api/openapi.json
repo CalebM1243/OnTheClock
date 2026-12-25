@@ -5543,6 +5543,17 @@
       ],
       "title": "Opponentpoints"
      },
+     "overRoster": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/OverRosterOut"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "x-omitted": true
+     },
      "playoffs": {
       "anyOf": [
        {
@@ -7281,6 +7292,92 @@
      "pointsChange"
     ],
     "title": "OptionFinding",
+    "type": "object"
+   },
+   "OverPlayerOut": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "playerId": {
+      "title": "Playerid",
+      "type": "string"
+     },
+     "position": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Position"
+     },
+     "team": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Team"
+     }
+    },
+    "required": [
+     "playerId",
+     "name",
+     "position",
+     "team"
+    ],
+    "title": "OverPlayerOut",
+    "type": "object"
+   },
+   "OverRosterOut": {
+    "additionalProperties": false,
+    "properties": {
+     "count": {
+      "title": "Count",
+      "type": "integer"
+     },
+     "drop": {
+      "items": {
+       "$ref": "#/components/schemas/OverPlayerOut"
+      },
+      "title": "Drop",
+      "type": "array"
+     },
+     "ir": {
+      "items": {
+       "$ref": "#/components/schemas/OverPlayerOut"
+      },
+      "title": "Ir",
+      "type": "array"
+     },
+     "pickupsOnly": {
+      "title": "Pickupsonly",
+      "type": "boolean"
+     },
+     "taxi": {
+      "items": {
+       "$ref": "#/components/schemas/OverPlayerOut"
+      },
+      "title": "Taxi",
+      "type": "array"
+     }
+    },
+    "required": [
+     "count",
+     "drop",
+     "ir",
+     "taxi",
+     "pickupsOnly"
+    ],
+    "title": "OverRosterOut",
     "type": "object"
    },
    "PairOut": {
@@ -12705,6 +12802,17 @@
        }
       ],
       "title": "Newswindow"
+     },
+     "overRoster": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/OverRosterOut"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "x-omitted": true
      },
      "played": {
       "items": {

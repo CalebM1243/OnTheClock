@@ -35,6 +35,7 @@ from ontheclock.adapters.sleeper import reading_fresh
 from ontheclock.adapters.sleeper.seasons import GUILLOTINE_TYPE, obj
 from ontheclock.api.espn import _body, _parse
 from ontheclock.api.listed import listed_players, with_names
+from ontheclock.api.over_roster import OverRosterOut, over_roster_out
 from ontheclock.api.security import Caller, limit_client, require_token
 from ontheclock.api.turns import TooManyWaiting, places_of, turns_of
 from ontheclock.config import Settings
@@ -392,6 +393,10 @@ class WaiverAdvice(DomainModel):
     """The league starts, or the team holds, individual defensive players."""
     best_ball: bool = Field(default=False, exclude_if=lambda v: not v, json_schema_extra=OMITTED)
     """Sleeper best ball: the lineup sets itself, so no one is told to bench a player."""
+    over_roster: OverRosterOut | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra={"x-omitted": True}
+    )
+    """The team holds too many players: do this first."""
     last_week: bool = Field(
         default=False, exclude_if=lambda v: not v, json_schema_extra={"x-omitted": True}
     )
@@ -793,11 +798,12 @@ async def league_waivers(
     try:
         # Refresh reads Sleeper again rather than from what other people's pages kept.
         with reading_fresh() if refresh else nullcontext():
-            advice = await service.advice(
+            advice, over = await service.advice_and_roster_size(
                 league_id, user, refresh=refresh, lines=lines, owner=feature_on(request, STAND_IN)
             )
         out = await streamed(advice, lines, advice.guillotine)
         out = out.with_claim_runs(await service.claim_runs(league_id, advice, lines))
+        out = out.model_copy(update={"over_roster": over_roster_out(over)})
         if advice.guillotine is None and await service.is_best_ball(league_id):
             out = out.as_best_ball()
         shown = await service.shown_numbers(

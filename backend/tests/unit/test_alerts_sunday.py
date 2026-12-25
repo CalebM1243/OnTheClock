@@ -507,9 +507,11 @@ class _Advice:
         self.owners: list[bool] = []
         self._read_at = now - projections_age
 
-    async def advice(self, league_id: str, username: str, **asked: Any) -> LiveAdvice:
+    async def advice_and_roster_size(
+        self, league_id: str, username: str, **asked: Any
+    ) -> tuple[LiveAdvice, None]:
         self.owners.append(asked["owner"])
-        return advise(
+        live = advise(
             week=4,
             roster_positions=["RB"],
             roster=[],
@@ -518,6 +520,7 @@ class _Advice:
             budget_left=None,
             projections_at=self._read_at,
         )
+        return live, None
 
 
 @pytest.mark.parametrize(("minutes", "stale"), [(9, False), (11, True)])

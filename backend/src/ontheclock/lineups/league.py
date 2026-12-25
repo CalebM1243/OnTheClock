@@ -9,6 +9,7 @@ from typing import Literal
 
 from ontheclock.domain.enums import RosterSlot
 from ontheclock.waivers.live import LivePlayer
+from ontheclock.waivers.roster_size import OverRoster
 
 EMPTY = "0"
 """Sleeper's id for a starting slot left empty."""
@@ -151,3 +152,5 @@ class LineupWeek:
     """From the first playoff week: the round, a bye or out (``lineups/playoffs.py``)."""
     around: WeekGames | None = None
     """Every team's score this week, for "Around the league"."""
+    over: OverRoster | None = None
+    """Sleeper: the team holds more players than the league allows."""
