@@ -11,14 +11,20 @@ import { Mark, ALERT } from "./Problem";
 import { fromForPath, problemPath } from "./problem-path";
 import type { ProblemFrom } from "./problem-from";
 
-export const BROKEN_TITLE = "This part stopped working";
+/** "Lineup stopped working": the part is named, so nobody has to guess which. */
+export const brokenTitle = (what: string): string => `${what} stopped working`;
+const WHOLE = "This page";
 export const BROKEN_WORDS = "Reload the page. If it happens again, tell us.";
 
-function Broken(props: { readonly from: ProblemFrom; readonly reload: () => void }): JSX.Element {
+function Broken(props: {
+  readonly what: string;
+  readonly from: ProblemFrom;
+  readonly reload: () => void;
+}): JSX.Element {
   return (
     <div class="ots-problem ots-broken" role="alert">
       <Mark d={ALERT} size={40} />
-      <h2 class="ots-problem-title">{BROKEN_TITLE}</h2>
+      <h2 class="ots-problem-title">{brokenTitle(props.what)}</h2>
       <p>{BROKEN_WORDS}</p>
       <button type="button" class="ot-btn" data-kind="primary" onClick={props.reload}>
         Reload
@@ -32,12 +38,14 @@ function Broken(props: { readonly from: ProblemFrom; readonly reload: () => void
  * could fail again. */
 const PLAIN = (): JSX.Element => (
   <p role="alert">
-    {BROKEN_TITLE}. <a href="">Reload the page</a>
+    {brokenTitle(WHOLE)}. <a href="">Reload the page</a>
   </p>
 );
 
 export function Guard(props: {
   readonly children?: ComponentChildren;
+  /** The part's name as the person knows it ("Lineup"); left out, "This page". */
+  readonly what?: string;
   /** The name reported; left out, the page's folder. */
   readonly from?: ProblemFrom | undefined;
   /** For tests: what Reload does. */
@@ -50,7 +58,7 @@ export function Guard(props: {
       onError={(error) => reportCrash(error, from())}
       fallback={() => (
         <Boundary fallback={PLAIN}>
-          <Broken from={from()} reload={reload} />
+          <Broken what={props.what ?? WHOLE} from={from()} reload={reload} />
         </Boundary>
       )}
     >

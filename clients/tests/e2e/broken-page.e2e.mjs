@@ -81,7 +81,7 @@ async function open(options, theme) {
     });
     await page.route("**/auth/me", (route) => route.fulfill({ json: { signedIn: false } }));
     await page.goto(address); // This week reads the lineup, so it is the first to break
-    await page.getByText("This part stopped working").waitFor(WAIT);
+    await page.getByText(/ stopped working$/).waitFor(WAIT);
     return { context, page, sent };
 }
 
@@ -116,12 +116,12 @@ try {
         "nothing about the league",
     );
     await page.getByRole("button", { name: "Lineup", exact: true }).click(WAIT);
-    await page.getByText("This part stopped working").waitFor(WAIT);
+    await page.getByText(/ stopped working$/).waitFor(WAIT);
     check(sent.length === 1, "one report a page view");
     await page.getByRole("button", { name: "Waivers", exact: true }).click(WAIT);
     await page.getByRole("heading", { name: "Waivers" }).first().waitFor(WAIT);
     check(
-        (await page.getByText("This part stopped working").count()) === 0,
+        (await page.getByText(/ stopped working$/).count()) === 0,
         "another tab opens without the block",
     );
     await context.close();

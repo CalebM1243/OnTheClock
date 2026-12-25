@@ -17,7 +17,7 @@ import {
 import { DAY_KEY, underDayLimit, webOutbox } from "../src/core/web-outbox";
 import { readToWorker } from "../src/extension/protocol";
 import { tellServer, type TellDeps } from "../src/extension/tell-server";
-import { BROKEN_TITLE, Guard } from "../src/site/Guard";
+import { brokenTitle, Guard } from "../src/site/Guard";
 import { PanelGuard } from "../src/ui/PanelGuard";
 
 const BASE = "https://app.test/app/";
@@ -152,7 +152,7 @@ describe("the guard", () => {
     );
     expect(await screen.findByRole("alert")).toHaveProperty(
       "textContent",
-      expect.stringContaining(BROKEN_TITLE),
+      expect.stringContaining(brokenTitle("This page")),
     );
     expect(screen.getByRole("link", { name: "Report a problem" }).getAttribute("href")).toBe(
       "/app/problem/?from=league-lineup",
@@ -190,10 +190,10 @@ describe("the guard", () => {
     }
     render(<Tabs />);
     fireEvent.click(screen.getByRole("button", { name: "new data" }));
-    await screen.findByText(BROKEN_TITLE);
+    await screen.findByText(brokenTitle("This page"));
     fireEvent.click(screen.getByRole("button", { name: "other tab" }));
     expect(await screen.findByText("fine b")).toBeTruthy();
-    expect(screen.queryByText(BROKEN_TITLE)).toBeNull();
+    expect(screen.queryByText(brokenTitle("This page"))).toBeNull();
   });
 
   it("in the panel, restarts, and can be put away", async () => {

@@ -13,7 +13,6 @@ export const PIECES_CSS = `
 .ots-problem h2 { margin: 0; font-size: var(--ot-text-lg); line-height: 1.25; color: var(--ot-text); }
 .ots-problem p { margin: 0; text-wrap: balance; max-width: 40ch; font-size: var(--ot-text-md); overflow-wrap: anywhere; }
 .ots-problem .ots-problem-code { font-size: var(--ot-text-xs); color: var(--ot-muted); }
-.ots-broken { width: 100%; max-width: 480px; margin: var(--ot-space-4) auto; box-sizing: border-box; }
 .ots-problem-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ot-space-2); padding: var(--ot-space-2) 0; color: var(--ot-text-2); font-size: var(--ot-text-md); }
 .ots-title { margin: 0; }
 .ots-title :is(h1, h2) { margin: 0; font: 700 var(--ot-text-title)/1.1 var(--ot-font-head); color: var(--ot-text); overflow-wrap: anywhere; }

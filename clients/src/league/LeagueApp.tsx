@@ -282,7 +282,7 @@ function OpenPage(
   const from = `league-${view}` as ProblemFrom;
   if (view === MORE_ID) {
     return (
-      <Guard key={view} from={from}>
+      <Guard key={view} from={from} what={tabLabel(view)}>
         <MoreList {...shared} onPick={onOpen} />
       </Guard>
     );
@@ -290,7 +290,7 @@ function OpenPage(
   return (
     <>
       {isMoreTab(view) && <Back to="More" onBack={() => onOpen(MORE_ID)} />}
-      <Guard key={view} from={from}>
+      <Guard key={view} from={from} what={tabLabel(view)}>
         <OpponentsGate
           {...shared}
           onOpenTab={onOpen}

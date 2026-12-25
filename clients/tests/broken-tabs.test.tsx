@@ -56,13 +56,13 @@ describe("a League tab that breaks", () => {
         tabHistory={startOn("lineup")}
       />,
     );
-    await screen.findByText("This part stopped working");
+    await screen.findByText("Lineup stopped working");
     expect(sent.map((report) => [report.page, report.type])).toEqual([
       ["league-lineup", "TypeError"],
     ]);
     fireEvent.click(screen.getByRole("button", { name: "Waivers" }));
     expect(await screen.findByText("the waivers tab")).toBeTruthy();
-    expect(screen.queryByText("This part stopped working")).toBeNull();
+    expect(screen.queryByText("Lineup stopped working")).toBeNull();
   });
 });
 
@@ -73,10 +73,10 @@ describe("a panel tab that breaks", () => {
       advice: { status: "ready", fresh: true } as never,
     };
     render(<Panel view={view} onChooseSlot={vi.fn()} onRetry={vi.fn()} />);
-    await screen.findByText("This part stopped working");
+    await screen.findByText(/ stopped working$/);
     expect(screen.getByText("You're on the clock")).toBeTruthy();
     fireEvent.click(screen.getByRole("tab", { name: /Opponents/ }));
-    expect(screen.queryByText("This part stopped working")).toBeNull();
+    expect(screen.queryByText(/ stopped working$/)).toBeNull();
     expect(sent).toHaveLength(1);
   });
 });

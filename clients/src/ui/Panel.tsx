@@ -1365,7 +1365,7 @@ function Body(props: {
 }): JSX.Element {
   const { panel, parts, ids, finder } = props;
   const { view } = panel;
-  const { tab, needsTeam, hasTabs, stale } = parts;
+  const { tabs, tab, needsTeam, hasTabs, stale } = parts;
   return (
     <div
       class="otc-body"
@@ -1384,7 +1384,7 @@ function Body(props: {
       {view.hasBoard ? (
         // A tab that breaks leaves the tabs, the clock and the picks working, and another
         // tab starts afresh.
-        <PanelGuard key={tab} words="This part stopped working">
+        <PanelGuard key={tab} words={`${tabWords(tabs, tab)} stopped working`}>
           <TabBody view={view} tab={tab} needsTeam={needsTeam} panel={panel} finder={finder} />
         </PanelGuard>
       ) : (
@@ -1410,6 +1410,11 @@ function bodyRole(ids: string, tab: TabId | null): HTMLAttributes<HTMLDivElement
         "aria-labelledby": `${ids}-tab-${tab}`,
         tabIndex: 0,
       };
+}
+
+/** The tab's own name, as its button says it. */
+function tabWords(tabs: readonly { id: TabId; label: string }[], tab: TabId): string {
+  return tabs.find((item) => item.id === tab)?.label ?? "This tab";
 }
 
 /** The tab as a component, so that the guard around it catches what drawing it throws. */
