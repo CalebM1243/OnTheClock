@@ -30,6 +30,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.requests import HTTPConnection
 
 from ontheclock.api.body_limit import BodyLimit
+from ontheclock.api.earlier_assets import AssetFiles
 from ontheclock.api.security import holds_a_key
 from ontheclock.usage.tags import link_tag
 
@@ -127,9 +128,10 @@ def add_security_headers(app: FastAPI, *, hsts: bool, pictures: bool = True) -> 
         return response
 
 
-def mount_dashboard(app: FastAPI, folder: Path) -> None:
+def mount_dashboard(app: FastAPI, folder: Path, earlier: Path | None = None) -> None:
     """Serve the built dashboard at ``/app/``. Refuses to start without its
-    ``index.html``, so a wrong path is found at deploy, not by the first visitor."""
+    ``index.html``, so a wrong path is found at deploy, not by the first visitor.
+    With ``earlier``, scripts of earlier builds kept there are served too."""
     if not (folder / "index.html").is_file():
         raise RuntimeError(
             f"ONTHECLOCK_DASHBOARD_DIR has no index.html ({folder}): build it with "
@@ -137,6 +139,10 @@ def mount_dashboard(app: FastAPI, folder: Path) -> None:
         )
     mimetypes.add_type("application/manifest+json", ".webmanifest")
     # follow_symlink stays off: nothing outside the folder is ever served.
+    if earlier is not None:
+        # Before the whole folder's mount, which would answer 404 itself.
+        scripts = AssetFiles(folder / "assets", earlier)
+        app.mount(DASHBOARD_PATH + "/assets", scripts, name="dashboard-assets")
     app.mount(DASHBOARD_PATH, StaticFiles(directory=folder, html=True), name="dashboard")
 
     @app.get("/", include_in_schema=False)

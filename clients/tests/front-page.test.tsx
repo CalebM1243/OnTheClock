@@ -48,6 +48,8 @@ describe("who is a stranger", () => {
     expect(isStranger(new Store(), "?draft=123456789")).toBe(false);
     expect(isStranger(new Store(), "?draft=nonsense")).toBe(false);
     expect(isStranger(new Store(), "?draft=")).toBe(true);
+    // Back from a sign-in that began with a pasted league.
+    expect(isStranger(new Store(), "?paste=1180208371531350016")).toBe(false);
   });
 
   it("is not someone with a key, a draft, a league or a sign-in seen here", () => {
