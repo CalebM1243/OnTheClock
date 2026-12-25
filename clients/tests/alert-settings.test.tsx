@@ -207,7 +207,7 @@ describe("the account page's phone alerts", () => {
     const s = server({ devices: 0, leagues: [], allLeagues: null });
     card(s.fetch, phone(null));
     await press(await screen.findByText("Turn on alerts"));
-    await screen.findByText("Alerts are on for this phone.", { selector: ".ots-meaning" });
+    await screen.findByText("Alerts are on for this device.", { selector: ".ots-meaning" });
     expect(s.sent.map((x) => x.path)).toContain("/all");
     s.held.devices = 1;
     await press(await screen.findByText("Send a test alert"));

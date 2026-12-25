@@ -40,11 +40,11 @@ export const NO_LEAGUE =
   "No league is chosen yet. Turn on all my leagues, or tick one on its Lineup tab.";
 export const LEFT_OUT = "Ten leagues is the most. Left out: ";
 export const SLEEPER_NOTE = "To include your Sleeper leagues, open one on the League page first.";
-export const THIS_OFF = "Turn off this phone";
-export const ALL_OFF = "Turn off on all phones";
+export const THIS_OFF = "Turn off this device";
+export const ALL_OFF = "Turn off on all devices";
 export const ONE_OFF = "Turn off alerts";
 export const UNREAD = "Couldn't check your alerts.";
-export const UNSURE_PHONE = "Couldn't check whether alerts are on for this phone.";
+export const UNSURE_PHONE = "Couldn't check whether alerts are on for this device.";
 export const UNSURE_SAVED = "Couldn't tell whether that was saved.";
 
 const NOTES = {
@@ -218,7 +218,7 @@ function phoneActions(page: AlertSettingsProps, settings: Settings, view: View) 
         if ((status.allLeagues ?? null) !== null || (status.leagues ?? []).length > 0) return null;
         return send("all", allBody(sleeperName(page.storage), true, false));
       },
-      { done: "Alerts are on for this phone." },
+      { done: "Alerts are on for this device." },
     );
   const turnOff = (held: Device): void =>
     change(async () => {
@@ -276,13 +276,13 @@ function PhoneState(props: {
     <p>This browser can't receive alerts. Try Chrome or Safari on a phone.</p>
   ) : device === null ? (
     <>
-      <p>Alerts are off on this phone.</p>
+      <p>Alerts are off on this device.</p>
       <Button busy={busy} onPress={() => status.publicKey !== null && turnOn(status.publicKey)}>
         Turn on alerts
       </Button>
     </>
   ) : (
-    <p>Alerts are on for this phone.</p>
+    <p>Alerts are on for this device.</p>
   );
 }
 
