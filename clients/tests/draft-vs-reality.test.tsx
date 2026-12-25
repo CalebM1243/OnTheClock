@@ -14,6 +14,7 @@ import {
   signed,
   teamName,
 } from "../src/league/DraftVsReality";
+import { PicturesFrom } from "../src/league/pics";
 import { LeagueApp } from "../src/league/LeagueApp";
 import { saveChoice, type LeagueFetch } from "../src/league/load";
 
@@ -158,7 +159,12 @@ describe("draft vs reality page", () => {
     expect(screen.getAllByText("-60.0").length).toBeGreaterThan(0);
     expect(screen.getByText("Biggest steals")).toBeTruthy();
     expect(screen.getByText("Biggest busts")).toBeTruthy();
-    expect(screen.getByText(/Round 1: Star Back \(RB\), pick 1/)).toBeTruthy();
+    expect(screen.queryByText(/points of lineup against/)).toBeNull();
+    const rounds = screen.getByText("Best value by round").closest("details");
+    expect(rounds?.open).toBe(false);
+    expect(rounds?.querySelector("li")?.textContent).toMatch(
+      /^Round 1.*Star Back Pick\u00a01 · Team 1/,
+    );
     expect(screen.getByText(/Graded on 14 played weeks/)).toBeTruthy();
   });
 
@@ -192,7 +198,10 @@ describe("draft vs reality page", () => {
     };
     render(<ReportView report={priced} names={{ "1": "Little Lambs" }} />);
     expect(screen.getByText("Best value by price tier")).toBeTruthy();
-    expect(screen.getByText(/Tier 1: Star Back \(RB\), \$12/)).toBeTruthy();
+    const tier = screen.getByText("Best value by price tier").closest("details");
+    expect(tier?.querySelector("li")?.textContent).toMatch(
+      /^Tier 1.*Star Back \$12 · Little Lambs/,
+    );
     expect(screen.getAllByText(/Little Lambs/).length).toBeGreaterThan(0);
   });
 
@@ -200,6 +209,34 @@ describe("draft vs reality page", () => {
     render(<ReportView report={{ ...REPORT, steals: [], busts: [] }} names={undefined} />);
     expect(screen.getByText("No steals yet.")).toBeTruthy();
     expect(screen.getByText("No busts yet.")).toBeTruthy();
+  });
+
+  it("shows three steals with their faces, then all of them", () => {
+    const steals = Array.from({ length: 8 }, (_, i) =>
+      pick({ pickNo: i + 1, name: `Player ${i + 1}`, playerId: `${100 + i}`, club: "KC" }),
+    );
+    render(
+      <PicturesFrom platform="sleeper">
+        <ReportView report={{ ...REPORT, steals }} names={undefined} />
+      </PicturesFrom>,
+    );
+    const card = screen.getByText("Biggest steals").closest("section") as HTMLElement;
+    expect(card.querySelectorAll("li")).toHaveLength(3);
+    expect(card.querySelector("img")?.getAttribute("src")).toContain("100");
+    expect(card.querySelector("li")?.textContent).toContain("120\u00a0pts, 80\u00a0usual");
+    fireEvent.click(screen.getByRole("button", { name: "Show all 8 steals" }));
+    expect(card.querySelectorAll("li")).toHaveLength(8);
+  });
+
+  it("draws letters, and no picture, for a kept report without ids", () => {
+    render(
+      <PicturesFrom platform="espn">
+        <ReportView report={REPORT} names={undefined} />
+      </PicturesFrom>,
+    );
+    const card = screen.getByText("Biggest steals").closest("section") as HTMLElement;
+    expect(card.querySelector("img")).toBeNull();
+    expect(card.querySelector("[data-letters='SB']")).not.toBeNull();
   });
 
   it("draws the charts with a text alternative", () => {

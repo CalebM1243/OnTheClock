@@ -201,6 +201,15 @@ describe("transactions", () => {
     );
   };
 
+  it("does not list a move that only dropped a player as a pickup", async () => {
+    const [, pickup] = CARD.moves;
+    const [mine] = pickup!.sides;
+    show({ ...CARD, moves: [{ ...pickup!, sides: [{ ...mine!, gets: [], gives: ["Dan"] }] }] });
+    expect(await screen.findByText("Nothing to grade yet")).toBeTruthy();
+    expect(screen.queryByText("A pickup")).toBeNull();
+    expect(screen.queryByText("Best pickup")).toBeNull();
+  });
+
   it("says picks and waiver money changed hands and names no winner", async () => {
     const [trade] = CARD.moves;
     const [mine, theirs] = trade!.sides;

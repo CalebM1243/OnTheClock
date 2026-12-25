@@ -119,10 +119,14 @@ function NoWhatIf(props: {
       </Empty>
     );
   }
+  const none = !props.card.moves.some((move) => move.kind === "trade");
+  const closed = props.card.tradesClosed === true;
   return (
     <Empty heading="Nothing to undo yet">
-      This page replays the season without your league's trades. It opens with the first one that
-      swaps players between two teams.
+      This page replays the season without your league's trades.
+      {closed && none
+        ? " There were none this season."
+        : " It opens with the first one that swaps players between two teams."}
     </Empty>
   );
 }

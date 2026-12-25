@@ -22,7 +22,7 @@ from ontheclock.adapters.errors import (
 )
 from ontheclock.api.look_back import history_is_current
 from ontheclock.api.security import limit_client, require_token
-from ontheclock.api.transactions import EspnLeagueId, get_card_store, get_service
+from ontheclock.api.transactions import OMITTED_WHEN_OFF, EspnLeagueId, get_card_store, get_service
 from ontheclock.api.waivers import _caller_key, league_place
 from ontheclock.domain.models import DomainModel
 from ontheclock.league_copies import Kind, restored
@@ -52,10 +52,20 @@ class SeasonDraftPick(DomainModel):
     expected: float
     """What the slot returned across this league's draft."""
     over: float
+    player_id: str | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED_WHEN_OFF
+    )
+    """The platform's id: it finds his picture."""
+    club: str | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED_WHEN_OFF
+    )
+    """His NFL team letters; left out for a player no longer listed (and on ESPN)."""
 
     @classmethod
-    def of(cls, g: PickGrade) -> SeasonDraftPick:
+    def of(cls, g: PickGrade, clubs: Mapping[str, str]) -> SeasonDraftPick:
         return cls(
+            player_id=g.player,
+            club=clubs.get(g.player),
             pick_no=g.pick_no,
             slot=g.slot,
             round=g.round,
@@ -81,7 +91,7 @@ class SeasonDraftTeam(DomainModel):
     worst: SeasonDraftPick | None
 
     @classmethod
-    def of(cls, t: TeamDraft) -> SeasonDraftTeam:
+    def of(cls, t: TeamDraft, clubs: Mapping[str, str]) -> SeasonDraftTeam:
         return cls(
             team=t.team,
             picks=t.picks,
@@ -89,8 +99,8 @@ class SeasonDraftTeam(DomainModel):
             over=t.over,
             grade=t.grade,
             rank=t.rank,
-            best=SeasonDraftPick.of(t.best) if t.best else None,
-            worst=SeasonDraftPick.of(t.worst) if t.worst else None,
+            best=SeasonDraftPick.of(t.best, clubs) if t.best else None,
+            worst=SeasonDraftPick.of(t.worst, clubs) if t.worst else None,
         )
 
 
@@ -130,13 +140,13 @@ class SeasonDraftReport(DomainModel):
             kind="auction" if card.kind == "auction" else "snake",
             teams=card.teams,
             weeks_graded=card.weeks_graded,
-            picks=[SeasonDraftPick.of(g) for g in card.picks],
+            picks=[SeasonDraftPick.of(g, card.clubs) for g in card.picks],
             curve=[SeasonDraftCurvePoint(slot=s, expected=round(v, 1)) for s, v in card.curve],
-            team_drafts=[SeasonDraftTeam.of(t) for t in card.team_drafts],
-            steals=[SeasonDraftPick.of(g) for g in card.steals],
-            busts=[SeasonDraftPick.of(g) for g in card.busts],
+            team_drafts=[SeasonDraftTeam.of(t, card.clubs) for t in card.team_drafts],
+            steals=[SeasonDraftPick.of(g, card.clubs) for g in card.steals],
+            busts=[SeasonDraftPick.of(g, card.clubs) for g in card.busts],
             round_bests=[
-                SeasonDraftRound(round=r.round, best=SeasonDraftPick.of(r.best))
+                SeasonDraftRound(round=r.round, best=SeasonDraftPick.of(r.best, card.clubs))
                 for r in card.round_bests
             ],
             team_names={str(k): v for k, v in (team_names or {}).items()},

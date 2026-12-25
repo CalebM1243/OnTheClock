@@ -83,6 +83,12 @@ function profiles(extremes, rnd) {
     }));
 }
 
+/** One player of a costly week, as the page draws him: face, name and points. */
+function swapped(i, points) {
+    const [name, position] = PLAYERS[i];
+    return { playerId: String(100 + i), name, position, team: "DET", points };
+}
+
 function regret(extremes, rnd) {
     const teams = Array.from({ length: TEAMS }, (_, i) => {
         const weeks = Array.from({ length: WEEKS }, (_, w) => {
@@ -121,6 +127,11 @@ function regret(extremes, rnd) {
                 ...(extremes ? [`${PLAYERS[n][0]} 31.2`, `${PLAYERS[n + 1][0]} 17.0`] : []),
             ],
             started: [`${PLAYERS[n + 2][0]} 2.6`],
+            benchedPlayers: [
+                swapped(n + 10, extremes ? 48.9 : 24.1),
+                ...(extremes ? [swapped(n, 31.2), swapped(n + 1, 17)] : []),
+            ],
+            startedPlayers: [swapped(n + 2, 2.6)],
             lostWin: t.weeks[n + 1].lostWin,
         })),
     };
@@ -222,6 +233,8 @@ export function draftReport(extremes = false) {
                 slot: pickNo,
                 round,
                 team: seat,
+                playerId: String(100 + pickNo),
+                club: "DET",
                 name: `${name}${pickNo > PLAYERS.length ? ` ${pickNo}` : ""}`,
                 position,
                 amount: null,

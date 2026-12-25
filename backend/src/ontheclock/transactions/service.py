@@ -58,6 +58,16 @@ def _standings(season: LeagueSeason) -> dict[int, Standing]:
     }
 
 
+def trades_closed(league: Mapping[str, Any], finished: int) -> bool:
+    """Whether a Sleeper league takes no more trades once ``finished`` weeks are over:
+    trades are switched off, or the deadline week has passed (0 or 99: no deadline)."""
+    settings = obj(league.get("settings"))
+    if settings.get("disable_trades") == 1:
+        return True
+    deadline = settings.get("trade_deadline")
+    return isinstance(deadline, int) and 1 <= deadline <= min(finished, MAX_WEEK)
+
+
 class TransactionService:
     def __init__(
         self,
@@ -182,26 +192,34 @@ class TransactionService:
                 graded = await asyncio.to_thread(
                     grade_draft, data, picks_of(draft), names, auction=draft.type == "auction"
                 )
+        if graded is not None:
+            clubs = {p.player: teams[p.player] for p in graded.picks if p.player in teams}
+            graded = replace(graded, clubs=clubs)
+
+        def about(player: str) -> tuple[str | None, str | None]:
+            return positions.get(player), teams.get(player)
+
         schedule = sleeper_schedule(league_season)
         whatif = await asyncio.to_thread(whatif_of, data, moves_in, schedule, names)
-        regret = await asyncio.to_thread(regret_of, data, names, schedule)
+        regret = await asyncio.to_thread(regret_of, data, names, schedule, None, about)
         if league_season.best_ball:
             regret = replace(regret, best_ball=True)
         if len(self._drafts) >= MAX_KEPT:
             self._drafts.pop(next(iter(self._drafts)))
         self._drafts[league_id] = graded
-        return card_of(
+        card = card_of(
             report,
             names,
             len(data.rosters),
             team_names,
             data=data,
-            about=lambda p: (positions.get(p), teams.get(p)),
+            about=about,
             whatif=whatif,
             luck=luck_of(schedule, _standings(league_season)),
             regret=regret,
             extras=extras_of(league_season),
         )
+        return replace(card, trades_closed=trades_closed(league, upto))
 
     async def _week(self, league_id: str, kind: str, number: int, league: Any, state: Any) -> Any:
         return await read_week(

@@ -1,8 +1,19 @@
 /** The Lineup regret tab's own styles (after the league page's shared ones). */
 export const REGRET_CSS = `
 .ots-card .otb-lead { margin: var(--ot-space-3) 0 0; color: var(--ot-text-2); }
-.otb-cost { color: var(--ot-bad); }
-.otb-who { font-size: var(--ot-text-sm); color: var(--ot-text-2); overflow-wrap: anywhere; }
+.otb-cost { margin-left: var(--ot-space-2); padding: 1px 6px; border-radius: var(--ot-radius-sm); background: var(--ot-bad-bg); color: var(--ot-bad); font-size: var(--ot-text-xs); font-weight: 600; white-space: nowrap; }
+.otl-teams > .otb-week { display: block; }
+.otb-head { display: flex; align-items: center; gap: var(--ot-space-3); min-width: 0; }
+.otb-swap { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: start; gap: var(--ot-space-2); margin-top: var(--ot-space-3); }
+.otb-side { min-width: 0; }
+.otb-arrow { display: flex; margin-top: 38px; color: var(--ot-muted); }
+.otb-faces { list-style: none; margin: var(--ot-space-1) 0 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: var(--ot-space-1); }
+.otb-faces > li { display: flex; flex-direction: column; min-width: 0; padding: var(--ot-space-1) 0; }
+.otb-faces .op-lead { margin: 0 0 6px; }
+.otb-faces .ot-tap { align-self: flex-start; }
+.otb-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--ot-text-sm); font-weight: 600; line-height: 1.3; }
+.otb-points { color: var(--ot-muted); font-size: var(--ot-text-sm); font-variant-numeric: tabular-nums; }
+.otb-faces > .otb-nobody { justify-content: center; min-height: 48px; color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .otb-scroll { position: relative; overflow-x: auto; border-radius: var(--ot-radius-sm); }
 .otb-scroll:focus-visible { outline: 2px solid var(--ot-focus); outline-offset: 2px; }
 .ots-frame .otb-grid { display: table; width: 100%; border-collapse: separate; border-spacing: 2px; font-size: var(--ot-text-xs); font-variant-numeric: tabular-nums; }

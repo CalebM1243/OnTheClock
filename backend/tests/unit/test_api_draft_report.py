@@ -40,6 +40,8 @@ def test_a_sleeper_draft_is_graded_against_the_season(league: FakeSleeperAPI) ->
         assert [t["rank"] for t in body["teamDrafts"]] == [1, 2]
         assert body["teamDrafts"][0]["grade"] in {"A+", "A", "A-", "B+", "B"}
         assert body["curve"][0]["slot"] == 1
+        assert [p["playerId"] for p in body["picks"]] == ["star", "other", "bad1", "bad2"]
+        assert body["steals"][0]["playerId"] == body["steals"][0]["name"].removeprefix("P ")
         assert body["roundBests"][0]["round"] == 1
         calls = len(league.calls)
         assert api.get(ROUTE).status_code == 200
@@ -99,6 +101,8 @@ def test_the_espn_draft_is_graded_with_the_history_and_kept() -> None:
         body = response.json()
         assert [p["name"] for p in body["picks"]] == ["P20", "P1", "P2", "P3"]
         assert body["picks"][0]["position"] == "RB"
+        assert body["picks"][0]["playerId"] == "20"
+        assert "club" not in body["picks"][0]  # ESPN's history has no NFL team
         assert len(body["teamDrafts"]) == 2
         assert body["teamNames"] == {"1": "Little Lambs"}
 

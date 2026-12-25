@@ -45,7 +45,7 @@ Each input is optional and an award with no data is skipped:
 - `teamName(n)`: display name for a transaction card team number.
 - The recap names teams with the card's own `teamNames` (PR 291), falling back to "Team N". Best and worst trade are the highest and lowest single-side gain across all trades.
 
-**Lineup regret** (`transactions/regret.py`, League page tab "Lineup regret"). Each week and team, the best legal lineup from the players the team held (real points, the league's own slots, no replacement fill) against the lineup it started; the gap is the week's regret, summed per team. A **lost win** is a week the team lost but the best lineup would have beaten the opponent's real score (strictly more). Only regular-season weeks count (the schedule's `regular_weeks`; playoffs leave out the teams that missed them), and lost wins need the schedule (ESPN: the extension's `games`; absent: leaderboard without lost wins). It is a hindsight bound: it ignores game locks at kickoff and that nobody knows who will score. Rides on the same card as the trade grades (`regret` in `TransactionCard`).
+**Lineup regret** (`transactions/regret.py`, League page tab "Lineup regret"). Each week and team, the best legal lineup from the players the team held (real points, the league's own slots, no replacement fill) against the lineup it started; the gap is the week's regret, summed per team. A **lost win** is a week the team lost but the best lineup would have beaten the opponent's real score (strictly more). Only regular-season weeks count (the schedule's `regular_weeks`; playoffs leave out the teams that missed them), and lost wins need the schedule (ESPN: the extension's `games`; absent: leaderboard without lost wins). It is a hindsight bound: it ignores game locks at kickoff and that nobody knows who will score. Rides on the same card as the trade grades (`regret` in `TransactionCard`). Each costly week also sends its players (`benchedPlayers`, `startedPlayers`: id, position, NFL team, points), so the page can show who sat and who played as faces; a kept answer without them is read from its words and draws letters (issue #1441).
 
 ## What-if standings
 
@@ -66,6 +66,9 @@ League page tab "Draft vs reality" (`GET /api/v1/{sleeper|espn}/leagues/{id}/dra
 - **Auctions**: the slot is the rank by price (ties by nomination order); "rounds" become tiers of one team's worth of players.
 - **Grades** are relative to the league (z-score of the team totals: A+ from 1.5 SDs up, B at the average, F below -1.5), so an average draft is a B. Hindsight only.
 - **Sleeper**: read by the server with the report card (shares its season read; the finished draft's picks come from `/league/{id}/drafts` and `/draft/{id}/picks`). **ESPN**: the extension adds `draft` (team numbers and player ids, prices for an auction; no member ids) to the history it already sends, read from `?view=mDraftDetail` (auction told by the league's `settings.draftSettings.type` or prices on the picks). The pick fields (`overallPickNumber`, `roundId`, `teamId`, `playerId`, `bidAmount`, `keeper`, `drafted`) match a real 12-team snake league's capture (PR 332); an ESPN auction draft is not yet checked.
+- **Faces**: a pick carries `playerId` and the NFL team (`club`, Sleeper only). Both are left out when unknown, and the page then draws the player's letters.
+
+A league with no trades (issue #1452): What if says there is nothing to undo and leads to the Trades tab, unless the card says `tradesClosed` (trades off, or past the league's deadline); Trades and pickups opens with the pickups.
 
 ## Team names on Sleeper leagues (issue #752)
 

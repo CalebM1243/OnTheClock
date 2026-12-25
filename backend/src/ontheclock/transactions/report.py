@@ -75,6 +75,8 @@ class Card:
     """Schedule luck of the regular season (:mod:`ontheclock.luck.compute`)."""
     ungraded_trades: int = 0
     """Completed trades with no grade (picks or money only, or three teams or more)."""
+    trades_closed: bool = False
+    """The league allows no (more) trades this season, as far as the platform says."""
 
 
 def card_of(
