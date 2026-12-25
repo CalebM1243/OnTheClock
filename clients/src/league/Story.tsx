@@ -27,7 +27,6 @@ import { ShareWeek } from "../share/ShareWeek";
 import type { TextStore } from "../dashboard/remembered";
 import { loadStory, type LoadedStory } from "./story-load";
 import { useVoice, type Asked } from "./story-written";
-import { useVoice, type Asked } from "./story-written";
 
 export interface StoryProps {
   readonly serverUrl: string;
@@ -85,6 +84,12 @@ export function Story(props: StoryProps): JSX.Element {
       />
     </div>
   );
+}
+
+/** Where a team picked for the share card is remembered. */
+interface Keep {
+  readonly storage: TextStore;
+  readonly leagueId: string;
 }
 
 function StoryBody(props: {
