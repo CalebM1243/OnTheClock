@@ -7,6 +7,7 @@ import type { ChannelOptions } from "../src/core/channel";
 import type { ChannelMessage } from "../src/core/messages";
 import { demoMessages } from "../src/demo/scenario";
 import { App, saveRemembered, type ClientLike, type TextStore } from "../src/dashboard/app";
+import { loadRemembered } from "../src/dashboard/remembered";
 import { demo } from "./helpers";
 
 const DRAFT = "9001";
@@ -136,5 +137,26 @@ describe("the phone page follows the team when the draft order changes", () => {
     });
     expect(storage.saved.slots).toEqual({ [DRAFT]: 3 });
     expect(storage.saved.managers).toBeUndefined();
+  });
+});
+
+describe("another tab's found teams", () => {
+  it("stay found when this tab saves", () => {
+    const storage = new Map<string, string>();
+    const store = {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => void storage.set(key, value),
+    };
+    const before = { token: "", draftId: "8001", slots: { "8001": 3 } };
+    saveRemembered(store, before);
+    // Another tab finds its own team.
+    const other = { ...before, slots: { "8001": 3, "8002": 5 }, looked: ["8002"] };
+    saveRemembered(store, other, before);
+    const mine = { ...before, slots: { "8001": 4 } };
+    saveRemembered(store, mine, before);
+    expect(loadRemembered(store).looked).toEqual(["8002"]);
+    // A team this tab chose by hand is no longer a found one.
+    saveRemembered(store, { ...other, slots: { "8001": 4, "8002": 6 }, looked: [] }, other);
+    expect(loadRemembered(store).looked).toBeUndefined();
   });
 });

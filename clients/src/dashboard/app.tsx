@@ -22,7 +22,7 @@ import type { Hello } from "../core/messages";
 import { sayPresence, type FetchLike } from "../core/presence";
 import { checkServerUrl } from "../core/server-url";
 import { checkSeat } from "../core/seat-follow";
-import { draftInAddress, followInAddress, leaveInAddress } from "./draft-address";
+import { draftInAddress, followInAddress, leaveInAddress, moveInAddress } from "./draft-address";
 import { draftIdFromInput } from "../core/sleeper";
 import { DraftStore } from "../core/state";
 import type { ByHandOffer, Refind } from "../core/view";
@@ -685,6 +685,7 @@ function useEspnRefind(
         feedId: found.feedId,
         shape: { leagueName: found.leagueName, teams: found.teams },
       };
+      moveInAddress(window.location, window.history, found.feedId);
       update(movedTo(remembered, found.feedId, slot ?? found.slot));
     },
   });
@@ -748,7 +749,10 @@ export function App(props: AppProps): JSX.Element {
     draftId: following ? draftId : null,
     slot,
     token: remembered.token,
-    onMoved: (to, column) => update(movedTo(remembered, to, column)),
+    onMoved: (to, column) => {
+      moveInAddress(window.location, window.history, to);
+      update(movedTo(remembered, to, column));
+    },
     onLive: team.onLive,
   });
 

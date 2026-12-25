@@ -60,6 +60,19 @@ export function followInAddress(location: Where, history: Past, draftId: string)
   history.pushState({ [FOLLOW_MARK]: true }, "", url.toString());
 }
 
+/** The followed draft goes on under another id: the same history entry names it now, so one
+ * Back still leaves the draft. Nothing changes when the address names no draft. */
+export function moveInAddress(
+  location: Where,
+  history: Pick<History, "replaceState" | "state">,
+  draftId: string,
+): void {
+  if (draftInAddress(location.href) === null) return;
+  const url = new URL(location.href);
+  url.searchParams.set("draft", draftId);
+  history.replaceState(history.state, "", url.toString());
+}
+
 /** Leave the draft for the setup form. Returns true when it went back one history entry
  * (the page hears that as a Back), false when the address was cleaned in place. */
 export function leaveInAddress(location: Where, history: Past): boolean {

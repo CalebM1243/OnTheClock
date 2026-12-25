@@ -116,6 +116,16 @@ function mergedByDraft<T>(
   return Object.fromEntries(entries);
 }
 
+/** The drafts whose team the page found: this page's word for a draft whose team or mark it
+ * changed since `before`, and what is stored now for every other. */
+function mergedLooked(stored: Remembered, before: Remembered, next: Remembered): string[] {
+  const marked = (of: Remembered, id: string): boolean => of.looked?.includes(id) ?? false;
+  const touched = (id: string): boolean =>
+    before.slots[id] !== next.slots[id] || marked(before, id) !== marked(next, id);
+  const all = new Set([...(stored.looked ?? []), ...(next.looked ?? [])]);
+  return [...all].filter((id) => marked(touched(id) ? next : stored, id));
+}
+
 /** `next`, with the teams (and their managers) of drafts this page did not touch taken
  * from what is stored now. */
 function mergeWithStored(stored: Remembered, before: Remembered, next: Remembered): Remembered {
@@ -123,6 +133,7 @@ function mergeWithStored(stored: Remembered, before: Remembered, next: Remembere
     ...next,
     slots: mergedByDraft(stored.slots, before.slots, next.slots),
     managers: mergedByDraft(stored.managers ?? {}, before.managers ?? {}, next.managers ?? {}),
+    looked: mergedLooked(stored, before, next),
   };
 }
 
@@ -144,7 +155,7 @@ export function saveRemembered(
       ? remembered
       : mergeWithStored(loadRemembered(store), previous, remembered);
   const slots = Object.fromEntries(Object.entries(merged.slots).slice(-MAX_DRAFTS));
-  const looked = rememberedLooked(remembered.looked, slots);
+  const looked = rememberedLooked(merged.looked, slots);
   const managers = rememberedManagers(merged.managers, slots);
   const { looked: _all, managers: _managers, ...rest } = remembered;
   try {
