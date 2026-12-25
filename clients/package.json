@@ -34,6 +34,7 @@
     "test:e2e:league": "node scripts/run-e2e.mjs league",
     "test:e2e:rest": "node scripts/run-e2e.mjs rest",
     "test:e2e:webkit": "node scripts/run-e2e.mjs webkit",
+    "test:season": "node tests/season/season.ts",
     "fixture:espn-league": "node scripts/espn-league-fixture.mjs",
     "publish:extension": "node scripts/publish-extension.mjs"
   },
