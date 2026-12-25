@@ -298,6 +298,14 @@ def espn_report_and_inputs(
             regular_weeks=regular,
             playoff_teams=getattr(snapshot, "playoff_teams", None),
             pairings=pairings,
+            median_game=bool(getattr(snapshot, "median_game", False)),
+            divisions={
+                t.id: t.division
+                for t in getattr(snapshot, "teams", ())
+                if getattr(t, "division", None) is not None
+            },
+            reseed=bool(getattr(snapshot, "playoff_reseed", None)),
+            round_weeks=tuple(getattr(snapshot, "playoff_round_weeks", None) or ()),
         )
         report = report_of_games(season_games, done, ids, start=1, sims=ESPN_SIMULATIONS, now=now)
         inputs = None

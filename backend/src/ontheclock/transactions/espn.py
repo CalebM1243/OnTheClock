@@ -16,7 +16,7 @@ from pydantic import Field, model_validator
 
 from ontheclock.adapters.espn.mapping import POSITIONS
 from ontheclock.domain.enums import Position
-from ontheclock.domain.models import ExtensionModel
+from ontheclock.domain.models import MAX_DIVISION_ID, ExtensionModel
 from ontheclock.trades.tendency import Event
 from ontheclock.transactions.draft import DraftPick
 from ontheclock.transactions.grade import Move, MoveKind, SeasonData, Side
@@ -86,6 +86,8 @@ class HistoryPlayer(ExtensionModel):
 class HistoryTeam(ExtensionModel):
     id: Annotated[int, Field(ge=0, le=1000)]
     name: Annotated[str, Field(max_length=60)]
+    division: Annotated[int, Field(ge=0, le=MAX_DIVISION_ID)] | None = None
+    """ESPN's division number (absent: none, or an older extension)."""
 
 
 class HistoryPick(ExtensionModel):
@@ -155,6 +157,8 @@ class EspnHistorySnapshot(ExtensionModel):
     """Scoring weeks in each playoff matchup period, first round first."""
     regular_weeks: Annotated[int, Field(ge=1, le=MAX_WEEKS)] | None = None
     playoff_teams: Annotated[int, Field(ge=1, le=MAX_TEAMS)] | None = None
+    median_game: bool = False
+    """Each week every team in the top half of the scoring gets one more win."""
     teams: Annotated[list[HistoryTeam], Field(max_length=MAX_TEAMS)] = Field(default_factory=list)
     """Team names as ESPN shows them (older extensions send none: "Team 3")."""
 
@@ -272,15 +276,47 @@ def espn_schedule(snapshot: EspnHistorySnapshot) -> Schedule:
     # ESPN also lists the week being played, and an older extension sends its score so
     # far. A game's number is never above its week, so this also suits two-week matchups.
     held = last_week_in(snapshot)
+    games = tuple(
+        Game(g.week, g.home, g.away, g.home_score, g.away_score)
+        for g in snapshot.games
+        if g.week <= held and not (g.home_score == 0 and g.away_score == 0)
+    )
     return Schedule(
-        tuple(
-            Game(g.week, g.home, g.away, g.home_score, g.away_score)
-            for g in snapshot.games
-            if g.week <= held and not (g.home_score == 0 and g.away_score == 0)
-        ),
+        games,
         snapshot.regular_weeks or DEFAULT_REGULAR_WEEKS,
         snapshot.playoff_teams,
+        snapshot.median_game,
+        _median_scores(snapshot, games) if snapshot.median_game else {},
     )
+
+
+def _median_scores(
+    snapshot: EspnHistorySnapshot, games: tuple[Game, ...]
+) -> dict[int, dict[int, float]]:
+    """Every team's score in each week with games, for the weeks in which all of them
+    have one (a median never comes from part of the league). A team with a game scores
+    what ESPN lists for it; one with a bye, what its starters scored."""
+    league = {t.id for week in snapshot.weeks for t in week.teams}
+    lineups = {
+        week.week: {
+            t.id: round(sum(t.points.get(str(p), 0.0) for p in t.starters), 2)
+            for t in week.teams
+            if t.starters
+        }
+        for week in snapshot.weeks
+    }
+    out: dict[int, dict[int, float]] = {}
+    for week in sorted({g.week for g in games}):
+        listed = {
+            team: score
+            for g in games
+            if g.week == week
+            for team, score in ((g.home, g.home_score), (g.away, g.away_score))
+        }
+        scores = {**lineups.get(week, {}), **listed}
+        if league <= scores.keys():
+            out[week] = scores
+    return out
 
 
 def tendency_events(snapshot: EspnHistorySnapshot) -> list[Event]:
