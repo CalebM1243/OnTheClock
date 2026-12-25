@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import itertools
 from dataclasses import dataclass, field, replace
-from functools import cache
+from functools import lru_cache
 from typing import Literal
 
 from ontheclock.adapters.espn import mapping as espn_mapping
@@ -257,7 +257,7 @@ ESPN_SLOT: dict[RosterSlot, int] = {
 """Our lineup slot -> ESPN's lineup slot id (the ESPN adapter reads them back)."""
 
 
-@cache
+@lru_cache(maxsize=64)
 def _espn_read(league: League) -> tuple[RosterRequirements, ScoringSettings]:
     """The lineup and scoring the ESPN adapter reads from :meth:`League.espn_league`."""
     context, _unmapped = espn_mapping.build_context(
