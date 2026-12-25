@@ -583,9 +583,9 @@
                     the league's name, every team's player ids and the teams' display names, but
                     never a manager's name or account. The advice worked out from it is kept in the
                     server's memory for up to a week; for a league that ESPN says has not drafted
-                    yet, up to 45 days, so a holiday away from your computer in August doesn't make
-                    it look unread (once a draft is seen, the week applies again). The same goes for
-                    the league's scouting report. From the same ESPN read, the lineup tab also keeps
+                    yet, up to 100 days, so a summer away from your computer doesn't make it look
+                    unread (once a draft is seen, the week applies again). The same goes for the
+                    league's scouting report. From the same ESPN read, the lineup tab also keeps
                     each team's starters and who plays whom this week (up to seven days, deleted
                     with the account). After a read runs out, the server remembers only that it ran
                     out (a keyed hash of the league id and the day), for up to a year, so the pages
@@ -599,11 +599,14 @@
                     server works out graded cards (the moves, the graded picks, their points and the
                     team names), which it keeps in its memory for up to seven days (up to 180 days
                     once the league's last week has been played, so the look-back tabs keep working
-                    after the season) and deletes with your account. It also keeps what was sent, as
-                    described under "If you use it". From the same ESPN read, the power rankings
-                    keep each team's points per week and the playoff odds tab keeps each team's odds
-                    after each week, the same way (up to seven days, or up to 180 days once the
-                    league's last week has been played; deleted with the account).
+                    after the season) and deletes with your account. The ESPN season read also has
+                    the league's name and the number of your own team (never a manager's name or
+                    account), so a finished league keeps both as long as its cards, up to 180 days.
+                    It also keeps what was sent, as described under "If you use it". From the same
+                    ESPN read, the power rankings keep each team's points per week and the playoff
+                    odds tab keeps each team's odds after each week, the same way (up to seven days,
+                    or up to 180 days once the league's last week has been played; deleted with the
+                    account).
                 </li>
                 <li>
                     In an ESPN draft room it sends the league's draft settings, its teams' names and
@@ -724,14 +727,15 @@
                 <li>
                     So that a server restart does not empty your League page, the server also keeps
                     what the extension last sent from each ESPN league page on its disk, encrypted:
-                    rosters, records, team names, weekly points, the season's moves and draft picks
-                    and the league's settings, and the scouting report worked out from earlier
-                    drafts (not the drafts themselves). It is kept for your account only, as long as
-                    the pages above keep it (seven days, or 14 for a practice league; up to 180 days
-                    for the look-back tabs once the league's last week has been played), and deleted
-                    with your account. It is only there to show you those pages again: it is
-                    separate from "Share past drafts" and is never used to improve the predictions.
-                    A server without an encryption key writes none of it.
+                    the league's name, the number of your own team, rosters, records, team names,
+                    weekly points, the season's moves and draft picks and the league's settings, and
+                    the scouting report worked out from earlier drafts (not the drafts themselves).
+                    It is kept for your account only, as long as the pages above keep it (seven
+                    days, or 14 for a practice league; up to 180 days for the look-back tabs once
+                    the league's last week has been played), and deleted with your account. It is
+                    only there to show you those pages again: it is separate from "Share past
+                    drafts" and is never used to improve the predictions. A server without an
+                    encryption key writes none of it.
                 </li>
                 <li>
                     To find out later how good ESPN's season projections are, the server also keeps

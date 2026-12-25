@@ -36,6 +36,8 @@ export interface MyLeague {
   readonly platform: Platform;
   readonly leagueId: string;
   readonly name: string;
+  /** Sleeper: last year's league this one was renewed from. */
+  readonly renewedFrom?: string | null;
   /** How many teams play in it, where the site says. */
   readonly teams: number | null;
   /** Sleeper: whose team it is. */
@@ -46,6 +48,11 @@ export interface MyLeague {
   readonly over: boolean;
   /** ESPN: when the league was last read there. */
   readonly readAt: string | null;
+  /** Sleeper: a league of last season that hasn't been renewed. */
+  readonly lastSeason?: boolean;
+  readonly season?: string | null;
+  /** ESPN: the season of a finished league. */
+  readonly ended?: number | undefined;
 }
 
 export const leagueKey = (league: MyLeague): string => `${league.platform}:${league.leagueId}`;
@@ -99,12 +106,13 @@ async function espnLeagues(at: Server): Promise<MyLeagues> {
   const leagues = kept.leagues.map((l) => ({
     platform: "espn" as const,
     leagueId: l.leagueId,
-    name: more.get(l.leagueId)?.name ?? `ESPN league ${l.leagueId}`,
+    name: l.name ?? more.get(l.leagueId)?.name ?? `ESPN league ${l.leagueId}`,
     teams: l.teams ?? null,
     username: null,
     undrafted: l.drafted === false,
     draftAt: more.get(l.leagueId)?.draftAt ?? null,
     over: l.seasonOver,
+    ended: l.seasonOver ? l.season : undefined,
     readAt: l.readAt,
   }));
   return { leagues, failed: [], needsKey: null };
@@ -131,6 +139,9 @@ async function sleeperLeagues(at: Server, username: string | null): Promise<MyLe
     username,
     undrafted: !l.lastSeason && (l.status === "pre_draft" || l.status === "drafting"),
     draftAt: null, // the list does not say when
+    renewedFrom: l.previousLeagueId ?? null,
+    lastSeason: l.lastSeason,
+    season: l.season,
     // Last season's is finished, whatever Sleeper left its status at.
     over: l.lastSeason || l.status === "complete",
     readAt: null,

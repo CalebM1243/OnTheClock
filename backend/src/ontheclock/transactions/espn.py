@@ -175,6 +175,12 @@ class EspnHistorySnapshot(ExtensionModel):
     """Team names as ESPN shows them (older extensions send none: "Team 3")."""
     final_scoring_period: Annotated[int, Field(ge=1, le=25)] | None = None
     """The league's last week as ESPN names it (older extensions send none)."""
+    league_name: Annotated[str, Field(max_length=400)] | None = None
+    """The league's own name, for after the season, when this read is all that is kept
+    (older extensions send none). Other people's text: cut by :func:`league_name`, shown
+    as text only, never logged."""
+    team_id: Annotated[int, Field(ge=0, le=1000)] | None = None
+    """The person's own team this season (older extensions send none)."""
 
     @model_validator(mode="after")
     def _seats(self) -> EspnHistorySnapshot:
@@ -283,6 +289,20 @@ def espn_pairings(snapshot: EspnHistorySnapshot) -> dict[int, list[tuple[int, in
 
 def team_names(snapshot: EspnHistorySnapshot) -> dict[int, str]:
     return {t.id: t.name.strip() for t in snapshot.teams if t.name.strip()}
+
+
+MAX_LEAGUE_NAME = 100
+
+
+def league_name(snapshot: EspnHistorySnapshot) -> str | None:
+    return (snapshot.league_name or "").strip()[:MAX_LEAGUE_NAME].strip() or None
+
+
+def sent_team(snapshot: EspnHistorySnapshot) -> int | None:
+    """The person's own team, when it is one of the teams in this history: a wrong team is
+    worse than none."""
+    teams = {t.id for week in snapshot.weeks for t in week.teams}
+    return snapshot.team_id if snapshot.team_id in teams else None
 
 
 def espn_input(

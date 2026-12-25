@@ -1,6 +1,7 @@
 /** What a finished season comes to for one team: how it ended, its record, and the one
  * number each look-back page has for it. From answers those pages already read. */
 import type { PlayoffOdds, TransactionCard } from "../core/api.gen";
+import { ordinal } from "../core/format";
 import { teamLabel } from "./names";
 import { roundText } from "./oddsChart";
 
@@ -60,14 +61,32 @@ function numbersOf(
   };
 }
 
-/** The person's own season; null when the playoff answer doesn't say which team is theirs. */
-export function mySeason(odds: PlayoffOdds | null, card: TransactionCard | null): MySeason | null {
-  const team = odds?.mine ?? null;
-  if (odds === null || team === null) return null;
+/** The place in the final standings: by record, then by points scored. */
+function placeOf(card: TransactionCard | null, team: number): string | null {
+  const rows = card?.luck?.teams ?? [];
+  const mine = rows.find((t) => t.team === team);
+  if (mine === undefined || rows.length < 2) return null;
+  const wins = (t: typeof mine) => t.wins + t.ties / 2;
+  const ahead = rows.filter(
+    (t) => wins(t) > wins(mine) || (wins(t) === wins(mine) && t.pointsFor > mine.pointsFor),
+  );
+  return `Finished ${ordinal(ahead.length + 1)} of ${rows.length}`;
+}
+
+/** The person's own season; null when neither answer says which team is theirs. A league
+ * without playoffs (`noPlayoffs`: the server said so, not merely sent no odds) has its
+ * team and its final place from the report card (issue #1409). */
+export function mySeason(
+  odds: PlayoffOdds | null,
+  card: TransactionCard | null,
+  noPlayoffs = false,
+): MySeason | null {
+  const team = odds?.mine ?? card?.mine ?? null;
+  if (team === null) return null;
   return {
     team,
-    name: teamLabel(odds.teamNames, team),
-    finish: endOf(odds, team),
+    name: teamLabel(odds?.teamNames ?? card?.teamNames, team),
+    finish: odds !== null ? endOf(odds, team) : noPlayoffs ? placeOf(card, team) : null,
     ...numbersOf(card, team),
   };
 }

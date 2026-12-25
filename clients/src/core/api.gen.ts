@@ -2052,6 +2052,7 @@ export interface SleeperUserLeague {
   readonly lastSeason: boolean;
   readonly leagueId: string;
   readonly name: string;
+  readonly previousLeagueId: string | null;
   readonly season: string | null;
   readonly status: string | null;
   readonly teams: number | null;
@@ -2459,8 +2460,8 @@ export interface WaiverAdvice {
   readonly lookAgain: string | null;
   readonly moves: readonly WaiverMove[];
   readonly newsWindow: string | null;
-  readonly overRoster?: OverRosterOut;
   readonly notes?: readonly string[];
+  readonly overRoster?: OverRosterOut;
   readonly played: readonly string[];
   readonly projectionsAt: string | null;
   readonly refreshSeconds: number | null;

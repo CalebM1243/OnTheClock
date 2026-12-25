@@ -57,10 +57,10 @@ def test_lists_this_seasons_leagues(sleeper: FakeSleeperAPI) -> None:
     assert response.json() == [
         {"leagueId": "1180000000000000001", "name": "Secret league 1", "teams": 12,
          "guillotine": False, "status": None, "draftId": None,
-         "season": "2026", "lastSeason": False},
+         "season": "2026", "previousLeagueId": None, "lastSeason": False},
         {"leagueId": "1180000000000000002", "name": "Secret league 2", "teams": 10,
          "guillotine": False, "status": None, "draftId": None,
-         "season": "2026", "lastSeason": False},
+         "season": "2026", "previousLeagueId": None, "lastSeason": False},
     ]  # fmt: skip
 
 
@@ -225,6 +225,7 @@ def test_a_failed_read_of_last_season_leaves_this_seasons_list(sleeper: FakeSlee
 def test_in_season_last_season_is_never_read(sleeper: FakeSleeperAPI) -> None:
     _offseason(sleeper, this=[_league(3)], last=[_league(1)])
     sleeper.responses["/state/nfl"]["season_type"] = "regular"
+    sleeper.responses["/state/nfl"]["week"] = 3  # the server refuses an in-season state without one
     assert len(_rows()) == 1
     assert f"/user/{ME}/leagues/nfl/{YEAR - 1}" not in str(sleeper.calls)
 
@@ -256,3 +257,13 @@ def test_when_a_season_has_had_no_games(
     state = {"season": str(played), "season_type": kind}
     now = datetime.fromisoformat(today).replace(tzinfo=UTC)
     assert _not_started(state, season, now) is expected
+
+
+@pytest.mark.parametrize(("sent", "given"), [("77", "77"), ("0", None), (None, None)])
+def test_a_league_says_which_it_was_renewed_from(
+    sleeper: FakeSleeperAPI, sent: str | None, given: str | None
+) -> None:
+    _offseason(sleeper, this=[_league(3, previous_league_id=sent)], last=[])
+    with _api() as api:
+        (listed,) = api.get("/api/v1/sleeper/users/me_user/leagues").json()
+    assert listed["previousLeagueId"] == given

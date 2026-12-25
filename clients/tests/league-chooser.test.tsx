@@ -213,7 +213,7 @@ describe("choosing a league on the League page", () => {
   it("says when the username has no leagues or does not exist", async () => {
     const store = new Store();
     const quiet = server(() => answer(200, []));
-    view(store, quiet.fetch);
+    view(store, quiet.fetch, { now: () => new Date("2027-10-15T12:00:00").getTime() });
     fireEvent.input(screen.getByLabelText("Your Sleeper username"), { target: { value: "me" } });
     fireEvent.click(screen.getByRole("button", { name: "Find my leagues" }));
     expect(
@@ -222,12 +222,39 @@ describe("choosing a league on the League page", () => {
     expect(screen.getByRole("link", { name: "Go to Practice" }).getAttribute("href")).toBe(
       "/app/practice/",
     );
+    expect(screen.queryByRole("link", { name: /early tier list/ })).toBeNull();
     cleanup();
     const nobody = server(() => answer(404));
     view(new Store(), nobody.fetch);
     fireEvent.input(screen.getByLabelText("Your Sleeper username"), { target: { value: "zz" } });
     fireEvent.click(screen.getByRole("button", { name: "Find my leagues" }));
     expect((await screen.findByRole("alert")).textContent).toContain("No Sleeper user");
+  });
+
+  it("says in spring that a league appears once it is renewed, with the early tiers", async () => {
+    const quiet = server(() => answer(200, []));
+    const { container } = view(new Store(), quiet.fetch, {
+      now: () => new Date("2027-05-15T12:00:00").getTime(),
+    });
+    const name = screen.getByLabelText("Your Sleeper username");
+    const find = screen.getByRole("button", { name: "Find my leagues" });
+    // Markup is never a username: nothing is asked, and nothing of it is drawn.
+    fireEvent.input(name, { target: { value: "<img src=x>" } });
+    fireEvent.click(find);
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Sleeper usernames have no spaces.",
+    );
+    expect(container.querySelector("img")).toBeNull();
+    expect(quiet.urls.some((url) => url.includes("/users/"))).toBe(false);
+    fireEvent.input(name, { target: { value: "Me_User" } });
+    fireEvent.click(find);
+    await screen.findByText(
+      /Me_User has no leagues for this season yet. A league shows up here once its commissioner renews it on Sleeper./,
+    );
+    screen.getByRole("link", { name: "Go to Practice" });
+    expect(screen.getByRole("link", { name: /early tier list/ }).getAttribute("href")).toBe(
+      "/app/board/",
+    );
   });
 
   it("still lets you paste a link when the list cannot be read", async () => {

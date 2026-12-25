@@ -1969,7 +1969,7 @@ ESPN league was ever read. Past drafts and the league's shape don't change befor
   above (no player on any team in week 1; an empty read later says nothing, so a week). The
   scouting read has only the flag. A read over a week old says "hadn't happened when ESPN was
   last read".
-- With `drafted: false` the waivers and scouting reads live 45 days
+- With `drafted: false` the waivers and scouting reads live 100 days
   (`UNDRAFTED_SECONDS`), kept on disk as the kinds `waivers_pre` and `scouting_pre`
   (`ontheclock.league_copies`). One place decides each life: `ontheclock.keep_seconds`
   (`keep_for`). The next read, with `drafted: true`, puts the week back.

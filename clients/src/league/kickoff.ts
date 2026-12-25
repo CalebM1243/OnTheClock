@@ -32,3 +32,9 @@ export function toKickoff(now: number): string {
     ? `About ${days} days to kickoff`
     : `About ${Math.round(days / 7)} weeks to kickoff`;
 }
+
+/** From March on, the player lists hold this year's numbers (the server's projections
+ * turn over then); in January and February they are still last season's. */
+export function hasThisYearsPlayers(now: number): boolean {
+  return new Date(now).getMonth() >= 2;
+}

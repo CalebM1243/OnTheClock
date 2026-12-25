@@ -25,11 +25,12 @@ from ontheclock.adapters.errors import (
     PlatformUnavailableError,
     UnexpectedPayloadError,
 )
+from ontheclock.api import playoff_odds
 from ontheclock.api.espn import _body, _parse
 from ontheclock.api.league_names import own_team
 from ontheclock.api.listed import listed_players
 from ontheclock.api.look_back import history_is_current
-from ontheclock.api.my_team import MyUser, sleeper_my_team
+from ontheclock.api.my_team import MyUser
 from ontheclock.api.playoff_odds import espn_report_and_inputs, keep_espn_odds
 from ontheclock.api.powerrank import get_store_of as get_power_store_of
 from ontheclock.api.security import limit_client, require_token
@@ -39,7 +40,7 @@ from ontheclock.keep_seconds import SEASON_OVER_SECONDS, WEEK_SECONDS
 from ontheclock.league_copies import Apply, Copy, Kind, keep_copy, restored
 from ontheclock.luck.compute import LuckTable, luck_of
 from ontheclock.playoffodds.espn_title import EspnTitleInputs
-from ontheclock.playoffodds.service import OddsReport
+from ontheclock.playoffodds.service import OddsReport, OddsService
 from ontheclock.powerrank.espn import weeks_from_espn
 from ontheclock.powerrank.service import LeagueWeeks
 from ontheclock.story.facts import story_of
@@ -60,6 +61,8 @@ from ontheclock.transactions.espn import (
     kept_for_the_winter,
     last_week_in,
     league_last_week,
+    league_name,
+    sent_team,
     team_names,
     tendency_events,
     without_later_weeks,
@@ -432,7 +435,9 @@ class TransactionCard(DomainModel):
     which everyone in the league shares."""
 
     @classmethod
-    def of(cls, card: Card, read_at: datetime | None = None) -> TransactionCard:
+    def of(
+        cls, card: Card, read_at: datetime | None = None, mine: int | None = None
+    ) -> TransactionCard:
         return cls(
             moves=[
                 CardMoveOut(
@@ -481,6 +486,7 @@ class TransactionCard(DomainModel):
             luck=None if card.luck is None else LuckOut.of(card.luck),
             whatif=None if card.whatif is None else WhatIfOut.of(card.whatif),
             regret=None if card.regret is None else RegretOut.of(card.regret),
+            mine=mine,
         )  # fmt: skip
 
 
@@ -523,6 +529,18 @@ def get_card_store(request: Request) -> CardStore:
     return get_card_store_of(request.app)
 
 
+async def sleeper_team(odds: OddsService, card: Card, user: str | None) -> int | None:
+    """The roster of ``user``, from the rosters the report card already read. The name is
+    looked up once and kept, as for playoff odds; a failed lookup only leaves it out."""
+    if not user:
+        return None
+    try:
+        owner = await odds.user_id(user)
+    except (UnexpectedPayloadError, PlatformUnavailableError):
+        return None
+    return None if owner is None else card.owners.get(owner)
+
+
 @router.get(
     "/sleeper/leagues/{league_id}/transactions",
     response_model=TransactionCard,
@@ -531,13 +549,13 @@ def get_card_store(request: Request) -> CardStore:
 async def sleeper_transactions(
     league_id: Annotated[str, Path(pattern=r"^\d{1,25}$")],
     service: Annotated[TransactionService, Depends(get_service)],
-    request: Request,
+    odds: Annotated[OddsService, Depends(playoff_odds.get_service)],
     user: MyUser = None,
 ) -> TransactionCard:
     try:
-        card = TransactionCard.of(await service.report(league_id), datetime.now(UTC))
+        card = await service.report(league_id)
         return _marked(
-            card, await sleeper_my_team(request.app.state.sleeper_client, league_id, user)
+            TransactionCard.of(card, datetime.now(UTC)), await sleeper_team(odds, card, user)
         )
     except NotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
@@ -632,6 +650,12 @@ class _Graded:
     """ESPN's word for the last week, when the extension sent it."""
     odds_inputs: EspnTitleInputs | None = None
     """What the title odds need to be worked out again on this week's lineups."""
+    name: str | None = None
+    """The league's own name."""
+    team: int | None = None
+    """The person's own team."""
+    teams: int | None = None
+    """How many teams the league has."""
 
 
 async def _grade(snapshot: EspnHistorySnapshot, read_at: datetime) -> _Graded:
@@ -698,6 +722,9 @@ async def _grade(snapshot: EspnHistorySnapshot, read_at: datetime) -> _Graded:
         events=tendency_events(snapshot),
         last_week=last_week_in(snapshot),
         final_week=league_last_week(snapshot),
+        name=league_name(snapshot),
+        team=sent_team(snapshot),
+        teams=len({t.id for week in snapshot.weeks for t in week.teams}),
         espn_last_week=snapshot.final_scoring_period,
     )
 
@@ -742,6 +769,9 @@ def _keep_history_reads(
         age=age,
         keep=keep,
         final_week=graded.final_week,
+        name=graded.name,
+        team=graded.team,
+        teams=graded.teams,
     )
     keep_espn_odds(
         app, caller, league_id, graded.season, graded.odds, age=age, keep=keep,

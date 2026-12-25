@@ -17,6 +17,7 @@ import { loadChoice, loadTransactions } from "./load";
 import { MORE, type MoreId } from "./more-meta";
 import { loadPlayoffOdds } from "./oddsLoad";
 import { SEASON_OVER, useOffSeason } from "./off-season";
+import { noPlayoffsSentence } from "./season-over";
 import {
   championOf,
   type Champion,
@@ -36,6 +37,8 @@ export interface OffSeasonProps extends TabProps {
 
 interface Answers {
   readonly odds: PlayoffOdds | null;
+  /** The server said the league has no playoffs. */
+  readonly noPlayoffs: boolean;
   readonly card: TransactionCard | null;
   readonly reading: boolean;
 }
@@ -43,21 +46,27 @@ interface Answers {
 /** The two answers a finished season is read from. A failed one only leaves its lines out. */
 function useSeason(props: OffSeasonProps): Answers {
   const { serverUrl, fetch, token, platform, leagueId, storage } = props;
-  const [got, setGot] = useState<Answers>({ odds: null, card: null, reading: true });
+  const [got, setGot] = useState<Answers>({
+    odds: null,
+    noPlayoffs: false,
+    card: null,
+    reading: true,
+  });
   useEffect(() => {
     if (leagueId === null) {
-      setGot({ odds: null, card: null, reading: false });
+      setGot({ odds: null, noPlayoffs: false, card: null, reading: false });
       return undefined;
     }
     let live = true;
     const username = loadChoice(storage)?.username ?? "";
     void Promise.all([
       loadPlayoffOdds(fetch, serverUrl, token, { platform, leagueId, username }),
-      loadTransactions(fetch, serverUrl, token, platform, leagueId),
+      loadTransactions(fetch, serverUrl, token, platform, leagueId, username),
     ]).then(([odds, card]) => {
       if (!live) return;
       setGot({
         odds: odds.kind === "ok" ? odds.odds : null,
+        noPlayoffs: odds.kind === "stale" && noPlayoffsSentence({ detail: odds.message }) !== null,
         card: card.kind === "ok" ? card.card : null,
         reading: false,
       });
@@ -154,7 +163,7 @@ function Ended(props: OffSeasonProps & { readonly answers: Answers }): JSX.Eleme
       </section>
     );
   }
-  const mine = mySeason(answers.odds, answers.card);
+  const mine = mySeason(answers.odds, answers.card, answers.noPlayoffs);
   const champion = championOf(answers.odds);
   return (
     <section class="ots-card otl-leadcard otl-off-lead" aria-labelledby="otl-draft-title">
@@ -198,14 +207,16 @@ function luckLook(luck: number): Look {
   };
 }
 
-function benchLook(bench: NonNullable<MySeason["bench"]>): Look {
+/** `versus`: the league plays head to head, so there are wins to have lost. */
+function benchLook(bench: NonNullable<MySeason["bench"]>, versus: boolean): Look {
   const { losses } = bench;
   return {
     id: "regret",
     icon: "armchair",
     name: "Left on your bench",
-    about:
-      losses === 0
+    about: !versus
+      ? "Points your best lineup would have added"
+      : losses === 0
         ? "It never cost you a win"
         : `${losses} ${losses === 1 ? "loss" : "losses"} your best lineup would have won`,
     figure: { text: bench.points.toFixed(0), under: "points", tone: "flat" },
@@ -227,10 +238,11 @@ function movesLook(moves: MySeason["moves"] | undefined): Look {
 }
 
 /** The look-back pages, each with the number it has for your team. A guillotine league
- * has no head-to-head games: who went out when stands in for the pages about them. */
-export function looksBack(mine: MySeason | null, versus: boolean): readonly Look[] {
+ * has no head-to-head games: who went out when stands in for the pages about them.
+ * `whoLeft` is false where that page has nothing to read. */
+export function looksBack(mine: MySeason | null, versus: boolean, whoLeft = true): readonly Look[] {
   return [
-    ...(versus
+    ...(versus || !whoLeft
       ? []
       : [
           {
@@ -241,7 +253,7 @@ export function looksBack(mine: MySeason | null, versus: boolean): readonly Look
           } as const,
         ]),
     ...(!versus || mine === null || mine.luck === null ? [] : [luckLook(mine.luck)]),
-    ...(mine === null || mine.bench === null ? [] : [benchLook(mine.bench)]),
+    ...(mine === null || mine.bench === null ? [] : [benchLook(mine.bench, versus)]),
     movesLook(mine?.moves),
     {
       id: "draft",
@@ -265,6 +277,8 @@ export function looksBack(mine: MySeason | null, versus: boolean): readonly Look
 function LookBack(props: {
   readonly answers: Answers;
   readonly guillotine: boolean;
+  /** False for ESPN: the server answers no waivers once its season is over. */
+  readonly whoLeft: boolean;
   readonly onOpen: (id: string) => void;
 }): JSX.Element {
   const { odds, card } = props.answers;
@@ -272,7 +286,7 @@ function LookBack(props: {
     <section class="ots-card otl-menu" aria-labelledby="otl-back-title">
       <h2 id="otl-back-title">Your season in numbers</h2>
       <ul>
-        {looksBack(mySeason(odds, card), !props.guillotine).map((look) => (
+        {looksBack(mySeason(odds, card), !props.guillotine, props.whoLeft).map((look) => (
           <Row
             key={look.id}
             icon={look.icon}
@@ -331,7 +345,12 @@ export function OffSeason(props: OffSeasonProps): JSX.Element {
             (reading ? (
               <Skeleton shape="rows" />
             ) : (
-              <LookBack answers={answers} guillotine={guillotine} onOpen={onOpenTab} />
+              <LookBack
+                answers={answers}
+                guillotine={guillotine}
+                whoLeft={props.platform !== "espn"}
+                onOpen={onOpenTab}
+              />
             ))}
           <UntilKickoff now={props.now()} />
         </div>
