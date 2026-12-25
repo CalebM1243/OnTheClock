@@ -183,6 +183,29 @@ function rearranged(filled: Filled, slots: Readonly<Record<string, number>>): Fi
   return { bySlot, bench: rest.slice(0, spots), overflow: rest.slice(spots) };
 }
 
+/** For the sheet only: a quarterback who came late starts at superflex in place of whoever
+ * else took that spot first. Pick order is the server's rule for what is open, not where a
+ * manager would play him; the same spots stay filled. In an auction the one who cost most. */
+function quarterbacksUp(filled: Filled, entries: readonly RosterEntry[]): Filled {
+  const flex = [...(filled.bySlot.get("SUPER_FLEX") ?? [])];
+  const rest = [...filled.bench, ...filled.overflow];
+  const cost = (entry: RosterEntry): number => entry.auctionAmount ?? 0;
+  const isQb = (entry: RosterEntry): boolean => entry.player.position === "QB";
+  const waiting = rest
+    .filter(isQb)
+    .sort((a, b) => cost(b) - cost(a) || entries.indexOf(a) - entries.indexOf(b));
+  for (const [at, held] of flex.entries()) {
+    const comes = isQb(held) ? undefined : waiting.shift();
+    if (comes === undefined) continue;
+    flex[at] = comes;
+    rest[rest.indexOf(comes)] = held;
+  }
+  const order = rest.sort((a, b) => entries.indexOf(a) - entries.indexOf(b));
+  const bench = order.slice(0, filled.bench.length);
+  const bySlot = new Map(filled.bySlot).set("SUPER_FLEX", flex);
+  return { bySlot, bench, overflow: order.slice(bench.length) };
+}
+
 /** The lineup to show, or null when the server counts other slots open than it leaves. */
 function lineupOf(
   entries: readonly RosterEntry[],
@@ -255,8 +278,9 @@ export function teamSheet(snapshot: DraftSnapshot, team: TeamState | undefined):
     const rows = entries.map((entry) => row(entry.player.position ?? "?", entry));
     return rookieSheet(rows, picksHeld(snapshot.context, team.managerId));
   }
-  const filled = lineupOf(entries, slots, team?.openSlots ?? null);
-  if (filled === null) return byPosition(summary, entries, row);
+  const lineup = lineupOf(entries, slots, team?.openSlots ?? null);
+  if (lineup === null) return byPosition(summary, entries, row);
+  const filled = quarterbacksUp(lineup, entries);
   const rows: SheetRow[] = [];
   for (const [slot, n] of Object.entries(slots)) {
     if (slot === BENCH || n <= 0) continue;
