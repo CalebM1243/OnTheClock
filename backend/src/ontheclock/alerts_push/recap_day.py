@@ -13,11 +13,13 @@ import json
 import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Protocol
 
+from ontheclock.adapters.fair import alert_turn
 from ontheclock.alerts_push.loop import PLATFORMS, in_zone, link_to
 from ontheclock.alerts_push.store import League, PushStore
+from ontheclock.alerts_push.turns import Turns
 from ontheclock.alerts_push.webpush import Delivery, Sender
 from ontheclock.story.builtin import recap_of
 from ontheclock.transactions.report import Card
@@ -31,6 +33,11 @@ FROM_HOUR, TO_HOUR = 9, 21
 READ_SECONDS = 60.0
 RUN_SECONDS = 150.0
 TTL_SECONDS = 2 * 24 * 3600
+LOOK_AGAIN = {"sleeper": timedelta(hours=1), "espn": timedelta(minutes=15)}
+"""How long after a read a league that had nothing to tell may be read again."""
+READS_A_CHECK = 5
+"""A check starts no more accounts once it has read this many Sleeper leagues; the next goes
+on from there. A recap is a whole season of calls, and every league is due at 9 AM."""
 
 
 @dataclass(frozen=True)
@@ -80,43 +87,72 @@ class RecapAlerts:
         self.lines = lines
         self.readers = readers
         self.active = active
+        self._turns = Turns()
+        self._next: dict[tuple[int, str, str], datetime] = {}
+        """When each league read lately may be read again (:data:`LOOK_AGAIN`). Forgotten
+        by a restart, which only costs a read."""
+        self._asked = 0
+        """Sleeper leagues read in this check."""
 
     async def tick(self, now: datetime) -> None:
         slate: Slate | None = None
         looked = False
-        try:
-            async with asyncio.timeout(RUN_SECONDS):
-                for account in await asyncio.to_thread(self.store.listening):
-                    try:
-                        if not self.active(account):
-                            continue
-                        wanted = [
-                            x
-                            for x in await asyncio.to_thread(self.store.leagues, account)
-                            if x.recap and x.platform in self.readers and is_time(now, x.zone)
-                        ]
-                        if not wanted:
-                            continue
-                        if not looked:
-                            slate, looked = await self.lines.upcoming(), True
-                        if slate is not None and slate.week > 1:
-                            await self._account(account, wanted, slate.season, slate.week - 1)
-                    except Exception:
-                        log.exception("phone alerts: an account's week recap failed")
-        except TimeoutError:
-            log.warning("phone alerts: the week recaps ran out of time")
+        self._next = {key: at for key, at in self._next.items() if at > now}
+        self._asked = 0
+        # The limit is on starting an account and on the reads, never on a send: a message
+        # cut off after its mark was saved would be lost.
+        clock = asyncio.get_running_loop()
+        end = clock.time() + RUN_SECONDS
+        for account in self._turns.order(await asyncio.to_thread(self.store.listening)):
+            if self._asked >= READS_A_CHECK:
+                return
+            if clock.time() >= end:
+                log.warning("phone alerts: the week recaps ran out of time")
+                return
+            self._turns.begun(account)
+            try:
+                if not self.active(account):
+                    continue
+                wanted = [
+                    x
+                    for x in await asyncio.to_thread(self.store.leagues, account)
+                    if x.recap
+                    and x.platform in self.readers
+                    and is_time(now, x.zone)
+                    and (account, x.platform, x.league_id) not in self._next
+                ]
+                if not wanted:
+                    continue
+                if not looked:
+                    async with asyncio.timeout_at(end):
+                        slate, looked = await self.lines.upcoming(), True
+                if slate is not None and slate.week > 1:
+                    with alert_turn(account):
+                        await self._account(account, wanted, slate, now, end)
+            except Exception:
+                log.exception("phone alerts: an account's week recap failed")
 
-    async def _account(self, account: int, leagues: list[League], season: int, week: int) -> None:
-        """``week``: the one just played. A league whose facts are of another week (not
-        finished yet, or old: an ESPN history not read since) says nothing."""
+    async def _account(
+        self, account: int, leagues: list[League], slate: Slate, now: datetime, end: float
+    ) -> None:
+        """The recap of the week before ``slate``'s, the one just played. A league whose
+        facts are of another week (not finished yet, or old: an ESPN history not read since)
+        says nothing. ``end``: when reads stop, on the event loop's clock."""
+        season, week = slate.season, slate.week - 1
+        clock = asyncio.get_running_loop()
         due: list[tuple[League, Weekly]] = []
         for league in leagues:
             if league.recap_week >= stamp(season, week):
                 continue
+            if clock.time() >= end:
+                break
+            self._asked += league.platform == "sleeper"
+            key = (account, league.platform, league.league_id)
+            self._next[key] = now + LOOK_AGAIN[league.platform]
             try:
-                async with asyncio.timeout(READ_SECONDS):
+                async with asyncio.timeout_at(min(clock.time() + READ_SECONDS, end)):
                     told = await self.readers[league.platform](account, league)
-            except Exception as exc:  # the next check tries again
+            except Exception as exc:  # a later check tries again
                 log.warning("phone alerts: a week recap wasn't read (%s)", type(exc).__name__)
                 continue
             if told is not None and (told.season, told.week) == (season, week):
@@ -156,3 +192,4 @@ class RecapAlerts:
             # Nothing got through: leave it due, so the next check tries again.
             for item, _ in due:
                 await asyncio.to_thread(self.store.mark_recap, account, item, item.recap_week)
+                self._next.pop((account, item.platform, item.league_id), None)
