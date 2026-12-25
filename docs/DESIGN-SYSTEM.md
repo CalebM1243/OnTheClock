@@ -36,6 +36,22 @@ These three pages are plain HTML with no script, so they carry their own copy of
 and footer. `tests/static-menu.test.ts` compares their menu, logo and name with the app's; the
 build (`scripts/static-pages-plugin.mjs`) removes their comments and indentation.
 
+## Page top
+
+Header, then the section's row of links, then the title and its one line:
+
+```
+[logo] Handcuff ........ menu (bar at the bottom on a phone)
+Board  Practice  Keepers  Scouting  Sheet      <- Prep and Results only
+Keepers                                        <- the one h1, 32 px
+For leagues where you keep players.            <- at most one line
+```
+
+A page hands its title and line to `PageHeader`; only the League page, which sets its title
+beside the league's name, draws `PageTitle` itself. Guide, Privacy and Terms copy the same
+top in plain HTML, use only sizes from the scale, and have a 12 px side margin on a phone.
+`tests/e2e/site-frame.e2e.mjs` checks this.
+
 ## Chips and position tags
 
 Amber is only for actions and the chosen tab. A choice among a few filters is `<div class="ot-chips">`

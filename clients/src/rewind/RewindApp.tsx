@@ -35,7 +35,6 @@ import { Empty } from "../site/Empty";
 import { PageHeader } from "../site/PageHeader";
 import { Loading } from "../league/Loading";
 import { KeyForm } from "../site/KeyForm";
-import { PageTitle } from "../site/PageTitle";
 import { PlayerCell } from "../ui/PlayerPic";
 import { SiteFooter } from "../ui/SiteNav";
 
@@ -87,8 +86,11 @@ export function RewindApp(props: RewindAppProps): JSX.Element {
   }
   return (
     <div class="ots-frame">
-      <PageHeader page="rewind" heading={null} />
-      <Intro />
+      <PageHeader
+        page="rewind"
+        heading="Your past draft"
+        line="Replay one of your drafts with Handcuff picking for you."
+      />
       {seasons === null && <Loading shape="card">Checking which seasons are ready…</Loading>}
       {chosen === null && <Start seasons={seasons} user={user} onChoose={choose} />}
       {!none && user !== "" && chosen === null && (
@@ -111,14 +113,6 @@ export function RewindApp(props: RewindAppProps): JSX.Element {
       )}
       <SiteFooter />
     </div>
-  );
-}
-
-function Intro(): JSX.Element {
-  return (
-    <PageTitle line="Replay one of your past drafts with Handcuff in your seat. Everyone else keeps their real picks, the advice knows only what was known on draft day, and both teams are scored on how the season really went.">
-      Your past draft
-    </PageTitle>
   );
 }
 

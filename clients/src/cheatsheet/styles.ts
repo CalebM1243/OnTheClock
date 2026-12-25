@@ -28,9 +28,9 @@ export const CHEATSHEET_CSS = `
 .cs-setup { display: grid; gap: var(--ot-space-4); } .cs-setup > * { min-width: 0; } .cs-setup > .ots-card { border-color: transparent; border-radius: 14px; }
 .cs-paper { display: none; }
 @media (min-width: 900px) {
-  .cs-setup { grid-template: auto 1fr / minmax(0, 1fr) 270px; gap: var(--ot-space-4) var(--ot-space-6); align-items: start; }
-  .cs-setup > .ots-title { grid-column: 1 / -1; } .cs-setup > .ots-card { grid-area: 2 / 1; }
-  .cs-paper { grid-area: 2 / 2; display: block; box-sizing: border-box; width: 250px; aspect-ratio: 8.5 / 11; margin: 14px auto 0; padding: 18px 16px; background: #fff; border-radius: 4px; box-shadow: 0 18px 40px rgb(0 0 0 / .35); transform: rotate(2deg); }
+  .cs-setup { grid-template: auto / minmax(0, 1fr) 270px; gap: var(--ot-space-4) var(--ot-space-6); align-items: start; }
+  .cs-setup > .ots-card { grid-area: 1 / 1; }
+  .cs-paper { grid-area: 1 / 2; display: block; box-sizing: border-box; width: 250px; aspect-ratio: 8.5 / 11; margin: 14px auto 0; padding: 18px 16px; background: #fff; border-radius: 4px; box-shadow: 0 18px 40px rgb(0 0 0 / .35); transform: rotate(2deg); }
   .cs-paper b { display: block; width: 46%; height: 9px; background: #111; border-radius: 2px; margin-bottom: 14px; }
   .cs-paper div { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px 10px; }
   .cs-paper span { display: flex; flex-direction: column; gap: 5px; min-height: 58px; } .cs-paper strong { font: 700 12px/1 var(--ot-font-head); color: #111; padding-bottom: 3px; border-bottom: 2px solid var(--pos, #888); }

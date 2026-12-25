@@ -189,6 +189,76 @@ async function jumps(browser, base) {
     return [`the header moves between pages: ${JSON.stringify([...places])}`];
 }
 
+/** One page top (#1384): one `h1`, every visible one 32 px and at the same left edge on a
+ * phone, titles and the row of pages at one height, and only sizes from the scale on
+ * the pages without a script. */
+async function tops(browser, base) {
+    const page = await browser.newPage(PHONE);
+    await page.route("**/auth/me", (route) => json(route, { google: false, signedIn: false }));
+    await page.route("**/api/**", (route) => json(route, [], 401));
+    await page.addInitScript(() =>
+        globalThis.localStorage.setItem(
+            "ontheclock.dashboard.v1",
+            JSON.stringify({ token: "e2e-token-0123456789", draftId: null, slots: {} }),
+        ),
+    );
+    const lines = [];
+    const rows = new Map();
+    const heights = new Set();
+    for (const path of [...PAGES, "/extension/"]) {
+        await page.goto(`${base}${path}`);
+        await page.locator("h1").first().waitFor({ state: "attached" });
+        const found = await page.evaluate(() => {
+            const titles = [...document.querySelectorAll("h1")];
+            const shown = titles.filter((e) => e.getBoundingClientRect().width > 1);
+            const row = document.querySelector(".ots-pages");
+            const sizes = new Set();
+            const texts = document.createTreeWalker(document.body, 4);
+            while (texts.nextNode()) {
+                const parent = texts.currentNode.parentElement;
+                if (texts.currentNode.textContent.trim() === "" || !parent.checkVisibility())
+                    continue;
+                sizes.add(
+                    Math.round(parseFloat(globalThis.getComputedStyle(parent).fontSize) * 10) / 10,
+                );
+            }
+            return {
+                count: titles.length,
+                shown: shown.map((e) => ({
+                    size: parseFloat(globalThis.getComputedStyle(e).fontSize),
+                    left: Math.round(e.getBoundingClientRect().left),
+                    top: Math.round(e.getBoundingClientRect().top),
+                })),
+                row:
+                    row === null
+                        ? null
+                        : {
+                              name: row.getAttribute("aria-label"),
+                              top: Math.round(row.getBoundingClientRect().top),
+                          },
+                sizes: [...sizes],
+            };
+        });
+        if (found.count !== 1) lines.push(`${path}: ${found.count} h1 headings`);
+        for (const title of found.shown)
+            if (title.size !== 32 || title.left !== 12)
+                lines.push(`${path}: the title is ${title.size} px at ${title.left}`);
+        if (found.row === null) for (const title of found.shown) heights.add(title.top);
+        if (found.row !== null)
+            rows.set(found.row.name, (rows.get(found.row.name) ?? new Set()).add(found.row.top));
+        if (["/guide/", "/privacy/", "/terms/"].includes(path)) {
+            const odd = found.sizes.filter((n) => ![12, 13, 15, 20, 24, 32, 40].includes(n));
+            if (odd.length > 0) lines.push(`${path}: text off the scale: ${odd.join(", ")}`);
+        }
+    }
+    await page.close();
+    if (heights.size > 1)
+        lines.push(`titles without a row of pages sit at ${[...heights].join(" and ")} px`);
+    for (const [name, at] of rows)
+        if (at.size > 1) lines.push(`the row of ${name} sits at ${[...at].join(" and ")} px`);
+    return lines;
+}
+
 async function main() {
     const server = await serve(join(root, "dist/dashboard"));
     const base = `http://127.0.0.1:${server.address().port}`;
@@ -275,6 +345,7 @@ async function main() {
         );
         await page.close();
         problems.push(...(await jumps(browser, base)));
+        problems.push(...(await tops(browser, base)));
         if (problems.length > 0) {
             for (const line of problems) console.error(line);
             throw new Error(`e2e: ${problems.length} problems with the site frame`);
