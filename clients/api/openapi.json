@@ -16711,6 +16711,28 @@
     ]
    }
   },
+  "/api/v1/practice/from-try": {
+   "post": {
+    "description": "Go on with the draft tried at ``/app/try/``: a practice draft with the pack's own\npicks on its board, at the person's fifth turn. The picks come from the server's\npack, never from the browser.",
+    "operationId": "practice_from_try_api_v1_practice_from_try_post",
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PracticeState"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Practice From Try",
+    "tags": [
+     "practice"
+    ]
+   }
+  },
   "/api/v1/practice/leagues/{league_id}": {
    "get": {
     "description": "A Sleeper league's teams, to choose which is yours.",

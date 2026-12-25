@@ -52,6 +52,8 @@ class Seen(DomainModel):
     """One pick on the board."""
 
     pick_no: int
+    player_id: str
+    """Sleeper's public id: the page needs it for his picture."""
     name: str
     position: Position | None
     nfl_team: str | None
@@ -91,6 +93,7 @@ class Passed(DomainModel):
     player_id: str
     name: str
     position: Position | None
+    nfl_team: str | None
     chance: float | None
     """The chance we gave that he would last to the person's next turn."""
     taken_at: int | None

@@ -92,6 +92,7 @@ COUNTED: Mapping[tuple[str, str], Feature] = {
         Feature.PRACTICE,
         "POST /practice",
         "POST /practice/from-draft",
+        "POST /practice/from-try",
         "GET /practice/leagues/{league_id}",
         "GET /practice/{draft_id}",
         "GET /practice/{draft_id}/players",

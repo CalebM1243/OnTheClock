@@ -27,8 +27,9 @@ import { buildIdPlugin } from "./scripts/build-id-plugin.mjs";
 // the draft rewind (rewind/index.html, at /app/rewind/: a past draft replayed with
 // the advice) and the scouting report (scouting/index.html, at /app/scouting/:
 // leaguemates' habits before a draft), the handcuffs page (handcuffs/index.html, at
-// /app/handcuffs/: every team's backup running back) and the problem report form
-// (problem/index.html, at /app/problem/: "Report a problem", linked from every footer).
+// /app/handcuffs/: every team's backup running back), the problem report form
+// (problem/index.html, at /app/problem/: "Report a problem", linked from every footer) and
+// the try-a-draft page (try/index.html, at /app/try/: four picks without an account).
 const root = resolve(import.meta.dirname, "src/dashboard");
 
 export default defineConfig({
@@ -71,6 +72,7 @@ export default defineConfig({
         extension: resolve(root, "extension/index.html"),
         practice: resolve(root, "practice/index.html"),
         handcuffs: resolve(root, "handcuffs/index.html"),
+        try: resolve(root, "try/index.html"),
         rewind: resolve(root, "rewind/index.html"),
         problem: resolve(root, "problem/index.html"),
       },
