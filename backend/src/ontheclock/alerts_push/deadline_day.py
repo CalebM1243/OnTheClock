@@ -55,7 +55,7 @@ RUN_SECONDS = 120.0
 SPREAD_CHECKS = 12
 READS_A_CHECK = 10
 """A check starts no more accounts once it has asked Sleeper this often, or for a twelfth
-of the accounts if that is more; the next goes on from there. After a restart every league
+of the leagues if that is more; the next goes on from there. After a restart every league
 is due at once: read in one go, they would hold up the pages people open that minute."""
 
 
@@ -206,7 +206,8 @@ class DeadlineAlerts:
         end = clock.time() + RUN_SECONDS
         accounts = await asyncio.to_thread(self.store.listening)
         self._asked = 0
-        most = max(READS_A_CHECK, math.ceil(len(accounts) / SPREAD_CHECKS))
+        watched = await asyncio.to_thread(self.store.leagues_watched)
+        most = max(READS_A_CHECK, math.ceil(watched / SPREAD_CHECKS))
         for account in self._turns.order(accounts):
             if self._asked >= most:
                 return

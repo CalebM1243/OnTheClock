@@ -424,31 +424,29 @@ async def test_a_send_that_outlasts_the_time_limit_is_still_delivered(
     assert store.leagues(1)[0].deadline == "2027-week-11"
 
 
-@pytest.mark.parametrize(("fewest", "a_check"), [(10, 10), (1, 2)])
+@pytest.mark.parametrize(("accounts", "each"), [(24, 1), (30, 5), (3, 2)])
 async def test_a_restart_does_not_read_every_league_at_once(
-    store: PushStore,
-    fakes: Fakes,
-    monkeypatch: pytest.MonkeyPatch,
-    fewest: int,
-    a_check: int,
+    store: PushStore, fakes: Fakes, accounts: int, each: int
 ) -> None:
-    """Ten reads a check, or a twelfth of the accounts if that is more. Each account is
-    still told, once."""
-    monkeypatch.setattr(deadline_day, "READS_A_CHECK", fewest)
-    accounts = 24
+    """Every league is read within an hour, however many a person has, and each person is
+    still told once of all of theirs."""
     for account in range(1, accounts + 1):
         store.add(account, replace(PHONE, endpoint=f"{PHONE.endpoint}{account}"))
-        store.watch(account, League("sleeper", str(account), "jo", zone=CHICAGO, waivers=True))
-        fakes.sleeper(str(account), name=f"League {account}")
+        for n in range(each):
+            number = f"{account}{n}"
+            store.watch(account, League("sleeper", number, "jo", zone=CHICAGO, waivers=True))
+            fakes.sleeper(number, name=f"League {number}")
+    leagues = accounts * each
     alerts = fakes.alerts()
     now = at(20, 12)
     reads: list[int] = []
-    while sum(reads) < accounts:
+    for _ in range(deadline_day.SPREAD_CHECKS):
         before = fakes.reads
         await alerts.tick(now)
         reads.append(fakes.reads - before)
         now += timedelta(minutes=5)
-    assert max(reads) == a_check
-    await alerts.tick(now)
-    assert fakes.reads == accounts
+    # One person's leagues are read together, so a check may go over by those.
+    most = max(deadline_day.READS_A_CHECK, leagues / deadline_day.SPREAD_CHECKS)
+    assert max(reads) < most + each
+    assert sum(reads) == leagues
     assert len({m["body"] for m in fakes.sent}) == len(fakes.sent) == accounts
