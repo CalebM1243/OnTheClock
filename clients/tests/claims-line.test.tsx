@@ -4,7 +4,6 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import type { ClaimResultOut, WaiverAdvice } from "../src/core/api.gen";
 import { ClaimsLine, claimsLine, claimText } from "../src/league/ClaimsLine";
-import type { LastWeek } from "../src/league/last-week";
 import { ThisWeekView } from "../src/league/ThisWeek";
 // @ts-expect-error the browser check's made-up answers are plain JavaScript
 import { waiverAdvice } from "./e2e/league-fixture.mjs";
@@ -62,8 +61,6 @@ describe("the words", () => {
 
 describe("on This week", () => {
   const results = { ranAt: "2026-12-16T08:00:00Z", until: UNTIL, claims: [WON, LOST] };
-  const last: LastWeek = { short: "", long: "Week 14: you won", until: Date.parse(UNTIL) };
-
   function show(claims: WaiverAdvice["claims"], now = WEDNESDAY) {
     const answer = {
       ...waiverAdvice(),
@@ -75,7 +72,6 @@ describe("on This week", () => {
         lineup={{ kind: "problem", message: "no" }}
         advice={{ kind: "ok", advice: answer }}
         platform="sleeper"
-        last={last}
         onOpen={() => undefined}
         onAgain={() => undefined}
         now={now}
@@ -83,10 +79,10 @@ describe("on This week", () => {
     );
   }
 
-  it("stands closed under last week's result and opens to a row a claim", () => {
+  it("stands closed over the jobs and opens to a row a claim", () => {
     const { container } = show(results);
     const fold = container.querySelector("details.otl-claims");
-    expect(fold?.previousElementSibling?.textContent).toContain("Week 14: you won");
+    expect(fold?.nextElementSibling?.classList.contains("otl-weekmain")).toBe(true);
     expect((fold as HTMLDetailsElement).open).toBe(false);
     screen.getByText("Claims: you got 1 of 2.");
     const rows = [...(fold?.querySelectorAll("li") ?? [])].map((row) => row.textContent);
