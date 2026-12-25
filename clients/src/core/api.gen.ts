@@ -662,6 +662,7 @@ export interface GameOut {
  */
 export interface Guillotine {
   readonly finalWeek: number;
+  readonly out: readonly GuillotineGone[];
   readonly outWeek: number | null;
   readonly over: boolean;
   readonly teams: readonly GuillotineTeam[];
@@ -671,10 +672,21 @@ export interface Guillotine {
   readonly youAreOut: boolean;
 }
 
+/**
+ * A team that has been knocked out.
+ */
+export interface GuillotineGone {
+  readonly mine: boolean;
+  readonly name: string;
+  readonly teamId: number;
+  readonly week: number | null;
+}
+
 export interface GuillotineTeam {
   readonly budgetLeft: number | null;
   readonly mine: boolean;
   readonly name: string;
+  readonly teamId: number;
   readonly waiverRank: number | null;
 }
 
@@ -897,6 +909,13 @@ export interface LineupHoleOut {
 }
 
 /**
+ * My team is out of a guillotine league.
+ */
+export interface LineupKnockedOut {
+  readonly week: number | null;
+}
+
+/**
  * Where the week stands once games have started.
  */
 export interface LineupLiveOut {
@@ -923,6 +942,7 @@ export interface LineupOut {
   readonly closeCalls: readonly LineupSwapOut[];
   readonly fine: boolean;
   readonly holes: readonly LineupHoleOut[];
+  readonly knockedOut?: LineupKnockedOut;
   readonly live?: LineupLiveOut;
   readonly noOdds: string | null;
   readonly notes: readonly string[];
@@ -963,8 +983,12 @@ export interface LineupPlayerOut {
 
 export interface LineupRiskOut {
   readonly chanceOut: number;
+  readonly left: number | null;
   readonly mine: boolean;
+  readonly points: number | null;
+  readonly projected: number;
   readonly team: string;
+  readonly teamId: string;
 }
 
 export interface LineupSeatOut {
@@ -979,6 +1003,7 @@ export interface LineupSurviveOut {
   readonly chanceBest: number;
   readonly chanceIfTheyFix: number | null;
   readonly chanceSet: number;
+  readonly lastWeek: boolean;
   readonly teams: readonly LineupRiskOut[];
   readonly teamsLeft: number;
 }

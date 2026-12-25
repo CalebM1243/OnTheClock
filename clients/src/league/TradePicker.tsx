@@ -1,8 +1,8 @@
 /**
  * One side of a trade on "Check a trade": a card with the team, the players chosen (picture,
  * name, number, a remove button) and "Add a player", which opens the team's roster as a wall
- * of faces with a search field and closes again after Done. Choosing and removing only change
- * the picks.
+ * of faces with a search field and closes again after Done. While nothing is chosen, a side
+ * may show its roster from the start. Choosing and removing only change the picks.
  */
 import type { JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
@@ -20,6 +20,14 @@ export interface TeamCardProps {
   readonly title: string;
   /** The first card: its heading is the page's own. */
   readonly first?: boolean;
+  /** Show the roster without being asked, while nothing is chosen on either side. */
+  readonly fromStart: boolean;
+  /** Nobody is chosen on either side. */
+  readonly nothing: boolean;
+  /** Counts the trades filled in from an idea: each closes the rosters. */
+  readonly filled: number;
+  /** Said under "Add a player" while this side has nobody. */
+  readonly hint?: string | undefined;
   readonly league: TradeLeagueOut;
   readonly team: TradeTeamOut | undefined;
   readonly exclude: string | null;
@@ -33,13 +41,31 @@ export interface TeamCardProps {
 
 export function TeamCard(props: TeamCardProps): JSX.Element {
   const { team, gives, league } = props;
-  const [open, setOpen] = useState(false);
+  const { fromStart, nothing, filled } = props;
+  // "start": shown without being asked, so it takes no focus; "tapped": the person opened it.
+  const [wall, setWall] = useState<"start" | "tapped" | null>(
+    fromStart && nothing ? "start" : null,
+  );
   const add = useRef<HTMLButtonElement>(null);
-  const wasOpen = useRef(false);
+  const closed = useRef(false);
   useEffect(() => {
-    if (wasOpen.current && !open) add.current?.focus();
-    wasOpen.current = open;
-  }, [open]);
+    if (fromStart && nothing) setWall((w) => w ?? "start");
+  }, [fromStart, nothing]);
+  useEffect(() => {
+    if (filled > 0) setWall(null);
+  }, [filled]);
+  useEffect(() => {
+    if (closed.current && wall === null) add.current?.focus();
+    closed.current = false;
+  }, [wall]);
+  // A roster shown from the start has nothing to be done with until someone is chosen.
+  const done =
+    wall === "tapped" || !nothing
+      ? (): void => {
+          closed.current = true;
+          setWall(null);
+        }
+      : null;
   const toggle = (id: string): void => {
     const next = new Set(gives);
     if (next.has(id)) next.delete(id);
@@ -47,12 +73,13 @@ export function TeamCard(props: TeamCardProps): JSX.Element {
     props.onGives(next);
   };
   const chosen = (team?.players ?? []).filter((p) => gives.has(p.playerId));
+  const hint = chosen.length === 0 ? (props.hint ?? null) : null;
   const id = `otl-side-${props.title.replace(/\W+/g, "-").toLowerCase()}`;
   return (
     <section class="ots-card otl-trade-team" aria-labelledby={id}>
       <TeamHead {...props} id={id} />
-      {open ? (
-        <Roster {...props} onToggle={toggle} onDone={() => setOpen(false)} />
+      {wall !== null ? (
+        <Roster {...props} onToggle={toggle} onDone={done} takeFocus={wall === "tapped"} />
       ) : (
         <>
           <Chosen {...props} players={chosen} onRemove={toggle} />
@@ -61,13 +88,19 @@ export function TeamCard(props: TeamCardProps): JSX.Element {
             type="button"
             class={chosen.length === 0 ? "otl-add otl-add-first" : "otl-add"}
             aria-label={`Add a player: ${props.title}`}
-            onClick={() => setOpen(true)}
+            aria-describedby={hint !== null ? `${id}-hint` : undefined}
+            onClick={() => setWall("tapped")}
           >
             <span class="otl-add-mark" aria-hidden="true">
               <Icon name="plus" />
             </span>
             Add a player
           </button>
+          {hint !== null && (
+            <p class="otl-add-hint" id={`${id}-hint`}>
+              {hint}
+            </p>
+          )}
         </>
       )}
     </section>
@@ -162,13 +195,17 @@ function Chosen(
 function Roster(
   props: TeamCardProps & {
     readonly onToggle: (id: string) => void;
-    readonly onDone: () => void;
+    /** Closes the roster; null while there is nothing to close it for. */
+    readonly onDone: (() => void) | null;
+    readonly takeFocus: boolean;
   },
 ): JSX.Element {
-  const { team, gives, league } = props;
+  const { team, gives, league, takeFocus } = props;
   const [query, setQuery] = useState("");
   const search = useRef<HTMLInputElement>(null);
-  useEffect(() => search.current?.focus({ preventScroll: true }), []);
+  useEffect(() => {
+    if (takeFocus) search.current?.focus({ preventScroll: true });
+  }, []);
   const q = query.trim().toLowerCase();
   const players = (team?.players ?? []).filter((p) => q === "" || p.name.toLowerCase().includes(q));
   const full = gives.size >= league.maxPlayers;
@@ -176,7 +213,7 @@ function Roster(
     <div
       class="otl-roster"
       onKeyDown={(e) => {
-        if (e.key === "Escape") props.onDone();
+        if (e.key === "Escape") props.onDone?.();
       }}
     >
       <div class="otl-roster-top">
@@ -188,9 +225,11 @@ function Roster(
           value={query}
           onInput={(e) => setQuery(e.currentTarget.value)}
         />
-        <button type="button" class="ot-btn" onClick={props.onDone}>
-          Done
-        </button>
+        {props.onDone !== null && (
+          <button type="button" class="ot-btn" onClick={props.onDone}>
+            Done
+          </button>
+        )}
       </div>
       {players.length === 0 && <p class="otl-team-sub">Nobody by that name on this team.</p>}
       <p class="otl-fig-under">

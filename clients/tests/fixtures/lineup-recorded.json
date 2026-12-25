@@ -187,21 +187,31 @@
    "chanceBest": 0.8511,
    "chanceIfTheyFix": null,
    "chanceSet": 0.2384,
+   "lastWeek": false,
    "teams": [
     {
      "chanceOut": 0.7616,
+     "left": null,
      "mine": true,
-     "team": "Team 3"
+     "points": null,
+     "projected": 20.0,
+     "team": "Team 3",
+     "teamId": "3"
     },
     {
      "chanceOut": 0.2384,
+     "left": null,
      "mine": false,
-     "team": "Team 5"
+     "points": null,
+     "projected": 30.0,
+     "team": "Team 5",
+     "teamId": "5"
     }
    ],
    "teamsLeft": 2
   },
   "team": "Team 3",
+  "teamId": "3",
   "upside": null,
   "week": 14,
   "weeklySource": "sleeper"
@@ -362,12 +372,14 @@
   "oddsIfTheyFix": null,
   "oddsSet": 0.1611,
   "opponent": "Team 5",
+  "opponentId": "5",
   "opponentPoints": 30.0,
   "pointsBest": 34.5,
   "pointsSet": 17.5,
   "projectionsAt": "2026-12-15T00:00:00Z",
   "startersKnown": true,
   "team": "Team 3",
+  "teamId": "3",
   "upside": null,
   "week": 14,
   "weeklySource": "sleeper"
@@ -561,12 +573,14 @@
   "oddsIfTheyFix": null,
   "oddsSet": 0.2384,
   "opponent": "Team 5",
+  "opponentId": "5",
   "opponentPoints": 30.0,
   "pointsBest": 49.0,
   "pointsSet": 20.0,
   "projectionsAt": "2026-12-15T00:00:00Z",
   "startersKnown": true,
   "team": "Team 3",
+  "teamId": "3",
   "upside": null,
   "week": 14,
   "weeklySource": "sleeper"
@@ -751,12 +765,14 @@
   "oddsIfTheyFix": null,
   "oddsSet": 0.2384,
   "opponent": "Team 5",
+  "opponentId": "5",
   "opponentPoints": 30.0,
   "pointsBest": 49.0,
   "pointsSet": 20.0,
   "projectionsAt": "2026-12-15T00:00:00Z",
   "startersKnown": true,
   "team": "Team 3",
+  "teamId": "3",
   "upside": null,
   "week": 14,
   "weeklySource": "sleeper"
@@ -940,6 +956,7 @@
   "oddsIfTheyFix": null,
   "oddsSet": 0.2384,
   "opponent": "Team 5",
+  "opponentId": "5",
   "opponentPoints": 30.0,
   "pointsBest": 49.0,
   "pointsSet": 20.0,
@@ -947,6 +964,7 @@
   "rainPending": true,
   "startersKnown": true,
   "team": "Team 3",
+  "teamId": "3",
   "upside": null,
   "week": 14,
   "weeklySource": "sleeper"

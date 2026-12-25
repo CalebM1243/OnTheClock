@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 import random
 import time
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -12,10 +14,12 @@ import pytest
 from ontheclock.api.lineup import lineup_out
 from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.lineups.advice import MIN_GAIN, advise
-from ontheclock.lineups.league import Knockout, LineupTeam, LineupWeek
+from ontheclock.lineups.league import Knockout, LineupTeam, LineupWeek, Live
+from ontheclock.lineups.live import live_week
 from ontheclock.lineups.odds import Spread, player_spread, total, win_chance
 from ontheclock.lineups.survive import Survival, capped, out_chances
 from ontheclock.waivers.live import LivePlayer
+from ontheclock.waivers.matchup import Game, WeekLines
 from tests.unit.test_lineup_api import _api, _espn, _week
 from tests.unit.test_waiver_espn import LEAGUE as ESPN_LEAGUE
 
@@ -303,3 +307,146 @@ def test_a_guillotine_league_follows_the_same_limit() -> None:
     assert [c.points_change for c in out.close_calls][:1] == [0.9]
     assert out.survive is not None
     assert out.survive.chance_best > out.survive.chance_set
+
+
+def played(
+    week: LineupWeek,
+    points: dict[str, float],
+    pending: tuple[str, ...] = (),
+    **live: Any,
+) -> LineupWeek:
+    """``week`` once games have started: ``points`` scored, ``pending`` still to finish."""
+    share = {p: 0.5 if p in pending else 0.0 for p in points}
+    said = Live(
+        frozenset(points),
+        share,
+        points,
+        scores=True,
+        pending=frozenset(pending),
+        **live,
+    )
+    return replace(week, live=said, scored=points)
+
+
+def everyone(week: LineupWeek, each: dict[str, float]) -> dict[str, float]:
+    """``each`` team's score, spread evenly over its starters."""
+    assert week.knockout is not None
+    return {
+        p: each[team.team_id] / len(team.starters or ())
+        for team in (week.mine, *week.knockout.rivals)
+        for p in team.starters or ()
+    }
+
+
+def standings(week: LineupWeek) -> dict[str, tuple[float | None, int | None]]:
+    survive = advise(week).survive
+    assert survive is not None
+    return {r.team_id: (r.points, r.left) for r in survive.teams}
+
+
+def test_before_the_games_each_team_has_its_projection_and_no_score() -> None:
+    survive = advise(league(EVEN, [EVEN, [1.0, 1.0, 1.0, 1.0, 1.0]])).survive
+    assert survive is not None
+    assert {r.team_id: (r.points, r.left) for r in survive.teams} == {
+        "me": (None, None),
+        "r0": (None, None),
+        "r1": (None, None),
+    }
+    assert {r.team_id: r.projected for r in survive.teams} == pytest.approx(
+        {"me": 64.0, "r0": 64.0, "r1": 5.0}
+    )
+
+
+def test_with_games_on_each_team_has_its_score_and_who_is_left() -> None:
+    week = league(EVEN, [EVEN, EVEN])
+    points = everyone(week, {"me": 50.0, "r0": 40.0, "r1": 30.0})
+    on = played(week, points, pending=("me-0", "me-1", "r0-4"))
+    assert standings(on) == {"me": (50.0, 2), "r0": (40.0, 1), "r1": (30.0, 0)}
+
+
+def test_once_everyone_is_done_nobody_has_a_player_left() -> None:
+    week = league(EVEN, [EVEN])
+    done = played(week, everyone(week, {"me": 61.0, "r0": 80.0}))
+    assert standings(done) == {"me": (61.0, 0), "r0": (80.0, 0)}
+    survive = advise(done).survive
+    assert survive is not None
+    assert survive.chance_set == 0.0
+
+
+@pytest.mark.parametrize("field", ["unscored", "ended"])
+def test_an_old_read_settles_nothing_for_the_team_it_cuts_short(field: str) -> None:
+    week = league(EVEN, [EVEN])
+    points = everyone(week, {"me": 61.0, "r0": 80.0})
+    cut: dict[str, Any] = {field: frozenset({"r0-0"})}
+    old = played(week, points, **cut)
+    assert standings(old) == {"me": (61.0, 0), "r0": (80.0, None)}
+
+
+def test_without_scores_or_a_set_lineup_nothing_is_said() -> None:
+    week = league(EVEN, [EVEN])
+    unread = replace(week, live=Live(frozenset({"me-0"}), note="no scores"))
+    assert standings(unread) == {"me": (None, None), "r0": (None, None)}
+    assert week.knockout is not None
+    unsent = replace(week, knockout=Knockout((replace(week.knockout.rivals[0], starters=None),)))
+    assert standings(unsent)["r0"] == (None, None)
+
+
+def test_the_last_week_is_the_league_s_to_say() -> None:
+    week = league(EVEN, [EVEN])
+    assert week.knockout is not None
+
+    def says(of: LineupWeek) -> bool:
+        survive = lineup_out(of).survive
+        assert survive is not None
+        return survive.last_week
+
+    assert not says(week)
+    last = replace(week, knockout=Knockout(week.knockout.rivals, last_week=True))
+    assert says(last)
+    snapshot = _knockout_snapshot()
+
+    def espn() -> bool:
+        knockout = _week(snapshot).knockout
+        assert knockout is not None
+        return bool(knockout.last_week)
+
+    assert not espn()
+    snapshot["finalScoringPeriod"] = snapshot["period"]
+    assert espn()
+
+
+def test_the_clock_says_who_is_still_to_play() -> None:
+    week = league(EVEN, [EVEN])
+    now = datetime(2026, 12, 20, 21, 0, tzinfo=UTC)
+    early, late = now - timedelta(hours=8), now + timedelta(hours=3)
+    players = {
+        p: replace(x, team="KC" if p.endswith("0") else "SF") for p, x in week.players.items()
+    }
+    games = WeekLines(
+        {"KC": Game(None, None, True, late), "SF": Game(None, None, True, early)}, now
+    )
+    scored = {p: 5.0 for p in players}
+    live = live_week(replace(week, players=players, scored=scored), games, now).live
+    assert live is not None
+    assert live.pending == {"me-0", "r0-0"}
+
+
+def test_a_starter_nobody_here_rates_leaves_open_who_is_left() -> None:
+    week = league(EVEN, [EVEN])
+    assert week.knockout is not None
+    done = played(week, everyone(week, {"me": 61.0, "r0": 80.0}))
+    rival = week.knockout.rivals[0]
+    unknown = replace(rival, starters=(*(rival.starters or ())[:-1], "linebacker"))
+    assert standings(replace(done, knockout=Knockout((unknown,))))["r0"][1] is None
+    # ESPN's are left out of the starters before the advice, so the week says it.
+    left_out = replace(done, knockout=Knockout((rival,), all_known=False))
+    assert {left for _, left in standings(left_out).values()} == {None}
+
+    snapshot = _knockout_snapshot()
+    read = _week(snapshot).knockout
+    assert read is not None
+    assert read.all_known
+    snapshot["teams"][0]["starters"] = [*(snapshot["teams"][0]["starters"] or []), 999999]
+    read = _week(snapshot).knockout
+    assert read is not None
+    assert not read.all_known

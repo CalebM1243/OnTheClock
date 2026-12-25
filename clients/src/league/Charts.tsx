@@ -117,8 +117,9 @@ function RaceLines(props: {
             key={s.team}
             d={path(s.values)}
             fill="none"
-            stroke="var(--ot-axis)"
+            stroke="var(--ot-other)"
             stroke-width={1.5}
+            opacity={0.45}
           />
         ))}
       {shown.map((s, i) => (

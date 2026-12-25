@@ -246,6 +246,22 @@ export const OFFERS_SIGNED_IN = "Offers are kept for signed-in accounts only.";
 
 export type Done = { readonly kind: "ok" } | Problem;
 
+/** What the person marked in this league; null when it can't be read now. */
+export async function loadTradeOffers(
+  fetchFn: LeagueFetch,
+  baseUrl: string,
+  token: string,
+  platform: Platform,
+  leagueId: string,
+  teamId: string,
+  timeoutMs = LOAD_TIMEOUT_MS,
+): Promise<OffersOut | null> {
+  const path = `${base(platform, leagueId)}/trade-offers?team=${encodeURIComponent(teamId)}`;
+  const got = await call(fetchFn, baseUrl, token, path, null, timeoutMs);
+  if ("kind" in got || got.status !== 200) return null;
+  return looksLikeOffers(got.json) ? got.json : null;
+}
+
 /** Say what happened to an idea (or an analyzed trade): offered, accepted, refused or not
  * interested. The app never sends an offer; this only remembers what the person did. */
 export async function markTradeOffer(

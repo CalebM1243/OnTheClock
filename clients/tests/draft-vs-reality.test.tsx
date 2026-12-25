@@ -256,7 +256,7 @@ describe("draft vs reality page", () => {
       return Promise.resolve(answer(200, REPORT));
     };
     render(<LeagueApp serverUrl={BASE} storage={store} fetch={fetch} now={() => 0} />);
-    openTab("Draft vs reality");
+    await openTab("Draft vs reality");
     expect(await screen.findByText("Draft grades in hindsight")).toBeTruthy();
     expect(urls.some((u) => u.endsWith(`/sleeper/leagues/${LEAGUE}/draft-report`))).toBe(true);
   });
@@ -276,7 +276,7 @@ describe("draft vs reality page", () => {
     const fetch: LeagueFetch = (url) =>
       Promise.resolve(answer(200, url.endsWith("/draft-report") ? REPORT : card));
     render(<LeagueApp serverUrl={BASE} storage={store} fetch={fetch} now={() => 0} />);
-    openTab("Season recap");
+    await openTab("Season recap");
     expect(await screen.findByText("Draft steal")).toBeTruthy();
     expect(screen.getByText("Draft bust")).toBeTruthy();
   });
