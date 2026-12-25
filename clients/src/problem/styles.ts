@@ -19,6 +19,8 @@ export const PROBLEM_CSS = `
 @media (max-width: 400px) { .otp-facts { grid-template-columns: minmax(0, 1fr); gap: 2px; } .otp-facts dd { margin-bottom: var(--ot-space-2); } }
 .otp-problem { color: var(--ot-bad); margin: 0; }
 .otp-thanks { margin: 0; }
+.otp-thanks:focus { outline: none; }
+.otp-actions a { display: inline-flex; align-items: center; min-height: var(--ot-control); }
 .otp-thanks:empty { display: none; }
 .otp-mine { list-style: none; margin: 0; padding: 0; }
 .otp-mine li { padding: var(--ot-space-3) 0; border-top: 1px solid var(--ot-line); }

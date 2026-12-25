@@ -7,7 +7,7 @@
  * person came from is read but the name in `?from=` (a fixed list, `site/problem-from`):
  * no address, no `#` part, no screenshot. The text is not saved in the browser.
  */
-import { useEffect, useMemo, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { JSX } from "preact";
 
 import type { MyReport, ProblemsAbout } from "../core/api.gen";
@@ -229,7 +229,14 @@ function ProblemForm(props: FormProps): JSX.Element {
         </p>
       )}
       <p class="otp-actions">
-        <button type="submit" class="ot-btn" data-kind="primary" disabled={!props.canSend}>
+        {/* While it sends it stays a stop for the keyboard, which would lose its place. */}
+        <button
+          type="submit"
+          class="ot-btn"
+          data-kind="primary"
+          disabled={!props.canSend && phase.kind !== "sending"}
+          aria-disabled={phase.kind === "sending"}
+        >
           {phase.kind === "sending" ? "Sending…" : "Send report"}
         </button>
       </p>
@@ -242,9 +249,14 @@ function Thanks(props: {
   readonly signedIn: boolean;
   readonly back: string | null;
 }): JSX.Element {
+  // The form leaves with the button that was pressed: the keyboard goes to the answer.
+  const line = useRef<HTMLParagraphElement>(null);
+  useLayoutEffect(() => {
+    if (props.sent && document.activeElement === document.body) line.current?.focus();
+  }, [props.sent]);
   return (
     <>
-      <p class="otp-thanks" role="status" aria-live="polite">
+      <p ref={line} class="otp-thanks" role="status" aria-live="polite" tabIndex={-1}>
         {props.sent ? "Thank you. Your report was sent." : ""}
         {props.sent && props.signedIn ? " You can see here when it's done." : ""}
       </p>
