@@ -13,6 +13,13 @@ from ontheclock.alerts_push.names import player_name
 from ontheclock.api.waivers import WaiverMove
 
 
+def span(move: WaiverMove, last_week: bool) -> str:
+    """The weeks a move's points cover, as the pages say it."""
+    if last_week or move.weeks == 1:
+        return "this week"
+    return "over the next weeks" if move.weeks is None else f"over the next {move.weeks} weeks"
+
+
 def only_after(move: WaiverMove) -> str:
     """``"Only after you get C.J. Stroud."`` (the dropped player, when he starts this
     week: ``"... Stroud: until then you need Sam Darnold."``); empty for a move that

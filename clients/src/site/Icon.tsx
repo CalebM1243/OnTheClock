@@ -47,6 +47,10 @@ const DRAWINGS: Record<string, readonly Part[]> = {
     "M22 21v-2a4 4 0 0 0-3-3.87",
     { tag: "circle", cx: "9", cy: "7", r: "4" },
   ],
+  "book-open": [
+    "M12 7v14",
+    "M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z",
+  ],
   "clipboard-list": [
     { tag: "rect", width: "8", height: "4", x: "8", y: "2", rx: "1", ry: "1" },
     "M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2",
@@ -61,6 +65,7 @@ const DRAWINGS: Record<string, readonly Part[]> = {
   plus: ["M5 12h14", "M12 5v14"],
   clock: ["M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z", "M12 7v5l3 2"],
   check: ["M20 6 9 17l-5-5"],
+  share: ["M12 2v13", "m16 6-4-4-4 4", "M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"],
   circle: [{ tag: "circle", cx: "12", cy: "12", r: "10" }],
   "triangle-alert": [
     "m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3",
@@ -79,6 +84,7 @@ type Part = string | { readonly [attribute: string]: string };
 
 export type IconName =
   | "trending-up"
+  | "share"
   | "list-ordered"
   | "clover"
   | "swords"
@@ -88,6 +94,7 @@ export type IconName =
   | "armchair"
   | "users"
   | "clipboard-list"
+  | "book-open"
   | "chevron-right"
   | "chevron-left"
   | "x"

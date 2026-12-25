@@ -16,33 +16,43 @@ Nothing is kept. League, team and player ids only go to Sleeper.
 
 from __future__ import annotations
 
+import re
 from collections import Counter
-from collections.abc import Iterable, Sequence
-from typing import Literal
+from collections.abc import Callable, Iterable, Sequence
+from typing import Any, Literal
 
 from pydantic import Field
+from pydantic.config import JsonDict
 
 from ontheclock.adapters.errors import NotFoundError
 from ontheclock.adapters.sleeper.client import SleeperClient
+from ontheclock.adapters.sleeper.mapping import map_league_kind, map_settings
 from ontheclock.adapters.sleeper.schemas import (
     SleeperDraft,
     SleeperLeague,
     SleeperPick,
     SleeperRoster,
+    SleeperTradedPick,
 )
-from ontheclock.domain.enums import RosterSlot
-from ontheclock.domain.models import DomainModel
+from ontheclock.domain.enums import DynastyDraftKind, RosterSlot
+from ontheclock.domain.models import DomainModel, dynasty_draft_kind
 from ontheclock.recommend.keepers import MAX_KEEPERS
+from ontheclock.sanity.leagues import MAX_TEAMS
 
+OMITTED: JsonDict = {"x-omitted": True}
+"""Left out of the answer unless it applies (the page's types mark it optional)."""
 MAX_LEAGUE_HOPS = 2
 """How far back through renewed leagues to look for a complete draft."""
 Lineup = Literal["1qb", "sf", "2qb"]
 Scoring = Literal["ppr", "half", "std"]
 Kind = Literal["snake", "linear", "auction"]
+LeftOut = Literal["receptions", "first_downs", "carries", "yardage_bonuses", "quarterback"]
 COMPLETE = "complete"
 MAX_PER_SLOT = 10
 """The most the pages take of one starting spot (a larger count would be dropped)."""
 MAX_BENCH = 30
+MAX_ROOKIE_ROUNDS = 10
+"""A rookie draft longer than this is taken for another kind of draft."""
 SETUP_SLOTS = (
     RosterSlot.QB,
     RosterSlot.RB,
@@ -57,8 +67,20 @@ SETUP_SLOTS = (
     RosterSlot.BENCH,
 )
 STARTED = frozenset({"drafting", "paused", COMPLETE})
+MAX_NAME = 60
 _MIN_DATE_MS = 1_577_836_800_000  # 2020-01-01
 _MAX_DATE_MS = 4_102_444_800_000  # 2100-01-01
+
+
+def format_name(kind: int | None, best_ball: int | None) -> str:
+    """ "guillotine", "best ball", "dynasty", "keeper" or "best ball dynasty" from Sleeper's
+    ``settings.type`` (1 keeper, 2 dynasty, 3 guillotine) and ``best_ball``; "" for a
+    one-year league."""
+    if kind == 3:
+        return "guillotine"
+    if best_ball == 1:
+        return "best ball dynasty" if kind == 2 else "best ball"
+    return {1: "keeper", 2: "dynasty"}.get(kind or 0, "")
 
 
 class LeagueFormat(DomainModel):
@@ -86,6 +108,27 @@ class LeagueFormat(DomainModel):
     drafted: bool = False
     """True once one of the league's drafts has started (drafting, paused or complete).
     A league with no draft at all has not drafted."""
+    scoring_left_out: tuple[LeftOut, ...] = ()
+    """Kinds of scoring the league has that the prep pages don't count."""
+    catch_points: float | None = None
+    """Points a catch, only when it is not one the pages offer (0, a half or 1)."""
+    league_teams: int | None = None
+    """The league's own number of teams, only when ``teams`` is cut from it."""
+    league_budget: int | None = None
+    """The draft's own auction budget, only when ``budget`` is cut from it."""
+    rookie_draft: bool = Field(default=False, exclude_if=lambda v: not v, json_schema_extra=OMITTED)
+    """The coming draft is a dynasty league's draft of rookies."""
+    draft_rounds: int | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    """A rookie draft's rounds; left out for any other draft."""
+    my_picks: tuple[int, ...] = Field(
+        default=(), exclude_if=lambda v: not v, json_schema_extra=OMITTED
+    )
+    """The overall numbers of your picks in a rookie draft, traded ones counted; left out
+    while the order isn't set."""
+    format_name: str = ""
+    """What sets the league apart, for its settings line (see :func:`format_name`)."""
 
 
 class ReadCandidate(DomainModel):
@@ -98,6 +141,9 @@ class ReadCandidate(DomainModel):
 
 class LeagueRead(DomainModel):
     format: LeagueFormat
+    name: str | None = None
+    """The league's name on Sleeper, cut to :data:`MAX_NAME` characters. Other people's
+    text: shown to the person who asked, never logged or kept."""
     candidates: tuple[ReadCandidate, ...]
     cost_season: str | None = None
     """The season of the draft the costs come from (``None``: none was found)."""
@@ -147,6 +193,35 @@ def scoring_of(scoring: dict[str, float]) -> tuple[Scoring, float]:
     return label, max(0.0, min(2.0, scoring.get("bonus_rec_te", 0.0)))
 
 
+_CATCH_BY_LENGTH = re.compile(r"rec_(\d+_\d+|\d+p)")
+_LEFT_OUT: tuple[tuple[LeftOut, Callable[[str], bool]], ...] = (
+    (
+        "receptions",
+        lambda key: (
+            key in ("bonus_rec_rb", "bonus_rec_wr") or bool(_CATCH_BY_LENGTH.fullmatch(key))
+        ),
+    ),
+    ("first_downs", lambda key: key.endswith("_fd") or key.startswith("bonus_fd_")),
+    ("carries", lambda key: key == "rush_att"),
+    ("yardage_bonuses", lambda key: key.startswith("bonus_") and "_yd_" in key),
+    ("quarterback", lambda key: key in ("pass_cmp", "pass_inc", "pass_att", "pass_sack")),
+)
+
+
+def left_out_of(scoring: dict[str, float]) -> tuple[tuple[LeftOut, ...], float | None]:
+    """``(scoring_left_out, catch_points)``. Only rules that pay (or take) something count;
+    keys not listed here are not read."""
+    paid = [key for key, points in scoring.items() if points != 0]
+    ppr = scoring.get("rec", 0.0)
+    odd = None if ppr in (0.0, 0.5, 1.0) else ppr
+    found = tuple(
+        code
+        for code, matches in _LEFT_OUT
+        if (code == "receptions" and odd is not None) or any(map(matches, paid))
+    )
+    return found, odd
+
+
 def format_of(
     league: SleeperLeague,
     upcoming: SleeperDraft | None,
@@ -156,7 +231,7 @@ def format_of(
 ) -> LeagueFormat:
     lineup, bench, flex, kicker = lineup_of(league.roster_positions)
     scoring, te_premium = scoring_of(league.scoring_settings)
-    teams = league.total_rosters or league.settings.num_teams or 12
+    league_teams = league.total_rosters or league.settings.num_teams or 12
     draft_type: Kind = "snake"
     reversal = 0
     slot = None
@@ -170,7 +245,8 @@ def format_of(
         reversal = upcoming.settings.reversal_round or 0
         slot = (upcoming.draft_order or {}).get(user_id)
         budget = upcoming.settings.budget or 200
-    teams = max(2, min(20, teams))
+    teams = max(2, min(20, league_teams))
+    left_out, catch_points = left_out_of(league.scoring_settings)
     return LeagueFormat(
         teams=teams,
         lineup=lineup,
@@ -185,6 +261,11 @@ def format_of(
         reversal_round=reversal,
         slot=slot if slot is not None and 1 <= slot <= teams else None,
         budget=max(1, min(1000, budget)),
+        scoring_left_out=left_out,
+        catch_points=catch_points,
+        league_teams=league_teams if league_teams != teams else None,
+        league_budget=budget if budget > 1000 else None,
+        format_name=format_name(league.settings.type, league.settings.best_ball),
         draft_date=draft_date,
         drafted=drafted,
         max_keepers=(
@@ -192,7 +273,52 @@ def format_of(
             if league.settings.max_keepers
             else None
         ),
+        **_rookie_draft(league, upcoming),
     )
+
+
+def _rookie_draft(league: SleeperLeague, upcoming: SleeperDraft | None) -> dict[str, Any]:
+    """The rookie fields of :class:`LeagueFormat`, by the rule the live draft uses."""
+    if upcoming is None or not 1 <= upcoming.settings.rounds <= MAX_ROOKIE_ROUNDS:
+        return {}
+    label = upcoming.metadata.scoring_type if upcoming.metadata else None
+    kind = dynasty_draft_kind(
+        map_league_kind(league),
+        label,
+        map_settings(upcoming).player_pool,
+        upcoming.settings.rounds,
+        sum(n for slot, n in slots_of(league.roster_positions).items() if slot.is_starter),
+    )
+    if kind is not DynastyDraftKind.ROOKIE:
+        return {}
+    return {"rookie_draft": True, "draft_rounds": upcoming.settings.rounds}
+
+
+def picks_of_roster(
+    draft: SleeperDraft, traded: Sequence[SleeperTradedPick], roster_id: int
+) -> tuple[int, ...]:
+    """The overall numbers of the picks ``roster_id`` holds in ``draft``. Empty while
+    Sleeper hasn't set who drafts from which spot: it then still puts every roster in a
+    column (the first in column 1), which is nobody's pick yet."""
+    if not draft.draft_order:
+        return ()
+    spots = {
+        spot: owner for spot, owner in (draft.slot_to_roster_id or {}).items() if owner is not None
+    }
+    teams, rounds = draft.settings.teams, draft.settings.rounds
+    if not spots or draft.type == "auction" or not 1 <= teams <= MAX_TEAMS:
+        return ()
+    moved = {(t.round, t.roster_id): t.owner_id for t in traded if t.season == draft.season}
+    reversal = draft.settings.reversal_round or 0
+    picks = []
+    for round_ in range(1, rounds + 1):
+        turn = round_ - 1 if reversal and round_ >= reversal else round_
+        forward = draft.type == "linear" or turn % 2 == 1
+        for spot, original in spots.items():
+            if 1 <= spot <= teams and moved.get((round_, original), original) == roster_id:
+                place = spot if forward else teams + 1 - spot
+                picks.append((round_ - 1) * teams + place)
+    return tuple(sorted(picks))
 
 
 def roster_of(rosters: Iterable[SleeperRoster], user_id: str) -> SleeperRoster:
@@ -275,8 +401,14 @@ async def read_league(
     picks = await client.get_draft_picks(last.draft_id) if last is not None else []
     auction = (last.type if last is not None else fmt.draft_type) == "auction"
     players = list(dict.fromkeys(roster.players or ()))
+    if fmt.rookie_draft and upcoming is not None:
+        traded = await client.get_traded_picks(upcoming.draft_id)
+        fmt = fmt.model_copy(
+            update={"my_picks": picks_of_roster(upcoming, traded, roster.roster_id)}
+        )
     return LeagueRead(
         format=fmt,
+        name=(league.name or "").strip()[:MAX_NAME] or None,
         candidates=costs_of(players, picks, auction, rounds_earlier),
         cost_season=last.season if last is not None else None,
         rounds_earlier=rounds_earlier,

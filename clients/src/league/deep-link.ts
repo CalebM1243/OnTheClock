@@ -1,6 +1,5 @@
 /**
- * The address a tapped alert opens: `/app/league/#leagues`, or `#lineup` (or `#waivers`,
- * `#trade`), with the
+ * The address a tapped alert opens: `/app/league/#leagues`, or `#lineup` (or `#waivers`, `#trade`), with the
  * league as `#lineup/sleeper/{league}/{username}` or `#lineup/espn/{league}`. It is after the `#`,
  * so no league or username reaches a server's request log. No browser globals here.
  */

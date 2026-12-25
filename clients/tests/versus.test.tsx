@@ -8,7 +8,7 @@ import { looksLikeBoth } from "../src/league/both-load";
 import { LeagueApp } from "../src/league/LeagueApp";
 import { savePlatform, type LeagueFetch } from "../src/league/load";
 import { browserTabHistory } from "../src/league/tab-history";
-import { benchRows, isLower } from "../src/league/Versus";
+import { benchRows, isLower, playOrder } from "../src/league/Versus";
 
 afterEach(() => {
   cleanup();
@@ -199,6 +199,27 @@ describe("both lineups on the League page", () => {
     expect(second?.[0]).toMatch(/5\.0.*proj 18\.4/);
   });
 
+  it("a defender we don't rate shows his points and no projection", async () => {
+    const defender = man("Defender", { position: null, team: null, projected: 0, low: 0, high: 0 });
+    const scored = { ...defender, scored: 6.5, projected: 6.5, low: 6.5, high: 6.5 };
+    await open({
+      both: {
+        seats: [
+          { slot: "LB", mine: scored, theirs: defender },
+          { slot: "DL", mine: scored, theirs: { ...scored, scored: 3 } },
+        ],
+      },
+    });
+    await see();
+    expect(cells().slice(0, 2)).toEqual([
+      ["Defender6.5", "LB", "Defendernot rated"],
+      ["Defender6.5", "DL", "Defender3.0"],
+    ]);
+    // Only the lower of two scores is dimmed, never a man without one.
+    const lower = [...document.querySelectorAll('[data-lower="true"]')];
+    expect(lower.map((one) => one.textContent)).toEqual(["Defender3.0"]);
+  });
+
   it("a long slot name is shortened", async () => {
     await open({ both: { seats: [{ slot: "SUPER_FLEX", mine: man("Al On", {}), theirs: null }] } });
     await see();
@@ -228,7 +249,7 @@ describe("both lineups on the League page", () => {
   it("the way back on the page and the tab's own button both close it", async () => {
     await open();
     await see();
-    fireEvent.click(screen.getByRole("button", { name: "Back to Lineup" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Back to Lineup/ }));
     expect(link()).not.toBeNull();
     await see();
     fireEvent.click(screen.getByRole("button", { name: "Lineup" }));
@@ -267,6 +288,49 @@ describe("both lineups on the League page", () => {
     fireEvent.click(link() as HTMLElement);
     expect(await screen.findByRole("alert")).toBeTruthy();
     expect(screen.getByRole("button", { name: /Try again/ })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Back to Lineup" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Back to Lineup/ })).toBeTruthy();
+  });
+});
+
+describe("who is still to play comes first (#1718)", () => {
+  const done = (name: string): LineupPlayerOut => man(name, { scored: 8, low: 8, high: 8 });
+  const row = (slot: string, mine: LineupPlayerOut | null, theirs: LineupPlayerOut | null) => ({
+    slot,
+    mine,
+    theirs,
+  });
+  const heads = (rows: Parameters<typeof playOrder>[0]) =>
+    playOrder(rows).map(({ head, rows: of }) => [head, of.map(({ slot }) => slot)]);
+
+  it("once half the rows are done", () => {
+    const rows = [
+      row("QB", done("a"), done("b")),
+      row("RB", done("c"), man("d")),
+      row("WR", done("e"), done("f")),
+      row("TE", man("g"), done("h")),
+    ];
+    expect(heads(rows)).toEqual([
+      ["Still to play", ["RB", "TE"]],
+      ["Done", ["QB", "WR"]],
+    ]);
+  });
+
+  it("keeps the table's order before that, and when nobody or everybody is done", () => {
+    const asItIs = [[null, ["QB", "RB", "WR"]]];
+    const early = [
+      row("QB", done("a"), done("b")),
+      row("RB", man("c"), man("d")),
+      row("WR", man("e"), man("f")),
+    ];
+    expect(heads(early)).toEqual(asItIs);
+    expect(heads(early.map(({ slot }) => row(slot, done("a"), done("b"))))).toEqual(asItIs);
+  });
+
+  it("does not count one who was ruled out, or an empty spot", () => {
+    const out = man("out", { injury: "Out", projected: 0 });
+    expect(heads([row("QB", done("a"), out), row("RB", man("c"), null)])).toEqual([
+      ["Still to play", ["RB"]],
+      ["Done", ["QB"]],
+    ]);
   });
 });

@@ -147,6 +147,19 @@ async function main() {
                 ".ots-pages a:not([aria-current])",
                 `${colorScheme}: page links`,
             );
+            // A phone's width: the bar at the bottom marks the page by its address under /app/.
+            await prep.setViewportSize({ width: 390, height: 844 });
+            await prep.evaluate(() => {
+                const place = document.querySelector('.ot-bar a[href="/app/board/"]');
+                place.setAttribute("aria-current", "page");
+            });
+            await standsOut(
+                prep,
+                '.ot-bar a[aria-current="page"]',
+                ".ot-bar a:not([aria-current])",
+                `${colorScheme}: the phone's bar`,
+            );
+            await prep.setViewportSize({ width: 1280, height: 720 });
             await standsOut(
                 prep,
                 'button.otb-chip[aria-pressed="true"]',
@@ -158,8 +171,8 @@ async function main() {
             const practice = await open(at(dashboard, "/practice/index.html"));
             await standsOut(
                 practice,
-                '.ot-seg [aria-checked="true"]',
-                '.ot-seg [aria-checked="false"]',
+                ".ot-seg label:has(input:checked)",
+                ".ot-seg label:has(input:not(:checked))",
                 `${colorScheme}: practice choices`,
             );
             await practice.close();

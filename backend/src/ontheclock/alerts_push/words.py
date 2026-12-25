@@ -13,3 +13,9 @@ OPEN_SATURDAY = "Open your league on ESPN before Sunday, so your lineup can be c
 """The Saturday evening message's line for an ESPN league not read this NFL week."""
 NOT_READ = ("Couldn't check ", "Open your league ")
 """How a line starts when it holds nothing to do, only that a league wasn't read."""
+
+DROP_FIRST = "Drop a player first: "
+LOCKED = f"{DROP_FIRST}your lineup is locked."
+"""Before everything else said of a Sleeper team with too many players (issue #1634)."""
+PICKUPS_LOCKED = f"{DROP_FIRST}your pickups are locked."
+"""The same, before moves that only add players."""

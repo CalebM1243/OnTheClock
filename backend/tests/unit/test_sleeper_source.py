@@ -640,9 +640,21 @@ async def test_gives_up_after_repeated_failures(
 
 async def test_stops_after_max_watch_time(driver: Driver, sleeper_client: SleeperClient) -> None:
     driver.fake.responses[DRAFT] = driver.fake.responses[DRAFT] | {"status": "pre_draft"}
-    with pytest.raises(WatchTimeoutError, match="after 300s"):
+    with pytest.raises(WatchTimeoutError, match="for a long time"):
         await collect(driver.source(sleeper_client, max_watch_seconds=300))
     assert driver.now == 300  # stopped on the first check past the deadline
+
+
+async def test_every_pick_starts_the_watch_again(
+    driver: Driver, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
+) -> None:
+    """A slow draft goes on for weeks: the time runs from its last pick."""
+    driver.fake.responses[PICKS] = all_picks[:10]
+    for at, count in ((250, 11), (500, 12), (750, 13)):
+        driver.at(at, set_picks(all_picks[:count]))
+    with pytest.raises(WatchTimeoutError):
+        await collect(driver.source(sleeper_client, max_watch_seconds=300))
+    assert 1050 <= driver.now < 1100
 
 
 async def test_consumer_can_stop_early(driver: Driver, sleeper_client: SleeperClient) -> None:

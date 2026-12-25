@@ -332,9 +332,9 @@ class _Service:
     def injuries_known(self, season: str, week: int) -> bool:
         return True
 
-    async def advice(self, league_id: str, username: str, **asked: Any) -> Any:
+    async def advice_and_roster_size(self, league_id: str, username: str, **asked: Any) -> Any:
         self.asked.append(asked)
-        return self.live
+        return self.live, None
 
 
 def _live(**more: Any) -> Any:
