@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/preact";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { DynastyTradeOut, DynastyTradeValues } from "../src/core/api.gen";
@@ -237,6 +237,20 @@ describe("the page's pieces", () => {
       "1 player(s) aren't on the dynasty list",
     );
   });
+
+  it("says superflex managers pay less for later years' picks, and only then", () => {
+    const today = "Picks are valued without a discount for being a year or two away.";
+    const later =
+      "Later years' picks aren't marked down here. Superflex managers usually pay about a " +
+      "sixth less for them.";
+    const superflex: DynastyTradeOut = { ...TRADE, format: "sf" };
+    expect(detail(superflex, true)).toContain(later);
+    expect(detail(superflex, true)).not.toContain(today);
+    for (const other of [detail(superflex, false), detail(TRADE, true), detail(TRADE, false)]) {
+      expect(other).toContain(today);
+      expect(other).not.toContain("Superflex managers");
+    }
+  });
 });
 
 describe("DynastyApp", () => {
@@ -319,6 +333,26 @@ describe("DynastyApp", () => {
     expect(screen.getByRole("button", { name: "Superflex" }).getAttribute("aria-pressed")).toBe(
       "true",
     );
+  });
+
+  it.each([
+    ["2028", true],
+    ["2027", false],
+  ])("knows whether a superflex trade's %s pick is a later year's", async (season, later) => {
+    const { calls, fetch } = server(true, { ...TRADE, format: "sf" });
+    app(true, fetch);
+    await screen.findByRole("table", { name: "Player values" });
+    fireEvent.click(screen.getByRole("button", { name: "Superflex" }));
+    // The new format's values start the trade over, so wait until they are in.
+    await waitFor(() => expect(calls.some((c) => c.url.endsWith("format=sf"))).toBe(true));
+    await act(() => new Promise((done) => setTimeout(done, 0)));
+    fireEvent.click(screen.getByRole("button", { name: "Check a trade" }));
+    add("pick", "You get");
+    fireEvent.change(screen.getByLabelText("Season"), { target: { value: season } });
+    fireEvent.click(screen.getByRole("button", { name: "Add pick" }));
+    fireEvent.click(screen.getByRole("button", { name: "Check the trade" }));
+    await screen.findByText(/You give more/);
+    expect(screen.queryByText(/usually pay about a sixth less/) !== null).toBe(later);
   });
 
   it("opens the values first and keeps the view in the address", async () => {
