@@ -11,6 +11,7 @@
             :root {
                 color-scheme: dark;
                 --ot-bg: #1a1210;
+                --ot-surface: #261b17;
                 --ot-text: #f8f1e6;
                 --ot-raised: #33251f;
                 --ot-btn: var(--ot-raised);
@@ -23,6 +24,14 @@
                 --ot-accent-mark: #ffb224;
                 --ot-mark-starter: #ffb224;
                 --ot-mark-backup: #f6f1e6;
+                /* The text size asked for, as on the other pages (site/tokens.ts). */
+                --ot-u: clamp(1px, calc(1rem / 16), 2px);
+            }
+            @supports (font: -apple-system-body) and (-webkit-touch-callout: default) {
+                :root {
+                    font: -apple-system-body;
+                    --ot-u: clamp(1px, calc(1rem / 17), 2px);
+                }
             }
             @media (prefers-color-scheme: light) {
                 :root:not([data-theme="dark"]) {
@@ -69,7 +78,7 @@
                 background: var(--ot-bg);
                 color: var(--ot-text);
                 font:
-                    16px/1.6 system-ui,
+                    calc(15 * var(--ot-u)) / 1.6 system-ui,
                     -apple-system,
                     "Segoe UI",
                     Roboto,
@@ -77,9 +86,15 @@
             }
             main {
                 overflow-wrap: anywhere;
-                max-width: 44rem;
+                max-width: 1080px;
+                box-sizing: border-box;
                 margin: 0 auto;
-                padding: 2rem 1.25rem 4rem;
+                padding: 20px max(20px, env(safe-area-inset-right))
+                    max(4rem, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+            }
+            /* The text keeps a reading width, starting at the page's left edge (#1384). */
+            main > * {
+                max-width: 680px;
             }
             h1,
             h2 {
@@ -87,13 +102,17 @@
                     "Barlow Condensed", "Barlow Condensed Fallback", "Arial Narrow", sans-serif;
             }
             h1 {
-                font-size: 1.6rem;
-                line-height: 1.25;
+                font-size: calc(32 * var(--ot-u));
+                line-height: 1.1;
+                margin: 0 0 8px;
             }
             h2 {
-                font-size: 1.15rem;
+                font-size: calc(20 * var(--ot-u));
                 margin-top: 2rem;
                 color: var(--ot-text);
+            }
+            h3 {
+                font-size: 15px;
             }
             a {
                 color: var(--ot-link);
@@ -120,7 +139,7 @@
                 max-width: min(100%, 22rem);
             }
             figcaption {
-                font-size: 0.9rem;
+                font-size: calc(13 * var(--ot-u));
                 margin-top: 0.4rem;
             }
             /* Every link stands on its own line, tall enough to tap. */
@@ -145,11 +164,11 @@
                 max-width: 1080px;
                 margin: 0 auto;
                 box-sizing: border-box;
-                font-size: 14px;
+                font-size: calc(13 * var(--ot-u));
             }
             .site-bar {
                 padding: 0 20px;
-                margin-top: 36px;
+                margin-top: 20px;
             }
             .site-line {
                 display: flex;
@@ -162,13 +181,11 @@
             }
             .site-bar .site-name {
                 display: inline-flex;
+                flex-wrap: wrap;
                 align-items: center;
-                gap: 10px;
+                gap: 8px;
                 padding: 0;
                 min-height: 40px;
-                font-size: 20px;
-                font-weight: 700;
-                letter-spacing: -0.01em;
                 color: var(--ot-text);
                 text-decoration: none;
             }
@@ -176,7 +193,13 @@
                 color: var(--ot-accent-mark);
             }
             .site-name b {
-                font-weight: inherit;
+                width: 3.3em;
+                white-space: nowrap;
+                font-family:
+                    "Barlow Condensed", "Barlow Condensed Fallback", "Arial Narrow", sans-serif;
+                font-size: calc(32 * var(--ot-u));
+                font-weight: 700;
+                line-height: 1;
             }
             .site-row {
                 display: flex;
@@ -241,14 +264,6 @@
                 width: 1px;
                 background: #3a4553;
             }
-            .site-fold nav a.site-account {
-                margin: 8px 0 0;
-                border-top: 1px solid #2a323d;
-                border-radius: 0 0 8px 8px;
-            }
-            .site-fold {
-                display: none;
-            }
             @media (max-width: 559px) {
                 .site-bar {
                     padding: 0 12px;
@@ -268,50 +283,120 @@
             @media (max-width: 720px) {
                 .site-line {
                     padding-bottom: 8px;
+                    min-height: 53px;
+                    box-sizing: border-box;
                 }
+            }
+            .site-tabs,
+            .site-foot a.site-phone {
+                display: none;
+            }
+            @media (max-width: 720px), (max-height: 450px) and (pointer: coarse) {
                 .site-row {
                     display: none;
                 }
-                .site-fold {
-                    display: block;
+                .site-foot {
+                    display: grid;
+                    grid-template-columns: repeat(2, minmax(0, 200px));
+                    justify-content: center;
+                    gap: 0 12px;
                 }
-                .site-fold[open] {
-                    flex: 1 1 100%;
+                .site-foot a,
+                .site-foot a.site-phone {
+                    display: inline-flex;
+                    justify-content: center;
+                    text-align: center;
                 }
-                .site-fold summary {
-                    display: flex;
-                    width: fit-content;
-                    margin-left: auto;
-                    align-items: center;
-                    min-height: 44px;
+                .site-tabs {
+                    display: grid;
+                    grid-template-columns: repeat(5, minmax(0, 1fr));
+                    position: fixed;
+                    left: 0;
+                    right: 0;
+                    bottom: 0;
+                    height: calc(68px + env(safe-area-inset-bottom, 0px));
+                    padding: 0 env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px)
+                        env(safe-area-inset-left, 0px);
                     box-sizing: border-box;
-                    padding: 0 14px;
-                    border: 1px solid var(--ot-line-strong);
-                    border-radius: 10px;
-                    background: var(--ot-btn);
-                    font-weight: 600;
-                    cursor: pointer;
+                    z-index: 20;
+                    background: var(--ot-surface);
+                    border-top: 1px solid var(--ot-line);
                 }
-                .site-fold nav {
-                    margin-top: 8px;
+                .site-tabs a {
                     display: flex;
                     flex-direction: column;
+                    align-items: center;
+                    justify-content: center;
+                    gap: 4px;
+                    min-width: 0;
+                    border-top: 3px solid transparent;
+                    color: var(--ot-muted);
+                    font-size: min(max(12px, 0.75rem), 4vw);
+                    line-height: 1.2;
+                    text-decoration: none;
+                    white-space: nowrap;
                 }
-                .site-fold nav a {
-                    min-height: 44px;
+                body {
+                    padding-bottom: calc(68px + env(safe-area-inset-bottom, 0px));
+                }
+                html {
+                    scroll-padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+                }
+            }
+            @media (min-width: 480px) and (max-height: 450px) and (pointer: coarse) {
+                .site-tabs {
+                    height: calc(48px + env(safe-area-inset-bottom, 0px));
+                }
+                .site-tabs a {
+                    flex-direction: row;
+                    gap: 6px;
+                }
+                body {
+                    padding-bottom: calc(48px + env(safe-area-inset-bottom, 0px));
+                }
+            }
+            @media (max-width: 720px) and (max-height: 400px) and (pointer: fine) {
+                .site-tabs {
+                    position: static;
+                }
+                body {
+                    padding-bottom: 0;
+                }
+                html {
+                    scroll-padding-bottom: 0;
                 }
             }
             @media print {
                 .site-bar,
-                .site-foot {
+                .site-foot,
+                .site-tabs {
                     display: none;
                 }
             }
             /* A computer: the bar and the footer are as wide as the app's (site/wide.ts). */
             @media (min-width: 1200px) {
+                main,
                 .site-bar,
                 .site-foot {
                     max-width: clamp(1180px, 92vw, 1480px);
+                }
+            }
+            /* A phone: the same side margin as every other page (#1384). */
+            @media (max-width: 559px) {
+                main,
+                .site-bar,
+                .site-foot {
+                    padding-left: max(12px, env(safe-area-inset-left));
+                    padding-right: max(12px, env(safe-area-inset-right));
+                }
+                main {
+                    /* The title where every page has it. */
+                    padding-top: 16px;
+                }
+            }
+            @media (min-width: 641px) and (max-height: 450px) {
+                main {
+                    padding-top: 8px;
                 }
             }
         </style>
@@ -391,17 +476,6 @@
                     <a href="/app/guide/" aria-current="page">Guide</a>
                     <a class="site-account" href="/app/account/">Account</a>
                 </nav>
-                <details class="site-fold">
-                    <summary>Menu</summary>
-                    <nav aria-label="Handcuff pages">
-                        <a href="/app/league/">League</a>
-                        <a href="/app/">Draft</a>
-                        <a href="/app/board/">Prep</a>
-                        <a href="/app/stats/">Results</a>
-                        <a href="/app/guide/" aria-current="page">Guide</a>
-                        <a class="site-account" href="/app/account/">Account</a>
-                    </nav>
-                </details>
             </div>
         </header>
         <main>
@@ -490,9 +564,9 @@
             </figure>
             <ol>
                 <li>
-                    <strong>Sign in</strong> with the Google account you were invited with. If you
-                    were given an access key (it starts with otc_) instead, open "Another server, or
-                    an access key" at the bottom, paste it in the access key box and click Save.
+                    <strong>Sign in</strong> the way the page asks: with the Google account you were
+                    invited with, or by pasting your access key (it starts with otc_) and pressing
+                    <strong>Save key</strong>.
                 </li>
                 <li>
                     <strong>Check my setup</strong> makes sure the server answers and lets you in.
@@ -690,9 +764,9 @@
             <h2 id="phone">5. On a phone</h2>
             <p>
                 For a Sleeper draft on a phone, open Handcuff on the web, sign in (or enter your
-                access key), and paste the draft's link. Both boxes need to be filled before
-                <strong>Follow the draft</strong> remembers your key. You get the same panel, full
-                screen.
+                access key), paste the draft's link and press <strong>Follow the draft</strong>. If
+                your Sleeper league is saved here, press <strong>Follow</strong> and its name
+                instead. You get the same panel, full screen.
             </p>
             <p>
                 For an ESPN draft, join the draft room on your computer with the extension on, then
@@ -721,14 +795,13 @@
 
             <h2 id="before">6. Before the draft</h2>
             <p>
-                The menu at the top has five links: League, Draft, Prep, Results and Guide. Prep and
-                Results are groups: each page in them is still its own page, and a row of links
-                under the header moves between them. A footer has the rest (Dynasty trades, your
-                account, privacy and terms). Pages that use your account show a
-                <strong>Sign in with Google</strong> button (use the Google account you were invited
-                with), with "Use an access key instead" under it, and bring you back to the same
-                page after. A browser sign-in ends after 30 days unused, so you may see it again
-                later.
+                The menu at the top (behind <strong>Menu</strong> on a phone) has six links: League,
+                Draft, Prep, Results, Guide and Account. Prep and Results are groups: each page in
+                them is still its own page, and a row of links under the header moves between them.
+                A footer has the rest (Dynasty trades, privacy and terms). Pages that use your
+                account ask you to sign in with your access key, or with Google where they show that
+                button, and bring you back to the same page after. A browser sign-in ends after 30
+                days unused, so you may see it again later.
             </p>
             <h3>Prep</h3>
             <p>
@@ -739,19 +812,19 @@
                 in your draft spot from ESPN's draft order), or a Sleeper league's link or username.
                 If the box says a league's settings were not read, press
                 <strong>Fill in from this league</strong>. Where your draft spot isn't known, the
-                Sheet says it is made for pick 1.
+                Sheet is made for the 1st pick until you choose your spot.
             </p>
             <ul>
                 <li>
-                    <a href="/app/board/">Prep board</a>: before the draft, every player in value
-                    tiers for your scoring and league size, the players the room takes much earlier
-                    or later than our value (sleepers and overvalued), whose ADP has moved in the
-                    last week, and your own tags and notes, which show as badges in the draft panel.
-                    The <strong>My notes</strong> tab can
-                    <strong>Save my notes to a file</strong> and
+                    <a href="/app/board/">Board</a>: before the draft, every player in value tiers
+                    for your scoring and league size (in an auction with prices, before a rookie
+                    draft the rookies), the players other managers take much later or earlier than
+                    we would (bargains and overpriced), whose average pick has moved in the last
+                    week, and your own tags and notes, which show as badges in the draft panel. The
+                    <strong>My notes</strong> tab can <strong>Save my notes to a file</strong> and
                     <strong>Load notes from a file</strong>, so they survive if the server's copy is
-                    ever lost. Under <strong>Your league</strong>, a <strong>Get ready</strong>
-                    list shows what is done and what is left before your draft.
+                    ever lost. In your league's row, <strong>to do</strong> opens the list of what
+                    is done and what is left before your draft.
                 </li>
                 <li>
                     <a href="/app/practice/">Practice</a>: draft a whole league, snake or auction,
@@ -795,7 +868,7 @@
                     the advice, with a verdict.
                 </li>
                 <li>
-                    <a href="/app/rewind/">Draft rewind</a> (Sleeper): replay one of your past
+                    <a href="/app/rewind/">Your past draft</a> (Sleeper): replay one of your past
                     drafts with the advice in your seat, and compare the two teams on how the season
                     really went. Everyone else keeps their real picks.
                 </li>
@@ -849,11 +922,11 @@
             </p>
             <p>
                 Before a league's draft, the This week, Lineup, Waivers and Trades buttons show a
-                card instead: <strong>Your draft hasn't happened yet</strong>, with
-                <strong>Follow this league's draft</strong> (Sleeper) and
-                <strong>Practice in this league</strong>. The tabs start working with week 1. Once
-                the season is over, This week becomes <strong>Off-season</strong>: how your season
-                ended, and what to do until kickoff.
+                card instead. It says how many days are left, once your league has set a date, with
+                <strong>Practice in this league</strong>. On draft day a Sleeper league also has
+                <strong>Follow this league's draft</strong>. The tabs start working with week 1.
+                Once the season is over, This week becomes <strong>Off-season</strong>: how your
+                season ended, and what to do until kickoff.
             </p>
             <p>
                 An ESPN league's rosters and projections are from the last time you opened it on
@@ -872,9 +945,9 @@
                     <strong>Waivers</strong>: who to add and drop this week, from projected points
                     over the next few weeks, and the players Sleeper managers are adding fastest. A
                     separate list suggests a defense to stream for this week only, from the betting
-                    line. Kickers are left alone. News alerts at the top list your injured and
-                    questionable players and what each costs you this week. It never makes a claim
-                    for you.
+                    line. It suggests no kicker for the week. News alerts at the top list your
+                    injured and questionable players and what each costs you over the weeks left. It
+                    never makes a claim for you.
                 </li>
                 <li>
                     <strong>This week</strong>: everything to do now on one screen, from the Lineup
@@ -926,6 +999,16 @@
                     the points of the best lineup the roster allowed.
                 </li>
                 <li>
+                    <strong>Week recap</strong>: what happened in the last finished week: the lead
+                    game and every other game in a few sentences, the awards, the power ranks and
+                    the game to watch next. "Copy for the group chat" puts a short version (under
+                    700 characters) on your clipboard; "Copy for your own AI" copies the week's
+                    facts and instructions for an assistant you already use (the team and player
+                    names go with it). The sentences are fixed wordings filled from the week's
+                    numbers: no model, no cost. Only finished weeks, with the team names managers
+                    gave.
+                </li>
+                <li>
                     <strong>Rivalries</strong>: your record, streak and points against each
                     leaguemate over the seasons the server could read, plus the five closest games
                     and the five biggest blowouts. Regular season only; games with managers who left
@@ -950,8 +1033,9 @@
                     <strong>Trades</strong>: pick the players each team would give and see what the
                     trade is worth to each team, in projected points over the rest of the regular
                     season: the change in the projected points of its best starting lineup. Nothing
-                    is sent to your league. Near your league's trade deadline, the tab says when
-                    trades close.
+                    is sent to your league. When there are offers worth making,
+                    <strong>Find a trade</strong> lists them. Near your league's trade deadline, the
+                    tab says when trades close.
                 </li>
             </ul>
 
@@ -984,9 +1068,9 @@
             <p>
                 Handcuff can send a message to your phone shortly before a kickoff, only when your
                 lineup needs a change: a starter who is out or on a bye, or a swap worth a point or
-                more. The one other message says a league couldn't be read and its lineup wasn't
-                checked, so silence means nothing needed doing. It works for Sleeper and ESPN
-                leagues, costs nothing, and never changes your lineup itself.
+                more. If a league couldn't be read, a message says its lineup wasn't checked, so
+                silence means nothing needed doing. It works for Sleeper and ESPN leagues, costs
+                nothing, and never changes your lineup itself.
             </p>
             <ol>
                 <li>
@@ -996,8 +1080,8 @@
                 <li>
                     iPhone or iPad only: Apple only allows alerts from an app on your Home Screen.
                     The <strong>Phone alerts</strong> card shows the steps: Share, Add to Home
-                    Screen, then open Handcuff from there. It opens on the League page: press
-                    <strong>Sign in with Google</strong> there and you come back to the same page.
+                    Screen, then open Handcuff from there. It opens on the League page: if it asks,
+                    sign in there once more.
                 </li>
                 <li>
                     Press <strong>Turn on alerts</strong>. That one tap also switches on
@@ -1012,11 +1096,11 @@
                 <strong>Alert me before kickoff for this league</strong> on its Lineup tab. The
                 optional box
                 <strong
-                    >Also waiver moves: the evening before claims run, Sunday and Monday
-                    night</strong
+                    >Also waiver moves: the evening before claims run, Sunday and Monday night, and
+                    before your trade deadline</strong
                 >
                 adds waiver messages: one the evening before your league's waiver claims run, and
-                others on game days.
+                others on game days. It also tells you two days before your league's trade deadline.
             </p>
             <p>What you get:</p>
             <ul>
@@ -1120,9 +1204,7 @@
                 <li>
                     <strong>The server is down on draft night.</strong> The panel reconnects by
                     itself when it comes back. Print the
-                    <a href="/app/cheatsheet/">Cheat sheet</a> the day before as a paper backup. If
-                    you run your own copy, it can be started on your own PC in about a minute
-                    (docs/DRAFT_DAY.md); otherwise tell the person who invited you.
+                    <a href="/app/cheatsheet/">Cheat sheet</a> the day before as a paper backup.
                 </li>
                 <li>
                     <strong>The wrong team.</strong> Tap the My team bar at the bottom of the panel,
@@ -1130,9 +1212,15 @@
                 </li>
             </ul>
             <p>
+                <strong>Not covered yet:</strong> Yahoo leagues, and defensive players (IDP). A
+                league that starts them still works, but you pick your defenders yourself.
+            </p>
+            <p>
                 Still stuck? Tell the person who invited you what the panel or the settings page
                 says. When the panel shows a problem, <strong>Copy diagnostics</strong> copies the
-                details to send them.
+                details to send them. Anything that looks wrong or off can also be sent from
+                <strong>Report a problem</strong>, at the bottom of every page. It shows exactly
+                what it sends before you press Send.
             </p>
             <h2 id="your-data">Your data</h2>
             <p>
@@ -1148,10 +1236,116 @@
                 <a href="../fonts/OFL.txt">SIL Open Font License</a>.
             </p>
         </main>
+        <nav class="site-tabs" aria-label="Handcuff places">
+            <a href="/app/league/"
+                ><svg
+                    width="23"
+                    height="23"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                >
+                    <path d="m13 19 6-6" />
+                    <path
+                        d="M14.5 17.5 3.586 6.586A2 2 0 0 1 3 5.172V3h2.172a2 2 0 0 1 1.414.586L17.5 14.5"
+                    />
+                    <path
+                        d="m14.828 6.172 2.586-2.586A2 2 0 0 1 18.828 3H21v2.172a2 2 0 0 1-.586 1.414l-2.586 2.586"
+                    />
+                    <path d="m16 16 4 4" />
+                    <path d="m19 21 2-2" />
+                    <path d="m5 14 4 4" />
+                    <path d="m5 21-2-2" />
+                    <path d="M7.5 16.5 4 20" /></svg
+                >League</a
+            >
+            <a href="/app/"
+                ><svg
+                    width="23"
+                    height="23"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                >
+                    <path d="M11 5h10" />
+                    <path d="M11 12h10" />
+                    <path d="M11 19h10" />
+                    <path d="M4 4h1v5" />
+                    <path d="M4 9h2" />
+                    <path d="M6.5 20H3.4c0-1 2.6-1.925 2.6-3.5a1.5 1.5 0 0 0-2.6-1.02" /></svg
+                >Draft</a
+            >
+            <a href="/app/board/"
+                ><svg
+                    width="23"
+                    height="23"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                >
+                    <rect width="8" height="4" x="8" y="2" rx="1" ry="1" />
+                    <path
+                        d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"
+                    />
+                    <path d="M12 11h4" />
+                    <path d="M12 16h4" />
+                    <path d="M8 11h.01" />
+                    <path d="M8 16h.01" /></svg
+                >Prep</a
+            >
+            <a href="/app/stats/"
+                ><svg
+                    width="23"
+                    height="23"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                >
+                    <path d="M16 7h6v6" />
+                    <path d="m22 7-8.5 8.5-5-5L2 17" /></svg
+                >Results</a
+            >
+            <a href="/app/account/"
+                ><svg
+                    width="23"
+                    height="23"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                >
+                    <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                    <path d="M16 3.128a4 4 0 0 1 0 7.744" />
+                    <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+                    <circle cx="9" cy="7" r="4" /></svg
+                >Account</a
+            >
+        </nav>
         <footer class="site-foot" aria-label="More Handcuff pages">
+            <a class="site-phone" href="/app/guide/" aria-current="page">Guide</a>
             <a href="/app/dynasty/">Dynasty trades</a>
             <a href="/app/privacy/">Privacy</a>
             <a href="/app/terms/">Terms</a>
+            <a href="/app/problem/?from=guide">Report a problem</a>
         </footer>
     </body>
 </html>

@@ -612,3 +612,33 @@ describe("checks that overlap or restart (#1007 review, round 2)", () => {
     expect(seen.filter((text) => text.includes("Cam Ward"))).toEqual([]);
   });
 });
+
+describe("an empty defender spot (#1654)", () => {
+  const backer = move(player("Austin Booker", "LB", "CHI"));
+  const paged = () => screen.getByText(/No one on your bench fits|Pick a defender/).textContent;
+
+  it("names the free defender in an ESPN league, which has numbers for him", async () => {
+    show(lineup("LB"), () => Promise.resolve(answer(200, advice(backer))), "espn");
+    await screen.findByText(/Free now: Austin Booker/);
+    expect(paged()).toBe("No one on your bench fits. Free now: Austin Booker (LB · CHI).");
+    expect(screen.getByRole("button", { name: "See the pickup on Waivers" })).toBeTruthy();
+  });
+
+  it("sends to ESPN when nobody free fits", async () => {
+    show(lineup("DB"), () => Promise.resolve(answer(200, advice(backer))), "espn");
+    await screen.findByText("Pick a defender on ESPN.");
+    expect(screen.queryByRole("button", { name: "See the pickup on Waivers" })).toBeNull();
+  });
+
+  it("says the same as before in a Sleeper league", async () => {
+    show(lineup("LB"), () => Promise.resolve(answer(200, advice(backer))));
+    await screen.findByText("Pick a defender on Sleeper: we don't rate them.");
+    expect(screen.queryByText(/Austin Booker/)).toBeNull();
+  });
+
+  it.each(["DL", "LB", "DB"])("lets a %s take his own spot and the IDP flex", (position) => {
+    expect(slotTakes(position, position)).toBe(true);
+    expect(slotTakes("IDP_FLEX", position)).toBe(true);
+    expect(slotTakes("FLEX", position)).toBe(false);
+  });
+});

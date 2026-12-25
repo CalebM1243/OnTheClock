@@ -20,10 +20,12 @@ from ontheclock.adapters.errors import (
     PlatformUnavailableError,
     UnexpectedPayloadError,
 )
+from ontheclock.api.league_names import own_team
 from ontheclock.api.look_back import history_is_current
+from ontheclock.api.my_team import MyUser, sleeper_my_team
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.transactions import OMITTED_WHEN_OFF, EspnLeagueId, get_card_store, get_service
-from ontheclock.api.waivers import _caller_key, league_place
+from ontheclock.api.waivers import OMITTED, _caller_key, league_place
 from ontheclock.domain.models import DomainModel
 from ontheclock.league_copies import Kind, restored
 from ontheclock.transactions.draft import DraftCard, PickGrade, TeamDraft
@@ -138,6 +140,10 @@ class SeasonDraftReport(DomainModel):
     round_bests: list[SeasonDraftRound]
     team_names: dict[str, str] = Field(default_factory=dict)
     """Team number (as text) to the name the platform shows; missing = "Team N"."""
+    my_team: int | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    """The person's own team, when it is known."""
     read_at: datetime | None = None
     only_season: str | None = Field(
         default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED_WHEN_OFF
@@ -181,6 +187,8 @@ NO_DRAFT = "This league has no finished draft to grade."
 async def sleeper_draft_report(
     league_id: Annotated[str, Path(pattern=r"^\d{1,25}$")],
     service: Annotated[TransactionService, Depends(get_service)],
+    request: Request,
+    user: MyUser = None,
 ) -> SeasonDraftReport:
     try:
         names = (await service.report(league_id)).team_names
@@ -195,7 +203,9 @@ async def sleeper_draft_report(
         raise HTTPException(status_code=503, detail="Sleeper is unavailable") from exc
     if card is None:
         raise HTTPException(status_code=409, detail=NO_DRAFT)
-    return SeasonDraftReport.of(card, datetime.now(UTC), names)
+    out = SeasonDraftReport.of(card, datetime.now(UTC), names)
+    mine = await sleeper_my_team(request.app.state.sleeper_client, league_id, user)
+    return out.model_copy(update={"my_team": mine})
 
 
 @router.get(
@@ -218,4 +228,6 @@ def espn_draft_report(
         )
     if kept.draft is None:
         raise HTTPException(status_code=409, detail=NO_DRAFT)
-    return SeasonDraftReport.of(kept.draft, kept.read_at, kept.card.team_names)
+    out = SeasonDraftReport.of(kept.draft, kept.read_at, kept.card.team_names)
+    mine = own_team(request.app, _caller_key(request), league_id)
+    return out.model_copy(update={"my_team": mine})

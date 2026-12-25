@@ -43,12 +43,7 @@ export function TeamRow(props: {
   return (
     <>
       {props.place !== undefined && <span class="otl-place">{props.place}</span>}{" "}
-      <TeamDisc
-        team={props.team}
-        name={props.name.replace(/ \(you\)$/, "")}
-        mine={props.mine}
-        size={props.size ?? "m"}
-      />
+      <TeamDisc team={props.team} name={props.name} mine={props.mine} size={props.size ?? "m"} />
       <span class="otl-team-words">
         <strong class="otl-team-name">{props.name}</strong> {props.children}
       </span>{" "}

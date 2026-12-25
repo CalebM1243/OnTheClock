@@ -34,6 +34,8 @@ export function teamSeries(card: TransactionCard): Series[] {
   const totals = new Map<number, number[]>();
   for (const team of card.teams) totals.set(team.team, new Array<number>(weeks).fill(0));
   for (const move of card.moves) {
+    // The team totals leave these out too.
+    if (halfRated(move)) continue;
     for (const side of move.sides) {
       const row = totals.get(side.team);
       if (row === undefined) continue;
@@ -66,6 +68,11 @@ type Extras = Pick<CardMoveOut, "picks" | "money">;
  * no winner. */
 export function hasExtras(move: Extras): boolean {
   return (move.picks ?? 0) > 0 || move.money === true;
+}
+
+/** A trade with a player we don't rate beside players we do: no winner, in no total. */
+export function halfRated(move: Pick<CardMoveOut, "leftOut">): boolean {
+  return (move.leftOut?.length ?? 0) > 0;
 }
 
 /** What else changed hands, in words ("" when only players did). */
@@ -106,10 +113,11 @@ export interface Leaderboard {
 
 export function leaderboard(card: TransactionCard): Leaderboard {
   const traders = card.teams.filter((t) => t.moves > 0);
-  // A trade with picks or money in it has no winner, so it names no best or worst trader.
+  // A trade with picks, money or a player we don't rate in it has no winner, so it names no
+  // best or worst trader.
   const net = new Map<number, number>();
   for (const move of card.moves) {
-    if (move.kind !== "trade" || hasExtras(move)) continue;
+    if (move.kind !== "trade" || hasExtras(move) || halfRated(move)) continue;
     for (const side of move.sides) net.set(side.team, (net.get(side.team) ?? 0) + side.gain);
   }
   const byTrades = traders
@@ -120,7 +128,9 @@ export function leaderboard(card: TransactionCard): Leaderboard {
   const pickups = sidesOf(card, "pickup")
     .filter((p) => p.side.gets.length > 0)
     .sort((a, b) => b.side.gain - a.side.gain);
-  const trades = card.moves.filter((m) => m.kind === "trade" && !hasExtras(m));
+  const trades = card.moves.filter(
+    (m) => m.kind === "trade" && !hasExtras(m) && m.unrated !== true && !halfRated(m),
+  );
   const biggest = [...trades].sort((a, b) => Math.abs(b.swing) - Math.abs(a.swing))[0];
   return {
     bestTrader: best && best.trades > 0 ? { team: best.team, points: best.trades } : null,

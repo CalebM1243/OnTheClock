@@ -1,7 +1,7 @@
 // Share on Rivalries and Playoff odds (#1179): the sheet shows a picture made in the page,
 // with its buttons in reach on small phones, a phone held sideways and a laptop, and
-// leaving out the other team's name takes it out of the picture's words. Nothing is sent
-// anywhere when the sheet opens.
+// leaving out the other team's name takes it out of the picture's words. Back closes the
+// sheet, not the page. Nothing is sent anywhere when the sheet opens.
 //
 //   npm run build:dashboard && node tests/e2e/share-card.e2e.mjs
 //
@@ -154,6 +154,12 @@ async function sheet(settings, tab, extremes) {
         .then(() => true)
         .catch(() => false);
     check(back, `${at}: Escape closes it and focus goes back to the button`);
+    const share = page.getByRole("button", { name: "Share", exact: true });
+    await share.click();
+    await page.locator("dialog.ots-cardshare img").waitFor();
+    await page.goBack();
+    await page.locator("dialog.ots-cardshare").waitFor({ state: "detached" });
+    check(await share.isVisible(), `${at}: Back closes it and leaves the page open`);
     await page.close();
 }
 

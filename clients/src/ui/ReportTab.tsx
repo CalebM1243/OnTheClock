@@ -184,7 +184,7 @@ function SeeTeam({ teamPage }: { readonly teamPage: string | null }) {
   return teamPage === null ? null : (
     <div class="otc-report-share">
       <a class="otc-btn" href={teamPage}>
-        See your team
+        Go to your leagues
       </a>
     </div>
   );

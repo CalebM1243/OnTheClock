@@ -146,6 +146,12 @@ function useTradePicks(league: TradeLeagueOut, onChange: () => void) {
       setGivesA(next);
       onChange();
     },
+    /** A player of any other team for "You get": his team and him, "You give" kept. */
+    take: (id: string, playerId: string): void => {
+      setTeamB(id);
+      setGivesB(new Set([playerId]));
+      onChange();
+    },
     giveB: (next: ReadonlySet<string>): void => {
       setGivesB(next);
       onChange();
@@ -357,6 +363,9 @@ function Notes(props: { readonly league: TradeLeagueOut }): JSX.Element {
   const sourceLine = weeklySourceText(props.league.weeklySource);
   return (
     <div class="otl-trade-notes">
+      {(props.league.notes ?? []).map((note) => (
+        <p key={note}>{note}</p>
+      ))}
       {sourceLine !== "" && <p>{sourceLine}</p>}
       {deadline !== null && <p role="status">{deadline}</p>}
     </div>
@@ -450,6 +459,7 @@ function AnalyzerCards(props: {
           gives={picks.givesB}
           onTeam={picks.pickB}
           onGives={picks.giveB}
+          onTake={picks.take}
           onFind={onFind}
           named={named}
         />
@@ -469,6 +479,7 @@ function AnalyzerCards(props: {
             data-kind="primary"
             data-analyze
             disabled={props.busy}
+            data-busy={props.busy}
             onClick={props.onAnalyze}
           >
             {props.busy ? "Analyzing…" : "Analyze trade"}

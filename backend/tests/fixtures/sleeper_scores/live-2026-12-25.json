@@ -1,0 +1,116 @@
+{
+ "before": [
+  {
+   "status": "pre_game",
+   "metadata": {
+    "away_team": "GB",
+    "home_team": "CHI",
+    "away_score": null,
+    "home_score": null,
+    "is_over": false,
+    "is_in_progress": false,
+    "is_overtime": false,
+    "quarter": "",
+    "quarter_num": "",
+    "time_remaining": "15:00",
+    "canceled": false,
+    "status": "created"
+   }
+  }
+ ],
+ "first_quarter": [
+  {
+   "status": "in_game",
+   "metadata": {
+    "away_team": "GB",
+    "home_team": "CHI",
+    "away_score": 0,
+    "home_score": 0,
+    "is_over": false,
+    "is_in_progress": true,
+    "is_overtime": false,
+    "quarter": "1",
+    "quarter_num": 1,
+    "time_remaining": "12:06",
+    "canceled": false,
+    "status": "in_game"
+   }
+  }
+ ],
+ "end_of_first": [
+  {
+   "status": "in_game",
+   "metadata": {
+    "away_team": "GB",
+    "home_team": "CHI",
+    "away_score": 0,
+    "home_score": 7,
+    "is_over": false,
+    "is_in_progress": true,
+    "is_overtime": false,
+    "quarter": "1",
+    "quarter_num": 1,
+    "time_remaining": "00:00",
+    "canceled": false,
+    "status": "inprogress"
+   }
+  }
+ ],
+ "second_quarter": [
+  {
+   "status": "in_game",
+   "metadata": {
+    "away_team": "GB",
+    "home_team": "CHI",
+    "away_score": 7,
+    "home_score": 7,
+    "is_over": false,
+    "is_in_progress": true,
+    "is_overtime": false,
+    "quarter": "2",
+    "quarter_num": 2,
+    "time_remaining": "00:51",
+    "canceled": false,
+    "status": "inprogress"
+   }
+  }
+ ],
+ "half": [
+  {
+   "status": "in_game",
+   "metadata": {
+    "away_team": "GB",
+    "home_team": "CHI",
+    "away_score": 10,
+    "home_score": 7,
+    "is_over": false,
+    "is_in_progress": true,
+    "is_overtime": false,
+    "quarter": "HALF",
+    "quarter_num": 2,
+    "time_remaining": "00:00",
+    "canceled": false,
+    "status": "halftime"
+   }
+  }
+ ],
+ "final": [
+  {
+   "status": "complete",
+   "metadata": {
+    "away_team": "HOU",
+    "home_team": "PHI",
+    "away_score": 17,
+    "home_score": 13,
+    "is_over": true,
+    "is_in_progress": false,
+    "is_overtime": false,
+    "quarter": "F",
+    "quarter_num": 4,
+    "time_remaining": "00:00",
+    "canceled": false,
+    "status": "closed"
+   }
+  }
+ ]
+}

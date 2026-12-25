@@ -13,6 +13,7 @@ import pytest
 
 from ontheclock.adapters.errors import NotFoundError, UnexpectedPayloadError
 from ontheclock.adapters.sleeper.schemas import SleeperUser
+from ontheclock.adapters.sleeper.team_names import rosters_by_owner
 from ontheclock.backtest.season import SeasonFormat
 from ontheclock.backtest.season import round_robin as season_round_robin
 from ontheclock.inseason.seasons import LeagueKindCode, LeagueSeason, TeamRecord, TeamWeek, Week
@@ -25,7 +26,6 @@ from ontheclock.playoffodds.service import (
     OddsNotReadyError,
     OddsService,
     _divisions,
-    _owners,
     report_of,
 )
 from ontheclock.playoffodds.weekly import (
@@ -438,7 +438,7 @@ def test_owners_map_each_owner_and_co_owner() -> None:
         {"roster_id": "3", "owner_id": "d"},
         "junk",
     ]
-    assert _owners(rosters) == {"a": 1, "b": 1}
+    assert rosters_by_owner(rosters) == {"a": 1, "b": 1}
 
 
 def test_divisions_reach_the_seeding() -> None:

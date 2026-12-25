@@ -3,6 +3,7 @@
  * starting lineup points against the same team had the move never happened.
  */
 import { Problem } from "../site/Problem";
+import { BeforeWeekOne } from "./BeforeWeekOne";
 import { Stale } from "./Stale";
 import type { JSX } from "preact";
 
@@ -14,7 +15,15 @@ import type { CardMoveOut, TransactionCard } from "../core/api.gen";
 import { TeamDisc } from "../site/TeamDisc";
 import { Faces, Face } from "./faces";
 import { Charts } from "./Charts";
-import { extrasWords, hasExtras, leaderboard, nothingBut, type Highlight } from "./insights";
+import {
+  extrasWords,
+  halfRated,
+  hasExtras,
+  leaderboard,
+  nothingBut,
+  type Highlight,
+} from "./insights";
+import { listed } from "../core/idp";
 import { teamLabel, type TeamNames as Names } from "./names";
 import { Figure, toneOf, type Tone } from "./TeamRow";
 import { ShowAll } from "./ShowAll";
@@ -26,6 +35,8 @@ import { WhatIf } from "./WhatIf";
 import { loadTransactions, type LeagueFetch, type LoadedCard, type Platform } from "./load";
 import { Loading } from "./Loading";
 import { NeedsKey } from "./NeedsKey";
+import { useMoreLines } from "./more-facts";
+import { cardLines } from "./more-lines";
 import { plural } from "./plural";
 import { useTwoColumns } from "./two-columns";
 
@@ -36,40 +47,29 @@ export interface TransactionsProps {
   readonly platform: Platform;
   readonly leagueId: string;
   readonly onKey: (key: string) => void;
-  /** Sleeper: whose team it is, for the recap. */
+  /** Sleeper: whose team it is, for the recap and the More list. */
   readonly username?: string | undefined;
   /** Which view of the graded card: the moves (default), manager profiles or the recap. */
   readonly as?: "moves" | "managers" | "recap" | "whatif" | "regret" | "luck";
 }
 
 export function Transactions(props: TransactionsProps): JSX.Element {
-  const { serverUrl, fetch, token, platform, leagueId } = props;
+  const { serverUrl, fetch, token, platform, leagueId, username } = props;
   const [loaded, setLoaded] = useState<LoadedCard | null>(null);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let live = true;
     setLoaded(null);
-    void loadTransactions(fetch, serverUrl, token, platform, leagueId).then((result) => {
+    void loadTransactions(fetch, serverUrl, token, platform, leagueId, username).then((result) => {
       if (live) setLoaded(result);
     });
     return () => {
       live = false;
     };
-  }, [fetch, serverUrl, token, platform, leagueId, attempt]);
-  if (loaded === null) return <Loading>Grading your league's moves…</Loading>;
-  if (loaded.kind === "needs-key") {
-    return <NeedsKey wrongKey={loaded.wrongKey} />;
-  }
-  if (loaded.kind === "stale") return <Stale message={loaded.message} />;
-  if (loaded.kind !== "ok") {
-    return (
-      <Problem
-        page
-        what="your league's moves"
-        message={loaded.message}
-        onRetry={() => setAttempt((n) => n + 1)}
-      />
-    );
+  }, [fetch, serverUrl, token, platform, leagueId, username, attempt]);
+  useMoreLines(props.leagueId, loaded?.kind === "ok" ? cardLines(loaded.card) : undefined);
+  if (loaded?.kind !== "ok") {
+    return <NoCard loaded={loaded} page={props.as} onRetry={() => setAttempt((n) => n + 1)} />;
   }
   if (props.as === "managers") {
     const names = loaded.card.teamNames;
@@ -128,6 +128,27 @@ function NoWhatIf(props: {
         ? " There were none this season."
         : " It opens with the first one that swaps players between two teams."}
     </Empty>
+  );
+}
+
+/** The page while there is no graded card: loading, a key to enter, or why not. */
+function NoCard(props: {
+  readonly loaded: Exclude<LoadedCard, { kind: "ok" }> | null;
+  readonly page: TransactionsProps["as"];
+  readonly onRetry: () => void;
+}): JSX.Element {
+  const { loaded } = props;
+  if (loaded === null) return <Loading>Grading your league's moves…</Loading>;
+  if (loaded.kind === "needs-key") return <NeedsKey wrongKey={loaded.wrongKey} />;
+  if (loaded.kind === "stale") {
+    return loaded.waiting === true ? (
+      <BeforeWeekOne page={props.page ?? "moves"} message={loaded.message} />
+    ) : (
+      <Stale message={loaded.message} />
+    );
+  }
+  return (
+    <Problem page what="your league's moves" message={loaded.message} onRetry={props.onRetry} />
   );
 }
 
@@ -319,31 +340,33 @@ function TeamsTable(props: { readonly card: TransactionCard }): JSX.Element {
   return (
     <section class="ots-card" aria-labelledby="otl-teams-title">
       <h2 id="otl-teams-title">Who played the market best</h2>
-      <table class="otl-table">
-        <thead>
-          <tr>
-            <th scope="col">Team</th>
-            <th scope="col">Trades</th>
-            <th scope="col">Pickups</th>
-            <th scope="col">Total</th>
-          </tr>
-        </thead>
-        <tbody>
-          {card.teams.map((team) => (
-            <tr key={team.team}>
-              <td>
-                <span class="otl-cell-team">
-                  <TeamDisc team={team.team} name={teamLabel(names, team.team)} size="s" />
-                  <span>{teamLabel(names, team.team)}</span>
-                </span>
-              </td>
-              <td class="num">{points(team.trades)}</td>
-              <td class="num">{points(team.waivers)}</td>
-              <td class="num">{points(team.total)}</td>
+      <div class="otl-scroll">
+        <table class="otl-table">
+          <thead>
+            <tr>
+              <th scope="col">Team</th>
+              <th scope="col">Trades</th>
+              <th scope="col">Pickups</th>
+              <th scope="col">Total</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {card.teams.map((team) => (
+              <tr key={team.team}>
+                <td>
+                  <span class="otl-cell-team">
+                    <TeamDisc team={team.team} name={teamLabel(names, team.team)} size="s" />
+                    <span>{teamLabel(names, team.team)}</span>
+                  </span>
+                </td>
+                <td class="num">{points(team.trades)}</td>
+                <td class="num">{points(team.waivers)}</td>
+                <td class="num">{points(team.total)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
       <p class="otl-note">Points of starting lineup, over the weeks after each move.</p>
     </section>
   );
@@ -447,6 +470,8 @@ function SideColumn(props: {
   readonly names: Names;
   /** What a side that got no player got instead. */
   readonly instead: string;
+  /** The trade has no grade, so no points either. */
+  readonly ungraded: boolean;
 }): JSX.Element {
   const { side, names, instead } = props;
   return (
@@ -465,12 +490,18 @@ function SideColumn(props: {
       )}
       <p class="otl-side-foot">
         <span class="otl-team-sub">to {teamLabel(names, side.team)}</span>{" "}
-        <Figure tone={toneOf(side.gain)}>{points(side.gain)} pts</Figure>
+        {!props.ungraded && <Figure tone={toneOf(side.gain)}>{points(side.gain)} pts</Figure>}
       </p>
     </div>
   );
 }
 
+/** A trade of nobody we rate, in a league that starts individual defenders. */
+const UNGRADED = "Not graded: only defenders changed teams";
+
+/** Said under a trade that moved players we rate and players we don't. */
+const noWinner = (leftOut: readonly string[]): string =>
+  `We don't rate ${listed(leftOut)}, so this trade has no winner.`;
 function capital(words: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
@@ -479,17 +510,29 @@ function TradeItem(props: { readonly move: CardMoveOut; readonly names: Names })
   const { move, names } = props;
   const extras = extrasWords(move);
   const winner = hasExtras(move) ? null : move.winner;
+  const ungraded = move.unrated === true;
+  const half = halfRated(move);
   const gap = Math.abs(move.swing).toFixed(1);
   const title = winner === null ? "Even trade" : `${teamLabel(names, winner)} won by ${gap} pts`;
   return (
     <li class="otl-trade">
       <div class="otl-trade-head">
-        <strong class="otl-trade-title">{extras === "" ? title : "Trade"}</strong>{" "}
+        <strong class="otl-trade-title">
+          {ungraded ? UNGRADED : half ? "Not graded" : extras === "" ? title : "Trade"}
+        </strong>{" "}
         <span class="otl-team-sub">Week {move.week}</span>
       </div>
+      {half && <p class="otl-note">{noWinner(move.leftOut ?? [])}</p>}
       <div class="otl-sides">
         {move.sides.map((side) => (
-          <SideColumn key={side.team} side={side} names={names} instead={nothingBut(move)} />
+          <SideColumn
+            key={side.team}
+            side={side}
+            names={names}
+            instead={nothingBut(move)}
+            // A side that got a player we don't rate has no figure: it would count him as 0.
+            ungraded={ungraded || side.gets.some((name) => move.leftOut?.includes(name))}
+          />
         ))}
       </div>
       {extras !== "" && <p class="otl-note">{`Also traded, but not in the points: ${extras}.`}</p>}

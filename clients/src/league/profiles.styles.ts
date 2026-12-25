@@ -10,6 +10,7 @@ export const PROFILES_CSS = `
 .otl-mgr th[aria-sort] { color: var(--ot-text); }
 .otl-mgr td.num { font-weight: 650; white-space: nowrap; }
 .otl-mgr .otl-meter { width: 64px; margin-left: auto; }
+@media (max-width: 339px) { .otl-mgr .otl-meter { width: 48px; } }
 .otl-mgr-net { display: inline-block; min-width: 5.5em; text-align: right; font-size: var(--ot-text-xs); font-weight: 500; color: var(--ot-text-2); }
 .otl-mgr-net[data-tone="up"] { color: var(--ot-good); }
 .otl-mgr-net[data-tone="down"] { color: var(--ot-bad); }

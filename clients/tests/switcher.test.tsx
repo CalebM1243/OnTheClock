@@ -166,10 +166,26 @@ describe("Switch league", () => {
     fireEvent.click(button());
     await list();
     await waitFor(() => expect(document.activeElement?.textContent).toContain("open now"));
-    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    fireEvent(screen.getByRole("dialog"), new Event("cancel", { cancelable: true }));
     await waitFor(() => expect(screen.queryByRole("list", { name: "Your leagues" })).toBeNull());
     expect(document.activeElement).toBe(button());
     expect(loadChoice(store)?.leagueId).toBe(ONE);
+  });
+
+  it("is a dialog over the page, closed by its button and the page around it", async () => {
+    open([sleeperRow(ONE, "Office")], []);
+    const closing = [
+      () => fireEvent.click(screen.getByRole("button", { name: "Close", hidden: true })),
+      () => fireEvent.click(screen.getByRole("dialog")),
+    ];
+    for (const close of closing) {
+      fireEvent.click(button());
+      expect((await screen.findByRole("dialog", { name: "Your leagues" })).tagName).toBe("DIALOG");
+      await list();
+      close();
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      expect(document.activeElement).toBe(button());
+    }
   });
 
   it("goes on in the chooser when a league is added from the keyboard", async () => {

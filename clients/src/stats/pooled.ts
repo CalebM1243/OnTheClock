@@ -53,7 +53,7 @@ export function pooledEdge(edge: Edge): PooledEdge | null {
     value,
     low: value - reach("low"),
     high: value + reach("high"),
-    seasons: [...new Set(rows.map((row) => row.season))].toSorted(),
+    seasons: [...new Set(rows.map((row) => row.season))].sort(),
     drafts: rows.reduce((sum, row) => sum + row.drafts, 0),
     seats,
     betterSeat: mean(rows, (row) => row.betterSeat),

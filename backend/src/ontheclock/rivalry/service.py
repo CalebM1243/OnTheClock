@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 
 from ontheclock.adapters.errors import PlatformUnavailableError
 from ontheclock.adapters.sleeper import SleeperClient
-from ontheclock.rivalry.compute import Rivalries, rivalries
+from ontheclock.rivalry.compute import Game, Rivalries, rivalries
 from ontheclock.rivalry.sleeper import read_games
 
 KEEP_SECONDS = 600.0
@@ -33,6 +33,9 @@ class LeagueRivalries:
     """Team number -> the name its manager gave it; teams without one show as "Team N"."""
     latest_season: int = 0
     """The newest season with a game played (ESPN only; 0: not known)."""
+    games: tuple[Game, ...] = ()
+    """The regular-season games added up (scores by team number only), for the week recap's
+    head-to-head lines."""
 
 
 @dataclass(frozen=True)
@@ -89,4 +92,5 @@ class RivalryService:
             found.seasons_read,
             found.left_out,
             team_names=found.team_names,
+            games=found.games,
         )
