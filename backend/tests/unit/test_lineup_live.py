@@ -12,6 +12,7 @@ import numpy as np
 import pytest
 from scipy import stats
 
+from ontheclock.api.lineup import player_out
 from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.domain.nfl import NFL_TEAMS
 from ontheclock.lineups.advice import _Planner, _Roster, _upside, advise
@@ -293,6 +294,23 @@ def test_the_sleeper_route_shows_the_score_and_the_locks(league: FakeSleeperAPI)
     for player in locked:
         assert player["projected"] == player["low"] == player["high"] == player["scored"]
     assert body["live"]["points"] == pytest.approx(31.5)
+    # What was expected of him before his game stays, though the game is over.
+    for player in locked:
+        assert player["before"] > 0
+    unplayed = [s["player"] for s in body["best"] if s["player"] and "scored" not in s["player"]]
+    assert all("before" not in player for player in unplayed)
+
+
+def test_the_figure_from_before_the_game_is_left_out_until_it_counts() -> None:
+    week = _week([_player("a", "EAR", 12.3), _player("z", "MNF", 10.0)], ("a",), ("z",),
+                 scored={"a": 8.0})  # fmt: skip
+    early = player_out(week, "a")
+    assert early is not None
+    assert "before" not in early.model_dump()
+    half = player_out(live_week(week, GAMES, SUNDAY_1 + timedelta(minutes=97.5)), "a")
+    assert half is not None
+    assert half.before == 12.3
+    assert half.projected == pytest.approx(8.0 + 6.15, abs=0.1)
 
 
 def test_an_espn_read_with_scores_is_counted() -> None:

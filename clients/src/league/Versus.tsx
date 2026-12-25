@@ -43,6 +43,100 @@ export function isLower(player: LineupPlayerOut | null, other: LineupPlayerOut |
   return Number(figure(player).toFixed(1)) < Number(figure(other).toFixed(1));
 }
 
+/** How far he now stands from what we expected of him before his game, as printed; null
+ * before it (or in an answer without the figure), and within a point of it. */
+export function against(player: LineupPlayerOut): number | null {
+  if (typeof player.before !== "number") return null;
+  const off = Math.round((player.projected - player.before) * 10) / 10;
+  return Math.abs(off) > 1 ? off : null;
+}
+
+/** "+14.1" or "−4.2": his own sign, whoever's side he is on. */
+const signed = (off: number): string => `${off > 0 ? "+" : "−"}${Math.abs(off).toFixed(1)}`;
+
+/** His figure, and for a starter how far it stands from what we expected: a bench man's
+ * day moves nothing. */
+function Score(props: {
+  readonly player: LineupPlayerOut;
+  readonly starter: boolean;
+}): JSX.Element {
+  const off = props.starter ? against(props.player) : null;
+  return (
+    <span class="otvs-score">
+      <span class="otvs-pts">{figure(props.player).toFixed(1)}</span>
+      {off !== null && (
+        <span class="otvs-off" data-up={off > 0 ? "true" : "false"}>
+          <span class="ot-sr">against what we expected: </span>
+          {signed(off)}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** A man this far off is worth naming over the table. */
+const NAMED_FROM = 3;
+
+interface Stood {
+  readonly player: LineupPlayerOut;
+  readonly off: number;
+  readonly whose: "yours" | "theirs";
+}
+
+/** The starter furthest above what we expected, and the one furthest below, among those
+ * at least {@link NAMED_FROM} points off. */
+export function furthest(seats: MatchupOut["seats"]): {
+  readonly above: Stood | null;
+  readonly below: Stood | null;
+} {
+  const all = seats.flatMap(({ mine, theirs }) =>
+    (
+      [
+        [mine, "yours"],
+        [theirs, "theirs"],
+      ] as const
+    ).flatMap(([player, whose]) => {
+      const off = player === null ? null : against(player);
+      return player === null || off === null ? [] : [{ player, off, whose }];
+    }),
+  );
+  const [first = null, last = null] = [
+    [...all].sort((a, b) => b.off - a.off)[0],
+    [...all].sort((a, b) => a.off - b.off)[0],
+  ];
+  return {
+    above: first !== null && first.off >= NAMED_FROM ? first : null,
+    below: last !== null && last.off <= -NAMED_FROM ? last : null,
+  };
+}
+
+function Named({ lead, man }: { readonly lead: string; readonly man: Stood }): JSX.Element {
+  return (
+    <span class="otvs-stood-one">
+      {lead}: <span class="otvs-stood-who">{shortName(man.player.name, man.player.position)}</span>,{" "}
+      <span class="otvs-off" data-up={man.off > 0 ? "true" : "false"}>
+        {signed(man.off)}
+      </span>{" "}
+      ({man.whose}).
+    </span>
+  );
+}
+
+/** Who moved this week's score most against what we expected. Nothing of an older read,
+ * whose scores may be long out of date. */
+function WhoStood({ both }: { readonly both: MatchupOut }): JSX.Element | null {
+  const { above, below } = furthest(both.seats);
+  if (!both.current || (above === null && below === null)) return null;
+  return (
+    <p class="otl-note otvs-stood">
+      {above !== null && <Named lead="Most above what we expected" man={above} />}{" "}
+      {below !== null && (
+        <Named lead={above === null ? "Most below what we expected" : "Most below"} man={below} />
+      )}
+    </p>
+  );
+}
+
 /** Said beside a projection, so that it isn't read as a score. On a phone the dot goes where
  * nothing follows. */
 function Guess(props: { readonly dotOnPhone: boolean }): JSX.Element {
@@ -111,7 +205,7 @@ function Man(props: {
         {notRated(player) ? (
           <span class="otvs-meta">not rated</span>
         ) : (
-          <span class="otvs-pts">{figure(player).toFixed(1)}</span>
+          <Score player={player} starter={slot !== "BN"} />
         )}{" "}
         <span class="otvs-meta">
           {position !== null && (
@@ -270,6 +364,7 @@ function Lineups(props: {
   return (
     <section class="ots-card otvs-card" aria-label="Both lineups, slot by slot">
       <Said {...props} />
+      <WhoStood both={both} />
       <Rows caption="Starters" heads={heads} groups={starters} current={both.current} />
       {bench.length > 0 && (
         <More label="Both benches">
