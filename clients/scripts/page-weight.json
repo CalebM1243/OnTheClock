@@ -1,6 +1,6 @@
 {
-  ".": 6600,
-  ". +boot-app": 115600,
+  ".": 6700,
+  ". +boot-app": 116100,
   ". +open": 30000,
   "account": 43700,
   "board": 86800,
@@ -8,9 +8,9 @@
   "dynasty": 53600,
   "extension": 33000,
   "fonts": 30000,
-  "guide": 16300,
-  "keepers": 74800,
-  "league": 144500,
+  "guide": 16400,
+  "keepers": 75600,
+  "league": 145700,
   "league+later": 74800,
   "practice": 137200,
   "privacy": 11000,
@@ -24,12 +24,12 @@
   "keepers+later": 8700,
   "practice+later": 7900,
   "scouting+later": 8700,
-  "guillotine": 35000,
-  "handcuffs": 38700,
+  "guillotine": 35300,
+  "handcuffs": 38800,
   "cheatsheet+later": 3300,
   "account+later": 1000,
   "rewind+later": 1000,
   "stats+later": 1000,
   "strategies+later": 1000,
-  "problem": 30600
+  "problem": 34300
 }

@@ -66,7 +66,7 @@ export function StrategiesApp(props: StrategiesAppProps): JSX.Element {
         hide={rewindLinked ? [] : ["rewind"]}
       />
       <Body loaded={loaded} onRetry={() => setAttempt((n) => n + 1)} />
-      <SiteFooter />
+      <SiteFooter from="strategies" />
     </div>
   );
 }

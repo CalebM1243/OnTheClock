@@ -229,7 +229,7 @@ export function HandcuffsPage({ list }: { readonly list: Handcuffs | null }): JS
           </p>
         </details>
       </div>
-      <SiteFooter />
+      <SiteFooter from="handcuffs" />
     </div>
   );
 }

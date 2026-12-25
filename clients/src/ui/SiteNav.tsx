@@ -250,7 +250,7 @@ export function SiteFooter({
             key={item.href}
             href={
               item.href === PROBLEM_HREF
-                ? `${PROBLEM_HREF}?from=${from ?? folder(location.pathname)}`
+                ? `${PROBLEM_HREF}?from=${from ?? folder(typeof location === "undefined" ? "" : location.pathname)}`
                 : item.href
             }
             aria-current={item.href === current ? "page" : undefined}
