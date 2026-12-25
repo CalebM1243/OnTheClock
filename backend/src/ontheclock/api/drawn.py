@@ -26,8 +26,15 @@ from starlette.types import Scope
 from ontheclock.config import Settings
 
 DRAWING: Final = re.compile(r"<!--drawn-->.*?<!--/drawn-->", re.DOTALL)
-UNDRAWN: Final = '<main id="app"><p role="status">Opening Handcuff…</p></main>'
-"""What stands in place of a drawing that may not be shown, until the script starts."""
+UNDRAWN: Final = (
+    '<main id="app"><div class="otc-boot" data-boot>'
+    '<p class="otc-boot-first" role="status">Opening Handcuff…</p>'
+    '<div class="otc-boot-slow"><p>This is taking long. Your signal may be weak.</p>'
+    '<a href="" data-boot-reload>Reload</a></div></div></main>'
+)
+"""What stands in place of a drawing that may not be shown, until the script starts. The
+same words as the boot guard's (clients/scripts/boot-guard-plugin.mjs): the page's style
+hides them once the app stands beside them, and its guard script reloads a lost page."""
 
 
 def _stats_public(settings: Settings) -> bool:

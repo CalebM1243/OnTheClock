@@ -39,6 +39,33 @@ try {
     );
     await plain.close();
 
+    // The page as the server sends it while the stats page is not open to everyone: the
+    // drawing is swapped for the boot guard's words, and none may stay once the app starts.
+    {
+        const undrawn =
+            '<main id="app"><div class="otc-boot" data-boot>' +
+            '<p class="otc-boot-first" role="status">Opening Handcuff…</p>' +
+            '<div class="otc-boot-slow"><p>This is taking long. Your signal may be weak.</p>' +
+            '<a href="" data-boot-reload>Reload</a></div></div></main>';
+        const context = await browser.newContext(phone);
+        await context.route(url, async (route) => {
+            const response = await route.fetch();
+            const drawing = /<!--drawn-->.*?<!--\/drawn-->/s;
+            let html = await response.text();
+            html = html.replace(drawing, undrawn).replace(drawing, "");
+            await route.fulfill({ response, body: html });
+        });
+        const waiting = await context.newPage();
+        await waiting.goto(url, { waitUntil: "networkidle" });
+        await waiting.waitForTimeout(1500);
+        check(
+            !(await waiting.getByText("Opening Handcuff…").isVisible()) &&
+                !(await waiting.getByText("This is taking long").isVisible()),
+            "page not open to everyone: no waiting words stay after the app has started",
+        );
+        await context.close();
+    }
+
     for (const [width, height] of [
         [390, 844],
         [1366, 800],
