@@ -99,6 +99,29 @@ describe("the report in the state", () => {
 });
 
 describe("reportView", () => {
+  it("leaves defender spots out of the grade's rows, and says so once", () => {
+    const message = structuredClone(demoDraftReport()) as unknown as {
+      report: {
+        teams: {
+          slot: number;
+          strengths: string[];
+          lineup: { slot: string; label: string; playerName: string | null }[];
+        }[];
+      };
+    };
+    const team = message.report.teams.find((one) => one.slot === 7)!;
+    const rows = team.lineup.length;
+    const spot = team.lineup[0]!;
+    team.lineup.push({ ...spot, slot: "DL", label: "DL1", playerName: null });
+    team.lineup.push({ ...spot, slot: "IDP_FLEX", label: "IDP", playerName: null });
+    team.strengths.push("DL1");
+    const state = withReport(finished(), message as unknown as ReportMessage);
+    const mine = reportView(state, 7)!.mine!;
+    expect(mine.lineup).toHaveLength(rows);
+    expect(mine.strengths).not.toContain("DL1");
+    expect(mine.missing).toBe("Your 2 defenders aren't rated and don't count in this grade.");
+  });
+
   it("is absent while the draft is on, and waits once it is over", () => {
     expect(reportView(demoState(), 7)).toBeNull();
     expect(reportView(finished(), 7)).toMatchObject({ status: "waiting", rows: [] });

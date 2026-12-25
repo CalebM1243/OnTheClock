@@ -12,6 +12,7 @@ import type {
   TeamReport,
 } from "./api.gen";
 import { ordinal, percent, slotName } from "./format";
+import { DEFENDER_SLOTS } from "./idp";
 import type { DraftState } from "./state";
 import { unappliedNote } from "./unapplied";
 
@@ -135,8 +136,11 @@ function marketPick(
   return market === null || pick === null ? null : `${what}: ${pickWords(pick, market.unit)}`;
 }
 
+/** We don't rate individual defenders, so a defender spot says nothing about a team. */
+const rated = (slot: TeamReport["lineup"][number]): boolean => !DEFENDER_SLOTS.includes(slot.slot);
+
 function lineupRows(team: TeamReport, teams: number): ReportSlotRow[] {
-  return team.lineup.map((slot) => {
+  return team.lineup.filter(rated).map((slot) => {
     const bench = slot.slot === "BN";
     const strong = team.strengths.includes(slot.label);
     const weak = team.weakSpots.includes(slot.label);
@@ -151,7 +155,49 @@ function lineupRows(team: TeamReport, teams: number): ReportSlotRow[] {
   });
 }
 
-function teamRow(team: TeamReport, teams: number, mySlot: number | null): ReportTeamRow {
+/** The strong or weak spots in words, a defender's left out. */
+function ratedLabels(team: TeamReport, labels: readonly string[]): string[] {
+  const unrated = new Set(team.lineup.filter((slot) => !rated(slot)).map((slot) => slot.label));
+  return labels.filter((label) => !unrated.has(label)).map((label) => labelFor(team, label));
+}
+
+/** The names of this team's drafted defenders, as the draft has them. */
+function defendersOf(snapshot: DraftSnapshot | null, managerId: string): ReadonlySet<string> {
+  const entries = snapshot?.teams.find((team) => team.managerId === managerId)?.entries ?? [];
+  return new Set(
+    entries
+      .filter(({ player }) => DEFENDER_SLOTS.includes(player.position ?? ""))
+      .map(({ player }) => player.name),
+  );
+}
+
+/** What the grade leaves out: a league's defender spots, said once, and the players who
+ * have no projection. */
+function missingLine(
+  team: TeamReport,
+  defenders: ReadonlySet<string>,
+  mine: boolean,
+): string | null {
+  const spots = team.lineup.filter((slot) => !rated(slot)).length;
+  const whose = mine ? "Your" : "Their";
+  const said: string[] = [];
+  if (spots === 1) said.push(`${whose} defender isn't rated and doesn't count in this grade.`);
+  if (spots > 1) {
+    said.push(`${whose} ${spots} defenders aren't rated and don't count in this grade.`);
+  }
+  const names = team.withoutProjection.filter((name) => !defenders.has(name));
+  if (names.length > 0) {
+    said.push(`No projection for ${names.join(", ")}: counted as waiver pickups.`);
+  }
+  return said.length === 0 ? null : said.join(" ");
+}
+
+function teamRow(
+  team: TeamReport,
+  teams: number,
+  mySlot: number | null,
+  snapshot: DraftSnapshot | null,
+): ReportTeamRow {
   const market = team.market;
   const finish =
     team.finishBest === team.finishWorst
@@ -170,17 +216,18 @@ function teamRow(team: TeamReport, teams: number, mySlot: number | null): Report
     points: thousands(team.points),
     pointsRange: `${thousands(team.pointsLow)}–${thousands(team.pointsHigh)}`,
     finish,
-    strengths: team.strengths.map((label) => labelFor(team, label)),
-    weakSpots: team.weakSpots.map((label) => labelFor(team, label)),
+    strengths: ratedLabels(team, team.strengths),
+    weakSpots: ratedLabels(team, team.weakSpots),
     market:
       market === null ? null : `${gainWords(market)} (${ordinal(market.leagueRank)} of ${teams})`,
     bestValue: marketPick("Best value", market, market?.bestValue ?? null),
     reach: marketPick("Biggest reach", market, market?.biggestReach ?? null),
     lineup: lineupRows(team, teams),
-    missing:
-      team.withoutProjection.length === 0
-        ? null
-        : `No projection for ${team.withoutProjection.join(", ")}: counted as waiver pickups.`,
+    missing: missingLine(
+      team,
+      defendersOf(snapshot, team.managerId),
+      mySlot !== null && team.slot === mySlot,
+    ),
   };
 }
 
@@ -273,7 +320,8 @@ export function reportView(state: DraftState, slot: number | null): ReportView |
   }
   const report = served.report;
   const teams = report.teams.length;
-  const rows = report.teams.map((team) => teamRow(team, teams, slot));
+  const snapshot = state.live?.snapshot ?? null;
+  const rows = report.teams.map((team) => teamRow(team, teams, slot, snapshot));
   const mine = rows.find((row) => row.mine) ?? null;
   return {
     status: "ready",
