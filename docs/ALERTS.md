@@ -38,7 +38,9 @@ league opens that league's Lineup tab; a tap on a message about two leagues or m
 "Your leagues", read afresh. This holds for the kickoff, Saturday and waiver messages.
 All leagues due at the same moment share one notification. The same alert is
 not sent twice, even across a restart; a second one for a kickoff only when another
-starter is out, never a third. A swap that spans two nearby kickoffs (a 4:05 and a
+starter is out. A third, about that alone, only for a starter ruled out (Out, inactive or on
+IR) after both who can be replaced from the bench or by a free player, and never a fourth
+(issue #1691; byes, empty spots and swaps don't open it). A swap that spans two nearby kickoffs (a 4:05 and a
 4:25 PM game) is named once, not again for the second kickoff. A starter who is out is
 still told about twice when his cover locks first: the first alert names the cover, and
 the swap's own alert (45 minutes before the cover's kickoff) gives the real deadline. When
