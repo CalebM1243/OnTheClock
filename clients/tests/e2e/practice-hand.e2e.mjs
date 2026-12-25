@@ -145,9 +145,13 @@ async function start(page, base) {
             JSON.stringify({ token: "k".repeat(24), draftId: null, slots: {} }),
         ),
     );
+    // By hand the draft spot is the one "Your league" holds (set on any Prep page).
+    await page.evaluate(
+        (slot) => globalThis.localStorage.setItem("ontheclock.setup.v1", JSON.stringify({ slot })),
+        ME,
+    );
     await page.reload();
     await page.getByRole("radio", { name: "I enter every pick" }).click();
-    await page.getByLabel("Your draft spot").selectOption(String(ME));
     await page.getByRole("button", { name: "Start the practice draft" }).click();
     await page.getByRole("region", { name: "Enter the picks" }).waitFor();
 }
