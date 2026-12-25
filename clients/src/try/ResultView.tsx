@@ -62,8 +62,11 @@ function Actions(props: {
 }): JSX.Element {
   const { account } = props;
   const practice = practiceAfterTry(props.place);
+  // `tried=1` lets a new account be counted as one that came from a tried draft.
   const signIn =
-    account !== null && account.google && !account.signedIn ? googleStartHref(practice) : practice;
+    account !== null && account.google && !account.signedIn
+      ? `${googleStartHref(practice)}&tried=1`
+      : practice;
   return (
     <div class="try-actions">
       <a class="ot-btn" data-kind="primary" data-wrap="true" href={signIn}>

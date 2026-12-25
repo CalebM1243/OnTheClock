@@ -6,6 +6,7 @@ import {
   FIRST_URL,
   TURNS,
   answerUrl,
+  compareUrl,
   ask,
   placeFrom,
   placeQuery,
@@ -55,7 +56,7 @@ async function screenAt(fetchFn: TryFetch, place: Place): Promise<View | "gone">
   }
   const ourPlace = { pack: place.pack, path: "0".repeat(TURNS) };
   const theirs = ask<Ending>(fetchFn, answerUrl(place));
-  const ours = place.path === ourPlace.path ? theirs : ask<Ending>(fetchFn, answerUrl(ourPlace));
+  const ours = place.path === ourPlace.path ? theirs : ask<Ending>(fetchFn, compareUrl(ourPlace));
   const [a, b] = await Promise.all([theirs, ours]);
   if ("error" in a) return a.error === "gone" ? "gone" : { kind: "failed", place };
   if ("error" in b) return b.error === "gone" ? "gone" : { kind: "failed", place };

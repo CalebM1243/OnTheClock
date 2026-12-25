@@ -9,7 +9,7 @@ import { useEffect, useState } from "preact/hooks";
 
 import { useAccountProbe } from "../site/account-probe";
 import { Pic } from "../ui/pics";
-import { TURNS, answerUrl, ask, type Ending, type Place, type Seen } from "../try/data";
+import { TURNS, ask, compareUrl, type Ending, type Place, type Seen } from "../try/data";
 import { tryPlace } from "../try/link";
 import {
   DEFAULT_SETTINGS,
@@ -38,7 +38,7 @@ async function fourPicks(api: Client, place: Place): Promise<Found> {
     const answer = await get(url);
     return new Response(JSON.stringify(await answer.json()), { status: answer.status });
   };
-  const ending = await ask<Ending>(fetchFn, answerUrl(place));
+  const ending = await ask<Ending>(fetchFn, compareUrl(place));
   if ("ok" in ending) return ending.ok.result.team.slice(0, TURNS);
   if (ending.error !== "gone") return "failed";
   const on = await ask<unknown>(fetchFn, "/api/v1/try");

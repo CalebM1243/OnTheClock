@@ -110,3 +110,9 @@ export const FIRST_URL = "/api/v1/try";
 export function answerUrl(place: Place): string {
   return `${FIRST_URL}/${place.pack}/${place.path}`;
 }
+
+/** An ending read to compare with, or read again: the mark keeps it out of the count of
+ * finished drafts. */
+export function compareUrl(place: Place): string {
+  return `${answerUrl(place)}?compare=1`;
+}

@@ -38,7 +38,7 @@ function server() {
     const at = url.split("?")[0] ?? "";
     if (state.held !== "" && at.endsWith(state.held)) await wait;
     const code = state.broken !== "" && at.endsWith(state.broken) ? 503 : 200;
-    const body = answer(url);
+    const body = answer(url.split("?")[0] ?? "");
     return new Response(JSON.stringify(body), { status: body === null ? 404 : code });
   };
   return { asked, state, fetch };
@@ -117,7 +117,18 @@ describe("where a visit is", () => {
     const { asked, fetch } = server();
     open(fetch);
     await screen.findByText("Your team is in");
-    expect(asked.filter((url) => url.includes("/0000"))).toHaveLength(1);
+    expect(asked.filter((url) => url.includes("/0000"))).toEqual([`/api/v1/try/${PACK}/0000`]);
+  });
+});
+
+describe("what is read only to compare with", () => {
+  it("is marked, and the person's own ending is not", async () => {
+    at(`?d=${PACK}.1111`);
+    const { asked, fetch } = server();
+    open(fetch);
+    await screen.findByText("Your team is in");
+    expect(asked).toContain(`/api/v1/try/${PACK}/1111`);
+    expect(asked).toContain(`/api/v1/try/${PACK}/0000?compare=1`);
   });
 });
 

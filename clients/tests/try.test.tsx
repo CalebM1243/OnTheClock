@@ -15,7 +15,7 @@ function server(status: (url: string) => number = () => 200) {
   const asked: string[] = [];
   const fetch: TryFetch = (url) => {
     asked.push(url);
-    const body = answer(url);
+    const body = answer(url.split("?")[0] ?? "");
     const code = body === null ? 404 : status(url);
     return Promise.resolve(new Response(JSON.stringify(body), { status: code }));
   };
@@ -153,7 +153,7 @@ describe("the end", () => {
     await fourPicks();
     const signIn = screen.getByRole("link", { name: "Sign in and finish this draft" });
     const next = encodeURIComponent(`/app/practice/?try=${PACK}.0000`);
-    expect(signIn.getAttribute("href")).toBe(`/auth/google/start?next=${next}`);
+    expect(signIn.getAttribute("href")).toBe(`/auth/google/start?next=${next}&tried=1`);
     expect(screen.getByRole("link", { name: /real league/ }).getAttribute("href")).toBe("/app/");
     press(/Try again/);
     await onClock(1);
