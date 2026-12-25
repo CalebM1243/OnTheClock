@@ -17,7 +17,7 @@ import {
   type CaptureWindow,
 } from "../src/extension/espn-capture";
 import { BATCH, type CaptureToWorker } from "../src/extension/espn-relay";
-import { TAP_BACKLOG, TAP_LINES } from "../src/extension/espn-tap";
+import { TAP_BACKLOG, TAP_LINES, TAP_SOCKET } from "../src/extension/espn-tap";
 import { FakeTimers, settle } from "./helpers";
 
 const PAGE = "https://fantasy.espn.com/football/draft?leagueId=77&seasonId=2027&teamId=4";
@@ -95,6 +95,11 @@ class Win implements CaptureWindow {
   }
   postMessage(message: unknown): void {
     this.posted.push(message);
+  }
+  socket(open: boolean): void {
+    const data = { kind: TAP_SOCKET, open };
+    for (const listener of this.listeners)
+      listener({ data, source: this, origin: ORIGIN } as unknown as MessageEvent);
   }
   tap(lines: string[], backlog = false, source: unknown = this, origin = ORIGIN): void {
     const data = backlog ? { kind: TAP_LINES, lines, backlog } : { kind: TAP_LINES, lines };
@@ -938,5 +943,55 @@ describe("EspnCapture: ESPN's list or ranking can't be read at first", () => {
     expect(starts(rig)).toHaveLength(1);
     await rig.tick(1);
     expect(starts(rig)).toHaveLength(2);
+  });
+});
+
+describe("the draft room's socket closes and the tab stays (#1696)", () => {
+  async function started(): Promise<Rig> {
+    const rig = new Rig();
+    rig.capture.begin();
+    await settle();
+    rig.win.tap([], true);
+    return rig;
+  }
+  const quiet = (rig: Rig) => rig.port.said.filter((m) => m.kind === "espnQuiet").length;
+
+  it("tells the worker after five seconds with no new socket, once", async () => {
+    const rig = await started();
+    rig.win.socket(false);
+    await rig.tick(4_999);
+    rig.win.socket(false); // a try that failed does not put it off
+    expect(quiet(rig)).toBe(0);
+    await rig.tick(1);
+    rig.win.socket(false);
+    await rig.tick(60_000);
+    expect(quiet(rig)).toBe(1);
+  });
+
+  it("says nothing when a new socket opens in time", async () => {
+    const rig = await started();
+    rig.win.socket(false);
+    await rig.tick(3_000);
+    rig.win.socket(true);
+    await rig.tick(60_000);
+    expect(quiet(rig)).toBe(0);
+  });
+
+  it("says nothing when the draft has ended", async () => {
+    const rig = await started();
+    rig.port.send({ kind: "espnFinished" });
+    rig.win.socket(false);
+    await rig.tick(60_000);
+    expect(quiet(rig)).toBe(0);
+  });
+
+  it("says it again to a worker that was stopped", async () => {
+    const rig = await started();
+    rig.win.socket(false);
+    await rig.tick(5_000);
+    rig.port.drop();
+    await rig.tick(1_000);
+    expect(rig.ports).toHaveLength(2);
+    expect(quiet(rig)).toBe(1);
   });
 });

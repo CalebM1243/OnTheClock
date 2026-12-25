@@ -21,6 +21,8 @@
  *   room's lines, and asks the old feed id every `HEARTBEAT_MS` with an empty batch.
  *   Only when that answers 404 (the newer page closed, or went quiet) does it start a
  *   feed of its own, with every line;
+ * - a page whose room's socket is gone (`espnQuiet`) has the server told goodbye and
+ *   beats no more, until the room sends a line again;
  * - an answer that says the draft is `complete` ends the sending: no heartbeats and
  *   no new feed until the room sends a pick or a bid again (a commissioner's undo);
  * - the lines kept per page are capped at `MAX_LINES`.
@@ -62,6 +64,8 @@ export type CaptureToWorker =
       readonly history?: readonly Record<string, unknown>[];
     }
   | { readonly kind: "espnLines"; readonly lines: readonly string[] }
+  /** The draft room's socket closed and no new one opened: the room isn't heard. */
+  | { readonly kind: "espnQuiet" }
   | { readonly kind: "ping" };
 
 export type WorkerToCapture =
@@ -79,6 +83,8 @@ export function readCaptureMessage(value: unknown): CaptureToWorker | null {
   switch (message.kind) {
     case "ping":
       return { kind: "ping" };
+    case "espnQuiet":
+      return { kind: "espnQuiet" };
     case "espnLines":
       return readLines(message);
     case "espnStart":
@@ -179,6 +185,8 @@ interface Capture {
   restarts: number;
   /** The server said the draft is over: nothing is sent until a pick or a bid. */
   finished: boolean;
+  /** The room isn't heard: once everything is sent, goodbye rather than a heartbeat. */
+  quiet: boolean;
   timer: unknown;
   /** When `timer` is due (`timers.now()`). */
   due: number;
@@ -286,6 +294,7 @@ export class EspnRelay {
       troubleSince: null,
       restarts: 0,
       finished: false,
+      quiet: false,
       timer: null,
       due: 0,
       holdUntil: 0,
@@ -346,6 +355,9 @@ export class EspnRelay {
     switch (message.kind) {
       case "ping":
         return;
+      case "espnQuiet":
+        this.roomLost(port, capture);
+        return;
       case "espnStart":
         if (JSON.stringify(message).length > MAX_START_CHARS) {
           if (capture.start !== null) {
@@ -374,7 +386,10 @@ export class EspnRelay {
         return;
       case "espnLines":
         for (const line of message.lines) capture.lines.push(line);
-        if (message.lines.length > 0) capture.heard = true;
+        if (message.lines.length > 0) {
+          capture.heard = true;
+          capture.quiet = false;
+        }
         if (capture.lines.length > MAX_LINES) {
           const drop = capture.lines.length - MAX_LINES;
           capture.lines.splice(0, drop);
@@ -707,9 +722,25 @@ export class EspnRelay {
    * that came during the request keep to the same pace as any new ones. */
   private scheduleRest(port: CapturePort, capture: Capture): void {
     const left = capture.lines.length - capture.sent;
-    if (left === 0) this.schedule(port, capture, HEARTBEAT_MS);
+    if (left === 0 && capture.quiet) this.leave(capture);
+    else if (left === 0) this.schedule(port, capture, HEARTBEAT_MS);
     else if (left >= BATCH) this.schedule(port, capture, 0);
     else this.linesArrived(port, capture, capture.lines.slice(capture.sent).some(isUrgent));
+  }
+
+  /** The room's socket is gone though the tab is open: send what is left, then say
+   * goodbye so the server marks the board as behind in seconds. */
+  private roomLost(port: CapturePort, capture: Capture): void {
+    // A following page has no feed of its own to say goodbye for.
+    if (capture.finished || capture.quiet || capture.following !== null) return;
+    capture.quiet = true;
+    if (capture.busy || capture.feed === null) return;
+    this.scheduleRest(port, capture);
+  }
+
+  private leave(capture: Capture): void {
+    this.clearTimer(capture);
+    if (capture.feed !== null) void this.sayGoodbye(capture.feed);
   }
 
   /** Send newly arrived lines soon: a pick or a bid at once, the rest after a short

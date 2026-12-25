@@ -1003,6 +1003,48 @@ describe("EspnRelay", () => {
     expect(rig.calls).toHaveLength(1);
   });
 
+  it("says goodbye and stops beating while the room isn't heard, until a line", async () => {
+    const rig = new Rig();
+    const port = await rig.page();
+    await rig.startFeed(port);
+    await rig.tick(0);
+    rig.call.answer(200, {});
+    await settle();
+    rig.relay.received(port, { kind: "espnQuiet" });
+    rig.relay.received(port, { kind: "espnQuiet" });
+    await settle();
+    expect(rig.call.url).toBe(`https://otc.example.test/api/v1/espn/feeds/${FEED}/goodbye`);
+    const after = rig.calls.length;
+    await rig.tick(10 * HEARTBEAT_MS);
+    expect(rig.calls).toHaveLength(after);
+    rig.lines(port, ["CLOCK 6 30000 1"]);
+    await rig.tick(FLUSH_DELAY_MS);
+    expect(rig.call.url).toMatch(/\/frames$/);
+    rig.call.answer(200, {});
+    await settle();
+    await rig.tick(HEARTBEAT_MS);
+    expect(rig.calls.length).toBeGreaterThan(after + 1);
+  });
+
+  it("says goodbye after a batch on the way, not before it", async () => {
+    const rig = new Rig();
+    const port = await rig.page();
+    await rig.startFeed(port);
+    await rig.tick(0);
+    rig.call.answer(200, {});
+    await settle();
+    rig.lines(port, ["CLOCK 6 30000 1"]);
+    await rig.tick(1_000);
+    const batch = rig.call;
+    expect(batch.body.lines).toEqual(["CLOCK 6 30000 1"]);
+    rig.relay.received(port, { kind: "espnQuiet" });
+    await settle();
+    expect(rig.call).toBe(batch);
+    batch.answer(200, {});
+    await settle();
+    expect(rig.call.url).toMatch(/\/goodbye$/);
+  });
+
   it("tells the server once, with the write key, when the draft tab's port closes", async () => {
     const rig = new Rig();
     const port = await rig.page();
