@@ -14,18 +14,27 @@ from pathlib import Path
 
 SCRIPT = Path(__file__).with_name("install-browser.sh")
 
-# "install-deps" reads the first package source: "hangs" never answers and leaves
+# Installing packages ("install-deps", and apt-get for Chromium's font) reads the first
+# package source: "hangs" never answers and leaves
 # a package half unpacked, "broken" fails. Like apt, it refuses to go on after a half
 # unpacked package until "dpkg --configure -a" has run.
-NODE = """#!/bin/bash
+PACKAGES = """
+[ -e "$HOME/half-unpacked" ] && exit 100
+case "$(head -1 "$APT_MIRRORS")" in
+    hangs*) touch "$HOME/half-unpacked"; sleep 60 ;;
+    broken*) exit 100 ;;
+esac
+"""
+NODE = f"""#!/bin/bash
 echo "node $*" >> "$CALLS"
 if [ "$2" = install-deps ]; then
-    [ -e "$HOME/half-unpacked" ] && exit 100
-    case "$(head -1 "$APT_MIRRORS")" in
-        hangs*) touch "$HOME/half-unpacked"; sleep 60 ;;
-        broken*) exit 100 ;;
-    esac
+{PACKAGES}
 fi
+"""
+APT = f"""#!/bin/bash
+[ "$1" = update ] || {{ echo "cli.js apt $*" >> "$CALLS"; exit 0; }}
+echo "cli.js apt update" >> "$CALLS"
+{PACKAGES}
 """
 DPKG = """#!/bin/bash
 [ "$*" = "--configure -a" ] && rm -f "$HOME/half-unpacked"
@@ -35,6 +44,7 @@ SUDO = """#!/bin/bash
 case "$1" in grep|rm) exit 0 ;; esac
 exec "$@"
 """
+FONT = "apt install -y --no-install-recommends fonts-inter"
 
 
 class InstallBrowser(unittest.TestCase):
@@ -47,6 +57,8 @@ class InstallBrowser(unittest.TestCase):
         self.stand_in("node", NODE)
         self.stand_in("sudo", SUDO)
         self.stand_in("dpkg", DPKG)
+        self.stand_in("apt-get", APT)
+        self.stand_in("fc-match", "#!/bin/bash\necho -n Inter\n")
         self.stand_in("ldd", "#!/bin/bash\necho 'libnss3.so => /lib/libnss3.so (0x1)'\n")
         self.browser = self.root / "browsers/chromium-1/chrome"
         self.browser.parent.mkdir(parents=True)
@@ -78,9 +90,17 @@ class InstallBrowser(unittest.TestCase):
         asked = [line.split("cli.js ")[1] for line in calls.read_text().splitlines()]
         return done.returncode, asked, done.stdout + done.stderr
 
-    def test_chromium_gets_its_fonts_first(self) -> None:
+    def test_chromium_gets_a_phone_like_font_first(self) -> None:
         code, asked, _ = self.run_script("chromium", "good")
-        self.assertEqual((code, asked), (0, ["install-deps chromium", "install chromium"]))
+        self.assertEqual((code, asked), (0, ["apt update", FONT, "install chromium"]))
+        self.assertIn("Inter", (self.root / ".config/fontconfig/fonts.conf").read_text())
+
+    def test_another_font_in_its_place_fails(self) -> None:
+        self.stand_in("fc-match", "#!/bin/bash\necho -n 'DejaVu Sans'\n")
+        code, asked, said = self.run_script("chromium", "good")
+        self.assertEqual(code, 1)
+        self.assertIn("drawn in DejaVu Sans here, not in Inter", said)
+        self.assertNotIn("install chromium", asked)
 
     def test_a_library_the_image_lacks_is_named(self) -> None:
         self.stand_in("ldd", "#!/bin/bash\necho 'libnss3.so => not found'\n")
@@ -99,12 +119,18 @@ class InstallBrowser(unittest.TestCase):
         self.assertEqual((code, asked), (0, ["install-deps webkit", "install webkit"]))
 
     def test_a_source_that_hangs_or_fails_is_left_for_the_next(self) -> None:
-        for engine, first in (("webkit", "hangs"), ("webkit", "broken"), ("chromium", "hangs")):
+        webkit = ["install-deps webkit"] * 2 + ["install webkit"]
+        chromium = ["apt update"] * 2 + [FONT, "install chromium"]
+        for engine, first, expected in (
+            ("webkit", "hangs", webkit),
+            ("webkit", "broken", webkit),
+            ("chromium", "hangs", chromium),
+        ):
             with self.subTest(engine=engine, first=first):
                 began = time.monotonic()
                 code, asked, _ = self.run_script(engine, first, "good")
                 self.assertEqual(code, 0)
-                self.assertEqual(asked, [f"install-deps {engine}"] * 2 + [f"install {engine}"])
+                self.assertEqual(asked, expected)
                 self.assertLess(time.monotonic() - began, 30)
 
     def test_no_source_that_works_fails_the_job(self) -> None:

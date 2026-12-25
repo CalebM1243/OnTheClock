@@ -10,10 +10,12 @@
 # Each package source gets a time limit, and a source that passes it is left for the next
 # one in the image's own list.
 #
-# Chromium: every library it needs is on the runner image already, but not its fonts. Our
-# text is in the device's own font, and without them the image draws it wider than phones
-# do: team names were cut and pages ran off the side on GitHub only. A library that a
-# later image lacks is named here, not left to a browser that won't start.
+# Chromium: every library it needs is on the runner image already, but no font like a
+# phone's. Our text is in the device's own font (system-ui), which the image draws in DejaVu
+# Sans: wider than an iPhone's or an Android phone's, so names were cut and pages ran off the
+# side on GitHub only. Inter stands in for the phone's font: it is what the pages are drawn
+# and measured with everywhere else. A library that a later image lacks is named here, not
+# left to a browser that won't start.
 #
 # WebKit needs about 200 packages.
 set -euo pipefail
@@ -26,7 +28,34 @@ cli="node_modules/playwright-core/cli.js"
 packages_from_one() {
     # As root, so that "timeout" can end apt too: a package manager left running would
     # hold the lock the second go needs.
-    sudo env "PATH=$PATH" timeout -k 10 "$limit" node "$cli" install-deps "$engine"
+    if [ "$engine" = webkit ]; then
+        sudo env "PATH=$PATH" timeout -k 10 "$limit" node "$cli" install-deps webkit
+    else
+        sudo env DEBIAN_FRONTEND=noninteractive timeout -k 10 "$limit" bash -c \
+            "apt-get update && apt-get install -y --no-install-recommends fonts-inter"
+    fi
+}
+
+# Makes Inter the font that "system-ui" and "sans-serif" stand for, and fails if it is not:
+# the width checks would then blame the pages for it.
+phone_font() {
+    local folder="${XDG_CONFIG_HOME:-$HOME/.config}/fontconfig" family got
+    mkdir -p "$folder"
+    cat >"$folder/fonts.conf" <<'XML'
+<?xml version="1.0"?>
+<!DOCTYPE fontconfig SYSTEM "fonts.dtd">
+<fontconfig>
+  <alias binding="strong"><family>system-ui</family><prefer><family>Inter</family></prefer></alias>
+  <alias binding="strong"><family>sans-serif</family><prefer><family>Inter</family></prefer></alias>
+</fontconfig>
+XML
+    for family in system-ui sans-serif; do
+        got=$(fc-match -f '%{family[0]}' "$family")
+        if [ "$got" != Inter ]; then
+            echo "::error::$family is drawn in $got here, not in Inter"
+            exit 1
+        fi
+    done
 }
 
 packages() {
@@ -51,6 +80,7 @@ packages() {
 case "$engine" in
     chromium)
         packages
+        phone_font
         node "$cli" install chromium
         programs=$(find "${PLAYWRIGHT_BROWSERS_PATH:-$HOME/.cache/ms-playwright}" -type f \
             \( -name chrome -o -name chrome-headless-shell \))
