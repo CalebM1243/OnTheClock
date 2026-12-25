@@ -534,11 +534,7 @@ def create_app(
     app.state.draft_allowance = DraftAllowance(
         settings.live_drafts_per_account, settings.live_idle_seconds
     )
-    if production and settings.api_token is None and settings.accounts_db is None:
-        logging.getLogger(__name__).warning(
-            "neither ONTHECLOCK_ACCOUNTS_DB nor ONTHECLOCK_API_TOKEN is set: "
-            "the API answers 503 until one is"
-        )
+    _warn_if_closed(settings)
     _add_signin(app, settings)
     listing = SearchListing(settings)
     web.add_security_headers(
@@ -591,6 +587,15 @@ def create_app(
     _add_healthz(app, settings)
 
     return app
+
+
+def _warn_if_closed(settings: Settings) -> None:
+    production = settings.environment == "production"
+    if production and settings.api_token is None and settings.accounts_db is None:
+        logging.getLogger(__name__).warning(
+            "neither ONTHECLOCK_ACCOUNTS_DB nor ONTHECLOCK_API_TOKEN is set: "
+            "the API answers 503 until one is"
+        )
 
 
 def _add_request_notes(app: FastAPI) -> None:

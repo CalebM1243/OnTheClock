@@ -119,7 +119,7 @@ def test_other_pages_keep_their_own_policies(client) -> None:  # type: ignore[no
     assert client.get("/healthz").headers["Content-Security-Policy"] == API_CSP
     app_page = client.get("/app/")
     assert app_page.status_code == 200
-    assert app_page.headers["Content-Security-Policy"] == dashboard_csp()
+    assert app_page.headers["Content-Security-Policy"] == dashboard_csp(draft_page=True)
     assert client.get("/app/assets/missing.js", headers=HTML).headers["Cache-Control"] == "no-cache"
 
 

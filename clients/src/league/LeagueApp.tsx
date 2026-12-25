@@ -579,21 +579,25 @@ function TheLeague(props: {
   );
 }
 
-/** What a pick in the chooser saves. `picked` hears whether the page chose by itself. */
+/** What a pick in the chooser saves. `byHand` is called first, unless the page chose by
+ * itself. */
 function whatPicksDo(
   storage: TextStore,
-  picked: (byItself: boolean) => void,
+  byHand: () => void,
+  picked: () => void,
 ): Pick<ChooserProps, "onSleeper" | "onEspn"> {
   return {
     onSleeper: (next) => {
       rememberSleeper(storage, next);
       countAgain(storage);
-      picked(false);
+      byHand();
+      picked();
     },
     onEspn: (leagueId, byItself) => {
       rememberEspn(storage, leagueId);
       countAgain(storage);
-      picked(byItself === true);
+      if (byItself !== true) byHand();
+      picked();
     },
   };
 }
@@ -652,10 +656,7 @@ function LeaguePage(
       setPlatform(next);
       if (tapped) account.picked();
     },
-    ...whatPicksDo(storage, (byItself) => {
-      if (!byItself) account.picked();
-      picked();
-    }),
+    ...whatPicksDo(storage, account.picked, picked),
     ...rememberedUser(storage),
   };
   return (
