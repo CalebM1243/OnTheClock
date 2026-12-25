@@ -23,7 +23,6 @@ LEAGUE_TABS = (
     "rivalries",
     "moves",
     "whatif",
-    "week-recap",
     "regret",
     "week-recap",
     "recap",
