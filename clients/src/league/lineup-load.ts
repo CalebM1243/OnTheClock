@@ -30,10 +30,36 @@ export function loadLineup(
   username: string | null,
   timeoutMs = LOAD_TIMEOUT_MS,
 ): Promise<LoadedLineup> {
+  const path = lineupPath(platform, leagueId, username);
+  const ok = (body: unknown): LoadedLineup | null =>
+    looksLikeLineup(body) ? { kind: "ok", lineup: body } : null;
+  return askLineups(fetchFn, baseUrl, token, platform, path, ok, timeoutMs);
+}
+
+/** The lineup's address; `part` is what stands behind it for another page of the same week. */
+export function lineupPath(
+  platform: Platform,
+  leagueId: string,
+  username: string | null,
+  part = "",
+): string {
   const user =
     platform === "sleeper" && username !== null ? `?user=${encodeURIComponent(username)}` : "";
-  const path = `/api/v1/${platform}/leagues/${encodeURIComponent(leagueId)}/lineup${user}`;
-  return request<LoadedLineup>(
+  return `/api/v1/${platform}/leagues/${encodeURIComponent(leagueId)}/lineup${part}${user}`;
+}
+
+/** What both lineup routes answer, refusals and all; `ok` reads a good answer's body, `null`
+ * when it isn't one. */
+export function askLineups<T>(
+  fetchFn: LeagueFetch,
+  baseUrl: string,
+  token: string,
+  platform: Platform,
+  path: string,
+  ok: (body: unknown) => T | null,
+  timeoutMs = LOAD_TIMEOUT_MS,
+): Promise<T | Failure> {
+  return request<T | Failure>(
     fetchFn,
     baseUrl,
     token,
@@ -51,10 +77,7 @@ export function loadLineup(
       if (answer.status !== 200) {
         return failure(answer.status, sent, platform === "espn" ? ESPN_404 : SLEEPER_404);
       }
-      const body = await answer.json();
-      return looksLikeLineup(body)
-        ? { kind: "ok", lineup: body }
-        : { kind: "problem", message: UNEXPECTED };
+      return ok(await answer.json()) ?? { kind: "problem", message: UNEXPECTED };
     },
     timeoutMs,
   );

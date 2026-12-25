@@ -56,6 +56,7 @@ const DRAFT = ["mine", "waiting", "auction", "nominate", "lost", "report"];
 
 const ANSWERS = {
     "/lineup": made.lineupAdvice,
+    "/lineup/matchup": made.bothLineups,
     "/waivers": made.waiverAdvice,
     "/power": made.powerRankings,
     "/rivalries": made.rivalries,
@@ -134,12 +135,20 @@ const address = (server) => `http://127.0.0.1:${server.address().port}`;
 const press = (names) => async (page) => {
     for (const name of names) {
         await page.getByRole("button", { name, exact: true }).first().click();
+        // Off what was clicked: a tile left under the pointer is measured with its hover
+        // background, which is not how the screen is seen.
+        await page.mouse.move(0, 0);
         await settled(page);
     }
 };
 const screens = [
     ...PAGES.map((path) => ({ name: path, url: `${address(site)}${path}` })),
     ...TABS.map((tab) => ({ name: tab, url: `${address(site)}/league/`, act: press([tab]) })),
+    {
+        name: "Both lineups",
+        url: `${address(site)}/league/`,
+        act: press(["Lineup", "See both lineups"]),
+    },
     ...MORE.map((name) => ({
         name,
         url: `${address(site)}/league/`,

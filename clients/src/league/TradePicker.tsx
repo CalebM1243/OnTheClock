@@ -126,7 +126,7 @@ function TeamHead(props: TeamCardProps & { readonly id: string }): JSX.Element {
           {props.title}
         </h2>
         <label>
-          <span class="otl-sr">Team</span>
+          <span class="otl-sr">{props.title}: team</span>
           <select value={team?.teamId ?? ""} onChange={(e) => props.onTeam(e.currentTarget.value)}>
             {league.teams
               .filter((t) => t.teamId !== props.exclude)

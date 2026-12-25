@@ -16,6 +16,7 @@ import { fileURLToPath } from "node:url";
 
 import { chromium } from "playwright-core";
 
+import { bothLineups, lineupAdvice } from "./league-fixture.mjs";
 import { SILHOUETTE, TRADES_CARD } from "./trades-fixture.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
@@ -539,6 +540,38 @@ const rivalriesShown = {
     },
 };
 
+/** Both lineups of a matchup side by side, the benches open. */
+const bothShown = {
+    prepare: (page) =>
+        page.route("**/api/v1/sleeper/leagues/**", (route) => {
+            const { pathname } = new URL(route.request().url());
+            if (pathname.endsWith("/lineup/matchup")) return route.fulfill({ json: bothLineups() });
+            if (pathname.endsWith("/lineup")) return route.fulfill({ json: lineupAdvice() });
+            return route.fulfill({ status: 404, json: {} });
+        }),
+    act: async (page) => {
+        await page.evaluate(() => {
+            globalThis.localStorage.setItem(
+                "ontheclock.dashboard.v1",
+                JSON.stringify({ token: "k".repeat(24), draftId: null, slots: {} }),
+            );
+            globalThis.localStorage.setItem(
+                "ontheclock.league.v1",
+                JSON.stringify({ leagueId: "1180208371531350016", username: "someone" }),
+            );
+        });
+        await page.reload();
+        await page.getByRole("button", { name: "Lineup", exact: true }).click();
+        await page.getByRole("button", { name: "See both lineups" }).click();
+        await page.getByRole("table", { name: "Starters" }).waitFor();
+        await page.getByText("Both benches").click();
+        // The fold fades in; half faded, its small text has too little contrast.
+        await page
+            .locator("details[open] .otvs-table")
+            .evaluate((table) => Promise.all(table.getAnimations().map((a) => a.finished)));
+    },
+};
+
 /** The scouting page with a (synthetic) 12-team report on it. */
 const scoutingShown = {
     prepare: (page) =>
@@ -1030,6 +1063,17 @@ async function main(colorScheme) {
             const { prepare, act } = rivalriesShown;
             for (const line of await audit(browser, url, device, null, prepare, act))
                 problems.push(`dashboard /league/ rivalries ${name}: ${line}`);
+            screens += 1;
+        }
+        // Both lineups of the week, side by side.
+        for (const [name, device] of [
+            ["desktop", DESKTOP],
+            ["phone", PHONE],
+        ]) {
+            const url = `http://127.0.0.1:${dashboard.address().port}/league/`;
+            const { prepare, act } = bothShown;
+            for (const line of await audit(browser, url, device, null, prepare, act))
+                problems.push(`dashboard /league/ both lineups ${name}: ${line}`);
             screens += 1;
         }
         // The prep board: tiers (note editor open), sleepers, movers and notes.

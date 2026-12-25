@@ -8,9 +8,10 @@ export const PIECES_CSS = `
 .ots-gate .otd-setup { width: 100%; max-width: 360px; margin: var(--ot-space-2) 0 0; padding: 0; }
 .ots-gate-art { width: 64px; height: 64px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 .ots-gate-knob { fill: var(--ot-accent-mark); stroke: none; }
-.ots-problem { display: flex; flex-direction: column; align-items: center; gap: var(--ot-space-2); padding: var(--ot-space-6) var(--ot-space-4); text-align: center; background: var(--ot-surface); border-radius: var(--ot-radius-lg); color: var(--ot-text-2); }
+.ots-problem { display: flex; flex-direction: column; align-items: center; gap: var(--ot-space-2); padding: var(--ot-space-6) var(--ot-space-4); text-align: center; background: var(--ot-surface); border-radius: var(--ot-radius-lg); color: var(--ot-text-2); box-shadow: var(--ot-card-shadow); }
+:is(.ots-card, .otv) .ots-problem { box-shadow: none; }
 .ots-problem h2 { margin: 0; font-size: var(--ot-text-lg); line-height: 1.25; color: var(--ot-text); }
-.ots-problem p { margin: 0; max-width: 40ch; font-size: var(--ot-text-md); overflow-wrap: anywhere; }
+.ots-problem p { margin: 0; text-wrap: balance; max-width: 40ch; font-size: var(--ot-text-md); overflow-wrap: anywhere; }
 .ots-problem .ots-problem-code { font-size: var(--ot-text-xs); color: var(--ot-muted); }
 .ots-problem-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ot-space-2); padding: var(--ot-space-2) 0; color: var(--ot-text-2); font-size: var(--ot-text-md); }
 .ots-title { margin: 0; }
@@ -19,7 +20,7 @@ export const PIECES_CSS = `
 .ots-skel { display: flex; flex-direction: column; gap: var(--ot-space-3); width: 100%; box-sizing: border-box; }
 .ots-skel-card, .ots-skel-rows { background: var(--ot-surface); border: 1px solid var(--ot-line); border-radius: var(--ot-radius-lg); padding: var(--ot-space-4); display: flex; flex-direction: column; gap: var(--ot-space-3); box-sizing: border-box; }
 .ots-skel-card { min-height: 168px; }
-.ots-skel-bar, .ots-skel-disc { background: var(--ot-raised); border-radius: var(--ot-radius-sm); }
+.ots-skel-bar, .ots-skel-disc { background: var(--ot-waiting); border-radius: var(--ot-radius-sm); }
 .ots-skel-bar { height: 12px; }
 .ots-skel-w30 { width: 30%; }
 .ots-skel-w70 { width: 70%; }
