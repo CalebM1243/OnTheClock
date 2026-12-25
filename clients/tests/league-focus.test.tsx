@@ -47,6 +47,8 @@ function open(start: string) {
   storage.setItem("ontheclock.dashboard.v1", JSON.stringify({ token: TOKEN }));
   savePlatform(storage, "espn");
   storage.setItem("ontheclock.league.espn.v1", "1249989");
+  // As on a second visit: the league is known not to be a guillotine one.
+  storage.setItem("ontheclock.league.guillotine.v1", JSON.stringify({ "espn:1249989": false }));
   const fetch: LeagueFetch = (url) => {
     const reply = (status: number, body: unknown) =>
       Promise.resolve({ status, json: () => Promise.resolve(body) });

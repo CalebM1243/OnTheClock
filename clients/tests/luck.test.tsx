@@ -184,7 +184,7 @@ describe("schedule luck", () => {
       <LeagueApp serverUrl="https://example.test" storage={store} fetch={fetch} now={() => 0} />,
     );
     fireEvent.click(screen.getByRole("button", { name: /^ESPN/ }));
-    openTab("Luck");
+    await openTab("Luck");
     await waitFor(() => expect(screen.getByText("Who the schedule helped and hurt")).toBeTruthy());
     expect(urls.some((u) => u.endsWith("/espn/leagues/555/transactions"))).toBe(true);
   });

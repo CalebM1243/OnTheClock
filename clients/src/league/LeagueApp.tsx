@@ -227,16 +227,21 @@ function useLeagueName(
 /** What the open page shows: the More list, or a tab (with a way back to More when it
  * was opened from there). */
 function OpenPage(
-  props: TabProps & { readonly view: string; readonly onOpen: (id: string) => void },
+  props: TabProps & {
+    readonly view: string;
+    readonly onOpen: (id: string) => void;
+    readonly onReplace: (id: string) => void;
+  },
 ): JSX.Element {
-  const { view, onOpen, ...shared } = props;
-  if (view === MORE_ID) return <MoreList onPick={onOpen} />;
+  const { view, onOpen, onReplace, ...shared } = props;
+  if (view === MORE_ID) return <MoreList {...shared} onPick={onOpen} />;
   return (
     <>
       {isMoreTab(view) && <Back to="More" onBack={() => onOpen(MORE_ID)} />}
       <OpponentsGate
         {...shared}
         onOpenTab={onOpen}
+        onReplaceTab={onReplace}
         tab={TABS.find((tab) => tab.id === view) ?? FIRST_TAB}
       />
     </>
@@ -434,6 +439,7 @@ function LeaguePage(
     changed();
   };
   const at = { platform, token, onKey: useKey };
+  const ways = { view, onOpen: openPage, onReplace: show };
   const chooser: ChooserProps = {
     ...at,
     serverUrl,
@@ -483,7 +489,7 @@ function LeaguePage(
               <ViewTitle view={view} />
             </LeagueBar>
             <Tabs view={view} onPick={open} />
-            <OpenPage key={epoch} {...props} {...at} view={view} onOpen={openPage} />
+            <OpenPage key={epoch} {...props} {...at} {...ways} />
           </>
         )}
         <SiteFooter />

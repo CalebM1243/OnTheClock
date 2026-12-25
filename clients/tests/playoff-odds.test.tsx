@@ -503,7 +503,7 @@ describe("the league page's playoff odds tab", () => {
     cleanup();
     saveChoice(store, { leagueId: LEAGUE, username: "alice", name: "Alice's league" });
     app(store, () => Promise.resolve(answer(200, ODDS)));
-    openTab("Playoff odds");
+    await openTab("Playoff odds");
     await waitFor(() => expect(screen.getByText("Playoff chances, week by week")).toBeTruthy());
   });
 
@@ -521,7 +521,7 @@ describe("the league page's playoff odds tab", () => {
       return Promise.resolve(answer(200, { ...ODDS, mine: null }));
     };
     app(store, fetchFn);
-    openTab("Playoff odds");
+    await openTab("Playoff odds");
     await screen.findByText("Playoff chances, week by week");
     expect(seen).toContain("https://x.test/api/v1/espn/leagues/555111/playoff-odds");
   });
@@ -542,7 +542,7 @@ describe("the league page's playoff odds tab", () => {
     store.setItem("ontheclock.dashboard.v1", JSON.stringify({ token: TOKEN }));
     markSeen(store, TOKEN);
     app(store, () => Promise.resolve(answer(200, [])));
-    openTab("Playoff odds");
+    await openTab("Playoff odds");
     await screen.findByText(/The last ESPN read has expired/);
   });
 });

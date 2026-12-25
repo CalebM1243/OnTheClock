@@ -23,6 +23,7 @@ import {
     draftReport,
     keeperLeague,
     keeperPlan,
+    guillotineLeague,
     lineupAdvice,
     playoffOdds,
     playoffOddsInPlayoffs,
@@ -101,8 +102,16 @@ async function answerAll(page, extremes, guillotine = false, fine = false, state
         const path = url.pathname;
         if (state !== null && path.endsWith("/format")) return json(route, state);
         if (path.includes("/sleeper/leagues/")) {
-            if (path.endsWith("/lineup"))
-                return json(route, lineupAdvice(extremes, guillotine, fine));
+            if (path.endsWith("/lineup")) {
+                const lineup = lineupAdvice(extremes, guillotine === true, fine);
+                if (guillotine !== "out") return json(route, lineup);
+                return json(route, {
+                    ...lineup,
+                    opponent: null,
+                    best: [],
+                    knockedOut: { week: 8 },
+                });
+            }
             if (path.endsWith("/power")) return json(route, powerRankings(extremes));
             if (path.endsWith("/rivalries")) return json(route, rivalries(extremes));
             if (path.endsWith("/playoff-odds")) return json(route, playoffOdds(extremes));
@@ -111,7 +120,10 @@ async function answerAll(page, extremes, guillotine = false, fine = false, state
             if (path.endsWith("/trade-ideas")) return json(route, tradeIdeas(extremes));
             if (path.endsWith("/draft-report")) return json(route, draftReport(extremes));
             if (path.endsWith("/transactions")) return json(route, transactionsCard(extremes));
-            return json(route, waiverAdvice());
+            if (!guillotine) return json(route, waiverAdvice());
+            if (path.endsWith("/format")) return json(route, { guillotine: true });
+            const league = guillotineLeague(extremes, guillotine === "out");
+            return json(route, { ...waiverAdvice(), guillotine: league });
         }
         if (path.startsWith("/api/v1/sleeper/users/")) return json(route, userLeagues(extremes));
         if (path.endsWith("/stats")) return json(route, showcase("scoreboard.json"));
@@ -797,6 +809,26 @@ function screens() {
                 await page.getByRole("heading", { name: "Who could go out" }).waitFor();
             },
         });
+    // A guillotine league's own pages: the week, the race on one page, and how it ended.
+    for (const extremes of [false, true])
+        for (const [name, tab, text, guillotine] of [
+            ["week-guillotine", "This week", /to survive this week/, true],
+            ["whos-left", "Who's left", "4 teams still in", true],
+            ["trades-guillotine", "Trades", /suggest trades in guillotine/, true],
+            ["week-knocked-out", "This week", "Knocked out in week 8", "out"],
+            ["lineup-knocked-out", "Lineup", /week 8/, "out"],
+            ["waivers-knocked-out", "Waivers", "The teams still in", "out"],
+        ])
+            list.push({
+                name: `league-${name}${extremes ? "-extremes" : ""}`,
+                path: "/league/",
+                extremes,
+                guillotine,
+                act: async (page) => {
+                    await openTab(page, tab);
+                    await page.getByText(text).first().waitFor();
+                },
+            });
     // The hosting is off: its own 404 (and a 502 page) on every call. No page may blame the
     // league, the Sleeper name or ESPN; each says the server is switched off.
     for (const [tab, platform, host] of [

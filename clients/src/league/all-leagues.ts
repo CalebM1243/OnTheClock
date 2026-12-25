@@ -5,6 +5,7 @@
  * card here never says something else than the league's own page. No browser globals here.
  */
 import type { LineupOut, WaiverAdvice } from "../core/api.gen";
+import { outOf } from "./guillotine-week";
 import { deadline, swapPlayers } from "./move-row";
 import { loadLineup, type LoadedLineup } from "./lineup-load";
 import {
@@ -198,6 +199,8 @@ function place(league: MyLeague, week: LeagueWeek | null): readonly [number, num
   if (league.undrafted) return [3, league.draftAt ?? Infinity];
   if (week?.kind !== "ok") return [1, 0];
   const { work } = week;
+  // Knocked out: under every league still being played.
+  if (work.mine?.knockedOut || outOf(work.theirs?.guillotine)) return [2.5, 0];
   if (work.count > 0) return [0, firstLock(work.mine) ?? Infinity];
   return [allSet(work) ? 2 : 1, 0];
 }
