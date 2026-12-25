@@ -93,6 +93,8 @@ def answer(pack: str, path: str, request: Request) -> Response:
     body = None if answers is None else answers.by_path.get(path)
     if body is None:
         raise _not_there()
-    if len(path) in (1, TURNS):  # the board after a first pick, or an ending
+    # The page marks the endings it reads only to compare with (``?compare=1``).
+    compared = request.query_params.get("compare") == "1"
+    if len(path) in (1, TURNS) and not compared:  # after a first pick, or an ending
         _count(request, "started" if len(path) == 1 else "finished")
     return _send(request, body, ANSWER_CACHE)

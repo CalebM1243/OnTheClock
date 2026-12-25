@@ -31,6 +31,13 @@ def test_a_whole_try_counts_once_at_each_step(make: Any) -> None:
     assert totals(client) == {"opened": 1, "started": 1, "finished": 1}
 
 
+def test_an_ending_read_to_compare_with_is_not_counted(make: Any) -> None:
+    client = make()
+    whole_try(client)
+    assert client.get(f"{FIRST}/{'a' * 16}/0000?compare=1").status_code == 200
+    assert totals(client) == {"opened": 1, "started": 1, "finished": 1}
+
+
 def test_the_owner_adds_nothing_and_others_do(make: Any) -> None:
     client = make()
     people = cast(client)

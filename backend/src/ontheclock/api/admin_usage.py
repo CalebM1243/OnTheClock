@@ -180,7 +180,8 @@ def _tried(tries: dict[int, list[int]]) -> str:
     return (
         "<h2>Tried a draft</h2>"
         f"<table><thead><tr><th>Step</th>{heads}</tr></thead><tbody>{rows}</tbody></table>"
-        "<p>Tries, not people: someone who tries twice counts twice, and so do bots.</p>"
+        "<p>Tries, not people, and bots count too. A browser keeps what it has read for a day, "
+        "so a second try of the same picks may count as opened only.</p>"
     )
 
 
