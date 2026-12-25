@@ -17,9 +17,16 @@ from datetime import UTC, datetime, timedelta
 from typing import Protocol
 from urllib.parse import quote
 
-from ontheclock.alerts_push.loop import PLATFORMS, clock_text, in_zone
+from ontheclock.adapters.fair import alert_turn
+from ontheclock.alerts_push.loop import MAX_LINES, PLATFORMS, clock_text, in_zone
 from ontheclock.alerts_push.names import clean_title
-from ontheclock.alerts_push.store import LOOK_EVERY_SECONDS, RETRY_SECONDS, DraftNote, PushStore
+from ontheclock.alerts_push.store import (
+    LOOK_EVERY_SECONDS,
+    RETRY_SECONDS,
+    DraftNote,
+    PushStore,
+    Setting,
+)
 from ontheclock.alerts_push.webpush import Delivery, Sender
 from ontheclock.practice.espn import KeptLeague, espn_draft_date
 from ontheclock.waivers.service import WaiverService
@@ -35,6 +42,9 @@ EVENING = 19
 OLD_VISIT = 7 * DAY_BEFORE
 READ_SECONDS = 25.0
 RUN_SECONDS = 120.0
+MAX_DRAFTS = 20
+"""Drafts read and kept for one account: the first this many Sleeper lists, then the
+soonest of all."""
 MOCK_STATUS = "pre_draft"
 """Sleeper's word for a draft that hasn't started."""
 EXTENSION_LINE = "ESPN: have the extension ready on a computer."
@@ -129,6 +139,8 @@ def merged(
     for note in notes.values():
         if note.start > now or note.told > now - 2 * DAY_BEFORE:
             keep.append(note)
+    if len(keep) > MAX_DRAFTS:  # the drafts still ahead first, the soonest of them first
+        keep = sorted(keep, key=lambda n: (n.start <= now, n.start))[:MAX_DRAFTS]
     return keep
 
 
@@ -191,6 +203,9 @@ def message(due: list[tuple[str, DraftNote]], now: float, zone: str) -> dict[str
             extension = extension or note.platform == "espn"
         stale = stale or (note.platform == "espn" and now - note.seen > OLD_VISIT)
         lines.append(line)
+    if len(lines) > MAX_LINES:
+        more = len(lines) - MAX_LINES + 1
+        lines = [*lines[: MAX_LINES - 1], f"And {more} more drafts."]
     lines += [EXTENSION_LINE] * extension + [VISIT_LINE] * stale
     what, first = due[0]
     kinds = {kind for kind, _ in due}
@@ -231,7 +246,8 @@ class DraftReminders:
                 for account in await asyncio.to_thread(self.store.draft_accounts):
                     try:
                         if self.active(account):
-                            await self._account(account, stamp)
+                            with alert_turn(account):
+                                await self._account(account, stamp)
                     except Exception:
                         log.exception("phone alerts: an account's draft reminders failed")
         except TimeoutError:
@@ -242,10 +258,7 @@ class DraftReminders:
         setting = await asyncio.to_thread(self.store.setting, account)
         if not setting.drafts:
             return
-        username = setting.username
-        if not username:
-            leagues = await asyncio.to_thread(self.store.leagues, account)
-            username = next((x.username for x in leagues if x.username), "")
+        username = await self._username(account, setting)
         async with asyncio.timeout(READ_SECONDS):
             sleeper = await self.finder.sleeper(username) if username else None
             espn = await self.finder.espn(account)
@@ -255,6 +268,13 @@ class DraftReminders:
         await asyncio.to_thread(
             self.store.keep_drafts, account, merged(held, sleeper, espn, now), looked
         )
+
+    async def _username(self, account: int, setting: Setting) -> str:
+        """The one given with the switch, else a watched league's."""
+        if setting.username:
+            return setting.username
+        leagues = await asyncio.to_thread(self.store.leagues, account)
+        return next((x.username for x in leagues if x.username), "")
 
     async def _account(self, account: int, now: float) -> None:
         setting = await asyncio.to_thread(self.store.setting, account)
@@ -274,8 +294,9 @@ class DraftReminders:
         if not ready:
             return
         fresh = {(n.platform, n.league_id): n for n in notes}
+        username = await self._username(account, setting)
         for note in ready:
-            read = await self._read_again(account, setting.username, note)
+            read = await self._read_again(account, username, note)
             if read is not None:
                 fresh[note.platform, note.league_id] = updated(note, read)
         due = []
@@ -344,13 +365,15 @@ class AppDraftFinder:
             if not season.isdecimal():
                 return None
             user = await client.get_user(username)
-            out = []
+            out: list[Upcoming] = []
             for league in await client.get_user_leagues(user.user_id, season):
                 if league.sport not in (None, "nfl") or league.status not in (
                     "pre_draft",
                     "drafting",
                 ):
                     continue
+                if len(out) >= MAX_DRAFTS:
+                    break
                 if league.draft_id:
                     name = clean_title(league.name or "")
                     out.append(

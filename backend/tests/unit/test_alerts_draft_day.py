@@ -15,11 +15,14 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
+from ontheclock.adapters.fair import ALERT, current_turn
 from ontheclock.alerts_push.draft_day import (
+    MAX_DRAFTS,
     AppDraftFinder,
     DraftReminders,
     Upcoming,
     day_before,
+    merged,
     message,
 )
 from ontheclock.alerts_push.store import DraftNote, PushStore, Setting
@@ -296,3 +299,60 @@ async def test_the_finder_reads_only_leagues_still_to_draft() -> None:
     again = await finder.sleeper_draft("jo", DraftNote("sleeper", "1", "91", "League 1"))
     assert again == found[0]
     assert await finder.espn(1) == []
+
+
+async def test_an_account_with_very_many_leagues_is_held_to_a_limit(store: PushStore) -> None:
+    now = datetime(2027, 8, 20, 12, tzinfo=ZoneInfo("America/Chicago"))
+    asked: list[str | None] = []
+
+    class Sleeper:
+        async def get_raw_nfl_state(self) -> dict[str, str]:
+            return {"league_season": "2027"}
+
+        async def get_user(self, username: str) -> Any:
+            return SimpleNamespace(user_id="1")
+
+        async def get_user_leagues(self, user: str, season: str) -> list[Any]:
+            return [
+                SimpleNamespace(
+                    sport="nfl",
+                    status="pre_draft",
+                    draft_id=str(n),
+                    league_id=str(n),
+                    name="\U0001f3c8" * 60,
+                )
+                for n in range(600)
+            ]
+
+        async def get_draft(self, draft_id: str, *, fresh: bool = False) -> Any:
+            asked.append(current_turn())
+            start = (now.timestamp() + 3000) * 1000
+            return SimpleNamespace(
+                status="pre_draft", start_time=start, type="snake", draft_order={}
+            )
+
+    async def pages(account: int) -> list[Any]:
+        return []
+
+    fakes = Fakes(store)
+    service: Any = SimpleNamespace(client=Sleeper())
+    finder = AppDraftFinder(service, pages, now.timestamp)
+    store.add(1, PHONE)
+    store.save_setting(1, Setting(True, drafts=True, username="x"))
+    reminders = DraftReminders(store, fakes, finder, active=lambda _: True)  # type: ignore[arg-type]
+    await reminders.tick(now)
+    assert len(asked) == 2 * MAX_DRAFTS  # the look, and each once more before it is said
+    assert set(asked) == {f"{ALERT}1"}
+    assert len(store.draft_notes(1)) == MAX_DRAFTS
+    [sent] = fakes.sent
+    assert len(json.dumps(sent, ensure_ascii=False).encode()) < 3000
+    assert sent["body"].endswith("And 9 more drafts.")
+    await reminders.tick(now + timedelta(minutes=5))
+    assert len(asked) == 2 * MAX_DRAFTS
+    assert len(fakes.sent) == 1
+
+
+async def test_the_soonest_drafts_are_kept_over_the_limit(store: PushStore) -> None:
+    held = [DraftNote("espn", str(n), start=1000.0 + n) for n in range(MAX_DRAFTS + 5)]
+    kept = merged(held[::-1], None, None, 0.0)
+    assert [n.league_id for n in kept] == [str(n) for n in range(MAX_DRAFTS)]
