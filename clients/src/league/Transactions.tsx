@@ -9,7 +9,7 @@ import { More } from "./More";
 import { useEffect, useState } from "preact/hooks";
 
 import type { CardMoveOut, TransactionCard } from "../core/api.gen";
-import { Avatar, Avatars } from "./Avatars";
+import { Faces, Face } from "./faces";
 import { Charts } from "./Charts";
 import { leaderboard, type Highlight } from "./insights";
 import { teamLabel } from "./names";
@@ -245,7 +245,7 @@ function Pickups(props: {
                 const side = move.sides[0] as CardMoveOut["sides"][number];
                 return (
                   <li key={index} class="otl-move otl-pickup">
-                    <Avatars names={side.gets} photos={side.getsPhotos} />
+                    <Faces names={side.gets} players={side.getsPlayers} />
                     <div class="otl-pickup-text">
                       <strong>{side.gets.length === 0 ? "A pickup" : side.gets.join(", ")}</strong>
                       <span class="otl-why">
@@ -330,7 +330,7 @@ function Highlights(props: { readonly card: TransactionCard }): JSX.Element | nu
     tiles.push(
       <li key="trade" class="otl-tile">
         <span class="otl-tile-label">Biggest trade gap</span>
-        {star !== undefined && <Avatars names={star.gets} photos={star.getsPhotos} />}
+        {star !== undefined && <Faces names={star.gets} players={star.getsPlayers} />}
         <strong>
           {move.winner === null ? "Even trade" : `${teamLabel(names, move.winner)} won`}, week{" "}
           {move.week}
@@ -355,7 +355,7 @@ function pickupTile(
   return (
     <li key="pickup" class="otl-tile">
       <span class="otl-tile-label">Best pickup</span>
-      <Avatars names={pick.side.gets} photos={pick.side.getsPhotos} />
+      <Faces names={pick.side.gets} players={pick.side.getsPlayers} />
       <strong>{pick.side.gets.join(", ") || "A pickup"}</strong>
       <span class="otl-why">
         {teamLabel(names, pick.side.team)}, week {pick.move.week}
@@ -384,7 +384,7 @@ function SideColumn(props: {
         <ul class="otl-players">
           {side.gets.map((name, i) => (
             <li key={`${name}-${i}`}>
-              <Avatar name={name} photo={side.getsPhotos?.[i] ?? ""} />
+              <Face name={name} player={side.getsPlayers?.[i]} />
               <span>{name}</span>
             </li>
           ))}

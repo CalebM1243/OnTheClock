@@ -562,3 +562,12 @@ def test_a_huge_score_from_sleeper_is_a_409_not_a_500(fake_sleeper: Any) -> None
     fake_sleeper.responses[f"/league/{LEAGUE}/matchups/2"][0]["points"] = 1e300
     with _api() as api:
         assert api.get(ROUTE).status_code == 409
+
+
+def test_a_league_without_playoffs_says_so(fake_sleeper: Any) -> None:
+    _fake_league(fake_sleeper)
+    fake_sleeper.responses[f"/league/{LEAGUE}"]["settings"]["playoff_week_start"] = 0
+    with _api() as api:
+        response = api.get(ROUTE)
+    assert response.status_code == 409
+    assert response.json()["detail"] == "This league has no playoffs, so there are no playoff odds."

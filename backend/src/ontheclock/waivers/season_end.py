@@ -56,3 +56,17 @@ def sleeper_over(settings: Mapping[str, float], week: int, teams: int) -> str | 
     regular, _, playoffs = sleeper_season(settings, teams)
     final = final_week(regular, playoffs)
     return season_over_text(final) if week > final else None
+
+
+def two_week_matchup(settings: Mapping[str, float], week: int, teams: int) -> bool:
+    """Whether ``week`` is in a Sleeper playoff matchup that lasts two weeks (issue #1225).
+    ``playoff_round_type`` 2: every round, from ``playoff_week_start``; 1: the last round
+    only. A league without playoffs (start 0) or without the settings has none."""
+    start = int(settings.get("playoff_week_start", 0))
+    round_type = int(settings.get("playoff_round_type", 0))
+    if start < 1 or round_type not in (1, 2) or "playoff_teams" not in settings:
+        return False
+    rounds = (max(2, min(int(settings["playoff_teams"]), teams)) - 1).bit_length()
+    first = start if round_type == 2 else start + rounds - 1
+    last = start + 2 * rounds - 1 if round_type == 2 else first + 1
+    return first <= week <= last

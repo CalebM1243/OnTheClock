@@ -19,6 +19,7 @@ when switched off: every trade can still be switched, the combination is approxi
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 
@@ -238,13 +239,17 @@ def _active(
 def _undo(
     roster: frozenset[str], sides: Sequence[tuple[Side, ...]], team: int, mask: int
 ) -> frozenset[str]:
-    out = set(roster)
+    """``roster`` without the trades in ``mask``. Each player is netted over all of them
+    first, so one received in a trade and sent on in another is not handed back, whatever
+    order the trades are listed in; one who nets out at zero stays as the roster has him."""
+    net: Counter[str] = Counter()
     for bit, pair in enumerate(sides):
         if mask >> bit & 1:
             side = next(s for s in pair if s.team == team)
-            out -= side.gets
-            out |= side.gives
-    return frozenset(out)
+            net.update(side.gets)
+            net.subtract(side.gives)
+    without = roster - {player for player, count in net.items() if count > 0}
+    return without | {player for player, count in net.items() if count < 0}
 
 
 def _trade(move: Move, names: Mapping[str, str]) -> WhatIfTrade:

@@ -150,9 +150,11 @@ async def draft_context(draft_id: SleeperIdPath, client: Client) -> DraftContext
 
 
 @router.get("/drafts/{draft_id}/picks", response_model=list[DraftPick])
-async def draft_picks(draft_id: SleeperIdPath, client: Client) -> list[DraftPick]:
+async def draft_picks(request: Request, draft_id: SleeperIdPath, client: Client) -> list[DraftPick]:
+    held = getattr(request.app.state, "sleeper_players", None)
     try:
-        source = SleeperDraftSource(client, draft_id)
+        players = None if held is None else held.positions
+        source = SleeperDraftSource(client, draft_id, players=players)
         return await source.fetch_picks(await source.load_context())
     except _ADAPTER_ERRORS as exc:
         raise _to_http(exc) from exc
@@ -251,12 +253,14 @@ MAX_FEED_BYTES = 1_000_000
 
 class DraftFeed(DomainModel):
     """What the extension read from Sleeper's API in the person's own browser: the
-    answers of ``/draft/<id>/picks`` and, optionally, ``/draft/<id>``. Used like the
+    answers of ``/draft/<id>/picks`` and, optionally, ``/draft/<id>`` and
+    ``/draft/<id>/traded_picks``. Used like the
     server's own reads, checked the same way, and checked against Sleeper itself (see
     :mod:`ontheclock.adapters.sleeper.source`)."""
 
     picks: list[dict[str, Any]] = Field(default_factory=list, max_length=1000)
     draft: dict[str, Any] | None = None
+    traded_picks: list[dict[str, Any]] | None = Field(default=None, max_length=1000)
     unreadable: bool = False
     """The extension could not read Sleeper: no picks, only this (see
     :meth:`SleeperDraftSource.feed_unreadable`)."""
@@ -264,7 +268,7 @@ class DraftFeed(DomainModel):
     @model_validator(mode="after")
     def _picks_or_unreadable(self) -> DraftFeed:
         if self.unreadable:
-            if self.picks or self.draft is not None:
+            if self.picks or self.draft is not None or self.traded_picks is not None:
                 raise ValueError("an unreadable notice carries no picks")
         elif "picks" not in self.model_fields_set:
             raise ValueError("picks are required")
@@ -326,7 +330,7 @@ async def feed_draft(request: Request, draft_id: SleeperIdPath, hub: Hub) -> Fee
         )
         if isinstance(caller, Caller):
             session.watched_by(caller.key)  # before the feed: it may make the draft shared
-        return FeedTaken(taken=session.feed(feed.picks, feed.draft))
+        return FeedTaken(taken=session.feed(feed.picks, feed.draft, feed.traded_picks))
     except (UnexpectedPayloadError, AdapterError) as exc:
         if held is not None:
             held[0].forget(held[1], draft_id)

@@ -3,6 +3,7 @@ import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import type { AuctionOut } from "../core/api.gen";
+import { Pic } from "../ui/pics";
 import { dollars, placeBid, type Client, type PracticeState } from "./load";
 
 function Money({ auction }: { readonly auction: AuctionOut }): JSX.Element {
@@ -92,6 +93,14 @@ function BidBox(props: {
     >
       <p>
         <strong>Up for bids:</strong>{" "}
+        <Pic
+          player={{
+            playerId: block.playerId,
+            name: block.name,
+            position: block.position,
+            team: block.nflTeam,
+          }}
+        />
         <span class="ot-pos" data-pos={block.position ?? ""}>
           {block.position ?? "?"}
         </span>{" "}

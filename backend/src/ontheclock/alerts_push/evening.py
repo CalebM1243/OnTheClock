@@ -102,7 +102,8 @@ def _line(move: WaiverMove) -> str:
         text += f", move {move.to_ir.name} to IR"
     if move.bid is not None:
         text += f", bid ${move.bid}"
-    text = f"{text} (+{move.gain:.1f} over the next weeks)."
+    start = ", from next week" if move.from_next_week else ""
+    text = f"{text} (+{move.gain:.1f} over the next weeks{start})."
     note = only_after(move)
     return f"{text} {note}" if note else text
 

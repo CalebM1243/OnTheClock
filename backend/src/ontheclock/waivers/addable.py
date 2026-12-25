@@ -276,6 +276,15 @@ def add_now_first(now: datetime, games: WeekLines | None) -> bool:
     )
 
 
+def sunday_played(now: datetime, games: WeekLines | None) -> bool:
+    """Whether a Sunday game of this week has kicked off. From then until the week turns,
+    a claim runs after the games."""
+    return games is not None and any(
+        g.kickoff <= now and g.kickoff.astimezone(EASTERN).weekday() == SUNDAY
+        for g in games.games.values()
+    )
+
+
 def look_again(now: datetime, games: WeekLines | None = None) -> datetime | None:
     """From Wednesday to Saturday (Eastern), the coming Sunday's time to look again.
     ``games``: the advised week's; then only when one is played that Sunday (the week

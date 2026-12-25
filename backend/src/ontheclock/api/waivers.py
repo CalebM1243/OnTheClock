@@ -38,6 +38,8 @@ from ontheclock.api.turns import TooManyWaiting, places_of, turns_of
 from ontheclock.config import Settings
 from ontheclock.domain.enums import RosterSlot
 from ontheclock.domain.models import DomainModel, ExtensionModel
+from ontheclock.dynasty.current_chart import current_chart
+from ontheclock.dynasty.trade_value import Chart, TradeFormat
 from ontheclock.keep_seconds import keep_for
 from ontheclock.league_copies import (
     Apply,
@@ -45,6 +47,7 @@ from ontheclock.league_copies import (
     Kind,
     keep_copy,
     read_ran_out,
+    restore_each,
     restore_kinds,
     restored,
 )
@@ -52,7 +55,7 @@ from ontheclock.lineups.espn import espn_week, keep_espn_week
 from ontheclock.lineups.league import LineupWeek
 from ontheclock.playoffodds.espn_title import keep_espn_lines
 from ontheclock.powerrank.store import KEEP_SECONDS, PowerStore
-from ontheclock.sessions.advice import AdviceService
+from ontheclock.sessions.advice import AdviceService, ProjectionStore, current_draft_season
 from ontheclock.sessions.espn_players import SleeperPlayerList
 from ontheclock.sessions.kept import KeptCopies
 from ontheclock.sessions.sheet import SHEET_SLOTS
@@ -78,6 +81,7 @@ from ontheclock.waivers.espn_news import (
 )
 from ontheclock.waivers.espn_numbers import EspnNumbers
 from ontheclock.waivers.espn_store import EspnWaiverStore, Kept, LeagueShape
+from ontheclock.waivers.keeping import KeepingAdvice, ReadChart
 from ontheclock.waivers.kickoff_times import Matchup, sleeper_kickoffs
 from ontheclock.waivers.live import LiveAdvice, LiveMove, LivePlayer, LockHold
 from ontheclock.waivers.matchup import Candidate, GameLines, WeekLines, picks
@@ -86,6 +90,7 @@ from ontheclock.waivers.resting import LAST_WEEK, settled_notes
 from ontheclock.waivers.season_end import season_over_text
 from ontheclock.waivers.service import LeagueNotReadyError, WaiverService, opener_near
 from ontheclock.waivers.sleeper_average import SleeperAverage
+from ontheclock.waivers.spot_pool import SpotPool
 
 router = APIRouter(
     prefix="/api/v1",
@@ -328,6 +333,9 @@ class WaiverAdvice(DomainModel):
     """The moves are valued with our Wednesday forecast (QB, RB, WR, TE)."""
     lock_hold: LockHold = ""
     """ESPN: why there is no move, when locked roster spots are the reason."""
+    keeps_players: bool = False
+    """The league keeps players from year to year: the moves count this season only, and
+    players worth keeping are never the drop."""
     guillotine: Guillotine | None = None
     """Set for a guillotine league only."""
     look_again: datetime | None = None
@@ -386,6 +394,7 @@ class WaiverAdvice(DomainModel):
             small_moves=advice.small_moves,
             wednesday_forecast=advice.wednesday_forecast,
             lock_hold=advice.lock_hold,
+            keeps_players=isinstance(advice, KeepingAdvice),
             ir_returns=[
                 WaiverIrReturn(
                     player=_player(r.player),
@@ -428,21 +437,46 @@ async def streamed(
     # A swap that shares a player with one of the helper's moves can't be made as well.
     moving = {m.add.player_id for m in advice.moves}
     moving |= {m.drop.player_id for m in advice.moves if m.drop is not None}
-    streams = [
-        WaiverStream(
-            add=_player(players[s.add]),
-            add_points=round(s.add_points, 1),
-            current=None if s.current is None else _player(players[s.current]),
-            current_points=round(s.current_points, 1),
-            drop=None if s.drop is None else _player(players[s.drop]),
-            needs_drop=s.drop is None and pool.full,
-            bid=None if advice.budget_left is None or advice.addable.get(s.add) == Add.NOW else 0,
-            addable=_addable(advice.addable, s.add),
+    # Each move with neither a drop nor a trip to IR takes one of the open spots.
+    spots, min_bid = 0 if pool.full else 1, 0
+    if isinstance(pool, SpotPool):
+        spots, min_bid = pool.open_spots, pool.min_bid
+    spots -= sum(1 for m in advice.moves if not (m.drop or m.to_ir))
+    money = _money_after(advice, min_bid)
+    streams = []
+    for s in found:
+        if s.add in moving or s.drop in moving:
+            continue
+        bid = None
+        if money is not None and advice.addable.get(s.add) != Add.NOW:
+            if money < min_bid:
+                continue
+            bid = min_bid
+            money -= bid
+        streams.append(
+            WaiverStream(
+                add=_player(players[s.add]),
+                add_points=round(s.add_points, 1),
+                current=None if s.current is None else _player(players[s.current]),
+                current_points=round(s.current_points, 1),
+                drop=None if s.drop is None else _player(players[s.drop]),
+                needs_drop=s.drop is None and spots <= 0,
+                bid=bid,
+                addable=_addable(advice.addable, s.add),
+            )
         )
-        for s in found
-        if s.add not in moving and s.drop not in moving
-    ]
+        if s.drop is None:
+            spots -= 1
     return out.model_copy(update={"streams": streams, "lines_at": week.read_at})
+
+
+def _money_after(advice: LiveAdvice, min_bid: int) -> int | None:
+    """What is left for a defense claim once the claims listed are won (``None``: no
+    bidding). Without a minimum a swap bids $0, so nothing is taken off."""
+    if advice.budget_left is None or not min_bid:
+        return advice.budget_left
+    claimed = (m for m in advice.moves if advice.addable.get(m.add.player_id) != Add.NOW)
+    return advice.budget_left - sum(m.bid or 0 for m in claimed)
 
 
 async def _settled(snapshot: EspnWaiverSnapshot, lines: GameLines) -> frozenset[str]:
@@ -556,6 +590,15 @@ def _sleeper_average(app: FastAPI) -> SleeperAverage | None:
     return SleeperAverage(projections, players)
 
 
+def _dynasty_chart(app: FastAPI) -> ReadChart:
+    async def read(fmt: TradeFormat) -> Chart | None:
+        store: ProjectionStore | None = getattr(app.state, "projections", None)
+        found = None if store is None else await current_chart(store, fmt, current_draft_season())
+        return None if found is None else found[0]
+
+    return read
+
+
 def get_waivers_of(app: FastAPI) -> WaiverService:
     service: WaiverService | None = getattr(app.state, "waivers", None)
     if service is None:
@@ -566,6 +609,7 @@ def get_waivers_of(app: FastAPI) -> WaiverService:
             wednesday=getattr(app.state, "wednesday", None),
             lines=game_lines_of(app),
             average=_sleeper_average(app),
+            dynasty_chart=_dynasty_chart(app),
         )
         app.state.waivers = service
     return service
@@ -1349,26 +1393,44 @@ async def _refreshed(
     return new
 
 
-@router.get(
-    "/espn/leagues", response_model=list[EspnLeagueKept], dependencies=[restored(Kind.WAIVERS)]
-)
+@router.get("/espn/leagues", response_model=list[EspnLeagueKept])
 async def espn_leagues_kept(
     request: Request, store: Annotated[EspnWaiverStore, Depends(get_espn_store)]
 ) -> list[EspnLeagueKept]:
     """The ESPN leagues the extension sent for this person, most recent first, then those
     whose season is over and only the look-back history is kept (issue #813)."""
     caller = _caller_key(request)
-    found = [EspnLeagueKept.of(k) for k in store.leagues(caller)]
+    kept = [(k.at, EspnLeagueKept.of(k)) for k in store.leagues(caller)]
+    # The leagues only on the file are looked at one at a time and let go of again: a list
+    # needs a few fields, so only those are kept, never the unpacked league.
+
+    def look(league_id: str) -> None:
+        one = store.get(caller, league_id)
+        if one is not None and all(listed.league_id != league_id for _, listed in kept):
+            kept.append((one.at, EspnLeagueKept.of(one)))
+
+    await restore_each(request, Kind.WAIVERS, look, exact=False)
+    kept.sort(key=lambda pair: pair[0], reverse=True)
+    found = [one for _, one in kept]
     # After a restart the finished leagues' history copies are still on disk, whether or not
     # a live league was found (the live ones' histories are not needed to list them).
-    await restore_kinds(request, None, Kind.HISTORY_OVER, exact=True)
-    listed = {k.league_id for k in found}
     store_of_weeks = _power_store(request.app)
+    finished = [
+        (kept_weeks.read_at, league_id, kept_weeks.season)
+        for league_id, kept_weeks in store_of_weeks.finished(caller)
+    ]
+
+    def look_back(league_id: str) -> None:
+        kept_weeks = store_of_weeks.get(caller, league_id)
+        if kept_weeks is not None and kept_weeks.keep > KEEP_SECONDS:
+            finished.append((kept_weeks.read_at, league_id, kept_weeks.season))
+
+    await restore_each(request, Kind.HISTORY_OVER, look_back)
+    listed = {k.league_id for k in found}
+    finished.sort(key=lambda row: row[0], reverse=True)
     found += [
-        EspnLeagueKept(
-            league_id=league_id, season=kept.season, read_at=kept.read_at, season_over=True
-        )
-        for league_id, kept in store_of_weeks.finished(caller)
+        EspnLeagueKept(league_id=league_id, season=season, read_at=read_at, season_over=True)
+        for read_at, league_id, season in finished
         if league_id not in listed
     ]
     return found

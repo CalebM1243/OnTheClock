@@ -27,6 +27,7 @@ from datetime import date
 
 from ontheclock.adapters.espn.source import EspnFeeds
 from ontheclock.adapters.sleeper.projections import LIST_FIELDS, listed_players
+from ontheclock.adapters.yahoo.source import YahooFeeds
 from ontheclock.domain.enums import Platform
 from ontheclock.domain.models import DraftContext
 from ontheclock.prediction.adp import RoomList
@@ -100,6 +101,24 @@ class EspnRoomList:
 
     async def __call__(self, context: DraftContext) -> RoomList | None:
         if context.platform is not Platform.ESPN:
+            return None
+        feeds = self._feeds()
+        feed = feeds.get(context.draft_id) if feeds is not None else None
+        if feed is None or len(feed.room_list) < MIN_LISTED:
+            return None
+        return feed.room_list
+
+
+class YahooRoomList:
+    """The list a Yahoo draft room shows: Yahoo's own rank (or average pick), as the
+    extension sent it with the feed (a :data:`~ontheclock.sessions.predictions.RoomListSource`).
+    ``feeds`` gives the server's Yahoo feeds (``None`` before they exist)."""
+
+    def __init__(self, feeds: Callable[[], YahooFeeds | None]) -> None:
+        self._feeds = feeds
+
+    async def __call__(self, context: DraftContext) -> RoomList | None:
+        if context.platform is not Platform.YAHOO:
             return None
         feeds = self._feeds()
         feed = feeds.get(context.draft_id) if feeds is not None else None
