@@ -28,7 +28,14 @@ import {
 } from "./all-leagues";
 import { isOld } from "./age";
 import { chance, dayAndTime, RAIN_RETRY_MS } from "./Lineup";
-import { ageText, ESPN_REOPEN, loadChoice, type LeagueFetch } from "./load";
+import {
+  ageText,
+  ESPN_REOPEN,
+  loadChoice,
+  type LeagueFetch,
+  ESPN_CHOICE_KEY,
+  loadPlatform,
+} from "./load";
 import { Loading } from "./Loading";
 import { LeagueChooser, type ChooserProps } from "./LeagueChooser";
 import { barChances, resultText, stageOf } from "./MatchupCard";
@@ -171,6 +178,9 @@ const canRead = (league: MyLeague): boolean => !league.undrafted && !league.over
 const readFirst = (leagues: readonly MyLeague[]): readonly MyLeague[] =>
   leagues.filter(canRead).slice(0, MAX_READ);
 
+/** What opening a league needs to know of it. */
+export type OpenedLeague = Pick<MyLeague, "platform" | "leagueId" | "name" | "username">;
+
 export interface AllLeaguesProps {
   readonly serverUrl: string;
   readonly storage: TextStore;
@@ -179,7 +189,7 @@ export interface AllLeaguesProps {
   readonly now: () => number;
   readonly chooser: ChooserProps;
   /** Make it the chosen league and open its This week. */
-  readonly onOpen: (league: MyLeague) => void;
+  readonly onOpen: (league: OpenedLeague) => void;
 }
 
 const SITE = { sleeper: "Sleeper", espn: "ESPN" } as const;
@@ -579,6 +589,69 @@ function Other(props: { readonly chooser: ChooserProps }): JSX.Element {
   );
 }
 
+/** The league this browser showed last, from what is saved here alone. */
+function lastUsed(storage: TextStore): OpenedLeague | null {
+  if (loadPlatform(storage) === "espn") {
+    const leagueId = storage.getItem(ESPN_CHOICE_KEY);
+    return leagueId === null ? null : { platform: "espn", leagueId, name: "", username: null };
+  }
+  const choice = loadChoice(storage);
+  return choice === null
+    ? null
+    : {
+        platform: "sleeper",
+        leagueId: choice.leagueId,
+        name: choice.name ?? "",
+        username: choice.username,
+      };
+}
+
+/** The way into the league used last while the lists are slow, down or without it. */
+function LastUsed(
+  props: AllLeaguesProps & { readonly mine: MyLeagues | null },
+): JSX.Element | null {
+  const last = lastUsed(props.storage);
+  const listed = props.mine?.leagues.some(
+    (league) => league.platform === last?.platform && league.leagueId === last.leagueId,
+  );
+  if (last === null || listed === true) return null;
+  return (
+    <div class="ots-card ola-card ola-last">
+      <div class="ola-head">
+        <h2>
+          <button type="button" class="ola-open" onClick={() => props.onOpen(last)}>
+            {last.name !== "" ? last.name : "Your last league"}
+          </button>
+        </h2>
+        <span class="ola-site">{SITE[last.platform]}</span>
+      </div>
+    </div>
+  );
+}
+
+/** Why there is no league to list: a key, a list that didn't load, or none this season. */
+function NoneListed(props: {
+  readonly mine: MyLeagues;
+  readonly onAgain: () => void;
+}): JSX.Element {
+  const { mine } = props;
+  if (mine.needsKey === null && mine.failed.length === 0)
+    return <p role="status">We didn't find any leagues for you this season.</p>;
+  return (
+    <>
+      {mine.needsKey !== null && <NeedsKey wrongKey={mine.needsKey.wrongKey} />}
+      {mine.failed.length > 0 && (
+        <Problem
+          page
+          what="your leagues"
+          message="Try again in a minute."
+          onRetry={props.onAgain}
+        />
+      )}
+    </>
+  );
+}
+
 export function AllLeagues(props: AllLeaguesProps): JSX.Element {
   const { mine, again } = useMyLeagues(props);
   const none = mine !== null && mine.leagues.length === 0;
@@ -586,10 +659,8 @@ export function AllLeagues(props: AllLeaguesProps): JSX.Element {
     <div class="ola">
       <PageTitle id="ola-title">{LEAGUES_LABEL}</PageTitle>
       {mine === null && <Loading shape="rows">Finding your leagues…</Loading>}
-      {none && mine.needsKey !== null && <NeedsKey wrongKey={mine.needsKey.wrongKey} />}
-      {none && mine.failed.length > 0 && (
-        <Problem page what="your leagues" message="Try again in a minute." onRetry={again} />
-      )}
+      {none && <NoneListed mine={mine} onAgain={again} />}
+      <LastUsed {...props} mine={mine} />
       {mine !== null && mine.leagues.length > 0 && <Cards {...props} mine={mine} />}
       {mine !== null && mine.leagues.length > 0 && mine.failed.length > 0 && (
         <Again onAgain={again}>

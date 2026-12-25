@@ -181,7 +181,10 @@ function visit(at: ReturnType<typeof server>, several = true, now = () => NOW): 
   return store;
 }
 
-const cards = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>(".ola-card")];
+/** The listed leagues' cards (not the one for the league used last, shown when unlisted). */
+const cards = (): HTMLElement[] => [
+  ...document.querySelectorAll<HTMLElement>(".ola-card:not(.ola-last)"),
+];
 const names = (): string[] => cards().map((c) => c.querySelector("h2")?.textContent ?? "");
 const said = (name: string): string => {
   const card = cards().find((c) => c.querySelector("h2")?.textContent === name);
@@ -247,6 +250,36 @@ describe("the page of all leagues", () => {
     up = true;
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(said("Broken")).toContain("Start Broken Starter"));
+  });
+
+  /** The card for the league used last, saved by `visit` and in none of these lists. */
+  const last = () => screen.findByRole("button", { name: "Chosen" });
+
+  it.each([
+    ["the lists answer 502", (): Promise<never> | null => null, 502],
+    ["the lists don't answer", (): Promise<never> => new Promise<never>(() => undefined), 200],
+  ])("still opens the league used last when %s", async (_, held, status) => {
+    const at = server({ [id(1)]: change("A", SUNDAY), [id(2)]: change("B", SUNDAY) });
+    const fetch = (url: string) =>
+      /\/users\/|espn.?leagues|espn\/leagues/.test(url)
+        ? (held() ?? Promise.resolve({ status, json: () => Promise.resolve({}) }))
+        : at.fetch(url);
+    visit({ ...at, fetch });
+    fireEvent.click(await last());
+    await waitFor(() => expect(document.querySelector(".ola")).toBeNull());
+  });
+
+  it("says no leagues were found, and still opens the one used last", async () => {
+    visit(server({}));
+    expect(await screen.findByText("We didn't find any leagues for you this season.")).toBeTruthy();
+    fireEvent.click(await last());
+    await waitFor(() => expect(document.querySelector(".ola")).toBeNull());
+  });
+
+  it("adds no card when the league used last is in the list", async () => {
+    visit(server({ [id(80)]: change("Chosen", SUNDAY), [id(2)]: change("B", SUNDAY) }));
+    await waitFor(() => expect(names()).toHaveLength(2));
+    expect(document.querySelector(".ola-last")).toBeNull();
   });
 
   it("finishes its look at ten leagues when one of them turns out finished", async () => {

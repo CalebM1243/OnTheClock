@@ -205,6 +205,8 @@ async function firstJobInView(browser, base) {
             await page.reload();
             const job = page.locator(".otl-job").first();
             await job.waitFor();
+            // The lineup answer brings the matchup; the waivers can answer first.
+            await page.locator(".otl-match").first().waitFor();
             const box = await job.boundingBox();
             const bar = await page.getByRole("group", { name: "Section" }).evaluate((el) => ({
                 wide: el.scrollWidth > el.clientWidth + 1,

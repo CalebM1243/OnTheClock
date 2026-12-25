@@ -15,7 +15,7 @@ import {
   rememberPlatform,
   rememberSleeper,
 } from "../site/league-link";
-import type { MyLeague } from "./all-leagues";
+import type { OpenedLeague } from "./AllLeagues";
 import { countIsOld, hasSeveral, LEAGUES_ID, LEAGUES_LABEL, rememberCount } from "./league-count";
 import { LeagueBar, type ChooserProps } from "./LeagueChooser";
 import {
@@ -390,10 +390,10 @@ function EveryLeague(props: {
     rememberPlatform(storage, "espn");
     chooser.onEspn(leagueId);
   };
-  const openLeague = ({ platform, leagueId, name, username }: MyLeague): void =>
-    platform === "espn"
-      ? onEspn(leagueId)
-      : onSleeper({ leagueId, name, username: username ?? "" });
+  const openLeague = ({ platform, leagueId, name, username }: OpenedLeague): void => {
+    if (platform === "espn") return void onEspn(leagueId);
+    onSleeper({ leagueId, username: username ?? "", ...(name === "" ? {} : { name }) });
+  };
   return (
     <AllLeaguesPage
       {...chooser}
