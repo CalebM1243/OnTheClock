@@ -337,6 +337,7 @@ export interface DraftAdvice {
   readonly pickNo: number | null;
   readonly replacement: Readonly<Partial<Record<Position, number>>>;
   readonly rosterWithoutProjection: readonly string[];
+  readonly waitingPickNo: number | null;
   readonly waiver: Readonly<Partial<Record<Position, number>>>;
 }
 

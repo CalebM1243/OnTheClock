@@ -1930,6 +1930,17 @@
       "title": "Rosterwithoutprojection",
       "type": "array"
      },
+     "waitingPickNo": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Waitingpickno"
+     },
      "waiver": {
       "additionalProperties": {
        "type": "number"
