@@ -12,8 +12,9 @@ import { useEffect, useState } from "preact/hooks";
 
 import type { LineupOut, WaiverAdvice } from "../core/api.gen";
 import { PicturesFrom } from "./pics";
+import { BriefRow } from "./BriefRow";
 import { MoveRow } from "./move-row";
-import { MatchupCard } from "./MatchupCard";
+import { MatchupCard, stageOf } from "./MatchupCard";
 import { WithBoth } from "./WithBoth";
 import { RAIN_RETRY_MS, ReadAt } from "./Lineup";
 import { loadLineup, type LoadedLineup } from "./lineup-load";
@@ -32,6 +33,7 @@ import { outOf } from "./guillotine-week";
 import { KnockedOut } from "./KnockedOut";
 import { LEAGUE_OVER, nothingToDo, workOut, type Job, type Pickups, type Work } from "./this-week";
 import { SEASON_OVER_START } from "./season-over";
+import { useShort } from "./use-short";
 import type { LeagueTab, TabProps } from "./types";
 import { WEEK_CSS } from "./week.styles";
 import { autoRefreshMs, lookAgainText, LockNote } from "./Waivers";
@@ -107,7 +109,11 @@ function jobLabel(job: Job): string {
 }
 
 /** A lineup change or a pickup; the whole row opens the tab it came from. */
-function JobRow(props: { readonly job: Job; readonly onOpen: (id: string) => void }): JSX.Element {
+function JobRow(props: {
+  readonly job: Job;
+  readonly short: boolean;
+  readonly onOpen: (id: string) => void;
+}): JSX.Element {
   const { job } = props;
   return (
     <li>
@@ -120,7 +126,7 @@ function JobRow(props: { readonly job: Job; readonly onOpen: (id: string) => voi
           aria-label={jobLabel(job)}
           onClick={() => props.onOpen(job.from)}
         />
-        <MoveRow move={job} />
+        {props.short ? <BriefRow move={job} /> : <MoveRow move={job} />}
       </div>
     </li>
   );
@@ -311,12 +317,13 @@ function Group(props: {
   readonly onOpen: (id: string) => void;
   readonly children?: ComponentChildren;
 }): JSX.Element {
+  const short = useShort();
   return (
     <>
       {props.name !== null && <h3 class="otl-group">{props.name}</h3>}
       <ul class="otl-jobs">
         {props.jobs.map((job) => (
-          <JobRow key={job.key} job={job} onOpen={props.onOpen} />
+          <JobRow key={job.key} job={job} short={short} onOpen={props.onOpen} />
         ))}
       </ul>
       {props.children}
@@ -441,6 +448,18 @@ function goneCard(props: {
   );
 }
 
+/** The starters' card. Before the first kickoff the faces say nothing the lineup jobs over
+ * them don't: in one column they wait for the scores, or for a week with no lineup job. */
+function Faces(props: {
+  readonly lineup: LineupOut;
+  readonly w: Work;
+  readonly onOpen: (id: string) => void;
+}): JSX.Element | null {
+  const { lineup, w, onOpen } = props;
+  const spare = useShort() && w.jobs.length > 0 && stageOf(lineup) === "before";
+  return spare ? null : <Starters lineup={lineup} onOpen={() => onOpen("lineup")} />;
+}
+
 export function ThisWeekView(props: {
   readonly lineup: LoadedLineup | null;
   readonly advice: Loaded | null;
@@ -499,7 +518,7 @@ export function ThisWeekView(props: {
           />
         </section>
       </div>
-      {best !== null && <Starters lineup={best} onOpen={() => props.onOpen("lineup")} />}
+      {best !== null && <Faces lineup={best} w={w} onOpen={props.onOpen} />}
     </div>
   );
 }

@@ -4,7 +4,7 @@
  * the league shown.
  */
 import type { JSX } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 
 import type { LeagueFetch, Platform } from "./load";
 import {
@@ -15,6 +15,7 @@ import {
   type PushBrowser,
   type Status,
 } from "./phone-alerts";
+import { useShort } from "./use-short";
 
 /**
  * While a change is saving the controls are marked busy but not `disabled`: a disabled control
@@ -594,16 +595,16 @@ function Switch(props: {
   );
 }
 
-export function PhoneAlerts(props: PhoneAlertsProps): JSX.Element | null {
-  const alerts = usePhoneAlerts(props);
+/** What the card says and offers, under its title. */
+function CardBody(props: {
+  readonly alerts: Controls;
+  readonly of: PhoneAlertsProps;
+}): JSX.Element {
+  const { alerts, of } = props;
   const { state, note } = alerts;
-  if (state.kind === "loading" || state.kind === "hidden") return null;
   const unread = state.kind === "check-failed" || state.kind === "unsure";
   return (
-    <section class="ots-card otl-alerts" aria-labelledby="otl-alerts-title">
-      <h2 id="otl-alerts-title" tabIndex={-1}>
-        Phone alerts
-      </h2>
+    <>
       {unread && (
         <>
           <p class="otl-note">{state.kind === "unsure" ? UNSURE_PHONE : CHECK_FAILED}</p>
@@ -625,7 +626,7 @@ export function PhoneAlerts(props: PhoneAlertsProps): JSX.Element | null {
       {state.kind === "unsupported" && (
         <p class="otl-note">This browser can't receive alerts. Try Chrome or Safari on a phone.</p>
       )}
-      <Switch alerts={alerts} platform={props.platform} username={props.username} />
+      <Switch alerts={alerts} platform={of.platform} username={of.username} />
       <div role="status">{note !== null && <p class="otl-note">{note}</p>}</div>
       {alerts.unclear && state.kind === "on" && !state.almost && (
         <button
@@ -637,6 +638,49 @@ export function PhoneAlerts(props: PhoneAlertsProps): JSX.Element | null {
           Try again
         </button>
       )}
+    </>
+  );
+}
+
+/** Whether the card opens as one closed line: in one column, when it was found on and set for
+ * this league, so there is nothing left to do in it. Settled by what was found: a tap in the
+ * card never folds it under the finger. */
+function useFolded(state: State): boolean {
+  const short = useShort();
+  const found = useRef<boolean | null>(null);
+  if (state.kind === "loading") found.current = null;
+  else found.current ??= isSet(state);
+  return short && found.current === true;
+}
+
+const isSet = (state: State): boolean =>
+  state.kind === "on" && !state.almost && (state.watching || state.all === true);
+
+export function PhoneAlerts(props: PhoneAlertsProps): JSX.Element | null {
+  const alerts = usePhoneAlerts(props);
+  const { state } = alerts;
+  const folded = useFolded(state);
+  if (state.kind === "loading" || state.kind === "hidden") return null;
+  const title = (
+    <h2 id="otl-alerts-title" tabIndex={-1}>
+      Phone alerts
+    </h2>
+  );
+  const body = <CardBody alerts={alerts} of={props} />;
+  if (folded) {
+    return (
+      <details class="ots-card otl-alerts">
+        <summary>
+          {title} {isSet(state) && <span class="otl-alerts-on">On</span>}
+        </summary>
+        {body}
+      </details>
+    );
+  }
+  return (
+    <section class="ots-card otl-alerts" aria-labelledby="otl-alerts-title">
+      {title}
+      {body}
     </section>
   );
 }
