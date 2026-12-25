@@ -45,7 +45,9 @@ export function leagueOnLeaguePage(store: Store): Source {
   const platform = loadPlatform(store);
   if (platform === "sleeper") {
     const choice = loadChoice(store);
-    return choice === null ? { kind: "typed" } : { kind: "sleeper", id: choice.leagueId };
+    if (choice === null) return { kind: "typed" };
+    const { leagueId: id, name } = choice;
+    return name === undefined ? { kind: "sleeper", id } : { kind: "sleeper", id, name };
   }
   const id = store.getItem(ESPN_CHOICE_KEY);
   return id !== null && /^\d{1,20}$/.test(id) ? { kind: "espn", id } : { kind: "typed" };
@@ -54,7 +56,9 @@ export function leagueOnLeaguePage(store: Store): Source {
 /** The setup naming `source`: a league other than the record's has settings that were not
  * read from it, and the bar says so. */
 function namingLeague(setup: LeagueSetup, source: Source): LeagueSetup {
-  return sameSource(setup.source, source) ? setup : { ...setup, source, settingsRead: false };
+  if (sameSource(setup.source, source)) return setup;
+  // The old league's draft spot and order say nothing about this one.
+  return { ...setup, source, settingsRead: false, slot: 0, linear: false };
 }
 
 /** After a choice on the League page: the record names that league too. */

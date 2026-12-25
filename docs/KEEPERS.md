@@ -121,7 +121,8 @@ calculator is not tested (three auctions with keepers in the data).
 The format comes from "Your league", the one record every draft prep page shares
 (`ontheclock.setup.v1`, `clients/src/site/league-setup.ts`, edited in the bar at the top
 of the page): teams, scoring, lineup, flex and bench spots, draft spot, snake or
-auction, budget. A draft spot that isn't known stays empty and is left out of the
+auction, budget, passing touchdown (and the lineup spot by spot when the starters are not
+the usual ones: `slots`, `passTd` on the request). A draft spot that isn't known stays empty and is left out of the
 request. The page keeps only what a keeper league adds, in "Keeper rules"
 (`ontheclock.keepers.extras.v1`): the most keepers, snake or linear rounds and the
 reversal round. A link from the draft panel (`?teams=10&type=auction...`) names its own
@@ -147,6 +148,12 @@ is known, the empty list starts with "Fill in my players" (`clients/src/keepers/
 `known-league.ts`). `/app/keepers/#fill` does the same on opening; nothing else reads Sleeper
 before a tap. A read only replaces a list that was read and not touched since: otherwise the page
 asks first, and "Keep my list" changes nothing. A read that gives nobody changes nothing either.
+
+**What the prep pages don't count** is named, not dropped: `scoringLeftOut`
+(`receptions`, `first_downs`, `carries`, `yardage_bonuses`, `quarterback`), with
+`catchPoints` when a catch pays something other than 0, 0.5 or 1. `leagueTeams` and
+`leagueBudget` are the league's own numbers, sent only when `teams` or `budget` were cut.
+The page says all of it after filling "Your league"; the live draft uses the full scoring.
 
 **ESPN** (and Sleeper keepers already set on the board): before a keeper league's
 draft the panel's link to the page carries the person's kept picks (`k=cost|name`,

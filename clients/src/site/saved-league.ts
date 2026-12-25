@@ -9,6 +9,7 @@ import type { TextStore } from "../dashboard/remembered";
 /** Every local-storage key that holds league choices or settings. */
 export const SAVED_LEAGUE_KEYS: readonly string[] = [
   "ontheclock.setup.v1",
+  "ontheclock.read.v1",
   "ontheclock.espn.seen.v1",
   "ontheclock.cheatsheet.v1",
   "ontheclock.keepers.format.v1",

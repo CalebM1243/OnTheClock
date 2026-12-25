@@ -344,6 +344,12 @@ class SleeperDraftSource:
         return self._synced.is_set()
 
     @property
+    def order_set(self) -> bool:
+        """Whether the last read draft has its order. Before it is set Sleeper still puts
+        every roster in a column (the first in column 1), which is nobody's pick yet."""
+        return self._known is not None and bool(self._known[0].draft_order)
+
+    @property
     def polling(self) -> bool:
         """True unless a feed from the extension is in use: only then does this draft
         cost the server regular platform calls."""

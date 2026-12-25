@@ -546,6 +546,7 @@ export interface DynastyValuedPlayer {
   readonly place: number;
   readonly playerId: string;
   readonly position: string;
+  readonly rookie?: boolean;
   readonly team: string | null;
   readonly value: number;
 }
@@ -794,9 +795,11 @@ export interface KeeperLeague {
   readonly kicker: boolean;
   readonly lineup: "1qb" | "sf" | "2qb";
   readonly maxKeepers: number;
+  readonly passTd: 4 | 6;
   readonly reversalRound: number;
   readonly scoring: "ppr" | "half" | "std";
   readonly slot: number | null;
+  readonly slots: Readonly<Partial<Record<RosterSlot, number>>> | null;
   readonly tePremium: number;
   readonly teams: number;
 }
@@ -864,16 +867,26 @@ export interface LastWeekAnswer {
 export interface LeagueFormat {
   readonly bench: number;
   readonly budget: number;
+  readonly catchPoints: number | null;
   readonly draftDate: number | null;
+  readonly draftRounds?: number;
   readonly draftType: "snake" | "linear" | "auction";
   readonly drafted: boolean;
   readonly flex: number;
+  readonly formatName: string;
   readonly kicker: boolean;
+  readonly leagueBudget: number | null;
+  readonly leagueTeams: number | null;
   readonly lineup: "1qb" | "sf" | "2qb";
   readonly maxKeepers: number | null;
+  readonly myPicks?: readonly number[];
   readonly passTd: number | null;
   readonly reversalRound: number;
+  readonly rookieDraft?: boolean;
   readonly scoring: "ppr" | "half" | "std";
+  readonly scoringLeftOut: readonly (
+    "receptions" | "first_downs" | "carries" | "yardage_bonuses" | "quarterback"
+  )[];
   readonly slot: number | null;
   readonly slots: Readonly<Partial<Record<RosterSlot, number>>>;
   readonly tePremium: number;
@@ -895,6 +908,7 @@ export type LeagueKind = (typeof LeagueKind_VALUES)[number];
 export interface LeagueReadOut {
   readonly costSeason: string | null;
   readonly league: LeagueFormat;
+  readonly leagueName: string | null;
   readonly players: readonly ReadPlayer[];
   readonly roundsEarlier: number;
 }
@@ -1738,11 +1752,13 @@ export interface ScoutingReport {
   readonly leaguemates: readonly LeaguemateReport[];
   readonly method: string;
   readonly notes: readonly string[];
+  readonly openPicks: readonly EarlyPick[];
   readonly platform: string;
   readonly readAt: string | null;
   readonly season: number | null;
   readonly seasonsRead: readonly string[];
   readonly teams: number;
+  readonly unused: readonly UnusedDraft[];
 }
 
 export interface SeasonDraftCurvePoint {
@@ -1902,10 +1918,13 @@ export interface SheetPlayer {
 export interface SheetSettings {
   readonly auction: boolean;
   readonly bench: number;
+  readonly budget: number;
   readonly flex: number;
   readonly kicker: boolean;
   readonly lineup: "1qb" | "sf" | "2qb";
+  readonly passTd: 4 | 6;
   readonly platform: "espn" | "sleeper";
+  readonly pool: "all" | "rookies";
   readonly scoring: "ppr" | "half" | "std";
   readonly slot: number;
   readonly slots: Readonly<Partial<Record<RosterSlot, number>>> | null;
@@ -2276,6 +2295,14 @@ export interface TransactionCard {
   readonly ungradedTrades?: number;
   readonly weeksGraded: number;
   readonly whatif: WhatIfOut | null;
+}
+
+/**
+ * A past season whose draft was read but says nothing about habits.
+ */
+export interface UnusedDraft {
+  readonly season: string;
+  readonly why: "auction" | "incomplete";
 }
 
 export interface UpcomingPick {

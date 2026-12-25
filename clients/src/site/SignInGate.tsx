@@ -36,11 +36,7 @@ export function Locked(props: {
 
 const WORDS = {
   league: ["League", "Sign in to see your league", "Works with Sleeper and ESPN leagues."],
-  board: [
-    "Tier list",
-    "Sign in to see your tiers",
-    "Every player ranked for your league's scoring.",
-  ],
+  board: ["Board", "Sign in to see your tiers", "Every player ranked for your league's scoring."],
   scouting: ["Scouting", "Sign in to scout your league", "How each manager in your league drafts."],
   rewind: [
     "Past draft",

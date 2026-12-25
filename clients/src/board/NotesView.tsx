@@ -1,10 +1,11 @@
 /** The person's own tagged players, grouped by tag, newest note first in each group. */
 import type { JSX } from "preact";
+import { useContext } from "preact/hooks";
 
 import type { BoardOut, BoardPlayer } from "../core/api.gen";
 import { NotesFile } from "./NotesFile";
 import { TAG_LABEL, TAGS, type Tag } from "./model";
-import { HurtTargetsNotice, PlayerRow, type NoteActions } from "./views";
+import { HurtTargetsNotice, PlayerRow, RookiesContext, type NoteActions } from "./views";
 
 export function NotesView(props: {
   readonly board: BoardOut;
@@ -12,6 +13,7 @@ export function NotesView(props: {
   readonly notes: NoteActions;
 }): JSX.Element {
   const { board, players, notes } = props;
+  const rookies = useContext(RookiesContext);
   const noted = [...notes.byId.values()];
   if (noted.length === 0 && notes.readFailed)
     return (
@@ -29,9 +31,8 @@ export function NotesView(props: {
       <section class="ots-card otb-section" data-plain="true" aria-labelledby="otb-mine-title">
         <h2 id="otb-mine-title">My notes</h2>
         <p>
-          Nothing tagged yet. Press <strong>Note</strong> on any player to tag them Target, Avoid,
-          My sleeper or Watch, with a line of your own. The draft panel shows your tags next to its
-          picks.
+          Nothing tagged yet. Press the pencil beside a player to tag them Target, Avoid, My bargain
+          or Watch, with a line of your own. The draft panel shows your tags next to its picks.
         </p>
         <p>Have a notes file from before? Load it here.</p>
         <NotesFile board={board} notes={notes} />
@@ -69,8 +70,8 @@ export function NotesView(props: {
       })}
       {offBoard > 0 && (
         <p class="otb-empty">
-          {offBoard} noted player{offBoard === 1 ? " is" : "s are"} not on this board (too deep for
-          this format). Their notes are kept.
+          {offBoard} noted player{offBoard === 1 ? " is" : "s are"} not on this board (
+          {rookies ? "not a rookie" : "too deep for this format"}). Their notes are kept.
         </p>
       )}
     </section>
