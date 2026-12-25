@@ -838,6 +838,7 @@ function TrendingSection(props: { readonly advice: WaiverAdvice; readonly now: n
                 now={props.now}
                 allOld={pageOld || allOld}
                 suggested={suggested.has(trend.player.playerId)}
+                over={advice.overRoster !== undefined}
               />
             ))}
           </ol>
@@ -859,13 +860,16 @@ function TrendingSource(props: { readonly advice: WaiverAdvice; readonly now: nu
   );
 }
 
-export function trendWorth(trend: WaiverTrend): string {
+/** `over`: the team holds more players than the league allows. */
+export function trendWorth(trend: WaiverTrend, over = false): string {
   const drop =
     trend.drop !== null
       ? `, dropping ${trend.drop.name}`
       : trend.toIr
         ? `, moving ${trend.toIr.name} to IR`
-        : "";
+        : over
+          ? ", needs one more open spot"
+          : "";
   if (trend.gain <= 0) return "";
   const points = `+${trend.gain.toFixed(1)} pts for you${drop}`;
   return trend.worthClaim ? points : `${points}: not worth a claim yet`;
@@ -878,6 +882,7 @@ function TrendItem(props: {
   readonly allOld: boolean;
   /** Already suggested in a move or a defense card above. */
   readonly suggested: boolean;
+  readonly over: boolean;
 }): JSX.Element {
   const { trend } = props;
   return (
@@ -898,7 +903,7 @@ function TrendItem(props: {
           ...limitTags(trend.overLimit, trend.player),
           ...(props.allOld ? [] : oldTags(trend.player, props.now)),
         ]}
-        by={[props.suggested ? "" : trendWorth(trend)]}
+        by={[props.suggested ? "" : trendWorth(trend, props.over)]}
         points={trend.adds.toLocaleString("en-US")}
         span="adds"
       />
