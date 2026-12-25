@@ -20,3 +20,9 @@ def test_a_best_ball_team_has_nothing_to_fix(league: FakeSleeperAPI) -> None:
     assert body["opponentPoints"] > 0  # theirs too
     assert body["oddsSet"] == body["oddsBest"]
     assert any("Best ball" in note for note in body["notes"])
+    assert body["bestBall"] is True
+
+
+def test_any_other_league_says_nothing_of_it(league: FakeSleeperAPI) -> None:
+    body = _read(league, _matchups(["0", "0", "0", "0"], ["0", "0", "0", "0"])).json()
+    assert "bestBall" not in body

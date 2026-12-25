@@ -493,3 +493,12 @@ again after 5 and 15 seconds, then at the 5-minute pace.
 An ESPN league list that fails to load (#1002) is a failure, never "your last ESPN visit is more
 than a week old": with a league this browser chose, the tab goes on with it; without one, it
 shows the message and a Try again button (`clients/src/league/espn-choice.ts`).
+
+## Best ball leagues
+
+Sleeper counts each team's highest scores by itself, so nothing is asked of the person (issue
+#1568). The league's `format` answer and the lineup answer say `bestBall`. The Lineup tab then has
+one sentence where the green tick stands and calls the seats "What counts this week". More leaves
+out Lineup regret, and Managers its lineup numbers. `nothingToDecide` in the `format` answer means
+that pickups are off and no trades are made either: no alert is ever sent for such a league, so
+none is offered. A best ball league with pickups or trades keeps the Phone alerts card.

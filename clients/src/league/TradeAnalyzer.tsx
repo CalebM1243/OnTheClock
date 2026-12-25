@@ -329,6 +329,9 @@ function Notes(props: { readonly league: TradeLeagueOut }): JSX.Element {
     <div class="otl-trade-notes">
       {sourceLine !== "" && <p>{sourceLine}</p>}
       {deadline !== null && <p role="status">{deadline}</p>}
+      {props.league.keepsPlayers && (
+        <p>This league keeps its players. This counts this season only.</p>
+      )}
     </div>
   );
 }

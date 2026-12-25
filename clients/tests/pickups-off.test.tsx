@@ -170,6 +170,19 @@ describe("the Waivers tab", () => {
     expect(text()).not.toMatch(/all season/i);
   });
 
+  it("in a league that keeps its players, says over the moves what they count", () => {
+    const line = /This league keeps its players\. These moves count this season only/;
+    waivers({ ...ADVICE, alerts: [], keepsPlayers: true });
+    expect(text()).toMatch(line);
+    expect(text().search(line)).toBeLessThan(text().indexOf(MOVE.add.name ?? "?"));
+    cleanup();
+    for (const quiet of [ADVICE, { ...ADVICE, keepsPlayers: true, moves: [] }]) {
+      waivers(quiet);
+      expect(text()).not.toMatch(line);
+      cleanup();
+    }
+  });
+
   it("says only that there is no injury news on a quiet week", () => {
     waivers({ ...OFF, alerts: [] });
     expect(text()).toContain("No injury news on your roster.");

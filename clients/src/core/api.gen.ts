@@ -1870,11 +1870,13 @@ export interface ShownHabit {
 }
 
 export interface SleeperLeagueFormat {
+  readonly bestBall?: boolean;
   readonly draftId: string | null;
   readonly draftSlot: number | null;
   readonly guillotine: boolean;
   readonly hasPlayers: boolean | null;
   readonly name: string | null;
+  readonly nothingToDecide?: boolean;
   readonly status: string | null;
 }
 

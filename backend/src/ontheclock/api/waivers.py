@@ -43,6 +43,7 @@ from ontheclock.domain.models import DomainModel, ExtensionModel
 from ontheclock.dynasty.current_chart import current_chart
 from ontheclock.dynasty.trade_value import Chart, TradeFormat
 from ontheclock.features import STAND_IN, feature_on
+from ontheclock.inseason.seasons import finite_numbers
 from ontheclock.keep_seconds import keep_for
 from ontheclock.league_copies import (
     Apply,
@@ -753,6 +754,14 @@ def league_draft_id(value: object) -> str | None:
 class SleeperLeagueFormat(DomainModel):
     guillotine: bool
     """A guillotine ("Chopped") league: no head-to-head games."""
+    best_ball: bool = Field(default=False, exclude_if=lambda v: not v, json_schema_extra=OMITTED)
+    """Sleeper counts each team's highest scores by itself: there is no lineup to set."""
+    nothing_to_decide: bool = Field(
+        default=False, exclude_if=lambda v: not v, json_schema_extra=OMITTED
+    )
+    """A best ball league with pickups off, and no trades to make either (a one-season league,
+    or trades switched off): no message before kickoff, on pickups or on the trade deadline is
+    ever sent for it."""
     name: str | None = None
     """Other people's text: cut to :data:`MAX_LEAGUE_NAME` characters, never logged."""
     status: str | None = None
@@ -793,8 +802,15 @@ async def sleeper_league_format(
     name = league.get("name")
     status = league_status(league.get("status"))
     draft_id = league_draft_id(league.get("draft_id"))
+    guillotine = is_sleeper_guillotine(league)
+    rules = finite_numbers(league.get("settings"))
+    best_ball = bool(rules.get("best_ball")) and not guillotine
     return SleeperLeagueFormat(
-        guillotine=is_sleeper_guillotine(league),
+        guillotine=guillotine,
+        best_ball=best_ball,
+        nothing_to_decide=best_ball
+        and rules.get("disable_adds") == 1
+        and (rules.get("type", 0) == 0 or rules.get("disable_trades") == 1),
         name=name.strip()[:MAX_LEAGUE_NAME] or None if isinstance(name, str) else None,
         status=status,
         draft_id=draft_id,

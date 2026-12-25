@@ -63,6 +63,7 @@ import {
 import { NoLeague, useChosenLeague } from "./Moves";
 import { isOld } from "./age";
 import { PhoneAlerts } from "./PhoneAlerts";
+import { knownPlay } from "./kind";
 import type { LeagueTab, TabProps } from "./types";
 import { Loading } from "./Loading";
 import { About } from "../site/About";
@@ -424,11 +425,13 @@ function Notes(props: { readonly lineup: LineupOut; readonly rainAsked?: boolean
   const { lineup } = props;
   return (
     <div class="otl-notes">
-      {lineup.notes.map((note) => (
-        <p key={note} class="otl-note">
-          {note}
-        </p>
-      ))}
+      {lineup.notes
+        .filter((note) => lineup.bestBall !== true || note !== COUNTS_ITSELF)
+        .map((note) => (
+          <p key={note} class="otl-note">
+            {note}
+          </p>
+        ))}
       {lineup.rainPending && (
         <p class="otl-note">
           {props.rainAsked === true
@@ -585,6 +588,7 @@ function RiskTable(props: { readonly survive: LineupSurviveOut }): JSX.Element {
 
 function ToDo(props: { readonly lineup: LineupOut; readonly go?: Go }): JSX.Element {
   const { holes, changes, startersKnown } = props.lineup;
+  const bestBall = props.lineup.bestBall === true;
   const goal = goalOf(props.lineup);
   const covers = coverTexts(holes, useContext(PickupContext).advice);
   return (
@@ -626,24 +630,36 @@ function ToDo(props: { readonly lineup: LineupOut; readonly go?: Go }): JSX.Elem
         </section>
       )}
       {holes.length > 0 && changes.length === 0 && <GoLink go={props.go} what="lineup" />}
-      {startersKnown && holes.length === 0 && changes.length === 0 && (
-        <p class="ots-card otl-fine">
-          <span class="otl-fine-mark" aria-hidden="true">
-            <Icon name="check" />
-          </span>
-          <span>
-            {props.lineup.bestBall
-              ? "Best ball: Sleeper counts your best lineup by itself, so there is nothing to set."
-              : props.lineup.fine
-                ? "Your lineup is fine. Changing it would add too few points to matter; see Close calls."
-                : "Your set lineup already has the most projected points."}
-          </span>
-        </p>
+      {bestBall ? (
+        <p class="ots-card otl-fine">{COUNTS_ITSELF}</p>
+      ) : (
+        startersKnown &&
+        holes.length === 0 &&
+        changes.length === 0 && <NothingToChange fine={props.lineup.fine} />
       )}
       <AutoSubs lineup={props.lineup} />
     </>
   );
 }
+
+function NothingToChange(props: { readonly fine: boolean }): JSX.Element {
+  return (
+    <p class="ots-card otl-fine">
+      <span class="otl-fine-mark" aria-hidden="true">
+        <Icon name="check" />
+      </span>
+      <span>
+        {props.fine
+          ? "Your lineup is fine. Changing it would add too few points to matter; see Close calls."
+          : "Your set lineup already has the most projected points."}
+      </span>
+    </p>
+  );
+}
+
+/** Best ball, where the green tick stands elsewhere. The server's note says the same. */
+export const COUNTS_ITSELF =
+  "Best ball: Sleeper counts your best lineup by itself, so there is nothing to set.";
 
 /** Sleeper leagues with auto-subs on: whom to name for a Questionable starter. The server
  * leaves the list out when there is no one to name, so it may be missing. */
@@ -679,6 +695,8 @@ function AutoSubs(props: { readonly lineup: LineupOut }): JSX.Element | null {
 /** No riskier pick. With a lineup called fine, the best one isn't the set one, so no
  * claim that it is also the best chance. */
 function noRiskText(lineup: LineupOut): string | null {
+  // In best ball nobody is picked.
+  if (lineup.bestBall === true) return null;
   if (lineup.upside !== null || lineup.best.length === 0 || !hasOdds(lineup)) return null;
   const aim = goalOf(lineup) === "survival" ? "survive" : "win";
   return lineup.fine
@@ -843,7 +861,7 @@ function BestLineup(props: { readonly lineup: LineupOut }): JSX.Element {
   return (
     <section class="ots-card otl-best" aria-labelledby="otl-lineup-best">
       <h2 id="otl-lineup-best" tabIndex={-1}>
-        Best lineup
+        {props.lineup.bestBall === true ? "What counts this week" : "Best lineup"}
       </h2>
       <BestLineupTable lineup={props.lineup} />
     </section>
@@ -888,6 +906,7 @@ function LineupPanel(props: TabProps): JSX.Element {
   const both = useContext(BothContext);
   // A knocked-out team is offered no alerts about a lineup it no longer has.
   const [knockedOut, setKnockedOut] = useState(false);
+  const play = knownPlay(props);
   if (typeof leagueId !== "string") {
     return (
       <NoLeague
@@ -898,7 +917,9 @@ function LineupPanel(props: TabProps): JSX.Element {
       />
     );
   }
-  const { serverUrl, fetch, token, platform, storage, now, push } = props;
+  const { serverUrl, fetch, token, platform, storage, now } = props;
+  // A best ball league with no pickups and no trades is never sent anything.
+  const push = play === "settled" ? undefined : props.push;
   const username = platform === "sleeper" ? (loadChoice(storage)?.username ?? null) : null;
   return (
     <div class="otl-lineup">

@@ -14,6 +14,7 @@ import type {
   WaiverAdvice,
 } from "../core/api.gen";
 import { seasonOverOf, seasonOverSentence, startsOnceOf } from "./season-over";
+import { playIn, type Play } from "./play";
 
 export type LeagueFetch = (
   url: string,
@@ -369,27 +370,27 @@ export async function loadEspnNames(
   return names;
 }
 
-/** Whether a Sleeper league is a guillotine one; `null` when the server can't say, so a page
- * is never hidden on a failed read. Never throws. */
-export async function loadSleeperGuillotine(
+/** How a Sleeper league is played; `null` when the server can't say, so a page is never
+ * hidden on a failed read. Never throws. */
+export async function loadSleeperPlay(
   fetchFn: LeagueFetch,
   baseUrl: string,
   token: string,
   leagueId: string,
   timeoutMs = LOAD_TIMEOUT_MS,
-): Promise<boolean | null> {
-  const result = await request<{ kind: "ok"; guillotine: boolean | null }>(
+): Promise<Play | null> {
+  const result = await request<{ kind: "ok"; play: Play | null }>(
     fetchFn,
     baseUrl,
     token,
     `/api/v1/sleeper/leagues/${encodeURIComponent(leagueId)}/format`,
     async (answer) => {
-      const body = (await answer.json()) as { guillotine?: unknown } | null;
-      return { kind: "ok", guillotine: answer.status === 200 ? body?.guillotine === true : null };
+      const body: unknown = await answer.json();
+      return { kind: "ok", play: answer.status === 200 ? playIn(body) : null };
     },
     timeoutMs,
   );
-  return result.kind === "ok" ? result.guillotine : null;
+  return result.kind === "ok" ? result.play : null;
 }
 
 function looksLikeKept(value: unknown): value is EspnLeagueKept {

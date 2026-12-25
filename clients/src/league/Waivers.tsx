@@ -304,6 +304,11 @@ function noStream(advice: WaiverAdvice): boolean {
   return Boolean(advice.linesAt) && advice.streams.length === 0;
 }
 
+/** Over the moves of a league that keeps its players: what they leave out (issue #1567). */
+const KEEPS_PLAYERS =
+  "This league keeps its players. These moves count this season only, and players worth " +
+  "keeping are never the drop.";
+
 /** This week's claims, with the injured reserve notices that block them. */
 function MovesSection(props: {
   readonly advice: WaiverAdvice;
@@ -339,18 +344,21 @@ function MovesSection(props: {
       {advice.moves.length === 0 ? (
         !advice.lockHold && <p>{noMovesText(advice)}</p>
       ) : (
-        <ol class="otl-jobs">
-          {advice.moves.map((move) => (
-            <li
-              key={move.add.playerId}
-              id={moveId(move.add.playerId)}
-              tabIndex={-1}
-              class="otl-advice otl-row"
-            >
-              <MoveRow move={pickupMove(move, advice, props.now)} />
-            </li>
-          ))}
-        </ol>
+        <>
+          {advice.keepsPlayers && <p class="otl-note">{KEEPS_PLAYERS}</p>}
+          <ol class="otl-jobs">
+            {advice.moves.map((move) => (
+              <li
+                key={move.add.playerId}
+                id={moveId(move.add.playerId)}
+                tabIndex={-1}
+                class="otl-advice otl-row"
+              >
+                <MoveRow move={pickupMove(move, advice, props.now)} />
+              </li>
+            ))}
+          </ol>
+        </>
       )}
       {advice.moves.length > 0 && <GoLink go={props.go} what="move" />}
       {advice.lookAgain && <p class="otl-window">{lookAgainText(advice.lookAgain)}</p>}

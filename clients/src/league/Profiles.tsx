@@ -31,6 +31,8 @@ export const BADGES: Readonly<Record<string, { label: string; why: string }>> = 
 export interface ProfilesProps {
   readonly profiles: readonly ManagerProfileOut[];
   readonly label: (team: number) => string;
+  /** Best ball: every lineup is the best one, so nothing is said of lineups. */
+  readonly bestBall?: boolean;
 }
 
 export function percent(value: number): string {
@@ -44,6 +46,7 @@ function signed(value: number): string {
 
 export function Profiles(props: ProfilesProps): JSX.Element {
   const { profiles, label } = props;
+  const lineups = props.bestBall !== true;
   if (profiles.length === 0) {
     return (
       <p class="ots-status">
@@ -57,7 +60,7 @@ export function Profiles(props: ProfilesProps): JSX.Element {
       <ul class="otl-profiles" aria-label="Managers">
         {profiles.map((p, i) => (
           <li key={p.team} class="ots-card otl-profile">
-            <Manager profile={p} name={label(p.team)} first={i === 0} />
+            <Manager profile={p} name={label(p.team)} first={i === 0} lineups={lineups} />
           </li>
         ))}
       </ul>
@@ -65,9 +68,9 @@ export function Profiles(props: ProfilesProps): JSX.Element {
         <p class="otl-note">
           A pickup counts as added points when the lineup a manager could have set (starters picked
           by their season average, paid their real points that week) scored more with him than
-          without. Badges go only to a clear leader; a tie earns none. Best lineup is points started
-          over the points of the best lineup the roster allowed each week; benched is the
-          difference.
+          without. Badges go only to a clear leader; a tie earns none.
+          {lineups &&
+            " Best lineup is points started over the points of the best lineup the roster allowed each week; benched is the difference."}
         </p>
       </More>
     </div>
@@ -79,6 +82,8 @@ function Manager(props: {
   readonly name: string;
   /** The page's first heading takes focus after a jump. */
   readonly first: boolean;
+  /** Whether managers set lineups here. */
+  readonly lineups: boolean;
 }): JSX.Element {
   const { profile: p, name } = props;
   const badges = p.badges.flatMap((code) => {
@@ -115,11 +120,13 @@ function Manager(props: {
           big={String(p.pickups)}
           small={p.pickups === 0 ? "" : `${p.pickupHits} added points (${percent(p.hitRate ?? 0)})`}
         />
-        <Stat
-          name="Best lineup"
-          big={p.lineupEfficiency === null ? "Not known" : percent(p.lineupEfficiency)}
-          small={p.lineupEfficiency === null ? "" : `${p.benchPoints.toFixed(0)} pts benched`}
-        />
+        {props.lineups && (
+          <Stat
+            name="Best lineup"
+            big={p.lineupEfficiency === null ? "Not known" : percent(p.lineupEfficiency)}
+            small={p.lineupEfficiency === null ? "" : `${p.benchPoints.toFixed(0)} pts benched`}
+          />
+        )}
       </dl>
       {p.dropRegret !== null && (
         <p class="otl-regret">

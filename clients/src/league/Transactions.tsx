@@ -50,6 +50,9 @@ export const NO_WHATIF =
 export const NO_WHATIF_SLEEPER =
   "No what-if standings yet: the league needs at least one trade and one played head-to-head week.";
 
+/** The report card says it beside lineup regret, which best ball has none of. */
+const isBestBall = (card: TransactionCard): boolean => card.regret?.bestBall === true;
+
 export function Transactions(props: TransactionsProps): JSX.Element {
   const { serverUrl, fetch, token, platform, leagueId } = props;
   const [loaded, setLoaded] = useState<LoadedCard | null>(null);
@@ -82,7 +85,13 @@ export function Transactions(props: TransactionsProps): JSX.Element {
   }
   if (props.as === "managers") {
     const names = loaded.card.teamNames;
-    return <Profiles profiles={loaded.card.profiles ?? []} label={(t) => teamLabel(names, t)} />;
+    return (
+      <Profiles
+        profiles={loaded.card.profiles ?? []}
+        label={(t) => teamLabel(names, t)}
+        bestBall={isBestBall(loaded.card)}
+      />
+    );
   }
   if (props.as === "luck") {
     const names = loaded.card.teamNames;
