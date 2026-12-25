@@ -55,7 +55,7 @@ class Reporter:
         self.gate = asyncio.Event()
         self.gate.set()
 
-    async def report(self, session: DraftSession) -> ServedReport:
+    async def report(self, session: DraftSession, *, owner: bool = False) -> ServedReport:
         self.calls += 1
         await self.gate.wait()
         answer = self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]
