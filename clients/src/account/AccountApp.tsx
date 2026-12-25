@@ -102,7 +102,7 @@ export function AccountApp(props: AccountAppProps): JSX.Element {
             loaded={loaded}
             alerts={alerts}
             onSignOut={signOut}
-            onOthers={() => signOutOthers(fetch, serverUrl, token)}
+            onOthers={() => signOutOthers(fetch, serverUrl, "")}
             onKey={useKey}
             onRetry={() => setAttempt((n) => n + 1)}
             onDelete={(confirm) => deleteAccount(fetch, serverUrl, token, confirm)}
@@ -304,8 +304,7 @@ function OnYourDevices(props: {
       <SignOutOthers onOthers={props.onOthers} />
       <p class="ots-meaning">
         On an iPhone, signing out in Safari also signs out the Home Screen app. Access keys and
-        connected apps are separate: signing out doesn't change them. See and disconnect connected
-        apps on the <a href="/oauth/connections">connected apps page</a>.
+        connected apps are separate: signing out doesn't change them.
       </p>
     </section>
   );

@@ -305,7 +305,7 @@ export function signOutOthers(
         typeof n === "number" && Number.isInteger(n) && n >= 0;
       return count(value?.sessionsEnded) && count(value?.phonesRemoved)
         ? { kind: "done", sessionsEnded: value.sessionsEnded, phonesRemoved: value.phonesRemoved }
-        : { kind: "problem", message: "The server's answer didn't make sense." };
+        : { kind: "problem", message: "That answer didn't make sense. Try again." };
     },
     timeoutMs,
     SIGN_OUT_OTHERS_PATH,

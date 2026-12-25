@@ -126,6 +126,8 @@ describe("signing out", () => {
 const HARMLESS: readonly string[] = [
   // Tab session storage: the practice form's own choices, gone when the tab closes.
   "ontheclock.practice.before-sign-in.v1",
+  // The colour choice says nothing about who used the browser.
+  "ontheclock.theme.v1",
 ];
 
 describe("every ontheclock.* browser key", () => {
