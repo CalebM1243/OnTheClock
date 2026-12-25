@@ -6,6 +6,7 @@ import { STATS_CSS } from "../stats/styles";
 import { SITE_NAV_CSS } from "../ui/SiteNav";
 import { LeagueApp } from "./LeagueApp";
 import { pageLinks } from "./deep-link";
+import { pageLeague } from "./page-league";
 import { pushBrowser } from "./phone-alerts";
 import { browserTabHistory } from "./tab-history";
 import { START_CSS } from "./start.styles";
@@ -27,7 +28,7 @@ if (host !== null) {
   render(
     <LeagueApp
       serverUrl={location.origin}
-      storage={localStorage}
+      storage={pageLeague(localStorage)}
       fetch={(url, init) => fetch(url, init)}
       now={() => Date.now()}
       links={links}
