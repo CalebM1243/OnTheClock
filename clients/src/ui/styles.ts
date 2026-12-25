@@ -96,7 +96,7 @@ export const PANEL_CSS = `
 .otc-was { margin: 0; font-size: 12.5px; color: var(--muted); }
 .otc-card-role { font-size: 12px; color: var(--muted); }
 .otc-plan-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
-.otc-plan-row { display: grid; grid-template-columns: 20px minmax(0, 1fr) 96px; gap: 10px; align-items: start; padding: 9px 10px; border-radius: 10px; }
+.otc-plan-row { display: grid; grid-template-columns: 14px minmax(0, 1fr) 72px; gap: 8px; align-items: start; padding: 9px 10px; border-radius: 10px; }
 .otc-plan-row[data-likely="true"] { background: var(--row); box-shadow: inset 3px 0 0 var(--accent); }
 .otc-plan-odds { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; min-height: 35px; justify-content: center; }
 .otc-plan-odds .otc-chance { width: 100%; }
