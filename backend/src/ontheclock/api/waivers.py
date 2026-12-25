@@ -33,6 +33,7 @@ from ontheclock.adapters.espn.mapping import LINEUP_SLOTS
 from ontheclock.adapters.espn.projections import EspnProjections
 from ontheclock.adapters.sleeper import reading_fresh
 from ontheclock.adapters.sleeper.seasons import GUILLOTINE_TYPE, obj
+from ontheclock.api.claim_results import ClaimResultsOut, claim_results_out
 from ontheclock.api.espn import _body, _parse
 from ontheclock.api.listed import listed_players, with_names
 from ontheclock.api.security import Caller, limit_client, require_token
@@ -383,6 +384,11 @@ class WaiverAdvice(DomainModel):
     look_again: datetime | None = None
     """Wednesday to Saturday: when on Sunday to look again (late news often changes the
     moves)."""
+    claims: ClaimResultsOut | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra={"x-omitted": True}
+    )
+    """Sleeper: what became of the team's own claims in the last waiver run, while that is
+    news. Left out when there were none or nothing is certain."""
     adds_off: bool = Field(
         default=False, exclude_if=lambda v: not v, json_schema_extra={"x-omitted": True}
     )
@@ -718,10 +724,11 @@ async def league_waivers(
     try:
         # Refresh reads Sleeper again rather than from what other people's pages kept.
         with reading_fresh() if refresh else nullcontext():
-            advice = await service.advice(
+            advice, claims = await service.team_advice(
                 league_id, user, refresh=refresh, lines=lines, owner=feature_on(request, STAND_IN)
             )
         out = await streamed(advice, lines, advice.guillotine)
+        out = out.model_copy(update={"claims": claim_results_out(claims)})
         if advice.guillotine is None and await service.is_best_ball(league_id):
             out = out.as_best_ball()
         out = out.without_adds() if await service.adds_off(league_id) else out

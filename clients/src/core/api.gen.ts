@@ -278,6 +278,28 @@ export interface CardTeamOut {
   readonly waivers: number;
 }
 
+export interface ClaimPlayerOut {
+  readonly name: string;
+  readonly playerId: string;
+  readonly position: string | null;
+  readonly team: string | null;
+}
+
+export interface ClaimResultOut {
+  readonly bid: number | null;
+  readonly dropped: ClaimPlayerOut | null;
+  readonly player: ClaimPlayerOut;
+  readonly winner: string | null;
+  readonly winnerBid: number | null;
+  readonly won: boolean;
+}
+
+export interface ClaimResultsOut {
+  readonly claims: readonly ClaimResultOut[];
+  readonly ranAt: string;
+  readonly until: string;
+}
+
 export interface ClockOut {
   readonly managerId: string;
   readonly pickNo: number;
@@ -2135,6 +2157,7 @@ export interface WaiverAdvice {
   readonly alerts: readonly WaiverAlert[];
   readonly bestBall?: boolean;
   readonly budgetLeft: number | null;
+  readonly claims?: ClaimResultsOut;
   readonly guillotine: Guillotine | null;
   readonly hasDefenders: boolean;
   readonly injuriesAt: string | null;

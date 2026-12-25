@@ -29,12 +29,14 @@ from ontheclock.adapters.sleeper.projections import (
     position_of,
 )
 from ontheclock.adapters.sleeper.seasons import log_guillotine_shape, obj
+from ontheclock.adapters.sleeper.team_names import team_names_of
 from ontheclock.backtest.scoring import league_scoring
 from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.domain.models import ScoringSettings
 from ontheclock.inseason.seasons import finite_numbers
 from ontheclock.sessions.tasks import looked_at
 from ontheclock.waivers.addable import Add, add_now_first, sleeper_addable, sunday_played
+from ontheclock.waivers.claims import last_results
 from ontheclock.waivers.elimination_sleeper import (
     SleeperElimination,
     elimination_state,
@@ -88,6 +90,7 @@ from ontheclock.waivers.stand_in import (
     projected,
 )
 from ontheclock.waivers.stats import GAMES_PER_SEASON, SeasonStats
+from ontheclock.waivers.team_advice import ClaimNews, ClaimRead, TeamAdvice
 from ontheclock.waivers.wednesday import WednesdayStore
 
 PROJECTIONS_TTL_SECONDS = float(CALM_SECONDS)
@@ -573,6 +576,64 @@ class WaiverService:
         """``owner``: as for :meth:`league_players`. ``refresh``: the person asked for the
         newest news (Refresh), so this week's projections are read again if a minute old.
         ``leave_out``: positions nobody is added from (:func:`~ontheclock.waivers.live.advise`)."""
+        advice, _ = await self._read_and_advise(
+            league_id,
+            username,
+            refresh=refresh,
+            lines=lines,
+            owner=owner,
+            leave_out=leave_out,
+        )
+        return advice
+
+    async def team_advice(
+        self,
+        league_id: str,
+        username: str,
+        *,
+        refresh: bool = False,
+        lines: GameLines | None = None,
+        owner: bool = False,
+    ) -> TeamAdvice:
+        """:meth:`advice`, and what the page says about the team beside it."""
+        advice, read = await self._read_and_advise(
+            league_id, username, refresh=refresh, lines=lines, owner=owner
+        )
+        return TeamAdvice(advice, await self._claim_news(league_id, read, lines))
+
+    async def _claim_news(
+        self, league_id: str, read: ClaimRead, lines: GameLines | None
+    ) -> ClaimNews | None:
+        """What became of the team's claims in the last run (issue #1715), from the
+        transactions the advice has just read: it asks Sleeper for none itself. The team
+        names, needed for a lost claim only, are kept a day by the client."""
+        roster, week = read.team.get("roster_id"), read.week
+        if lines is None or type(roster) is not int:
+            return None
+        # Sleeper files Wednesday's run under the week that has just ended.
+        kept = [self._moves_kept.get((league_id, n)) for n in (week - 1, week)]
+        moves = [move for found in kept if found is not None for move in found[0]]
+        now = lines.now()
+        found = last_results(moves, roster, _players(read.team), now)
+        if found is None:
+            return None
+        until = found.until(await self._week_times(lines, read.season, week) or ())
+        if now >= until:
+            return None
+        lost = any(c.winner is not None for c in found.claims)
+        names = team_names_of(await self._league_users(league_id), read.rosters) if lost else {}
+        return ClaimNews(found, until, names, read.players)
+
+    async def _read_and_advise(
+        self,
+        league_id: str,
+        username: str,
+        *,
+        refresh: bool,
+        lines: GameLines | None,
+        owner: bool,
+        leave_out: frozenset[Position] = frozenset(),
+    ) -> tuple[LiveAdvice, ClaimRead]:
         # Side by side; their errors are raised in the order the reads used to run.
         client = self._client
         league_r, rosters_r, state_r, user_r, trending_r = await settled(
@@ -690,7 +751,7 @@ class WaiverService:
             advice = await self._chopped(advice, chop, league_id, league, rosters, team)
         if keep is not None:
             advice = keeping(advice)
-        return replace(
+        advice = replace(
             advice,
             news_window=None if window is None else window.value,
             refresh_seconds=fresh,
@@ -698,6 +759,8 @@ class WaiverService:
             small_moves=helper is not None,
             wednesday_forecast=forecast is not None,
         )
+        players = {**unlisted, **players}
+        return advice, ClaimRead(team, rosters, int(season), week, players)
 
     async def _kept_for_later(
         self, settings: Mapping[str, float], teams: int, lineup: Sequence[str]
