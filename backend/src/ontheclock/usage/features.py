@@ -154,7 +154,7 @@ _UPLOAD = "sent by the extension, which also does it by itself"
 
 NOT_COUNTED: Mapping[tuple[str, str], str] = {
     **_not(
-        "the try without an account: its totals are issue #1188",
+        "the try without an account: counted on its own (usage.note_try, #1188)",
         "GET /try",
         "GET /try/{pack}/{path}",
     ),

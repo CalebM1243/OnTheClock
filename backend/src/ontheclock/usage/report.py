@@ -12,10 +12,11 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 
 from ontheclock.usage.features import COUNTED, PLATFORMS, Feature, name_of
-from ontheclock.usage.store import ACTIVE, ACTIVE_7, ACTIVE_30, Kept
+from ontheclock.usage.store import ACTIVE, ACTIVE_7, ACTIVE_30, TRY_STEPS, Kept
 
 PERIODS = (7, 30, 90, 365)
 DEFAULT_PERIOD = 30
+TRY_PERIODS = (7, 30)
 DAILY_UP_TO = 30
 """Longer periods get one bar a week."""
 LOOK_BACK = 30
@@ -72,6 +73,18 @@ class UsageNumbers:
     platforms: dict[str, int]
     sources: list[tuple[str, int]]
     refused: dict[str, int]
+    tries: dict[int, list[int]]
+    """Days of a period -> the count of each of :data:`TRY_STEPS`."""
+
+
+def _tries(kept: Kept, today: date) -> dict[int, list[int]]:
+    found = {days: [0] * len(TRY_STEPS) for days in TRY_PERIODS}
+    for text, step, times in kept.tries:
+        age = (today - date.fromisoformat(text)).days
+        for days, counts in found.items():
+            if 0 <= age < days and step in TRY_STEPS:
+                counts[TRY_STEPS.index(step)] += times
+    return found
 
 
 def _span(last: date, length: int) -> list[date]:
@@ -210,4 +223,5 @@ def build(
         },
         sources=sources.most_common(),
         refused=refused,
+        tries=_tries(kept, today),
     )

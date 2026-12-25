@@ -5,6 +5,9 @@ read, no call to anyone, and nothing is written for the visitor. Behind the swit
 ``try_draft``. At level ``all`` no credential is looked at; below it, only a signed-in
 person the feature is on for gets an answer. Off, no pack, an old pack and a wrong path
 are all the same 404.
+
+Three daily totals are counted from the answers sent (#1188): see
+:func:`ontheclock.api.usage.note_try`.
 """
 
 from __future__ import annotations
@@ -13,6 +16,7 @@ from typing import Final
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 
+from ontheclock.api import usage
 from ontheclock.api.security import (
     Caller,
     Gate,
@@ -24,6 +28,7 @@ from ontheclock.features import TRY_DRAFT, Features
 from ontheclock.signin import SESSION_COOKIE
 from ontheclock.trydraft.answers import Body
 from ontheclock.trydraft.keeper import PackKeeper
+from ontheclock.trydraft.pack import TURNS
 
 router = APIRouter(prefix="/api/v1/try", tags=["try"], dependencies=[Depends(limit_client)])
 
@@ -66,12 +71,18 @@ def _send(request: Request, body: Body, cache: str) -> Response:
     return Response(body.plain, media_type="application/json", headers=headers)
 
 
+def _count(request: Request, step: str) -> None:
+    token = request.cookies.get(SESSION_COOKIE) or bearer(request)
+    usage.note_try(request.app, token, step)
+
+
 @router.get("", response_class=Response)
 def first(request: Request) -> Response:
     """The newest pack's id, how old its numbers are and its first board."""
     newest = _keeper(request).newest_answers
     if newest is None:
         raise _not_there()
+    _count(request, "opened")
     return _send(request, newest.first, FIRST_CACHE)
 
 
@@ -82,4 +93,6 @@ def answer(pack: str, path: str, request: Request) -> Response:
     body = None if answers is None else answers.by_path.get(path)
     if body is None:
         raise _not_there()
+    if len(path) in (1, TURNS):  # the board after a first pick, or an ending
+        _count(request, "started" if len(path) == 1 else "finished")
     return _send(request, body, ANSWER_CACHE)

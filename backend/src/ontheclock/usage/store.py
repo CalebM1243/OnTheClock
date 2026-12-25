@@ -21,7 +21,7 @@ import threading
 from collections import Counter
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -44,6 +44,8 @@ WINDOWS = ((ACTIVE_7, 7), (ACTIVE_30, 30))
 BUSY_TIMEOUT_MS = 250
 """Short: deleting an account waits for the disk on the server's event loop."""
 SCHEMA_VERSION = 1
+TRY_STEPS = ("opened", "started", "finished", "signed_up")
+"""The try-draft's daily totals (#1188), in the order a person passes them."""
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS marks (
@@ -80,6 +82,12 @@ CREATE TABLE IF NOT EXISTS turned_away (
     times INTEGER NOT NULL,
     PRIMARY KEY (day, reason)
 );
+CREATE TABLE IF NOT EXISTS tried (
+    day TEXT NOT NULL,
+    step TEXT NOT NULL,
+    times INTEGER NOT NULL,
+    PRIMARY KEY (day, step)
+);
 """
 
 
@@ -91,6 +99,7 @@ class Kept:
     totals: list[tuple[str, str, int]]
     signups: list[tuple[str, str, int]]
     refused: list[tuple[str, str, int]]
+    tries: list[tuple[str, str, int]] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -130,6 +139,7 @@ class UsageStore:
         self._disk = threading.Lock()
         self._marks: dict[tuple[str, int], int] = {}
         self._refused: Counter[tuple[str, str]] = Counter()
+        self._tries: Counter[tuple[str, str]] = Counter()
         self._upkept: date | None = None
         self._warned = False
         self._closed = False
@@ -175,6 +185,14 @@ class UsageStore:
             return
         with self._memory:
             self._refused[(self.today().isoformat(), reason)] += 1
+
+    def try_step(self, step: str) -> None:
+        """A try-draft reached ``step`` (one of :data:`TRY_STEPS`). Memory only: these
+        routes are open to strangers."""
+        if not self.counting:
+            return
+        with self._memory:
+            self._tries[(self.today().isoformat(), step)] += 1
 
     def signed_up(self, source: str) -> None:
         """A new account was made. Written at once (rare, and not to be lost); off the
@@ -275,7 +293,8 @@ class UsageStore:
     def due(self) -> bool:
         """Whether :meth:`flush` has something to do: marks to write, or a day's upkeep."""
         with self._memory:
-            return bool(self._marks or self._refused) or self._upkept != self.today()
+            waiting = self._marks or self._refused or self._tries
+            return bool(waiting) or self._upkept != self.today()
 
     def flush(self, exists: Callable[[int], bool]) -> None:
         """Write what memory holds in one transaction, work out the totals of the days it
@@ -288,12 +307,13 @@ class UsageStore:
             with self._memory:
                 marks, self._marks = self._marks, {}
                 refused, self._refused = self._refused, Counter()
+                tries, self._tries = self._tries, Counter()
             today = self.today()
             try:
-                self._write(marks, refused, today, exists)
+                self._write(marks, refused, tries, today, exists)
             except (sqlite3.Error, OSError) as exc:
                 self._warn(exc)
-                self._keep_for_later(marks, refused, today)
+                self._keep_for_later(marks, refused, tries, today)
                 return
             self._upkept = today
             self.writes += 1
@@ -303,6 +323,7 @@ class UsageStore:
         self,
         marks: dict[tuple[str, int], int],
         refused: Counter[tuple[str, str]],
+        tries: Counter[tuple[str, str]],
         today: date,
         exists: Callable[[int], bool],
     ) -> None:
@@ -321,6 +342,11 @@ class UsageStore:
                 "ON CONFLICT (day, reason) DO UPDATE SET times = times + excluded.times",
                 [(day, reason, times) for (day, reason), times in refused.items()],
             )
+            db.executemany(
+                "INSERT INTO tried (day, step, times) VALUES (?, ?, ?) "
+                "ON CONFLICT (day, step) DO UPDATE SET times = times + excluded.times",
+                [(day, step, times) for (day, step), times in tries.items()],
+            )
             for day in sorted({date.fromisoformat(day) for day, _, _ in kept} | self._gap(today)):
                 self._total(day)
             oldest_mark = (today - timedelta(days=MARK_DAYS - 1)).isoformat()
@@ -329,6 +355,7 @@ class UsageStore:
             db.execute("DELETE FROM totals WHERE day < ?", (oldest,))
             db.execute("DELETE FROM signups WHERE day < ?", (oldest,))
             db.execute("DELETE FROM turned_away WHERE day < ?", (oldest,))
+            db.execute("DELETE FROM tried WHERE day < ?", (oldest,))
         except BaseException:
             db.execute("ROLLBACK")
             raise
@@ -373,6 +400,7 @@ class UsageStore:
         self,
         marks: dict[tuple[str, int], int],
         refused: Counter[tuple[str, str]],
+        tries: Counter[tuple[str, str]],
         today: date,
     ) -> None:
         oldest = (today - timedelta(days=MARK_DAYS - 1)).isoformat()
@@ -381,6 +409,7 @@ class UsageStore:
                 if key[0] >= oldest:
                     self._marks[key] = self._marks.get(key, 0) | bits
             self._refused.update({key: n for key, n in refused.items() if key[0] >= oldest})
+            self._tries.update({key: n for key, n in tries.items() if key[0] >= oldest})
 
     def _warn(self, exc: Exception) -> None:
         """Once until a write works again."""
@@ -398,6 +427,7 @@ class UsageStore:
                 totals=self._db.execute("SELECT day, feature, people FROM totals").fetchall(),
                 signups=self._db.execute("SELECT day, source, made FROM signups").fetchall(),
                 refused=self._db.execute("SELECT day, reason, times FROM turned_away").fetchall(),
+                tries=self._db.execute("SELECT day, step, times FROM tried").fetchall(),
             )
 
     # ------------------------------------------------------------- one account

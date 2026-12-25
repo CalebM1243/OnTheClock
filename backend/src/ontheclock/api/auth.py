@@ -187,7 +187,10 @@ def start(
             return _message_page("Sign-in refused", str(exc), status=400, again=False)
         return RedirectResponse(url, status_code=302)
     tag = link_tag(request.query_params.getlist("from"))
-    url, binding = signin.start_web(next_path, tag=tag, address=request_address(request))
+    tried = request.query_params.getlist("tried") == ["1"]
+    url, binding = signin.start_web(
+        next_path, tag=tag, tried=tried, address=request_address(request)
+    )
     response = RedirectResponse(url, status_code=302)
     _set_cookie(response, FLOW_COOKIE, binding, int(FLOW_SECONDS))
     return response
@@ -222,7 +225,13 @@ async def callback(
             store.admit_google,
             user.subject,
             user.email,
-            on_new=partial(usage.signed_up, request.app, user.email.strip().lower(), source),
+            on_new=partial(
+                usage.signed_up,
+                request.app,
+                user.email.strip().lower(),
+                source,
+                tried=flow.tried,
+            ),
         )
     except SignInRefusedError as exc:
         usage.turned_away(request.app, exc.reason)

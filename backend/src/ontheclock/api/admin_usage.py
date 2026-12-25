@@ -158,6 +158,32 @@ def _parts(parts: list[Part]) -> str:
     )
 
 
+TRY_WORDS = ("Opened", "Started", "Finished", "Signed up after it")
+
+
+def _share(part: int, whole: int) -> str:
+    return f"{round(100 * part / whole)}%" if whole else ""
+
+
+def _tried(tries: dict[int, list[int]]) -> str:
+    rows = "".join(
+        f"<tr><td>{words}</td>"
+        + "".join(
+            f'<td class="n">{counts[step]}</td>'
+            f'<td class="n">{_share(counts[step], counts[step - 1]) if step else ""}</td>'
+            for counts in tries.values()
+        )
+        + "</tr>"
+        for step, words in enumerate(TRY_WORDS)
+    )
+    heads = "".join(f'<th class="n">{days} days</th><th class="n">Share</th>' for days in tries)
+    return (
+        "<h2>Tried a draft</h2>"
+        f"<table><thead><tr><th>Step</th>{heads}</tr></thead><tbody>{rows}</tbody></table>"
+        "<p>Tries, not people: someone who tries twice counts twice, and so do bots.</p>"
+    )
+
+
 def _pairs(title: str, pairs: list[tuple[str, int]], none: str) -> str:
     rows = "".join(
         f'<tr><td>{html.escape(name)}</td><td class="n">{value}</td></tr>' for name, value in pairs
@@ -229,6 +255,7 @@ def render(numbers: UsageNumbers, *, places: str, phones: str, extra: str = "") 
         )
         + "<p>To count where people come from, share a link with a tag on the end, such as "
         "<code>/?from=reddit</code> after the site's address.</p>"
+        + _tried(numbers.tries)
         + _pairs(
             "Turned away",
             [(REFUSED_WORDS[reason], n) for reason, n in numbers.refused.items()],
