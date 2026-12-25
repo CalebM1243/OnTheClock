@@ -32,6 +32,20 @@ notifications.
 | **Package audit** | `audit.yml` failed on main | same |
 | **ESPN untested** | the nightly ESPN mock was skipped seven nights in a row between 1 July and 15 September: no test account is set up | `espn-mock.yml` |
 
+**The sites we depend on.** `/healthz` shows `outside`: for each of Sleeper, Sleeper's
+numbers and calendar, the NFL schedule file, ESPN's numbers, the rain forecast, Yahoo and
+Google sign-in, `ok`, `failed` or `not tried yet` (`backend/src/ontheclock/outside.py`). The
+server asks Sleeper itself every three hours, and every ten minutes while something is
+wrong. The alert waits until a site has been failing for its time: Sleeper 1 hour from
+Thursday to Monday in season, else 6; Sleeper's numbers and Yahoo 6 hours; the schedule
+file, ESPN and rain 48 hours, as a stand-in does their work; Google sign-in at once. From
+February to April an empty projections list is normal and not looked at.
+
+**Dated reminders.** The few things only the owner can do, with their days, are in
+`deploy/reminders.json`. `reminders.yml` opens one issue (label `reminder`) on each day, or
+up to 30 days late, never twice, and adds one comment if it is still open after two weeks.
+Close it when it's done.
+
 **Nobody watching.** If the health check itself stops, no issue can say so. So after 24
 hours without it, the server sends the owner's phones (those with phone alerts on, for an
 address in `ONTHECLOCK_ADMIN_EMAILS`) "Nobody is checking the server", once, then weekly,

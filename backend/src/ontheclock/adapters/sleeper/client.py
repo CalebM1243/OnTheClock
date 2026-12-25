@@ -23,7 +23,7 @@ from typing import Any, Self
 import httpx
 from pydantic import BaseModel, TypeAdapter, ValidationError
 
-from ontheclock import __version__
+from ontheclock import __version__, outside
 from ontheclock.adapters.errors import (
     NotFoundError,
     PlatformUnavailableError,
@@ -490,11 +490,13 @@ class SleeperClient:
                 if response.status_code in _RETRY_STATUS:
                     last_error = f"HTTP {response.status_code}"
                 elif response.is_error:
+                    _note_status(response.status_code)
                     raise PlatformUnavailableError(
                         f"Sleeper returned HTTP {response.status_code} for {shown}"
                     )
                 else:
                     if max_bytes is not None and len(response.content) > max_bytes:
+                        outside.bad(outside.SLEEPER)
                         raise UnexpectedPayloadError(
                             f"response for {shown} is {len(response.content)} bytes"
                         )
@@ -504,10 +506,12 @@ class SleeperClient:
                         else:
                             data = response.json()
                     except ValueError as exc:
+                        outside.bad(outside.SLEEPER)
                         raise UnexpectedPayloadError(f"non-JSON response for {shown}") from exc
                     # Sleeper answers unknown ids with 200 and a literal ``null`` body.
                     if data is None:
                         raise NotFoundError(f"Sleeper has nothing at {shown}")
+                    outside.good(outside.SLEEPER)
                     return data
 
             if attempt < self._max_attempts:
@@ -518,9 +522,16 @@ class SleeperClient:
                 )  # fmt: skip
                 await self._sleep(delay)
 
+        outside.bad(outside.SLEEPER)
         raise PlatformUnavailableError(
             f"Sleeper GET {shown} failed after {self._max_attempts} attempts: {last_error}"
         )
+
+
+def _note_status(status: int) -> None:
+    """Sleeper's fault (a refusal or its own error), not an odd id's."""
+    if status in (401, 403) or status >= 500:
+        outside.bad(outside.SLEEPER)
 
 
 def _parse_stat_rows(data: Any) -> list[SleeperStatRow]:

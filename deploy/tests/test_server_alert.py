@@ -14,7 +14,7 @@ import tempfile
 import threading
 import unittest
 import urllib.error
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any, ClassVar
 
@@ -56,6 +56,11 @@ class FakeGitHub(sa.GitHub):
                 raise urllib.error.HTTPError(path, 422, "exists", {}, io.BytesIO())  # type: ignore[arg-type]
             self.labels.add(body["name"])
             return None
+        if method == "GET" and path.startswith("/issues?state=all"):
+            label = path.split("labels=")[1].split("&")[0]
+            return [i for i in self.issues.values() if label in i["labels"]]
+        if method == "GET" and path.startswith("/issues/"):
+            return [{"body": text} for text in self.comments.get(int(path.split("/")[2]), [])]
         if method == "GET" and path.startswith("/issues?"):
             label = path.split("labels=")[1].split("&")[0]
             return [
@@ -93,7 +98,8 @@ class FakeGitHub(sa.GitHub):
             if self.unassignable and "assignees" in body:
                 raise urllib.error.HTTPError(path, 422, "no", {}, io.BytesIO())  # type: ignore[arg-type]
             number = len(self.issues) + 1
-            self.issues[number] = {"number": number, "state": "open", **body}
+            made = NOW.isoformat()
+            self.issues[number] = {"number": number, "state": "open", "created_at": made, **body}
             return self.issues[number]
         number = int(path.split("/")[2])
         if method == "POST" and path.endswith("/comments"):
@@ -463,6 +469,90 @@ class Jobs(unittest.TestCase):
         github = FakeGitHub()
         self.assertEqual(sa.test_alarm(github, "r", NOW), "opened")
         self.assertEqual(sa.sync(github, sa.TEST, [], "The test is over.", NOW), "closed")
+
+
+class OutsideSites(unittest.TestCase):
+    """#1663: each site, quiet for less than its time, one line after it."""
+
+    HOURS: ClassVar[dict[str, int]] = {
+        "sleeper": 6,
+        "sleeperNumbers": 6,
+        "schedule": 48,
+        "espnProjections": 48,
+        "rain": 48,
+        "yahoo": 6,
+        "googleSignIn": 0,
+    }
+    TUESDAY = datetime(2027, 10, 5, 12, tzinfo=UTC)
+
+    def _body(self, name: str, minutes: int, state: str = "failed") -> dict[str, Any]:
+        since = datetime(2027, 10, 1, 0, 0, tzinfo=UTC)
+        entry = {
+            "state": state,
+            "failingSince": since.isoformat(),
+            "failedAt": (since + timedelta(minutes=minutes)).isoformat(),
+        }
+        return {**HEALTHY, "outside": {name: entry}}
+
+    def test_quiet_for_less_than_its_time_then_one_line_then_gone(self) -> None:
+        self.assertEqual(set(self.HOURS), set(sa._OUTSIDE))
+        for name, hours in self.HOURS.items():
+            if hours:
+                short = self._body(name, hours * 60 - 1)
+                self.assertEqual(sa.problems_in(short, self.TUESDAY), [], name)
+            (line,) = sa.problems_in(self._body(name, hours * 60), self.TUESDAY)
+            self.assertIn("\nWhat to do: ", line)
+            again = self._body(name, hours * 60, "ok")
+            self.assertEqual(sa.problems_in(again, self.TUESDAY), [], name)
+
+    def test_sleeper_is_told_after_an_hour_around_games_in_season(self) -> None:
+        body = self._body("sleeper", 60)
+        sunday = datetime(2027, 10, 3, 17, tzinfo=UTC)
+        self.assertEqual(len(sa.problems_in(body, sunday)), 1)
+        self.assertEqual(sa.problems_in(body, self.TUESDAY), [])
+        self.assertEqual(sa.problems_in(body, datetime(2027, 6, 6, 17, tzinfo=UTC)), [])
+
+    def test_an_older_server_and_odd_answers_are_quiet(self) -> None:
+        for outside in (None, [], {"sleeper": "failed"}, {"sleeper": {"state": "failed"}}):
+            self.assertEqual(sa.problems_in({**HEALTHY, "outside": outside}), [])
+
+
+class Reminders(unittest.TestCase):
+    """#1666: dated reminders, opened once."""
+
+    ONE: ClassVar[dict[str, str]] = {"id": "a", "day": "2027-08-30", "title": "T", "text": "Do it."}
+
+    def test_due_today_late_too_late_and_not_yet(self) -> None:
+        for days, opened in ((0, 1), (10, 1), (30, 1), (31, 0), (-1, 0)):
+            github = FakeGitHub()
+            sa.remind(github, [self.ONE], NOW + timedelta(days=days))
+            self.assertEqual(len(github.issues), opened, days)
+
+    def test_once_even_when_closed_or_renamed_and_one_nudge(self) -> None:
+        github = FakeGitHub()
+        sa.remind(github, [self.ONE], NOW)
+        self.assertEqual(github.issues[1]["assignees"], ["owner"])
+        self.assertEqual(github.issues[1]["labels"], ["reminder"])
+        github.issues[1]["title"] = "mine now"
+        for days in (1, 14, 15, 29):
+            sa.remind(github, [self.ONE], NOW + timedelta(days=days))
+        self.assertEqual(len(github.issues), 1)
+        self.assertEqual(len(github.comments[1]), 1)
+        github.issues[1]["state"] = "closed"
+        sa.remind(github, [self.ONE], NOW + timedelta(days=2))
+        self.assertEqual(len(github.issues), 1)
+
+    def test_two_on_one_day(self) -> None:
+        github = FakeGitHub()
+        sa.remind(github, [self.ONE, {**self.ONE, "id": "b"}], NOW)
+        self.assertEqual(len(github.issues), 2)
+
+    def test_the_file_is_complete_and_says_two_plain_sentences(self) -> None:
+        listed = json.loads(sa.REMINDERS.read_text(encoding="utf-8"))
+        self.assertEqual(len({r["id"] for r in listed}), len(listed))
+        for reminder in listed:
+            date.fromisoformat(reminder["day"])
+            self.assertEqual(set(reminder), {"id", "day", "title", "text"})
 
 
 class Restarts(unittest.TestCase):

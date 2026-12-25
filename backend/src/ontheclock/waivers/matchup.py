@@ -31,6 +31,7 @@ from zoneinfo import ZoneInfo
 
 import httpx
 
+from ontheclock import outside
 from ontheclock.adapters.read_status import ReadStatus
 from ontheclock.domain.nfl import NFL_TEAMS, team_code
 from ontheclock.nflverse.tables import TABLES
@@ -466,7 +467,7 @@ class GameLines:
         self._current = current
         self._fallback = fallback
         self._loaded = keep is None
-        self.status = ReadStatus(clock)
+        self.status = ReadStatus(clock, source=outside.SCHEDULE)
         """Whether the file's last read worked (``/healthz``)."""
         self._warned: float | None = None
         self._sleeper: dict[object, tuple[float, Any]] = {}

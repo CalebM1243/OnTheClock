@@ -3,6 +3,7 @@
 emails the repository's watchers and shows it in its phone app; nothing is paid for).
 
     server_alert.py health URL       # .github/workflows/server-health.yml, every 15 min
+    server_alert.py reminders        # .github/workflows/reminders.yml, daily (#1666)
     server_alert.py test RUN_URL     # server-health.yml, run by hand with "test alarm"
     server_alert.py job NAME failed|ok RUN_URL
                                      # captures-health, sleeper-leagues and audit (#1665)
@@ -43,7 +44,8 @@ import urllib.error
 import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
+from pathlib import Path
 from typing import Any
 
 API = "https://api.github.com"
@@ -133,6 +135,14 @@ ESPN_UNTESTED = trouble(
     "Set up the ESPN test account (docs/ESPN_MOCK_TEST.md) before the drafts.",
 )
 
+REMINDER = Kind("reminder", "Reminder", "1d76db", "Something only you can do, on its day")
+REMINDERS = Path(__file__).with_name("reminders.json")
+REMINDER_MARKER = "<!-- otc-reminder: {} -->"
+AGAIN_MARKER = "<!-- otc-reminder-again -->"
+LATE_DAYS = 30
+"""A reminder older than this is not opened: a first run must not bring up last year's."""
+NUDGE_DAYS = 14
+
 # The steps espn-mock.yml (also sleeper-mock.yml and sleeper-leagues.yml) runs to say how
 # the test went. A later run reads them back (the jobs API gives each step's conclusion)
 # to tell a second failure in a row from a first one. Keep these names and the
@@ -149,7 +159,7 @@ MAX_PROBLEMS = 12
 # ----------------------------------------------------------------- what is wrong
 
 
-def problems_in(body: dict[str, Any] | None) -> list[str]:
+def problems_in(body: dict[str, Any] | None, now: datetime | None = None) -> list[str]:
     """What is wrong (:func:`trouble`), from /healthz's answer (None: no answer)."""
     if body is None:
         return [
@@ -213,6 +223,7 @@ def problems_in(body: dict[str, Any] | None) -> list[str]:
                 "'If something goes wrong').",
             )
         )
+    found.extend(_outside_alerts(body, now or datetime.now(UTC)))
     found.extend(_restart_alerts(body))
     found.extend(_signup_alerts(body))
     found.extend(_store_alerts(body))
@@ -223,6 +234,92 @@ def problems_in(body: dict[str, Any] | None) -> list[str]:
             found.append(
                 ALERTS.get(name, trouble("Alert", f"The server reports {name!r}.", THREAD))
             )
+    return found
+
+
+_START = "start a Claude thread with issue #1663's link and this one's"
+# name in /healthz's "outside": (title, what people notice, what to do, hours it must
+# have been failing). Where a stand-in does a site's work, two days.
+_OUTSIDE: dict[str, tuple[str, str, str, int]] = {
+    "sleeper": (
+        "Sleeper",
+        "Sleeper hasn't answered us. People see 'Sleeper isn't answering'.",
+        "Usually it comes back by itself. If sleeper.com works for you and this mail is a "
+        f"day old, Sleeper changed something: {_START}.",
+        6,
+    ),
+    "sleeperNumbers": (
+        "Sleeper numbers",
+        "Lineup and draft advice may be wrong: Sleeper's calendar or projections are "
+        "missing or not what they were.",
+        f"If it is still there tomorrow, {_START}.",
+        6,
+    ),
+    "schedule": (
+        "NFL schedule file",
+        "Nobody notices much yet: Sleeper's kickoff times stand in.",
+        f"{HEALS} If it is still there in a week, {_START}.",
+        48,
+    ),
+    "espnProjections": (
+        "ESPN numbers",
+        "Nobody notices much: lineups use Sleeper's numbers alone.",
+        f"{HEALS} If it is still there in a week, {_START}.",
+        48,
+    ),
+    "rain": (
+        "Rain forecast",
+        "Lineup advice leaves rain out.",
+        f"{HEALS} If it is still there in a week, {_START}.",
+        48,
+    ),
+    "yahoo": (
+        "Yahoo",
+        "Yahoo leagues show nothing new and get no phone alerts.",
+        f"Check the app in Yahoo's developer pages is still active; if it is, {_START}.",
+        6,
+    ),
+    "googleSignIn": (
+        "Google sign-in",
+        "Nobody can sign in with Google.",
+        "Google no longer accepts the app's sign-in client. In Google Cloud, open APIs "
+        "and services, Credentials: restore it, or make a new one and set it on the server "
+        "(docs/DEPLOY.md).",
+        0,
+    ),
+}
+_GAME_DAYS = frozenset({0, 3, 4, 5, 6})
+"""Monday, and Thursday to Sunday."""
+
+
+def _when(text: object) -> datetime | None:
+    if not isinstance(text, str):
+        return None
+    try:
+        found = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return found if found.tzinfo else None
+
+
+def _outside_alerts(body: dict[str, Any], now: datetime) -> list[str]:
+    """A site failing for longer than its time. An older server has no ``outside``."""
+    outside = body.get("outside")
+    if not isinstance(outside, dict):
+        return []
+    found: list[str] = []
+    for key, (name, notice, do, hours) in _OUTSIDE.items():
+        entry = outside.get(key)
+        if not isinstance(entry, dict) or entry.get("state") != "failed":
+            continue
+        since, last = _when(entry.get("failingSince")), _when(entry.get("failedAt"))
+        if since is None or last is None:
+            continue
+        in_season = now.month in (9, 10, 11, 12, 1) and now.weekday() in _GAME_DAYS
+        if key == "sleeper" and in_season:
+            hours = 1
+        if (last - since).total_seconds() >= hours * 3600:
+            found.append(trouble(name, notice, do))
     return found
 
 
@@ -613,6 +710,62 @@ def sleeper_mock(github: GitHub, result: str, run: str, problems: list[str], now
     return mock_alert(github, SLEEPER_MOCK, SLEEPER_WORKFLOW, result, run, problems, now)
 
 
+# ----------------------------------------------------------------- dated reminders
+
+
+def all_reminders(github: GitHub) -> list[dict[str, Any]]:
+    """Every reminder issue, open or closed (the list, not the search, which lags)."""
+    found: list[dict[str, Any]] = []
+    for page in range(1, 11):
+        more = github.call(
+            "GET", f"/issues?state=all&labels={REMINDER.label}&per_page=100&page={page}"
+        )
+        found.extend(i for i in more or [] if "pull_request" not in i)
+        if not more or len(more) < 100:
+            break
+    return found
+
+
+def _nudge(github: GitHub, issue: dict[str, Any], now: datetime) -> bool:
+    """One comment on a reminder still open after two weeks, and no more."""
+    opened = datetime.fromisoformat(str(issue["created_at"]).replace("Z", "+00:00"))
+    if issue["state"] != "open" or (now - opened).days < NUDGE_DAYS:
+        return False
+    number = issue["number"]
+    said = github.call("GET", f"/issues/{number}/comments?per_page=100") or []
+    if any(AGAIN_MARKER in (c.get("body") or "") for c in said):
+        return False
+    github.call(
+        "POST",
+        f"/issues/{number}/comments",
+        {"body": f"Still open after two weeks. Close this issue once it is done.\n{AGAIN_MARKER}"},
+    )
+    return True
+
+
+def remind(github: GitHub, reminders: list[dict[str, str]], now: datetime) -> str:
+    """Open an issue for each reminder that is due and has none yet."""
+    issues = all_reminders(github)
+    opened = nudged = 0
+    for reminder in reminders:
+        mark = REMINDER_MARKER.format(reminder["id"])
+        old = next((i for i in issues if mark in (i.get("body") or "")), None)
+        if old is not None:
+            nudged += _nudge(github, old, now)
+            continue
+        late = (now.date() - date.fromisoformat(reminder["day"])).days
+        if not 0 <= late <= LATE_DAYS:
+            continue
+        ensure_label(github, REMINDER)
+        body = f"{reminder['text']}\n\nClose this issue once it is done.\n\n{mark}"
+        create_issue(
+            github,
+            {"title": f"Reminder: {reminder['title']}", "body": body, "labels": [REMINDER.label]},
+        )
+        opened += 1
+    return f"{opened} opened, {nudged} reminded again"
+
+
 # ----------------------------------------------------------------- the commands
 
 
@@ -623,12 +776,15 @@ def main(argv: list[str], env: dict[str, str] | None = None) -> int:
     if len(argv) == 2 and argv[0] == "health":
         url = argv[1]
         body = read_health(url, token=env.get("OTC_STATUS_TOKEN", "").strip())
-        problems = problems_in(body)
+        problems = problems_in(body, now)
         detail = f"Checked {url}/healthz" + (
             f" (commit {str(body.get('commit'))[:12]})." if body else "."
         )
         sync(github, TEST, [], "The test is over.", now)
         done = sync(github, SERVER, problems, detail, now)
+    elif argv == ["reminders"]:
+        listed = json.loads(REMINDERS.read_text(encoding="utf-8"))
+        problems, done = [], remind(github, listed, now)
     elif len(argv) == 2 and argv[0] == "test":
         problems, done = [], test_alarm(github, argv[1], now)
     elif len(argv) == 4 and argv[0] == "job" and argv[1] in JOBS and argv[2] in ("failed", "ok"):

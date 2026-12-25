@@ -20,7 +20,7 @@ from typing import Any, TypedDict
 import httpx
 from fastapi import FastAPI, Request
 
-from ontheclock import __version__, watched
+from ontheclock import __version__, outside, outside_ask, watched
 from ontheclock.account_data import AccountDataHolders, caller_key
 from ontheclock.accounts import AccountStore
 from ontheclock.adapters.espn import rankers as espn_rankers
@@ -245,12 +245,22 @@ async def _probing(app: FastAPI, settings: Settings) -> AsyncIterator[None]:
         except Exception as exc:  # an extra
             log.info("the start-up check of outside reads stopped (%s)", type(exc).__name__)
 
+    asking = asyncio.create_task(
+        outside_ask.keep_asking(
+            app.state.outside,
+            lambda: getattr(app.state, "sleeper_client", None),
+            after=PROBE_DELAY_SECONDS,
+        ),
+        name="outside-ask",
+    )
     task = asyncio.create_task(probe(), name="outside-reads-probe")
     try:
-        yield
+        with outside.listening(app.state.outside):
+            yield
     finally:
-        task.cancel()
-        await asyncio.gather(task, return_exceptions=True)
+        for running in (task, asking):
+            running.cancel()
+        await asyncio.gather(task, asking, return_exceptions=True)
 
 
 def _page_limits(limiter: RateLimiter, background: RateLimiter, drafts: list[DraftHub]) -> Limiter:
@@ -1238,6 +1248,9 @@ def _add_healthz(app: FastAPI, settings: Settings) -> None:
     # "present", "missing" or "unreadable" once a deployed server has read its models
     # at startup; None: not read yet (/healthz then looks for the files).
     app.state.models_status = None
+    app.state.outside = outside.Outside(
+        None if settings.accounts_db is None else settings.accounts_db.parent
+    )
     app.state.watched = watched.Watched(
         None if settings.accounts_db is None else settings.accounts_db.parent,
         settings.deployed_commit or "unknown",
@@ -1307,6 +1320,8 @@ def _add_healthz(app: FastAPI, settings: Settings) -> None:
             # Whether the server's own outside reads last worked (off, ok, failed, or
             # not tried yet) and when they last did. They fail without a sign otherwise.
             **_outside_reads(request.app, settings),
+            # The same and more, for the alerts: each site we depend on (#1663).
+            "outside": request.app.state.outside.shown(),
         }
 
 

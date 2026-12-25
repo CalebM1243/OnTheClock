@@ -1,0 +1,38 @@
+[
+  {
+    "id": "google-client-spring",
+    "day": "2027-03-01",
+    "title": "Sign out and in with Google once",
+    "text": "Open the app, sign out and sign in with Google again. Google may delete a sign-in client that nobody has used for six months."
+  },
+  {
+    "id": "node-24",
+    "day": "2027-04-01",
+    "title": "Move the builds to Node.js 24",
+    "text": "Node.js 22 ends on 30 April 2027. Start a Claude thread with the link of issue #1667."
+  },
+  {
+    "id": "before-drafts",
+    "day": "2027-07-01",
+    "title": "The drafts are coming",
+    "text": "Sign out and in with Google once. Then look over the open issues' \"Needed by\" dates."
+  },
+  {
+    "id": "server-plan",
+    "day": "2027-07-26",
+    "title": "Check the server's plan and card in Railway",
+    "text": "Open the project in Railway and check the card still works. August needs 1 GB of memory and a server that does not sleep."
+  },
+  {
+    "id": "real-leagues",
+    "day": "2027-08-01",
+    "title": "Work through issue #244",
+    "text": "Its checks are only possible with real 2027 leagues. Start a Claude thread with its link if you want help."
+  },
+  {
+    "id": "espn-first-read",
+    "day": "2027-09-01",
+    "title": "Open each ESPN league once with the extension",
+    "text": "Open every ESPN league page once in Chrome with the extension on. That is the season's first read."
+  }
+]
