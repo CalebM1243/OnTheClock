@@ -115,6 +115,9 @@ async function main() {
             ),
         );
         await page.reload();
+        // With "Your league" open (its fields are above the button) the button is below the first
+        // screen, as the whole form was before the page shared the league's settings.
+        await page.getByRole("button", { name: "Change" }).tap();
         const startButton = page.getByRole("button", { name: "Start the practice draft" });
         await startButton.scrollIntoViewIfNeeded();
         check(

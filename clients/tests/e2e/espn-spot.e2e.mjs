@@ -120,20 +120,14 @@ try {
         );
         // The practice page offers the same league with the same size.
         await tab.goto(`${base}/practice/`, { waitUntil: "load" });
-        await tab.getByRole("radio", { name: "ESPN league" }).click();
-        await tab.locator("option", { hasText: "Sunday League" }).waitFor({
-            state: "attached",
-            timeout: WAIT,
-        });
+        // (The league chosen above is "Your league" here, and it is the one practiced in.)
         const offered = await tab
-            .getByLabel("Which ESPN league?")
-            .locator("option")
-            .allInnerTexts();
-        verify(
-            offered.some((o) => o.includes("Sunday League (12 teams")),
-            `${label}: the practice page lists the same league, 12 teams`,
-            offered,
-        );
+            .getByText(/ESPN league Sunday League \(12 teams/)
+            .first()
+            .waitFor({ state: "attached", timeout: WAIT })
+            .then(() => true)
+            .catch(() => false);
+        verify(offered, `${label}: the practice page practices in the same league, 12 teams`);
         // ESPN moves the person to pick 10: the next page opened says so once and uses it.
         state.spot = 10;
         await tab.goto(`${base}/cheatsheet/`, { waitUntil: "load" });
