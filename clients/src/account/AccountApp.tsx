@@ -12,6 +12,7 @@ import { Problem } from "../site/Problem";
 import { Fragment, type JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
+import { BrowserFirst } from "../ui/BrowserFirst";
 import type { AccountDataOut, DeletedOut, ImportedLeagueOut, KeptOut } from "../core/api.gen";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import { startHref, useAccountProbe } from "../site/account-probe";
@@ -588,8 +589,10 @@ function Deleted(props: { readonly result: DeletedOut }): JSX.Element {
 function GoogleLink(): JSX.Element | null {
   if (useAccountProbe()?.google !== true) return null;
   return (
-    <a class="otd-google" href={startHref("/app/account/")}>
-      Sign in with Google
-    </a>
+    <BrowserFirst href={startHref("/app/account/")}>
+      <a class="otd-google" href={startHref("/app/account/")}>
+        Sign in with Google
+      </a>
+    </BrowserFirst>
   );
 }

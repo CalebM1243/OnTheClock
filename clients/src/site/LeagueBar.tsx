@@ -12,6 +12,7 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { RereadLater } from "./RereadLater";
 import type { TextStore } from "../dashboard/remembered";
 import { readLeague, type KeepersFetch } from "../keepers/load";
+import { BrowserFirst } from "../ui/BrowserFirst";
 import { currentPath, googleStartHref, useAccountProbe } from "./account-probe";
 import { loadSetupWithLeague, sendLeagueToLeaguePage } from "./league-link";
 import { loadChoice, type LeagueFetch } from "../league/load";
@@ -107,15 +108,18 @@ export function Said(props: { readonly message: string }): JSX.Element | null {
   // Practice's own Start button is its sign-in: one button to a page.
   const google = useAccountProbe()?.google === true && !currentPath().startsWith("/app/practice/");
   if (props.message === "") return null;
+  const href = googleStartHref(currentPath());
   return (
     <>
       <p class="ots-league-note" role="status">
         {props.message}
       </p>
       {props.message === KEY_WORDS && google ? (
-        <a class="otd-google" style={{ padding: "0 16px" }} href={googleStartHref(currentPath())}>
-          Sign in with Google
-        </a>
+        <BrowserFirst href={href}>
+          <a class="otd-google" style={{ padding: "0 16px" }} href={href}>
+            Sign in with Google
+          </a>
+        </BrowserFirst>
       ) : null}
     </>
   );
