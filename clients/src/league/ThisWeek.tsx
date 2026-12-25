@@ -22,7 +22,6 @@ import { Loading } from "./Loading";
 import { Freshness, Since, useLiveRead, type Fresh, type LiveRead } from "./keep-current";
 import { isOld } from "./age";
 import { ageText, loadAdvice, loadChoice, loadEspnAdvice, type Failure, type Loaded } from "./load";
-import { BYE_HEADING, onBye } from "./playoff-week";
 import { ChanceContext } from "./chance-seen";
 import { coverTexts } from "./cover";
 import { BYE_HEADING, onBye } from "./playoff-week";

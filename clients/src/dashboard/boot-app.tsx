@@ -13,6 +13,7 @@ import { App, type Account } from "./app";
 import { noteSignedIn } from "./front/stranger";
 import { DASHBOARD_CSS } from "./styles";
 import { render } from "../site/mount";
+import { watchedFetch } from "./watched-fetch";
 
 /** Who is signed in. The session is an HttpOnly cookie: this page never sees it. */
 async function loadAccount(): Promise<Account> {

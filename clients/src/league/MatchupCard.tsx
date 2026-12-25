@@ -12,7 +12,6 @@ import { useContext } from "preact/hooks";
 import type { LineupOut } from "../core/api.gen";
 import { Icon } from "../site/Icon";
 import { RISE, SETTLE, useMove } from "../ui/motion";
-import { playoffWords, roundResult } from "./playoff-week";
 import { BothContext, hasBoth } from "./both";
 import { playoffWords, roundResult } from "./playoff-week";
 import { ChanceContext, type Moved, movedSince } from "./chance-seen";
@@ -189,22 +188,6 @@ const STAGE_WORDS: Readonly<Record<Stage, string | null>> = {
   read: "Scores so far",
   final: "Final",
 };
-
-/** What stage the games are at; while they are on, who is ahead, which says that they are. */
-function StageTag(props: {
-  readonly lineup: LineupOut;
-  readonly stage: Stage;
-}): JSX.Element | null {
-  const lead = leadOf(props.lineup);
-  const words = lead?.words ?? STAGE_WORDS[props.stage];
-  if (words === null) return null;
-  return (
-    <span class="otl-stage" data-ahead={lead?.ahead ?? undefined}>
-      {lead !== null && <span class="ot-sr">Live. </span>}
-      {words}
-    </span>
-  );
-}
 
 function Side(props: {
   readonly name: string;

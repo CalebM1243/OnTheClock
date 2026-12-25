@@ -22,6 +22,10 @@ html, body { height: 100%; }
 .otd-setup small { font-weight: 400; color: var(--ot-muted); }
 .otd-setup input { height: 48px; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-field); background: var(--ot-inset); color: var(--ot-text); padding: 0 14px; font: inherit; }
 .otd-setup button { min-height: 50px; border-radius: var(--ot-radius-md); border: 0; background: var(--ot-accent); color: var(--ot-accent-ink); font: inherit; font-weight: 700; cursor: pointer; }
+/* The person's own league is the way in: the link box steps back to a second choice. */
+.otd-setup:has(.otd-follow-league, .otd-espn h2) button[type="submit"] { background: var(--ot-raised); color: var(--ot-text); border: 1px solid var(--ot-line-strong); }
+.otd-who-foot { display: flex; flex-direction: column; gap: var(--ot-space-2); padding-top: var(--ot-space-3); border-top: 1px solid var(--ot-line); }
+.otd-who-foot .otd-google { height: var(--ot-control); background: transparent; color: var(--ot-link); font-weight: 600; justify-content: flex-start; }
 .otd-espn { display: flex; flex-direction: column; gap: 8px; }
 .otd-espn h2 { margin: 0; font-size: var(--ot-text-base); color: var(--ot-text); }
 .otd-setup .otd-espn button { padding: 10px 14px; overflow-wrap: anywhere; }

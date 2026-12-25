@@ -49,7 +49,6 @@ export const WEEK_CSS = `
 .otl-match[data-stage="live"] .otl-stage[data-ahead="false"] { background: var(--ot-raised); color: var(--ot-text); }
 .otl-match[data-stage="live"] .otl-stage[data-ahead="false"]::before { background: var(--ot-good); }
 .otl-match[data-stage="live"] .otl-stage::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: currentColor; vertical-align: 1px; }
-.otl-match[data-stage="live"] .otl-stage[data-ahead="false"]::before { background: var(--ot-good); }
 /* Side by side while both scores fit, one under the other when the text is set large. */
 .otl-msides { display: flex; flex-wrap: wrap; align-items: stretch; gap: var(--ot-space-2); min-width: 0; }
 /* The names take what one side is higher than the other, so the two scores share a line. */
@@ -66,8 +65,6 @@ export const WEEK_CSS = `
 .otl-mside:last-child:not(:first-child) .otl-mside-name { padding-right: .5em; margin-right: -.5em; }
 .otl-mside:last-child:not(:first-child) .otl-crest { grid-area: 1 / 2; }
 .otl-mside:last-child:not(:first-child) .otl-mside-name { grid-area: 1 / 1; }
-/* A cut name shows its dots in the gap before the disc: at the right edge they would be hidden. */
-.otl-mside:last-child:not(:first-child) .otl-mside-name { padding-right: .5em; margin-right: -.5em; }
 .otl-vs { flex: none; align-self: center; }
 @media (max-width: 520px) {
   .otl-match { gap: var(--ot-space-2); }

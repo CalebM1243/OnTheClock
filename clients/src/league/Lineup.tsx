@@ -27,7 +27,6 @@ import type {
 import { BestLineupTable } from "./BestLineup";
 import { BothContext } from "./both";
 import { MatchupCard } from "./MatchupCard";
-import { BYE_HEADING, onBye } from "./playoff-week";
 import { WithBoth } from "./WithBoth";
 import { BYE_HEADING, onBye } from "./playoff-week";
 import { hasStandings, isSettled } from "./guillotine-week";
@@ -690,9 +689,9 @@ function RowsCard(props: {
 
 /** Nothing to change, where that is known. */
 function Fine(props: ToDoProps): JSX.Element | null {
-  const { startersKnown, holes, changes, fine } = props.lineup;
+  const { startersKnown, holes, changes } = props.lineup;
   if (!startersKnown || holes.length > 0 || changes.length > 0) return null;
-  return <NothingToChange fine={fine} />;
+  return <NothingToChange lineup={props.lineup} />;
 }
 
 function ToDo(props: ToDoProps): JSX.Element {

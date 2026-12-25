@@ -483,7 +483,7 @@ function StartButton(props: {
   const probe = useAccountProbe();
   const signedOut = probe?.google === true && !probe.signedIn && props.api.token === "";
   return (
-    <button type="submit" disabled={props.disabled}>
+    <button type="submit" disabled={props.disabled} data-busy={props.busy}>
       {props.busy
         ? "The other teams are drafting…"
         : signedOut
@@ -570,9 +570,7 @@ export function SetupForm(props: {
       {asking ? (
         <KeptConfirm kept={kept} onYes={() => void start()} onNo={() => setAsking(false)} />
       ) : null}
-      <button type="submit" disabled={!ready || busy} data-busy={busy}>
-        {busy ? "The other teams are drafting…" : "Start the practice draft"}
-      </button>
+      <StartButton api={props.api} busy={busy} disabled={!ready || busy} />
       <About />
     </form>
   );
