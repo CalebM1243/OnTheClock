@@ -4,7 +4,7 @@
  * the market's view of its picks. Everything is text from `core/report-view.ts`.
  */
 import type { ComponentChildren, FunctionComponent, JSX } from "preact";
-import { useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 
 import type { OwnGrade } from "../core/grade-card";
 import type { ReportPick, ReportSlotRow, ReportTeamRow, ReportView } from "../core/report-view";
@@ -199,6 +199,13 @@ function ShareGrade({ own }: { readonly own: OwnGrade }) {
   const [open, setOpen] = useState<Share | null>(null);
   const [failed, setFailed] = useState(false);
   const Open = open;
+  const button = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(false);
+  // The card takes the button's place: back to the button once the card is closed.
+  useEffect(() => {
+    if (wasOpen.current && open === null) button.current?.focus();
+    wasOpen.current = open !== null;
+  }, [open]);
   const press = (): void => {
     setFailed(false);
     import("../share/GradeShare").then(
@@ -209,7 +216,7 @@ function ShareGrade({ own }: { readonly own: OwnGrade }) {
   if (Open !== null) return <Open own={own} onClose={() => setOpen(null)} />;
   return (
     <div class="otc-report-share">
-      <button type="button" class="otc-btn" onClick={press}>
+      <button ref={button} type="button" class="otc-btn" onClick={press}>
         Share my grade
       </button>
       {failed ? (

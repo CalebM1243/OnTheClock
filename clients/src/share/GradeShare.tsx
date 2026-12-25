@@ -103,8 +103,11 @@ export function GradeShare(props: {
 }): JSX.Element {
   const data = gradeCardData(props.own);
   const { box, file } = useDrawn(data);
+  const card = useRef<HTMLElement>(null);
+  // The button that was pressed is gone: a keyboard or screen reader starts at the card.
+  useEffect(() => card.current?.focus({ preventScroll: true }), []);
   return (
-    <section class="otc-card-share" aria-label="Share my grade">
+    <section ref={card} tabIndex={-1} class="otc-card-share" aria-label="Share my grade">
       <style>{STYLES}</style>
       <canvas ref={box} width={WIDTH} height={HEIGHT} role="img" aria-label={gradeCard(data).alt} />
       {file === false && <p role="status">This browser couldn't make the picture.</p>}

@@ -57,13 +57,16 @@ describe("sharing the draft grade from the report tab", () => {
     open(over());
     await press("Share my grade");
     expect((await screen.findByRole("img")).getAttribute("aria-label")).toContain("grade A");
+    const card = screen.getByRole("region", { name: "Share my grade" });
+    await waitFor(() => expect(document.activeElement).toBe(card));
     await press("Save picture");
     expect(clicked).toHaveBeenCalled();
     await press("Copy picture");
     await waitFor(() => expect(screen.getByText("Copied.")).toBeTruthy());
     expect(screen.queryByRole("button", { name: "Share" })).toBeNull();
     await press("Close");
-    expect(screen.getByRole("button", { name: "Share my grade" })).toBeTruthy();
+    const again = screen.getByRole("button", { name: "Share my grade" });
+    await waitFor(() => expect(document.activeElement).toBe(again));
   });
 
   it("points at Save when the site refuses the clipboard", async () => {
