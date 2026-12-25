@@ -5,7 +5,9 @@ import { afterEach, describe, expect, it } from "vitest";
 import { BoardApp } from "../src/board/BoardApp";
 import { App } from "../src/dashboard/app";
 import { KeepersApp } from "../src/keepers/KeepersApp";
-import { GetReady } from "../src/site/GetReady";
+import { readDraftReadings, type Readings } from "../src/site/draft-reading";
+import { GetReady, leftOf } from "../src/site/GetReady";
+import { GetReadyLineLater } from "../src/site/GetReadyLine";
 import { DEFAULT_SETUP, lineupOf, saveSetup, type LeagueSetup } from "../src/site/league-setup";
 import {
   READY_KEY,
@@ -555,5 +557,102 @@ describe("on the other pages", () => {
     );
     await later();
     expect(screen.queryByText(/Get ready:/)).toBeNull();
+  });
+});
+describe("proof that a draft room was read (#1358)", () => {
+  const sleeper: LeagueSetup = {
+    ...espn,
+    source: { kind: "sleeper", id: "55" },
+    platform: "sleeper",
+  };
+  const roomOf = (over: Partial<ReadyInput>) =>
+    readyList(input(over)).items.find((i) => /draft room/.test(i.text));
+  const complete = (setup: LeagueSetup): Partial<ReadyInput> => ({
+    setup,
+    printed: printedNow(setup, facts(), NOW - DAY),
+    practicedAt: NOW - DAY,
+  });
+
+  it("is done when one was read lately", () => {
+    expect(roomOf({ room: { at: NOW - 3 * DAY, picks: 24 } })).toEqual({
+      mark: "done",
+      text: "Your computer read an ESPN draft room 3 days ago (24 picks)",
+    });
+    expect(roomOf({ setup: sleeper, room: { at: NOW, picks: 1 } })?.text).toBe(
+      "Your computer read a Sleeper draft room today (1 pick)",
+    );
+  });
+
+  it("is left to do on ESPN when none was read, or only long ago", () => {
+    const never = roomOf({ ...complete(espn), room: null });
+    expect(never?.mark).toBe("todo");
+    expect(never?.text).toBe("No ESPN draft room read on this computer yet.");
+    expect(never?.link?.href).toBe("/app/guide/#draft");
+    expect(readyList(input({ ...complete(espn), room: null })).done).toBe(false);
+    const old = roomOf({ room: { at: NOW - 90 * DAY, picks: 24 } });
+    expect(old?.mark).toBe("todo");
+    expect(old?.text).toMatch(/^This computer last read an ESPN draft room 90 days ago\./);
+  });
+
+  it("is optional on Sleeper: listed, but not counted as left to do", () => {
+    const list = readyList(input({ ...complete(sleeper), room: null }));
+    const item = list.items.find((i) => /draft room/.test(i.text));
+    expect(item?.optional).toBe(true);
+    expect(item?.text).toMatch(/^Optional: No Sleeper draft room read on this computer yet\.$/);
+    expect(leftOf(list.items)).toBe(leftOf(readyList(input(complete(sleeper))).items));
+    expect(list.done).toBe(readyList(input(complete(sleeper))).done);
+  });
+
+  it("is left out when it isn't known, and never ticked", () => {
+    expect(roomOf({})).toBeUndefined();
+  });
+
+  const answer = (status: number, body: unknown) =>
+    Promise.resolve({ status, json: () => Promise.resolve(body) });
+
+  it("reads the server's answer, and nothing from a refusal or nonsense", async () => {
+    const at = "2027-08-17T12:00:00Z";
+    const asked: unknown[] = [];
+    const got = await readDraftReadings(
+      (url, init) => {
+        asked.push(url, init.headers);
+        return answer(200, { espn: { at, picks: 24 }, sleeper: null });
+      },
+      "https://otc.example",
+      "key",
+    );
+    expect(got).toEqual({ espn: { at: Date.parse(at), picks: 24 }, sleeper: null });
+    expect(asked).toEqual([
+      "https://otc.example/api/v1/account/draft-reading",
+      { Authorization: "Bearer key" },
+    ]);
+    for (const [status, body] of [
+      [401, {}],
+      [409, {}],
+      [200, {}],
+      [200, null],
+      [200, { espn: { at: "soon", picks: 3 }, sleeper: null }],
+      [200, []],
+    ] as const) {
+      expect(await readDraftReadings(() => answer(status, body), "", "")).toBeUndefined();
+    }
+    const down = () => Promise.reject(new Error("offline"));
+    expect(await readDraftReadings(down, "", "")).toBeUndefined();
+  });
+
+  it("shows on the Draft page's line once the server has answered", async () => {
+    const store = new Memory();
+    saveSetup(store, espn);
+    rememberFacts(store, "espn:111", facts({ dateMs: Date.now() + 8 * DAY, readAt: Date.now() }));
+    const line = (read?: () => Promise<Readings | undefined>) =>
+      render(<GetReadyLineLater storage={store} load={read} token="key" />);
+    line();
+    const without = (await screen.findByText(/Get ready:/)).textContent ?? "";
+    cleanup();
+    line(() => Promise.resolve({ espn: null, sleeper: null }));
+    const asked = (await screen.findByText(/Get ready:/)).textContent ?? "";
+    expect(Number(/(\d+) things/.exec(asked)?.[1])).toBe(
+      Number(/(\d+) things/.exec(without)?.[1]) + 1,
+    );
   });
 });

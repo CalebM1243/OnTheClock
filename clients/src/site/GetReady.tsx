@@ -8,12 +8,15 @@ import type { JSX } from "preact";
 import { useState } from "preact/hooks";
 
 import { Icon } from "./Icon";
+import type { Readings } from "./draft-reading";
 import type { LeagueSetup } from "./league-setup";
 import { leagueKey, readyList, type Item, type ReadyStore } from "./ready";
 
 export interface GetReadyProps {
   readonly setup: LeagueSetup;
   readonly ready: ReadyStore;
+  /** When draft rooms were last read on this account; left out while that isn't known. */
+  readonly readings?: Readings | undefined;
   /** The time now (epoch ms); tests pass their own. */
   readonly now?: number;
   /** The reader's time zone; the browser's own by default. */
@@ -31,7 +34,9 @@ function Row(props: { readonly item: Item }): JSX.Element {
         <Icon name={MARKS[item.mark]} size={item.mark === "todo" ? 16 : 18} />
       </span>
       <span class="ots-ready-text">
-        <span class="ots-ready-sr">{MARK_WORDS[item.mark]}: </span>
+        {item.optional === true && item.mark !== "done" ? null : (
+          <span class="ots-ready-sr">{MARK_WORDS[item.mark]}: </span>
+        )}
         {item.text}
         {item.link === undefined ? null : (
           <>
@@ -44,6 +49,15 @@ function Row(props: { readonly item: Item }): JSX.Element {
   );
 }
 
+/** The last room read for the league's platform, once the server has answered. */
+function roomOf({ setup, readings }: GetReadyProps) {
+  if (readings === undefined) return {};
+  return { room: readings[setup.source.kind === "sleeper" ? "sleeper" : "espn"] };
+}
+
+export const leftOf = (items: readonly Item[]): number =>
+  items.filter((i) => i.mark !== "done" && i.optional !== true).length;
+
 export function GetReady(props: GetReadyProps): JSX.Element | null {
   const { setup, ready } = props;
   const key = leagueKey(setup.source);
@@ -55,6 +69,7 @@ export function GetReady(props: GetReadyProps): JSX.Element | null {
     printed: ready.printed[key],
     practicedAt: ready.practiced[key],
     now: props.now ?? Date.now(),
+    ...roomOf(props),
     ...(props.timeZone === undefined ? {} : { timeZone: props.timeZone }),
   });
   if (!list.show) return null;
@@ -63,7 +78,7 @@ export function GetReady(props: GetReadyProps): JSX.Element | null {
   const small = globalThis.matchMedia?.("(max-width: 520px)").matches ?? false;
   const warns = list.items.some((i) => i.mark === "warn");
   const open = chosen ?? (!list.done && (!small || warns));
-  const left = list.items.filter((i) => i.mark !== "done").length;
+  const left = leftOf(list.items);
   return (
     <details class="ots-ready" open={open}>
       <summary
@@ -106,10 +121,11 @@ export function GetReadyLine(props: GetReadyProps): JSX.Element | null {
     printed: props.ready.printed[key],
     practicedAt: props.ready.practiced[key],
     now: props.now ?? Date.now(),
+    ...roomOf(props),
     ...(props.timeZone === undefined ? {} : { timeZone: props.timeZone }),
   });
   if (!list.show) return null;
-  const left = list.items.filter((i) => i.mark !== "done").length;
+  const left = leftOf(list.items);
   // Nothing was read of this league here yet: counting what's "left" would be a guess.
   if (!list.checked) {
     return (

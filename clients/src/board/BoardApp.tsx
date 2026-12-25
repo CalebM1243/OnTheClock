@@ -19,6 +19,7 @@ import { GapsView, MoversView, TiersView, type NoteActions } from "./views";
 import { PageHeader } from "../site/PageHeader";
 import { KeyForm } from "../site/KeyForm";
 import { LeagueBar } from "../site/LeagueBar";
+import { useDraftReadings } from "../site/draft-reading";
 import { GetReady } from "../site/GetReady";
 import { loadReady } from "../site/ready";
 import { boardFormat, lineupOf, loadSetup, type LeagueSetup } from "../site/league-setup";
@@ -60,6 +61,8 @@ export function BoardApp(props: BoardAppProps): JSX.Element {
   const [attempt, setAttempt] = useState(0);
   const [board, setBoard] = useState<Result<BoardOut> | null>(null);
   const notes = useNotes(props, token, attempt);
+  // Asked only for a chosen league: a typed one has no list to put the answer in.
+  const readings = useDraftReadings(fetch, serverUrl, token, setup.source.kind !== "typed");
 
   useEffect(() => {
     let live = true;
@@ -100,7 +103,7 @@ export function BoardApp(props: BoardAppProps): JSX.Element {
             ? { note: "This page has no 2-QB list: it shows the superflex one." }
             : {})}
         />
-        <GetReady setup={setup} ready={ready} />
+        <GetReady setup={setup} ready={ready} readings={readings} />
         <div class="otl-platforms otb-views" role="group" aria-label="Board view">
           {VIEWS.map((v) => (
             <button

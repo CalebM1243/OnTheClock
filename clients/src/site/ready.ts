@@ -4,10 +4,12 @@
  * Everything here is a fact this browser already holds: when the league was read and the
  * draft date it came with (ESPN's kept read, or the Sleeper league the page filled in from),
  * the setup, the last cheat sheet printed for the league (with the spot, size, scoring and
- * date it was printed for) and the last finished practice draft. Nothing is asked of ESPN
+ * date it was printed for) and the last finished practice draft. When a real draft room was
+ * last read on this account is asked of our own server. Nothing is asked of ESPN
  * or Sleeper for it. What can't be known is never ticked: the line says what to do.
  */
 import type { TextStore } from "../dashboard/remembered";
+import type { Reading } from "./draft-reading";
 import {
   lineupOf,
   scoringWords,
@@ -227,6 +229,8 @@ export interface Item {
   readonly text: string;
   /** A page to go to for it ("Practice", "Print again"). */
   readonly link?: { readonly href: string; readonly label: string };
+  /** Worth doing, but the draft works without it: not counted as left to do. */
+  readonly optional?: true;
 }
 
 export interface Ready {
@@ -249,6 +253,9 @@ export interface ReadyInput {
   readonly printed: Printed | undefined;
   readonly practicedAt: number | undefined;
   readonly now: number;
+  /** The last draft room read for the league's platform: null for never, left out when
+   * that isn't known. */
+  readonly room?: Reading | null;
   /** The reader's time zone (undefined: the browser's own). */
   readonly timeZone?: string;
 }
@@ -427,18 +434,48 @@ function practiceItem(input: ReadyInput): Item {
   return { mark: "todo", text: `No finished practice draft yet${from}.`, link: PRACTICE };
 }
 
+const ROOM_HELP = { href: "/app/guide/#draft", label: "Test it in a mock draft" };
+
+/** Proof that this account's computer has read a draft room, or how to get it (#1358). A
+ * Sleeper draft can be followed without the extension, so there it is optional. */
+function roomItem(input: ReadyInput, room: Reading | null): Item {
+  const { setup, now, timeZone } = input;
+  const who = platformName(setup);
+  const a = who === "ESPN" ? "an ESPN" : "a Sleeper";
+  if (room !== null && now - room.at <= STALE_DAYS * DAY) {
+    const picks = room.picks === 1 ? "1 pick" : `${room.picks} picks`;
+    return {
+      mark: "done",
+      text: `Your computer read ${a} draft room ${ago(room.at, now, timeZone)} (${picks})`,
+    };
+  }
+  const found =
+    room === null
+      ? `No ${who} draft room read on this computer yet.`
+      : `This computer last read ${a} draft room ${ago(room.at, now, timeZone)}.`;
+  return who === "ESPN"
+    ? { mark: "todo", text: found, link: ROOM_HELP }
+    : { mark: "todo", optional: true, text: `Optional: ${found}`, link: ROOM_HELP };
+}
+
 /** The list for a league that was chosen (not typed). */
 export function readyList(input: ReadyInput): Ready {
   const date = dateLine(input);
   const ms = input.facts?.dateMs ?? null;
   const past = ms !== null && input.now > ms + DAY;
   const drafted = input.facts?.drafted === true;
-  const items = [readItem(input), ...settingsItems(input), practiceItem(input), sheetItem(input)];
+  const items = [
+    readItem(input),
+    ...settingsItems(input),
+    ...(input.room === undefined ? [] : [roomItem(input, input.room)]),
+    practiceItem(input),
+    sheetItem(input),
+  ];
   return {
     date,
     checked: input.facts !== undefined,
     items,
-    done: items.every((i) => i.mark === "done"),
+    done: items.every((i) => i.mark === "done" || i.optional === true),
     show: !past && !drafted,
   };
 }

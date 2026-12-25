@@ -7,6 +7,7 @@ import { TAP_CSS } from "../player/Tap";
 import { fetchTags } from "../core/tags";
 import { loadSleeperLeague } from "../league/draft-state";
 import { loadChoice } from "../league/load";
+import { readDraftReadings } from "../site/draft-reading";
 import { PicturesFrom } from "../ui/pics";
 import { endSession } from "../site/sign-out";
 import { PANEL_CSS } from "../ui/styles";
@@ -34,6 +35,9 @@ async function signOut(): Promise<void> {
   noteSignedIn(localStorage, false);
 }
 
+const loadReadings = (token: string) =>
+  readDraftReadings((url, init) => fetch(url, init), location.origin, token);
+
 export function bootApp(host: HTMLElement): void {
   // The page head names the front page's product; this page keeps the name it has always had.
   document.title = "Handcuff";
@@ -60,6 +64,7 @@ export function bootApp(host: HTMLElement): void {
             user ?? null,
           )
         }
+        loadReadings={loadReadings}
         loadAccount={loadAccount}
         signOut={signOut}
         loadTags={(token) =>

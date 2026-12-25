@@ -22,7 +22,11 @@ at 6.2 s from the saved copy of its projections.
    the file (on an iPhone, Save to Files). The tags and notes you typed by hand are the one
    thing on the server that can't be made again if its disk is lost. After a loss, make a new
    account, open My notes and press **Load notes from a file**.
-4. **No merges on draft day.** A merge to main deploys automatically (the server is
+4. Join a mock draft on ESPN for a few picks, then look at the Get ready list on the
+   Board: it says when this computer last read a draft room and how many picks. If it says
+   none was read, run **Check my setup** in the extension and try another mock now, not on
+   draft night.
+5. **No merges on draft day.** A merge to main deploys automatically (the server is
    restarted and drafts under way are waited for, but don't test it). On GitHub:
    Actions, "deploy", the **...** menu, Disable workflow. Enable it again afterwards.
 

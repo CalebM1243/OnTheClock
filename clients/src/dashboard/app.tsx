@@ -31,6 +31,7 @@ import { DraftPlayers } from "../player/draft-players";
 import { SiteFooter } from "../ui/SiteNav";
 import { GoogleOrKey } from "../site/KeyForm";
 import { PageHeader } from "../site/PageHeader";
+import type { Readings } from "../site/draft-reading";
 import { GetReadyLineLater } from "../site/GetReadyLine";
 import { EspnDrafts, type EspnDraft, type ReadFeeds } from "./espn-drafts";
 import { wasRead } from "../league/draft-state";
@@ -95,6 +96,8 @@ export interface AppProps {
   /** The Sleeper username saved with that league: with it, a followed draft of that
    * league opens on the person's own team. Sent only to our own server. */
   readonly leagueUser?: string | null;
+  /** Asks when draft rooms were last read on this account, for the "Get ready" line. */
+  readonly loadReadings?: (token: string) => Promise<Readings | undefined>;
   /** Reads the person's prep-board tags (badges in the panel); without it, none. */
   readonly loadTags?: (token: string) => Promise<readonly PlayerTag[] | null>;
 }
@@ -327,6 +330,7 @@ function Setup(props: {
   readonly readLeague: ReadLeague | undefined;
   readonly leagueId: string | null;
   readonly storage: TextStore;
+  readonly loadReadings: AppProps["loadReadings"];
   /** A league's number the person pasted before signing in. */
   readonly pasted?: string | null;
 }): JSX.Element {
@@ -366,7 +370,11 @@ function Setup(props: {
         }}
       >
         <p>Follow a draft from this device: who to take, and who will still be there.</p>
-        <GetReadyLineLater storage={props.storage} />
+        <GetReadyLineLater
+          storage={props.storage}
+          load={props.loadReadings}
+          token={signedIn || (sent !== "" && sent.length <= 512) ? sent : null}
+        />
         <Place at="top" away={league?.platform === "sleeper"}>
           {espn}
         </Place>
@@ -777,6 +785,7 @@ export function App(props: AppProps): JSX.Element {
         account={account}
         onSignOut={() => void signOutThen(props.signOut, props.storage, setAccount)}
         readLeague={props.readLeague}
+        loadReadings={props.loadReadings}
         leagueId={props.leagueId ?? null}
         pasted={pastedNumber(props.pasteFromAddress)}
         onGo={(nextDraft, token) => {

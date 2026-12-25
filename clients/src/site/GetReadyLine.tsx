@@ -7,18 +7,33 @@ import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import type { TextStore } from "../dashboard/remembered";
+import type { Readings } from "./draft-reading";
 
-export function GetReadyLineLater(props: { readonly storage: TextStore }): JSX.Element | null {
+export function GetReadyLineLater(props: {
+  readonly storage: TextStore;
+  /** Asks the server when draft rooms were last read, with this way in; without both,
+   * that item is left out. */
+  readonly load?: ((token: string) => Promise<Readings | undefined>) | undefined;
+  /** The key to ask with ("" for a sign-in), or null while there is no way in. */
+  readonly token?: string | null;
+}): JSX.Element | null {
+  const { load, token = null } = props;
   const [line, setLine] = useState<JSX.Element | null>(null);
   useEffect(() => {
     let live = true;
-    void Promise.all([import("./GetReady"), import("./league-setup"), import("./ready")]).then(
-      ([page, setup, ready]) => {
+    void Promise.all([
+      import("./GetReady"),
+      import("./league-setup"),
+      import("./ready"),
+      token === null ? undefined : load?.(token),
+    ]).then(
+      ([page, setup, ready, readings]) => {
         if (!live) return;
         setLine(
           <page.GetReadyLine
             setup={setup.loadSetup(props.storage)}
             ready={ready.loadReady(props.storage)}
+            readings={readings}
           />,
         );
       },
@@ -27,6 +42,6 @@ export function GetReadyLineLater(props: { readonly storage: TextStore }): JSX.E
     return () => {
       live = false;
     };
-  }, [props.storage]);
+  }, [props.storage, load, token]);
   return line;
 }
