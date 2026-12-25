@@ -13,10 +13,16 @@ export function seatStage(player: LineupPlayerOut): SeatStage {
   return player.low === player.high ? "done" : "playing";
 }
 
+/** A player we have no numbers for (`unrated`, a defender in a Sleeper league): before he has
+ * points there is no number to show, and his game isn't known. */
+export const notRated = (player: LineupPlayerOut): boolean =>
+  player.unrated === true && typeof player.scored !== "number";
+
 /** What stands after his opponent: "Sun 3:05 PM", then "playing" and "final"; "" when the
  * schedule isn't known. `current` is false while the scores are an older read, which can't
  * say who plays now. */
 export function seatWhen(player: LineupPlayerOut, current: boolean): string {
+  if (player.unrated === true) return ""; // his club's game isn't in the answer
   const stage = seatStage(player);
   if (stage === "before") {
     return typeof player.kickoff === "string" ? dayAndTime(player.kickoff) : "";

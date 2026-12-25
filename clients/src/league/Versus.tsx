@@ -22,7 +22,7 @@ import { More } from "./More";
 import { NeedsKey } from "./NeedsKey";
 import { Pic } from "./pics";
 import { SlotName } from "./slot-name";
-import { seatStage, seatWhen } from "./seat-game";
+import { notRated, seatStage, seatWhen } from "./seat-game";
 import type { WithBothProps } from "./WithBoth";
 
 export type VersusProps = Omit<WithBothProps, "children" | "lineup"> & {
@@ -36,7 +36,7 @@ const figure = (player: LineupPlayerOut): number => player.scored ?? shownPoints
 /** Whether `player` has the lower figure of his row. A score and a projection aren't
  * compared: a man who has just kicked off would always look the worse one. */
 export function isLower(player: LineupPlayerOut | null, other: LineupPlayerOut | null): boolean {
-  if (player === null || other === null) return false;
+  if (player === null || other === null || notRated(player) || notRated(other)) return false;
   if ((typeof player.scored === "number") !== (typeof other.scored === "number")) return false;
   // As printed: 12.04 and 12.0 look the same, so neither is the lower.
   return Number(figure(player).toFixed(1)) < Number(figure(other).toFixed(1));
@@ -53,6 +53,15 @@ function Guess(props: { readonly dotOnPhone: boolean }): JSX.Element {
       </span>
     </>
   );
+}
+
+/** "proj" for a number that is a projection: not for a score, or where there is none. */
+function Guessed(props: {
+  readonly player: LineupPlayerOut;
+  readonly dotOnPhone: boolean;
+}): JSX.Element | null {
+  if (typeof props.player.scored === "number" || notRated(props.player)) return null;
+  return <Guess dotOnPhone={props.dotOnPhone} />;
 }
 
 /** One player: his picture at the outer edge, his name, his points and his game. */
@@ -98,14 +107,18 @@ function Man(props: {
         {stage === "before" && player.injury && <StatusTag status={player.injury} />}
       </strong>
       <span class="otvs-line">
-        <span class="otvs-pts">{figure(player).toFixed(1)}</span>{" "}
+        {notRated(player) ? (
+          <span class="otvs-meta">not rated</span>
+        ) : (
+          <span class="otvs-pts">{figure(player).toFixed(1)}</span>
+        )}{" "}
         <span class="otvs-meta">
           {position !== null && (
             <span class="op-pos" data-pos={position}>
               {position}
             </span>
           )}{" "}
-          {typeof player.scored !== "number" && <Guess dotOnPhone={stage !== "before"} />}
+          <Guessed player={player} dotOnPhone={stage !== "before"} />
           {player.team && <span class="otvs-more otvs-club">{player.team} </span>}
           {stage === "playing" ? (
             <span>proj {player.projected.toFixed(1)}</span>
