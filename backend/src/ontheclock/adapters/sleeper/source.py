@@ -80,6 +80,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 
 from ontheclock.adapters.epoch import from_epoch_ms
 from ontheclock.adapters.errors import (
+    AdapterError,
     NotFoundError,
     PlatformUnavailableError,
     UnexpectedPayloadError,
@@ -518,12 +519,17 @@ class SleeperDraftSource:
         cls, client: SleeperClient, league_id: str, *, config: PollingConfig | None = None
     ) -> SleeperDraftSource:
         """The source for a league's current draft: one that is under way if there is
-        one, else one still to come, else the most recent finished one. The order
-        Sleeper lists them in is not relied on."""
+        one, else the one the league names as its own (a draft set up and never used can
+        be left beside it), else one still to come, else the most recent finished one.
+        The order Sleeper lists them in is not relied on."""
         drafts = await client.get_league_drafts(league_id)
         if not drafts:
             raise NotFoundError(f"league {league_id} has no drafts")
-        return cls(client, max(drafts, key=_currency).draft_id, config=config)
+        current = max(drafts, key=_currency)
+        if len(drafts) > 1 and _STATUS_RANK.get(current.status, 0) < _STATUS_RANK["drafting"]:
+            named = await _named_draft(client, league_id)
+            current = next((d for d in drafts if d.draft_id == named), current)
+        return cls(client, current.draft_id, config=config)
 
     # ------------------------------------------------------------ one-shot reads
 
@@ -1224,6 +1230,15 @@ def _made(pick: SleeperPick) -> _Made:
     pressed the button, which may arrive late."""
     team = pick.roster_id if pick.roster_id is not None else pick.draft_slot
     return pick.player_id, team, pick.metadata.amount
+
+
+async def _named_draft(client: SleeperClient, league_id: str) -> str | None:
+    """The league's own ``draft_id``; ``None`` when it names none or can't be read."""
+    try:
+        return (await client.get_league(league_id)).draft_id
+    except AdapterError as exc:
+        log.info("league %s: its own draft is not known (%s)", league_id, exc)
+        return None
 
 
 def _currency(draft: SleeperDraft) -> tuple[int, str, int]:

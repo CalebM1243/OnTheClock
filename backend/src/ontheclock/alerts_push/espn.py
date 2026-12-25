@@ -13,12 +13,14 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 from ontheclock.alerts_push.store import League
 from ontheclock.alerts_push.words import AGE_LINE
 from ontheclock.api.waivers import WaiverAdvice
 from ontheclock.lineups.league import LineupWeek
+from ontheclock.practice.espn import KeptLeague
 from ontheclock.waivers.espn import EspnWaiverSnapshot, season_ended
 from ontheclock.waivers.espn_news import News
 from ontheclock.waivers.espn_store import Kept
@@ -47,6 +49,8 @@ OPEN_ESPN = "Open your league on ESPN to see Sunday's waiver moves."
 
 KeptReader = Callable[[int, str], Awaitable[Kept | None]]
 """``(account, league id)``: the league as last read, restored after a restart."""
+PageReader = Callable[[int], Awaitable[list[tuple[KeptLeague, float]]]]
+"""``account``: the ESPN league pages kept for practice drafts, each with its age."""
 NewsReader = Callable[[int, int, float], Awaitable[News | None]]
 """``(season, week, max age in seconds)``: Sleeper's injury news."""
 WeekOf = Callable[
@@ -76,7 +80,9 @@ class EspnReader:
         week_of: WeekOf,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
         label: Labeler | None = None,
+        pages: PageReader | None = None,
     ) -> None:
+        self._pages = pages
         self._label = label
         self._kept = kept
         self._news = news
@@ -117,7 +123,25 @@ class EspnReader:
             return Read(missing=True, outdated=True)
         if self._label is not None:
             week = await self._label(account, league.league_id, week)
+        name = await self._name(account, kept)
+        if name:
+            week = replace(week, league_name=name)
         return Read(week, note=read_note(kept.read_at, league.zone), read_at=kept.read_at)
+
+    async def _name(self, account: int, kept: Kept) -> str:
+        """The league's own name: from this read, else from the page kept for practice
+        drafts; ``""`` when neither has one (the person's team names it then)."""
+        if kept.shape is not None and kept.shape.name:
+            return kept.shape.name
+        if self._pages is None:
+            return ""
+        try:
+            pages = await self._pages(account)
+        except Exception as exc:  # a name is never worth the check
+            log.warning("phone alerts: an ESPN league's name wasn't read (%s)", type(exc).__name__)
+            return ""
+        named = (p.league.settings.name for p, _ in pages if p.league_id == kept.league_id)
+        return next(named, None) or ""
 
     @staticmethod
     def _over(kept: Kept, week: int) -> bool:

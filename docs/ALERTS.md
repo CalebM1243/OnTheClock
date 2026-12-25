@@ -33,10 +33,14 @@ kickoff time, never the minutes left: the push service holds a message for a pho
 no signal until kickoff, so a count of minutes would be wrong when it arrives late. The
 time is in the time zone kept with the league's alert settings (the first league's, when
 leagues share a message); with none, or an unknown one, it is Eastern with "ET" ("1:00 PM
-ET"). A tap opens that league's
-Lineup tab. All leagues due at the same moment share one notification. The same alert is
+ET"). A tap on a message about one
+league opens that league's Lineup tab; a tap on a message about two leagues or more opens
+"Your leagues", read afresh. This holds for the kickoff, Saturday and waiver messages.
+All leagues due at the same moment share one notification. The same alert is
 not sent twice, even across a restart; a second one for a kickoff only when another
-starter is out, never a third. A swap that spans two nearby kickoffs (a 4:05 and a
+starter is out. A third, about that alone, only for a starter ruled out (Out, inactive or on
+IR) after both who can be replaced from the bench or by a free player, and never a fourth
+(issue #1691; byes, empty spots and swaps don't open it). A swap that spans two nearby kickoffs (a 4:05 and a
 4:25 PM game) is named once, not again for the second kickoff. A starter who is out is
 still told about twice when his cover locks first: the first alert names the cover, and
 the swap's own alert (45 minutes before the cover's kickoff) gives the real deadline. When
@@ -52,9 +56,10 @@ read at all by 20 minutes before, you are told it wasn't checked. A guillotine t
 All leagues due at one moment share one notification. With **two or more** leagues that
 have alerts on, each league's lines come after a line with its name and a colon, also
 when only one of them is due ("Alpha:" then its changes). With one league, messages are as
-they were. The name is the league's own name on Sleeper and the person's own team on
-ESPN (ESPN leagues have no stored name), read from the last good read and kept with the
-league, so a league that can't be read is still named. With none known it is "Sleeper
+they were. The name is the league's own name, read from the last good read and kept with the
+league, so a league that can't be read is still named. For ESPN it comes from the
+extension's read, else from the page kept for practice drafts; the person's own team names
+the league only when neither has one. With none known it is "Sleeper
 league" or "ESPN league", and equal names get their place in the list ("ESPN league 2").
 A name is other people's text: line breaks and control characters are removed and it is
 cut at 40 characters. It is never logged. Equal lines are merged only inside one league.
@@ -192,7 +197,7 @@ such a game has no alert). It names what the Waivers tab's own answer says can s
 done: up to 2 moves and 1 defense swap for players who can be added now (docs/WAIVERS.md,
 "Who can be added now"), never one "from next week". One that can't be told is named with
 "Check that Player A isn't on waivers". "Waivers before kickoff: Add Player A, drop Player B
-(+7.4 over the next weeks)." A tap opens that league's Waivers tab.
+(+7.4 over the next weeks)." A tap opens that league's Waivers tab, or "Your leagues" when the message is about several.
 
 An ESPN league the person opened this season is also read in the background while Chrome
 runs (docs/WAIVERS.md, "Kept up to date by itself"), so these alerts see fresh data without
