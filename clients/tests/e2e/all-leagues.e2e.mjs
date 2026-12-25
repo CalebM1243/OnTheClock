@@ -150,7 +150,10 @@ try {
             );
             if (process.env.OTC_PICTURES)
                 await page.screenshot({
-                    path: join(process.env.OTC_PICTURES, `row-${device.viewport.width}-${colorScheme}.png`),
+                    path: join(
+                        process.env.OTC_PICTURES,
+                        `row-${device.viewport.width}-${colorScheme}.png`,
+                    ),
                 });
             await context.close();
         }
