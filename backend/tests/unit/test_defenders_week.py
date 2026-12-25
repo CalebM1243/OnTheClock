@@ -3,6 +3,7 @@ their rows say before and after kickoff, and that no number of the advice moves.
 
 from __future__ import annotations
 
+import asyncio
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -13,6 +14,7 @@ from ontheclock.adapters.sleeper.client import SleeperClient
 from ontheclock.adapters.sleeper.projections import SleeperStatRow
 from ontheclock.lineups.advice import UNRATED_NOTE, UNRATED_PLAYING_NOTE
 from ontheclock.waivers.defenders import defenders_in
+from ontheclock.waivers.service import WaiverService
 from tests.conftest import FakeSleeperAPI
 from tests.unit.test_lineup_api import _api, _matchups
 from tests.unit.test_lineup_defenders import _defenders
@@ -175,3 +177,8 @@ def test_the_note_holds_before_and_during_the_games(
     _sleeper_says(monkeypatch, [_row("9001")])
     notes = _week(league, now, {"q1": 8.0} if now > BEFORE else None)["notes"]
     assert [n for n in notes if "defensive players" in n] == [said]
+
+
+def test_a_week_with_no_defenders_to_read_starts_no_rest() -> None:
+    service = WaiverService.__new__(WaiverService)
+    assert asyncio.run(service.defenders("2026", 19)) == {}
