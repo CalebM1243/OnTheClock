@@ -185,7 +185,8 @@ A draft with no start time, or one days past it, stays at once a minute.
 
 All told, at most about 54 calls a minute per draft against Sleeper's limit of 1,000 a
 minute per IP, which with the default budget (600 a minute, 70% of it for live drafts)
-means 7 drafts followed at once *that the server reads itself*. A draft the extension feeds (it reads
+means 7 drafts followed at once *that the server reads itself*. A draft the extension or the draft
+page feeds (it reads
 Sleeper in the person's browser and posts the picks, `POST /sleeper/drafts/<id>/feed`) costs the
 server about 1.4 calls a minute and doesn't count toward the 7 (unless a second person watches
 the same draft: fed data is shown only to the one who fed it); see docs/CAPACITY.md. The extension

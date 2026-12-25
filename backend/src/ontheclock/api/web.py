@@ -49,12 +49,21 @@ PICTURE_HOSTS = "https://a.espncdn.com https://sleepercdn.com"
 """The two image servers the player pictures come from (``ONTHECLOCK_PLAYER_PICTURES``)."""
 
 
-def dashboard_csp(*, pictures: bool = True) -> str:
+SLEEPER_API_HOST = "https://api.sleeper.app"
+"""Sleeper's public API. Only the draft page may ask it: it reads a followed draft's
+picks there (issue #1461; ``clients/src/dashboard/page-feed.ts``)."""
+
+DRAFT_PAGE_PATHS = (DASHBOARD_PATH + "/", DASHBOARD_PATH + "/index.html")
+
+
+def dashboard_csp(*, pictures: bool = True, draft_page: bool = False) -> str:
     """The dashboard's policy. With ``pictures`` off, the two image servers are left out, so
-    the browser never asks them for anything and every player shows his letters."""
+    the browser never asks them for anything and every player shows his letters. The
+    ``draft_page`` alone may also connect to Sleeper's API."""
     images = f"'self' data: {PICTURE_HOSTS}" if pictures else "'self' data:"
+    connect = f"'self' {SLEEPER_API_HOST}" if draft_page else "'self'"
     return (
-        f"default-src 'none'; script-src 'self' '{THEME_INIT_HASH}'; connect-src 'self'; "
+        f"default-src 'none'; script-src 'self' '{THEME_INIT_HASH}'; connect-src {connect}; "
         f"img-src {images}; "
         "media-src 'self'; style-src 'unsafe-inline'; font-src 'self'; frame-ancestors 'none'; "
         "base-uri 'none'; form-action 'self'; "
@@ -87,6 +96,7 @@ def add_security_headers(
 ) -> None:
     # The body ceiling first, so it runs inside the headers and a 413 carries them too.
     dashboard_policy = dashboard_csp(pictures=pictures)
+    draft_policy = dashboard_csp(pictures=pictures, draft_page=True)
     app.add_middleware(BodyLimit, known=lambda scope: holds_a_key(HTTPConnection(scope)))
 
     @app.middleware("http")
@@ -103,7 +113,8 @@ def add_security_headers(
             headers["X-Robots-Tag"] = search.NOINDEX
         path = request.url.path
         if _is_dashboard(path):
-            headers["Content-Security-Policy"] = dashboard_policy
+            draft = path in DRAFT_PAGE_PATHS
+            headers["Content-Security-Policy"] = draft_policy if draft else dashboard_policy
             # Built scripts carry a hash in their name, fonts a version: neither changes.
             kept = (DASHBOARD_PATH + "/assets/", DASHBOARD_PATH + "/fonts/")
             if path.startswith(kept) and response.status_code == 200:
