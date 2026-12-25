@@ -91,14 +91,16 @@ async function ownLeague(browser, base, saved) {
     await page.locator(".otd-setup").waitFor({ timeout: WAIT });
     return { context, page };
 }
+/** The button's own color: read after its fade, which starts from amber when a league arrives. */
 const background = (page, selector) =>
     page
         .locator(selector)
         .first()
-        .evaluate((e) => {
-            // A button fades to a new colour: read the one it ends at.
-            for (const fade of e.getAnimations()) fade.finish();
-            return globalThis.getComputedStyle(e).backgroundColor;
+        .evaluate(async (e) => {
+            const style = globalThis.getComputedStyle(e);
+            void style.backgroundColor; // brings the page's styles up to date, so a due fade starts
+            await Promise.allSettled(e.getAnimations().map((fade) => fade.finished));
+            return style.backgroundColor;
         });
 
 const browser = await chromium.launch({ executablePath: process.env.OTC_CHROMIUM });
