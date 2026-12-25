@@ -197,6 +197,10 @@ async function finds(page, what) {
         after.x === before.x && after.y === before.y,
         `${what}: nobody found, and the search box stays`,
     );
+    const clear = await page.getByRole("button", { name: "Clear", exact: true }).boundingBox();
+    const all = await page.getByRole("group", { name: /position/i }).boundingBox();
+    const apart = clear.x + clear.width <= all.x || clear.y + clear.height <= all.y;
+    check(after.width >= 150 && apart, `${what}: the box is ${Math.round(after.width)} px wide`);
 }
 
 /** "New draft" asks first, whole on the screen, and "Stay" puts the line back. */
