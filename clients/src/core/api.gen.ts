@@ -603,6 +603,7 @@ export interface EspnLeagueKept {
   readonly drafted: boolean | null;
   readonly guillotine: boolean;
   readonly leagueId: string;
+  readonly leagueKind: LeagueKind | null;
   readonly name: string | null;
   readonly readAt: string;
   readonly season: number;

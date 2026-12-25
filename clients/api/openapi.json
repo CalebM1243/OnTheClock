@@ -3311,6 +3311,16 @@
       "title": "Leagueid",
       "type": "string"
      },
+     "leagueKind": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/LeagueKind"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "name": {
       "anyOf": [
        {

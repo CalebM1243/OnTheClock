@@ -576,6 +576,8 @@ class _Graded:
     """The newest week in the history."""
     final_week: int = 0
     """The league's own last week (what "season ended after week N" says)."""
+    keepers: int | None = None
+    """How many players each team keeps."""
     espn_last_week: int | None = None
     """ESPN's word for the last week, when the extension sent it."""
     odds_inputs: EspnTitleInputs | None = None
@@ -627,6 +629,7 @@ async def _grade(snapshot: EspnHistorySnapshot, read_at: datetime) -> _Graded:
         events=tendency_events(snapshot),
         last_week=last_week_in(snapshot),
         final_week=league_last_week(snapshot),
+        keepers=snapshot.keeper_count,
         espn_last_week=snapshot.final_scoring_period,
     )
 
@@ -671,6 +674,7 @@ def _keep_history_reads(
         age=age,
         keep=keep,
         final_week=graded.final_week,
+        keepers=graded.keepers,
     )
     keep_espn_odds(
         app, caller, league_id, graded.season, graded.odds, age=age, keep=keep,

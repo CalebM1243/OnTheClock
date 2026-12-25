@@ -1,6 +1,6 @@
 /** The Sleeper league and username this browser already knows, so nobody types them twice. */
 import { loadChoice, validUsername } from "../league/load";
-import { isDynasty, saidAnyway, startsFresh } from "../site/league-kind";
+import { espnKindKey, isDynasty, saidAnyway, startsFresh } from "../site/league-kind";
 import { leagueOnLeaguePage, SLEEPER_USER_KEY } from "../site/league-link";
 import type { LeagueSetup } from "../site/league-setup";
 
@@ -12,6 +12,19 @@ export interface KnownLeague {
   readonly id: string;
   readonly user: string;
   readonly name: string | null;
+}
+
+/** Whether the league the page is about is an ESPN one. */
+export function onEspn(
+  store: Store & { setItem(k: string, v: string): void },
+  setup: LeagueSetup,
+): boolean {
+  try {
+    const source = setup.source.kind === "typed" ? leagueOnLeaguePage(store) : setup.source;
+    return source.kind === "espn";
+  } catch {
+    return false;
+  }
 }
 
 /** The username to read `leagueId` with: the one the League page reads it with, else the
@@ -47,22 +60,23 @@ export function knownLeague(
   }
 }
 
-/** The league with no keepers to choose, when the page should say so instead of asking: Sleeper
- * called it a redraft league (nobody stays) or a dynasty one (everyone does), and the person
- * has not asked for the page all the same. */
+/** The league with no keepers to choose, when the page should say so instead of asking: its site
+ * called it a redraft league (nobody stays) or Sleeper a dynasty one (everyone does), and the
+ * person has not asked for the page all the same. */
 export function keepsNobody(
   store: Store & { setItem(k: string, v: string): void },
   setup: LeagueSetup,
 ): { readonly id: string; readonly name: string; readonly dynasty: boolean } | null {
   try {
     const source = setup.source.kind === "typed" ? leagueOnLeaguePage(store) : setup.source;
-    if (source.kind !== "sleeper") return null;
-    const { id } = source;
-    const dynasty = isDynasty(store, id);
-    if ((!dynasty && !startsFresh(store, id)) || saidAnyway(store, id)) return null;
+    if (source.kind !== "sleeper" && source.kind !== "espn") return null;
+    const key = source.kind === "espn" ? espnKindKey(source.id) : source.id;
+    const dynasty = isDynasty(store, key);
+    if ((!dynasty && !startsFresh(store, key)) || saidAnyway(store, key)) return null;
     const choice = loadChoice(store);
-    const chosen = choice?.leagueId === id ? choice.name : undefined;
-    return { id, name: source.name ?? chosen ?? "Your league", dynasty };
+    const chosen =
+      source.kind === "sleeper" && choice?.leagueId === source.id ? choice.name : undefined;
+    return { id: key, name: source.name ?? chosen ?? "Your league", dynasty };
   } catch {
     return null;
   }

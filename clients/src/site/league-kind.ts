@@ -7,7 +7,7 @@
 const KINDS_KEY = "ontheclock.league.kind.v1";
 const ANYWAY_KEY = "ontheclock.keepers.anyway.v1";
 const KEEP = 20;
-const ID = /^\d{1,25}$/;
+const ID = /^(espn:)?\d{1,25}$/;
 
 export type Kind = "redraft" | "keeper" | "dynasty" | "guillotine";
 
@@ -37,7 +37,10 @@ function kinds(store: Store): Record<string, unknown> {
   return typeof all === "object" && all !== null ? (all as Record<string, unknown>) : {};
 }
 
-/** Keeps what Sleeper said of a league (the newest 20 leagues). */
+/** An ESPN league's place in what is remembered: its numbers are not Sleeper's. */
+export const espnKindKey = (leagueId: string): string => `espn:${leagueId}`;
+
+/** Keeps what Sleeper or ESPN said of a league (the newest 20 leagues). */
 export function rememberKind(store: Store, leagueId: string, kind: Kind): void {
   if (!ID.test(leagueId)) return;
   const rest = Object.entries(kinds(store)).filter(([id]) => id !== leagueId);
@@ -91,13 +94,19 @@ export function rememberAnyway(store: Store, leagueId: string): void {
   write(store, ANYWAY_KEY, [...rest, leagueId].slice(-KEEP));
 }
 
-/** The league the pages are about: "Your league", else the League page's choice. */
-function currentId(store: Store): string | null {
+/** The league the pages are about ("Your league", else the League page's choice), as its
+ * kind is remembered. */
+function currentKindKey(store: Store): string | null {
   const source = (json(store, "ontheclock.setup.v1") as { source?: unknown } | null)?.source;
   const named = source as { kind?: unknown; id?: unknown } | undefined;
-  if (named?.kind === "sleeper") return typeof named.id === "string" ? named.id : null;
-  if (named?.kind === "espn" || store.getItem("ontheclock.league.platform.v1") === "espn")
-    return null;
+  if (named?.kind === "sleeper" || named?.kind === "espn") {
+    if (typeof named.id !== "string") return null;
+    return named.kind === "espn" ? espnKindKey(named.id) : named.id;
+  }
+  if (store.getItem("ontheclock.league.platform.v1") === "espn") {
+    const espn = store.getItem("ontheclock.league.espn.v1");
+    return espn === null ? null : espnKindKey(espn);
+  }
   const choice = json(store, "ontheclock.league.v1") as { leagueId?: unknown } | null;
   return typeof choice?.leagueId === "string" ? choice.leagueId : null;
 }
@@ -105,7 +114,7 @@ function currentId(store: Store): string | null {
 /** Whether Prep lists Keepers last: its league keeps nobody. */
 export function keepersLast(store: Store): boolean {
   try {
-    const id = currentId(store);
+    const id = currentKindKey(store);
     return id !== null && startsFresh(store, id);
   } catch {
     return false; // Blocked storage: nothing is known.

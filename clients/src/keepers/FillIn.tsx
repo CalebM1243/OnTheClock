@@ -23,7 +23,7 @@ import {
   type KeeperExtras,
   type KeepersFetch,
 } from "./load";
-import { knownLeague, knownUser, type KnownLeague } from "./known-league";
+import { knownLeague, knownUser, onEspn, type KnownLeague } from "./known-league";
 
 /** Where a read was asked for, which is where its answer is told. */
 type Place = "list" | "fold";
@@ -283,8 +283,10 @@ function FoldSaid(props: { readonly said: Said; readonly reader: LeagueReader })
 }
 
 /** Beside the one-tap button the fold is for what the button can't do. */
-const foldName = (beside: boolean): string =>
-  beside ? "Use another league or username" : "Read my keepers from Sleeper";
+const foldName = (beside: boolean, espn: boolean): string => {
+  if (espn) return "Read my players from Sleeper instead";
+  return beside ? "Use another league or username" : "Read my keepers from Sleeper";
+};
 
 /** The same read with everything typed: another league, another name, dearer keepers. */
 export function LeagueLoad(props: {
@@ -306,7 +308,7 @@ export function LeagueLoad(props: {
   const said = reader.said("fold");
   return (
     <details id={FOLD_ID} class="ots-card otk-fold otk-format" open={said !== null}>
-      <summary>{foldName(props.empty && known !== null)}</summary>
+      <summary>{foldName(props.empty && known !== null, onEspn(storage, setup))}</summary>
       <div class="otk-grid">
         <TextField label="League link or id" value={league} max={200} onChange={setLeague} />
         <TextField

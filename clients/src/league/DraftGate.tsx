@@ -7,7 +7,7 @@ import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import { Empty } from "../site/Empty";
-import { rememberKind } from "../site/league-kind";
+import { espnKindKey, rememberKind } from "../site/league-kind";
 import { espnState, loadSleeperState, STATE_TIMEOUT_MS, type LeagueState } from "./draft-state";
 import { ESPN_CHOICE_KEY, loadChoice, loadEspnLeagues, type LeagueFetch } from "./load";
 import { chosenEspnLeague } from "./espn-choice";
@@ -84,12 +84,12 @@ function useLeagueState(props: TabProps): Known | null {
           result.kind === "ok"
             ? (result.leagues.find((k) => k.leagueId === chosen) ?? result.leagues[0])
             : undefined;
-        done({
-          league,
-          state: espnState(shown),
-          name: null,
-          espnId: shown !== undefined && ESPN_ID.test(shown.leagueId) ? shown.leagueId : null,
-        });
+        const espnId = shown !== undefined && ESPN_ID.test(shown.leagueId) ? shown.leagueId : null;
+        const kind = shown?.leagueKind;
+        if (espnId !== null && (kind === "keeper" || kind === "redraft")) {
+          rememberKind(storage, espnKindKey(espnId), kind);
+        }
+        done({ league, state: espnState(shown), name: null, espnId });
       });
     }
     return () => {

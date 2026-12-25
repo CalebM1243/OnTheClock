@@ -983,6 +983,9 @@ class EspnLeagueKept(DomainModel):
     season_over: bool = False
     """Only the look-back history is kept: the league's whole season has been played
     (issue #813), and its waivers read has expired."""
+    league_kind: LeagueKind | None = None
+    """``keeper`` or ``redraft``, from how many players ESPN says a team keeps; ``None``:
+    not said (an older extension)."""
 
     @classmethod
     def of(cls, kept: Kept) -> EspnLeagueKept:
@@ -996,6 +999,7 @@ class EspnLeagueKept(DomainModel):
             slots={} if shape is None else sheet_slots(shape),
             guillotine=shape is not None and shape.guillotine,
             drafted=None if shape is None else shape.drafted,
+            league_kind=None if shape is None else _espn_kind(shape.keepers),
         )
 
 
@@ -1164,6 +1168,26 @@ def _league_name(upload: bytes) -> str | None:
     return (name or "").strip()[:MAX_LEAGUE_NAME].strip() or None
 
 
+class _LeagueKeepers(ExtensionModel):
+    """ESPN's ``settings.draftSettings.keeperCount`` in the extension's upload; older
+    extensions send none. Read apart from the snapshot, like the league's name."""
+
+    keeper_count: Annotated[int, Field(ge=0, le=100)] | None = None
+
+
+def _keeper_count(upload: bytes) -> int | None:
+    try:
+        return _LeagueKeepers.model_validate_json(upload).keeper_count
+    except ValidationError:
+        return None  # odd: not said
+
+
+def _espn_kind(keepers: int | None) -> LeagueKind | None:
+    if keepers is None:
+        return None
+    return LeagueKind.KEEPER if keepers > 0 else LeagueKind.REDRAFT
+
+
 def _drafted(snapshot: EspnWaiverSnapshot) -> bool | None:
     """Whether the league has drafted, as far as this read can say. Players on any team
     mean yes. Teams with no players mean "not yet" only in scoring period 1 (ESPN
@@ -1198,6 +1222,7 @@ def _keep_waivers(
         guillotine=is_guillotine(snapshot),
         drafted=_drafted(snapshot),
         name=_league_name(upload),
+        keepers=_keeper_count(upload),
     )
     view = guillotine_view(snapshot)
     get_espn_store_of(app).put(
@@ -1547,22 +1572,28 @@ async def espn_leagues_kept(
     # a live league was found (the live ones' histories are not needed to list them).
     store_of_weeks = _power_store(request.app)
     finished = [
-        (kept_weeks.read_at, league_id, kept_weeks.season)
+        (kept_weeks.read_at, league_id, kept_weeks.season, kept_weeks.keepers)
         for league_id, kept_weeks in store_of_weeks.finished(caller)
     ]
 
-    def look_back(league_id: str) -> tuple[datetime, str, int] | None:
+    def look_back(league_id: str) -> tuple[datetime, str, int, int | None] | None:
         kept_weeks = store_of_weeks.get(caller, league_id)
         if kept_weeks is None or kept_weeks.keep <= KEEP_SECONDS:
             return None
-        return kept_weeks.read_at, league_id, kept_weeks.season
+        return kept_weeks.read_at, league_id, kept_weeks.season, kept_weeks.keepers
 
     finished += await restore_each(request, Kind.HISTORY_OVER, look_back)
     listed = {k.league_id for k in found}
     finished.sort(key=lambda row: row[0], reverse=True)
     found += [
-        EspnLeagueKept(league_id=league_id, season=season, read_at=read_at, season_over=True)
-        for read_at, league_id, season in finished
+        EspnLeagueKept(
+            league_id=league_id,
+            season=season,
+            read_at=read_at,
+            season_over=True,
+            league_kind=_espn_kind(keepers),
+        )
+        for read_at, league_id, season, keepers in finished
         if league_id not in listed
     ]
     return found
