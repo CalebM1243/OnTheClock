@@ -526,7 +526,7 @@ function AboutFor(props: {
   readonly onRefresh: () => void;
   readonly fresh?: Fresh | undefined;
   readonly sources?: readonly string[];
-  readonly go?: Go;
+  readonly go?: Go | undefined;
 }): JSX.Element {
   return (
     <AboutWaivers
