@@ -10,7 +10,7 @@ html, body { height: 100%; }
 #app { height: 100dvh; display: flex; justify-content: center; }
 /* The headline font is narrow, so the panel's one name and one number can be the page's sizes. */
 #app { --otc-name: var(--ot-text-display); --otc-key: var(--ot-text-display); --otc-face: 72px; }
-#app > .otc { max-width: 640px; }
+#app > .otc { max-width: 880px; }
 #app > .otc[data-rails="team"], #app > .otc[data-rails="both"] { max-width: 1440px; }
 @media (min-width: 560px) { #app:has(> .otc) { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); box-sizing: border-box; } }
 .otd-setup { width: 100%; max-width: 440px; margin: auto; padding: 32px 22px; box-sizing: border-box; display: flex; flex-direction: column; gap: 18px; }

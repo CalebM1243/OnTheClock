@@ -116,6 +116,12 @@ export function signInHref(draftId: string | null, leagueId: string | null = nul
   return `/auth/google/start?${new URLSearchParams({ next: back })}`;
 }
 
+/** Whether the channel open now is still the one open when this was called. */
+function sameChannel(opened: { readonly current: number }): () => boolean {
+  const ticket = opened.current;
+  return () => opened.current === ticket;
+}
+
 /** Send the person's word on the team in `slot` and put the answer in `store`,
  * unless the page has moved on to another draft or team (`current()` is false). */
 function sendPresence(
@@ -782,6 +788,7 @@ export function App(props: AppProps): JSX.Element {
   }
   return (
     <DraftPlayers place="rail">
+      <h1 class="ot-sr">Live draft</h1>
       <LivePanel
         wholePage
         theme={siteTheme}
@@ -795,9 +802,8 @@ export function App(props: AppProps): JSX.Element {
         onGoByHand={openPractice}
         onChooseSlot={(chosen) => chooseSlot(store, now, chosen, team.forget)}
         onSayPresence={(team, presence) => {
-          const ticket = opened.current;
-          const current = (): boolean => opened.current === ticket;
-          sendPresence(props, store, { draftId, token: remembered.token, current }, team, presence);
+          const to = { draftId, token: remembered.token };
+          sendPresence(props, store, { ...to, current: sameChannel(opened) }, team, presence);
         }}
         onRetry={() => client?.retry()}
         onOpenSettings={leave}

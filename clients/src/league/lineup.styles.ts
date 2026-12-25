@@ -35,6 +35,16 @@ export const LINEUP_CSS = `
   .otl-lineup[data-wide="true"] > .otl-lineup-right { grid-row: 3; }
   .otl-lineup[data-wide="true"] > .otl-lineup-low { grid-column: 3; grid-row: 3; }
 }
+/* Nothing to change: that line runs across, and the best lineup takes the wide side, so no
+   column is left empty under one sentence. */
+@media (min-width: 900px) {
+  .otl-lineup[data-wide="true"]:has(> .otl-lineup-left > .otl-fine:only-child) { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); grid-template-rows: none; }
+  .otl-lineup[data-wide="true"]:has(> .otl-lineup-left > .otl-fine:only-child) > .otl-lineup-left { grid-column: 1 / -1; }
+  .otl-lineup[data-wide="true"]:has(> .otl-lineup-left > .otl-fine:only-child) > .otl-lineup-right { grid-column: 1; grid-row: 4; }
+  .otl-lineup[data-wide="true"]:has(> .otl-lineup-left > .otl-fine:only-child) > .otl-lineup-low { grid-column: 2; grid-row: 4; }
+  .otl-lineup[data-wide="true"]:has(> .otl-lineup-left > .otl-fine:only-child):has(> .otl-lineup-low:empty) > .otl-lineup-right { grid-column: 1 / -1; }
+  .ots-frame .otl-lineup-left > .otl-fine:only-child { max-width: none; }
+}
 .otl-lineup p.ots-card { margin: 0; }
 .otl-notes:empty { display: none; }
 .otl-lineup-about { grid-column: 1 / -1; }
@@ -131,7 +141,7 @@ section.otl-danger { border: 2px solid var(--ot-bad); }
   /* What follows a name stays together: where it does not fit, it all goes under the name. */
   .otl-row-words .op-meta { flex-shrink: 0; max-width: 100%; }
 }
-@media (min-width: 900px) { .otl-rows { display: grid; grid-template-columns: 1fr 1fr; column-gap: var(--ot-space-8); } }
+@media (min-width: 700px) { .otl-rows { display: grid; grid-template-columns: 1fr 1fr; column-gap: var(--ot-space-8); } }
 .otl-seat-who { min-width: 0; }
 .otl-notes > * { margin: 0 0 var(--ot-space-2); font-size: var(--ot-text-sm); color: var(--ot-muted); }
 .otl-alertlink { background: none; border: 0; padding: 0 var(--ot-space-1); min-height: 44px; flex: none; color: var(--ot-link); font: inherit; font-size: var(--ot-text-sm); text-decoration: underline; cursor: pointer; }

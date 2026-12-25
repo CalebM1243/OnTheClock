@@ -221,7 +221,13 @@ def sleeper_week(
         season=_season(league),
         scored=_scored(entries, own, None if opponent is None else opponent.team_id),
         max_subs=_max_subs(league),
+        best_ball=_best_ball(league),
     )
+
+
+def _best_ball(league: Mapping[str, Any]) -> bool:
+    settings = league.get("settings")
+    return isinstance(settings, Mapping) and bool(settings.get("best_ball"))
 
 
 def _max_subs(league: Mapping[str, Any]) -> int | None:

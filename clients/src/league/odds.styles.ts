@@ -17,6 +17,7 @@ export const ODDS_CSS = `
 .otl-picked path { stroke: var(--ot-series-2); stroke-width: 3; stroke-dasharray: 8 4; }
 .otl-picked rect { fill: var(--ot-series-2); }
 .otl-picked .otl-end { fill: var(--ot-link); font-size: var(--ot-text-xs); font-weight: 700; }
+@media (forced-colors: active) { .otl-line .otl-end { fill: CanvasText; } }
 .otl-swing { fill: none; stroke: var(--ot-text); stroke-width: 2; }
 .otl-legend { display: flex; flex-direction: column; }
 .ots-frame .otl-legend button { display: flex; align-items: center; gap: var(--ot-space-3); width: calc(100% + 2 * var(--ot-space-2)); min-height: 48px; padding: var(--ot-space-2); margin: 0 calc(-1 * var(--ot-space-2)); box-sizing: border-box; border: 0; border-radius: var(--ot-radius-md); background: transparent; color: var(--ot-text); font: inherit; text-align: left; white-space: normal; cursor: pointer; }
