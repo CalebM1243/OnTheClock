@@ -343,6 +343,32 @@ class WaiverAdvice(DomainModel):
     look_again: datetime | None = None
     """Wednesday to Saturday: when on Sunday to look again (late news often changes the
     moves)."""
+    adds_off: bool = Field(
+        default=False, exclude_if=lambda v: not v, json_schema_extra={"x-omitted": True}
+    )
+    """The league has pickups switched off now (Sleeper): nobody can be added, so no move, no
+    defense and no free player is listed."""
+
+    def without_adds(self) -> WaiverAdvice:
+        """The same answer for a league with pickups switched off (issue #1565): what a pickup
+        needs is left out, and the news about the team's own players stays."""
+        alerts = [
+            a.model_copy(update={"replacement": None}) for a in self.alerts if a.kind != "rising"
+        ]
+        return self.model_copy(
+            update={
+                "adds_off": True,
+                "moves": [],
+                "streams": [],
+                "lines_at": None,
+                "trending": [],
+                "trending_at": None,
+                "alerts": alerts,
+                "budget_left": None,
+                "lock_hold": "",
+                "look_again": None,
+            }
+        )
 
     @classmethod
     def of(cls, advice: LiveAdvice, view: GuillotineView | None = None) -> WaiverAdvice:
@@ -648,7 +674,8 @@ async def league_waivers(
             advice = await service.advice(
                 league_id, user, refresh=refresh, lines=lines, owner=feature_on(request, STAND_IN)
             )
-        return await streamed(advice, lines, advice.guillotine)
+        out = await streamed(advice, lines, advice.guillotine)
+        return out.without_adds() if await service.adds_off(league_id) else out
     except NotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except LeagueNotReadyError as exc:

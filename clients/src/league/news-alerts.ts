@@ -183,17 +183,19 @@ function sitRest(
 }
 
 /** What to do about it, in a sentence. `benched`: the best lineup shown leaves him out.
- * `hasMoves`: the page lists at least one pickup. */
+ * `hasMoves`: the page lists at least one pickup. `addsOff`: nobody can be added here, so no
+ * pickup is spoken of. */
 export function actionText(
   alert: WaiverAlert,
   label: (p: WaiverPlayer) => string,
   benched = false,
   hasMoves = false,
+  addsOff = false,
 ): string {
   switch (alert.action) {
     case "replace":
     case "sit":
-      return `${sitFirst(alert)} ${sitRest(alert, label, hasMoves)}`;
+      return addsOff ? sitFirst(alert) : `${sitFirst(alert)} ${sitRest(alert, label, hasMoves)}`;
     case "watch":
       return watchText(alert.inLineup, benched, alert.inSetLineup, alert.inactivesOut);
     case "played":

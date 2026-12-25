@@ -315,7 +315,10 @@ export function irJobs(advice: WaiverAdvice): Job[] {
       key: `ir-${back.player.playerId}`,
       text: dropHim ? `Drop ${back.player.name}.` : `Move ${back.player.name} out of IR.`,
       points: null,
-      by: "You can't add anyone until this is done",
+      by:
+        advice.addsOff === true
+          ? "He may not stay in IR"
+          : "You can't add anyone until this is done",
       title: bare(dropHim ? `Drop ${back.player.name}.` : `Move ${back.player.name} out of IR.`),
       who: plain(back.player),
       detail: room,

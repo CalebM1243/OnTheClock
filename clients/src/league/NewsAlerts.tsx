@@ -59,7 +59,9 @@ export function AlertsSection(props: {
     return (
       <Checked
         lines={[
-          "No injury news on your roster, and no rising free agent worth a claim.",
+          advice.addsOff === true
+            ? "No injury news on your roster."
+            : "No injury news on your roster, and no rising free agent worth a claim.",
           ...(also === null ? [] : [also]),
         ]}
       />
@@ -80,6 +82,7 @@ export function AlertsSection(props: {
             label={label}
             benched={!advice.starters.includes(alert.player.playerId)}
             hasMoves={advice.moves.length > 0}
+            addsOff={advice.addsOff === true}
             onOpenTab={onOpenTab}
           />
         ))}
@@ -124,6 +127,8 @@ function AlertItem(props: {
   readonly label: (player: WaiverPlayer) => string;
   readonly benched: boolean;
   readonly hasMoves: boolean;
+  /** Nobody can be added here, so no row speaks of a pickup, not even of there being none. */
+  readonly addsOff: boolean;
   readonly onOpenTab?: ((id: string) => void) | undefined;
 }) {
   const { alert, fresh, label, benched, hasMoves, onOpenTab } = props;
@@ -144,7 +149,7 @@ function AlertItem(props: {
         {onLineupTab(alert) ? (
           <LineupLink onOpenTab={onOpenTab} />
         ) : (
-          actionText(alert, label, benched, hasMoves)
+          actionText(alert, label, benched, hasMoves, props.addsOff)
         )}
       </span>
     </li>
