@@ -120,6 +120,8 @@ the same pull request.
 | Highlight cards: computer picks called within five, auction price error, Sleeper picks at once | Stats page | Who lasts (the first), plain measurements (the other two; no claim of winning) |
 | Advice speed (slowest turn, budget) | Stats page | Plain measurement of our own server; no claim about results |
 | Keeper surplus correlation 0.50 v 0.23 | guide section 9 | Plain measurement against "round kept minus ADP"; no claim about winning |
+| Guillotine chance of going out: the answer and the table (the server's own formula) | Guillotine calculator page | Plain measurement; a poor projection gives a poor answer, said on the page |
+| Guillotine chances checked on 290 real 2025 leagues (docs/LINEUP.md, five groups) | Guillotine calculator page | Plain measurement; no claim about winning |
 | Strategy verdicts and their points | Strategies page | Draft (compared with the advice, two seasons, "clearly" defined on the page) |
 
 ## Handcuffs page

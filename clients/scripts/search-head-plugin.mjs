@@ -20,6 +20,8 @@ export const DESCRIPTIONS = {
     "/terms/index.html": "The terms of use of Handcuff, a free fantasy football helper.",
     "/stats/index.html":
         "How Handcuff's fantasy football advice did in replays of real Sleeper drafts, with the range for every number and how we tested it.",
+    "/guillotine/index.html":
+        "Free guillotine league survival calculator: type a few projections and see your chance of scoring lowest this week. Also Chopped and Knockout.",
     "/strategies/index.html":
         "Zero RB, Hero RB, late quarterback, handcuffs and more: fantasy football draft strategies tested on real Sleeper drafts and real results.",
     "/handcuffs/index.html":
