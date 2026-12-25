@@ -6,7 +6,6 @@
  */
 import type { LineupOut, WaiverAdvice } from "../core/api.gen";
 import { outOf } from "./guillotine-week";
-import { deadline, swapPlayers } from "./move-row";
 import { loadLineup, type LoadedLineup } from "./lineup-load";
 import {
   loadAdvice,
@@ -184,17 +183,6 @@ export async function loadWeek(at: Server, league: MyLeague): Promise<LeagueWeek
       : loadAdvice(fetch, serverUrl, token, leagueId, username),
   ]);
   return weekFrom(lineup, advice);
-}
-
-/** The first kickoff a lineup change has to be made before (ms), `null` without one. */
-export function firstLock(lineup: LineupOut | null): number | null {
-  if (lineup === null) return null;
-  const players = [
-    ...lineup.holes.flatMap((h) => [h.player, ...(h.fix === null ? [] : swapPlayers(h.fix))]),
-    ...lineup.changes.flatMap(swapPlayers),
-  ];
-  const at = deadline(players);
-  return at === null ? null : Date.parse(at);
 }
 
 /** A league's jobs, in the order its own page lists them. */
