@@ -17,6 +17,8 @@ export interface AccountProbe {
   /** Who may open an account: by invitation only, anyone, or nobody new for now (full).
    * A server that doesn't say is taken as invitation only, the safe reading. */
   readonly signup: Signup;
+  /** The server lets the public front page show the replay results (off unless it says so). */
+  readonly frontResults: boolean;
 }
 
 export type Signup = "invite" | "open" | "full";
@@ -63,6 +65,7 @@ async function ask(fetchFn: ProbeFetch, timeoutMs: number): Promise<AccountProbe
       google: record.google === true,
       signedIn: record.signedIn === true,
       signup: signupOf(record.signup),
+      frontResults: record.frontResults === true,
     };
   })().catch(() => null);
   try {

@@ -9,19 +9,12 @@
  */
 import { PIECES_CSS } from "./pieces";
 import { SITE_NAV_CSS } from "../ui/SiteNav";
-import { TOKENS_CSS } from "./tokens";
+import { RESET_CSS, TOKENS_CSS } from "./tokens";
 
 const SHELL = `
-html, body { margin: 0; min-height: 100%; background: var(--ot-bg); color: var(--ot-text); font: 400 var(--ot-text-base)/1.5 var(--ot-font); -webkit-font-smoothing: antialiased; }
-:where(a) { color: var(--ot-link); text-underline-offset: 2px; }
-:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible { outline: 2px solid var(--ot-focus); outline-offset: 2px; }
-:where(h1, h2, h3, h4) { line-height: 1.25; text-wrap: balance; }
+${RESET_CSS}
 /* No lone last word. */
 :where(.ots-card, .ots-page, .ots-title, .ots-empty, .ots-about, .ots-problem, .otl-calm) > p, .ots-meaning, .ots-footer, .otl-note, .otl-menu-text span { text-wrap: pretty; }
-:where(input[type="checkbox"], input[type="radio"]) { accent-color: var(--ot-accent-mark); width: 18px; height: 18px; }
-.ot-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
-.num { font-variant-numeric: tabular-nums; }
-
 #app:has(> .ots-frame) { display: block; height: auto; }
 .ots-frame { width: 100%; min-width: 0; max-width: 1080px; margin: 0 auto; padding: var(--ot-space-5) var(--ot-space-5) var(--ot-space-8); box-sizing: border-box; display: flex; flex-direction: column; gap: var(--ot-space-4); }
 .ots-header { display: flex; align-items: center; justify-content: space-between; gap: var(--ot-space-2) var(--ot-space-4); flex-wrap: wrap; padding-bottom: var(--ot-space-3); margin-bottom: var(--ot-space-1); border-bottom: 1px solid var(--ot-line); }

@@ -43,6 +43,9 @@ export default defineConfig({
     outDir: "../../dist/dashboard",
     emptyOutDir: true,
     target: "es2022",
+    // Pages fetch a piece with import() (the first page does). The polyfill that would add
+    // is only for browsers older than the ones this runs on, and it costs every page 389 B.
+    modulePreload: { polyfill: false },
     rolldownOptions: {
       input: {
         main: resolve(root, "index.html"),

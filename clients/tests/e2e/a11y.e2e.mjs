@@ -614,6 +614,15 @@ const scoutingEspnShown = {
     },
 };
 
+/** A browser that has a key saved, as a returning person's does: the draft page, not the front page. */
+const savedKey = (page) =>
+    page.addInitScript(() =>
+        globalThis.localStorage.setItem(
+            "ontheclock.dashboard.v1",
+            JSON.stringify({ token: "e2e-token-0123456789", draftId: null, slots: {} }),
+        ),
+    );
+
 const DESKTOP = { viewport: { width: 1440, height: 900 } };
 const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
 const SMALL_PHONE = { viewport: { width: 360, height: 780 }, hasTouch: true, isMobile: true };
@@ -822,6 +831,23 @@ async function main(colorScheme) {
                     problems.push(`my team sheet (${view})/${name}: ${line}`);
                 screens += 1;
             }
+        // The front page with its access key box open, and the draft page a returning person
+        // (a key saved) gets.
+        for (const [name, device] of [
+            ["desktop", DESKTOP],
+            ["phone", PHONE],
+        ]) {
+            const home = `http://127.0.0.1:${dashboard.address().port}/`;
+            const openKey = async (page) => {
+                await page.getByText("I have an access key").click();
+                await page.getByLabel("Access key").waitFor();
+            };
+            for (const line of await audit(browser, home, device, null, null, openKey))
+                problems.push(`dashboard front page, key box open ${name}: ${line}`);
+            for (const line of await audit(browser, home, device, null, savedKey))
+                problems.push(`dashboard / with a key saved ${name}: ${line}`);
+            screens += 2;
+        }
         for (const path of [
             "/",
             "/stats/",
@@ -855,7 +881,10 @@ async function main(colorScheme) {
                     await page.getByRole("button", { name: "Menu" }).click();
                     await page.waitForTimeout(100);
                 };
-                for (const line of await audit(browser, url, device, null, null, open))
+                // "/" is the front page for a stranger, which has no menu: the draft page's
+                // is checked as a returning person sees it, with a key saved.
+                const prepare = path === "/" ? savedKey : null;
+                for (const line of await audit(browser, url, device, null, prepare, open))
                     problems.push(`dashboard ${path} menu open ${name}: ${line}`);
                 screens += 1;
             }
