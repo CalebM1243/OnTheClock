@@ -13,7 +13,13 @@ import { GoLink, type Go } from "./GoLink";
 import type { ComponentChildren, JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
-import type { Guillotine, WaiverAdvice, WaiverMove, WaiverStream, WaiverTrend } from "../core/api.gen";
+import type {
+  Guillotine,
+  WaiverAdvice,
+  WaiverMove,
+  WaiverStream,
+  WaiverTrend,
+} from "../core/api.gen";
 import { GetExtension } from "../ui/GetExtension";
 import { about, ifHePlays, shownPoints, sinceRead } from "./counted";
 import {
