@@ -7,6 +7,7 @@ import { DraftVsReality } from "./DraftVsReality";
 import { EXPIRED_VISIT, espnLeagueWasKnown, loadChoice, type Failure, type Platform } from "./load";
 import { PROFILES_CSS } from "./profiles.styles";
 import { RECAP_CSS } from "./recap.styles";
+import { PicturesFrom } from "./pics";
 import { Transactions } from "./Transactions";
 import { TRADES_CSS } from "./trades.styles";
 import type { LeagueTab, TabProps } from "./types";
@@ -106,7 +107,11 @@ export function MovesPanel(
   }
   const shared = { serverUrl, fetch, token, platform, leagueId, onKey: props.onKey };
   if (props.as === "draft") return <DraftVsReality {...shared} />;
-  return <Transactions {...shared} as={props.as} />;
+  return (
+    <PicturesFrom platform={platform}>
+      <Transactions {...shared} as={props.as} />
+    </PicturesFrom>
+  );
 }
 
 export const movesTab: LeagueTab = {

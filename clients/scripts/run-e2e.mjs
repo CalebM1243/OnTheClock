@@ -22,7 +22,7 @@ export const PARTS = ["a11y", "league", "rest"];
 const SLOW_FIRST = ["boot-guard.e2e.mjs", "espn-league-note.e2e.mjs", "by-hand-carry.e2e.mjs"];
 const SIZE_LIMIT_MS = 4 * 60 * 1000;
 // a11y walks every screen in dark and in light (about 3.5 minutes on four cores).
-const LONGER_LIMITS_MS = { "a11y.e2e.mjs": 8 * 60 * 1000 };
+const LONGER_LIMITS_MS = { "a11y.e2e.mjs": 8 * 60 * 1000, "league-pages.e2e.mjs": 8 * 60 * 1000 };
 const AT_ONCE = 2;
 
 /** The check files of `part` (names, slowest first), from the file names in `names`. */

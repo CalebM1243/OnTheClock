@@ -152,3 +152,12 @@ for adding players could not be confirmed from a public source, so both links us
 ## Icons
 
 One line set: drawings copied from [Lucide](https://lucide.dev) (`lucide-static` 1.96.0, ISC license, text in `docs/LUCIDE-LICENSE.txt`), inline in `clients/src/site/Icon.tsx` (24 px grid, 2 px line, `currentColor`, `aria-hidden`). Add a drawing by copying its paths from that version; a test fails when one is used nowhere. Always beside a word, except close and back (those keep an `aria-label`).
+
+## Small print
+
+Between a heading and the first row or control there is at most one sentence. A note about one
+row is a tag on that row (three words at most; the whole sentence is its accessible name). Every
+other explanation, source, caveat and "how sure" line of a tab or card goes in its one closed fold,
+`site/About.tsx` ("About these numbers", with the age of the numbers in its label). Notes are grey,
+never amber. A warning that changes what someone should do (locked players, old data, no answer
+from ESPN) stays in view. `tests/e2e/small-print.e2e.mjs` counts the words on the League tabs.
