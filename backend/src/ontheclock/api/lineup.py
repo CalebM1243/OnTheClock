@@ -41,7 +41,7 @@ from ontheclock.api.waivers import (
 from ontheclock.domain.models import DomainModel
 from ontheclock.features import STAND_IN, feature_on
 from ontheclock.league_copies import Kind, restored
-from ontheclock.lineups.advice import Advice, Swap, advise
+from ontheclock.lineups.advice import Advice, Swap, advise, doesnt_rate_defenders
 from ontheclock.lineups.espn import get_lineup_store_of
 from ontheclock.lineups.league import LineupWeek
 from ontheclock.lineups.live import live_week
@@ -276,6 +276,10 @@ class LineupOut(DomainModel):
     """From the league's first playoff week, when its bracket says where this team stands."""
 
 
+DEFENDER = "Defender"
+"""The name of a starter who isn't in the week's players, in a league that starts defenders."""
+
+
 def player_out(
     week: LineupWeek, player_id: str | None, kickoffs: Mapping[str, datetime] | None = None
 ) -> LineupPlayerOut | None:
@@ -283,9 +287,15 @@ def player_out(
         return None
     known = week.players.get(player_id)
     if known is None:
+        # A defender we don't rate has no name here, only his points. Before his game (and
+        # for one who has none yet) the platform says 0, which isn't a score to show.
+        so_far = 0.0 if week.live is None else round(week.live.points.get(player_id, 0.0), 2)
         return LineupPlayerOut(
-            player_id=player_id, name=player_id, position=None, team=None,
-            injury=None, projected=0.0, low=0.0, high=0.0,
+            player_id=player_id,
+            name=DEFENDER if doesnt_rate_defenders(week) else player_id,
+            position=None, team=None, injury=None,
+            projected=round(so_far, 1), low=round(so_far, 1), high=round(so_far, 1),
+            scored=so_far or None,
         )  # fmt: skip
     points = 0.0 if known.chance == 0.0 else max(known.this_week, 0.0)
     spread = player_spread(known.position, points)

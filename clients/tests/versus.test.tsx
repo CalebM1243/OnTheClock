@@ -199,6 +199,15 @@ describe("both lineups on the League page", () => {
     expect(second?.[0]).toMatch(/5\.0.*proj 18\.4/);
   });
 
+  it("a defender we don't rate shows his points and no projection", async () => {
+    const defender = man("Defender", { position: null, team: null, projected: 0, low: 0, high: 0 });
+    const scored = { ...defender, scored: 6.5, projected: 6.5, low: 6.5, high: 6.5 };
+    await open({ both: { seats: [{ slot: "LB", mine: scored, theirs: defender }] } });
+    await see();
+    expect(cells()[0]).toEqual(["Defender6.5", "LB", "Defendernot rated"]);
+    expect(document.querySelector('[data-lower="true"]')).toBeNull();
+  });
+
   it("a long slot name is shortened", async () => {
     await open({ both: { seats: [{ slot: "SUPER_FLEX", mine: man("Al On", {}), theirs: null }] } });
     await see();
