@@ -71,10 +71,8 @@ try {
         check(small.length === 0, `${at}: taps are big enough`, small);
         const axe = await axeProblems(page, "#app");
         check(axe.length === 0, `${at}: the accessibility check passes`, axe);
-        check(
-            (await page.locator('.ot-btn[data-kind="primary"]').count()) === 1,
-            `${at}: one amber button`,
-        );
+        const amber = await page.locator('.ot-btn[data-kind="primary"]').count();
+        check(amber <= 1, `${at}: never more than one amber button`, amber);
         if (process.env.OTC_SHOTS)
             await page.screenshot({
                 path: `${process.env.OTC_SHOTS}/${width}-${scheme}.png`,

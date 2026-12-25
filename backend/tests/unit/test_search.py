@@ -20,7 +20,7 @@ HEAD = (
     "<!doctype html><html><head><title>Handcuff</title>\n"
     '<meta property="og:image" content="/app/share.png" />\n</head><body>{0}</body></html>'
 )
-ALWAYS = ["/app/", "/app/guide/", "/app/privacy/", "/app/terms/"]
+ALWAYS = ["/app/", "/app/guide/", "/app/privacy/", "/app/terms/", "/app/guillotine/"]
 PRIVATE = [
     "/app/league/",
     "/app/account/",

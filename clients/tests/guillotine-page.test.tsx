@@ -70,3 +70,12 @@ describe("the calculator", () => {
     expect(document.querySelectorAll('th[data-near="true"] .ot-sr:last-child')).toHaveLength(2);
   });
 });
+
+describe("the next step", () => {
+  it("is a quiet link to the front page where nobody may sign up", () => {
+    render(<GuillotinePage />);
+    const link = screen.getByRole("link", { name: /How it works/ });
+    expect(link.getAttribute("href")).toBe("../");
+    expect(document.querySelector('[data-kind="primary"]')).toBeNull();
+  });
+});

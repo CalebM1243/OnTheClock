@@ -61,12 +61,12 @@ export function GuillotinePage(): JSX.Element {
           ))}
         </form>
         <Result answer={answer} final={week.teams === 2} />
-        <NextStep />
+        <OwnOdds />
         <EveryoneTable week={answer.ok ? week : null} />
         <Checked />
         <HowItWorks />
       </div>
-      <SiteFooter from="other" />
+      <SiteFooter from="guillotine" />
     </div>
   );
 }
@@ -97,19 +97,27 @@ function Result(props: { readonly answer: Answer; readonly final: boolean }): JS
   );
 }
 
-/** The one amber button: signing in where anyone may, else the front page. */
-function NextStep(): JSX.Element {
+/** As on the other public pages (`site/NextStep.tsx`): amber only when there is something
+ * to do now, here seeing your own league's odds where you are signed in or anyone may.
+ * Otherwise a quiet link to the front page. Both are as high, so nothing moves. */
+function OwnOdds(): JSX.Element {
   const account = useAccountProbe();
-  let href = "../";
+  let href: string | null = null;
   if (account?.signedIn === true) href = "../league/";
   else if (account?.google === true && account.signup === "open") {
     href = googleStartHref("/app/league/");
   }
   return (
-    <p class="otgl-next">
-      <a class="ot-btn" data-kind="primary" href={href}>
-        See your own league's odds
-      </a>
+    <p class="ot-next">
+      {href === null ? (
+        <a class="ot-next-how" href="../">
+          How it works ›
+        </a>
+      ) : (
+        <a class="ot-btn" data-kind="primary" href={href}>
+          See your own league's odds
+        </a>
+      )}
     </p>
   );
 }
