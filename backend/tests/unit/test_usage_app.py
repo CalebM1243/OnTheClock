@@ -469,6 +469,33 @@ def test_a_refused_or_cancelled_sign_in_adds_no_tag(
 
 
 @pytest.mark.parametrize(
+    ("query", "counted"),
+    [
+        ({"tried": "1", "from": "reddit"}, [("signed_up", 1)]),
+        ({}, []),
+        ({"tried": "yes"}, []),
+        ({"tried": ["1", "1"]}, []),
+    ],
+)
+def test_a_sign_up_from_the_try_page_is_counted_once(
+    tmp_path: Path,
+    google: FakeGoogle,
+    clock: Clock,
+    query: dict[str, str],
+    counted: list[tuple[str, int]],
+) -> None:
+    app, client = signing_server(tmp_path, google, clock, signup="open", data_key="k" * 43)
+    try:
+        tagged_sign_in(client, google, "a", **query)
+        tagged_sign_in(client, google, "a", **query)  # coming back is not a sign-up
+        app.state.usage.flush(lambda _: True)
+        found = counts(app, "SELECT step, times FROM tried")
+    finally:
+        client.__exit__(None, None, None)
+    assert found == counted
+
+
+@pytest.mark.parametrize(
     ("query", "to"),
     [
         ("", "/app/"),
