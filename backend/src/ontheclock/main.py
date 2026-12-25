@@ -353,9 +353,8 @@ def create_app(
                     _alert_loop(app),
                     earlier_assets.keeping(settings.dashboard_dir, settings.earlier_assets_dir),
                     _forgetting_unused(app, settings),
-                    _dropping_old(app),
+                    _tidying(app, settings, accounts),
                 ):
-                    _forget_gone(app, settings, accounts)
                     yield
             finally:
                 app.state.accounts = app.state.gate.accounts = None
@@ -1057,6 +1056,16 @@ def _add_prediction_marks(app: FastAPI, holders: AccountDataHolders) -> None:
         count=marks_count,
         forget=marks_forget,
     )
+
+
+@contextlib.asynccontextmanager
+async def _tidying(
+    app: FastAPI, settings: Settings, accounts: AccountStore | None
+) -> AsyncIterator[None]:
+    """What clears old things away, once everything that keeps data is open."""
+    _forget_gone(app, settings, accounts)
+    async with _dropping_old(app):
+        yield
 
 
 TIDY_EVERY_SECONDS = 24 * 3600.0
