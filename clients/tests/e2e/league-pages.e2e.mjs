@@ -374,7 +374,15 @@ async function leagueBarShowsWhole(page) {
     await bar.waitFor({ state: "attached" });
     const { client, scroll } = await bar.evaluate((el) => ({
         client: el.clientHeight,
-        scroll: el.scrollHeight,
+        // The way back to All leagues is taller than its line on purpose: it hangs out of it.
+        scroll:
+            el.scrollHeight +
+            Math.min(
+                0,
+                ...[...el.querySelectorAll(":scope > .otl-back")].map((back) =>
+                    Number.parseFloat(globalThis.getComputedStyle(back).marginBottom),
+                ),
+            ),
     }));
     // Its text may round to a pixel more than its box. On an upright phone the title is only
     // heard (issue #1689): the bar takes no room, or is a line of its own.
