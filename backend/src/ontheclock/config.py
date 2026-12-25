@@ -20,6 +20,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from ontheclock.adapters.ratelimit import MAX_ALLOWED_PER_MINUTE, SHARED_BURST
 from ontheclock.adapters.sleeper.history import MAX_SEASONS
 from ontheclock.adapters.sleeper.source import PollingConfig
+from ontheclock.features import Level, parse_levels
 from ontheclock.prediction.simulate import MAX_RUNS
 
 _COMMIT = re.compile(r"[0-9a-f]{7,64}")
@@ -347,6 +348,12 @@ class Settings(BaseSettings):
     the operator's own account connect Claude to it, and works only with Sign in with
     Google, a public address and an admin email; ``off`` is the kill switch. Anything
     else stops the server from starting."""
+    features: str = ""
+    """Feature switches (:mod:`ontheclock.features`): ``name=level`` pairs, for example
+    ``stand_in=off``. Levels: ``off`` (always wins), ``owner``,
+    ``chosen`` (the owner and accounts ticked on the admin page) and ``all``, none wider
+    than the feature allows. A feature not named keeps its default. A name or level that
+    is not allowed stops the server from starting."""
     extension_ids: str = PINNED_EXTENSION_ID
     """Comma-separated ids of the browser extensions sign-in may hand a session to."""
 
@@ -472,6 +479,13 @@ class Settings(BaseSettings):
             raise ValueError("ONTHECLOCK_CONNECTOR must be 'off' or 'owner'")
         return text
 
+    @field_validator("features", mode="before")
+    @classmethod
+    def _feature_levels_are_allowed(cls, value: object) -> object:
+        text = "" if value is None else str(value)
+        parse_levels(text)  # raises FeatureSettingError (a ValueError) with the reason
+        return text
+
     @field_validator("google_client_id", "public_url", mode="before")
     @classmethod
     def _blank_is_none(cls, value: object) -> object:
@@ -498,6 +512,10 @@ class Settings(BaseSettings):
         if domain and _HOST.fullmatch(domain):
             return f"https://{domain}"
         return None
+
+    @property
+    def feature_levels(self) -> dict[str, Level]:
+        return parse_levels(self.features)
 
     @property
     def admin_email_set(self) -> frozenset[str]:

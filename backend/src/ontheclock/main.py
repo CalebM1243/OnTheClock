@@ -105,6 +105,7 @@ from ontheclock.damaged import (
 )
 from ontheclock.domain.enums import Platform
 from ontheclock.domain.models import DraftContext
+from ontheclock.features import STAND_IN, Features
 from ontheclock.imports import IMPORTS_FILE, ImportStore
 from ontheclock.inseason import service as captures
 from ontheclock.inseason.copied import CopyMarker
@@ -436,7 +437,8 @@ def create_app(
     app.add_middleware(AccountScope)
     # The accounts file is opened when the server starts (the lifespan): until then the
     # gate has no accounts, which in production means closed.
-    app.state.accounts = app.state.imports = None
+    _start_without_accounts(app, settings)
+    app.state.imports = None
     app.state.gate = Gate(settings, None)
     app.state.client_limit = ClientRateLimit(settings.api_requests_per_minute)
     app.state.draft_allowance = DraftAllowance(
@@ -557,6 +559,15 @@ async def _phone_alerts(app: FastAPI, settings: Settings) -> AsyncIterator[None]
                 app.state.alerts = app.state.alerts_store = None
 
 
+def _start_without_accounts(app: FastAPI, settings: Settings) -> None:
+    """No accounts until the lifespan opens the file; the feature switches read them
+    from ``app.state`` once it has."""
+    app.state.accounts = None
+    app.state.features = Features(
+        settings.feature_levels, settings.admin_email_set, lambda: app.state.accounts
+    )
+
+
 def _alert_loop(app: FastAPI) -> contextlib.AbstractAsyncContextManager[None]:
     """The kickoff alerts (:mod:`ontheclock.alerts_push.loop`), once the Sleeper client
     is up. Nothing runs when phone alerts are off."""
@@ -566,11 +577,11 @@ def _alert_loop(app: FastAPI) -> contextlib.AbstractAsyncContextManager[None]:
     service = waivers.get_waivers_of(app)
     lines = waivers.game_lines_of(app)
 
+    features: Features = app.state.features
+
     def owner(account_id: int) -> bool:
-        accounts: AccountStore | None = app.state.accounts
-        account = None if accounts is None else accounts.account_by_id(account_id)
-        settings: Settings = app.state.settings
-        return account is not None and account.email in settings.admin_email_set
+        """Who may be given the stand-in's numbers: the same rule as a request's."""
+        return features.on_for_id(account_id, STAND_IN)
 
     def active(account_id: int) -> bool:
         accounts: AccountStore | None = app.state.accounts
