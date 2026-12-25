@@ -86,7 +86,10 @@ def _rosters(sent: EspnWaiverSnapshot) -> list[EspnSnapshotPlayer]:
         seats = sum(n for slot, n in sent.lineup_slot_counts.items() if _starts(slot))
         if median(len(t.players) for t in sent.teams) < seats:
             raise NotWholeLeagueError("the teams have fewer players than starters")
-    return [player for player in sent.players if player.id in on_teams]
+    rostered = [player for player in sent.players if player.id in on_teams]
+    if len(rostered) < len(on_teams) / 2:
+        raise NotWholeLeagueError("most players on the teams are not described")
+    return rostered
 
 
 def _share(players: list[EspnSnapshotPlayer], has: Callable[[EspnSnapshotPlayer], bool]) -> float:

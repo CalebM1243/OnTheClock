@@ -102,8 +102,14 @@ class EspnWaiverStore:
     def refuse(self, caller: str, league_id: str) -> None:
         """A read of this league came that wasn't whole (:mod:`ontheclock.waivers.espn_whole`):
         what is kept stays, and the pages say so until a whole one comes, for a day."""
-        self._refused[caller, league_id] = self._monotonic()
+        now = self._monotonic()
+        while self._refused and now - next(iter(self._refused.values())) >= REFUSED_SECONDS:
+            self._refused.popitem(last=False)
+        self._refused[caller, league_id] = now
         self._refused.move_to_end((caller, league_id))
+        mine = [key for key in self._refused if key[0] == caller]
+        for key in mine[:-MAX_LEAGUES_PER_CALLER]:  # oldest first, as for the reads
+            del self._refused[key]
         while len(self._refused) > MAX_CALLERS:
             self._refused.popitem(last=False)
 

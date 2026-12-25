@@ -22,6 +22,11 @@ from ontheclock.config import Settings
 from ontheclock.main import create_app
 from ontheclock.waivers import espn_whole
 from ontheclock.waivers.espn import EspnWaiverSnapshot
+from ontheclock.waivers.espn_store import (
+    MAX_LEAGUES_PER_CALLER,
+    REFUSED_SECONDS,
+    EspnWaiverStore,
+)
 
 FILE = Path(__file__).parent.parent / "fixtures/espn/league/snapshots/waivers.json"
 WHOLE: dict[str, Any] = json.loads(FILE.read_text(encoding="utf-8"))
@@ -75,6 +80,8 @@ BREAKAGES: dict[str, Break] = {
     "NFL teams missing": players(proTeamId=None),
     "names missing": numbers_for_names,
     "lineups missing": teams(starters=[]),
+    "the players missing": lambda sent: sent.update(players=[]),
+    "most players missing": lambda sent: sent.update(players=sent["players"][:30]),
     "rosters missing": teams(players=[], starters=[]),
     "the person's roster missing": no_roster_of_mine,
     "rosters cut off": cut_rosters,
@@ -239,3 +246,18 @@ def test_odd_leagues_are_taken(change: Break, today: date) -> None:
 def test_a_player_known_only_by_his_number_has_no_name_in_an_alert() -> None:
     assert player_name("Player 4362628") == "Player 4362628"
     assert player_name("4362628") == A_PLAYER
+
+
+def test_refused_reads_are_kept_per_account_and_for_a_day() -> None:
+    now = [0.0]
+    store = EspnWaiverStore(monotonic=lambda: now[0])
+    store.refuse("one", "1")
+    for league in range(6000):
+        store.refuse("two", str(league))
+    assert store.refused("one", "1")
+    assert len(store._refused) == 1 + MAX_LEAGUES_PER_CALLER
+    assert store.refused("two", "5999")
+    assert not store.refused("two", "0")
+    now[0] = REFUSED_SECONDS
+    store.refuse("three", "1")
+    assert list(store._refused) == [("three", "1")]
