@@ -10,6 +10,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 
 import type { TextStore } from "../dashboard/remembered";
 import { leagueIdFrom, readLeague, type KeepersFetch } from "../keepers/load";
+import { BrowserFirst } from "../ui/BrowserFirst";
 import { currentPath, googleStartHref, useAccountProbe } from "./account-probe";
 import { sendLeagueToLeaguePage } from "./league-link";
 import { loadChoice, type LeagueFetch } from "../league/load";
@@ -274,10 +275,13 @@ function Said(props: { readonly message: string }): JSX.Element | null {
 /** The sign-in link, once the server says Google is on (asked only when a key is wanted). */
 function GoogleOffer(): JSX.Element | null {
   if (useAccountProbe()?.google !== true) return null;
+  const href = googleStartHref(currentPath());
   return (
-    <a class="otd-google" style={{ padding: "0 16px" }} href={googleStartHref(currentPath())}>
-      Sign in with Google
-    </a>
+    <BrowserFirst href={href}>
+      <a class="otd-google" style={{ padding: "0 16px" }} href={href}>
+        Sign in with Google
+      </a>
+    </BrowserFirst>
   );
 }
 
