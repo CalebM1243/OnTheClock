@@ -69,12 +69,12 @@ describe("a row of the best lineup", () => {
 
   it("while he plays: his real points over the final score they point to", () => {
     const live = { live: LIVE };
-    expect(row(PLAYING, live)).toEqual(["TE Good One ARI playing", "16–27", "15.2 proj 20.3"]);
-    expect(bar()).not.toBeNull();
+    expect(row(PLAYING, live)).toEqual(["TE Good One ARI playing", "15.2 proj 20.3"]);
+    expect(bar()).toBeNull(); // no figures stand under it any more
   });
 
   it("after his game: only his points", () => {
-    expect(row(DONE, { live: LIVE })).toEqual(["TE Good One ARI final", "", "15.2"]);
+    expect(row(DONE, { live: LIVE })).toEqual(["TE Good One ARI final", "15.2"]);
     expect(bar()).toBeNull();
     expect(under()).toBeUndefined();
   });
@@ -91,7 +91,7 @@ describe("a row of the best lineup", () => {
   });
 
   it("shows a real zero as his points", () => {
-    expect(row({ ...PLAYING, scored: 0 }, { live: LIVE })[2]).toBe("0.0 proj 20.3");
+    expect(row({ ...PLAYING, scored: 0 }, { live: LIVE })[1]).toBe("0.0 proj 20.3");
   });
 
   it("tags an injury only while there is a choice to make", () => {
@@ -127,6 +127,12 @@ describe("a row of the best lineup", () => {
     row(DONE, { best, live: { ...LIVE, left: 0, opponentLeft: 0 } });
     const heads = [...document.querySelectorAll("th")].map((th) => th.textContent);
     expect(heads).toEqual(["Slot and player", "Pts"]);
+    cleanup();
+    row(DONE, { best: [...best, { slot: "FLEX", player: BEFORE }], live: LIVE });
+    // Drawn in the column on a computer and under the name on a phone; one shows at a time.
+    // The player whose game is over has neither: his points are what he scored.
+    expect(document.querySelectorAll("tbody .otl-range-bar")).toHaveLength(2);
+    expect(document.querySelectorAll("tbody .otl-range-line")).toHaveLength(1);
   });
 
   it("an empty defender seat doesn't keep the range column", () => {

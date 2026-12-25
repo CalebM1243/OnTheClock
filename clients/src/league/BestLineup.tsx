@@ -16,23 +16,50 @@ function toStart(lineup: LineupOut): ReadonlySet<string> {
   return new Set(swaps.flatMap((swap) => (swap?.start ? [swap.start.playerId] : [])));
 }
 
+/** Every ten points up to the lineup's highest likely score. */
+function ticksTo(most: number): readonly number[] {
+  return Array.from({ length: Math.floor(most / 10) + 1 }, (_, i) => i * 10);
+}
+
+const across = (points: number, most: number): string =>
+  `${(Math.min(1, Math.max(0, points / most)) * 100).toFixed(1)}%`;
+
 /** The likely scores as a bar on one scale for the whole lineup, with a mark at the points
- * counted. The figures stand under his points (`Points`). */
-function Range(props: { readonly player: LineupPlayerOut; readonly most: number }): JSX.Element {
-  const { player, most } = props;
-  const at = (points: number): string =>
-    `${(Math.min(1, Math.max(0, points / most)) * 100).toFixed(1)}%`;
+ * counted. One quiet color for all: red, green and amber mean something in this app.
+ * The figures stand under his points (`Points`), so it is hidden from screen readers. */
+function Bar(props: {
+  readonly player: LineupPlayerOut;
+  readonly most: number;
+  /** Where it stands: a column of its own in a wide card, a line under his name in a narrow one. */
+  readonly at: "column" | "line";
+}): JSX.Element {
+  const { player, most, at } = props;
   return (
-    <span class="otl-range">
-      <span
-        class="otl-range-bar"
-        aria-hidden="true"
-        style={{ "--a": at(player.low), "--b": at(player.high), "--p": at(shownPoints(player)) }}
-      />
-      <span class="ot-sr">{range(player)}</span>
+    <span
+      class={at === "column" ? "otl-range-bar" : "otl-range-bar otl-range-line"}
+      aria-hidden="true"
+      style={{
+        "--a": across(player.low, most),
+        "--b": across(player.high, most),
+        "--p": across(shownPoints(player), most),
+      }}
+    />
+  );
+}
+
+/** The scale over the bars, for a card wide enough for their column. */
+function Scale({ most }: { readonly most: number }): JSX.Element {
+  return (
+    <span class="otl-range-scale" aria-hidden="true">
+      {ticksTo(most).map((n) => (
+        <i key={n} data-n={n} style={{ left: across(n, most) }} />
+      ))}
     </span>
   );
 }
+
+/** His likely scores are worth a bar: his game is still to come. */
+const isAhead = (player: LineupPlayerOut): boolean => seatStage(player) === "before";
 
 /** The slot, with his position under it where it doesn't say it (FLEX). */
 function Slot(props: { readonly seat: LineupOut["best"][number] }): JSX.Element {
@@ -56,6 +83,8 @@ function SeatWho(props: {
   readonly seat: LineupOut["best"][number];
   /** False while the scores are an older read. */
   readonly current: boolean;
+  /** The lineup's highest likely score. */
+  readonly most: number;
 }): JSX.Element {
   const { player } = props.seat;
   if (player === null)
@@ -77,6 +106,7 @@ function SeatWho(props: {
           started ? null : ifHePlays(player),
         ]}
       />
+      {isAhead(player) && <Bar player={player} most={props.most} at="line" />}
     </span>
   );
 }
@@ -113,16 +143,21 @@ export function BestLineupTable(props: { readonly lineup: LineupOut }): JSX.Elem
   const seats = lineup.best.filter(
     (seat) => (seat.player?.position ?? null) !== null || !DEFENDER_SLOTS.includes(seat.slot),
   );
-  // With every game over there is nothing left to show in that column.
-  const ranged = seats.some(({ player }) => player === null || seatStage(player) !== "done");
+  // The likely scores are for games still to come: with all of them on or over, no column.
+  const ranged = seats.some(({ player }) => player !== null && isAhead(player));
   const most = Math.max(1, ...lineup.best.map((seat) => seat.player?.high ?? 0));
   return (
-    <table class="otl-table otl-seats">
+    <table class="otl-table otl-seats" style={{ "--ten": across(10, most) }}>
       <caption class="ot-sr">Your best lineup</caption>
       <thead>
         <tr>
           <th scope="col">Slot and player</th>
-          {ranged && <th scope="col">Range</th>}
+          {ranged && (
+            <th scope="col">
+              <span class="otl-range-name">Range</span>
+              <Scale most={most} />
+            </th>
+          )}
           <th scope="col">Pts</th>
         </tr>
       </thead>
@@ -132,14 +167,19 @@ export function BestLineupTable(props: { readonly lineup: LineupOut }): JSX.Elem
             <td>
               <span class="otl-seat">
                 <Slot seat={seat} /> {seat.player !== null && <Pic player={seat.player} />}
-                <SeatWho seat={seat} current={current} />
+                <SeatWho seat={seat} current={current} most={most} />
               </span>
             </td>
             {ranged && (
-              <td class="num">
+              <td class="num otl-range">
                 {seat.player === null
                   ? "–"
-                  : seatStage(seat.player) !== "done" && <Range player={seat.player} most={most} />}
+                  : isAhead(seat.player) && (
+                      <>
+                        <Bar player={seat.player} most={most} at="column" />
+                        <span class="ot-sr">{range(seat.player)}</span>
+                      </>
+                    )}
               </td>
             )}
             <td class="num otl-seat-pts">
