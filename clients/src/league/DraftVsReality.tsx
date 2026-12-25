@@ -14,15 +14,18 @@ import { TeamDisc } from "../site/TeamDisc";
 import { ChartBox } from "./chartkit";
 import { More } from "./More";
 import { Figure, TeamRow, toneOf } from "./TeamRow";
-import { teamLabel, type TeamNames } from "./names";
+import { markMine, teamLabel, type TeamNames } from "./names";
 import { loadDraftReport, type LoadedDraft } from "./draft-load";
 import type { DraftPickResult } from "./recap-text";
 import type { LeagueFetch, Platform } from "./load";
 import { Loading } from "./Loading";
 import { NeedsKey } from "./NeedsKey";
+import { useMoreLines } from "./more-facts";
+import { draftLine } from "./more-lines";
 import { plural } from "./plural";
 
 export interface DraftVsRealityProps {
+  readonly username?: string | undefined;
   readonly serverUrl: string;
   readonly fetch: LeagueFetch;
   readonly token: string;
@@ -74,36 +77,42 @@ export function useRecapDraft(
   platform: Platform,
   leagueId: string,
   wanted: boolean,
+  username?: string,
 ): DraftPickResult[] | undefined {
   const [draft, setDraft] = useState<DraftPickResult[] | undefined>(undefined);
   useEffect(() => {
     if (!wanted) return undefined;
     let live = true;
     setDraft(undefined);
-    void loadDraftReport(fetch, serverUrl, token, platform, leagueId).then((result) => {
-      if (live && result.kind === "ok") setDraft(recapDraft(result.report));
-    });
+    void loadDraftReport(fetch, serverUrl, token, platform, leagueId, undefined, username).then(
+      (result) => {
+        if (live && result.kind === "ok") setDraft(recapDraft(result.report));
+      },
+    );
     return () => {
       live = false;
     };
-  }, [fetch, serverUrl, token, platform, leagueId, wanted]);
+  }, [fetch, serverUrl, token, platform, leagueId, wanted, username]);
   return draft;
 }
 
 export function DraftVsReality(props: DraftVsRealityProps): JSX.Element {
-  const { serverUrl, fetch, token, platform, leagueId } = props;
+  const { serverUrl, fetch, token, platform, leagueId, username } = props;
   const [loaded, setLoaded] = useState<LoadedDraft | null>(null);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let live = true;
     setLoaded(null);
-    void loadDraftReport(fetch, serverUrl, token, platform, leagueId).then((result) => {
-      if (live) setLoaded(result);
-    });
+    void loadDraftReport(fetch, serverUrl, token, platform, leagueId, undefined, username).then(
+      (result) => {
+        if (live) setLoaded(result);
+      },
+    );
     return () => {
       live = false;
     };
-  }, [fetch, serverUrl, token, platform, leagueId, attempt]);
+  }, [fetch, serverUrl, token, platform, leagueId, username, attempt]);
+  useMoreLines(leagueId, loaded?.kind === "ok" ? { draft: draftLine(loaded.report) } : undefined);
   if (loaded === null) return <Loading>Grading your league's draft…</Loading>;
   if (loaded.kind === "needs-key") {
     return <NeedsKey wrongKey={loaded.wrongKey} />;
@@ -125,7 +134,8 @@ export function DraftVsReality(props: DraftVsRealityProps): JSX.Element {
       />
     );
   }
-  return <ReportView report={loaded.report} names={loaded.report.teamNames} />;
+  const { report } = loaded;
+  return <ReportView report={report} names={markMine(report.teamNames, report.myTeam)} />;
 }
 
 /** Every team's grade, points over expected, and its best and worst pick. */

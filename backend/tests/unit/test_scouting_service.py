@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from ontheclock.adapters.errors import NotFoundError
 from ontheclock.adapters.sleeper import SleeperClient
 from ontheclock.config import Settings
 from ontheclock.domain import DraftContext, Position
@@ -70,6 +71,7 @@ async def test_a_league_before_its_draft_gets_habits_and_predicted_picks(
     report = await service(sleeper_client, models_dir, tmp_path).sleeper(LEAGUE)
     assert report.seasons_read == ("2026",)
     assert report.early_rounds == 2
+    assert report.open_picks == ()
     assert len(report.leaguemates) == 12
     owned = [m for m in report.leaguemates if m.seasons == 1]
     assert len(owned) == 11  # one team has nobody behind it
@@ -164,6 +166,23 @@ async def test_a_list_that_cannot_be_read_still_gives_a_report(
     report = await scouting.sleeper(LEAGUE)
     assert report.early_rounds == 2
     assert first_pick(report) == "5000"
+
+
+async def test_before_the_order_is_set_no_team_has_a_seat_or_a_pick(
+    league: FakeSleeperAPI, sleeper_client: SleeperClient, models_dir: Path, tmp_path: Path
+) -> None:
+    draft = load_sleeper(SCENARIO, "draft")
+    unset = draft | {"status": "pre_draft", "draft_order": None}
+    assert unset["slot_to_roster_id"]  # Sleeper fills the columns in all the same
+    league.responses[f"/draft/{draft['draft_id']}"] = unset
+    report = await service(sleeper_client, models_dir, tmp_path).sleeper(LEAGUE)
+    assert {m.team_slot for m in report.leaguemates} == {None}
+    assert not any(m.early_picks for m in report.leaguemates)
+    assert report.early_rounds == 0
+    assert "Team ?" not in {m.team_name for m in report.leaguemates}
+    assert [p.pick_no for p in report.open_picks] == list(range(1, 13))
+    assert all(p.round == 1 and p.likely for p in report.open_picks)
+    assert sum(m.seasons == 1 for m in report.leaguemates) == 11  # their habits stay
 
 
 async def test_reports_are_kept_and_made_once(
@@ -292,3 +311,19 @@ def test_the_server_hands_scouting_the_sleeper_rooms_list(
             for player in pick["likely"]
         }
         assert ROOKIE in likely
+
+
+async def test_a_league_with_no_draft_set_up_has_an_empty_report(
+    league: FakeSleeperAPI, sleeper_client: SleeperClient, models_dir: Path, tmp_path: Path
+) -> None:
+    league.responses[f"/league/{LEAGUE}/drafts"] = []
+    report = await service(sleeper_client, models_dir, tmp_path).sleeper(LEAGUE)
+    assert (report.leaguemates, report.seasons_read) == ((), ())
+
+
+async def test_a_league_that_isnt_there_is_still_not_found(
+    league: FakeSleeperAPI, sleeper_client: SleeperClient, models_dir: Path, tmp_path: Path
+) -> None:
+    league.responses["/league/1/drafts"] = []
+    with pytest.raises(NotFoundError):
+        await service(sleeper_client, models_dir, tmp_path).sleeper("1")

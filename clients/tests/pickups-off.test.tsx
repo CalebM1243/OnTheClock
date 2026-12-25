@@ -168,6 +168,14 @@ describe("the Waivers tab", () => {
     expect(text()).not.toMatch(/all season/i);
   });
 
+  it("says a defender is not rated, never 0.0", () => {
+    const linebacker = { ...HURT, playerId: "9001", name: "Andrew Backer", projected: 0 };
+    waivers({ ...OFF, alerts: [], roster: [{ ...linebacker, position: "LB", unrated: true }] });
+    expect(text()).toContain("Andrew Backer");
+    expect(text()).toContain("not rated");
+    expect(text()).not.toContain("0.0");
+  });
+
   it("says only that there is no injury news on a quiet week", () => {
     waivers({ ...OFF, alerts: [] });
     expect(text()).toContain("No injury news on your roster.");
@@ -206,6 +214,13 @@ describe("This week", () => {
     week({ ...LINEUP, holes: [], changes: [] }, OFF);
     expect(text()).toContain("Nothing to do right now.");
     expect(text()).not.toMatch(PICKUP_WORDS);
+  });
+
+  it("shows no heading over nothing when the drop is all there is to do", () => {
+    const overRoster = { count: 1, drop: [], ir: [], taxi: [], pickupsOnly: false };
+    week({ ...LINEUP, holes: [], changes: [], overRoster }, OFF);
+    expect(text()).not.toContain("Nothing to do right now.");
+    expect(document.querySelector("#otl-week-title")?.className).toBe("ot-sr");
   });
 
   it("names no pickup for a spot nobody can fill", () => {

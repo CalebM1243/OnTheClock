@@ -17,6 +17,7 @@ const WILL_SHOW: Readonly<Record<LookBack, string>> = {
   rivalries: "This page will show every pair of teams' head-to-head record.",
   moves: "This page will grade your league's trades and pickups.",
   whatif: "This page will show the standings as if the trades never happened.",
+  story: "This page will tell the story of each week, with a text for your group chat.",
   regret: "This page will show the points each team left on its bench.",
   recap: "This page will hand out your season's awards.",
   managers: "This page will show how each manager trades and picks up players.",

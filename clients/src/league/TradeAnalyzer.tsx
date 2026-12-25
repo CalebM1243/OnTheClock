@@ -389,6 +389,9 @@ function Notes(props: {
   return (
     <div class="otl-trade-notes">
       {visit !== "" && <p>{visit}</p>}
+      {(props.league.notes ?? []).map((note) => (
+        <p key={note}>{note}</p>
+      ))}
       {sourceLine !== "" && <p>{sourceLine}</p>}
       {deadline !== null && <p role="status">{deadline}</p>}
     </div>

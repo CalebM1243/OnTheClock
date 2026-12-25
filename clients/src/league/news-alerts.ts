@@ -7,6 +7,7 @@
  */
 import type { WaiverAdvice, WaiverAlert, WaiverMove, WaiverPlayer } from "../core/api.gen";
 import { plural } from "./plural";
+import { nextWeeks } from "./weeks";
 
 /** Player id -> his status as last seen: an injury designation, or `rising`. */
 export type Seen = Readonly<Record<string, string>>;
@@ -155,14 +156,14 @@ export function foldedRisingText(alert: WaiverAlert): string {
 /** A rising player who adds under 0.1 points over several weeks (his claim comes from the
  * next few weeks' estimate, which weighs near weeks most). */
 function noHelpOver(alert: WaiverAlert): string {
-  return `Under 0.1 pts over ${alert.weeks} weeks`;
+  return `Under 0.1 pts, ${nextWeeks(alert.weeks)}`;
 }
 
 /** What an alert is worth, for the right of its row. */
 export interface Stake {
   /** "−12.4 pts", or null where it moves nothing. */
   readonly points: string | null;
-  /** The weeks it counts ("over 6 weeks"), or in words that nothing moves. */
+  /** The weeks it counts ("next 6 weeks"), or in words that nothing moves. */
   readonly span: string;
 }
 
@@ -171,7 +172,7 @@ export function stakeOf(alert: WaiverAlert): Stake {
   if (alert.pointsAtStake >= 0.05) {
     return {
       points: `${rising ? "+" : "−"}${alert.pointsAtStake.toFixed(1)} pts`,
-      span: alert.weeks <= 1 ? "this week" : `over ${alert.weeks} weeks`,
+      span: nextWeeks(alert.weeks),
     };
   }
   if (rising) {
@@ -205,7 +206,7 @@ function watchText(
   if (!inLineup) {
     if (inSet === true) return "He's in your lineup. See the Lineup tab.";
     if (inSet === null) return "See the Lineup tab.";
-    return "Bench player: no change needed.";
+    return ""; // "No effect on your lineup" already stands on the right
   }
   // The inactive list is out and he is still projected to play: nothing left to check.
   if (inactivesOut === true) {
@@ -216,6 +217,13 @@ function watchText(
   return benched
     ? `He is left out of your best lineup while in doubt. ${BEFORE_KICKOFF}: if he is cleared, he may be worth starting.`
     : `He still starts for now. ${BEFORE_KICKOFF}.`;
+}
+
+/** The weeks a fix's points count, inside a sentence. */
+function gainWeeks(move: WaiverMove): string {
+  const weeks = move.weeks ?? move.weeksLeft;
+  if (typeof weeks !== "number") return "over the next weeks";
+  return weeks <= 1 ? nextWeeks(weeks) : `over the ${nextWeeks(weeks)}`;
 }
 
 /** Why a fix only counts from next week: a claim runs later; anyone else has played. */
@@ -258,7 +266,7 @@ function sitRest(alert: WaiverAlert, hasMoves: boolean, listed: boolean): string
         ? `, moving ${move.toIr.name} to IR`
         : "";
   const limit = limitText(move.overLimit, move.add);
-  return `Best pickup: ${move.add.name}${drop}, +${move.gain.toFixed(1)} pts over the next weeks${nextWeek(move)}.${limit && ` ${limit}`}`;
+  return `Best pickup: ${move.add.name}${drop}, +${move.gain.toFixed(1)} pts ${gainWeeks(move)}${nextWeek(move)}.${limit && ` ${limit}`}`;
 }
 
 /** A free player rising fast: how many added him, and that he is worth a claim. */

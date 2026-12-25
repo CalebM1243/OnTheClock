@@ -57,10 +57,13 @@ describe("what a 410 means", () => {
       Promise.resolve({ status, json: () => Promise.resolve({}) });
     const gone = await loadScouting(reply(410), "https://x.test", "k", "1111", 1000, "espn");
     const never = await loadScouting(reply(404), "https://x.test", "k", "1111", 1000, "espn");
-    expect(gone).toMatchObject({ kind: "problem", message: expect.stringContaining("expired") });
+    expect(gone).toMatchObject({
+      kind: "problem",
+      message: expect.stringContaining("a fresh look"),
+    });
     expect(never).toMatchObject({
       kind: "problem",
-      message: expect.stringContaining("No ESPN read"),
+      message: expect.stringContaining("haven't read"),
     });
   });
 });

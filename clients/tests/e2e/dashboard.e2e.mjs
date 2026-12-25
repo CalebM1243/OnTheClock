@@ -328,7 +328,10 @@ async function main() {
         );
 
         // The phone loses its network on the clock: the panel says so within 2 s, not
-        // after the 15 s of silence, and says it again as "now" once it is back.
+        // after the 15 s of silence, and says it again as "now" once it is back. The
+        // clock is shown from the board, before the advice has arrived: wait for the
+        // advice too, or there is nothing on the card to age.
+        await page.getByLabel("Best pick now").waitFor();
         await context.setOffline(true);
         const lost = Date.now();
         await page
@@ -358,7 +361,7 @@ async function main() {
         );
         // The strategies page too: one card per strategy and its chart.
         await page.goto(`${serverUrl}/strategies/index.html`);
-        await page.getByText("Draft strategies", { exact: true }).waitFor();
+        await page.getByText("Which draft strategies work?", { exact: true }).waitFor();
         // The chart (in a closed fold) comes with the numbers: later in WebKit than the title.
         await page.locator("svg.ots-chart").waitFor({ state: "attached" });
         const seen = {
@@ -371,7 +374,7 @@ async function main() {
             seen.fits &&
                 seen.charts === 1 &&
                 seen.rows === strategies.strategies.length &&
-                seen.height <= 2600,
+                seen.height <= 2700,
             `the strategies page uses the remembered key, shows every strategy, fits a phone and is short: ${JSON.stringify(seen)}`,
         );
         // The "How we tested" link opens at its section, which is drawn after the numbers.

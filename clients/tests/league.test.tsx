@@ -1,5 +1,5 @@
 import { addLeague, startOn } from "./more-tabs";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { WaiverAdvice } from "../src/core/api.gen";
@@ -757,7 +757,11 @@ describe("ESPN leagues", () => {
     fireEvent.click(await screen.findByRole("button", { name: /^Sunday League/ }));
     expect(await screen.findByText("Sunday League")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Switch league" }));
-    expect(await screen.findByRole("button", { name: /^Sunday League/ })).toBeTruthy();
+    expect(
+      within(document.getElementById("otl-chooser")!).getByRole("button", {
+        name: /^Sunday League/,
+      }),
+    ).toBeTruthy();
     // The stand-in name says no more than our own words, so those stay.
     expect(screen.getByRole("button", { name: /^ESPN league 1754697/ })).toBeTruthy();
   });

@@ -45,6 +45,8 @@ export function Empty(props: {
   /** The heading's id (default `ots-empty-title`). */
   readonly headingId?: string;
   readonly children: ComponentChildren;
+  /** What goes under the sentence in place of the button. */
+  readonly below?: ComponentChildren;
   /** The one amber button. */
   readonly action?: {
     readonly label: string;
@@ -53,12 +55,10 @@ export function Empty(props: {
     /** Another site: opens beside this page. */
     readonly newTab?: boolean;
   };
-  /** The one link, under the button: a page, or something to do on this one. */
+  /** The one link, under the button. */
   readonly link?: { readonly label: string } & (
     { readonly href: string } | { readonly onClick: () => void }
   );
-  /** Said between the sentence and the button. */
-  readonly below?: ComponentChildren;
 }): JSX.Element {
   const { action, link } = props;
   const id = props.headingId ?? "ots-empty-title";

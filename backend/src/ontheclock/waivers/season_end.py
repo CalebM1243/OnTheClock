@@ -70,3 +70,9 @@ def two_week_matchup(settings: Mapping[str, float], week: int, teams: int) -> bo
     first = start if round_type == 2 else start + rounds - 1
     last = start + 2 * rounds - 1 if round_type == 2 else first + 1
     return first <= week <= last
+
+
+def sleeper_long_matchups(settings: Mapping[str, float], teams: int) -> dict[int, tuple[int, int]]:
+    """Each week of a Sleeper matchup that lasts two weeks, with both of its weeks."""
+    weeks = [w for w in range(1, LAST_NFL_WEEK + 1) if two_week_matchup(settings, w, teams)]
+    return {week: pair for pair in zip(weeks[::2], weeks[1::2], strict=False) for week in pair}

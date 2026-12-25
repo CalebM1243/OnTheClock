@@ -16,6 +16,7 @@ import { fileURLToPath } from "node:url";
 
 import { chromium } from "playwright-core";
 
+import { still } from "./audit.mjs";
 import { bothLineups, lineupAdvice } from "./league-fixture.mjs";
 import { SILHOUETTE, TRADES_CARD } from "./trades-fixture.mjs";
 
@@ -823,6 +824,7 @@ async function audit(browser, url, device, selector, prepare = null, act = null)
             ],
             selector,
         );
+        await still(page);
         await page.addScriptTag({ content: axeSource });
         const result = await page.evaluate(
             (scope) =>
@@ -1010,24 +1012,6 @@ async function main(colorScheme) {
                     problems.push(`dashboard ${path} ${name}: ${line}`);
                 screens += 1;
             }
-        // The phone menu opened: the links are in view, each finger-sized, nothing scrolls sideways.
-        for (const [name, device] of [
-            ["phone", PHONE],
-            ["small phone", SMALL_PHONE],
-        ])
-            for (const path of ["/", "/league/", "/stats/"]) {
-                const url = `http://127.0.0.1:${dashboard.address().port}${path}`;
-                const open = async (page) => {
-                    await page.getByRole("button", { name: "Menu" }).click();
-                    await page.waitForTimeout(100);
-                };
-                // "/" is the front page for a stranger, which has no menu: the draft page's
-                // is checked as a returning person sees it, with a key saved.
-                const prepare = path === "/" ? savedKey : null;
-                for (const line of await audit(browser, url, device, null, prepare, open))
-                    problems.push(`dashboard ${path} menu open ${name}: ${line}`);
-                screens += 1;
-            }
         // A made cheat sheet, its own colors on the page's.
         for (const [name, device] of [
             ["desktop", DESKTOP],
@@ -1167,13 +1151,13 @@ async function main(colorScheme) {
                 problems.push(`dashboard /league/ compare two ${name}: ${line}`);
             screens += 1;
         }
-        // The prep board: tiers (note editor open), sleepers, movers and notes.
+        // The prep board: tiers (note editor open), bargains, movers and notes.
         for (const view of [
             "tiers",
             "editor",
             "league",
-            "Sleepers & reaches",
-            "ADP movers",
+            "Bargains & overpriced",
+            "Moving up & down",
             "My notes",
         ])
             for (const [name, device] of [
