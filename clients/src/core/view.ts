@@ -2597,7 +2597,7 @@ function shownClock(
 ): ClockView | null {
   return followingStopped(state)
     ? null
-    : clockView(snapshot, managerId, nowMs, choosingSlot(state));
+    : clockView(snapshot, managerId, nowMs - aheadOfSleeper(state), choosingSlot(state));
 }
 
 /** Words for a chosen team that is not in the draft; null when it is, or none chosen. */

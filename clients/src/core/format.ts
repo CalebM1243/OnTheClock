@@ -56,9 +56,12 @@ export function ordinal(n: number): string {
   }
 }
 
-/** "0:52", "12:05". */
+/** "0:52", "12:05"; a slow draft's "7 h 59 min" or "1 d 3 h". */
 export function clockText(seconds: number): string {
   const whole = Math.max(0, Math.floor(seconds));
+  if (whole >= 86_400)
+    return `${Math.floor(whole / 86_400)} d ${Math.floor((whole % 86_400) / 3600)} h`;
+  if (whole >= 3600) return `${Math.floor(whole / 3600)} h ${Math.floor((whole % 3600) / 60)} min`;
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
 }
 

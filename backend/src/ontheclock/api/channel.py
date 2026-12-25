@@ -6,7 +6,8 @@ second or two. The channel turns that around. One connection per client, and the
 sends:
 
 * ``{"type": "live", "feed": ..., "feedError": ..., "snapshot": {...}}``: the same body
-  as ``/live``, once on connect and again whenever the board or the feed's state
+  as ``/live`` (plus ``sentAt``, the server's clock), once on connect and again
+  whenever the board or the feed's state
   changes. Each one replaces the last (a restarted feed counts its versions from zero);
 * ``{"type": "availability", "report": {...}}``: the same body as ``/availability`` for
   the team the client named, after every change, and again when the managers' past
@@ -96,6 +97,7 @@ import time
 from collections import Counter
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Annotated, Any, Literal, Protocol
 from weakref import WeakKeyDictionary
 
@@ -194,6 +196,13 @@ class LiveMessage(LiveDraft):
     """The longest this connection goes without a message (a ``beat`` when nothing else
     is new). A client hearing nothing for a few times this may take it as dead. Older
     servers leave it out, and send no beats."""
+
+
+def sent_now(frame: str) -> str:
+    """``frame`` (a ``live`` message) with ``sentAt``, the server's clock as it goes out:
+    a client compares the board's times with it, not with the device's own clock. Added
+    here because the board's text is built once and sent to every connection."""
+    return f'{frame[:-1]},"sentAt":"{datetime.now(UTC).isoformat(timespec="milliseconds")}"}}'
 
 
 BEAT = '{"type":"beat"}'
@@ -844,7 +853,7 @@ class _Connection:
         engine = session.engine
         key, frame = channels.live_frame(session, engine)
         if (session, key) != self.sent_live:
-            await self.send(frame)
+            await self.send(sent_now(frame))
             self.sent_live = (session, key)
             # A new board waits for advice from here (one shown again, as when the feed
             # stops, does not; nor does a board that comes while one already waits:

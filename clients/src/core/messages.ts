@@ -37,6 +37,9 @@ export type LiveMessage = LiveDraft & {
   /** The longest the server lets the connection go without a message (older servers
    * leave this out, and send no beats). */
   readonly beatSeconds?: number;
+  /** The server's clock as the message went out, so a device with a wrong clock still
+   * counts the pick down (older servers leave it out). */
+  readonly sentAt?: string;
 };
 export interface AvailabilityMessage {
   readonly type: "availability";
@@ -604,6 +607,7 @@ function checkLive(problems: string[], value: Json): void {
     "takesHints",
   );
   need(problems, isMissingOr(value.beatSeconds, isNumber), "beatSeconds");
+  need(problems, isMissingOr(value.sentAt, isTime), "sentAt");
   checkSnapshot(problems, value.snapshot);
 }
 

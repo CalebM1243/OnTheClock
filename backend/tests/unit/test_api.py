@@ -1303,6 +1303,8 @@ def test_the_channel_pushes_the_board_and_predictions_as_picks_are_made(
         assert board["snapshot"]["picksMade"] == 10
         # The body /live gives, that the channel takes pick hints, and how often it
         # says something at least (a beat when nothing is new).
+        sent_at = datetime.fromisoformat(board.pop("sentAt"))  # when it went out
+        assert abs((datetime.now(UTC) - sent_at).total_seconds()) < 60
         assert board == {
             "type": "live",
             "takesHints": True,

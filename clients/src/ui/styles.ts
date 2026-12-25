@@ -68,6 +68,8 @@ export const PANEL_CSS = `
 .otc-clock-time { font-weight: 700; font-size: 32px; line-height: 1; color: var(--soft); flex-shrink: 0; padding: 6px 0; }
 .otc-clock[data-mode="mine"] .otc-clock-time { font-size: 40px; color: var(--accent-ink); }
 .otc-clock-time[data-low="true"] { color: var(--low); }
+/* A slow draft's "7 h 59 min": small and on one line, so the headline keeps its width. */
+.otc-clock .otc-clock-time[data-long="true"] { font-size: 18px; white-space: nowrap; }
 .otc-clock[data-mode="mine"] .otc-clock-time[data-low="true"] { margin-right: -8px; padding: 6px 8px; border-radius: 10px; background: var(--accent-ink); color: var(--accent); }
 
 .otc-notice { margin: 12px 12px 0; padding: 12px 16px; border-radius: 14px; background: var(--notice-bg); color: var(--notice-text); font-size: 13px; display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-shrink: 0; overflow-wrap: anywhere; }

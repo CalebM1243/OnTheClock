@@ -236,6 +236,7 @@ function Clock(props: { readonly clock: ClockView; readonly behind: boolean }) {
         <span
           class="otc-clock-time display num"
           data-low={low ? "true" : "false"}
+          data-long={clock.secondsLeft >= 3600 ? "true" : "false"}
           title="Estimated from when the last pick was seen"
           role="timer"
           aria-label={`About ${clock.secondsLeft} seconds left`}

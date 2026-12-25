@@ -306,6 +306,18 @@ function goneAfter(
   return gone;
 }
 
+/** A board says when the server sent it: with when it was heard, that is how far this
+ * device's clock runs from the true time (as for an auction's block). */
+function clockHeard(
+  state: DraftState,
+  message: LiveMessage,
+  heardAt: number | undefined,
+): DraftState {
+  const sentAt = message.sentAt === undefined ? Number.NaN : Date.parse(message.sentAt);
+  const sleeperLag = lagHeard(state.sleeperLag, sentAt, heardAt);
+  return sleeperLag === state.sleeperLag ? state : { ...state, sleeperLag };
+}
+
 function liveHeard(state: DraftState, message: LiveMessage): DraftState {
   const before = state.live?.snapshot;
   const after = message.snapshot;
@@ -344,7 +356,7 @@ function applyMessage(
 ): DraftState {
   switch (message.type) {
     case "live":
-      return liveHeard(state, message);
+      return clockHeard(liveHeard(state, message), message, heardAt);
     case "availability": {
       const report = { ...state, report: message.report, noReport: null };
       const later = state.saidAt === null || message.report.engineVersion > state.saidAt;
