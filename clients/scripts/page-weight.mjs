@@ -23,10 +23,12 @@ import {
     rmSync,
     statSync,
     symlinkSync,
+    unlinkSync,
     writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { resolve, dirname, join, relative, basename } from "node:path";
+import { pathToFileURL } from "node:url";
 import { gzipSync } from "node:zlib";
 
 const BUDGETS = "page-weight.json";
@@ -189,16 +191,16 @@ function writeRaise() {
     const now = measure(resolve(clients, "dist/dashboard"));
     const work = mkdtempSync(join(tmpdir(), "weight-base-"));
     let before;
+    const borrowed = join(work, "clients/node_modules");
     try {
         git("worktree", "add", "--detach", work, base);
-        symlinkSync(
-            resolve(clients, "node_modules"),
-            join(work, "clients/node_modules"),
-            "junction",
-        );
+        symlinkSync(resolve(clients, "node_modules"), borrowed, "junction");
         build(join(work, "clients"));
         before = measure(join(work, "clients/dist/dashboard"));
     } finally {
+        // The link goes first: on Windows, removing the worktree can follow it and
+        // delete what it points to, this checkout's own node_modules.
+        if (existsSync(borrowed)) unlinkSync(borrowed);
         git("worktree", "remove", "--force", work);
     }
     const raise = raiseFor(now, before, limits(import.meta.dirname, name));
@@ -248,7 +250,7 @@ function check() {
     process.exit(bad === 0 ? 0 : 1);
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     if (process.argv.includes("--raise")) writeRaise();
     else if (process.argv.includes("--fold")) fold(import.meta.dirname);
     else check();
