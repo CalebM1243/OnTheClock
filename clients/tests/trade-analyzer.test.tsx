@@ -327,6 +327,36 @@ describe("trade analyzer page", () => {
     await waitFor(() => expect(screen.queryByText("What this trade changes")).toBeNull());
   });
 
+  it("drops an answer that lands after the picks changed", async () => {
+    let land: () => void = () => undefined;
+    const fetchFn: LeagueFetch = (url) =>
+      url.endsWith("/trade-analysis")
+        ? new Promise((resolve) => {
+            land = () => resolve(answer(200, ANALYSIS));
+          })
+        : Promise.resolve(answer(200, TRADE_LEAGUE));
+    render(
+      <TradeAnalyzer
+        serverUrl={SERVER}
+        fetch={fetchFn}
+        token={TOKEN}
+        platform="sleeper"
+        leagueId={LEAGUE}
+        username="me_user"
+      />,
+    );
+    await sidesReady();
+    fireEvent.click(screen.getByLabelText(/Star Back/));
+    fireEvent.click(screen.getByLabelText(/Other Back/));
+    fireEvent.click(screen.getByRole("button", { name: "Analyze trade" }));
+    fireEvent.click(screen.getByLabelText(/Wide One/));
+    await act(async () => {
+      land();
+      await new Promise((done) => setTimeout(done, 0));
+    });
+    expect(screen.queryByText("What this trade changes")).toBeNull();
+  });
+
   it.each([
     ["ESPN, passed", { deadlineAt: "2026-12-02T17:00:00Z" }, "2026-12-15T12:00:00Z", /passed/],
     ["Sleeper, passed", { deadlineWeek: 8 }, "2026-11-01T12:00:00Z", /passed/],

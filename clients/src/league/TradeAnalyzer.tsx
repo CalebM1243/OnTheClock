@@ -9,7 +9,7 @@ import { Problem } from "../site/Problem";
 import { Stale } from "./Stale";
 import { PicturesFrom } from "./pics";
 import type { JSX } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useState, useRef } from "preact/hooks";
 
 import type { TradeIdeaOut, TradeLeagueOut, TradeTeamOut } from "../core/api.gen";
 import { ANALYZER_CSS } from "./analyzer.styles";
@@ -169,7 +169,12 @@ function TradeBuilder(props: TradeAnalyzerProps & { readonly league: TradeLeague
   const [named, setNamed] = useState<NamedPlayer | null>(null);
   const [canFind, setCanFind] = useState<boolean | null>(null);
   const [view, setView] = useView(canFind);
-  const picks = useTradePicks(league, () => setResult(null));
+  // Only the newest ask may answer: a change of picks, or another analyze, makes it old.
+  const latest = useRef(0);
+  const picks = useTradePicks(league, () => {
+    latest.current += 1;
+    setResult(null);
+  });
   const a = league.teams.find((t) => t.teamId === picks.teamA);
   const b = league.teams.find((t) => t.teamId === picks.teamB);
   const ready = a !== undefined && b !== undefined && picks.givesA.size + picks.givesB.size > 0;
@@ -183,7 +188,11 @@ function TradeBuilder(props: TradeAnalyzerProps & { readonly league: TradeLeague
       bGives: [...picks.givesB],
     };
     const { fetch, serverUrl, token, platform, leagueId } = props;
-    void analyzeTrade(fetch, serverUrl, token, platform, leagueId, trade).then(setResult);
+    latest.current += 1;
+    const asked = latest.current;
+    void analyzeTrade(fetch, serverUrl, token, platform, leagueId, trade).then((answer) => {
+      if (latest.current === asked) setResult(answer);
+    });
   };
   const picked = ready ? pickedLine(league, picks) : null;
   return (
