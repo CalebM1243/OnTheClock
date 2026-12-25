@@ -7,6 +7,7 @@ import { howSureText, type Sureness } from "../src/league/HowSure";
 import { WEEK_CSS } from "../src/league/week.styles";
 import {
   barChances,
+  leftLine,
   MatchupCard,
   oddsSentence,
   resultText,
@@ -297,5 +298,57 @@ describe("before the first kickoff", () => {
   it("says once that the numbers are projections", () => {
     render(<MatchupCard lineup={BASE} changes={0} />);
     expect(document.querySelector(".otl-match-proj")?.textContent).toContain("projected");
+  });
+});
+
+describe("who is still to play", () => {
+  const live = (over: object) =>
+    ({
+      ...BASE,
+      live: {
+        known: true,
+        points: 12.2,
+        opponentPoints: 31.8,
+        left: 8,
+        opponentLeft: 8,
+        ended: false,
+        unscored: false,
+        rough: true,
+        asOf: null,
+        ...over,
+      },
+    }) as LineupOut;
+  const line = () => document.querySelector(".otl-left");
+
+  it.each([
+    ["both sides playing", {}, "8 of yours and 8 of theirs left."],
+    ["theirs done", { left: 3, opponentLeft: 0 }, "They are done. 3 of yours left."],
+    ["yours done", { left: 0, opponentLeft: 2 }, "You are done. 2 of theirs left."],
+    ["no opponent, or a guillotine league", { opponentLeft: null }, "8 of yours left."],
+    ["an older ESPN read", { unscored: true }, "8 of yours and 8 of theirs left."],
+  ])("%s", (_, over, text) => {
+    card(live(over));
+    expect(line()?.textContent).toBe(text);
+    expect(document.querySelector(".otl-mside-under")?.textContent).toBe("projected 96.4");
+  });
+
+  it("goes once the week is over", () => {
+    card(live({ left: 0, opponentLeft: 0 }));
+    expect(line()).toBeNull();
+    expect(leftLine(live({ left: 0, opponentLeft: null }))).toBe("");
+  });
+
+  it("is not there before the first kickoff", () => {
+    card(BASE);
+    expect(line()).toBeNull();
+  });
+
+  it("leaves the projection out where there is none, never null", () => {
+    card({ ...live({}), opponentPoints: null });
+    expect(document.querySelectorAll(".otl-mside-under").length).toBe(1);
+    cleanup();
+    card({ ...live({}), startersKnown: false });
+    expect(document.querySelector(".otl-mside-under")).toBeNull();
+    expect(document.body.textContent).not.toMatch(/null|NaN/);
   });
 });

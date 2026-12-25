@@ -94,8 +94,14 @@ lineup changes add) and the sentence under it. It shows only what is known: no o
 odds, a guillotine league or a knocked-out team each leave out what they lack. A job row is one
 button: a position tag (`ot-pos`), what to do in bold, the rest small, and the points on the
 right with how long they hold ("this week", "next weeks"). "How sure are we?" is one fold: its
-closed line (`howSureShort`) and its open sentences (`howSureText`) come from the same case. From
-900 px wide, the jobs sit left and "Best lineup" (`BestLineup.tsx`) on the right.
+closed line (`howSureShort`) and its open sentences (`howSureText`) come from the same case.
+
+Under the jobs on a phone, "Your starters" shows the lineup as it is set: one face a starter, an
+amber ring on each one to take out, a dashed circle for an empty slot, and one line ("9 set, best
+lineup 128.1", or "3 playing, 2 done, 4 to come" once games start). A face opens the player view
+and the rest of the card opens Lineup, which has the full table. From
+900 px wide, the jobs sit left and "Your starters" (`Starters.tsx`) on the right, both as tall
+as the taller one.
 
 The Lineup tab opens with `MatchupCard` (its heading is the card's title), then Fix first, Changes
 to make, the amber button inside that group, the "How sure are we?" fold (`Sure.tsx`), Best lineup,
