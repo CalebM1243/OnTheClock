@@ -631,7 +631,8 @@ class Context:
                             if w in self.scores) - total) <= 1.0
                     for t, total in totals.items()
                 )  # fmt: skip
-                best = max(best, (agree, first, last))
+                # Of runs that agree equally, the shortest: a week still to come adds nothing.
+                best = max(best, (agree, first, last), key=lambda b: (b[0], b[1], -b[2]))
         span = weeks or sorted(self.scores)
         gaps = [
             total - sum(self.scores.get(w, {}).get(t, 0) for w in span)
