@@ -1,6 +1,6 @@
 /**
  * What became of your own waiver claims in the last run (issue #1715, Sleeper): one closed
- * line at the top of This week, under how last week ended. The server says which claims are
+ * line on This week, under the score card. The server says which claims are
  * certain and until when it is news (waivers/claims.py); here are the words.
  */
 import type { JSX } from "preact";
