@@ -91,6 +91,8 @@ const KEPT = [
   "ontheclock.practice.hand.v1",
   "ontheclock.theme.v1",
   "ontheclock.front.signedin.v1",
+  // When What's new was last opened: about the site, not a league (#1349).
+  "ontheclock.whatsnew.v1",
 ];
 
 function sources(dir: string): string[] {

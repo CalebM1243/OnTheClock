@@ -12,7 +12,7 @@ import { Problem } from "../site/Problem";
 import { Fragment, type JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
-import { BrowserFirst } from "../ui/BrowserFirst";
+import { GoogleButton } from "../ui/GoogleButton";
 import type { AccountDataOut, DeletedOut, ImportedLeagueOut, KeptOut } from "../core/api.gen";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import { startHref, useAccountProbe } from "../site/account-probe";
@@ -23,6 +23,8 @@ import { signOutHere } from "../site/sign-out";
 import { EXTENSION_PAGE } from "../getext/load";
 import { GetExtension } from "../ui/GetExtension";
 import { SiteFooter } from "../ui/SiteNav";
+import { ThemeSwitch } from "../ui/ThemeSwitch";
+import { NewsRow } from "./NewsRow";
 import {
   confirms,
   dayText,
@@ -93,6 +95,8 @@ export function AccountApp(props: AccountAppProps): JSX.Element {
   return (
     <div class="ots-frame">
       <PageHeader page="account" heading="Account" />
+      {/* With the account, not before it, so nothing moves under a reader's eye. */}
+      {deleted === null && loaded !== null && <NewsRow storage={storage} />}
       {deleted !== null ? (
         <Deleted result={deleted} />
       ) : (
@@ -116,11 +120,6 @@ export function AccountApp(props: AccountAppProps): JSX.Element {
           />
         </>
       )}
-      <p class="ota-links">
-        <a href="../privacy/">Privacy policy</a>
-        <a href="../terms/">Terms of use</a>
-        <a href="../guide/">User guide</a>
-      </p>
       <SiteFooter current="/app/account/" />
     </div>
   );
@@ -217,12 +216,23 @@ function Account(props: {
     <div class="ots-page ots-cards2">
       <YourAccount data={data} onSignOut={props.onSignOut} />
       <OnYourDevices data={data} alerts={props.alerts} />
-      {/* Room for the Colors control (#1168) and a later card (#1192). */}
+      <Colors />
+      {/* Room for a later card (#1192). */}
       <div class="ota-slot" data-slot="after-devices" />
       <WhatWeKeep data={data} />
       {props.shared}
       <DeleteSection name={data.name} onDelete={props.onDelete} onDeleted={props.onDeleted} />
     </div>
+  );
+}
+
+/** The color switch on a phone, where the footer leaves its copy out. */
+function Colors(): JSX.Element {
+  return (
+    <section class="ots-card ota-colors" aria-labelledby="ota-colors">
+      <h2 id="ota-colors">Colors</h2>
+      <ThemeSwitch idPrefix="account" />
+    </section>
   );
 }
 
@@ -518,11 +528,5 @@ function Deleted(props: { readonly result: DeletedOut }): JSX.Element {
 /** Google's button, only where the server offers it. */
 function GoogleLink(): JSX.Element | null {
   if (useAccountProbe()?.google !== true) return null;
-  return (
-    <BrowserFirst href={startHref("/app/account/")}>
-      <a class="otd-google" href={startHref("/app/account/")}>
-        Sign in with Google
-      </a>
-    </BrowserFirst>
-  );
+  return <GoogleButton href={startHref("/app/account/")} />;
 }

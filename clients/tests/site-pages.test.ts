@@ -102,9 +102,10 @@ describe("every page's header", () => {
       }
     };
     walk(resolve("src"));
-    // 14 pages draw the shared header: every page of the site but the three script-free ones
+    // 15 pages draw the shared header: every page of the site but the three script-free ones
     // (the 13th is the extension page, /app/extension/, reached from the "no league" texts;
-    // the 14th is the report form, /app/problem/, reached from every footer).
-    expect(seen).toHaveLength(14);
+    // the 14th is the report form, /app/problem/, reached from every footer;
+    // the 15th is What's new, /app/new/).
+    expect(seen).toHaveLength(15);
   });
 });

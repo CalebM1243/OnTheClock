@@ -96,7 +96,7 @@ async function main() {
         const heading = page.getByRole("heading", { level: 1 });
         await heading.waitFor();
         const button = page.getByRole("link", { name: /Sign in with Google/ }).first();
-        await page.getByText("Sign in with Google (invite only)").first().waitFor();
+        await page.getByText("Use the Google account you were invited with.").first().waitFor();
         check(
             (await page.title()) === "Handcuff: Fantasy Football Helper",
             "the page is titled for the front page",
@@ -140,13 +140,16 @@ async function main() {
             "it says it works with Sleeper and ESPN, only reads, is free and is not theirs",
         );
         for (const [name, href] of [
-            ["Guide", "guide/"],
-            ["Privacy", "privacy/"],
-            ["Terms", "terms/"],
-            ["Contact", "privacy/#contact"],
+            ["Guide", "/app/guide/"],
+            ["Privacy", "/app/privacy/"],
+            ["Terms", "/app/terms/"],
+            ["Contact", "/app/privacy/#contact"],
         ]) {
             check(
-                (await page.getByRole("link", { name, exact: true }).getAttribute("href")) === href,
+                (await page
+                    .locator("footer.ot-sitefoot")
+                    .getByRole("link", { name, exact: true })
+                    .getAttribute("href")) === href,
                 `the ${name} link is there`,
             );
         }
@@ -336,14 +339,14 @@ async function main() {
         phone3.setDefaultTimeout(WAIT);
         run = await open({ signedIn: false, google: true, signup: "full" }, phone3);
         await run.page
-            .getByText(/Sign in with Google \(full for new people\)/)
+            .getByText(/Full for new people\. Have an account\? Sign in\./)
             .first()
             .waitFor();
         await run.page
             .getByText(/full for new people right now/)
             .first()
             .waitFor();
-        check(true, "full: the button and the line say it is full for new people");
+        check(true, "full: both lines beside the buttons say it is full for new people");
         await phone3.close();
         const phone4 = await browser.newContext({
             viewport: { width: 390, height: 844 },

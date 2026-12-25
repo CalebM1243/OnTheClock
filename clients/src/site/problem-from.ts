@@ -50,6 +50,7 @@ export const PROBLEM_FROM = [
   "guide",
   "privacy",
   "terms",
+  "new",
   "account",
   "extension",
   "extension-settings",

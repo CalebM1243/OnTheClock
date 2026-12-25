@@ -181,6 +181,7 @@ def test_robots_txt_lists_only_the_front_page_guide_privacy_and_terms(dashboard:
         "Allow: /app/guide/",
         "Allow: /app/privacy/",
         "Allow: /app/terms/",
+        "Allow: /app/new/",
         "Disallow: /",
     ]
     # Nothing a person's account or league lives at is allowed.

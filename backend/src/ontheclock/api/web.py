@@ -85,10 +85,11 @@ ROBOTS_TXT = (
     "Allow: /app/guide/\n"
     "Allow: /app/privacy/\n"
     "Allow: /app/terms/\n"
+    "Allow: /app/new/\n"
     "Disallow: /\n"
 )
-"""What search engines may list: the front page, the guide, the privacy notice and the
-terms, plus the scripts and pictures the front page is drawn from (it is built by its
+"""What search engines may list: the front page, the guide, the privacy notice, the
+terms and What's new, plus the scripts and pictures the front page is drawn from (it is built by its
 scripts, so a crawler that can't fetch them sees an empty page). Everything else (the
 pages that need a league, the API, ``/admin``) is kept out. Robots rules are a request,
 not a lock: every other page still asks for a sign-in."""

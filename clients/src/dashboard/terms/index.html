@@ -196,6 +196,18 @@
                 color: var(--ot-muted);
                 text-decoration: none;
             }
+            .site-mark {
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                gap: 8px;
+                width: 100%;
+                margin: 0 0 4px;
+                font-family: "Barlow Condensed", "Barlow Condensed Fallback", sans-serif;
+                font-size: 24px;
+                font-weight: 700;
+                line-height: 1;
+            }
             .site-foot a:hover {
                 color: var(--ot-text);
             }
@@ -235,8 +247,7 @@
                     box-sizing: border-box;
                 }
             }
-            .site-tabs,
-            .site-foot a.site-phone {
+            .site-tabs {
                 display: none;
             }
             @media (max-width: 720px), (max-height: 450px) and (pointer: coarse) {
@@ -249,11 +260,13 @@
                     justify-content: center;
                     gap: 0 12px;
                 }
-                .site-foot a,
-                .site-foot a.site-phone {
-                    display: inline-flex;
+                .site-foot a {
                     justify-content: center;
                     text-align: center;
+                }
+                .site-foot a:last-of-type:nth-of-type(odd),
+                .site-mark {
+                    grid-column: 1 / -1;
                 }
                 .site-tabs {
                     display: grid;
@@ -676,10 +689,77 @@
             >
         </nav>
         <footer class="site-foot" aria-label="More Handcuff pages">
-            <a class="site-phone" href="/app/guide/">Guide</a>
+            <p class="site-mark">
+                <svg
+                    width="20"
+                    height="20"
+                    viewBox="12 12 72 72"
+                    fill="none"
+                    aria-hidden="true"
+                    focusable="false"
+                >
+                    <mask
+                        id="foot-ott-a"
+                        maskUnits="userSpaceOnUse"
+                        x="0"
+                        y="0"
+                        width="96"
+                        height="96"
+                    >
+                        <rect width="96" height="96" fill="white" />
+                        <path d="M24 48Q48 21 72 48Q48 75 24 48Z" fill="black" />
+                    </mask>
+                    <g mask="url(#foot-ott-a)">
+                        <rect
+                            x="17"
+                            y="16"
+                            width="17"
+                            height="64"
+                            rx="8.5"
+                            fill="var(--ot-mark-starter, #ffb224)"
+                        />
+                        <rect
+                            x="62"
+                            y="16"
+                            width="17"
+                            height="64"
+                            rx="8.5"
+                            fill="var(--ot-mark-backup, #f6f1e6)"
+                        />
+                    </g>
+                    <mask
+                        id="foot-ott-b"
+                        maskUnits="userSpaceOnUse"
+                        x="0"
+                        y="0"
+                        width="96"
+                        height="96"
+                    >
+                        <path d="M29.5 48Q48 26 66.5 48Q48 70 29.5 48Z" fill="white" />
+                        <path
+                            d="M41 48H55M44 44v8M52 44v8"
+                            stroke="black"
+                            stroke-width="2.6"
+                            stroke-linecap="round"
+                        />
+                    </mask>
+                    <rect
+                        x="24"
+                        y="30"
+                        width="48"
+                        height="36"
+                        fill="var(--ot-mark-starter, #ffb224)"
+                        mask="url(#foot-ott-b)"
+                    />
+                </svg>
+                Handcuff
+            </p>
+            <a href="/app/guide/">Guide</a>
             <a href="/app/dynasty/">Dynasty trades</a>
             <a href="/app/privacy/">Privacy</a>
             <a href="/app/terms/" aria-current="page">Terms</a>
+            <a href="/app/privacy/#contact">Contact</a>
+            <a href="/app/new/">What's new</a>
             <a href="/app/problem/?from=terms">Report a problem</a>
         </footer>
     </body>

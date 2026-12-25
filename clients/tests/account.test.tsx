@@ -349,11 +349,9 @@ describe("the page", () => {
 
   it("links the privacy policy and the terms", async () => {
     render(<AccountApp serverUrl={BASE} storage={withKey()} fetch={server().fetch} />);
-    const links = await screen.findAllByRole("link", { name: "Privacy policy" });
-    expect(links[0]?.getAttribute("href")).toBe("../privacy/");
-    expect(screen.getByRole("link", { name: "Terms of use" }).getAttribute("href")).toBe(
-      "../terms/",
-    );
+    const links = await screen.findAllByRole("link", { name: "Privacy" });
+    expect(links[0]?.getAttribute("href")).toBe("/app/privacy/");
+    expect(screen.getByRole("link", { name: "Terms" }).getAttribute("href")).toBe("/app/terms/");
   });
 });
 

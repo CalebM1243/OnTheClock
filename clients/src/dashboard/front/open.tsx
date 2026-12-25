@@ -3,6 +3,7 @@
 import { render } from "preact";
 
 import { RESET_CSS, TOKENS_CSS } from "../../site/tokens";
+import { SITE_NAV_CSS } from "../../ui/SiteNav";
 import { loadRemembered, saveRemembered } from "../remembered";
 import { Front, FRONT_CSS } from "./FrontPage";
 import { noteSignedIn } from "./stranger";
@@ -26,7 +27,7 @@ function failed(): HTMLElement {
 
 export function openFront(host: HTMLElement): void {
   const style = document.createElement("style");
-  style.textContent = TOKENS_CSS + RESET_CSS + FRONT_CSS;
+  style.textContent = TOKENS_CSS + RESET_CSS + FRONT_CSS + SITE_NAV_CSS;
   document.head.append(style);
   // Fetch the draft page first and take the front page's styles away only when it is here,
   // so a refused download leaves a working page, not a bare one. One more try, then say so.

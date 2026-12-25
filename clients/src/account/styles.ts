@@ -1,4 +1,5 @@
 import { TWO_FROM } from "../site/wide";
+import { PHONE } from "../ui/SiteNav";
 
 /** The account page's own styles, over the shared site look and the stats page's. */
 export const ACCOUNT_CSS = `
@@ -29,6 +30,13 @@ export const ACCOUNT_CSS = `
 .ots-card .ota-more { display: flex; flex-wrap: wrap; gap: 0 var(--ot-space-6); margin: 0 0 var(--ot-space-2); }
 .ota-more a { display: inline-flex; align-items: center; min-height: 44px; }
 .ota-slot:empty { display: none; }
+.ota-news { display: flex; align-items: center; gap: var(--ot-space-3); min-height: 56px; box-sizing: border-box; margin-bottom: var(--ot-space-3); color: var(--ot-text); text-decoration: none; }
+.ota-news span:nth-child(2) { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+.ota-news small { color: var(--ot-text-2); font-size: var(--ot-text-sm); }
+/* The color switch: on a phone it lives here, on a computer in the header and footer. */
+.ota-colors { display: none; }
+.ota-colors .ot-theme-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@media ${PHONE} { .ota-colors { display: block; } }
 .ota-fold { margin-top: var(--ot-space-3); }
 .ota-fold summary { cursor: pointer; min-height: var(--ot-control); display: flex; align-items: center; font-weight: 600; }
 .ota-fold .ota-fold { margin-left: var(--ot-space-3); }
@@ -37,6 +45,4 @@ export const ACCOUNT_CSS = `
 .ota-form .ota-delete { background: var(--ot-bad); color: var(--ot-bad-ink); }
 .ota-form .ota-delete:disabled { background: var(--ot-raised); color: var(--ot-muted); border: 1px solid var(--ot-line); cursor: not-allowed; }
 .ots-meaning a { padding: var(--ot-space-3) 0; }
-.ota-links { display: flex; gap: 18px; flex-wrap: wrap; margin-top: var(--ot-space-6); }
-.ota-links a { display: inline-flex; align-items: center; min-height: var(--ot-control); font-size: var(--ot-text-sm); font-weight: 600; }
 `;

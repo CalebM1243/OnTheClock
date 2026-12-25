@@ -20,6 +20,7 @@ export const WIDE_CSS = `
   :where(.ots-frame) :where(p) { max-width: 85ch; }
   .ots-frame > .ot-sitefoot { align-items: center; justify-content: flex-start; margin-inline: 0; }
   .ots-frame > .ot-sitefoot a:first-of-type { margin-left: -12px; }
+  .ot-sitefoot > .ot-sitefoot-mark { width: auto; margin: 0 var(--ot-space-3) 0 0; }
   .ot-sitefoot > .ot-theme-foot { order: 1; width: auto; margin: 0 0 0 auto; }
 }
 @media ${TWO_FROM} {

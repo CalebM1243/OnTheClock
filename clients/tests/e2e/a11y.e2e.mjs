@@ -976,6 +976,7 @@ async function main(colorScheme) {
             "/cheatsheet/",
             "/privacy/",
             "/terms/",
+            "/new/",
             "/guide/",
         ])
             for (const [name, device] of [
