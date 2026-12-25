@@ -73,8 +73,16 @@ function ChanceBar(props: {
   );
 }
 
+/** Whether either side can still replace a starter who was ruled out, though nobody set is
+ * left to play. Yours: his game is still to come (the server drops him from `holes` at his
+ * kickoff). Theirs: a bench player who hasn't started fits (`oddsIfTheyFix`). */
+const canStillFill = (lineup: LineupOut): boolean =>
+  lineup.oddsIfTheyFix !== null ||
+  lineup.holes.some((hole) => typeof hole.player?.kickoff === "string");
+
 /** Where the week stands: "before" (nothing scored, or not known), "live" (games under way),
- * "read" (scores as of an older ESPN read) or "final" (nobody on either side left to play). */
+ * "read" (scores as of an older ESPN read) or "final" (nobody on either side left to play, or to
+ * replace). */
 export type Stage = "before" | "live" | "read" | "final";
 
 export function stageOf(lineup: LineupOut): Stage {
@@ -82,6 +90,7 @@ export function stageOf(lineup: LineupOut): Stage {
   if (live === undefined || live === null || !live.known) return "before";
   if (live.unscored || live.ended) return "read";
   if (lineup.opponent === null || live.left !== 0 || live.opponentLeft !== 0) return "live";
+  if (canStillFill(lineup)) return "live";
   // A matchup that has an opponent but no odds lasts two weeks, and these are one week's
   // scores: nobody has won yet.
   return lineup.noOdds === null ? "final" : "read";
