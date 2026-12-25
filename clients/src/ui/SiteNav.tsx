@@ -140,6 +140,7 @@ export const SITE_NAV_CSS = `
   .ot-bar + .ot-sitefoot { padding-bottom: calc(68px + ${SAFE}); }
   html:has(.ot-bar) { scroll-padding-bottom: calc(76px + ${SAFE}); }
   body:has(.ot-bar) :is(.otl-whatsnew, .otl-analyze-bar.otl-picking) { bottom: calc(68px + ${SAFE}); }
+  body:has(.ot-bar) .ots-frame .otl-go:not(.otl-send-row *) { bottom: calc(68px + ${SAFE}); }
   /* With the keyboard up the bar would float over the field being typed in. */
   body:has(input:not([type="checkbox"], [type="radio"], [type="range"], [type="button"], [type="submit"]):focus, textarea:focus) .ot-bar { display: none; }
 }
@@ -149,6 +150,7 @@ export const SITE_NAV_CSS = `
   .ot-bar + .ot-sitefoot { padding-bottom: calc(48px + ${SAFE}); }
   html:has(.ot-bar) { scroll-padding-bottom: calc(56px + ${SAFE}); }
   body:has(.ot-bar) :is(.otl-whatsnew, .otl-analyze-bar.otl-picking) { bottom: calc(48px + ${SAFE}); }
+  body:has(.ot-bar) .ots-frame .otl-go:not(.otl-send-row *) { bottom: calc(48px + ${SAFE}); }
 }
 /* A laptop at 300 or 400% zoom: too few lines for a bar over the page, so it ends the page. */
 @media ${ZOOMED} {

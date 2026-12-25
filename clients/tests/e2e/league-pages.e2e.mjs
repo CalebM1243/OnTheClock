@@ -672,7 +672,7 @@ function screens() {
                     ),
                 );
                 await page.getByRole("button", { name: "Lineup", exact: true }).click();
-                await page.getByRole("button", { name: "Switch league" }).click();
+                await switchLeague(page).click();
                 await page.getByRole("list", { name: "Your leagues" }).waitFor();
                 await page.getByRole("button", { name: "Add a league" }).waitFor();
                 await leagueBarShowsWhole(page);
