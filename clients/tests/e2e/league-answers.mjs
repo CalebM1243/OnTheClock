@@ -22,6 +22,7 @@ import {
     tradeLeague,
     transactionsCard,
     waiverAdvice,
+    weekStory,
 } from "./league-fixture.mjs";
 import { SILHOUETTE } from "./trades-fixture.mjs";
 
@@ -69,6 +70,7 @@ export async function answerAll(page, extremes, guillotine = false, fine = false
                     knockedOut: { week: 8 },
                 });
             }
+            if (path.endsWith("/story")) return json(route, weekStory(extremes));
             if (path.endsWith("/lineup/matchup")) return json(route, bothLineups(extremes));
             if (path.endsWith("/power")) return json(route, powerRankings(extremes));
             if (path.endsWith("/rivalries")) return json(route, rivalries(extremes));

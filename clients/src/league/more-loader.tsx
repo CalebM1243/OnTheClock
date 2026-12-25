@@ -158,6 +158,7 @@ const WHAT: Record<MoreId, string> = {
   power: "power rankings",
   luck: "the luck page",
   rivalries: "rivalries",
+  story: "the week recap",
   moves: "trades and pickups",
   whatif: "the what if page",
   regret: "lineup regret",

@@ -42,16 +42,20 @@ from ontheclock.playoffodds.espn_title import EspnTitleInputs
 from ontheclock.playoffodds.service import OddsReport
 from ontheclock.powerrank.espn import weeks_from_espn
 from ontheclock.powerrank.service import LeagueWeeks
+from ontheclock.story.facts import story_of
 from ontheclock.trades.store import get_trade_store_of
 from ontheclock.trades.tendency import Event
 from ontheclock.transactions.draft import DraftCard, grade_draft
 from ontheclock.transactions.espn import (
     EspnHistorySnapshot,
     espn_about,
+    espn_by_record,
     espn_draft_names,
     espn_draft_picks,
+    espn_finished_through,
     espn_input,
     espn_matchup_weeks,
+    espn_pairings,
     espn_schedule,
     kept_for_the_winter,
     last_week_in,
@@ -627,6 +631,22 @@ async def _grade(snapshot: EspnHistorySnapshot, read_at: datetime) -> _Graded:
         espn_draft_names(snapshot, names),
         auction=snapshot.draft_auction,
     )
+    # The recap is about one NFL week: a league with two-week matchups has none yet.
+    story = (
+        None
+        if matchups
+        else await asyncio.to_thread(
+            story_of,
+            data,
+            schedule,
+            names,
+            team_names(snapshot),
+            season=snapshot.season,
+            finished_through=espn_finished_through(snapshot),
+            upcoming=espn_pairings(snapshot),
+            by_record=espn_by_record(snapshot),
+        )
+    )
     card = card_of(
         report,
         names,
@@ -637,6 +657,7 @@ async def _grade(snapshot: EspnHistorySnapshot, read_at: datetime) -> _Graded:
         whatif=whatif,
         luck=luck_of(schedule),
         regret=regret,
+        story=story,
     )
     odds, odds_inputs = await asyncio.to_thread(espn_report_and_inputs, snapshot, read_at)
     return _Graded(

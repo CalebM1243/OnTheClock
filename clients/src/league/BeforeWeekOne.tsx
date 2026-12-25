@@ -15,6 +15,7 @@ const WILL_SHOW: Readonly<Record<LookBack, string>> = {
   power: "This page will rank your league's teams by how they have played.",
   luck: "This page will show which teams the schedule has helped and hurt.",
   rivalries: "This page will show every pair of teams' head-to-head record.",
+  story: "This page will sum up each week: every game, the awards and the rankings.",
   moves: "This page will grade your league's trades and pickups.",
   whatif: "This page will show the standings as if the trades never happened.",
   regret: "This page will show the points each team left on its bench.",
