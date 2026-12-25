@@ -7,6 +7,7 @@ import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import { googleStartHref, probeAccount, type AccountProbe } from "../../site/account-probe";
+import { Clip } from "./Clip";
 import { signInWords } from "./sign-in-words";
 
 export { signInWords };
@@ -312,11 +313,9 @@ export function FrontPage(props: {
         <p class="otf-works">{WORKS_WITH}</p>
         <SignIn googleOffered={googleOffered} words={words} free />
       </div>
-      <img
-        class="otf-picture"
-        src={props.picture}
-        width={390}
-        height={664}
+      <Clip
+        still={props.picture}
+        clip="front-draft.mp4"
         alt="The Handcuff panel in a draft: the top pick for your team with its reasons, and the other options with each one's chance of still being there at your next pick."
       />
       {account?.frontResults === true ? <Result /> : null}
@@ -398,7 +397,7 @@ export const FRONT_CSS = `
 .otf { width: 100%; max-width: 440px; margin: 0 auto; padding: 20px 22px 40px; box-sizing: border-box; display: flex; flex-direction: column; gap: 14px; }
 .otf p, .otf ul { margin: 0; }
 .otf-intro { display: flex; flex-direction: column; gap: 14px; order: 1; }
-.otf-picture { order: 2; } .otf-result { order: 3; } .otf-actions { order: 4; } .otf-covers { order: 5; } .otf-phone { order: 6; } .otf-again { order: 7; } .otf-foot { order: 8; }
+.otf-shot { order: 2; } .otf-result { order: 3; } .otf-actions { order: 4; } .otf-covers { order: 5; } .otf-phone { order: 6; } .otf-again { order: 7; } .otf-foot { order: 8; }
 /* Amber light from the top corner, the headline in the app's own type, the 69% the one big figure. */
 body:has(.otf) { background: radial-gradient(90% 520px at 0 0, color-mix(in srgb, var(--ot-accent) 14%, transparent), transparent 70%) no-repeat, var(--ot-bg); }
 .otf-brand { display: flex; align-items: center; gap: 10px; font: 700 var(--ot-text-xl)/1 var(--ot-font-head); color: var(--ot-text); }
@@ -416,7 +415,10 @@ body:has(.otf) { background: radial-gradient(90% 520px at 0 0, color-mix(in srgb
 .otf-post-a { fill: var(--ot-accent-mark); } .otf-post-b { fill: var(--ot-text); }
 .otf .otf-free { margin-top: -4px; min-height: calc(1.5 * (var(--ot-text-base) + var(--ot-text-sm))); } .otf-free { color: var(--ot-text); font-size: var(--ot-text-base); }
 .otf-free small { display: block; color: var(--ot-muted); font-size: var(--ot-text-sm); }
-.otf-picture { width: 100%; height: auto; max-width: 390px; align-self: center; border-radius: var(--ot-radius-lg); box-shadow: 0 0 0 1px var(--ot-line), 0 40px 70px -30px rgba(0, 0, 0, 0.6); background: var(--ot-surface); margin-top: 6px; }
+.otf-shot { position: relative; width: 100%; max-width: 390px; align-self: center; margin-top: 6px; }
+.otf-clip { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: var(--ot-radius-lg); opacity: 0; } .otf-clip[data-started="true"] { opacity: 1; }
+.otf-clip-stop { position: absolute; right: 8px; bottom: 8px; width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 50%; background: rgba(20, 14, 12, 0.78); color: rgb(248, 241, 230); cursor: pointer; }
+.otf-picture { display: block; width: 100%; height: auto; border-radius: var(--ot-radius-lg); box-shadow: 0 0 0 1px var(--ot-line), 0 40px 70px -30px rgba(0, 0, 0, 0.6); background: var(--ot-surface); }
 .otf-result { border-radius: var(--ot-radius-lg); background: linear-gradient(var(--ot-raised), var(--ot-surface)); padding: 16px; display: flex; flex-direction: column; gap: 14px; }
 .otf-result-lead { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
 .otf-huge { font-size: var(--ot-text-giant); line-height: 0.85; font-family: var(--ot-font-head); font-weight: 700; color: var(--ot-accent-text); }
@@ -463,7 +465,7 @@ body:has(.otf) { background: radial-gradient(90% 520px at 0 0, color-mix(in srgb
   .otf h1 { font-size: var(--ot-text-giant); }
   .otf-lede { font-size: var(--ot-text-lg); max-width: 520px; }
   .otf-intro { gap: 16px; }
-  .otf-picture { grid-column: 2; grid-row: 1 / span 2; margin-top: 0; align-self: start; }
+  .otf-shot { grid-column: 2; grid-row: 1 / span 2; margin-top: 0; align-self: start; }
   .otf-actions { grid-column: 1; grid-row: 2; flex-direction: row; align-self: start; margin-top: -12px; }
   .otf-actions > a { flex: 1; }
   .otf-result, .otf-covers, .otf-phone, .otf-again, .otf-foot { grid-column: 1 / -1; }
