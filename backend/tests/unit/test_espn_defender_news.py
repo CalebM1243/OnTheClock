@@ -87,6 +87,7 @@ class WithDefenders(Sleeper):
         self.at = datetime.now(UTC)
         self.asked = 0
         self.broken = False
+        self.stats = {"idp_tkl": 5.0}
 
     async def get_week_defenders(self, season: str, week: int) -> list[SleeperStatRow]:
         self.asked += 1
@@ -94,7 +95,7 @@ class WithDefenders(Sleeper):
             raise PlatformUnavailableError("down")
         player = {"first_name": "Lou", "last_name": "Backer", "position": "LB", "team": "BUF"}
         said = {"injury_status": self.status, "news_updated": int(self.at.timestamp() * 1000)}
-        row = {"player_id": "71", "week": week, "stats": {"idp_tkl": 5.0}, "player": player | said}
+        row = {"player_id": "71", "week": week, "stats": self.stats, "player": player | said}
         return [SleeperStatRow.model_validate(row)]
 
 
@@ -158,6 +159,17 @@ def test_one_cleared_since_the_read_gets_his_number_back(
     assert SWAP in _swaps(client.get(f"{LEAGUE}/lineup").json())
     assert SWAP in _swaps(_later(server, None, 1)), "too soon after the read to believe"
     assert SWAP not in _swaps(_later(server, None, 30))
+
+
+def test_one_cleared_before_sleeper_has_a_number_for_him_is_no_hole(
+    server: tuple[TestClient, WithDefenders, Clock],
+) -> None:
+    client, sleeper, _ = server
+    client.post(f"{LEAGUE}/waivers", json=_league("OUT"))
+    before = client.get(f"{LEAGUE}/lineup").json()["holes"]
+    assert [hole["player"]["name"] for hole in before] == ["Lou Backer"]
+    sleeper.stats = {}
+    assert _later(server, None, 30)["holes"] == []
 
 
 def test_news_that_cant_be_read_changes_nothing(

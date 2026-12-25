@@ -261,7 +261,9 @@ def newer_defenders(
             found = fits[0] if len(fits) == 1 else None
         if found is None:
             continue
-        status = _newer(player, found.injury, found.news_updated, found.projected, read_at)
+        # Cleared, he counts at ESPN's average whether or not Sleeper has a number for him
+        # yet: ESPN's 0 was for a man who couldn't play, and Sleeper's are never used.
+        status = _newer(player, found.injury, found.news_updated, True, read_at)
         if status is not None:
             newer[player.id] = status
     return newer
