@@ -342,6 +342,25 @@ def _set_lineup(
     return starters, by_seat, holes
 
 
+def set_seats(week: LineupWeek) -> list[tuple[str, str | None]] | None:
+    """Who I have set in each seat (``None``: nobody), read and not advised. ``None`` when
+    there is no set lineup to show: it wasn't sent, my team is out, or it is best ball.
+    Seats of one name are alike and platforms order them differently, so the higher
+    projection stands first."""
+    if week.out or week.best_ball or week.mine.starters is None:
+        return None
+    full = _Roster(week)
+    _, held, _ = _set_lineup(full, week.mine, week.mine.starters)
+    for name in set(week.seats):
+        same = [i for i, seat in enumerate(week.seats) if seat == name]
+        ranked = sorted((held[i] for i in same), key=lambda p: (p == EMPTY, -full.points(p), p))
+        for i, p in zip(same, ranked, strict=True):
+            held[i] = p
+    return [
+        (seat.value, None if p == EMPTY else p) for seat, p in zip(week.seats, held, strict=True)
+    ]
+
+
 def _unrated(week: LineupWeek, slot: str, player: str) -> bool:
     """A defender we know nothing about, set in a defender seat: not a hole."""
     return slot in DEFENDER_SEATS and player not in week.players
