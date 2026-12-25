@@ -18,7 +18,7 @@ import { fileURLToPath } from "node:url";
 
 import { chromium } from "playwright-core";
 
-import { DESKTOP, PHONE, SMALL_PHONE, WAIT, check, pageProblems, serve } from "./audit.mjs";
+import { DESKTOP, PHONE, SMALL_PHONE, WAIT, check, pageProblems, serve, lanes } from "./audit.mjs";
 import {
     lineupAdvice,
     playoffOddsInPlayoffs,
@@ -1376,6 +1376,9 @@ async function focusKept(browser, base) {
     }
 }
 
+/** How many screens are audited at once. */
+const LANES = 3;
+
 async function main() {
     check(existsSync(join(root, "dist/dashboard/index.html")), "the dashboard has been built");
     if (SHOTS !== null) mkdirSync(SHOTS, { recursive: true });
@@ -1390,44 +1393,54 @@ async function main() {
     try {
         const problems = [];
         let count = 0;
-        for (const screen of screens())
-            for (const [device, settings] of DEVICES) {
-                const page = await browser.newPage(settings);
-                page.setDefaultTimeout(WAIT);
-                const errors = [];
-                page.on("pageerror", (error) => errors.push(`page error: ${error.message}`));
-                try {
-                    await answerAll(
-                        page,
-                        screen.extremes,
-                        screen.guillotine,
-                        screen.fine,
-                        screen.state ?? null,
-                    );
-                    await page.goto(`${base}${screen.path}`);
-                    await remember(page);
-                    await screen.act(page);
-                    await page.waitForTimeout(200);
-                    const found = [
-                        ...errors,
-                        ...(await pageProblems(page, null, settings)),
-                        ...(await brokenHeadings(page)),
-                        ...(await clubDiscs(page)),
-                        ...(screen.verify ? await screen.verify(page, settings) : []),
-                    ];
-                    for (const line of found) problems.push(`${screen.name} ${device}: ${line}`);
-                    if (SHOTS !== null)
-                        await page.screenshot({
-                            path: join(SHOTS, `${screen.name}-${device}.png`),
-                            fullPage: true,
-                        });
-                } catch (error) {
-                    problems.push(`${screen.name} ${device}: ${error.message.split("\n")[0]}`);
-                } finally {
-                    await page.close();
-                }
-                count += 1;
+        // LANES screens at a time: most of each is waiting for the page to settle. What
+        // they find is read in the screens' order.
+        const lane = lanes(LANES);
+        const audit = async (screen, device, settings) => {
+            const lines = [];
+            const page = await browser.newPage(settings);
+            page.setDefaultTimeout(WAIT);
+            const errors = [];
+            page.on("pageerror", (error) => errors.push(`page error: ${error.message}`));
+            try {
+                await answerAll(
+                    page,
+                    screen.extremes,
+                    screen.guillotine,
+                    screen.fine,
+                    screen.state ?? null,
+                );
+                await page.goto(`${base}${screen.path}`);
+                await remember(page);
+                await screen.act(page);
+                await page.waitForTimeout(200);
+                lines.push(
+                    ...errors,
+                    ...(await pageProblems(page, null, settings)),
+                    ...(await brokenHeadings(page)),
+                    ...(await clubDiscs(page)),
+                    ...(screen.verify ? await screen.verify(page, settings) : []),
+                );
+                if (SHOTS !== null)
+                    await page.screenshot({
+                        path: join(SHOTS, `${screen.name}-${device}.png`),
+                        fullPage: true,
+                    });
+            } catch (error) {
+                lines.push(error.message.split("\n")[0]);
+            } finally {
+                await page.close();
             }
+            return lines.map((line) => `${screen.name} ${device}: ${line}`);
+        };
+        const audits = [];
+        for (const screen of screens())
+            for (const [device, settings] of DEVICES)
+                audits.push(lane(() => audit(screen, device, settings)));
+        for (const lines of await Promise.all(audits)) {
+            problems.push(...lines);
+            count += 1;
+        }
         check(
             await practiceSideways(browser, base),
             "on a phone held sideways the practice panel's advice still scrolls",
