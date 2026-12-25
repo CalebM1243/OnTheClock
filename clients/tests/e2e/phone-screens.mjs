@@ -153,6 +153,18 @@ const press = (names) => async (page) => {
     }
 };
 
+/** Two of your own players side by side on the Lineup tab (#1605). */
+async function compareTwo(page) {
+    await press(["Lineup"])(page);
+    const fold = page.locator("details.otl-any");
+    await fold.locator("summary").click();
+    const faces = fold.locator(".otl-any-faces button");
+    await faces.nth(0).click();
+    await faces.nth(1).click();
+    await fold.locator("table").waitFor();
+    await settled(page);
+}
+
 /** Every screen of the two servers: its name, its address, what to do `before` it opens (other
  * answers), and what to press to get to it.
  * `only` picks some by name. */
@@ -165,6 +177,7 @@ export const screensOf = (site, demo, only) =>
             url: `${address(site)}/league/`,
             act: press(["Lineup", "See both lineups"]),
         },
+        { name: "Compare two", url: `${address(site)}/league/`, act: compareTwo },
         ...MORE.map((name) => ({
             name,
             url: `${address(site)}/league/`,

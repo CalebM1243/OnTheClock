@@ -478,6 +478,24 @@ function finishedScreens(extremes) {
     ];
 }
 
+/** A name typed for "You get" finds its man on other teams too, and one tap takes him and
+ * his team (#1608). Leaves nobody chosen. */
+async function searchTheLeague(page) {
+    const get = page.locator(".otl-trade-team").nth(1);
+    const team = get.getByRole("combobox");
+    const before = await team.inputValue();
+    await get.getByRole("searchbox").fill("an");
+    await get.getByRole("heading", { name: "On other teams" }).waitFor();
+    if (SHOTS !== null) {
+        await get.screenshot({
+            path: join(SHOTS, `trade-search-${page.viewportSize()?.width}.png`),
+        });
+    }
+    await get.locator(".otl-others + ul input").first().click();
+    if ((await team.inputValue()) === before) throw new Error("the team did not follow");
+    await get.locator(".otl-trade-players input:checked").uncheck();
+}
+
 /** The screens: a page, what to do on it, and what shows it has its data. */
 /** Managers, Power rankings and Trades and pickups keep part of a row, or their charts, behind
  * a tap: opened, it has to fit as well. */
@@ -538,6 +556,7 @@ function screens() {
                         // The check is what opens, with your roster (both on a laptop).
                         await openRosters(page);
                         const phone = (page.viewportSize()?.width ?? 1000) <= 640;
+                        await searchTheLeague(page);
                         for (const team of await page.locator(".otl-trade-team").all()) {
                             await team
                                 .locator(".otl-trade-players input[type=checkbox]")

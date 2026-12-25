@@ -125,19 +125,19 @@ export function stageOf(lineup: LineupOut): Stage {
   return lineup.noOdds === null ? "final" : "read";
 }
 
-/** The chance shown counts their empty spot as staying empty, so say what filling it does;
- * "" when nobody has a gap. */
-export function gapLine(lineup: LineupOut): string {
+/** The chance shown counts their empty spot as staying empty, so say what filling it does.
+ * The server works that out with your own changes made, so it is set beside the chance with
+ * them, and says so (issue #1625); "" when nobody has a gap, or filling it changes no word. */
+export function gapLine(lineup: LineupOut, changes: number): string {
   const { survive } = lineup;
-  const set = survive ? survive.chanceSet : lineup.oddsSet;
+  if (survive && (survive.teamsLeft < 2 || isSettled(survive))) return "";
+  const best = survive ? survive.chanceBest : lineup.oddsBest;
   const filled = survive ? survive.chanceIfTheyFix : lineup.oddsIfTheyFix;
-  if (set === null || filled === null || chance(filled) === chance(set)) return "";
-  if (survive) {
-    return survive.teamsLeft < 2 || isSettled(survive)
-      ? ""
-      : `${opening(filled)} if rivals fill their gaps.`;
+  if (best === null || filled === null || chance(filled) === chance(best)) return "";
+  if (changes > 0) {
+    return `${opening(filled)} if ${survive ? "every lineup is" : "both lineups are"} fixed.`;
   }
-  return lineup.oddsBest === null ? "" : `${opening(filled)} if they fill their gap.`;
+  return `${opening(filled)} if ${survive ? "rivals fill their gaps" : "they fill their gap"}.`;
 }
 
 /** "You won by 5.8." once nobody is left to play; null before, or without their score. */
@@ -459,7 +459,8 @@ export function MatchupCard(props: {
 }): JSX.Element {
   const { lineup, changes } = props;
   const stage = stageOf(lineup);
-  const gap = stage === "final" ? "" : gapLine(lineup);
+  const words = STAGE_WORDS[stage];
+  const gap = stage === "final" ? "" : gapLine(lineup, changes);
   const standing = lineup.survive ? standingLine(lineup.survive, props.site) : null;
   const bar = shownBar(lineup, changes);
   const moved = useMoved(lineup, bar, stage);

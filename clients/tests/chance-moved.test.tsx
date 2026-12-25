@@ -200,13 +200,32 @@ describe("a second chance that says something", () => {
       } as unknown as Partial<LineupOut>);
     expect(oddsSentence(survive(0.93, 0.932, null), 1)).toBe("93% to survive this week.");
     expect(oddsSentence(survive(0.93, 0.97, null), 1, true)).toContain("before any pickup.");
-    expect(gapLine(survive(0.93, 0.93, 0.933))).toBe("");
-    expect(gapLine(survive(0.93, 0.93, 0.9))).toBe("90% if rivals fill their gaps.");
+    expect(gapLine(survive(0.93, 0.93, 0.933), 0)).toBe("");
+    expect(gapLine(survive(0.93, 0.93, 0.9), 0)).toBe("90% if rivals fill their gaps.");
   });
 
   it("drops their gap when filling it changes nothing shown", () => {
-    expect(gapLine(made(0.4, 0.4, { oddsIfTheyFix: 0.404 }))).toBe("");
-    expect(gapLine(made(0.4, 0.4, { oddsIfTheyFix: 0.31 }))).toBe("31% if they fill their gap.");
+    expect(gapLine(made(0.4, 0.4, { oddsIfTheyFix: 0.404 }), 0)).toBe("");
+    expect(gapLine(made(0.4, 0.4, { oddsIfTheyFix: 0.31 }), 0)).toBe("31% if they fill their gap.");
+    expect(gapLine(made(0.4, 0.4), 0)).toBe("");
+  });
+
+  it("sets their gap beside the chance with your own changes made (issue #1625)", () => {
+    // Read under "50% to win", a bare "68% if they fill their gap" said their repair helps you.
+    expect(gapLine(made(0.5, 0.684, { oddsIfTheyFix: 0.682 }), 3)).toBe("");
+    expect(gapLine(made(0.5, 0.68, { oddsIfTheyFix: 0.61 }), 3)).toBe(
+      "61% if both lineups are fixed.",
+    );
+    // The same as the chance now, and still 18 under the one with the changes.
+    expect(gapLine(made(0.5, 0.68, { oddsIfTheyFix: 0.5 }), 1)).toBe(
+      "50% if both lineups are fixed.",
+    );
+    const survive = { teamsLeft: 8, chanceSet: 0.9, chanceBest: 0.94, teams: [] };
+    const field = (chanceIfTheyFix: number) =>
+      lineup(0.5, { survive: { ...survive, chanceIfTheyFix } } as unknown as Partial<LineupOut>);
+    expect(gapLine(field(0.91), 2)).toBe("91% if every lineup is fixed.");
+    expect(gapLine(field(0.941), 2)).toBe("");
+    expect(gapLine(field(0.004), 2)).toBe("Under 1% if every lineup is fixed.");
   });
 
   it("draws no green without its sentence", () => {

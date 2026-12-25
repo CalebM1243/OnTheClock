@@ -36,6 +36,8 @@ export const ANALYZER_CSS = `
 .otl-roster .otl-fig-under, .otl-roster p { margin: 0; }
 .otl-trade-players { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(max(76px, 4.6 * var(--ot-text-xs)), 1fr)); gap: var(--ot-space-1); }
 .otl-trade-players li { min-width: 0; }
+.otl-others { margin: 0; font-size: var(--ot-text-sm); color: var(--ot-muted); }
+.otl-tile-pick small { max-width: 100%; font-size: var(--ot-text-xs); color: var(--ot-muted); line-height: 1.25; overflow-wrap: anywhere; }
 /* A laptop has room for tiles that hold the longest last names. */
 @media (min-width: 700px) { .otl-trade-players { grid-template-columns: repeat(auto-fill, minmax(max(88px, 5 * var(--ot-text-xs)), 1fr)); } }
 .otl-tile-pick { position: relative; display: flex; flex-direction: column; align-items: center; gap: var(--ot-space-1); height: 100%; box-sizing: border-box; padding: var(--ot-space-2) 2px; border-radius: var(--ot-radius-md); text-align: center; cursor: pointer; }
@@ -95,10 +97,10 @@ export const ANALYZER_CSS = `
 .otl-trade-notes { display: flex; flex-direction: column; gap: var(--ot-space-1); margin: 0; }
 .otl-trade-notes:empty { display: none; }
 .otl-trade-notes p { margin: 0; color: var(--ot-text-2); font-size: var(--ot-text-sm); }
-.otl-found { display: flex; flex-direction: column; gap: var(--ot-space-3); }
-.otl-found > h2, .otl-found > p { margin: 0; }
-.otl-found > h2 { font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; }
-.otl-found > .ot-btn { align-self: flex-start; }
+.otl-offers-found { display: flex; flex-direction: column; gap: var(--ot-space-3); }
+.otl-offers-found > h2, .otl-offers-found > p { margin: 0; }
+.otl-offers-found > h2 { font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; }
+.otl-offers-found > .ot-btn { align-self: flex-start; }
 .otl-ideas { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ot-space-3); }
 @media (min-width: 900px) { .otl-ideas { grid-template-columns: repeat(auto-fit, minmax(400px, 1fr)); gap: var(--ot-space-4); } }
 .otl-idea { display: flex; flex-direction: column; gap: var(--ot-space-3); min-width: 0; }

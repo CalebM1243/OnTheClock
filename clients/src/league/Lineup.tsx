@@ -46,6 +46,7 @@ import {
 } from "./move-row";
 import { StatusTag } from "../ui/StatusTag";
 import { shortName } from "../core/short-name";
+import { CompareAny } from "./CompareAny";
 import { ComparePanel } from "./ComparePanel";
 import { LINEUP_CSS } from "./lineup.styles";
 import { NO_ONE_THERE, coverTexts } from "./cover";
@@ -250,10 +251,23 @@ export function Lineup(props: LineupProps): JSX.Element {
           rainAsked={asked}
           {...(props.alertsLink === true ? { aside: <AlertsLink /> } : {})}
           notice={<Freshness read={read} what="a newer lineup" />}
+          compare={compareFold(props, loaded.lineup)}
           news={<WhatChanged news={news.news} now={now()} onDismiss={news.dismiss} />}
         />
       </WithBoth>
     </PickupContext.Provider>
+  );
+}
+
+/** "Compare two of your players", read anew for another league or week. */
+function compareFold(props: LineupProps, lineup: LineupOut): JSX.Element {
+  const { serverUrl, fetch, token, platform, leagueId, username, now } = props;
+  return (
+    <CompareAny
+      key={`${platform}-${leagueId}-${lineup.week}`}
+      {...{ serverUrl, fetch, token, platform, leagueId, username, lineup }}
+      now={now()}
+    />
   );
 }
 
@@ -894,8 +908,10 @@ export function LineupView(props: {
   readonly news?: JSX.Element | null;
   /** Small, at the right end of the matchup's heading. */
   readonly aside?: JSX.Element | null;
+  /** "Compare two of your players", under the best lineup or among the other options. */
+  readonly compare?: JSX.Element;
 }): JSX.Element {
-  const { lineup } = props;
+  const { lineup, compare } = props;
   const go =
     props.platform === undefined || props.leagueId === undefined
       ? undefined
@@ -931,12 +947,12 @@ export function LineupView(props: {
       )}
       {!out && (
         <div class="otl-lineup-right">
-          <BestLineup lineup={lineup} />
+          <BestLineup lineup={lineup}>{short && hasChoices(lineup) ? null : compare}</BestLineup>
         </div>
       )}
       {!out && (
         <div class="otl-lineup-low">
-          <Lower lineup={lineup} short={short} />
+          <Lower lineup={lineup} short={short} compare={compare} />
         </div>
       )}
       <Notes
@@ -1000,13 +1016,18 @@ function AlertsLink(): JSX.Element {
   );
 }
 
-function BestLineup(props: { readonly lineup: LineupOut }): JSX.Element {
+function BestLineup(props: {
+  readonly lineup: LineupOut;
+  /** "Compare two of your players", at the foot of the card. */
+  readonly children: ComponentChildren;
+}): JSX.Element {
   return (
     <section class="ots-card otl-best" aria-labelledby="otl-lineup-best">
       <h2 id="otl-lineup-best" tabIndex={-1}>
         Best lineup
       </h2>
       <BestLineupTable lineup={props.lineup} />
+      {props.children}
     </section>
   );
 }
@@ -1053,8 +1074,12 @@ function CloseCalls(props: {
 }
 
 /** Below the best lineup: the near misses, the riskier pick, and who could go out. In one
- * column the first two are lines of one card. */
-function Lower(props: { readonly lineup: LineupOut; readonly short: boolean }): JSX.Element {
+ * column the first two are lines of one card, with any two players side by side after them. */
+function Lower(props: {
+  readonly lineup: LineupOut;
+  readonly short: boolean;
+  readonly compare: JSX.Element | undefined;
+}): JSX.Element {
   const { lineup, short } = props;
   const { survive } = lineup;
   const choices = (
@@ -1069,6 +1094,7 @@ function Lower(props: { readonly lineup: LineupOut; readonly short: boolean }): 
         <section class="ots-card otl-options" aria-labelledby="otl-lineup-options">
           <h2 id="otl-lineup-options">Other options</h2>
           {choices}
+          {props.compare}
         </section>
       ) : (
         choices

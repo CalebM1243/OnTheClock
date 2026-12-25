@@ -1464,6 +1464,67 @@ describe("opening the tab (#1445)", () => {
     expect(screen.getByRole("button", { name: "Analyze trade" })).toBeTruthy();
   });
 
+  /** Three teams, the third holding a namesake of the second's back. */
+  const THREE: TradeLeagueOut = {
+    ...TRADE_LEAGUE,
+    teams: [
+      ...TRADE_LEAGUE.teams,
+      {
+        ...TRADE_LEAGUE.teams[1]!,
+        teamId: "3",
+        label: "Bears",
+        reserve: [],
+        players: [p("r3", "Other Back", "RB", 70)],
+      },
+    ],
+  };
+  const search = (side: string, words: string) =>
+    fireEvent.input(screen.getByRole("searchbox", { name: `Search players: ${side}` }), {
+      target: { value: words },
+    });
+  const teamOf = (side: string) =>
+    screen.getByRole<HTMLSelectElement>("combobox", { name: `${side}: team` }).value;
+
+  it("finds a player on any team and chooses him and his team in one tap (#1608)", async () => {
+    open(THREE);
+    await ready();
+    fireEvent.click(screen.getByLabelText(/Star Back/));
+    search("You get", "o");
+    expect(screen.queryByText("On other teams")).toBeNull();
+    search("You get", "zz");
+    expect(screen.getByText("Nobody by that name on any other team.")).toBeTruthy();
+    search("You get", "other b");
+    // The chosen team's man first, the namesake under his own team's name.
+    expect(screen.getByText("On other teams")).toBeTruthy();
+    fireEvent.click(screen.getByRole("checkbox", { name: /Other Back.*Bears/ }));
+    expect(teamOf("You get")).toBe("3");
+    expect(screen.getByRole<HTMLInputElement>("checkbox", { name: /Other Back/ }).checked).toBe(
+      true,
+    );
+    expect(screen.getByRole("button", { name: "Analyze trade" })).toBeTruthy();
+    // "You give" is kept, the new team is said, and the keyboard stays in the search.
+    expect(screen.getByRole<HTMLInputElement>("checkbox", { name: /Star Back/ }).checked).toBe(
+      true,
+    );
+    expect(screen.getByText("You get: Bears · 3-5. Other Back chosen.")).toBeTruthy();
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Search players: You get");
+    // With someone chosen the search stays inside his team.
+    search("You get", "hurt");
+    expect(screen.queryByText("On other teams")).toBeNull();
+    expect(
+      screen.getByText(
+        "Nobody by that name on this team. Remove Other Back to look through the league.",
+      ),
+    ).toBeTruthy();
+  });
+
+  it("looks through the league only for the side you get", async () => {
+    open(THREE);
+    await ready();
+    search("You give", "other");
+    expect(screen.queryByText("On other teams")).toBeNull();
+  });
+
   it("goes back to the first look when everything is removed", async () => {
     phone();
     open();

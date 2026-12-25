@@ -278,7 +278,8 @@ describe("the odds in words on the Lineup tab", () => {
 
   it("says what the other side filling its gap would do to your chance", () => {
     const gap = "61% if they fill their gap.";
-    expect(lineupPage(theirs)).toContain(gap);
+    // The changes are made first in that number, so it says so (issue #1625).
+    expect(lineupPage(theirs)).toContain("61% if both lineups are fixed.");
     expect(lineupPage({ ...theirs, changes: [], holes: [hole] })).toContain(gap);
     expect(lineupPage({ ...theirs, changes: [] })).toContain(gap);
     expect(lineupPage({})).not.toContain("their gap");
@@ -295,7 +296,7 @@ describe("the odds in words on the Lineup tab", () => {
     };
     const left = (more: object): string =>
       lineupPage({ opponent: null, survive: { ...survive, teams: [], ...more } });
-    expect(left({})).toContain("55% if rivals fill their gaps.");
+    expect(left({})).toContain("55% if every lineup is fixed.");
     expect(left({})).toContain("the lowest of 2 scores is out");
     expect(left({ chanceIfTheyFix: null })).not.toContain("their gaps");
     expect(left({ teamsLeft: 1 })).not.toContain("their gaps");

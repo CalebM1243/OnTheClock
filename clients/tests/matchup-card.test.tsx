@@ -291,7 +291,7 @@ describe("a near-certain chance", () => {
 
 describe("a gap in their lineup", () => {
   it("is said under the chance, which it leaves too high", () => {
-    card({ ...BASE, oddsIfTheyFix: 0.38 });
+    card({ ...BASE, oddsIfTheyFix: 0.38 }, 0);
     screen.getByText("38% if they fill their gap.");
   });
 
@@ -304,7 +304,7 @@ describe("a gap in their lineup", () => {
       chanceIfTheyFix: 0.8,
       teams: [],
     };
-    card({ ...BASE, survive });
+    card({ ...BASE, survive }, 0);
     screen.getByText("80% if rivals fill their gaps.");
   });
 });
