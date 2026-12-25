@@ -129,6 +129,10 @@ login, cookie, league name or team name; signing out, saving a different key or 
 and members' names are used in the page to find the person's team and match past seasons
 by owner id, and are never sent.
 
+The website keeps `ontheclock.league.last.v1`: the last short line under a few League pages
+(your place, your record) for a few leagues, so that More can say how you stand before a
+page is opened. It belongs to one sign-in and goes at sign-out.
+
 ## Findings of this audit
 
 | # | Finding | Status |
