@@ -47,6 +47,8 @@ class SleeperPlayer:
     espn_id: int | None = None
     birth_date: date | None = None
     """For dynasty advice (age); ``None`` when the list gives none or an odd one."""
+    yahoo_id: int | None = None
+    """Sleeper's record of the player's Yahoo id (``yahoo_id``), for Yahoo drafts."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -86,10 +88,16 @@ class SleeperIndex:
     def __init__(self, players: Iterable[SleeperPlayer]) -> None:
         self.players: dict[str, SleeperPlayer] = {}
         self._by_espn: dict[int, SleeperPlayer] = {}
+        self._by_yahoo: dict[int, SleeperPlayer] = {}
         self._by_name: dict[tuple[str, Position], list[SleeperPlayer]] = {}
         duplicated: set[int] = set()
+        yahoo_twice: set[int] = set()
         for player in players:
             self.players[player.player_id] = player
+            if player.yahoo_id is not None:
+                if player.yahoo_id in self._by_yahoo:
+                    yahoo_twice.add(player.yahoo_id)
+                self._by_yahoo[player.yahoo_id] = player
             if player.espn_id is not None:
                 if player.espn_id in self._by_espn:
                     duplicated.add(player.espn_id)
@@ -100,12 +108,17 @@ class SleeperIndex:
         # Two Sleeper players claiming one ESPN id: believe neither.
         for espn_id in duplicated:
             del self._by_espn[espn_id]
+        for yahoo_id in yahoo_twice:
+            del self._by_yahoo[yahoo_id]
 
     def __len__(self) -> int:
         return len(self.players)
 
     def by_espn_id(self, espn_id: int) -> SleeperPlayer | None:
         return self._by_espn.get(espn_id)
+
+    def by_yahoo_id(self, yahoo_id: int) -> SleeperPlayer | None:
+        return self._by_yahoo.get(yahoo_id)
 
     def by_name(self, name: str, position: Position, team: str | None) -> SleeperPlayer | None:
         found = self._by_name.get((name_key(name), position), [])
@@ -183,6 +196,7 @@ def _sleeper_players(payload: Mapping[object, object]) -> Iterable[SleeperPlayer
             team=normalize_team(_text(entry.get("team"))),
             espn_id=_espn_id(entry.get("espn_id")),
             birth_date=_date(entry.get("birth_date")),
+            yahoo_id=_espn_id(entry.get("yahoo_id")),
         )
 
 

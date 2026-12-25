@@ -17,6 +17,8 @@ on:
       - ".dockerignore"
       - ".github/workflows/**"
   pull_request:
+    # A draft skips the slow jobs: marking it ready runs them.
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       # What these tests run: the scripts themselves and the Railway settings,
       - "deploy/**"
@@ -52,6 +54,8 @@ concurrency:
 jobs:
   scripts:
     name: deploy and PC scripts
+    # Not on a draft: marking it ready runs it. Skipped here, it takes no runner.
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -177,6 +181,8 @@ jobs:
     # the task runs): runner copy, backend install, one queued job, a busy queue left
     # alone, and the task registered and removed.
     name: PC job runner task on Windows
+    # Not on a draft: marking it ready runs it. Skipped here, it takes no runner.
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: windows-latest
     timeout-minutes: 20
     defaults:
@@ -214,6 +220,8 @@ jobs:
     # every change, as before (the Windows jobs caught a real fault in PR 575 that the
     # pull request's own checks had missed).
     name: home setup on Windows
+    # Not on a draft: marking it ready runs it. Skipped here, it takes no runner.
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: windows-latest
     timeout-minutes: 20
     defaults:
