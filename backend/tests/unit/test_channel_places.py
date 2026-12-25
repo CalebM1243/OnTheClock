@@ -277,3 +277,35 @@ async def test_an_auction_needs_no_place_and_is_not_told_it_is_busy(advised: Adv
     assert busy(auction) == []
     assert not advised.advice.places.holds("d2")  # it never took a place
     assert advised.advice.places.refused == 0
+
+
+# ----------------------------------------------------------- shared between people
+
+
+def test_an_account_past_its_own_limit_gives_up_its_oldest_place() -> None:
+    clock = Clock()
+    places = AdvicePlaces(20, per_account=2, clock=clock)
+    for name in "abc":
+        clock.now += 1
+        assert places.claim(name, "one")
+    assert [places.holds(name) for name in "abc"] == [False, True, True]
+
+
+def test_someone_with_fewer_gets_a_place_when_all_are_taken() -> None:
+    clock = Clock()
+    places = AdvicePlaces(4, clock=clock)
+    for name in "abcd":
+        clock.now += 1
+        assert places.claim(name, "one")
+    assert places.claim("x", "two")
+    assert not places.holds("a")
+    assert places.claim("y", "two")
+    assert places.claim("z", "two") is False  # two each: nobody has more
+    assert places.claim("a", "one") is False
+    assert len(places) == 4
+
+
+def test_one_place_each_is_never_taken_away() -> None:
+    places = AdvicePlaces(3)
+    assert all(places.claim(name, name) for name in "abc")
+    assert places.claim("d", "d") is False
