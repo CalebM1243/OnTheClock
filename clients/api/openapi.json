@@ -15307,7 +15307,7 @@
   },
   "/api/v1/practice/{draft_id}/undo": {
    "post": {
-    "description": "A draft entered by hand: take the last pick back. Other drafts refuse.",
+    "description": "Take a pick back: in a draft entered by hand the last one, in a snake draft against\ncomputer teams the person's own last one and every pick after it. An auction\nrefuses.",
     "operationId": "practice_undo_api_v1_practice__draft_id__undo_post",
     "parameters": [
      {

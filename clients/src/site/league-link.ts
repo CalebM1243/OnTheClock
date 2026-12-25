@@ -37,6 +37,16 @@ function attempt(run: () => void): void {
   }
 }
 
+/** The Sleeper username this browser was told, on the League page or a prep page, or null. */
+export function sleeperUserOf(store: Pick<Store, "getItem">): string | null {
+  try {
+    const user = loadChoice(store)?.username ?? store.getItem(SLEEPER_USER_KEY) ?? "";
+    return user.trim() === "" ? null : user.trim();
+  } catch {
+    return null;
+  }
+}
+
 const sameSource = (a: Source, b: Source): boolean =>
   a.kind === b.kind && (a.kind === "typed" || (b.kind !== "typed" && a.id === b.id));
 

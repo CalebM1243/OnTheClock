@@ -1,3 +1,4 @@
+import { TWO_FROM } from "../site/wide";
 import { NARROW, PRACTICE_SIDEWAYS_CSS, WIDE } from "./sideways.styles";
 
 /** Off the screen, still read out and still able to hold focus. */
@@ -9,37 +10,55 @@ export const PRACTICE_CSS = `
 #app:has(.otp-draft), #app:has(.otp-setup-wrap) { height: auto; min-height: 100dvh; }
 .otp-wait { margin: auto; color: var(--ot-muted); }
 .otp-setup-wrap { width: 100%; max-width: 560px; }
+.otp-setup-wrap > .otp-spot { display: none; }
+@media ${TWO_FROM} {
+  /* The form, and what the chosen spot gives you beside it. */
+  .otp-setup-wrap { max-width: none; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 56px; align-content: start; }
+  .otp-setup-wrap > * { grid-column: 1; min-width: 0; }
+  .otp-setup-wrap > .otp-spot, .otp-setup-wrap > .otp-past { grid-area: 1 / 2 / span 20; align-self: start; }
+  .otp-setup-wrap:not(:has(> .otp-past)) > .otp-spot { display: block; }
+  .otp-spot p { color: var(--ot-text-2); margin: var(--ot-space-1) 0 var(--ot-space-4); }
+  .otp-spot-grid { display: grid; gap: 4px; }
+  .otp-spot-grid span { display: grid; place-items: center; height: 40px; border-radius: var(--ot-radius-sm); background: var(--ot-inset); color: var(--ot-muted); font-size: var(--ot-text-sm); font-variant-numeric: tabular-nums; }
+  .otp-spot-grid[data-choose] span { cursor: pointer; } .otp-spot-grid[data-choose] span:hover { box-shadow: inset 0 0 0 1px var(--ot-line-strong); }
+  .otp-spot-grid [data-yours="true"] { background: var(--ot-accent-bg); box-shadow: inset 0 0 0 2px var(--ot-accent-mark); color: var(--ot-text); font-weight: 700; }
+  .otp-setup-wrap .otp-setup { max-width: none; }
+}
 .otp-setup-wrap > .ots-title { margin-bottom: var(--ot-space-4); }
 .otp-setup { max-width: 560px; }
+/* A tablet held upright: one column, as wide as the page. */
+@media (min-width: 700px) { .otp-setup-wrap, .otp-setup-wrap .otp-setup { max-width: none; } }
 .otp-setup-wrap > .otd-setup { padding: var(--ot-space-4) 0 0; }
-.otp-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
-.otp-grid > * { min-width: 0; }
-.otp-grid select { width: 100%; min-width: 0; }
 .otp-setup select { height: 48px; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-field); background: var(--ot-surface); color: var(--ot-text); padding: 0 12px; font: inherit; }
+/* The label above, like the team's; beside it in a league, on a phone too. */
+.otp-setup .otp-pick-spot { width: max(184px, 10 * var(--ot-text-base)); max-width: 100%; } :is(#app, .ots-frame) .otp-setup .otp-pick-spot select { width: 100%; min-width: 0; text-overflow: ellipsis; }
+.otp-go { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ot-space-3); } .otp-go button[type="submit"] { height: auto; min-height: 50px; padding-block: var(--ot-space-2); white-space: normal; } .otp-go h2 { margin: 0; font-family: var(--ot-font-head); font-size: var(--ot-text-lg); }
+.otp-change > summary { min-height: 44px; display: flex; align-items: center; padding: 0 12px; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-line-strong); font-weight: 600; cursor: pointer; } .otp-change > :not(summary) { margin-top: var(--ot-space-3); }
+.otp-change select, .otp-go [data-choose] select { width: 100% } .otp-setup select[aria-invalid="true"] { border-color: var(--ot-bad); } .otp-go [data-choose] label { display: grid; gap: var(--ot-space-1); } .otp-go [data-choose] .otd-problem { margin: var(--ot-space-2) 0 0; color: var(--ot-bad); font-weight: 600; }
 .otp-setup select:focus-visible { outline: 2px solid var(--ot-link); outline-offset: 2px; }
 .otp-modes { display: flex; align-self: stretch; }
-.otd-setup .otp-modes button { flex: 1 1 auto; min-width: 0; height: auto; min-height: 44px; padding: 0 var(--ot-space-2); border-radius: var(--ot-radius-sm); background: transparent; color: var(--ot-text-2); font-size: var(--ot-text-sm); white-space: nowrap; }
-.otd-setup .otp-modes button[aria-checked="true"] { background: var(--ot-text); color: var(--ot-bg); }
 .otp-modes label { position: relative; flex: 1 1 auto; min-width: 0; min-height: 44px; display: flex; align-items: center; justify-content: center; padding: 0 var(--ot-space-2); border-radius: var(--ot-radius-sm); color: var(--ot-text-2); font-size: var(--ot-text-sm); font-weight: 600; white-space: nowrap; cursor: pointer; text-align: center; box-sizing: border-box; }
+/* During a draft these pages have no .ots-frame, which gives this line its height elsewhere. */
+.otp-draft .ots-about > summary { display: flex; align-items: center; min-height: var(--ot-control); cursor: pointer; }
+@media (forced-colors: active) { #app .otd-setup button[type="submit"], .otp-draft .otp-advised button { border: 1px solid ButtonBorder; } }
 .otp-modes label.otp-on { background: var(--ot-text); color: var(--ot-bg); }
 .otp-modes label input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-.otp-modes label:has(input:focus-visible) { outline: 2px solid var(--ot-accent); outline-offset: 2px; }
-@media (forced-colors: active) { .otp-modes label:has(input:checked) { background: Highlight; color: HighlightText; forced-color-adjust: none; } }
+.otp-modes label:has(input:focus-visible) { outline: 2px solid var(--ot-accent-mark); outline-offset: 2px; }
 .otd-setup .otp-secondary, .otp-secondary { height: 44px; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-line-strong); background: var(--ot-surface); color: var(--ot-text); font: inherit; font-weight: 600; cursor: pointer; padding: 0 14px; }
-.otp-league { display: flex; flex-direction: column; gap: 14px; }
 .otd-setup button:disabled { opacity: .55; cursor: default; }
-.otp-setup .otp-about { color: var(--ot-muted); font-size: var(--ot-text-sm); line-height: 1.5; }
 
 /* The draft: the board fills the screen's height and its lists scroll inside it, so whose
    turn it is, the search box and the button that drafts never leave the screen. */
-.otp-draft { width: 100%; max-width: 1440px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 460px); gap: var(--ot-space-4); padding: max(12px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); box-sizing: border-box; align-items: start; }
-.otp-advised { margin: 0; padding: 8px 12px 0; }
+.otp-draft { width: 100%; max-width: 1440px; margin-inline: auto; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 460px); gap: var(--ot-space-4); padding: max(12px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); box-sizing: border-box; align-items: start; }
+.otp-advised { margin: 0; padding: 8px 12px 0; animation: ot-in 120ms ease-out; }
 .otp-advised button { width: 100%; min-height: 52px; border-radius: var(--ot-radius-md); border: 0; background: var(--ot-accent); color: var(--ot-accent-ink); font: inherit; font-size: var(--ot-text-md); font-weight: 700; cursor: pointer; padding: 0 14px; transition: background-color 120ms ease-out; }
 .otp-advised button:hover:not([aria-disabled="true"]) { background: var(--ot-accent-hover); }
 .otp-advised button[aria-disabled="true"] { background: var(--ot-raised); color: var(--ot-muted); cursor: default; }
 .otp-advised button:focus-visible { outline: 2px solid var(--ot-text); outline-offset: 2px; }
-/* The advice comes first in the page, for the keyboard, and stands on the right. */
 .otp-board { grid-column: 1; grid-row: 1; }
+.otp-top { padding-bottom: 0; }
+.otp-next { flex: 1 1 100%; display: flex; align-items: center; min-height: 52px; padding: 8px 12px; border-radius: var(--ot-radius-md); background: var(--ot-inset); color: var(--ot-text); text-decoration: none; }
+.otp-next span { display: grid; flex: 1; }
 .otp-advice { grid-column: 2; grid-row: 1; position: sticky; top: 12px; height: calc(100dvh - 24px); display: flex; flex-direction: column; min-height: 0; }
 .otp-advice > .otc { border-radius: var(--ot-radius-lg); flex: 1 1 auto; height: auto; min-height: 0; }
 .otp-advice > .otp-advised { flex: 0 0 auto; }
@@ -54,11 +73,10 @@ export const PRACTICE_CSS = `
 .otp-yours { background: linear-gradient(100deg, var(--ot-accent-bg), var(--ot-surface) 75%); color: var(--ot-text); box-shadow: var(--ot-lead-shadow); }
 .otp-yours strong { color: var(--ot-accent-text); }
 .otp-done { background: var(--ot-good-bg); color: var(--ot-good); }
-/* During a draft these pages have no .ots-frame, which gives this line its height elsewhere. */
-.otp-draft .ots-about > summary { display: flex; align-items: center; min-height: var(--ot-control); cursor: pointer; }
-@media (forced-colors: active) { #app .otd-setup button[type="submit"], .otp-draft .otp-advised button { border: 1px solid ButtonBorder; } }
 .otp-note { margin: 0; color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .otp-filters { display: flex; flex-direction: column; gap: 8px; }
+/* One line, scrolled sideways on a narrow phone, as the Board's positions are. */
+.otp-filters div { flex-wrap: nowrap; overflow-x: auto; } .otp-filters button { flex: none; }
 .otp-filters input { height: 48px; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-field); background: var(--ot-inset); color: var(--ot-text); padding: 0 14px; font: inherit; font-size: var(--ot-text-md); box-sizing: border-box; }
 .otp-players, .otp-picks ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .otp-players { max-height: 60dvh; overflow-y: auto; border-radius: var(--ot-radius-lg); background: var(--ot-surface); scrollbar-width: thin; scrollbar-color: var(--ot-line) transparent; box-shadow: var(--ot-card-shadow); }
@@ -70,6 +88,7 @@ export const PRACTICE_CSS = `
 .otp-name { flex: 1; min-width: 0; display: flex; flex-direction: column; font-weight: 650; line-height: 1.3; overflow-wrap: anywhere; }
 .otp-name small { font-weight: 400; color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .otp-name .op-pos { font-size: inherit; }
+.otp-go .otd-problem { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ot-space-2) var(--ot-space-3); }
 .otp-players button { height: 40px; padding: 0 16px; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-btn-edge); background: var(--ot-btn); box-shadow: var(--ot-btn-shadow); color: var(--ot-text); font: inherit; font-size: var(--ot-text-sm); font-weight: 700; cursor: pointer; white-space: nowrap; }
 .otp-players button:hover:not(:disabled) { background: var(--ot-text); color: var(--ot-bg); }
 .otp-players button:disabled { background: transparent; color: var(--ot-faint); font-weight: 500; cursor: default; }
@@ -78,26 +97,39 @@ export const PRACTICE_CSS = `
 .otp-side:empty { display: none; }
 .otp-picks { padding: 12px 8px 8px; border-radius: var(--ot-radius-lg); background: var(--ot-surface); box-shadow: var(--ot-card-shadow); }
 .otp-picks h2 { margin: 0 8px 4px; font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; color: var(--ot-text); }
-.otp-picks[aria-label="Latest picks"] .otp-me { background: var(--ot-accent-bg); border-radius: var(--ot-radius-sm); }
+.otp-picks:not([aria-label="Your team"]) .otp-me { background: var(--ot-accent-bg); border-radius: var(--ot-radius-sm); }
 @media (pointer: coarse) { .otp-players button { min-height: 44px; } }
 .otp-no { min-width: 34px; color: var(--ot-muted); font-size: var(--ot-text-sm); font-variant-numeric: tabular-nums; }
 .otp-empty { color: var(--ot-muted); }
-.otp-auction { display: flex; flex-direction: column; gap: 8px; }
+/* The bid stands under the panel's answer, where a snake draft has its Draft button. */
+.otp-auction { flex: 0 0 auto; display: flex; flex-direction: column; gap: 8px; padding: 8px 12px 0; }
+.otp-auction:not(:has(.otp-block)) { padding: 0; }
 .otp-money { margin: 0; color: var(--ot-text-2); }
 .otp-money strong { font-family: var(--ot-font-head); font-size: var(--ot-text-lg); color: var(--ot-text); }
-.otp-block { display: flex; flex-direction: column; gap: 12px; padding: var(--ot-space-4); border-radius: var(--ot-radius-lg); background: linear-gradient(100deg, var(--ot-accent-bg), var(--ot-surface) 75%); box-shadow: var(--ot-lead-shadow); }
+.otp-block { display: flex; flex-direction: column; gap: 12px; }
 .otp-block p { margin: 0; }
 .otp-up { display: flex; align-items: center; gap: 12px; }
 .otp-up p { min-width: 0; display: flex; flex-direction: column; gap: 2px; color: var(--ot-muted); font-size: var(--ot-text-sm); overflow-wrap: anywhere; }
 .otp-up .otp-up-label { font-weight: 700; color: var(--ot-accent-text); }
 .otp-up .otp-up-name { font-size: var(--ot-text-md); font-weight: 700; line-height: 1.25; color: var(--ot-text); }
-.otp-bid { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+/* One row that never changes shape: Pass stays under the same finger from player to player. */
+.otp-bid { display: flex; align-items: flex-end; gap: 8px; }
+.otp-bid .otp-most { flex: 0 0 124px; white-space: nowrap; }
+.otp-bid .otp-most input { width: 100%; padding: 0 10px; }
+.otp-putup { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; padding: var(--ot-space-4); border-radius: var(--ot-radius-lg); background: linear-gradient(100deg, var(--ot-accent-bg), var(--ot-surface) 75%); box-shadow: var(--ot-lead-shadow); }
+.otp-putup p { flex: 1 1 240px; margin: 0; line-height: 1.4; }
+.otp-putup strong { color: var(--ot-accent-text); }
 .otp-most { display: flex; flex-direction: column; gap: 6px; font-size: var(--ot-text-sm); font-weight: 600; color: var(--ot-text-2); }
 .otp-most input { height: 48px; width: 140px; box-sizing: border-box; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-field); background: var(--ot-inset); color: var(--ot-text); padding: 0 14px; font: inherit; font-size: var(--ot-text-md); }
-.otp-actions { display: flex; gap: 8px; }
+.otp-actions { flex: 1 1 0; min-width: 0; display: flex; gap: 8px; }
 .otp-actions .otp-secondary { height: 48px; }
-.otp-actions button[type="submit"] { height: 48px; padding: 0 28px; border-radius: var(--ot-radius-md); border: 0; background: var(--ot-accent); color: var(--ot-accent-ink); font: inherit; font-weight: 700; cursor: pointer; }
-.otp-actions button[aria-disabled="true"] { opacity: .55; cursor: default; }
+.otp-actions .otp-secondary { flex: 0 0 76px; padding: 0; }
+.otp-actions button[type="submit"] { flex: 1 1 0; min-width: 0; height: 48px; padding: 0 8px; white-space: nowrap; border-radius: var(--ot-radius-md); border: 0; background: var(--ot-accent); color: var(--ot-accent-ink); font: inherit; font-weight: 700; cursor: pointer; }
+.otp-actions[data-pass="true"] .otp-secondary { border-color: transparent; background: var(--ot-accent); color: var(--ot-accent-ink); font-weight: 700; }
+.otp-actions[data-pass="true"] button[type="submit"] { border: 1px solid var(--ot-line-strong); background: var(--ot-surface); color: var(--ot-text); }
+.otp-actions button:is(:disabled, [aria-disabled="true"]) { opacity: .55; cursor: default; }
+/* The smallest phones: the amount on the button is never cut off. */
+@media (max-width: 379px) { .otp-bid .otp-most { flex-basis: 96px; min-width: 0; } .otp-bid .otp-most input { padding: 0 8px; } .otp-actions .otp-secondary { flex-basis: 56px; } .otp-actions button[type="submit"] { padding: 0 4px; } }
 .otp-most input:focus-visible, .otp-actions button:focus-visible { outline: 2px solid var(--ot-link); outline-offset: 2px; }
 .otp-who { display: flex; flex-direction: column; gap: 8px; }
 .otp-restart { display: flex; flex-direction: column; gap: 12px; padding: var(--ot-space-4); margin-bottom: 12px; border-radius: var(--ot-radius-lg); background: linear-gradient(100deg, var(--ot-accent-bg), var(--ot-surface) 75%); color: var(--ot-text); box-shadow: var(--ot-lead-shadow); }
@@ -137,24 +169,36 @@ export const PRACTICE_CSS = `
   .otp-draft { grid-template-columns: minmax(0, 1fr); padding: env(safe-area-inset-top) env(safe-area-inset-right) max(16px, env(safe-area-inset-bottom)) env(safe-area-inset-left); }
   .otp-board, .otp-advice { grid-column: 1; grid-row: auto; }
   .otp-board { padding: 0 12px; }
-  .otp-advice { position: static; height: auto; display: block; }
-  .otp-advice > .otc { height: 100%; max-height: 78dvh; border-radius: 0; }
+  /* One height whether the button under the panel is there or not: it comes when the turn
+     does, and the list below must not move under a finger about to tap in it. */
+  .otp-advice { position: static; height: 78dvh; }
+  .otp-advice > .otc { border-radius: 0; }
   /* The title and "New draft" lead the page. They stay after the advice for the keyboard. */
   .otp-draft:has(#otp-heading) { position: relative; padding-top: calc(60px + env(safe-area-inset-top)); }
   .otp-draft:has(#otp-heading) .otp-head { position: absolute; top: env(safe-area-inset-top); left: env(safe-area-inset-left); right: env(safe-area-inset-right); z-index: 3; padding: 8px 12px; background: var(--ot-bg); }
-  .otp-draft:has(#otp-heading) .otp-advice > .otc { max-height: 72dvh; }
-  /* A player is up for bids: the bid goes straight under the advice, on the same screen. */
-  .otp-draft.otp-draft:has(.otp-bid) .otp-advice > .otc { max-height: calc(100dvh - 204px); min-height: 380px; }
-  .otp-auction:has(.otp-bid) { order: -1; }
+  /* The advice takes the whole screen under the title, so the best pick's reasons and the
+     button that drafts are both in sight. */
+  .otp-draft:has(#otp-heading) .otp-advice { height: calc(100dvh - 60px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); min-height: 440px; }
+  /* One top row: while the connection is good the panel's logo row is left out (its words
+     stay for a screen reader) and its dot moves beside the title. */
+  .otp-advice .otc:has(.otc-dot[data-tone="live"], .otc-wait[data-whole="true"]) .otc-head { ${UNSEEN} }
+  .otp-draft:has(#otp-heading) .otp-head h1 { font-size: min(var(--ot-text-lg), 8vw); }
+  .otp-advice .otc-clock { min-height: 0; padding-block: 8px; }
+  .otp-advice .otc-shape[data-is="clock"] { height: 62px; }
+  /* Room for a sale in two lines, so that nothing under it moves from sale to sale. */
+  .otp-advice .otc-clock:has(.otc-clock-money) { min-height: 74px; }
+  /* My team is one line; the positions show when it is opened. */
+  .otp-advice button.otc-foot { min-height: 44px; padding-block: 8px; }
+  .otp-advice .otc-foot-main > :not(.otc-foot-line) { display: none; }
 }
-/* The panel already says it, right beside: whose turn it is, the money, and on a phone who is
-   up for bids. The words stay for a screen reader (and for focus, after a pick), and show
+/* Draft over: the page's header carries the logo, so the panel's own row goes (#1593). */
+.otp-draft:has(.otp-done) .otp-advice .otc-head:not(:has(button)) { ${UNSEEN} }
+/* The panel already says it, right beside: whose turn it is, the money, the last sale and who
+   is up for bids. The words stay for a screen reader (and for focus, after a pick), and show
    again when the panel has lost its connection. */
-.otp-draft:has(.otc-clock:not([data-behind="true"])) #otp-turn { ${UNSEEN} }
-.otp-draft:has(.otc-clock:not([data-behind="true"])):has(.otc-budget) .otp-money { ${UNSEEN} }
-@media ${NARROW} {
-  .otp-draft:has(.otc-clock:not([data-behind="true"])):has(.otc-block) :is(.otp-up, .otp-auction > .otp-note) { ${UNSEEN} }
-}
+.otp-draft:not([data-alone]):has(.otc-clock:not([data-behind="true"])) #otp-turn { ${UNSEEN} }
+.otp-draft:has(.otc-clock:not([data-behind="true"]) .otc-clock-money) :is(.otp-money, .otp-auction > .otp-note) { ${UNSEEN} }
+.otp-draft:has(.otc-clock:not([data-behind="true"])):has(.otc-block) .otp-up { ${UNSEEN} }
 /* The panel's own short-window rule (it scrolls as one) is for the extension; here the panel sits in a box of limited height and keeps scrolling inside it. */
 @media (max-height: 479px) { .otp-advice > .otc { overflow-y: hidden; } .otp-advice > .otc .otc-main, .otp-advice > .otc .otc-body, .otp-advice > .otc .otc-sheet { flex: 1 1 auto; overflow-y: auto; } }
 @media (prefers-reduced-motion: reduce) { .otp-advised button { transition: none; } }

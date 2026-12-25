@@ -192,7 +192,7 @@ class AuctionRoom:
         left = {p.platform_id: p for p in self._left(extra=True)}
         player = left.get(player_id)
         if player is None:
-            raise AuctionTurnError("that player is not available")
+            raise AuctionTurnError("That player was just taken.")
         teams = self._teams()
         self._check_bid(teams, most, opening=True)
         # The room's prices are worked out from the board's own players (plus him, if he

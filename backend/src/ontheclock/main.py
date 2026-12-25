@@ -492,6 +492,7 @@ def create_app(
         sheet.router,
     ):
         app.include_router(router)
+    practice.add_coded_errors(app)
     stats.add_routes(app)
     _include_admin(app, settings)
     if settings.dashboard_dir is not None:

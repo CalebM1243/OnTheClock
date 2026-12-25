@@ -392,7 +392,7 @@ def test_an_espn_league_sent_by_the_extension_can_be_practiced(
         assert api.get(f"{PRACTICE}/espn-leagues").json() == []
         refused = api.post(PRACTICE, json={"espnLeague": "424242"})
         assert refused.status_code == 422
-        assert "open this league on ESPN" in refused.json()["detail"]
+        assert "Open this league on ESPN" in refused.json()["detail"]
         sent = api.post("/api/v1/espn/leagues/424242/practice", json=espn_snapshot())
         assert sent.status_code == 200, sent.text
         assert sent.json()["name"] == "Synthetic League"
@@ -504,3 +504,18 @@ def test_the_servers_practice_drafts_add_the_players_its_advice_can_name(tmp_pat
     with practice_api(tmp_path, api_token=None) as api:
         state: Any = cast(Any, api.app).state
         assert state.practice_drafts._extra_players == state.advice.projected_players
+
+
+def test_a_dynasty_league_is_refused_with_a_code(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    """The page goes by the code, so the sentence beside it can be reworded (#1618)."""
+    fake_sleeper.load_scenario("league_snake_3rr")
+    fake_sleeper.responses[f"/league/{LEAGUE}"]["settings"]["type"] = 2
+    with practice_api(tmp_path) as api:
+        refused = api.get(f"{PRACTICE}/leagues/{LEAGUE}")
+        assert refused.status_code == 422
+        assert refused.json()["code"] == "dynasty"
+        assert refused.json()["detail"]
+        started = api.post(PRACTICE, json={"sleeperLeague": LEAGUE, "team": "1"})
+        assert started.json()["code"] == "dynasty"

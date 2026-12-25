@@ -267,6 +267,8 @@ export interface OnBlockView {
   readonly detail: string;
   /** The most to bid on him; null when he isn't on the sheet. */
   readonly bidUpTo: number | null;
+  /** What he will likely go for (it is in `detail`); null when he isn't on the sheet. */
+  readonly likelyPrice: number | null;
 }
 
 /** The player the person has just drafted, shown where the grey shapes of the wait for
@@ -1617,6 +1619,7 @@ function onBlockView(
     ...blockPlayer(option, nflTeams),
     bidLine: bidLine(block, snapshot, mySlot),
     secondsLeft: left === null ? null : Math.max(0, left),
+    likelyPrice: option?.price ?? null,
     ...verdict,
   };
 }

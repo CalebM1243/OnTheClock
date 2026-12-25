@@ -103,7 +103,8 @@ describe("every page's header", () => {
     };
     walk(resolve("src"));
     // 13 pages draw the shared header: every page of the site but the three script-free ones
-    // (the 13th is the extension page, /app/extension/, reached from the "no league" texts).
-    expect(seen).toHaveLength(13);
+    // (the 13th is the extension page, /app/extension/, reached from the "no league" texts;
+    // the 14th is the practice page again, over a finished draft).
+    expect(seen).toHaveLength(14);
   });
 });

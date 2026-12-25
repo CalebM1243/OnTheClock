@@ -1,0 +1,250 @@
+/** Everything only a started draft needs: the board, and the panel on the draft's live channel
+ * for the person's team. The page's largest part, loaded on its own (PanelLater.tsx). */
+import type { ComponentChildren, JSX } from "preact";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+
+import { DraftPlayers } from "../player/draft-players";
+import { ChannelClient, type ChannelOptions, type ChannelStatus } from "../core/channel";
+import { DraftStore } from "../core/state";
+import { useTags } from "../dashboard/useTags";
+import { PageHeader } from "../site/PageHeader";
+import { SiteFooter } from "../ui/SiteNav";
+import { LivePanel } from "../ui/LivePanel";
+import { useSiteTheme } from "../ui/useSiteTheme";
+import { AdvisedButton } from "./Advised";
+import { Bidding } from "./Auction";
+import { Autopilot } from "./Autopilot";
+import { Board } from "./Board";
+import { HEADING_ID, TURN_ID } from "./place";
+import { Covered } from "./Covered";
+import { Finished } from "./Finished";
+import { HandBoard } from "./Hand";
+import type { Client, PracticeSettings, PracticeState } from "./load";
+import { loadLast } from "./past-list";
+import type { Sender } from "./sender";
+import type { PracticeAppProps } from "./PracticeApp";
+import { Tell, useSession, type Session } from "./session";
+
+export { PAGE_PANEL_CSS as PANEL_CSS } from "../dashboard/sideways.styles";
+
+const ADVICE = { top: 150, advice: true, adviceTop: 40, report: true } as const;
+
+interface AdviceProps {
+  readonly props: PracticeAppProps;
+  readonly token: string;
+  readonly draft: PracticeState;
+  readonly api: Client;
+  readonly sender: Sender;
+  readonly session: Session;
+  /** The channel says the server has no such draft. */
+  readonly onGone: (status: number) => void;
+}
+
+function Advice(props: AdviceProps): JSX.Element {
+  const { draftId, slot } = props.draft;
+  const store = useMemo(() => new DraftStore(), [draftId]);
+  // A practice draft the server lost shows the ended card, not the live panel's hint about
+  // a Sleeper link or an ESPN draft (which is no use here).
+  const { onGone } = props;
+  useEffect(
+    () =>
+      store.subscribe(() => {
+        const { connection } = store.state;
+        if (connection.phase === "stopped" && connection.reason === "notFound") onGone(404);
+      }),
+    [store, onGone],
+  );
+  const [client, setClient] = useState<{ retry(): void } | null>(null);
+  const finished = useRef(props.draft.complete);
+  finished.current = props.draft.complete;
+  const { serverUrl, createClient } = props.props;
+  const tags = useTags(props.props.loadTags, props.token);
+  useEffect(() => {
+    const options: ChannelOptions = {
+      baseUrl: serverUrl,
+      draftId,
+      hello: { token: props.token, slot, ...ADVICE },
+      onStatus: (status) => {
+        // A finished draft's board and report stay readable when the server lets the
+        // draft go: the panel keeps what it has instead of showing a "not found" hint.
+        // The panel says "Draft over" (true, and it keeps the report) instead of "Not found"
+        // or a "Reconnecting" that nothing is trying any more.
+        const lost = status.phase === "stopped" && status.reason === "notFound";
+        const shown: ChannelStatus =
+          finished.current && lost ? { phase: "stopped", reason: "finished", detail: "" } : status;
+        store.dispatch({ kind: "status", status: shown, at: Date.now() });
+      },
+      onMessage: (message) => store.dispatch({ kind: "message", message, heardAt: Date.now() }),
+    };
+    const made = (createClient ?? ((o: ChannelOptions) => new ChannelClient(o)))(options);
+    made.start();
+    setClient(made);
+    return () => made.stop();
+  }, [serverUrl, createClient, draftId, slot, props.token, store]);
+  return (
+    <LivePanel
+      theme={useSiteTheme()}
+      store={store}
+      slot={slot}
+      tags={tags}
+      onChooseSlot={() => undefined}
+      onRetry={() => client?.retry()}
+      below={(view, state) => {
+        const same = {
+          api: props.api,
+          draft: props.draft,
+          view,
+          boardPicks: state.live?.snapshot.picksMade ?? null,
+          onSend: props.sender.send,
+        };
+        const { auto, alone } = props.session;
+        return (
+          <>
+            <Tell view={view} state={state} draft={props.draft} onTell={props.session.tell} />
+            <Autopilot
+              {...same}
+              mode={auto.mode}
+              from={auto.from}
+              busy={props.sender.busy}
+              onStop={auto.stop}
+              onArrive={auto.arrive}
+            />
+            {alone.on ? null : <AdvisedButton {...same} busy={props.sender.busy || auto.on} />}
+          </>
+        );
+      }}
+    />
+  );
+}
+
+/** The end of a draft against the computer, above the board and the report. */
+function End(props: {
+  readonly api: Client;
+  readonly draft: PracticeState;
+  readonly session: Session;
+  readonly storage: PracticeAppProps["storage"];
+  readonly onStarted: (draft: PracticeState, settings: PracticeSettings) => void;
+}): JSX.Element | null {
+  const { draft, session } = props;
+  if (!draft.complete || draft.byHand) return null;
+  return (
+    <Finished
+      key={draft.draftId}
+      api={props.api}
+      teams={draft.teams}
+      auction={draft.auction}
+      mine={draft.mine}
+      result={session.result}
+      noReport={session.told.noReport}
+      past={session.past}
+      settings={loadLast(props.storage, draft.draftId)?.settings ?? null}
+      onStarted={props.onStarted}
+      storage={props.storage}
+    />
+  );
+}
+
+/** A finished draft has the site's top again. Its "Practice" link leads to the form: the
+ * address alone would only open this same finished draft. */
+function Top({ onForm }: { readonly onForm: () => void }): JSX.Element {
+  return (
+    <div
+      class="ots-frame otp-top"
+      onClick={(event) => {
+        if (!(event.target as Element).matches(".ots-pages [aria-current]")) return;
+        event.preventDefault();
+        onForm();
+      }}
+    >
+      <PageHeader page="practice" heading={null} />
+    </div>
+  );
+}
+
+/** Ends "try it on your own": the button goes, so focus goes to the turn line. */
+function showAdvice(session: Session): void {
+  session.alone.set(false);
+  document.getElementById(TURN_ID)?.focus({ preventScroll: true });
+}
+
+/** The draft being played: the board to pick on (or enter picks on) and the advice. */
+export function ActiveDraft(a: {
+  readonly props: PracticeAppProps;
+  readonly token: string;
+  readonly draft: PracticeState;
+  readonly api: Client;
+  readonly sender: Sender;
+  readonly onChange: (draft: PracticeState) => void;
+  /** The next draft, from the end of this one. */
+  readonly onStarted: (draft: PracticeState, settings: PracticeSettings) => void;
+  readonly onNew: () => void;
+  readonly onDrop: () => void;
+  readonly onGone: (status: number) => void;
+  readonly keyForm: ComponentChildren;
+}): JSX.Element {
+  const { draft, api, sender } = a;
+  const session = useSession(a.props.storage, draft, sender);
+  // A new draft opens at the top, where the advice is (the setup form was scrolled down on
+  // a phone). Once per draft: never again on a pick, so the page doesn't move under a finger.
+  // Focus goes to the draft's heading (without scrolling, so the scroll above wins): the
+  // page the person was on is gone, and focus must not fall to the top of the document.
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    if (!draft.byHand) document.getElementById(HEADING_ID)?.focus({ preventScroll: true });
+  }, [draft.draftId]);
+  // The advice comes first in the page, so a keyboard reaches the recommended pick before the
+  // list of players; on a computer the grid still puts it in the right-hand column.
+  return (
+    <DraftPlayers place="left">
+      {draft.complete ? <Top onForm={a.onNew} /> : null}
+      <div class="otp-draft" data-alone={session.alone.on ? "" : undefined}>
+        <End
+          api={api}
+          draft={draft}
+          session={session}
+          storage={a.props.storage}
+          onStarted={a.onStarted}
+        />
+        {session.alone.on ? <Covered onShow={() => showAdvice(session)} /> : null}
+        <div class="otp-advice" hidden={session.alone.on}>
+          <Advice
+            props={a.props}
+            token={a.token}
+            draft={draft}
+            api={api}
+            sender={sender}
+            session={session}
+            onGone={a.onGone}
+          />
+          <Bidding
+            api={api}
+            draft={draft}
+            session={session}
+            onChange={a.onChange}
+            onGone={a.onGone}
+          />
+        </div>
+        {draft.byHand ? (
+          <HandBoard
+            api={api}
+            draft={draft}
+            onNew={a.onDrop}
+            sender={sender}
+            onGone={a.onGone}
+            keyForm={a.keyForm}
+          />
+        ) : (
+          <Board
+            api={api}
+            draft={draft}
+            onNew={a.onNew}
+            sender={sender}
+            session={session}
+            keyForm={a.keyForm}
+          />
+        )}
+      </div>
+      {draft.complete ? <SiteFooter /> : null}
+    </DraftPlayers>
+  );
+}

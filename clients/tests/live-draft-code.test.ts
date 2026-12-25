@@ -94,8 +94,10 @@ describe("live-draft code stays off pages that do not follow a draft", () => {
   it("finds the pages and the pages that do follow a draft", () => {
     expect(all.length).toBeGreaterThanOrEqual(15);
     for (const page of MAY_FOLLOW_A_DRAFT) expect(all).toContain(page);
-    // The walk itself works: the Practice page really does reach the connection code.
-    for (const code of LIVE_CODE) expect(reachable("practice/index.html")).toContain(code);
+    // The walk itself works: the Practice page's draft panel, which comes in right after the
+    // page's own code, really does reach the connection code.
+    const panel = reachableFrom([join(SRC, "practice/Advice.tsx")]);
+    for (const code of LIVE_CODE) expect(panel).toContain(code);
   });
 
   it("the home page loads the connection code only for people who are not strangers", () => {

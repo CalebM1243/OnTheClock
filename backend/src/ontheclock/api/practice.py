@@ -23,6 +23,7 @@ from datetime import UTC, datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path, Query, Request, WebSocket
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, ValidationError
 
 from ontheclock.account_data import forget_if_deleted
@@ -409,12 +410,34 @@ def _followed(request: Request, draft_id: str, caller: Caller | None) -> DraftSe
     return found
 
 
+def _said(exc: Exception) -> str:
+    """The reason as a sentence for the page: a capital first, a full stop last."""
+    text = str(exc)
+    return text[:1].upper() + text[1:] + ("" if text.endswith((".", "!", "?")) else ".")
+
+
 SIZES_TAKEN = "Practice takes leagues of 8 to 16 teams."
+
+
+class CodedError(HTTPException):
+    """A refusal that carries a short code beside its words (#1618)."""
+
+    def __init__(self, refused: HTTPException, code: str) -> None:
+        super().__init__(status_code=refused.status_code, detail=refused.detail)
+        self.code = code
+
+
+def add_coded_errors(app: FastAPI) -> None:
+    """Answers a :class:`CodedError` as ``{"detail": ..., "code": ...}``."""
+
+    @app.exception_handler(CodedError)
+    async def coded(_: Request, exc: CodedError) -> JSONResponse:
+        return JSONResponse({"detail": exc.detail, "code": exc.code}, exc.status_code)
 
 
 def _refused(exc: Exception) -> HTTPException:
     if isinstance(exc, TooManyPracticeDraftsError):
-        return HTTPException(status_code=503, detail=str(exc), headers={"Retry-After": "60"})
+        return HTTPException(status_code=503, detail=_said(exc), headers={"Retry-After": "60"})
     if isinstance(
         exc,
         NotYourTurnError
@@ -425,14 +448,15 @@ def _refused(exc: Exception) -> HTTPException:
         | HandDraftsOpenError
         | StaleBoardError,
     ):
-        return HTTPException(status_code=409, detail=str(exc))
+        return HTTPException(status_code=409, detail=_said(exc))
     if isinstance(exc, PredictionUnavailableError):
         # The model's own sentence about sizes says nothing to the person (#1566).
         if str(exc).startswith("drafts with "):
             return HTTPException(status_code=422, detail=SIZES_TAKEN)
-        return HTTPException(status_code=422, detail=str(exc))
+        return HTTPException(status_code=422, detail=_said(exc))
     if isinstance(exc, PracticeError):
-        return HTTPException(status_code=422, detail=str(exc))
+        refused = HTTPException(status_code=422, detail=_said(exc))
+        return refused if exc.code is None else CodedError(refused, exc.code)
     return HTTPException(status_code=503, detail=f"Sleeper is unavailable: {exc}")
 
 
@@ -550,7 +574,9 @@ async def practice_pick(request: Request, draft_id: PracticeId, drafts: Drafts) 
 
 @router.post("/{draft_id}/undo", response_model=PracticeState)
 async def practice_undo(request: Request, draft_id: PracticeId, drafts: Drafts) -> PracticeState:
-    """A draft entered by hand: take the last pick back. Other drafts refuse."""
+    """Take a pick back: in a draft entered by hand the last one, in a snake draft against
+    computer teams the person's own last one and every pick after it. An auction
+    refuses."""
     body = _validate((await _body(request)) or b"{}", PracticeUndo)
     draft = _mine(request, drafts, draft_id)
     try:

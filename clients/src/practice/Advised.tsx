@@ -7,11 +7,7 @@ import { useEffect, useRef } from "preact/hooks";
 import type { PanelView } from "../core/view";
 import { toTurnLine } from "./place";
 import { makePick, nominate, type Answer, type Client, type PracticeState } from "./load";
-
-/** The platform's player id, from the key advice uses ("sleeper:4046" is "4046"). */
-export function practiceId(playerId: string): string {
-  return playerId.startsWith("sleeper:") ? playerId.slice("sleeper:".length) : playerId;
-}
+import { bareId } from "../core/player-id";
 
 interface Advised {
   readonly playerId: string;
@@ -38,13 +34,13 @@ export function advisedPlayer(
   if (auction === null) {
     const best = advice.best;
     if (!draft.yourTurn || best === null) return null;
-    return { playerId: practiceId(best.playerId), name: best.name, most: 0 };
+    return { playerId: bareId(best.playerId), name: best.name, most: 0 };
   }
   if (auction.phase !== "nominate" || advice.auction === null) return null;
   const row = advice.auction.nominate[0] ?? advice.auction.putUp[0] ?? advice.auction.rows[0];
   if (row === undefined) return null;
   const most = Math.max(1, Math.min(row.bidUpTo, auction.maxBid));
-  return { playerId: practiceId(row.playerId), name: row.name, most };
+  return { playerId: bareId(row.playerId), name: row.name, most };
 }
 
 export function AdvisedButton(props: {
@@ -86,6 +82,7 @@ export function AdvisedButton(props: {
       <button
         type="button"
         aria-disabled={props.busy}
+        data-busy={props.busy}
         onClick={() => {
           if (props.busy) return;
           pressed.current = true;

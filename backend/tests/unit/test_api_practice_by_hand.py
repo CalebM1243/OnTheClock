@@ -84,12 +84,16 @@ def test_a_by_hand_draft_that_is_refused_says_why(
         over = api.post(f"{PRACTICE}/{full['draftId']}/undo")
         assert over.status_code == 409
         assert "over" in over.json()["detail"]
-        # Undo is for by-hand drafts only.
+        # Against computer teams: nothing before the person's own first pick; never in an auction.
         assert api.delete(f"{PRACTICE}/{draft_id}").status_code == 204
         other = api.post(PRACTICE, json={"teams": 8, "slot": 3}).json()["draftId"]
         refused = api.post(f"{PRACTICE}/{other}/undo")
+        assert refused.status_code == 409
+        assert refused.json()["detail"] == "You have no pick to take back yet."
+        sale = api.post(PRACTICE, json={"teams": 8, "slot": 3, "draftType": "auction"}).json()
+        refused = api.post(f"{PRACTICE}/{sale['draftId']}/undo")
         assert refused.status_code == 422
-        assert "by hand" in refused.json()["detail"]
+        assert "auction" in refused.json()["detail"]
 
 
 def test_a_by_hand_draft_is_refused_for_what_it_cant_do(
@@ -102,13 +106,13 @@ def test_a_by_hand_draft_is_refused_for_what_it_cant_do(
         assert stray.status_code == 422
         no_place = api.post(PRACTICE, json={"teams": 8, "mode": "byHand"})
         assert no_place.status_code == 422
-        assert "which place" in no_place.json()["detail"]
+        assert "Choose your draft spot first" in no_place.json()["detail"]
         huge = api.post(PRACTICE, json={**BODY, "picks": ["p001"] * 601})
         assert huge.status_code == 422
         first = players(api, hand(api)["draftId"], 1)[0]
         bad = api.post(PRACTICE, json={**BODY, "picks": [first, first]})
         assert bad.status_code == 409
-        assert "pick 2" in bad.json()["detail"]
+        assert "Pick 2" in bad.json()["detail"]
 
 
 def test_started_again_from_the_pages_copy_it_is_the_same_board(

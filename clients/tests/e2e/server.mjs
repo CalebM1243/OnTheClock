@@ -102,8 +102,8 @@ function filesIn(folder, prefix = "/") {
  *   `me`: what `GET /auth/me` answers (a server without Google sign-in by default)
  *   `refuseChannel`: drop every websocket as soon as it opens (a broken server)
  * @returns the server (not yet listening), the hellos it has been sent, what
- *   clients said after their hello, the Sleeper feeds posted to it, and
- *   `dropChannels()`, which loses the connection for good
+ *   clients said after their hello, the Sleeper feeds posted to it, `push(messages)` (one or
+ *   a list) to every open channel, and `dropChannels()`, which loses the connection for good
  */
 export function standInServer(recorded, options = {}) {
     const files = options.staticDir ? filesIn(options.staticDir) : new Map();
@@ -217,5 +217,11 @@ export function standInServer(recorded, options = {}) {
         cut = true;
         for (const socket of channels) socket.destroy();
     };
-    return { server, hellos, said, feeds, dropChannels };
+    /** Send more of what the backend says to every open channel. */
+    const push = (messages) => {
+        for (const socket of channels) {
+            for (const message of [messages].flat()) socket.write(frame(JSON.stringify(message)));
+        }
+    };
+    return { server, hellos, said, feeds, dropChannels, push };
 }

@@ -84,11 +84,13 @@ describe("saving a key", () => {
 });
 
 /** Kept on purpose: not part of a league (the key, the practice list, and the colour choice, which
- * stays on this device when someone signs out, #1168). */
+ * stays on this device when someone signs out, #1168). The form's own choices kept through a
+ * sign-in are in the tab's session storage, gone when it closes. */
 const KEPT = [
   "ontheclock.dashboard.v1",
   "ontheclock.practice.v1",
   "ontheclock.practice.hand.v1",
+  "ontheclock.practice.before-sign-in.v1",
   "ontheclock.theme.v1",
   "ontheclock.front.signedin.v1",
 ];

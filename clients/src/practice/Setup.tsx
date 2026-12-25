@@ -1,20 +1,34 @@
 /** The practice page's first screen: the league to practice in. */
-import type { JSX } from "preact";
+import { Loading } from "../league/Loading";
+import { Problem } from "../site/Problem";
+import type { ComponentChildren, JSX } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 
-import { useAccountProbe } from "../site/account-probe";
-import type { LeagueSetup } from "../site/league-setup";
+import { currentPath, googleStartHref, useAccountProbe } from "../site/account-probe";
+import { MOST, FEWEST } from "../site/can-practice";
+import { isDynasty } from "../site/league-kind";
+import { scoringWords, type LeagueSetup } from "../site/league-setup";
+import { About } from "../site/About";
 import { GetExtension } from "../ui/GetExtension";
 
-import { cantCopy, type CantCopy } from "./cant-copy";
+import { cantCopy, offeredDraft, type CantCopy } from "./cant-copy";
 import { fitNotes, settingsFromSetup } from "./fit";
 
 import {
+  clearKept,
+  loadKept,
+  saveKept,
+  tabStore,
+  type KeptForm,
+  type KeptStore,
+} from "./kept-settings";
+
+import {
   DEFAULT_SETTINGS,
+  endHandDrafts,
   espnLeagues,
   leagueIdFromInput,
   leagueTeams,
-  endHandDrafts,
   startPractice,
   type Client,
   type EspnLeague,
@@ -22,6 +36,9 @@ import {
   type PracticeState,
   type Team,
 } from "./load";
+
+import { gradesBySpot, kindOfSettings, type PastDraft } from "./past-list";
+import { NO_SPOT, SpotChoice, useSpot, type SpotOffer, type SpotRoom } from "./Spot";
 
 /** The digits of an ESPN league's number. */
 export const ESPN_ID = /^\d{1,20}$/;
@@ -42,6 +59,8 @@ function Choice<T extends string | number>(props: {
   readonly value: T;
   readonly options: readonly (readonly [T, string])[];
   readonly onChange: (value: T) => void;
+  /** Start was pressed and this is what is missing. */
+  readonly invalid?: boolean;
   /** A first line while nothing is chosen. */
   readonly empty?: string;
 }): JSX.Element {
@@ -49,6 +68,7 @@ function Choice<T extends string | number>(props: {
     <label>
       {props.label}
       <select
+        aria-invalid={props.invalid}
         value={String(props.value)}
         onChange={(event) => {
           const raw = event.currentTarget.value;
@@ -71,89 +91,75 @@ function Choice<T extends string | number>(props: {
   );
 }
 
-/** The Sleeper league chosen in "Your league" (or named by the address): its teams, and
- * which one is yours. */
-function LeagueFields(props: {
-  readonly api: Client;
-  readonly leagueId: string;
-  readonly onChoose: (league: string | null, team: string | null) => void;
-  /** Told when the league read can't be copied (null again for one that can). */
-  readonly onCant: (cant: CantCopy | null) => void;
-}): JSX.Element {
-  const { api, leagueId, onChoose, onCant } = props;
-  const [cant, setCant] = useState<CantCopy | null>(null);
-  const [teams, setTeams] = useState<readonly Team[] | null>(null);
-  const [team, setTeam] = useState<string | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
+/** The one team that goes by the person's username, or null (they choose it). */
+function teamOf(teams: readonly Team[], user: string | null): string | null {
+  const name = (user ?? "").trim().toLowerCase();
+  if (name === "") return null;
+  const mine = teams.filter((t) => t.name.trim().toLowerCase() === name);
+  return mine.length === 1 ? (mine[0]?.teamId ?? null) : null;
+}
+
+/** What was read of a Sleeper league. */
+interface SleeperRead {
+  readonly id: string | null;
+  readonly teams: readonly Team[] | null;
+  readonly team: string | null;
+  readonly problem: string | null;
+  /** The server won't copy it because it is a dynasty league. */
+  readonly dynasty: boolean;
+  /** Turned away: the sign-in under the form is the one next step. */
+  readonly locked: boolean;
+}
+const unread = (id: string | null): SleeperRead => ({
+  id,
+  teams: null,
+  team: null,
+  problem: null,
+  dynasty: false,
+  locked: false,
+});
+
+/** The Sleeper league chosen in "Your league" (or named by the address; null: none): its
+ * teams, and which one is yours. */
+function useSleeperLeague(api: Client, leagueId: string | null, user: string | null) {
+  const [read, setRead] = useState(() => unread(leagueId));
   const [tries, setTries] = useState(0);
   useEffect(() => {
     let live = true;
-    setTeams(null);
-    setTeam(null);
-    setProblem(null);
-    setCant(null);
-    onChoose(null, null);
+    setRead(unread(leagueId));
+    if (leagueId === null) return;
     void leagueTeams(api, leagueId).then((answer) => {
       if (!live) return;
-      const refused = answer.ok ? null : answer.message;
-      const found = cantCopy(refused, answer.ok ? answer.value.length : 0);
-      setCant(found);
-      onCant(found);
-      if (found !== null) return;
       if (!answer.ok) {
-        setProblem(answer.message);
+        const locked = answer.status === 401 || answer.status === 403;
+        const problem = locked ? null : answer.message;
+        setRead({ ...unread(leagueId), locked, problem, dynasty: answer.code === "dynasty" });
         return;
       }
-      setTeams(answer.value);
-      onChoose(leagueId, null);
+      const teams = answer.value;
+      const team = teamOf(teams, user);
+      // The person's own team stands first.
+      const own = [...teams].sort((a, b) => Number(b.teamId === team) - Number(a.teamId === team));
+      setRead({ ...unread(leagueId), teams: own, team });
     });
-    // The offer goes with the league it was for.
     return () => {
       live = false;
-      onCant(null);
     };
-  }, [api, leagueId, tries]);
-  return (
-    <div class="otp-league">
-      <p class="otp-note">
-        Sleeper league {leagueId}. Your leaguemates' past drafts make each computer team draft like
-        them. An auction league practices as an auction.
-      </p>
-      {problem === null ? null : (
-        <div class="otd-problem" role="alert">
-          {problem}
-          <button type="button" class="otp-secondary" onClick={() => setTries(tries + 1)}>
-            Try again
-          </button>
-        </div>
-      )}
-      {teams === null && problem === null && cant === null ? (
-        <p class="otp-note">Reading the league…</p>
-      ) : null}
-      {cant === null ? null : (
-        <p class="otp-note" role="status">
-          {cant.words}
-        </p>
-      )}
-      {teams === null ? null : (
-        <Choice
-          label="Which team is yours?"
-          value={team ?? ""}
-          options={[["", "Choose your team"], ...teams.map((t) => [t.teamId, t.name] as const)]}
-          onChange={(chosen) => {
-            setTeam(chosen === "" ? null : chosen);
-            onChoose(leagueId, chosen === "" ? null : chosen);
-          }}
-        />
-      )}
-    </div>
-  );
+  }, [api, leagueId, user, tries]);
+  return {
+    // Never another league's teams, even for the one draw before the new read starts.
+    ...(read.id === leagueId ? read : unread(leagueId)),
+    choose: (team: string | null): void => setRead((now) => ({ ...now, team })),
+    retry: (): void => setTries((n) => n + 1),
+  };
 }
 
 /** Which of the extension's ESPN leagues is the wanted one; `checked` once ESPN's list was read. */
 interface Found {
   readonly id: string | null;
   readonly checked: boolean;
+  /** The league as ESPN has it, when it was found. */
+  readonly league?: EspnLeague;
 }
 
 /** What the extension sent about the ESPN league chosen in "Your league": it is practiced
@@ -162,7 +168,7 @@ function EspnFields(props: {
   readonly api: Client;
   readonly wanted: WantedEspn;
   readonly onFound: (found: Found) => void;
-}): JSX.Element {
+}): JSX.Element | null {
   const [leagues, setLeagues] = useState<readonly EspnLeague[] | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const { api, onFound, wanted } = props;
@@ -181,10 +187,12 @@ function EspnFields(props: {
       }
       setLeagues(answer.value);
       // A league that was not sent is not swapped for another one.
-      onFound({
-        id: answer.value.find((l) => l.leagueId === wanted.id)?.leagueId ?? null,
-        checked: true,
-      });
+      const league = answer.value.find((l) => l.leagueId === wanted.id);
+      onFound(
+        league === undefined
+          ? { id: null, checked: true }
+          : { id: league.leagueId, checked: true, league },
+      );
     });
     return () => {
       live = false;
@@ -198,15 +206,8 @@ function EspnFields(props: {
     );
   }
   if (leagues === null) return <p class="otp-note">Looking for your ESPN leagues…</p>;
-  const found = leagues.find((l) => l.leagueId === wanted.id);
-  if (found !== undefined) {
-    return (
-      <p class="otp-note">
-        ESPN league {found.name} ({found.teams} teams, {found.draftType}
-        {found.yourTeam === null ? "" : `, you: ${found.yourTeam}`}).
-      </p>
-    );
-  }
+  // A league that was found is named by the card above.
+  if (leagues.some((l) => l.leagueId === wanted.id)) return null;
   return (
     <p class="otp-note" role="status">
       {ESPN_NOT_KEPT}
@@ -217,8 +218,10 @@ function EspnFields(props: {
 }
 
 interface ChosenSleeper {
-  league: string | null;
-  team: string | null;
+  readonly league: string | null;
+  readonly team: string | null;
+  /** How many teams it has (0: not read yet). */
+  readonly teams: number;
 }
 
 /** Where the practice happens: a league the draft is read from, or just settings. */
@@ -246,36 +249,55 @@ export function placeOf(
   return { kind: "settings" };
 }
 
+/** The draft whose spot can be chosen for this practice, or null when there is no choice: by
+ * hand it is a fact about the real room, and an auction has no spots. A Sleeper league named
+ * only by the address has not said which kind it is, so it keeps its own spot. */
+function spotRoom(
+  place: Place,
+  setup: LeagueSetup,
+  league: ChosenSleeper,
+  espn: Found,
+  byHand: boolean,
+): SpotRoom | null {
+  if (byHand) return null;
+  if (usesOwnSettings(place, espn)) {
+    return setup.auction ? null : { teams: setup.teams, inLeague: false };
+  }
+  if (place.kind === "sleeper") {
+    const known = setup.source.kind === "sleeper" && setup.source.id === place.id;
+    return known && !setup.auction && league.teams > 0
+      ? { teams: league.teams, inLeague: true }
+      : null;
+  }
+  return espn.league?.draftType === "snake" ? { teams: espn.league.teams, inLeague: true } : null;
+}
+
+/** What to start with. `spot`: the one chosen above Start, null for none; undefined when there
+ * was no choice (then the saved settings say). */
 function bodyFor(
   place: Place,
   settings: PracticeSettings,
   league: ChosenSleeper,
   espn: string | null,
   byHand: boolean,
-  cant: CantCopy | null,
+  spot: number | null | undefined,
 ): PracticeSettings {
   const how = byHand ? ({ mode: "byHand" } as const) : {};
-  if (cant !== null) {
-    // By hand stays by hand, from a spot the offered size has.
-    const { teams } = cant;
-    return byHand
-      ? {
-          ...settings,
-          ...how,
-          teams,
-          draftType: "snake",
-          slot: Math.min(settings.slot ?? 1, teams),
-        }
-      : { ...settings, teams, slot: null };
-  }
-  const own = { ...settings, ...how, ...(byHand ? { draftType: "snake" as const } : {}) };
+  const from = spot === undefined ? {} : { slot: spot };
+  const own = {
+    ...settings,
+    ...how,
+    ...(byHand ? { draftType: "snake" as const } : {}),
+    ...from,
+  };
   if (place.kind === "espn") {
-    return espn === null ? own : { ...DEFAULT_SETTINGS, ...how, espnLeague: espn };
+    return espn === null ? own : { ...DEFAULT_SETTINGS, ...how, ...from, espnLeague: espn };
   }
   if (place.kind === "sleeper") {
     return {
       ...DEFAULT_SETTINGS,
       ...how,
+      ...from,
       sleeperLeague: league.league ?? "",
       team: league.team ?? "",
     };
@@ -309,10 +331,14 @@ function RadioChoice<T extends string | boolean>(props: {
   );
 }
 
+const BY_HAND = "You type each team's pick as it happens. Snake drafts only.";
+
 /** Who makes the other teams' picks: the computer, or the person from the real room. */
 function WhoPicks(props: {
   readonly byHand: boolean;
   readonly onChange: (byHand: boolean) => void;
+  /** Says what by hand means here (a league's card says it itself). */
+  readonly note?: boolean;
 }): JSX.Element {
   return (
     <div class="otp-who">
@@ -326,13 +352,7 @@ function WhoPicks(props: {
         ]}
         onChange={props.onChange}
       />
-      {props.byHand ? (
-        <p class="otp-note">
-          The backup for a draft room the page can't read, or a draft held in person. You type each
-          team's pick as it happens; the panel gives its advice on the board you make. Snake drafts
-          only.
-        </p>
-      ) : null}
+      {props.byHand && props.note === true ? <p class="otp-note">{BY_HAND}</p> : null}
     </div>
   );
 }
@@ -389,6 +409,12 @@ function usesOwnSettings(place: Place, espn: Found): boolean {
   );
 }
 
+/** One name for a place, to see when it changes. */
+const placeKey = (place: Place): string =>
+  place.kind === "settings"
+    ? "settings"
+    : `${place.kind} ${place.kind === "sleeper" ? place.id : place.wanted.id}`;
+
 /** Whether Start can be pressed: a league's team or ESPN's league is known, or the settings
  * are whole (by hand needs the draft spot). */
 function canStart(place: Place, league: ChosenSleeper, espn: Found, spotMissing: boolean): boolean {
@@ -413,39 +439,134 @@ function usePlace(props: {
   const linkedEspn =
     sameLeague && named === null && props.espn && ESPN_ID.test(props.espn) ? props.espn : null;
   const [inLeague, setInLeague] = useState(true);
-  const [league, setLeague] = useState<ChosenSleeper>({ league: null, team: null });
   const [espn, setEspn] = useState<Found>({ id: null, checked: false });
   const place = placeOf(props.setup, named, linkedEspn, inLeague);
-  const withLeague = props.setup.source.kind !== "typed" || named !== null || linkedEspn !== null;
-  return { place, withLeague, inLeague, setInLeague, league, setLeague, espn, setEspn };
+  // Settings alone say nothing of the league's managers: there is only one thing to offer.
+  const { kind } = props.setup.source;
+  const withLeague = kind === "sleeper" || kind === "espn" || named !== null || linkedEspn !== null;
+  return { place, named, withLeague, inLeague, setInLeague, espn, setEspn };
 }
 
-/** What a practice draft changes about the league's numbers, when it does. */
-function FitNote(props: { readonly setup: LeagueSetup }): JSX.Element | null {
+/** What a practice draft changes about the league's numbers, and the spot still to set. */
+function SettingsNotes(props: {
+  readonly setup: LeagueSetup;
+  /** By hand needs the draft spot, and it is not set. */
+  readonly spotMissing: boolean;
+  /** Start was pressed without it. */
+  readonly pointed: boolean;
+}): JSX.Element {
   const notes = fitNotes(props.setup);
-  return notes.length === 0 ? null : (
-    <p class="otp-note" role="status">
-      Practice uses {notes.join("; ")}.
-    </p>
+  return (
+    <>
+      {notes.length === 0 ? null : (
+        <p class="otp-note" role="status">
+          Practice uses {notes.join("; ")}.
+        </p>
+      )}
+      {props.spotMissing ? (
+        <p
+          class={props.pointed ? "otd-problem" : "otp-note"}
+          role={props.pointed ? "alert" : "status"}
+        >
+          Tap "Change" above and set your draft spot first.
+        </p>
+      ) : null}
+    </>
   );
 }
 
-function Where(props: {
-  readonly api: Client;
-  readonly place: Place;
-  readonly onLeague: (league: string | null, team: string | null) => void;
-  readonly onEspn: (found: Found) => void;
-  readonly onCant: (cant: CantCopy | null) => void;
-}): JSX.Element | null {
-  const { place } = props;
-  if (place.kind === "sleeper") {
-    const { onLeague, onCant } = props;
-    return <LeagueFields api={props.api} leagueId={place.id} onChoose={onLeague} onCant={onCant} />;
-  }
-  if (place.kind === "espn") {
-    return <EspnFields api={props.api} wanted={place.wanted} onFound={props.onEspn} />;
-  }
-  return null;
+/** Who you are in the league practiced in, as far as each way of practicing knows. */
+interface InIt {
+  readonly name: string;
+  readonly who?: string | undefined;
+  readonly teams?: number | undefined;
+  readonly points: string | null;
+  readonly auction: boolean;
+}
+
+function inSleeperLeague(
+  own: InIt,
+  league: { readonly teams: readonly Team[] | null; readonly team: string | null },
+): InIt {
+  const who = league.teams?.find((t) => t.teamId === league.team)?.name;
+  return { ...own, who, teams: league.teams?.length };
+}
+
+function inEspnLeague(own: InIt, league: EspnLeague | undefined): InIt {
+  if (league === undefined) return own;
+  return {
+    name: league.name,
+    who: league.yourTeam ?? undefined,
+    teams: league.teams,
+    points: league.scoring ? scoringWords(league.scoring) : null,
+    auction: league.draftType === "auction",
+  };
+}
+
+/** What "Your league" above knows of the place: everything, when it is that very league. */
+function ownLeague(place: Place, setup: LeagueSetup): InIt & { readonly same: boolean } {
+  const { source } = setup;
+  const id = place.kind === "sleeper" ? place.id : place.kind === "espn" ? place.wanted.id : null;
+  const same = id === null || (source.kind === place.kind && "id" in source && source.id === id);
+  const kept = same && source.kind !== "typed" ? source.name : undefined;
+  const read = same && setup.settingsRead && setup.scoringChecked;
+  return {
+    same,
+    name: kept ?? "Your league",
+    teams: setup.teams,
+    points: read ? scoringWords(setup.scoring) : null,
+    auction: same && setup.auction,
+  };
+}
+
+/** The card over a league's practice: its name, and one line of who you are in it. */
+export function cardWords(
+  place: Place,
+  setup: LeagueSetup,
+  league: { readonly teams: readonly Team[] | null; readonly team: string | null },
+  espn: Found,
+) {
+  const { same, ...own } = ownLeague(place, setup);
+  const it =
+    place.kind === "sleeper"
+      ? inSleeperLeague(own, league)
+      : place.kind === "espn"
+        ? inEspnLeague(own, espn.league)
+        : own;
+  const count = it.teams === undefined ? null : `${it.teams} teams`;
+  const facts = [count, it.points, it.auction ? "auction" : null]
+    .filter((part) => part !== null)
+    .join(", ");
+  return {
+    title: it.name,
+    line: it.who === undefined ? facts : `You draft as ${it.who}, ${facts}`,
+    // The address named a league that isn't the one in "Your league".
+    fromLink: !same,
+    // An address's Sleeper league hasn't said which kind it is, so it is told either way.
+    auctionNote: it.auction || (place.kind === "sleeper" && !same),
+  };
+}
+
+/** The fold under Start: shut, unless a choice is needed. Once open it stays open until the
+ * person shuts it. */
+function Change(props: { readonly needed: boolean; readonly children: ComponentChildren }) {
+  const [open, setOpen] = useState(props.needed);
+  useEffect(() => {
+    if (props.needed) setOpen(true);
+  }, [props.needed]);
+  return (
+    <details class="otp-change" open={open}>
+      <summary
+        onClick={(event) => {
+          event.preventDefault();
+          setOpen(!open);
+        }}
+      >
+        Change how you practice
+      </summary>
+      {props.children}
+    </details>
+  );
 }
 
 /** A start the server refused because drafts entered by hand fill this account's places: end
@@ -496,67 +617,127 @@ export function StartProblem(props: {
   if (props.problem === null) return null;
   return (
     <>
-      <div class="otd-problem" role="alert">
-        {props.problem}
-      </div>
       {props.handOpen ? (
-        <HandOpenOffer api={props.api} onEnded={props.onEnded} onNo={props.onNo} />
-      ) : null}
+        <>
+          <div class="otd-problem" role="alert">
+            {props.problem}
+          </div>
+          <HandOpenOffer api={props.api} onEnded={props.onEnded} onNo={props.onNo} />
+        </>
+      ) : (
+        <Problem verb="start" what="your practice draft" message={props.problem} />
+      )}
     </>
   );
 }
 
-const SCORING = { ppr: "PPR", half: "half PPR", std: "standard" } as const;
-
-/** Who the other teams are, under the button. */
-function About(): JSX.Element {
-  return (
-    <p class="otp-about">
-      The other teams draft the way our pick model expects people to. In an auction, they bid the
-      way real rooms pay.
-    </p>
-  );
+/** The form's choices across a sign-in: what was kept before (put back once; it goes when the
+ * draft starts), whether the person is signed out with Google on (then Start signs in first),
+ * and the way to keep the choices, go and sign in, or drop them. The league's own settings
+ * stay in "Your league", so only who makes the picks and the spot for this draft are kept. */
+function useBeforeSignIn(
+  tabProp: KeptStore | null | undefined,
+  api: Client,
+  signIn: ((href: string) => void) | undefined,
+) {
+  const tab = tabProp === undefined ? tabStore() : tabProp;
+  const [back] = useState(() => loadKept(tab));
+  const probe = useAccountProbe();
+  return {
+    back,
+    signedOut: probe?.google === true && !probe.signedIn && api.token === "",
+    keep: (form: KeptForm): void => saveKept(tab, form),
+    clear: (): void => clearKept(tab),
+    goSignIn: (form: KeptForm): void => {
+      saveKept(tab, form);
+      (signIn ?? ((href) => location.assign(href)))(googleStartHref(currentPath()));
+    },
+  };
 }
 
-/** Start, or for a league that can't be copied, what is offered in its place. Signed out
- * (with Google on) the button says what a press leads to (#1130); the league's settings are
- * saved in the browser, so they are still there after the sign-in. */
-function StartButton(props: {
+/** What follows the form's fields: why a start was refused, the question before a by-hand
+ * draft replaces kept picks, and the Start button (Sign in and start, when signed out). */
+function StartFooter(props: {
   readonly api: Client;
-  readonly busy: boolean;
-  readonly disabled: boolean;
-  readonly cant: CantCopy | null;
-  readonly scoring: PracticeSettings["scoring"];
+  readonly problem: string | null;
+  readonly handOpen: boolean;
+  readonly onEnded: () => void;
+  readonly onNo: () => void;
+  readonly asking: { readonly kept: number; readonly onNo: () => void } | null;
+  readonly button: {
+    /** Something is still missing or being read: a press then points at it. */
+    readonly waiting: boolean;
+    readonly busy: boolean;
+    readonly signedOut: boolean;
+    /** What it starts, when that isn't the league as it is. */
+    readonly label?: string | undefined;
+  };
 }): JSX.Element {
-  const probe = useAccountProbe();
-  const signedOut = probe?.google === true && !probe.signedIn && props.api.token === "";
-  const { cant } = props;
-  const start = cant === null ? "Start the practice draft" : `Practice with ${cant.teams} teams`;
+  const { asking, button } = props;
   return (
     <>
-      {cant === null ? null : (
-        <p class="otp-note">
-          You can still practice with {cant.teams} teams and {SCORING[props.scoring]} scoring.
-        </p>
+      <StartProblem
+        api={props.api}
+        problem={props.problem}
+        handOpen={props.handOpen}
+        onEnded={props.onEnded}
+        onNo={props.onNo}
+      />
+      {asking === null ? null : (
+        <KeptConfirm kept={asking.kept} onYes={props.onEnded} onNo={asking.onNo} />
       )}
-      <button type="submit" disabled={props.disabled}>
-        {props.busy ? "The other teams are drafting…" : signedOut ? "Sign in and start" : start}
+      {/* Pale only while the other teams draft. Signed out it only signs in. */}
+      <button
+        type="submit"
+        disabled={!button.signedOut && button.busy}
+        data-busy={button.busy}
+        data-waiting={button.waiting}
+      >
+        {button.busy
+          ? "The other teams are drafting…"
+          : button.signedOut
+            ? button.waiting
+              ? "Sign in"
+              : "Sign in and start"
+            : (button.label ?? "Start the practice draft")}
       </button>
     </>
   );
 }
 
-/** By hand with no draft spot set: where to set it. */
-function SpotNote(): JSX.Element {
+/** How long the server keeps a draft nobody touches (`idle_seconds` in its practice/drafts.py;
+ * a test reads it from there). */
+export const IDLE_HOURS = 3;
+
+/** Who the other teams are and how long there is, under the button. */
+function OtherTeams(): JSX.Element {
   return (
-    <p class="otp-note" role="status">
-      Choose your draft spot in "Your league" above: by hand it is a fact about the real room.
-    </p>
+    <About label="How this works">
+      <p>
+        The other teams are run by the computer. They draft the way our pick model expects people
+        to, and in an auction they bid the way real drafters do. You get the same help as on draft
+        night.
+      </p>
+      <p>There is no time limit. You can leave and come back within {IDLE_HOURS} hours.</p>
+    </About>
   );
 }
 
-export function SetupForm(props: {
+/** Whether a start is being sent, and why the last one was refused (cleared by a new key). */
+function useStartState(api: Client) {
+  const [{ problem, handOpen }, setRefused] = useState({
+    problem: null as string | null,
+    handOpen: false,
+  });
+  const [busy, setBusy] = useState(false);
+  useEffect(() => setRefused({ problem: null, handOpen: false }), [api]);
+  return { problem, handOpen, setRefused, busy, setBusy };
+}
+
+export interface SetupFormProps {
   readonly api: Client;
+  /** Opens "Your league" at the draft spot, which Start was pressed without. */
+  readonly onNeedSpot?: () => void;
   /** The league as "Your league" has it: the settings practiced with, and the league
    * practiced in. */
   readonly setup: LeagueSetup;
@@ -569,75 +750,373 @@ export function SetupForm(props: {
   /** An ESPN league named by the address (digits): practiced in for this visit. A Sleeper
    * league in the address wins. */
   readonly espn?: string | null;
-}): JSX.Element {
-  const { place, withLeague, inLeague, setInLeague, league, setLeague, espn, setEspn } =
-    usePlace(props);
+  /** The person's Sleeper username, when a page was told it. */
+  readonly user?: string | null;
+  /** Where the form's choices wait while the person signs in: this tab's session storage by
+   * default (null: none), and where to go to sign in (the browser's address by default). */
+  readonly tab?: KeptStore | null;
+  readonly signIn?: (href: string) => void;
+  /** The finished practice drafts this browser keeps: a spot's last grade is shown by it. */
+  readonly past?: readonly PastDraft[];
+  /** Told what spot can be chosen, and which is (null: no choice), for the drawn board. */
+  readonly onSpot?: (offer: SpotOffer | null) => void;
+}
+
+/** Whether this browser has been told the league is a dynasty one. */
+function knownDynasty(key: string): boolean {
+  try {
+    return isDynasty(globalThis.localStorage, key);
+  } catch {
+    return false;
+  }
+}
+
+/** Why the chosen league can't be copied, or null (#1566). */
+function cantCopyHere(
+  place: Place,
+  setup: LeagueSetup,
+  sleeper: { readonly dynasty: boolean; readonly teams: readonly Team[] | null },
+  espn: Found,
+): CantCopy | null {
+  if (place.kind === "sleeper") {
+    const own = ownLeague(place, setup).same && setup.settingsRead ? setup.teams : undefined;
+    // The list shows a size outside what practice takes (under 4 is a failed read).
+    const listed = sleeper.teams?.length ?? 0;
+    const odd = listed > MOST || (listed >= 4 && listed < FEWEST);
+    const dynasty = sleeper.dynasty || knownDynasty(place.id);
+    return cantCopy(dynasty, odd ? listed : own, own);
+  }
+  return place.kind === "espn" ? cantCopy(false, espn.league?.teams, undefined) : null;
+}
+
+/** The spots to choose from: the league's, or the offered draft's when it can't be copied. */
+function roomFor(
+  cant: CantCopy | null,
+  byHand: boolean,
+  league: () => SpotRoom | null,
+): SpotRoom | null {
+  if (cant === null) return league();
+  return byHand ? null : { teams: cant.teams, inLeague: false };
+}
+
+/** Everything chosen on the form, and the start it adds up to. */
+function useChoices(props: SetupFormProps) {
+  const where = usePlace(props);
+  const { place, espn } = where;
+  const sleeper = useSleeperLeague(
+    props.api,
+    place.kind === "sleeper" ? place.id : null,
+    props.user ?? null,
+  );
+  const league: ChosenSleeper = {
+    league: sleeper.teams === null ? null : sleeper.id,
+    team: sleeper.team,
+    teams: sleeper.teams?.length ?? 0,
+  };
+  const signing = useBeforeSignIn(props.tab, props.api, props.signIn);
   const settings = useMemo(() => settingsFromSetup(props.setup), [props.setup]);
-  const [byHand, setByHand] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  // A message from before a new key no longer holds.
-  useEffect(() => setProblem(null), [props.api]);
+  // "Enter picks by hand" on the Draft page lands here with that choice made.
+  const [byHand, setByHand] = useState(
+    () => signing.back?.byHand ?? globalThis.location?.hash === "#by-hand",
+  );
   const spotMissing = byHand && settings.slot === null;
-  const ownSettings = usesOwnSettings(place, espn);
-  const [cant, setCant] = useState<CantCopy | null>(null);
-  const ready = cant !== null || canStart(place, league, espn, spotMissing);
+  // A league that can't be copied has the spots of the draft offered in its place.
+  const cant = cantCopyHere(place, props.setup, sleeper, espn);
+  const room = roomFor(cant, byHand, () => spotRoom(place, props.setup, league, espn, byHand));
+  const spot = useSpot({
+    room,
+    saved: props.setup.slot,
+    where: placeKey(place),
+    back: signing.back?.spot ?? null,
+    onOffer: props.onSpot,
+  });
+  const asked = spot.value === NO_SPOT ? null : spot.value;
+  const body =
+    cant === null
+      ? bodyFor(place, settings, league, espn.id, byHand, room ? asked : undefined)
+      : offeredDraft(byHand ? settings : { ...settings, slot: asked }, cant.teams, byHand);
+  const form: KeptForm = { settings, byHand, spot: spot.chosen };
+  return {
+    ...where,
+    sleeper,
+    signing,
+    cant,
+    byHand,
+    setByHand,
+    room,
+    spot,
+    body,
+    form,
+    ownSettings: usesOwnSettings(place, espn),
+    spotMissing,
+    ready: cant !== null || canStart(place, league, espn, spotMissing),
+  };
+}
+
+/** The draft spot, when there is a choice of one. */
+function SpotField(props: {
+  readonly choices: ReturnType<typeof useChoices>;
+  readonly saved: number;
+  readonly past: readonly PastDraft[];
+}): JSX.Element | null {
+  const { room, spot, body } = props.choices;
+  return room === null ? null : (
+    <SpotChoice
+      teams={room.teams}
+      value={spot.value}
+      grades={gradesBySpot(kindOfSettings(body), props.past)}
+      inLeague={room.inLeague}
+      saved={props.saved}
+      onChange={spot.choose}
+    />
+  );
+}
+
+/** What the card says of the place while it is read, and when something is in the way. */
+function LeagueState(props: {
+  readonly choices: ReturnType<typeof useChoices>;
+  readonly api: Client;
+}): JSX.Element | null {
+  const { place, sleeper, setEspn } = props.choices;
+  if (place.kind === "espn") {
+    return <EspnFields api={props.api} wanted={place.wanted} onFound={setEspn} />;
+  }
+  if (place.kind !== "sleeper") return null;
+  const { teams, problem, locked, retry } = sleeper;
+  if (problem !== null) {
+    return <Problem what="your league" message={problem} onRetry={retry} />;
+  }
+  return teams === null && !locked ? <Loading shape="card">Reading the league…</Loading> : null;
+}
+
+/** The fold's team list, for a Sleeper league that can be practiced in. */
+function WhichTeam(props: {
+  readonly teams: readonly Team[];
+  readonly team: string | null;
+  readonly onChoose: (team: string | null) => void;
+  readonly invalid: boolean;
+}): JSX.Element {
+  return (
+    <Choice
+      invalid={props.invalid}
+      label="Which team is yours?"
+      value={props.team ?? ""}
+      options={[["", "Choose your team"], ...props.teams.map((t) => [t.teamId, t.name] as const)]}
+      onChange={(chosen) => props.onChoose(chosen === "" ? null : chosen)}
+    />
+  );
+}
+
+/** What is between the card's first lines and Start, for a league that can be copied. */
+function Copied(props: {
+  readonly choices: ReturnType<typeof useChoices>;
+  readonly api: Client;
+  readonly setup: LeagueSetup;
+  readonly spot: JSX.Element;
+  readonly words: ReturnType<typeof cardWords>;
+}): JSX.Element {
+  const { choices, words } = props;
+  return (
+    <>
+      <LeagueState choices={choices} api={props.api} />
+      {words.auctionNote ? (
+        <p class="otp-note">An auction league practices as an auction.</p>
+      ) : null}
+      {props.spot}
+      {choices.byHand ? <p class="otp-note">{BY_HAND}</p> : null}
+    </>
+  );
+}
+
+/** The team list, and the words by it when Start was pressed without one. */
+function TeamChoice(props: {
+  readonly teams: readonly Team[];
+  readonly sleeper: ReturnType<typeof useChoices>["sleeper"];
+  readonly pointed: boolean;
+}): JSX.Element {
+  return (
+    <div data-choose="team">
+      <WhichTeam
+        teams={props.teams}
+        team={props.sleeper.team}
+        onChoose={props.sleeper.choose}
+        invalid={props.pointed}
+      />
+      {props.pointed ? (
+        <p class="otd-problem" role="alert">
+          Choose your team first
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+/** A team not known when first read: its choice sits on the card, and stays there once made. */
+function useOnCard(noTeam: boolean): boolean {
+  const [wasUnknown, setWasUnknown] = useState(false);
+  useEffect(() => {
+    if (noTeam) setWasUnknown(true);
+  }, [noTeam]);
+  return noTeam || wasUnknown;
+}
+
+/** Goes to what Start was pressed without. */
+function goToMissing(
+  form: HTMLFormElement,
+  choices: ReturnType<typeof useChoices>,
+  onNeedSpot: (() => void) | undefined,
+): void {
+  const team = form.querySelector<HTMLElement>('[data-choose="team"] select');
+  if (team !== null && choices.sleeper.team === null) {
+    team.focus({ preventScroll: true });
+    team.scrollIntoView?.({ block: "center" });
+  } else if (choices.spotMissing) onNeedSpot?.();
+}
+
+/** The Sleeper teams to choose from (null: not a league that lists them). */
+function listedTeams(choices: ReturnType<typeof useChoices>): readonly Team[] | null {
+  const { cant, place, sleeper } = choices;
+  return cant === null && place.kind === "sleeper" ? sleeper.teams : null;
+}
+
+function LikeLeaguemates(): JSX.Element {
+  return (
+    <p class="otp-note">
+      The other teams draft like your leaguemates where we know their past drafts, and like average
+      managers where we don't.
+    </p>
+  );
+}
+
+/** A league's practice on one card, Start and all; the other choices are folded under it. */
+function LeagueForm(props: {
+  readonly choices: ReturnType<typeof useChoices>;
+  readonly api: Client;
+  readonly setup: LeagueSetup;
+  readonly spot: JSX.Element;
+  readonly footer: JSX.Element;
+  /** Start was pressed without a team. */
+  readonly pointed: boolean;
+}): JSX.Element {
+  const { choices } = props;
+  const { cant } = choices;
+  const { place, sleeper, espn, byHand } = choices;
+  const words = cardWords(place, props.setup, sleeper, espn);
+  const teams = listedTeams(choices);
+  const noTeam = teams !== null && sleeper.team === null;
+  const which =
+    teams === null ? null : (
+      <TeamChoice teams={teams} sleeper={sleeper} pointed={props.pointed && noTeam} />
+    );
+  const onCard = useOnCard(noTeam);
+  return (
+    <>
+      <div class="ots-card otp-go">
+        <h2>{words.title}</h2>
+        {words.line === "" ? null : <p>{words.line}</p>}
+        {words.fromLink ? <p>From your link.</p> : null}
+        {cant === null ? (
+          <>
+            <Copied {...props} words={words} />
+            {onCard ? which : null}
+          </>
+        ) : (
+          <>
+            <p role="status">{cant.words}</p>
+            {props.spot}
+            {byHand ? <p class="otp-note">{BY_HAND}</p> : null}
+          </>
+        )}
+        {props.footer}
+        {byHand || choices.ownSettings || cant !== null ? null : <LikeLeaguemates />}
+      </div>
+      <Change needed={choices.signing.back?.byHand === true}>
+        <InLeague inLeague={choices.inLeague} onChange={choices.setInLeague} />
+        <WhoPicks byHand={byHand} onChange={choices.setByHand} />
+        {onCard ? null : which}
+      </Change>
+    </>
+  );
+}
+
+export function SetupForm(props: SetupFormProps): JSX.Element {
+  const choices = useChoices(props);
+  const { signing, byHand, body, form, ready, cant } = choices;
+  const { problem, handOpen, setRefused, busy, setBusy } = useStartState(props.api);
   const [asking, setAsking] = useState(false);
-  const [handOpen, setHandOpen] = useState(false);
+  // Start was pressed while something was missing: it is marked and reached.
+  const [pointed, setPointed] = useState(false);
   const kept = props.keptPicks ?? 0;
   const start = async (): Promise<void> => {
     setAsking(false);
     setBusy(true);
-    setProblem(null);
-    const body = bodyFor(place, settings, league, espn.id, byHand, cant);
+    setRefused({ problem: null, handOpen: false });
     const answer = await startPractice(props.api, body);
     setBusy(false);
-    if (answer.ok) props.onStarted(answer.value, body);
-    else {
-      setProblem(answer.message);
-      setHandOpen(answer.status === 409);
+    if (answer.ok) {
+      signing.clear();
+      props.onStarted(answer.value, body);
+      return;
     }
+    // Refused for sign-in: the choice waits here for the trip to sign in and back.
+    if (answer.status === 401 || answer.status === 403) signing.keep(form);
+    setRefused({ problem: answer.message, handOpen: answer.status === 409 });
   };
+  const spot = <SpotField choices={choices} saved={props.setup.slot} past={props.past ?? []} />;
+  const notes = choices.ownSettings ? (
+    <SettingsNotes setup={props.setup} spotMissing={choices.spotMissing} pointed={pointed} />
+  ) : null;
+  const footer = (
+    <>
+      {notes}
+      <StartFooter
+        api={props.api}
+        problem={problem}
+        handOpen={handOpen}
+        onEnded={() => void start()}
+        onNo={() => setRefused({ problem, handOpen: false })}
+        asking={asking ? { kept, onNo: () => setAsking(false) } : null}
+        button={{
+          waiting: !ready || busy,
+          busy,
+          signedOut: signing.signedOut,
+          label: cant === null ? undefined : `Practice with your scoring and ${cant.teams} teams`,
+        }}
+      />
+    </>
+  );
   return (
     <form
       class="otd-setup otp-setup"
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
-        if (!ready || busy) return;
-        if (byHand && kept > 0 && !asking) setAsking(true);
+        if (signing.signedOut) signing.goSignIn(form);
+        else if (busy) return;
+        else if (!ready) {
+          setPointed(true);
+          goToMissing(event.currentTarget, choices, props.onNeedSpot);
+        } else if (byHand && kept > 0 && !asking) setAsking(true);
         else void start();
       }}
     >
-      {withLeague ? <InLeague inLeague={inLeague} onChange={setInLeague} /> : null}
-      <WhoPicks byHand={byHand} onChange={setByHand} />
-      <Where
-        api={props.api}
-        place={place}
-        onLeague={(l, team) => setLeague({ league: l, team })}
-        onEspn={setEspn}
-        onCant={setCant}
-      />
-      {ownSettings ? <FitNote setup={props.setup} /> : null}
-      {spotMissing && ownSettings ? <SpotNote /> : null}
-      <StartProblem
-        api={props.api}
-        problem={problem}
-        handOpen={handOpen}
-        onEnded={() => void start()}
-        onNo={() => setHandOpen(false)}
-      />
-      {asking ? (
-        <KeptConfirm kept={kept} onYes={() => void start()} onNo={() => setAsking(false)} />
-      ) : null}
-      <StartButton
-        api={props.api}
-        busy={busy}
-        disabled={!ready || busy}
-        cant={cant}
-        scoring={settings.scoring}
-      />
-      <About />
+      {choices.withLeague ? (
+        <LeagueForm
+          choices={choices}
+          api={props.api}
+          setup={props.setup}
+          spot={spot}
+          footer={footer}
+          pointed={pointed}
+        />
+      ) : (
+        <>
+          <WhoPicks byHand={byHand} onChange={choices.setByHand} note />
+          {spot}
+          {footer}
+        </>
+      )}
+      <OtherTeams />
     </form>
   );
 }

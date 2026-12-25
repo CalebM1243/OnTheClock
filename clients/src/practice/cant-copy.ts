@@ -1,11 +1,9 @@
 /**
  * A league no practice draft can copy (#1566): what to say in place of an error, and the
- * size of the draft offered from the settings instead.
+ * draft offered instead, with the league's scoring and a size that works.
  */
-
-/** The sizes a practice draft takes (the server's model range). */
-const FEWEST = 8;
-const MOST = 16;
+import { canPractice, FEWEST, MOST, offeredTeams } from "../site/can-practice";
+import type { PracticeSettings } from "./load";
 
 export interface CantCopy {
   readonly words: string;
@@ -13,16 +11,35 @@ export interface CantCopy {
   readonly teams: number;
 }
 
-/** `refused`: why the league's teams could not be read. `teams`: how many are listed (0:
- * no list). */
-export function cantCopy(refused: string | null, teams: number): CantCopy | null {
-  // The server's words for a dynasty league (`practice/league.py`); compared, not reworded.
-  if (refused?.startsWith("dynasty")) {
-    return { words: "Practice can't copy a dynasty league yet.", teams: 12 };
+/** `dynasty`: the server refused it as one, or it is known to be one (never read from the
+ * server's words, which change). `teams`: how many it has, when read;
+ * `own`: the size in "Your league", when that is this league. */
+export function cantCopy(
+  dynasty: boolean,
+  teams: number | undefined,
+  own: number | undefined,
+): CantCopy | null {
+  if (dynasty) {
+    return { words: "Practice can't copy a dynasty league yet.", teams: offeredTeams(own ?? 12) };
   }
-  if (teams === 0 || (teams >= FEWEST && teams <= MOST)) return null;
+  if (teams === undefined || canPractice({ teams })) return null;
   return {
-    words: `Practice takes 8 to 16 teams. Yours has ${teams}.`,
-    teams: teams > MOST ? MOST : FEWEST,
+    words: `Practice takes ${FEWEST} to ${MOST} teams. Yours has ${teams}.`,
+    teams: offeredTeams(teams),
   };
+}
+
+/** The draft the button starts: the league's settings at `teams`, the computer picking
+ * unless every pick is entered by hand (from a spot the offered size has). */
+export function offeredDraft(
+  settings: PracticeSettings,
+  teams: number,
+  byHand: boolean,
+): PracticeSettings {
+  const { slot } = settings;
+  if (byHand) {
+    const from = Math.min(slot ?? 1, teams);
+    return { ...settings, mode: "byHand", draftType: "snake", teams, slot: from };
+  }
+  return { ...settings, teams, slot: slot !== null && slot <= teams ? slot : null };
 }

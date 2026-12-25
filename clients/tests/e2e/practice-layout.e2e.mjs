@@ -1,6 +1,7 @@
 // The practice page on laptop screens, in a real Chromium (#994): the big "Draft (advised
 // player)" button under the panel must always be the thing a click lands on, however the
-// page is scrolled and whatever the screen's height, and on a phone the layout is as before.
+// page is scrolled and whatever the screen's height, and on a phone the best pick's reasons
+// and that button are both on the first screen (#1429).
 //
 //   npm run build:dashboard && node tests/e2e/practice-layout.e2e.mjs [screenshot-dir]
 //
@@ -174,7 +175,7 @@ try {
                 above:
                     advice.getBoundingClientRect().top <
                     document.querySelector(".otp-board").getBoundingClientRect().top,
-                tall: panel.getBoundingClientRect().height <= globalThis.innerHeight * 0.78 + 1,
+                tall: panel.getBoundingClientRect().height <= globalThis.innerHeight,
                 under:
                     button.getBoundingClientRect().top >= panel.getBoundingClientRect().bottom - 1,
                 wide: document.scrollingElement.scrollWidth <= document.documentElement.clientWidth,
@@ -182,9 +183,29 @@ try {
         });
         check(
             phone.position === "static" && phone.above && phone.tall && phone.under && phone.wide,
-            `390 px phone layout as before ${JSON.stringify(phone)}`,
+            `390 px phone: the panel first, the button under it ${JSON.stringify(phone)}`,
         );
         if (shots) await page.screenshot({ path: join(shots, "390x844.png") });
+        await page.close();
+    }
+    // Small phones: every reason of the best pick is inside its box, and the button shows.
+    for (const [width, height] of [
+        [390, 664],
+        [320, 568],
+    ]) {
+        const { page } = await open(browser, base, { width, height }, true);
+        const seen = await page.evaluate(() => {
+            const body = document.querySelector(".otp-advice .otc-body").getBoundingClientRect();
+            const reasons = document.querySelectorAll(".otp-advice .otc-reasons li");
+            const last = reasons[reasons.length - 1]?.getBoundingClientRect();
+            const button = document.querySelector(".otp-advised button").getBoundingClientRect();
+            return {
+                reason: last !== undefined && last.bottom <= body.bottom,
+                button: button.top >= 0 && button.bottom <= globalThis.innerHeight,
+            };
+        });
+        check(seen.reason && seen.button, `${width}x${height} ${JSON.stringify(seen)}`);
+        if (shots) await page.screenshot({ path: join(shots, `${width}x${height}.png`) });
         await page.close();
     }
 } finally {

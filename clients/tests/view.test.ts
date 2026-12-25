@@ -1122,6 +1122,7 @@ describe("buildView: the player on the block", () => {
       headline: "Bid up to $60",
       detail: "Worth $60 to you · likely $48",
       bidUpTo: 60,
+      likelyPrice: 48,
     });
   });
 
@@ -1152,6 +1153,7 @@ describe("buildView: the player on the block", () => {
       headline: "Let go",
       detail: "Past the $60 he's worth to you",
       bidUpTo: 60,
+      likelyPrice: 48,
     });
   });
 
