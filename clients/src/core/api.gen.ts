@@ -845,6 +845,7 @@ export interface LeagueFormat {
   readonly draftType: "snake" | "linear" | "auction";
   readonly drafted: boolean;
   readonly flex: number;
+  readonly formatName: string;
   readonly kicker: boolean;
   readonly lineup: "1qb" | "sf" | "2qb";
   readonly maxKeepers: number | null;
@@ -1909,6 +1910,7 @@ export interface SleeperLeagueFormat {
 
 export interface SleeperUserLeague {
   readonly draftId: string | null;
+  readonly formatName: string;
   readonly guillotine: boolean;
   readonly leagueId: string;
   readonly name: string;

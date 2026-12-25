@@ -30,6 +30,7 @@ import {
   sleeperFillNote,
   sleeperFormat,
   sizeNote,
+  fitTeams,
   MIN_TEAMS,
   benchOf,
   cleanSetup,
@@ -143,8 +144,12 @@ function NumberBox(props: {
 type Setter = { readonly set: (p: Partial<LeagueSetup>) => void };
 
 function Fields(props: LeagueBarProps & Setter) {
+  const { leagueTeams: real = 0, teams } = props.setup;
+  // A league the pages can't hold is told once what stands in for it (#1569).
+  const note = real > 0 && fitTeams(real) === teams ? sizeNote(real) : "";
   return (
     <div class="ots-league-form">
+      {note === "" ? null : <p class="ots-league-note">{note}</p>}
       <SizeFields {...props} />
       <DraftFields {...props} />
     </div>

@@ -61,6 +61,17 @@ _MIN_DATE_MS = 1_577_836_800_000  # 2020-01-01
 _MAX_DATE_MS = 4_102_444_800_000  # 2100-01-01
 
 
+def format_name(kind: int | None, best_ball: int | None) -> str:
+    """ "guillotine", "best ball", "dynasty", "keeper" or "best ball dynasty" from Sleeper's
+    ``settings.type`` (1 keeper, 2 dynasty, 3 guillotine) and ``best_ball``; "" for a
+    one-year league."""
+    if kind == 3:
+        return "guillotine"
+    if best_ball == 1:
+        return "best ball dynasty" if kind == 2 else "best ball"
+    return {1: "keeper", 2: "dynasty"}.get(kind or 0, "")
+
+
 class LeagueFormat(DomainModel):
     """The calculator's league format, as read (same fields as the page's form)."""
 
@@ -86,6 +97,8 @@ class LeagueFormat(DomainModel):
     drafted: bool = False
     """True once one of the league's drafts has started (drafting, paused or complete).
     A league with no draft at all has not drafted."""
+    format_name: str = ""
+    """What sets the league apart, for its settings line (see :func:`format_name`)."""
 
 
 class ReadCandidate(DomainModel):
@@ -185,6 +198,7 @@ def format_of(
         reversal_round=reversal,
         slot=slot if slot is not None and 1 <= slot <= teams else None,
         budget=max(1, min(1000, budget)),
+        format_name=format_name(league.settings.type, league.settings.best_ball),
         draft_date=draft_date,
         drafted=drafted,
         max_keepers=(

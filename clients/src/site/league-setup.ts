@@ -86,6 +86,10 @@ export interface LeagueSetup {
   /** The whole lineup and bench, slot by slot: the one truth for the lineup, bench and
    * flex spots below. */
   readonly slots: Slots;
+  /** The league's own number of teams, which `teams` is fitted from (#1569). */
+  readonly leagueTeams?: number;
+  /** "guillotine", "dynasty" and so on; "" or absent: a one-year league or not read. */
+  readonly formatName?: string;
 }
 
 export const DEFAULT_SETUP: LeagueSetup = {
@@ -171,6 +175,9 @@ function flagFields(v: Record<string, unknown>): Partial<LeagueSetup> {
   if (typeof tep === "number" && tep >= 0 && tep <= 2) out.tePremium = tep;
   if (v.passTd === 4 || v.passTd === 6) out.passTd = v.passTd;
   if (typeof v.auction === "boolean") out.auction = v.auction;
+  if (typeof v.formatName === "string" && /^[a-z ]{0,24}$/.test(v.formatName)) {
+    out.formatName = v.formatName;
+  }
   return out;
 }
 
@@ -183,6 +190,8 @@ function wholeFields(v: Record<string, unknown>): Partial<LeagueSetup> {
   if (budget > 0) out.budget = budget;
   const slot = whole(v.slot, 0, MAX_TEAMS, -1);
   if (slot >= 0) out.slot = slot;
+  const real = whole(v.leagueTeams, 1, 64, 0);
+  if (real > 0) out.leagueTeams = real;
   return out;
 }
 
@@ -200,9 +209,20 @@ function validPart(raw: unknown): Partial<LeagueSetup> {
   return out;
 }
 
+type Patch = { -readonly [K in keyof LeagueSetup]?: LeagueSetup[K] };
+
+const leagueOf = (source: Source): string =>
+  source.kind === "typed" ? "typed" : `${source.kind} ${source.id}`;
+
 /** The setup with `raw`'s good fields over `base`; the draft spot stays among the teams. */
 export function cleanSetup(raw: unknown, base: LeagueSetup = DEFAULT_SETUP): LeagueSetup {
-  const merged = { ...base, ...validPart(raw) };
+  const part = validPart(raw);
+  const merged = { ...base, ...part };
+  // Another league's real size and kind say nothing about this one.
+  if (part.source !== undefined && leagueOf(part.source) !== leagueOf(base.source)) {
+    if (part.leagueTeams === undefined) delete (merged as Patch).leagueTeams;
+    if (part.formatName === undefined) delete (merged as Patch).formatName;
+  }
   return { ...merged, slot: Math.min(merged.slot, merged.teams) };
 }
 
@@ -344,8 +364,11 @@ export function describeSetup(setup: LeagueSetup): string {
     : setup.scoringChecked
       ? SCORING_WORDS[setup.scoring]
       : "scoring: check this";
+  const { leagueTeams: real = 0, formatName = "" } = setup;
   return [
-    `${setup.teams} teams`,
+    // The league's own size, unless the pages' size was changed since.
+    `${fitTeams(real) === setup.teams && real > 0 ? real : setup.teams} teams`,
+    ...(formatName === "" ? [] : [formatName]),
     scoring,
     LINEUP_WORDS[lineupOf(setup.slots)],
     setup.auction ? "auction" : "snake",
@@ -397,6 +420,8 @@ export function setupFromSleeper(l: LeagueFormat, id: string): Partial<LeagueSet
     source: { kind: "sleeper", id },
     platform: "sleeper",
     teams: fitTeams(l.teams),
+    leagueTeams: l.teams,
+    formatName: l.formatName,
     scoring: l.scoring,
     scoringChecked: true,
     settingsRead: true,

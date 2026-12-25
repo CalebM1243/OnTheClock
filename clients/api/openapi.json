@@ -4511,6 +4511,11 @@
       "title": "Flex",
       "type": "integer"
      },
+     "formatName": {
+      "default": "",
+      "title": "Formatname",
+      "type": "string"
+     },
      "kicker": {
       "title": "Kicker",
       "type": "boolean"
@@ -10107,6 +10112,11 @@
        }
       ],
       "title": "Draftid"
+     },
+     "formatName": {
+      "default": "",
+      "title": "Formatname",
+      "type": "string"
      },
      "guillotine": {
       "title": "Guillotine",

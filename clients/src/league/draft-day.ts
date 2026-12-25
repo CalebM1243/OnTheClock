@@ -48,7 +48,10 @@ function keep(ask: DraftDayAsk, read: Partial<LeagueSetup>, facts: Facts): Draft
   const { storage, league } = ask;
   const was = loadSetup(storage);
   const setup = cleanSetup({ ...was, settingsRead: true, ...read }, was);
-  if (!isSource(was.source, league) || !was.settingsRead) saveSetup(storage, setup);
+  // What stands keeps standing; the league's real size and kind are never the person's.
+  const stands = isSource(was.source, league) && was.settingsRead;
+  const { leagueTeams, formatName } = read;
+  saveSetup(storage, stands ? cleanSetup({ leagueTeams, formatName }, was) : setup);
   rememberFacts(storage, `${league.kind}:${league.id}`, facts);
   return { setup, facts };
 }

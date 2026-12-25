@@ -53,9 +53,9 @@ def test_lists_this_seasons_leagues(sleeper: FakeSleeperAPI) -> None:
     assert response.status_code == 200, response.text
     assert response.json() == [
         {"leagueId": "1180000000000000001", "name": "Secret league 1", "teams": 12,
-         "guillotine": False, "status": None, "draftId": None},
+         "guillotine": False, "formatName": "", "status": None, "draftId": None},
         {"leagueId": "1180000000000000002", "name": "Secret league 2", "teams": 10,
-         "guillotine": False, "status": None, "draftId": None},
+         "guillotine": False, "formatName": "", "status": None, "draftId": None},
     ]  # fmt: skip
 
 
