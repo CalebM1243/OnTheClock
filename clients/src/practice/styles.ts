@@ -49,7 +49,7 @@ export const PRACTICE_CSS = `
 .otp-players, .otp-picks ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .otp-players { max-height: 60dvh; overflow-y: auto; border-radius: var(--ot-radius-lg); background: var(--ot-surface); scrollbar-width: thin; scrollbar-color: var(--ot-line) transparent; }
 .otp-players li, .otp-picks li { display: flex; align-items: center; gap: 12px; border-top: 1px solid var(--ot-line); }
-.otp-players li { min-height: 60px; padding: 8px 12px 8px var(--ot-space-4); box-sizing: border-box; }
+.otp-players li { flex: none; min-height: 60px; padding: 8px 12px 8px var(--ot-space-4); box-sizing: border-box; }
 .otp-picks li { min-height: 48px; padding: 4px 8px; }
 .otp-draft .op-lead { margin-right: 0; }
 .otp-players li:first-child, .otp-picks li:first-child { border-top: 0; }
