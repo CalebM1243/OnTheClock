@@ -6,7 +6,8 @@
  */
 import { useEffect, useState } from "preact/hooks";
 
-import { checkServerUrl } from "../core/server-url";
+import { ask, unanswered, type AskInit } from "../core/ask";
+import type { HostCheckable } from "../core/host-answer";
 
 export const DRAFT_READING = "/api/v1/account/draft-reading";
 
@@ -22,10 +23,10 @@ export interface Readings {
   readonly sleeper: Reading | null;
 }
 
-export type ReadingFetch = (
-  url: string,
-  init: { headers: Record<string, string>; credentials?: "same-origin" },
-) => Promise<{ status: number; json(): Promise<unknown> }>;
+export type ReadingFetch = (url: string, init: AskInit<"GET">) => Promise<HostCheckable>;
+
+/** A server that takes longer than this is given up on: the line shows without the item. */
+const WAIT_MS = 8_000;
 
 /** `null` for never, `undefined` for nonsense. */
 function readingOf(value: unknown): Reading | null | undefined {
@@ -43,22 +44,14 @@ export async function readDraftReadings(
   serverUrl: string,
   token: string,
 ): Promise<Readings | undefined> {
-  try {
-    // The key goes only to our own server, over a connection that can be trusted.
-    const headers: Record<string, string> =
-      token === "" || !checkServerUrl(serverUrl).ok ? {} : { Authorization: `Bearer ${token}` };
-    const answer = await fetchFn(`${serverUrl}${DRAFT_READING}`, {
-      headers,
-      credentials: "same-origin",
-    });
+  const got = await ask(fetchFn, serverUrl, token, DRAFT_READING, {}, WAIT_MS, async (answer) => {
     if (answer.status !== 200) return undefined;
     const body = (await answer.json()) as Record<string, unknown> | null;
     const espn = readingOf(body?.espn);
     const sleeper = readingOf(body?.sleeper);
     return espn === undefined || sleeper === undefined ? undefined : { espn, sleeper };
-  } catch {
-    return undefined;
-  }
+  });
+  return unanswered(got) ? undefined : got;
 }
 
 /** The readings once they arrive; asked only when `wanted` (there is a list to put them in). */

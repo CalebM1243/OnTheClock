@@ -340,6 +340,8 @@ function Setup(props: {
   const [reading, setReading] = useState(false);
   const signedIn = props.account?.signedIn === true;
   const sent = signedIn ? "" : token.trim();
+  // The key to ask our server with ("" for a sign-in), or null while there is no way in.
+  const way = signedIn || (sent !== "" && sent.length <= 512) ? sent : null;
   const league = useLeagueKind(props.storage);
   // A Sleeper league's own draft comes first: the ESPN note goes under the link box.
   const espn = <EspnDraftsFor setup={props} token={token} signedIn={signedIn} league={league} />;
@@ -370,18 +372,14 @@ function Setup(props: {
         }}
       >
         <p>Follow a draft from this device: who to take, and who will still be there.</p>
-        <GetReadyLineLater
-          storage={props.storage}
-          load={props.loadReadings}
-          token={signedIn || (sent !== "" && sent.length <= 512) ? sent : null}
-        />
+        <GetReadyLineLater storage={props.storage} load={props.loadReadings} token={way} />
         <Place at="top" away={league?.platform === "sleeper"}>
           {espn}
         </Place>
         <FollowLeague
           leagueId={props.leagueId}
           token={sent}
-          ready={signedIn || (sent !== "" && sent.length <= 512)}
+          ready={way !== null}
           read={props.readLeague}
           onFollow={(draftId) => props.onGo(draftId, sent)}
         />

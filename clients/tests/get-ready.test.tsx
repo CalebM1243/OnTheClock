@@ -624,7 +624,7 @@ describe("proof that a draft room was read (#1358)", () => {
     expect(got).toEqual({ espn: { at: Date.parse(at), picks: 24 }, sleeper: null });
     expect(asked).toEqual([
       "https://otc.example/api/v1/account/draft-reading",
-      { Authorization: "Bearer key" },
+      { Accept: "application/json", Authorization: "Bearer key" },
     ]);
     for (const [status, body] of [
       [401, {}],
