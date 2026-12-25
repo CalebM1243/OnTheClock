@@ -45,6 +45,7 @@ import {
 import { Loading } from "./Loading";
 import { LeagueChooser, type ChooserProps } from "./LeagueChooser";
 import { barChances, resultText, stageOf } from "./MatchupCard";
+import { ownName } from "./names";
 import { NeedsKey } from "./NeedsKey";
 import { Pic, PicturesFrom } from "./pics";
 import type { Job, Work } from "./this-week";
@@ -299,7 +300,7 @@ function Match(props: { readonly work: Work }): JSX.Element | null {
       <div class="ola-match">
         <TeamDisc team={Number(lineup.teamId ?? 1)} name={lineup.team} mine />
         <span class="ola-words">
-          <strong>{lineup.team}</strong>
+          <strong>{ownName(lineup.team)}</strong>
           <MatchLine lineup={lineup} />
         </span>
         {bar !== null && (
@@ -515,6 +516,18 @@ function LeagueCard(props: {
 const notLoaded = (week: LeagueWeek | null): boolean =>
   week?.kind === "problem" || (week?.kind === "ok" && week.missing !== null);
 
+/** How many leagues nobody can speak for: ", 1 not read this week" for an old read of ESPN,
+ * a Yahoo league to connect again or an answer that was lost. */
+function unread(weeks: readonly (LeagueWeek | null)[]): string {
+  const n = weeks.filter(
+    (week) =>
+      week?.kind === "problem" ||
+      week?.kind === "needs-key" ||
+      (week?.kind === "quiet" && week.message === ESPN_REOPEN),
+  ).length;
+  return n === 0 ? "" : `, ${n} not read this week`;
+}
+
 /** "2 of 4 leagues need something", said once all have been looked at. The leagues past the
  * ten read by themselves count once they have been checked. */
 function summary(
@@ -530,10 +543,13 @@ function summary(
     return week?.kind === "ok" ? [week.work] : [];
   });
   const need = works.filter((work) => work.count > 0).length;
+  const lost = unread(read.map(reading.weekOf));
+  if (need > 0 && lost !== "")
+    return `${need} ${need === 1 ? "league needs" : "leagues need"} something${lost}`;
   if (need > 0) {
     if (leagues.length === 1) return "1 league needs something";
     return need === leagues.length
-      ? `All ${need} leagues need something`
+      ? `${need === 2 ? "Both" : `All ${need}`} leagues need something`
       : `${need} of ${read.length} leagues ${need === 1 ? "needs" : "need"} something`;
   }
   const bad = read.map(reading.weekOf).filter(notLoaded).length;
@@ -545,7 +561,7 @@ function summary(
   }
   return works.length === leagues.length && works.every(allSet)
     ? "All set in every league"
-    : "Nothing to do right now";
+    : `Nothing to do right now${lost}`;
 }
 
 /** The list of leagues, read once per visit. */

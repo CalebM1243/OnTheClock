@@ -12,6 +12,7 @@ import { useContext } from "preact/hooks";
 import type { LineupOut } from "../core/api.gen";
 import { Icon } from "../site/Icon";
 import { BothContext, hasBoth } from "./both";
+import { ownName } from "./names";
 import { playoffWords } from "./playoff-week";
 import { aimWords, isSettled, standingLine, type Site } from "./guillotine-week";
 import { chance } from "./Lineup";
@@ -190,7 +191,7 @@ function Sides(props: { readonly lineup: LineupOut; readonly stage: Stage }): JS
   return (
     <div class="otl-msides">
       <Side
-        name={lineup.team}
+        name={ownName(lineup.team)}
         points={side(live?.points, lineup.pointsSet)}
         under={under(lineup.pointsSet)}
         team={lineup.teamId}

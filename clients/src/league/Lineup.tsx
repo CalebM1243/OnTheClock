@@ -294,6 +294,8 @@ function HoleItem(props: {
         : cover === ""
           ? " Couldn't check for free players."
           : " Couldn't check again, so he may be gone.";
+  // The button goes only once we know that there is no pickup to see.
+  const named = cover !== "" || pickups.status !== "idle";
   const none = `${NO_ONE_THERE}${cover === "" ? "" : ` ${cover}`}${looked}`;
   return (
     <li class="otl-swap otl-hole">
@@ -307,7 +309,7 @@ function HoleItem(props: {
           Try again
         </button>
       )}
-      {!defender && pickups.open !== undefined && (
+      {!defender && named && pickups.open !== undefined && (
         <button type="button" class="ot-btn" data-wrap="true" onClick={pickups.open}>
           See the pickup on Waivers
         </button>
@@ -596,7 +598,7 @@ function ToDo(props: { readonly lineup: LineupOut; readonly go?: Go }): JSX.Elem
           aria-labelledby="otl-lineup-holes"
         >
           <h2 id="otl-lineup-holes" tabIndex={-1}>
-            Fix first
+            Do now
           </h2>
           {goal === "survival" && (
             <p class="otl-warning">A starter who can't score can end your season.</p>

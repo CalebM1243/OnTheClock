@@ -80,7 +80,7 @@ const BASE: LineupOut = {
 const texts = (items: readonly Item[]): string[] => items.map((item) => item.text);
 
 describe("whatChanged", () => {
-  it("names a starter newly ruled out, and the Fix first card is where Show me goes", () => {
+  it("names a starter newly ruled out, and the Do now card is where Show me goes", () => {
     const found = whatChanged(BASE, { ...BASE, holes: [hole("Bijan Robinson")] });
     expect(found).toEqual([
       { key: "hole:Bijan Robinson", text: "Bijan Robinson is Out", target: "otl-lineup-holes" },
@@ -177,7 +177,7 @@ describe("what the line keeps and how it is read", () => {
       container: host,
     });
     fireEvent.click(screen.getByRole("button", { name: "Show me" }));
-    expect(document.activeElement?.id).toBe("otl-lineup-changes"); // its own, not Fix first
+    expect(document.activeElement?.id).toBe("otl-lineup-changes"); // its own, not Do now
     document.getElementById("otl-lineup-changes")?.remove();
     fireEvent.click(screen.getByRole("button", { name: "Show me" }));
     expect(document.activeElement?.id).toBe("otl-lineup-holes"); // the first fallback
@@ -447,7 +447,7 @@ describe("the line on an open Lineup page", () => {
     expect(line()).toMatch(/^New since .*?: Bijan Robinson is Out, start A, sit B/);
   });
 
-  it("Show me goes to the change's own heading while Fix first is on the page", async () => {
+  it("Show me goes to the change's own heading while Do now is on the page", async () => {
     body = { ...BASE, holes: [hole("Bijan Robinson")] }; // already out when the page opened
     render(<Lineup {...props()} leagueId="1180208371531350016" />);
     await time(0);
@@ -478,7 +478,7 @@ describe("the line on an open Lineup page", () => {
     await time(0);
     body = { ...BASE, holes: [hole("Bijan Robinson")], changes: [swap("A", "B")] };
     await time(5 * MIN + 100);
-    body = { ...BASE, changes: [swap("A", "B")] }; // Fix first is gone; Changes to make stays
+    body = { ...BASE, changes: [swap("A", "B")] }; // Do now is gone; Changes to make stays
     await time(5 * MIN + 100);
     fireEvent.click(screen.getByRole("button", { name: "Show me" }));
     expect(document.activeElement?.id).toBe("otl-lineup-changes");

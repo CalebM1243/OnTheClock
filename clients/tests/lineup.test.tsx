@@ -243,7 +243,7 @@ describe("the Lineup tab's words", () => {
     const text = view(LINEUP);
     const order = [
       "31% to win this week. 42% once you make the 2 lineup changes.",
-      "Fix first",
+      "Do now",
       "Fix RB: Hurt Back",
       "Fill K: the spot is empty",
       "No one on your bench",
@@ -265,7 +265,7 @@ describe("the Lineup tab's words", () => {
     const text = view(QUIET);
     expect(text).toContain("your best chance to win.");
     expect(text).toContain("already has the most projected points");
-    expect(text).not.toContain("Fix first");
+    expect(text).not.toContain("Do now");
     expect(text).not.toContain("once you make");
   });
 
@@ -489,7 +489,7 @@ describe("a guillotine league", () => {
     const text = view(SURVIVING);
     const order = [
       "93% to survive this week. 97% once you make the 2 lineup changes.",
-      "Fix first",
+      "Do now",
       "can end your season",
       "survival chance +8%",
       "Changes to make",

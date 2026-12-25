@@ -7,7 +7,7 @@ player when that really raises the chance. Read-only: it never changes a lineup.
 ## What it shows
 
 1. The chance your set lineup wins, and the chance with the changes below.
-2. **Fix first**: empty slots, players ruled out and players projecting nothing (byes). A Questionable player ESPN projects at 0 while Sleeper has a number says so in a note ("Questionable, ESPN projects 0, Sleeper 16.7"); he counts 63% of Sleeper's number until the inactives are out (#932; not measured for these few players, consistency rather than a gain) and all of it once they are out and Sleeper was read after them (#809). He is an ordinary starter, not a hole.
+2. **Do now**: empty slots, players ruled out and players projecting nothing (byes). A Questionable player ESPN projects at 0 while Sleeper has a number says so in a note ("Questionable, ESPN projects 0, Sleeper 16.7"); he counts 63% of Sleeper's number until the inactives are out (#932; not measured for these few players, consistency rather than a gain) and all of it once they are out and Sleeper was read after them (#809). He is an ordinary starter, not a hole.
 3. **Changes to make**: from your set lineup to the one with the most projected points,
    as start/sit pairs that can each be seated, keeping positions together. When a starter
    has to move to another slot to make room, the step says so. A change worth under 0.05
@@ -356,7 +356,7 @@ which also has swaps too small to list), so a starter's slot is where he is set:
 
 * **Starter:** Questionable, still marked down (`QUESTIONABLE_SHARE` applies, so the
   inactive list isn't out), his game not started, his kickoff known. An Out starter is a
-  hole and keeps "Fix first".
+  hole and keeps "Do now".
 * **Sub:** on the bench of that lineup, not on IR, not started, counted above 0 this week
   (a Questionable sub counts at his marked-down number), his position fits the starter's
   slot, and his kickoff is the same time or later. The kickoff rule is always applied,

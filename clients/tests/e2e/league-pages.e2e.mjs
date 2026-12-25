@@ -882,7 +882,7 @@ function screens() {
 }
 
 /** A Lineup page left open on a phone that sleeps for an hour (#1001): back on the page it
- * reads again by itself, and a starter ruled out meanwhile is under "Fix first" with no tap. */
+ * reads again by itself, and a starter ruled out meanwhile is under "Do now" with no tap. */
 async function wakeReadsAgain(browser, base) {
     const page = await browser.newPage(PHONE);
     page.setDefaultTimeout(WAIT);
@@ -901,7 +901,7 @@ async function wakeReadsAgain(browser, base) {
         await openTab(page, "Lineup");
         await page.getByRole("heading", { name: "Best lineup" }).waitFor();
         check(
-            (await page.getByRole("heading", { name: "Fix first" }).count()) === 0,
+            (await page.getByRole("heading", { name: "Do now" }).count()) === 0,
             "at 9:50 nobody needs fixing",
         );
         const setVisibility = (state) =>
@@ -919,10 +919,10 @@ async function wakeReadsAgain(browser, base) {
         await page.clock.fastForward("01:05:00");
         check(reads === before, "a hidden Lineup page sends no request");
         await setVisibility("visible");
-        await page.getByRole("heading", { name: "Fix first" }).waitFor();
+        await page.getByRole("heading", { name: "Do now" }).waitFor();
         check(
             reads === before + 1,
-            "waking after 65 minutes asks once, and the starter is under Fix first",
+            "waking after 65 minutes asks once, and the starter is under Do now",
         );
     } finally {
         await page.close();
@@ -930,7 +930,7 @@ async function wakeReadsAgain(browser, base) {
 }
 
 /** A starter ruled out while the page is open and scrolled to "Best lineup" (#1015): the
- * re-read says so in a line that is on screen, "Show me" brings "Fix first" into view with
+ * re-read says so in a line that is on screen, "Show me" brings "Do now" into view with
  * focus on its heading, and the page still passes the accessibility checks with it showing. */
 async function newLineShown(browser, base, device) {
     const settings = { ...device, viewport: { width: device.viewport.width, height: 664 } };
@@ -966,6 +966,14 @@ async function newLineShown(browser, base, device) {
             sizes.every((h) => h >= 44),
             "Show me and Dismiss are at least 44 px high",
         );
+        // The line fades in: its colors count once it has.
+        await page.waitForFunction(() =>
+            [...document.querySelectorAll(".otl-whatsnew-actions .ot-btn")].every((el) => {
+                for (let at = el; at !== null; at = at.parentElement)
+                    if (globalThis.getComputedStyle(at).opacity !== "1") return false;
+                return true;
+            }),
+        );
         const problems = await pageProblems(page, null, settings);
         const layout = await layoutWorks(browser, base);
         check(
@@ -977,14 +985,14 @@ async function newLineShown(browser, base, device) {
             `the page with the line passes the checks: ${problems.join("; ")}`,
         );
         await page.getByRole("button", { name: "Show me" }).click();
-        const fix = page.getByRole("heading", { name: "Fix first" });
+        const fix = page.getByRole("heading", { name: "Do now" });
         // The scroll may be smooth: give it a moment, and say where the heading was if it fails.
         let where = null;
         for (let i = 0; i < 20 && !(await inView(fix)); i += 1) {
             await page.waitForTimeout(100);
             where = await fix.evaluate((el) => JSON.stringify(el.getBoundingClientRect()));
         }
-        check(await inView(fix), `Show me brings Fix first into view ${where ?? ""}`);
+        check(await inView(fix), `Show me brings Do now into view ${where ?? ""}`);
         check(
             await fix.evaluate((el) => document.activeElement === el),
             "and puts the focus on its heading",

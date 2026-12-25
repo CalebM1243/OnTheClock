@@ -81,7 +81,6 @@ def test_the_sleeper_week_shows_odds_holes_and_the_opponent(league: FakeSleeperA
     [
         _matchups(["q1"], ["q2"], other=None),
         _matchups(["q1"], ["q2"], other=2),
-        [{"roster_id": 1, "matchup_id": None}],
         [],
         {"oops": 1},
     ],
@@ -135,6 +134,19 @@ def test_a_team_with_no_owner_and_odd_starters_answers(league: FakeSleeperAPI) -
     ]
     response = _read(league, _matchups([None, "nobody"], []))  # type: ignore[list-item]
     assert response.status_code == 200, response.text
+
+
+def test_a_league_without_matchups_is_no_bye(league: FakeSleeperAPI) -> None:
+    nobody_plays: list[dict[str, object]] = [
+        {"roster_id": n, "matchup_id": None, "starters": []} for n in (1, 2)
+    ]
+    never = "Teams in this league don't play each other."
+    assert _read(league, nobody_plays).json()["noOdds"] == never
+    settings = league.responses[f"/league/{LEAGUE}"]["settings"]
+    settings["playoff_week_start"] = 15
+    assert _read(league, nobody_plays).json()["noOdds"] == never
+    settings["playoff_week_start"] = 9  # the playoffs: no more games can mean it is over
+    assert _read(league, nobody_plays).json()["noOdds"] == "No opponent this week."
 
 
 def test_odd_input_never_reaches_sleeper(league: FakeSleeperAPI) -> None:

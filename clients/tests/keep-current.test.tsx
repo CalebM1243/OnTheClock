@@ -135,11 +135,11 @@ afterEach(() => {
 });
 
 describe("an open Lineup page reads again (#1001)", () => {
-  it("after an hour asleep, asks once by itself and puts the starter ruled out under Fix first", async () => {
+  it("after an hour asleep, asks once by itself and puts the starter ruled out under Do now", async () => {
     const { state, fetch } = server();
     open(fetch);
     await time(0);
-    expect(screen.queryByText("Fix first")).toBeNull();
+    expect(screen.queryByText("Do now")).toBeNull();
     expect(state.urls.filter((u) => u.includes("/lineup"))).toHaveLength(1);
 
     visibility("hidden");
@@ -149,7 +149,7 @@ describe("an open Lineup page reads again (#1001)", () => {
     visibility("visible");
     await time(0);
     expect(state.urls.filter((u) => u.includes("/lineup"))).toHaveLength(2);
-    expect(screen.getByText("Fix first")).toBeTruthy();
+    expect(screen.getByText("Do now")).toBeTruthy();
     expect(screen.getByText(/Devin Singletary/)).toBeTruthy();
   });
 
@@ -166,13 +166,13 @@ describe("an open Lineup page reads again (#1001)", () => {
     const warning = screen.getByRole("alert").textContent ?? "";
     expect(warning).toContain("Couldn't get a newer lineup.");
     expect(warning).toContain(clockText(START));
-    expect(screen.queryByText("Fix first")).toBeNull(); // old lineup still on screen
+    expect(screen.queryByText("Do now")).toBeNull(); // old lineup still on screen
     expect(screen.getByRole("heading", { name: "Week 16 lineup" })).toBeTruthy();
     await time(5_000); // second try, refused too
     expect(screen.getByRole("alert")).toBeTruthy();
     await time(15_000); // third try, answered
     expect(screen.queryByRole("alert")).toBeNull();
-    expect(screen.getByText("Fix first")).toBeTruthy();
+    expect(screen.getByText("Do now")).toBeTruthy();
   });
 
   it("keeps the lineup when Refresh finds the server unreachable", async () => {
@@ -206,7 +206,7 @@ describe("an open Lineup page reads again (#1001)", () => {
     await act(() => release(answer(200, RULED_OUT)));
     await time(0);
     expect(document.querySelector(".otl-freshness")).toBeNull();
-    expect(screen.getByText("Fix first")).toBeTruthy();
+    expect(screen.getByText("Do now")).toBeTruthy();
   });
 
   it("sends nothing after 30 seconds away, and nothing while hidden for an hour", async () => {
@@ -252,7 +252,7 @@ describe("an open Lineup page reads again (#1001)", () => {
     const { fetch } = server();
     open(fetch);
     await time(0);
-    expect(screen.getByText("About these numbers · updated 0 min ago")).toBeTruthy();
+    expect(screen.getByText("About these numbers · updated just now")).toBeTruthy();
     await time(MIN + 100);
     expect(screen.getByText("About these numbers · updated 1 min ago")).toBeTruthy();
   });

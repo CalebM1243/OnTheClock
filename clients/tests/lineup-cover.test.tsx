@@ -196,7 +196,7 @@ describe("a spot nobody on the bench can fill names the pickup the Waivers tab l
     await waitFor(() => expect(run.urls.some((u) => u.includes("/waivers"))).toBe(true));
     await new Promise((r) => setTimeout(r, 20));
     expect(said()).toBe("No one on your bench fits.");
-    expect(screen.getByRole("button", { name: "See the pickup on Waivers" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "See the pickup on Waivers" })).toBeNull();
   });
 
   it("says it is looking while it loads, then names the pickup", async () => {

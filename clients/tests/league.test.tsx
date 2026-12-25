@@ -189,7 +189,7 @@ describe("league inputs", () => {
     expect(ageText("nonsense", NOW)).toBe("");
     expect(ageText("2026-10-14T17:48:00Z", NOW)).toBe("12 min old");
     expect(ageText("2026-10-14T15:00:00Z", NOW)).toBe("3 h old");
-    expect(ageText("2026-10-14T19:00:00Z", NOW)).toBe("0 min old");
+    expect(ageText("2026-10-14T19:00:00Z", NOW)).toBe("just now");
     expect(ageText("2026-10-12T19:00:00Z", NOW)).toBe("47 h old");
     expect(ageText("2026-10-12T18:00:00Z", NOW)).toBe("2 days old");
     expect(ageText("2026-08-13T18:00:00Z", NOW)).toBe("62 days old");
