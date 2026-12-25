@@ -218,6 +218,7 @@ def test_without_the_data_key_the_feature_is_off_and_says_so(
             "allLeagues": None,
             "allWaivers": False,
             "leftOut": [],
+            "draftReminders": False,
         }
         assert api.post(f"{ALERTS}/devices", json=_device(), headers=headers).status_code == 503
     assert not (tmp_path / PUSH_FILE).exists()
@@ -354,3 +355,17 @@ def test_the_running_server_has_the_loop(api: TestClient, app: FastAPI) -> None:
 
     assert api.portal is not None
     assert "phone-alerts" in api.portal.call(names)
+
+
+def test_draft_reminders_are_switched_on_and_off(api: TestClient, keys: dict[str, Any]) -> None:
+    jake = keys["jake"]
+    assert api.get(ALERTS, headers=jake).json()["draftReminders"] is False
+    answer = api.post(f"{ALERTS}/drafts", json={"on": True}, headers=jake)
+    assert answer.json() == {"draftReminders": True}
+    after = api.get(ALERTS, headers=jake).json()
+    assert (after["draftReminders"], after["allLeagues"]) == (True, None)  # never chosen
+    everything = api.post(f"{ALERTS}/all", json={"on": False}, headers=jake).json()
+    assert everything["draftReminders"] is False
+    assert api.post(f"{ALERTS}/all", json={"on": True}, headers=jake).json()["draftReminders"]
+    off = api.post(f"{ALERTS}/drafts", json={"on": False}, headers=jake)
+    assert off.json() == {"draftReminders": False}

@@ -382,6 +382,29 @@ zone.
   an account with ten slow leagues can't starve the others; reads that finished are
   still sent.
 
+## Reminders before a draft (issue #1347)
+
+**Remind me before my drafts**, on the phone alerts card. Turning on **Alert me for all my leagues** turns it on too, and turning that off
+turns it off.
+
+* **The evening before**, a day ahead of the draft's own clock time (7 PM instead when
+  that falls between 9 PM and 9 AM): "Your draft is tomorrow at 7:00 PM: Alpha. You pick
+  4th." For ESPN one more line says to have the extension ready on a computer.
+* **An hour before**: "Your draft starts at 7:00 PM: Alpha." A Sleeper draft's tap opens
+  it on the Draft page.
+* **A moved draft** says "Moved to Sat 6:00 PM" once something was already said, then
+  reminds for the new time. A cancelled or finished draft says nothing.
+* **Where the date comes from**: the daily look (Sleeper: your leagues that haven't
+  drafted; ESPN: the league pages the extension sent). The draft is read again when a
+  reminder is due, never more often. An ESPN date from a visit over 7 days old says so.
+  Mock and practice drafts are never reminded about.
+* **A server that was stopped** still sends the hour-before message up to the start, and
+  the day-before one until 3 hours before.
+* Times are in the time zone kept with the alert settings, or Eastern with "ET".
+
+The code is `backend/src/ontheclock/alerts_push/draft_day.py`; what was said is saved
+before it is sent, sealed, in `phone_alerts.sqlite3`.
+
 ## Limits that keep it safe
 
 * Only https addresses of the browser makers' push services are accepted

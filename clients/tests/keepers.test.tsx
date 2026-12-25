@@ -4,7 +4,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { DraftPick, DraftSnapshot, KeeperPlanOut, LeagueReadOut } from "../src/core/api.gen";
 import { buildView, keeperQuery } from "../src/core/view";
 import { demoSnapshot } from "../src/demo/scenario";
-import { KeepersApp, readSummary, signed, verdict } from "../src/keepers/KeepersApp";
+import { readSummary } from "../src/keepers/FillIn";
+import { KeepersApp, signed, verdict } from "../src/keepers/KeepersApp";
 import {
   costProblem,
   DEFAULT_FORMAT,
@@ -27,8 +28,14 @@ import {
   resolveLinked,
   type KeepersFetch,
 } from "../src/keepers/load";
-import { loadChoice } from "../src/league/load";
-import { DEFAULT_SETUP, loadSetup, saveSetup, withSlots } from "../src/site/league-setup";
+import { loadChoice, saveChoice } from "../src/league/load";
+import {
+  DEFAULT_SETUP,
+  loadSetup,
+  saveSetup,
+  withSlots,
+  type LeagueSetup,
+} from "../src/site/league-setup";
 import { Panel } from "../src/ui/Panel";
 import { demo, demoState, NOW } from "./helpers";
 
@@ -432,10 +439,14 @@ describe("reading a Sleeper league", () => {
       ["2", ""],
     ]);
     expect(readSummary(READ, candidates)).toBe(
-      "Read 2 of your players. Costs are from the 2026 draft, 1 round(s) earlier: change any " +
-        "your league prices differently. 1 weren't drafted then (waiver pickups): give them " +
-        "your league's cost.",
+      "Costs are the 2026 draft's rounds, 1 round earlier. Fill in the empty red box: he was a waiver pickup.",
     );
+    const both = candidates.map((c) => ({ ...c, cost: "" }));
+    expect(readSummary({ ...READ, roundsEarlier: 0 }, both)).toBe(
+      "Costs are the 2026 draft's rounds. Fill in the 2 empty red boxes: they were waiver pickups.",
+    );
+    const auction = { ...READ, roundsEarlier: 0, league: { ...READ.league, draftType: "auction" } };
+    expect(readSummary(auction as LeagueReadOut, [])).toBe("Costs are the 2026 draft's prices.");
     const none = readSummary({ ...READ, costSeason: null }, []);
     expect(none).toContain("No finished draft was found");
     expect(looksLikeRead(READ)).toBe(true);
@@ -467,7 +478,7 @@ describe("reading a Sleeper league", () => {
     });
     fireEvent.input(screen.getByLabelText("Your Sleeper username"), { target: { value: "me" } });
     fireEvent.click(read);
-    await waitFor(() => expect(screen.getByText(/Read 2 of your players/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/Costs are the 2026 draft's/)).toBeTruthy());
     // The league went into "Your league" (and so every prep page); the rules stayed here.
     expect(screen.getByText(/10 teams · half PPR · superflex · snake/)).toBeTruthy();
     expect(screen.getByLabelText<HTMLInputElement>(/Reversal round/).value).toBe("3");
@@ -495,7 +506,217 @@ describe("reading a Sleeper league", () => {
     });
     fireEvent.input(screen.getByLabelText("Your Sleeper username"), { target: { value: "me" } });
     fireEvent.click(screen.getByRole("button", { name: "Read my league" }));
-    expect((await screen.findByRole("alert")).textContent).toBe("you have no team in this league");
+    expect((await screen.findByRole("alert")).textContent).toBe("You have no team in this league.");
+  });
+});
+
+describe("filling the list in one tap", () => {
+  const LEAGUE = "1180000000000000001";
+
+  function known(source: LeagueSetup["source"] = { kind: "sleeper", id: LEAGUE }) {
+    const s = store();
+    saveSetup(s, { ...DEFAULT_SETUP, source });
+    saveChoice(s, { leagueId: LEAGUE, username: "me", name: "Porch" });
+    return s;
+  }
+
+  function open(s: ReturnType<typeof store>, fetchFn: KeepersFetch, hash = "") {
+    render(<KeepersApp serverUrl={SERVER} storage={s} fetch={fetchFn} hash={hash} />);
+  }
+
+  const FILL = { name: "Fill in my players" };
+  const costs = () =>
+    screen.queryAllByLabelText<HTMLInputElement>("Costs round").map((i) => i.value);
+  const ok = { "/keepers/sleeper/": { status: 200, body: READ } };
+
+  it("reads nothing until the tap, then lists the players", async () => {
+    const seen: Seen[] = [];
+    open(known(), fake(ok, seen));
+    expect(document.querySelector(".otk-fill-from")?.textContent).toBe("From Porch on Sleeper");
+    expect(seen.filter((r) => r.url.includes("sleeper"))).toEqual([]);
+    expect(screen.getByText("Use another league or username")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", FILL));
+    const note = await screen.findByText(/Costs are the 2026 draft's/);
+    expect(seen.map((r) => r.url)).toContain(
+      `${SERVER}/api/v1/keepers/sleeper/${LEAGUE}?user=me&roundsEarlier=0`,
+    );
+    expect(costs()).toEqual(["5", ""]);
+    expect(screen.queryByRole("button", FILL)).toBeNull();
+    expect(screen.getByText("Read my keepers from Sleeper")).toBeTruthy();
+    await waitFor(() => expect(document.activeElement).toBe(note));
+  });
+
+  it("does the same for a link that asks for it, without the tap", async () => {
+    const seen: Seen[] = [];
+    open(known(), fake(ok, seen), "#fill");
+    await screen.findByText(/Costs are the 2026 draft's/);
+    expect(seen.filter((r) => r.url.includes("/keepers/sleeper/"))).toHaveLength(1);
+  });
+
+  it("fills the fold's boxes with what is known, and lets them be emptied", () => {
+    open(known(), fake({}));
+    expect(screen.getByLabelText<HTMLInputElement>("League link or id").value).toBe(LEAGUE);
+    const user = screen.getByLabelText<HTMLInputElement>("Your Sleeper username");
+    expect(user.value).toBe("me");
+    fireEvent.input(user, { target: { value: "" } });
+    expect(user.value).toBe("");
+  });
+
+  it("uses the League page's league when Your league names none", () => {
+    open(known({ kind: "typed" }), fake({}));
+    expect(screen.getByRole("button", FILL)).toBeTruthy();
+  });
+
+  it("is not there for an ESPN league, no league, or no username, link or not", () => {
+    const seen: Seen[] = [];
+    const nameless = store();
+    saveSetup(nameless, { ...DEFAULT_SETUP, source: { kind: "sleeper", id: LEAGUE } });
+    for (const s of [known({ kind: "espn", id: "123456" }), store(), nameless]) {
+      open(s, fake(ok, seen), "#fill");
+      expect(screen.queryByRole("button", FILL)).toBeNull();
+      expect(screen.getByLabelText("Add a player (type a name)")).toBeTruthy();
+      cleanup();
+    }
+    expect(seen.filter((r) => r.url.includes("sleeper"))).toEqual([]);
+  });
+
+  it("says in one sentence what went wrong, and typing still works", async () => {
+    const cases = [
+      [{ status: 200, body: { ...READ, players: [] } }, "Your team has no players on Sleeper yet, so add them by name."],
+      [{ status: 200, body: { ...READ, players: READ.players.slice(2) } }, "None of your players has a projection yet, so there is nobody to compare."],
+      [{ status: 404, body: { detail: "you have no team in this league" } }, "You have no team in this league."],
+      [{ status: 500, body: {} }, /^Something went wrong on our side/],
+    ] as const; // prettier-ignore
+    for (const [answer, text] of cases) {
+      const s = known();
+      open(
+        s,
+        fake({
+          "/keepers/sleeper/": answer,
+          "/keepers/players": {
+            status: 200,
+            body: [{ playerId: "9", name: "Cy Wide", position: "WR", team: "KC" }],
+          },
+        }),
+      );
+      fireEvent.click(screen.getByRole("button", FILL));
+      expect((await screen.findByRole("alert")).textContent).toMatch(text);
+      // Nothing was taken from a read that gave nobody.
+      expect(loadSetup(s).teams).toBe(DEFAULT_SETUP.teams);
+      expect(screen.getByRole("button", FILL)).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Change league or username" }));
+      expect(document.activeElement).toBe(screen.getByLabelText("Your Sleeper username"));
+      fireEvent.input(screen.getByLabelText("Add a player (type a name)"), {
+        target: { value: "Cy" },
+      });
+      fireEvent.click(await screen.findByRole("button", { name: /Cy Wide/ }));
+      expect(costs()).toEqual([""]);
+      cleanup();
+    }
+  });
+
+  /** Another league filled in from the bar's Change form, as a person does it. */
+  async function switchLeague(id: string): Promise<void> {
+    fireEvent.click(screen.getByRole("button", { name: /^Change/ }));
+    fireEvent.input(await screen.findByLabelText(/Sleeper league link/i), {
+      target: { value: id },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Fill in from Sleeper" }));
+  }
+
+  it("doesn't keep one league's players and costs under another league", async () => {
+    const s = known();
+    open(s, fake(ok));
+    fireEvent.click(screen.getByRole("button", FILL));
+    await screen.findByText(/Costs are the 2026 draft's/);
+    await switchLeague("1180000000000000002");
+    await waitFor(() => expect(loadSetup(s).source).toMatchObject({ id: "1180000000000000002" }));
+    await waitFor(() => expect(screen.queryByText(/Costs are the 2026 draft's/)).toBeNull());
+    expect(costs()).toEqual([]);
+    expect(screen.getByRole("button", FILL)).toBeTruthy();
+  });
+
+  it("drops an answer for a league left while it was being read, and reads the new one", async () => {
+    const s = known();
+    s.setItem("ontheclock.keepers.sleeperUser.v1", "me");
+    let arrive: () => void = () => undefined;
+    const slow = fake(ok);
+    let first = true;
+    open(s, (url, init) => {
+      if (!first || !url.includes("/keepers/sleeper/")) return slow(url, init);
+      first = false;
+      return new Promise((resolve) => {
+        arrive = () => void slow(url, init).then(resolve);
+      });
+    });
+    fireEvent.click(screen.getByRole("button", FILL));
+    await switchLeague("1180000000000000002");
+    await waitFor(() => expect(loadSetup(s).source).toMatchObject({ id: "1180000000000000002" }));
+    arrive();
+    await new Promise((done) => setTimeout(done, 20));
+    expect(loadSetup(s).source).toMatchObject({ id: "1180000000000000002" });
+    expect(costs()).toEqual([]);
+    fireEvent.click(screen.getByRole("button", FILL));
+    await screen.findByText(/Costs are the 2026 draft's/);
+  });
+
+  it("keeps players typed by hand when the league changes", async () => {
+    const s = known();
+    s.setItem("ontheclock.keepers.sleeperUser.v1", "me");
+    const found = [{ playerId: "9", name: "Cy Wide", position: "WR", team: "KC" }];
+    open(s, fake({ ...ok, "/keepers/players": { status: 200, body: found } }));
+    fireEvent.input(screen.getByLabelText("Add a player (type a name)"), {
+      target: { value: "Cy" },
+    });
+    fireEvent.click(await screen.findByRole("button", { name: /Cy Wide/ }));
+    await switchLeague("1180000000000000002");
+    await waitFor(() => expect(loadSetup(s).source).toMatchObject({ id: "1180000000000000002" }));
+    expect(costs()).toEqual([""]);
+  });
+
+  it("asks before it replaces players typed by hand, and keeps them on a no", async () => {
+    const s = known();
+    open(s, fake(ok));
+    fireEvent.click(screen.getByRole("button", FILL));
+    await screen.findByText(/Costs are the 2026 draft's/);
+    // A list just as it was read is read again without a question.
+    fireEvent.click(screen.getByRole("button", { name: "Read my league" }));
+    await waitFor(() => expect(screen.getAllByText(/Costs are the 2026 draft's/)).toHaveLength(1));
+    // The person gives a cost: now the list is theirs.
+    fireEvent.input(screen.getAllByLabelText("Costs round")[1] as HTMLElement, {
+      target: { value: "9" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Read my league" }));
+    await screen.findByText(/Your list already has 2 players/);
+    expect(costs()).toEqual(["5", "9"]);
+    fireEvent.click(screen.getByRole("button", { name: "Keep my list" }));
+    expect(costs()).toEqual(["5", "9"]);
+    expect(screen.queryByText(/Your list already has/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Read my league" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Replace my list" }));
+    expect(costs()).toEqual(["5", ""]);
+  });
+
+  it("asks about a player added while the read was on its way", async () => {
+    let give: (() => void) | undefined;
+    const fetchFn: KeepersFetch = (url) =>
+      url.includes("/keepers/sleeper/")
+        ? new Promise((done) => {
+            give = () => done({ status: 200, json: () => Promise.resolve(READ) });
+          })
+        : Promise.resolve({
+            status: 200,
+            json: () =>
+              Promise.resolve([{ playerId: "9", name: "Cy Wide", position: "WR", team: "KC" }]),
+          });
+    open(known(), fetchFn, "#fill");
+    fireEvent.input(screen.getByLabelText("Add a player (type a name)"), {
+      target: { value: "Cy" },
+    });
+    fireEvent.click(await screen.findByRole("button", { name: /Cy Wide/ }));
+    give?.();
+    await screen.findByText(/Your list already has a player/);
+    expect(costs()).toEqual([""]);
   });
 });
 

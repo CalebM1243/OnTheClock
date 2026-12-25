@@ -4,20 +4,26 @@ export const CHEATSHEET_CSS = `
 .otl-form { display: grid; gap: var(--ot-space-3); grid-template-columns: 1fr auto; align-items: end; margin: var(--ot-space-3) 0; }
 @media (max-width: 640px) { .otl-form { grid-template-columns: 1fr; } }
 .cs-head button { min-height: var(--ot-control); padding: 0 var(--ot-space-4); border-radius: var(--ot-radius-md); border: 0; background: var(--ot-accent); color: var(--ot-accent-ink); font-weight: 700; cursor: pointer; }
+.cs-spot-line { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-weight: 600; }
+.cs-spot-line label { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.cs-spot-line select { min-height: var(--ot-control); max-width: 100%; }
 .cs-modes { margin-bottom: var(--ot-space-3); } @media (max-width: 520px) { .cs-modes { display: grid; } }
-.cs-head .cs-spot-unknown { flex: 1 0 100%; font-weight: 600; }
 .cs-modes button { white-space: normal; min-width: 0; padding: var(--ot-space-1) var(--ot-space-3); }
-.ots-card .cs-hint { color: var(--ot-muted); font-size: var(--ot-text-sm); }
+/* A league chosen: what is used, the draft spot, the button; the rest folded. */
+.cs-used, .cs-spot, .cs-make, .cs-fold { grid-column: 1 / -1; }
+.cs-settings .cs-spot { max-width: 420px; font-size: var(--ot-text-sm); }
+.cs-used { margin: 0; color: var(--ot-text-2); }
+.cs-fold > summary { min-height: 44px; display: flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 600; }
+.cs-fold .cs-modes { grid-column: 1 / -1; }
 .cs-settings { display: grid; gap: var(--ot-space-3) var(--ot-space-4); grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); align-items: end; margin: var(--ot-space-3) 0; }
 .cs-settings label { display: flex; flex-direction: column; gap: var(--ot-space-1); }
-.cs-settings button { min-height: var(--ot-control); padding: 0 var(--ot-space-4); border-radius: var(--ot-radius-md); border: 1px solid var(--ot-accent-edge); background: var(--ot-accent); color: var(--ot-accent-ink); font-weight: 700; }
-.cs-settings button:disabled { background: var(--ot-raised); border-color: var(--ot-line); color: var(--ot-muted); }
+.cs-settings .cs-make { min-height: var(--ot-control); padding: 0 var(--ot-space-4); border-radius: var(--ot-radius-md); border: 1px solid var(--ot-accent-edge); background: var(--ot-accent); color: var(--ot-accent-ink); font-weight: 700; }
+.cs-settings .cs-make:disabled { background: var(--ot-raised); border-color: var(--ot-line); color: var(--ot-muted); }
 .cs-slots { grid-column: 1 / -1; display: grid; gap: var(--ot-space-2); grid-template-columns: repeat(auto-fill, minmax(max(140px, min(162px, 50% - 4px)), 1fr)); border: 0; padding: 0; margin: 0; }
 .ots-frame .cs-slots label { flex-direction: row; align-items: center; justify-content: space-between; gap: 6px; min-height: 52px; padding: 4px 4px 4px 12px; border-radius: 12px; background: linear-gradient(var(--pos), var(--pos)) 0 50% / 4px 26px no-repeat, var(--ot-inset); color: var(--ot-text); font-size: 14px; font-weight: 650; line-height: 1.15; }
 .ots-frame .cs-slots label[data-none] { color: var(--ot-muted); font-weight: 500; }
 .ots-frame .cs-slots input { flex: 0 1 52px; width: 52px; min-width: 36px; padding: 0 4px; text-align: center; font-weight: 700; }
-.cs-settings .cs-hint { grid-column: 1 / -1; margin: 0; }
-.cs-settings button { grid-column: 1 / -1; min-width: 220px; } @media (min-width: 641px) { .cs-settings button { justify-self: start; } }
+.cs-settings .cs-make { min-width: 220px; } @media (min-width: 641px) { .cs-settings .cs-make { justify-self: start; } }
 .cs-setup { display: grid; gap: var(--ot-space-4); } .cs-setup > * { min-width: 0; } .cs-setup > .ots-card { border-color: transparent; border-radius: 14px; }
 .cs-paper { display: none; }
 @media (min-width: 900px) {
@@ -48,15 +54,19 @@ export const CHEATSHEET_CSS = `
 .ots-frame .cs-windows { display: table; width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 12px; }
 .cs-windows caption { text-align: left; font-weight: 700; font-size: 13px; margin-bottom: 2px; }
 .ots-frame .cs-windows th, .ots-frame .cs-windows td { color: #111; background: none; white-space: normal; font-weight: 400; font-size: 12px; text-transform: none; letter-spacing: 0; border: 1px solid #888; padding: 2px 5px; text-align: left; vertical-align: top; }
-.ots-frame .cs-windows th[scope=row] { white-space: nowrap; font-weight: 700; }
+.ots-frame .cs-windows th[scope=row] { font-weight: 700; }
+.cs-pick { white-space: nowrap; }
+.cs-take { display: block; font-weight: 600; }
+.cs-rough { margin-left: 2px; color: #555; font-weight: 700; }
 .ots-frame .cs-windows thead th { font-weight: 700; background: #eee; }
-.cs-basis { color: #444; white-space: nowrap; }
 .cs-mark { font-weight: 700; margin-right: 2px; }
 .cs-mark-avoid { text-decoration: none; }
 .cs-marks { margin: 0 0 6px; }
 .cs-marks p { margin: 2px 0; font-size: 11px; }
 .cs-hurt { font-weight: 700; }
 .cs-foot { margin: 8px 0 0; font-size: 10.5px; color: #333; }
+.cs-sheet .cs-dot-key { font-size: 12px; color: #555; }
+@media screen and (max-width: 720px) { .cs-sheet .cs-dot-key { color: var(--ot-muted); } }
 @media screen {
   .cs-sheet { padding: var(--ot-space-5); border-radius: 16px; font-size: 14px; line-height: 1.5; }
   .cs-head { align-items: center; } .cs-head h2 { flex: 1 0 100%; font: 700 30px/1.1 var(--ot-font-head); }
@@ -67,6 +77,29 @@ export const CHEATSHEET_CSS = `
   .cs-foot { font-size: 12px; }
 }
 @media screen and (max-width: 720px) { .cs-sheet { padding: var(--ot-space-4); } .cs-head p { flex: 1 0 100%; } .cs-head button { flex: 1 1 0; } .ots-frame .cs-windows th, .ots-frame .cs-windows td { padding: 7px 5px; } }
+/* The names of the positions, to jump by: a phone only. */
+.cs-jump { display: none; }
+/* On a phone the sheet is read, not printed: the app's colors, one player a line, the tier's
+ * number down the left edge. Paper keeps the white page above. */
+@media screen and (max-width: 720px) {
+  .cs-head button { flex: 1 1 auto; }
+  .cs-sheet { background: var(--ot-surface); color: var(--ot-text); }
+  .cs-head { border-color: var(--ot-line-strong); }
+  .cs-head .cs-back { color: var(--ot-text); border-color: var(--ot-line-strong); }
+  .cs-jump { display: flex; overflow-x: auto; position: sticky; top: 0; z-index: 2; gap: 4px; margin: 0 -4px 8px; padding: 4px; background: var(--ot-surface); border-bottom: 1px solid var(--ot-line); }
+  .cs-jump a { flex: 1 0 0; min-width: min-content; min-height: 44px; display: flex; align-items: center; justify-content: center; border-radius: 8px; background: var(--ot-raised); color: var(--ot-text); font-weight: 700; text-decoration: none; }
+  .cs-pos, .ots-frame .cs-windows { scroll-margin-top: 60px; }
+  .cs-pos h3 { border-bottom-color: var(--pos, var(--ot-text)); }
+  .cs-tier { display: block; position: relative; padding-left: 34px; }
+  .cs-tier + .cs-tier { border-top-color: var(--ot-line-strong); }
+  .cs-tier b { position: absolute; left: 0; top: 8px; min-width: 24px; line-height: 20px; background: var(--ot-text); color: var(--ot-bg); }
+  .cs-out { padding-left: 0; } .cs-out b { position: static; display: inline-block; padding: 0 6px; }
+  .cs-player { display: block; padding: 2px 0; font-size: 16px; }
+  .cs-player small, .cs-rough, .cs-foot { color: var(--ot-muted); }
+  .cs-price { color: var(--ot-text) !important; }
+  .ots-frame .cs-windows th, .ots-frame .cs-windows td { color: var(--ot-text); border-bottom-color: var(--ot-line); }
+  .ots-frame .cs-windows thead th { background: var(--ot-raised); }
+}
 @page { size: letter portrait; margin: 0.4in; }
 @media print {
   html, body { background: #fff !important; }

@@ -1,50 +1,41 @@
-/** The chosen tab's panel, or, for a tab that assumes head-to-head games while the
- * league shown (ESPN, or the Sleeper one picked on the Waivers tab) is a guillotine
- * one, a note saying why it has nothing. */
+/** The chosen tab's panel. In a guillotine league (ESPN, or the Sleeper one picked on the
+ * Waivers tab) a page about head-to-head games gives way to Who's left, and Trades says
+ * what there is instead (issue #1465). */
 import type { JSX } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import { useEffect } from "preact/hooks";
 
-import { loadChoice, loadEspnLeagues, loadSleeperGuillotine } from "./load";
 import { DRAFT_GATED, DraftGate } from "./DraftGate";
+import { useGuillotine } from "./kind";
+import { MORE } from "./more-meta";
+import { MorePage } from "./more-loader";
 import type { LeagueTab, TabProps } from "./types";
-import { ESPN_CHOICE_KEY } from "./Waivers";
 
 export function OpponentsGate(
-  props: TabProps & { readonly tab?: LeagueTab | undefined },
+  props: TabProps & {
+    readonly tab?: LeagueTab | undefined;
+    /** Opens a tab in place of this one, so Back doesn't come back to it. */
+    readonly onReplaceTab?: ((id: string) => void) | undefined;
+  },
 ): JSX.Element {
-  const { tab, ...shared } = props;
-  const { serverUrl, storage, fetch, token, platform } = shared;
+  const { tab, onReplaceTab, ...shared } = props;
   const check = tab?.needsOpponents === true;
-  const sleeperId = platform === "sleeper" ? (loadChoice(storage)?.leagueId ?? null) : null;
-  // The answer is kept with the league it was for, so switching never shows a stale note.
-  const [found, setFound] = useState<string | null>(null);
-  const league = platform === "sleeper" ? `sleeper:${sleeperId}` : "espn";
+  const gated = useGuillotine(shared, check) === true && check;
+  // Trades keeps its place in the row of tabs; the others are gone from the menu.
+  const hidden = gated && tab.id !== "trade";
   useEffect(() => {
-    if (!check) return undefined;
-    let live = true;
-    if (platform === "sleeper") {
-      if (sleeperId === null) return undefined;
-      void loadSleeperGuillotine(fetch, serverUrl, token, sleeperId).then((guillotine) => {
-        if (live) setFound(guillotine ? league : null);
-      });
-    } else {
-      void loadEspnLeagues(fetch, serverUrl, token).then((result) => {
-        if (!live || result.kind !== "ok") return;
-        const kept = storage.getItem(ESPN_CHOICE_KEY);
-        const shown = result.leagues.find((k) => k.leagueId === kept) ?? result.leagues[0];
-        setFound(shown?.guillotine === true ? league : null);
-      });
-    }
-    return () => {
-      live = false;
-    };
-  }, [check, tab?.id, league, fetch, serverUrl, token, storage]);
-  if (check && found === league) {
+    if (hidden) onReplaceTab?.(MORE.who.id);
+  }, [hidden]);
+  if (hidden) return <MorePage {...shared} page="who" />;
+  if (gated) {
     return (
-      <p class="ots-status">
-        This is a guillotine league: there are no head-to-head games, so {tab.label.toLowerCase()}{" "}
-        doesn't apply.
-      </p>
+      <section class="ots-card">
+        <p>We don&apos;t suggest trades in guillotine leagues yet.</p>
+        {shared.onOpenTab && (
+          <button type="button" class="ot-btn" onClick={() => shared.onOpenTab?.(MORE.moves.id)}>
+            {MORE.moves.label}
+          </button>
+        )}
+      </section>
     );
   }
   if (tab !== undefined && DRAFT_GATED.has(tab.id)) {

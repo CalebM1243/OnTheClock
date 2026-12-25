@@ -120,20 +120,14 @@ try {
         );
         // The practice page offers the same league with the same size.
         await tab.goto(`${base}/practice/`, { waitUntil: "load" });
-        await tab.getByRole("radio", { name: "ESPN league" }).click();
-        await tab.locator("option", { hasText: "Sunday League" }).waitFor({
-            state: "attached",
-            timeout: WAIT,
-        });
+        // (The league chosen above is "Your league" here, and it is the one practiced in.)
         const offered = await tab
-            .getByLabel("Which ESPN league?")
-            .locator("option")
-            .allInnerTexts();
-        verify(
-            offered.some((o) => o.includes("Sunday League (12 teams")),
-            `${label}: the practice page lists the same league, 12 teams`,
-            offered,
-        );
+            .getByText(/ESPN league Sunday League \(12 teams/)
+            .first()
+            .waitFor({ state: "attached", timeout: WAIT })
+            .then(() => true)
+            .catch(() => false);
+        verify(offered, `${label}: the practice page practices in the same league, 12 teams`);
         // ESPN moves the person to pick 10: the next page opened says so once and uses it.
         state.spot = 10;
         await tab.goto(`${base}/cheatsheet/`, { waitUntil: "load" });
@@ -156,18 +150,14 @@ try {
         const none = await lineOf(tab, "Sunday League");
         verify(!none.includes("pick "), `${label}: no draft order on ESPN shows no spot`, none);
         await tab.getByText("Draft spot not set on ESPN yet").first().waitFor({ timeout: WAIT });
-        await tab.getByText("will be for pick 1").waitFor({ timeout: WAIT });
-        // Made anyway, the printed sheet says it is for pick 1, in a row of its own.
+        // The sheet asks for it above the button, "Not set yet" chosen.
+        await tab.getByRole("combobox", { name: "Draft spot" }).waitFor({ timeout: WAIT });
+        verify(true, `${label}: the sheet asks for the draft spot above the button`);
+        // Made anyway, the sheet says which pick it shows and offers the list again.
         await tab.getByRole("button", { name: "Make my sheet" }).click();
-        const note = tab.getByText("Your draft spot isn't known, so this sheet is for pick 1");
-        await note.waitFor({ timeout: WAIT });
-        const box = await note.boundingBox();
-        verify(
-            box !== null && box.width >= Math.min(300, device.viewport.width - 60),
-            `${label}: the note on the sheet is a full row, not a squeezed column`,
-            box,
-        );
-        verify(true, `${label}: the sheet says before it is made that it will be for pick 1`);
+        await tab.getByText("Shown for the 1st pick.").waitFor({ timeout: WAIT });
+        await tab.getByRole("combobox", { name: "Choose your spot" }).waitFor({ timeout: WAIT });
+        verify(true, `${label}: the sheet says it is shown for the 1st pick`);
         await context.close();
     }
     console.log("e2e: passed");
