@@ -7,7 +7,7 @@ import type { JSX } from "preact";
 import { useEffect, useRef } from "preact/hooks";
 
 import type { StartOut, TradeAnalysisOut, TradeSideOut } from "../core/api.gen";
-import { unratedWords } from "../core/idp";
+import { listed, unratedWords } from "../core/idp";
 import { TeamDisc } from "../site/TeamDisc";
 import { More } from "./More";
 import { Pic } from "./pics";
@@ -42,6 +42,8 @@ export function Result(props: {
   }
   const { analysis } = result;
   const you = analysis.sides.some((s) => s.teamId === props.you) ? props.you : null;
+  const { unrated, counted } = leftOut(analysis);
+  const judged = unrated.length === 0;
   return (
     <section
       ref={shown}
@@ -49,10 +51,15 @@ export function Result(props: {
       aria-labelledby="otl-trade-result"
       aria-live="polite"
     >
-      <h2 id="otl-trade-result">What this trade changes</h2>
-      <Unrated analysis={analysis} />
-      <Verdict analysis={analysis} you={you} />
-      <p class="otl-trade-confidence">{confidenceLine(analysis, you)}</p>
+      <h2 id="otl-trade-result">{judged ? "What this trade changes" : "Not judged"}</h2>
+      {judged ? (
+        <>
+          <Verdict analysis={analysis} you={you} />
+          <p class="otl-trade-confidence">{confidenceLine(analysis, you)}</p>
+        </>
+      ) : (
+        <p>{unratedWords(unrated)}</p>
+      )}
       <div class="otl-halves">
         {analysis.sides.map((side) => (
           <SideView
@@ -60,11 +67,12 @@ export function Result(props: {
             side={side}
             weeksCounted={analysis.weeksCounted}
             you={side.teamId === you}
+            without={judged ? null : counted ? listed(unrated) : ""}
           />
         ))}
       </div>
       <AnalyzedMarks analysis={analysis} offers={props.offers} mine={props.mine} />
-      {!analysis.byesKnown && (
+      {!analysis.byesKnown && counted && (
         <p class="otl-note">
           Byes are missing from the numbers: the season's schedule couldn't be read, so at most next
           week's bye is known.
@@ -80,14 +88,26 @@ export function Result(props: {
           shown are scaled to what the lineup gap really brought on past trades.
           {analysis.byesKnown && " Byes are in the numbers (from the season's schedule)."}
         </p>
-        <p class="otl-note">
-          How far to trust it: on 8,116 real Sleeper trades from 2022 to 2025 with a clear winner,
-          that weren't used to choose it, this number named the side that gained more 60% of the
-          time. It's far from a sure call: injuries and the managers' later moves change a lot.
-        </p>
+        {judged && (
+          <p class="otl-note">
+            How far to trust it: on 8,116 real Sleeper trades from 2022 to 2025 with a clear winner,
+            that weren't used to choose it, this number named the side that gained more 60% of the
+            time. It's far from a sure call: injuries and the managers' later moves change a lot.
+          </p>
+        )}
       </More>
     </section>
   );
+}
+
+/** The traded players the number can't count (individual defenders), and whether anyone
+ * rated changes hands. Half of such a trade isn't counted: nothing is said about who wins. */
+function leftOut(analysis: TradeAnalysisOut) {
+  const gets = analysis.sides.flatMap((s) => s.gets);
+  return {
+    unrated: gets.filter((p) => p.unrated === true).map((p) => p.name),
+    counted: gets.some((p) => p.unrated !== true),
+  };
 }
 
 /** Below this many points the trade is about even for the person. */
@@ -111,13 +131,6 @@ export function verdictWords(value: number): string {
 export function perWeekText(value: number, weeksCounted: number): string {
   const each = (Math.abs(value) / Math.max(weeksCounted, 1)).toFixed(1);
   return weeksCounted <= 1 || Number(each) === 0 ? "" : ` (${value > 0 ? "+" : "-"}${each} a week)`;
-}
-
-/** The traded players the number can't count (individual defenders), before the answer. */
-function Unrated(props: { readonly analysis: TradeAnalysisOut }): JSX.Element | null {
-  const found = props.analysis.sides.flatMap((s) => s.gets).filter((p) => p.unrated === true);
-  if (found.length === 0) return null;
-  return <p class="otl-note">{unratedWords(found.map((p) => p.name))}</p>;
 }
 
 /** The answer in one glance, when the person's own team is in the trade. It names what
@@ -197,17 +210,30 @@ function SideView(props: {
   readonly weeksCounted: number;
   /** This side is the person's own team. */
   readonly you: boolean;
+  /** `null`: the trade is judged. Else the players its number leaves out, or "" when no
+   * number is shown because nobody rated changes hands. */
+  readonly without: string | null;
 }): JSX.Element {
-  const { side } = props;
+  const { side, without } = props;
   return (
     <div class="otl-trade-side">
       <div class="otl-half-team">
         <TeamDisc team={teamNumber(side.teamId)} name={side.label} mine={props.you} />
         <h3>{props.you ? `${side.label} (you)` : side.label}</h3>
-        <Figure tone={toneFor(side.value)} under="pts">
-          {signed(side.value)}
-        </Figure>
+        {without === null && (
+          <Figure tone={toneFor(side.value)} under="pts">
+            {signed(side.value)}
+          </Figure>
+        )}
       </div>
+      {without !== null && without !== "" && (
+        <div class="otl-without">
+          <span class="otl-team-sub">Without {without}</span>
+          <Figure tone="flat" under="pts">
+            {signed(side.value)}
+          </Figure>
+        </div>
+      )}
       <div>
         <h4>{props.you ? "You get" : "Gets"}</h4>
         <Faces players={side.gets} />
@@ -215,7 +241,7 @@ function SideView(props: {
       {side.dropped.length > 0 && (
         <p class="otl-team-sub">Has to drop {names(side.dropped, ", ")} to fit the roster.</p>
       )}
-      {(side.starts.length > 0 || side.weekly.length > 0) && (
+      {without === null && (side.starts.length > 0 || side.weekly.length > 0) && (
         <More label="Lineup changes and each week">
           <div class="otl-side-detail">
             <Starts side={side} weeks={props.weeksCounted} />

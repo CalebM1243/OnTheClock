@@ -157,7 +157,7 @@ describe("a trade with a defender", () => {
     starts: [],
     weekly: [],
   });
-  const result = (a: TradePlayerOut[], b: TradePlayerOut[]): string => {
+  const result = (a: TradePlayerOut[], b: TradePlayerOut[], you: string | null = "1"): string => {
     const analysis: TradeAnalysisOut = {
       week: 9,
       weeksCounted: 6,
@@ -171,23 +171,57 @@ describe("a trade with a defender", () => {
         result={{ kind: "ok", analysis }}
         offers={{ offers: [], busy: false, problem: null } as never}
         mine={null}
-        you="1"
+        you={you}
       />,
     );
     return words(document.body);
   };
 
-  it("is answered as before, after saying that he counts as nothing", () => {
-    const said = result([WATT], [BACK]);
-    const first = said.indexOf("We don't rate T.J. Watt, so he counts as nothing here.");
-    expect(first).toBeGreaterThan(-1);
-    expect(said.indexOf("About even for you")).toBeGreaterThan(first);
+  const why = "We don't rate T.J. Watt, so we can't say who this trade is better for.";
+  const VERDICT = /%|coin flip|Better for you|Worse for you|About even/;
+
+  it("is not judged, whether one or both players are a defender", () => {
+    for (const [a, b] of [
+      [[WATT], [BACK]],
+      [[BACK], [WATT]],
+      [
+        [WATT, BACK],
+        [player("3", "Cy Cole"), player("4", "Di Day")],
+      ],
+    ] as const) {
+      const said = result([...a], [...b]);
+      expect(said).toContain("Not judged");
+      expect(said).toContain(why);
+      expect(said).toContain("Without T.J. Watt");
+      expect(said).not.toMatch(VERDICT);
+      cleanup();
+    }
+  });
+
+  it("shows no number when only defenders move, also between two other teams", () => {
+    const other = { ...WATT, playerId: "9002", name: "Roquan Smith" };
+    for (const you of ["1", null]) {
+      const said = result([WATT], [other], you);
+      expect(said).toContain("Not judged");
+      expect(said).not.toMatch(VERDICT);
+      expect(said).not.toContain("a week");
+      expect(said).not.toContain("Without");
+      cleanup();
+    }
+  });
+
+  it("is answered as before where the site rates him (ESPN)", () => {
+    const said = result([{ ...WATT, unrated: false }], [BACK]);
+    expect(said).toContain("About even for you");
+    expect(said).not.toContain("Not judged");
   });
 
   it("names both defenders, and says nothing in a trade without one", () => {
     const other = { ...WATT, playerId: "9002", name: "Roquan Smith" };
     const said = unratedWords(["Roquan Smith", "T.J. Watt"]);
-    expect(said).toBe("We don't rate Roquan Smith and T.J. Watt, so they count as nothing here.");
+    expect(said).toBe(
+      "We don't rate Roquan Smith and T.J. Watt, so we can't say who this trade is better for.",
+    );
     expect(result([WATT], [other])).toContain(said);
     cleanup();
     expect(result([BACK], [player("3", "Cy Cole")])).not.toContain("We don't rate");

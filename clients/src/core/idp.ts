@@ -46,7 +46,7 @@ export const unratedSpot = (slot: string, site: keyof typeof DEFENDER_HOLES | un
 export const listed = (names: readonly string[]): string =>
   names.join(names.length > 2 ? ", " : " and ");
 
-/** Said before a trade's answer: players we have no numbers for add nothing to it. */
+/** Why a trade offer isn't judged: players we have no numbers for are part of it. */
 export function unratedWords(names: readonly string[]): string {
-  return `We don't rate ${listed(names)}, so ${names.length === 1 ? "he counts" : "they count"} as nothing here.`;
+  return `We don't rate ${listed(names)}, so we can't say who this trade is better for.`;
 }
