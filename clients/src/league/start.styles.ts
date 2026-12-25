@@ -75,7 +75,7 @@ export const START_CSS = `${TEAM_DISC_CSS}
 .otl-todos li + li { border-top: 1px solid var(--ot-line); }
 .otl-todos li > .ots-icon { flex: none; color: var(--ot-muted); }
 /* The whole row is the link. */
-.otl-todos a { display: block; padding: 10px 0; margin: -10px 0; text-decoration: none; }
+.otl-todos a { display: block; padding: 12px 0; margin: -12px 0; text-decoration: none; }
 .otl-todos a::after { content: ""; position: absolute; inset: 0; border-radius: var(--ot-radius-sm); }
 .otl-todos li:hover a { text-decoration: underline; }
 .otl-todos a:focus-visible { outline: none; }
