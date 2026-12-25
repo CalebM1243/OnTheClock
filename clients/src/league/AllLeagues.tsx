@@ -344,7 +344,7 @@ function DropFirst(props: { readonly over: OverRosterOut; readonly more: number 
       {player !== undefined && <Pic player={player} />}
       <span class="ola-words">
         <strong>{over.pickupsOnly ? "Drop a player to add one" : "Drop a player first"}</strong>
-        <span class="ola-detail">{named ?? tooMany(over.count)}</span>
+        <span class="ola-detail ola-who">{named ?? tooMany(over.count)}</span>
       </span>
       {more > 0 && (
         <span class="ola-worth">

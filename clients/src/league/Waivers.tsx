@@ -4,6 +4,7 @@
  * expected lineup, and how old the projections behind it are. Read-only.
  */
 import { AfterDrop } from "./OverRosterCard";
+import { afterDrops } from "./after-drops";
 import { Problem } from "../site/Problem";
 import { outOf } from "./guillotine-week";
 import { Figure } from "./TeamRow";
@@ -12,7 +13,7 @@ import { Half, PlayerRow, Tag } from "./PlayerRow";
 import { PlayerMeta } from "../ui/PlayerMeta";
 import { GoLink, type Go } from "./GoLink";
 import type { ComponentChildren, JSX } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useMemo, useState } from "preact/hooks";
 
 import type { Guillotine, WaiverAdvice, WaiverStream, WaiverTrend } from "../core/api.gen";
 import { ratesDefenders } from "../core/idp";
@@ -356,7 +357,11 @@ function MovesSection(props: {
           {line}
         </p>
       ))}
-      <IrNotices returns={advice.irReturns} addsOff={advice.addsOff === true} />
+      <IrNotices
+        returns={advice.irReturns}
+        over={advice.overRoster}
+        addsOff={advice.addsOff === true}
+      />
       <LockNote hold={advice.lockHold} platform={props.platform} />
       {advice.moves.length === 0 ? (
         !advice.lockHold && <p>{noMovesText(advice)}</p>
@@ -559,13 +564,14 @@ function OnlyTable(props: {
 }
 
 export function AdviceView(props: Parameters<typeof PlayingView>[0]): JSX.Element {
+  const over = props.advice.overRoster;
+  const advice = useMemo(() => afterDrops(props.advice, over), [props.advice, over]);
   const league = outOf(props.advice.guillotine);
   if (league !== null) return <OnlyTable league={league} fresh={props.fresh} />;
-  const over = props.advice.overRoster;
   return (
     <AfterDrop over={over} go={props.go} more={props.advice.moves.length > 0}>
       {/* The card over the limit has the button to the site already. */}
-      <PlayingView {...props} {...(over ? { go: undefined } : {})} />
+      <PlayingView {...props} advice={advice} {...(over ? { go: undefined } : {})} />
     </AfterDrop>
   );
 }
@@ -932,6 +938,8 @@ function IrNotices(props: {
   readonly returns: WaiverAdvice["irReturns"] | undefined;
   /** Nobody can be added in this league anyway, so that is no reason to do it. */
   readonly addsOff: boolean;
+  /** The team holds more players than the league allows. */
+  readonly over: WaiverAdvice["overRoster"];
 }): JSX.Element {
   return (
     <>
@@ -950,7 +958,7 @@ function IrNotices(props: {
               {props.addsOff
                 ? "He may not stay there."
                 : "He may not stay there, and you can't add anyone until he's out."}
-              {irRoom(back)}
+              {irRoom(back, props.over)}
             </>
           )}
         </p>
@@ -960,12 +968,16 @@ function IrNotices(props: {
 }
 
 /** How room is made for a player coming out of IR ("" when there is an open spot). */
-function irRoom(back: NonNullable<WaiverAdvice["irReturns"]>[number]): string {
+function irRoom(
+  back: NonNullable<WaiverAdvice["irReturns"]>[number],
+  over: WaiverAdvice["overRoster"],
+): string {
   if (back.noRoom) {
     return " Your roster is full, and we can't suggest who to drop without projections for defensive players, so choose who goes yourself.";
   }
   if (back.toIr !== null) return ` Move ${back.toIr.name} to IR to make room.`;
-  return back.drop === null ? "" : ` Drop ${back.drop.name} to make room.`;
+  if (back.drop !== null) return ` Drop ${back.drop.name} to make room.`;
+  return over ? " That needs one more open spot." : "";
 }
 
 export const waiversTab: LeagueTab = {

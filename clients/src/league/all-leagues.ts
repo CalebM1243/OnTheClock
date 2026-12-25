@@ -222,8 +222,8 @@ function place(league: MyLeague, week: LeagueWeek | null, now: number): readonly
   // Knocked out: under every league still being played.
   if (work.mine?.knockedOut || outOf(work.theirs?.guillotine)) return [2.5, 0];
   // A locked lineup comes before everything that only locks at a kickoff.
-  if (work.over) return [0, -Infinity];
-  if (work.count > 0) {
+  if (work.over && !work.over.pickupsOnly) return [0, -Infinity];
+  if (work.count > 0 || work.over) {
     const job = dueFirst(jobsOf(work), now);
     return [0, job === undefined ? Infinity : dueOf(job, now)];
   }

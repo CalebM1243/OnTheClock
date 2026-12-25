@@ -26,7 +26,7 @@ import type {
 } from "../core/api.gen";
 import { BestLineupTable } from "./BestLineup";
 import { BothContext } from "./both";
-import { AfterDrop, goUnder } from "./OverRosterCard";
+import { AFTER, AfterDrop, goUnder } from "./OverRosterCard";
 import { MatchupCard, oldScores, ScoresNote } from "./MatchupCard";
 import { WithBoth } from "./WithBoth";
 import { BYE_HEADING, onBye } from "./playoff-week";
@@ -711,20 +711,31 @@ function Fine(props: ToDoProps): JSX.Element | null {
   return <NothingToChange lineup={props.lineup} />;
 }
 
+/** The headings of the spots to fix and of the changes. Under the card of a team over its
+ * limit, whichever comes first says that it waits. */
+function titlesOf(lineup: LineupOut, short: boolean): readonly [string, string] {
+  const changes = "Changes to make";
+  const holes = lineup.holes.length > 0;
+  const first = holes ? (short ? "Do now" : "Fix first") : changes;
+  return [lineup.overRoster ? AFTER : first, holes || !lineup.overRoster ? changes : AFTER];
+}
+
 function ToDo(props: ToDoProps): JSX.Element {
   const { lineup, go } = props;
+  const short = useShort();
   const holes = lineup.holes.length > 0;
   const changes = lineup.changes.length > 0;
   const subs = hasAutoSubs(lineup);
+  const [first, second] = titlesOf(lineup, short);
   const holeRows = <HoleRows {...props} />;
   const changeRows = <ChangeRows {...props} />;
   // In one column all there is to do stands in one card, in the same order, with one button.
-  if (useShort() && (holes || changes)) {
+  if (short && (holes || changes)) {
     return (
       <>
         <RowsCard
           lineup={lineup}
-          title={holes ? "Do now" : "Changes to make"}
+          title={first}
           holes={holes}
           rows={
             <>
@@ -742,9 +753,9 @@ function ToDo(props: ToDoProps): JSX.Element {
   }
   return (
     <>
-      {holes && <RowsCard lineup={lineup} title="Fix first" holes rows={holeRows} />}
+      {holes && <RowsCard lineup={lineup} title={first} holes rows={holeRows} />}
       {changes && (
-        <RowsCard lineup={lineup} title="Changes to make" holes={false} rows={changeRows}>
+        <RowsCard lineup={lineup} title={second} holes={false} rows={changeRows}>
           {!subs && <GoLink go={go} />}
         </RowsCard>
       )}
@@ -948,7 +959,7 @@ export function LineupView(props: {
     );
   }
   return (
-    <AfterDrop over={lineup.overRoster} go={go} more={todo.length > 0}>
+    <AfterDrop over={lineup.overRoster} go={go} more={false}>
       <div class="otl-lineup" data-wide={!out}>
         {props.notice}
         <Matchup

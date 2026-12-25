@@ -31,7 +31,7 @@ import { coverTexts } from "./cover";
 import { BYE_HEADING, onBye } from "./playoff-week";
 import { NoLeague, useChosenLeague } from "./Moves";
 import { NeedsKey } from "./NeedsKey";
-import { goUnder, OverRosterCard } from "./OverRosterCard";
+import { AFTER, goUnder, OverRosterCard } from "./OverRosterCard";
 import { Sure } from "./Sure";
 import { About } from "../site/About";
 import { Stale } from "./Stale";
@@ -293,8 +293,12 @@ function weekTitle(week: number | undefined, mine: LineupOut | null): string {
 /** Under the card of a team over the limit, the rest waits. */
 function headTitle(w: Work): string {
   if (!w.over) return weekTitle(w.week, w.mine);
-  return w.count > 0 ? "After that" : `Week ${w.week ?? ""}`.trim();
+  return w.count > 0 ? AFTER : `Week ${w.week ?? ""}`.trim();
 }
+
+/** Both answers are in and the drop is all there is to do: no list for a heading. */
+const onlyTheDrop = (w: Work): boolean =>
+  w.over !== null && w.count === 0 && w.mine !== null && w.theirs !== null;
 
 /** The title of the jobs, and the reason a knocked-out team has nothing to do. */
 function Head(props: {
@@ -584,7 +588,7 @@ function Jobs(
         class={flat ? "ots-card otl-week otl-flat" : "ots-card otl-week"}
         aria-labelledby="otl-week-title"
       >
-        <Head w={w} hidden={flat} />
+        <Head w={w} hidden={flat || onlyTheDrop(w)} />
         {props.notice}
         <Rows
           w={w}

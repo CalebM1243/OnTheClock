@@ -2,10 +2,19 @@
 import { cleanup, render, screen } from "@testing-library/preact";
 import { afterEach, describe, expect, it } from "vitest";
 
-import type { LineupOut, OverRosterOut, WaiverAdvice } from "../src/core/api.gen";
+import type {
+  LineupOut,
+  OverRosterOut,
+  WaiverAdvice,
+  WaiverMove,
+  WaiverPlayer,
+  WaiverStream,
+} from "../src/core/api.gen";
 import { inOrder, type LeagueWeek, type MyLeague } from "../src/league/all-leagues";
+import { afterDrops, ONE_MORE_SPOT } from "../src/league/after-drops";
+import { pickupMove, streamMove } from "../src/league/move-row";
 import { OverRosterCard } from "../src/league/OverRosterCard";
-import { nothingToDo, overFrom, workOut } from "../src/league/this-week";
+import { irJobs, nothingToDo, overFrom, workOut } from "../src/league/this-week";
 
 afterEach(cleanup);
 
@@ -55,7 +64,16 @@ it("takes the answer that names someone", () => {
 
 const mine = (more: Partial<LineupOut>): LineupOut =>
   ({ week: 16, holes: [], changes: [], best: [{}], startersKnown: true, ...more }) as LineupOut;
-const theirs = { week: 16, moves: [], lockHold: "", guillotine: null } as unknown as WaiverAdvice;
+const theirs = {
+  week: 16,
+  moves: [],
+  streams: [],
+  trending: [],
+  roster: [],
+  alerts: [],
+  lockHold: "",
+  guillotine: null,
+} as unknown as WaiverAdvice;
 
 it("is never all set while over the limit", () => {
   expect(nothingToDo(mine({}), theirs, 0)).toBe(true);
@@ -85,4 +103,94 @@ it("stands first among the person's leagues", () => {
   const quiet: LeagueWeek = { kind: "quiet", message: "" };
   const order = inOrder([league("a"), league("b")], (l) => (l.leagueId === "b" ? locked : quiet));
   expect(order.map((l) => l.leagueId)).toEqual(["b", "a"]);
+});
+
+it("does not lift a league whose lineup sets itself above one about to lock", () => {
+  const league = (leagueId: string): MyLeague =>
+    ({ platform: "sleeper", leagueId, undrafted: false, over: false }) as unknown as MyLeague;
+  const work = (more: Partial<LineupOut>): LeagueWeek => ({
+    kind: "ok",
+    missing: null,
+    work: workOut({ kind: "ok", lineup: mine(more) }, { kind: "problem", message: "no" }),
+  });
+  const weeks: Record<string, LeagueWeek> = {
+    ball: work({ overRoster: over({ pickupsOnly: true }) }),
+    locks: work({ overRoster: over() }),
+    set: work({}),
+  };
+  const order = inOrder(["set", "ball", "locks"].map(league), (l) => weeks[l.leagueId] ?? null);
+  expect(order.map((l) => l.leagueId)).toEqual(["locks", "ball", "set"]);
+});
+
+describe("what comes after the drop", () => {
+  const man = (playerId: string, name: string): WaiverPlayer =>
+    ({
+      playerId,
+      name,
+      position: "RB",
+      team: "KC",
+      perGame: 5,
+      thisWeek: 5,
+      injury: null,
+    }) as unknown as WaiverPlayer;
+  const move = (drop: WaiverPlayer | null, toIr: WaiverPlayer | null = null): WaiverMove =>
+    ({
+      add: man("50", "New Man"),
+      drop,
+      toIr,
+      gain: 9,
+      bid: null,
+      addable: "now",
+    }) as unknown as WaiverMove;
+  const gray = man("1", "Noah Gray");
+  const other = man("7", "Other Man");
+  const advice = (more: object): WaiverAdvice => ({ ...theirs, ...more });
+  const second = (
+    one: WaiverMove,
+    card: OverRosterOut | undefined = over(),
+  ): string | undefined => {
+    const after = afterDrops(advice({ moves: [one] }), card);
+    const [first] = after.moves;
+    return first && pickupMove(first, after, 0).second?.text;
+  };
+
+  it("never drops or moves a player the card has already used", () => {
+    expect(second(move(gray))).toBe(ONE_MORE_SPOT);
+    expect(second(move(null, gray), over({ drop: [], ir: [GRAY] }))).toBe(ONE_MORE_SPOT);
+    expect(second(move(other))).toBe("Drop Other Man");
+  });
+
+  it("says the same of a defense and of a player coming off injured reserve", () => {
+    const stream = {
+      add: man("51", "Bears"),
+      current: null,
+      drop: gray,
+      needsDrop: false,
+      addPoints: 8,
+      currentPoints: 0,
+      bid: null,
+      addable: "now",
+    } as unknown as WaiverStream;
+    const back = { player: other, drop: gray, toIr: null, noRoom: false };
+    const after = afterDrops(advice({ streams: [stream], irReturns: [back] }), over());
+    const [defense] = after.streams;
+    const row = defense && streamMove(defense);
+    expect(row?.second).toBeNull();
+    expect(row?.tags.map((t) => t.short)).toContain("Roster full");
+    expect(irJobs(after)[0]?.second?.text).toBe(ONE_MORE_SPOT);
+  });
+
+  it("changes nothing within the limit", () => {
+    const same = advice({ moves: [move(gray)] });
+    expect(afterDrops(same, undefined)).toBe(same);
+  });
+});
+
+it("knows on This week that the team is over when only the lineup says so", () => {
+  const work = workOut({ kind: "ok", lineup: mine({ overRoster: over() }) }, {
+    kind: "ok",
+    advice: { ...theirs, irReturns: undefined } as unknown as WaiverAdvice,
+    source: "sleeper",
+  } as never);
+  expect(work.theirs?.overRoster?.count).toBe(1);
 });
