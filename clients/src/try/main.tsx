@@ -1,6 +1,7 @@
 /** The try-a-draft page: glue between the browser and `TryApp`. */
 import { render } from "preact";
 
+import { keyHeaders } from "../core/ask";
 import { loadRemembered } from "../dashboard/remembered";
 import { DASHBOARD_CSS } from "../dashboard/styles";
 import { probeAccount } from "../site/account-probe";
@@ -23,7 +24,7 @@ if (host !== null) {
           fetch(url, {
             ...init,
             credentials: "same-origin",
-            ...(token === "" ? {} : { headers: { Authorization: `Bearer ${token}` } }),
+            headers: keyHeaders(location.origin, token),
           })
         }
         probe={() => probeAccount()}

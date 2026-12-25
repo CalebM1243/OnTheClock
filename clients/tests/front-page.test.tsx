@@ -383,7 +383,12 @@ describe("Front", () => {
 });
 
 describe("trying a draft without an account", () => {
-  const account = { google: true, signedIn: false, signup: "invite", frontResults: false as const };
+  const account = {
+    google: true,
+    signedIn: false,
+    signup: "invite" as const,
+    frontResults: false,
+  };
 
   it("comes first, sign-in second, when the server offers it", () => {
     page({ ...account, tryDraft: true });

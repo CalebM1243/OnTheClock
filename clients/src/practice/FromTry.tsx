@@ -4,6 +4,7 @@
  * the four and asks. A draft never starts from the page's load.
  */
 import type { JSX } from "preact";
+import { keyHeaders } from "../core/ask";
 import { useEffect, useState } from "preact/hooks";
 
 import { useAccountProbe } from "../site/account-probe";
@@ -29,7 +30,7 @@ type Found = "asking" | "expired" | readonly Seen[] | null;
 async function fourPicks(api: Client, place: Place): Promise<Found> {
   const get = (url: string): ReturnType<PracticeFetch> =>
     api.fetch(`${api.baseUrl}${url}`, {
-      headers: api.token === "" ? {} : { Authorization: `Bearer ${api.token}` },
+      headers: keyHeaders(api.baseUrl, api.token),
       credentials: "same-origin",
     });
   const fetchFn = async (url: string): Promise<Response> => {

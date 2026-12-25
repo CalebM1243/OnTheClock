@@ -14591,6 +14591,28 @@
     ]
    }
   },
+  "/api/v1/practice/from-try": {
+   "post": {
+    "description": "Go on with the draft tried at ``/app/try/``: a practice draft with the pack's own\npicks on its board, at the person's fifth turn. The picks come from the server's\npack, never from the browser.",
+    "operationId": "practice_from_try_api_v1_practice_from_try_post",
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PracticeState"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Practice From Try",
+    "tags": [
+     "practice"
+    ]
+   }
+  },
   "/api/v1/practice/leagues/{league_id}": {
    "get": {
     "description": "A Sleeper league's teams, to choose which is yours.",
@@ -16614,6 +16636,66 @@
     "summary": "Strategies",
     "tags": [
      "stats"
+    ]
+   }
+  },
+  "/api/v1/try": {
+   "get": {
+    "description": "The newest pack's id, how old its numbers are and its first board.",
+    "operationId": "first_api_v1_try_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response"
+     }
+    },
+    "summary": "First",
+    "tags": [
+     "try"
+    ]
+   }
+  },
+  "/api/v1/try/{pack}/{path}": {
+   "get": {
+    "description": "The board or the ending at ``path`` (1 to 4 of the digits 0 to 3).",
+    "operationId": "answer_api_v1_try__pack___path__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "pack",
+      "required": true,
+      "schema": {
+       "title": "Pack",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "path",
+      "required": true,
+      "schema": {
+       "title": "Path",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Answer",
+    "tags": [
+     "try"
     ]
    }
   },

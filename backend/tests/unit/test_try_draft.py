@@ -215,7 +215,7 @@ def test_neither_the_expert_mix_nor_live_news_is_asked() -> None:
         def __getattr__(self, name: str) -> object:
             raise AssertionError(f"{name} was called")
 
-    made = services(experts=Refuses(), news=Refuses(), experts_for="all")
+    made = services(experts=Refuses(), news=Refuses())
 
     async def one() -> None:
         maker = builder(made)
