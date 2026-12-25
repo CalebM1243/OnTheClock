@@ -237,6 +237,32 @@ async function main() {
         );
         await slow.close();
 
+        // The three pictures of the app's own pages: the dark ones in a dark look, the light
+        // ones in a light one, never both, and they load lazily.
+        for (const scheme of ["dark", "light"]) {
+            const look = await browser.newContext({
+                viewport: { width: 390, height: 844 },
+                isMobile: true,
+                hasTouch: true,
+                colorScheme: scheme,
+            });
+            look.setDefaultTimeout(WAIT);
+            run = await open({ signedIn: false, google: true, signup: "open" }, look);
+            await run.page.getByRole("heading", { level: 1 }).waitFor();
+            const shown = await run.page
+                .locator(".otf-show-picture img")
+                .evaluateAll((imgs) =>
+                    imgs
+                        .filter((img) => img.getBoundingClientRect().width > 0)
+                        .map((img) => img.className),
+                );
+            check(
+                shown.length === 3 && shown.every((name) => name === `otf-shot-${scheme}`),
+                `${scheme} look: the three pictures of the app are the ${scheme} ones`,
+            );
+            await look.close();
+        }
+
         // A laptop: the picture ends above the results band, and nothing covers it.
         for (const width of [1440, 1366, 1280, 1024, 1000, 920]) {
             const wide = await browser.newContext({ viewport: { width, height: 900 } });

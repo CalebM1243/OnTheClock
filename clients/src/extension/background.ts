@@ -398,7 +398,10 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, reply) => {
     if (!server.ok) {
       void chrome.runtime.openOptionsPage();
     } else {
-      const link = `${server.url}/app/league/#lineup/espn/${request.leagueId}`;
+      const link =
+        request.action === "open-board"
+          ? `${server.url}/app/board/`
+          : `${server.url}/app/league/#lineup/espn/${request.leagueId}`;
       void chrome.tabs.create({ url: link });
     }
     reply({ first: false });

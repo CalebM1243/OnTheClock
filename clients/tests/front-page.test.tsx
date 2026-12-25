@@ -48,6 +48,8 @@ describe("who is a stranger", () => {
     expect(isStranger(new Store(), "?draft=123456789")).toBe(false);
     expect(isStranger(new Store(), "?draft=nonsense")).toBe(false);
     expect(isStranger(new Store(), "?draft=")).toBe(true);
+    // Back from a sign-in that began with a pasted league.
+    expect(isStranger(new Store(), "?paste=1180208371531350016")).toBe(false);
   });
 
   it("is not someone with a key, a draft, a league or a sign-in seen here", () => {
@@ -133,11 +135,30 @@ describe("the front page", () => {
     expect(titles).toEqual([
       "Live drafts",
       "Before the draft",
-      "Lineups, every week",
       "Waivers and trades",
       "Guillotine leagues",
       "The whole season",
     ]);
+    // Three things shown with a picture of the app's own page, each in both looks.
+    const shown = [...list.querySelectorAll("li.otf-show h3")].map((e) => e.textContent);
+    expect(shown).toEqual([
+      "Your week at a glance",
+      "Your lineup, player by player",
+      "Will you make the playoffs?",
+    ]);
+    const pictures = [...list.querySelectorAll("li.otf-show img")];
+    expect(pictures.map((img) => img.getAttribute("src"))).toEqual(
+      ["week", "lineup", "chances"].flatMap((id) => [
+        `front-${id}-dark.jpg`,
+        `front-${id}-light.jpg`,
+      ]),
+    );
+    for (const img of pictures) {
+      expect(img.getAttribute("loading")).toBe("lazy");
+      expect(img.getAttribute("width")).toBe("366");
+      expect(Number(img.getAttribute("height"))).toBeGreaterThan(100);
+      expect((img.getAttribute("alt") ?? "").length).toBeGreaterThan(30);
+    }
     expect(list.textContent).toContain("Yahoo leagues");
     expect(list.textContent).toContain("defensive players (IDP)");
     expect(list.textContent).toContain("you make every move yourself");
@@ -167,7 +188,7 @@ describe("the front page", () => {
   it("shows no results block unless the server says so, and is still a full page", () => {
     page(probe("open"));
     expect(screen.queryByRole("region", { name: "Results from past seasons" })).toBeNull();
-    expect(screen.queryByText(/championships|playoffs/i)).toBeNull();
+    expect(screen.queryByText(/more championships|trips to the playoffs/i)).toBeNull();
     expect(screen.queryByRole("link", { name: "How we tested" })).toBeNull();
     expect(screen.getByRole("heading", { level: 1 }).textContent).toMatch(/help you win/);
     expect(
@@ -281,12 +302,12 @@ describe("the front page", () => {
     const free = screen.getByText("Free. No ads, no betting offers, no card.");
     expect(free.previousElementSibling?.textContent).toBe("Sign in with Google");
     expect(document.querySelector(".otf-foot")?.textContent).not.toMatch(/free/i);
-    const card = (title: string): string =>
-      screen.getByText(title, { selector: "li strong" }).closest("li")?.textContent ?? "";
+    const card = (title: string, selector = "li strong"): string =>
+      screen.getByText(title, { selector }).closest("li")?.textContent ?? "";
     expect(card("Live drafts")).toContain("If the connection drops, it reconnects by itself");
     // Going on by hand is only for some drafts, so the guide explains it, not this page.
     expect(card("Live drafts")).not.toMatch(/by hand/);
-    expect(card("Lineups, every week")).toContain(
+    expect(card("Your lineup, player by player", "li h3")).toContain(
       "A phone alert before kickoff, only when something needs a change. One switch covers up to ten leagues.",
     );
   });

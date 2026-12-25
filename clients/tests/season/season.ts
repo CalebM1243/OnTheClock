@@ -12,7 +12,7 @@ import { join, resolve } from "node:path";
 import { devices, type BrowserContext, type Page } from "playwright-core";
 
 import { launchBrowser } from "../e2e/browser.mjs";
-import { checkKnown, faultsOnPage, isFaultStatus, KNOWN } from "./checks.ts";
+import { checkFixed, checkKnown, faultsOnPage, FIXED, isFaultStatus, KNOWN } from "./checks.ts";
 import { SLOTS } from "./league.ts";
 import { makeNfl } from "./nfl.ts";
 import { LEAGUE_ID, serve, Sleeper, USERNAME } from "./sleeper.ts";
@@ -39,7 +39,7 @@ const MOMENTS: readonly Moment[] = [
     name: "before the draft",
     at: "2027-08-24T13:00:00-05:00",
     tabs: ["This week"],
-    expect: /draft hasn't happened/,
+    expect: /Your draft is in 4 days/,
   },
   {
     name: "week 1",
@@ -275,6 +275,12 @@ async function visit(page: Page, moment: Moment, sleeper: Sleeper, run: Run): Pr
     await settle(page);
     const { still, fault } = checkKnown(known, await page.locator("body").innerText());
     if (still) run.still.push(still);
+    if (fault) run.faults.push(fault);
+  }
+  for (const fixed of FIXED.filter((entry) => entry.moment === moment.name)) {
+    await page.goto(APP + fixed.path);
+    await settle(page);
+    const fault = checkFixed(fixed, await page.locator("body").innerText());
     if (fault) run.faults.push(fault);
   }
   if (moment.follow) await followLineup(page, sleeper);

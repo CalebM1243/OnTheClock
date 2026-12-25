@@ -42,6 +42,7 @@ from ontheclock.lineups.espn import get_lineup_store_of
 from ontheclock.lineups.league import LineupWeek
 from ontheclock.lineups.live import live_week
 from ontheclock.lineups.odds import Spread, player_spread, spread_range
+from ontheclock.lineups.playoffs import with_espn_playoffs
 from ontheclock.lineups.rain import PLACES, rained
 from ontheclock.lineups.sleeper import LineupService
 from ontheclock.lineups.subs import auto_subs
@@ -129,6 +130,13 @@ class LineupRiskOut(DomainModel):
     chance_out: float
     """Chance this team has the week's lowest score."""
     mine: bool
+    team_id: str
+    points: float | None
+    """Scored so far; ``None`` before the games, or when not known."""
+    projected: float
+    """The expected final score, the one the chance is worked out from."""
+    left: int | None
+    """Starters with some of their game still to come; ``None`` when not known for sure."""
 
 
 class AutoSubOut(DomainModel):
@@ -150,6 +158,8 @@ class LineupSurviveOut(DomainModel):
     """Chance with the lineup below if the other teams fill their holes."""
     teams: list[LineupRiskOut]
     """Every living team, highest risk first."""
+    last_week: bool
+    """This week decides the league."""
 
 
 class LineupLiveOut(DomainModel):
@@ -189,6 +199,21 @@ def _doubt_notes(week: LineupWeek) -> list[str]:
     ]
 
 
+class LineupPlayoffsOut(DomainModel):
+    round: str
+    """``quarterfinals``, ``semifinals``, ``final`` or ``round N``."""
+    state: Literal["in", "bye", "out"]
+    last_week: bool
+    """The league's final is this week."""
+
+
+class LineupKnockedOut(DomainModel):
+    """My team is out of a guillotine league."""
+
+    week: int | None
+    """The week it went out; ``None`` when the platform didn't say."""
+
+
 class LineupOut(DomainModel):
     week: int
     team: str
@@ -222,6 +247,10 @@ class LineupOut(DomainModel):
         default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
     )
     """Guillotine leagues with my team still in; left out of every other answer."""
+    knocked_out: LineupKnockedOut | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    """Guillotine leagues with my team out; left out of every other answer."""
     live: LineupLiveOut | None = Field(
         default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
     )
@@ -234,6 +263,10 @@ class LineupOut(DomainModel):
     rain_pending: bool = Field(default=False, exclude_if=lambda v: not v, json_schema_extra=OMITTED)
     """The rain forecast was still being read, so this answer has no rain in it; ask again
     in a few seconds."""
+    playoffs: LineupPlayoffsOut | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    """From the league's first playoff week, when its bracket says where this team stands."""
 
 
 def lineup_out(week: LineupWeek, kickoffs: Mapping[str, datetime] | None = None) -> LineupOut:
@@ -308,9 +341,18 @@ def lineup_out(week: LineupWeek, kickoffs: Mapping[str, datetime] | None = None)
             chance_best=round(found.chance_best, 4),
             chance_if_they_fix=odds(found.chance_if_they_fix),
             teams=[
-                LineupRiskOut(team=r.team, chance_out=round(r.chance_out, 4), mine=r.mine)
+                LineupRiskOut(
+                    team=r.team,
+                    chance_out=round(r.chance_out, 4),
+                    mine=r.mine,
+                    team_id=r.team_id,
+                    points=None if r.points is None else round(r.points, 2),
+                    projected=round(r.projected, 1),
+                    left=r.left,
+                )
                 for r in found.teams
             ],
+            last_week=found.last_week,
         )
     board = None
     if advice.scoreboard is not None:
@@ -335,6 +377,7 @@ def lineup_out(week: LineupWeek, kickoffs: Mapping[str, datetime] | None = None)
         auto_subs=pairs,
         live=board,
         survive=survive,
+        knocked_out=LineupKnockedOut(week=week.out_week) if week.out else None,
         week=week.week,
         team=week.mine.label,
         opponent=None if week.opponent is None else week.opponent.label,
@@ -372,6 +415,13 @@ def lineup_out(week: LineupWeek, kickoffs: Mapping[str, datetime] | None = None)
         projections_at=week.projections_at,
         weekly_source=week.weekly_source,
         rain_pending=week.rain_pending,
+        playoffs=None
+        if week.playoffs is None
+        else LineupPlayoffsOut(
+            round=week.playoffs.round,
+            state=week.playoffs.state,
+            last_week=week.playoffs.last_week,
+        ),
     )
 
 
@@ -458,11 +508,14 @@ async def sleeper_lineup(
 @router.get(
     "/espn/leagues/{league_id}/lineup",
     response_model=LineupOut,
-    dependencies=[restored(Kind.WAIVERS)],
+    dependencies=[restored(Kind.WAIVERS, Kind.HISTORY)],
 )
 async def espn_lineup(request: Request, league_id: EspnId) -> LineupOut:
     await current_league(request, league_id)  # today's injury news, or 409
     week = get_lineup_store_of(request.app).get(_caller_key(request), league_id)
     if week is None:
         raise await no_espn_read(request, league_id)
+    brackets = getattr(request.app.state, "espn_playoff_odds", None)
+    if brackets is not None:
+        week = with_espn_playoffs(week, brackets.get(_caller_key(request), league_id))
     return await _answer(request, week)

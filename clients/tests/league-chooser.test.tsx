@@ -1,5 +1,5 @@
 import { openTab, startOn } from "./more-tabs";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { TextStore } from "../src/dashboard/remembered";
@@ -65,6 +65,39 @@ async function findLeagues(user = "me") {
   fireEvent.click(screen.getByRole("button", { name: "Find my leagues" }));
   return screen.findByRole("list", { name: "Your Sleeper leagues" });
 }
+
+describe("the paste box", () => {
+  async function paste(text: string) {
+    const { fetch } = server();
+    view(new Store(), fetch);
+    await findLeagues();
+    fireEvent.input(screen.getByLabelText("Sleeper league link or number"), {
+      target: { value: text },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Use this league" }));
+  }
+
+  it("says ESPN works through the extension, with the link", async () => {
+    await paste("https://fantasy.espn.com/football/league?leagueId=1");
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("ESPN works through our Chrome extension");
+    expect(within(alert).getByRole("link", { name: "Get the extension" })).toBeTruthy();
+  });
+
+  it("says Yahoo isn't supported, and keeps the old words for anything else", async () => {
+    await paste("https://football.fantasysports.yahoo.com/f1/1");
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Handcuff works with Sleeper and ESPN, not Yahoo.",
+    );
+    fireEvent.input(screen.getByLabelText("Sleeper league link or number"), {
+      target: { value: "hmm" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Use this league" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Paste a Sleeper league link or its number.",
+    );
+  });
+});
 
 describe("loadUserLeagues", () => {
   it("reads the list, asking with the key and an encoded username", async () => {
@@ -140,7 +173,7 @@ describe("choosing a league on the League page", () => {
     // The name is on top of every tab now.
     expect(screen.getByText("Chopped 🏈")).toBeTruthy();
     expect(screen.getByText("Sleeper · me")).toBeTruthy();
-    openTab("Rivalries");
+    await openTab("Rivalries");
     expect(screen.getByText("Chopped 🏈")).toBeTruthy();
   });
 
@@ -225,7 +258,7 @@ describe("choosing a league on the League page", () => {
     saveChoice(store, { leagueId: ONE, username: "me", name: "Office League" });
     const { fetch } = server();
     view(store, fetch);
-    openTab("Rivalries");
+    await openTab("Rivalries");
     const field = await screen.findByLabelText("Access key");
     expect(screen.queryByText(/on the Waivers tab/)).toBeNull();
     fireEvent.input(field, { target: { value: TOKEN } });
@@ -405,7 +438,7 @@ describe("the open tab and the browser's Back button", () => {
   const pressed = (name: string): boolean =>
     screen.getByRole("button", { name }).getAttribute("aria-pressed") === "true";
 
-  it("adds a history entry per tab, Back goes back a tab, a reload stays on the tab", () => {
+  it("adds a history entry per tab, Back goes back a tab, a reload stays on the tab", async () => {
     const fake = fakePage();
     const { fetch } = server();
     const tabHistory = browserTabHistory(fake.page);
@@ -414,7 +447,7 @@ describe("the open tab and the browser's Back button", () => {
     fireEvent.click(screen.getByRole("button", { name: "Waivers" }));
     fireEvent.click(screen.getByRole("button", { name: "Waivers" })); // same tab: no entry
     expect(fake.depth()).toBe(2);
-    openTab("Rivalries"); // the More list is one entry, the page under it another
+    await openTab("Rivalries"); // the More list is one entry, the page under it another
     expect(fake.depth()).toBe(4);
     expect(pressed("More")).toBe(true);
     fake.back();

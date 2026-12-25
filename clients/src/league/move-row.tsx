@@ -255,7 +255,8 @@ const addSide = (player: WaiverPlayer, addable: WaiverMove["addable"] | undefine
   side(`${addable === "claim" ? "Claim" : "Add"} ${player.name}`, player, about(player));
 
 /** How long a pickup's points hold. */
-function weeksText(weeks: number | null | undefined): string {
+function weeksText(weeks: number | null | undefined, lastWeek: boolean): string {
+  if (lastWeek) return "this week";
   if (typeof weeks !== "number") return "next weeks";
   return weeks === 1 ? "this week" : `over ${weeks} weeks`;
 }
@@ -275,7 +276,7 @@ export function pickupMove(move: WaiverMove, advice: WaiverAdvice, now: number):
           ? side(`Move ${toIr.name} to IR`, toIr)
           : side("Into an open spot", null),
     points: `+${move.gain.toFixed(1)} pts`,
-    span: weeksText(move.weeksLeft),
+    span: weeksText(move.weeksLeft, advice.lastWeek === true),
     tags: [
       ...bidTags(move.bid),
       ...howToAdd(move.addable, add.name),

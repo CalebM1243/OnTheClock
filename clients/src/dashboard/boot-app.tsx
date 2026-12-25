@@ -5,7 +5,7 @@ import { render } from "preact";
 
 import { TAP_CSS } from "../player/Tap";
 import { fetchTags } from "../core/tags";
-import { loadSleeperState } from "../league/draft-state";
+import { loadSleeperLeague } from "../league/draft-state";
 import { loadChoice } from "../league/load";
 import { PicturesFrom } from "../ui/pics";
 import { endSession } from "../site/sign-out";
@@ -14,6 +14,7 @@ import { SITE_NAV_CSS } from "../ui/SiteNav";
 import { App, type Account } from "./app";
 import { noteSignedIn } from "./front/stranger";
 import { DASHBOARD_CSS } from "./styles";
+import { watchedFetch } from "./watched-fetch";
 
 /** Who is signed in. The session is an HttpOnly cookie: this page never sees it. */
 async function loadAccount(): Promise<Account> {
@@ -46,11 +47,12 @@ export function bootApp(host: HTMLElement): void {
         serverUrl={location.origin}
         storage={localStorage}
         draftFromAddress={new URLSearchParams(location.search).get("draft")}
+        pasteFromAddress={new URLSearchParams(location.search).get("paste")}
         leagueId={choice?.leagueId ?? null}
         leagueUser={choice?.username ?? null}
-        readLeague={(leagueId, token, user) =>
-          loadSleeperState(
-            (url, init) => fetch(url, init),
+        readLeague={(leagueId, token, user, onFail) =>
+          loadSleeperLeague(
+            watchedFetch(onFail),
             location.origin,
             token,
             leagueId,

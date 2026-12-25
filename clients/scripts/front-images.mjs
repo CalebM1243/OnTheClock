@@ -2,7 +2,7 @@
 // phone (src/dashboard/public/front-panel.jpg) and the share picture a link shows in a
 // chat (src/dashboard/public/share.png, 1200 x 630). Run it after the panel's look changes:
 //
-//     npm run build:demo && npm run front:images
+//     npm run build:demo && npm run build:dashboard && npm run front:images
 //
 // While the front page has a clip (front-draft.mp4), front-panel.jpg is that clip's first
 // frame: a new panel picture would jump when the clip starts, so this leaves it alone
@@ -16,6 +16,9 @@ import { fileURLToPath } from "node:url";
 
 import { chromium } from "playwright-core";
 
+import { PHONE, serve } from "../tests/e2e/audit.mjs";
+import { answerAll, json, remember } from "../tests/e2e/league-answers.mjs";
+import { lineupAdvice } from "../tests/e2e/league-fixture.mjs";
 import { standInServer } from "../tests/e2e/server.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -52,6 +55,116 @@ export function sharePage(panel) {
       </div>
       <img class="panel" src="${panel}" alt="">
     </body></html>`;
+}
+
+/** Made-up players for the lineup picture (the test league's own are "Player 1" and so on):
+ * invented names, a club each, initials on the discs and no photos. */
+const LINEUP_NAMES = [
+    ["Jordan Reyes", "QB", "BUF"],
+    ["Marcus Tolliver", "RB", "SF"],
+    ["Devon Calloway", "RB", "DAL"],
+    ["Eli Branson", "WR", "MIN"],
+    ["Tyree Haskins", "WR", "CIN"],
+    ["Cole Whitaker", "TE", "KC"],
+    ["Amari Boyd", "WR", "MIA"],
+    ["Nate Kessler", "K", "BAL"],
+];
+const SHOW_WIDTH = 390;
+
+/** The three pictures under the front page's first screen: the week card, the best lineup
+ * and the playoff chances, drawn by the League pages themselves on the test league, in the dark
+ * look and the light one (front-week-dark.jpg and so on). */
+async function leaguePictures(browser) {
+    const server = await serve(join(root, "dist", "dashboard"));
+    const base = `http://127.0.0.1:${server.address().port}`;
+    try {
+        for (const scheme of ["dark", "light"]) {
+            const page = await browser.newPage({
+                ...PHONE,
+                viewport: { width: SHOW_WIDTH, height: 844 },
+                deviceScaleFactor: 2,
+                colorScheme: scheme,
+            });
+            page.setDefaultTimeout(WAIT);
+            await answerAll(page, false);
+            await page.route(/\/lineup(\?|$)/, (route) => {
+                const advice = lineupAdvice();
+                advice.projectionsAt = new Date(Date.now() - 3_600_000).toISOString();
+                // A week the team is ahead in, so the card shows what it does when it matters.
+                Object.assign(advice, {
+                    pointsSet: 118.7,
+                    pointsBest: 126.3,
+                    opponentPoints: 111.4,
+                    oddsSet: 0.64,
+                    oddsBest: 0.78,
+                    oddsIfTheyFix: 0.7,
+                });
+                advice.best = advice.best.map((row, i) =>
+                    row.player === null
+                        ? row
+                        : {
+                              ...row,
+                              player: {
+                                  ...row.player,
+                                  playerId: LINEUP_NAMES[i][0],
+                                  name: LINEUP_NAMES[i][0],
+                                  position: LINEUP_NAMES[i][1],
+                                  team: LINEUP_NAMES[i][2],
+                              },
+                          },
+                );
+                return json(route, advice);
+            });
+            await page.goto(`${base}/league/`);
+            await remember(page);
+            await page.locator(".otl-match").first().waitFor();
+            await page.waitForTimeout(600);
+            await page
+                .locator(".otl-match")
+                .first()
+                .screenshot({
+                    path: join(out, `front-week-${scheme}.jpg`),
+                    type: "jpeg",
+                    quality: 84,
+                });
+            // Five rows, cut on a row's edge.
+            await page.getByRole("button", { name: "Lineup", exact: true }).click();
+            await page.locator(".otl-best tbody tr").first().waitFor();
+            await page.waitForTimeout(400);
+            const best = await page.locator(".otl-best").first().boundingBox();
+            const rows = page.locator(".otl-best tbody tr");
+            const fifth = await rows.nth(4).boundingBox();
+            await page.screenshot({
+                path: join(out, `front-lineup-${scheme}.jpg`),
+                type: "jpeg",
+                quality: 84,
+                fullPage: true,
+                clip: {
+                    x: best.x,
+                    y: best.y,
+                    width: best.width,
+                    height: fifth.y + fifth.height - best.y + 2,
+                },
+            });
+            await page
+                .getByRole("group", { name: "Section" })
+                .getByRole("button", { name: "More", exact: true })
+                .click();
+            await page.getByRole("button", { name: "Playoff odds", exact: true }).click();
+            const card = page.locator(".otl-leadcard").first();
+            await card.waitFor();
+            await page.waitForTimeout(600);
+            await card.screenshot({
+                path: join(out, `front-chances-${scheme}.jpg`),
+                type: "jpeg",
+                quality: 84,
+            });
+            await page.close();
+        }
+        console.log("wrote front-week, front-lineup and front-chances, dark and light");
+    } finally {
+        server.close();
+    }
 }
 
 async function listen(server) {
@@ -92,6 +205,7 @@ async function main() {
         await canvas.waitForTimeout(100);
         await canvas.screenshot({ path: join(out, "share.png") });
         console.log("wrote share.png");
+        await leaguePictures(browser);
     } finally {
         await browser.close();
         server.close();

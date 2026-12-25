@@ -1,0 +1,77 @@
+import { cleanup, render, screen } from "@testing-library/preact";
+import { afterEach, describe, expect, it } from "vitest";
+
+import type { LineupOut, WaiverAdvice } from "../src/core/api.gen";
+import { MatchupCard } from "../src/league/MatchupCard";
+import { playoffWords } from "../src/league/playoff-week";
+import { pickupJobs } from "../src/league/this-week";
+
+const lineup = (
+  round: string,
+  state: "in" | "bye" | "out",
+  opponent: string | null = "Them",
+): LineupOut =>
+  ({
+    week: 16,
+    team: "Little Lambs",
+    opponent,
+    best: [],
+    startersKnown: false,
+    oddsSet: null,
+    oddsBest: null,
+    pointsSet: null,
+    opponentPoints: null,
+    playoffs: { round, state, lastWeek: round === "final" },
+  }) as unknown as LineupOut;
+
+const show = (value: LineupOut) => render(<MatchupCard lineup={value} changes={0} />);
+
+afterEach(cleanup);
+
+describe("what a playoff week is (#1317)", () => {
+  it("names the round over the score", () => {
+    show(lineup("semifinals", "in"));
+    expect(screen.getByText("Week 16 · Semifinal", { exact: false })).toBeTruthy();
+  });
+
+  it("calls the last round the title game", () => {
+    show(lineup("final", "in"));
+    expect(screen.getByText("Week 16 · Title game", { exact: false })).toBeTruthy();
+  });
+
+  it("says a bye does not count, and where it leads", () => {
+    show(lineup("quarterfinals", "bye", null));
+    expect(
+      screen.getByText("You're through to the semifinals. This week doesn't count for you."),
+    ).toBeTruthy();
+    expect(playoffWords(lineup("semifinals", "bye", null))?.note).toMatch(/to the final\./);
+  });
+
+  it("calls a game after losing a consolation game, and says a team without one is out", () => {
+    show(lineup("semifinals", "out"));
+    expect(screen.getByText("Week 16 · Consolation game", { exact: false })).toBeTruthy();
+    expect(screen.queryByText(/Semifinal/)).toBeNull();
+    const idle = playoffWords(lineup("final", "out", null));
+    expect(idle).toEqual({ title: null, note: "Your title run is over." });
+  });
+
+  it("says nothing outside the playoffs", () => {
+    const { playoffs: _unused, ...regular } = lineup("final", "in");
+    expect(playoffWords(regular as LineupOut)).toBeNull();
+  });
+
+  it("counts pickups for this week only in the last week", () => {
+    const move = {
+      add: { playerId: "1", name: "Ann", position: "WR", team: "X" },
+      drop: null,
+      toIr: null,
+      bid: null,
+      gain: 2.4,
+      weeksLeft: null,
+      fromNextWeek: false,
+      addable: "now",
+    };
+    const advice = { moves: [move], streams: [], lastWeek: true } as unknown as WaiverAdvice;
+    expect(pickupJobs(advice, null).pickups[0]?.span).toBe("this week");
+  });
+});

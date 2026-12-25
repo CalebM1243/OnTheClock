@@ -15,6 +15,7 @@ from ontheclock.adapters.sleeper.client import (
     DEFAULT_PROJECTIONS_URL,
     DEFAULT_WEEKLY_PROJECTIONS_URL,
 )
+from ontheclock.api.lineup import lineup_out
 from ontheclock.config import Settings
 from ontheclock.lineups.advice import advise
 from ontheclock.lineups.espn import (
@@ -222,6 +223,9 @@ def test_a_team_out_of_a_guillotine_league_is_told_so_and_not_advised() -> None:
     assert (week.opponent, week.no_odds, week.out) == (None, KNOCKED_OUT, True)
     advice = advise(week)
     assert (advice.best, advice.holes, advice.changes, advice.close_calls) == ((), (), (), ())
+    assert lineup_out(week).model_dump(by_alias=True)["knockedOut"] == {"week": 9}
+    still_in = _week(_knockout({"eliminatedInWeek": 0}))
+    assert "knockedOut" not in lineup_out(still_in).model_dump(by_alias=True)
 
 
 class Rested:

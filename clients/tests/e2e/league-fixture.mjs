@@ -884,6 +884,11 @@ export function lineupAdvice(extremes = false, guillotine = false, fine = false)
         };
         advice.best[0].player = { ...advice.best[0].player, locked: true, scored: 24.3 };
     }
+    // A playoff week, with the longest words it can have in the card's title.
+    if (!guillotine)
+        advice.playoffs = extremes
+            ? { round: "quarterfinals", state: "bye", lastWeek: false }
+            : { round: "semifinals", state: "in", lastWeek: false };
     // Nothing worth changing: the one small swap sits with the close calls.
     if (fine)
         return {
@@ -918,7 +923,46 @@ export function lineupAdvice(extremes = false, guillotine = false, fine = false)
                 team: extremes ? `The Extraordinarily Long Team Name Number ${i}` : name,
                 chanceOut: [0.41, 0.29, 0.18, 0.12][i],
                 mine: i === 2,
+                teamId: String(i + 1),
+                points: extremes ? 100.5 + i : 61.2 + 4 * i,
+                projected: 96.4 + 5 * i,
+                left: i,
             })),
+            lastWeek: false,
         },
+    };
+}
+
+/** The teams of a guillotine league in week 9: four still in, the rest out one a week.
+ * `out`: yours went last week. */
+export function guillotineLeague(extremes = false, out = false) {
+    const long = (name, i) => (extremes ? `The Extraordinarily Long Team Name Number ${i}` : name);
+    const names = ["Gridiron Gurus", "Fourth and Long", "Your team", "Waiver Wire Wizards"];
+    const teams = names
+        .map((name, i) => ({
+            teamId: i + 1,
+            name: long(name, i),
+            mine: i === 2,
+            budgetLeft: 40 + 20 * i,
+            waiverRank: null,
+        }))
+        .filter((team) => !(out && team.mine));
+    const gone = Array.from({ length: 8 }, (_, i) => ({
+        teamId: i + 5,
+        name: long(`Team ${i + 5}`, i + 5),
+        mine: false,
+        week: 8 - i,
+    }));
+    if (out) gone.unshift({ teamId: 3, name: long("Your team", 3), mine: true, week: 8 });
+    return {
+        finalWeek: 12,
+        out: gone,
+        outWeek: out ? 8 : null,
+        over: false,
+        teams,
+        teamsOut: gone.length,
+        usesFaab: true,
+        weeksLeft: 4,
+        youAreOut: out,
     };
 }

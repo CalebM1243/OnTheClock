@@ -119,13 +119,17 @@ def saturday_look(slate: Slate, now: datetime) -> SaturdayLook | None:
     return SaturdayLook(end, min(ahead)) if ahead else None
 
 
-def _move(move: WaiverMove) -> str:
+def _span(last_week: bool) -> str:
+    return "this week" if last_week else "over the next weeks"
+
+
+def _move(move: WaiverMove, last_week: bool = False) -> str:
     text = f"add {move.add.name}"
     if move.drop is not None:
         text += f", drop {move.drop.name}"
     elif move.to_ir is not None:
         text += f", move {move.to_ir.name} to IR"
-    text = f"{text[0].upper()}{text[1:]} (+{move.gain:.1f} over the next weeks)."
+    text = f"{text[0].upper()}{text[1:]} (+{move.gain:.1f} {_span(last_week)})."
     note = only_after(move)
     return f"{text} {note}" if note else text
 
@@ -152,7 +156,7 @@ def waiver_lines(advice: WaiverAdvice) -> list[str]:
             break
         named.add(move.add.player_id)
         caution = CHECK.format(name=move.add.name) if move.addable == "unknown" else ""
-        lines.append(_move(move) + caution)
+        lines.append(_move(move, advice.last_week) + caution)
     swap = next((s for s in advice.streams if s.addable in open_), None)
     if swap is not None:
         caution = CHECK.format(name=swap.add.name) if swap.addable == "unknown" else ""

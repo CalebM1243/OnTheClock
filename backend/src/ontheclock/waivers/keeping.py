@@ -10,6 +10,7 @@ from dataclasses import dataclass, fields
 
 from ontheclock.domain.enums import RosterSlot
 from ontheclock.dynasty.trade_value import Chart, TradeFormat
+from ontheclock.waivers.last_week import SeasonAdvice
 from ontheclock.waivers.live import LiveAdvice
 
 KEEPER, DYNASTY = 1, 2
@@ -22,12 +23,12 @@ ReadChart = Callable[[TradeFormat], Awaitable[Chart | None]]
 
 
 @dataclass(frozen=True)
-class KeepingAdvice(LiveAdvice):
+class KeepingAdvice(SeasonAdvice):
     """Advice for a league that keeps its players."""
 
 
 def keeping(advice: LiveAdvice) -> KeepingAdvice:
-    return KeepingAdvice(**{f.name: getattr(advice, f.name) for f in fields(LiveAdvice)})
+    return KeepingAdvice(**{f.name: getattr(advice, f.name) for f in fields(type(advice))})
 
 
 def keeps_players(settings: Mapping[str, float]) -> bool:

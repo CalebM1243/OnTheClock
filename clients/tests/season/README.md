@@ -35,8 +35,8 @@ it, as the server's clock only goes forward), the tabs to open and what This wee
 ## Known faults
 
 `KNOWN` in `checks.ts` lists filed faults the run would otherwise trip on, each with its issue.
-When one is fixed the run fails until you remove its line. Then add a moment, or an `expect`,
-that fails if it comes back.
+When one is fixed the run fails until you remove its line. Then add a line to `FIXED`, a moment,
+or an `expect`, that fails if it comes back.
 
 ## Not covered
 

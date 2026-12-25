@@ -9,7 +9,8 @@ import secrets
 import shutil
 import sqlite3
 import threading
-from collections.abc import AsyncIterator, Callable, Iterator, Mapping, Sequence
+import time
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import replace
 from datetime import datetime
@@ -44,6 +45,7 @@ from ontheclock.adapters.yahoo.source import YahooFeed, YahooFeeds
 from ontheclock.alerts_push import espn as espn_alerts
 from ontheclock.alerts_push import loop as alert_loop
 from ontheclock.alerts_push.all_leagues import AppFinder
+from ontheclock.alerts_push.draft_day import AppDraftFinder, DraftReminders
 from ontheclock.alerts_push.store import PUSH_FILE, PushStore, opened_push_store
 from ontheclock.alerts_push.webpush import Sender
 from ontheclock.api import (
@@ -61,6 +63,7 @@ from ontheclock.api import (
     channel,
     draft_report,
     dynasty,
+    earlier_assets,
     espn,
     imports,
     keepers,
@@ -117,6 +120,7 @@ from ontheclock.inseason.store import CaptureStore
 from ontheclock.league_copies import COPIES_FILE, Kind, Restorer, opened_copies
 from ontheclock.lineups.espn import LineupStore, get_lineup_store_of
 from ontheclock.lineups.league import LineupWeek
+from ontheclock.lineups.playoffs import with_espn_playoffs
 from ontheclock.lineups.sleeper import LineupService
 from ontheclock.log_privacy import redact_server_logs
 from ontheclock.model_upload import ModelSwapper
@@ -124,6 +128,7 @@ from ontheclock.monitor import Monitor, counting_errors
 from ontheclock.playoffodds.espn_title import get_lines_store_of
 from ontheclock.powerrank.store import PowerStore
 from ontheclock.practice.drafts import PracticeDrafts, PracticeLimits
+from ontheclock.practice.espn import KeptLeague
 from ontheclock.prediction.corpus import CorpusDraft
 from ontheclock.recommend.plan_process import planning_in_a_process
 from ontheclock.rewind.service import RewindService
@@ -331,6 +336,7 @@ def create_app(
                     _warming(app, settings),
                     _probing(app, settings),
                     _alert_loop(app),
+                    earlier_assets.keeping(settings.dashboard_dir, settings.earlier_assets_dir),
                 ):
                     yield
             finally:
@@ -487,7 +493,7 @@ def create_app(
     stats.add_routes(app)
     _include_admin(app, settings)
     if settings.dashboard_dir is not None:
-        web.mount_dashboard(app, settings.dashboard_dir)
+        web.mount_dashboard(app, settings.dashboard_dir, settings.earlier_assets_dir)
 
     _add_healthz(app, settings)
 
@@ -600,7 +606,13 @@ def _alert_loop(app: FastAPI) -> contextlib.AbstractAsyncContextManager[None]:
 
     # "Alert me for all my leagues": the card and the daily look find leagues with this.
     finder = AppFinder(service, espn_kept)
-    app.state.alerts = replace(ready, finder=finder)
+    reminders = DraftReminders(
+        ready.store,
+        ready.sender,
+        AppDraftFinder(service, _espn_pages(app), time.time),
+        active=active,
+    )
+    app.state.alerts = replace(ready, finder=finder, drafts=reminders)
     sleeper_waivers = alert_loop.SleeperWaiverReader(service, lines, owner)
     espn_waivers = _espn_waiver_reader(app)
     return alert_loop.running(
@@ -621,20 +633,37 @@ def _alert_loop(app: FastAPI) -> contextlib.AbstractAsyncContextManager[None]:
             evening_readers={"sleeper": sleeper_waivers.evening, "espn": espn_waivers.evening},
             rain=hrrr_of(app),
             finder=finder,
+            drafts=reminders,
         )
     )
 
 
+def _espn_pages(app: FastAPI) -> Callable[[int], Awaitable[list[tuple[KeptLeague, float]]]]:
+    """The account's kept ESPN league pages with their ages, for the draft reminders."""
+
+    async def pages(account_id: int) -> list[tuple[KeptLeague, float]]:
+        restorer: Restorer | None = app.state.league_restorer
+        async with _reading(app, restorer, account_id, None, Kind.PRACTICE):
+            leagues = app.state.practice_drafts.espn_leagues
+            return [(k, leagues.age(k)) for k in leagues.leagues(caller_key(account_id))]
+
+    return pages
+
+
 @contextlib.asynccontextmanager
 async def _reading(
-    app: FastAPI, restorer: Restorer | None, account_id: int, league_id: str | None
+    app: FastAPI,
+    restorer: Restorer | None,
+    account_id: int,
+    league_id: str | None,
+    kind: Kind = Kind.WAIVERS,
 ) -> AsyncIterator[None]:
     """A phone alert's read of saved ESPN leagues: brought back as the server's own read,
     and kept until the read is done."""
     if restorer is None:
         yield
         return
-    async with restorer.reading(app, account_id, league_id, (Kind.WAIVERS,), background=True):
+    async with restorer.reading(app, account_id, league_id, (kind,), background=True):
         yield
 
 
@@ -653,7 +682,13 @@ def _espn_alert_reader(app: FastAPI) -> espn_alerts.EspnReader:
     ) -> tuple[LineupWeek, datetime | None]:
         return await waivers.espn_alert_week(app, snapshot, read_at, told)
 
-    return espn_alerts.EspnReader(kept, news, week_of)
+    async def label(account_id: int, league_id: str, week: LineupWeek) -> LineupWeek:
+        restorer: Restorer | None = app.state.league_restorer
+        async with _reading(app, restorer, account_id, league_id, Kind.HISTORY):
+            store = playoff_odds.get_odds_store_of(app)
+            return with_espn_playoffs(week, store.get(caller_key(account_id), league_id))
+
+    return espn_alerts.EspnReader(kept, news, week_of, label=label)
 
 
 def _espn_waiver_reader(app: FastAPI) -> espn_alerts.EspnWaiverReader:

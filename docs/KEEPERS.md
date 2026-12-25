@@ -142,6 +142,12 @@ season's price. A player nobody drafted then (a waiver pickup) gets no cost: the
 leaves it blank for the person's own rule. Nothing is kept; the username and ids only
 go to Sleeper.
 
+**In one tap.** When "Your league" (or the League page) names a Sleeper league and a username
+is known, the empty list starts with "Fill in my players" (`clients/src/keepers/FillIn.tsx`,
+`known-league.ts`). `/app/keepers/#fill` does the same on opening; nothing else reads Sleeper
+before a tap. A read only replaces a list that was read and not touched since: otherwise the page
+asks first, and "Keep my list" changes nothing. A read that gives nobody changes nothing either.
+
 **ESPN** (and Sleeper keepers already set on the board): before a keeper league's
 draft the panel's link to the page carries the person's kept picks (`k=cost|name`,
 plus `|id` for Sleeper), and the page looks each name up and fills its cost in. ESPN
