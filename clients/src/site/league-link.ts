@@ -37,7 +37,7 @@ function attempt(run: () => void): void {
   }
 }
 
-const sameSource = (a: Source, b: Source): boolean =>
+export const sameSource = (a: Source, b: Source): boolean =>
   a.kind === b.kind && (a.kind === "typed" || (b.kind !== "typed" && a.id === b.id));
 
 /** The league the League page has chosen now, as a source (typed when there is none). */
@@ -54,7 +54,9 @@ export function leagueOnLeaguePage(store: Store): Source {
 /** The setup naming `source`: a league other than the record's has settings that were not
  * read from it, and the bar says so. */
 function namingLeague(setup: LeagueSetup, source: Source): LeagueSetup {
-  return sameSource(setup.source, source) ? setup : { ...setup, source, settingsRead: false };
+  if (sameSource(setup.source, source)) return setup;
+  // The old league's draft spot says nothing about this one.
+  return { ...setup, source, settingsRead: false, slot: 0 };
 }
 
 /** After a choice on the League page: the record names that league too. */

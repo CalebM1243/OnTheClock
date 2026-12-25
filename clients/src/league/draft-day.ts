@@ -8,7 +8,7 @@ import type { BoardOut, BoardPlayer } from "../core/api.gen";
 import { loadBoard } from "../board/load";
 import { readLeague, type KeepersFetch } from "../keepers/load";
 import { loadKnownEspn, rememberSeen, setupFromKnown } from "../site/espn-known";
-import { SLEEPER_USER_KEY } from "../site/league-link";
+import { sameSource, SLEEPER_USER_KEY } from "../site/league-link";
 import {
   boardFormat,
   cleanSetup,
@@ -43,11 +43,13 @@ const isSource = (source: Source, league: DraftDayAsk["league"]): boolean =>
   source.kind === league.kind && source.id === league.id;
 
 /** The league's settings into "Your league", unless the person already set them for this
- * league (what was typed stands; the prep pages keep their own watch on changes). */
-function keep(ask: DraftDayAsk, read: Partial<LeagueSetup>, facts: Facts): DraftDay {
+ * league (what was typed stands; the prep pages keep their own watch on changes). Nothing is
+ * kept when another league was chosen, or the person signed out, since it was `asked` for. */
+function keep(ask: DraftDayAsk, asked: Source, read: Partial<LeagueSetup>, facts: Facts): DraftDay {
   const { storage, league } = ask;
   const was = loadSetup(storage);
   const setup = cleanSetup({ ...was, settingsRead: true, ...read }, was);
+  if (!sameSource(was.source, asked)) return { setup, facts };
   if (!isSource(was.source, league) || !was.settingsRead) saveSetup(storage, setup);
   rememberFacts(storage, `${league.kind}:${league.id}`, facts);
   return { setup, facts };
@@ -55,6 +57,8 @@ function keep(ask: DraftDayAsk, read: Partial<LeagueSetup>, facts: Facts): Draft
 
 export async function loadDraftDay(ask: DraftDayAsk): Promise<DraftDay | null> {
   const { fetch, serverUrl, token, storage, league } = ask;
+  const asked = loadSetup(storage).source;
+  const stillChosen = (): boolean => sameSource(loadSetup(storage).source, asked);
   if (league.kind === "sleeper") {
     const answer = await readLeague(
       fetch as KeepersFetch,
@@ -67,11 +71,11 @@ export async function loadDraftDay(ask: DraftDayAsk): Promise<DraftDay | null> {
     if (answer.kind !== "ok") return null;
     const { draftDate, drafted } = answer.value.league;
     try {
-      storage.setItem(SLEEPER_USER_KEY, league.user);
+      if (stillChosen()) storage.setItem(SLEEPER_USER_KEY, league.user);
     } catch {
       // The username is only a convenience for the prep pages.
     }
-    return keep(ask, setupFromSleeper(answer.value.league, league.id), {
+    return keep(ask, asked, setupFromSleeper(answer.value.league, league.id), {
       dateMs: draftDate,
       readAt: ask.now(),
       drafted,
@@ -81,12 +85,12 @@ export async function loadDraftDay(ask: DraftDayAsk): Promise<DraftDay | null> {
     (l) => l.leagueId === league.id,
   );
   if (known === undefined || !known.read) return null;
-  const day = keep(ask, setupFromKnown(known, loadSetup(storage)), {
+  const day = keep(ask, asked, setupFromKnown(known, loadSetup(storage)), {
     dateMs: known.draftDate,
     readAt: known.readAt,
     drafted: known.drafted,
   });
-  rememberSeen(storage, known);
+  if (stillChosen()) rememberSeen(storage, known);
   return day;
 }
 
