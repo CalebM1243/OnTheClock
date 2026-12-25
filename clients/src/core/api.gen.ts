@@ -1052,6 +1052,7 @@ export interface LineupOut {
 
 export interface LineupPlayerOut {
   readonly counted: number | null;
+  readonly game?: PlayerGameOut;
   readonly high: number;
   readonly injury: string | null;
   readonly kickoff?: string;
@@ -1393,6 +1394,18 @@ export interface PairOut {
 
 export const Platform_VALUES = ["sleeper", "espn", "yahoo"] as const;
 export type Platform = (typeof Platform_VALUES)[number];
+
+/**
+ * His club's real game, to show: no number in the advice reads it.
+ */
+export interface PlayerGameOut {
+  readonly against: number;
+  readonly asOf: string;
+  readonly opponent: string;
+  readonly points: number;
+  readonly state: "on" | "over";
+  readonly time: string | null;
+}
 
 export interface PlayerOdds {
   readonly adp: number;

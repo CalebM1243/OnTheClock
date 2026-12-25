@@ -1,0 +1,139 @@
+"""The real score and game clock of each NFL game, from Sleeper's scores feed (issue #1501).
+
+Shown only: no projection, chance or advice reads it. The feed is read once per
+:data:`KEEP` however many ask, and an answer is never served older than that: when it
+can't be read there is no clock, and the page says what it says without one.
+
+The feed's fields have only been seen on finished games. What a game in progress and at
+halftime look like is read defensively and needs a look on a live game day.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from collections.abc import Awaitable, Callable, Mapping
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from typing import Any, Literal
+
+from ontheclock.domain.nfl import team_code
+
+_LOG = logging.getLogger(__name__)
+
+KEEP = timedelta(seconds=30)
+"""How long one read of the feed is used, a failed one too."""
+WAIT_SECONDS = 3.0
+"""The longest a page waits for the feed."""
+MOST_POINTS = 200
+"""More than any NFL team has scored; a higher number is a fault in the feed."""
+MOST_WEEKS_KEPT = 4
+"""Callers ask for the week being played; anything past a few is not worth holding."""
+_HALF = frozenset({"H", "HT", "HALF", "HALFTIME"})
+
+Feed = Callable[[int, int], Awaitable[Any]]
+
+
+@dataclass(frozen=True)
+class Clock:
+    """One club's game as it stood at ``as_of``."""
+
+    opponent: str
+    points: int
+    against: int
+    state: Literal["on", "over"]
+    time: str | None
+    """While it is on: "Q3 4:12", "Half" or "OT 6:20"."""
+    as_of: datetime
+
+
+def _points(value: object) -> int | None:
+    if isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= MOST_POINTS:
+        return value
+    return None
+
+
+def _remaining(value: object) -> str | None:
+    """``"04:12"`` as ``"4:12"``."""
+    if not isinstance(value, str):
+        return None
+    minutes, colon, seconds = value.strip().partition(":")
+    if not (colon and minutes.isdecimal() and len(seconds) == 2 and seconds.isdecimal()):
+        return None
+    if int(minutes) > 15 or int(seconds) > 59:
+        return None
+    return f"{int(minutes)}:{seconds}"
+
+
+def _time(game: Mapping[str, object]) -> str | None:
+    """Where a game in progress stands; ``None`` when the fields don't say."""
+    quarter = str(game.get("quarter") or "").strip().upper()
+    number = game.get("quarter_num")
+    left = _remaining(game.get("time_remaining"))
+    if quarter in _HALF or (number == 2 and left == "0:00"):
+        return "Half"
+    if game.get("is_overtime") is True:
+        return None if left is None else f"OT {left}"
+    if left is None or not isinstance(number, int) or isinstance(number, bool):
+        return None
+    if number == 5:
+        return f"OT {left}"
+    if quarter and not quarter.isdecimal():
+        return None  # a word not seen on a live day, such as one for overtime
+    return f"Q{number} {left}" if 1 <= number <= 4 else None
+
+
+def parse_clocks(raw: object, as_of: datetime) -> dict[str, Clock]:
+    """By team code, every game that is on or over. A game that hasn't started, was called
+    off, or has a field missing or odd is left out."""
+    clocks: dict[str, Clock] = {}
+    for row in raw if isinstance(raw, list) else []:
+        game = row.get("metadata") if isinstance(row, dict) else None
+        if not isinstance(game, dict) or game.get("canceled") is True:
+            continue
+        over = game.get("is_over") is True
+        if not over and game.get("is_in_progress") is not True:
+            continue
+        time = None if over else _time(game)
+        away, home = (team_code(_text(game.get(k))) for k in ("away_team", "home_team"))
+        scored = [_points(game.get(k)) for k in ("away_score", "home_score")]
+        if away is None or home is None or scored[0] is None or scored[1] is None:
+            continue
+        if not over and time is None:
+            continue
+        state: Literal["on", "over"] = "over" if over else "on"
+        clocks[away] = Clock(home, scored[0], scored[1], state, time, as_of)
+        clocks[home] = Clock(away, scored[1], scored[0], state, time, as_of)
+    return clocks
+
+
+def _text(value: object) -> str | None:
+    return value if isinstance(value, str) else None
+
+
+class GameClock:
+    """The shared read of the feed."""
+
+    def __init__(self, feed: Feed, now: Callable[[], datetime] = lambda: datetime.now(UTC)) -> None:
+        self._feed = feed
+        self._now = now
+        self._kept: dict[tuple[int, int], tuple[datetime, dict[str, Clock]]] = {}
+        self._lock = asyncio.Lock()
+
+    async def week(self, season: int, week: int) -> dict[str, Clock]:
+        """By team code; empty when the feed can't be read."""
+        async with self._lock:
+            now = self._now()
+            kept = self._kept.get((season, week))
+            if kept is not None and now - kept[0] < KEEP:
+                return kept[1]
+            try:
+                raw = await asyncio.wait_for(self._feed(season, week), WAIT_SECONDS)
+                clocks = parse_clocks(raw, now)
+            except Exception:  # an extra line on a page: nothing here may cost the answer
+                _LOG.warning("game clock: the scores feed couldn't be read", exc_info=True)
+                clocks = {}
+            if len(self._kept) >= MOST_WEEKS_KEPT:
+                self._kept.clear()
+            self._kept[(season, week)] = (now, clocks)
+            return clocks

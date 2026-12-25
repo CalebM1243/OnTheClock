@@ -5739,6 +5739,17 @@
       ],
       "title": "Counted"
      },
+     "game": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/PlayerGameOut"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "x-omitted": true
+     },
      "high": {
       "title": "High",
       "type": "number"
@@ -7549,6 +7560,58 @@
     ],
     "title": "Platform",
     "type": "string"
+   },
+   "PlayerGameOut": {
+    "additionalProperties": false,
+    "description": "His club's real game, to show: no number in the advice reads it.",
+    "properties": {
+     "against": {
+      "title": "Against",
+      "type": "integer"
+     },
+     "asOf": {
+      "format": "date-time",
+      "title": "Asof",
+      "type": "string"
+     },
+     "opponent": {
+      "title": "Opponent",
+      "type": "string"
+     },
+     "points": {
+      "title": "Points",
+      "type": "integer"
+     },
+     "state": {
+      "enum": [
+       "on",
+       "over"
+      ],
+      "title": "State",
+      "type": "string"
+     },
+     "time": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Time"
+     }
+    },
+    "required": [
+     "opponent",
+     "points",
+     "against",
+     "state",
+     "time",
+     "asOf"
+    ],
+    "title": "PlayerGameOut",
+    "type": "object"
    },
    "PlayerOdds": {
     "additionalProperties": false,

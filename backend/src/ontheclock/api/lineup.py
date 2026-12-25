@@ -12,8 +12,8 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
-from datetime import datetime
+from dataclasses import asdict, dataclass
+from datetime import datetime, timedelta
 from functools import partial
 from typing import Annotated, Literal
 
@@ -41,7 +41,7 @@ from ontheclock.api.waivers import (
     no_espn_read,
 )
 from ontheclock.domain.models import DomainModel
-from ontheclock.features import STAND_IN, feature_on
+from ontheclock.features import GAME_CLOCK, STAND_IN, feature_on
 from ontheclock.league_copies import Kind, restored
 from ontheclock.lineups.advice import (
     DEFENDER_SEATS,
@@ -53,6 +53,7 @@ from ontheclock.lineups.advice import (
 )
 from ontheclock.lineups.around import TeamScore, around_league
 from ontheclock.lineups.espn import get_lineup_store_of
+from ontheclock.lineups.game_clock import Clock, GameClock
 from ontheclock.lineups.league import LineupWeek
 from ontheclock.lineups.live import live_week
 from ontheclock.lineups.odds import Spread, player_spread, spread_range
@@ -77,6 +78,22 @@ router = APIRouter(
 ADVICE_SECONDS = 30.0
 """The longest the advice may take before the client is told to try again."""
 MAX_AT_ONCE = 2
+CLOCK_READ = timedelta(minutes=5)
+"""The oldest an ESPN read may be for a game clock to stand beside its points."""
+
+
+class PlayerGameOut(DomainModel):
+    """His club's real game, to show: no number in the advice reads it."""
+
+    opponent: str
+    points: int
+    """His club's score."""
+    against: int
+    state: Literal["on", "over"]
+    time: str | None
+    """While it is on: "Q3 4:12", "Half" or "OT 6:20"."""
+    as_of: datetime
+    """When the score was read."""
 
 
 class LineupPlayerOut(DomainModel):
@@ -108,6 +125,10 @@ class LineupPlayerOut(DomainModel):
     unrated: bool = Field(default=False, exclude_if=lambda v: not v, json_schema_extra=OMITTED)
     """A defender we have no numbers for: ``projected`` is only what he has scored so far,
     and there is no range."""
+    game: PlayerGameOut | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    """Once his game has started, and only while the score could be read just now."""
 
 
 class LineupMoveOut(DomainModel):
@@ -352,6 +373,7 @@ def player_out(
     player_id: str | None,
     kickoffs: Mapping[str, datetime] | None = None,
     slot: str | None = None,
+    clocks: Mapping[str, Clock] | None = None,
 ) -> LineupPlayerOut | None:
     """``slot``: the seat he is in, where he has one."""
     if player_id is None:
@@ -397,14 +419,27 @@ def player_out(
         locked=live is not None and player_id in live.started,
         scored=None if scored is None else round(scored, 2),
         kickoff=None if known.team is None else (kickoffs or {}).get(known.team),
+        game=game_out(
+            (clocks or {}).get(known.team or ""),
+            scored is not None or (live is not None and player_id in live.started),
+        ),
     )
 
 
-def lineup_out(week: LineupWeek, kickoffs: Mapping[str, datetime] | None = None) -> LineupOut:
-    """``kickoffs``: the games still to start, by NFL team."""
+def game_out(clock: Clock | None, started: bool) -> PlayerGameOut | None:
+    return None if clock is None or not started else PlayerGameOut(**asdict(clock))
+
+
+def lineup_out(
+    week: LineupWeek,
+    kickoffs: Mapping[str, datetime] | None = None,
+    clocks: Mapping[str, Clock] | None = None,
+) -> LineupOut:
+    """``kickoffs``: the games still to start, by NFL team. ``clocks``: the real games'
+    scores, by NFL team (:mod:`ontheclock.lineups.game_clock`)."""
     advice: Advice = advise(week)
 
-    player = partial(player_out, week, kickoffs=kickoffs)
+    player = partial(player_out, week, kickoffs=kickoffs, clocks=clocks)
 
     def odds(value: float | None) -> float | None:
         return None if value is None else round(value, 4)
@@ -614,6 +649,44 @@ def hrrr_of(app: FastAPI) -> Hrrr | None:
     return forecast
 
 
+def game_clock_of(app: FastAPI) -> GameClock:
+    clock: GameClock | None = getattr(app.state, "game_clock", None)
+    if clock is None:
+        # The client is looked up at each read, as for the game lines.
+        async def feed(season: int, week: int) -> object:
+            return await app.state.sleeper_client.get_raw_scores(season, week)
+
+        clock = GameClock(feed)
+        app.state.game_clock = clock
+    return clock
+
+
+async def shown_clocks(
+    request: Request, season: int, week: int, read_at: datetime | None, now: datetime
+) -> dict[str, Clock]:
+    """The real scores to show, by NFL team. ``read_at``: when the points beside them were
+    read (``None``: just now). An ESPN read older than :data:`CLOCK_READ` shows no game
+    still on: its points are from an earlier moment. The game clock is read for the week
+    being played: one whose schedule is here and in which a game has kicked off."""
+    if not feature_on(request, GAME_CLOCK):
+        return {}
+    games = await get_game_lines(request).week(season, week)
+    if games is None or not any(game.kickoff <= now for game in games.games.values()):
+        return {}
+    clocks = await game_clock_of(request.app).week(season, week)
+    if read_at is None or now - read_at <= CLOCK_READ:
+        return clocks
+    return {team: clock for team, clock in clocks.items() if clock.state == "over"}
+
+
+async def _clocks(request: Request, week: LineupWeek, now: datetime) -> dict[str, Clock]:
+    """:func:`shown_clocks`, asked for only once a player's game has started."""
+    live = week.live
+    if live is None or not (live.started or live.share):
+        return {}
+    return await shown_clocks(request, week.season, week.week, week.scored_at, now)
+
+
 def _slot(app: FastAPI) -> asyncio.Semaphore:
     slot: asyncio.Semaphore | None = getattr(app.state, "lineup_slot", None)
     if slot is None:
@@ -694,7 +767,8 @@ async def _worked_out[T](app: FastAPI, work: Callable[[], T]) -> T:
 
 async def _answer(request: Request, week: LineupWeek) -> LineupOut:
     now = await _now(request, week)
-    out = await _worked_out(request.app, partial(lineup_out, now.week, now.ahead))
+    clocks = await _clocks(request, now.week, now.lines.now())
+    out = await _worked_out(request.app, partial(lineup_out, now.week, now.ahead, clocks))
     out = out.model_copy(update={"around": around_out(now.week, now.games, now.at, out.live)})
     return await _rested(out, now.week, now.lines)
 

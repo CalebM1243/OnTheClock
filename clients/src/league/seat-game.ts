@@ -18,6 +18,13 @@ export function seatStage(player: LineupPlayerOut): SeatStage {
 export const notRated = (player: LineupPlayerOut): boolean =>
   player.unrated === true && typeof player.scored !== "number";
 
+/** The statuses of a player who sits a game out, as ESPN and Sleeper name them. */
+const SITS = new Set(["Out", "IR", "PUP", "Sus"]);
+
+/** Whether he sat his finished game out. One ruled out only after he scored did play. */
+export const satOut = (player: LineupPlayerOut): boolean =>
+  player.scored === 0 && player.injury !== null && SITS.has(player.injury);
+
 /** What stands after his opponent: "Sun 3:05 PM", then "playing" and "final"; "" when the
  * schedule isn't known. `current` is false while the scores are an older read, which can't
  * say who plays now. */
@@ -27,7 +34,8 @@ export function seatWhen(player: LineupPlayerOut, current: boolean): string {
   if (stage === "before") {
     return typeof player.kickoff === "string" ? dayAndTime(player.kickoff) : "";
   }
-  if (stage === "done") return "final";
+  // One sitting out has nothing left, but his club's game may not be over yet.
+  if (stage === "done") return satOut(player) && player.game?.state === "on" ? "" : "final";
   return stage === "playing" && current ? "playing" : "locked";
 }
 
