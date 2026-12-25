@@ -747,7 +747,8 @@ checks were interrupted. After a clock that went back, or more than 30 days with
 check (a wrong clock, an old copy of the accounts file put back, or the switch off),
 everyone's unused time starts again from that day. If more than a tenth of all accounts are due
 at once, or your email or the data key is missing, nothing is removed and `/healthz` says
-`unusedAccounts: stopped`. The privacy notice and terms say so only while it is on.
+`unusedAccounts: stopped`. The privacy notice and terms say so only while it is on. Before
+restoring the whole volume from a backup made before the switch was first on, switch it off.
 
 ## If something goes wrong
 
