@@ -10873,6 +10873,11 @@
       "title": "Guillotine",
       "type": "boolean"
      },
+     "lastSeason": {
+      "default": false,
+      "title": "Lastseason",
+      "type": "boolean"
+     },
      "leagueId": {
       "title": "Leagueid",
       "type": "string"
@@ -10880,6 +10885,17 @@
      "name": {
       "title": "Name",
       "type": "string"
+     },
+     "season": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Season"
      },
      "status": {
       "anyOf": [
@@ -19005,7 +19021,7 @@
   },
   "/api/v1/sleeper/users/{username}/leagues": {
    "get": {
-    "description": "The NFL leagues this Sleeper user is in this season, so the League page can offer\na list instead of asking for a league link. This season is Sleeper's own\n``league_season``, not a constant; at most :data:`MAX_LISTED_LEAGUES`.",
+    "description": "The NFL leagues this Sleeper user is in this season, so the League page can offer\na list instead of asking for a league link. This season is Sleeper's own\n``league_season``, not a constant; at most :data:`MAX_LISTED_LEAGUES`.\n\n``last=true`` adds, after them, last season's leagues that no new one was renewed\nfrom, while this season has no games yet (:func:`_not_started`). Only the League\npage's list asks: everything else must not take one for a live league.",
     "operationId": "sleeper_user_leagues_api_v1_sleeper_users__username__leagues_get",
     "parameters": [
      {
@@ -19018,6 +19034,16 @@
        "pattern": "^[A-Za-z0-9_]{1,40}$",
        "title": "Username",
        "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "last",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Last",
+       "type": "boolean"
       }
      }
     ],

@@ -112,7 +112,15 @@ async function espnLeagues(at: Server): Promise<MyLeagues> {
 
 async function sleeperLeagues(at: Server, username: string | null): Promise<MyLeagues> {
   if (username === null || username === "") return { leagues: [], failed: [], needsKey: null };
-  const found = await loadUserLeagues(at.fetch, at.serverUrl, at.token, username);
+  // With last season's too: renewing one league must not take the others off the list.
+  const found = await loadUserLeagues(
+    at.fetch,
+    at.serverUrl,
+    at.token,
+    username,
+    LOAD_TIMEOUT_MS,
+    true,
+  );
   if (found.kind === "needs-key") return { leagues: [], failed: [], needsKey: found };
   if (found.kind !== "ok") return { leagues: [], failed: ["sleeper"], needsKey: null };
   const leagues = found.leagues.map((l) => ({
@@ -121,9 +129,10 @@ async function sleeperLeagues(at: Server, username: string | null): Promise<MyLe
     name: l.name,
     teams: l.teams,
     username,
-    undrafted: l.status === "pre_draft" || l.status === "drafting",
+    undrafted: !l.lastSeason && (l.status === "pre_draft" || l.status === "drafting"),
     draftAt: null, // the list does not say when
-    over: l.status === "complete",
+    // Last season's is finished, whatever Sleeper left its status at.
+    over: l.lastSeason || l.status === "complete",
     readAt: null,
   }));
   return { leagues, failed: [], needsKey: null };

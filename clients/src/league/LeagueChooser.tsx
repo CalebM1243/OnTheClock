@@ -17,6 +17,7 @@ import { Back } from "./Back";
 import { LeagueSheetLater, loadLeagueSheet } from "./more-loader";
 import {
   ESPN_CHOICE_KEY,
+  LOAD_TIMEOUT_MS,
   leagueIdFromInput,
   loadChoice,
   loadEspnLeagues,
@@ -35,7 +36,7 @@ import {
 import { Icon } from "../site/Icon";
 import { KeyForm } from "../site/KeyForm";
 import { TeamDisc } from "../site/TeamDisc";
-import { EspnSteps } from "./EspnSteps";
+import { EspnSteps, NotRenewed } from "./EspnSteps";
 import { NoLeagueYet, NotNow } from "./StartFoot";
 import { usernameProblem } from "../core/username";
 import { noLeaguesYet, otherPlatform, whatWasPasted, type Problem } from "./pasted";
@@ -206,7 +207,7 @@ function FindLeagues(
     props.onProblem(null);
     onFound("loading");
     const mine = ++latest.current;
-    void loadUserLeagues(fetch, serverUrl, token, user).then((result) => {
+    void loadUserLeagues(fetch, serverUrl, token, user, LOAD_TIMEOUT_MS, true).then((result) => {
       if (mine !== latest.current) return;
       if (result.kind === "ok" && opensAll(props, result.leagues, user)) return;
       const only = start && result.kind === "ok" ? onlyOne(result.leagues) : null;
@@ -269,7 +270,9 @@ function opensAll(
   // Looking at someone else's leagues says nothing of how many are this person's.
   const mine = loadChoice(props.storage)?.username.toLowerCase();
   if (mine !== undefined && mine !== user.trim().toLowerCase()) return false;
-  return props.onListed("sleeper", leagues.filter((l) => l.status !== "complete").length);
+  // Last season's leagues are not leagues being played.
+  const playing = leagues.filter((l) => !l.lastSeason && l.status !== "complete");
+  return props.onListed("sleeper", playing.length);
 }
 
 const opensAllEspn = (props: ChooserProps, leagues: readonly EspnLeagueKept[]): boolean =>
@@ -358,10 +361,11 @@ function SearchAnswer(
   }
 }
 
-/** The league to open without asking: the only one, unless its season is over. */
+/** The league to open without asking: the only one of this season, unless it is over.
+ * Last season's rows don't count. */
 function onlyOne(leagues: readonly SleeperUserLeague[]): SleeperUserLeague | null {
-  const [first] = leagues;
-  return first !== undefined && leagues.length === 1 && first.status !== "complete" ? first : null;
+  const [first, second] = leagues.filter((league) => !league.lastSeason);
+  return first !== undefined && second === undefined && first.status !== "complete" ? first : null;
 }
 
 /** Whose leagues are listed, in place of the form that found them. */
@@ -474,8 +478,32 @@ function LeagueList(props: {
       </p>
     );
   }
+  const now = props.leagues.filter((league) => !league.lastSeason);
+  const last = props.leagues.filter((league) => league.lastSeason);
+  const next = Number(last[0]?.season) + 1;
   return (
-    <ul class="otl-leagues" aria-label="Your Sleeper leagues">
+    <>
+      {now.length > 0 && <Rows {...props} leagues={now} label="Your Sleeper leagues" />}
+      {last.length > 0 && now.length > 0 && <h3 class="otl-last-season">Last season</h3>}
+      {last.length > 0 && now.length === 0 && (
+        <p class="otl-note">
+          Not renewed{Number.isFinite(next) ? ` for ${next}` : ""} yet. Here is last season.
+        </p>
+      )}
+      {last.length > 0 && <Rows {...props} leagues={last} label="Last season's Sleeper leagues" />}
+    </>
+  );
+}
+
+/** One season's leagues, each a tap. */
+function Rows(props: {
+  readonly leagues: readonly SleeperUserLeague[];
+  readonly label: string;
+  readonly current: string | null;
+  readonly onPick: (league: SleeperUserLeague) => void;
+}): JSX.Element {
+  return (
+    <ul class="otl-leagues" aria-label={props.label}>
       {props.leagues.map((league, index) => (
         <li key={league.leagueId}>
           <button
@@ -613,32 +641,38 @@ function EspnChooser(props: ChooserProps): JSX.Element {
       </>
     );
   }
-  if (leagues.leagues.length === 0 && start) {
-    return (
-      <>
-        <EspnSteps onLook={() => setAttempt((n) => n + 1)} />
-        <NotNow />
-      </>
-    );
-  }
-  if (leagues.leagues.length === 0) {
-    return (
-      <>
-        <p class="ots-status">
-          No ESPN league yet: open your league on ESPN in a browser where the Handcuff extension is
-          signed in.
-          <GetExtension />
-        </p>
-        <button type="button" class="ot-btn" onClick={() => setAttempt((n) => n + 1)}>
-          Look again
-        </button>
-      </>
-    );
-  }
+  if (leagues.leagues.length === 0)
+    return <NoEspnLeagues {...props} onLook={() => setAttempt((n) => n + 1)} />;
   return (
     <>
       <EspnList {...props} leagues={leagues.leagues} names={names} />
       {foot}
+    </>
+  );
+}
+
+/** No ESPN league of this season has been sent here yet. */
+function NoEspnLeagues(props: ChooserProps & { readonly onLook: () => void }): JSX.Element {
+  const lastLeague = props.storage.getItem(ESPN_CHOICE_KEY);
+  const now = (props.now ?? Date.now)();
+  if (props.start === true)
+    return (
+      <>
+        <EspnSteps onLook={props.onLook} lastLeague={lastLeague} now={now} />
+        <NotNow />
+      </>
+    );
+  return (
+    <>
+      <p class="ots-status">
+        No ESPN league yet: open your league on ESPN in a browser where the Handcuff extension is
+        signed in.
+        <GetExtension />
+      </p>
+      <NotRenewed leagueId={lastLeague} now={now} />
+      <button type="button" class="ot-btn" onClick={props.onLook}>
+        Look again
+      </button>
     </>
   );
 }

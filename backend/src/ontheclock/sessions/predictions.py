@@ -760,7 +760,8 @@ class PredictionService:
             return {}, report.notes[0] if report.notes else "no past drafts were found"
         return priors, (
             f"{report.managers_matched} of {report.managers_total} leaguemates "
-            f"have past drafts ({report.drafts_used} drafts)"
+            f"have past drafts ({report.drafts_used} "
+            f"{'draft' if report.drafts_used == 1 else 'drafts'})"
         )
 
     def __len__(self) -> int:

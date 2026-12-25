@@ -151,6 +151,18 @@ describe("Switch league", () => {
     expect(screen.getByText("1 finished league").closest("details")?.open).toBe(false);
   });
 
+  it("keeps last season's other leagues once one is renewed (#1489)", async () => {
+    const { urls } = open(
+      [sleeperRow(ONE, "Office"), { ...sleeperRow(TWO, "Dropped"), lastSeason: true }],
+      [],
+    );
+    fireEvent.click(button());
+    expect(await rows()).toEqual(["OfficeSleeper · 12 teams · open now"]);
+    const ended = screen.getByRole("list", { name: "Your finished leagues" });
+    expect(within(ended).getByRole("button", { name: /Dropped/ })).toBeTruthy();
+    expect(urls.some((url) => url.endsWith("/leagues?last=true"))).toBe(true);
+  });
+
   it("opens at once the second time, from the copy kept", async () => {
     open([sleeperRow(ONE, "Office")], []);
     fireEvent.click(button());

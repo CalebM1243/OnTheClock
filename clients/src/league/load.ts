@@ -209,8 +209,13 @@ export function loadUserLeagues(
   token: string,
   username: string,
   timeoutMs = LOAD_TIMEOUT_MS,
+  /** Also last season's leagues that weren't renewed (`lastSeason`): for the league list
+   * only, since none of them is a league being played. */
+  withLast = false,
 ): Promise<LoadedUserLeagues> {
-  const path = `/api/v1/sleeper/users/${encodeURIComponent(username.trim())}/leagues`;
+  const path =
+    `/api/v1/sleeper/users/${encodeURIComponent(username.trim())}/leagues` +
+    (withLast ? "?last=true" : "");
   return request<LoadedUserLeagues>(
     fetchFn,
     baseUrl,
