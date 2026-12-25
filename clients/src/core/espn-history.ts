@@ -31,6 +31,7 @@ export const MAX_MOVES = 800;
 export const MAX_WEEKS = 22;
 const MAX_BRACKET_GAMES = 128; // the server's limit
 const MAX_DIVISION_ID = 63; // the server's limit
+const LAST_NFL_WEEK = 18;
 const MAX_GAMES = 352; // 22 weeks of 16 games (the server's limit)
 
 export interface HistoryTeamWeek {
@@ -82,6 +83,8 @@ export interface HistorySnapshot {
   /** Scoring weeks in each playoff matchup period, first round first. */
   readonly playoffRoundWeeks?: number[];
   readonly regularWeeks?: number;
+  /** Matchup number -> its NFL weeks, only when some matchup is longer than a week. */
+  readonly matchupWeeks?: Record<string, number[]>;
   /** Each week the top half of the scoring gets one more win. */
   readonly medianGame?: true;
   readonly playoffTeams?: number;
@@ -595,6 +598,7 @@ function seasonSplit(league: unknown): {
   playoffTeams?: number;
   playoffReseed?: boolean;
   playoffRoundWeeks?: number[];
+  matchupWeeks?: Record<string, number[]>;
 } {
   const schedule = recordOf(recordOf(recordOf(league).settings).scheduleSettings);
   const regular = intOrNull(schedule.matchupPeriodCount);
@@ -606,15 +610,38 @@ function seasonSplit(league: unknown): {
     .filter((n) => Number.isInteger(n) && regular !== null && n > regular)
     .sort((a, b) => a - b)
     .map((n) => list(periods[String(n)]).length);
+  const matchups = matchupWeeks(periods);
   const sane = lengths.length > 0 && lengths.length <= 8 && lengths.every((n) => n >= 1 && n <= 4);
   return {
     ...(typeof schedule.playoffReseed === "boolean"
       ? { playoffReseed: schedule.playoffReseed }
       : {}),
     ...(sane ? { playoffRoundWeeks: lengths } : {}),
+    ...(matchups === null ? {} : { matchupWeeks: matchups }),
     ...(regular !== null && regular >= 1 && regular <= MAX_WEEKS ? { regularWeeks: regular } : {}),
     ...(playoffs !== null && playoffs >= 1 && playoffs <= 32 ? { playoffTeams: playoffs } : {}),
   };
+}
+
+/** ESPN's `matchupPeriods` (matchup number -> scoring weeks) as the server takes it, or
+ * null when every matchup is one week or the calendar makes no sense. */
+function matchupWeeks(periods: Json): Record<string, number[]> | null {
+  const out: Record<string, number[]> = {};
+  const seen = new Set<number>();
+  let long = false;
+  for (const [key, value] of Object.entries(periods)) {
+    const matchup = Number(key);
+    const weeks = list(value).map(int);
+    if (!Number.isInteger(matchup) || matchup < 1 || matchup > MAX_WEEKS) return null;
+    if (weeks.length < 1 || weeks.length > 4) return null;
+    for (const week of weeks) {
+      if (week === null || week < 1 || week > LAST_NFL_WEEK || seen.has(week)) return null;
+      seen.add(week);
+    }
+    long ||= weeks.length > 1;
+    out[key] = weeks as number[];
+  }
+  return long ? out : null;
 }
 
 /** The schedule's parts the playoff odds use: unfinished regular-season pairings, the bracket. */

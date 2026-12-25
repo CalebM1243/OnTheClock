@@ -38,3 +38,34 @@ describe("an ESPN league's standings rules", () => {
     ]);
   });
 });
+
+describe("an ESPN league's matchup calendar", () => {
+  const sentFor = (matchupPeriods: object) => {
+    const made = historySnapshot(
+      2026,
+      { ...league({}), settings: { ...league({}).settings, scheduleSettings: { matchupPeriods } } },
+      [{ period: 1, teams }],
+      [],
+      new Map(),
+    );
+    if (!("snapshot" in made)) throw new Error(made.problem);
+    return made.snapshot;
+  };
+
+  it("is sent when a matchup lasts more than a week", () => {
+    expect(sentFor({ "1": [1, 2], "2": [3, 4] }).matchupWeeks).toEqual({
+      "1": [1, 2],
+      "2": [3, 4],
+    });
+  });
+
+  it.each([
+    ["every matchup is one week", { "1": [1], "2": [2] }],
+    ["a week is in two", { "1": [1, 2], "2": [2, 3] }],
+    ["a week is past the season", { "1": [1, 19] }],
+    ["a matchup has no week", { "1": [] }],
+    ["there is none", {}],
+  ])("is left out when %s", (_, periods) => {
+    expect("matchupWeeks" in sentFor(periods)).toBe(false);
+  });
+});
