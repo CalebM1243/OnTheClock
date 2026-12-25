@@ -106,7 +106,8 @@ class SeatView:
     any game, so it has none)."""
 
     played: tuple[str, ...] = ()
-    """Free agents whose game has started, still worth a look for the weeks after."""
+    """Free players with nothing more this week (played, or off) who may still be worth a
+    claim."""
 
     frozen: frozenset[str] = frozenset()
     """Players whose roster spot is locked for now (ESPN, once their game starts): never

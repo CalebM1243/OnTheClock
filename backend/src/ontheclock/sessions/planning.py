@@ -45,7 +45,8 @@ from ontheclock.domain.models import DraftContext
 from ontheclock.engine import DraftEngine
 from ontheclock.prediction.live import AvailabilityReport
 from ontheclock.prediction.simulate import SimulationStopped
-from ontheclock.recommend.live import advise_draft, open_levels, room_left
+from ontheclock.recommend.limits import room_left
+from ontheclock.recommend.live import advise_draft, open_levels
 from ontheclock.recommend.picks import AdviceSettings, Option
 from ontheclock.recommend.taken import found_by_name, gone_keys
 from ontheclock.valuation.findings import Finding

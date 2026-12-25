@@ -17,6 +17,16 @@ import { fileURLToPath } from "node:url";
 
 export const OWN_PARTS = { a11y: "a11y.e2e.mjs", league: "league-pages.e2e.mjs" };
 export const PARTS = ["a11y", "league", "rest"];
+// The checks that also run in WebKit (Safari's engine) as a part of their own, with
+// OTC_ENGINE=webkit: `node scripts/run-e2e.mjs webkit`. They are also in "rest", which runs
+// them in Chromium. Only checks that need no extension belong here. boot-guard joins once
+// #1219 is fixed: it fails in WebKit for a real difference.
+export const WEBKIT_FILES = [
+    "dashboard.e2e.mjs",
+    "prep-league.e2e.mjs",
+    "practice-top.e2e.mjs",
+    "site-frame.e2e.mjs",
+];
 // Slowest first, so the last file started is a short one. A name missing here, or listed
 // here but gone, only changes the order: it is never an error.
 const SLOW_FIRST = ["boot-guard.e2e.mjs", "espn-league-note.e2e.mjs", "by-hand-carry.e2e.mjs"];
@@ -27,8 +37,9 @@ const AT_ONCE = 2;
 
 /** The check files of `part` (names, slowest first), from the file names in `names`. */
 export function filesOf(part, names) {
+    if (part === "webkit") return WEBKIT_FILES.filter((name) => names.includes(name));
     if (!PARTS.includes(part))
-        throw new Error(`unknown part "${part}" (one of ${PARTS.join(", ")})`);
+        throw new Error(`unknown part "${part}" (one of ${[...PARTS, "webkit"].join(", ")})`);
     const all = names.filter((name) => name.endsWith(".e2e.mjs")).sort();
     const owned = new Set(Object.values(OWN_PARTS));
     const mine =
@@ -54,7 +65,7 @@ function killGroup(child) {
 }
 
 /** Run one file; resolves with { file, ok, seconds, output, timedOut }. Never rejects. */
-function runOne(command, args, file, limitMs, cwd) {
+function runOne(command, args, file, limitMs, cwd, env) {
     return new Promise((done) => {
         const started = Date.now();
         let output = "";
@@ -74,6 +85,7 @@ function runOne(command, args, file, limitMs, cwd) {
         };
         const child = spawn(command, args, {
             cwd,
+            env,
             detached: true,
             stdio: ["ignore", "pipe", "pipe"],
         });
@@ -97,7 +109,14 @@ function runOne(command, args, file, limitMs, cwd) {
  */
 export async function runFiles(
     files,
-    { dir, atOnce = AT_ONCE, limitMs, log = console.log, command = process.execPath } = {},
+    {
+        dir,
+        atOnce = AT_ONCE,
+        limitMs,
+        env = process.env,
+        log = console.log,
+        command = process.execPath,
+    } = {},
 ) {
     if (files.length === 0) {
         log("no browser check files found");
@@ -109,7 +128,14 @@ export async function runFiles(
     const worker = async () => {
         for (let file = queue.shift(); file !== undefined; file = queue.shift()) {
             const limit = limitMs ?? LONGER_LIMITS_MS[file] ?? SIZE_LIMIT_MS;
-            const result = await runOne(command, [resolve(dir, file)], file, limit, dirname(dir));
+            const result = await runOne(
+                command,
+                [resolve(dir, file)],
+                file,
+                limit,
+                dirname(dir),
+                env,
+            );
             const verdict = result.ok ? "ok" : result.timedOut ? "TIMED OUT" : "FAILED";
             log(
                 `\n===== ${file}: ${verdict} in ${result.seconds.toFixed(1)} s =====\n${result.output.trimEnd()}`,
@@ -125,7 +151,8 @@ async function main() {
     const part = process.argv[2] ?? "";
     const dir = resolve(dirname(fileURLToPath(import.meta.url)), "../tests/e2e");
     const files = filesOf(part, readdirSync(dir));
-    const { failed, seconds } = await runFiles(files, { dir });
+    const env = part === "webkit" ? { ...process.env, OTC_ENGINE: "webkit" } : process.env;
+    const { failed, seconds } = await runFiles(files, { dir, env });
     console.log(
         `\n${part}: ${files.length - failed.length} of ${files.length} passed in ${seconds.toFixed(0)} s`,
     );

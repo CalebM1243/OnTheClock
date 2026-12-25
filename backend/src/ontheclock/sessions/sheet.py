@@ -392,7 +392,7 @@ async def make_sheet(
     inputs = await advice.inputs(session, owner=owner)
     board = inputs.store.board(inputs.payload, context.scoring)
     snapshot = engine.snapshot()
-    taken = {pick.player.player_key for pick in snapshot.picks}
+    taken = engine.taken_player_keys()  # picks, and keepers with no pick on the board yet
     players = sheet_board(
         board.baselines,
         format_list(context, inputs.payload.rows),

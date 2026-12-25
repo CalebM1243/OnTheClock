@@ -1944,6 +1944,7 @@ export interface TradeIdeasRequest {
 export interface TradeLeagueOut {
   readonly deadlineAt: string | null;
   readonly deadlineWeek: number | null;
+  readonly keepsPlayers: boolean;
   readonly maxPlayers: number;
   readonly projectionsAt: string | null;
   readonly teams: readonly TradeTeamOut[];
@@ -2055,6 +2056,7 @@ export interface WaiverAdvice {
   readonly hasDefenders: boolean;
   readonly injuriesAt: string | null;
   readonly irReturns: readonly WaiverIrReturn[];
+  readonly keepsPlayers: boolean;
   readonly linesAt: string | null;
   readonly lockHold: "" | "ir" | "drops";
   readonly lookAgain: string | null;

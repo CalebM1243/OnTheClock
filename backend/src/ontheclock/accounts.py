@@ -137,6 +137,10 @@ SEEN_WRITE_TIMEOUT_MS = 50
 best-effort: a key is never refused because it couldn't be written."""
 
 _SCHEMA = """
+CREATE TABLE IF NOT EXISTS file_id (
+    one INTEGER PRIMARY KEY CHECK (one = 1),
+    id TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS signup_days (
     day TEXT PRIMARY KEY,
     made INTEGER NOT NULL
@@ -402,6 +406,11 @@ class AccountStore:
             self._db.executescript(_SCHEMA)
             self._migrate()
             self._start_numbers_at(first_number)
+            self.file_id = self._read_file_id()
+            """A random id of this accounts file, made once. A lost or moved-aside file
+            gets another, so the PC's copy can tell a rebuilt server, where account
+            numbers may be given out again, from a deleted account (#1296). It says
+            nothing about anyone."""
             erase_earlier(self._db)
         except BaseException:
             self._db.close()
@@ -468,6 +477,13 @@ class AccountStore:
             self._db.execute("ROLLBACK")
             raise
         self._db.execute("COMMIT")
+
+    def _read_file_id(self) -> str:
+        """The file's id, made if it has none. Two processes opening at once agree."""
+        self._db.execute(
+            "INSERT OR IGNORE INTO file_id (one, id) VALUES (1, ?)", (secrets.token_hex(16),)
+        )
+        return str(self._db.execute("SELECT id FROM file_id").fetchone()[0])
 
     def close(self) -> None:
         with self._lock:

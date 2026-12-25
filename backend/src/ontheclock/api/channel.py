@@ -991,7 +991,7 @@ class _Connection:
             raise AdviceNotSetUpError("pick advice is not set up on this server")
         # Auctions cost the server next to nothing (no pick odds): no place needed.
         if session.engine.context.settings.draft_type is not DraftType.AUCTION and (
-            not service.places.claim(self.draft_id)
+            not service.places.claim(self.draft_id, self.client)
         ):
             raise AdviceFullError("every place for advice is taken")
         return await service.advice(session, manager_id, client=self.client, owner=self.owner)

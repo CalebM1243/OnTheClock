@@ -2121,7 +2121,8 @@ bid, and up to five players to nominate.
   for the league's format, the same list a Sleeper room shows and the pick predictions
   read for a team on autopick (`LIST_FIELDS`, read by `sessions/advice.auction_list`).
   A player's share of the spare money (budgets left, less $1
-  for every open spot) falls off as `exp(-adp / (decay x teams x roster spots))`, over
+  for every open spot, of the teams with a spot open: a full team's leftover can buy
+  nothing) falls off as `exp(-adp / (decay x teams x roster spots))`, over
   the players still unsold, with a decay of 0.215, or 0.24 where two quarterbacks can
   start (`price_decay`). The price to beat is what the other teams would pay: their
   spare money per open spot, spread that way, and never more than the most any of them
@@ -2208,6 +2209,9 @@ bid, and up to five players to nominate.
   player who fills one is worth anything, and each at least $1 (the slot has to be
   bought). Without it the simulated auctions ended teams with no kicker: the bench
   players bought with the last spots each looked worth a dollar.
+* *Position limits*: where a Sleeper room holds teams to them and the team is at one,
+  players of that position are worth nothing to it and are not put up (`room_left`, as
+  in snake drafts).
 * *The most to bid* is the worth, no more than the team can bid. In an auction the
   winner pays about the second-highest bid, so bidding up to the worth costs nothing
   when nobody values the player as much.
