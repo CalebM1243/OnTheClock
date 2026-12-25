@@ -176,15 +176,35 @@ def test_request_stamp_refuses_bad_answers() -> None:
         request_stamp("http://tsa.example/tsr", imprint, client_for(boom))
 
 
-def test_the_default_authorities_are_free_https_and_have_their_terms_on_record() -> None:
+def test_http_is_accepted_only_for_an_authority_with_a_shipped_root() -> None:
+    imprint = imprint_of(2, HEAD)
+    schemes: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        schemes.append(request.url.scheme)
+        return httpx.Response(200, content=fake_answer(imprint, _nonce_in(request.content)))
+
+    _, stamp = request_stamp("http://tsa.example", imprint, client_for(handler), shipped_root=True)
+    assert stamp.imprint == imprint
+    assert schemes == ["http"]
+    with pytest.raises(AnchorError, match="https"):
+        request_stamp("http://tsa.example", imprint, client_for(handler))
+    with pytest.raises(AnchorError, match="https"):
+        request_stamp("ftp://tsa.example", imprint, client_for(handler), shipped_root=True)
+    assert schemes == ["http"]  # nothing refused was sent
+
+
+def test_the_default_authorities_are_free_and_have_their_terms_on_record() -> None:
     assert [a.name for a in anchor.AUTHORITIES] == ["digicert", "freetsa"]
     for authority in anchor.AUTHORITIES:
-        assert authority.url.startswith("https://")
         assert authority.terms
-        assert authority.terms_checked == date(2026, 12, 22)
         assert len(authority.root_sha256) == 64
         assert (authority.root_pem is None) != (authority.root_url is None)
     digicert, freetsa = anchor.AUTHORITIES
+    assert digicert.url == "http://timestamp.digicert.com"
+    assert digicert.terms_checked == date(2026, 12, 24)
+    assert freetsa.url == "https://freetsa.org/tsr"
+    assert freetsa.terms_checked == date(2026, 12, 22)
     assert digicert.root_pem is not None
     assert hashlib.sha256(digicert.root_pem.encode()).hexdigest() == digicert.root_sha256
     assert freetsa.root_url == "https://freetsa.org/files/cacert.pem"

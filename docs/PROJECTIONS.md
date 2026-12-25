@@ -616,16 +616,19 @@ Two things do, and `collect` does the first by itself:
     pinned hash (`2151b611...`, taken from the PR 451 review, not re-checked from here as
     freetsa.org is not reachable from the build container: a wrong value fails closed and
     `verify` then says the FreeTSA anchors were NOT signature-checked).
-  - Terms (read 2026-12-22): FreeTSA's policy page allows commercial use, at most one
+  - DigiCert's own page gives its address as `http://timestamp.digicert.com` (`https` timed
+    out on the owner's PC on 2026-12-24). Only a hash is sent, and the answer is signed and
+    carries our nonce, so `http` is allowed for an authority whose root ships in the package,
+    and its answer is kept only after the signature is checked. Every other authority and
+    every fetched root is `https` only, and redirects are not followed.
+  - Terms (FreeTSA's read 2026-12-22, DigiCert's 2026-12-24): FreeTSA's policy page allows commercial use, at most one
     request a second per IP, best effort, no uptime guarantee. DigiCert's page only says it
     offers an RFC 3161 server; it states nothing on who may use it or on limits. One request
     a day is made to each, nothing is redistributed. The authorities are listed in
     `news/anchor.py` with these notes; dropping DigiCert is deleting its entry.
-  - Not verified against the real services yet: they were not reachable from the build
-    container. The request is accepted by `openssl ts -reply` and the OpenSSL answer is a test
-    fixture, and a signing authority built for the tests covers the failure cases. After the
-    first live run on the PC, look for `anchor digicert: stamped ... signature checked` in
-    `task.log`; the first real `.tsr` files should then be committed as fixtures.
+  - Each service's real answer from the owner's PC (2026-12-24) is a test fixture and
+    verifies against its pinned root. A signing authority built for the tests covers the
+    failure cases.
 - **A checkpoint copied out**, as a second, independent check: `collect` also prints
   `keep outside this folder: SEQ:HASH`, and `verify --expect SEQ:HASH` fails if the log no
   longer holds that line. It is optional now (a note on issue #412 once in a while is
