@@ -1,10 +1,10 @@
 """When the next try-draft pack is made.
 
-Once a day from 1 July to 15 September, once a week otherwise, and when the season or
-the pick models change. It starts only with no live or practice draft in use, looks
-again before every board and waits while there is one, rests as long as it worked
-(about half a CPU) and stays under the planner's memory ceiling. After an error, or
-three hours, it stops, logs once and tries again a day later: the last good pack stays.
+Once a day from 1 July to 15 September, once a week otherwise, and when the season or the pick
+models change. It starts only with no live or practice draft in use, looks again before every
+board and waits while there is one, rests as long as it worked (about half a CPU) and stays
+under the planner's memory ceiling. After an error, or three hours of work (waiting and resting
+not counted), it stops, logs once and tries again a day later: the last good pack stays.
 """
 
 from __future__ import annotations
@@ -93,6 +93,7 @@ class PackKeeper:
         self._failed_at: datetime | None = None
         self._failure: str | None = None
         self._rested_from: float | None = None
+        self._deadline: asyncio.Timeout | None = None
 
     async def load(self) -> None:
         def read() -> tuple[Pack | None, list[Answers]]:
@@ -127,9 +128,9 @@ class PackKeeper:
 
     async def make_one(self) -> None:
         """One try. Never raises (but for cancellation)."""
-        self._rested_from = None
+        self._rested_from, self._deadline = None, None
         try:
-            async with asyncio.timeout(self._limit):
+            async with asyncio.timeout(self._limit) as self._deadline:
                 pack = await self._make(secrets.randbits(32), self._models(), self._between)
             await asyncio.to_thread(self.store.save, pack)
             made = await asyncio.to_thread(answers_of, pack)
@@ -149,12 +150,21 @@ class PackKeeper:
         log.warning("no new try-draft pack (%s); trying again in a day", detail or why)
 
     async def _between(self) -> None:
-        """Rest as long as the last step worked, then wait for a quiet server."""
+        """Rest as long as the last step worked, then wait for a quiet server. The time
+        limit stands still meanwhile: in the busiest weeks a pack takes days, not never."""
+        loop = asyncio.get_running_loop()
+        deadline = self._deadline
+        when = None if deadline is None else deadline.when()
+        left = None if when is None else when - loop.time()
+        if deadline is not None:
+            deadline.reschedule(None)
         if self._rested_from is not None:
             await self._sleep(self._monotonic() - self._rested_from)
         while self._busy() or (self._memory() or 0.0) > MEMORY_CEILING:
             await self._sleep(BUSY_WAIT)
         self._rested_from = self._monotonic()
+        if deadline is not None and left is not None:
+            deadline.reschedule(loop.time() + left)
 
     async def run(self) -> None:
         await self.load()
