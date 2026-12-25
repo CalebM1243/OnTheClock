@@ -605,17 +605,7 @@ export function App(props: AppProps): JSX.Element {
       tags={tags}
       keepersPage="keepers/"
       onGoByHand={openPractice}
-      onChooseSlot={(chosen) => {
-        if (chosen === slot) {
-          // Confirmed by hand: never looked for again, and the channel stays as it is.
-          if ((remembered.looked ?? []).includes(draftId))
-            update(withoutLooked(remembered, draftId));
-          return;
-        }
-        // What is held is another team's (or no team's): drop it now, not a frame later.
-        store.dispatch({ kind: "reset" });
-        update(withSlot(remembered, draftId, chosen));
-      }}
+      onChooseSlot={(chosen) => chooseSlot(store, now, chosen)}
       onSayPresence={(team, presence) => {
         const ticket = opened.current;
         const current = (): boolean => opened.current === ticket;
@@ -686,6 +676,20 @@ function useSeat(
   }, [following]);
   const notice = said !== null && said.draftId === draftId && said.seat === slot ? said.text : null;
   return { finding: asking && slot === null && done !== draftId, notice };
+}
+
+/** The person picked a team by hand: it is kept, and never looked for again. The same
+ * team as is held changes nothing but that; another one drops what the old team's
+ * channel held, now and not a frame later. */
+function chooseSlot(store: DraftStore, now: SeatNow, chosen: number): void {
+  const { draftId, slot, remembered } = now;
+  if (draftId === null) return;
+  if (chosen === slot) {
+    if ((remembered.looked ?? []).includes(draftId)) now.update(withoutLooked(remembered, draftId));
+    return;
+  }
+  store.dispatch({ kind: "reset" });
+  now.update(withSlot(remembered, draftId, chosen));
 }
 
 type SeatNow = {
