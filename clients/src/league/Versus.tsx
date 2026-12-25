@@ -9,6 +9,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 
 import type { LineupOut, LineupPlayerOut, MatchupOut, MatchupSideOut } from "../core/api.gen";
 import { shortName } from "../core/short-name";
+import { pageTitle } from "../site/name";
 import { Problem } from "../site/Problem";
 import { StatusTag } from "../ui/StatusTag";
 import { Back } from "./Back";
@@ -282,7 +283,7 @@ export function Versus(props: VersusProps): JSX.Element {
     globalThis.scrollTo?.(0, 0);
     top.current?.querySelector("button")?.focus({ preventScroll: true });
     const was = document.title;
-    document.title = `${BOTH_LABEL} - Handcuff`;
+    document.title = pageTitle(BOTH_LABEL, "League");
     return () => {
       document.title = was;
     };
