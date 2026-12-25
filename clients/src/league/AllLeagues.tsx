@@ -237,7 +237,7 @@ function Gone(props: { readonly work: Work; readonly lineup: LineupOut }): JSX.E
   const out = week === null ? "Your team is out" : `Out in week ${week}`;
   return (
     <div class="ola-match">
-      <TeamDisc team={Number(lineup.teamId ?? 1)} name={lineup.team} mine />
+      <TeamDisc team={Number(lineup.teamId ?? 1)} name={lineup.team} mine plain />
       <span class="ola-words">
         <strong>{lineup.team}</strong>
         <span class="ola-line">

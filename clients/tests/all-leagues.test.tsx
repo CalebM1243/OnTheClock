@@ -569,3 +569,30 @@ describe("what is known of the leagues", () => {
     expect(hasSeveral(store)).toBe(false);
   });
 });
+
+describe("team pictures on Your leagues (#1454)", () => {
+  it("draws no picture of the chosen league on another league's knocked-out team", async () => {
+    const at = server({
+      [id(1)]: {
+        site: "sleeper",
+        name: "Last One Standing",
+        lineup: () => [200, lineup("Mine", null, { teamId: "1", knockedOut: { week: 9 } })],
+      },
+    });
+    const asked: string[] = [];
+    const fetch = (url: string) => {
+      if (!url.endsWith("/pictures")) return at.fetch(url);
+      asked.push(url);
+      return Promise.resolve({
+        status: 200,
+        json: () => Promise.resolve({ pictures: { "1": "abc" } }),
+      });
+    };
+    visit({ ...at, fetch });
+    await waitFor(() => expect(said("Last One Standing")).toContain("Out in week 9"));
+    await waitFor(() => expect(asked).toHaveLength(1));
+    await new Promise((done) => setTimeout(done, 20));
+    expect(document.querySelector(".ola-match .ots-team")).not.toBeNull();
+    expect(document.querySelector(".ola-match img")).toBeNull();
+  });
+});
