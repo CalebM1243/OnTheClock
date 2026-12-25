@@ -215,17 +215,17 @@ describe("transactions", () => {
     const [mine, theirs] = trade!.sides;
     const sides = [mine!, { ...theirs!, gets: [] }];
     for (const [extra, note, nothing] of [
-      [{ picks: 2 }, "2 draft picks also changed hands.", "draft picks"],
-      [{ picks: 1 }, "1 draft pick also changed hands.", "draft picks"],
-      [{ money: true }, "Waiver money also changed hands.", "waiver money"],
+      [{ picks: 2 }, "Also traded, but not in the points: 2 draft picks.", "draft picks"],
+      [{ picks: 1 }, "Also traded, but not in the points: 1 draft pick.", "draft picks"],
+      [{ money: true }, "Also traded, but not in the points: waiver money.", "waiver money"],
       [
         { picks: 2, money: true },
-        "2 draft picks and waiver money also changed hands.",
+        "Also traded, but not in the points: 2 draft picks and waiver money.",
         "draft picks and waiver money",
       ],
     ] as const) {
       show({ ...CARD, moves: [{ ...trade!, ...extra, sides }] });
-      expect(await screen.findByText(`${note} They are not in the points.`)).toBeTruthy();
+      expect(await screen.findByText(note)).toBeTruthy();
       expect(screen.getByText(nothing)).toBeTruthy();
       expect(screen.queryByText("nothing")).toBeNull();
       expect(screen.queryByText(/won the trade|Even trade|Team 3 won/)).toBeNull();

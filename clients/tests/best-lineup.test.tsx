@@ -139,4 +139,16 @@ describe("a row of the best lineup", () => {
     expect(heads).toEqual(["Slot and player", "Pts"]);
     expect(document.querySelectorAll("tbody tr")).toHaveLength(1);
   });
+
+  it("a defender we don't rate has no row, so his number is never shown as a name", () => {
+    const unrated = { ...DONE, playerId: "11687", name: "11687", position: null, team: null };
+    row(DONE, {
+      best: [
+        { slot: "TE", player: DONE },
+        { slot: "LB", player: unrated },
+      ],
+    });
+    expect(document.querySelectorAll("tbody tr")).toHaveLength(1);
+    expect(document.body.textContent).not.toContain("11687");
+  });
 });

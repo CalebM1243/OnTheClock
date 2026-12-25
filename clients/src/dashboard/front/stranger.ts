@@ -1,6 +1,6 @@
 /**
- * Who gets the front page: someone with nothing saved in this browser, no draft in the
- * address and no sign-in seen here. Everyone else gets the draft page as it always was.
+ * Who gets the front page: someone with nothing saved in this browser, no draft or
+ * pasted league in the address and no sign-in seen here. Everyone else gets the draft page as it always was.
  * Kept free of imports that load the live-draft code, so a stranger never downloads it.
  */
 import { SAVED_LEAGUE_KEYS } from "../../site/saved-league";
@@ -22,7 +22,9 @@ function has(store: TextStore, key: string): boolean {
 
 /** True when this visit should open on the front page. */
 export function isStranger(store: TextStore, search: string): boolean {
-  if ((new URLSearchParams(search).get("draft") ?? "") !== "") return false;
+  const query = new URLSearchParams(search);
+  // `paste`: back from a sign-in that began with a pasted league (app.tsx).
+  if ((query.get("draft") ?? "") !== "" || (query.get("paste") ?? "") !== "") return false;
   if (has(store, REMEMBERED_KEY) || has(store, SIGNED_IN_NOTE)) return false;
   return !SAVED_LEAGUE_KEYS.some((key) => has(store, key));
 }
