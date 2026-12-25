@@ -1382,6 +1382,10 @@ what the server made of it.
   your team (a visit can't end those), not past the season's end, and not while the
   background reading is switched off. The mark goes away by itself when the cause does and is
   put back when the worker starts. No notification, no new permission.
+* **A read without a schedule**: the extension reads the schedule in a request of its own.
+  When ESPN doesn't give it, the read names no opponent, so the server keeps the opponent of
+  the last read of the same week and team (`waivers/last_schedule.py`). Rosters and scores
+  are the new ones. A bye stays a bye, and a new week starts without an opponent.
 * **How many free agents**: 250, in one request (about 0.9 MB from ESPN, at most every 30
   minutes). Replaying 218 Sleeper leagues of 2025 as a stand-in (most owned across 240
   leagues; 4,153 team-weeks with a suggested move), the helper's best pickup was outside
