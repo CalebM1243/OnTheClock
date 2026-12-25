@@ -1,0 +1,144 @@
+// The handcuffs page as a stranger gets it: drawn into the built HTML, its 32 rows filled
+// in as the server does it, read without scripts, and searched with them, at 320, 390 and
+// 1366 px, dark and light. Teams are real, players made up.
+// Run after `npm run build:dashboard`: `node tests/e2e/handcuffs.e2e.mjs`.
+import { readFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { axeProblems, layoutProblems, targetProblems } from "./audit.mjs";
+import { launchBrowser } from "./browser.mjs";
+import { standInServer } from "./server.mjs";
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+let failed = false;
+const check = (ok, what, found = "") => {
+    console.log(`${ok ? "ok" : "FAIL"}: ${what}${ok ? "" : ` ${JSON.stringify(found)}`}`);
+    failed ||= !ok;
+};
+
+const CODES =
+    "ARI ATL BAL BUF CAR CHI CIN CLE DAL DEN DET GB HOU IND JAX KC LAC LAR LV MIA MIN NE NO NYG NYJ PHI PIT SEA SF TB TEN WAS";
+const teams = CODES.split(" ").map((team, i) => ({
+    team,
+    name: team === "SF" ? "San Francisco 49ers" : `${team} Club`,
+    logo: team.toLowerCase(),
+    starter: team === "SF" ? "José Núñez Jr." : `Starter Number${i}`,
+    backup: `Backup Number${i}`,
+}));
+
+/** The built page with its rows in, as `handcuffs/page.py` puts them. */
+function filled() {
+    const html = readFileSync(join(root, "dist/dashboard/handcuffs/index.html"), "utf8");
+    const data = /(<script type="application\/json" id="ot-drawn">)(.*?)(<\/script>)/s;
+    const { row } = JSON.parse(data.exec(html)[2]);
+    const rows = teams
+        .map((t) =>
+            row
+                .replaceAll("qqq", t.logo)
+                .replaceAll("QQQ", t.team)
+                .replaceAll("__NAME__", t.name)
+                .replaceAll("__STARTER__", t.starter)
+                .replaceAll("__BACKUP__", t.backup),
+        )
+        .join("");
+    const listing = { line: "Depth charts as of 24 December 2026.", teams };
+    return html
+        .replace(data, (_, open, __, close) => open + JSON.stringify(listing) + close)
+        .replace(/(<ul class="oth-list"[^>]*>).*?(<\/ul>)/s, (_, a, b) => a + rows + b)
+        .replace(/(<p class="oth-date"[^>]*>)/, (open) => open + listing.line);
+}
+
+const { server } = standInServer([], { staticDir: join(root, "dist/dashboard") });
+await new Promise((done) => server.listen(0, "127.0.0.1", done));
+const url = `http://127.0.0.1:${server.address().port}/handcuffs/index.html`;
+const browser = await launchBrowser();
+const serve = (context) =>
+    context.route(url, async (route) => {
+        const answer = await route.fetch();
+        await route.fulfill({ response: answer, body: filled() });
+    });
+try {
+    const plain = await browser.newContext({
+        viewport: { width: 390, height: 844 },
+        javaScriptEnabled: false,
+    });
+    await serve(plain);
+    let page = await plain.newPage();
+    await page.goto(url);
+    check(
+        (await page.locator(".oth-row").count()) === 32 &&
+            (await page.getByRole("searchbox").count()) === 0,
+        "with scripts off all 32 teams are there, and no box that could not work",
+    );
+    await plain.close();
+
+    for (const [width, height, scheme] of [
+        [320, 640, "dark"],
+        [390, 844, "dark"],
+        [390, 844, "light"],
+        [1366, 768, "dark"],
+        [1366, 768, "light"],
+    ]) {
+        const touch = width < 700;
+        const context = await browser.newContext({
+            viewport: { width, height },
+            colorScheme: scheme,
+            bypassCSP: true, // the accessibility checker is put into the page
+            hasTouch: touch,
+            isMobile: touch,
+            deviceScaleFactor: process.env.OTC_SHOTS ? 2 : 1,
+        });
+        await serve(context);
+        await context.addInitScript(() => {
+            globalThis.shifted = 0;
+            new globalThis.PerformanceObserver((list) => {
+                for (const entry of list.getEntries()) globalThis.shifted += entry.value;
+            }).observe({ type: "layout-shift", buffered: true });
+        });
+        page = await context.newPage();
+        const errors = [];
+        page.on("pageerror", (error) => errors.push(error.message));
+        await page.goto(url, { waitUntil: "networkidle" });
+        const at = `${width}px ${scheme}`;
+        const shifted = await page.evaluate(() => globalThis.shifted);
+        check(shifted < 0.01, `${at}: nothing moves when the script takes over`, shifted);
+        const wide = await layoutProblems(page, "#app", width);
+        check(wide.length === 0, `${at}: nothing wider than the screen`, wide);
+        const small = await targetProblems(page, ".ots-page", touch);
+        check(small.length === 0, `${at}: taps are big enough`, small);
+        const axe = await axeProblems(page, "#app");
+        check(axe.length === 0, `${at}: the accessibility check passes`, axe);
+        const shot = async (name, fullPage) => {
+            if (process.env.OTC_SHOTS)
+                await page.screenshot({
+                    path: `${process.env.OTC_SHOTS}/${width}-${scheme}${name}.png`,
+                    fullPage,
+                });
+        };
+        await shot("", true);
+        await shot("-top", false);
+        const box = page.getByRole("searchbox", { name: "Find a running back or team" });
+        if (width < 700) {
+            await page.getByRole("link", { name: "See every team's backup" }).click();
+            const top = (await box.boundingBox()).y;
+            check(top > 0 && top < height, `${at}: one tap brings the list into view`, top);
+        }
+        await box.fill("jose nunez");
+        await page.getByRole("status").filter({ hasText: "1 team" }).waitFor();
+        check((await page.locator(".oth-row").count()) === 1, `${at}: the box finds him`);
+        await box.scrollIntoViewIfNeeded();
+        await shot("-found", false);
+        await box.fill("zzz");
+        await page.locator(".oth-nomatch").waitFor();
+        await shot("-none", false);
+        await box.fill("");
+        check((await page.locator(".oth-row").count()) === 32, `${at}: cleared, all 32 are back`);
+        check(errors.length === 0, `${at}: no errors in the page`, errors);
+        await context.close();
+    }
+} finally {
+    await browser.close();
+    server.close();
+}
+process.exit(failed ? 1 : 0);

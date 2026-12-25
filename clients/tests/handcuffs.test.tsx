@@ -3,13 +3,23 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-import { cleanup, render, waitFor } from "@testing-library/preact";
-import { afterEach, describe, expect, it } from "vitest";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { drawing, withDrawing } from "../scripts/drawn-page-plugin.mjs";
 import type { Handcuffs } from "../src/core/api.gen";
 import { HandcuffsApp } from "../src/handcuffs/HandcuffsApp";
-import { ANSWER, HandcuffsPage, HEADING, NO_LIST } from "../src/handcuffs/HandcuffsPage";
+import {
+  ANSWER,
+  FIND,
+  HandcuffsPage,
+  HEADING,
+  NO_LIST,
+  NO_MATCH,
+  SAY_COUNT_MS,
+  teamsFound,
+  TO_LIST,
+} from "../src/handcuffs/HandcuffsPage";
 import { loadList, looksLikeList } from "../src/handcuffs/load";
 
 afterEach(cleanup);
@@ -87,5 +97,76 @@ describe("the list", () => {
     expect(await loadList(answering(LIST), "")).toEqual(LIST);
     expect(await loadList(answering(LIST, 500), "")).toBeNull();
     expect(await loadList(() => Promise.reject(new Error("offline")), "")).toBeNull();
+  });
+});
+
+const TEAMS: Handcuffs["teams"] = [
+  { team: "SF", name: "San Francisco 49ers", logo: "sf", starter: "José Núñez", backup: "Cy Cole" },
+  {
+    team: "JAX",
+    name: "Jacksonville Jaguars",
+    logo: "jax",
+    starter: "Travis Etienne Jr.",
+    backup: "Dee Dunn",
+  },
+];
+const found = (query: string): string[] => teamsFound(TEAMS, query).map((t) => t.team);
+
+describe("finding your running back", () => {
+  it("matches the starter, the backup, the team and its letters", () => {
+    expect(found("etien")).toEqual(["JAX"]);
+    expect(found("cole")).toEqual(["SF"]);
+    expect(found("jaguars")).toEqual(["JAX"]);
+    expect(found("sf")).toEqual(["SF"]);
+    expect(found("jax")).toEqual(["JAX"]);
+  });
+
+  it("takes accents and Jr. as the app's other searches do", () => {
+    expect(found("jose nunez")).toEqual(["SF"]);
+    expect(found("travis etienne")).toEqual(["JAX"]);
+    expect(found("Etienne Jr")).toEqual(["JAX"]);
+  });
+
+  it("keeps every team for an empty box, and none for a stranger", () => {
+    expect(found("  ")).toEqual(["SF", "JAX"]);
+    expect(found("zzz")).toEqual([]);
+  });
+
+  it("filters the rows as typed, says so, and brings them back when cleared", () => {
+    vi.useFakeTimers();
+    try {
+      const { container } = render(<HandcuffsPage list={{ line: null, teams: TEAMS }} />);
+      void act(() => {});
+      const box = screen.getByRole("searchbox", { name: FIND });
+      const rows = (): number => container.querySelectorAll(".oth-row").length;
+      const said = (): string => screen.getByRole("status").textContent;
+      const type = (value: string): void => {
+        fireEvent.input(box, { target: { value } });
+      };
+      type("z");
+      type("zz");
+      expect(said()).toBe("");
+      expect(rows()).toBe(0);
+      expect(container.querySelector(".oth-nomatch")?.textContent).toBe(NO_MATCH);
+      void act(() => void vi.advanceTimersByTime(SAY_COUNT_MS));
+      expect(said()).toBe(NO_MATCH);
+      type("cole");
+      void act(() => void vi.advanceTimersByTime(SAY_COUNT_MS));
+      expect(said()).toBe("1 team");
+      type("");
+      expect(rows()).toBe(2);
+      expect(container.querySelector(".oth-nomatch")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("is one tap from the top, and has no box without scripts", async () => {
+    const drawn = await drawing("/handcuffs/index.html");
+    expect(drawn.html).not.toContain('type="search"');
+    expect(drawn.html).toContain('class="oth-find"');
+    const { container } = render(<HandcuffsPage list={null} />);
+    const link = screen.getByRole("link", { name: TO_LIST });
+    expect(container.querySelector(link.getAttribute("href") ?? "none")).toBeTruthy();
   });
 });

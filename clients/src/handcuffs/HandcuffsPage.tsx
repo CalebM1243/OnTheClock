@@ -4,8 +4,10 @@
  * it. Every number here has a row in `docs/CLAIMS.md`.
  */
 import type { JSX } from "preact";
+import { useEffect, useState } from "preact/hooks";
 
 import type { Handcuffs, HandcuffTeam } from "../core/api.gen";
+import { nameMatches, searchForm } from "../core/finder";
 import { NextStep } from "../site/NextStep";
 import { PageHeader } from "../site/PageHeader";
 import { REPO_URL } from "../stats/words";
@@ -15,6 +17,11 @@ import { SiteFooter } from "../ui/SiteNav";
 export const HEADING = "Should you handcuff your running back?";
 export const ANSWER = "Usually not in the draft";
 export const NO_LIST = "The team list isn't ready yet. Try again in a few minutes.";
+export const FIND = "Find a running back or team";
+export const NO_MATCH = "No starter or backup by that name.";
+export const TO_LIST = "See every team's backup";
+/** How long the box must hold still before the number of matches is said. */
+export const SAY_COUNT_MS = 700;
 
 export function TeamRow({ team }: { readonly team: HandcuffTeam }): JSX.Element {
   const code = team.logo.toUpperCase();
@@ -47,6 +54,9 @@ function Figure(props: { readonly value: string; readonly words: string }): JSX.
 function Answer(): JSX.Element {
   return (
     <section class="ots-card oth-lead" aria-labelledby="oth-answer">
+      <a class="oth-jump" href="#oth-every">
+        {TO_LIST}
+      </a>
       <h2 id="oth-answer">{ANSWER}</h2>
       <div class="oth-figures">
         <Figure value="−13.2" words="points in 2025 (range −17.0 to −9.6)" />
@@ -104,8 +114,67 @@ function HowOften(): JSX.Element {
   );
 }
 
-export function HandcuffsPage({ list }: { readonly list: Handcuffs | null }): JSX.Element {
+/** The teams where the typed text is part of the starter's or backup's name, or of the
+ * team's name or letters. Nothing typed keeps every team. */
+export function teamsFound(teams: readonly HandcuffTeam[], query: string): readonly HandcuffTeam[] {
+  if (searchForm(query) === "") return teams;
+  return teams.filter((t) =>
+    [t.starter, t.backup, t.name, t.team].some((words) => nameMatches(query, words)),
+  );
+}
+
+/** The search box and the list under it. The box appears once the script runs: without
+ * scripts it could do nothing. Its room is kept from the start, so nothing moves. */
+function EveryTeam({ list }: { readonly list: Handcuffs | null }): JSX.Element {
   const teams = list?.teams ?? [];
+  const [ready, setReady] = useState(false);
+  const [query, setQuery] = useState<string | null>(null);
+  const [said, setSaid] = useState("");
+  const shown = teamsFound(teams, query ?? "");
+  useEffect(() => setReady(true), []);
+  useEffect(() => {
+    // Nothing is said until the person has typed.
+    if (query === null) return undefined;
+    setSaid("");
+    const count = shown.length === 1 ? "1 team" : `${shown.length} teams`;
+    const timer = setTimeout(() => setSaid(shown.length === 0 ? NO_MATCH : count), SAY_COUNT_MS);
+    return () => clearTimeout(timer);
+  }, [query]);
+  return (
+    <section class="ots-card oth-card" aria-labelledby="oth-every">
+      <h2 id="oth-every">Every team's backup</h2>
+      <p class="oth-date">{list?.line ?? ""}</p>
+      <div class="oth-find">
+        {ready ? (
+          <input
+            type="search"
+            autoComplete="off"
+            autoCapitalize="off"
+            spellcheck={false}
+            maxLength={60}
+            placeholder={FIND}
+            aria-label={FIND}
+            value={query ?? ""}
+            onInput={(e) => setQuery(e.currentTarget.value)}
+          />
+        ) : null}
+        <span class="ot-sr" role="status">
+          {said}
+        </span>
+      </div>
+      <ul class="oth-list">
+        {teams.length === 0 ? (
+          <li class="oth-none">{NO_LIST}</li>
+        ) : (
+          shown.map((team) => <TeamRow key={team.team} team={team} />)
+        )}
+      </ul>
+      {teams.length > 0 && shown.length === 0 ? <p class="oth-nomatch">{NO_MATCH}</p> : null}
+    </section>
+  );
+}
+
+export function HandcuffsPage({ list }: { readonly list: Handcuffs | null }): JSX.Element {
   return (
     <div class="ots-frame">
       <PageHeader
@@ -117,17 +186,7 @@ export function HandcuffsPage({ list }: { readonly list: Handcuffs | null }): JS
         <Answer />
         <HowOften />
         <PickedUpLate />
-        <section class="ots-card oth-card" aria-labelledby="oth-every">
-          <h2 id="oth-every">Every team's backup</h2>
-          <p class="oth-date">{list?.line ?? ""}</p>
-          <ul class="oth-list">
-            {teams.length === 0 ? (
-              <li class="oth-none">{NO_LIST}</li>
-            ) : (
-              teams.map((team) => <TeamRow key={team.team} team={team} />)
-            )}
-          </ul>
-        </section>
+        <EveryTeam list={list} />
         <details class="ots-card oth-fold">
           <summary>How this works</summary>
           <p>
