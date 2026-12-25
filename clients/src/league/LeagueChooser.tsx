@@ -14,7 +14,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import type { EspnLeagueKept, SleeperUserLeague } from "../core/api.gen";
 import type { TextStore } from "../dashboard/remembered";
 import { Back } from "./Back";
-import { SwitcherLater } from "./more-loader";
+import { LeagueSheetLater, loadLeagueSheet } from "./more-loader";
 import {
   ESPN_CHOICE_KEY,
   leagueIdFromInput,
@@ -36,6 +36,7 @@ import { KeyForm } from "../site/KeyForm";
 import { TeamDisc } from "../site/TeamDisc";
 import { EspnSteps } from "./EspnSteps";
 import { noLeaguesYet, otherPlatform, whatWasPasted, type Problem } from "./pasted";
+import type { TabHistory } from "./tab-history";
 import { GetExtension } from "../ui/GetExtension";
 import { useAccountProbe } from "../site/account-probe";
 
@@ -603,26 +604,6 @@ export function OldRead(props: {
 const foundNone = (found: LoadedUserLeagues | null): boolean =>
   found !== null && (found.kind !== "ok" || found.leagues.length === 0);
 
-/** The first way to switch for someone in two leagues or more: all of them on one page. */
-function AllEntry(props: { readonly onOpen: () => void }): JSX.Element {
-  return (
-    <ul class="otl-leagues otl-every">
-      <li>
-        <button type="button" onClick={props.onOpen}>
-          <span class="otl-menu-tile">
-            <Icon name="list-ordered" size={22} />
-          </span>
-          <span class="otl-team-words">
-            <span class="otl-league-name">All your leagues</span>
-            <span class="otl-league-meta">What each one needs this week</span>
-          </span>
-          <Icon name="chevron-right" />
-        </button>
-      </li>
-    </ul>
-  );
-}
-
 /** A league's name for the bar, and the quiet line beside it. */
 type BarWords = readonly [title: string, where: string];
 
@@ -637,6 +618,8 @@ function espnWords(espn: EspnLeagueKept | null, names: ReadonlyMap<string, strin
   return [names.get(espn.leagueId) ?? espnLeagueLabel(espn), `ESPN · ${espn.season}`];
 }
 
+const WARM_MS = 1500;
+
 /** The top of every League page: the page's name, which league is being read, and a way
  * to switch. */
 export function LeagueBar(
@@ -647,6 +630,8 @@ export function LeagueBar(
     readonly epoch: number;
     /** Opens the page of all leagues; absent for someone in one. */
     readonly onAll?: (() => void) | undefined;
+    /** Lets the phone's Back button close the list. */
+    readonly tabHistory?: TabHistory | undefined;
     /** The page's name. */
     readonly children: ComponentChildren;
   },
@@ -669,12 +654,11 @@ export function LeagueBar(
   }, [fetch, serverUrl, token, storage, platform, props.epoch]);
   const names = useEspnNames(props, platform === "espn" && espn !== null);
   const button = useRef<HTMLButtonElement>(null);
-  const wasOpen = useRef(false);
+  // The list's own script comes a moment after the page, so the first tap finds it here.
   useEffect(() => {
-    // Closing puts the focus back where it was opened from.
-    if (wasOpen.current && !props.open) button.current?.focus();
-    wasOpen.current = props.open;
-  }, [props.open]);
+    const timer = setTimeout(() => void loadLeagueSheet().catch(() => undefined), WARM_MS);
+    return () => clearTimeout(timer);
+  }, []);
   const sleeper = platform === "sleeper";
   const [title, where] = sleeper ? sleeperWords(props.choice) : espnWords(espn, names);
   return (
@@ -701,16 +685,7 @@ export function LeagueBar(
         </button>
       </div>
       {props.open && (
-        <div
-          id="otl-chooser"
-          class="ots-card"
-          onKeyDown={(event) => {
-            if (event.key === "Escape") props.onOpen(false);
-          }}
-        >
-          {props.onAll !== undefined && <AllEntry onOpen={props.onAll} />}
-          <SwitcherLater {...props} />
-        </div>
+        <LeagueSheetLater {...props} button={button.current} onClose={() => props.onOpen(false)} />
       )}
     </section>
   );

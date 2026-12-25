@@ -30,7 +30,7 @@ export function Switcher(props: ChooserProps): JSX.Element {
     if (adding)
       (first ?? box?.querySelector<HTMLElement>("button"))?.focus({ preventScroll: true });
   }, [adding]);
-  if (mine === null) return <Loading>Looking for your leagues…</Loading>;
+  if (mine === null) return <Loading shape="rows">Looking for your leagues…</Loading>;
   // Nothing to list, or a key is wanted: the chooser says why and asks for what it needs.
   const nothing = (mine.leagues.length === 0 && mine.failed.length === 0) || mine.needsKey !== null;
   // The name in use is filled in, not searched: the list above already has its leagues.
@@ -89,7 +89,7 @@ function Leagues(
   // Focus goes into the list, on the open league, unless the person has moved on.
   useEffect(() => {
     const active = document.activeElement;
-    if (active !== null && active !== document.body && !active.hasAttribute("aria-controls"))
+    if (active !== null && active !== document.body && !active.matches("dialog, [aria-controls]"))
       return;
     const row =
       box.current?.querySelector<HTMLElement>('[aria-pressed="true"]') ??

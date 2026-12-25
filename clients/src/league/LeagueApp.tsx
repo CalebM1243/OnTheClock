@@ -543,6 +543,7 @@ function TheLeague(props: {
     readonly open: boolean;
     readonly onOpen: (open: boolean) => void;
     readonly epoch: number;
+    readonly tabHistory: LeagueAppProps["tabHistory"];
   };
   readonly onAll: (() => void) | undefined;
   readonly view: string;
@@ -648,7 +649,7 @@ function LeaguePage(
         ) : (
           <TheLeague
             {...{ chooser, both, view, first }}
-            bar={{ open: switching, onOpen: setSwitching, epoch }}
+            bar={{ open: switching, onOpen: setSwitching, epoch, tabHistory: props.tabHistory }}
             onAll={several ? () => openPage(LEAGUES_ID) : undefined}
             onPick={(id) => pick(id, frame.current)}
           >

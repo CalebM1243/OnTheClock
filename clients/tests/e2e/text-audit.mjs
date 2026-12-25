@@ -159,6 +159,8 @@ export function textProblems(page, { limit = 4, scope = null } = {}) {
                     const [a, b] = [drawn[i], drawn[j]];
                     if (b.r.top > a.r.bottom) break;
                     if (a.node === b.node) continue;
+                    // A panel opened over the page covers the words under it: no clash.
+                    if (a.el.closest("dialog[open]") !== b.el.closest("dialog[open]")) continue;
                     const across = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left);
                     const down = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
                     // Two lines set tight share a little of their leading: that is no clash.

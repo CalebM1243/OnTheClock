@@ -341,6 +341,12 @@ async function switchTo(page, platform) {
     await page.getByRole("button", { name: platform, exact: true }).click();
 }
 
+/** The list of leagues stays open over the page until a league is picked or it is closed. */
+async function closeList(page) {
+    await page.keyboard.press("Escape");
+    await page.locator(".otl-sheet").waitFor({ state: "detached" });
+}
+
 /** The Playoff odds page on a phone: the chance is on screen at once and the
  * table opens on the newest week, not the oldest. */
 async function oddsProblems(page, device, extremes) {
@@ -792,6 +798,7 @@ function screens() {
                     ]);
                 });
                 await switchTo(page, "ESPN");
+                await closeList(page);
                 await openTab(page, "Trades");
                 await page.getByRole("button", { name: "Find a trade", exact: true }).click();
                 // How far to trust the ideas is folded under them.
@@ -995,7 +1002,10 @@ function screens() {
                               body: "<html><body>Bad Gateway</body></html>",
                           }),
                 );
-                if (platform === "ESPN") await switchTo(page, "ESPN");
+                if (platform === "ESPN") {
+                    await switchTo(page, "ESPN");
+                    await closeList(page);
+                }
                 await openTab(page, tab);
                 await page.getByText("switched off or restarting").first().waitFor();
             },

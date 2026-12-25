@@ -13,7 +13,7 @@ import { CHECK_INTERNET } from "../site/ask-again";
 import { Problem } from "../site/Problem";
 import { Loading } from "./Loading";
 import type { AllLeaguesProps } from "./AllLeagues";
-import type { ChooserProps } from "./LeagueChooser";
+import type { LeagueSheetProps } from "./LeagueSheet";
 import { MoreHome } from "./more-home";
 import type { MoreId } from "./more-meta";
 import type { LeagueTab, TabProps } from "./types";
@@ -187,13 +187,19 @@ export function AllLeaguesPage(props: AllLeaguesProps): JSX.Element {
   return it.here !== null ? <it.here.AllLeagues {...props} /> : it.wait;
 }
 
-const switcher = part(
-  () => import("./Switcher"),
-  () => "",
+const sheet = part(
+  () => import("./LeagueSheet"),
+  () => "", // in the list itself
 );
+export const loadLeagueSheet = sheet.load;
 
-/** What "Switch league" opens: every league in one list, and "Add a league". */
-export function SwitcherLater(props: ChooserProps): JSX.Element {
-  const it = switcher.useIt("your leagues");
-  return it.here !== null ? <it.here.Switcher {...props} /> : it.wait;
+/** What "Switch league" opens over the page: every league in one list, and "Add a league". */
+export function LeagueSheetLater(props: LeagueSheetProps): JSX.Element {
+  const it = sheet.useIt("your leagues");
+  if (it.here !== null) return <it.here.LeagueSheet {...props} />;
+  return (
+    <div id="otl-chooser" class="ots-card">
+      {it.wait}
+    </div>
+  );
 }
