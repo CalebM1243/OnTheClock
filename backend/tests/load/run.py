@@ -59,6 +59,8 @@ from tests.replay_helpers import write_models
 ESPN_RECORDING: dict[str, Any] = json.loads(
     (FOLDER / "mock-12-team-ppr-2026-12.json").read_text(encoding="utf-8")
 )
+ESPN_SLOT = 8
+"""The column the person in each ESPN draft follows."""
 WAIT_SECONDS = 60.0
 """How long after a pick its board and advice may still come; later counts as never."""
 
@@ -83,6 +85,8 @@ class Person:
     advice_messages: int = 0
     busy_messages: int = 0
     """How many times the channel said every place for advice was taken."""
+    seat: tuple[int, int] | None = None
+    """The slot this person drafts from and the number of teams, in a snake draft."""
     boards: dict[int, int] = field(default_factory=dict)
     """Board version -> picks it held, to match advice to picks."""
 
@@ -90,6 +94,11 @@ class Person:
     def address(self) -> str:
         group = {"snake": 1, "auction": 2, "espn": 3}[self.kind]
         return f"10.{group}.{self.index // 250}.{self.index % 250 + 1}"
+
+    def on_the_clock_after(self, made: int) -> bool:
+        """Whether this person picks next once ``made`` picks are in: the moment advice
+        is needed most."""
+        return self.seat is not None and snake_team(made + 1, self.seat[1]) == self.seat[0]
 
     def heard(self, message: dict[str, Any], now: float) -> None:
         kind = message.get("type")
@@ -192,7 +201,7 @@ class SleeperDraft:
         await self.feed()
 
 
-def sleeper_draft(fake: FakeSleeper, person: Person) -> SleeperDraft:
+def sleeper_draft(fake: FakeSleeper, person: Person, made: int = 0) -> SleeperDraft:
     draft = load_sleeper(SCENARIO, "draft")
     picks = load_sleeper(SCENARIO, "picks")
     draft_id = str(1_900_000_000_000_000_000 + person.index * 10 + (person.kind == "auction"))
@@ -201,7 +210,9 @@ def sleeper_draft(fake: FakeSleeper, person: Person) -> SleeperDraft:
         pick["draft_id"] = draft_id
     if person.kind == "auction":
         as_auction(draft, picks)
-    out = SleeperDraft(fake, person, draft, picks)
+    out = SleeperDraft(fake, person, draft, picks, made)
+    if person.kind == "snake":
+        person.seat = (next(iter(draft["draft_order"].values())), draft["settings"]["teams"])
     fake.set(f"/draft/{draft_id}", draft)
     fake.set(f"/draft/{draft_id}/traded_picks", [])
     out.serve()
@@ -256,20 +267,26 @@ class EspnDraft:
         )
 
 
-async def espn_draft(http: httpx.AsyncClient, person: Person, start: dict[str, Any]) -> EspnDraft:
+async def espn_draft(
+    http: httpx.AsyncClient, person: Person, start: dict[str, Any], made: int = 0
+) -> EspnDraft:
     answer = await http.post(
         "/api/v1/espn/feeds", json=start, headers={"X-Real-IP": person.address}, timeout=60
     )
     answer.raise_for_status()
     body = answer.json()
-    draft = EspnDraft(http, person, body["feedId"], body["writeKey"], espn_picks())
+    draft = EspnDraft(http, person, body["feedId"], body["writeKey"], espn_picks(), made)
+    teams = ESPN_RECORDING["teams"]
+    person.seat = (ESPN_SLOT, teams)
     blob = encode_init(
         [],
         league_id=ESPN_RECORDING["leagueId"],
         board_size=ESPN_RECORDING["teams"] * ESPN_RECORDING["rounds"],
         my_team=ESPN_RECORDING["myTeam"],
     )
-    await draft.send([f"INIT {blob} {'#' * 2048}", "STATE 1", "SELECTING 1 30000"])
+    earlier = [f"SELECTED {team} {player} 1" for team, player in draft.picks[:made]]
+    clock = f"SELECTING {snake_team(made + 1, teams)} 30000"
+    await draft.send([f"INIT {blob} {'#' * 2048}", "STATE 1", *earlier, clock])
     return draft
 
 
@@ -365,10 +382,14 @@ async def run(args: argparse.Namespace) -> dict[str, Any]:
         rows = json.loads((SLEEPER_FIXTURES / SCENARIO / "projections_2026.json").read_text())
         fake.projections["2026"] = rows
         fake.set("/players/nfl", whole_list(load("sleeper_players.json")))
+        people = args.snake + args.auction + args.espn
         env = {
             "ONTHECLOCK_CLIENT_IP_HEADER": "X-Real-IP",
             "ONTHECLOCK_SLEEPER_CALLS_PER_MINUTE": str(args.sleeper_budget),
             "ONTHECLOCK_MAX_LIVE_DRAFTS": str(min(100, args.snake + args.auction + 1)),
+            "ONTHECLOCK_MAX_FED_DRAFTS": str(min(500, max(100, args.snake + args.auction))),
+            "ONTHECLOCK_ESPN_MAX_FEEDS": str(max(200, args.espn)),
+            "ONTHECLOCK_CHANNEL_CONNECTIONS": str(max(300, 2 * people)),
         }
         env["ONTHECLOCK_ADVICE_WORKERS"] = str(args.advice_workers)
         # Measuring the server's own limit needs it out of the way (0: no limit); the
@@ -410,12 +431,12 @@ async def _drive(args: argparse.Namespace, fake: FakeSleeper, server: Server) ->
         start = espn_start()
         for person in people:
             if person.kind == "espn":
-                espn = await espn_draft(http, person, start)
+                espn = await espn_draft(http, person, start, _stage(args, person.index))
                 draft: SleeperDraft | EspnDraft = espn
                 url = f"{ws}/api/v1/espn/feeds/{espn.feed}/channel"
-                slot = 8
+                slot = ESPN_SLOT
             else:
-                draft = sleeper_draft(fake, person)
+                draft = sleeper_draft(fake, person, _stage(args, person.index))
                 if args.fed:
                     draft.http = http
                     await draft.feed()  # before the channel names the draft
@@ -441,6 +462,13 @@ async def _drive(args: argparse.Namespace, fake: FakeSleeper, server: Server) ->
         task.cancel()
     await asyncio.gather(*tasks, return_exceptions=True)
     return summary(args, people, cpu, usage.peak_rss_mb, health, calls)
+
+
+def _stage(args: argparse.Namespace, index: int) -> int:
+    """How many picks draft number ``index`` has made when the run starts: with
+    ``--spread``, any point of its first rounds, so people's own turns come all the time
+    as they do on a real evening (all drafts starting together have none for a while)."""
+    return (index * 7) % args.spread if args.spread else 0
 
 
 async def _picks(draft: SleeperDraft | EspnDraft, offset: float, args: argparse.Namespace) -> None:
@@ -491,10 +519,17 @@ def summary(
         picks = [pick for p in group for pick in p.picks.values()]
         boards = [p.board_at - p.made_at for p in picks if p.board_at is not None]
         advice = [p.advice_at - p.made_at for p in picks if p.advice_at is not None]
+        own = [
+            pick for p in group for count, pick in p.picks.items() if p.on_the_clock_after(count)
+        ]
+        in_time = [p.advice_at - p.made_at for p in own if p.advice_at is not None]
         out["kinds"][kind] = {
             "picks": len(picks),
             "board": _quantiles(boards),
             "advice": _quantiles(advice),
+            "ownTurns": len(own),
+            "ownTurnAdvice": _quantiles(in_time),
+            "ownTurnsOver10s": sum(s > 10 for s in in_time) + len(own) - len(in_time),
             "noBoard": sum(p.board_at is None for p in picks),
             "noAdvice": sum(p.advice_at is None for p in picks),
             "adviceMessages": sum(p.advice_messages for p in group),
@@ -528,6 +563,12 @@ def main() -> None:
     )
     parser.add_argument("--window", type=float, default=600.0, help="--sunday: seconds")
     parser.add_argument(
+        "--stay",
+        type=float,
+        default=0.0,
+        help="--sunday: seconds each page stays open, reading again every 5 minutes",
+    )
+    parser.add_argument(
         "--alert-wait",
         type=float,
         default=360.0,
@@ -535,6 +576,13 @@ def main() -> None:
     )
     parser.add_argument("--picks", type=int, default=30)
     parser.add_argument("--every", type=float, default=5.0)
+    parser.add_argument(
+        "--spread",
+        type=int,
+        default=0,
+        metavar="P",
+        help="start the drafts at different points of their first P picks, not all at pick 1",
+    )
     parser.add_argument("--settle", type=float, default=15.0)
     parser.add_argument("--cpus", default="0")
     parser.add_argument(

@@ -20,6 +20,7 @@ async def test_the_load_test_runs_one_draft_of_each_kind() -> None:
         espn=1,
         picks=3,
         every=2.0,
+        spread=0.0,
         settle=5.0,
         cpus="",
         advice_workers=1,
@@ -48,6 +49,7 @@ async def test_the_sunday_load_test_runs_four_accounts() -> None:
     args = argparse.Namespace(
         sunday=4,
         window=5.0,
+        stay=0.0,
         alert_wait=40.0,
         cpus="",
         advice_workers=1,
