@@ -19,6 +19,9 @@ export const WHATIF_CSS = `
 .ots-frame .otw-table .otw-line td { padding: var(--ot-space-2) 0; color: var(--ot-muted); font-size: var(--ot-text-sm); font-weight: 600; }
 .otw-line + tr { border-top: 0; }
 @media (max-width: 360px) { .otw-table .ots-team { display: none; } }
+/* So does large text. */
+.ots-card:has(> .otw-table) { container-type: inline-size; }
+@container (max-width: 17em) { .otw-table .ots-team { display: none; } .ots-frame .otw-table .otw-place { width: 24px; } .ots-frame .otw-table :is(thead th:nth-child(n + 2), .otw-was, .otw-now) { padding-left: var(--ot-space-2); } .ots-frame .otw-table thead th:nth-child(n + 2) { white-space: normal; } .ots-frame .otw-table :is(th, td) { font-size: min(var(--ot-text-md), 5.5vw); } .ots-frame .otw-table :is(thead th, .otl-team-sub) { font-size: min(var(--ot-text-sm), 4.5vw); } }
 /* The switches stay beside the standings they change. */
 @media ${WIDE_FROM} { .otl-page > .otw-switches { position: sticky; top: var(--ot-space-4); } }
 .otw-trade { display: flex; align-items: flex-start; gap: var(--ot-space-3); width: 100%; min-height: 44px; cursor: pointer; }

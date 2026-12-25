@@ -395,6 +395,7 @@ export function keeperLeague() {
             points: tenth(280 - i * 22),
             round: i + 2,
             price: null,
+            draftDate: null,
             drafted: true,
         })),
         costSeason: "2026",
@@ -1019,4 +1020,19 @@ export function guillotineLeague(extremes = false, out = false) {
 export function weekStory(extremes = false) {
     const all = JSON.parse(readFileSync(new URL("./story-fixture.json", import.meta.url), "utf8"));
     return extremes ? all.extremes : all.normal;
+}
+
+/** A board with only what the page before a draft shows: who usually goes when. */
+export function usualPicks() {
+    const names = ["Amon-Ra St. Brown", "Marquez Valdes-Scantling", "Bijan Robinson"];
+    const players = Array.from({ length: 24 }, (_, i) => ({
+        playerId: String(5000 + i),
+        name: names[i % 3],
+        position: ["WR", "WR", "RB"][i % 3],
+        team: ["DET", "KC", "ATL"][i % 3],
+        adp: i + 1.4,
+        value: 100 - i,
+        rank: i + 1,
+    }));
+    return { historyDays: 3, players, replacement: {}, season: "2027", teams: 12, ppr: 1 };
 }

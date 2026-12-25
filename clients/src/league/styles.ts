@@ -24,6 +24,7 @@ export const LEAGUE_CSS = `
 .otl-form button:hover:not(:disabled) { background: var(--ot-accent-hover); }
 .otl-refresh { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 0 var(--ot-space-4); border-radius: var(--ot-radius-md); border: 1px solid var(--ot-line-strong); background: var(--ot-btn); box-shadow: var(--ot-btn-shadow); color: var(--ot-text); font-size: var(--ot-text-sm); font-weight: 600; }
 .otl-refresh:hover:not(:disabled) { border-color: var(--ot-muted); }
+.otl-since { display: inline-block; white-space: pre-wrap; }
 .otl-refresh:disabled { color: var(--ot-muted); border-color: var(--ot-line); }
 /* Busy while saving, but still focusable: see hold() in PhoneAlerts.tsx. */
 .ots-frame .otl-refresh[aria-disabled="true"] { background: var(--ot-raised); box-shadow: none; border-color: var(--ot-line); color: var(--ot-muted); cursor: not-allowed; }
@@ -142,7 +143,7 @@ export const LEAGUE_CSS = `
 .otl-sure-fold > summary { gap: 0 var(--ot-space-1); }
 .otl-sure { margin: 0 0 var(--ot-space-3); font-size: var(--ot-text-sm); color: var(--ot-text-2); font-weight: 600; }
 .otl-slow { color: var(--ot-muted); }
-.otl-draft-links { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+.otl-draft-links { display: flex; flex-wrap: wrap; gap: 11px; }
 .otl-stale p { color: var(--ot-text-2); }
 .ots-status.otl-stale button { border: 1px solid var(--ot-line-strong); background: var(--ot-btn); box-shadow: var(--ot-btn-shadow); color: var(--ot-text); font-size: var(--ot-text-sm); font-weight: 600; }
 .ots-card .otl-note { color: var(--ot-muted); font-size: var(--ot-text-sm); margin: var(--ot-space-3) 0 0; }

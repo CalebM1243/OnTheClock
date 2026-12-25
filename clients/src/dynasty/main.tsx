@@ -1,12 +1,11 @@
 /** The dynasty trade page: glue between the browser and `DynastyApp`. */
-import { render } from "preact";
-
 import { DASHBOARD_CSS } from "../dashboard/styles";
 import { STATS_CSS } from "../stats/styles";
 import { SITE_NAV_CSS } from "../ui/SiteNav";
 import { DynastyApp } from "./DynastyApp";
 import { DYNASTY_CSS } from "./styles";
 import { TAP_CSS } from "../player/Tap";
+import { render } from "../site/mount";
 
 const host = document.getElementById("app");
 if (host !== null) {

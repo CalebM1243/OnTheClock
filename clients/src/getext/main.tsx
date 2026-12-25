@@ -1,11 +1,10 @@
 /** The extension page: glue between the browser and `GetExtensionApp`. */
-import { render } from "preact";
-
 import { DASHBOARD_CSS } from "../dashboard/styles";
 import { STATS_CSS } from "../stats/styles";
 import { GetExtensionApp } from "./GetExtensionApp";
 import { isPhone } from "./load";
 import { GETEXT_CSS } from "./styles";
+import { render } from "../site/mount";
 
 const host = document.getElementById("app");
 if (host !== null) {

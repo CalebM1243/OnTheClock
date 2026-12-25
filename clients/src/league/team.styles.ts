@@ -13,13 +13,14 @@ export const TEAM_CSS = `${TEAM_DISC_CSS}
 @media (min-width: 900px) { .otl-col { gap: var(--ot-space-4); } }
 .otl-headline { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ot-space-2) var(--ot-space-3); margin-bottom: var(--ot-space-3); }
 :is(.ots-card, .otl-page) .otl-headline h2 { margin: 0; }
+:is(.otl-teams, .otl-tiles) { container-type: inline-size; }
 .otl-teams { list-style: none; margin: 0; padding: 0; }
 .otl-teams > li { display: flex; align-items: center; gap: var(--ot-space-3); min-height: 60px; padding: 10px 0; box-sizing: border-box; min-width: 0; }
 .otl-teams > li + li { border-top: 1px solid var(--ot-line); }
 .otl-teams > li:first-child { padding-top: 0; }
 .otl-teams:last-child > li:last-child { padding-bottom: 0; }
 .ots-frame .otl-foldcard > summary { color: var(--ot-text); font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; }
-.otl-place { flex: none; width: 24px; display: flex; flex-direction: column; align-items: center; gap: 2px; font-family: var(--ot-font-head); font-size: var(--ot-text-lg); line-height: 1.1; font-weight: 700; color: var(--ot-text-2); font-variant-numeric: tabular-nums; }
+.otl-place { flex: none; width: max(24px, 1.1 * var(--ot-text-lg)); display: flex; flex-direction: column; align-items: center; gap: 2px; font-family: var(--ot-font-head); font-size: var(--ot-text-lg); line-height: 1.1; font-weight: 700; color: var(--ot-text-2); font-variant-numeric: tabular-nums; }
 @media (max-width: 360px) { .otl-page .ots-team-l { --d: 48px; } }
 .otl-team-words { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .otl-team-name { font-weight: 650; line-height: 1.25; color: var(--ot-text); overflow-wrap: anywhere; }
@@ -36,11 +37,14 @@ export const TEAM_CSS = `${TEAM_DISC_CSS}
 .otl-meter[data-mine] > span { background: var(--ot-accent); }
 @media (forced-colors: active) { .otl-meter { border: 1px solid CanvasText; } .otl-meter > span { forced-color-adjust: none; } }
 .otl-halves { display: grid; gap: var(--ot-space-3); margin: 0; padding: 0; list-style: none; }
-.otl-half-team { display: flex; align-items: center; gap: var(--ot-space-3); min-width: 0; }
+.otl-half-team { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ot-space-3); min-width: 0; }
+.otl-half-team > .otl-team-words { flex-basis: min(60%, calc((var(--ot-u) - 1px) * 600)); }
+.otl-half-team > .otl-fig { margin-left: auto; }
 .otl-half-team .otl-fig-num { font-size: var(--ot-text-title); }
 .otl-half-team .otl-team-name { font-size: var(--ot-text-md); }
 .otl-show-all { margin-top: var(--ot-space-3); }
 .otl-whole { white-space: nowrap; }
+@container (max-width: 14em) { .otl-whole { white-space: normal; } }
 .otl-kicker { color: var(--ot-muted); font-size: var(--ot-text-sm); font-weight: 600; }
 .otl-halves > * + * { border-top: 1px solid var(--ot-line); padding-top: var(--ot-space-3); }
 @media (min-width: 700px) {
@@ -50,5 +54,11 @@ export const TEAM_CSS = `${TEAM_DISC_CSS}
 .otl-cell-team > .ots-team + span { min-width: 5em; white-space: normal; overflow-wrap: anywhere; }
 @media (max-width: 700px) { .otl-cell-team > .ots-team + span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; min-width: 6.5em; } }
 .otl-cell-team { display: flex; align-items: center; gap: var(--ot-space-2); min-width: 0; font-weight: 600; }
+/* Large text on a phone: the name has the line, the figure stands under it. */
+@container (max-width: 17em) {
+  :is(.otl-teams, .otl-tiles) > li { flex-wrap: wrap; }
+  :is(.otl-teams, .otl-tiles) > li > .otl-team-words { flex-basis: calc(100% - 110px); }
+  :is(.otl-teams, .otl-tiles) > li > :is(.otl-team-right, .otl-fig) { margin-left: auto; }
+}
 .otl-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 `;

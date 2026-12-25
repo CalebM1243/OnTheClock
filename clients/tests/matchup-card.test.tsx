@@ -291,7 +291,7 @@ describe("a near-certain chance", () => {
 
 describe("a gap in their lineup", () => {
   it("is said under the chance, which it leaves too high", () => {
-    card({ ...BASE, oddsIfTheyFix: 0.38 });
+    card({ ...BASE, oddsIfTheyFix: 0.38 }, 0);
     screen.getByText("38% if they fill their gap.");
   });
 
@@ -304,7 +304,7 @@ describe("a gap in their lineup", () => {
       chanceIfTheyFix: 0.8,
       teams: [],
     };
-    card({ ...BASE, survive });
+    card({ ...BASE, survive }, 0);
     screen.getByText("80% if rivals fill their gaps.");
   });
 });
@@ -365,6 +365,13 @@ describe("who is still to play", () => {
     card({ ...live({}), startersKnown: false });
     expect(document.querySelector(".otl-mside-under")).toBeNull();
     expect(document.body.textContent).not.toMatch(/null|NaN/);
+  });
+});
+
+describe("before the first kickoff", () => {
+  it("says once that the numbers are projections", () => {
+    render(<MatchupCard lineup={BASE} changes={0} />);
+    expect(document.querySelector(".otl-match-proj")?.textContent).toContain("projected");
   });
 });
 

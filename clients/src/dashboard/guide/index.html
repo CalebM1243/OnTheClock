@@ -24,6 +24,14 @@
                 --ot-accent-mark: #ffb224;
                 --ot-mark-starter: #ffb224;
                 --ot-mark-backup: #f6f1e6;
+                /* The text size asked for, as on the other pages (site/tokens.ts). */
+                --ot-u: clamp(1px, calc(1rem / 16), 2px);
+            }
+            @supports (font: -apple-system-body) and (-webkit-touch-callout: default) {
+                :root {
+                    font: -apple-system-body;
+                    --ot-u: clamp(1px, calc(1rem / 17), 2px);
+                }
             }
             @media (prefers-color-scheme: light) {
                 :root:not([data-theme="dark"]) {
@@ -70,7 +78,7 @@
                 background: var(--ot-bg);
                 color: var(--ot-text);
                 font:
-                    15px/1.6 system-ui,
+                    calc(15 * var(--ot-u)) / 1.6 system-ui,
                     -apple-system,
                     "Segoe UI",
                     Roboto,
@@ -94,12 +102,12 @@
                     "Barlow Condensed", "Barlow Condensed Fallback", "Arial Narrow", sans-serif;
             }
             h1 {
-                font-size: 32px;
+                font-size: calc(32 * var(--ot-u));
                 line-height: 1.1;
                 margin: 0 0 8px;
             }
             h2 {
-                font-size: 20px;
+                font-size: calc(20 * var(--ot-u));
                 margin-top: 2rem;
                 color: var(--ot-text);
             }
@@ -131,7 +139,7 @@
                 max-width: min(100%, 22rem);
             }
             figcaption {
-                font-size: 13px;
+                font-size: calc(13 * var(--ot-u));
                 margin-top: 0.4rem;
             }
             /* Every link stands on its own line, tall enough to tap. */
@@ -156,7 +164,7 @@
                 max-width: 1080px;
                 margin: 0 auto;
                 box-sizing: border-box;
-                font-size: 13px;
+                font-size: calc(13 * var(--ot-u));
             }
             .site-bar {
                 padding: 0 20px;
@@ -173,13 +181,11 @@
             }
             .site-bar .site-name {
                 display: inline-flex;
+                flex-wrap: wrap;
                 align-items: center;
-                gap: 10px;
+                gap: 8px;
                 padding: 0;
                 min-height: 40px;
-                font-size: 20px;
-                font-weight: 700;
-                letter-spacing: -0.01em;
                 color: var(--ot-text);
                 text-decoration: none;
             }
@@ -187,7 +193,13 @@
                 color: var(--ot-accent-mark);
             }
             .site-name b {
-                font-weight: inherit;
+                width: 3.3em;
+                white-space: nowrap;
+                font-family:
+                    "Barlow Condensed", "Barlow Condensed Fallback", "Arial Narrow", sans-serif;
+                font-size: calc(32 * var(--ot-u));
+                font-weight: 700;
+                line-height: 1;
             }
             .site-row {
                 display: flex;

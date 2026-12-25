@@ -1,6 +1,6 @@
 /**
- * The two players of a change or a close call, fact by fact (issue #1359). Only what the
- * Lineup answer already holds: no new number, weight or advice.
+ * Two players fact by fact: those of a change or a close call (issue #1359), or any two of
+ * your own (#1605). Only what the Lineup answers already hold: no new number, weight or advice.
  */
 import type { LineupPlayerOut, LineupSwapOut } from "../core/api.gen";
 import { shownPoints } from "./counted";
@@ -77,12 +77,35 @@ function verdict(swap: LineupSwapOut, options: CompareOptions): string {
   return "This is nearly a toss-up. Go with whom you like.";
 }
 
-export function compare(swap: LineupSwapOut, options: CompareOptions): Comparison {
-  const players = [swap.start, swap.sit].filter((p): p is LineupPlayerOut => p !== null);
-  const rows: CompareRow[] = [
+function factRows(
+  players: readonly LineupPlayerOut[],
+  options: Omit<CompareOptions, "close">,
+): CompareRow[] {
+  return [
     { label: "Projected", values: players.map(projected), under: players.map(lower) },
     { label: "Usual range", hint: "8 weeks in 10", values: players.map(range) },
     { label: "Kickoff", values: players.map((p) => kickoff(p, options.time)) },
   ].filter((row) => row.values.some((value) => value !== ""));
-  return { players, rows, verdict: verdict(swap, options) };
+}
+
+/** Which of the two our best lineup starts; "" once either's game has started. */
+function starting(players: readonly LineupPlayerOut[], best: ReadonlySet<string>): string {
+  if (players.some((p) => p.locked === true || typeof p.scored === "number")) return "";
+  const [one, other] = players.filter((p) => best.has(p.playerId));
+  if (other !== undefined) return "Our best lineup starts both.";
+  return `Our best lineup starts ${one === undefined ? "neither" : one.name}.`;
+}
+
+/** Any two of your players. `best`: the ids the Lineup answer's best lineup starts. */
+export function compareTwo(
+  players: readonly LineupPlayerOut[],
+  best: ReadonlySet<string>,
+  options: Omit<CompareOptions, "close">,
+): Comparison {
+  return { players, rows: factRows(players, options), verdict: starting(players, best) };
+}
+
+export function compare(swap: LineupSwapOut, options: CompareOptions): Comparison {
+  const players = [swap.start, swap.sit].filter((p): p is LineupPlayerOut => p !== null);
+  return { players, rows: factRows(players, options), verdict: verdict(swap, options) };
 }

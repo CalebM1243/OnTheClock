@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { BoardOut, BoardPlayer } from "../src/core/api.gen";
 import type { TextStore } from "../src/dashboard/remembered";
-import { BeforeDraft } from "../src/league/BeforeDraft";
+import { BeforeDraft, BeforeDraftTab } from "../src/league/BeforeDraft";
 import { aroundPick, loadDraftDay, SHOWN } from "../src/league/draft-day";
 import { EspnSteps } from "../src/league/EspnSteps";
 import { LeagueApp } from "../src/league/LeagueApp";
@@ -161,8 +161,9 @@ describe("the page before a draft", () => {
   function page(fetch: LeagueFetch, more: Partial<Parameters<typeof BeforeDraft>[0]> = {}) {
     const store = new Store();
     saveChoice(store, { leagueId: LEAGUE, username: "casey", name: "Office" });
+    const Page = more.tab === undefined ? BeforeDraft : BeforeDraftTab;
     return render(
-      <BeforeDraft
+      <Page
         serverUrl="https://x.test"
         storage={store}
         fetch={fetch}
@@ -170,6 +171,7 @@ describe("the page before a draft", () => {
         now={() => NOW}
         platform="sleeper"
         state={{ kind: "pre-draft", draftId: "9001" }}
+        tab="week"
         leagueId={LEAGUE}
         espnId={null}
         {...more}
@@ -191,6 +193,32 @@ describe("the page before a draft", () => {
     });
     expect(await within(around).findByText("Player 2")).toBeTruthy();
     expect(within(around).queryByText("Player 1")).toBeNull();
+  });
+
+  it("heads one column with the usual picks", async () => {
+    page(server().fetch);
+    expect(await screen.findByText("Usual pick")).toBeTruthy();
+    expect(await screen.findAllByText("usual pick")).not.toHaveLength(0); // for screen readers
+  });
+
+  it.each([
+    ["lineup", "Your lineup opens after your draft"],
+    ["waivers", "Waivers open after your draft"],
+    ["trade", "Trades open after your draft"],
+  ])("%s says when it opens, and leads to the draft", async (tab, heading) => {
+    const onOpenTab = vi.fn();
+    page(server().fetch, { tab, onOpenTab });
+    screen.getByRole("heading", { name: heading });
+    expect(await screen.findByText(/Your draft is in 13 days.*(AM|PM)/)).toBeTruthy();
+    expect(amber()).toEqual(["Go to your draft"]);
+    fireEvent.click(screen.getByRole("button", { name: "Go to your draft" }));
+    expect(onOpenTab).toHaveBeenCalledWith("week");
+  });
+
+  it("without a date the closed tabs say so", async () => {
+    page(server({ draftDate: null }).fetch, { tab: "trade", onOpenTab: vi.fn() });
+    expect(await screen.findByText(/Your draft has no date on Sleeper yet\./)).toBeTruthy();
+    expect(amber()).toEqual(["Go to your draft"]);
   });
 
   it("without an order: says so, and shows who usually goes first", async () => {

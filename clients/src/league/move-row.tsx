@@ -15,6 +15,7 @@ import type {
   WaiverPlayer,
   WaiverStream,
 } from "../core/api.gen";
+import { clock, weekday } from "../core/clock";
 import { statusWords } from "../core/injury-status";
 import { Icon } from "../site/Icon";
 import { isOld } from "./age";
@@ -32,7 +33,7 @@ const FAR_AHEAD_MS = 6 * 24 * 60 * 60 * 1000;
 export function dayAndTime(at: string, now?: number): string {
   const when = new Date(at);
   if (Number.isNaN(when.getTime())) return "";
-  const time = when.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+  const time = clock(when);
   if (now !== undefined && when.getTime() - now > FAR_AHEAD_MS) {
     const date = when.toLocaleDateString("en-US", {
       weekday: "short",
@@ -41,8 +42,7 @@ export function dayAndTime(at: string, now?: number): string {
     });
     return `${date}, ${time}`;
   }
-  const day = when.toLocaleDateString("en-US", { weekday: "short" });
-  return `${day} ${time}`;
+  return `${weekday(when)} ${time}`;
 }
 
 /** The first kickoff that locks one of these players, so the change must be made by then. */

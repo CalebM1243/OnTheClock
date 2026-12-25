@@ -4,9 +4,10 @@
  * is ready when a button is tapped (browsers only share straight from a tap).
  */
 import type { ComponentChildren, JSX } from "preact";
-import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 
-import { browserTabHistory } from "../league/tab-history";
+import { browserTabHistory, type TabHistory } from "../league/tab-history";
+import { showDialog, useOverPage, useSlide } from "../site/over-page";
 import { HEIGHT, loadFonts, WIDTH, type Card } from "./canvas";
 import { canShareFile, downloadFile, shareFile } from "./hand-over";
 import { SHARE_STYLES } from "./styles";
@@ -115,37 +116,30 @@ function Buttons(props: { readonly made: Picture }): JSX.Element {
   );
 }
 
-/** A real dialog: focus moves in, Escape closes it, and so does the phone's Back button,
- * which would otherwise leave the page under it. The button that opened it takes the focus
- * back (ShareButton.tsx). */
-function useDialog(onClose: () => void) {
-  const box = useRef<HTMLDialogElement>(null);
-  const back = useRef<(() => void) | undefined>(undefined);
-  const latest = useRef(onClose);
-  latest.current = onClose;
-  // Before the first paint, so there is no moment in which Back would leave the page.
-  useLayoutEffect(() => {
-    const dialog = box.current;
-    if (dialog?.showModal) dialog.showModal();
-    else dialog?.setAttribute("open", "");
-    const over = browserTabHistory(window).over?.(() => latest.current());
-    back.current = over?.back;
-    return over?.stop;
-  }, []);
-  const close = (): void => {
-    const leave = back.current;
-    back.current = undefined; // a second press has nothing left to close
-    leave?.();
-  };
-  return { box, close };
+/** Whether a tap landed beside the sheet: its own padding is the dialog too. */
+function beside(box: HTMLElement | null, event: MouseEvent): boolean {
+  if (box === null || event.target !== box) return false;
+  const { top, bottom, left, right } = box.getBoundingClientRect();
+  const { clientX: x, clientY: y } = event;
+  return x < left || x > right || y < top || y > bottom;
 }
 
+/** Opens and closes like every sheet (site/over-page.ts): Back closes it, not the page. The
+ * button that opened it takes the focus back itself (ShareButton.tsx). */
 export function ShareSheet(props: {
   readonly card: Card;
   readonly onClose: () => void;
   readonly children?: ComponentChildren;
 }): JSX.Element {
-  const { box, close } = useDialog(props.onClose);
+  const history = useRef<TabHistory | null>(null);
+  history.current ??= browserTabHistory(window);
+  const { box, close } = useOverPage({
+    tabHistory: history.current,
+    from: null,
+    show: showDialog,
+    onClose: props.onClose,
+  });
+  const slide = useSlide(box, () => close());
   const made = usePicture(props.card);
   return (
     <dialog
@@ -156,14 +150,15 @@ export function ShareSheet(props: {
         e.preventDefault();
         close();
       }}
-      onKeyDown={(e) => {
-        if (e.key === "Escape") close();
+      onClick={(e) => {
+        if (beside(box.current, e)) close();
       }}
     >
       <style>{SHARE_STYLES}</style>
-      <div class="ots-cardshare-head">
+      <div class="ots-cardshare-head" {...slide}>
+        <span class="ots-cardshare-grab" aria-hidden="true" />
         <h2 id="ots-cardshare-title">Share this card</h2>
-        <button type="button" class="ot-btn" onClick={close}>
+        <button type="button" class="ot-btn" onClick={() => close()}>
           Close
         </button>
       </div>

@@ -189,6 +189,72 @@ async function firstJobInView(browser, base) {
     return found;
 }
 
+/** Real-looking team names: each fits the score card whole on a phone, on two lines at most. */
+const TEAM_NAMES = [
+    "Gravy Boat Captains",
+    "The Waiver Wire Wizards",
+    "Fourth and Long Shots",
+    "Bench Points Champions",
+    "Sunday Morning Regrets",
+    "Hail Mary Holdings",
+    "Two Minute Warnings",
+    "Lambs",
+    "The Commish's Favorites",
+    "Flea Flicker Farmers",
+    "Red Zone Rangers",
+    "Injured Reserve Kings",
+];
+
+/** The score card says both team names whole on a 390 px phone, cuts a name of 40 letters
+ * after two lines, and keeps both scores on one line. */
+async function wholeNames(browser, base) {
+    const found = [];
+    for (const label of ["This week", "Lineup"]) {
+        const page = await browser.newPage(PHONE);
+        page.setDefaultTimeout(WAIT);
+        try {
+            await answerAll(page, false);
+            await page.goto(`${base}/league/`);
+            await remember(page);
+            await page.reload();
+            if (label !== "This week") await openTab(page, label);
+            // The page follows the tap a moment later (ui/after-paint.ts).
+            await page.getByRole("heading", { level: 1, name: label }).waitFor();
+            await page.locator(".otl-mside-name").nth(1).waitFor();
+            const wrong = await page.evaluate((names) => {
+                const [one, two] = document.querySelectorAll(".otl-mside-name");
+                const points = [...document.querySelectorAll(".otl-mside-pts")];
+                const problems = [];
+                const lines = (el) =>
+                    Math.round(
+                        el.clientHeight / parseFloat(globalThis.getComputedStyle(el).lineHeight),
+                    );
+                const show = (mine, theirs) => {
+                    one.textContent = mine;
+                    two.textContent = theirs;
+                    const [a, b] = points.map((el) => el.getBoundingClientRect().bottom);
+                    if (Math.abs(a - b) > 1)
+                        problems.push(`"${mine}" and "${theirs}": scores not on one line`);
+                };
+                for (const name of names) {
+                    show(name, "Lambs");
+                    if (one.scrollHeight > one.clientHeight + 1 || lines(one) > 2)
+                        problems.push(`"${name}" is cut`);
+                }
+                show("Lambs", "W".repeat(40));
+                if (lines(two) !== 2) problems.push("40 letters do not stop after two lines");
+                const root = document.documentElement;
+                if (root.scrollWidth > root.clientWidth) problems.push("40 letters widen the page");
+                return problems;
+            }, TEAM_NAMES);
+            found.push(...wrong.map((what) => `${label}: ${what}`));
+        } finally {
+            await page.close();
+        }
+    }
+    return found;
+}
+
 /** Lineup and Waivers use the screen: short on a phone, two columns from 900 px, with the
  * page's order (the keyboard's) the same as the order seen (a column at a time). */
 async function layoutWorks(browser, base) {
@@ -352,6 +418,12 @@ async function switchTo(page, platform) {
     await page.getByRole("button", { name: platform, exact: true }).click();
 }
 
+/** The list of leagues stays open over the page until a league is picked or it is closed. */
+async function closeList(page) {
+    await page.keyboard.press("Escape");
+    await page.locator(".otl-sheet").waitFor({ state: "detached" });
+}
+
 /** The Playoff odds page on a phone: the chance is on screen at once and the
  * table opens on the newest week, not the oldest. */
 async function oddsProblems(page, device, extremes) {
@@ -483,6 +555,24 @@ function finishedScreens(extremes) {
     ];
 }
 
+/** A name typed for "You get" finds its man on other teams too, and one tap takes him and
+ * his team (#1608). Leaves nobody chosen. */
+async function searchTheLeague(page) {
+    const get = page.locator(".otl-trade-team").nth(1);
+    const team = get.getByRole("combobox");
+    const before = await team.inputValue();
+    await get.getByRole("searchbox").fill("an");
+    await get.getByRole("heading", { name: "On other teams" }).waitFor();
+    if (SHOTS !== null) {
+        await get.screenshot({
+            path: join(SHOTS, `trade-search-${page.viewportSize()?.width}.png`),
+        });
+    }
+    await get.locator(".otl-others + ul input").first().click();
+    if ((await team.inputValue()) === before) throw new Error("the team did not follow");
+    await get.locator(".otl-trade-players input:checked").uncheck();
+}
+
 /** The screens: a page, what to do on it, and what shows it has its data. */
 /** Managers, Power rankings and Trades and pickups keep part of a row, or their charts, behind
  * a tap: opened, it has to fit as well. */
@@ -543,6 +633,7 @@ function screens() {
                         // The check is what opens, with your roster (both on a laptop).
                         await openRosters(page);
                         const phone = (page.viewportSize()?.width ?? 1000) <= 640;
+                        await searchTheLeague(page);
                         for (const team of await page.locator(".otl-trade-team").all()) {
                             await team
                                 .locator(".otl-trade-players input[type=checkbox]")
@@ -640,6 +731,8 @@ function screens() {
                 down ? json(route, { detail: "Sleeper is down" }, 500) : route.fallback(),
             );
             await openTab(page, "Waivers");
+            // The page follows the tap a moment later (ui/after-paint.ts): not This week's button.
+            await page.getByRole("heading", { level: 1, name: "Waivers" }).waitFor();
             const again = page.getByRole("button", { name: "Try again" });
             await again.waitFor();
             down = false;
@@ -803,6 +896,7 @@ function screens() {
                     ]);
                 });
                 await switchTo(page, "ESPN");
+                await closeList(page);
                 await openTab(page, "Trades");
                 await page.getByRole("button", { name: "Find a trade", exact: true }).click();
                 // How far to trust the ideas is folded under them.
@@ -1008,7 +1102,10 @@ function screens() {
                               body: "<html><body>Bad Gateway</body></html>",
                           }),
                 );
-                if (platform === "ESPN") await switchTo(page, "ESPN");
+                if (platform === "ESPN") {
+                    await switchTo(page, "ESPN");
+                    await closeList(page);
+                }
                 await openTab(page, tab);
                 await page.getByText("switched off or restarting").first().waitFor();
             },
@@ -1042,15 +1139,16 @@ function screens() {
                 await page.waitForTimeout(150);
             },
         });
-    // A league that hasn't drafted (#954): each tab leads to the draft, in one tap.
-    for (const [id, label] of [
-        ["lineup", "Lineup"],
-        ["waivers", "Waivers"],
-        ["trade", "Trades"],
+    // A league that hasn't drafted (#954, #1424): the first tab is its draft, the others say
+    // when they open and lead there in one tap.
+    for (const [id, label, opens] of [
+        ["lineup", "Lineup", "Your lineup opens after your draft"],
+        ["waivers", "Waivers", "Waivers open after your draft"],
+        ["trade", "Trades", "Trades open after your draft"],
     ])
         for (const [kind, status, title] of [
-            ["pre", "pre_draft", "Your draft hasn't happened yet"],
-            ["on", "drafting", "Your draft is on now"],
+            ["pre", "pre_draft", opens],
+            ["on", "drafting", opens],
             ["over", "complete", "This season is over"],
         ])
             list.push({
@@ -1068,11 +1166,14 @@ function screens() {
                     await openTab(page, label);
                     await page.getByRole("heading", { name: title }).waitFor();
                     if (status !== "complete") {
+                        await page.getByRole("button", { name: "Go to your draft" }).click();
                         const link = page.getByRole("link", { name: "Follow this league's draft" });
                         check(
                             (await link.getAttribute("href")) === "/app/?draft=9001",
                             "follow link",
                         );
+                        await openTab(page, label);
+                        await page.getByRole("heading", { name: title }).waitFor();
                     }
                     check((await page.getByRole("alert").count()) === 0, `${id} ${kind}: no alert`);
                     check(
@@ -1139,7 +1240,7 @@ async function wakeReadsAgain(browser, base) {
         await page.getByRole("heading", { name: FIX_CARD }).waitFor();
         check(
             reads === before + 1,
-            "waking after 65 minutes asks once, and the starter is under Fix first",
+            "waking after 65 minutes asks once, and the starter is among what to do",
         );
     } finally {
         await page.close();
@@ -1147,7 +1248,7 @@ async function wakeReadsAgain(browser, base) {
 }
 
 /** A starter ruled out while the page is open and scrolled to "Best lineup" (#1015): the
- * re-read says so in a line that is on screen, "Show me" brings "Fix first" into view with
+ * re-read says so in a line that is on screen, "Show me" brings what to fix into view with
  * focus on its heading, and the page still passes the accessibility checks with it showing. */
 async function newLineShown(browser, base, device) {
     const settings = { ...device, viewport: { width: device.viewport.width, height: 664 } };
@@ -1201,7 +1302,7 @@ async function newLineShown(browser, base, device) {
             await page.waitForTimeout(100);
             where = await fix.evaluate((el) => JSON.stringify(el.getBoundingClientRect()));
         }
-        check(await inView(fix), `Show me brings Fix first into view ${where ?? ""}`);
+        check(await inView(fix), `Show me brings what to fix into view ${where ?? ""}`);
         check(
             await fix.evaluate((el) => document.activeElement === el),
             "and puts the focus on its heading",
@@ -1327,6 +1428,11 @@ async function main() {
         await focusKept(browser, base);
         await newLineShown(browser, base, PHONE);
         await newLineShown(browser, base, SMALL_PHONE);
+        const cut = await wholeNames(browser, base);
+        check(
+            cut.length === 0,
+            `the score card says team names whole, with both scores on one line${cut.length ? `: ${cut.join("; ")}` : ""}`,
+        );
         const notInView = await firstJobInView(browser, base);
         check(
             notInView.length === 0,

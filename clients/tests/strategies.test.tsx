@@ -210,6 +210,12 @@ describe("the headline", () => {
     );
   });
 
+  it("links how it was tested by name, not by a file's", () => {
+    render(<StrategiesPage page={PAGE} />);
+    expect(screen.getByRole("link", { name: "How we tested" })).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/docs\/|backend\/|\.md|\.py|\bcommit\b|→/);
+  });
+
   it("matches the real data: Robust RB is a maybe; Zero RB and early QB clearly hurt", () => {
     render(<StrategiesPage page={PAGE} />);
     expect(screen.getAllByRole("heading", { level: 2 })[0]?.textContent).toBe(

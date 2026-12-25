@@ -90,6 +90,11 @@ function lineup(wide: boolean, out: LineupOut = LINEUP): Element {
       platform="sleeper"
       leagueId="1180208371531350016"
       now={NOW}
+      compare={
+        <details>
+          <summary>Compare two of your players</summary>
+        </details>
+      }
       onRefresh={() => {}}
     />,
   ).container;
@@ -114,11 +119,11 @@ describe("Lineup on a phone", () => {
     expect(page.querySelectorAll('a[href*="sleeper.com"]').length).toBe(1);
   });
 
-  it("keeps the close call, and the riskier swap, each behind its own line", () => {
+  it("keeps the close call, the riskier swap and Compare, each behind its own line", () => {
     const page = lineup(false);
     const folds = [...page.querySelectorAll<HTMLDetailsElement>(".otl-options > details")];
     const lines = folds.map((fold) => fold.querySelector("summary")?.textContent ?? "");
-    expect(lines.length).toBe(2);
+    expect(lines.length).toBe(3);
     expect(lines[0]).toContain("N. Miss over J. Ahead");
     expect(lines[0]).toContain("0.4 pts");
     expect(lines[1]).toContain("W. Card over S. Hand");

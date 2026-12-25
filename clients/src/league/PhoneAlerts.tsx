@@ -15,7 +15,7 @@ import {
   type PushBrowser,
   type Status,
 } from "./phone-alerts";
-import { useShort } from "./use-short";
+import { useShort } from "./two-columns";
 
 /**
  * While a change is saving the controls are marked busy but not `disabled`: a disabled control

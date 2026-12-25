@@ -47,7 +47,12 @@ async function open(settings, live, tab) {
         const path = new URL(route.request().url()).pathname;
         const answer = path.endsWith("/lineup")
             ? // Names of everyday length: the longest ones may take the first job further down.
-              { ...lineupAdvice(), ...(live && { live: lineupAdvice(true).live }) }
+              // Read today: projections some days old take a line of their own over the row.
+              {
+                  ...lineupAdvice(),
+                  projectionsAt: new Date().toISOString(),
+                  ...(live && { live: lineupAdvice(true).live }),
+              }
             : path.endsWith("/waivers")
               ? // The first row is a lineup change, which has points to show.
                 { ...waiverAdvice(), irReturns: [] }

@@ -20,7 +20,7 @@ export const CHEATSHEET_CSS = `
 .cs-settings label { display: flex; flex-direction: column; gap: var(--ot-space-1); }
 .cs-settings .cs-make { min-height: var(--ot-control); padding: 0 var(--ot-space-4); border-radius: var(--ot-radius-md); border: 1px solid var(--ot-accent-edge); background: var(--ot-accent); color: var(--ot-accent-ink); font-weight: 700; }
 .cs-settings .cs-make:disabled { background: var(--ot-raised); border-color: var(--ot-line); color: var(--ot-muted); }
-.cs-slots { grid-column: 1 / -1; display: grid; gap: var(--ot-space-2); grid-template-columns: repeat(auto-fill, minmax(max(140px, min(162px, 50% - 4px)), 1fr)); border: 0; padding: 0; margin: 0; }
+.cs-slots { grid-column: 1 / -1; display: grid; gap: var(--ot-space-2); grid-template-columns: repeat(auto-fill, minmax(min(100%, max(140 * var(--ot-u), min(162px, 50% - 4px))), 1fr)); border: 0; padding: 0; margin: 0; }
 .ots-frame .cs-slots label { flex-direction: row; align-items: center; justify-content: space-between; gap: 6px; min-height: 52px; padding: 4px 4px 4px 12px; border-radius: 12px; background: linear-gradient(var(--pos), var(--pos)) 0 50% / 4px 26px no-repeat, var(--ot-inset); color: var(--ot-text); font-size: var(--ot-text-sm); font-weight: 650; line-height: 1.15; }
 .ots-frame .cs-slots label[data-none] { color: var(--ot-muted); font-weight: 500; }
 .ots-frame .cs-slots input { flex: 0 1 52px; width: 52px; min-width: 36px; padding: 0 4px; text-align: center; font-weight: 700; }
@@ -74,11 +74,11 @@ export const CHEATSHEET_CSS = `
 @media screen {
   .cs-sheet { padding: var(--ot-space-5); border-radius: 16px; font-size: var(--ot-text-base); line-height: 1.5; }
   .cs-head { align-items: center; } .cs-head h2 { flex: 1 0 100%; font: 700 var(--ot-text-title)/1.1 var(--ot-font-head); }
-  .cs-grid { gap: 20px 24px; } .cs-pos h3 { padding-bottom: 3px; border-bottom: 3px solid var(--pos, #111); font: 700 20px/1.1 var(--ot-font-head); }
+  .cs-grid { gap: 20px 24px; } .cs-pos h3 { padding-bottom: 3px; border-bottom: 3px solid var(--pos, #111); font: 700 calc(20 * var(--ot-u))/1.1 var(--ot-font-head); }
   .cs-tier { margin: 0; padding: 5px 0; } .cs-tier + .cs-tier { border-top: 1px solid #e6e1d8; }
-  .cs-windows caption { font: 700 20px/1.1 var(--ot-font-head); margin-bottom: 6px; } .cs-windows { margin-top: 24px !important; }
-  .ots-frame .cs-windows th, .ots-frame .cs-windows td { padding: 7px 8px; border: 0; border-bottom: 1px solid #e6e1d8; font-size: 13px; } .ots-frame .cs-windows thead th { background: #f4f0e8; }
-  .cs-foot { font-size: 12px; }
+  .cs-windows caption { font: 700 calc(20 * var(--ot-u))/1.1 var(--ot-font-head); margin-bottom: 6px; } .cs-windows { margin-top: 24px !important; }
+  .ots-frame .cs-windows th, .ots-frame .cs-windows td { padding: 7px 8px; border: 0; border-bottom: 1px solid #e6e1d8; font-size: calc(13 * var(--ot-u)); } .ots-frame .cs-windows thead th { background: #f4f0e8; }
+  .cs-foot { font-size: calc(12 * var(--ot-u)); }
 }
 @media screen and (max-width: 720px) { .cs-sheet { padding: var(--ot-space-4); } .cs-head p { flex: 1 0 100%; } .cs-head button { flex: 1 1 0; } .ots-frame .cs-windows th, .ots-frame .cs-windows td { padding: 7px 5px; } }
 /* The names of the positions, to jump by: a phone only. */
@@ -98,7 +98,7 @@ export const CHEATSHEET_CSS = `
   .cs-tier + .cs-tier { border-top-color: var(--ot-line-strong); }
   .cs-tier b { position: absolute; left: 0; top: 8px; min-width: 24px; line-height: 20px; background: var(--ot-text); color: var(--ot-bg); }
   .cs-out { padding-left: 0; } .cs-out b { position: static; display: inline-block; padding: 0 6px; }
-  .cs-player { display: block; padding: 2px 0; font-size: 16px; }
+  .cs-player { display: block; padding: 2px 0; font-size: calc(16 * var(--ot-u)); }
   .cs-player small, .cs-rough, .cs-foot { color: var(--ot-muted); }
   .cs-price { color: var(--ot-text) !important; }
   .ots-frame .cs-windows th, .ots-frame .cs-windows td { color: var(--ot-text); border-bottom-color: var(--ot-line); }

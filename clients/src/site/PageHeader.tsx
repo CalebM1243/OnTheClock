@@ -8,7 +8,7 @@
  */
 import type { JSX } from "preact";
 
-import { Logo } from "../ui/common";
+import { Brand } from "./Brand";
 import { PageTitle } from "./PageTitle";
 import { ALL_PAGES, SiteNav, sectionOf, type SitePage } from "../ui/SiteNav";
 
@@ -44,7 +44,7 @@ export function PageHeader(props: {
     <>
       <header class={`ots-header${extra}`}>
         <p class="ots-logoline">
-          <Logo size={24} /> <b class="ots-brand">Handcuff</b>
+          <Brand />
         </p>
         <SiteNav current={props.page} />
       </header>

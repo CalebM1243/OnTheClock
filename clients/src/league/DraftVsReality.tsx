@@ -4,6 +4,7 @@
  * draft slot returned across the league, and a hindsight grade per team.
  */
 import { Problem } from "../site/Problem";
+import { BeforeWeekOne } from "./BeforeWeekOne";
 import { Stale } from "./Stale";
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
@@ -107,7 +108,13 @@ export function DraftVsReality(props: DraftVsRealityProps): JSX.Element {
   if (loaded.kind === "needs-key") {
     return <NeedsKey wrongKey={loaded.wrongKey} />;
   }
-  if (loaded.kind === "stale") return <Stale message={loaded.message} />;
+  if (loaded.kind === "stale") {
+    return loaded.waiting === true ? (
+      <BeforeWeekOne page="draft" message={loaded.message} />
+    ) : (
+      <Stale message={loaded.message} />
+    );
+  }
   if (loaded.kind !== "ok") {
     return (
       <Problem

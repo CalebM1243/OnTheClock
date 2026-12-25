@@ -617,6 +617,29 @@ const bothShown = {
     },
 };
 
+/** "Compare two of your players" under the best lineup, with two chosen (#1605). */
+const compareShown = {
+    prepare: bothShown.prepare,
+    act: async (page) => {
+        await bothShown.act(page);
+        await page.getByRole("button", { name: "Back" }).click();
+        const fold = page.locator("details.otl-any");
+        await fold.locator("summary").click();
+        const faces = fold.locator(".otl-any-faces button");
+        await faces.nth(0).click();
+        await faces.nth(1).click();
+        await fold.locator("table").waitFor();
+        // The matchup card's link is pressed anywhere on its card (a ::after), which the size
+        // check can't see; the card is not what is looked at here.
+        await page.locator(".otl-seeboth").evaluate((e) => e.remove());
+        // The other folds' tables are drawn as they open: open them now, and let them fade in.
+        await page.evaluate(() => {
+            for (const other of document.querySelectorAll("details")) other.open = true;
+        });
+        await page.waitForTimeout(600);
+    },
+};
+
 /** The scouting page with a (synthetic) 12-team report on it. */
 const scoutingShown = {
     prepare: (page) =>
@@ -1113,6 +1136,17 @@ async function main(colorScheme) {
             const { prepare, act } = bothShown;
             for (const line of await audit(browser, url, device, null, prepare, act))
                 problems.push(`dashboard /league/ both lineups ${name}: ${line}`);
+            screens += 1;
+        }
+        // Two of your own players compared.
+        for (const [name, device] of [
+            ["desktop", DESKTOP],
+            ["phone", PHONE],
+        ]) {
+            const url = `http://127.0.0.1:${dashboard.address().port}/league/`;
+            const { prepare, act } = compareShown;
+            for (const line of await audit(browser, url, device, null, prepare, act))
+                problems.push(`dashboard /league/ compare two ${name}: ${line}`);
             screens += 1;
         }
         // The prep board: tiers (note editor open), bargains, movers and notes.

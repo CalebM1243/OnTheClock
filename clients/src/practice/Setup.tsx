@@ -539,7 +539,7 @@ function StartButton(props: {
           You can still practice with {cant.teams} teams and {SCORING[props.scoring]} scoring.
         </p>
       )}
-      <button type="submit" disabled={props.disabled}>
+      <button type="submit" disabled={props.disabled} data-busy={props.busy}>
         {props.busy ? "The other teams are drafting…" : signedOut ? "Sign in and start" : start}
       </button>
     </>

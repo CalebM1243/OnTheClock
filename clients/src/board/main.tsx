@@ -1,6 +1,4 @@
 /** The prep board page: glue between the browser and `BoardApp`. */
-import { render } from "preact";
-
 import { DASHBOARD_CSS } from "../dashboard/styles";
 import { LEAGUE_CSS } from "../league/styles";
 import { SITE_NAV_CSS } from "../ui/SiteNav";
@@ -9,6 +7,7 @@ import { BoardApp } from "./BoardApp";
 import { PLAYER_PIC_CSS } from "../ui/player-pic.styles";
 import { BOARD_CSS } from "./styles";
 import { TAP_CSS } from "../player/Tap";
+import { render } from "../site/mount";
 
 const host = document.getElementById("app");
 if (host !== null) {

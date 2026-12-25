@@ -23,12 +23,13 @@ export function Loading(props: {
   readonly children: string;
   /** Drops the waiting request and sends a new one; without it there is no button. */
   readonly onAgain?: (() => void) | undefined;
-  /** The shapes drawn above the sentence: what is coming (default: a card and rows). */
-  readonly shape?: "card" | "rows" | "both" | undefined;
+  /** The shapes drawn above the sentence: what is coming (default: a card and rows). "none"
+   * where the page draws its own. */
+  readonly shape?: "card" | "rows" | "both" | "none" | undefined;
   /** The page's sentence already says how long: no second time is added. */
   readonly timed?: boolean | undefined;
 }): JSX.Element {
-  const { onAgain } = props;
+  const { onAgain, shape = "both" } = props;
   const [slow, setSlow] = useState(false);
   const [stuck, setStuck] = useState(false);
   // Counts the taps, so the waits start over for the new request.
@@ -50,7 +51,7 @@ export function Loading(props: {
   };
   return (
     <div class="ots-loading">
-      <Skeleton shape={props.shape ?? "both"} />
+      {shape !== "none" && <Skeleton shape={shape} />}
       <p class="ots-status" role="status" data-loading tabIndex={-1}>
         {props.children}
         {stuck && canAsk ? (

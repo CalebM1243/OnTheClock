@@ -7,7 +7,7 @@
 import { Problem, ProblemRow } from "../site/Problem";
 import { GoLink, type Go } from "./GoLink";
 import { rememberKind } from "./kind";
-import type { JSX } from "preact";
+import type { ComponentChildren, JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
 import type { LineupOut, WaiverAdvice } from "../core/api.gen";
@@ -22,12 +22,12 @@ import { WithBoth } from "./WithBoth";
 import { RAIN_RETRY_MS, ReadAt } from "./Lineup";
 import { loadLineup, type LoadedLineup } from "./lineup-load";
 import { Loading } from "./Loading";
-import { Freshness, useLiveRead, type Fresh, type LiveRead } from "./keep-current";
+import { Freshness, Since, useLiveRead, type Fresh, type LiveRead } from "./keep-current";
 import { isOld } from "./age";
 import { ageText, loadAdvice, loadChoice, loadEspnAdvice, type Failure, type Loaded } from "./load";
-import { BYE_HEADING, onBye } from "./playoff-week";
 import { ChanceContext } from "./chance-seen";
 import { coverTexts } from "./cover";
+import { BYE_HEADING, onBye } from "./playoff-week";
 import { NoLeague, useChosenLeague } from "./Moves";
 import { NeedsKey } from "./NeedsKey";
 import { Sure } from "./Sure";
@@ -37,8 +37,10 @@ import { Starters } from "./Starters";
 import { outOf } from "./guillotine-week";
 import { KnockedOut } from "./KnockedOut";
 import { LEAGUE_OVER, nothingToDo, workOut, type Job, type Pickups, type Work } from "./this-week";
-import { useShort } from "./use-short";
+import { useShort, useTwoColumns } from "./two-columns";
 import type { LeagueTab, TabProps } from "./types";
+import { useSlide } from "../ui/motion";
+import { WIDE_FROM } from "../site/wide";
 import { WEEK_CSS } from "./week.styles";
 import { autoRefreshMs, lookAgainText, LockNote } from "./Waivers";
 
@@ -121,7 +123,7 @@ function JobRow(props: {
 }): JSX.Element {
   const { job } = props;
   return (
-    <li>
+    <li data-row>
       {/* The row opens its tab and each tag its sentence: buttons side by side, the row's own
           stretched under the others. */}
       <div class="otl-job">
@@ -186,7 +188,7 @@ function Missing(props: {
     return (
       <>
         <Shapes rows={2} />
-        <Loading>{`Reading your ${props.name}…`}</Loading>
+        <Loading shape="none">{`Reading your ${props.name}…`}</Loading>
       </>
     );
   }
@@ -316,16 +318,19 @@ function Group(props: {
 }
 
 /** Who must leave injured reserve (first, so it needs no name), the lineup jobs, then the
- * pickups, each under its name. */
+ * pickups, each under its name. With the pickups in a card of their own, who must leave
+ * injured reserve goes there too: nobody can be added before, and nothing here moves. */
 function Rows(props: {
   readonly w: Work;
+  /** The pickups stand in a card of their own beside this one. */
+  readonly beside: boolean;
   readonly go?: Go;
   readonly onOpen: (id: string) => void;
 }): JSX.Element {
-  const { w, onOpen } = props;
-  const pickups = w.picked?.pickups ?? [];
+  const { w, beside, onOpen } = props;
+  const pickups = beside ? [] : (w.picked?.pickups ?? []);
   const groups = [
-    { name: null, jobs: w.ir },
+    { name: null, jobs: beside ? [] : w.ir },
     { name: onBye(w.mine) ? BYE_HEADING : "Your lineup", jobs: w.jobs },
     { name: "Pickups", jobs: pickups },
   ].filter((group) => group.jobs.length > 0);
@@ -340,9 +345,38 @@ function Rows(props: {
           onOpen={onOpen}
         />
       ))}
-      {(w.jobs.length > 0 || changes > 0) && <GoLink go={props.go} changes={changes} />}
-      {w.picked !== null && <PickupNotes picked={w.picked} onOpen={onOpen} />}
+      {(w.jobs.length > 0 || changes > 0) && (
+        <GoLink
+          go={props.go}
+          changes={changes}
+          others={beside && (w.picked?.pickups.length ?? 0) > 0}
+        />
+      )}
+      {w.picked !== null && !beside && <PickupNotes picked={w.picked} onOpen={onOpen} />}
     </>
+  );
+}
+
+/** On a wide screen, the pickups beside the lineup moves; shapes until they are in. */
+function PickupsCard(props: {
+  readonly ir: Work["ir"];
+  readonly picked: Pickups | null;
+  readonly onOpen: (id: string) => void;
+  readonly onAgain: () => void;
+}): JSX.Element {
+  const { picked, onOpen } = props;
+  return (
+    <section class="ots-card otl-week" aria-labelledby="otl-pickups-title">
+      <h2 id="otl-pickups-title">Pickups</h2>
+      {picked === null ? (
+        <Missing name="waiver moves" loaded={null} onAgain={props.onAgain} />
+      ) : (
+        <>
+          <Group name={null} jobs={[...props.ir, ...picked.pickups]} onOpen={onOpen} />
+          <PickupNotes picked={picked} onOpen={onOpen} />
+        </>
+      )}
+    </section>
   );
 }
 
@@ -356,6 +390,7 @@ function Foot(props: {
   readonly theirs: WaiverAdvice | null;
   readonly platform: TabProps["platform"];
   readonly now: number;
+  readonly read: Fresh | undefined;
   /** A pickup is listed above. */
   readonly pickups: boolean;
 }): JSX.Element {
@@ -386,7 +421,11 @@ function AboutWeek(props: Parameters<typeof Foot>[0]): JSX.Element {
       ? null
       : theirs.moves.some((move) => typeof move.weeksLeft === "number");
   return (
-    <About age={ageText((mine ?? theirs)?.projectionsAt ?? null, props.now)}>
+    <About
+      state={
+        <Since read={props.read} at={(mine ?? theirs)?.projectionsAt ?? null} now={props.now} />
+      }
+    >
       {mine?.notes
         .filter((note) => note.startsWith(AVERAGED_START))
         .map((note) => (
@@ -428,18 +467,6 @@ function goneCard(props: {
       />
     </div>
   );
-}
-
-/** The starters' card. Before the first kickoff the faces say nothing the lineup jobs over
- * them don't: in one column they wait for the scores, or for a week with no lineup job. */
-function Faces(props: {
-  readonly lineup: LineupOut;
-  readonly w: Work;
-  readonly onOpen: (id: string) => void;
-}): JSX.Element | null {
-  const { lineup, w, onOpen } = props;
-  const spare = useShort() && w.jobs.length > 0 && stageOf(lineup) === "before";
-  return spare ? null : <Starters lineup={lineup} onOpen={() => onOpen("lineup")} />;
 }
 
 /** How last week ended, until the next one starts: a tap opens that week's recap. While it
@@ -490,6 +517,7 @@ function WeekFoot(props: ViewProps): JSX.Element {
       theirs={w.theirs}
       platform={props.platform}
       now={props.now}
+      read={props.read}
       pickups={w.adds}
     />
   );
@@ -508,7 +536,11 @@ function Underfoot(props: ViewProps): JSX.Element | null {
 /** What there is to do. With nothing, and starters to show, it is one flat row, so their
  * points are on the first screen; the foot then stands under them. */
 function Jobs(
-  props: ViewProps & { readonly go: Go | undefined; readonly withStarters: boolean },
+  props: ViewProps & {
+    readonly go: Go | undefined;
+    readonly withStarters: boolean;
+    readonly beside: boolean;
+  },
 ): JSX.Element {
   const { w, go, lineup, advice } = props;
   const nothing = isQuiet(w);
@@ -521,10 +553,12 @@ function Jobs(
       >
         <Head week={w.week} mine={w.mine} hidden={flat} />
         {props.notice}
-        <Rows w={w} onOpen={props.onOpen} {...(go ? { go } : {})} />
-        {w.waiting && <Loading>Checking pickups against your lineup…</Loading>}
+        <Rows w={w} beside={props.beside} onOpen={props.onOpen} {...(go ? { go } : {})} />
+        {w.waiting && <Loading shape="none">Checking pickups against your lineup…</Loading>}
         <Missing name="lineup" loaded={lineup} onAgain={props.onAgain} />
-        <Missing name="waiver moves" loaded={advice} onAgain={props.onAgain} />
+        {!(props.beside && advice === null) && (
+          <Missing name="waiver moves" loaded={advice} onAgain={props.onAgain} />
+        )}
         {nothing && (
           <div class="otl-calm">
             <CalmMark />
@@ -533,6 +567,53 @@ function Jobs(
         )}
         {!flat && <WeekFoot {...props} />}
       </section>
+    </div>
+  );
+}
+
+/** Whether the pickups go beside the lineup moves on a wide screen: when there are both. While
+ * the pickups are on their way their place is kept and the starters under it wait, so nothing
+ * on the screen moves when they land. */
+function pickupsBeside(w: Work, waits: boolean): boolean {
+  return (
+    w.jobs.length > 0 && (waits || (w.picked !== null && w.ir.length + w.picked.pickups.length > 0))
+  );
+}
+
+/** Beside what there is to do: the pickups, when they go there, then the starters. */
+function Side(
+  props: ViewProps & { readonly best: LineupOut; readonly beside: boolean },
+): JSX.Element | null {
+  const { w, best, beside, onOpen } = props;
+  // Before the first kickoff the faces say nothing the lineup jobs over them don't: in one
+  // column they wait for the scores, or for a week with no lineup job.
+  const spare = useShort() && w.jobs.length > 0 && stageOf(best) === "before";
+  if (spare) return null;
+  return (
+    <div class="otl-weekside">
+      {beside && (
+        <PickupsCard ir={w.ir} picked={w.picked} onOpen={onOpen} onAgain={props.onAgain} />
+      )}
+      {!(beside && props.advice === null) && (
+        <Starters lineup={best} onOpen={() => onOpen("lineup")} />
+      )}
+    </div>
+  );
+}
+
+/** The page around its cards. A job that is done goes, and everything under it moves up. */
+function Page(props: {
+  readonly w: Work;
+  /** Both answers are in: until then rows come, and nothing is done. */
+  readonly settled: boolean;
+  readonly children: ComponentChildren;
+}): JSX.Element {
+  const { w } = props;
+  const jobs = [...w.ir, ...w.jobs, ...(w.picked?.pickups ?? [])].map((job) => job.key).join();
+  const page = useSlide<HTMLDivElement>(props.settled ? jobs : null, true);
+  return (
+    <div ref={page} class="otl-weekpage" data-wide={w.mine !== null && w.mine.best.length > 0}>
+      {props.children}
     </div>
   );
 }
@@ -547,6 +628,8 @@ export function ThisWeekView(props: {
   readonly last?: LastWeek | null;
   /** It is still being read, and there is likely to be a row. */
   readonly lastComing?: boolean;
+  /** The two live reads as one. */
+  readonly read?: Fresh;
   /** The league's id, for the link to where the changes are made. */
   readonly leagueId?: string;
   readonly onOpen: (id: string) => void;
@@ -558,12 +641,14 @@ export function ThisWeekView(props: {
     props.leagueId === undefined
       ? undefined
       : { platform: props.platform, leagueId: props.leagueId };
+  const wide = useTwoColumns(WIDE_FROM);
   const instead = insteadOfWeek(props);
   if (instead !== null) return instead;
   const w = workOut(lineup, advice, props.platform);
   const best = w.mine !== null && w.mine.best.length > 0 ? w.mine : null;
+  const beside = wide && best !== null && pickupsBeside(w, advice === null);
   return (
-    <div class="otl-weekpage" data-wide={best !== null}>
+    <Page w={w} settled={lineup !== null && advice !== null}>
       <LastWeekRow
         last={props.last}
         coming={props.lastComing === true}
@@ -583,10 +668,10 @@ export function ThisWeekView(props: {
           site={props.platform}
         />
       )}
-      <Jobs {...props} w={w} go={go} withStarters={best !== null} />
-      {best !== null && <Faces lineup={best} w={w} onOpen={props.onOpen} />}
+      <Jobs {...props} w={w} go={go} withStarters={best !== null} beside={beside} />
+      {best !== null && <Side {...props} w={w} best={best} beside={beside} />}
       {best !== null && <Underfoot {...props} w={w} />}
-    </div>
+    </Page>
   );
 }
 
@@ -605,20 +690,25 @@ function ThisWeekPanel(props: TabProps): JSX.Element {
   return <WeekLoaded {...props} leagueId={leagueId} />;
 }
 
-/** One "checking" line while either answer is being read again (with the older time), and a
- * failure notice for each answer that could not be had, since those name different things. */
-function Notices(props: { readonly lineup: Fresh; readonly advice: Fresh }): JSX.Element {
-  const { lineup, advice } = props;
+/** Both reads as one: "checking" while either is on its way, as old as the older one. */
+function together(lineup: Fresh, advice: Fresh): Fresh {
   const times = [lineup.arrivedAt, advice.arrivedAt].filter((t): t is number => t !== null);
-  const checking = {
+  return {
     arrivedAt: times.length === 0 ? null : Math.min(...times),
     checking: lineup.checking || advice.checking,
+    again: lineup.again === true && advice.again === true,
     failed: false,
     refresh: lineup.refresh,
   };
+}
+
+/** One "checking" line while either answer is being read again, and a failure notice for
+ * each answer that could not be had, since those name different things. */
+function Notices(props: { readonly lineup: Fresh; readonly advice: Fresh }): JSX.Element {
+  const { lineup, advice } = props;
   return (
     <>
-      <Freshness read={checking} what="" />
+      <Freshness read={together(lineup, advice)} what="" />
       <Freshness
         read={{ ...lineup, checking: false, failed: lineup.failed && !lineup.checking }}
         what="a newer lineup"
@@ -654,6 +744,7 @@ function WeekLoaded(props: TabProps & { readonly leagueId: string }): JSX.Elemen
           advice={advice.loaded}
           {...lastShown(last, props.now(), mine?.week)}
           notice={<Notices lineup={lineup} advice={advice} />}
+          read={together(lineup, advice)}
           platform={platform}
           leagueId={leagueId}
           onOpen={props.onOpenTab ?? (() => undefined)}

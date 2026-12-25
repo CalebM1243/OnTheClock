@@ -354,7 +354,7 @@ async function main() {
 
         // The stats page, with the key the dashboard remembered, fits a phone.
         await page.goto(`${serverUrl}/stats/index.html`);
-        await page.getByText("Points per season over the real manager", { exact: true }).waitFor();
+        await page.getByText("By season, with and without pick odds").waitFor();
         check(
             (await fits(page)) && (await page.locator("svg.ots-chart").count()) === 8,
             "the stats page uses the remembered key, draws its charts and fits a phone",

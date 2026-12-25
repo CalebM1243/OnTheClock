@@ -48,6 +48,9 @@ function writeCount(store: TextStore, count: Count): void {
   }
 }
 
+/** How many leagues this browser knows of, at least one. */
+export const knownLeagues = (store: TextStore): number => readCount(store)?.n || 1;
+
 /** Two leagues or more, as far as this browser knows. */
 export const hasSeveral = (store: TextStore): boolean => (readCount(store)?.n ?? 0) > 1;
 

@@ -441,13 +441,13 @@ describe("the report tab", () => {
     expect(flex.querySelector(".op-pic")).toBeNull();
   });
 
-  it("leads on to the team only where the page has one and the draft is a league's", () => {
+  it("leads on to the season only where the page has one and the draft is a league's", () => {
     const panel = (state: DraftState, teamPage?: string) => {
       cleanup();
       const page = teamPage === undefined ? {} : { teamPage };
       const view = buildView(state, 7, NOW);
       render(<Panel view={view} onChooseSlot={vi.fn()} onRetry={vi.fn()} {...page} />);
-      return screen.queryByRole("link", { name: "See your team" });
+      return screen.queryByRole("link", { name: "Go to your leagues" });
     };
     const league = withReport();
     const link = panel(league, "/app/league/")!;

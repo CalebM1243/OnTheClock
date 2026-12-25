@@ -187,6 +187,7 @@ export function Starters(props: {
   const title = lineup.startersKnown ? "Your starters" : "Best lineup";
   const current = stageOf(lineup) !== "read";
   const line = startersLine(lineup, current);
+  const starters = setStarters(lineup);
   const gameDay = lineup.best.some(
     ({ player }) => player !== null && seatStage(player) !== "before",
   );
@@ -207,8 +208,11 @@ export function Starters(props: {
         <h2 id="otl-starters-title">{title}</h2>
         <Icon name="chevron-right" />
       </div>
-      <ul class="otl-faces">
-        {setStarters(lineup).map((starter, i) => (
+      <ul
+        class="otl-faces"
+        style={{ "--all": starters.length, "--half": Math.ceil(starters.length / 2) }}
+      >
+        {starters.map((starter, i) => (
           <Face
             key={`${starter.player?.playerId ?? "empty"}-${i}`}
             starter={starter}
