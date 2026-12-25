@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
@@ -14,6 +16,7 @@ from ontheclock.adapters.sleeper.client import (
 )
 from ontheclock.config import Settings
 from ontheclock.dynasty.trade_value import Chart, ChartPlayer, TradeFormat, load_chart_file
+from ontheclock.lineups.sleeper import LineupService
 from ontheclock.main import create_app
 from ontheclock.waivers.roster_size import extra_players
 from tests.conftest import FakeSleeperAPI
@@ -35,6 +38,8 @@ ROWS = [
     _row("q1", "QB", 20), _row("r1", "RB", 14), _row("r2", "RB", 2, status="IR"),
     _row("w1", "WR", 12), _row("w2", "WR", 3), _row("b1", "RB", 1), _row("b2", "WR", 0.5),
     _row("kid", "WR", 0.2, years=0), _row("old", "WR", 9), _row("fa", "RB", 15),
+    _row("k1", "K", 9), _row("k2", "K", 7), _row("d1", "DEF", 8), _row("d2", "DEF", 6),
+    _row("lb", "LB", 5),
 ]  # fmt: skip
 
 FULL = ["q1", "r1", "r2", "w1", "w2"]
@@ -107,12 +112,23 @@ def test_players_in_reserve_or_on_the_taxi_squad_do_not_count(league: FakeSleepe
     assert "overRoster" not in _get(ROUTE)
 
 
-@pytest.mark.parametrize(("taxi_slots", "offered"), [(1, ["kid"]), (0, [])], ids=["room", "none"])
-def test_a_rookie_may_move_while_the_taxi_squad_has_room(
-    league: FakeSleeperAPI, taxi_slots: int, offered: list[str]
+@pytest.mark.parametrize(
+    ("taxi_slots", "season_type", "offered"),
+    [(1, "pre", ["kid"]), (0, "pre", []), (1, "regular", [])],
+    ids=["room", "none", "season-on"],
+)
+def test_a_rookie_may_move_to_the_taxi_squad_only_before_week_1(
+    league: FakeSleeperAPI, taxi_slots: int, season_type: str, offered: list[str]
 ) -> None:
-    _serve(league, [*FULL, "kid"], {"taxi_slots": taxi_slots})
-    over = _get(LINEUP)["overRoster"]
+    # The league's own deadline isn't documented, so none is offered once games count.
+    _serve(league, [*FULL, "kid"], {"taxi_slots": taxi_slots, "taxi_deadline": 4})
+    if season_type == "pre":
+        state = league.responses["/state/nfl"]
+        opener = (datetime.now(UTC) + timedelta(days=3)).date().isoformat()
+        league.responses["/state/nfl"] = {
+            **state, "season_type": "pre", "week": 1, "season_start_date": opener
+        }  # fmt: skip
+    over = _get(ROUTE)["overRoster"]
     assert _names(over["taxi"]) == offered
 
 
@@ -163,6 +179,29 @@ def test_a_dynasty_league_drops_by_trade_value_not_this_seasons_points(
     assert _names(over["drop"]) == ["old", "kid"]
 
 
+@pytest.mark.parametrize(
+    ("spots", "extra", "named"),
+    [
+        (["K"], ["k1"], ["kid"]),
+        (["DEF"], ["d1"], ["kid"]),
+        (["K"], ["k1", "k2"], ["k2", "kid"]),
+        (["DEF"], ["d1", "d2"], ["d2", "kid"]),
+        ([], ["k1"], ["k1", "kid"]),
+        (["LB"], ["lb"], ["kid"]),
+    ],
+    ids=["kicker", "defense", "second-kicker", "second-defense", "no-spot", "defender"],
+)
+def test_a_dynasty_league_never_names_a_kicker_or_defense_it_needs(
+    league: FakeSleeperAPI, monkeypatch: pytest.MonkeyPatch,
+    spots: list[str], extra: list[str], named: list[str],
+) -> None:  # fmt: skip
+    # None of these are in the trade values. With a fifth starting spot ten are kept.
+    _chart(monkeypatch, [*KEPT, "x1", "x2", "kid"])
+    _serve(league, [*FULL, "kid", *extra], {"type": 2})
+    league.responses[f"/league/{LEAGUE}"]["roster_positions"] = [*FIVE, *spots]
+    assert _names(_get(ROUTE)["overRoster"]["drop"]) == named
+
+
 def test_a_keeper_league_never_names_a_kept_player(
     league: FakeSleeperAPI, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -207,6 +246,41 @@ def test_the_pages_still_come_when_naming_someone_fails(
     _serve(league, [*FULL, "b2"])
     over = _get(route)["overRoster"]
     assert (over["count"], over["drop"]) == (1, [])
+
+
+def _never(monkeypatch: pytest.MonkeyPatch) -> list[int]:
+    """The waiver read never answers; how often it was asked."""
+    asked: list[int] = []
+
+    async def stuck(*args: Any, **kwargs: Any) -> None:
+        asked.append(1)
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr("ontheclock.waivers.service.WaiverService.advice_inputs", stuck)
+    return asked
+
+
+def test_the_lineup_page_does_not_wait_long_for_whom_to_drop(
+    league: FakeSleeperAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked = _never(monkeypatch)
+    monkeypatch.setattr("ontheclock.waivers.service.OVER_SECONDS", 0.05)
+    _serve(league, [*FULL, "b2"])
+    over = _get(LINEUP)["overRoster"]
+    assert (over["count"], over["drop"], asked) == (1, [], [1])
+
+
+def test_the_kickoff_alert_asks_only_how_many(
+    league: FakeSleeperAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _serve(league, [*FULL, "b2"])
+    with _api() as api:
+        api.get(ROUTE, params={"user": "nobody"})  # makes the service
+        asked = _never(monkeypatch)
+        service = LineupService(api.app.state.waivers)  # type: ignore[attr-defined]
+        week = asyncio.run(asyncio.wait_for(service.week(LEAGUE, "me_user", drops=False), 20))
+    assert week.over is not None
+    assert (week.over.count, list(week.over.drop), asked) == (1, [], [])
 
 
 def test_an_over_team_costs_no_second_read_of_the_league(league: FakeSleeperAPI) -> None:

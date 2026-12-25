@@ -31,3 +31,5 @@ class AdviceInputs:
     forecast: WednesdayOutlook | None
     keeps: bool = False
     """The league keeps players from year to year."""
+    before_week_1: bool = False
+    """The regular season hasn't started."""

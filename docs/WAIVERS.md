@@ -1098,7 +1098,12 @@ that he is still held back at that run.
   answers carry `overRoster`: how many, whom to drop (the helper's cheapest drop one after
   another; in a dynasty league the lowest trade value; never a kept player, and nobody
   when the trade values can't be read), and who may go to a free injured-reserve or taxi
-  spot instead (`waivers/roster_size.py`). The moves and their numbers don't change.
+  spot instead (`waivers/roster_size.py`). Trade values cover only quarterbacks, running
+  backs, receivers and tight ends: in a dynasty league a kicker or defense beyond the
+  league's spots for one is named first, and one the lineup needs, or a defender, never.
+  The taxi squad is offered only before week 1: leagues close it on a day of their own, and
+  what Sleeper's `taxi_deadline` numbers mean isn't documented. The Lineup page waits five
+  seconds for the names, then says only how many. The moves and their numbers don't change.
 * **ESPN.** ESPN's own `status` for the player: `FREEAGENT` or `WAIVERS`. A
   `waiverProcessDate` that has passed since the read counts as free. A free agent whose
   game has started since the read, and any read from an older extension, is unknown.

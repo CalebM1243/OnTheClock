@@ -310,6 +310,15 @@ def _settings_unless_over(league: Mapping[str, Any], week: int, teams: int) -> d
     return settings
 
 
+OVER_SECONDS = 5.0
+"""The longest the Lineup page waits to hear whom to drop."""
+
+
+def _count_alone(league: Mapping[str, Any], team: Mapping[str, Any]) -> OverRoster | None:
+    count = extra_players(league, team)
+    return OverRoster(count, pickups_only=pickups_only(league)) if count else None
+
+
 class WaiverService:
     def __init__(
         self,
@@ -635,15 +644,20 @@ class WaiverService:
         refresh: bool = False,
         lines: GameLines | None = None,
         owner: bool = False,
+        leave_out: frozenset[Position] = frozenset(),
+        names: bool = True,
     ) -> tuple[LiveAdvice, OverRoster | None]:
-        """:meth:`advice`, and what to do first when the team holds too many players."""
+        """:meth:`advice`, and what to do first when the team holds too many players.
+        ``names``: also work out whom to drop."""
         read = await self.advice_inputs(
-            league_id, username, refresh=refresh, lines=lines, owner=owner
+            league_id, username, refresh=refresh, lines=lines, owner=owner, leave_out=leave_out
         )
         advice = await self._advised(league_id, read)
         gone = read.chop is not None and read.team.get("roster_id") in read.chop.gone
         if gone or not extra_players(read.league, read.team):
             return advice, None
+        if not names:
+            return advice, _count_alone(read.league, read.team)
         return advice, await self._drops(read, owner=owner)
 
     async def over_roster(
@@ -654,18 +668,21 @@ class WaiverService:
         team: Mapping[str, Any],
         *,
         owner: bool = False,
+        names: bool = True,
     ) -> OverRoster | None:
         """For pages that don't work out waiver advice; reads nothing more unless the
-        team is over. The count alone when the rest can't be worked out."""
-        count = extra_players(league, team)
-        if not count:
-            return None
+        team is over. The count alone when the rest can't be worked out in
+        :data:`OVER_SECONDS`, or without ``names``."""
+        alone = _count_alone(league, team)
+        if alone is None or not names:
+            return alone
         try:
-            read = await self.advice_inputs(league_id, username, owner=owner)
+            async with asyncio.timeout(OVER_SECONDS):
+                read = await self.advice_inputs(league_id, username, owner=owner)
+                return await self._over_roster(read, owner=owner)
         except Exception as exc:  # the page it rides on must still come
             _log.warning("who to drop wasn't worked out (%s)", type(exc).__name__)
-            return OverRoster(count, pickups_only=pickups_only(league))
-        return await self._drops(read, owner=owner)
+            return alone
 
     async def _drops(self, read: AdviceInputs, *, owner: bool) -> OverRoster | None:
         """:meth:`_over_roster`, or the count alone: the page it rides on must still come."""
@@ -673,8 +690,7 @@ class WaiverService:
             return await self._over_roster(read, owner=owner)
         except Exception as exc:
             _log.warning("who to drop wasn't worked out (%s)", type(exc).__name__)
-            count = extra_players(read.league, read.team)
-            return OverRoster(count, pickups_only=pickups_only(read.league))
+            return _count_alone(read.league, read.team)
 
     async def _over_roster(self, read: AdviceInputs, *, owner: bool) -> OverRoster | None:
         inputs = read.inputs
@@ -695,6 +711,10 @@ class WaiverService:
             values=None if chart is None else {p.player_id: p.value for p in chart.players},
             keeps=read.keeps,
             kept=inputs["keep"],
+            # Leagues close the taxi squad on a day of their own, mostly before week 1. What
+            # Sleeper's ``taxi_deadline`` numbers mean isn't documented (in 539 leagues of
+            # 2025: 4 in 483, 0 in 55, 1 in one), so none is offered once the season is on.
+            taxi_open=read.before_week_1,
         )
 
     async def _advised(self, league_id: str, read: AdviceInputs) -> LiveAdvice:
@@ -838,7 +858,7 @@ class WaiverService:
         )
         return AdviceInputs(
             inputs, chop, league, rosters, team, window, fresh, numbers.source, helper, forecast,
-            keeps=keep is not None,
+            keeps=keep is not None, before_week_1=state.get("season_type") == "pre",
         )  # fmt: skip
 
     async def _kept_for_later(

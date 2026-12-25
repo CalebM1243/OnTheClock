@@ -65,7 +65,8 @@ from ontheclock.alerts_push.sunday import (
     UNCHECKED_MINUTES as WAIVERS_UNCHECKED_MINUTES,
 )
 from ontheclock.alerts_push.webpush import Delivery, Sender
-from ontheclock.alerts_push.words import AGE_LINE, NOBODY_TO_FILL, THEN_START
+from ontheclock.alerts_push.words import AGE_LINE, DROP_FIRST, LOCKED, NOBODY_TO_FILL, THEN_START
+from ontheclock.api.over_roster import over_roster_out
 from ontheclock.api.waivers import WaiverAdvice, streamed
 from ontheclock.domain.enums import Position
 from ontheclock.inseason.seasons import finite_numbers
@@ -206,14 +207,16 @@ class SleeperWaiverReader:
     ) -> WaiverRead:
         try:
             async with asyncio.timeout(READ_SECONDS):
-                live = await self._waivers.advice(
+                live, over = await self._waivers.advice_and_roster_size(
                     league.league_id,
                     league.username,
                     lines=self._lines,
                     owner=self._owner(account),
                     leave_out=leave_out,
+                    names=False,
                 )
                 advice = await streamed(live, self._lines, live.guillotine)
+                advice = advice.model_copy(update={"over_roster": over_roster_out(over)})
         except (LeagueNotReadyError, NotFoundError):
             return WaiverRead()
         except Exception as exc:
@@ -283,7 +286,7 @@ class SleeperReader:
                 )
                 if self._clock() - read_at > STALE:
                     return Read(failed=True)
-                week = await self._lineups.week(league.league_id, league.username)
+                week = await self._lineups.week(league.league_id, league.username, drops=False)
         except (LeagueNotReadyError, NotFoundError):
             return Read()
         except Exception as exc:
@@ -323,8 +326,9 @@ def _gain(line: str) -> float:
     return float(found[1]) if found else 0.0
 
 
-LOCKED = "Drop a player first: your lineup is locked."
-"""Before everything else said of a league with too many players (issue #1634)."""
+def _locked_first(week: LineupWeek, lines: list[str]) -> list[str]:
+    locked = week.over is not None and not week.over.pickups_only
+    return [LOCKED, *lines] if locked else lines
 
 
 def _rank(line: str) -> int:
@@ -332,7 +336,7 @@ def _rank(line: str) -> int:
     starter who is out with a cover, 1 a swap, 2 anything else (couldn't check, open your
     league), 3 nobody on the bench to fill in. The ESPN age line goes with its league (see
     :func:`_footer`)."""
-    if line == LOCKED:
+    if line.startswith(DROP_FIRST):
         return -1
     if NOBODY_TO_FILL in line:
         return 3
@@ -665,6 +669,7 @@ class AlertLoop:
             if lines:
                 lines = consolation(week, lines)
                 lines = [*lines, read.note] if read.note else lines
+                lines = _locked_first(week, lines)
                 due.append(_Due(league, look.kickoff, tuple(lines), done, told))
             else:
                 await asyncio.to_thread(self.store.tell, account, league, mark, done)
@@ -918,8 +923,7 @@ class AlertLoop:
                 sent |= told_keys(alert.told)
                 lines = consolation(week, list(alert.lines))
                 lines = [*lines, read.note] if read.note else lines
-                if week.over is not None and not week.over.pickups_only:
-                    lines = [LOCKED, *lines]
+                lines = _locked_first(week, lines)
                 out.append(
                     _Due(
                         league,

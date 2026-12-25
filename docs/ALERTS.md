@@ -29,7 +29,10 @@ answer. For what locks at that kickoff:
   together (from 45 minutes before, when the inactive lists are out).
 
 A Sleeper team with too many players hears "Drop a player first: your lineup is locked."
-before the rest; it never gets a message for that alone.
+before the rest; it never gets a message for that alone. The pickup messages (Sunday, the
+late looks and the evening before a run) begin "Drop a player first: your pickups are
+locked." the same way. An alert counts the players and no more: naming the drop is a second
+read, left to the pages.
 
 "Kickoff at 1:00 PM: Player A is out. Start Player B (+8.4)." The title names the
 kickoff time, never the minutes left: the push service holds a message for a phone with

@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from datetime import datetime, time, timedelta
 
 from ontheclock.alerts_push.order import only_after, span, stands
+from ontheclock.alerts_push.words import PICKUPS_LOCKED
 from ontheclock.api.waivers import WaiverAdvice, WaiverMove, WaiverStream
 from ontheclock.waivers.addable import MONDAY, SUNDAY
 from ontheclock.waivers.matchup import EASTERN, Slate
@@ -159,4 +160,6 @@ def waiver_lines(advice: WaiverAdvice) -> list[str]:
         lines.append(_stream(swap) + caution)
     if lines and advice.ir_returns:
         lines.insert(0, f"First move {advice.ir_returns[0].player.name} out of IR.")
+    if lines and advice.over_roster is not None:
+        lines.insert(0, PICKUPS_LOCKED)
     return lines

@@ -38,7 +38,11 @@ class LineupService:
         self._waivers = waivers
         self._brackets: Brackets | None = None
 
-    async def week(self, league_id: str, username: str, *, owner: bool = False) -> LineupWeek:
+    async def week(
+        self, league_id: str, username: str, *, owner: bool = False, drops: bool = True
+    ) -> LineupWeek:
+        """``drops``: for a team over its roster limit, also work out whom to drop (a
+        second read); without it only how many."""
         client = self._waivers.client
         # Side by side; their errors are raised in the order the reads used to run.
         league_r, rosters_r, users_r, state_r, who_r = await settled(
@@ -77,7 +81,7 @@ class LineupService:
             league_name=str(league.get("name") or ""),
             playoffs=await self._playoffs(league_id, league, rosters, made),
             around=sleeper_games(matchups, rosters, users, alive=_alive(league, rosters, week)),
-            over=await self._over(league_id, username, league, rosters, made, owner=owner),
+            over=await self._over(league_id, username, league, rosters, made, owner, drops),
         )
 
     async def _over(
@@ -87,8 +91,8 @@ class LineupService:
         league: Mapping[str, Any],
         rosters: object,
         made: LineupWeek,
-        *,
         owner: bool,
+        drops: bool,
     ) -> OverRoster | None:
         """The team holding more players than the league allows; ``None`` once it is out."""
         if made.out or not isinstance(rosters, list):
@@ -99,7 +103,9 @@ class LineupService:
         )
         if mine is None:
             return None
-        return await self._waivers.over_roster(league_id, username, league, mine, owner=owner)
+        return await self._waivers.over_roster(
+            league_id, username, league, mine, owner=owner, names=drops
+        )
 
     async def _playoffs(
         self, league_id: str, league: Mapping[str, Any], rosters: Any, made: LineupWeek

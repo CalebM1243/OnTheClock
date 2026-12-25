@@ -9,6 +9,7 @@ from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
+from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.inseason.seasons import finite_numbers
 from ontheclock.waivers.addable import Add
 from ontheclock.waivers.elimination_sleeper import is_guillotine
@@ -25,6 +26,10 @@ from ontheclock.waivers.live import (
 from ontheclock.waivers.replay import NOT_ROSTER, SeatView, lineup_seats
 from ontheclock.waivers.rules import droppable
 
+VALUED = frozenset({Position.QB, Position.RB, Position.WR, Position.TE})
+"""The positions the dynasty trade values cover."""
+ONE_SPOT = {Position.K: RosterSlot.K, Position.DEF: RosterSlot.DEF}
+"""Positions with a spot of their own and no other."""
 UNDRAFTED = frozenset({"pre_draft", "drafting"})
 """League states with no roster to be over."""
 
@@ -68,6 +73,19 @@ def pickups_only(league: Mapping[str, Any]) -> bool:
     return is_guillotine(league) or finite_numbers(league.get("settings")).get("best_ball") == 1
 
 
+def _spare(view: SeatView, open_: Collection[str], gone: Collection[str]) -> str | None:
+    """The weakest kicker or defense of a team with more of them than it can start."""
+    left = [p for p in view.roster if p not in gone]
+    spare = [
+        p
+        for p in open_
+        for position, slot in ONE_SPOT.items()
+        if view.positions.get(p) == position
+        and sum(view.positions.get(q) == position for q in left) > view.seats.count(slot)
+    ]
+    return min(spare, key=lambda p: (view.knowledge.per_game(p, view.week), p), default=None)
+
+
 def who_to_drop(
     helper: Helper,
     view: SeatView,
@@ -77,7 +95,11 @@ def who_to_drop(
 ) -> list[str]:
     """``count`` drops, one after another, among ``players`` (those that can be named).
     ``values``: a dynasty league's trade values, lowest dropped first; ``None`` otherwise,
-    and the helper's cheapest drop is taken. Kept and locked players are never named."""
+    and the helper's cheapest drop is taken. Kept and locked players are never named.
+
+    Trade values hold no kickers, defenses or defenders, which is not to say they are worth
+    nothing. A kicker or defense beyond the league's spots for one goes first; those the
+    lineup needs are never named, nor is a defender."""
     held = set(view.roster) & set(players)
     out: list[str] = []
     for _ in range(count):
@@ -85,7 +107,11 @@ def who_to_drop(
             pick = helper.cheapest_drop(view, held)
         else:
             open_ = [p for p in held - set(view.locked) if droppable(view, p)]
-            pick = min(open_, key=lambda p: (values.get(p, 0.0), p), default=None)
+            pick = _spare(view, open_, set(out)) or min(
+                (p for p in open_ if view.positions.get(p) in VALUED),
+                key=lambda p: (values.get(p, 0.0), p),
+                default=None,
+            )
         if pick is None:
             break
         out.append(pick)
@@ -143,10 +169,12 @@ def over_roster(
     values: Mapping[str, float] | None,
     keeps: bool,
     kept: Collection[str],
+    taxi_open: bool,
 ) -> OverRoster | None:
     """``inputs``: the arguments the advice gave :func:`~ontheclock.waivers.live.advise`.
     ``keeps`` with nobody ``kept`` (the values couldn't be read) names no drop: this
-    season's points would cut a prospect first."""
+    season's points would cut a prospect first. ``taxi_open``: players may still be moved
+    to the taxi squad."""
     count = extra_players(league, team)
     if not count:
         return None
@@ -154,10 +182,10 @@ def over_roster(
     helper, view, players = _worked_out(inputs)
     names: list[str] = []
     dynasty = settings.get("type") == DYNASTY
-    if not keeps or kept:
-        by_value = (values or {}) if dynasty else None
-        names = who_to_drop(helper, view, count, players, by_value)
-    free_taxi = max(0, int(settings.get("taxi_slots", 0)) - len(ids(team, "taxi")))
+    if (not keeps or kept) and not (dynasty and values is None):
+        names = who_to_drop(helper, view, count, players, values if dynasty else None)
+    slots = int(settings.get("taxi_slots", 0)) if taxi_open else 0
+    free_taxi = max(0, slots - len(ids(team, "taxi")))
     movable = [p for p in view.roster if p in players and p not in view.locked]
     to_ir = [p for p in stash if p in movable][: max(0, open_ir)]
     young = [p for p in movable if p in rookies and p not in to_ir] if free_taxi else []
