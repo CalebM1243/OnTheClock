@@ -371,7 +371,7 @@ describe("the page of all leagues", () => {
     visit(at);
     await waitFor(() => expect(sum()).toBe("1 league needs something"));
     await waitFor(() =>
-      expect(names().slice(0, 4)).toEqual(["Now", "Later", "Tonight", "No date"]),
+      expect(names().slice(0, 4)).toEqual(["Now", "Later", "No date", "Tonight"]),
     );
     expect(said("Later")).toMatch(/Drafts \w{3}, Jan [89], \d+:00 [AP]M/);
     expect(said("No date")).toContain("Hasn't drafted yet");

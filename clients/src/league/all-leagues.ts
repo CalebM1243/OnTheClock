@@ -40,6 +40,8 @@ export interface MyLeague {
   /** Its draft is still to come; `draftAt` (ms) when a date is set. */
   readonly undrafted: boolean;
   readonly draftAt: number | null;
+  /** Its draft is running now. */
+  readonly onNow?: boolean;
   readonly over: boolean;
   /** ESPN: when the league was last read there. */
   readonly readAt: string | null;
@@ -118,6 +120,7 @@ async function sleeperLeagues(at: Server, username: string | null): Promise<MyLe
     username,
     undrafted: l.status === "pre_draft" || l.status === "drafting",
     draftAt: null, // the list does not say when
+    onNow: l.status === "drafting",
     over: l.status === "complete",
     readAt: null,
   }));
