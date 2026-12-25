@@ -16,15 +16,26 @@ MAX_TRAIL = 22
 
 
 @dataclass(frozen=True)
+class CardPlayer:
+    """A player as the pages draw him: the site's id finds his picture, and the position
+    and NFL team (None for one no longer listed) his colors."""
+
+    player_id: str
+    name: str
+    position: str | None = None
+    team: str | None = None
+
+
+@dataclass(frozen=True)
 class CardSide:
     team: int
     gets: tuple[str, ...]
     gives: tuple[str, ...]
     gain: float
     weeks: int
-    gets_photos: tuple[str, ...] = ()
-    gives_photos: tuple[str, ...] = ()
-    """Headshot addresses lined up with gets and gives ("" where there is none)."""
+    gets_players: tuple[CardPlayer, ...] = ()
+    gives_players: tuple[CardPlayer, ...] = ()
+    """The same players as gets and gives, in the same order, with what draws them."""
     first_week: int | None = None
     trail: tuple[float, ...] = ()
     """Running total of the gain after each week counted from first_week on."""
@@ -65,7 +76,7 @@ def card_of(
     weeks_graded: int,
     team_names: Mapping[int, str] | None = None,
     data: SeasonData | None = None,
-    photo: Callable[[str], str] = lambda _player: "",
+    about: Callable[[str], tuple[str | None, str | None]] = lambda _player: (None, None),
     whatif: WhatIf | None = None,
     regret: RegretCard | None = None,
     *,
@@ -73,7 +84,7 @@ def card_of(
 ) -> Card:
     moves = tuple(
         sorted(
-            (_move(grade, names, photo) for grade in report.grades),
+            (_move(grade, names, about) for grade in report.grades),
             key=lambda m: (-abs(m.swing), m.week),
         )
     )
@@ -90,20 +101,24 @@ def card_of(
     )
 
 
-def _move(grade: MoveGrade, names: Mapping[str, str], photo: Callable[[str], str]) -> CardMove:
+def _move(
+    grade: MoveGrade,
+    names: Mapping[str, str],
+    about: Callable[[str], tuple[str | None, str | None]],
+) -> CardMove:
     sides = []
     for side, graded in zip(grade.move.sides, grade.sides, strict=True):
-        gets, gets_photos = _named(side.gets, names, photo)
-        gives, gives_photos = _named(side.gives, names, photo)
+        gets = _players(side.gets, names, about)
+        gives = _players(side.gives, names, about)
         sides.append(
             CardSide(
                 side.team,
-                gets,
-                gives,
+                tuple(p.name for p in gets),
+                tuple(p.name for p in gives),
                 round(graded.gain, 1),
                 graded.weeks,
-                gets_photos,
-                gives_photos,
+                gets,
+                gives,
                 graded.first_week,
                 tuple(round(v, 1) for v in graded.trail[:MAX_TRAIL]),
                 graded.trail_weeks[:MAX_TRAIL],
@@ -114,9 +129,13 @@ def _move(grade: MoveGrade, names: Mapping[str, str], photo: Callable[[str], str
     )
 
 
-def _named(
-    players: frozenset[str], names: Mapping[str, str], photo: Callable[[str], str]
-) -> tuple[tuple[str, ...], tuple[str, ...]]:
-    pairs = sorted((names.get(p, "Unknown player"), photo(p)) for p in players)
-    pairs = pairs[:MAX_NAMES_PER_SIDE]
-    return tuple(n for n, _ in pairs), tuple(u for _, u in pairs)
+def _players(
+    players: frozenset[str],
+    names: Mapping[str, str],
+    about: Callable[[str], tuple[str | None, str | None]],
+) -> tuple[CardPlayer, ...]:
+    found = sorted(
+        (CardPlayer(p, names.get(p, "Unknown player"), *about(p)) for p in players),
+        key=lambda c: (c.name, c.player_id),
+    )
+    return tuple(found[:MAX_NAMES_PER_SIDE])

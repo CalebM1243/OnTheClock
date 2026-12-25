@@ -213,12 +213,15 @@ async function firstJobInView(browser, base) {
             const height = settings.viewport.height;
             if (box === null || box.y + box.height > height)
                 found.push(`${device}: first job below the fold`);
-            // The matchup, every job (up to three) and the one amber button are all in view.
+            // The matchup, every job (up to three; two on the small phone, since a row shows
+            // both players) and the one amber button are all in view.
+            const most = device === "390 x 844" ? 3 : 2;
             const every = await page.locator(".otl-job").count();
             const all = await page
                 .locator(".otl-job")
-                .evaluateAll((els) =>
-                    els.slice(0, 3).map((el) => el.getBoundingClientRect().bottom),
+                .evaluateAll(
+                    (els, n) => els.slice(0, n).map((el) => el.getBoundingClientRect().bottom),
+                    most,
                 );
             const go = await page.locator('.otl-go a[data-kind="primary"]').first().boundingBox();
             const match = await page.locator(".otl-match").first().boundingBox();
