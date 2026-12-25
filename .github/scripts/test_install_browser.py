@@ -78,19 +78,19 @@ class InstallBrowser(unittest.TestCase):
         asked = [line.split("cli.js ")[1] for line in calls.read_text().splitlines()]
         return done.returncode, asked, done.stdout + done.stderr
 
-    def test_chromium_never_waits_for_a_package_source(self) -> None:
-        code, asked, _ = self.run_script("chromium", "hangs")
-        self.assertEqual((code, asked), (0, ["install chromium"]))
+    def test_chromium_gets_its_fonts_first(self) -> None:
+        code, asked, _ = self.run_script("chromium", "good")
+        self.assertEqual((code, asked), (0, ["install-deps chromium", "install chromium"]))
 
     def test_a_library_the_image_lacks_is_named(self) -> None:
         self.stand_in("ldd", "#!/bin/bash\necho 'libnss3.so => not found'\n")
-        code, _, said = self.run_script("chromium")
+        code, _, said = self.run_script("chromium", "good")
         self.assertEqual(code, 1)
         self.assertIn("libnss3.so => not found", said)
 
     def test_a_chromium_that_cannot_be_checked_fails(self) -> None:
         self.browser.unlink()
-        code, _, said = self.run_script("chromium")
+        code, _, said = self.run_script("chromium", "good")
         self.assertEqual(code, 1)
         self.assertIn("no Chromium program found", said)
 
@@ -99,14 +99,12 @@ class InstallBrowser(unittest.TestCase):
         self.assertEqual((code, asked), (0, ["install-deps webkit", "install webkit"]))
 
     def test_a_source_that_hangs_or_fails_is_left_for_the_next(self) -> None:
-        for first in ("hangs", "broken"):
-            with self.subTest(first=first):
+        for engine, first in (("webkit", "hangs"), ("webkit", "broken"), ("chromium", "hangs")):
+            with self.subTest(engine=engine, first=first):
                 began = time.monotonic()
-                code, asked, _ = self.run_script("webkit", first, "good")
+                code, asked, _ = self.run_script(engine, first, "good")
                 self.assertEqual(code, 0)
-                self.assertEqual(
-                    asked, ["install-deps webkit"] * 2 + ["install webkit"]
-                )
+                self.assertEqual(asked, [f"install-deps {engine}"] * 2 + [f"install {engine}"])
                 self.assertLess(time.monotonic() - began, 30)
 
     def test_no_source_that_works_fails_the_job(self) -> None:

@@ -134,7 +134,7 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: Install Chromium
         if: steps.affected.outputs.run == 'true'
-        timeout-minutes: 3
+        timeout-minutes: 6
         run: ../.github/scripts/install-browser.sh chromium
       - name: Build the extension, the dashboard and the demo
         if: steps.affected.outputs.run == 'true'
