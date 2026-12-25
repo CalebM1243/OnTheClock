@@ -106,7 +106,7 @@ describe("the sign-up words", () => {
     const buttons = screen.getAllByRole("link", { name: "Sign in with Google" });
     expect(buttons).toHaveLength(2);
     const button = buttons[0]!;
-    expect(button.getAttribute("href")).toBe("/auth/google/start?next=%2Fapp%2F");
+    expect(button.getAttribute("href")).toBe("/auth/google/start?next=%2Fapp%2Fleague%2F");
     cleanup();
     page(probe("invite"));
     expect(screen.getAllByRole("link", { name: /invite only/ })).toHaveLength(2);

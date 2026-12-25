@@ -197,7 +197,7 @@ async function main() {
             (await run.page
                 .getByRole("link", { name: "Sign in with Google", exact: true })
                 .first()
-                .getAttribute("href")) === "/auth/google/start?next=%2Fapp%2F",
+                .getAttribute("href")) === "/auth/google/start?next=%2Fapp%2Fleague%2F",
             "the button starts Google sign-in and comes back to the app",
         );
         await phone2.close();

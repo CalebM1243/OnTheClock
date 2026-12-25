@@ -365,10 +365,13 @@ function SignIn(props: {
       </>
     );
   }
+  // Back to League, not Draft: in season people come for their lineup, and before a
+  // draft that page leads to it.
+  const signIn = googleStartHref("/app/league/");
   return (
     <>
-      <BrowserFirst href={googleStartHref("/app/")}>
-        <a class="otf-primary" href={googleStartHref("/app/")}>
+      <BrowserFirst href={signIn}>
+        <a class="otf-primary" href={signIn}>
           {props.words.button}
         </a>
       </BrowserFirst>

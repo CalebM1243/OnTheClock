@@ -148,7 +148,9 @@ async function main() {
                     await reachSignIn(on, base, path);
                     const link = on.getByRole("link", GOOGLE).first();
                     await link.waitFor();
-                    const want = `/auth/google/start?next=${encodeURIComponent(path)}`;
+                    // The front page comes back to League (the lineup, or the draft before one).
+                    const back = path === "/app/" ? "/app/league/" : path;
+                    const want = `/auth/google/start?next=${encodeURIComponent(back)}`;
                     const href = await link.getAttribute("href");
                     if (href !== want) problems.push(`${path} ${device}: link goes to ${href}`);
                     if (GATED.includes(path)) {
