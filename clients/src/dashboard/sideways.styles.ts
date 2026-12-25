@@ -54,6 +54,8 @@ export const PAGE_PANEL_CSS = `${PANEL_CSS}
   ${PANEL} ${TWO} .otc-table[data-cols="options-plain"] :is(.otc-row, .otc-row-head) { grid-template-columns: 16px minmax(0, 1fr) 52px; }
   ${PANEL} ${TWO} .otc-plan-row { grid-template-columns: 16px minmax(0, 1fr) 52px; padding-block: 6px; }
   ${PANEL} ${TWO} .otc-head-short { display: inline; }
+  /* On the shortest screens two rows still show whole in a wider font. */
+  @media (max-width: 700px) { ${PANEL} ${TWO} .otc-table[data-cols] :is(.otc-row, .otc-row-head) { column-gap: 6px; } ${PANEL} ${TWO} .otc-row { padding-block: 4px; } ${PANEL} ${TWO} .otc-face { --otc-face: 30px; } }
   ${PANEL} ${TWO} .otc-head-full { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   ${PANEL} ${TWO} :is(.otc-plan, .otc-table[data-cols^="options"]) .otc-player-sub { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }

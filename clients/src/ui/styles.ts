@@ -88,7 +88,7 @@ export const PANEL_CSS = `
 .otc-tab { min-width: 0; padding: 0 2px; white-space: nowrap; }
 .otc-tabs:has(> :nth-child(5)) .otc-tab { flex-basis: auto; }
 @media (max-width: 420px) { .otc-tab { font-size: 14px; } }
-@media (max-width: 360px) { .otc-tabs { gap: 0; margin-inline: 6px; } .otc-tab { font-size: 12.5px; } }
+@media (max-width: 360px) { .otc-tabs { gap: 0; margin-inline: 6px; } .otc-tab { flex-basis: auto; font-size: 12.5px; } }
 .otc-taken { display: block; flex-shrink: 0; height: 40px; margin: 4px 12px 0; padding: 0 4px; border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 13px; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
 .otc-taken:hover { color: var(--text); }
 .otc-taken[data-empty="true"] { visibility: hidden; }
@@ -172,6 +172,7 @@ export const PANEL_CSS = `
   .otc-table[data-turn="true"] .otc-head-full { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .otc-table[data-cols="options"][data-turn="true"] .otc-row-head { white-space: nowrap; }
   .otc-table[data-cols="options"][data-turn="true"] :is(.otc-row, .otc-row-head) { grid-template-columns: 16px minmax(0, 1fr) 52px 52px; }
+  .otc-notice[data-turn="true"] { margin-top: 8px; padding-block: 10px; }
   .otc-notice[data-turn="true"] .otc-notice-short { display: inline; flex: 1 1 12em; min-width: 0; }
   .otc-notice[data-turn="true"] .otc-notice-words { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; flex: none; }
 }
