@@ -13,7 +13,7 @@ import type {
   WaiverPlayer,
 } from "../src/core/api.gen";
 import { LineupView } from "../src/league/Lineup";
-import { MoveRow } from "../src/league/move-row";
+import { MoveRow, pickupMove } from "../src/league/move-row";
 import { lineupJobs, pickupJobs, type Job } from "../src/league/this-week";
 import { Faces } from "../src/league/TradePieces";
 import { AdviceView } from "../src/league/Waivers";
@@ -279,6 +279,23 @@ describe("a move", () => {
   });
 });
 
+describe("whom a pickup stands in for", () => {
+  const notes = (move: Partial<WaiverMove>): readonly string[] =>
+    pickupMove({ ...MOVE, ...move }, ADVICE, NOW).notes;
+
+  it("names the hurt player where the answer does", () => {
+    // The first alert is for Hurt Back, whose pickup is New Guy.
+    expect(notes({ add: wp("New Guy") })).toContain("Your WR Hurt Back is out.");
+    expect(notes({ add: wp("Someone Else") }).join()).not.toContain("Your WR");
+  });
+
+  it("stays quiet where the row already shows him leaving", () => {
+    const hurt = wp("Hurt Back", { injury: "Out" });
+    expect(notes({ add: wp("New Guy"), drop: hurt }).join()).not.toContain("Your WR");
+    expect(notes({ add: wp("New Guy"), drop: null, toIr: hurt }).join()).not.toContain("Your WR");
+  });
+});
+
 describe("the lists on Waivers", () => {
   it("say once that every trending row rests on last week's numbers", () => {
     const words = "These use last week's projections.";
@@ -293,18 +310,46 @@ describe("the lists on Waivers", () => {
     expect(some).toContain("Old projection");
   });
 
-  it("shows each alert as a row that leads to its move", () => {
+  it("leads with what asks for something, and folds the rest under the moves", () => {
     const page = waivers();
-    const [out, doubt, rising] = [...page.querySelectorAll(".otl-alert-list > li")];
-    expect(text(out)).toContain("−8.9 pts this week Bench him. Best pickup: New Guy. See the move");
+    const [out, ...others] = [...page.querySelectorAll(".otl-wv-head .otl-alert-list > li")];
+    expect(others).toEqual([]);
+    expect(text(out)).toContain("−8.9 pts this week In your lineup and out this week.");
     expect(out?.querySelector(".ot-down")).not.toBeNull();
+    const fold = page.querySelector(".otl-wv-left > details.otl-foldcard");
+    expect(text(fold?.querySelector("summary"))).toBe("1 rising player, 1 injured on your bench");
+    expect((fold as HTMLDetailsElement).open).toBe(false);
+    const rows = [...(fold?.querySelectorAll(".otl-alert-list > li") ?? [])];
+    const rising = rows.find((row) => text(row).startsWith("Up Three"));
+    const doubt = rows.find((row) => row !== rising);
+    expect(text(rising)).toMatch(/^Up Three WR KC Rising \+3\.0 pts/);
+    expect(text(rising)).not.toContain("worth a claim");
     expect(text(doubt)).toContain("No effect on your lineup");
     expect(doubt?.querySelector(".otl-job-pts")).toBeNull();
-    expect(text(rising)).toMatch(/^Up Three WR KC Rising \+3\.0 pts/);
+  });
+
+  it("leads from an alert to its move, and from a starter who is out to Lineup", () => {
+    const open = vi.fn();
+    const show = (inSetLineup: boolean): HTMLElement =>
+      render(
+        <AdviceView
+          advice={{ ...ADVICE, alerts: [{ ...ADVICE.alerts[0]!, inSetLineup }] }}
+          now={NOW}
+          onRefresh={() => undefined}
+          onOpenTab={open}
+        />,
+      ).container as HTMLElement;
+    const starter = show(true).querySelector(".otl-alert-list .otl-textlink") as HTMLElement;
+    expect(text(starter)).toBe("Fix your lineup");
+    fireEvent.click(starter);
+    expect(open).toHaveBeenCalledWith("lineup");
+    cleanup();
+    const link = show(false).querySelector(".otl-foldcard .otl-textlink") as HTMLElement;
+    expect(text(link)).toBe("See the move");
     const target = document.getElementById("otl-move-New Guy") as HTMLElement;
     const scroll = vi.fn();
     target.scrollIntoView = scroll;
-    fireEvent.click(out!.querySelector(".otl-textlink") as HTMLElement);
+    fireEvent.click(link);
     expect(scroll).toHaveBeenCalledOnce();
     expect(document.activeElement).toBe(target);
   });

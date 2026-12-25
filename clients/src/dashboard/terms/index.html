@@ -22,6 +22,14 @@
                 --ot-accent-mark: #ffb224;
                 --ot-mark-starter: #ffb224;
                 --ot-mark-backup: #f6f1e6;
+                /* The text size asked for, as on the other pages (site/tokens.ts). */
+                --ot-u: clamp(1px, calc(1rem / 16), 2px);
+            }
+            @supports (font: -apple-system-body) and (-webkit-touch-callout: default) {
+                :root {
+                    font: -apple-system-body;
+                    --ot-u: clamp(1px, calc(1rem / 17), 2px);
+                }
             }
             @media (prefers-color-scheme: light) {
                 :root:not([data-theme="dark"]) {
@@ -62,13 +70,15 @@
                 background: var(--ot-bg);
                 color: var(--ot-text);
                 font:
-                    16px/1.6 system-ui,
+                    calc(16 * var(--ot-u)) / 1.6 system-ui,
                     -apple-system,
                     "Segoe UI",
                     Roboto,
                     sans-serif;
             }
             main {
+                /* A web address at double text size is wider than a phone (#1018). */
+                overflow-wrap: break-word;
                 max-width: 44rem;
                 margin: 0 auto;
                 padding: 2rem 1.25rem 4rem;
@@ -83,11 +93,11 @@
                 text-wrap: balance;
             }
             h1 {
-                font-size: 1.6rem;
+                font-size: calc(25.6 * var(--ot-u));
                 line-height: 1.25;
             }
             h2 {
-                font-size: 1.15rem;
+                font-size: calc(18.4 * var(--ot-u));
                 margin-top: 2rem;
                 color: var(--ot-text);
             }
@@ -108,7 +118,7 @@
                 max-width: 1080px;
                 margin: 0 auto;
                 box-sizing: border-box;
-                font-size: 14px;
+                font-size: calc(14 * var(--ot-u));
             }
             .site-bar {
                 padding: 0 20px;
@@ -125,13 +135,11 @@
             }
             .site-bar .site-name {
                 display: inline-flex;
+                flex-wrap: wrap;
                 align-items: center;
-                gap: 10px;
+                gap: 8px;
                 padding: 0;
                 min-height: 40px;
-                font-size: 20px;
-                font-weight: 700;
-                letter-spacing: -0.01em;
                 color: var(--ot-text);
                 text-decoration: none;
             }
@@ -139,7 +147,13 @@
                 color: var(--ot-accent-mark);
             }
             .site-name b {
-                font-weight: inherit;
+                width: 3.3em;
+                white-space: nowrap;
+                font-family:
+                    "Barlow Condensed", "Barlow Condensed Fallback", "Arial Narrow", sans-serif;
+                font-size: calc(32 * var(--ot-u));
+                font-weight: 700;
+                line-height: 1;
             }
             .site-row {
                 display: flex;
@@ -302,7 +316,7 @@
                     padding: 8px 12px;
                     border-radius: 8px;
                     color: var(--ot-text-2);
-                    font-size: 14px;
+                    font-size: calc(14 * var(--ot-u));
                     line-height: 1.4;
                     text-decoration: none;
                 }

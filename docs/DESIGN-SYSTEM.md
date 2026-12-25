@@ -179,6 +179,14 @@ for adding players could not be confirmed from a public source, so both links us
 - **Motion:** 120 to 200 ms, only on what the person touched or what just arrived; none when the
   device asks for less motion.
 
+**Text grows with the phone.** Every `--ot-text-*` is a number of `--ot-u`, which is 1 px at
+the default text size and follows the iPhone's text size setting or the browser's font size,
+up to twice (`site/tokens.ts`). So never write a text size in px, rem or a `font:` shorthand
+with a number: write `var(--ot-text-*)` or `calc(N * var(--ot-u))` (tests check it). Let
+boxes with text grow (`min-height`, not `height`), let rows wrap, and put a wide table in its
+own scroll box. `tests/e2e/large-text.e2e.mjs` opens each page at twice the size. Don't set a
+font size on `html`: it would undo the setting.
+
 ## When something doesn't load
 
 One shared piece, `clients/src/site/Problem.tsx`; no page draws its own.

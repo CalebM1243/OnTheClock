@@ -9,7 +9,7 @@ import type { JSX } from "preact";
 
 import type { SeasonResult, Strategies, Strategy, Verdict } from "../core/api.gen";
 import { IntervalChart, type IntervalRow, Legend, Sized } from "../stats/charts";
-import { count, REPO_URL, signed } from "../stats/StatsPage";
+import { count, longDate, REPO_URL, signed } from "../stats/words";
 
 export const VERDICT_TEXT: Record<Verdict, string> = {
   helps: "Helps",
@@ -231,7 +231,7 @@ const WORDS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eig
 export function seasonsTested(list: readonly Strategy[]): string {
   const seasons = [
     ...new Set(list.flatMap((s) => [...s.results, ...s.withOdds].map((r) => r.season))),
-  ].toSorted();
+  ].sort();
   return seasons.length <= 1
     ? (seasons[0] ?? "no season")
     : `${seasons.slice(0, -1).join(", ")} and ${seasons.at(-1)}`;
@@ -259,7 +259,7 @@ export function partSeasons(list: readonly Strategy[]): string {
   const weeks = new Map<string, number>();
   for (const r of list.flatMap((s) => [...s.results, ...s.withOdds]))
     weeks.set(r.season, Math.min(weeks.get(r.season) ?? r.weeks, r.weeks));
-  const part = [...weeks].filter(([, n]) => n < 17).toSorted(([x], [y]) => x.localeCompare(y));
+  const part = [...weeks].filter(([, n]) => n < 17).sort(([x], [y]) => x.localeCompare(y));
   return part.map(([season, n]) => `${season} has ${n} weeks so far`).join("; ");
 }
 
@@ -337,9 +337,9 @@ export function StrategiesPage({ page }: { readonly page: Strategies }): JSX.Ele
         </Sized>
       </details>
       <p class="ots-footer">
-        Updated {page.updated}. Method and every number:{" "}
+        Updated {longDate(page.updated)}.{" "}
         <a class="ots-source" href={REPO_URL + page.source} rel="noreferrer">
-          {page.source}
+          How we tested
         </a>
         . A verdict needs the interval to clear zero; anything else is labelled noise.
       </p>

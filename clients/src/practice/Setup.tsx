@@ -483,7 +483,7 @@ function StartButton(props: {
   const probe = useAccountProbe();
   const signedOut = probe?.google === true && !probe.signedIn && props.api.token === "";
   return (
-    <button type="submit" disabled={props.disabled}>
+    <button type="submit" disabled={props.disabled} data-busy={props.busy}>
       {props.busy
         ? "The other teams are drafting…"
         : signedOut

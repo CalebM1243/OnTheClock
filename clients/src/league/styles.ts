@@ -22,6 +22,7 @@ export const LEAGUE_CSS = `
 .otl-form button:hover:not(:disabled) { background: var(--ot-accent-hover); }
 .otl-refresh { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 0 var(--ot-space-4); border-radius: var(--ot-radius-md); border: 1px solid var(--ot-line-strong); background: var(--ot-btn); box-shadow: var(--ot-btn-shadow); color: var(--ot-text); font-size: var(--ot-text-sm); font-weight: 600; }
 .otl-refresh:hover:not(:disabled) { border-color: var(--ot-muted); }
+.otl-since { display: inline-block; white-space: pre-wrap; }
 .otl-refresh:disabled { color: var(--ot-muted); border-color: var(--ot-line); }
 /* Busy while saving, but still focusable: see hold() in PhoneAlerts.tsx. */
 .ots-frame .otl-refresh[aria-disabled="true"] { background: var(--ot-raised); box-shadow: none; border-color: var(--ot-line); color: var(--ot-muted); cursor: not-allowed; }
@@ -70,6 +71,7 @@ export const LEAGUE_CSS = `
 .otl-bar-text p strong { margin-right: var(--ot-space-1); font-weight: 650; color: var(--ot-text); }
 .otl-bar-text p span { display: inline-block; max-width: 100%; color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .otl-bar-line .ot-btn { flex: none; }
+.ots-cardshare-open { align-self: flex-start; margin-top: var(--ot-space-3); }
 /* A phone on its side: the page's name, the league and "Switch league" on one line. */
 @media ${SIDEWAYS} {
   /* "Back to More" stands right under the tabs, where "More" leads to the same list. */
@@ -113,7 +115,7 @@ export const LEAGUE_CSS = `
 .otl-sure-fold > summary { gap: 0 var(--ot-space-1); }
 .otl-sure { margin: 0 0 var(--ot-space-3); font-size: var(--ot-text-sm); color: var(--ot-text-2); font-weight: 600; }
 .otl-slow { color: var(--ot-muted); }
-.otl-draft-links { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+.otl-draft-links { display: flex; flex-wrap: wrap; gap: 11px; }
 .otl-stale p { color: var(--ot-text-2); }
 .ots-status.otl-stale button { border: 1px solid var(--ot-line-strong); background: var(--ot-btn); box-shadow: var(--ot-btn-shadow); color: var(--ot-text); font-size: var(--ot-text-sm); font-weight: 600; }
 .ots-card .otl-note { color: var(--ot-muted); font-size: var(--ot-text-sm); margin: var(--ot-space-3) 0 0; }
@@ -144,6 +146,17 @@ export const LEAGUE_CSS = `
 .otl-odds-line strong { color: var(--ot-text); font-size: var(--ot-text-base); }
 .otl-week-nothing { font-weight: 600; }
 .ots-frame .otl-go { margin: var(--ot-space-2) 0 0; }
+.ots-frame .otl-go-count { margin: 0 0 var(--ot-space-1); color: var(--ot-muted); font-size: var(--ot-text-sm); }
+/* On a phone it stays in view once the first row is read (GoLink.tsx), and comes to rest under the last.
+   It takes the same room either way, so nothing moves when it starts. */
+@media ${PHONE} {
+  .otl-go[data-sticking="true"] { position: sticky; z-index: 3; background: var(--ot-surface); }
+  .ots-frame .otl-go:not(.otl-send-row *) { bottom: env(safe-area-inset-bottom, 0px); margin-inline: calc(-1 * var(--ot-space-1)); padding: var(--ot-space-2) var(--ot-space-1); }
+  .ots-frame.ots-frame .otl-wv-left > .otl-go, .ots-frame.ots-frame .otl-lineup-left > .otl-go { margin-top: 0; }
+  :is(.otl-wv-left, .otl-lineup-left) > .otl-go[data-sticking="true"] { background: var(--ot-bg); }
+  :is(.otl-jobs, .otl-swaps) :is(a, button) { scroll-margin-bottom: 72px; }
+}
+@media (max-height: 450px) and (pointer: coarse) { .otl-go.otl-go:not(.otl-send-row *) { position: static; } }
 @media (max-width: 480px) { .otl-go .ot-btn { width: 100%; } }
 .otl-missing { display: flex; flex-direction: column; gap: var(--ot-space-2); align-items: flex-start; }
 ${NEWS_CSS}

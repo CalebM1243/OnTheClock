@@ -49,6 +49,7 @@ import {
 } from "./remembered";
 import { signOutHere } from "../site/sign-out";
 import { SIGNED_IN_NOTE } from "../site/signed-in-note";
+import { liveBoard } from "./live-board";
 import { keepScreenOn } from "./wakelock";
 
 export { loadRemembered, saveRemembered, type Remembered, type TextStore };
@@ -729,13 +730,16 @@ function useRemembered(
   return [remembered, update];
 }
 
+/** Where the draft panel's links lead on the website. */
+const SITE_PAGES = { keepersPage: "keepers/", teamPage: "/app/league/" };
+
+/** The draft named in the address, if it is one: nonsense there is as good as nothing. */
+const useNamed = (address: AppProps["draftFromAddress"]) =>
+  useMemo(() => (address ? followed(address.trim()) : null), [address]);
+
 export function App(props: AppProps): JSX.Element {
   const store = useMemo(() => new DraftStore(), []);
-  // A draft named in the address, if it is one: nonsense there is as good as nothing.
-  const named = useMemo(
-    () => (props.draftFromAddress ? followed(props.draftFromAddress.trim()) : null),
-    [props.draftFromAddress],
-  );
+  const named = useNamed(props.draftFromAddress);
   const [remembered, update] = useRemembered(props.storage, named);
   // Only a draft named in the address is followed by itself: a sent link should just work.
   const [following, setFollowing] = useState(named !== null);
@@ -792,6 +796,8 @@ export function App(props: AppProps): JSX.Element {
       <h1 class="ot-sr">Live draft</h1>
       <LivePanel
         wholePage
+        ownPage
+        turnSignal={{ storage: props.storage }}
         theme={siteTheme}
         store={store}
         refind={refind}
@@ -799,7 +805,8 @@ export function App(props: AppProps): JSX.Element {
         findingTeam={team.finding}
         notice={team.notice}
         tags={tags}
-        keepersPage="keepers/"
+        {...SITE_PAGES}
+        board={liveBoard}
         onGoByHand={openPractice}
         onChooseSlot={(chosen) => chooseSlot(store, now, chosen, team.forget)}
         onSayPresence={(team, presence) => {

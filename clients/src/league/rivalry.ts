@@ -72,3 +72,7 @@ export function streakText(streak: number): string {
   if (streak === 0) return "-";
   return `${streak > 0 ? "W" : "L"}${Math.abs(streak)}`;
 }
+
+/** Opponents with enough games for a share card, most games first. */
+export const rivals = (rows: readonly VersusRow[]): readonly VersusRow[] =>
+  rows.filter((row) => row.games >= 2);

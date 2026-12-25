@@ -7,6 +7,7 @@
  * the list on the left; on the right is the same panel as in a live draft (who to take,
  * who will last, and the draft report at the end), on the draft's live channel.
  */
+import { AgainButton } from "../site/AgainButton";
 import { useSiteTheme } from "../ui/useSiteTheme";
 import { SERVER_OFF } from "../core/host-answer";
 import type { ComponentChildren, JSX } from "preact";
@@ -140,6 +141,7 @@ function Advice(props: {
   }, [serverUrl, createClient, draftId, slot, props.token, store]);
   return (
     <LivePanel
+      turnSignal={{}}
       theme={siteTheme}
       store={store}
       slot={slot}
@@ -616,9 +618,7 @@ function ResumeTrouble(props: {
   return (
     <div class="otp-restart" role="alert">
       <p>{props.message}</p>
-      <button type="button" onClick={props.onRetry}>
-        Try again
-      </button>
+      <AgainButton what="practice draft" onClick={props.onRetry} />
     </div>
   );
 }

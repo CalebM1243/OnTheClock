@@ -5,6 +5,7 @@
  */
 import { ask, noAnswerProblem, unanswered } from "../core/ask";
 import type { HostCheckable } from "../core/host-answer";
+import { siteDown } from "../site/problem-words";
 import { BAD_ANSWER, NEEDS_HTTPS, UNREACHABLE, errorText } from "../core/words";
 import type {
   EspnLeagueKept,
@@ -13,7 +14,7 @@ import type {
   TransactionCard,
   WaiverAdvice,
 } from "../core/api.gen";
-import { seasonOverOf, seasonOverSentence, startsOnceOf } from "./season-over";
+import { beforeWeekOne, seasonOverOf, seasonOverSentence } from "./season-over";
 
 export type LeagueFetch = (
   url: string,
@@ -134,11 +135,27 @@ export async function request<R>(
     {},
     timeoutMs,
     async (answer, { secure, sent }): Promise<R | Failure> => {
-      const loaded = await read(answer, sent);
+      const loaded =
+        answer.status === 503 ? await named(answer, sent, read) : await read(answer, sent);
       return isNeedsKey(loaded) && !secure ? { kind: "problem", message: NEEDS_HTTPS } : loaded;
     },
   );
   return unanswered(got) ? noAnswerProblem(got) : got;
+}
+
+/** A 503 that was Sleeper's or ESPN's says so, in place of "Something went wrong on our
+ * side". A page's own words for it stay. */
+async function named<R>(
+  answer: Answer,
+  sent: string,
+  read: (answer: Answer, sentToken: string) => Promise<R | Failure>,
+): Promise<R | Failure> {
+  const json: unknown = await answer.json().catch(() => null); // once: a body reads only once
+  const found = await read({ status: 503, json: () => Promise.resolve(json) }, sent);
+  const said = siteDown(503, (json as { detail?: unknown } | null)?.detail);
+  const failed = found as { kind?: string; message?: string };
+  if (said === null || failed.kind !== "problem" || failed.message !== errorText(503)) return found;
+  return { ...(found as object), message: said } as R | Failure;
 }
 
 /** A Sleeper league's advice, read by the server. Never throws. */
@@ -438,6 +455,17 @@ export function staleFrom(json: unknown): Failure {
   return { kind: "stale", message: said.message };
 }
 
+/** A look-back page's 409: calm before week 1 (issue #1403), else a problem saying `none`. */
+export async function lookBack409(
+  answer: { json(): Promise<unknown> },
+  none: string,
+): Promise<Failure> {
+  const said = beforeWeekOne(await answer.json().catch(() => null), none);
+  return said === null
+    ? { kind: "problem", message: none }
+    : { kind: "stale", message: said, waiting: true };
+}
+
 export function failure(status: number, token: string, notFound: string): Failure {
   switch (status) {
     case 401:
@@ -592,11 +620,8 @@ export function loadTransactions(
     token,
     path,
     async (answer, sent) => {
-      if (answer.status === 409) {
-        const starts = await startsOnceOf(answer);
-        if (starts !== null) return { kind: "stale", message: starts, waiting: true };
-        return { kind: "problem", message: "No week of this league has been played yet." };
-      }
+      if (answer.status === 409)
+        return lookBack409(answer, "No week of this league has been played yet.");
       if (answer.status !== 200) return failure(answer.status, sent, notFound);
       const body = await answer.json();
       return looksLikeCard(body)
@@ -638,11 +663,8 @@ export function loadRivalries(
     token,
     path,
     async (answer, sent) => {
-      if (answer.status === 409) {
-        const starts = await startsOnceOf(answer);
-        if (starts !== null) return { kind: "stale", message: starts, waiting: true };
-        return { kind: "problem", message: "No game of this league has been played yet." };
-      }
+      if (answer.status === 409)
+        return lookBack409(answer, "No game of this league has been played yet.");
       if (answer.status !== 200) return failure(answer.status, sent, notFound);
       const body = await answer.json();
       return looksLikeRivalries(body)

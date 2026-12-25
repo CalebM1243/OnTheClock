@@ -1,10 +1,9 @@
 /** The stats page: glue between the browser and `StatsApp`. */
-import { render } from "preact";
-
 import { DASHBOARD_CSS } from "../dashboard/styles";
 import { SITE_NAV_CSS } from "../ui/SiteNav";
 import { StatsApp } from "./StatsApp";
 import { STATS_CSS } from "./styles";
+import { render } from "../site/mount";
 
 const host = document.getElementById("app");
 if (host !== null) {

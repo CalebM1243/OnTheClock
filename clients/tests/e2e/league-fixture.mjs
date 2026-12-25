@@ -394,6 +394,7 @@ export function keeperLeague() {
             points: tenth(280 - i * 22),
             round: i + 2,
             price: null,
+            draftDate: null,
             drafted: true,
         })),
         costSeason: "2026",
@@ -608,6 +609,17 @@ export function playoffOddsInPlayoffs(extremes = false) {
             ],
         },
     };
+}
+
+/** The same league with its title won: yours went out in the semifinals. */
+export function playoffOddsOver(extremes = false) {
+    const base = playoffOddsInPlayoffs(extremes);
+    const ends = { 9: ["champion", null], 2: ["out", "final"], 4: ["out", "semifinals"] };
+    const teams = base.bracket.teams.map((row) => {
+        const [state, outRound] = ends[row.team] ?? ["out", row.outRound];
+        return { ...row, title: state === "champion" ? 1 : 0, state, outRound, opponent: null };
+    });
+    return { ...base, bracket: { ...base.bracket, round: "done", week: null, teams } };
 }
 
 /** Head-to-head records of every pair of teams, with the names managers gave the teams
@@ -999,4 +1011,19 @@ export function guillotineLeague(extremes = false, out = false) {
         weeksLeft: 4,
         youAreOut: out,
     };
+}
+
+/** A board with only what the page before a draft shows: who usually goes when. */
+export function usualPicks() {
+    const names = ["Amon-Ra St. Brown", "Marquez Valdes-Scantling", "Bijan Robinson"];
+    const players = Array.from({ length: 24 }, (_, i) => ({
+        playerId: String(5000 + i),
+        name: names[i % 3],
+        position: ["WR", "WR", "RB"][i % 3],
+        team: ["DET", "KC", "ATL"][i % 3],
+        adp: i + 1.4,
+        value: 100 - i,
+        rank: i + 1,
+    }));
+    return { historyDays: 3, players, replacement: {}, season: "2027", teams: 12, ppr: 1 };
 }

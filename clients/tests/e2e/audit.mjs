@@ -239,6 +239,14 @@ export function foldProblems(page, scope, touch) {
 
 /** axe's findings on the page as it is now (within `scope`, or the whole page). */
 export async function axeProblems(page, scope) {
+    // Words still rising into place are half see-through: read once they stand.
+    await page.evaluate(() => {
+        const ends = document
+            .getAnimations()
+            .filter((one) => one.effect?.getComputedTiming().endTime < 2_000)
+            .map((one) => one.finished.catch(() => null));
+        return Promise.race([Promise.all(ends), new Promise((done) => setTimeout(done, 2_000))]);
+    });
     await page.addScriptTag({ content: axeSource });
     const result = await page.evaluate(
         (scope) =>

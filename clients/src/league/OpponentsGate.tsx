@@ -29,7 +29,7 @@ export function OpponentsGate(
   if (gated) {
     return (
       <section class="ots-card">
-        <p>We don&apos;t suggest trades in guillotine leagues yet.</p>
+        <p data-page-heading>We don&apos;t suggest trades in guillotine leagues yet.</p>
         {shared.onOpenTab && (
           <button type="button" class="ot-btn" onClick={() => shared.onOpenTab?.(MORE.moves.id)}>
             {MORE.moves.label}
@@ -39,7 +39,11 @@ export function OpponentsGate(
     );
   }
   if (tab !== undefined && DRAFT_GATED.has(tab.id)) {
-    return <DraftGate {...shared}>{() => tab.panel(shared)}</DraftGate>;
+    return (
+      <DraftGate {...shared} tab={tab.id}>
+        {() => tab.panel(shared)}
+      </DraftGate>
+    );
   }
   return <>{tab?.panel(shared)}</>;
 }

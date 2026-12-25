@@ -49,7 +49,7 @@ async function open(browser, base, width, scheme, wait = 0) {
         if (path.startsWith("/api/v1/sleeper/users/"))
             return json(route, [{ leagueId: LEAGUE, name: "Office League", teams: 12 }]);
         if (path.endsWith("/waivers")) return json(route, waiverAdvice());
-        return route.fulfill({ status: 404, contentType: "application/json", body: "{}" });
+        return route.fulfill({ status: 503, contentType: "application/json", body: "{}" });
     });
     await page.addInitScript((league) => {
         const store = globalThis.localStorage;
@@ -70,8 +70,14 @@ async function open(browser, base, width, scheme, wait = 0) {
 const rowTop = (page) =>
     page.locator(".otl-stick").evaluate((el) => Math.round(el.getBoundingClientRect().top));
 const scrollY = (page) => page.evaluate(() => Math.round(globalThis.scrollY));
-const tab = (page, name) =>
-    page.locator(".ot-tabbar").getByRole("button", { name, exact: true }).click();
+/** A press where the tab stands. In WebKit `click()` first scrolls the page by the stuck
+ * row's height, which no finger does. */
+async function tab(page, name) {
+    const button = page.locator(".ot-tabbar").getByRole("button", { name, exact: true });
+    await button.waitFor();
+    const { x, y, width, height } = await button.boundingBox();
+    await page.mouse.click(x + width / 2, y + height / 2);
+}
 /** The named tab's answer is on the screen: its page is as tall as it will be. */
 async function settled(page) {
     await page.waitForFunction(() => !document.querySelector(".ots-frame .ots-skel"));
@@ -162,10 +168,34 @@ async function slowAnswers(browser, base, anchoring) {
     await tab(page, "Lineup");
     const lineup = await rests();
     check(near(lineup, top), `${how}: so does Lineup after two quick taps (${lineup})`);
+    // The tap in between opens nothing when the next one comes before its page is drawn.
     await page.goBack();
-    await page.goBack();
+    const between = await page.evaluate(() => history.state["ontheclock-league-tab"]);
+    if (between !== "waivers") await page.goBack();
     const back = await rests();
     check(near(back, 900), `${how}: Back returns to the place left (${back}, want 900)`);
+    await page.context().close();
+}
+
+/** Another page and back, or a reload: the page starts again, short, and its answers come late. */
+async function comeBack(browser, base) {
+    const page = await open(browser, base, 390, "dark", 400);
+    await tab(page, "Waivers");
+    await settled(page);
+    for (const how of ["Back from another page", "a reload"]) {
+        await page.evaluate(() => globalThis.scrollTo(0, 900));
+        if (how === "a reload") await page.reload();
+        else {
+            await page.goto(`${base}/privacy/`);
+            await page.goBack();
+        }
+        await page.locator(".ot-tabbar").waitFor();
+        await page.waitForTimeout(1200);
+        await settled(page);
+        const title = await page.locator("h1").first().innerText();
+        const at = await scrollY(page);
+        check(title === "Waivers" && Math.abs(at - 900) <= 2, `${how}: ${title} at ${at}`);
+    }
     await page.context().close();
 }
 
@@ -190,6 +220,7 @@ try {
         await phone(browser, base, scheme);
         await laptop(browser, base, scheme);
     }
+    await comeBack(browser, base);
     for (const anchoring of [true, false]) await slowAnswers(browser, base, anchoring);
 } finally {
     clearTimeout(watchdog);

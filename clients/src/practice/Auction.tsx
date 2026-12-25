@@ -115,7 +115,7 @@ function BidBox(props: {
       <div class="otp-bid">
         <MostField value={text} most={auction.maxBid} onInput={setText} />
         <div class="otp-actions">
-          <button type="submit" disabled={busy}>
+          <button type="submit" disabled={busy} data-busy={busy}>
             Bid
           </button>
           <button type="button" class="otp-secondary" disabled={busy} onClick={() => void send(0)}>

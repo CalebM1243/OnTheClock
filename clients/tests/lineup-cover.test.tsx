@@ -179,6 +179,18 @@ describe("a spot nobody on the bench can fill names the pickup the Waivers tab l
     expect(run.urls.filter((u) => u.includes("/waivers"))).toHaveLength(1);
   });
 
+  it("has one way to Waivers for two such spots", async () => {
+    const one = lineup("QB");
+    const two = {
+      ...one,
+      holes: [...one.holes, { slot: "K", player: null, reason: "empty", fix: null }],
+    };
+    const kicker = move(player("Kick Er", "K"));
+    show(two, () => Promise.resolve(answer(200, advice(move(WARD), kicker))));
+    await screen.findByText(/Free now: Kick Er/);
+    expect(screen.getAllByRole("button", { name: "See the pickup on Waivers" })).toHaveLength(1);
+  });
+
   it("says to put in a claim when he can only be claimed", async () => {
     show(lineup("QB"), () =>
       Promise.resolve(answer(200, advice(move(WARD, { addable: "claim" })))),

@@ -247,8 +247,15 @@ async function main() {
             "on a 360-wide phone the advice fits and a long role line wraps, not cut off",
         );
         // On its side the header, clock, tabs and footer once left the advice a strip
-        // under 90 px high, so the page scrolls as a whole there.
+        // under 90 px high. A phone wide enough has one row above the tabs instead
+        // (sideways-draft.e2e.mjs); on the smallest the page scrolls as a whole.
         await page.setViewportSize({ width: 667, height: 375 });
+        const strip = await page.evaluate(() => document.querySelector(".otc-body").clientHeight);
+        check(
+            (await fits(page)) && strip >= 240,
+            `on a phone held sideways the advice has ${strip} px of height`,
+        );
+        await page.setViewportSize({ width: 568, height: 320 });
         const sideways = await page.evaluate(() => {
             const body = document.querySelector(".otc-body");
             return {
@@ -258,7 +265,7 @@ async function main() {
         });
         check(
             (await fits(page)) && sideways.whole && sideways.scrolls,
-            `on a phone held sideways the advice is not boxed into a strip (${JSON.stringify(sideways)})`,
+            `on a small phone held sideways the advice is not boxed into a strip (${JSON.stringify(sideways)})`,
         );
         // The panel's pinned clock is there too, and focus is kept from under it.
         const pinned = await page.evaluate(() => ({
@@ -277,6 +284,13 @@ async function main() {
         await page.getByRole("tab", { name: "Opponents" }).tap();
         await page.getByText("Team 1").first().waitFor();
         check(await fits(page), "the opponents fit");
+        await page.getByRole("tab", { name: "Board" }).tap();
+        const board = page.getByRole("region", { name: "Draft board" });
+        await board.locator("td[data-pos]").first().waitFor();
+        check(
+            (await fits(page)) && (await shortest(page, '[role="tab"]')) >= TOUCH,
+            "the draft board scrolls in its own box on a phone",
+        );
 
         // The token is not in the page, nor in its address.
         const html = await page.content();
@@ -337,7 +351,7 @@ async function main() {
 
         // The stats page, with the key the dashboard remembered, fits a phone.
         await page.goto(`${serverUrl}/stats/index.html`);
-        await page.getByText("Points per season over the real manager", { exact: true }).waitFor();
+        await page.getByText("By season, with and without pick odds").waitFor();
         check(
             (await fits(page)) && (await page.locator("svg.ots-chart").count()) === 8,
             "the stats page uses the remembered key, draws its charts and fits a phone",
@@ -375,7 +389,7 @@ async function main() {
         await page.locator(".otc-clock-head", { hasText: "You're on the clock" }).waitFor();
 
         // The settings button goes back to the form.
-        await page.getByRole("button", { name: "Settings" }).tap();
+        await page.getByRole("button", { name: "Your drafts" }).tap();
         await go.waitFor();
         check(true, "the settings button goes back to the form");
         await page.waitForTimeout(100);

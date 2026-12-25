@@ -15,6 +15,8 @@ import type {
   WaiverPlayer,
   WaiverStream,
 } from "../core/api.gen";
+import { clock, weekday } from "../core/clock";
+import { statusWords } from "../core/injury-status";
 import { Icon } from "../site/Icon";
 import { isOld } from "./age";
 import { about, range } from "./counted";
@@ -31,7 +33,7 @@ const FAR_AHEAD_MS = 6 * 24 * 60 * 60 * 1000;
 export function dayAndTime(at: string, now?: number): string {
   const when = new Date(at);
   if (Number.isNaN(when.getTime())) return "";
-  const time = when.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+  const time = clock(when);
   if (now !== undefined && when.getTime() - now > FAR_AHEAD_MS) {
     const date = when.toLocaleDateString("en-US", {
       weekday: "short",
@@ -40,8 +42,7 @@ export function dayAndTime(at: string, now?: number): string {
     });
     return `${date}, ${time}`;
   }
-  const day = when.toLocaleDateString("en-US", { weekday: "short" });
-  return `${day} ${time}`;
+  return `${weekday(when)} ${time}`;
 }
 
 /** The first kickoff that locks one of these players, so the change must be made by then. */
@@ -55,7 +56,7 @@ export function deadline(players: readonly (LineupPlayerOut | null)[]): string |
 }
 
 /** By when a move must be made, as every tab words it. */
-const beforeText = (at: string): string => `Before ${dayAndTime(at, Date.now())}`;
+export const beforeText = (at: string): string => `Before ${dayAndTime(at, Date.now())}`;
 
 export function swapPlayers(swap: LineupSwapOut): (LineupPlayerOut | null)[] {
   return [swap.start, swap.sit, ...swap.moves.map((move) => move.player)];
@@ -67,10 +68,11 @@ export function goalOf(lineup: LineupOut): Goal {
   return lineup.survive ? "survival" : "win";
 }
 
-/** A change in the chance to win (or survive), in percentage points: "win chance +4%". */
+/** A change in the chance to win (or survive), in percentage points: "win chance +4%".
+ * Under half a point says nothing about the choice, so only the week is said (issue #1530). */
 export function chanceChange(value: number, goal: Goal = "win"): string {
   const percent = value * 100;
-  if (Math.abs(percent) < 0.05) return `${goal} chance unchanged`;
+  if (Math.abs(percent) < 0.5) return "this week";
   const digits = Math.abs(percent) < 1 ? 1 : 0;
   return `${goal} chance ${percent > 0 ? "+" : "−"}${Math.abs(percent).toFixed(digits)}%`;
 }
@@ -261,12 +263,27 @@ function weeksText(weeks: number | null | undefined, lastWeek: boolean): string 
   return weeks === 1 ? "this week" : `over ${weeks} weeks`;
 }
 
+const outText = (player: WaiverPlayer): string =>
+  `Your ${player.position ?? "player"} ${player.name} is ${statusWords(player.injury)?.tag === "IR" ? "on IR" : "out"}.`;
+
+/** The hurt player a pickup stands in for, where the answer names one; "" where the row
+ * already shows him leaving. */
+function standsFor(move: WaiverMove, advice: WaiverAdvice): string {
+  const { add, drop, toIr } = move;
+  const hurt = advice.alerts.find(
+    (a) =>
+      (a.action === "sit" || a.action === "replace") &&
+      a.replacement?.add.playerId === add.playerId,
+  )?.player;
+  const leaves = hurt !== undefined && [drop, toIr].some((p) => p?.playerId === hurt.playerId);
+  return hurt === undefined || leaves ? "" : outText(hurt);
+}
+
 /** A move worth less than this is called a small gain (the usual floor for a move). */
 const SMALL_GAIN = 6;
 
 export function pickupMove(move: WaiverMove, advice: WaiverAdvice, now: number): Move {
   const { add, drop, toIr } = move;
-  const order = orderText(move);
   return {
     first: addSide(add, move.addable),
     second:
@@ -287,7 +304,7 @@ export function pickupMove(move: WaiverMove, advice: WaiverAdvice, now: number):
       ...(isOld(advice.projectionsAt, now) ? [] : oldTags(add, now)),
     ],
     before: null,
-    notes: order === "" ? [] : [order],
+    notes: [standsFor(move, advice), orderText(move)].filter(Boolean),
   };
 }
 
