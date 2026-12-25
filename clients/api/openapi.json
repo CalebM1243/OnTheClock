@@ -6266,6 +6266,7 @@
      "shown": {
       "enum": [
        "set",
+       "best",
        "assumed"
       ],
       "title": "Shown",
