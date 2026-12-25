@@ -20,6 +20,7 @@ html, body { height: 100%; }
 .otd-setup p { margin: 0 0 6px; color: var(--ot-muted); }
 .otd-setup label { display: flex; flex-direction: column; gap: 6px; font-weight: 600; font-size: var(--ot-text-sm); color: var(--ot-text); }
 .otd-setup small { font-weight: 400; color: var(--ot-muted); }
+.otd-key > button { display: block; width: 100%; margin-top: var(--ot-space-3); }
 .otd-setup input { height: 48px; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-field); background: var(--ot-inset); color: var(--ot-text); padding: 0 14px; font: inherit; }
 .otd-setup button { height: 50px; border-radius: var(--ot-radius-md); border: 0; background: var(--ot-accent); color: var(--ot-accent-ink); font: inherit; font-weight: 700; cursor: pointer; }
 /* The person's own league is the way in: the link box steps back to a second choice. */

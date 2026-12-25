@@ -557,7 +557,7 @@ export function SetupForm(props: {
       {ownSettings ? <FitNote setup={props.setup} /> : null}
       {spotMissing && ownSettings ? (
         <p class="otp-note" role="status">
-          Choose your draft spot in "Your league" above: by hand it is a fact about the real room.
+          Tap "Change" above and set your draft spot first.
         </p>
       ) : null}
       <StartProblem
