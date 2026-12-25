@@ -17,6 +17,8 @@ import { Meta, teamNumber } from "./TradePieces";
 
 export interface TeamCardProps {
   readonly title: string;
+  /** The first card: its heading is the page's own. */
+  readonly first?: boolean;
   readonly league: TradeLeagueOut;
   readonly team: TradeTeamOut | undefined;
   readonly exclude: string | null;
@@ -82,7 +84,11 @@ function TeamHead(props: TeamCardProps & { readonly id: string }): JSX.Element {
         <TeamDisc team={teamNumber(team.teamId)} name={team.label} mine={team.mine} />
       )}
       <div class="otl-side-words">
-        <h2 id={props.id} tabIndex={-1}>
+        <h2
+          id={props.id}
+          tabIndex={-1}
+          {...(props.first === true ? { "data-page-heading": "" } : {})}
+        >
           {props.title}
         </h2>
         <label>

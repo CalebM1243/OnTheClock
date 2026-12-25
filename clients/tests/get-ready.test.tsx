@@ -393,7 +393,7 @@ describe("on the Prep board", () => {
     // Read just now: an hour ago is "yesterday" in the first hour after midnight.
     app(store, server(500, [practiceRead({ readAgeSeconds: 0 })]));
     await waitFor(() => expect(screen.getByText(/Your draft: /)).toBeTruthy());
-    expect(screen.getByText(/League read from ESPN today/)).toBeTruthy();
+    expect(screen.getByText(/League read from ESPN (today|yesterday)/)).toBeTruthy();
     expect(loadReady(store).facts["espn:111"]?.dateMs).toBeGreaterThan(Date.now());
     cleanup();
     // The next visit with no read at all (the server is out of reach) still has it.

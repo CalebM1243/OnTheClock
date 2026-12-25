@@ -7,6 +7,7 @@ export const STATS_CSS = `
 .ots-big { font: 700 var(--ot-text-hero)/.9 var(--ot-font-head); color: var(--ot-text); font-variant-numeric: tabular-nums; }
 .ots-big-unit { font-size: var(--ot-text-lg); color: var(--ot-text-2); font-weight: 500; }
 .ots-sub { margin: 0 0 var(--ot-space-2); color: var(--ot-text-2); font-size: var(--ot-text-sm); max-width: 62ch; }
+.ots-sub a { display: inline-block; padding: 10px 0; margin: -10px 0; }
 .ots-share { display: flex; align-items: center; gap: var(--ot-space-4); }
 .ots-share .ots-tile { padding: 0; background: none; } .ots-share .ots-tile strong { font-size: var(--ot-text-display); }
 .ots-seats { flex: none; display: grid; grid-template-columns: repeat(10, 9px); gap: 4px; } .ots-seats i { height: 9px; border-radius: 2px; background: var(--ot-line-strong); } .ots-seats .ots-seat-on { background: var(--ot-series-1); }

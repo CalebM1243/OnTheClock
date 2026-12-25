@@ -287,6 +287,7 @@ function AnalyzerCards(props: {
     <div class="otl-analyzer" data-analyzer>
       <div class="otl-trade-cols">
         <TeamCard
+          first
           title={mine ? "You give" : "Team giving"}
           league={league}
           team={a}
