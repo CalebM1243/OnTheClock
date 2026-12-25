@@ -90,6 +90,7 @@ from ontheclock.waivers.espn_store import EspnWaiverStore, Kept, LeagueShape
 from ontheclock.waivers.keeping import KeepingAdvice, ReadChart
 from ontheclock.waivers.kickoff_times import Matchup, sleeper_kickoffs
 from ontheclock.waivers.last_pool import with_last_pool
+from ontheclock.waivers.last_schedule import with_last_opponent
 from ontheclock.waivers.last_week import in_last_week
 from ontheclock.waivers.live import LiveAdvice, LiveMove, LivePlayer, LockHold
 from ontheclock.waivers.matchup import Candidate, GameLines, picks
@@ -1084,7 +1085,10 @@ async def espn_waivers_from_snapshot(
         week = await lines.week(snapshot.season, snapshot.period)
         # Off the event loop: an upload may be large.
         filled = await asyncio.to_thread(
-            lambda: with_last_pool(raw, before.sent(), before.read_at, lines.now(), week)
+            lambda: with_last_opponent(
+                with_last_pool(raw, before.sent(), before.read_at, lines.now(), week),
+                before.sent(),
+            )
         )
         if filled is not raw:
             raw, snapshot = filled, _parse(EspnWaiverSnapshot, filled)
