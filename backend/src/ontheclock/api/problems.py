@@ -43,6 +43,7 @@ from ontheclock.api.security import (
     require_token,
     same_origin,
 )
+from ontheclock.connector.oauth import address_block
 from ontheclock.domain.models import DomainModel
 from ontheclock.problems.names import BROWSERS, KINDS, PAGES, SYSTEMS
 from ontheclock.problems.store import (
@@ -211,7 +212,7 @@ async def send(body: ProblemIn, request: Request) -> ProblemSent:
     if store is None or not store.on:
         raise HTTPException(status_code=503, detail=OFF_MESSAGE)
     account = await asyncio.to_thread(_account_of, request)
-    address = request_address(request)
+    address = address_block(request_address(request))
     limit: AddressLimit = request.app.state.problem_address_limit
     if account is None and not limit.take(address):
         raise HTTPException(

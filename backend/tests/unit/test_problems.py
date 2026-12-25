@@ -6,6 +6,7 @@ from __future__ import annotations
 import re
 import sqlite3
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -434,6 +435,18 @@ def test_signed_out_three_an_hour_from_one_address_and_thirty_a_day_in_all(
     last = send(api, {**SAME, "X-Real-IP": "10.9.9.9"})
     assert last.status_code == 429
     assert "signed out" in last.json()["detail"]
+
+
+def test_the_hourly_limit_counts_a_block_of_addresses_as_one(api: TestClient) -> None:
+    codes = [send(api, {**SAME, "X-Real-IP": f"2001:db8:1:2::{n}"}).status_code for n in range(4)]
+    assert codes == [201, 201, 201, 429]
+
+
+def test_reports_sent_side_by_side_are_held_to_the_same_limit(api: TestClient) -> None:
+    mine = {**SAME, "X-Real-IP": "8.8.8.8"}
+    with ThreadPoolExecutor(8) as pool:
+        codes = [f.result().status_code for f in [pool.submit(send, api, mine) for _ in range(12)]]
+    assert sorted(codes) == [201] * 3 + [429] * 9
 
 
 def test_a_wrong_key_is_just_signed_out_and_is_not_counted_against_the_address(
