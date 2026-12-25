@@ -30,6 +30,9 @@ export interface SleeperLeagueRead {
   /** The asked user's seat in the league's draft (only when `user` was given and the
    * order is set); `null` otherwise. */
   readonly draftSlot: number | null;
+  /** Sleeper says the league is in season: it has drafted for good (not a dynasty league that
+   * only has players before its rookie draft). */
+  readonly inSeason?: true;
 }
 
 /** Why a league could not be read, when the reason is something the person can act on:
@@ -121,7 +124,7 @@ export function readState(body: unknown): SleeperLeagueRead | null {
       };
     }
     case "in_season":
-      return { state: { kind: "drafted" }, name, draftSlot: null };
+      return { state: { kind: "drafted" }, name, draftSlot: null, inSeason: true };
     case "complete":
       return { state: { kind: "over" }, name, draftSlot: null };
     default:
