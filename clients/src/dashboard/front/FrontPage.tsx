@@ -445,7 +445,7 @@ export const FRONT_CSS = `
 .otf-key form { display: flex; flex-direction: column; gap: 12px; padding: 4px 0 8px; }
 .otf-key label { display: flex; flex-direction: column; gap: 6px; font-weight: 600; font-size: var(--ot-text-sm); }
 .otf-key small { font-weight: 400; color: var(--ot-muted); }
-.otf-key input { height: 48px; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-field); background: var(--ot-inset); color: var(--ot-text); padding: 0 14px; font: inherit; }
+.otf-key input { height: 48px; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-field); background: var(--ot-inset); color: var(--ot-text); padding: 0 14px; font: inherit; font-size: max(16px, var(--ot-text-base)); }
 .otf-problem { color: var(--ot-bad); font-size: var(--ot-text-sm); }
 .otf-foot { border-top: 1px solid var(--ot-line); padding-top: 14px; display: flex; flex-direction: column; gap: 8px; }
 .otf-facts { padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; color: var(--ot-muted); font-size: var(--ot-text-sm); }
