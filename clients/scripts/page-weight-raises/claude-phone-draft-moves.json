@@ -1,6 +1,6 @@
 {
-  ". +boot-app": 600,
+  ". +boot-app": 700,
   "board+later": 100,
   "dynasty+later": 100,
-  "practice": 600
+  "practice": 800
 }
