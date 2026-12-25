@@ -92,7 +92,7 @@ from concurrent.futures.process import BrokenProcessPool
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
 from pathlib import Path
-from typing import NamedTuple, Protocol
+from typing import Literal, NamedTuple, Protocol
 
 from pydantic import Field
 
@@ -877,6 +877,7 @@ class AdviceService:
         planner_seconds: float = 0.0,
         experts: ExpertMix | None = None,
         places: AdvicePlaces | None = None,
+        experts_for: Literal["owner", "all"] = "all",
     ) -> None:
         """``projections=None``: advice is not set up; every request says so.
         ``places``: how many drafts may be advised on the live channel at once (none
@@ -891,7 +892,9 @@ class AdviceService:
         ``timed``: told how many seconds people waited for advice on a new board
         (:meth:`waited`; the server's monitor, ``ontheclock.monitor``).
         ``experts``: FantasyPros' expert ranks, mixed into the projections a draft is
-        advised on (:meth:`inputs`), never into the store's.
+        advised on (:meth:`inputs`), never into the store's. ``experts_for``: whom they
+        are mixed for: ``"all"``, or ``"owner"`` (only a caller that says it is the
+        operator; everyone else gets the store's numbers and no ``expert_ranks``).
         ``news``: the live news checks between picks (:mod:`.news`), which the live
         channel starts from the advice it sends and closed with this service. They
         never hold the advice up.
@@ -901,6 +904,7 @@ class AdviceService:
         self.places = places if places is not None else AdvicePlaces(0)
         self.news = news
         self.experts = experts
+        self.experts_for = experts_for
         """Expert ranks to mix into what a draft is advised on (none without it)."""
         self.limits = limits or (projections.limits if projections else AdviceLimits())
         self._today = today if today is not None else _today
@@ -948,9 +952,15 @@ class AdviceService:
         return self._today()
 
     async def advice(
-        self, session: DraftSession, manager_id: str, *, client: str | None = None
+        self,
+        session: DraftSession,
+        manager_id: str,
+        *,
+        client: str | None = None,
+        owner: bool = False,
     ) -> ServedAdvice:
         """Advice for ``manager_id`` in the session's draft as it stands now.
+        ``owner``: the caller is the server's operator (see ``experts_for``).
 
         Raises :class:`AdviceUnavailableError` (no advice for this draft, with the
         reason; :class:`AdviceNotSetUpError` when it is the server that has none),
@@ -961,7 +971,7 @@ class AdviceService:
         self._check(context)
         if manager_id not in context.slot_to_manager_id.values():
             raise KeyError(f"no manager {manager_id!r} in draft {session.draft_id}")
-        _store, payload, researched = await self.inputs(session, live=True)
+        _store, payload, researched = await self.inputs(session, live=True, owner=owner)
         births = self._birth_dates() if context.dynasty_kind is not None else None
         places = self._espn_places(context)
         report = self._predictions.recent(session, manager_id)
@@ -1116,14 +1126,19 @@ class AdviceService:
         self._check_season(season)
         return await self._inputs_of(season)
 
-    async def inputs(self, session: DraftSession, *, live: bool = False) -> Inputs:
+    async def inputs(
+        self, session: DraftSession, *, live: bool = False, owner: bool = False
+    ) -> Inputs:
         """What advice on the session's draft is worked out from: the projections (and
         the store that scores them in a league's scoring) and the research on top, after
-        the same checks as :meth:`advice`. The draft report uses the same numbers."""
+        the same checks as :meth:`advice`. The draft report uses the same numbers.
+        ``owner``: whether the caller is the operator; with ``experts_for="owner"`` only
+        then are the expert ranks mixed in. The mixed rows carry a stamp of their own, so
+        what is kept or shared by stamp never serves one kind to the other."""
         context = session.engine.context
         self._check(context)
         inputs = await self._inputs_of(context.season, live=live)
-        if self.experts is None:
+        if self.experts is None or (self.experts_for == "owner" and not owner):
             return inputs
         payload = inputs.payload
         mixed = await self.experts.mixed(

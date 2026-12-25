@@ -464,9 +464,9 @@ async def test_advice_does_not_wait_for_the_ranks() -> None:
 
 
 def test_the_switch_is_off_unless_set() -> None:
-    assert Settings().advice_consensus is False
+    assert Settings().advice_consensus == "off"
     assert _expert_mix(Settings()) is None
-    mix = _expert_mix(Settings(advice_consensus=True, advice_consensus_weight=0.5))
+    mix = _expert_mix(Settings(advice_consensus="all", advice_consensus_weight=0.5))
     assert mix is not None
     assert mix.weight == 0.5
 
@@ -621,7 +621,7 @@ async def test_the_server_reads_the_ranks_as_it_starts(monkeypatch: pytest.Monke
     app = FastAPI()
     advice, reports = main._advice_parts(
         app,
-        Settings(advice_consensus=True, espn_player_list=False),
+        Settings(advice_consensus="all", espn_player_list=False),
         ProjectionStore(Sleeper().fetch),
         cast(PredictionService, None),
         cast(SleeperClient, None),

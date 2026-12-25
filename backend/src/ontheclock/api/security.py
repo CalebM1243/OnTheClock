@@ -98,6 +98,20 @@ class Caller:
     still works (see :meth:`Gate.still_valid`). Never the key itself."""
 
 
+def is_owner(request: Request) -> bool:
+    """Whether the caller is the server's operator: the shared token (or a local server
+    with no keys), or an account signed in with one of the admin emails."""
+    caller = getattr(request.state, "caller", None)
+    if not isinstance(caller, Caller):
+        return False
+    return caller_is_owner(caller, request.app.state.settings.admin_email_set)
+
+
+def caller_is_owner(caller: Caller, admins: frozenset[str]) -> bool:
+    """:func:`is_owner` for a caller already known (a live channel's)."""
+    return caller.account is None or caller.account.email in admins
+
+
 CONNECTOR_SCOPE_KEY = "ontheclock.connector.grant"
 """The ASGI scope key through which the connector's tools call this app as an account
 (:mod:`ontheclock.connector.inproc`). A scope is built by the web server or by our own
