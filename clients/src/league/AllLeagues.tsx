@@ -79,9 +79,19 @@ interface Reading {
 function startReader(
   load: (league: MyLeague) => Promise<LeagueWeek>,
   keep: (league: MyLeague, week: LeagueWeek) => void,
-  /** What the card can do without: read once it is on the page. */
-  more: (league: MyLeague, week: LeagueWeek) => Promise<LeagueWeek>,
+  /** What the cards can do without: read once none is waiting for its own reads. */
+  more: (league: MyLeague, week: LeagueWeek) => Promise<void>,
 ) {
+  const extras: [MyLeague, LeagueWeek][] = [];
+  let telling = false;
+  const tell = async (): Promise<void> => {
+    if (telling) return;
+    telling = true;
+    for (let extra = extras.shift(); extra && !stopped; extra = extras.shift()) {
+      await more(...extra);
+    }
+    telling = false;
+  };
   const queue: MyLeague[] = [];
   const askedForRain = new Set<string>();
   const timers = new Set<ReturnType<typeof setTimeout>>();
@@ -103,7 +113,8 @@ function startReader(
     later(RAIN_RETRY_MS, () => add([league]));
   };
   const next = async (): Promise<void> => {
-    if (reading || queue.length === 0) return;
+    if (reading) return;
+    if (queue.length === 0) return void tell();
     reading = true;
     const league = queue[0] as MyLeague;
     const week = await load(league);
@@ -118,9 +129,7 @@ function startReader(
     }
     queue.shift();
     rainToo(league, week);
-    const fuller = await more(league, week);
-    if (stopped) return;
-    if (fuller !== week) keep(league, fuller);
+    extras.push([league, week]);
     reading = false;
     void next();
   };
@@ -164,7 +173,14 @@ function useWeeks(props: AllLeaguesProps, leagues: readonly MyLeague[]): Reading
     const mine = startReader(
       (league) => loadWeek(at, league),
       keep,
-      (league, week) => withLastWeek(at, league, week, now),
+      async (league, week) => {
+        const fuller = await withLastWeek(at, league, week, now);
+        // Onto the week that is kept now: it may have been read again meanwhile.
+        const was = kept.get(id(league));
+        if (fuller.kind !== "ok" || was?.week.kind !== "ok") return;
+        kept.set(id(league), { ...was, week: { ...was.week, last: fuller.last } });
+        draw((n) => n + 1);
+      },
     );
     reader.current = mine;
     const isOldRead = (league: MyLeague): boolean =>

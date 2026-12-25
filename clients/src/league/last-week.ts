@@ -5,7 +5,7 @@
  * league has no result, only that you got through (issue #1628). Loaded by
  * news-day.ts on the days there can be something to say.
  */
-import type { WeekStory } from "../core/api.gen";
+import type { LastWeekAnswer, WeekStory } from "../core/api.gen";
 import { LOAD_TIMEOUT_MS, request, type LeagueFetch, type Platform } from "./load";
 import { gamePts } from "./pts";
 
@@ -19,7 +19,7 @@ export interface LastWeek {
 }
 
 /** The answer's last week, while it is still the news. */
-export function lastWeekOf(story: WeekStory, now: number): LastWeek | null {
+export function lastWeekOf(story: WeekStory | LastWeekAnswer, now: number): LastWeek | null {
   const last = story.lastWeek ?? story.gotThrough;
   const until = last ? Date.parse(last.until) : NaN;
   if (!last || !(now < until)) return null;
@@ -53,7 +53,9 @@ export interface Asked {
 export async function loadLastWeek(asked: Asked, now: () => number): Promise<LastWeek | null> {
   const { fetch, serverUrl, token, platform, leagueId, username } = asked;
   const who = username === "" ? "" : `?user=${encodeURIComponent(username)}`;
-  const path = `/api/v1/${platform}/leagues/${encodeURIComponent(leagueId)}/story${who}`;
+  // An ESPN league's story is at hand; a Sleeper one would read its whole season.
+  const what = platform === "espn" ? "story" : "last-week";
+  const path = `/api/v1/${platform}/leagues/${encodeURIComponent(leagueId)}/${what}${who}`;
   // Not the recap page's own reader (story-load.ts): only one field is wanted here.
   const found = await request<LastWeek | null>(
     fetch,
@@ -61,7 +63,7 @@ export async function loadLastWeek(asked: Asked, now: () => number): Promise<Las
     token,
     path,
     async (answer) =>
-      answer.status === 200 ? lastWeekOf((await answer.json()) as WeekStory, now()) : null,
+      answer.status === 200 ? lastWeekOf((await answer.json()) as WeekStory | LastWeekAnswer, now()) : null,
     LOAD_TIMEOUT_MS,
   );
   return found !== null && "until" in found ? found : null;

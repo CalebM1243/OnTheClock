@@ -126,6 +126,17 @@ describe("when it is asked", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["sleeper", "someone", "/last-week?user=someone"],
+    ["espn", "", "/story"],
+  ] as const)("asks %s for no more than it needs", async (platform, username, path) => {
+    // A Sleeper league's story would read its whole season for one line.
+    const fetch = answering(200, story(won));
+    await askLastWeek({ ...asked(fetch), platform, username }, () => TUESDAY);
+    const [address] = fetch.mock.calls[0] as unknown as [string];
+    expect(address.endsWith(`/leagues/1180208371531350011${path}`)).toBe(true);
+  });
+
   it.each([404, 409, 500])("says nothing when the answer is %i", async (status) => {
     expect(await askLastWeek(asked(answering(status, {})), () => TUESDAY)).toBeNull();
   });

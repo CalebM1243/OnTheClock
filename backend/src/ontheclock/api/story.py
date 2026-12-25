@@ -37,11 +37,20 @@ from ontheclock.rivalry.compute import Game
 from ontheclock.rivalry.service import RivalriesNotReadyError, RivalryService
 from ontheclock.story.builtin import recap_of
 from ontheclock.story.facts import StoryBook, WeekFacts, with_history
-from ontheclock.story.last_week import GotThrough, last_week_of
+from ontheclock.story.last_week import (
+    GotThrough,
+    LastWeek,
+    got_through,
+    last_week_of,
+    next_kickoff,
+    told,
+)
+from ontheclock.story.last_week_read import last_result
 from ontheclock.transactions.report import Card
 from ontheclock.transactions.service import TransactionService, TransactionsNotReadyError
 from ontheclock.transactions.store import CardStore
 from ontheclock.waivers.season_end import LAST_NFL_WEEK
+from ontheclock.waivers.service import WaiverService
 
 router = APIRouter(
     prefix="/api/v1",
@@ -211,6 +220,15 @@ class StoryGotThroughOut(DomainModel):
     """The next week's first kickoff."""
 
 
+class LastWeekAnswer(DomainModel):
+    """What This week says of the week before, without the rest of its story."""
+
+    week: int | None = None
+    last_week: StoryLastWeekOut | None = None
+    """``None``: no result of the asking person's own to tell, or not certain."""
+    got_through: StoryGotThroughOut | None = None
+
+
 class WeekStory(DomainModel):
     season: int
     week: int
@@ -330,12 +348,16 @@ async def _with_last_week(
         coming=await lines.week(story.season, story.week + 1),
         read_at=read_at,
     )
-    if found is None:
-        return story
-    told = dataclasses.asdict(found)
+    return story.model_copy(update=_said(found))
+
+
+def _said(found: LastWeek | GotThrough | None) -> dict[str, object]:
+    """The answer's field for what there is to say."""
     if isinstance(found, GotThrough):
-        return story.model_copy(update={"got_through": StoryGotThroughOut.model_validate(told)})
-    return story.model_copy(update={"last_week": StoryLastWeekOut.model_validate(told)})
+        return {"got_through": StoryGotThroughOut.model_validate(dataclasses.asdict(found))}
+    if found is None:
+        return {}
+    return {"last_week": StoryLastWeekOut.model_validate(dataclasses.asdict(found))}
 
 
 async def _sleeper_team(odds: OddsService, card: Card, user: str | None) -> int | None:
@@ -384,6 +406,40 @@ async def sleeper_story(
         story = _story(card, week, history, datetime.now(UTC))
         mine = await _sleeper_team(odds, card, user)
         return await _with_last_week(request, story, card, mine, None)
+
+
+@router.get(
+    "/sleeper/leagues/{league_id}/last-week",
+    response_model=LastWeekAnswer,
+    dependencies=[Depends(league_place)],
+)
+async def sleeper_last_week(
+    request: Request,
+    league_id: Annotated[str, Path(pattern=r"^\d{1,25}$")],
+    user: Annotated[str, Query(pattern=r"^[A-Za-z0-9_]{1,40}$", description="Sleeper username")],
+    service: Annotated[WaiverService, Depends(waivers.get_waivers)],
+) -> LastWeekAnswer:
+    """How ``user``'s newest finished week ended: the story's ``lastWeek`` and
+    ``gotThrough``, read from that week alone. An ESPN league's story costs no call, so it
+    has no route of its own."""
+    with sleeper_words():
+        try:
+            found = await last_result(service.client, league_id, user)
+        except NotFoundError:
+            return LastWeekAnswer()
+    if found is None:
+        return LastWeekAnswer()
+    coming = await waivers.game_lines_of(request.app).week(found.season, found.week + 1)
+    until = next_kickoff(coming)
+    chopped = found.chopped
+    said = (
+        told(found.scores, coming)
+        if chopped is None
+        else None
+        if until is None
+        else got_through(chopped.out, chopped.decided, chopped.mine, chopped.team, until)
+    )
+    return LastWeekAnswer(week=found.week).model_copy(update=_said(said))
 
 
 @router.get(

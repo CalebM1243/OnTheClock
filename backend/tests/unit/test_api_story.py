@@ -274,3 +274,46 @@ def test_an_espn_team_is_told_how_its_last_week_ended(
         }
         monkeypatch.setattr(story_api, "own_team", lambda app, caller, league: None)
         assert api.get(url).json()["lastWeek"] is None
+
+
+def test_last_week_alone_says_what_the_story_says_and_asks_little(
+    league: FakeSleeperAPI,  # noqa: F811
+) -> None:
+    league.responses["/state/nfl"] = {"season": "2026", "season_type": "regular", "week": 3}
+    league.responses["/user/ann"] = {"user_id": "1", "username": "ann"}
+    with _api() as api:
+        api.app.state.game_lines = _Schedule()  # type: ignore[attr-defined]
+        url = f"/api/v1/sleeper/leagues/{LEAGUE}/last-week"
+        league.calls.clear()
+        alone = api.get(url, params={"user": "ann"}).json()
+        made = [path for path in league.calls if "projections" not in path]
+        assert len(made) <= 5  # the league, the state, its rosters, the user, one week
+        assert sum("matchups" in path for path in made) == 1
+        assert not any("transactions" in path or "draft" in path for path in made)
+        story = api.get(ROUTE, params={"user": "ann"}).json()
+        assert alone == {"week": 2, "lastWeek": story["lastWeek"], "gotThrough": None}
+        assert alone["lastWeek"] is not None
+
+
+def test_last_week_alone_says_a_guillotine_team_got_through(
+    league: FakeSleeperAPI,  # noqa: F811
+) -> None:
+    league.responses["/state/nfl"] = {"season": "2026", "season_type": "regular", "week": 3}
+    league.responses["/user/ann"] = {"user_id": "1", "username": "ann"}
+    league.responses[f"/league/{LEAGUE}"]["settings"] = {"type": 3}
+    rosters = league.responses[f"/league/{LEAGUE}/rosters"]
+    rosters[1]["settings"] = {"eliminated": 2}
+    rosters.append({"roster_id": 3, "owner_id": "3", "players": [], "settings": {}})
+    for week in (1, 2, 3):
+        rows = league.responses[f"/league/{LEAGUE}/matchups/{week}"]
+        rows.append(rows[0] | {"roster_id": 3})
+        for row in rows:
+            row["matchup_id"] = None
+    with _api() as api:
+        api.app.state.game_lines = _Schedule()  # type: ignore[attr-defined]
+        url = f"/api/v1/sleeper/leagues/{LEAGUE}/last-week"
+        alone = api.get(url, params={"user": "ann"}).json()
+        story = api.get(ROUTE, params={"user": "ann"}).json()
+        assert alone["gotThrough"] is not None
+        assert alone["gotThrough"] == story["gotThrough"]
+        assert api.get(url, params={"user": "nobody"}).json()["gotThrough"] is None

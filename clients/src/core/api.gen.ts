@@ -827,6 +827,15 @@ export interface LastSaleOut {
 }
 
 /**
+ * What This week says of the week before, without the rest of its story.
+ */
+export interface LastWeekAnswer {
+  readonly gotThrough: StoryGotThroughOut | null;
+  readonly lastWeek: StoryLastWeekOut | null;
+  readonly week: number | null;
+}
+
+/**
  * The calculator's league format, as read (same fields as the page's form).
  */
 export interface LeagueFormat {

@@ -14,7 +14,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from ontheclock.story.facts import StoryBook, WeekFacts
+from ontheclock.story.facts import ChopTeam, StoryBook
 from ontheclock.waivers.matchup import WeekLines
 
 GAME_LENGTH = timedelta(hours=4)
@@ -42,20 +42,34 @@ class GotThrough:
     until: datetime
 
 
-def _got_through(facts: WeekFacts, team: int, until: datetime) -> GotThrough | None:
-    """``None``: nobody is marked out yet, you went out, you did not play, or the league is
-    decided (the season's end says it then)."""
-    out = facts.knocked_out
-    if not out or facts.champion is not None or facts.finishes:
-        return None
-    mine = next((line.points for line in facts.table if line.team == team), None)
-    if mine is None or any(t.team == team for t in out):
+def got_through(
+    out: tuple[ChopTeam, ...], decided: bool, mine: float | None, team: int, until: datetime
+) -> GotThrough | None:
+    """``mine``: the person's score, ``None`` when they did not play. ``None``: nobody is
+    marked out yet, you went out, or the league is decided (the season's end says it)."""
+    if not out or decided or mine is None or any(t.team == team for t in out):
         return None
     scored = [(t.points, t.name) for t in out if t.points is not None]
     if len(scored) != len(out):
         return None
     points, name = min(scored)
     return GotThrough(round(mine, 2), name, round(points, 2), until)
+
+
+def next_kickoff(coming: WeekLines | None) -> datetime | None:
+    """The first kickoff of ``coming``, the games of the week after; ``None``: not known."""
+    if coming is None or not coming.games:
+        return None
+    return min(g.kickoff for g in coming.games.values())
+
+
+def told(scores: tuple[float, float] | None, coming: WeekLines | None) -> LastWeek | None:
+    """``scores``: the person's points, then the opponent's."""
+    until = next_kickoff(coming)
+    if scores is None or until is None:
+        return None
+    mine, theirs = scores
+    return LastWeek(mine, theirs, None if mine == theirs else mine > theirs, until)
 
 
 def _scores(book: StoryBook, weeks: tuple[int, ...], team: int) -> tuple[float, float] | None:
@@ -89,7 +103,8 @@ def last_week_of(
     an ESPN history was read (``None``: a Sleeper league, read by the server just now)."""
     if team is None or not book.weeks or week != max(book.weeks):
         return None
-    if coming is None or not coming.games:
+    until = next_kickoff(coming)
+    if until is None:
         return None
     if read_at is not None and (
         played is None
@@ -97,14 +112,11 @@ def last_week_of(
         or read_at < max(g.kickoff for g in played.games.values()) + GAME_LENGTH
     ):
         return None
-    until = min(g.kickoff for g in coming.games.values())
     facts = book.weeks[week]
     if facts.guillotine:
-        return _got_through(facts, team, until)
+        mine = next((line.points for line in facts.table if line.team == team), None)
+        decided = facts.champion is not None or bool(facts.finishes)
+        return got_through(facts.knocked_out, decided, mine, team, until)
     span = long_matchups.get(week, (week,))
     scores = None if week != span[-1] else _scores(book, span, team)
-    if scores is None:
-        return None
-    mine, theirs = scores
-    won = None if mine == theirs else mine > theirs
-    return LastWeek(mine, theirs, won, until)
+    return told(scores, coming)
