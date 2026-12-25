@@ -305,7 +305,7 @@ describe("the dashboard", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
     expect(last().retried).toBe(1);
 
-    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    fireEvent.click(screen.getByRole("button", { name: "Your drafts" }));
     await screen.findByRole("button", { name: "Follow the draft" });
     expect(last().stopped).toBe(1);
     // The form comes back filled in.
@@ -445,7 +445,7 @@ describe("the dashboard", () => {
       show();
       await follow("123");
       await waitFor(() => expect(held.size).toBe(1));
-      fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+      fireEvent.click(screen.getByRole("button", { name: "Your drafts" }));
       await screen.findByRole("button", { name: "Follow the draft" });
       expect(held.size).toBe(0);
     } finally {
@@ -606,8 +606,16 @@ describe("signing in", () => {
     const signOut = vi.fn(() => Promise.resolve());
     signedIn({ google: true, signedIn: true, email: "friend@example.com" }, { signOut });
     fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
-    expect(signOut).toHaveBeenCalledOnce();
     expect(await screen.findByRole("link", { name: "Sign in with Google" })).toBeTruthy();
+    expect(signOut).toHaveBeenCalledOnce();
+  });
+
+  it("stays signed in, and says why, when the server never heard the sign-out", async () => {
+    const signOut = () => Promise.reject(new TypeError("offline"));
+    signedIn({ google: true, signedIn: true, email: "friend@example.com" }, { signOut });
+    fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("still signed in");
+    expect(screen.getByRole("button", { name: "Sign out" })).toBeTruthy();
   });
 
   it("clears the saved setup on sign out", async () => {
@@ -621,6 +629,32 @@ describe("signing in", () => {
     await screen.findByRole("link", { name: "Sign in with Google" });
     expect(store.getItem("ontheclock.setup.v1") ?? "").toBe("");
     expect(store.getItem("ontheclock.league.espn.v1") ?? "").toBe("");
+  });
+
+  it("forgets the key and drafts in the page too, not only in storage", async () => {
+    const store = new Store();
+    store.setItem(
+      "ontheclock.dashboard.v1",
+      JSON.stringify({ token: "otc_the-first-persons-key", draftId: "123", slots: { "123": 4 } }),
+    );
+    render(
+      <App
+        serverUrl="https://draft.example"
+        storage={store}
+        loadAccount={() =>
+          Promise.resolve({ google: false, signedIn: true, email: "a@example.com" })
+        }
+        signOut={() => Promise.resolve()}
+      />,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+    await waitFor(() =>
+      expect(screen.getByLabelText<HTMLInputElement>("Access key", { exact: false }).value).toBe(
+        "",
+      ),
+    );
+    expect(screen.getByLabelText<HTMLInputElement>("Draft link or number").value).toBe("");
+    expect(store.getItem("ontheclock.dashboard.v1") ?? "").not.toContain("otc_");
   });
 
   it("asks for a key on a server without Google, or one that can't say", async () => {

@@ -984,6 +984,88 @@ async def test_only_so_many_connections_in_all_and_per_client() -> None:
         await room.close()
 
 
+def silent(room: Room, client: str) -> FakeSocket:
+    """A connection that has not said hello yet."""
+    socket = FakeSocket()
+    room.running.append(asyncio.create_task(room.channels.serve(socket, "d1", client)))
+    return socket
+
+
+async def test_waiting_connections_are_counted_apart() -> None:
+    limits = ChannelLimits(
+        max_connections=3, per_client=20, max_waiting=40, hello_seconds=30.0, tick_seconds=0.03
+    )
+    room = Room(limits=limits)
+    try:
+        quiet = [silent(room, f"10.0.0.{n}") for n in range(30)]  # more than max_connections
+        await settle()
+        person = room.connect({}, client="9.9.9.9")
+        await person.until(lambda: person.of("live"))
+        assert all(socket.closed is None for socket in quiet)
+        assert room.channels.connections_of("9.9.9.9") == 1
+    finally:
+        await room.close()
+
+
+async def test_the_waiting_limit_is_kept_by_address() -> None:
+    limits = ChannelLimits(
+        max_connections=5, per_client=20, max_waiting=6, hello_seconds=30.0, tick_seconds=0.03
+    )
+    room = Room(limits=limits)
+    try:
+        first = silent(room, "1.1.1.1")
+        await settle()
+        many = [silent(room, "6.6.6.6") for _ in range(8)]
+        await settle()
+        assert first.closed is None
+        dropped = [socket for socket in many if socket.closed is not None]
+        assert dropped
+        assert all(s.closed == (TOO_MANY, "too many connections") for s in dropped)
+        assert len(room.channels._waiting) <= limits.max_waiting
+        person = room.connect({}, client="2.2.2.2")
+        await person.until(lambda: person.of("live"))
+    finally:
+        await room.close()
+
+
+async def test_the_waiting_limit_leaves_signed_in_connections() -> None:
+    limits = ChannelLimits(
+        max_connections=5, per_client=20, max_waiting=3, hello_seconds=30.0, tick_seconds=0.03
+    )
+    room = Room(limits=limits)
+    try:
+        mine = [room.connect({}, client=f"3.3.3.{n}") for n in range(2)]
+        for socket in mine:
+            await socket.until(lambda s=socket: s.of("live"))  # type: ignore[misc]
+        many = [silent(room, "6.6.6.6") for _ in range(10)]
+        await settle()
+        assert all(socket.closed is None for socket in mine)
+        assert sum(socket.closed is not None for socket in many) >= 7
+    finally:
+        await room.close()
+
+
+async def test_the_limit_on_signed_in_connections() -> None:
+    limits = ChannelLimits(
+        max_connections=2, per_client=20, max_waiting=50, hello_seconds=30.0, tick_seconds=0.03
+    )
+    room = Room(limits=limits)
+    try:
+        people = [room.connect({}, client=f"4.4.4.{n}") for n in range(2)]
+        for socket in people:
+            await socket.until(lambda s=socket: s.of("live"))  # type: ignore[misc]
+        quiet = [silent(room, f"7.7.7.{n}") for n in range(10)]
+        third = room.connect({}, client="5.5.5.5")
+        assert await room.over(third) == (TOO_MANY, "too many connections")
+        assert all(socket.closed is None for socket in people + quiet)
+        people[0].leave()
+        await people[0].until(lambda: room.channels.connections_of("4.4.4.0") == 0)
+        again = room.connect({}, client="5.5.5.5")
+        await again.until(lambda: again.of("live"))
+    finally:
+        await room.close()
+
+
 async def test_a_client_over_its_request_limit_is_turned_away(room: Room) -> None:
     socket = room.connect(limited=True)
     code, reason = await room.over(socket)

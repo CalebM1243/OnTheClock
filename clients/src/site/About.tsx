@@ -7,6 +7,8 @@ export function About(props: {
   readonly label?: string;
   /** How old the numbers are, as `ageText` words it ("7 min old"), "" when not known. */
   readonly age?: string;
+  /** Said in place of the age (the League pages say when they are reading again). */
+  readonly state?: ComponentChildren;
   readonly children: ComponentChildren;
 }): JSX.Element {
   const age = props.age ?? "";
@@ -15,7 +17,8 @@ export function About(props: {
       <summary>
         <span>
           {props.label ?? "About these numbers"}
-          {age !== "" && ` · updated ${age.replace(" old", " ago")}`}
+          {props.state}
+          {props.state === undefined && age !== "" && ` · updated ${age.replace(" old", " ago")}`}
         </span>
       </summary>
       {props.children}

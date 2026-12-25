@@ -14,13 +14,11 @@ numbers come from the same projections and ADP lists as the draft advice.
 
 from __future__ import annotations
 
-import asyncio
-from collections.abc import AsyncIterator, Sequence
-from contextlib import asynccontextmanager
-from typing import Annotated, Literal
+from collections.abc import Sequence
+from typing import Annotated, Literal, Self
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from ontheclock.adapters.errors import (
     NotFoundError,
@@ -30,8 +28,9 @@ from ontheclock.adapters.errors import (
 from ontheclock.adapters.sleeper.client import SleeperClient
 from ontheclock.adapters.sleeper.projections import listed_places
 from ontheclock.api.security import limit_client, require_token
-from ontheclock.api.waivers import league_place
-from ontheclock.domain.enums import DraftType
+from ontheclock.api.turns import TooManyWaiting, Turns
+from ontheclock.api.waivers import _caller_key, league_place
+from ontheclock.domain.enums import DraftType, RosterSlot
 from ontheclock.domain.models import DomainModel
 from ontheclock.recommend.keeper_league import (
     LeagueFormat,
@@ -54,7 +53,7 @@ from ontheclock.recommend.keepers import (
     plan_snake,
 )
 from ontheclock.recommend.live import AdviceUnavailableError
-from ontheclock.sanity.leagues import League
+from ontheclock.sanity.leagues import MAX_BENCH, League
 from ontheclock.sessions.advice import (
     AdviceBusyError,
     AdviceNotSetUpError,
@@ -62,6 +61,7 @@ from ontheclock.sessions.advice import (
     Inputs,
     ProjectionsUnavailableError,
 )
+from ontheclock.sessions.sheet import SHEET_SLOTS, check_slots, quarterbacks_of
 from ontheclock.valuation.findings import Finding
 from ontheclock.valuation.value import Baseline
 
@@ -72,8 +72,6 @@ router = APIRouter(
 )
 MAX_FOUND = 12
 MIN_SEARCH = 2
-SLOT_WAIT = 5.0
-"""Seconds a request waits for one of the two calculation slots before a 503."""
 MAX_READ = MAX_CANDIDATES * 2
 """The most of a league roster's players the league read sends back."""
 SleeperIdPath = Annotated[str, Path(pattern=r"^[0-9]{1,24}$")]
@@ -97,6 +95,19 @@ class KeeperLeague(DomainModel):
     budget: int = Field(default=200, ge=1, le=MAX_BUDGET)
     """Each team's money in an auction."""
     max_keepers: int = Field(default=3, ge=1, le=MAX_KEEPERS)
+    slots: dict[RosterSlot, Annotated[int, Field(ge=0, le=MAX_BENCH)]] | None = Field(
+        default=None, max_length=len(SHEET_SLOTS)
+    )
+    """The league's own lineup and bench; ``lineup``, ``flex``, ``kicker`` and ``bench``
+    are then ignored (``None``: the usual lineup built from them)."""
+    pass_td: Literal[4, 6] = 4
+    """Points for a passing touchdown."""
+
+    @model_validator(mode="after")
+    def _check_slots(self) -> Self:
+        if self.slots is not None:
+            check_slots(self.slots)
+        return self
 
 
 class KeeperRequest(DomainModel):
@@ -132,12 +143,16 @@ def _league_of(league: KeeperLeague) -> League:
     try:
         return League(
             teams=league.teams,
-            lineup=league.lineup,
+            lineup=league.lineup if league.slots is None else quarterbacks_of(league.slots),
             scoring=league.scoring,
             bench=league.bench,
             te_premium=league.te_premium,
             kicker=league.kicker,
             flex=league.flex,
+            slots=None
+            if league.slots is None
+            else tuple(sorted((s, n) for s, n in league.slots.items() if n)),
+            pass_td=league.pass_td,
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -148,31 +163,15 @@ def get_advice(request: Request) -> AdviceService:
     return service
 
 
-def _semaphore(request: Request) -> asyncio.Semaphore:
-    slot: asyncio.Semaphore | None = getattr(request.app.state, "keeper_slot", None)
-    if slot is None:
-        slot = asyncio.Semaphore(2)
-        request.app.state.keeper_slot = slot
-    return slot
+KEEPER_WAITING = 3
+"""Calculations one account may have running or waiting."""
 
 
-@asynccontextmanager
-async def _slot(request: Request) -> AsyncIterator[None]:
-    """One of the two calculation slots, or a 503 after :data:`SLOT_WAIT` seconds so a
-    burst of requests can't pile up waiting forever."""
-    semaphore = _semaphore(request)
-    try:
-        await asyncio.wait_for(semaphore.acquire(), timeout=SLOT_WAIT)
-    except TimeoutError as exc:
-        raise HTTPException(
-            status_code=503,
-            detail="the keeper calculator is busy; try again in a moment",
-            headers={"Retry-After": "2"},
-        ) from exc
-    try:
-        yield
-    finally:
-        semaphore.release()
+def _turns(request: Request) -> Turns:
+    turns: Turns | None = getattr(request.app.state, "keeper_turns", None)
+    if turns is None:
+        turns = request.app.state.keeper_turns = Turns(at_once=2, per_account=KEEPER_WAITING)
+    return turns
 
 
 async def _inputs(advice: AdviceService) -> Inputs:
@@ -212,10 +211,23 @@ async def keeper_plan(
     # Candidates arrive as Sleeper ids; baselines are keyed by player key.
     candidates = [c.model_copy(update={"player_id": _key(c.player_id)}) for c in body.candidates]
     try:
-        async with _slot(request):
-            plan = await asyncio.to_thread(
-                _run, format_, league, candidates, board.baselines, places, findings, settings
-            )
+        plan = await _turns(request).run(
+            _caller_key(request),
+            _run,
+            format_,
+            league,
+            candidates,
+            board.baselines,
+            places,
+            findings,
+            settings,
+        )
+    except TooManyWaiting:
+        raise HTTPException(
+            status_code=429,
+            detail="You have several keeper calculations going already. Try again in a moment.",
+            headers={"Retry-After": "5"},
+        ) from None
     except KeeperError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return KeeperPlanOut(
@@ -325,6 +337,8 @@ class ReadPlayer(DomainModel):
 
 class LeagueReadOut(DomainModel):
     league: LeagueFormat
+    league_name: str | None = None
+    """The league's name on Sleeper (``None``: it has none)."""
     players: list[ReadPlayer]
     """Your players, the most projected first (at most :data:`MAX_READ`)."""
     cost_season: str | None
@@ -398,6 +412,7 @@ async def read_sleeper_league(
     players.sort(key=lambda p: -(p.points if p.points is not None else -1.0))
     return LeagueReadOut(
         league=read.format,
+        league_name=read.name,
         players=players[:MAX_READ],
         cost_season=read.cost_season,
         rounds_earlier=read.rounds_earlier,

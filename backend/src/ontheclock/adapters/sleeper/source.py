@@ -80,6 +80,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 
 from ontheclock.adapters.epoch import from_epoch_ms
 from ontheclock.adapters.errors import (
+    AdapterError,
     NotFoundError,
     PlatformUnavailableError,
     UnexpectedPayloadError,
@@ -269,8 +270,10 @@ class SleeperDraftSource:
         self._next_draft_check = 0.0
         self._pending: list[DraftEvent] = []
         self._synced = asyncio.Event()
+        # True once the final picks were read from Sleeper: no feed counts any more.
+        self._finished = False
+        # True once this stream has read the picks in full.
         self._polled = False
-        """True once this stream has read the picks in full."""
         self._slowdown = 1.0
         self._start_slowdown = 1.0
         self._all_read_at = -math.inf
@@ -341,6 +344,12 @@ class SleeperDraftSource:
         return self._synced.is_set()
 
     @property
+    def order_set(self) -> bool:
+        """Whether the last read draft has its order. Before it is set Sleeper still puts
+        every roster in a column (the first in column 1), which is nobody's pick yet."""
+        return self._known is not None and bool(self._known[0].draft_order)
+
+    @property
     def polling(self) -> bool:
         """True unless a feed from the extension is in use: only then does this draft
         cost the server regular platform calls."""
@@ -359,7 +368,7 @@ class SleeperDraftSource:
         if viewer in self._viewers or self._shared:
             return
         self._viewers.add(viewer)
-        if self._shared:
+        if self._shared and not self._finished:
             self._reread = True
             self._synced.clear()
             self._wake.set()
@@ -518,12 +527,17 @@ class SleeperDraftSource:
         cls, client: SleeperClient, league_id: str, *, config: PollingConfig | None = None
     ) -> SleeperDraftSource:
         """The source for a league's current draft: one that is under way if there is
-        one, else one still to come, else the most recent finished one. The order
-        Sleeper lists them in is not relied on."""
+        one, else the one the league names as its own (a draft set up and never used can
+        be left beside it), else one still to come, else the most recent finished one.
+        The order Sleeper lists them in is not relied on."""
         drafts = await client.get_league_drafts(league_id)
         if not drafts:
             raise NotFoundError(f"league {league_id} has no drafts")
-        return cls(client, max(drafts, key=_currency).draft_id, config=config)
+        current = max(drafts, key=_currency)
+        if len(drafts) > 1 and _STATUS_RANK.get(current.status, 0) < _STATUS_RANK["drafting"]:
+            named = await _named_draft(client, league_id)
+            current = next((d for d in drafts if d.draft_id == named), current)
+        return cls(client, current.draft_id, config=config)
 
     # ------------------------------------------------------------ one-shot reads
 
@@ -682,10 +696,9 @@ class SleeperDraftSource:
         self._seen.clear()
         self._unmapped.clear()
         self._stuck.clear()
-        self._empty_polls = 0
-        self._polled = False
+        self._empty_polls, self._polled = 0, False
         self._synced.clear()
-        self._block, self._picks_mark, self._picks_tries = None, None, 0
+        self._finished, self._block, self._picks_mark, self._picks_tries = False, None, None, 0
         self._block_said = (None, None)
         self._checked_moment = 0
         self._doubted, self._claim = False, None
@@ -730,6 +743,7 @@ class SleeperDraftSource:
             if done or not self._reread:
                 self._synced.set()
             if done:
+                self._finished = True
                 return
             if any(isinstance(e, PickMade | PicksInvalidated) for e in events):
                 self._news_came()
@@ -1224,6 +1238,15 @@ def _made(pick: SleeperPick) -> _Made:
     pressed the button, which may arrive late."""
     team = pick.roster_id if pick.roster_id is not None else pick.draft_slot
     return pick.player_id, team, pick.metadata.amount
+
+
+async def _named_draft(client: SleeperClient, league_id: str) -> str | None:
+    """The league's own ``draft_id``; ``None`` when it names none or can't be read."""
+    try:
+        return (await client.get_league(league_id)).draft_id
+    except AdapterError as exc:
+        log.info("league %s: its own draft is not known (%s)", league_id, exc)
+        return None
 
 
 def _currency(draft: SleeperDraft) -> tuple[int, str, int]:

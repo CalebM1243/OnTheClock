@@ -61,10 +61,13 @@ export interface DraftState {
   /** What the server's live news checks found, by player id (empty on a server
    * without them). About the players, not the team: it stays when the team changes. */
   readonly news: Readonly<Record<string, NewsFlag>>;
-  /** The first choice first shown on the clock for one pick (kept until another pick
-   * is on the clock for the person), so a later answer that puts another player first
-   * can say so. Null until on-the-clock advice has come. */
-  readonly firstShown: FirstShown | null;
+  /** The pick now on the clock and when (this clock) the page first heard of it, for
+   * how long the person has waited for an answer; null between picks, or when the
+   * time was not given. */
+  readonly turnSince: { readonly pickNo: number; readonly at: number } | null;
+  /** When (this clock) each pick made since the first board was first heard, by pick
+   * number: how long ago the person's own pick landed. */
+  readonly pickHeard: Readonly<Record<number, number>>;
   /** The last pick, not the person's, that took the player who was first on the
    * between-turns list; the view decides how long it is still worth saying. */
   readonly gone: GoneFromList | null;
@@ -72,13 +75,6 @@ export interface DraftState {
 
 export interface GoneFromList {
   /** The team whose list it was. */
-  readonly managerId: string;
-  readonly pickNo: number;
-  readonly playerId: string;
-  readonly name: string;
-}
-
-export interface FirstShown {
   readonly managerId: string;
   readonly pickNo: number;
   readonly playerId: string;
@@ -107,7 +103,8 @@ export const EMPTY_STATE: DraftState = {
   block: null,
   sleeperLag: [],
   news: {},
-  firstShown: null,
+  turnSince: null,
+  pickHeard: {},
   gone: null,
 };
 
@@ -212,25 +209,6 @@ export function planIsPending(served: ServedAdvice): boolean {
   return (served as { planPending?: boolean }).planPending === true;
 }
 
-/** What was first shown on the clock for this pick: kept while answers for the same
- * pick come, replaced when another pick is on the clock; advice that is not for the
- * clock (a plan, an auction's sheet) changes nothing. */
-function shownFirst(before: FirstShown | null, served: ServedAdvice): FirstShown | null {
-  const draft = served.advice;
-  const first = draft.advice.options[0];
-  if (!draft.onTheClock || draft.pickNo === null || first === undefined) return before;
-  // Today's answer while the whole-draft check runs is not "what was shown first": the
-  // check's own answer is, so a change it makes is not reported as a change of mind.
-  if (planIsPending(served)) return before;
-  if (before?.managerId === draft.managerId && before.pickNo === draft.pickNo) return before;
-  return {
-    managerId: draft.managerId,
-    pickNo: draft.pickNo,
-    playerId: first.playerId,
-    name: first.name,
-  };
-}
-
 /** Take a word on the block. `heardAt` (this clock) and `sentAt` (Sleeper's, or the
  * server's) are two readings of about the same moment, for `sleeperLag`. */
 function blockHeard(
@@ -318,6 +296,34 @@ function clockHeard(
   return sleeperLag === state.sleeperLag ? state : { ...state, sleeperLag };
 }
 
+/** The time the pick on the clock was first heard: kept while boards for the same pick
+ * come. */
+function turnAfter(
+  before: DraftState["turnSince"],
+  board: DraftSnapshot,
+  heardAt: number | undefined,
+): DraftState["turnSince"] {
+  const pickNo = board.onTheClock?.pickNo;
+  if (pickNo === undefined) return null;
+  if (before?.pickNo === pickNo) return before;
+  return heardAt === undefined ? null : { pickNo, at: heardAt };
+}
+
+/** Picks that are new on this board get the time they were heard; a pick undone and made
+ * again is new again. The first board's picks were made before anyone was looking. */
+function heardPicks(
+  heard: DraftState["pickHeard"],
+  before: DraftSnapshot | undefined,
+  after: DraftSnapshot,
+  heardAt: number | undefined,
+): DraftState["pickHeard"] {
+  if (before === undefined || heardAt === undefined) return heard;
+  const known = new Set(before.picks.map((pick) => pick.pickNo));
+  const fresh = after.picks.filter((pick) => !known.has(pick.pickNo));
+  if (fresh.length === 0) return heard;
+  return { ...heard, ...Object.fromEntries(fresh.map((pick) => [pick.pickNo, heardAt])) };
+}
+
 /** The board with the draft's nightly pause on it, where the clock is worked out. */
 function withNightPause(message: LiveMessage): LiveMessage {
   const startMinute = message.pauseStartMinute ?? null;
@@ -327,7 +333,11 @@ function withNightPause(message: LiveMessage): LiveMessage {
   return { ...message, snapshot: { ...message.snapshot, pause } as LiveMessage["snapshot"] };
 }
 
-function liveHeard(state: DraftState, message: LiveMessage): DraftState {
+function liveHeard(
+  state: DraftState,
+  message: LiveMessage,
+  heardAt: number | undefined,
+): DraftState {
   message = withNightPause(message);
   const before = state.live?.snapshot;
   const after = message.snapshot;
@@ -352,11 +362,18 @@ function liveHeard(state: DraftState, message: LiveMessage): DraftState {
       news,
       said: null,
       saidAt: null,
-      firstShown: null,
+      turnSince: turnAfter(null, after, heardAt),
+      pickHeard: {},
       gone: null,
     };
   }
-  return { ...state, live: message, gone: goneAfter(state, before, after) };
+  return {
+    ...state,
+    live: message,
+    turnSince: turnAfter(state.turnSince, after, heardAt),
+    pickHeard: heardPicks(state.pickHeard, before, after, heardAt),
+    gone: goneAfter(state, before, after),
+  };
 }
 
 function applyMessage(
@@ -366,7 +383,7 @@ function applyMessage(
 ): DraftState {
   switch (message.type) {
     case "live":
-      return clockHeard(liveHeard(state, message), message, heardAt);
+      return clockHeard(liveHeard(state, message, heardAt), message, heardAt);
     case "availability": {
       const report = { ...state, report: message.report, noReport: null };
       const later = state.saidAt === null || message.report.engineVersion > state.saidAt;
@@ -376,7 +393,7 @@ function applyMessage(
       return { ...state, report: null, noReport: message.detail };
     case "advice": {
       const { type: _type, ...advice } = message;
-      return { ...state, advice, noAdvice: null, firstShown: shownFirst(state.firstShown, advice) };
+      return { ...state, advice, noAdvice: null };
     }
     case "adviceUnavailable":
     case "busy": // no place for advice yet: the board stands, and says why

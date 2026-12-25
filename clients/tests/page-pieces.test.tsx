@@ -23,6 +23,15 @@ describe("the page title", () => {
     expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
   });
 
+  it("is drawn by the shared header on every page but League", () => {
+    const pages = Object.entries(
+      import.meta.glob("../src/*/*App.tsx", { query: "?raw", import: "default", eager: true }),
+    );
+    expect(pages.length).toBeGreaterThan(8);
+    const own = pages.filter(([, code]) => code.includes("<PageTitle"));
+    expect(own.map(([file]) => file)).toEqual(["../src/league/LeagueApp.tsx"]);
+  });
+
   it("has at most one line under it", () => {
     const { container } = render(<PageTitle line="One line.">Title</PageTitle>);
     expect(container.querySelectorAll("p")).toHaveLength(1);

@@ -311,7 +311,9 @@ describe("the page", () => {
     render(<RewindApp serverUrl={SERVER} storage={new Store()} fetch={answering({})} />);
     fireEvent.input(await screen.findByLabelText("Sleeper username"), { target: { value: "a b" } });
     fireEvent.click(screen.getByRole("button", { name: "Find my drafts" }));
-    expect(screen.getByRole("alert").textContent).toBe("Enter your Sleeper username.");
+    expect(screen.getByRole("alert").textContent).toBe(
+      "Sleeper usernames have no spaces. Is that your team or league name?",
+    );
   });
 });
 

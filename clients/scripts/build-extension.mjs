@@ -97,6 +97,10 @@ writeFileSync(`${out}/manifest.json`, `${JSON.stringify(manifest, null, 2)}\n`);
 mkdirSync(`${out}/icons`, { recursive: true });
 for (const size of ICON_SIZES)
     copyFileSync(`${source}/icons/icon-${size}.png`, `${out}/icons/icon-${size}.png`);
+// The site's headline font for the panel (src/extension/card-font.ts), with its license.
+mkdirSync(`${out}/fonts`, { recursive: true });
+for (const file of ["OFL.txt", "barlow-condensed-600-v1.woff2", "barlow-condensed-700-v1.woff2"])
+    copyFileSync(`${source}/../dashboard/public/fonts/${file}`, `${out}/fonts/${file}`);
 const page = readFileSync(`${source}/options.html`, "utf8");
 if (!page.includes('src="./options.ts"'))
     throw new Error("options.html no longer loads ./options.ts");
