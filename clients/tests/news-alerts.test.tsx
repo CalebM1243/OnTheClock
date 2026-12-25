@@ -129,9 +129,20 @@ describe("alert wording", () => {
     expect(stakeText({ ...OUT_ALERT, pointsAtStake: 0 })).toBe("No effect on your lineup");
   });
 
+  it("says claim only when the pickup's own row says Claim", () => {
+    const said = (addable: "now" | "claim" | "no" | "unknown" | null): string =>
+      actionText(
+        { ...OUT_ALERT, replacement: { ...OUT_ALERT.replacement!, addable } },
+        playerLabel,
+      );
+    expect(said("claim")).toContain("Best pickup: claim Cal Pickup");
+    for (const addable of ["now", "no", "unknown", null] as const)
+      expect(said(addable)).toContain("Best pickup: add Cal Pickup");
+  });
+
   it("says what to do", () => {
     expect(actionText({ ...OUT_ALERT, inSetLineup: true }, playerLabel)).toBe(
-      "Bench him. Best pickup: claim Cal Pickup (RB, KC), dropping Ben Bench (RB, KC) " +
+      "Bench him. Best pickup: add Cal Pickup (RB, KC), dropping Ben Bench (RB, KC) " +
         "(+12.3 pts over the next weeks).",
     );
     const fix = OUT_ALERT.replacement;
@@ -240,7 +251,7 @@ describe("ruled-out wording follows the lineup and the pickups listed (issue #94
   it("names the pickup at his position first, whether or not other moves exist", () => {
     for (const hasMoves of [false, true]) {
       const text = actionText({ ...FIXED, inSetLineup: false }, playerLabel, false, hasMoves);
-      expect(text).toMatch(/^He's already on your bench\. Best pickup: claim Cal Pickup/);
+      expect(text).toMatch(/^He's already on your bench\. Best pickup: add Cal Pickup/);
       expect(text).not.toContain("No free agent");
     }
   });
@@ -394,7 +405,7 @@ describe("the alerts card", () => {
       "3 new since your last visit",
     );
     expect(screen.getByText("-24.6 pts over 6 weeks")).toBeTruthy();
-    expect(screen.getByText(/Best pickup: claim Cal Pickup/)).toBeTruthy();
+    expect(screen.getByText(/Best pickup: add Cal Pickup/)).toBeTruthy();
     expect(screen.getByText(/No longer on the injury report/)).toBeTruthy();
     // The card serves both platforms, so its footnote must not name only one.
     expect(screen.getByText(/your league's site \(Sleeper or ESPN\)/)).toBeTruthy();
