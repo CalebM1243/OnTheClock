@@ -1,12 +1,14 @@
 /** The panel wired to a store: it follows the store's state and ticks once a second
  * while it is shown, so the clock estimate moves. */
 import type { ComponentChildren, JSX } from "preact";
+import { useTurnSignal, type TurnSignalOptions } from "./TurnAlert";
 import { useEffect, useRef, useState } from "preact/hooks";
 
 import type { DraftSnapshot } from "../core/api.gen";
 import type { FinderState } from "../core/finder";
 import type { DraftState, DraftStore } from "../core/state";
 import { buildView, type ByHandOffer, type PanelView, type Refind } from "../core/view";
+import { shownLeagueName } from "../core/turn-signal";
 import type { PlayerTag } from "../core/tags";
 import {
   Panel,
@@ -51,9 +53,15 @@ export interface LivePanelProps {
   readonly keepersPage?: string;
   /** The panel is the whole page (the dashboard): a computer's width gets columns. */
   readonly wholePage?: boolean;
+  /** The website's live draft (not the panel in a draft room, nor practice): the header
+   * and tab title name the league, and the way out is an arrow called "Your drafts". */
+  readonly ownPage?: boolean;
   /** Drawn right under the panel, from the view it shows (the practice page's button
    * that takes the advised player). */
   readonly below?: (view: PanelView, state: DraftState) => ComponentChildren;
+  /** The tab title says when it is the person's turn, with a buzz and sound if they ask.
+   * Left out (the extension, on the draft room's own page): nothing of the kind. */
+  readonly turnSignal?: TurnSignalOptions;
   /** For tests and still pictures: the time to show instead of the real one. */
   readonly now?: () => number;
 }
@@ -138,6 +146,8 @@ export function LivePanel(props: LivePanelProps): JSX.Element {
     return () => clearInterval(timer);
   }, [now]);
   const view = useShownView(state, time, props);
+  const league = namedLeague(props.ownPage, view);
+  const tellMe = useTurnSignal(view, props.turnSignal, league);
   const onCollapse = props.onCollapse;
   const folded = Boolean(props.collapsed && onCollapse);
   const { line, fold, unfold } = useFoldFocus(folded, onCollapse);
@@ -162,6 +172,8 @@ export function LivePanel(props: LivePanelProps): JSX.Element {
             {...(props.onSayPresence ? { onSayPresence: props.onSayPresence } : {})}
             {...(fold ? { onCollapse: fold } : {})}
             {...(props.onOpenSettings ? { onOpenSettings: props.onOpenSettings } : {})}
+            clockExtra={tellMe}
+            {...ownPageProps(props, league)}
             {...(props.onGoByHand ? { onGoByHand: props.onGoByHand } : {})}
             {...boardProps(props, state)}
             {...(props.initialTab ? { initialTab: props.initialTab } : {})}
@@ -173,6 +185,22 @@ export function LivePanel(props: LivePanelProps): JSX.Element {
       )}
     </TagsContext.Provider>
   );
+}
+
+/** The league's name, on the page that says it (the website's live draft). */
+function namedLeague(ownPage: boolean | undefined, view: PanelView): string | null {
+  return ownPage ? shownLeagueName(view.league) : null;
+}
+
+/** What only the website's live draft puts on the panel. */
+function ownPageProps(
+  props: Pick<LivePanelProps, "ownPage">,
+  league: string | null,
+): { ownPage?: boolean; leagueName?: string } {
+  return {
+    ...(props.ownPage ? { ownPage: true } : {}),
+    ...(league === null ? {} : { leagueName: league }),
+  };
 }
 
 /** The draft board, once there is a draft and on a page that has one. */

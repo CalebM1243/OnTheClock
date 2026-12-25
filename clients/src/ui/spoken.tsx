@@ -33,7 +33,8 @@ export function spokenLine(view: PanelView): string {
   if (advice.landed !== null) parts.push(advice.landed.spoken.replace(/\.$/, ""));
   if (saysHeadline(clock)) parts.push(clock.headline);
   if (advice.goneName !== null) {
-    const now = advice.plan?.rows[0]?.name;
+    // The advice's first, also when he has no row in the short list.
+    const now = advice.plan === null ? undefined : advice.listed[0]?.name;
     parts.push(
       now === undefined
         ? `${advice.goneName} is gone`

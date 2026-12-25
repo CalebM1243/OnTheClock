@@ -37,7 +37,7 @@ import {
   type GoneHit,
 } from "../core/finder";
 import type { InjuryView } from "../core/injury";
-import { DIAGNOSTICS_AFTER_SECONDS, IF_GONE, agoWords } from "../core/view";
+import { DIAGNOSTICS_AFTER_SECONDS, GONE_BY_THEN, IF_GONE, agoWords } from "../core/view";
 import type {
   AdviceView,
   DynastyBanner,
@@ -65,6 +65,7 @@ import { Empty, Logo, Notes } from "./common";
 import { LikelyChips, Pos } from "./words";
 import { FindToggle, Finder } from "./Finder";
 import { MySheet, TeamFooter, TeamRail, useTeamSheet } from "./MyTeam";
+import { YourTeam } from "./YourTeam";
 import { TurnRail, beforeYou, useRails, type Rails } from "./Rails";
 import { ReportTab } from "./ReportTab";
 import { RISE, SETTLE, useArrive, useMove } from "./motion";
@@ -97,6 +98,8 @@ export interface PanelProps {
   /** Left out where there is no server to tell (still pictures): no control is shown. */
   readonly onSayPresence?: SayPresence;
   readonly onRetry: () => void;
+  /** Put beside the clock (the "Tell me when I'm up" menu). */
+  readonly clockExtra?: ComponentChildren;
   /** Copies the text for a bug report; true if it worked. Left out: no button. */
   readonly onCopyDiagnostics?: () => Promise<boolean>;
   readonly onCollapse?: () => void;
@@ -114,6 +117,11 @@ export interface PanelProps {
   /** The panel has a whole page to itself: on a computer's width the person's team, and on
    * a wide one the teams picking before their turn, stay beside the advice. */
   readonly wholePage?: boolean;
+  /** The website's live draft: the way out is an arrow called "Your drafts" (in the
+   * extension it opens the settings, and says so). */
+  readonly ownPage?: boolean;
+  /** Stands where "Handcuff" does, beside the logo. */
+  readonly leagueName?: string;
 }
 
 /** How many rows a list shows before "Show more". */
@@ -269,7 +277,11 @@ function useShown(total: number): [number, JSX.Element | null] {
   return [shown, more];
 }
 
-function Clock(props: { readonly clock: ClockView; readonly behind: boolean }) {
+function Clock(props: {
+  readonly clock: ClockView;
+  readonly behind: boolean;
+  readonly extra?: ComponentChildren;
+}) {
   const { clock } = props;
   const low = clock.secondsLeft !== null && clock.secondsLeft <= 15;
   return (
@@ -285,6 +297,16 @@ function Clock(props: { readonly clock: ClockView; readonly behind: boolean }) {
         </span>
         {clock.sub ? <span class="otc-clock-sub">{clock.sub}</span> : null}
       </div>
+      {clock.startSeconds === undefined ? null : (
+        <span
+          class="otc-clock-time display num"
+          data-long={clock.startSeconds >= 3600 ? "true" : "false"}
+          role="timer"
+          aria-label={`Starts in ${clockText(clock.startSeconds)}`}
+        >
+          {clockText(clock.startSeconds)}
+        </span>
+      )}
       {clock.secondsLeft === null ? null : (
         <span
           class="otc-clock-time display num"
@@ -296,6 +318,7 @@ function Clock(props: { readonly clock: ClockView; readonly behind: boolean }) {
           {clockText(clock.secondsLeft)}
         </span>
       )}
+      {props.extra}
     </section>
   );
 }
@@ -406,51 +429,58 @@ function PlanCard(props: {
           />
         </span>
       </div>
-      <ol class="otc-plan-rows">
-        {plan.rows.map((row, index) => (
-          <li
-            class="otc-plan-row"
-            key={row.playerId}
-            data-row
-            data-likely={plan.likely === index ? "true" : "false"}
-            data-apart={plan.apart === index ? "true" : "false"}
-          >
-            {plan.apart === index ? <span class="otc-plan-apart">{IF_GONE}</span> : null}
-            <span class="otc-rank num">
-              <span class="otc-sr">Rank </span>
-              {row.rank}
-            </span>
-            <span class="otc-plan-who">
-              <Player
-                playerId={row.playerId}
-                size="s"
-                injury={row.injury}
-                name={row.name}
-                position={row.position}
-                team={row.nflTeam}
-                sub={[row.nflTeam, row.role].filter(Boolean).join(" · ")}
-                tight={tightSub(row.nflTeam, row.role, row.position)}
-              />
-              {row.dynastyLine === null ? null : (
-                <span class="otc-dynasty-line num">{row.dynastyLine}</span>
-              )}
-              <NewsBadge news={row.news} />
-              <RowFindings findings={row.findings} />
-            </span>
-            <span class="otc-plan-odds">
-              <Chance chance={row.chance} label={label} />
-              {plan.likely === index ? (
-                <span class="otc-plan-flag">
-                  <Fitted full="Likely still there" tight="Likely there" />
-                </span>
-              ) : null}
-            </span>
-          </li>
-        ))}
-      </ol>
+      {plan.rows.length === 0 ? null : (
+        <ol class="otc-plan-rows">
+          {plan.rows.map((row, index) => (
+            <li
+              class="otc-plan-row"
+              key={row.playerId}
+              data-row
+              data-likely={plan.likely === index ? "true" : "false"}
+              data-apart={plan.apart === index ? "true" : "false"}
+            >
+              {plan.apart === index ? <span class="otc-plan-apart">{IF_GONE}</span> : null}
+              <span class="otc-rank num">
+                <span class="otc-sr">Rank </span>
+                {row.rank}
+              </span>
+              <span class="otc-plan-who">
+                <Player
+                  playerId={row.playerId}
+                  size="s"
+                  injury={row.injury}
+                  name={row.name}
+                  position={row.position}
+                  team={row.nflTeam}
+                  sub={[row.nflTeam, row.role].filter(Boolean).join(" · ")}
+                  tight={tightSub(row.nflTeam, row.role, row.position)}
+                />
+                {row.dynastyLine === null ? null : (
+                  <span class="otc-dynasty-line num">{row.dynastyLine}</span>
+                )}
+                <NewsBadge news={row.news} />
+                <RowFindings findings={row.findings} />
+              </span>
+              <span class="otc-plan-odds">
+                <Chance chance={row.chance} label={label} />
+                {plan.likely === index ? (
+                  <span class="otc-plan-flag">
+                    <Fitted full="Likely still there" tight="Likely there" />
+                  </span>
+                ) : null}
+              </span>
+            </li>
+          ))}
+        </ol>
+      )}
       {/* Under the rows, so that the line coming and going moves none of them. */}
       {advice.gone === null ? null : <p class="otc-gone">{advice.gone}</p>}
       {plan.note === null ? null : <p class="otc-plan-note">{plan.note}</p>}
+      {plan.unlikely.length === 0 ? null : (
+        <p class="otc-plan-note otc-plan-unlikely">
+          {GONE_BY_THEN} {plan.unlikely.join(", ")}.
+        </p>
+      )}
     </section>
   );
 }
@@ -1417,7 +1447,7 @@ function OpponentsTab({
   return (
     <div class="otc-fade">
       {hasMe && before.length > 0 ? (
-        <span class="otc-label">{beforeYou(before.length)}</span>
+        <span class="otc-label">{beforeYou(before.length, opponents.notStarted)}</span>
       ) : null}
       {opponents.sayProblem !== null && onSay !== null ? (
         <div class="otc-notice" data-kind="problem" role="alert">
@@ -1567,8 +1597,9 @@ function panelParts(view: PanelView, chosen: TabId, hasBoardTab: boolean) {
 
 /** The columns beside the advice, of those there is room for: they need a board and a team
  * to be about, and the other teams' turns are over when the draft is. */
-function railsFor(view: PanelView, room: Rails): Rails {
-  if (!view.hasBoard || view.me === null) return "none";
+function railsFor(view: PanelView, room: Rails, showsTeam: boolean): Rails {
+  // With the team in the middle, a column of it beside it would say everything twice.
+  if (!view.hasBoard || view.me === null || showsTeam) return "none";
   return room === "both" && view.clock?.mode === "complete" ? "team" : room;
 }
 
@@ -1580,7 +1611,8 @@ export function Panel(props: PanelProps): JSX.Element {
   const { tabs, tab, hasTabs } = parts;
   const sheet = useTeamSheet(`${ids}-sheet`, view.clock?.mode === "mine", view.me !== null);
   const finder = useFinder(view.finder, props.initialFinder);
-  const rails = railsFor(view, useRails(props.wholePage === true));
+  const showsTeam = view.yourTeam !== null && tab === "advice" && view.me !== null;
+  const rails = railsFor(view, useRails(props.wholePage === true), showsTeam);
   const picker = (
     <TeamPicker
       view={view}
@@ -1606,10 +1638,16 @@ export function Panel(props: PanelProps): JSX.Element {
           connection={view.connection}
           onOpenSettings={props.onOpenSettings}
           onCollapse={props.onCollapse}
+          ownPage={props.ownPage}
+          leagueName={props.leagueName}
         />
 
         {view.clock ? (
-          <Clock clock={view.clock} behind={view.connection.tone === "problem"} />
+          <Clock
+            clock={view.clock}
+            behind={view.connection.tone === "problem"}
+            extra={props.clockExtra}
+          />
         ) : null}
         <div class="otc-main">
           <Taken board={props.board} view={view} onOpen={() => setTab("board")} />
@@ -1630,13 +1668,14 @@ export function Panel(props: PanelProps): JSX.Element {
             ids={ids}
             finder={finder}
             hidden={open}
+            picker={picker}
             onReport={() => setTab("report")}
           />
 
           {view.me !== null && open ? <MySheet me={view.me} sheet={sheet} picker={picker} /> : null}
         </div>
 
-        {view.me === null ? null : rails === "none" ? (
+        {view.me === null || showsTeam ? null : rails === "none" ? (
           <TeamFooter me={view.me} sheet={sheet} />
         ) : (
           <TeamRail me={view.me} picker={picker} />
@@ -1678,6 +1717,7 @@ function Body(props: {
   readonly ids: string;
   readonly finder: FinderCtx;
   readonly hidden: boolean;
+  readonly picker: JSX.Element;
   readonly onReport: () => void;
 }): JSX.Element {
   const { panel, parts, ids, finder } = props;
@@ -1699,7 +1739,9 @@ function Body(props: {
           Updating for the latest pick…
         </div>
       ) : null}
-      {view.hasBoard ? (
+      {tab === "advice" && view.yourTeam !== null && view.me !== null ? (
+        <YourTeam me={view.me} line={view.yourTeam.line} picker={props.picker} />
+      ) : view.hasBoard ? (
         bodyFor(view, tab, needsTeam, panel, finder, view.report === null ? null : props.onReport)
       ) : (
         <Start
@@ -1776,12 +1818,20 @@ function Header(props: {
   readonly connection: ConnectionView;
   readonly onOpenSettings: (() => void) | undefined;
   readonly onCollapse: (() => void) | undefined;
+  readonly ownPage?: boolean | undefined;
+  readonly leagueName?: string | undefined;
 }) {
   return (
     <header class="otc-head">
-      <div class="otc-brand display">
+      <div class="otc-brand display" data-league={props.leagueName === undefined ? undefined : ""}>
         <Logo />
-        <span>Handcuff</span>
+        {props.leagueName === undefined ? (
+          <span>Handcuff</span>
+        ) : (
+          <span class="otc-league" dir="auto" title={props.leagueName}>
+            {props.leagueName}
+          </span>
+        )}
       </div>
       <div class="otc-head-right">
         <span class="otc-status" role="status" data-label={props.connection.label}>
@@ -1792,7 +1842,8 @@ function Header(props: {
           <button
             type="button"
             class="otc-icon-btn"
-            aria-label="Settings"
+            aria-label={props.ownPage ? "Your drafts" : "Settings"}
+            title={props.ownPage ? "Your drafts" : undefined}
             onClick={props.onOpenSettings}
           >
             <svg
@@ -1805,9 +1856,15 @@ function Header(props: {
               stroke-linecap="round"
               aria-hidden="true"
             >
-              <path d="M4 7h10M18 7h2M4 17h2M10 17h10" />
-              <circle cx="16" cy="7" r="2" />
-              <circle cx="8" cy="17" r="2" />
+              {props.ownPage ? (
+                <path d="M19 12H5M11 6l-6 6 6 6" />
+              ) : (
+                <>
+                  <path d="M4 7h10M18 7h2M4 17h2M10 17h10" />
+                  <circle cx="16" cy="7" r="2" />
+                  <circle cx="8" cy="17" r="2" />
+                </>
+              )}
             </svg>
           </button>
         ) : null}
@@ -2078,6 +2135,13 @@ function youAreUp(view: PanelView): string | null {
 }
 
 /** The collapsed panel: a small button that says whose turn it is. */
+/** The clock's words on the folded panel: the wait for a start says how long. */
+function pillWords(clock: ClockView): string {
+  return clock.startSeconds === undefined
+    ? clock.headline
+    : `${clock.headline} ${clockText(clock.startSeconds)}`;
+}
+
 export function Pill(props: {
   readonly view: PanelView;
   readonly theme?: PanelTheme | undefined;
@@ -2098,7 +2162,7 @@ export function Pill(props: {
   const up = youAreUp(props.view);
   const text = ready
     ? "Draft report ready"
-    : (trouble ?? up ?? (clock === null ? connection.label : clock.headline));
+    : (trouble ?? up ?? (clock === null ? connection.label : pillWords(clock)));
   return (
     <button
       type="button"

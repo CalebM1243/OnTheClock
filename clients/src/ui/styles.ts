@@ -42,7 +42,9 @@ export const PANEL_CSS = `
 .otc-main { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .otc-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px 8px; flex-shrink: 0; }
 .otc-brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 20px; line-height: 1.2; }
-.otc-brand svg { color: var(--accent-text); }
+.otc-brand svg { color: var(--accent-text); flex-shrink: 0; }
+.otc-brand[data-league] { flex: 1 1 0; min-width: 72px; }
+.otc-league { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .otc-head-right { display: flex; align-items: center; gap: 12px; }
 .otc-status { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
 .otc-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); }
@@ -60,11 +62,25 @@ export const PANEL_CSS = `
 /* The person's turn, on a board that has stopped updating: said, but not shouted as live. */
 .otc-clock[data-mode="mine"][data-behind="true"] { background: var(--accent-bg); color: var(--text); animation: none; box-shadow: inset 0 0 0 2px var(--accent-mark); }
 .otc-clock[data-mode="mine"][data-behind="true"] :is(.otc-clock-sub, .otc-clock-time) { color: inherit; }
-.otc-clock-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.otc-clock:where(:has(.otc-tell)) { position: relative; }
+.otc-tell { flex-shrink: 0; margin-right: -8px; }
+.otc-tell summary { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 10px; cursor: pointer; list-style: none; color: var(--soft); }
+.otc-tell summary::-webkit-details-marker { display: none; }
+.otc-tell[data-on="true"] summary { color: var(--text); box-shadow: inset 0 0 0 2px var(--strong-line); }
+.otc-clock[data-mode="mine"] .otc-tell summary { color: var(--accent-ink); }
+.otc-clock[data-mode="mine"][data-behind="true"] .otc-tell summary { color: var(--text); }
+.otc-tell summary span { margin-left: 6px; max-width: 7em; font-size: 13px; line-height: 1.2; text-align: left; }
+.otc-tell summary:has(span) { width: auto; min-width: 44px; padding: 0 8px; }
+.otc-tell-menu { position: absolute; right: 8px; top: calc(100% - 6px); z-index: 6; min-width: 190px; padding: 10px 14px; border-radius: 12px; background: var(--raised); color: var(--text); border: 1px solid var(--strong-line); box-shadow: 0 12px 30px rgba(0,0,0,0.35); }
+.otc-tell-menu p { margin: 0 0 4px; font-weight: 700; font-size: 14px; }
+.otc-tell-menu label { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 15px; cursor: pointer; }
+.otc-tell-menu input { width: 20px; height: 20px; accent-color: var(--accent); }
+.otc-clock-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 0; }
 .otc-clock-head { font-weight: 700; font-size: 20px; line-height: 1.15; overflow-wrap: anywhere; }
 .otc-clock[data-mode="mine"] .otc-clock-head { font-size: 24px; }
 .otc-clock-sub { font-size: 13px; line-height: 1.3; color: var(--muted); overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .otc-clock[data-mode="mine"] .otc-clock-sub { color: var(--accent-ink); font-weight: 600; }
+.otc-clock[data-mode="waiting"] .otc-clock-sub { display: block; white-space: nowrap; text-overflow: ellipsis; }
 .otc-clock-time { font-weight: 700; font-size: 32px; line-height: 1; color: var(--soft); flex-shrink: 0; padding: 6px 0; }
 .otc-clock[data-mode="mine"] .otc-clock-time { font-size: 40px; color: var(--accent-ink); }
 .otc-clock-time[data-low="true"] { color: var(--low); }
@@ -395,6 +411,9 @@ button.otc-foot:focus-visible { outline: 2px solid var(--link); outline-offset: 
 .otc-sheet-bench { margin: 0; font-size: 13px; color: var(--muted); display: flex; gap: 8px; }
 .otc-sheet-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 4px; padding-top: 12px; border-top: 1px solid var(--line-soft); font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .otc-sheet-picker { display: flex; flex-direction: column; gap: 12px; }
+.otc-yours { display: flex; flex-direction: column; gap: 12px; width: 100%; max-width: 640px; margin: 0 auto; }
+.otc-yours-line { margin: -8px 0 0; font-size: 15px; line-height: 1.4; color: var(--soft); }
+.otc-sheet-club { display: block; color: var(--muted); font-weight: 500; font-size: 13px; }
 @media (forced-colors: active) { .otc-tab[aria-selected="true"], .otc-seg-btn[aria-checked="true"], .otc-find-btn[aria-pressed="true"] { background: Highlight; color: HighlightText; border-color: Highlight; forced-color-adjust: none; } }
 .otc-select { height: 36px; max-width: 170px; border-radius: 10px; border: 1px solid var(--field); background: var(--raised); color: var(--text); padding: 0 8px; font-size: 13px; }
 .otc-whose { margin: 0; max-width: none; align-items: stretch; text-align: left; gap: 12px; padding: 20px 12px; }
@@ -533,6 +552,8 @@ button.otc-foot:focus-visible { outline: 2px solid var(--link); outline-offset: 
 
 /* A phone: the four chances two by two, as "1st–6th" does not fit a quarter of the card. */
 @media (max-width: 430px) { .otc-odds-grid { grid-template-columns: 1fr 1fr; } }
+/* A small phone, or one held sideways: the bell alone, so the wait stays whole. */
+@media (max-width: 379px), (max-height: 479px) { .otc-tell summary span { display: none; } }
 /* The narrowest phones: nothing pushed off the edge, no name broken inside a word. */
 @media (max-width: 359px) {
   .otc-head { padding-left: 12px; padding-right: 12px; gap: 8px; }
@@ -540,6 +561,7 @@ button.otc-foot:focus-visible { outline: 2px solid var(--link); outline-offset: 
   .otc-head-right { gap: 8px; }
   .otc-status { white-space: nowrap; }
   .otc-head:has(.otc-dot:not([data-tone="live"])) .otc-brand { gap: 0; font-size: 0; }
+  .otc-head:has(.otc-dot:not([data-tone="live"])) .otc-brand[data-league] { min-width: 0; }
   .otc-icon-btn { flex: none; }
   .otc-tab { font-size: 13px; padding: 0 2px; white-space: nowrap; }
   .otc-best { gap: 8px; }

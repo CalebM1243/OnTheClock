@@ -166,12 +166,21 @@ export function TeamFooter(props: { readonly me: MyTeamView; readonly sheet: Tea
   );
 }
 
-function Row({ row }: { readonly row: SheetRow }) {
+function Row({ row, clubs }: { readonly row: SheetRow; readonly clubs: boolean }) {
   const open = row.name === null;
   const players = useContext(TeamPlayersContext);
   return (
     <li class={`otc-sheet-row${players === null ? "" : " ot-taps"}`} data-open={String(open)}>
-      <span class="otc-sheet-slot">{row.slot}</span>
+      <span class="otc-sheet-slot">
+        {row.slot === "SUPERFLEX" ? (
+          <>
+            <span aria-hidden="true">SFLX</span>
+            <span class="otc-sr">{row.slot}</span>
+          </>
+        ) : (
+          row.slot
+        )}
+      </span>
       {row.name === null || row.playerId === null ? (
         <span class="otc-sheet-hole" aria-hidden="true" />
       ) : players !== null ? (
@@ -189,7 +198,9 @@ function Row({ row }: { readonly row: SheetRow }) {
       )}
       <span class="otc-sheet-player">
         {open ? "open" : row.name}
-        {!open && row.position !== null && row.position !== row.slot ? (
+        {open ? null : clubs ? (
+          <Club row={row} />
+        ) : row.position !== null && row.position !== row.slot ? (
           <span class="otc-sheet-pos">
             {" · "}
             <Pos position={row.position} />
@@ -201,10 +212,25 @@ function Row({ row }: { readonly row: SheetRow }) {
   );
 }
 
+/** The player's position and NFL team, on their own line under the name. */
+function Club({ row }: { readonly row: SheetRow }) {
+  return (
+    <span class="otc-sheet-club">
+      {row.position === null ? null : <Pos position={row.position} />} {row.nflTeam ?? ""}
+    </span>
+  );
+}
+
 /** The roster in its slots, whose team it is, and the way to choose another one: what the
  * sheet and the computer's column both show. */
-function Roster(props: { readonly me: MyTeamView; readonly picker: ComponentChildren }) {
+export function Roster(props: {
+  readonly me: MyTeamView;
+  readonly picker: ComponentChildren;
+  /** Each row also says the player's position and NFL team. */
+  readonly clubs?: boolean;
+}) {
   const { me } = props;
+  const clubs = props.clubs === true;
   const [picking, setPicking] = useState(false);
   const roster = me.sheet;
   if (picking) {
@@ -228,10 +254,10 @@ function Roster(props: { readonly me: MyTeamView; readonly picker: ComponentChil
       ) : null}
       <ul class="otc-sheet-rows" aria-label={roster.byPosition ? "Players" : "Starting lineup"}>
         {roster.rows.map((row, index) => (
-          <Row row={row} key={index} />
+          <Row row={row} clubs={clubs} key={index} />
         ))}
       </ul>
-      {roster.byPosition ? null : <Bench roster={roster} />}
+      {roster.byPosition ? null : <Bench roster={roster} clubs={clubs} />}
       <div class="otc-sheet-foot">
         <span>Following {me.name}</span>
         <button type="button" class="otc-btn" onClick={() => setPicking(true)}>
@@ -286,7 +312,8 @@ export function MySheet(props: {
   );
 }
 
-function Bench({ roster }: { readonly roster: MyTeamView["sheet"] }) {
+function Bench(props: { readonly roster: MyTeamView["sheet"]; readonly clubs: boolean }) {
+  const { roster, clubs } = props;
   if (roster.bench.length === 0 && roster.benchOpen === 0) return null;
   if (roster.bench.length === 0) {
     return (
@@ -300,7 +327,7 @@ function Bench({ roster }: { readonly roster: MyTeamView["sheet"] }) {
       <h3 class="otc-sheet-sub">Bench</h3>
       <ul class="otc-sheet-rows" aria-label="Bench">
         {roster.bench.map((row, index) => (
-          <Row row={row} key={index} />
+          <Row row={row} clubs={clubs} key={index} />
         ))}
         {roster.benchOpen > 0 ? (
           <li class="otc-sheet-row" data-open="true">

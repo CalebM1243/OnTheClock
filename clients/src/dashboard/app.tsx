@@ -792,6 +792,8 @@ export function App(props: AppProps): JSX.Element {
       <h1 class="ot-sr">Live draft</h1>
       <LivePanel
         wholePage
+        ownPage
+        turnSignal={{ storage: props.storage }}
         theme={siteTheme}
         store={store}
         refind={refind}

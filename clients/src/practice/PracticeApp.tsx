@@ -141,6 +141,7 @@ function Advice(props: {
   }, [serverUrl, createClient, draftId, slot, props.token, store]);
   return (
     <LivePanel
+      turnSignal={{}}
       theme={siteTheme}
       store={store}
       slot={slot}

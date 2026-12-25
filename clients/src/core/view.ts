@@ -6,6 +6,7 @@
  * Team and player names come from other people (a team can be called anything).
  * They pass through here as plain strings and are only ever rendered as text.
  */
+import { allPicksIn, gradeLine, ownDraftEnd, shortWords } from "./your-team";
 import type {
   AuctionAdvice,
   AuctionOption,
@@ -119,6 +120,10 @@ export interface ClockView {
   readonly sub: string;
   /** Estimated seconds left for the pick on the clock; null when unknown. */
   readonly secondsLeft: number | null;
+  /** Before the draft: seconds until it is due to start, when that is within a day. */
+  readonly startSeconds?: number;
+  /** Picks made before the person's next one, while others pick. */
+  readonly picksBefore?: number;
   /** Names the person's turn now under way (`mine`): the pick they are up for. */
   readonly turn?: string;
 }
@@ -340,7 +345,8 @@ export interface PlanView {
   readonly rows: readonly OptionRow[];
   /** The row (index) that is likely still there at the person's pick; null if none. */
   readonly likely: number | null;
-  /** The table's name below it: "After them", or "After him" after one row. */
+  /** The table's name below it: "After them", "After him" after one row, or "All
+   * options" after none. */
   readonly afterLabel: string;
   /** The row (index) that follows a gap in the ranks, so that "If those three are
    * gone…" is said above him; null when the rows run on from rank 1. */
@@ -348,6 +354,9 @@ export interface PlanView {
   /** Under the rows: that the whole-draft check can put another first on the person's
    * turn; null in a draft that check is not run for. */
   readonly note: string | null;
+  /** The names of those among the first three with next to no chance to be there, who
+   * have no row. */
+  readonly unlikely: readonly string[];
 }
 
 export interface OddsRow {
@@ -434,6 +443,8 @@ export interface OpponentsView {
   readonly canSay: boolean;
   /** Why the last word did not reach the server. */
   readonly sayProblem: string | null;
+  /** True until the draft runs. */
+  readonly notStarted?: boolean;
 }
 
 export interface RosterLine {
@@ -465,6 +476,9 @@ export interface ByHandOffer {
 }
 
 export interface PanelView {
+  /** The person's team is full and they have no pick left: the advice tab shows the team,
+   * with this line about the grade under its title. Else null. */
+  readonly yourTeam: { readonly line: string | null } | null;
   readonly connection: ConnectionView;
   /** False until the first board has arrived. */
   readonly hasBoard: boolean;
@@ -822,7 +836,7 @@ function clockView(
   if (snapshot.status === "complete") {
     return { mode: "complete", headline: "Draft complete", sub: "", secondsLeft: null };
   }
-  if (snapshot.status === "pre_draft") return preDraftClock(snapshot, managerId);
+  if (snapshot.status === "pre_draft") return preDraftClock(snapshot, managerId, nowMs);
   const up = snapshot.onTheClock;
   if (snapshot.context.settings.draftType === "auction" || up === null) {
     return noOrderClock(snapshot, managerId, choosing);
@@ -873,6 +887,7 @@ function noOrderClock(
       headline: nominating.headline,
       sub,
       secondsLeft: null,
+      ...(nominating.mine ? { turn: `nominate-${snapshot.picksMade}` } : {}),
     };
   }
   return {
@@ -883,13 +898,47 @@ function noOrderClock(
   };
 }
 
-function preDraftClock(snapshot: DraftSnapshot, managerId: string | null): ClockView {
+/** "Sat, Aug 28, 7:00 PM", in the device's own time zone. */
+export function startDate(start: number): string {
+  return new Intl.DateTimeFormat("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  }).format(start);
+}
+
+const DAY_SECONDS = 86_400;
+
+/** The wait for a draft: how long to its start time, or the date when that is more than
+ * a day off. `nowMs` is already corrected for a device whose clock is wrong. */
+function preDraftClock(
+  snapshot: DraftSnapshot,
+  managerId: string | null,
+  nowMs: number,
+): ClockView {
+  const { settings, startTime, slotToManagerId } = snapshot.context;
   const mine = managerId === null ? null : turnOf(snapshot, managerId);
+  const noOrder = settings.draftType !== "auction" && Object.keys(slotToManagerId).length === 0;
   const first =
     mine?.nextPickNo === null || mine?.nextPickNo === undefined
       ? ""
-      : `Your first pick is ${pickLabel(mine.nextPickNo, snapshot.context.settings.teams)}`;
-  return { mode: "preDraft", headline: "Draft hasn't started", sub: first, secondsLeft: null };
+      : `Your first pick is ${pickLabel(mine.nextPickNo, settings.teams)}`;
+  const sub = noOrder ? "Draft order not set yet" : first;
+  const wait = { mode: "preDraft", secondsLeft: null } as const;
+  const start = startTime === null ? Number.NaN : Date.parse(startTime);
+  if (!Number.isFinite(start)) return { ...wait, headline: "Draft hasn't started", sub };
+  const seconds = Math.ceil((start - nowMs) / 1000);
+  if (seconds <= 0) {
+    return {
+      ...wait,
+      headline: "Waiting for the draft to start",
+      sub: "This page changes by itself.",
+    };
+  }
+  if (seconds > DAY_SECONDS) return { ...wait, headline: `Starts ${startDate(start)}`, sub };
+  return { ...wait, headline: "Starts in", sub, startSeconds: seconds };
 }
 
 /** The clock while a pick is up, as the person sees it: theirs, or how far off. */
@@ -931,8 +980,10 @@ function pickClock(
   return {
     mode: "waiting",
     headline: before === 1 ? "You're up next" : `You're up in ${before} picks`,
-    sub: `${pickText} · ${picking} · yours is ${pickLabel(mine.nextPickNo, teams)}`,
+    // What matters first: on a phone the line ends where the screen does (#1490).
+    sub: `Yours is ${pickLabel(mine.nextPickNo, teams)} · ${picking}`,
     secondsLeft,
+    picksBefore: before,
   };
 }
 
@@ -1276,6 +1327,8 @@ function noAdvice(
 
 /** Why a tab has nothing for the person's team yet: the server said why, the draft
  * is over, or it is still coming. */
+export const BEFORE_THE_DRAFT = "Your advice appears here when the draft starts.";
+
 function notHere(
   why: string | null,
   snapshot: DraftSnapshot,
@@ -1283,6 +1336,8 @@ function notHere(
 ): { readonly status: "none" | "pending"; readonly reason: string } {
   if (why !== null) return { status: "none", reason: why };
   if (snapshot.status === "complete") return { status: "none", reason: "The draft is over." };
+  // A start can be days off: nothing is being worked out that a spinner could wait for.
+  if (snapshot.status === "pre_draft") return { status: "none", reason: BEFORE_THE_DRAFT };
   return { status: "pending", reason: coming };
 }
 
@@ -1547,7 +1602,7 @@ function onSheet(
     const detail =
       most > block.bid
         ? `If someone raises, bid up to $${most}`
-        : `Worth $${option.worth} to you: let him go if someone raises`;
+        : `Worth $${option.worth} to you: let ${option.position === "DEF" ? "it" : "him"} go if someone raises`;
     return { verdict: "lead", headline: `You lead at $${block.bid}`, detail, bidUpTo: most };
   }
   if (block.bid < most) {
@@ -1557,12 +1612,14 @@ function onSheet(
     const detail = `${worth} · likely $${option.price}`;
     return { verdict: "bid", headline: `Bid up to $${most}`, detail, bidUpTo: most };
   }
+  // A team defense is "it" (#1490).
+  const defense = option.position === "DEF";
   const detail =
     option.worth === 0
-      ? "He adds nothing to your team"
+      ? `${defense ? "It" : "He"} adds nothing to your team`
       : capped
         ? `You can bid at most $${most}`
-        : `Past the $${option.worth} he's worth to you`;
+        : `Past the $${option.worth} ${defense ? "it's" : "he's"} worth to you`;
   return { verdict: "letGo", headline: "Let go", detail, bidUpTo: most };
 }
 
@@ -1786,6 +1843,13 @@ export const LIKELY_YOURS = 75;
 /** The rows the short list always opens with, ranked 1 to 3. */
 export const PLAN_ROWS = 3;
 
+/** Under this chance (whole percent, as shown) one of the first three gets no row: he
+ * is named in one line at the bottom of the card instead. */
+export const LIKELY_GONE_UNDER = 5;
+
+/** What that line opens with. */
+export const GONE_BY_THEN = "Likely gone by then:";
+
 /** Above the one player set apart from the first three. */
 export const IF_GONE = "If those three are gone, likely still there:";
 
@@ -1793,24 +1857,34 @@ export const IF_GONE = "If those three are gone, likely still there:";
 export const FIRST_LOOK_NOTE =
   "On your turn we check the rest of the draft, which can put another of these first.";
 
-/** Which options (indexes, in order) the short list holds, and which of them is the
- * likely one. `chances` are the odds as shown, in whole percent, in the advice's order:
- * the list is always the first `PLAN_ROWS`, and the first of all of them at
- * `LIKELY_YOURS` is the likely one. If none of the three is, it ends with the first
- * later one that is (true to his rank); `apart` is then true when his rank is not the
- * next one. */
+/** Which options (indexes, in order) the short list holds, which of them is the
+ * likely one, and which of the first three are left out. `chances` are the odds as
+ * shown, in whole percent, in the advice's order. The likely one is the first of all of
+ * them at `LIKELY_YOURS`, and is always in the list.
+ *
+ * With all of the first `PLAN_ROWS` at `LIKELY_GONE_UNDER` or more the list is those,
+ * then the likely one if he is a later one; `apart` is true when his rank is not the
+ * next one. Else those under it are `unlikely`, and the list is the first `PLAN_ROWS`
+ * of everybody at it or more, the likely one taking the last place if he is further
+ * down. */
 export function planOf(chances: readonly number[]): {
   rows: number[];
   likely: number | null;
   apart: boolean;
+  unlikely: number[];
 } {
-  const top = Math.min(chances.length, PLAN_ROWS);
-  const rows = Array.from({ length: top }, (_, index) => index);
-  const inTop = rows.find((index) => (chances[index] ?? 0) >= LIKELY_YOURS);
-  if (inTop !== undefined) return { rows, likely: inTop, apart: false };
-  const later = chances.findIndex((chance, index) => index >= top && chance >= LIKELY_YOURS);
-  if (later === -1) return { rows, likely: null, apart: false };
-  return { rows: [...rows, later], likely: later, apart: later > top };
+  const all = chances.map((_, index) => index);
+  const reachable = all.filter((index) => (chances[index] ?? 0) >= LIKELY_GONE_UNDER);
+  const top = all.slice(0, PLAN_ROWS);
+  const unlikely = top.filter((index) => !reachable.includes(index));
+  const likely = all.find((index) => (chances[index] ?? 0) >= LIKELY_YOURS) ?? null;
+  const whole = unlikely.length === 0;
+  const rows = whole ? top : reachable.slice(0, PLAN_ROWS);
+  if (likely !== null && !rows.includes(likely)) {
+    // Past the whole first three he comes fourth; else he takes the last place.
+    rows.splice(whole ? PLAN_ROWS : PLAN_ROWS - 1, 1, likely);
+  }
+  return { rows, likely, apart: whole && likely !== null && likely > PLAN_ROWS, unlikely };
 }
 
 /** Whether the server's whole-draft check will run in this draft (see `not_planned` in
@@ -1836,8 +1910,8 @@ function planView(
     if (row.chance === null) return null;
     chances.push(Math.round(row.chance * 100));
   }
-  const { rows: indexes, likely, apart } = planOf(chances);
-  if (indexes.length === 0) return null;
+  const { rows: indexes, likely, apart, unlikely } = planOf(chances);
+  if (chances.length === 0) return null;
   const inPlan = new Set(indexes);
   const marked = likely === null ? null : indexes.indexOf(likely);
   return {
@@ -1845,9 +1919,11 @@ function planView(
       heading: "First look",
       rows: indexes.map((index) => rows[index] as OptionRow),
       likely: marked,
-      afterLabel: indexes.length === 1 ? "After him" : "After them",
+      afterLabel:
+        indexes.length === 0 ? "All options" : indexes.length === 1 ? "After him" : "After them",
       apart: apart ? indexes.length - 1 : null,
-      note: checkRuns ? FIRST_LOOK_NOTE : null,
+      note: checkRuns && indexes.length > 0 ? FIRST_LOOK_NOTE : null,
+      unlikely: unlikely.map((index) => (rows[index] as OptionRow).name),
     },
     rest: rows.filter((_, index) => !inPlan.has(index)),
   };
@@ -2278,6 +2354,14 @@ function landedView(
   };
 }
 
+/** Whether there are chances to show: something was predicted, and on the clock some
+ * option has one for the following pick. Off the clock `stays` can be missing (the last
+ * pick) while `pHere` still stands. */
+function oddsToShow(served: ServedAdvice, options: readonly Option[]): boolean {
+  if (served.noOddsBecause !== null) return false;
+  return !served.advice.onTheClock || options.some((option) => option.stays !== null);
+}
+
 function snakeAdvice(
   state: DraftState,
   snapshot: DraftSnapshot,
@@ -2526,6 +2610,7 @@ function opponentsView(
     note: opponentsNote(snapshot, report),
     canSay: settings.draftType !== "auction" && snapshot.status !== "complete",
     sayProblem: words.sayProblem,
+    notStarted: snapshot.status === "pre_draft",
   };
 }
 
@@ -2573,7 +2658,9 @@ function opponentRows(
   const rows: (OpponentRow & { readonly order: number })[] = [];
   for (const turn of snapshot.turns) {
     if (turn.managerId === managerId) continue;
-    const onTheClock = snapshot.onTheClock?.managerId === turn.managerId;
+    const upNow = snapshot.onTheClock?.managerId === turn.managerId;
+    // Nobody is on the clock the day before the draft (#1490).
+    const onTheClock = upNow && snapshot.status !== "pre_draft";
     const team = snapshot.teams.find((one) => one.managerId === turn.managerId);
     const slot = slots.get(turn.managerId) ?? null;
     rows.push({
@@ -2588,7 +2675,7 @@ function opponentRows(
       slot,
       presence: presenceOf(slot, outlook.get(turn.managerId), words.said),
       saying: slot !== null && words.saying === slot,
-      likely: onTheClock ? likelyNow() : [],
+      likely: upNow ? likelyNow() : [],
       habits: [],
       order: turn.nextPickNo ?? Number.MAX_SAFE_INTEGER,
     });
@@ -2620,6 +2707,7 @@ function boardless(connection: ConnectionView, slot: number | null): PanelView {
   return {
     connection,
     hasBoard: false,
+    yourTeam: null,
     boardBehind: false,
     league: null,
     teams: [],
@@ -2728,7 +2816,10 @@ function answersFor(
  * amber and says "Behind". */
 function notLiveWhenBehind(view: ConnectionView, live: LiveMessage | null): ConnectionView {
   const behind = live !== null && (live.feed === "stopped" || live.snapshot.stale);
-  return behind && view.label === "Live" ? { ...view, tone: "busy", label: "Behind" } : view;
+  if (view.label !== "Live") return view;
+  if (behind) return { ...view, tone: "busy", label: "Behind" };
+  // Connected, but there is nothing live to follow until the draft begins.
+  return live?.snapshot.status === "pre_draft" ? { ...view, label: "Ready" } : view;
 }
 
 /** The channel has stopped for good with the draft still going: what is on screen is
@@ -2790,6 +2881,9 @@ export function buildView(
   const teams = teamChoices(snapshot);
   const clock = shownClock(state, snapshot, managerId, nowMs);
   const behind = state.live.feed === "stopped" || snapshot.stale;
+  const report = reportView(state, slot);
+  const moment = momentOf(clock, nowMs);
+  const said = answers(state, snapshot, managerId, teams.length > 0, nflTeams, moment);
   return {
     connection,
     hasBoard: true,
@@ -2798,8 +2892,7 @@ export function buildView(
     teams,
     me: managerId === null || slot === null ? null : myTeam(snapshot, slot, managerId),
     slotProblem: slotProblemOf(slot, managerId, teams.length),
-    clock,
-    ...answers(state, snapshot, managerId, teams.length > 0, nflTeams, momentOf(clock, nowMs)),
+    ...afterOwnDraft(snapshot, managerId, report, { ...said, clock }),
     hasOdds: snapshot.context.settings.draftType !== "auction",
     opponents: opponentsView(
       snapshot,
@@ -2810,10 +2903,44 @@ export function buildView(
       state,
     ),
     notices: boardNotices(state.live),
-    report: reportView(state, slot),
+    report,
     keepers: keeperQuery(snapshot, slot),
     byHand: byHandOffer(snapshot, slot, managerId, behind),
     finder: finderBoard(snapshot, clock),
+  };
+}
+
+type Answers = Pick<PanelView, "advice" | "odds">;
+
+/** The clock, the advice and the team page once the person is done drafting (see
+ * `ownDraftEnd`); `yourTeam` null and the rest as given while they are not. */
+function afterOwnDraft<T extends Answers>(
+  snapshot: DraftSnapshot,
+  managerId: string | null,
+  report: ReportView | null,
+  shown: T & { readonly clock: ClockView | null },
+): T & Pick<PanelView, "clock" | "yourTeam"> {
+  const end = managerId === null ? null : ownDraftEnd(snapshot, managerId);
+  if (end === null) return { ...shown, yourTeam: null };
+  const grade = report?.status ?? "waiting";
+  // The last pick is in and the grade isn't: "Draft in progress" would be wrong.
+  const clock: ClockView | null =
+    shown.clock === null || grade !== "waiting" || !allPicksIn(snapshot)
+      ? shown.clock
+      : {
+          mode: "complete",
+          headline: "Draft complete",
+          sub: "Working out your grade…",
+          secondsLeft: null,
+        };
+  // The player just taken has his moment first.
+  const { landed } = shown.advice;
+  const words = end.kind === "full" ? "" : shortWords(end.open, snapshot.context.bestBall);
+  return {
+    ...shown,
+    clock,
+    advice: { ...noAdvice("none", words), fresh: true, landed },
+    yourTeam: end.kind === "full" && landed === null ? { line: gradeLine(snapshot, grade) } : null,
   };
 }
 

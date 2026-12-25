@@ -123,7 +123,7 @@ describe("buildView: waiting for a turn", () => {
     expect(view.clock).toMatchObject({
       mode: "waiting",
       headline: "You're up in 4 picks",
-      sub: "Pick 3.03 · Sunday Scaries is picking · yours is 3.07",
+      sub: "Yours is 3.07 · Sunday Scaries is picking",
     });
     expect(buildView(demoState({ picksMade: 29 }), 7, NOW).clock?.headline).toBe("You're up next");
   });
@@ -1152,6 +1152,20 @@ describe("buildView: the player on the block", () => {
       headline: "Let go",
       detail: "Past the $60 he's worth to you",
       bidUpTo: 60,
+    });
+  });
+
+  it("calls a team defense it, not he", () => {
+    const def = (worth: number) =>
+      auctionState({ options: [{ ...auctionOption("a1", worth, 1), position: "DEF" }] });
+    expect(onBlock(up({ bid: 1 }, def(1)))).toMatchObject({
+      detail: "Past the $1 it's worth to you",
+    });
+    expect(onBlock(up({ bid: 1 }, def(0)))).toMatchObject({
+      detail: "It adds nothing to your team",
+    });
+    expect(onBlock(up({ bidderSlot: 7 }, def(1)))).toMatchObject({
+      detail: "Worth $1 to you: let it go if someone raises",
     });
   });
 
