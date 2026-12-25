@@ -5,7 +5,7 @@
  * about an earlier week, or belongs to another key or account.
  */
 import type { WaiverAdvice } from "../core/api.gen";
-import type { TextStore } from "../dashboard/remembered";
+import { loadRemembered, type TextStore } from "../dashboard/remembered";
 import { accountMark, probeAccount } from "../site/account-probe";
 import type { KeptAnswers } from "./keep-current";
 import { forgetAnswer, keepAnswer, lastAnswer, type AnswerId } from "./last-answer";
@@ -31,6 +31,13 @@ export function answerId(whose: Whose, what: string): AnswerId | null {
   if (who === null) return null;
   const { platform, leagueId: league, username } = whose;
   return { what, platform, league, username, who };
+}
+
+/** What a new answer is kept under, or `null` when the key it was read with has gone from this
+ * device: signed out in another tab, whose answers a page left open must not put back. */
+function keepId(whose: Whose, what: string): AnswerId | null {
+  if (whose.token !== "" && loadRemembered(whose.storage).token !== whose.token) return null;
+  return answerId(whose, what);
 }
 
 /** Settles once the server has said whose session it is; `null` when that is known. */
@@ -66,7 +73,7 @@ export function keptLineup(whose: Whose): KeptAnswers<LoadedLineup> {
       return lineup && last && { answer: { kind: "ok", lineup }, savedAt: last.savedAt };
     },
     keep: (answer, now) => {
-      const id = answerId(whose, "lineup");
+      const id = keepId(whose, "lineup");
       if (id === null) return;
       if (answer.kind === "ok") keepAnswer(storage, id, answer.lineup, now);
       else if (answer.kind === "problem" && answer.gone === true) forgetAnswer(storage, id);
@@ -85,7 +92,7 @@ export function keptAdvice(whose: Whose): KeptAnswers<Loaded> {
       return advice && last && { answer: { kind: "ok", advice }, savedAt: last.savedAt };
     },
     keep: (answer, now) => {
-      const id = answerId(whose, "waivers");
+      const id = keepId(whose, "waivers");
       if (id !== null && answer.kind === "ok") keepAnswer(storage, id, answer.advice, now);
     },
   };

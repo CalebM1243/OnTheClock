@@ -11,6 +11,7 @@ import type { LeagueFetch } from "../src/league/load";
 import { ThisWeekView } from "../src/league/ThisWeek";
 import { WEEK_CSS } from "../src/league/week.styles";
 import { accountMark, forgetAccountProbe, probeAccount } from "../src/site/account-probe";
+import { clearSavedLeague } from "../src/site/saved-league";
 
 const NOW = Date.parse("2026-12-27T15:50:00Z"); // Sunday, 9:50 AM Central
 const HOUR = 3_600_000;
@@ -58,8 +59,10 @@ const seat = (name: string): LineupOut["best"][number] => ({
 const OLD: LineupOut = { ...LINEUP, best: [seat("Old Starter")] };
 const NEW: LineupOut = { ...LINEUP, best: [seat("New Starter")] };
 
+const KEY = "key-0123456789abcdef";
+/** A device with the access key saved on it. */
 function memory() {
-  const saved = new Map<string, string>();
+  const saved = new Map([["ontheclock.dashboard.v1", JSON.stringify({ token: KEY })]]);
   return {
     getItem: (key: string) => saved.get(key) ?? null,
     setItem: (key: string, value: string) => void saved.set(key, value),
@@ -67,7 +70,7 @@ function memory() {
 }
 const whose = (storage: Whose["storage"], over: Partial<Whose> = {}): Whose => ({
   storage,
-  token: "key-0123456789abcdef",
+  token: KEY,
   platform: "sleeper",
   leagueId: LEAGUE,
   username: "me",
@@ -302,6 +305,16 @@ describe("whose answer it is", () => {
     expect(find({ leagueId: "1" })).toBeNull();
     expect(find({ username: "you" })).toBeNull();
     expect(find({ platform: "espn", username: null })).toBeNull();
+  });
+
+  it("is not kept once the key has gone from the device: signed out in another tab", () => {
+    const storage = savedAt(NOW);
+    clearSavedLeague(storage);
+    storage.setItem("ontheclock.dashboard.v1", JSON.stringify({ token: "" }));
+    keptLineup(whose(storage)).keep({ kind: "ok", lineup: NEW }, NOW);
+    const advice = { players: [] } as unknown as WaiverAdvice;
+    keptAdvice(whose(storage)).keep({ kind: "ok", advice }, NOW);
+    expect(storage.getItem(LAST_ANSWER_KEY)).toBeFalsy();
   });
 
   it("with a Google sign-in, waits for the server to say who is signed in", async () => {
