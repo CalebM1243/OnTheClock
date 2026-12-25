@@ -81,6 +81,8 @@ export default tseslint.config(
       "eslint.config.js",
       "src/dashboard/public/sw.js",
       "src/dashboard/public/boot-guard.js",
+      "src/dashboard/public/offline.js",
+      "src/dashboard/public/app-mode.js",
     ],
     ...tseslint.configs.disableTypeChecked,
     languageOptions: {

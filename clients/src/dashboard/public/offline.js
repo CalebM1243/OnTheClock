@@ -71,6 +71,25 @@
     reload();
   }
 
+  // The title in the app's headline font. Asked for only once the screen is up: in the
+  // stylesheet it would hold the page back for as long as a silent server takes. The
+  // browser keeps the file for a year, so it is usually there with no network; where it
+  // is not, the body font stands in.
+  window.addEventListener("load", function () {
+    if (!window.FontFace) return;
+    var face = new window.FontFace(
+      "Barlow Condensed",
+      'url(/app/fonts/barlow-condensed-700-v1.woff2) format("woff2")',
+      { weight: "700" },
+    );
+    face.load().then(
+      function (loaded) {
+        document.fonts.add(loaded);
+      },
+      function () {},
+    );
+  });
+
   window.addEventListener("online", retry);
   document.addEventListener("visibilitychange", function () {
     if (document.visibilityState === "visible") retry();

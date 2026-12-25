@@ -8,6 +8,7 @@
 // The build is served from 127.0.0.1 under /app/, as the backend serves it. "No signal" is
 // that server closing every connection. Every wait has a limit, and the whole run is
 // stopped after three minutes.
+/* global AbortSignal */
 import { mkdirSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
