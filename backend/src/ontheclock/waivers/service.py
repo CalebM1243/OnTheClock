@@ -572,7 +572,7 @@ class WaiverService:
                 if kept is not None and self._monotonic() - kept[0] < STALE_FALLBACK_SECONDS:
                     return kept[1]
                 return {}
-            found = defenders_in(rows)
+            found = defenders_in(rows, await _byes(self._lines, season))
             self._defenders[(season, week)] = (self._monotonic(), found)
             return found
 

@@ -5309,6 +5309,12 @@
       ],
       "title": "Counted"
      },
+     "finished": {
+      "default": false,
+      "title": "Finished",
+      "type": "boolean",
+      "x-omitted": true
+     },
      "high": {
       "title": "High",
       "type": "number"

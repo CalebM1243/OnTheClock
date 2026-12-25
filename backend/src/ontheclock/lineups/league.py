@@ -8,6 +8,7 @@ from datetime import datetime
 from typing import Literal
 
 from ontheclock.domain.enums import RosterSlot
+from ontheclock.waivers.defenders import Defender
 from ontheclock.waivers.live import LivePlayer
 
 EMPTY = "0"
@@ -125,3 +126,6 @@ class LineupWeek:
     its players for less (:mod:`ontheclock.lineups.rain`); empty when it doesn't."""
     playoffs: Playoffs | None = None
     """From the first playoff week: the round, a bye or out (``lineups/playoffs.py``)."""
+    defenders: Mapping[str, Defender] = field(default_factory=dict)
+    """Sleeper leagues that start defenders: who they are and whether they play
+    (:mod:`ontheclock.waivers.defenders`). Not in ``players``: the advice doesn't see them."""

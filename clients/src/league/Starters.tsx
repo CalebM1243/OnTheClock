@@ -30,6 +30,8 @@ export function setStarters(lineup: LineupOut): Starter[] {
   );
   const unfilled = lineup.holes.filter((hole) => hole.fix === null);
   const rated = ratedSeats(lineup.best);
+  // A defender who can't play has a hole of his own, and may stand in the best lineup too.
+  const stuck = new Set(unfilled.flatMap((hole) => (hole.player ? [hole.player.playerId] : [])));
   return lineup.best.flatMap((seat): Starter[] => {
     const { slot, player } = seat;
     if (player === null) {
@@ -40,7 +42,8 @@ export function setStarters(lineup: LineupOut): Starter[] {
     }
     if (!rated.includes(seat)) return [];
     const set = inPlaceOf.get(player.playerId);
-    return set === undefined ? [{ player, change: false }] : [{ player: set, change: true }];
+    if (set !== undefined) return [{ player: set, change: true }];
+    return [{ player, change: stuck.has(player.playerId) }];
   });
 }
 
