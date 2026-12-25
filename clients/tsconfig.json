@@ -18,6 +18,7 @@
     "resolveJsonModule": true,
     "skipLibCheck": true,
     "noEmit": true,
+    "allowImportingTsExtensions": true,
     "types": ["chrome", "vite/client", "node"]
   },
   "include": ["src", "tests", "*.ts", "scripts/*.mjs"]

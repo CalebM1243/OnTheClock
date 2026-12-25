@@ -18,6 +18,7 @@ import time
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field, replace
 from pathlib import Path
+from typing import Any
 
 from ontheclock.alerts_push.webpush import Subscription, VapidKey
 from ontheclock.sealing import DataKey, SealError
@@ -304,7 +305,7 @@ class PushStore:
                 kept = None if row is None else self._opened_league(account, tag, row[0])
                 if kept is not None:
                     league = replace(league, title=kept.title)
-            sealed = self._sealed_league(account, tag, league)
+            sealed = self._sealed_league(db, account, tag, league)
             others = db.execute(
                 "SELECT COUNT(*) FROM leagues WHERE account = ? AND league != ?", (account, tag)
             ).fetchone()[0]
@@ -328,8 +329,30 @@ class PushStore:
             db.execute("INSERT OR REPLACE INTO leagues VALUES (?, ?, ?)", (account, tag, sealed))
         return True
 
-    def _sealed_league(self, account: int, tag: str, league: League) -> bytes:
-        data = json.dumps(
+    def _kept_over(self, row: tuple[bytes] | None, context: str, fields: dict[str, Any]) -> bytes:
+        """``fields`` sealed, with whatever else the record in ``row`` held. A newer
+        version may have written fields this one doesn't know (a switch a person turned
+        off, say): going back to this version must not drop them."""
+        older: dict[str, Any] = {}
+        if row is not None:
+            try:
+                opened = json.loads(self._key.open_bytes(row[0], context))
+                if isinstance(opened, dict):
+                    older = opened
+            except (SealError, ValueError):
+                pass
+        older.pop("chosen", None)  # any setting this version saves is a chosen one
+        return self._key.seal_bytes(json.dumps({**older, **fields}).encode(), context)
+
+    def _sealed_league(
+        self, db: sqlite3.Connection, account: int, tag: str, league: League
+    ) -> bytes:
+        row = db.execute(
+            "SELECT data FROM leagues WHERE account = ? AND league = ?", (account, tag)
+        ).fetchone()
+        return self._kept_over(
+            row,
+            self._league_context(account, tag),
             {
                 "platform": league.platform,
                 "leagueId": league.league_id,
@@ -342,9 +365,8 @@ class PushStore:
                 "title": league.title,
                 "auto": league.auto,
                 "season": league.season,
-            }
-        ).encode()
-        return self._key.seal_bytes(data, self._league_context(account, tag))
+            },
+        )
 
     def remember(self, account: int, league: League) -> None:
         """Save what was read of a league, only if it is still asked for (the person
@@ -360,7 +382,7 @@ class PushStore:
             kept = self._opened_league(account, tag, row[0])
             if kept is not None:
                 league = replace(league, waivers=kept.waivers, auto=kept.auto)
-            sealed = self._sealed_league(account, tag, league)
+            sealed = self._sealed_league(db, account, tag, league)
             db.execute(
                 "UPDATE leagues SET data = ? WHERE account = ? AND league = ?",
                 (sealed, account, tag),
@@ -441,16 +463,19 @@ class PushStore:
 
     def tell(self, account: int, league: League, kickoff: float, told: Told) -> None:
         tag = self._league_key(league.platform, league.league_id)
-        data = json.dumps(
-            {
-                "count": told.count,
-                "out": sorted(told.out),
-                "checked": told.checked,
-                "last": told.last,
-                "reminded": told.reminded,
-            }
-        ).encode()
+        fields = {
+            "count": told.count,
+            "out": sorted(told.out),
+            "checked": told.checked,
+            "last": told.last,
+            "reminded": told.reminded,
+        }
         with self._writing() as db:
+            row = db.execute(
+                "SELECT data FROM sent WHERE account = ? AND league = ? AND kickoff = ?",
+                (account, tag, kickoff),
+            ).fetchone()
+            sealed = self._kept_over(row, self._told_context(account, tag, kickoff), fields)
             db.execute("DELETE FROM sent WHERE kickoff < ?", (self._clock() - SENT_KEEP_SECONDS,))
             # Only while the league is still kept: it may have been turned off, or the
             # account deleted, while it was being read.
@@ -461,7 +486,7 @@ class PushStore:
                     account,
                     tag,
                     kickoff,
-                    self._key.seal_bytes(data, self._told_context(account, tag, kickoff)),
+                    sealed,
                     account,
                     tag,
                 ),
@@ -504,8 +529,11 @@ class PushStore:
             log.warning("phone alerts: a saved setting can't be opened")
             return Setting()
 
-    def _sealed_setting(self, account: int, setting: Setting) -> bytes:
-        data = json.dumps(
+    def _sealed_setting(self, db: sqlite3.Connection, account: int, setting: Setting) -> bytes:
+        row = db.execute("SELECT data FROM account_alerts WHERE account = ?", (account,)).fetchone()
+        return self._kept_over(
+            row,
+            self._setting_context(account),
             {
                 "on": setting.on,
                 "waivers": setting.waivers,
@@ -515,15 +543,14 @@ class PushStore:
                 "tried": setting.tried,
                 "excluded": sorted(setting.excluded),
                 "leftOut": [list(x) for x in setting.left_out],
-            }
-        ).encode()
-        return self._key.seal_bytes(data, self._setting_context(account))
+            },
+        )
 
     def save_setting(self, account: int, setting: Setting) -> None:
         with self._writing() as db:
             db.execute(
                 "INSERT OR REPLACE INTO account_alerts VALUES (?, ?)",
-                (account, self._sealed_setting(account, setting)),
+                (account, self._sealed_setting(db, account, setting)),
             )
 
     def update_setting(
@@ -542,7 +569,7 @@ class PushStore:
             new = change(now)
             db.execute(
                 "INSERT OR REPLACE INTO account_alerts VALUES (?, ?)",
-                (account, self._sealed_setting(account, new)),
+                (account, self._sealed_setting(db, account, new)),
             )
         return new
 
@@ -655,14 +682,14 @@ class PushStore:
                 )
                 db.execute(
                     "INSERT OR REPLACE INTO leagues VALUES (?, ?, ?)",
-                    (account, tag, self._sealed_league(account, tag, league)),
+                    (account, tag, self._sealed_league(db, account, tag, league)),
                 )
             left_out = tuple((item.platform, item.league_id, item.title) for _, item in left)
             looked = stamp - LOOK_EVERY_SECONDS + RETRY_SECONDS if failed else stamp
             new = replace(setting, looked=looked, tried=stamp, left_out=left_out)
             db.execute(
                 "INSERT OR REPLACE INTO account_alerts VALUES (?, ?)",
-                (account, self._sealed_setting(account, new)),
+                (account, self._sealed_setting(db, account, new)),
             )
         self._erase()
         return self.leagues(account)

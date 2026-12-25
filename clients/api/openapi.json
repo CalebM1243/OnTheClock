@@ -8709,6 +8709,17 @@
       ],
       "title": "Readat"
      },
+     "season": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Season"
+     },
      "seasonsRead": {
       "items": {
        "type": "string"
@@ -11216,6 +11227,17 @@
       },
       "title": "Roster",
       "type": "array"
+     },
+     "season": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Season"
      },
      "smallMoves": {
       "default": false,
