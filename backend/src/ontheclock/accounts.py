@@ -1007,9 +1007,10 @@ class AccountStore:
         return made_open is not None and ticked is None
 
     def _last_used(self, account: Account, since: datetime) -> datetime | None:
-        """The newest sign of use, or ``None`` if a time kept for it can't be read. An
-        account never noted as seen counts from ``since``, the day the watch began."""
-        moments = [account.created_at, account.last_seen_at or since]
+        """The newest sign of use, or ``None`` if that can't be told: a time kept for it
+        can't be read. Never earlier than ``since``, the last moment the watch lost
+        sight of who uses the server."""
+        moments = [account.created_at, account.last_seen_at or account.created_at, since]
         try:
             for row in self._db.execute(
                 "SELECT at FROM account_deliveries WHERE account_id = ?", (account.id,)
@@ -1047,6 +1048,14 @@ class AccountStore:
             seen = [a.last_seen_at for a in self._by_id.values() if a.last_seen_at is not None]
             return max((s for s in seen if s.tzinfo is not None), default=None)
 
+    def _watch_mark(self) -> Path:
+        return self.path.with_name(self.path.name + ".watched")
+
+    def watched_before(self) -> bool:
+        """Whether a watch on unused accounts ever ran beside this file: kept outside
+        it, so that an older copy of the file put back doesn't pass for a first start."""
+        return self._watch_mark().exists()
+
     def unused_state(self) -> tuple[datetime, datetime] | None:
         """``(since, last_run)`` of the watch on unused accounts, or ``None``."""
         with self._lock:
@@ -1075,6 +1084,7 @@ class AccountStore:
         self, since: datetime, last_run: datetime, watch: dict[int, tuple[int, bool]]
     ) -> None:
         """Replace what the watch keeps."""
+        self._watch_mark().touch()
         with self._writing() as db:
             db.execute(
                 "INSERT OR REPLACE INTO unused_state (one, since, last_run) VALUES (1, ?, ?)",

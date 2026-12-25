@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import shutil
 import sqlite3
 from collections.abc import Iterator
 from contextlib import closing
@@ -179,19 +180,55 @@ def test_a_new_session_alone_counts(world: World) -> None:
     assert world.has(account)
 
 
-def test_an_account_never_noted_as_seen_counts_from_the_day_the_watch_began(
-    tmp_path: Path,
-) -> None:
+def test_an_account_never_noted_as_seen_counts_from_the_day_it_was_made(world: World) -> None:
+    account = world.signup()
+    world.days(DAYS - 1)
+    sql(world, "UPDATE accounts SET last_seen_at = NULL WHERE id = ?", account)
+    world.day()
+    assert not world.has(account)
+
+
+def test_a_clock_that_stays_far_ahead_removes_nobody(world: World) -> None:
+    account = world.signup()
+    world.days(5)
+    world.clock.now += timedelta(days=DAYS)
+    world.days(32)
+    assert world.has(account)
+
+
+@pytest.mark.parametrize("watching", [True, False])
+def test_an_old_copy_put_back_removes_nobody(tmp_path: Path, watching: bool) -> None:
+    """``watching``: the copy was taken after the watch began, or before."""
     world = World(tmp_path / "accounts.sqlite3")
     world.keep_busy()
     account = world.signup()
-    world.clock.now += timedelta(days=DAYS * 2)  # long before anything watched
-    world.check()
-    world.days(DAYS - 1)
-    assert world.has(account)
-    world.day()
-    assert not world.has(account)
+    if watching:
+        world.check()
+        world.days(2)
     world.store.close()
+    shutil.copy(world.path, tmp_path / "old")
+    world.store = world.open()
+    world.check()
+    for n in range(DAYS):
+        world.day()
+        if n < DAYS - 10:
+            world.store.note_use(account)
+    world.store.close()
+    for suffix in ("-wal", "-shm"):
+        world.path.with_name(world.path.name + suffix).unlink(missing_ok=True)
+    shutil.copy(tmp_path / "old", world.path)
+    world.store = world.open()
+    world.days(33)
+    assert world.has(account)
+    world.store.close()
+
+
+def test_switching_off_for_a_month_starts_everyones_time_again(world: World) -> None:
+    account = world.signup()
+    world.days(DAYS - 40)
+    world.clock.now += timedelta(days=31)
+    world.days(60)
+    assert world.has(account)
 
 
 # ------------------------------------------------------------ who is never touched

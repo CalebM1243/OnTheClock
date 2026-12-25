@@ -9,10 +9,13 @@ by the same path as "Delete your account", only when all of this holds:
   (:meth:`AccountStore.removable_accounts`; anything unsure keeps the account);
 * nothing used it for that many days: a visit, a signed-in page or extension, or a
   phone alert that was delivered;
-* :data:`CHECKS_NEEDED` separate daily checks have found it close to removal. So a
-  clock that jumps, a restored old file or a server that was down removes nobody at
-  once: any check that doesn't follow the one before it by about a day starts the
-  count again. During those days a phone with alerts on gets one notice.
+* :data:`CHECKS_NEEDED` separate daily checks have found it close to removal. Any check
+  that doesn't follow the one before it by about a day starts that count again. During
+  those days a phone with alerts on gets one notice.
+
+After a clock that went back, or more than :data:`NOTICE_DAYS` without a check (a clock
+far ahead, an old copy of the file put back, the switch off), everyone's unused time
+starts again from that moment.
 
 It removes at most :data:`PER_DAY` accounts a day, and none at all when more than
 :data:`SHARE` of all accounts are due together, which is what a wrong clock looks like.
@@ -24,7 +27,7 @@ import asyncio
 import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Literal
 
 from ontheclock.account_data import AccountDataHolders
@@ -42,6 +45,11 @@ SHARE = 0.10
 MIN_GAP = timedelta(hours=20)
 MAX_GAP = timedelta(hours=72)
 """A day, with room for a deploy that made one quiet hour be missed."""
+NEVER = datetime(1970, 1, 1, tzinfo=UTC)
+"""``since`` while the watch has never lost sight of who uses the server. After a clock
+that went back, or a gap of more than :data:`NOTICE_DAYS` (a clock far ahead, an old copy
+of the file put back), the times kept can't be trusted: ``since`` becomes that moment and
+everyone's unused time starts again from it."""
 QUIET_HOUR_UTC = 9
 """3 or 4 AM in US Central time: no games, no drafts."""
 LOOK_EVERY_SECONDS = 900.0
@@ -78,7 +86,7 @@ def would_be_removed(store: AccountStore, days: int) -> int:
     nobody came back (a read; for the admin page). Raises :class:`CannotJudgeError`."""
     now = store.now()
     state = store.unused_state()
-    since = now if state is None else state[0]
+    since = (now if store.watched_before() else NEVER) if state is None else state[0]
     idle = timedelta(days=days - NOTICE_DAYS)
     return sum(now - used >= idle for _, used in store.removable_accounts(since))
 
@@ -112,7 +120,9 @@ async def _check(
     now = store.now()
     state = await asyncio.to_thread(store.unused_state)
     if state is None:
-        await asyncio.to_thread(store.save_unused_watch, now, now, {})
+        # State missing but a watch ran here before: an older file was put back.
+        first = now if await asyncio.to_thread(store.watched_before) else NEVER
+        await asyncio.to_thread(store.save_unused_watch, first, now, {})
         return Outcome("started")
     since, last_run = state
     newest = await asyncio.to_thread(store.newest_use)
@@ -123,6 +133,8 @@ async def _check(
     watch = await asyncio.to_thread(store.unused_watch)
     if behind or gap < timedelta(0) or gap > MAX_GAP:
         restarted = {id_: (0, warned) for id_, (_, warned) in watch.items()}
+        if behind or gap < timedelta(0) or gap > timedelta(days=NOTICE_DAYS):
+            since = now
         await asyncio.to_thread(store.save_unused_watch, since, now, restarted)
         if behind or gap < timedelta(0):
             log.error("unused accounts: the clock went back; nothing removed")

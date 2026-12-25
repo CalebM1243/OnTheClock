@@ -742,8 +742,10 @@ account" does, at most 20 accounts the open sign-up made that nothing has used f
 long (a visit, a signed-in page or extension, or a delivered phone alert). Never removed:
 your accounts, invited people, accounts you made by hand, turned off or ticked a feature
 for, and accounts made before this was deployed. An account is checked on 30 separate
-days before it goes (its phone alerts get one notice), and the count starts again if the
-clock jumps or the checks were interrupted. If more than a tenth of all accounts are due
+days before it goes (its phone alerts get one notice), and that count starts again if the
+checks were interrupted. After a clock that went back, or more than 30 days without a
+check (a wrong clock, an old copy of the accounts file put back, or the switch off),
+everyone's unused time starts again from that day. If more than a tenth of all accounts are due
 at once, or your email or the data key is missing, nothing is removed and `/healthz` says
 `unusedAccounts: stopped`. The privacy notice and terms say so only while it is on.
 
