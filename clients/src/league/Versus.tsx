@@ -74,7 +74,7 @@ function Man(props: {
   if (player.position === null) {
     const points = player.scored?.toFixed(1);
     return (
-      <span class="otvs-man">
+      <span class="otvs-man" data-lower={isLower(player, props.other)}>
         <Pic player={player} />
         <span class="otvs-name">{player.name}</span>
         <span class="otvs-line">
