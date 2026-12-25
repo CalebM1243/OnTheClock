@@ -24,7 +24,18 @@ export type LeagueState =
   | { readonly kind: "drafted" }
   | { readonly kind: "over" };
 
+/** This year's draft of a league whose teams already have players. */
+export interface ComingDraft {
+  /** Null: Sleeper names no draft. */
+  readonly id: string | null;
+  /** When it is set to start (epoch ms); null: no date, or it is on now. */
+  readonly start: number | null;
+  readonly onNow: boolean;
+}
+
 export interface SleeperLeagueRead {
+  /** A draft still to come in a league that keeps its tabs. */
+  readonly coming?: ComingDraft;
   readonly state: LeagueState;
   readonly name: string | null;
   /** The asked user's seat in the league's draft (only when `user` was given and the
@@ -113,7 +124,14 @@ export function readState(body: unknown): SleeperLeagueRead | null {
     case "pre_draft":
     case "drafting": {
       // A league that already has players (a dynasty league's rookie draft) keeps its tabs.
-      if (value.hasPlayers === true) return { state: { kind: "drafted" }, name, draftSlot: null };
+      if (value.hasPlayers === true) {
+        const coming = {
+          id: draftId,
+          start: typeof value.draftStart === "number" ? value.draftStart : null,
+          onNow: value.status === "drafting",
+        };
+        return { state: { kind: "drafted" }, name, draftSlot: null, coming };
+      }
       return {
         state: { kind: value.status === "drafting" ? "drafting" : "pre-draft", draftId },
         name,
