@@ -15,15 +15,15 @@ page) shares one look, defined in `clients/src/site/`:
   `SITE_FOOTER`). A page of a group passes only `page="..."` to `PageHeader`: the header is
   named by the group and a row of links to the group's pages sits under it (`.ots-pages`).
   Pages keep their own addresses and code.
-  On a phone (720 px and below) the 5 links sit behind one "Menu" button on the title's
-  row (`aria-expanded`/`aria-controls`, Escape closes it and returns focus to the button).
-  The list opens in the page flow, one link per row, each 44 px high. Wider, nothing changes.
-  The title and the button always share one line (60 px or less): keep a page's title short
-  ("scouting", "dynasty"); one that still doesn't fit is cut with an ellipsis, not wrapped.
+  On a phone (720 px and below, or a touch screen under 450 px high) the row gives way to a
+  bar fixed to the bottom (`SiteBar`: League, Draft, Prep, Results, Account; Guide moves to
+  the footer). It is hidden while a field has the keyboard, is not on a running draft, and
+  is 48 px high on a phone held sideways. The League page shows the league's name at the top
+  right, which opens the league choice.
 - `SiteFooter` (in `SiteNav.tsx`, list `SITE_FOOTER`): Dynasty trades, Account, Privacy, Terms,
   last in every page's frame; hidden when printing. The guide, privacy and terms pages have no
-  script (their security policy allows none), so they carry the same menu (a row on desktop,
-  a `<details>` named "Menu" on a phone) and footer as plain HTML.
+  script (their security policy allows none), so they carry the same menu, bar and footer as
+  plain HTML.
   `tests/static-menu.test.ts` compares those links with `SITE_PAGES` and `SITE_FOOTER`, and
   `tests/e2e/site-frame.e2e.mjs` opens every page and checks menu, footer and header height.
 
@@ -35,6 +35,22 @@ extension puts it in a shadow root; the values match the tokens.
 These three pages are plain HTML with no script, so they carry their own copy of the site header
 and footer. `tests/static-menu.test.ts` compares their menu, logo and name with the app's; the
 build (`scripts/static-pages-plugin.mjs`) removes their comments and indentation.
+
+## Page top
+
+Header, then the section's row of links, then the title and its one line:
+
+```
+[logo] Handcuff ........ menu (bar at the bottom on a phone)
+Board  Practice  Keepers  Scouting  Sheet      <- Prep and Results only
+Keepers                                        <- the one h1, 32 px
+For leagues where you keep players.            <- at most one line
+```
+
+A page hands its title and line to `PageHeader`; only the League page, which sets its title
+beside the league's name, draws `PageTitle` itself. Guide, Privacy and Terms copy the same
+top in plain HTML, use only sizes from the scale, and have a 12 px side margin on a phone.
+`tests/e2e/site-frame.e2e.mjs` checks this.
 
 ## Chips and position tags
 

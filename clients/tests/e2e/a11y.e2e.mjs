@@ -987,24 +987,6 @@ async function main(colorScheme) {
                     problems.push(`dashboard ${path} ${name}: ${line}`);
                 screens += 1;
             }
-        // The phone menu opened: the links are in view, each finger-sized, nothing scrolls sideways.
-        for (const [name, device] of [
-            ["phone", PHONE],
-            ["small phone", SMALL_PHONE],
-        ])
-            for (const path of ["/", "/league/", "/stats/"]) {
-                const url = `http://127.0.0.1:${dashboard.address().port}${path}`;
-                const open = async (page) => {
-                    await page.getByRole("button", { name: "Menu" }).click();
-                    await page.waitForTimeout(100);
-                };
-                // "/" is the front page for a stranger, which has no menu: the draft page's
-                // is checked as a returning person sees it, with a key saved.
-                const prepare = path === "/" ? savedKey : null;
-                for (const line of await audit(browser, url, device, null, prepare, open))
-                    problems.push(`dashboard ${path} menu open ${name}: ${line}`);
-                screens += 1;
-            }
         // A made cheat sheet, its own colors on the page's.
         for (const [name, device] of [
             ["desktop", DESKTOP],
@@ -1289,7 +1271,8 @@ async function main(colorScheme) {
             await page.goto(
                 `http://127.0.0.1:${demo.address().port}/index.html?state=stale&tab=advice&frozen=1`,
             );
-            await page.locator(".otc-updating").waitFor();
+            // On your own turn the card says it, and the line shows once that is scrolled away.
+            await page.locator(".otc-updating").waitFor({ state: "attached" });
             const seen = await page.evaluate(async () => {
                 const body = document.querySelector(".otc-body");
                 const scrolls = body.scrollHeight > body.clientHeight + 100;

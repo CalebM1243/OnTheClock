@@ -1,7 +1,8 @@
 // The sizes between a phone held upright and a laptop: an iPad both ways up and a phone on
 // its side, in one browser that is turned from one to the next. On each page: nothing wider
 // than the screen, no two fields over each other, no bar that takes more than a fifth of
-// the height, and a low head on a phone on its side.
+// the height, a low head on a phone on its side, and room between the bottom bar's words,
+// also on a page zoomed in.
 // It runs in WebKit too: Safari alone let the league's fields run over each other.
 //
 //   npm run build:dashboard && node tests/e2e/turned.e2e.mjs [page]
@@ -23,6 +24,7 @@ const SIZES = [
     [844, 390],
     [667, 375],
     [390, 844],
+    [260, 443], // an iPhone page zoomed to 150% in Safari
 ];
 /** Where the tabs end at the latest on a phone on its side, and the page begins. */
 const LOW_HEAD = 160;
@@ -92,9 +94,24 @@ function faults({ head, lowHead }) {
             lines.push(`${e.className} covers ${Math.round(height)} of ${innerHeight} px`);
     }
 
-    if (head && innerHeight < 451) {
+    const places = [...document.querySelectorAll(".ot-bar a")].filter(shown).map((a) => {
+        const text = document.createRange();
+        text.selectNodeContents(a);
+        return { name: a.textContent.trim(), box: text.getBoundingClientRect() };
+    });
+    for (const [i, { name, box }] of places.entries())
+        if (i > 0 && box.left - places[i - 1].box.right < 2)
+            lines.push(`"${name}" touches the place before it in the bottom bar`);
+
+    if (head && innerHeight < 451 && innerWidth > innerHeight) {
         const tabs = document.querySelector(".otl-tabs").getBoundingClientRect();
-        const league = document.querySelector(".otl-bar-text > p").getBoundingClientRect();
+        // A narrow screen names the league on the header's button instead of the line.
+        const league = [".otl-headpick", ".otl-bar-text > p"]
+            .map((name) => document.querySelector(name)?.getBoundingClientRect())
+            .find((box) => box !== undefined && box.width > 0) ?? { width: 0 };
+        const line = document.querySelector(".ots-header").getBoundingClientRect().bottom;
+        if (league.top < line && league.bottom > line)
+            lines.push("the league hangs over the header");
         const back = document.querySelector(".otl-bar > .otl-back");
         if (back !== null && !shown(back)) lines.push("the way back to all leagues is hidden");
         if (league.width < 100) lines.push(`the league's name has ${Math.round(league.width)} px`);
@@ -163,7 +180,7 @@ try {
     };
     await Promise.all(Array.from({ length: AT_ONCE }, work));
     for (const line of found) console.error(line);
-    check(found.length === 0, `${SCREENS.length} pages hold up while turned through six sizes`);
+    check(found.length === 0, `${SCREENS.length} pages hold up while turned through seven sizes`);
     console.log("e2e: passed");
 } finally {
     clearTimeout(watchdog);

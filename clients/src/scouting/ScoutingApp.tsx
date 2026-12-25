@@ -16,7 +16,7 @@ import { LeagueBar } from "../site/LeagueBar";
 import { loadSetupWithLeague } from "../site/league-link";
 import { practiceHref } from "../site/practice-link";
 import { loadScouting, shareText, type Scouted } from "./load";
-import { EmptyState, PageTitle } from "../site/PageTitle";
+import { EmptyState } from "../site/PageTitle";
 import { Empty } from "../site/Empty";
 import { PageHeader } from "../site/PageHeader";
 import { GetExtension } from "../ui/GetExtension";
@@ -52,10 +52,11 @@ export function ScoutingApp(props: ScoutingAppProps): JSX.Element {
   return (
     <div class="ots-frame">
       <PlayerOpener platform="sleeper">
-        <PageHeader page={"scouting"} heading={null} />
-        <PageTitle line="How the people in your league draft, and who they may take first.">
-          Scouting
-        </PageTitle>
+        <PageHeader
+          page="scouting"
+          heading="Scouting"
+          line="How the people in your league draft, and who they may take first."
+        />
         <LeagueBar
           setup={setup}
           onChange={setSetup}

@@ -39,7 +39,7 @@ const DEVICES = [
 ];
 const TABS = [
     ["week", "This week", null],
-    ["waivers", "Waivers", "Switch league"],
+    ["waivers", "Waivers", null],
     ["lineup", "Lineup", "Best lineup"],
     ["moves", "Trades and pickups", "League leaderboard"],
     ["whatif", "What if", null],
@@ -281,6 +281,11 @@ async function openTab(page, label) {
     await page.getByRole("button", { name: label, exact: true }).click();
 }
 
+/** What opens the list of leagues: "Switch league", or on a phone the league's name in the
+ * header. */
+const switchLeague = (page) =>
+    page.locator('[aria-controls="otl-chooser"]').filter({ visible: true }).first();
+
 /** The league bar shows whole (#937: another tab's `.otl-bar` rule cut it to 10 px, and a
  * click on the clipped button still worked, so only the sizes can tell). */
 async function leagueBarShowsWhole(page) {
@@ -290,9 +295,10 @@ async function leagueBarShowsWhole(page) {
         client: el.clientHeight,
         scroll: el.scrollHeight,
     }));
-    if (client < scroll || client < 40)
+    // Its text may round to a pixel more than its box. On a phone it is the page's title alone.
+    if (client < scroll - 1 || client < 30)
         throw new Error(`the league bar is cut: ${client} px shown of ${scroll}`);
-    const button = await page.getByRole("button", { name: "Switch league" }).boundingBox();
+    const button = await switchLeague(page).boundingBox();
     if (button === null || button.height < 40) throw new Error("Switch league is cut");
 }
 
@@ -322,7 +328,7 @@ async function phoneTradeFits(page) {
 /** A platform picked in the chooser the league bar opens. */
 async function switchTo(page, platform) {
     await leagueBarShowsWhole(page);
-    await page.getByRole("button", { name: "Switch league" }).click();
+    await switchLeague(page).click();
     await leagueBarShowsWhole(page);
     await page.getByRole("button", { name: platform, exact: true }).click();
 }
@@ -448,7 +454,7 @@ function screens() {
                     } else if (id === "waivers") {
                         // A remembered league is one bar; the chooser opens on request.
                         await leagueBarShowsWhole(page);
-                        await page.getByRole("button", { name: shown }).click();
+                        await switchLeague(page).click();
                         await leagueBarShowsWhole(page);
                         await page.getByText("Use another username").click();
                         await page.getByText("Use a league link instead").click();
@@ -486,7 +492,7 @@ function screens() {
             extremes,
             act: async (page) => {
                 await page.getByRole("button", { name: "Lineup", exact: true }).click();
-                await page.getByRole("button", { name: "Switch league" }).click();
+                await switchLeague(page).click();
                 await leagueBarShowsWhole(page);
                 await page.getByText("Use another username").click();
                 await page.getByLabel("Your Sleeper username").fill("someone");
@@ -633,8 +639,7 @@ function screens() {
                 .waitFor();
             // The chooser stays open after switching platform; open it if it is not.
             const chooser = page.getByRole("list", { name: "Your ESPN leagues" });
-            if ((await chooser.count()) === 0)
-                await page.getByRole("button", { name: "Switch league" }).click();
+            if ((await chooser.count()) === 0) await switchLeague(page).click();
             await chooser.waitFor();
         },
         verify: async (page) => {

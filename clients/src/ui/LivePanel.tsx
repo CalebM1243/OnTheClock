@@ -3,11 +3,19 @@
 import type { ComponentChildren, JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
+import type { DraftSnapshot } from "../core/api.gen";
 import type { FinderState } from "../core/finder";
 import type { DraftState, DraftStore } from "../core/state";
 import { buildView, type ByHandOffer, type PanelView, type Refind } from "../core/view";
 import type { PlayerTag } from "../core/tags";
-import { Panel, Pill, type PanelTheme, type SayPresence, type TabId } from "./Panel";
+import {
+  Panel,
+  Pill,
+  type PanelBoard,
+  type PanelTheme,
+  type SayPresence,
+  type TabId,
+} from "./Panel";
 import { SpokenLine } from "./spoken";
 import { TagsContext } from "./tags";
 
@@ -33,6 +41,8 @@ export interface LivePanelProps {
   readonly onOpenSettings?: () => void;
   /** Where "Go on by hand" leads (the Practice page, from this draft). Left out: no button. */
   readonly onGoByHand?: (offer: ByHandOffer) => void;
+  /** The page's draft board (the dashboard's; the extension has none). */
+  readonly board?: (snapshot: DraftSnapshot, slot: number | null) => PanelBoard;
   readonly initialTab?: TabId;
   readonly initialFinder?: FinderState;
   /** The person's prep-board tags, shown as badges next to players. */
@@ -153,6 +163,7 @@ export function LivePanel(props: LivePanelProps): JSX.Element {
             {...(fold ? { onCollapse: fold } : {})}
             {...(props.onOpenSettings ? { onOpenSettings: props.onOpenSettings } : {})}
             {...(props.onGoByHand ? { onGoByHand: props.onGoByHand } : {})}
+            {...boardProps(props, state)}
             {...(props.initialTab ? { initialTab: props.initialTab } : {})}
             {...(props.initialFinder ? { initialFinder: props.initialFinder } : {})}
             {...(props.keepersPage ? { keepersPage: props.keepersPage } : {})}
@@ -162,4 +173,14 @@ export function LivePanel(props: LivePanelProps): JSX.Element {
       )}
     </TagsContext.Provider>
   );
+}
+
+/** The draft board, once there is a draft and on a page that has one. */
+function boardProps(
+  props: Pick<LivePanelProps, "board" | "slot">,
+  state: DraftState,
+): { board?: PanelBoard } {
+  const snapshot = state.live?.snapshot ?? null;
+  if (props.board === undefined || snapshot === null) return {};
+  return { board: props.board(snapshot, props.slot) };
 }
