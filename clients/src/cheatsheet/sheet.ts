@@ -9,6 +9,7 @@ import { tagOf, type PlayerTag } from "../core/tags";
 import type {
   AvailabilityReport,
   DraftContext,
+  DraftSnapshot,
   Position,
   ServedAdvice,
   SheetPlayer,
@@ -181,6 +182,20 @@ export function myPickNumbers(
   return picks.sort((a, b) => a.pickNo - b.pickNo);
 }
 
+/** The team's picks still to be made. Keepers put picks of later rounds on the board before
+ * the draft reaches them, so the count of picks made says nothing about where it is. */
+export function picksToCome(
+  snapshot: DraftSnapshot,
+  slot: number,
+): ReturnType<typeof myPickNumbers> {
+  if (snapshot.status === "complete") return [];
+  const made = new Set((snapshot.picks ?? []).map((p) => p.pickNo));
+  const next = snapshot.onTheClock?.pickNo ?? 1;
+  return myPickNumbers(snapshot.context, slot).filter(
+    (p) => p.pickNo >= next && !made.has(p.pickNo),
+  );
+}
+
 /** Split a position's players (best first) into tiers: a new tier starts where the
  * value drops by a good share of the position's best. */
 export function tiersOf(rows: readonly Row[], count: number): readonly Tier[] {
@@ -332,4 +347,22 @@ export function windowsOf(
     const later = (farther >= 0 ? chances[farther]?.map : undefined) ?? null;
     return windowFor(pick, here?.map ?? new Map(), later, rows, here?.basis ?? "adp");
   });
+}
+
+/** Picks directly after one another (a snake's turn; three after a trade) are one row. */
+export function turnsOf(windows: readonly Window[]): readonly (readonly Window[])[] {
+  const turns: Window[][] = [];
+  for (const window of windows) {
+    const turn = turns[turns.length - 1];
+    if (turn !== undefined && window.pickNo === (turn[turn.length - 1]?.pickNo ?? 0) + 1) {
+      turn.push(window);
+    } else turns.push([window]);
+  }
+  return turns;
+}
+
+/** True when every pick of a turn lists the same players, so they are printed once. */
+export function sameRows(lists: readonly (readonly Row[])[]): boolean {
+  const names = lists.map((rows) => rows.map((r) => r.id).join(" "));
+  return names.every((n) => n === names[0]);
 }

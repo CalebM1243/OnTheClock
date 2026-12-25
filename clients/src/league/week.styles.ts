@@ -1,3 +1,5 @@
+import { WIDE_FROM } from "../site/wide";
+
 /** The styles of the This week tab: the matchup card, the job rows, the sureness fold, the
  * loading shapes and, from 900 px wide, the two columns. */
 export const WEEK_CSS = `
@@ -7,39 +9,39 @@ export const WEEK_CSS = `
   .otl-weekpage[data-wide="true"] { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--ot-space-4); align-items: start; }
   .otl-weekpage[data-wide="true"] > .otl-match { grid-column: 1 / -1; }
 }
-.otl-match { background: linear-gradient(100deg, var(--ot-accent-bg), var(--ot-surface) 55%); }
+/* The matchup is the page's scoreboard: amber light from your corner, the two scores its one big figure. */
+.otl-match { background: radial-gradient(85% 120% at 0 0, color-mix(in srgb, var(--ot-accent) 18%, transparent), transparent 62%), linear-gradient(var(--ot-raised), var(--ot-surface)); }
+/* A win is lit; a loss is left plain. Once it is final the loser's score steps back. */
+.otl-match[data-won="true"] { background: conic-gradient(from 200deg at 0 0, transparent 64deg, color-mix(in srgb, var(--ot-accent) 10%, transparent) 64deg 70deg, transparent 70deg 78deg, color-mix(in srgb, var(--ot-accent) 8%, transparent) 78deg 88deg, transparent 88deg), radial-gradient(110% 150% at 0 0, color-mix(in srgb, var(--ot-accent) 46%, transparent), transparent 66%), linear-gradient(var(--ot-raised), var(--ot-surface)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ot-accent-mark) 45%, transparent), var(--ot-lead-shadow); }
+.otl-match[data-won="false"] { background: linear-gradient(var(--ot-raised), var(--ot-surface)); }
+.otl-match[data-won="true"] .otl-mside[data-you="false"] .otl-mside-pts, .otl-match[data-won="false"] .otl-mside[data-you="true"] .otl-mside-pts { color: var(--ot-muted); }
 .otl-match { display: flex; flex-direction: column; gap: var(--ot-space-3); }
 .otl-match p, .otl-match h2 { margin: 0; }
 .otl-match-head { display: flex; align-items: center; justify-content: space-between; gap: var(--ot-space-3); min-height: 24px; }
-.ots-card .otl-match-week { font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; color: var(--ot-text); }
+.ots-card .otl-match-week { flex: none; white-space: nowrap; font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; color: var(--ot-text); }
 .otl-match-proj { display: none; color: var(--ot-muted); font-size: var(--ot-text-sm); font-weight: 600; }
-.otl-stage { padding: 3px 10px; border-radius: var(--ot-radius-sm); background: var(--ot-raised); color: var(--ot-text-2); font-size: var(--ot-text-xs); font-weight: 700; }
+.otl-stage { flex: none; white-space: nowrap; padding: 3px 10px; border-radius: var(--ot-radius-sm); background: var(--ot-raised); color: var(--ot-text-2); font-size: var(--ot-text-xs); font-weight: 700; }
 .otl-match[data-stage="live"] .otl-stage { background: var(--ot-good-bg); color: var(--ot-good); }
 .otl-match[data-stage="live"] .otl-stage::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: currentColor; vertical-align: 1px; }
-.otl-msides { display: flex; align-items: center; gap: var(--ot-space-3); min-width: 0; }
-.otl-mside { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--ot-space-3); align-items: center; min-width: 0; flex: 1 1 0; }
-.otl-crest { --ring: var(--ot-line-strong); grid-area: 1 / 1 / 4 / 2; display: flex; align-items: center; justify-content: center; box-sizing: border-box; width: 64px; height: 64px; border-radius: 50%; border: 3px solid var(--ring); background: var(--ot-raised); color: var(--ot-text-2); font-family: var(--ot-font-head); font-size: var(--ot-text-xl); font-weight: 700; line-height: 1; }
+/* Side by side while both scores fit, one under the other when the text is set large. */
+.otl-msides { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--ot-space-2); min-width: 0; }
+.otl-mside { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--ot-space-1) var(--ot-space-2); align-items: center; min-width: 0; flex: 1 1 7.5em; }
+.otl-crest { --ring: var(--ot-line-strong); grid-area: 1 / 1; display: flex; align-items: center; justify-content: center; box-sizing: border-box; width: 32px; height: 32px; border-radius: 50%; border: 2px solid var(--ring); background: var(--ot-raised); color: var(--ot-text-2); font-family: var(--ot-font-head); font-size: var(--ot-text-sm); font-weight: 700; line-height: 1; }
 .otl-crest::after { content: attr(data-letters); }
 .otl-mside[data-you="true"] .otl-crest { --ring: var(--ot-accent-mark); background: var(--ot-accent-bg); color: var(--ot-accent-text); }
 .otl-mside-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; font-weight: 650; }
-.otl-mside-pts { font-family: var(--ot-font-head); font-size: var(--ot-text-display); line-height: 1; font-weight: 700; font-variant-numeric: tabular-nums; }
-.otl-mside[data-you="false"] .otl-mside-pts { color: var(--ot-text-2); }
-.otl-mside-under { color: var(--ot-muted); font-size: var(--ot-text-sm); }
+.otl-mside-pts { grid-column: 1 / -1; font-family: var(--ot-font-head); font-size: var(--ot-text-big); line-height: 0.9; font-weight: 700; font-variant-numeric: tabular-nums; }
+.otl-mside-under { grid-column: 1 / -1; color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .otl-mside:last-child:not(:first-child) { grid-template-columns: minmax(0, 1fr) auto; text-align: right; justify-items: end; }
-.otl-mside:last-child:not(:first-child) .otl-crest { grid-area: 1 / 2 / 4 / 3; }
-.otl-mside:last-child:not(:first-child) > :where(:not(.otl-crest)) { grid-column: 1; }
-.otl-vs { flex: none; }
+.otl-mside:last-child:not(:first-child) .otl-crest { grid-area: 1 / 2; }
+.otl-mside:last-child:not(:first-child) .otl-mside-name { grid-area: 1 / 1; }
+.otl-vs { flex: none; align-self: center; }
 @media (max-width: 520px) {
   .otl-match { gap: var(--ot-space-2); }
   .otl-msides { gap: var(--ot-space-2); }
-  .otl-mside { column-gap: 10px; }
-  .otl-crest, .otl-mside:last-child:not(:first-child) .otl-crest { grid-row: 2 / 4; width: 44px; height: 44px; border-width: 2px; font-size: var(--ot-text-md); }
-  .otl-mside > .otl-mside-name.otl-mside-name { grid-column: 1 / -1; margin-bottom: 2px; }
-  .otl-mside-pts { font-size: var(--ot-text-title); }
-  /* The matchup, the jobs and the amber button fit one screen: tighter rows, and no
-     "projected" under numbers the sentence below explains. */
+  /* The matchup, the jobs and the amber button fit one screen: tighter rows. */
   .otl-weekpage, .otl-weekmain { gap: var(--ot-space-2); }
-  .otl-weekpage .otl-mside-under { display: none; }
+  .otl-weekpage .otl-match[data-stage="before"] .otl-mside-under { display: none; }
   .otl-weekpage .otl-match-proj { display: inline; }
   .ots-frame .otl-weekmain .otl-job { gap: 4px var(--ot-space-3); padding: 6px 0; }
   .ots-frame .otl-weekmain .otl-jobs > li:first-child > .otl-job { padding-top: 0; }
@@ -49,19 +51,34 @@ export const WEEK_CSS = `
   .ots-card.otl-match { gap: var(--ot-space-1); }
 }
 @media (max-width: 379px) { .otl-match .otl-vs { display: none; } }
-@media (max-width: 339px) { .otl-mside-pts { font-size: var(--ot-text-xl); } }
+/* The smallest phones in a wide system font: two jobs still show whole. */
+@media (max-width: 520px) { .ots-card.otl-match .otl-note { margin: 0; } .ots-frame .otl-weekmain .otl-job { padding: var(--ot-space-1) 0; } }
+@media (max-width: 379px) { .otl-mside-pts { font-size: var(--ot-text-display); } .ots-card .otl-odds-line strong { font-size: var(--ot-text-xl); } .otl-odds-line .otl-odds-more { font-size: var(--ot-text-xs); } }
+@media (max-width: 379px) { .ots-frame .otl-weekmain .otl-job { column-gap: var(--ot-space-2); } .otl-weekmain .otl-job-right { min-width: 0; max-width: 92px; } .otl-weekmain .otl-job-by { font-size: var(--ot-text-xs); } }
+@media (max-width: 339px) { .otl-mside-pts { font-size: var(--ot-text-title); } }
 /* The bar is a field: a line every ten yards, brighter at midfield. */
 .otl-chance { position: relative; display: flex; height: 16px; border-radius: var(--ot-radius-sm); background: var(--ot-raised); overflow: hidden; }
 .otl-chance::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent calc(50% - 1px), var(--ot-surface) calc(50% - 1px), var(--ot-surface) calc(50% + 1px), transparent calc(50% + 1px)), repeating-linear-gradient(90deg, transparent 0, transparent calc(10% - 1px), color-mix(in srgb, var(--ot-surface) 55%, transparent) calc(10% - 1px), color-mix(in srgb, var(--ot-surface) 55%, transparent) 10%); }
 .otl-chance-now { display: block; height: 100%; background: var(--ot-accent); }
 .otl-chance-gain { display: block; height: 100%; background: var(--ot-good); }
 @media (forced-colors: active) { .otl-chance { border: 1px solid CanvasText; } .otl-chance-now, .otl-chance-gain { forced-color-adjust: none; } .otl-crest { border-color: CanvasText; } }
-.ots-card .otl-odds-line strong { font-family: var(--ot-font-head); font-size: var(--ot-text-xl); line-height: 1.1; }
+/* On the matchup the bar is flat, with a mark at even odds. */
+.otl-match .otl-chance { height: 10px; border-radius: var(--ot-radius-sm); background: var(--ot-inset); box-shadow: inset 0 0 0 1px var(--ot-line); overflow: visible; }
+.otl-match .otl-chance::after { inset: -3px 0; background: linear-gradient(90deg, transparent calc(50% - 1px), var(--ot-text-2) calc(50% - 1px), var(--ot-text-2) calc(50% + 1px), transparent calc(50% + 1px)); }
+.otl-match .otl-chance[data-solo]::after { content: none; }
+.otl-match .otl-standing { margin: var(--ot-space-2) 0 0; color: var(--ot-text); font-weight: 600; }
+.otl-match .otl-chance > :first-child { border-radius: var(--ot-radius-sm) 0 0 var(--ot-radius-sm); }
+.ots-card .otl-odds-line strong { display: inline-block; margin-right: var(--ot-space-1); font-family: var(--ot-font-head); font-size: var(--ot-text-title); line-height: 1; color: var(--ot-accent-text); }
+.otl-odds-more { display: block; color: var(--ot-good); font-size: var(--ot-text-sm); font-weight: 650; }
+.ots-card.otl-match[data-stage="final"] .otl-odds-line strong { font-size: var(--ot-text-display); }
+.ots-card.otl-match:not([data-won="true"])[data-stage="final"] .otl-odds-line strong { color: var(--ot-text); }
 .ots-card .otl-group { margin: var(--ot-space-2) 0 0; color: var(--ot-muted); font-size: var(--ot-text-sm); font-weight: 650; }
+.ots-card.otl-match > .otl-left { margin: 0; line-height: 1.3; }
 .otl-jobs { list-style: none; margin: 0; padding: 0; }
 .otl-jobs li + li { border-top: 1px solid var(--ot-line); }
-.ots-frame .otl-job { display: flex; flex-wrap: wrap; align-items: center; gap: 6px var(--ot-space-3); width: 100%; min-height: 60px; padding: 10px 0; box-sizing: border-box; border: 0; background: transparent; color: var(--ot-text); font: inherit; text-align: left; white-space: normal; cursor: pointer; }
-.ots-frame .otl-job:hover .otl-job-title { text-decoration: underline; text-underline-offset: 3px; }
+.ots-frame .otl-job { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 6px var(--ot-space-3); width: 100%; min-height: 60px; padding: 10px 0; box-sizing: border-box; border: 0; background: transparent; color: var(--ot-text); font: inherit; text-align: left; white-space: normal; cursor: pointer; }
+.ots-frame .otl-job-go { position: absolute; z-index: 1; inset: 0; width: 100%; min-height: 0; padding: 0; border: 0; border-radius: var(--ot-radius-md); background: none; }
+.ots-frame .otl-job:has(> .otl-job-go:hover) .otl-job-title { text-decoration: underline; text-underline-offset: 3px; }
 .otl-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px var(--ot-space-3); min-height: 60px; box-sizing: border-box; }
 .otl-advice { padding: var(--ot-space-3) 0; }
 .otl-jobs > li:first-child, .otl-jobs > li:first-child > .otl-job { padding-top: 0; }
@@ -72,7 +89,6 @@ export const WEEK_CSS = `
 .otl-half .op-lead { flex: none; }
 .otl-nobody { display: block; box-sizing: border-box; width: 40px; height: 40px; border-radius: 50%; border: 2px dashed var(--ot-line-strong); }
 .otl-job-title { font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
-.otl-job-status { color: var(--ot-bad); font-weight: 600; }
 .otl-job-detail { color: var(--ot-text-2); font-size: var(--ot-text-sm); font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
 .otl-job-by, .otl-job-span, .otl-vs { color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .otl-half-out > .otl-half-words:first-child { padding-left: 50px; }
@@ -80,9 +96,11 @@ export const WEEK_CSS = `
    rows sit in decides, so a side column on a computer stacks as a phone does. */
 .otl-half-out .op-pic { --d: 28px; margin: 0 6px; filter: saturate(.35); opacity: .8; }
 .otl-half-out .op-logo { display: none; }
-.otl-half-out .otl-half-words { flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 0 7px; }
+.otl-half-out .otl-half-words { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 0 7px; }
 .otl-job-tags { box-sizing: border-box; flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: var(--ot-space-1); padding-left: 50px; }
-.otl-job-tags .otl-tag { margin-left: 0; }
+.otl-tag { display: inline-block; padding: 1px 7px; border: 0; border-radius: var(--ot-radius-sm); background: var(--ot-raised); color: var(--ot-text-2); font: inherit; font-size: var(--ot-text-xs); font-weight: 600; line-height: 1.5; white-space: nowrap; }
+.ots-frame .otl-job .otl-tag-tap { position: relative; z-index: 2; }
+.otl-tag-tap { margin: -12px 0; padding: 12px 0; border: 0; background: none; font: inherit; cursor: pointer; }
 .otl-job-bys { box-sizing: border-box; flex: 1 0 100%; display: flex; flex-direction: column; gap: 2px; padding-left: 50px; }
 .otl-jobs { container-type: inline-size; }
 @container (min-width: 480px) {
@@ -92,10 +110,36 @@ export const WEEK_CSS = `
   .otl-half-out .op-logo { display: flex; }
   .otl-half-out .otl-half-words { flex-direction: column; flex-wrap: nowrap; align-items: flex-start; gap: 2px; }
 }
-.otl-job-right { display: flex; flex-direction: column; align-items: flex-end; flex: none; min-width: 76px; max-width: 104px; text-align: right; }
+.otl-job-right { display: flex; flex-direction: column; align-items: flex-end; flex: none; min-width: 76px; max-width: 116px; text-align: right; }
 .otl-job-pts { font-family: var(--ot-font-head); font-size: var(--ot-text-lg); line-height: 1.15; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.otl-weekbest .op-lead { margin-right: 12px; }
-@media (min-width: 900px) { .otl-weekbest .op-s { --d: 40px; } }
+.otl-starters { position: relative; display: flex; flex-direction: column; gap: var(--ot-space-2); min-width: 0; }
+.otl-starters p { margin: 0; }
+.ots-frame .otl-starters-go { position: absolute; z-index: 1; inset: 0; width: 100%; min-height: 0; padding: 0; border: 0; border-radius: var(--ot-radius-lg); background: none; cursor: pointer; }
+.otl-starters-head { display: flex; align-items: center; justify-content: space-between; gap: var(--ot-space-3); }
+.otl-starters-head h2 { margin: 0; }
+.otl-starters-head .ots-icon { flex: none; color: var(--ot-muted); }
+.ots-frame .otl-starters:has(> .otl-starters-go:hover) h2 { text-decoration: underline; text-underline-offset: 3px; }
+/* One row on a phone: nine of them, 36 px each, in the 326 px a card leaves; more wrap. */
+.otl-faces { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; }
+.otl-faces li { display: flex; align-items: center; justify-content: center; width: 36px; height: 44px; }
+.otl-faces .op-pic, .otl-faces .otl-nobody { --d: 32px; }
+.otl-faces .op-logo { right: -3px; bottom: -2px; width: 14px; height: 14px; }
+.otl-faces .otl-nobody { width: var(--d); height: var(--d); }
+.otl-faces li[data-change="true"] .op-pic { border-radius: 50%; outline: 2px solid var(--ot-accent-mark); outline-offset: 2px; }
+.otl-faces li[data-change="true"] .otl-nobody { border-color: var(--ot-accent-mark); }
+.ots-card .otl-starters-line { font-weight: 650; font-variant-numeric: tabular-nums; }
+@media (min-width: 900px) {
+  .otl-weekpage[data-wide="true"] > .otl-weekmain { align-self: stretch; }
+  .otl-weekpage[data-wide="true"] > .otl-starters { box-sizing: border-box; min-height: min(100%, 360px); }
+  .otl-weekmain > .otl-week { flex: 1 0 auto; }
+  /* The card is as tall as the jobs beside it, up to a height that keeps the faces, bigger here
+     and in the middle of it, near the top of a long week. */
+  .otl-faces { margin-top: auto; row-gap: var(--ot-space-2); justify-content: center; }
+  .otl-starters .otl-starters-line { margin-bottom: auto; text-align: center; }
+  .otl-faces li { width: 64px; height: 68px; }
+  .otl-faces .op-pic, .otl-faces .otl-nobody { --d: 52px; }
+  .otl-faces .op-logo { right: -5px; bottom: -3px; width: 23px; height: 23px; }
+}
 .otl-foot { display: flex; flex-direction: column; gap: var(--ot-space-2); margin-top: var(--ot-space-2); }
 .otl-foot:empty { display: none; }
 .ots-card .otl-foot > p { margin: 0; }
@@ -104,6 +148,11 @@ export const WEEK_CSS = `
 .otl-calm-mark { display: flex; align-items: center; justify-content: center; width: 56px; height: 56px; border-radius: 50%; background: var(--ot-good-bg); color: var(--ot-good); }
 .otl-calm-mark[data-kind="flag"] { background: var(--ot-accent-bg); color: var(--ot-accent-text); }
 .ots-card .otl-week-nothing { font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; }
+.otl-gone { display: flex; flex-direction: column; gap: var(--ot-space-3); align-items: flex-start; }
+.ots-card .otl-gone-place { margin: 0; font-family: var(--ot-font-head); font-size: var(--ot-text-xl); font-weight: 700; }
+.otl-gone .otl-group { margin: 0; }
+.ots-card .otl-gone-teams { list-style: none; margin: 0; padding: 0; width: 100%; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--ot-space-2) var(--ot-space-4); }
+.otl-gone-teams li { display: flex; align-items: center; gap: var(--ot-space-2); min-width: 0; overflow-wrap: anywhere; }
 .otl-shapes { animation: otl-appear .15s .2s both; }
 .otl-shapes i { animation: otl-shapes 1.6s ease-in-out infinite; display: block; background: var(--ot-raised); border-radius: var(--ot-radius-sm); }
 .otl-shapes .otl-shape-face { flex: none; width: 40px; height: 40px; border-radius: 50%; }
@@ -117,4 +166,18 @@ export const WEEK_CSS = `
 @keyframes otl-appear { from { opacity: 0; } }
 @keyframes otl-shapes { 0%, 100% { opacity: .6; } 50% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .otl-shapes i { animation: none; } }
+@media ${WIDE_FROM} {
+  /* The two teams and the bar stay close together; the chance is the card's big figure. */
+  .otl-match.otl-match { display: grid; grid-template-columns: minmax(0, 760px) minmax(0, 1fr); column-gap: var(--ot-space-8); align-items: center; }
+  .otl-match > * { grid-column: 1 / -1; }
+  .otl-match > .otl-msides { grid-area: 2 / 1; }
+  .otl-match > .otl-chance { grid-area: 3 / 1; }
+  .otl-match > .otl-odds-line { grid-area: 2 / 2; line-height: 1.4; }
+  .otl-match > .otl-left { grid-area: 3 / 2; }
+  .otl-mside-pts { font-size: var(--ot-text-giant); }
+  .otl-crest { width: 44px; height: 44px; font-size: var(--ot-text-md); }
+  .otl-mside-name { font-size: var(--ot-text-md); }
+  .ots-card.otl-match > .otl-odds-line strong { display: block; margin: 0 0 var(--ot-space-1); font-size: var(--ot-text-display); }
+  .ots-card.otl-match[data-stage="final"] > .otl-odds-line strong { font-size: var(--ot-text-big); }
+}
 `;

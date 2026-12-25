@@ -68,10 +68,10 @@ describe("loadScouting", () => {
     const down = await loadScouting(answering(503, {}), SERVER, "k", LEAGUE);
     expect(down.kind).toBe("problem");
     const odd = await loadScouting(answering(200, { leaguemates: "no" }), SERVER, "k", LEAGUE);
-    expect(odd.kind === "problem" && odd.message).toMatch(/doesn't understand/);
+    expect(odd.kind === "problem" && odd.message).toMatch(/went wrong/);
     const thrown = vi.fn(() => Promise.reject(new Error("offline")));
     const gone = await loadScouting(thrown, SERVER, "k", LEAGUE);
-    expect(gone.kind === "problem" && gone.message).toMatch(/Couldn't reach/);
+    expect(gone.kind === "problem" && gone.message).toMatch(/We can't connect/);
   });
 
   it("gives up after the timeout", async () => {
@@ -123,13 +123,17 @@ describe("ScoutingApp", () => {
     expect(within(card).getByText("2 seasons: medium confidence")).toBeTruthy();
     expect(within(card).getByText(/Takes a kicker earlier than the league/)).toBeTruthy();
     expect(within(card).getByText(/No pattern/)).toBeTruthy();
-    const table = within(card).getByRole("table", { name: "Likely picks, rounds 1-2" });
-    expect(within(table).getByRole("rowheader", { name: "1.01" })).toBeTruthy();
-    expect(within(table).getByRole("rowheader", { name: "2.12" })).toBeTruthy();
+    expect(within(card).getByRole("heading", { name: "Likely picks" })).toBeTruthy();
+    expect(
+      within(card)
+        .getAllByRole("heading", { level: 4 })
+        .map((h) => h.textContent),
+    ).toEqual(["1.01", "2.12"]);
+    expect(within(card).getByRole("list", { name: "At 1.01" }).textContent).toContain("46%");
     // A manager with no history says so, and shows no habits.
     const newcomer = screen.getByRole("article", { name: "Sunday Funday" });
     expect(within(newcomer).getByText("No past drafts in this league")).toBeTruthy();
-    expect(within(newcomer).queryByRole("list")).toBeNull();
+    expect(within(newcomer).queryByRole("list", { name: /habits/ })).toBeNull();
     expect(screen.getAllByRole("article")).toHaveLength(12);
   });
 
@@ -142,7 +146,7 @@ describe("ScoutingApp", () => {
         fetch={fetchFn}
       />,
     );
-    await screen.findByRole("heading", { name: "Before the draft" });
+    await screen.findByRole("heading", { name: /^Read 2 past seasons/ });
     expect(fetchFn.mock.calls.map((call) => call[0])).toContain(
       `${SERVER}/api/v1/sleeper/leagues/${LEAGUE}/scouting`,
     );
@@ -173,7 +177,7 @@ describe("ScoutingApp", () => {
       target: { value: "good-key" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Use this key" }));
-    await screen.findByRole("heading", { name: "Before the draft" });
+    await screen.findByRole("heading", { name: /^Read 2 past seasons/ });
   });
 
   it("shows a problem with a way to try again", async () => {
@@ -232,7 +236,7 @@ describe("ESPN leagues", () => {
         now={() => NOW}
       />,
     );
-    await screen.findByRole("heading", { name: "Before the draft" });
+    await screen.findByRole("heading", { name: /^Read 2 past seasons/ });
     expect(
       screen.getByText(/Sent by the extension from the ESPN league page \(3 h old\)/),
     ).toBeTruthy();
@@ -274,7 +278,146 @@ describe("ESPN leagues", () => {
     );
     expect(down).toEqual({
       kind: "problem",
-      message: "The server is unavailable. Try again soon.",
+      message: "Something went wrong on our side. Try again soon.",
     });
+  });
+
+  const newLeague = (names: readonly string[], more: Partial<ScoutingReport> = {}) => ({
+    ...REPORT,
+    seasonsRead: [],
+    leaguemates: names.map((teamName, i) => ({
+      ...REPORT.leaguemates[0]!,
+      managerId: `m${i}`,
+      teamName,
+      teamSlot: null,
+      seasons: 0,
+      habits: [],
+      noPattern: [],
+      earlyPicks: [],
+    })),
+    ...more,
+  });
+  const open = (kind: "sleeper" | "espn", report: ScoutingReport) =>
+    render(
+      <ScoutingApp
+        serverUrl={SERVER}
+        storage={chosen({ kind, id: LEAGUE })}
+        fetch={answering(200, report)}
+      />,
+    );
+
+  it("says why it is empty before a league's first draft, and what to do instead", async () => {
+    open("sleeper", newLeague(["A", "B"]));
+    await screen.findByRole("heading", { name: "No past drafts to learn from yet" });
+    expect(screen.queryByRole("article")).toBeNull();
+    expect(screen.queryByText("How this is figured")).toBeNull();
+    const practice = screen.getByRole("link", { name: "Practice against this league" });
+    expect(practice.getAttribute("href")).toBe(`/app/practice/?league=${LEAGUE}`);
+  });
+
+  it("carries an ESPN league to Practice and says how its past drafts get read", async () => {
+    open("espn", newLeague(["A", "B"], { platform: "espn" }));
+    expect(await screen.findByText(/open the league on ESPN in Chrome/)).toBeTruthy();
+    const practice = screen.getByRole("link", { name: "Practice against this league" });
+    expect(practice.getAttribute("href")).toBe(`/app/practice/?espn=${LEAGUE}`);
+  });
+
+  it("doesn't call a failed read a league without drafts", async () => {
+    open("sleeper", newLeague(["A"], { notes: ["Past seasons could not be read (Timeout)."] }));
+    await screen.findByRole("heading", { name: "Past drafts couldn't be read just now" });
+    expect(screen.queryByText(/No past drafts/)).toBeNull();
+  });
+
+  /** A first-year league with a forecast: `teams` rows, each with its round 1 and 2 picks. */
+  const forecast = (teams: number, more: Partial<ScoutingReport> = {}) => {
+    const mates = Array.from({ length: teams }, (_, i) => ({
+      ...REPORT.leaguemates[i % 12]!,
+      managerId: `m${i}`,
+      teamName: `Team ${i + 1}`,
+      teamSlot: i + 1,
+      seasons: 0,
+      confidence: "none" as const,
+      confidenceText: "No past drafts in this league",
+      habits: [],
+      noPattern: [],
+      earlyPicks: [i + 1, 2 * teams - i].map((pickNo, k) => ({
+        ...REPORT.leaguemates[i % 12]!.earlyPicks[k]!,
+        pickNo,
+      })),
+    }));
+    return { ...REPORT, teams, seasonsRead: [], leaguemates: mates, ...more };
+  };
+
+  it.each([8, 14])("opens on the forecast in a first year with %i teams", async (teams) => {
+    open("sleeper", forecast(teams));
+    const round = await screen.findByRole("region", {
+      name: "Round 1, likeliest player at each pick",
+    });
+    expect(within(round).getAllByRole("listitem")).toHaveLength(teams);
+    expect(within(round).getByText(/no earlier draft, so these come from how people/)).toBeTruthy();
+    // The empty page's drawing and button are for a league with nothing to show.
+    expect(screen.queryByText(/No past drafts to learn from/)).toBeNull();
+    expect(screen.queryByRole("link", { name: "Practice against this league" })).toBeNull();
+    const rows = screen.getAllByRole("article");
+    expect(rows).toHaveLength(teams);
+    expect(rows.every((row) => row.querySelector("details")?.open === false)).toBe(true);
+    const closed = rows[0]?.querySelector("summary")?.textContent;
+    expect(closed).toContain("Team 1");
+    expect(closed).toContain("Bijan Robinson");
+    expect(closed).toContain("46%");
+    expect(within(rows[0]!).getAllByText("Likely picks")).toHaveLength(1);
+  });
+
+  it("opens the person's own row, only when this league's settings told their spot", async () => {
+    const opened = async (settingsRead: boolean) => {
+      const storage = memory();
+      const source = { kind: "sleeper", id: LEAGUE } as const;
+      saveSetup(storage, { ...DEFAULT_SETUP, source, slot: 3, settingsRead });
+      render(
+        <ScoutingApp serverUrl={SERVER} storage={storage} fetch={answering(200, forecast(12))} />,
+      );
+      const rows = await screen.findAllByRole("article");
+      const names = rows
+        .filter((row) => row.querySelector("details")?.open)
+        .map((row) => within(row).getByRole("heading", { level: 2 }).textContent);
+      cleanup();
+      return names;
+    };
+    expect(await opened(true)).toEqual(["Team 3 (you)"]);
+    expect(await opened(false)).toEqual([]);
+  });
+
+  it("says a failed read is one, over the forecast too", async () => {
+    open("sleeper", forecast(12, { notes: ["Past seasons could not be read (Timeout)."] }));
+    const round = await screen.findByRole("region", { name: /^Round 1/ });
+    expect(round.textContent).toContain("Past drafts couldn't be read just now");
+    expect(round.textContent).not.toMatch(/no earlier draft/);
+  });
+
+  it("gives a row with nothing behind it nothing to open", async () => {
+    const report = forecast(12);
+    const [first, ...rest] = report.leaguemates;
+    open("sleeper", { ...report, leaguemates: [{ ...first!, earlyPicks: [] }, ...rest] });
+    const row = await screen.findByRole("article", { name: "Team 1" });
+    expect(row.querySelector("details")).toBeNull();
+    expect(within(row).getByText("No past drafts in this league")).toBeTruthy();
+  });
+
+  it("lists Team 2 before Team 10", async () => {
+    const names = Array.from({ length: 12 }, (_, i) => `Team ${i + 1}`);
+    const report = newLeague([...names].sort());
+    open("espn", {
+      ...report,
+      leaguemates: report.leaguemates.map((m) =>
+        m.teamName === "Team 3" ? { ...m, seasons: 1 } : m,
+      ),
+    });
+    await screen.findAllByRole("article");
+    const grid = screen.getByRole("list", { name: "Leaguemates" });
+    expect(
+      within(grid)
+        .getAllByRole("heading")
+        .map((h) => h.textContent),
+    ).toEqual(names);
   });
 });

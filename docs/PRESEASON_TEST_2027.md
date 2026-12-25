@@ -26,7 +26,7 @@ correct a date the NFL moves.
 | What | From | Until then |
 | --- | --- | --- |
 | Size of the news effect on 2026 | #429, January 2027 | not known |
-| Prompt version that passed the audit | #425 | `extract_v2`, not yet audited |
+| Prompt version that passed the audit | #425 | `extract_v2`, with retirement switched off. The audit of a single read, as 2027 is read, passed on 24 December (`audit-46461851c288`): 193 of 200 = 96.5% supported, 96.0% weighted (amendment 8) |
 | Are Sleeper's saved weekly numbers free of later news? | the leak check, #337 | the weekly odds are provisional |
 | First kickoff of 2027 | the NFL schedule, in May | assumed 8 September or later |
 | Script and SHA-256 for the combined number (amendment 5) | #871 | no verdict on it |
@@ -66,8 +66,8 @@ most 14 days old. Personal, non-commercial use only.
   log, fetched by the cutoff.
 - Reader: `claude-sonnet-5-5`, prompt `extract_v2`, on the plan's allowance.
 - Prices: the packaged `backend/src/ontheclock/news/effects.json`. Priced are a season-ending
-  injury, a retirement, a suspension, `injury:out_short` and `injury:out_long`. Everything else
-  is reported and moves nothing.
+  injury, a suspension, `injury:out_short` and `injury:out_long`. Everything else, retirement
+  included (amendment 8), is reported and moves nothing.
 - Minimum confidence: medium.
 - The price is measured against what Sleeper said before the news, so news that Sleeper has
   already taken off isn't taken off again.
@@ -350,22 +350,30 @@ First **turn extra usage off** in the Claude account, so the news reading can't 
 CUTOFF and DEADLINE are the times of the table under "Dates", written like
 `2027-08-27T23:59:00+00:00`.
 
-1. `ontheclock news collect --out data/news`
-2. `ontheclock news extract --out data/news --cutoff CUTOFF --week-1 WEEK1`, where WEEK1 is the day of
+**The cutoff and deadline come from the table and are never changed on the night.**
+
+1. `ontheclock news collect --out data/news`. After days with the PC off, run it again until it
+   names no new news day. Do this before the cutoff: news fetched later doesn't count. Allow 20
+   minutes a run.
+2. `ontheclock admin captures pull --out data/server-captures`, with `--server` and the server's
+   address. The daily task does this too.
+3. `ontheclock news arms --check --season 2027`, with `--cutoff`, `--captures` and `--snapshots`
+   (both folders of Sleeper copies). It prints the copy it would use. If it finds none, look for
+   an earlier copy in another folder; don't read the news until it finds one.
+4. `ontheclock news extract --out data/news --cutoff CUTOFF --week-1 WEEK1`, where WEEK1 is the day of
    week 1's first game of 2027 (like `2027-09-09`). If it stops at the usage limit, run
    it again later. It goes on where it was.
-3. `ontheclock admin captures pull --out data/server-captures`, with `--server` and the server's
-   address. The daily task does this too.
-4. `ontheclock news ranks --cutoff CUTOFF --out data/arms/ranks.json`
-5. `ontheclock news arms --season 2027`, with `--cutoff`, `--deadline`, `--events` (every
-   `events.json` of the season), `--captures` and `--snapshots` (both folders of Sleeper copies),
-   `--ranks` and `--out`. It prints the next command.
-6. The printed `ontheclock news seal` command, before the deadline.
-7. Commit the block it prints to this repository in a small pull request, before the deadline. It
+5. `ontheclock news ranks --cutoff CUTOFF --out data/arms/ranks.json`
+6. `ontheclock news arms --season 2027`, with `--cutoff`, `--deadline`, `--events` (every
+   `events.json` of the season), `--captures` and `--snapshots`, `--ranks` and `--out`. It prints
+   the next command.
+7. The printed `ontheclock news seal` command, before the deadline.
+8. Commit the block it prints to this repository in a small pull request, before the deadline. It
    holds hashes and no projections. Pushing the branch in time is enough.
-8. `ontheclock news seal --verify --out data/news --protocol CUTOFF=DEADLINE`, with one
-   `--protocol` for each cutoff sealed so far. It must print `ok`. If it says `NOT PROVEN`, run step 1
-   again before the deadline and check once more.
+9. `ontheclock news seal --verify --out data/news --protocol CUTOFF=DEADLINE`, with one
+   `--protocol` for each cutoff sealed so far. It must print `ok`. The seal stamps the time by
+   itself. Only if the seal or the verify says `NOT PROVEN`, run step 1 again before the deadline
+   and check once more.
 
 ### If the last seal is in danger
 
@@ -701,3 +709,23 @@ in Sleeper's saved 2026 preseason file. The assumed 13 players with priced news 
 gives back the first table at 2.5%. At 2.0% those cases lose up to 5 points after one season and 7
 after two, a little more than the "about 4" amendment 5 worked out. The versions, prices, measures,
 pass rules and decisions don't change. The weekly test was already the main one and stays so.
+
+**2026-12-24, the night's instructions and one stamp address (#1343).** No 2027 data existed. The
+rehearsal on the owner's PC passed, and showed that DigiCert's time stamp service must be asked over
+`http`, the address its own page gives. Step B now checks for a copy of Sleeper's numbers
+(`news arms --check`) before the news is read, says the cutoff and deadline are never changed, and
+says how to catch up on news. No version, price, measure or rule changes.
+
+**8. 24 December 2026: retirement is no longer priced (#1332).** No 2027 data existed and no 2026
+result was opened. Retirement was the only kind of news that failed the audit (#425): 6 of 8
+supported in one read and 7 of 8 after a second, against a 90% mark. A wrong one would set a
+player's whole season to 0. One of the failures was a player who said he would retire after the
+season. It is still read and reported, and moves nothing. The versions, the other prices, the
+measures and the pass rules don't change. The power table doesn't change: its count had retirement
+switched off already.
+
+The audit the 2026 files passed judged two reads that agreed, but 2027 is read once. So the single
+read was audited on its own, without retirement, on 24 December (`audit-46461851c288`, run on the
+owner's PC): 193 of 200 sampled events supported (96.5%, 93.0% to 98.3%), 96.0% weighted to every
+event, both over the 95% needed. So 2027 news is read once, as planned. The files that audit wrote
+are not the 2026 test's files, which are fixed on #429.

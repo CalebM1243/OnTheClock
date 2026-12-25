@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -17,6 +20,7 @@ import { LeagueApp } from "../src/league/LeagueApp";
 import { ESPN_CHOICE_KEY, ESPN_REOPEN, saveChoice, type LeagueFetch } from "../src/league/load";
 import { SEASON_OVER_START } from "../src/league/season-over";
 import { openTab } from "./more-tabs";
+import { MoveRow } from "../src/league/move-row";
 import { lineupJobs, MAX_PICKUPS, pickupJobs } from "../src/league/this-week";
 
 afterEach(cleanup);
@@ -74,7 +78,7 @@ const LINEUP: LineupOut = {
   holes: [
     {
       slot: "RB",
-      player: lp("Hurt Back"),
+      player: { ...lp("Hurt Back"), injury: "Out" },
       reason: "Out",
       fix: swap("Fresh Back", null, 10.2),
     },
@@ -132,6 +136,7 @@ const ADVICE: WaiverAdvice = {
   played: [],
   lookAgain: null,
   guillotine: null,
+  season: 2026,
   week: 16,
   budgetLeft: null,
   projectionsAt: "2026-12-27T12:00:00Z",
@@ -218,15 +223,13 @@ describe.each([["sleeper"], ["espn"]] as const)("the This week tab on %s", (plat
     const list = rows();
     expect(list).toHaveLength(4);
     expect(list[0]).toMatch(
-      /^Start Fresh Back RB KC 10\.0 pts Fix RB: Hurt Back Out RB KC \+10\.2 pts this week Before .*$/,
+      /^Start Fresh Back RB KC 10\.0 pts Fix RB: Hurt Back RB KC Out \+10\.2 pts win chance \+2% Before .*$/,
     );
     expect(list[1]).toMatch(
-      /^Start Good One RB KC 10\.0 pts Sit Poor One RB KC 10\.0 pts \+3\.4 pts this week Before .*$/,
+      /^Start Good One RB KC 10\.0 pts Sit Poor One RB KC 10\.0 pts \+3\.4 pts win chance \+2% Before .*$/,
     );
     expect(list[2]).toMatch(/^Add Cal Pickup WR KC Drop Ben Bench WR KC \+8\.3 pts next weeks$/);
-    expect(list[3]).toMatch(
-      /^Add Def A DEF KC Drop Def B WR KC 8\.1 pts this week For this week only$/,
-    );
+    expect(list[3]).toMatch(/^Add Def A DEF KC Drop Def B WR KC 5\.4 pts 8\.1 pts this week$/);
     // The deadline comes from the first kickoff, only where the Lineup tab has one.
     expect(list[0]).toMatch(/Before \w{3} \d{1,2}:\d{2} (AM|PM)$/);
     expect(list[1]).toMatch(/Before \w{3} \d{1,2}:\d{2} (AM|PM)$/);
@@ -328,12 +331,12 @@ describe.each([["sleeper"], ["espn"]] as const)("the This week tab on %s", (plat
 
   it("shows the other part and says which is missing when one fails", async () => {
     app(fake({ lineup: { status: 200, body: LINEUP }, waivers: { status: 500 } }), platform);
-    await screen.findByText(/The waiver moves part is missing/);
+    await screen.findByText("Waiver moves didn't load.");
     expect(rows()).toHaveLength(2);
     expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
     cleanup();
     app(fake({ lineup: { status: 500 }, waivers: { status: 200, body: ADVICE } }), platform);
-    await screen.findByText(/The lineup part is missing/);
+    await screen.findByText("Lineup didn't load.");
     await waitFor(() => expect(rows()).toHaveLength(2));
     expect(screen.queryByText("Nothing to do right now.")).toBeNull();
   });
@@ -360,6 +363,7 @@ describe.each([["sleeper"], ["espn"]] as const)("the This week tab on %s", (plat
       chanceIfTheyFix: null,
       teams: [],
       teamsLeft: 8,
+      lastWeek: false,
     };
     app(ok({ ...LINEUP, survive }), platform);
     await screen.findByText(/to survive this week/);
@@ -388,9 +392,9 @@ describe.each([["sleeper"], ["espn"]] as const)("the This week tab on %s", (plat
     ];
     app(ok(LINEUP, { ...ADVICE, moves, streams: [] }), platform);
     await waitFor(() => expect(rows()).toHaveLength(5));
-    expect(rows()[2]).toMatch(/Add Long One.*\+.* pts 3 weeks$/);
+    expect(rows()[2]).toMatch(/Add Long One.*\+.* pts over 3 weeks$/);
     expect(rows()[3]).toMatch(/Add Short One.*\+.* pts this week$/);
-    expect(rows()[4]).toMatch(/Add Later One.*\+.* pts from next week$/);
+    expect(rows()[4]).toMatch(/Add Later One.*\+.* pts next weeks From next week/);
   });
 
   it("lists no defense from a server that sent no betting lines", async () => {
@@ -416,11 +420,12 @@ describe.each([["sleeper"], ["espn"]] as const)("the This week tab on %s", (plat
     expect(folds[0]?.querySelectorAll(".otl-sure")).toHaveLength(2);
   });
 
-  it("shows the matchup above the jobs and the best lineup beside them", async () => {
+  it("shows the matchup above the jobs and your starters beside them, not the lineup table", async () => {
     app(ok(), platform);
     await screen.findByRole("heading", { name: "Do now, week 16" });
     expect(document.querySelector(".otl-match")?.textContent).toContain("Rams");
-    expect(document.querySelector(".otl-weekbest .otl-table")).not.toBeNull();
+    expect(document.querySelector(".otl-starters .otl-faces")).not.toBeNull();
+    expect(document.querySelector(".otl-weekpage table")).toBeNull();
     const match = document.querySelector(".otl-match") as Node;
     expect(match.compareDocumentPosition(document.querySelector(".otl-week") as Node)).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
@@ -435,9 +440,9 @@ describe.each([["sleeper"], ["espn"]] as const)("the This week tab on %s", (plat
     expect(first.querySelector(".op-pos")?.getAttribute("data-pos")).toBe("RB");
     expect(first.querySelector(".otl-half-out")?.textContent).toContain("Hurt Back");
     expect(first.querySelector(".otl-job-title")?.textContent).toBe("Start Fresh Back");
-    expect(first.querySelector(".otl-job-status")?.textContent?.trim()).toBe("Out");
+    expect(first.querySelector(".otl-half-out .op-injury")?.textContent).toBe("Out");
     expect(first.querySelector(".otl-job-right")?.textContent).toContain("+10.2 pts");
-    expect(first.querySelector(".otl-job-span")?.textContent).toBe("this week");
+    expect(first.querySelector(".otl-job-span")?.textContent).toBe("win chance +2%");
     expect(document.querySelectorAll(".otl-job-span")[2]?.textContent).toBe("next weeks");
   });
 
@@ -465,13 +470,13 @@ describe.each([["sleeper"], ["espn"]] as const)("the This week tab on %s", (plat
     const cover = { ...move("Cal Cover", "Ben Bench", 20), addable: "now" as const };
     app(ok(stuck, { ...ADVICE, moves: [cover], streams: [] }), platform);
     await waitFor(() =>
-      expect(rows()[0]).toContain("Nobody on your bench can start there. Free now: Cal Cover"),
+      expect(rows()[0]).toContain("No one on your bench fits. Free now: Cal Cover"),
     );
     // With no claimable player at that position, the row says no more than before.
     cleanup();
     app(ok(stuck, { ...ADVICE, moves: [], streams: [] }), platform);
     await waitFor(() => expect(rows().length).toBeGreaterThan(0));
-    expect(rows()[0]).toMatch(/Nobody on your bench can start there\.$/);
+    expect(rows()[0]).toMatch(/No one on your bench fits\.$/);
   });
 });
 
@@ -520,8 +525,12 @@ describe("the This week tab keeps the caution the other tabs give", () => {
     ];
     app(ok(LINEUP, { ...ADVICE, moves: moves.slice(0, 3), streams: [] }));
     await waitFor(() => expect(rows()).toHaveLength(5));
-    expect(rows()[2]).toMatch(/^Claim Cal Claim \(bid \$12\) WR KC Drop Ben Bench/);
-    expect(rows()[3]).toMatch(/Add Nan Never.*\+.* next weeks Nan Never can't be added today$/);
+    expect(rows()[2]).toMatch(
+      /^Claim Cal Claim WR KC Drop Ben Bench.*Bid \$12 On waiversClaim Cal Claim$/,
+    );
+    expect(rows()[3]).toMatch(
+      /Add Nan Never.*\+.* next weeks Can't add todayNan Never can't be added today$/,
+    );
     expect(rows()[4]).toMatch(/Add Una Unsure.*Check that Una Unsure isn't on waivers/);
     cleanup();
     app(ok(LINEUP, { ...ADVICE, moves: [moves[3] as WaiverMove], streams: [] }));
@@ -533,7 +542,7 @@ describe("the This week tab keeps the caution the other tabs give", () => {
     const streams = [{ ...STREAM, addable: "claim" as const, bid: 3 }];
     app(ok(LINEUP, { ...ADVICE, moves: [], streams }));
     await waitFor(() => expect(rows()).toHaveLength(3));
-    expect(rows()[2]).toMatch(/^Claim Def A \(bid \$3\) DEF KC Drop Def B/);
+    expect(rows()[2]).toMatch(/^Claim Def A DEF KC Drop Def B.*Bid \$3 On waiversClaim Def A$/);
     cleanup();
     const full = [{ ...STREAM, drop: null, needsDrop: true, addable: "no" as const }];
     app(ok(LINEUP, { ...ADVICE, moves: [], streams: full }));
@@ -552,9 +561,7 @@ describe("the This week tab keeps the caution the other tabs give", () => {
     app(ok(stuck, none));
     await waitFor(() =>
       expect(
-        rows().some((r) =>
-          /Fill K: the spot is empty\s*Nobody on your bench can start there/.test(r),
-        ),
+        rows().some((r) => /Fill K: the spot is empty\s*No one on your bench fits/.test(r)),
       ).toBe(true),
     );
     expect(document.querySelector(".otl-odds-line")?.textContent).toBe("65% to win this week.");
@@ -564,6 +571,18 @@ describe("the This week tab keeps the caution the other tabs give", () => {
     app(ok({ ...LINEUP, notes: ["Check the weather."] }), "espn");
     await screen.findByText(/Your ESPN lineup as read \w{3} \d{1,2}:\d{2} (AM|PM)\./);
     expect(screen.getByText("Check the weather.")).toBeTruthy();
+  });
+
+  it("keeps where the numbers come from in the fold, as the server words it", async () => {
+    const source = readFileSync(
+      join(import.meta.dirname, "../../backend/src/ontheclock/api/lineup.py"),
+      "utf8",
+    );
+    const note = /^AVERAGED_NOTE = "(.+)"$/m.exec(source)?.[1] ?? "";
+    app(ok({ ...LINEUP, notes: [note, "Check the weather."] }));
+    const said = await screen.findByText(note);
+    expect(said.closest("details")).not.toBeNull();
+    expect(screen.getByText("Check the weather.").closest("details")).toBeNull();
   });
 
   it("asks once more for the rain forecast, as the Lineup tab does", async () => {
@@ -590,21 +609,22 @@ describe("the This week tab keeps the caution the other tabs give", () => {
       over: false,
       teams: [],
       teamsOut: 3,
+      out: [],
       usesFaab: false,
       weeksLeft: 1,
       youAreOut: true,
     };
     app(ok(LINEUP, { ...ADVICE, guillotine }));
-    await waitFor(() => expect(rows()).toHaveLength(2));
-    expect(rows().some((r) => r.startsWith("Add"))).toBe(false);
+    await screen.findByRole("heading", { name: "Your team is out" });
+    expect(rows()).toHaveLength(0);
     cleanup();
     app(ok(LINEUP, { ...ADVICE, guillotine: { ...guillotine, youAreOut: false, over: true } }));
     await screen.findByText("This league is over, so there are no more moves to make.");
     cleanup();
     const back = { player: wp("Iris Reserve"), drop: null, toIr: null, noRoom: false };
     app(ok(LINEUP, { ...ADVICE, irReturns: [back], guillotine }));
-    await waitFor(() => expect(rows()).toHaveLength(2));
-    expect(rows().some((r) => r.includes("out of IR"))).toBe(false);
+    await screen.findByRole("heading", { name: "Your team is out" });
+    expect(document.body.textContent).not.toContain("out of IR");
     cleanup();
     app(ok(LINEUP, { ...ADVICE, guillotine: { ...guillotine, youAreOut: false, over: true } }));
     await screen.findByText("This league is over, so there are no more moves to make.");
@@ -642,16 +662,22 @@ describe("the This week tab when a part cannot be read", () => {
 });
 
 describe("the deadline on a row", () => {
+  const deadlines = (): string[] => {
+    cleanup();
+    return lineupJobs(LINEUP).map(
+      (job) => render(<MoveRow move={job} />).container.textContent ?? "",
+    );
+  };
   it("names its date when the kickoff is more than 6 days off, and not before", () => {
     try {
       vi.useFakeTimers();
       vi.setSystemTime(Date.parse(KICKOFF) - 8 * 86_400_000);
-      expect(lineupJobs(LINEUP).map((j) => j.by)).toContainEqual(
-        expect.stringMatching(/^Before \w{3}, \w{3} \d{1,2}, \d{1,2}:\d{2} [AP]M$/),
+      expect(deadlines()).toContainEqual(
+        expect.stringMatching(/Before \w{3}, \w{3} \d{1,2}, \d{1,2}:\d{2} [AP]M$/),
       );
       vi.setSystemTime(Date.parse(KICKOFF) - 3 * 86_400_000);
-      expect(lineupJobs(LINEUP).map((j) => j.by)).toContainEqual(
-        expect.stringMatching(/^Before \w{3} \d{1,2}:\d{2} [AP]M$/),
+      expect(deadlines()).toContainEqual(
+        expect.stringMatching(/Before \w{3} \d{1,2}:\d{2} [AP]M$/),
       );
     } finally {
       vi.useRealTimers();
@@ -868,13 +894,13 @@ describe.each([
   it("is shown on the Lineup tab with changes to make, and not without", async () => {
     app(ok(), platform);
     await screen.findByRole("heading", { name: "Do now, week 16" });
-    openTab("Lineup");
+    await openTab("Lineup");
     await screen.findByRole("heading", { name: "Changes to make" });
     expect(link(`Change it on ${site}`)?.getAttribute("href")).toBe(href);
     cleanup();
     app(ok(quiet, nothing), platform);
     await screen.findByRole("heading", { name: "Do now, week 16" });
-    openTab("Lineup");
+    await openTab("Lineup");
     await screen.findByText(/already has the most projected points|Your lineup is fine/);
     expect(link(`Change it on ${site}`)).toBeNull();
   });
@@ -882,13 +908,13 @@ describe.each([
   it("is shown on the Waivers tab under the moves, and not without any", async () => {
     app(ok(), platform);
     await screen.findByRole("heading", { name: "Do now, week 16" });
-    openTab("Waivers");
+    await openTab("Waivers");
     await screen.findByRole("heading", { name: /waiver moves/ });
     expect(link(`Make the move on ${site}`)?.getAttribute("href")).toBe(href);
     cleanup();
     app(ok(LINEUP, { ...ADVICE, moves: [] }), platform);
     await screen.findByRole("heading", { name: "Do now, week 16" });
-    openTab("Waivers");
+    await openTab("Waivers");
     await screen.findByRole("heading", { name: /waiver moves/ });
     expect(link(`Make the move on ${site}`)).toBeNull();
   });
@@ -904,5 +930,27 @@ describe("how points look on This week", () => {
       const text = el.textContent ?? "";
       expect(el.classList.contains("ot-up")).toBe(text.startsWith("+"));
     }
+  });
+});
+
+describe("the player who can't stay in his spot (issues #1196 and #1385)", () => {
+  const first = (player: { name: string; injury?: string } | null, reason: string) =>
+    lineupJobs({
+      ...LINEUP,
+      changes: [],
+      holes: [{ slot: "QB", player, reason, fix: null }] as unknown as LineupOut["holes"],
+    })[0]?.first;
+  it("is named by his spot, and his tag or a few words say why", () => {
+    expect(first(null, "empty")?.text).toBe("Fill QB: the spot is empty");
+    for (const injury of ["Out", "IR", "PUP", "Sus", "Doubtful"]) {
+      expect(first({ name: "Ann", injury }, injury)).toMatchObject({
+        text: "Fix QB: Ann",
+        note: null,
+      });
+    }
+    expect(first({ name: "Cy" }, "no game or no points projected")).toMatchObject({
+      text: "Fix QB: Cy",
+      note: "no points projected",
+    });
   });
 });

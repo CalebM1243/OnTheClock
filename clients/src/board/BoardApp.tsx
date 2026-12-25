@@ -6,6 +6,8 @@
  * The format comes from "Your league" (the setup every prep page shares): no league
  * link or name is asked for or sent.
  */
+import { SignInPage, useSignedOut } from "../site/SignInGate";
+import { Problem } from "../site/Problem";
 import type { JSX } from "preact";
 import { useEffect, useMemo, useState } from "preact/hooks";
 
@@ -20,6 +22,7 @@ import { LeagueBar } from "../site/LeagueBar";
 import { GetReady } from "../site/GetReady";
 import { loadReady } from "../site/ready";
 import { boardFormat, lineupOf, loadSetup, type LeagueSetup } from "../site/league-setup";
+import { PlayerOpener } from "../player/Tap";
 import { SiteFooter } from "../ui/SiteNav";
 
 export interface BoardAppProps {
@@ -76,43 +79,50 @@ export function BoardApp(props: BoardAppProps): JSX.Element {
     setReady(loadReady(storage));
     setToken(key);
   };
+  const signedOut = useSignedOut(token, board?.kind === "needs-key");
+  if (signedOut) {
+    const wrong = board?.kind === "needs-key" && board.wrongKey;
+    return <SignInPage page="board" wrongKey={wrong} onKey={useKey} />;
+  }
   return (
     <div class="ots-frame">
-      <PageHeader page={"board"} />
-      <LeagueBar
-        setup={setup}
-        onChange={setSetup}
-        storage={storage}
-        serverUrl={serverUrl}
-        token={token}
-        fetch={fetch}
-        onFacts={lookAgain}
-        {...(lineupOf(setup.slots) === "2qb"
-          ? { note: "This page has no 2-QB list: it shows the superflex one." }
-          : {})}
-      />
-      <GetReady setup={setup} ready={ready} />
-      <div class="otl-platforms otb-views" role="group" aria-label="Board view">
-        {VIEWS.map((v) => (
-          <button
-            key={v.id}
-            type="button"
-            aria-pressed={view === v.id}
-            onClick={() => setView(v.id)}
-          >
-            {v.label}
-          </button>
-        ))}
-      </div>
-      <Body
-        board={board}
-        view={view}
-        notes={notes}
-        onKey={useKey}
-        onSeeNotes={() => setView("notes")}
-        onRetry={() => setAttempt((n) => n + 1)}
-      />
-      <SiteFooter />
+      <PlayerOpener platform="sleeper">
+        <PageHeader page={"board"} />
+        <LeagueBar
+          setup={setup}
+          onChange={setSetup}
+          storage={storage}
+          serverUrl={serverUrl}
+          token={token}
+          fetch={fetch}
+          onFacts={lookAgain}
+          {...(lineupOf(setup.slots) === "2qb"
+            ? { note: "This page has no 2-QB list: it shows the superflex one." }
+            : {})}
+        />
+        <GetReady setup={setup} ready={ready} />
+        <div class="otl-platforms otb-views" role="group" aria-label="Board view">
+          {VIEWS.map((v) => (
+            <button
+              key={v.id}
+              type="button"
+              aria-pressed={view === v.id}
+              onClick={() => setView(v.id)}
+            >
+              {v.label}
+            </button>
+          ))}
+        </div>
+        <Body
+          board={board}
+          view={view}
+          notes={notes}
+          onKey={useKey}
+          onSeeNotes={() => setView("notes")}
+          onRetry={() => setAttempt((n) => n + 1)}
+        />
+        <SiteFooter />
+      </PlayerOpener>
     </div>
   );
 }
@@ -221,16 +231,7 @@ function Body(props: {
     );
   if (board.kind === "needs-key") return <KeyForm wrongKey={board.wrongKey} onKey={props.onKey} />;
   if (board.kind === "problem")
-    return (
-      <div class="ots-status">
-        <p class="otd-problem" role="alert">
-          {board.message}
-        </p>
-        <button type="button" onClick={props.onRetry}>
-          Try again
-        </button>
-      </div>
-    );
+    return <Problem page what="the tier list" message={board.message} onRetry={props.onRetry} />;
   return (
     <>
       {notes.problem !== "" && (

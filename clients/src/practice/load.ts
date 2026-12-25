@@ -3,7 +3,9 @@
  * page passes its own `fetch`. Every call answers, never throws, and gives up after
  * `timeoutMs`.
  */
-import { hostAnswered, SERVER_OFF } from "../core/host-answer";
+import { readableDetail } from "../site/problem-words";
+import { ask, unanswered } from "../core/ask";
+import { SERVER_OFF } from "../core/host-answer";
 import type {
   EspnPracticeLeague,
   PracticePlayer,
@@ -13,7 +15,7 @@ import type {
 } from "../core/api.gen";
 import { checkServerUrl } from "../core/server-url";
 import { leagueIdFromInput } from "../league/load";
-import { NEEDS_HTTPS } from "../stats/load";
+import { BUSY, NEEDS_HTTPS, UNREACHABLE, errorText } from "../core/words";
 
 export { leagueIdFromInput };
 
@@ -79,15 +81,16 @@ export const TIMEOUT_MS = 45_000;
 const PRACTICE = "/api/v1/practice";
 
 /** What the server's answer `status` means for the person. */
-export function problemFor(status: number, detail: string | null): string {
+export function problemFor(status: number, sent: string | null): string {
+  const detail = readableDetail(status, sent);
   if (status === 401 || status === 403) {
     return "Sign in to start your practice draft.";
   }
   if (status === 404) return "That practice draft has ended. Start a new one.";
   if (status === 429 || status === 503) {
-    return detail ?? "The server is busy. Try again in a minute.";
+    return detail ?? BUSY;
   }
-  return detail ?? `The server answered ${status}.`;
+  return detail ?? errorText(status);
 }
 
 async function detailOf(answer: { json(): Promise<unknown> }): Promise<string | null> {
@@ -113,38 +116,33 @@ export async function call<T>(
   method: "GET" | "POST" | "DELETE" = "GET",
   body?: unknown,
 ): Promise<Answer<T>> {
-  const secure = checkServerUrl(client.baseUrl).ok;
-  if (!secure) return { ok: false, status: 0, message: NEEDS_HTTPS };
-  const headers: Record<string, string> = { Accept: "application/json" };
-  if (client.token !== "") headers.Authorization = `Bearer ${client.token}`;
-  if (body !== undefined) headers["Content-Type"] = "application/json";
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), client.timeoutMs ?? TIMEOUT_MS);
-  try {
-    const answer = await client.fetch(`${client.baseUrl}${PRACTICE}${path}`, {
-      method,
-      headers,
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-      signal: controller.signal,
-      credentials: "same-origin",
-    });
-    // Status 503, not the host's 404: the page reads a 404 as "this draft is gone" (and
-    // lets a by-hand board go), and a 503 is asked again by itself.
-    if (await hostAnswered(answer)) return { ok: false, status: 503, message: SERVER_OFF };
-    if (answer.status >= 200 && answer.status < 300) {
-      const value = answer.status === 204 ? null : await answer.json();
-      return { ok: true, value: value as T };
-    }
-    return {
-      ok: false,
-      status: answer.status,
-      message: problemFor(answer.status, await detailOf(answer)),
-    };
-  } catch {
-    return { ok: false, status: 0, message: "Couldn't reach the server. Try again in a moment." };
-  } finally {
-    clearTimeout(timer);
-  }
+  // Without a safe address nothing is sent at all.
+  if (!checkServerUrl(client.baseUrl).ok) return { ok: false, status: 0, message: NEEDS_HTTPS };
+  const got = await ask(
+    client.fetch,
+    client.baseUrl,
+    client.token,
+    `${PRACTICE}${path}`,
+    { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) },
+    client.timeoutMs ?? TIMEOUT_MS,
+    async (answer): Promise<Answer<T>> => {
+      if (answer.status >= 200 && answer.status < 300) {
+        const value = answer.status === 204 ? null : await answer.json();
+        return { ok: true, value: value as T };
+      }
+      return {
+        ok: false,
+        status: answer.status,
+        message: problemFor(answer.status, await detailOf(answer)),
+      };
+    },
+  );
+  if (!unanswered(got)) return got;
+  // Status 503, not the host's 404: the page reads a 404 as "this draft is gone" (and
+  // lets a by-hand board go), and a 503 is asked again by itself.
+  return got.noAnswer === "off"
+    ? { ok: false, status: 503, message: SERVER_OFF }
+    : { ok: false, status: 0, message: UNREACHABLE };
 }
 
 export function startPractice(
@@ -167,7 +165,7 @@ export async function startFromDraft(
     ? {
         ...answer,
         message:
-          "The server isn't following that draft any more (or it belongs to another account). Open the draft panel on it, then try again.",
+          "We aren't following that draft any more (or it belongs to another account). Open the draft panel on it, then try again.",
       }
     : answer;
 }

@@ -2,14 +2,8 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/pr
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { LineupOut, LineupPlayerOut } from "../src/core/api.gen";
-import {
-  Lineup,
-  LineupView,
-  chance,
-  chanceChange,
-  deadline,
-  standingText,
-} from "../src/league/Lineup";
+import { Lineup, LineupView, chance, standingText } from "../src/league/Lineup";
+import { chanceChange, deadline } from "../src/league/move-row";
 import { PicturesFrom } from "../src/league/pics";
 import type { LeagueFetch } from "../src/league/load";
 import { loadLineup, looksLikeLineup } from "../src/league/lineup-load";
@@ -146,10 +140,10 @@ describe("the Auto-subs block", () => {
   it("names the sub for each Questionable starter and where to set it", () => {
     const text = view({ ...LINEUP, autoSubs: [pair] });
     expect(text).toContain("Auto-subs");
-    expect(text).toContain("Name Backup for Starter (Questionable).");
+    expect(text).toContain("Name Backup for Starter Questionable.");
     expect(text).toContain("If he's ruled out, Backup goes in by himself.");
     expect(text).toContain("Set this in Sleeper's phone app before ");
-    expect(text).toContain("We can't see which subs you've already named.");
+    expect(text).toContain("We can't see subs you've already named.");
   });
 
   it("shows nothing when the list is empty or left out, as in leagues without auto-subs", () => {
@@ -184,7 +178,7 @@ describe("the Lineup tab's words", () => {
         { start: p("Sure", 12), sit: hurt, pointsChange: 3.2, oddsChange: null, moves: [] },
       ],
     });
-    expect(text.match(/\(Questionable, 14\.0 if he plays\)/g)).toHaveLength(1);
+    expect(text.match(/8\.8 pts, 14\.0 if he plays/g)).toHaveLength(1);
     expect(text.match(/8\.8/g)).toHaveLength(2);
     expect(text.match(/14\.0/g)).toHaveLength(2);
     expect(view(QUIET)).not.toContain("if he plays");
@@ -204,9 +198,9 @@ describe("the Lineup tab's words", () => {
       closeCalls: [],
       upside: null,
     });
-    expect(text).toContain("Wet (rain forecast, 18.0 if dry)");
-    expect(text).toContain("(rain forecast, 18.0 if he plays and it's dry)");
-    expect(text).not.toContain("18.0 if he plays)");
+    expect(text).toContain("rain forecast, 18.0 if dry");
+    expect(text).toContain("rain forecast, 18.0 if he plays and it's dry");
+    expect(text).not.toMatch(/18\.0 if he plays(?! and)/);
     expect(text.match(/Rain is forecast at some games\./g)).toHaveLength(1);
     expect(text).toContain("10% less there and running backs 5% less. Forecast: NOAA.");
   });
@@ -244,8 +238,8 @@ describe("the Lineup tab's words", () => {
     const order = [
       "31% to win this week. 42% once you make the 2 lineup changes.",
       "Fix first",
-      "RB: Hurt Back (Out)",
-      "K is empty",
+      "Fix RB: Hurt Back",
+      "Fill K: the spot is empty",
       "No one on your bench",
       "Changes to make",
       "Best lineup",
@@ -255,6 +249,7 @@ describe("the Lineup tab's words", () => {
     expect(order.every((at) => at >= 0)).toBe(true);
     expect(order).toEqual([...order].sort((a, b) => a - b));
     expect(text).toContain("SUPER FLEX");
+    expect(text).toMatch(/Hurt Back (\S+ )*Out/);
     expect(text).toContain("never changes your lineup");
     expect(text).toContain("Move Shifted to SUPER FLEX");
     expect(text).toContain("About these numbers · updated 10 min ago");
@@ -278,7 +273,7 @@ describe("the Lineup tab's words", () => {
     };
     const text = view({ ...QUIET, fine: true, closeCalls: [small], oddsIfTheyFix: 0.5 });
     expect(text).toContain("Your lineup is fine");
-    expect(text).toContain("Swaps that would add very little, or cost you the least.");
+    expect(text).toContain("Swaps that add very little, or cost the least.");
     expect(text).toContain("50% if they fill their gap.");
     expect(text).not.toContain("already has the most projected points");
     expect(text).not.toContain("is also your best chance");
@@ -338,10 +333,9 @@ describe("the Lineup tab's words", () => {
     const best = [{ slot: "RB", player: played }];
     const text = view({ ...LINEUP, live, best });
     expect(text).toMatch(/LiveLittle Lambs14\.2.*Rams38\.2/);
-    expect(text).toContain("Players still to finish: 1 of yours, 2 of theirs.");
+    expect(text).toContain("1 of yours and 2 of theirs left.");
     expect(text).toContain("these odds are rough");
     expect(text).toContain("You trail by 24.0 with 1 of your players left.");
-    expect(text).toContain("locked, 14.2 so far");
     expect(text).toContain("final");
   });
 
@@ -361,7 +355,7 @@ describe("the Lineup tab's words", () => {
     expect(text).toContain("Games have started since ESPN was read (");
     expect(text).toContain("so their scores aren't counted. Open the league on ESPN");
     expect(text).not.toContain("So far");
-    expect(text).toContain("Players still to finish: 5 of yours, 5 of theirs.");
+    expect(text).toContain("5 of yours and 5 of theirs left.");
     expect(text).toContain("The odds leave out games that began after ESPN was read.");
     expect(standingText(stale)).toBeNull();
   });
@@ -448,13 +442,38 @@ const SURVIVING: LineupOut = {
   oddsBest: null,
   survive: {
     teamsLeft: 3,
+    lastWeek: false,
     chanceSet: 0.93,
     chanceBest: 0.97,
     chanceIfTheyFix: null,
     teams: [
-      { team: "Rams", chanceOut: 0.64, mine: false },
-      { team: "Bears", chanceOut: 0.29, mine: false },
-      { team: "Little Lambs", chanceOut: 0.07, mine: true },
+      {
+        team: "Rams",
+        chanceOut: 0.64,
+        mine: false,
+        teamId: "1",
+        points: null,
+        projected: 100,
+        left: null,
+      },
+      {
+        team: "Bears",
+        chanceOut: 0.29,
+        mine: false,
+        teamId: "1",
+        points: null,
+        projected: 100,
+        left: null,
+      },
+      {
+        team: "Little Lambs",
+        chanceOut: 0.07,
+        mine: true,
+        teamId: "1",
+        points: null,
+        projected: 100,
+        left: null,
+      },
     ],
   },
 };
@@ -728,11 +747,11 @@ describe("by when", () => {
         { start: at("Good", late), sit: p("Poor"), pointsChange: 2, oddsChange: 0.01, moves: [] },
       ],
     });
-    expect(text.match(/Do this before (Sun|Mon) \d/g)).toHaveLength(2);
+    expect(text.match(/Before (Sun|Mon) \d/g)).toHaveLength(2);
   });
 
   it("is left out when no kickoff is known", () => {
-    expect(view(LINEUP)).not.toContain("Do this before");
+    expect(view(LINEUP)).not.toMatch(/Before \w{3}/);
   });
 
   it("names its date when the kickoff is more than 6 days off, and not before", () => {
@@ -745,10 +764,10 @@ describe("by when", () => {
     try {
       vi.useFakeTimers();
       vi.setSystemTime(Date.parse(early) - 8 * 86_400_000);
-      expect(view(lineup)).toMatch(/Do this before \w{3}, \w{3} \d{1,2}, \d{1,2}:\d{2} [AP]M\./);
+      expect(view(lineup)).toMatch(/Before \w{3}, \w{3} \d{1,2}, \d{1,2}:\d{2} [AP]M/);
       cleanup();
       vi.setSystemTime(Date.parse(early) - 3 * 86_400_000);
-      expect(view(lineup)).toMatch(/Do this before \w{3} \d{1,2}:\d{2} [AP]M\./);
+      expect(view(lineup)).toMatch(/Before \w{3} \d{1,2}:\d{2} [AP]M/);
     } finally {
       vi.useRealTimers();
     }
@@ -792,7 +811,7 @@ describe("by when", () => {
     minute: "2-digit",
   });
   const deadlineShown = (lineup: LineupOut): string =>
-    /Do this before \w{3} ([^.]*?[AP]M)/.exec(view(lineup))?.[1] ?? "";
+    /Before \w{3} ([^.]*?[AP]M)/.exec(view(lineup))?.[1] ?? "";
 
   it.each(["hurt", "fill"])("takes a hole's time from the %s player", (first) => {
     const hole = {

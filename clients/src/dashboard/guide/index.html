@@ -4,7 +4,7 @@
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
         <meta name="theme-color" content="#1a1210" media="(prefers-color-scheme: dark)" />
-        <meta name="theme-color" content="#f4f1ea" media="(prefers-color-scheme: light)" />
+        <meta name="theme-color" content="#f5efe3" media="(prefers-color-scheme: light)" />
         <meta name="referrer" content="no-referrer" />
         <title>Handcuff: user guide</title>
         <style>
@@ -13,6 +13,8 @@
                 --ot-bg: #1a1210;
                 --ot-text: #f8f1e6;
                 --ot-raised: #33251f;
+                --ot-btn: var(--ot-raised);
+                --ot-card-shadow: none;
                 --ot-line: #443229;
                 --ot-line-strong: #5e473a;
                 --ot-link: #9cc4ff;
@@ -25,32 +27,42 @@
             @media (prefers-color-scheme: light) {
                 :root:not([data-theme="dark"]) {
                     color-scheme: light;
-                    --ot-bg: #f4f1ea;
-                    --ot-text: #1c1713;
-                    --ot-raised: #efe9dd;
-                    --ot-line: #dcd4c6;
-                    --ot-line-strong: #b9ad9b;
+                    --ot-bg: #f5efe3;
+                    --ot-surface: #fffdf9;
+                    --ot-text: #2a1911;
+                    --ot-raised: #eedfc7;
+                    --ot-btn: var(--ot-surface);
+                    --ot-card-shadow:
+                        0 0 0 1px rgb(94 58 22 / 0.08), 0 1px 2px rgb(94 58 22 / 0.08),
+                        0 10px 24px -12px rgb(94 58 22 / 0.22);
+                    --ot-line: #e8dac5;
+                    --ot-line-strong: #c9b291;
                     --ot-link: #1a55a8;
-                    --ot-muted: #5f5449;
-                    --ot-text-2: #3a322b;
-                    --ot-accent-mark: #a86500;
+                    --ot-muted: #66513f;
+                    --ot-text-2: #443228;
+                    --ot-accent-mark: #ba6c00;
                     --ot-mark-starter: #d98a00;
-                    --ot-mark-backup: #1c1713;
+                    --ot-mark-backup: #2a1911;
                 }
             }
             :root[data-theme="light"] {
                 color-scheme: light;
-                --ot-bg: #f4f1ea;
-                --ot-text: #1c1713;
-                --ot-raised: #efe9dd;
-                --ot-line: #dcd4c6;
-                --ot-line-strong: #b9ad9b;
+                --ot-bg: #f5efe3;
+                --ot-surface: #fffdf9;
+                --ot-text: #2a1911;
+                --ot-raised: #eedfc7;
+                --ot-btn: var(--ot-surface);
+                --ot-card-shadow:
+                    0 0 0 1px rgb(94 58 22 / 0.08), 0 1px 2px rgb(94 58 22 / 0.08),
+                    0 10px 24px -12px rgb(94 58 22 / 0.22);
+                --ot-line: #e8dac5;
+                --ot-line-strong: #c9b291;
                 --ot-link: #1a55a8;
-                --ot-muted: #5f5449;
-                --ot-text-2: #3a322b;
-                --ot-accent-mark: #a86500;
+                --ot-muted: #66513f;
+                --ot-text-2: #443228;
+                --ot-accent-mark: #ba6c00;
                 --ot-mark-starter: #d98a00;
-                --ot-mark-backup: #1c1713;
+                --ot-mark-backup: #2a1911;
             }
             body {
                 margin: 0;
@@ -68,6 +80,11 @@
                 max-width: 44rem;
                 margin: 0 auto;
                 padding: 2rem 1.25rem 4rem;
+            }
+            h1,
+            h2 {
+                font-family:
+                    "Barlow Condensed", "Barlow Condensed Fallback", "Arial Narrow", sans-serif;
             }
             h1 {
                 font-size: 1.6rem;
@@ -161,15 +178,6 @@
             .site-name b {
                 font-weight: inherit;
             }
-            .site-name span {
-                color: var(--ot-muted);
-                font-weight: 500;
-            }
-            .site-name span::before {
-                content: "/";
-                margin-right: 10px;
-                color: var(--ot-line-strong);
-            }
             .site-row {
                 display: flex;
                 gap: 2px;
@@ -213,6 +221,24 @@
             .site-foot a:hover {
                 color: var(--ot-text);
             }
+            .site-bar nav a.site-account {
+                margin-left: 10px;
+                position: relative;
+            }
+            .site-row a.site-account::before {
+                content: "";
+                position: absolute;
+                left: -6px;
+                top: 10px;
+                bottom: 10px;
+                width: 1px;
+                background: #3a4553;
+            }
+            .site-fold nav a.site-account {
+                margin: 8px 0 0;
+                border-top: 1px solid #2a323d;
+                border-radius: 0 0 8px 8px;
+            }
             .site-fold {
                 display: none;
             }
@@ -220,12 +246,6 @@
                 .site-bar {
                     padding: 0 12px;
                     margin-top: 12px;
-                }
-            }
-            @media (max-width: 374px) {
-                .site-name b,
-                .site-name span::before {
-                    display: none;
                 }
             }
             @media (max-width: 720px) {
@@ -251,11 +271,12 @@
                     padding: 0 14px;
                     border: 1px solid var(--ot-line-strong);
                     border-radius: 10px;
-                    background: var(--ot-raised);
+                    background: var(--ot-btn);
                     font-weight: 600;
                     cursor: pointer;
                 }
                 .site-fold nav {
+                    margin-top: 8px;
                     display: flex;
                     flex-direction: column;
                 }
@@ -267,6 +288,13 @@
                 .site-bar,
                 .site-foot {
                     display: none;
+                }
+            }
+            /* A computer: the bar and the footer are as wide as the app's (site/wide.ts). */
+            @media (min-width: 1200px) {
+                .site-bar,
+                .site-foot {
+                    max-width: clamp(1180px, 92vw, 1480px);
                 }
             }
         </style>
@@ -336,7 +364,7 @@
                             fill="var(--ot-mark-starter, #ffb224)"
                             mask="url(#otg-b)"
                         /></svg
-                    ><b>Handcuff</b> <span>guide</span></a
+                    ><b>Handcuff</b></a
                 >
                 <nav class="site-row" aria-label="Handcuff pages">
                     <a href="/app/league/">League</a>
@@ -344,6 +372,7 @@
                     <a href="/app/board/">Prep</a>
                     <a href="/app/stats/">Results</a>
                     <a href="/app/guide/" aria-current="page">Guide</a>
+                    <a class="site-account" href="/app/account/">Account</a>
                 </nav>
                 <details class="site-fold">
                     <summary>Menu</summary>
@@ -353,6 +382,7 @@
                         <a href="/app/board/">Prep</a>
                         <a href="/app/stats/">Results</a>
                         <a href="/app/guide/" aria-current="page">Guide</a>
+                        <a class="site-account" href="/app/account/">Account</a>
                     </nav>
                 </details>
             </div>
@@ -435,9 +465,9 @@
                     loading="lazy"
                     decoding="async"
                     src="./img/settings-welcome.png"
-                    width="760"
-                    height="967"
-                    alt="The settings page: a welcome note, then three numbered steps. 1, Sign in, with a Sign in with Google button. 2, Check your setup, with a Check my setup button. 3, Open your draft room, with what to expect on Sleeper and ESPN."
+                    width="420"
+                    height="720"
+                    alt="The settings page: a welcome note, then numbered steps. 1, Sign in, with a Sign in with Google button. 2, Check your setup, with a Check my setup button."
                 />
                 <figcaption>The settings page right after installing.</figcaption>
             </figure>
@@ -574,7 +604,7 @@
                     src="./img/panel-who-lasts.png"
                     width="414"
                     height="828"
-                    alt="The Who lasts tab: a list of players with the chance each one is still available at your next pick and the pick after."
+                    alt="The Who lasts tab: a list of players with the usual pick each one goes at and the chance each is still available at your next pick."
                 />
                 <figcaption>The Who lasts tab.</figcaption>
             </figure>
@@ -590,7 +620,7 @@
                     src="./img/panel-opponents.png"
                     width="414"
                     height="828"
-                    alt="The Opponents tab: the teams that pick before your next turn, what each has drafted, and the likeliest picks of the team on the clock."
+                    alt="The Opponents tab: the teams that pick before your next turn, what each has drafted, and buttons to say whether a manager is there or on autopick."
                 />
                 <figcaption>The Opponents tab.</figcaption>
             </figure>
@@ -667,7 +697,7 @@
                     src="./img/phone-setup.png"
                     width="390"
                     height="700"
-                    alt="The web page on a phone: a box for the draft link or number, a box for the access key, a Follow the draft button, and links to Your league this week and Get ready for a draft."
+                    alt="The web page on a phone: a box for the draft link or number, the account you are signed in with, a Follow the draft button, and links to Your league this week and Get ready for a draft."
                 />
                 <figcaption>The web page on a phone.</figcaption>
             </figure>
@@ -765,7 +795,7 @@
                 </li>
             </ul>
 
-            <h3 id="share">Sharing an ESPN league's past drafts</h3>
+            <h3 id="share">Sharing an ESPN league's past&nbsp;drafts</h3>
             <p>
                 Sharing lets the pick guesses start from how your ESPN leaguemates drafted before.
                 Open your league on ESPN in Chrome with the extension signed in, press
@@ -899,20 +929,37 @@
                     weeks counting more.
                 </li>
                 <li>
-                    <strong>Trade analyzer</strong>: pick the players each team would give and see
-                    what the trade is worth to each team, in projected points over the rest of the
-                    regular season: the change in the projected points of its best starting lineup.
-                    Nothing is sent to your league. Near your league's trade deadline, the tab says
-                    when trades close.
+                    <strong>Trades</strong>: pick the players each team would give and see what the
+                    trade is worth to each team, in projected points over the rest of the regular
+                    season: the change in the projected points of its best starting lineup. Nothing
+                    is sent to your league. Near your league's trade deadline, the tab says when
+                    trades close.
                 </li>
             </ul>
 
             <h3 id="guillotine">Guillotine leagues</h3>
             <p>
-                Handcuff recognizes an ESPN guillotine (Knockout) league. What if, Luck, Rivalries,
-                Playoff odds, Power rankings and Trade analyzer need head-to-head games, so they say
-                they don't apply. The waiver moves do not yet allow for teams being eliminated, so
-                don't rely on their bids in this format.
+                Handcuff recognizes ESPN guillotine (Knockout) leagues and Sleeper Chopped leagues.
+                What if, Luck, Rivalries, Playoff odds and Power rankings need head-to-head games.
+                In their place More has <strong>Who's left</strong>: every team, and the week it
+                went out. There are no trade ideas either. A league whose commissioner runs the
+                rules by hand is not recognized. Teams that are out are left out: their players
+                count as free. Once you are out, This week says how it ended, and there is no
+                lineup, move or alert.
+            </p>
+            <p>
+                <strong>Bids.</strong> In an ESPN Knockout league with FAAB money, while two or more
+                teams are still in and yours is one of them, the Waivers tab bids by a fixed rule:
+                it adds the free player who lifts your best lineup most over the weeks left (over
+                this week and the next three while more than six teams are in), bids a quarter of
+                your money left if he adds two or more points a week and $1 otherwise, and does that
+                up to three times. On made-up leagues it won more titles than the usual moves. On
+                replays of real 2025 Sleeper Chopped leagues it won more titles than the early bids
+                those managers really made, but real managers who bid this way did not win more, so
+                it has not been shown to beat active managers in real life. On Sleeper Chopped
+                leagues, and on ESPN leagues without FAAB money or once you are out, the moves are
+                the usual ones, which are also not shown to beat active managers, so don't lean on
+                their bids.
             </p>
 
             <h2 id="alerts">8. Phone alerts</h2>
@@ -988,15 +1035,16 @@
             <ul>
                 <li>
                     <strong>Tested on real past drafts and seasons:</strong> the lineup advice and
-                    phone alerts (a small gain, see Phone alerts), the pick advice, the chances in
-                    Who lasts and Opponents, the Report tab's playoff odds (they came true at about
-                    the rates they said), the weekly playoff odds, the trade analyzer (on 8,116 real
-                    trades with a clear winner it named the side that gained more 60% of the time,
-                    so far from a sure call), the keeper surplus (it tracked what keeping really
-                    gained clearly better than "round kept minus ADP": correlation 0.50 against
-                    0.23), the strategy verdicts, and power rankings (they predicted the rest of the
-                    season better than the win-loss record, though no better than total points). The
-                    <a href="/app/stats/">Stats</a> and
+                    phone alerts (a small gain, see Phone alerts), the pick advice (compared with
+                    real managers of any skill, all seasons together; not shown against sharp
+                    drafters), the chances in Who lasts and Opponents, the Report tab's playoff odds
+                    (they came true at about the rates they said), the weekly playoff odds, the
+                    trade analyzer (on 8,116 real trades with a clear winner it named the side that
+                    gained more 60% of the time, so far from a sure call), the keeper surplus (it
+                    tracked what keeping really gained clearly better than "round kept minus ADP":
+                    correlation 0.50 against 0.23), the strategy verdicts, and power rankings (they
+                    predicted the rest of the season better than the win-loss record, though no
+                    better than total points). The <a href="/app/stats/">Stats</a> and
                     <a href="/app/strategies/">Strategies</a>
                     pages show the numbers.
                 </li>
@@ -1077,10 +1125,13 @@
                 <a href="/app/account/">your account page</a>. To remove the extension, click
                 <strong>Remove</strong> on it at chrome://extensions.
             </p>
+            <p class="updated">
+                Headlines use Barlow Condensed, under the
+                <a href="../fonts/OFL.txt">SIL Open Font License</a>.
+            </p>
         </main>
         <footer class="site-foot" aria-label="More Handcuff pages">
             <a href="/app/dynasty/">Dynasty trades</a>
-            <a href="/app/account/">Account</a>
             <a href="/app/privacy/">Privacy</a>
             <a href="/app/terms/">Terms</a>
         </footer>

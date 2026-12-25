@@ -38,6 +38,8 @@ export interface RelayDeps {
   readonly openPractice?: (draftId: string, slot: number) => void;
   readonly createClient?: (options: ChannelOptions) => ClientLike;
   readonly log?: (text: string) => void;
+  /** A page's draft ended (true), or goes on after all. */
+  readonly over?: (port: PagePort, over: boolean) => void;
   /** For the person's word on a team (`presence`); without it the word is refused. */
   readonly fetch?: FetchLike;
   /** For handing a Sleeper draft's picks to the server (see `sleeper-feed.ts`): reads
@@ -284,7 +286,11 @@ export class DraftRelay {
     if (status.phase === "stopped") {
       served.feeder?.stop();
       served.feeder = null;
-    } else if (
+      if (status.reason === "finished") this.deps.over?.(port, true);
+      return;
+    }
+    if (status.phase === "connecting") this.deps.over?.(port, false);
+    if (
       status.phase === "connecting" &&
       served.feeder === null &&
       served.refeed !== null &&

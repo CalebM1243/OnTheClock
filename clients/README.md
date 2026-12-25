@@ -89,7 +89,8 @@ is the settings page, which opens by itself on install: sign in, then "Check my 
 button opens the same page and says whether the page the person is on is a draft room,
 and where to find one if not. The user guide for them is `/app/guide/`
 (`src/dashboard/guide/`); its pictures come from `npm run guide:screenshots` after
-`npm run build`.
+`npm run build`. `npm run pictures` does both and retakes the store's pictures too: run it
+whenever the look changes, then look at them.
 
 **ESPN.** Open your league's draft room (a mock draft in your own league works). The
 extension listens to the room's own connection (it never sends anything on it), reads
@@ -126,7 +127,7 @@ src/extension/       Manifest V3 extension
   espn-relay.ts      ...the worker's half: starts a feed on the server and posts the lines to it
   espn-content.ts    ESPN content script glue (capture + overlay)
   options.*          the settings page
-src/dashboard/       the dashboard page: a form (draft link, token), then the panel, full screen
+src/dashboard/       the dashboard page: the front page for a stranger, or a form (draft link, token), then the panel, full screen
 src/demo/            the demo page and the made-up draft (also the tests' fixture)
 tests/               Vitest; tests/fixtures/channel-recorded.json is what the backend really sent
 tests/e2e/           the built extension, and the built dashboard on a phone-sized screen,
@@ -205,6 +206,19 @@ Content-Security-Policy it was built for (`backend/src/ontheclock/api/web.py`); 
 server image builds it (`backend/Dockerfile`). The page talks only to the origin it was
 loaded from, so there is nothing to configure in it and no cross-origin request.
 
+- A stranger (nothing saved in the browser, no `?draft=` in the address, no sign-in seen
+  there) first gets the **front page** (`src/dashboard/front/`): one sentence on what it does,
+  a picture of the panel, "Works with Sleeper and ESPN", Sign in with Google (its words follow
+  `signup` from `/auth/me`: open, invite only or full; a server that says nothing is read as
+  invite only), the extension, a practice draft after sign-in, and the access key folded under
+  "I have an access key". Anyone else gets the form below, exactly as before, and a stranger who
+  turns out to be signed in is sent on to it. The front page and the draft page are separate
+  scripts fetched on demand (`main.tsx` picks), so a stranger never downloads the live-draft
+  code; `check:weight` budgets each visit (`. +open`, `. +boot-app`). Its picture and the share
+  picture are made from the demo by `npm run front:images` (checked in, never run in CI). The head
+  carries the title, description and share picture; the backend serves `/robots.txt`, which lists
+  only the front page, guide, privacy and terms. The share picture's address is relative
+  (`/app/share.png`) because no web address is in the repo yet: once there is one, make it absolute.
 - It opens on a form: the draft's link (or number) and the server's access token.
   `?draft=<number>` in the address skips the form, so a link can be sent to a phone.
 - The token, the last draft and the team chosen per draft are kept in that browser's

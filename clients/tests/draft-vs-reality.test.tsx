@@ -9,7 +9,6 @@ import {
   DraftVsReality,
   PickScatter,
   ReportView,
-  TeamBars,
   pickText,
   recapDraft,
   signed,
@@ -116,7 +115,7 @@ describe("draft vs reality loading", () => {
     expect(await read(404)).toMatchObject({ kind: "problem" });
     expect(await read(200, { picks: 1 })).toMatchObject({ kind: "problem" });
     const espn = await loadDraftReport(give(404), BASE, TOKEN, "espn", "555");
-    expect((espn as { message: string }).message).toContain("open the league on ESPN again");
+    expect((espn as { message: string }).message).toContain("Open your league on ESPN");
     expect((espn as { message: string }).message).not.toContain("npm");
     const offline: LeagueFetch = () => Promise.reject(new Error("offline"));
     expect(await loadDraftReport(offline, BASE, TOKEN, "sleeper", LEAGUE)).toMatchObject({
@@ -135,9 +134,9 @@ describe("draft vs reality page", () => {
     expect(teamName({ "3": "Little Lambs" }, 3)).toBe("Little Lambs");
     expect(teamName({}, 3)).toBe("Team 3");
     expect(teamName(undefined, 3)).toBe("Team 3");
-    expect(pickText(STAR, false)).toBe("Star Back (RB), pick 1");
+    expect(pickText(STAR, false)).toBe("Star Back (RB), pick\u00a01");
     expect(pickText(pick({ amount: 42, position: null }), true)).toBe("Star Back, $42");
-    expect(pickText(pick({ amount: null }), true)).toBe("Star Back (RB), pick 1");
+    expect(pickText(pick({ amount: null }), true)).toBe("Star Back (RB), pick\u00a01");
   });
 
   it("shows grades, steals, busts and the best of each round", async () => {
@@ -204,15 +203,7 @@ describe("draft vs reality page", () => {
   });
 
   it("draws the charts with a text alternative", () => {
-    const { container } = render(
-      <>
-        <TeamBars teams={REPORT.teamDrafts} names={undefined} />
-        <PickScatter report={REPORT} />
-      </>,
-    );
-    expect(container.querySelector(".otc-bars")?.getAttribute("aria-label")).toContain(
-      "Team 1 +40.0",
-    );
+    const { container } = render(<PickScatter report={REPORT} />);
     const charts = container.querySelectorAll("svg[role='img']");
     expect(charts).toHaveLength(1);
     expect(charts[0]?.getAttribute("aria-label")).toContain("3 picks");
@@ -224,13 +215,8 @@ describe("draft vs reality page", () => {
   });
 
   it("draws nothing when there is nothing", () => {
-    const { container } = render(
-      <>
-        <TeamBars teams={[]} names={undefined} />
-        <PickScatter report={{ ...REPORT, picks: [] }} />
-      </>,
-    );
-    expect(container.querySelector("svg, .otc-bars")).toBeNull();
+    const { container } = render(<PickScatter report={{ ...REPORT, picks: [] }} />);
+    expect(container.querySelector("svg")).toBeNull();
   });
 
   it("asks for a key, or offers another try", async () => {
@@ -270,7 +256,7 @@ describe("draft vs reality page", () => {
       return Promise.resolve(answer(200, REPORT));
     };
     render(<LeagueApp serverUrl={BASE} storage={store} fetch={fetch} now={() => 0} />);
-    openTab("Draft vs reality");
+    await openTab("Draft vs reality");
     expect(await screen.findByText("Draft grades in hindsight")).toBeTruthy();
     expect(urls.some((u) => u.endsWith(`/sleeper/leagues/${LEAGUE}/draft-report`))).toBe(true);
   });
@@ -278,8 +264,8 @@ describe("draft vs reality page", () => {
   it("feeds the season recap's draft awards, keepers left out", () => {
     const named = { ...REPORT, teamNames: { "2": "Little Lambs" } };
     expect(recapDraft(named)).toEqual([
-      { team: "Team 1", player: "Star Back", round: 1, surplus: 40 },
-      { team: "Little Lambs", player: "Cold Receiver", round: 2, surplus: -60 },
+      { team: "Team 1", teamNo: 1, player: "Star Back", round: 1, surplus: 40 },
+      { team: "Little Lambs", teamNo: 2, player: "Cold Receiver", round: 2, surplus: -60 },
     ]);
   });
 
@@ -290,17 +276,19 @@ describe("draft vs reality page", () => {
     const fetch: LeagueFetch = (url) =>
       Promise.resolve(answer(200, url.endsWith("/draft-report") ? REPORT : card));
     render(<LeagueApp serverUrl={BASE} storage={store} fetch={fetch} now={() => 0} />);
-    openTab("Season recap");
+    await openTab("Season recap");
     expect(await screen.findByText("Draft steal")).toBeTruthy();
     expect(screen.getByText("Draft bust")).toBeTruthy();
   });
 
-  it("shows a long team name whole, and every value beside its bar", () => {
+  it("shows a long team name whole, with its grade and points", () => {
     const longName = "A very long team name indeed, really";
-    const { container } = render(<TeamBars teams={REPORT.teamDrafts} names={{ "1": longName }} />);
+    const { container } = render(<ReportView report={REPORT} names={{ "1": longName }} />);
     expect(container.textContent).toContain(longName);
     expect(container.textContent).not.toContain("…");
-    expect(container.querySelectorAll(".otc-row")).toHaveLength(REPORT.teamDrafts.length);
-    expect(container.querySelector(".otc-val")?.textContent).toMatch(/^[+\u2212-]?\d/);
+    const rows = [...(container.querySelector("ol.otl-teams")?.children ?? [])];
+    expect(rows).toHaveLength(REPORT.teamDrafts.length);
+    expect(rows[0]?.textContent).toContain(longName);
+    expect(rows[0]?.textContent).toContain("+40.0 pts");
   });
 });

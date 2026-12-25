@@ -40,12 +40,34 @@ RULES: dict[str, tuple[str, str | None]] = {
         + "|"
         + re.escape("backend/Dockerfile")
         + "|"
-        + re.escape("backend/src/ontheclock/api/web.py"),
+        + re.escape("backend/src/ontheclock/api/web.py")
+        + "|"
+        # The front page's promises test reads the phone-alert league limit.
+        + re.escape("backend/src/ontheclock/alerts_push/store.py")
+        + "|"
+        # This week's test reads the words of a lineup note from the server.
+        + re.escape("backend/src/ontheclock/api/lineup.py"),
     ),
     # The same files, for the job that runs both in a real browser.
     "browser": (
         _under("backend"),
         _under("backend/src/ontheclock/showcase", "backend/tests/fixtures/espn"),
+    ),
+    # The short season in a browser (clients/tests/season). Only for what it looks at:
+    # the League pages and the server code behind them, and itself. Unlike the other
+    # jobs, a file it doesn't know does not run it.
+    "season": (
+        r".*",
+        _under(
+            "clients/src/league",
+            "clients/tests/season",
+            "backend/src/ontheclock/lineups",
+            "backend/src/ontheclock/waivers",
+            "backend/src/ontheclock/alerts_push",
+            "backend/src/ontheclock/playoffodds",
+        )
+        + r"|backend/src/ontheclock/api/(lineup|waivers|playoffs|alerts)\.py"
+        + r"|\.github/workflows/clients\.yml|\.github/scripts/affected\.py",
     ),
     # pytest without chaos and replay. It reads the extension's manifest (the sign-in
     # id), the privacy page (it must name all that is kept per account), the deploy
@@ -81,7 +103,7 @@ RULES: dict[str, tuple[str, str | None]] = {
 
 
 # The jobs a draft leaves to the ready run: 15 of a full run's 25 runner-minutes.
-NOT_ON_DRAFTS = frozenset({"browser", "replay", "sanity", "chaos", "docker"})
+NOT_ON_DRAFTS = frozenset({"browser", "season", "replay", "sanity", "chaos", "docker"})
 
 
 def is_draft() -> bool:

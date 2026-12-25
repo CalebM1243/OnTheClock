@@ -140,6 +140,11 @@ def test_the_espn_route_returns_the_kept_odds() -> None:
         assert body["mine"] == 3
         assert api.get(route, params={"team": 99}).json()["mine"] is None
         assert api.get(route, params={"team": -1}).status_code == 422
+        two = SimpleNamespace(matchup_weeks={1: [1, 2]}, regular_weeks=7, playoff_teams=4)
+        keep_espn_odds(app, "testclient", "123456", 2026, espn_report(two, NOW))
+        refused = api.get(route)
+        assert refused.status_code == 409
+        assert refused.json()["detail"].startswith("Playoff odds are not worked out")
 
 
 SNAPSHOT = Path(__file__).parents[1] / "fixtures/espn/league/snapshots/history.json"

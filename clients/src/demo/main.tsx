@@ -283,7 +283,7 @@ function feed(): void {
           kind: "message",
           message: {
             type: "adviceUnavailable",
-            detail: "advice is not set up on this server",
+            detail: "advice is not set up here",
           },
         }
       : {

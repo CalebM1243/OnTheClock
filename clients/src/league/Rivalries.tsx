@@ -2,6 +2,7 @@
  * Rivalries: one team's record against every leaguemate over the seasons the server
  * could read, plus the league's closest games and biggest blowouts.
  */
+import { Problem } from "../site/Problem";
 import { Stale } from "./Stale";
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
@@ -11,7 +12,10 @@ import type { TextStore } from "../dashboard/remembered";
 import { teamLabel, teamLabelFor, type TeamNames } from "./names";
 import { loadRivalries, type LeagueFetch, type LoadedRivalries, type Platform } from "./load";
 import { extremes, recordText, streakText, versus, type VersusRow } from "./rivalry";
+import { TeamDisc } from "../site/TeamDisc";
 import { Loading } from "./Loading";
+import { GameRows } from "./GameRows";
+import { Figure, TeamRow, toneOf } from "./TeamRow";
 import { NeedsKey } from "./NeedsKey";
 
 export interface RivalriesProps {
@@ -46,14 +50,12 @@ export function Rivalries(props: RivalriesProps): JSX.Element {
   if (loaded.kind === "stale") return <Stale message={loaded.message} />;
   if (loaded.kind !== "ok") {
     return (
-      <div class="ots-status">
-        <p class="otd-problem" role="alert">
-          {loaded.message}
-        </p>
-        <button type="button" onClick={() => setAttempt((n) => n + 1)}>
-          Try again
-        </button>
-      </div>
+      <Problem
+        page
+        what="the rivalries"
+        message={loaded.message}
+        onRetry={() => setAttempt((n) => n + 1)}
+      />
     );
   }
   return <RivalryView data={loaded.rivalries} storage={storage} />;
@@ -69,39 +71,39 @@ function RivalryView(props: {
   readonly storage: TextStore;
 }): JSX.Element {
   const { data, storage } = props;
-  // ESPN's page says which team is the person's; otherwise the one picked here last.
-  const [team, setTeam] = useState<number | null>(
+  // ESPN's page says which team is the person's; otherwise the one picked here last. With
+  // neither, nobody is called "you" until a team is picked.
+  const [mine, setMine] = useState<number | null>(
     () => data.myTeam ?? savedTeam(storage, data.teams),
   );
-  const mine = team ?? data.teams[0] ?? null;
   const rows = mine === null ? [] : versus(data.pairs, mine);
   const { nemesis, victim } = extremes(rows);
   const choose = (value: number): void => {
     storage.setItem(TEAM_KEY, String(value));
-    setTeam(value);
+    setMine(value);
   };
   return (
-    <>
-      <section class="ots-card" aria-labelledby="otv-title">
-        <h2 id="otv-title">Your record against each leaguemate</h2>
-        <label class="otl-pick">
-          Your team
-          <select
-            value={String(mine ?? "")}
-            onChange={(e) => choose(Number(e.currentTarget.value))}
-          >
-            {data.teams.map((id) => (
-              <option key={id} value={String(id)}>
-                {teamLabel(data.teamNames, id)}
-              </option>
-            ))}
-          </select>
-        </label>
+    <div class="otl-page" data-cols="" data-unpicked={mine === null ? "" : undefined}>
+      <section class="ots-card otl-leadcard otl-wide" aria-labelledby="otv-title">
+        <h2 id="otv-title" data-page-heading>
+          Your record against each leaguemate
+        </h2>
+        <TeamPick data={data} mine={mine} onChoose={choose} />
         <Highlights nemesis={nemesis} victim={victim} names={data.teamNames} />
+      </section>
+      <section
+        class={mine === null ? "ots-card otl-wide" : "ots-card"}
+        aria-labelledby="otv-all-title"
+      >
+        <h2 id="otv-all-title">Everyone you have played</h2>
         {rows.length === 0 ? (
-          <p>No games played yet.</p>
+          <p class="otl-team-sub">
+            {mine === null
+              ? "Pick your team above to see your record against each leaguemate."
+              : "No games played yet."}
+          </p>
         ) : (
-          <VersusTable rows={rows} names={data.teamNames} />
+          <VersusList rows={rows} names={data.teamNames} />
         )}
         <p class="otl-note">
           Regular-season games over {data.seasons} {data.seasons === 1 ? "season" : "seasons"} (
@@ -111,21 +113,51 @@ function RivalryView(props: {
             : ""}
         </p>
       </section>
-      <GameList
-        id="otv-close"
-        title="Closest games"
-        games={data.closest}
-        names={data.teamNames}
-        mine={mine}
-      />
-      <GameList
-        id="otv-blow"
-        title="Biggest blowouts"
-        games={data.blowouts}
-        names={data.teamNames}
-        mine={mine}
-      />
-    </>
+      <div class="otl-col">
+        <GameList
+          id="otv-close"
+          title="Closest games"
+          games={data.closest}
+          names={data.teamNames}
+          mine={mine}
+        />
+        <GameList
+          id="otv-blow"
+          title="Biggest blowouts"
+          games={data.blowouts}
+          names={data.teamNames}
+          mine={mine}
+        />
+      </div>
+    </div>
+  );
+}
+
+function TeamPick(props: {
+  readonly data: RivalriesOut;
+  readonly mine: number | null;
+  readonly onChoose: (team: number) => void;
+}): JSX.Element {
+  const { data, mine } = props;
+  return (
+    <label class="otl-pick otv-pickteam">
+      Your team
+      <select
+        value={String(mine ?? "")}
+        onChange={(e) => props.onChoose(Number(e.currentTarget.value))}
+      >
+        {mine === null && (
+          <option value="" disabled>
+            Pick your team
+          </option>
+        )}
+        {data.teams.map((id) => (
+          <option key={id} value={String(id)}>
+            {teamLabel(data.teamNames, id)}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }
 
@@ -137,57 +169,78 @@ function Highlights(props: {
   const { nemesis, victim, names } = props;
   if (nemesis === null && victim === null) return null;
   return (
-    <ul class="otv-highlights">
-      {nemesis !== null && (
-        <li>
-          <strong>Nemesis:</strong> {teamLabel(names, nemesis.opponent)} ({recordText(nemesis)})
-        </li>
-      )}
-      {victim !== null && (
-        <li>
-          <strong>Favorite victim:</strong> {teamLabel(names, victim.opponent)} (
-          {recordText(victim)})
-        </li>
-      )}
+    <ul class="otl-halves">
+      {nemesis !== null && <Rival kicker="Nemesis" row={nemesis} names={names} />}
+      {victim !== null && <Rival kicker="Favorite victim" row={victim} names={names} />}
     </ul>
   );
 }
 
-function VersusTable(props: {
+function Rival(props: {
+  readonly kicker: string;
+  readonly row: VersusRow;
+  readonly names: TeamNames;
+}): JSX.Element {
+  const { row } = props;
+  const name = teamLabel(props.names, row.opponent);
+  return (
+    <li class="otl-half-team">
+      <TeamDisc team={row.opponent} name={name} size="l" />
+      <span class="otl-team-words">
+        <span class="otl-kicker">{props.kicker}</span>
+        <strong class="otl-team-name">{name}</strong>
+      </span>
+      <Figure tone={toneOf(row.wins - row.losses)} under="your record">
+        {recordText(row)}
+      </Figure>
+    </li>
+  );
+}
+
+function VersusList(props: {
   readonly rows: readonly VersusRow[];
   readonly names: TeamNames;
 }): JSX.Element {
   return (
-    <table class="otl-table otv-table">
-      <thead>
-        <tr>
-          <th scope="col">Opponent</th>
-          <th scope="col">Record</th>
-          <th scope="col">Streak</th>
-          <th scope="col">Points for</th>
-          <th scope="col">Points against</th>
-        </tr>
-      </thead>
-      <tbody>
-        {props.rows.map((row) => (
-          <tr key={row.opponent}>
-            <td>{teamLabel(props.names, row.opponent)}</td>
-            <td class="num">{recordText(row)}</td>
-            <td class="num">{streakText(row.streak)}</td>
-            <td class="num">{row.pointsFor.toFixed(1)}</td>
-            <td class="num">{row.pointsAgainst.toFixed(1)}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <ul class="otl-teams">
+      {props.rows.map((row) => (
+        <li key={row.opponent}>
+          <TeamRow
+            team={row.opponent}
+            name={teamLabel(props.names, row.opponent)}
+            right={
+              <Figure
+                tone={toneOf(row.wins - row.losses)}
+                under={row.streak === 0 ? "no streak" : `streak ${streakText(row.streak)}`}
+              >
+                {recordText(row)}
+              </Figure>
+            }
+          >
+            <span class="otl-team-sub">
+              {row.pointsFor.toFixed(1)} points for, {row.pointsAgainst.toFixed(1)} against
+            </span>
+          </TeamRow>
+        </li>
+      ))}
+    </ul>
   );
 }
 
-/** "Team 3 120.5, Little Lambs 98.0": the winner first. */
-export function gameText(game: GameOut, names?: TeamNames, mine: number | null = null): string {
-  const first = `${teamLabelFor(names, game.teamA, mine)} ${game.pointsA.toFixed(1)}`;
-  const second = `${teamLabelFor(names, game.teamB, mine)} ${game.pointsB.toFixed(1)}`;
-  return game.pointsA >= game.pointsB ? `${first}, ${second}` : `${second}, ${first}`;
+/** A game's two teams, the winner first, each with its points. */
+export function gameSides(
+  game: GameOut,
+  names?: TeamNames,
+  mine: number | null = null,
+): readonly { readonly team: number; readonly name: string; readonly points: string }[] {
+  const side = (team: number, points: number) => ({
+    team,
+    name: teamLabelFor(names, team, mine),
+    points: points.toFixed(1),
+  });
+  const a = side(game.teamA, game.pointsA);
+  const b = side(game.teamB, game.pointsB);
+  return game.pointsA >= game.pointsB ? [a, b] : [b, a];
 }
 
 function GameList(props: {
@@ -203,13 +256,20 @@ function GameList(props: {
       {props.games.length === 0 ? (
         <p>None yet.</p>
       ) : (
-        <ol class="otl-moves">
+        <ol class="otl-teams">
           {props.games.map((game, index) => (
-            <li key={index} class="otl-move">
-              <strong>{gameText(game, props.names, props.mine)}</strong>
-              <span class="otl-gain">{game.margin.toFixed(1)} pts</span>
-              <span class="otl-why">
-                {game.season}, week {game.week}
+            <li key={index}>
+              <span class="otl-game">
+                <GameRows
+                  sides={gameSides(game, props.names, props.mine)}
+                  winner={
+                    game.margin === 0 ? null : game.pointsA > game.pointsB ? game.teamA : game.teamB
+                  }
+                  mine={props.mine}
+                />
+                <span class="otl-team-sub">
+                  {game.season}, week {game.week}: by {game.margin.toFixed(1)} pts
+                </span>
               </span>
             </li>
           ))}

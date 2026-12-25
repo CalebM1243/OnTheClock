@@ -44,8 +44,12 @@ async function shown(guillotine: boolean, platform: "espn" | "sleeper" = "espn",
 
 describe("OpponentsGate", () => {
   it("replaces the panel only for an ESPN guillotine league", async () => {
-    expect(await shown(true)).toContain("guillotine league");
     expect(await shown(true)).not.toContain("the numbers");
+    render(null, root);
+    const trade = { ...tab, id: "trade", label: "Trades" };
+    expect(await shown(true, "espn", trade)).toContain(
+      "We don't suggest trades in guillotine leagues yet.",
+    );
     render(null, root);
     expect(await shown(false)).toBe("the numbers");
     render(null, root);
@@ -81,7 +85,7 @@ describe("OpponentsGate", () => {
       await new Promise((done) => setTimeout(done, 20));
       return root.textContent ?? "";
     };
-    expect(await show({ guillotine: true })).toContain("guillotine league");
+    expect(await show({ guillotine: true })).not.toContain("the numbers");
     expect(asked[0]).toBe("https://otc.test/api/v1/sleeper/leagues/1180000000000000777/format");
     expect(await show({ guillotine: false })).toBe("the numbers");
     expect(await show({ detail: "no" }, 503)).toBe("the numbers");

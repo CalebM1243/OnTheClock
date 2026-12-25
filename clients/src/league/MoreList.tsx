@@ -1,17 +1,28 @@
 /** The "More" page: the League pages that are not about this week, in two groups, each
  * with the question it answers. A list in the page, not a pop-up. */
 import type { JSX } from "preact";
+import { useEffect } from "preact/hooks";
 
 import { Icon } from "../site/Icon";
-import { MORE_GROUPS } from "./tabs";
+import { loadMorePages } from "./more-loader";
+import { useGuillotine } from "./kind";
+import { moreGroups } from "./tabs";
 
 export const MORE_ID = "more";
+/** The id of the page title while More is open: the list is named by it. */
+export const MORE_TITLE_ID = "otl-more-title";
 
-export function MoreList(props: { readonly onPick: (id: string) => void }): JSX.Element {
+export function MoreList(
+  props: Parameters<typeof useGuillotine>[0] & { readonly onPick: (id: string) => void },
+): JSX.Element {
+  const guillotine = useGuillotine(props);
+  // Fetched while the person reads the list; a failure is said when a page is opened.
+  useEffect(() => {
+    loadMorePages().catch(() => undefined);
+  }, []);
   return (
-    <section class="ots-card otl-menu" aria-labelledby="otl-more-title">
-      <h2 id="otl-more-title">More</h2>
-      {MORE_GROUPS.map((group) => (
+    <section class="ots-card otl-menu" aria-labelledby={MORE_TITLE_ID}>
+      {moreGroups(guillotine).map((group) => (
         <div key={group.title} class="otl-menu-group">
           <h3>{group.title}</h3>
           <ul>
@@ -43,12 +54,17 @@ export function MoreList(props: { readonly onPick: (id: string) => void }): JSX.
   );
 }
 
-/** The way back from a page opened under More. */
-export function BackToMore(props: { readonly onBack: () => void }): JSX.Element {
+/** The way back from a page to the one it was opened from: "‹ More", "‹ All leagues". */
+export function Back(props: { readonly to: string; readonly onBack: () => void }): JSX.Element {
   return (
-    <button type="button" class="ot-btn otl-back" aria-label="Back to More" onClick={props.onBack}>
+    <button
+      type="button"
+      class="ot-btn otl-back"
+      aria-label={`Back to ${props.to}`}
+      onClick={props.onBack}
+    >
       <Icon name="chevron-left" />
-      More
+      {props.to}
     </button>
   );
 }

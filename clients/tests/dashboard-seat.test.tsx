@@ -111,7 +111,8 @@ describe("a followed draft opens on the person's own team", () => {
     expect(clients[0]?.options.hello).toMatchObject({ token: TOKEN });
     expect(readLeague).toHaveBeenCalledWith(LEAGUE, TOKEN, USER);
     await waitFor(() => expect(store.saved.slots).toEqual({ [DRAFT]: 7 }));
-    expect(clients[0]?.stopped).toBe(1);
+    // The restart is an effect after the draw: wait for it, not for the draw.
+    await waitFor(() => expect(clients[0]?.stopped).toBe(1));
     expect(last().options.hello).toMatchObject({ slot: 7, advice: true });
     last().feed();
     expect(await screen.findByText("You're on the clock")).toBeTruthy();
@@ -136,13 +137,12 @@ describe("a followed draft opens on the person's own team", () => {
   it("works from the Follow button too, not only from the address", async () => {
     const readLeague = vi.fn<ReadLeague>(() => Promise.resolve(read(9)));
     const store = withToken();
-    const { clients, last } = show(readLeague, { store, draft: null });
+    const { last } = show(readLeague, { store, draft: null });
     fireEvent.click(await screen.findByRole("button", { name: "Follow Office's draft" }));
     await waitFor(() => expect(store.saved.slots).toEqual({ [DRAFT]: 9 }));
-    expect(clients.length).toBeGreaterThan(0);
-    expect(last().options.hello).toMatchObject({ slot: 9 });
+    await waitFor(() => expect(last().options.hello).toMatchObject({ slot: 9 }));
     // The button's own read asks nothing about the person.
-    expect(readLeague.mock.calls[0]).toEqual([LEAGUE, TOKEN]);
+    expect(readLeague.mock.calls[0]?.slice(0, 3)).toEqual([LEAGUE, TOKEN, undefined]);
   });
 });
 

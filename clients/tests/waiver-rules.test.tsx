@@ -2,7 +2,7 @@ import { cleanup, render, screen } from "@testing-library/preact";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { WaiverAdvice, WaiverAlert, WaiverPlayer } from "../src/core/api.gen";
-import { AdviceView, playerLabel } from "../src/league/LeagueApp";
+import { AdviceView } from "../src/league/LeagueApp";
 import { actionText, limitText } from "../src/league/news-alerts";
 
 afterEach(cleanup);
@@ -25,6 +25,7 @@ const NOTE = "Your league allows 2 at QB. Check that this fits.";
 const ADVICE: WaiverAdvice = {
   played: [],
   week: 4,
+  season: 2026,
   budgetLeft: null,
   projectionsAt: null,
   starters: [],
@@ -102,9 +103,9 @@ describe("position limits and defensive players", () => {
       adds: null,
       overLimit: 2,
     };
-    expect(actionText(alert, playerLabel)).toContain(NOTE);
+    expect(actionText(alert)).toContain(NOTE);
     const fix: WaiverAlert = { ...alert, action: "replace", replacement: ADVICE.moves[0]! };
-    expect(actionText(fix, playerLabel)).toContain(NOTE);
+    expect(actionText(fix)).toContain(NOTE);
   });
 
   it("says defensive players are never dropped, only where there are some", () => {

@@ -13,6 +13,7 @@ import { leagueIdFrom, readLeague, type KeepersFetch } from "../keepers/load";
 import { currentPath, googleStartHref, useAccountProbe } from "./account-probe";
 import { sendLeagueToLeaguePage } from "./league-link";
 import { loadChoice, type LeagueFetch } from "../league/load";
+import { namedLeague } from "./named-league";
 import { rememberFacts } from "./ready";
 import {
   syncWithEspn,
@@ -248,7 +249,7 @@ function DraftFields(props: LeagueBarProps & Setter) {
   );
 }
 
-const KEY_WORDS = "This server wants an access key: put it in on the Account page.";
+const KEY_WORDS = "You need an access key here: put it in on the Account page.";
 
 function failureWords(
   failure: { kind: "needs-key"; wrongKey: boolean } | { kind: "problem"; message: string },
@@ -635,11 +636,7 @@ export function LeagueBar(props: LeagueBarProps): JSX.Element {
   const set = useSetup(props);
   const { setup } = props;
   const from =
-    setup.source.kind === "typed"
-      ? ""
-      : setup.source.kind === "sleeper"
-        ? ` · Sleeper league ${setup.source.id}`
-        : ` · ${setup.source.name ?? `ESPN league ${setup.source.id}`}`;
+    setup.source.kind === "typed" ? "" : ` · ${namedLeague(setup.source, props.storage)}`;
   return (
     <section class="ots-league" aria-label="Your league">
       <div class="ots-league-line">

@@ -23,7 +23,7 @@ from ontheclock.adapters.errors import (
     UnexpectedPayloadError,
 )
 from ontheclock.adapters.hrrr import Hrrr
-from ontheclock.api.security import is_owner, limit_client, require_token
+from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.trades import EspnId, SleeperId, SleeperUser
 from ontheclock.api.waivers import (
     _caller_key,
@@ -35,6 +35,7 @@ from ontheclock.api.waivers import (
     no_espn_read,
 )
 from ontheclock.domain.models import DomainModel
+from ontheclock.features import STAND_IN, feature_on
 from ontheclock.league_copies import Kind, restored
 from ontheclock.lineups.advice import Advice, Swap, advise
 from ontheclock.lineups.espn import get_lineup_store_of
@@ -128,6 +129,13 @@ class LineupRiskOut(DomainModel):
     chance_out: float
     """Chance this team has the week's lowest score."""
     mine: bool
+    team_id: str
+    points: float | None
+    """Scored so far; ``None`` before the games, or when not known."""
+    projected: float
+    """The expected final score, the one the chance is worked out from."""
+    left: int | None
+    """Starters with some of their game still to come; ``None`` when not known for sure."""
 
 
 class AutoSubOut(DomainModel):
@@ -149,6 +157,8 @@ class LineupSurviveOut(DomainModel):
     """Chance with the lineup below if the other teams fill their holes."""
     teams: list[LineupRiskOut]
     """Every living team, highest risk first."""
+    last_week: bool
+    """This week decides the league."""
 
 
 class LineupLiveOut(DomainModel):
@@ -188,10 +198,20 @@ def _doubt_notes(week: LineupWeek) -> list[str]:
     ]
 
 
+class LineupKnockedOut(DomainModel):
+    """My team is out of a guillotine league."""
+
+    week: int | None
+    """The week it went out; ``None`` when the platform didn't say."""
+
+
 class LineupOut(DomainModel):
     week: int
     team: str
     opponent: str | None
+    team_id: str = Field(default="", exclude_if=lambda v: not v, json_schema_extra=OMITTED)
+    opponent_id: str = Field(default="", exclude_if=lambda v: not v, json_schema_extra=OMITTED)
+    """The platform's team numbers, so each team wears the same disc on every page."""
     no_odds: str | None
     notes: list[str]
     starters_known: bool
@@ -218,6 +238,10 @@ class LineupOut(DomainModel):
         default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
     )
     """Guillotine leagues with my team still in; left out of every other answer."""
+    knocked_out: LineupKnockedOut | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    """Guillotine leagues with my team out; left out of every other answer."""
     live: LineupLiveOut | None = Field(
         default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
     )
@@ -304,9 +328,18 @@ def lineup_out(week: LineupWeek, kickoffs: Mapping[str, datetime] | None = None)
             chance_best=round(found.chance_best, 4),
             chance_if_they_fix=odds(found.chance_if_they_fix),
             teams=[
-                LineupRiskOut(team=r.team, chance_out=round(r.chance_out, 4), mine=r.mine)
+                LineupRiskOut(
+                    team=r.team,
+                    chance_out=round(r.chance_out, 4),
+                    mine=r.mine,
+                    team_id=r.team_id,
+                    points=None if r.points is None else round(r.points, 2),
+                    projected=round(r.projected, 1),
+                    left=r.left,
+                )
                 for r in found.teams
             ],
+            last_week=found.last_week,
         )
     board = None
     if advice.scoreboard is not None:
@@ -331,9 +364,12 @@ def lineup_out(week: LineupWeek, kickoffs: Mapping[str, datetime] | None = None)
         auto_subs=pairs,
         live=board,
         survive=survive,
+        knocked_out=LineupKnockedOut(week=week.out_week) if week.out else None,
         week=week.week,
         team=week.mine.label,
         opponent=None if week.opponent is None else week.opponent.label,
+        team_id=week.mine.team_id,
+        opponent_id="" if week.opponent is None else week.opponent.team_id,
         no_odds=week.no_odds,
         notes=[
             *advice.notes,
@@ -436,7 +472,7 @@ async def sleeper_lineup(
 ) -> LineupOut:
     try:
         week = await asyncio.wait_for(
-            service.week(league_id, user, owner=is_owner(request)), ADVICE_SECONDS
+            service.week(league_id, user, owner=feature_on(request, STAND_IN)), ADVICE_SECONDS
         )
     except NotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc

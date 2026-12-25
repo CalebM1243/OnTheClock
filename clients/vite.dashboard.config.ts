@@ -6,6 +6,7 @@ import { defineConfig } from "vite";
 import { bootGuardPlugin } from "./scripts/boot-guard-plugin.mjs";
 import { staticPagesPlugin } from "./scripts/static-pages-plugin.mjs";
 import { cssCommentsPlugin } from "./scripts/css-comments-plugin.mjs";
+import { fontsPlugin } from "./scripts/fonts-plugin.mjs";
 import { themeInitPlugin } from "./scripts/theme-init-plugin.mjs";
 import { buildIdPlugin } from "./scripts/build-id-plugin.mjs";
 
@@ -36,11 +37,15 @@ export default defineConfig({
     bootGuardPlugin(),
     staticPagesPlugin(),
     themeInitPlugin(),
+    fontsPlugin(),
   ],
   build: {
     outDir: "../../dist/dashboard",
     emptyOutDir: true,
     target: "es2022",
+    // Pages fetch a piece with import() (the first page does). The polyfill that would add
+    // is only for browsers older than the ones this runs on, and it costs every page 389 B.
+    modulePreload: { polyfill: false },
     rolldownOptions: {
       input: {
         main: resolve(root, "index.html"),

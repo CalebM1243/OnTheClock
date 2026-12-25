@@ -44,6 +44,9 @@ async function answer(page) {
             ]);
         if (path.endsWith("/lineup")) return json(route, lineupAdvice());
         if (path.includes("/sleeper/leagues/")) return json(route, waiverAdvice());
+        // As the server says it. A 404 put "Couldn't check your alerts." on Lineup or not,
+        // by how fast it came, so the count of its words changed from run to run.
+        if (path === "/api/v1/alerts") return json(route, { available: false });
         return json(route, { detail: "Not in this test." }, 404);
     });
 }
@@ -69,8 +72,9 @@ function smallPrint(page) {
             words: shown.reduce((sum, el) => sum + words(el), 0),
             amber: shown.filter((el) => globalThis.getComputedStyle(el).color === amberColor)
                 .length,
-            folds: [...document.querySelectorAll(".ots-about")].filter((el) => el.checkVisibility())
-                .length,
+            folds: [...document.querySelectorAll(".ots-about:not(.otl-compare-fold)")].filter(
+                (el) => el.checkVisibility(),
+            ).length,
         };
     }, NOTES);
 }
@@ -101,6 +105,9 @@ async function main() {
         for (const [tab, limit] of LIMITS) {
             await page.getByRole("button", { name: tab, exact: true }).first().click();
             await page.locator(".ots-about").first().waitFor();
+            // Count the page as it stays, not while it still looks for a pickup or the alerts.
+            await page.waitForLoadState("networkidle");
+            await page.getByText("Looking on waivers").waitFor({ state: "hidden" });
             const found = await smallPrint(page);
             check(
                 found.longTags.length === 0,

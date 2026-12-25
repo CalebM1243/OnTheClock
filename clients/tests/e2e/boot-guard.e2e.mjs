@@ -199,6 +199,54 @@ try {
             check(pages.length === 2, `a late guard still brought the page back (${pages.length})`);
             await context.close();
         }
+
+        // 7. The first page (/app/) fetches the piece it needs after it has loaded. A slow
+        // download is waited for, not reloaded (the reload would throw it away), for a visit
+        // with a key saved and for a stranger.
+        for (const [piece, saved] of [
+            [/boot-app-.*\.js/, true],
+            [/open-.*\.js/, false],
+        ]) {
+            const context = await browser.newContext(PHONE);
+            if (saved)
+                await context.addInitScript(() =>
+                    globalThis.localStorage.setItem(
+                        "ontheclock.dashboard.v1",
+                        JSON.stringify({ token: "otc_x" }),
+                    ),
+                );
+            const page = await context.newPage();
+            let loads = 0;
+            page.on("load", () => loads++);
+            await page.route(piece, async (route) => {
+                await new Promise((done) => setTimeout(done, 6000));
+                await route.continue().catch(() => {});
+            });
+            await page.goto(`http://127.0.0.1:${server.address().port}/`);
+            await started(page);
+            check(loads === 1, `a piece that takes 6 s is waited for, no reload (${loads} loads)`);
+            await context.close();
+        }
+
+        // 8. The piece is refused: the guard is told at once and reloads, as for a lost script.
+        {
+            const context = await browser.newContext(PHONE);
+            await context.addInitScript(() =>
+                globalThis.localStorage.setItem(
+                    "ontheclock.dashboard.v1",
+                    JSON.stringify({ token: "otc_x" }),
+                ),
+            );
+            const page = await context.newPage();
+            let asked = 0;
+            await page.route(/boot-app-.*\.js/, (route) =>
+                ++asked <= 1 ? route.abort("connectionrefused") : route.continue(),
+            );
+            await page.goto(`http://127.0.0.1:${server.address().port}/`);
+            await started(page);
+            check(asked >= 2, `a refused piece is fetched again by a reload (${asked} asks)`);
+            await context.close();
+        }
     } finally {
         await browser.close();
         server.close();

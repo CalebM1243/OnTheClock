@@ -6,7 +6,10 @@ Sleeper has no public push feed for drafts, so this polls:
   diffing by ``pick_no`` to find new picks and commissioner undos;
 * ``GET /draft/<id>`` (+ traded picks) every ``draft_seconds`` (30 s) while drafting, and
   every ``idle_seconds`` (15 s) before the draft starts or while paused, to catch status
-  changes, the draft order being set, and pick trades;
+  changes, the draft order being set, and pick trades. Around the start time the draft
+  gives (from ``NEAR_BEFORE`` it until ``NEAR_AFTER`` it) a waiting draft alone is read
+  every ``NEAR_START_SECONDS``, and the rest when it changed or is ``pre_draft_seconds``
+  old;
 * the league, its users and rosters once, and again when the draft starts, when its
   order or settings change, and every few minutes before the start;
 * while paused, the picks too, every ``idle_seconds``: a draft can be opened during a
@@ -72,7 +75,7 @@ import zlib
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from contextlib import suppress
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, Protocol
 
 from ontheclock.adapters.epoch import from_epoch_ms
@@ -121,6 +124,15 @@ if TYPE_CHECKING:
         @property
         def position(self) -> Position | None: ...
 
+
+NEAR_BEFORE = timedelta(minutes=5)
+NEAR_AFTER = timedelta(minutes=60)
+NEAR_START_SECONDS = 5.0
+"""Around a draft's start time it is looked at often. Many leagues start late, and some
+keep a start time of days ago while they wait for the commissioner: past
+``NEAR_AFTER`` those are read at the waiting pace again. In between, the draft is read
+every ``NEAR_START_SECONDS`` (``near_start_seconds``), so a start is noticed within
+that long."""
 
 type Listing = Callable[[], Mapping[str, _HasPosition] | None]
 """Sleeper's player list by player id, or ``None`` while it isn't held."""
@@ -235,7 +247,11 @@ class SleeperDraftSource:
         monotonic: Callable[[], float] = time.monotonic,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
         players: Listing | None = None,
+        near_start_seconds: float = NEAR_START_SECONDS,
     ) -> None:
+        if near_start_seconds <= 0:
+            raise ValueError("near_start_seconds must be > 0")
+        self._near_start_seconds = near_start_seconds
         self._client = client
         self._draft_id = draft_id
         self._config = config or PollingConfig()
@@ -256,6 +272,9 @@ class SleeperDraftSource:
         self._polled = False
         """True once this stream has read the picks in full."""
         self._slowdown = 1.0
+        self._start_slowdown = 1.0
+        self._all_read_at = -math.inf
+        """When the draft was last read with its traded picks and league."""
         # Hints that a pick was just made (see look_now).
         self._wake = asyncio.Event()
         self._tokens = float(NUDGE_BURST)
@@ -831,16 +850,42 @@ class SleeperDraftSource:
         for)."""
         self._slowdown = max(1.0, factor)
 
+    def slow_start_by(self, factor: float) -> None:
+        """Look ``factor`` times less often for the start (more drafts are about to start
+        than the call budget can watch that closely); never slower than the waiting pace."""
+        self._start_slowdown = max(1.0, factor)
+
+    @property
+    def near_start(self) -> bool:
+        """True while the draft is waiting and its start time is close."""
+        return self._context is not None and self._until_near_start() == 0.0
+
+    def _until_near_start(self) -> float | None:
+        """Seconds until the draft is looked at often (0: it is now); ``None`` if never."""
+        context = self._live_context
+        start = context.start_time
+        if context.status is not DraftStatus.PRE_DRAFT or start is None:
+            return None
+        now = self._clock()
+        if now > start + NEAR_AFTER:
+            return None
+        return max(0.0, (start - NEAR_BEFORE - now).total_seconds())
+
     def _interval(self) -> float:
         if self._live_context.status is DraftStatus.DRAFTING:
             return self._config.picks_seconds * self._slowdown
+        until = self._until_near_start()
+        if until == 0.0:
+            slowed = self._near_start_seconds * max(self._slowdown, self._start_slowdown)
+            return min(slowed, self._config.pre_draft_seconds)
         # Waiting for the draft to start: a fed draft is looked at half as often.
         base = (
             self._config.pre_draft_seconds
             if self._live_context.status is DraftStatus.PRE_DRAFT
             else self._config.idle_seconds
         )
-        return base * (2 if self._fed_in_use() else 1)
+        wait = base * (2 if self._fed_in_use() else 1)
+        return wait if until is None else min(wait, max(until, 1.0))  # not past the opening
 
     def _backoff(self, failures: int) -> float:
         base = self._interval()
@@ -855,6 +900,8 @@ class SleeperDraftSource:
 
         In an auction the draft is read every time, for who is up for bids, and the
         picks only when :meth:`_picks_due` says so."""
+        if await self._still_waiting():
+            return False
         status = self._live_context.status
         reread = self._reread  # set during this tick, it stays set for the next one
         doubted = self._doubted
@@ -896,6 +943,17 @@ class SleeperDraftSource:
             self._reread = False
         # An empty answer not yet believed is not the final board: look again.
         return status is DraftStatus.COMPLETE and self._empty_polls in (0, EMPTY_POLLS_TO_BELIEVE)
+
+    async def _still_waiting(self) -> bool:
+        """Near the start the draft alone is read: True when it says what it said before,
+        so there is nothing else to do this time. The traded picks and the league are
+        still read every ``pre_draft_seconds``."""
+        if self._reread or self._doubted or not self.near_start or self._known is None:
+            return False
+        if self._monotonic() - self._all_read_at >= self._config.pre_draft_seconds:
+            return False
+        draft, known = await self._read_draft(), self._known[0]
+        return _shape(draft) == _shape(known) and draft.start_time == known.start_time
 
     def _note_block(self, draft: SleeperDraft) -> None:
         news = map_block(draft)
@@ -966,7 +1024,9 @@ class SleeperDraftSource:
         """Read the draft (and its traded picks) again; returns the draft read."""
         old = self._live_context
         draft = await self._read_draft()
+        self._all_read_at = -math.inf  # until it works, no short looks near the start
         new = await self._context_for(draft)
+        self._all_read_at = self._monotonic()
         self._next_draft_check = self._monotonic() + self._draft_interval()
         self._context = new
         if new.model_copy(update={"status": old.status}) != old:

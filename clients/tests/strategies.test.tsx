@@ -187,8 +187,7 @@ describe("the headline", () => {
 
   it("matches the real data: Robust RB is a maybe; Zero RB and early QB clearly hurt", () => {
     render(<StrategiesPage page={PAGE} />);
-    expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("Draft strategies");
-    expect(screen.getAllByRole("heading", { level: 3 })[0]?.textContent).toBe(
+    expect(screen.getAllByRole("heading", { level: 2 })[0]?.textContent).toBe(
       headline(PAGE.strategies),
     );
     expect(headline(PAGE.strategies)).toContain("2025 and 2026");

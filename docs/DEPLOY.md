@@ -127,7 +127,12 @@ ONTHECLOCK_ADVICE_PROJECTIONS=sleeper
 ONTHECLOCK_PREDICTION_WORKERS=1
 ```
 
-Leave `ONTHECLOCK_API_TOKEN` unset: accounts replace it on the server. The image already
+Leave `ONTHECLOCK_API_TOKEN` unset: accounts replace it on the server.
+
+The Claude connector (docs/CONNECTOR.md) needs no variable: it turns on by itself for the
+owner once Sign in with Google (steps 10 and 11), `ONTHECLOCK_PUBLIC_URL` and
+`ONTHECLOCK_ADMIN_EMAILS` are set. To turn it off, set `ONTHECLOCK_CONNECTOR=off`; the
+kill switch needs no deploy beyond the restart that follows a variable change. The image already
 sets `ONTHECLOCK_ENVIRONMENT=production` and serves the dashboard.
 
 Optional, for predictions that use managers' past drafts: deploy with `-Exclusions`
@@ -340,10 +345,24 @@ or rolls back opens a `deploy-alert` issue, which GitHub emails
    drafts someone follows (`"liveDrafts"`; a practice draft used in the last 10 minutes
    and a by-hand board used in the last 30 count too), and a deploy restarts the server, which with
    a volume means a short outage and everyone's board and advice gone until it is back.
-   It looks every minute, for four hours at most (then deploys anyway, so a tab left
-   open on a paused draft can't hold deploys back for ever). To deploy mid-draft on
-   purpose: **Actions**, **deploy**, **Run workflow**, tick **Deploy now even if a
-   draft is under way**;
+   It looks every minute, for 15 minutes at most (short, because all deploy runs share
+   one queue). If drafts are still under way then, it
+   does **not** deploy (the run ends green with a notice, exit status 3) and leaves the
+   commit to the **quiet-hour run**: a scheduled run at **4:17 AM Central** all year
+   (two crons, 09:17 and 10:17 UTC; its first step lets through only the one that is
+   4 AM in Chicago, so a clock change day still has one run). It deploys the newest
+   commit on main whose checks passed (several waiting commits go as one deploy), after
+   waiting up to 20 minutes for zero drafts, then anyway if **five or fewer** are under
+   way. With more (or a count it can't read) it fails, opening the `deploy-alert`
+   issue, and tries again the next night. Nothing to deploy: it does nothing. To deploy
+   at once, mid-draft on purpose: **Actions**, **deploy**, **Run workflow**, tick
+   **Deploy now even if a draft is under way**. (Deploy runs share one queue with one
+   running and one pending run, and a newer run replaces the pending one. A push run
+   holds the queue for at most 15 minutes plus its checks, but a night run queued behind it
+   can still be replaced by a push that lands in that gap; then that night's deploy
+   is lost and the next night's run goes. The same happens when GitHub skips the cron
+   or starts it late, past 05:00 Central.) Open panels show "Updating, back in a few seconds" while the server
+   restarts, and boards come back by themselves;
 3. it uploads that commit's code (no models) with the Railway CLI, the same way the
    script on your PC does, and waits for Railway's build and health check;
 4. it reads `/healthz` until the new commit answers, with `"models":"present"` (the
@@ -510,6 +529,36 @@ a minute, 3 live drafts followed at once, 6 open live connections, and its own s
 the simulation and advice queues. The whole server follows at most 15 drafts at once
 (Sleeper's rate limit is per server).
 
+## Feature switches (turn a feature on for you, chosen accounts or everyone)
+
+A finished feature that is not public yet is a *listed feature* (`backend/src/ontheclock/
+features.py`, `FEATURES`): a name, a one-line description, the **widest** it may ever be
+opened to (`owner`, `chosen` or `all`) and a default (normally `off`).
+
+* **Turn one on.** Set `ONTHECLOCK_FEATURES` to `name=level` pairs, for example
+  `ONTHECLOCK_FEATURES=stand_in=off`, and restart. Levels: `off`, `owner`
+  (you: the shared token, or an account signed in with an admin email), `chosen` (you and the
+  accounts you tick) and `all`. A feature not named keeps its default. A wrong name or level,
+  or a level wider than the feature's `widest`, stops the server from starting and says why.
+* **Chosen accounts.** With a feature at `chosen`, open `/admin`: each account has a button
+  per such feature (`name: off` / `name: on`). The tick applies from that account's very next
+  request; no sign-out, no restart. Deleting an account (by you or by the person) removes its
+  ticks, and a new account never inherits any.
+* **Ticks stay stored** while a feature is `off` or `owner`; `/admin` doesn't show them then,
+  and they count again when it goes back to `chosen`.
+* **Kill switch.** Set the feature to `off` and restart. `off` beats ticks and the owner.
+* **Delete the flag** when the feature is public for good: remove its `FEATURES` entry and
+  the `feature_on` calls, then drop it from the variable (a name that is no longer listed
+  stops the server from starting, which is how a stale setting is noticed).
+
+Listed now: `stand_in` (default `owner`) and `expert_mix` (default `owner`, and the server never mixes the ranks in for another account; it
+only matters when `ONTHECLOCK_ADVICE_CONSENSUS` is not `off`, and `expert_mix=off` stops the
+mix for everyone, the owner too).
+
+The server's check protects a feature (`feature_on(request, name)` in routes,
+`feature_on_for(features, account_id, name)` in background work). `GET /auth/me` lists the
+features that are on for the caller (`features`) only so a page can show or hide things.
+
 ## Sign in with Google (replaces handing out keys)
 
 Once this is set up, nobody types a server address or a key: the extension already knows
@@ -588,6 +637,21 @@ unsealed. Do this only after the security recheck in [SECURITY.md](SECURITY.md).
   made to escape it.
 * A person who deletes their own account comes off the invite list; while sign-up is open
   they may come straight back with a new account.
+
+### Expert ranks on a server others use
+
+`ONTHECLOCK_ADVICE_CONSENSUS` decides who is advised on the expert-rank mix
+([PROJECTIONS.md](PROJECTIONS.md#the-expert-ranks-for-the-owners-drafts-only)):
+
+| Value | Who gets the mix |
+| --- | --- |
+| `off` (default) | nobody |
+| `owner` | only you: the shared token, or an account signed in with one of your `ONTHECLOCK_ADMIN_EMAILS`; every other account gets Sleeper's numbers and no `expertRanks` |
+| `all` | the same as `owner` for the mix (the ranks are never given to another account); `true` means this. With `ONTHECLOCK_SIGNUP=open` the server **refuses to start** |
+
+For your own draft on the server the public uses, set `ONTHECLOCK_ADVICE_CONSENSUS=owner`
+and deploy (in July, before the rehearsal), then sign in with your admin email. To check:
+the advice you get has `projections.expertRanks`; a second account's does not.
 
 ### 12. Use it
 

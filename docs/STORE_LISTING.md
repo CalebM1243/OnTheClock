@@ -48,7 +48,7 @@ is published: no rebuild on anyone's computer.
 
 **Language:** English (United States)
 
-**Description:**
+**Description** (every claim in it must match [CLAIMS.md](CLAIMS.md)):
 
 > OnTheClock sits next to your fantasy football draft board on Sleeper and ESPN and
 > answers the two questions that matter when you're on the clock:
@@ -66,13 +66,20 @@ is published: no rebuild on anyone's computer.
 > • Best pick now, with the reasons and the runner-ups
 > • "Who lasts": each player's chance to be there at your next pick
 > • Opponents: who each team is likely to take before you pick again
-> • Snake, auction and keeper drafts, redraft and dynasty
+> • Snake and auction drafts, budgets from $1 to $1,000, in leagues with superflex, tight end
+> premium, custom lineups and unusual scoring
 > • A post-draft report: grades, power ranking and season odds
 > • Practice drafts, a keeper value calculator and a printable backup cheat sheet
 > • In season, a League page for your Sleeper and ESPN leagues: waiver suggestions,
 > a report card for every trade and pickup, a trade analyzer, power rankings,
-> playoff odds, rivalries and a luck score
+> playoff odds (Sleeper leagues), rivalries and a luck score
 > • A phone page for drafting away from your computer
+>
+> Its numbers are suggestions, and what we claim is limited to what past leagues showed
+> (see the guide's "Which numbers are tested"): lineup checks before kickoff gained about
+> 0.9 points a week on past Sleeper leagues (about half that with ESPN's lineup spots), and the draft
+> advice is compared with real managers of any skill. Waiver and trade moves are not
+> shown to beat active managers.
 >
 > It only reads. It never makes a pick, a bid or any other change in your league, and
 > it never sees your Sleeper or ESPN password.
@@ -89,22 +96,28 @@ is published: no rebuild on anyone's computer.
 
 ### Pictures
 
-All in `clients/store/`, made by `npm run store:images` from the demo's made-up drafts
-(after `npm run build`):
+All in `clients/store/`. In `clients/`, `npm run pictures` builds the app and retakes these and
+the Guide's pictures, in about half a minute. Run it whenever the look changes,
+then look at every picture. (`npm run store:images` after `npm run build` makes only these.)
 
 | File                               | Size                                  | Where                         |
 | ---------------------------------- | ------------------------------------- | ----------------------------- |
 | `src/extension/icons/icon-128.png` | 128 x 128, art 96 px with 16 px clear | Store icon                    |
 | `screenshot-1-advice.png`          | 1280 x 800                            | Screenshot 1                  |
 | `screenshot-2-who-lasts.png`       | 1280 x 800                            | Screenshot 2                  |
-| `screenshot-3-opponents.png`       | 1280 x 800                            | Screenshot 3                  |
-| `screenshot-4-auction.png`         | 1280 x 800                            | Screenshot 4                  |
-| `screenshot-5-report.png`          | 1280 x 800                            | Screenshot 5                  |
+| `screenshot-3-auction.png`         | 1280 x 800                            | Screenshot 3                  |
+| `screenshot-4-report.png`          | 1280 x 800                            | Screenshot 4                  |
+| `screenshot-5-this-week.png`       | 1280 x 800                            | Screenshot 5                  |
 | `promo-small.png`                  | 440 x 280                             | Small promo tile              |
 | `promo-marquee.png`                | 1400 x 560                            | Marquee promo tile (optional) |
 
-They show real NFL player names on invented drafts and no Sleeper or ESPN logos or
-pages, so nothing in them suggests either company made it.
+Sizes checked against Google's [image guide](https://developer.chrome.com/docs/webstore/images)
+on 25 Dec 2026: the icon and one screenshot are required, up to five screenshots fit.
+
+The app is shown dark, and the League page (screenshot 5) light. The leagues, team names and
+numbers are made up. The draft screenshots name real NFL players; the League page one uses
+made-up players. No player photos, team logos or Sleeper or ESPN pages appear, and they must
+not be added (the script blocks every picture from another server).
 
 ## Privacy practices tab
 

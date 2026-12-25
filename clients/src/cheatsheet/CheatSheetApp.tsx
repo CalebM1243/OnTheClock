@@ -4,7 +4,8 @@
  * from if the screen or the connection fails. Read-only; the numbers come from what
  * the server already works out for the draft panel.
  */
-import type { JSX } from "preact";
+import { Problem } from "../site/Problem";
+import { Fragment, type JSX } from "preact";
 import { useState } from "preact/hooks";
 
 import type { DraftSnapshot, Sheet as SheetBody, SheetSettings } from "../core/api.gen";
@@ -23,22 +24,24 @@ import {
   type SheetFetch,
 } from "./load";
 import {
-  myPickNumbers,
+  picksToCome,
   rowsOf,
+  sameRows,
   targetsMissing,
   targetsOut,
   tiersByPosition,
+  turnsOf,
   windowsOf,
   type PositionTiers,
   type Row,
   type Window,
 } from "./sheet";
 import { SettingsForm } from "./SettingsForm";
-import { PageTitle } from "../site/PageTitle";
 import { PageHeader } from "../site/PageHeader";
 import { KeyForm } from "../site/KeyForm";
 import { LeagueBar, type LeagueBarProps } from "../site/LeagueBar";
-import { loadSetup, saveSetup, type LeagueSetup } from "../site/league-setup";
+import { namedLeague } from "../site/named-league";
+import { loadSetup, saveSetup, sheetSettings, type LeagueSetup } from "../site/league-setup";
 import { leagueKey, loadReady, printedFor, rememberPrinted, type Printed } from "../site/ready";
 import { SiteFooter } from "../ui/SiteNav";
 
@@ -54,7 +57,9 @@ export interface CheatSheetProps {
 interface Made {
   readonly sheet: SheetBody;
   readonly slot: number;
-  /** True when the draft spot was not known and the sheet shows pick 1: it says so. */
+  /** The league by name, when the sheet was made from its settings. */
+  readonly league?: string;
+  /** True when the draft spot was not known and the sheet shows pick 1: the title says so. */
   readonly spotNotKnown?: boolean;
   /** What this sheet is for, as of when it was made (the Get ready list keeps it at Print). */
   readonly for?: { readonly key: string; readonly printed: Printed };
@@ -126,18 +131,18 @@ export function CheatSheetApp(props: CheatSheetProps): JSX.Element {
     setStep({ kind: "working", what: "Working out your sheet (this can take a few seconds)" });
     setStep(await build(server(), draftId, slot));
   };
-  const fromSettings = async (settings: SheetSettings): Promise<void> => {
+  const fromSettings = async (settings: SheetSettings, told = setup): Promise<void> => {
     setStep({ kind: "working", what: "Working out your sheet (this can take a few seconds)" });
     const answer = await loadSheetFromSettings(server(), settings);
     if (answer.kind !== "ok") {
       setStep(answer);
       return;
     }
-    setStep({ kind: "sheet", made: madeFrom(answer.value, settings, setup, storage) });
+    setStep({ kind: "sheet", made: madeFrom(answer.value, settings, told, storage) });
   };
   return (
     <div class="ots-frame cs-frame">
-      <PageHeader page="cheatsheet" class="cs-noprint" />
+      <PageHeader page="cheatsheet" heading="Cheat sheet" class="cs-noprint" />
       <StepView
         step={step}
         text={text}
@@ -152,6 +157,7 @@ export function CheatSheetApp(props: CheatSheetProps): JSX.Element {
           setStep({ kind: "idle" });
         }}
         onSettings={fromSettings}
+        onSpot={spotChoice(setup, changeSetup, fromSettings)}
         setup={setup}
         onSetup={changeSetup}
         bar={{ serverUrl: props.serverUrl, token, fetch: props.fetch }}
@@ -160,6 +166,19 @@ export function CheatSheetApp(props: CheatSheetProps): JSX.Element {
       <SiteFooter />
     </div>
   );
+}
+
+/** The spot chosen on the sheet itself: kept, and the sheet made again for it. */
+function spotChoice(
+  setup: LeagueSetup,
+  keep: (next: LeagueSetup) => void,
+  make: (settings: SheetSettings, told: LeagueSetup) => Promise<void>,
+) {
+  return (slot: number): void => {
+    const next = { ...setup, slot };
+    keep(next);
+    void make(sheetSettings(next), next);
+  };
 }
 
 /** A sheet made from the settings, with what it is for (the Get ready list keeps that when
@@ -172,7 +191,12 @@ function madeFrom(
 ): Made {
   const key = leagueKey(setup.source);
   const spotNotKnown = setup.slot === 0 && !setup.auction;
-  const base = { sheet, slot: settings.slot, spotNotKnown };
+  const base = {
+    sheet,
+    slot: settings.slot,
+    spotNotKnown,
+    league: namedLeague(setup.source, storage),
+  };
   if (key === null) return base;
   const facts = loadReady(storage).facts[key];
   const spot = spotNotKnown ? 0 : settings.slot;
@@ -197,6 +221,7 @@ interface StepProps {
   readonly mode: Mode;
   readonly onMode: (mode: Mode) => void;
   readonly onSettings: (settings: SheetSettings) => Promise<void>;
+  readonly onSpot: (slot: number) => void;
   readonly setup: LeagueSetup;
   readonly onSetup: (setup: LeagueSetup) => void;
   readonly bar: Pick<LeagueBarProps, "serverUrl" | "token" | "fetch">;
@@ -232,56 +257,75 @@ function StepView(props: StepProps): JSX.Element {
         made={step.made}
         tags={props.tags}
         onBack={() => props.onMode(props.mode)}
+        {...(props.mode === "settings" ? { onSpot: props.onSpot } : {})}
         {...(onPrint === undefined ? {} : { onPrint })}
       />
     );
   }
   return (
     <div class="cs-setup cs-noprint">
-      <PageTitle title="Print a backup sheet">
-        One page to print and keep next to you in case the screen or the connection fails: tiers per
-        position, who should still be there at each of your picks, and in an auction what to pay.
-      </PageTitle>
+      <div class="ots-title">
+        <h2>Print a backup sheet</h2>
+        <p>
+          One page to print and keep next to you in case the screen or the connection fails: tiers
+          per position, who should still be there at each of your picks, and in an auction what to
+          pay.
+        </p>
+      </div>
       <PaperPreview />
       <section class="ots-card" aria-label="Make the sheet">
-        <ModeSwitch mode={props.mode} onMode={props.onMode} />
-        {props.mode === "settings" ? (
-          <>
-            <p class="cs-hint">
-              Players are ordered by Sleeper's ADP for the format; an ESPN room's own list can
-              differ.
-            </p>
-            <LeagueBar
-              setup={props.setup}
-              onChange={props.onSetup}
-              storage={props.storage}
-              {...props.bar}
-            />
-            <SettingsForm setup={props.setup} onSetup={props.onSetup} onMake={props.onSettings} />
-          </>
-        ) : (
-          <form
-            class="otl-form"
-            onSubmit={(event) => {
-              event.preventDefault();
-              void props.onFind();
-            }}
-          >
-            <label>
-              Sleeper draft link or ID
-              <input
-                value={props.text}
-                maxLength={200}
-                autocomplete="off"
-                onInput={(e) => props.onText((e.target as HTMLInputElement).value)}
-              />
-            </label>
-            <button type="submit">Find the teams</button>
-          </form>
-        )}
+        <SheetSource {...props} />
         <Progress {...props} />
       </section>
     </div>
+  );
+}
+
+/** What the sheet is made from. With a league chosen it takes one tap: the settings, and
+ * the choice of a Sleeper draft, are folded away. */
+function SheetSource(props: StepProps): JSX.Element {
+  const { setup, mode } = props;
+  const chosen = setup.source.kind !== "typed" && setup.settingsRead;
+  const modes = <ModeSwitch mode={mode} onMode={props.onMode} />;
+  const bar = (
+    <LeagueBar setup={setup} onChange={props.onSetup} storage={props.storage} {...props.bar} />
+  );
+  if (mode === "settings") {
+    return (
+      <>
+        {!chosen && modes}
+        {bar}
+        <SettingsForm
+          setup={setup}
+          onSetup={props.onSetup}
+          onMake={props.onSettings}
+          {...(chosen ? { folded: modes } : {})}
+        />
+      </>
+    );
+  }
+  return (
+    <>
+      {modes}
+      <form
+        class="otl-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void props.onFind();
+        }}
+      >
+        <label>
+          Sleeper draft link or ID
+          <input
+            value={props.text}
+            maxLength={200}
+            autocomplete="off"
+            onInput={(e) => props.onText((e.target as HTMLInputElement).value)}
+          />
+        </label>
+        <button type="submit">Find the teams</button>
+      </form>
+    </>
   );
 }
 
@@ -318,11 +362,7 @@ function Progress(props: StepProps): JSX.Element | null {
   const { step } = props;
   if (step.kind === "working") return <p role="status">{step.what}…</p>;
   if (step.kind === "problem") {
-    return (
-      <p class="otd-problem" role="alert">
-        {step.message}
-      </p>
-    );
+    return <Problem what="the cheat sheet" message={step.message} />;
   }
   if (step.kind === "needs-key") return <KeyForm wrongKey={step.wrongKey} onKey={props.onKey} />;
   if (step.kind === "teams") {
@@ -445,7 +485,7 @@ function PositionCard(props: {
   readonly tags: ReadonlyMap<string, PlayerTag>;
 }): JSX.Element {
   return (
-    <section class="cs-pos">
+    <section class="cs-pos" id={`cs-${props.group.position}`}>
       <h3 class="ot-hue" data-pos={props.group.position}>
         {props.group.position}
       </h3>
@@ -469,34 +509,90 @@ function PositionCard(props: {
   );
 }
 
-function WindowRow(props: {
-  readonly window: Window;
+const COUNTS: Record<number, string> = { 2: "two", 3: "three" };
+
+/** A dot after a pick's number: it rests on average draft position, not the forecast. */
+function Rough(props: { readonly window: Window }): JSX.Element | null {
+  return props.window.basis === "model" ? null : (
+    <span class="cs-rough" role="img" aria-label="rougher guess">
+      •
+    </span>
+  );
+}
+
+function Names(props: {
+  readonly rows: readonly Row[];
   readonly tags: ReadonlyMap<string, PlayerTag>;
 }): JSX.Element {
-  const { window: w } = props;
-  const names = (rows: readonly Row[]): JSX.Element | string =>
-    rows.length === 0 ? (
-      ""
-    ) : (
-      <>
-        {rows.map((r, i) => (
-          <>
-            {i > 0 && ", "}
-            <Mark kind={markOf(props.tags, r)} />
-            {r.name}
-          </>
-        ))}
-      </>
+  return (
+    <>
+      {props.rows.map((r, i) => (
+        <Fragment key={r.id}>
+          {i > 0 && ", "}
+          <Mark kind={markOf(props.tags, r)} />
+          {r.name}
+        </Fragment>
+      ))}
+    </>
+  );
+}
+
+const pickName = (w: Window): string => `${w.round}.${String(w.roundPick).padStart(2, "0")}`;
+
+/** One turn's players: once when every pick lists the same ones, else a line a pick. */
+function Cell(props: {
+  readonly turn: readonly Window[];
+  readonly list: "targets" | "ifFalls";
+  readonly tags: ReadonlyMap<string, PlayerTag>;
+}): JSX.Element {
+  const { turn, list, tags } = props;
+  const lists = turn.map((w) => w[list]);
+  if (sameRows(lists)) {
+    return (
+      <td>
+        <Names rows={lists[0] ?? []} tags={tags} />
+      </td>
     );
+  }
+  return (
+    <td>
+      {turn.map((w) => (
+        <div key={w.pickNo}>
+          <b>{pickName(w)}:</b> {w[list].length === 0 ? "–" : <Names rows={w[list]} tags={tags} />}
+        </div>
+      ))}
+    </td>
+  );
+}
+
+function TurnRow(props: {
+  readonly turn: readonly Window[];
+  readonly tags: ReadonlyMap<string, PlayerTag>;
+}): JSX.Element {
+  const { turn, tags } = props;
+  // "take two" needs one list with enough players on it.
+  const shared = turn[0]?.targets ?? [];
+  const take =
+    turn.length > 1 && sameRows(turn.map((w) => w.targets)) && shared.length >= turn.length
+      ? COUNTS[turn.length]
+      : undefined;
   return (
     <tr>
       <th scope="row">
-        {w.round}.{String(w.roundPick).padStart(2, "0")}
-        <small> (#{w.pickNo})</small>
+        {turn.map((w, i) => (
+          <Fragment key={w.pickNo}>
+            {i > 0 && " and "}
+            <span class="cs-pick">
+              {pickName(w)}
+              <Rough window={w} />
+            </span>
+          </Fragment>
+        ))}
+        <small> ({turn.map((w) => `#${w.pickNo}`).join(", ")})</small>
+        {take !== undefined && <small class="cs-take">take {take}</small>}
       </th>
-      <td>{names(w.targets) || "—"}</td>
-      <td>{names(w.ifFalls) || "—"}</td>
-      <td class="cs-basis">{w.basis === "model" ? "model" : "ADP"}</td>
+      <Cell turn={turn} list="targets" tags={tags} />
+      <Cell turn={turn} list="ifFalls" tags={tags} />
     </tr>
   );
 }
@@ -508,22 +604,37 @@ function WindowsTable(props: {
   const { windows, tags } = props;
   if (windows.length === 0) return null;
   return (
-    <table class="cs-windows">
+    <table class="cs-windows" id="cs-picks">
       <caption>Your picks: who to take at each one</caption>
       <thead>
         <tr>
           <th scope="col">Pick</th>
           <th scope="col">Take here: likely there now, gone by your next turn</th>
           <th scope="col">If he falls</th>
-          <th scope="col">From</th>
         </tr>
       </thead>
       <tbody>
-        {windows.map((w) => (
-          <WindowRow key={w.pickNo} window={w} tags={tags} />
+        {turnsOf(windows).map((turn) => (
+          <TurnRow key={turn[0]?.pickNo} turn={turn} tags={tags} />
         ))}
       </tbody>
     </table>
+  );
+}
+
+/** What the dot means, under the table. Without any predictions the line below says it for
+ * every pick (`predicted` false). */
+function DotKey(props: {
+  readonly windows: readonly Window[];
+  readonly predicted: boolean;
+}): JSX.Element | null {
+  const dotted = props.windows.filter((w) => w.basis !== "model").length;
+  if (dotted === 0 || !props.predicted) return null;
+  return (
+    <p class="cs-foot cs-dot-key">
+      • {dotted === props.windows.length ? "These" : "Later"} picks go by where players usually get
+      drafted, not by this league's own habits.
+    </p>
   );
 }
 
@@ -551,25 +662,32 @@ export function readAtLine(readAt: string | null | undefined, timeZone?: string)
   return `Player numbers read ${text}. Print again on draft day.`;
 }
 
+/** "Sunday Crew, pick 3": the league (or the drafter, or the season) and the draft spot. */
+export function sheetTitle(made: Made): string {
+  const { snapshot, advice: served } = made.sheet;
+  const context = snapshot.context;
+  const id = context.slotToManagerId[String(made.slot)];
+  const manager = context.managers.find((m) => m.platformId === id);
+  const name =
+    made.league ?? manager?.teamName ?? manager?.displayName ?? `${context.season} draft`;
+  if (served.advice.auction !== null) return name;
+  return made.spotNotKnown === true ? name : `${name}, pick ${made.slot}`;
+}
+
 function SheetHead(props: {
   readonly made: Made;
   readonly onBack?: (() => void) | undefined;
   readonly onPrint?: (() => void) | undefined;
+  readonly onSpot?: ((slot: number) => void) | undefined;
 }): JSX.Element {
-  const { slot } = props.made;
   const { snapshot, advice: served } = props.made.sheet;
   const context = snapshot.context;
   const auction = served.advice.auction;
   return (
     <header class="cs-head">
-      <h2>
-        {context.season} draft — {teamLabel(snapshot, slot)}
-      </h2>
+      <h2>{sheetTitle(props.made)}</h2>
       {props.made.spotNotKnown === true && (
-        <p class="cs-spot-unknown" role="note">
-          Your draft spot isn't known, so this sheet is for pick {slot}. Press “Change settings”,
-          set your draft spot and make it again.
-        </p>
+        <SpotLine slot={props.made.slot} teams={context.settings.teams} onSpot={props.onSpot} />
       )}
       <p>
         {context.settings.teams} teams, {context.settings.rounds} rounds,{" "}
@@ -590,9 +708,57 @@ function SheetHead(props: {
           window.print();
         }}
       >
-        Print
+        Print or save as PDF
       </button>
     </header>
+  );
+}
+
+const ORDINALS: Record<number, string> = { 1: "st", 2: "nd", 3: "rd" };
+
+/** The spot isn't known: which pick is shown, and the list to say it. */
+function SpotLine(props: {
+  readonly slot: number;
+  readonly teams: number;
+  readonly onSpot?: ((slot: number) => void) | undefined;
+}): JSX.Element {
+  return (
+    <div class="cs-spot-line">
+      <span role="note">
+        Shown for the {props.slot}
+        {ORDINALS[props.slot] ?? "th"} pick.
+      </span>
+      {props.onSpot !== undefined && (
+        <label class="cs-noprint">
+          Choose your spot
+          <select value="0" onChange={(e) => props.onSpot?.(Number(e.currentTarget.value))}>
+            <option value="0">Not set yet</option>
+            {Array.from({ length: props.teams }, (_, i) => (
+              <option key={i + 1} value={String(i + 1)}>
+                Spot {i + 1}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+    </div>
+  );
+}
+
+/** On a phone: the positions, kept at the top to jump between. Not printed. */
+function Jumps(props: {
+  readonly groups: readonly PositionTiers[];
+  readonly picks: boolean;
+}): JSX.Element {
+  return (
+    <nav class="cs-jump cs-noprint" aria-label="Jump to">
+      {props.groups.map((g) => (
+        <a key={g.position} href={`#cs-${g.position}`}>
+          {g.position}
+        </a>
+      ))}
+      {props.picks && <a href="#cs-picks">Picks</a>}
+    </nav>
   );
 }
 
@@ -637,6 +803,8 @@ export function Sheet(props: {
   readonly made: Made;
   readonly tags?: ReadonlyMap<string, PlayerTag>;
   readonly onBack?: () => void;
+  /** The draft spot chosen on a sheet made without one. */
+  readonly onSpot?: (slot: number) => void;
   /** Told when Print is pressed (the Get ready list keeps what the sheet was printed for). */
   readonly onPrint?: () => void;
 }): JSX.Element {
@@ -647,8 +815,7 @@ export function Sheet(props: {
   const rows = rowsOf(served, board);
   const auction = served.advice.auction;
   const groups = tiersByPosition(rows, context, served.projections.standsInFor !== null);
-  const upcoming = myPickNumbers(context, slot).filter((p) => p.pickNo > snapshot.picksMade);
-  const windows = windowsOf(upcoming, rows, report, context.settings.teams);
+  const windows = windowsOf(picksToCome(snapshot, slot), rows, report, context.settings.teams);
   const standsIn = served.projections.standsInFor !== null;
   // Only what is printed counts for the marks, the key and "isn't on this sheet".
   const printed = [
@@ -659,22 +826,29 @@ export function Sheet(props: {
   const out = standsIn ? [] : targetsOut(rows, tags);
   return (
     <article class="cs-sheet" aria-label="Backup draft cheat sheet">
-      <SheetHead made={props.made} onBack={props.onBack} onPrint={props.onPrint} />
+      <SheetHead
+        made={props.made}
+        onBack={props.onBack}
+        onPrint={props.onPrint}
+        onSpot={props.onSpot}
+      />
       <MarksNote printed={printed} out={out} tags={tags} taken={takenIds(snapshot)} />
+      <Jumps groups={groups} picks={windows.length > 0} />
       <div class="cs-grid">
         {groups.map((g) => (
           <PositionCard key={g.position} group={g} auction={auction !== null} tags={tags} />
         ))}
       </div>
       <WindowsTable windows={windows} tags={tags} />
+      <DotKey windows={windows} predicted={report !== null} />
       {windows.length > 0 && report === null && (
         <p class="cs-foot">
-          No pick predictions{noOddsText(props.made)}: every window is a rougher guess from ADP.
+          No pick predictions{noOddsText(props.made)}, so every pick here is a rougher guess.
         </p>
       )}
       {windows.length === 0 && auction === null && (
         <p class="cs-foot">
-          No pick windows: the server has no pick predictions or ADP for this draft
+          No pick windows: there are no pick predictions or ADP for this draft
           {noOddsText(props.made)}.
         </p>
       )}
@@ -688,7 +862,7 @@ export function Sheet(props: {
         reaching for the next position. Printed from Handcuff
         {auction !== null &&
           "; prices are what the room is likely to pay up to the most worth bidding"}
-        . “Model” picks come from the server's pick predictions, “ADP” picks are rougher guesses.
+        .
       </p>
     </article>
   );

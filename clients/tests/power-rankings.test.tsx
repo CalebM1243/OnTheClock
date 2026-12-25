@@ -5,7 +5,13 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { PowerRankings as Power, PowerTeamOut } from "../src/core/api.gen";
 import type { TextStore } from "../src/dashboard/remembered";
 import { LeagueApp } from "../src/league/LeagueApp";
-import { PowerRankings, RankLine, allPlayRecord, movementText } from "../src/league/PowerRankings";
+import {
+  PowerRankings,
+  RankLine,
+  allPlayRecord,
+  movementText,
+  withoutAverage,
+} from "../src/league/PowerRankings";
 import { saveChoice, type LeagueFetch } from "../src/league/load";
 import { loadPower, looksLikePower } from "../src/league/power-load";
 
@@ -116,14 +122,19 @@ describe("power rankings", () => {
     expect(await screen.findByText("Power rankings after week 9")).toBeTruthy();
     const rows = screen.getAllByRole("listitem");
     expect(rows.map((r) => r.querySelector("strong")?.textContent)).toEqual([
-      "Rank 1: Ann's Aces",
-      "Rank 2: Bo",
-      "Rank 3: Team 3",
+      "Ann's Aces",
+      "Bo",
+      "Team 3",
     ]);
-    expect(screen.getByText("Still on top at 120.4 points a game.")).toBeTruthy();
+    expect(rows.map((r) => r.querySelector(".otl-place")?.textContent?.[0])).toEqual([
+      "1",
+      "2",
+      "3",
+    ]);
+    expect(rows[0]?.textContent).toContain("Still on top. 7-3 against everyone.");
     expect(screen.getByText("up 3 places")).toBeTruthy();
     expect(screen.getByText("down 1 place")).toBeTruthy();
-    expect(screen.getAllByText(/All-play 7-3/)).toHaveLength(3);
+    expect(screen.getAllByText(/7-3 against everyone/)).toHaveLength(3);
     expect(screen.getByRole("img", { name: "Rank by week: 5, 2" })).toBeTruthy();
   });
 
@@ -192,33 +203,26 @@ describe("power rankings", () => {
     render(
       <LeagueApp serverUrl="https://example.test" storage={store} fetch={fetch} now={() => 0} />,
     );
-    openTab("Power rankings");
+    await openTab("Power rankings");
     await waitFor(() => expect(screen.getByText("Power rankings after week 9")).toBeTruthy());
     expect(urls.some((u) => u.endsWith(`/sleeper/leagues/${LEAGUE}/power`))).toBe(true);
   });
 });
 
-describe("power rankings after one or two weeks", () => {
-  async function stats(history: number[]): Promise<string> {
-    const body = { ...POWER, teams: [team({ history })] };
-    render(
-      <PowerRankings
-        serverUrl="https://example.test"
-        fetch={() => Promise.resolve(answer(200, body))}
-        token={TOKEN}
-        platform="sleeper"
-        leagueId={LEAGUE}
-      />,
+describe("a team's sentence", () => {
+  it("leaves out the points a game, which stand beside it", () => {
+    expect(
+      withoutAverage(
+        "Still on top at 120.4 points a game, 3.0 points a week above average over the last 3 weeks.",
+      ),
+    ).toBe("Still on top, 3.0 points a week above average over the last 3 weeks.");
+    expect(
+      withoutAverage(
+        "Holds at 98.0 points a game, right at the league average over the last 2 weeks.",
+      ),
+    ).toBe("Holds steady, right at the league average over the last 2 weeks.");
+    expect(withoutAverage("First at 120.4 points, 9.1 above the league average in week 1.")).toBe(
+      "First at 120.4 points, 9.1 above the league average in week 1.",
     );
-    await screen.findByText(/All-play/);
-    return document.querySelector(".otl-power-stats")?.textContent ?? "";
-  }
-
-  it("leaves out last 3 until three weeks are in", async () => {
-    expect(await stats([1])).not.toContain("last 3");
-    cleanup();
-    expect(await stats([1, 1])).not.toContain("last 3");
-    cleanup();
-    expect(await stats([1, 1, 1])).toContain("last 3: 130.1");
   });
 });

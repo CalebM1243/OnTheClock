@@ -296,3 +296,26 @@ def _draft_night(room: Room, server: Server, proxy: ChaosProxy) -> None:
     # Through all of it the page was never told to give up.
     fatal = [e for e in panel.since(0) if e["ev"] == "capture" and e.get("fatal") is True]
     assert fatal == [], fatal
+
+
+@pytest.mark.chaos
+@pytest.mark.timeout(300)
+def test_a_finished_draft_left_open_starts_no_second_feed(
+    world: tuple[Room, Server, ChaosProxy],
+) -> None:
+    room, _server, _proxy = world
+    mark = room.panel.mark()
+    room.say(["STATE 1", f"SELECTING {room.on_clock} 30000"])
+    room.panel.first(mark, is_open, 60, "the first connection")
+    for first in range(0, len(room.picks), 24):
+        lines = [f"SELECTED {team} {player} 1" for team, player in room.picks[first : first + 24]]
+        room.made += len(lines)
+        room.say(lines)
+        time.sleep(0.6)
+    room.say(["STATE 2"])
+    # Long enough for nine heartbeats, each of which used to start the draft again.
+    time.sleep(95)
+    feeds = [
+        e for e in room.panel.since(mark) if e["ev"] == "capture" and e.get("kind") == "espnFeed"
+    ]
+    assert len(feeds) == 1, feeds

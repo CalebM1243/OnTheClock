@@ -4,6 +4,8 @@
  * league's past drafts (only the ones that repeat year to year) and, for Sleeper, who
  * the model expects them to take in rounds 1-2. Read-only.
  */
+import { Locked, SignInPage, useSignedOut } from "../site/SignInGate";
+import { Problem } from "../site/Problem";
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
@@ -12,12 +14,14 @@ import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/rem
 import { ageText, type LeagueFetch, type Platform } from "../league/load";
 import { LeagueBar } from "../site/LeagueBar";
 import { loadSetupWithLeague } from "../site/league-link";
+import { practiceHref } from "../site/practice-link";
 import { loadScouting, shareText, type Scouted } from "./load";
 import { EmptyState, PageTitle } from "../site/PageTitle";
+import { Empty } from "../site/Empty";
 import { PageHeader } from "../site/PageHeader";
-import { KeyForm } from "../site/KeyForm";
 import { GetExtension } from "../ui/GetExtension";
 import { PlayerPic } from "../ui/PlayerPic";
+import { PlayerOpener, Tap, type TapPlayer } from "../player/Tap";
 import { teamWash } from "../ui/team-colors";
 import { SiteFooter } from "../ui/SiteNav";
 
@@ -33,47 +37,57 @@ export function ScoutingApp(props: ScoutingAppProps): JSX.Element {
   const { storage } = props;
   const [token, setToken] = useState(() => loadRemembered(storage).token);
   const [setup, setSetup] = useState(() => loadSetupWithLeague(storage));
+  const [locked, setLocked] = useState<boolean | null>(null);
+  const signedOut = useSignedOut(token, locked !== null);
   const useKey = (key: string): void => {
     saveRemembered(storage, { ...loadRemembered(storage), token: key });
     setSetup(loadSetupWithLeague(storage));
     setToken(key);
+    setLocked(null);
   };
   const { source } = setup;
+  if (signedOut) {
+    return <SignInPage page="scouting" wrongKey={locked === true} onKey={useKey} />;
+  }
   return (
     <div class="ots-frame">
-      <PageHeader page={"scouting"} />
-      <PageTitle title="Scouting">
-        How the people in your league draft, and who they may take first.
-      </PageTitle>
-      <LeagueBar
-        setup={setup}
-        onChange={setSetup}
-        storage={storage}
-        serverUrl={props.serverUrl}
-        token={token}
-        fetch={props.fetch}
-        note="Scouting reads the league you choose here: its past drafts."
-      />
-      {source.kind === "typed" ? (
-        <section class="ots-card osc-summary" data-plain="rule">
-          <EmptyState>
-            <p>
-              Choose your league above (a Sleeper league link, or an ESPN league the extension read)
-              and its leaguemates' draft habits show here.
-              <GetExtension />
-            </p>
-          </EmptyState>
-        </section>
-      ) : (
-        <Scout
-          {...props}
+      <PlayerOpener platform="sleeper">
+        <PageHeader page={"scouting"} heading={null} />
+        <PageTitle line="How the people in your league draft, and who they may take first.">
+          Scouting
+        </PageTitle>
+        <LeagueBar
+          setup={setup}
+          onChange={setSetup}
+          storage={storage}
+          serverUrl={props.serverUrl}
           token={token}
-          onKey={useKey}
-          platform={source.kind}
-          leagueId={source.id}
+          fetch={props.fetch}
+          note="Scouting reads the league you choose here: its past drafts."
         />
-      )}
-      <SiteFooter />
+        {source.kind === "typed" ? (
+          <section class="ots-card osc-summary" data-plain="rule">
+            <EmptyState>
+              <p>
+                Choose your league above (a Sleeper league link, or an ESPN league the extension
+                read) and its leaguemates' draft habits show here.
+                <GetExtension />
+              </p>
+            </EmptyState>
+          </section>
+        ) : (
+          <Scout
+            {...props}
+            token={token}
+            onKey={useKey}
+            onLock={setLocked}
+            platform={source.kind}
+            leagueId={source.id}
+            mySlot={setup.settingsRead && setup.slot > 0 ? setup.slot : null}
+          />
+        )}
+        <SiteFooter />
+      </PlayerOpener>
     </div>
   );
 }
@@ -107,9 +121,20 @@ function useScouting(
 
 /** The chosen league's report. A Sleeper one is made on request; an ESPN one is the
  * report the server kept from the extension's last read of the league page. */
-function Scout(props: PartProps & { readonly platform: Platform; readonly leagueId: string }) {
+function Scout(
+  props: PartProps & {
+    readonly platform: Platform;
+    readonly leagueId: string;
+    /** The person's own first-round spot, when this league's settings told it. */
+    readonly mySlot: number | null;
+    readonly onLock: (wrongKey: boolean) => void;
+  },
+) {
   const [attempt, setAttempt] = useState(0);
   const scouted = useScouting(props, props.platform, props.leagueId, attempt);
+  if (scouted?.kind === "ok" && scouted.report.leaguemates.every((m) => m.seasons === 0)) {
+    return <NoPast {...props} report={scouted.report} />;
+  }
   return (
     <Body
       scouted={scouted}
@@ -118,9 +143,10 @@ function Scout(props: PartProps & { readonly platform: Platform; readonly league
           ? "Reading the league's past drafts… the first look can take half a minute."
           : "Loading the report…"
       }
-      onKey={props.onKey}
+      onLock={props.onLock}
       onRetry={() => setAttempt((n) => n + 1)}
       now={props.now}
+      mySlot={props.mySlot}
     />
   );
 }
@@ -128,9 +154,10 @@ function Scout(props: PartProps & { readonly platform: Platform; readonly league
 function Body(props: {
   readonly scouted: Scouted | null;
   readonly waiting: string;
-  readonly onKey: (key: string) => void;
+  readonly onLock: (wrongKey: boolean) => void;
   readonly onRetry: () => void;
   readonly now?: (() => number) | undefined;
+  readonly mySlot: number | null;
 }): JSX.Element {
   const { scouted } = props;
   if (scouted === null) {
@@ -148,21 +175,14 @@ function Body(props: {
     );
   }
   if (scouted.kind === "needs-key") {
-    return <KeyForm wrongKey={scouted.wrongKey} onKey={props.onKey} />;
+    return <Locked wrongKey={scouted.wrongKey} onLock={props.onLock} />;
   }
   if (scouted.kind === "problem") {
     return (
-      <div class="ots-status">
-        <p class="otd-problem" role="alert">
-          {scouted.message}
-        </p>
-        <button type="button" class="otl-refresh" onClick={props.onRetry}>
-          Try again
-        </button>
-      </div>
+      <Problem page what="the scouting report" message={scouted.message} onRetry={props.onRetry} />
     );
   }
-  return <Report report={scouted.report} now={(props.now ?? Date.now)()} />;
+  return <Report report={scouted.report} now={(props.now ?? Date.now)()} mySlot={props.mySlot} />;
 }
 
 /** "Read from ESPN 3 h ago" for a report the extension sent; "" for Sleeper. */
@@ -174,24 +194,86 @@ export function freshnessText(report: ScoutingReport, now: number): string {
 
 export function seasonsText(report: ScoutingReport): string {
   const seasons = report.seasonsRead;
-  if (seasons.length === 0) return "No past drafts of this league were found.";
+  if (seasons.length === 0) return "No past drafts to learn from yet";
   const noun = seasons.length === 1 ? "season" : "seasons";
   return `Read ${seasons.length} past ${noun} of this league (${seasons.join(", ")}).`;
+}
+
+/** By draft spot, then by name with "Team 2" before "Team 10". */
+export function inDraftOrder(mates: readonly LeaguemateReport[]): readonly LeaguemateReport[] {
+  return [...mates].sort(
+    (a, b) =>
+      (a.teamSlot ?? Infinity) - (b.teamSlot ?? Infinity) ||
+      a.teamName.localeCompare(b.teamName, "en", { numeric: true }),
+  );
+}
+
+/** What the server notes when the read of the past seasons failed (scouting/service.py). */
+const NOT_READ = "Past seasons could not be read";
+
+const readFailed = (report: ScoutingReport): boolean =>
+  report.notes.some((note) => note.startsWith(NOT_READ));
+
+const FAILED = "Past drafts couldn't be read just now";
+const FAILED_HELP = "Open this page again in a few minutes to see each manager's habits.";
+
+/** Why the page is empty, in one sentence; a read that failed is not a league without drafts. */
+function emptyWords(report: ScoutingReport, platform: Platform): readonly [string, string] {
+  if (readFailed(report)) return [FAILED, FAILED_HELP];
+  return [
+    "No past drafts to learn from yet",
+    platform === "espn"
+      ? "Each manager's habits show here once this league has an earlier draft and you open the league on ESPN in Chrome with Handcuff on."
+      : "Scouting needs one earlier draft of this league. After your first draft, each manager's habits show here.",
+  ];
+}
+
+/** No leaguemate has a past draft here. With a forecast of round 1 the page opens on it and
+ * says in one line where it comes from; without one: why it is empty and what to do. */
+function NoPast(props: {
+  readonly report: ScoutingReport;
+  readonly platform: Platform;
+  readonly leagueId: string;
+  readonly mySlot: number | null;
+}): JSX.Element {
+  const { report } = props;
+  if (firstRound(report).length > 0) {
+    const why = readFailed(report)
+      ? `${FAILED}, so these come from how people usually draft. ${FAILED_HELP}`
+      : "This league has no earlier draft, so these come from how people usually draft.";
+    return <Board report={report} mySlot={props.mySlot} why={why} />;
+  }
+  const [title, why] = emptyWords(report, props.platform);
+  return (
+    <>
+      <Empty
+        heading={title}
+        headingId="osc-empty-title"
+        action={{
+          label: "Practice against this league",
+          href: practiceHref(props.platform, props.leagueId),
+        }}
+      >
+        {why}
+      </Empty>
+      <Board report={report} mySlot={props.mySlot} />
+    </>
+  );
 }
 
 export function Report(props: {
   readonly report: ScoutingReport;
   readonly now?: number;
+  readonly mySlot?: number | null;
 }): JSX.Element {
   const { report } = props;
   const fresh = freshnessText(report, props.now ?? Date.now());
   return (
     <>
       <section class="ots-card osc-summary" data-plain="rule" aria-labelledby="osc-summary-title">
-        <h2 id="osc-summary-title" class="osc-kicker">
-          Before the draft
+        <h2 id="osc-summary-title" class="osc-headline">
+          {seasonsText(report)}
         </h2>
-        <p class="osc-headline">{seasonsText(report)}</p>
         {fresh !== "" && <p class="otl-note">{fresh}</p>}
         <details class="osc-fold">
           <summary>How this is figured</summary>
@@ -205,49 +287,105 @@ export function Report(props: {
           )}
         </details>
       </section>
-      <FirstRound report={report} />
-      <ul
-        class="osc-grid"
-        aria-label="Leaguemates"
-        data-no-past={report.leaguemates.every((m) => m.seasons === 0) || undefined}
-      >
-        {report.leaguemates.map((mate) => (
-          <li key={mate.managerId}>
-            <Mate mate={mate} rounds={report.earlyRounds} teams={report.teams} />
-          </li>
-        ))}
-      </ul>
+      <Board report={report} mySlot={props.mySlot ?? null} />
     </>
   );
 }
 
-/** Round 1 as a draft board: at each pick, who picks and the likeliest player. */
-function FirstRound(props: { readonly report: ScoutingReport }): JSX.Element | null {
+/** Whether a leaguemate's row has anything to say: a past draft or a predicted pick. */
+const known = (mate: LeaguemateReport): boolean => mate.seasons > 0 || mate.earlyPicks.length > 0;
+
+/** Round 1, then a row for each leaguemate that opens. */
+function Board(props: {
+  readonly report: ScoutingReport;
+  readonly mySlot: number | null;
+  /** Where the forecast comes from, when not from this league's drafts. */
+  readonly why?: string;
+}): JSX.Element {
   const { report } = props;
-  const spots = report.leaguemates
-    .flatMap((mate) => mate.earlyPicks.map((pick) => ({ mate, pick, player: pick.likely[0] })))
-    .filter((s) => s.pick.round === 1 && s.player !== undefined)
-    .sort((a, b) => a.pick.pickNo - b.pick.pickNo);
-  if (spots.length < 2) return null;
+  return (
+    <>
+      <FirstRound report={report} why={props.why} />
+      {report.leaguemates.some(known) && (
+        <ul class="ots-card osc-mates" aria-label="Leaguemates">
+          {inDraftOrder(report.leaguemates).map((mate) => (
+            <li key={mate.managerId}>
+              <Mate
+                mate={mate}
+                teams={report.teams}
+                past={report.leaguemates.some((m) => m.seasons > 0)}
+                mine={props.mySlot !== null && mate.teamSlot === props.mySlot}
+              />
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
+/** He, as the player view shows him from this page: only how often he went there. */
+function tapped(player: LikelyPick, pick: string): TapPlayer {
+  return {
+    ...player,
+    team: player.nflTeam,
+    facts: {
+      tiles: [
+        { name: `Goes at ${pick}`, value: shareText(player.probability), under: "of test drafts" },
+      ],
+      ways: [{ label: "See the tier list", href: "/app/board/" }],
+    },
+  };
+}
+
+interface Spot {
+  readonly team: string;
+  readonly pick: EarlyPick;
+  readonly player: LikelyPick;
+  /** "1.03" */
+  readonly at: string;
+}
+
+/** Each round 1 pick with a likeliest player, in order; none when there are fewer than two. */
+function firstRound(report: ScoutingReport): readonly Spot[] {
+  const spots = report.leaguemates.flatMap((mate) =>
+    mate.earlyPicks.flatMap((pick) => {
+      const player = pick.likely[0];
+      if (pick.round !== 1 || player === undefined) return [];
+      return [{ team: mate.teamName, pick, player, at: pickLabel(pick, report.teams) }];
+    }),
+  );
+  return spots.length < 2 ? [] : spots.sort((a, b) => a.pick.pickNo - b.pick.pickNo);
+}
+
+/** Round 1 as a draft board: at each pick, who picks and the likeliest player. */
+function FirstRound(props: {
+  readonly report: ScoutingReport;
+  readonly why: string | undefined;
+}): JSX.Element | null {
+  const { report, why } = props;
+  const spots = firstRound(report);
+  if (spots.length === 0) return null;
   return (
     <section class="osc-first" aria-labelledby="osc-first-title">
       <h2 id="osc-first-title">Round 1, likeliest player at each pick</h2>
+      {why !== undefined && <p class="osc-why">{why}</p>}
       <ol style={{ "--across": spots.length % 6 === 0 ? 6 : spots.length % 4 === 0 ? 4 : 5 }}>
-        {spots.map(
-          ({ mate, pick, player }) =>
-            player !== undefined && (
-              <li key={pick.pickNo} style={{ "--team": teamWash(player.nflTeam) }}>
-                <span class="osc-first-pick">
-                  <b>{pickLabel(pick, report.teams)}</b> {mate.teamName}
-                </span>
-                <PlayerPic source="sleeper" player={{ ...player, team: player.nflTeam }} />
-                <span class="osc-first-name">
-                  {player.name}
-                  <small>{shareText(player.probability)}</small>
-                </span>
-              </li>
-            ),
-        )}
+        {spots.map(({ team, pick, player, at }) => (
+          <li key={pick.pickNo} class="ot-taps" style={{ "--team": teamWash(player.nflTeam) }}>
+            <span class="osc-first-pick">
+              <b>{at}</b> {team}
+            </span>
+            <Tap
+              player={tapped(player, at)}
+              pic={<PlayerPic source="sleeper" player={{ ...player, team: player.nflTeam }} />}
+            />
+            <span class="osc-first-name">
+              {player.name}
+              <small>{shareText(player.probability)}</small>
+            </span>
+          </li>
+        ))}
       </ol>
     </section>
   );
@@ -256,51 +394,116 @@ function FirstRound(props: { readonly report: ScoutingReport }): JSX.Element | n
 /** How many of three dots a confidence fills. */
 const DOTS: Readonly<Record<string, number>> = { none: 0, low: 1, medium: 2, high: 3 };
 
+/** One leaguemate: a row that opens to habits and likely picks. The person's own is open. */
 function Mate(props: {
   readonly mate: LeaguemateReport;
-  readonly rounds: number;
   readonly teams: number;
+  /** Whether anyone here has a past draft: each row then says what is known of theirs. */
+  readonly past: boolean;
+  readonly mine: boolean;
 }): JSX.Element {
   const { mate } = props;
   const title = `osc-mate-${mate.managerId}`;
+  if (!known(mate)) {
+    return (
+      <article class="osc-mate" aria-labelledby={title}>
+        <div class="osc-row">
+          <RowTop {...props} title={title} />
+        </div>
+      </article>
+    );
+  }
   return (
-    <article class="ots-card osc-mate" aria-labelledby={title}>
-      <header class="osc-mate-head">
-        {mate.teamSlot !== null && <span class="osc-slot">Pick {mate.teamSlot}</span>}
-        <h2 id={title}>{mate.teamName}</h2>
-      </header>
-      <p class={`osc-confidence osc-${mate.confidence}`}>
-        <span class={`osc-dots osc-dots-${DOTS[mate.confidence] ?? 0}`} aria-hidden="true">
-          <i />
-          <i />
-          <i />
+    <article class="osc-mate" aria-labelledby={title}>
+      <details open={props.mine}>
+        <summary class="osc-row">
+          <RowTop {...props} title={title} />
+        </summary>
+        <div class="osc-open">
+          {mate.seasons > 0 && <Habits mate={mate} />}
+          {mate.earlyPicks.length > 0 && <Early mate={mate} teams={props.teams} />}
+        </div>
+      </details>
+    </article>
+  );
+}
+
+/** A row's closed face: pick, team, what is known of the past, the likeliest first pick. */
+function RowTop(props: {
+  readonly mate: LeaguemateReport;
+  readonly past: boolean;
+  readonly mine: boolean;
+  readonly title: string;
+}): JSX.Element {
+  const { mate, mine, past } = props;
+  const first = mate.earlyPicks.find((pick) => pick.likely.length > 0)?.likely[0];
+  return (
+    <>
+      {mate.teamSlot !== null && (
+        <span class="osc-slot">
+          <span class="ot-sr">Pick </span>
+          {mate.teamSlot}
         </span>
-        {mate.confidenceText}
-      </p>
-      {mate.habits.length > 0 && (
+      )}
+      <span class="osc-who">
+        <h2 id={props.title}>
+          {mate.teamName}
+          {mine && " (you)"}
+        </h2>
+        {past || first === undefined ? (
+          <Confidence mate={mate} />
+        ) : (
+          <span class="osc-under">{first.name}</span>
+        )}
+      </span>
+      {first !== undefined && (
+        <span class="osc-top" title={likelyText(first)}>
+          <PlayerPic source="sleeper" player={{ ...first, team: first.nflTeam }} size="s" />
+          {past && <span class="ot-sr">{first.name} </span>}
+          <b>{shareText(first.probability)}</b>
+        </span>
+      )}
+    </>
+  );
+}
+
+function Confidence({ mate }: { readonly mate: LeaguemateReport }): JSX.Element {
+  return (
+    <span class="osc-under">
+      <span class={`osc-dots osc-dots-${DOTS[mate.confidence] ?? 0}`} aria-hidden="true">
+        <i />
+        <i />
+        <i />
+      </span>
+      {mate.confidenceText}
+    </span>
+  );
+}
+
+/** The habits that repeat from season to season, and the ones that don't. */
+function Habits({ mate }: { readonly mate: LeaguemateReport }): JSX.Element {
+  return (
+    <div class="osc-past">
+      {mate.habits.length > 0 ? (
         <ul class="osc-habits" aria-label={`${mate.teamName}: habits that repeat`}>
           {mate.habits.map((habit) => (
             <li key={habit.key}>{habit.text}</li>
           ))}
         </ul>
-      )}
-      {mate.seasons > 0 && mate.habits.length === 0 && (
+      ) : (
         <p class="osc-quiet">Nothing stands out from the league in their past drafts.</p>
       )}
       {mate.noPattern.length > 0 && (
         <details class="osc-quiet osc-nopattern">
           <summary>
             <span class="osc-tag">No pattern</span> {mate.noPattern.length} habit
-            {mate.noPattern.length === 1 ? "" : "s"} don't repeat
+            {mate.noPattern.length === 1 ? " doesn't" : "s don't"} repeat
           </summary>
-          {mate.noPattern.join(", ")}: these don't repeat from one season to the next, so they
-          aren't shown.
+          {mate.noPattern.join(", ")}: not shown, because it doesn't repeat from one season to the
+          next.
         </details>
       )}
-      {mate.earlyPicks.length > 0 && (
-        <EarlyTable mate={mate} rounds={props.rounds} teams={props.teams} />
-      )}
-    </article>
+    </div>
   );
 }
 
@@ -317,55 +520,49 @@ export function likelyText(player: LikelyPick): string {
   return `${name} ${shareText(player.probability)}`;
 }
 
-function EarlyTable(props: {
-  readonly mate: LeaguemateReport;
-  readonly rounds: number;
-  readonly teams: number;
-}): JSX.Element {
-  const { mate, rounds, teams } = props;
+/** The likeliest players at each of a team's early picks. */
+function Early(props: { readonly mate: LeaguemateReport; readonly teams: number }): JSX.Element {
+  const { mate, teams } = props;
   return (
-    <table class="otl-table osc-early">
-      <caption>Likely picks, rounds 1-{rounds}</caption>
-      <thead>
-        <tr>
-          <th scope="col">Pick</th>
-          <th scope="col">Likeliest players (share of simulated drafts)</th>
-        </tr>
-      </thead>
-      <tbody>
+    <div class="osc-early">
+      <h3>Likely picks</h3>
+      <p class="osc-quiet">How often each went there in our test drafts.</p>
+      <ul class="osc-rounds">
         {mate.earlyPicks.map((pick) => (
-          <tr key={pick.pickNo}>
-            <th scope="row">{pickLabel(pick, teams)}</th>
-            <td>
-              {pick.likely.length === 0 ? (
-                "—"
-              ) : (
-                <div class="osc-likely">
-                  {pick.likely.map((player) => (
-                    <div key={player.name} class="osc-lp" title={likelyText(player)}>
-                      <PlayerPic
-                        source="sleeper"
-                        player={{ ...player, team: player.nflTeam }}
-                        size="s"
-                      />
-                      <span class="osc-lp-name">
-                        {player.name}{" "}
-                        <small>
-                          {[player.position, player.nflTeam].filter((p) => p !== null).join(" · ")}
-                        </small>
-                      </span>
-                      <span class="osc-lp-bar" aria-hidden="true">
-                        <i style={{ width: `${Math.round(player.probability * 100)}%` }} />
-                      </span>
-                      <b>{shareText(player.probability)}</b>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </td>
-          </tr>
+          <li key={pick.pickNo}>
+            <h4>{pickLabel(pick, teams)}</h4>
+            {pick.likely.length === 0 ? (
+              "—"
+            ) : (
+              <ul class="osc-likely" aria-label={`At ${pickLabel(pick, teams)}`}>
+                {pick.likely.map((player) => (
+                  <Likely key={player.name} player={player} at={pickLabel(pick, teams)} />
+                ))}
+              </ul>
+            )}
+          </li>
         ))}
-      </tbody>
-    </table>
+      </ul>
+    </div>
+  );
+}
+
+function Likely(props: { readonly player: LikelyPick; readonly at: string }): JSX.Element {
+  const { player } = props;
+  return (
+    <li class="osc-lp ot-taps" title={likelyText(player)}>
+      <Tap
+        player={tapped(player, props.at)}
+        pic={<PlayerPic source="sleeper" player={{ ...player, team: player.nflTeam }} size="s" />}
+      />
+      <span class="osc-lp-name">
+        {player.name}{" "}
+        <small>{[player.position, player.nflTeam].filter((p) => p !== null).join(" · ")}</small>
+      </span>
+      <span class="osc-lp-bar" aria-hidden="true">
+        <i style={{ width: `${Math.round(player.probability * 100)}%` }} />
+      </span>
+      <b>{shareText(player.probability)}</b>
+    </li>
   );
 }

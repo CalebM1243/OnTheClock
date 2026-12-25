@@ -69,6 +69,9 @@ jobs:
       - name: The deploy picks the newest commit on main whose checks passed
         timeout-minutes: 2
         run: python3 deploy/tests/test_deploy_target.py
+      - name: The quiet-hour deploy runs once a day at 4:17 AM Central
+        timeout-minutes: 2
+        run: python3 deploy/tests/test_quiet_hour.py
       - name: The health check starts its next run only after a real wait
         timeout-minutes: 2
         run: python3 deploy/tests/test_health_chain.py

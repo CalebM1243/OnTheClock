@@ -36,6 +36,8 @@ import { TAP_BACKLOG, TAP_LINES } from "./espn-tap";
 export interface CaptureWindow {
   readonly location: { readonly href: string; readonly origin: string };
   addEventListener(type: "message", listener: (event: MessageEvent) => void): void;
+  /** `online` is the window's own; `visibilitychange` bubbles up to it. */
+  addEventListener(type: "online" | "visibilitychange", listener: () => void): void;
   postMessage(message: unknown, origin: string): void;
 }
 
@@ -53,7 +55,14 @@ export interface CaptureDeps {
   readonly fetch: (
     url: string,
     init: RequestInit,
-  ) => Promise<{ ok: boolean; status: number; json(): Promise<unknown> }>;
+  ) => Promise<{
+    ok: boolean;
+    status: number;
+    headers?: { get(name: string): string | null };
+    json(): Promise<unknown>;
+  }>;
+  /** Whether the page is hidden now (default: never). */
+  readonly hidden?: () => boolean;
   readonly connect: () => CapturePortLike;
   readonly setTimeout: (callback: () => void, ms: number) => unknown;
   readonly clearTimeout: (handle: unknown) => void;
@@ -79,6 +88,32 @@ export const REREAD_EVERY_MS = 60_000;
 export const MAX_REREADS = 20;
 /** The feed is not started again this soon after our own turn starts. */
 export const TURN_HOLD_MS = 5_000;
+/** The waits between the first tries at the league: ESPN stumbles when drafts begin,
+ * and without the league there is no panel. After these, the reread times. */
+export const LEAGUE_RETRY_MS = [1_000, 3_000] as const;
+/** The least time between two reads of the league after those first tries. */
+export const LEAGUE_GAP_MS = 10_000;
+/** The longest `Retry-After` kept to. */
+const MAX_RETRY_AFTER_MS = 5 * 60_000;
+export const SIGN_IN_PROBLEM =
+  "Could not read this league from ESPN. Are you signed in to ESPN in this browser?";
+export const NOT_ANSWERING = "ESPN isn't answering. Trying again…";
+export const UNKNOWN_LEAGUE = "ESPN doesn't know this league. Reload the page to try again.";
+
+/** ESPN answered, but not with what was asked for. */
+class EspnAnswer extends Error {
+  constructor(
+    readonly status: number,
+    readonly retryAfterMs: number,
+  ) {
+    super(`ESPN answered ${status}`);
+  }
+}
+
+function retryAfterMs(value: string | null | undefined): number {
+  if (value === null || value === undefined || !/^\d{1,4}$/.test(value)) return 0;
+  return Math.min(MAX_RETRY_AFTER_MS, Number(value) * 1000);
+}
 type Json = Record<string, unknown>;
 type Start = Extract<CaptureToWorker, { kind: "espnStart" }>;
 /** A start and what it was made from, to go back to if a fuller one is refused. */
@@ -118,6 +153,10 @@ export class EspnCapture {
   private ownTurnAt: number | null = null;
   private backlogSeen = false;
   private dead = false;
+  /** The draft is over: a worker that stopped is left alone until a pick or a bid. */
+  private finished = false;
+  /** Waiting for the person to come back to the page (ESPN refused the read). */
+  private wake: (() => void) | null = null;
 
   constructor(private readonly deps: CaptureDeps) {
     this.room = draftRoomFromUrl(deps.window.location.href, deps.today);
@@ -128,6 +167,11 @@ export class EspnCapture {
     if (this.room === null) return;
     const win = this.deps.window;
     win.addEventListener("message", (event) => this.heard(event));
+    const lookedAt = (): void => {
+      if (!(this.deps.hidden?.() ?? false)) this.wake?.();
+    };
+    win.addEventListener("online", lookedAt);
+    win.addEventListener("visibilitychange", lookedAt);
     // The tap started first and kept what it heard; ask for it.
     win.postMessage({ kind: TAP_BACKLOG }, win.location.origin);
     this.openPort();
@@ -209,8 +253,14 @@ export class EspnCapture {
       this.lines.splice(0, drop);
       this.given = Math.max(0, this.given - drop);
     }
-    if (urgent) this.flushNow();
-    else this.scheduleFlush();
+    if (urgent) {
+      this.finished = false;
+      // A stopped worker knows nothing: opening says the league and every line again.
+      if (this.port === null && this.reconnectTimer === null && this.start !== null) {
+        this.openPort();
+      }
+      this.flushNow();
+    } else this.scheduleFlush();
   }
 
   private watchTurn(line: string): void {
@@ -242,7 +292,7 @@ export class EspnCapture {
           signal: controller.signal,
         });
         if (reply.ok) return await reply.json();
-        last = new Error(`ESPN answered ${reply.status}`);
+        last = new EspnAnswer(reply.status, retryAfterMs(reply.headers?.get("Retry-After")));
         if (reply.status === 401 || reply.status === 403 || reply.status === 404) break;
       } catch (error) {
         last = error;
@@ -254,16 +304,51 @@ export class EspnCapture {
     throw last instanceof Error ? last : new Error("ESPN could not be read");
   }
 
+  /**
+   * The league, however long it takes: without it there is no panel. A few quick
+   * tries, then slow ones while ESPN doesn't answer. If ESPN refuses (signed out),
+   * the next try is when the page is looked at again or the network comes back. The
+   * room's lines are kept meanwhile. Undefined: given up (no such league, or stopped).
+   */
+  private async leagueWhenItCan(room: DraftRoom): Promise<unknown> {
+    let misses = 0;
+    while (!this.dead) {
+      const askedAt = this.now();
+      try {
+        return await this.readJson(leagueUrl(room), {}, 1);
+      } catch (error) {
+        if (this.dead) break;
+        const status = error instanceof EspnAnswer ? error.status : null;
+        if (status === 404) {
+          this.setProblem(UNKNOWN_LEAGUE, true);
+          break;
+        }
+        if (status === 401 || status === 403) {
+          this.setProblem(SIGN_IN_PROBLEM, true);
+          await new Promise<void>((resolve) => (this.wake = resolve));
+          this.wake = null;
+          const left = askedAt + LEAGUE_GAP_MS - this.now();
+          if (left > 0) await this.wait(left);
+          continue;
+        }
+        let wait: number | undefined = LEAGUE_RETRY_MS[misses];
+        if (wait === undefined) {
+          this.setProblem(NOT_ANSWERING, false);
+          wait = REREAD_FIRST_MS[misses - LEAGUE_RETRY_MS.length] ?? REREAD_EVERY_MS;
+        }
+        misses += 1;
+        await this.wait(Math.max(wait, error instanceof EspnAnswer ? error.retryAfterMs : 0));
+      }
+    }
+    return undefined;
+  }
+
   private async readLeague(room: DraftRoom): Promise<void> {
-    let league: unknown;
-    try {
-      league = await this.readJson(leagueUrl(room));
-    } catch {
-      this.setProblem(
-        "Could not read this league from ESPN. Are you signed in to ESPN in this browser?",
-        true,
-      );
-      return;
+    const league = await this.leagueWhenItCan(room);
+    if (league === undefined || this.dead) return;
+    if (this.problem !== null) {
+      this.problem = null;
+      this.deps.onChange?.();
     }
     const reads: PlayerReads = { players: null, rankings: null };
     await this.readMissing(room, reads, READ_TRIES);
@@ -405,6 +490,7 @@ export class EspnCapture {
       port = this.deps.connect();
     } catch {
       this.setProblem("Handcuff was updated: reload this page.", true);
+      this.dead = true; // nothing read from here can reach the worker any more
       return;
     }
     this.port = port;
@@ -422,9 +508,11 @@ export class EspnCapture {
 
   private portLost(): void {
     this.port = null;
-    if (this.dead || this.reconnectTimer !== null) return;
+    if (this.dead || this.finished || this.reconnectTimer !== null) return;
     this.portFailures += 1;
-    if (this.portFailures > MAX_PORT_FAILURES) {
+    // Before the league is read the worker has nothing to answer, and may be stopped
+    // for being idle any number of times: keep connecting then.
+    if (this.portFailures > MAX_PORT_FAILURES && this.start !== null) {
       this.setProblem("Lost touch with the extension: reload this page.", true);
       return;
     }
@@ -451,8 +539,11 @@ export class EspnCapture {
       this.feedId = message.feedId;
       this.slot = Number.isInteger(message.slot) ? message.slot : null;
       this.accepted = this.sent();
+      this.finished = false;
       this.problem = null;
       this.deps.onChange?.();
+    } else if (message.kind === "espnFinished") {
+      this.finished = true;
     } else if (message.kind === "espnRefused" && this.earlier !== null) {
       // The worker went back to that start; say it again if the worker restarts.
       this.start = this.earlier.start;

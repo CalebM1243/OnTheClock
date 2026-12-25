@@ -83,6 +83,7 @@ class Rig {
   settings: ServerSettings = { serverUrl: "https://otc.example.test", token: "t".repeat(40) };
   settingsFail = false;
   readonly logs: string[] = [];
+  readonly over: boolean[] = [];
   readonly relay: EspnRelay;
 
   constructor(
@@ -118,6 +119,7 @@ class Rig {
         }),
       timers: this.timers,
       log: (text) => this.logs.push(text),
+      over: (_port, over) => this.over.push(over),
       ...options,
     });
   }
@@ -479,7 +481,7 @@ describe("EspnRelay", () => {
       await settle();
       expect(port.last).toEqual({
         kind: "espnProblem",
-        detail: "The server is switched off; trying again.",
+        detail: "We're switched off; trying again.",
         fatal: false,
       });
       expect(rig.call.url).toContain(FEED);
@@ -504,9 +506,112 @@ describe("EspnRelay", () => {
     await settle();
     expect(port.last).toEqual({
       kind: "espnProblem",
-      detail: "The server is switched off; trying again.",
+      detail: "We're switched off; trying again.",
       fatal: false,
     });
+  });
+
+  it("asks for nothing more once the server says the draft is complete", async () => {
+    const rig = new Rig();
+    const port = await rig.page();
+    await rig.startFeed(port);
+    rig.lines(port, ["SELECTED 1 2 3"]);
+    await rig.tick(FLUSH_DELAY_MS);
+    rig.call.answer(200, { complete: true });
+    await settle();
+    const count = rig.calls.length;
+    rig.lines(port, ["CLOCK 1 0"]);
+    await rig.tick(10 * 60_000);
+    expect(rig.calls).toHaveLength(count);
+    expect(port.closed).toBe(false);
+    expect(port.told.at(-1)).toEqual({ kind: "espnFinished" });
+    expect(rig.over).toEqual([true]);
+  });
+
+  it("wakes a finished draft for a pick: one new feed, told every line", async () => {
+    const rig = new Rig();
+    const port = await rig.page();
+    await rig.startFeed(port);
+    rig.lines(port, ["SELECTED 1 2 3"]);
+    await rig.tick(FLUSH_DELAY_MS);
+    rig.call.answer(200, { complete: true });
+    await settle();
+    rig.lines(port, ["SELECTING 2", "SELECTED 2 3 4"]);
+    await rig.tick(MIN_BATCH_GAP_MS);
+    expect(rig.call.url).toContain(FEED);
+    rig.call.answer(404, { detail: "gone" });
+    await settle();
+    await rig.startFeed(port, FEED_2);
+    await rig.tick(0);
+    expect(rig.call.body.lines).toEqual(["SELECTED 1 2 3", "SELECTING 2", "SELECTED 2 3 4"]);
+    rig.call.answer(200, { complete: true });
+    await settle();
+    const count = rig.calls.length;
+    await rig.tick(10 * 60_000);
+    expect(rig.calls).toHaveLength(count);
+    expect(rig.calls.filter((c) => c.url.endsWith("/feeds"))).toHaveLength(2);
+  });
+
+  it("goes on with a finished board's feed when it takes the pick", async () => {
+    const rig = new Rig();
+    const port = await rig.page();
+    await rig.startFeed(port);
+    rig.lines(port, ["SELECTED 1 2 3"]);
+    await rig.tick(FLUSH_DELAY_MS);
+    rig.call.answer(200, { complete: true });
+    await settle();
+    rig.lines(port, ["SELECTED 2 3 4"]);
+    await rig.tick(MIN_BATCH_GAP_MS);
+    rig.call.answer(200, { complete: false });
+    await settle();
+    await rig.tick(HEARTBEAT_MS);
+    expect(rig.call.body.lines).toEqual([]);
+  });
+
+  it("falls silent on a page opened after the draft ended", async () => {
+    const rig = new Rig();
+    const port = await rig.page();
+    rig.lines(port, ["INIT {}", "CLOCK 1 0"]);
+    await rig.startFeed(port);
+    await rig.tick(0);
+    rig.call.answer(200, { complete: true });
+    await settle();
+    const count = rig.calls.length;
+    await rig.tick(10 * 60_000);
+    expect(rig.calls).toHaveLength(count);
+  });
+
+  it("sends the picks a complete answer had not reached", async () => {
+    const rig = new Rig();
+    const port = await rig.page();
+    const lines = Array.from({ length: BATCH }, (_, i) => `CLOCK ${i}`);
+    rig.lines(port, lines);
+    rig.lines(port, ["SELECTED 2 3 4"]);
+    await rig.startFeed(port);
+    await rig.tick(0);
+    rig.call.answer(200, { complete: true });
+    await settle();
+    await rig.tick(MIN_BATCH_GAP_MS);
+    expect(rig.call.body.lines).toEqual(["SELECTED 2 3 4"]);
+  });
+
+  it("does not forget earlier restarts on an answer that says complete", async () => {
+    const rig = new Rig({ maxRestarts: 1 });
+    const port = await rig.page();
+    await rig.startFeed(port);
+    rig.lines(port, ["SELECTED 1 2 3"]);
+    await rig.tick(FLUSH_DELAY_MS);
+    rig.call.answer(404, {});
+    await settle();
+    await rig.startFeed(port, FEED_2);
+    await rig.tick(0);
+    rig.call.answer(200, { complete: true });
+    await settle();
+    rig.lines(port, ["SELECTED 2 3 4"]);
+    await rig.tick(MIN_BATCH_GAP_MS);
+    rig.call.answer(404, {});
+    await settle();
+    expect(port.last).toMatchObject({ kind: "espnProblem", fatal: true });
   });
 
   it("gives up after too many restarts", async () => {
@@ -546,7 +651,7 @@ describe("EspnRelay", () => {
     await settle();
     expect(port.last).toEqual({
       kind: "espnProblem",
-      detail: "The server can't be reached; trying again.",
+      detail: "We can't connect; trying again.",
       fatal: false,
     });
     await rig.tick(999);
@@ -555,7 +660,7 @@ describe("EspnRelay", () => {
     expect(rig.calls).toHaveLength(2);
     rig.call.answer(503, {}, { "Retry-After": "7" });
     await settle();
-    expect(port.last).toMatchObject({ detail: "The server is busy; trying again." });
+    expect(port.last).toMatchObject({ detail: "We're busy right now; trying again." });
     await rig.tick(6999);
     expect(rig.calls).toHaveLength(2);
     await rig.tick(1);
@@ -579,13 +684,9 @@ describe("EspnRelay", () => {
   });
 
   it.each([
-    [
-      401,
-      undefined,
-      "The server did not accept your sign-in or access key. Open the settings to sign in again.",
-    ],
+    [401, undefined, "You're not signed in any more. Open the settings and sign in again."],
     [422, { detail: "this league can't be followed" }, "this league can't be followed"],
-    [400, undefined, "the server answered 400"],
+    [400, undefined, "Something went wrong on our side. Try again in a minute. (400)"],
   ])("tells the page when the server refuses the league (%i)", async (status, body, detail) => {
     const rig = new Rig();
     const port = await rig.page();
@@ -688,8 +789,7 @@ describe("EspnRelay", () => {
       rig.call.answer(401, {});
       await settle();
       expect(port.last).toMatchObject({
-        detail:
-          "The server did not accept your sign-in or access key. Open the settings to sign in again.",
+        detail: "You're not signed in any more. Open the settings and sign in again.",
       });
     },
   );
@@ -704,14 +804,14 @@ describe("EspnRelay", () => {
     await settle();
     expect(port.last).toEqual({
       kind: "espnProblem",
-      detail: "The server is busy; trying again.",
+      detail: "We're busy right now; trying again.",
       fatal: false,
     });
     await rig.tick(1000);
     expect(rig.call.body.lines).toEqual(["A", "B"]);
     rig.call.fail();
     await settle();
-    expect(port.last).toMatchObject({ detail: "The server can't be reached; trying again." });
+    expect(port.last).toMatchObject({ detail: "We can't connect; trying again." });
     await rig.tick(2000);
     expect(rig.call.body.lines).toEqual(["A", "B"]);
     rig.call.answer(200, {});
@@ -808,7 +908,7 @@ describe("EspnRelay", () => {
     expect(rig.calls).toHaveLength(0);
     expect(port.last).toEqual({
       kind: "espnProblem",
-      detail: "No server has been set up yet.",
+      detail: "Nothing is set up yet.",
       fatal: true,
     });
     rig.settings = { serverUrl: "ftp://x", token: "" };

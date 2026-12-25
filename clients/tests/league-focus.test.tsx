@@ -48,6 +48,8 @@ function open(start: string) {
   storage.setItem("ontheclock.dashboard.v1", JSON.stringify({ token: TOKEN }));
   savePlatform(storage, "espn");
   storage.setItem("ontheclock.league.espn.v1", "1249989");
+  // As on a second visit: the league is known not to be a guillotine one.
+  storage.setItem("ontheclock.league.guillotine.v1", JSON.stringify({ "espn:1249989": false }));
   const fetch: LeagueFetch = (url) => {
     const reply = (status: number, body: unknown) =>
       Promise.resolve({ status, json: () => Promise.resolve(body) });
@@ -98,7 +100,7 @@ describe("keyboard focus on the League page", () => {
     expect(document.activeElement).toBe(document.body);
     const heading = document.createElement("h2");
     heading.textContent = "Your title chance";
-    document.querySelector(".otl-tabs")?.after(heading);
+    document.querySelector(".otl-stick")?.after(heading);
     await waitFor(() => expect(document.activeElement).toBe(heading));
     expect(heading.getAttribute("tabindex")).toBe("-1");
     expect(scroll).toHaveBeenCalledWith(0, 0);
@@ -119,7 +121,7 @@ describe("keyboard focus on the League page", () => {
     await waitFor(() => expect(document.title).toBe("Playoff odds - Handcuff"));
     const heading = document.createElement("h2");
     heading.textContent = "Your title chance";
-    document.querySelector(".otl-tabs")?.after(heading);
+    document.querySelector(".otl-stick")?.after(heading);
     await waitFor(() => expect(document.activeElement).toBe(heading));
   });
 
@@ -178,7 +180,7 @@ describe("which heading takes focus, and for how long it waits", () => {
         press("Playoff odds");
         await vi.advanceTimersByTimeAsync(late);
         const heading = document.createElement("h2");
-        document.querySelector(".otl-tabs")?.after(heading);
+        document.querySelector(".otl-stick")?.after(heading);
         await vi.advanceTimersByTimeAsync(10);
         expect(document.activeElement === heading).toBe(focused);
         heading.remove();

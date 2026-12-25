@@ -16,6 +16,7 @@ The table below is the summary, with the PC-side copies.
 | Signed-in sessions (browser cookie or extension) | `accounts.sqlite3` | SHA-256 of the token only; end after 30 days unused, 180 days at most, and at once when the account is disabled, deleted or its email leaves the invite list |
 | Invite list (emails allowed to sign in) | `accounts.sqlite3`; the operator's own emails in `ONTHECLOCK_ADMIN_EMAILS` | Sealed like account emails; shown only on the operator's admin page. With open sign-up (off by default) each new person is added to it; production won't start open without `ONTHECLOCK_DATA_KEY` |
 | Shared league drafts (a private league's past seasons, saved only after a member presses "Share past drafts"; draft-room and scouting reads then refresh them) | `imports.sqlite3` on the Railway volume | Ids are keyed hashes (`ONTHECLOCK_IMPORT_SALT`); each draft sealed with AES-256-GCM (`ONTHECLOCK_DATA_KEY`). Both secrets are Railway variables, never on the volume. A season not read again for 3 years is deleted (`RETENTION`); copies already exported into the training corpus are not, and follow the removal runbook below |
+| Claude connector (`ONTHECLOCK_CONNECTOR`, docs/CONNECTOR.md): connections and their tokens, and the Sleeper username given on the consent page | `connector.sqlite3` on the volume | SHA-256 of tokens only (256 random bits each); the username sealed (AES-256-GCM). Tokens open `/mcp` only and are checked against the account on every call; owner's admin email only; `ONTHECLOCK_CONNECTOR=off` is the kill switch. Pending codes live in memory, 60 seconds, one use |
 | Profile exclusion list (who must not be profiled) | the deploy bundle / PC `~/.ontheclock/profile_exclusions` | Keyed hashes only (profile salt) |
 | Training corpus (crawled public Sleeper drafts), **every copy**: | | Ids are keyed hashes under the corpus salt (`~/.ontheclock/corpus_salt`); never committed to the repository |
 | - the big crawl | PC `data\sleeper-big` | as above |
@@ -253,9 +254,6 @@ machine was attacked with two accounts, a signed-in browser session and no key a
 
 Known and accepted while sign-up is closed (the default); decide again before turning on open sign-up (`ONTHECLOCK_SIGNUP=open`, [DEPLOY.md](DEPLOY.md#opening-sign-up-to-anyone)):
 
-* **Who is picking.** Anyone with an account who watches a Sleeper draft can say that a
-  team is on autopick or back, and that changes the predictions of everyone watching the
-  same draft on this server. ESPN drafts take it only from the account that started them.
 * **Imported ESPN drafts are believed.** Any account can send past drafts for any league
   id, and the operator's export keeps the newest copy of a season. Nothing trains on them
   today. Before anything does, have the export compare copies from different accounts.
@@ -348,6 +346,18 @@ The merges after PR 835 (through PR 897) were read and tried on a local server.
 * **Copies to the PC** need the admin or models token and take only exact file names.
 * **The draft-night backup** listens on that PC only and runs without accounts or secrets.
 * **Dependencies and secrets.** `pip-audit`, `npm audit` and the secret scan find nothing.
+
+### Fixed for open sign-up: who is picking
+
+What an account says about who is picking for a team (on autopick, or there) used to be
+shared by everyone watching the same draft, so a leaguemate could mark teams wrongly to
+spoil your odds. It is now kept per account and draft (issue #1110): it changes only the
+odds and advice of the account that said it, accounts with the same marks share one
+simulation, at most four different sets are simulated per draft at once, and it is
+dropped with the account. The numbers are constants, not settings (`MAX_WORD_SETS = 4`
+sets per draft, `PRESENCE_PER_ACCOUNT = 8` drafts per account, both in
+`sessions/predictions.py`), so changing either is a deliberate edit. `test_marks_per_account.py` covers two accounts on one Sleeper
+draft and on one ESPN league.
 
 ## Live news checks between picks (money)
 

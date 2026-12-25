@@ -615,12 +615,12 @@ function canStart(
   return mode === "espn" ? espn !== null : league.league !== null && league.team !== null;
 }
 
-function Intro(): JSX.Element {
+/** Who the other teams are, under the button. */
+function About(): JSX.Element {
   return (
-    <p>
-      Draft a whole league from your phone or computer, snake or auction. The other teams draft the
-      way our pick model expects people to (in an auction, they bid the way real rooms pay), and the
-      panel helps you just as it does live.
+    <p class="otp-about">
+      The other teams draft the way our pick model expects people to. In an auction, they bid the
+      way real rooms pay.
     </p>
   );
 }
@@ -747,7 +747,6 @@ export function SetupForm(props: {
         else void start();
       }}
     >
-      <Intro />
       <SetupBody
         api={props.api}
         mode={mode}
@@ -771,6 +770,7 @@ export function SetupForm(props: {
         asking={asking ? { kept: props.keptPicks ?? 0, onNo: () => setAsking(false) } : null}
         button={{ disabled: !ready || busy, busy, signedOut: signing.signedOut }}
       />
+      <About />
     </form>
   );
 }

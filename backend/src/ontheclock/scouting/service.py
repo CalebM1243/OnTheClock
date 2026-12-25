@@ -2,10 +2,11 @@
 
 A report reads the league's current draft, up to three earlier seasons of the league
 (the patient Sleeper client: a dozen calls), and, when the coming draft's order is set
-and the server has a pick model, simulates rounds 1-2 once. Reports are kept for
-:data:`KEEP_SECONDS` per league (a page reload doesn't read Sleeper again), at most
-:data:`MAX_KEPT` of them, and one league's report is made once however many ask at the
-same time.
+and the server has a pick model, simulates rounds 1-2 once. While the pick model's draft
+positions are an earlier season's than the draft's, the draft room's current list brings
+them up to date, as for a live draft. Reports are kept for :data:`KEEP_SECONDS` per league
+(a page reload doesn't read Sleeper again), at most :data:`MAX_KEPT` of them, and one
+league's report is made once however many ask at the same time.
 
 The rules of the pick predictions' history apply (:mod:`ontheclock.sessions.history`):
 without the list of people who asked not to be profiled, no past drafts are read.
@@ -17,7 +18,7 @@ import asyncio
 import logging
 import time
 from collections import OrderedDict
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 
 from ontheclock.adapters.errors import AdapterError
@@ -39,6 +40,7 @@ from ontheclock.prediction.priors import PastDraft, starting_points
 from ontheclock.privacy import ExclusionList
 from ontheclock.scouting.report import Leaguemate, ScoutingReport, build_report
 from ontheclock.sessions.history import HistorySettings
+from ontheclock.sessions.predictions import RoomListSource
 
 log = logging.getLogger(__name__)
 
@@ -47,6 +49,9 @@ KEEP_SECONDS = 30 * 60
 MAX_KEPT = 64
 EARLY_SECONDS = 30.0
 """Longest the round 1-2 simulation may take; past it the report goes out without."""
+LIST_SECONDS = 10.0
+"""Longest the report waits for the draft room's list; past it the simulation runs
+without."""
 OFF = "Past drafts are turned off on this server."
 UNREADABLE = (
     "The report can't be shown right now: the list of people who asked not to be "
@@ -79,9 +84,11 @@ def early_picks(
     drafts: Sequence[CorpusDraft],
     excluded: frozenset[str],
     rounds: int = EARLY_ROUNDS,
+    room_list: Mapping[str, float] | None = None,
 ) -> tuple[UpcomingPickOutlook, ...]:
     """Rounds 1-``rounds`` of the coming draft, each manager started from the league's
-    past drafts (as the live predictions start them). Runs the simulation: call it off
+    past drafts (as the live predictions start them). ``room_list``: see
+    :meth:`LivePredictor.early_picks`. Runs the simulation: call it off
     the event loop. Raises :class:`PredictionUnavailableError` (or ``ValueError``) when
     the draft can't be predicted."""
     model, book, max_rounds = models.loaded()
@@ -94,7 +101,7 @@ def early_picks(
         dataset=DatasetConfig(max_rounds=max_rounds),
         exclude=excluded,
     )
-    return predictor.early_picks(DraftEngine(context), rounds, priors=priors)
+    return predictor.early_picks(DraftEngine(context), rounds, priors=priors, room_list=room_list)
 
 
 def _early_note(context: DraftContext) -> str | None:
@@ -117,16 +124,19 @@ class ScoutingService:
         history: HistorySettings | None,
         models: Models | None,
         *,
+        room_list: RoomListSource | None = None,
         keep_seconds: float = KEEP_SECONDS,
         max_kept: int = MAX_KEPT,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         """``client``: a patient Sleeper client (this is background reading).
         ``history``: ``None`` when past drafts are off on this server. ``models``:
-        ``None`` without a pick model (no predicted picks)."""
+        ``None`` without a pick model (no predicted picks). ``room_list``: the draft
+        room's current list; ``None`` when it isn't read."""
         self._client = client
         self._history = history
         self._models = models
+        self._room_list = room_list
         self._keep = keep_seconds
         self._max = max_kept
         self._clock = clock
@@ -251,9 +261,12 @@ class ScoutingService:
         note = _early_note(context)
         if note is not None:
             return (), note
+        listed = await self._listed(context)
         try:
             early = await asyncio.wait_for(
-                asyncio.to_thread(early_picks, self._models, context, drafts, excluded),
+                asyncio.to_thread(
+                    early_picks, self._models, context, drafts, excluded, room_list=listed
+                ),
                 EARLY_SECONDS,
             )
         except (PredictionUnavailableError, ValueError, KeyError) as exc:
@@ -262,3 +275,13 @@ class ScoutingService:
         except TimeoutError:
             return (), "Predicted picks took too long this time; reload in a minute."
         return early, None
+
+    async def _listed(self, context: DraftContext) -> Mapping[str, float] | None:
+        """The draft room's current list; ``None`` when there is none to be had."""
+        if self._room_list is None:
+            return None
+        try:
+            return await asyncio.wait_for(self._room_list(context), LIST_SECONDS)
+        except Exception as exc:  # the report must not fail for want of the list
+            log.warning("scouting: the room's list could not be read (%s)", type(exc).__name__)
+            return None

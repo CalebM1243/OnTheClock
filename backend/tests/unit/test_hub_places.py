@@ -369,3 +369,29 @@ async def test_a_slowed_draft_that_an_extension_takes_over_is_read_normally_agai
         assert source.slowed == 1.0
     finally:
         await world.hub.close()
+
+
+async def test_many_drafts_about_to_start_share_the_places_not_in_use(world: Places) -> None:
+    class Soon(ReadFake):
+        near_start = True
+        start_slowed = 1.0
+
+        def slow_start_by(self, factor: float) -> None:
+            self.start_slowed = factor
+
+    made: list[Soon] = []
+
+    def source_for(draft_id: str) -> Soon:
+        source = Soon(draft_id)
+        source.context = make_context(
+            teams=2, rounds=3, draft_id=draft_id, status=DraftStatus.PRE_DRAFT
+        )
+        source.catch_up(0)
+        made.append(source)
+        return source
+
+    world.hub._source_for = source_for
+    for n in range(20):
+        await read(world, f"s{n}", f"acct{n}")
+    await world.hub.sweep()
+    assert made[0].start_slowed == 20 / 12  # four places, none in use

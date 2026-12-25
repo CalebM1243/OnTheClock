@@ -162,11 +162,25 @@ def _injury(
 ) -> LiveAlert:
     if player.chance > 0.0:
         return LiveAlert(AlertKind.INJURY, player, in_lineup, stake, AlertAction.WATCH, weeks)
-    # A move for the same position is the fix; the helper has already ranked them.
-    fix = next((m for m in moves if m.add.position == player.position), None)
-    if in_lineup and fix is not None:
-        return LiveAlert(AlertKind.INJURY, player, True, stake, AlertAction.REPLACE, weeks, fix)
-    return LiveAlert(AlertKind.INJURY, player, in_lineup, stake, AlertAction.SIT, weeks)
+    alert = LiveAlert(AlertKind.INJURY, player, in_lineup, stake, AlertAction.SIT, weeks)
+    return _with_fix(alert, moves)
+
+
+def _with_fix(alert: LiveAlert, moves: Sequence[LiveMove]) -> LiveAlert:
+    """The alert of a player who is ruled out, with what ``moves`` do about it: a move for
+    the same position is the fix; they are ranked already."""
+    fix = next((m for m in moves if m.add.position == alert.player.position), None)
+    if alert.in_lineup and fix is not None:
+        return replace(alert, action=AlertAction.REPLACE, replacement=fix)
+    return replace(alert, action=AlertAction.SIT, replacement=None)
+
+
+def following(alerts: Sequence[LiveAlert], moves: Sequence[LiveMove]) -> tuple[LiveAlert, ...]:
+    """``alerts`` on a page that shows other ``moves`` than those they were made with (a
+    guillotine league's bids), so that both name the same pickup and the same way to make
+    room."""
+    ruled_out = (AlertAction.SIT, AlertAction.REPLACE)
+    return tuple(_with_fix(a, moves) if a.action in ruled_out else a for a in alerts)
 
 
 def rising_alerts(

@@ -109,7 +109,7 @@ describe("a different key typed on an open page", () => {
       <LeagueApp serverUrl={SERVER} storage={store} fetch={denied} now={() => 1798113600000} />,
     );
     await typeKey();
-    await screen.findByRole("heading", { name: "Choose your league" });
+    await screen.findByRole("heading", { name: "Find your team" });
     expect(loadChoice(store)).toBeNull();
     expect(loadSetup(store).slot).toBe(0);
   });

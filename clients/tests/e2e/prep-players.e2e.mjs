@@ -1,0 +1,223 @@
+// The player view on the prep pages (#1375): the tier list, Keepers, Scouting and Dynasty,
+// in a real Chromium on a phone and a desktop, dark and light. A tap on a player opens what
+// the page already knows of him with no request for him; Back closes it and stays on the page.
+//
+//   npm run build:dashboard && node tests/e2e/prep-players.e2e.mjs
+//
+// OTC_SHOTS=<folder> also saves a screenshot of each.
+import { mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { chromium } from "playwright-core";
+
+import { DESKTOP, PHONE, WAIT, check, pageProblems, serve } from "./audit.mjs";
+
+const root = fileURLToPath(new URL("../..", import.meta.url));
+const SHOTS = process.env.OTC_SHOTS ?? null;
+
+const watchdog = setTimeout(() => {
+    console.error("e2e: still running after three minutes, giving up");
+    process.exit(2);
+}, 180_000);
+
+/** The site is served under /app/, as the server does. */
+const site = mkdtempSync(join(tmpdir(), "otc-prep-"));
+symlinkSync(join(root, "dist/dashboard"), join(site, "app"));
+writeFileSync(join(site, "index.html"), "");
+
+const boardPlayer = (n) => ({
+    playerId: `${n}`,
+    name: `Player Number${n}`,
+    position: ["QB", "RB", "WR", "TE"][n % 4],
+    team: "KC",
+    points: 300 - n,
+    value: 120 - n * 3,
+    valueRank: n,
+    overallTier: Math.ceil(n / 4),
+    positionTier: 1,
+    adp: n,
+    adpGap: 0,
+    label: null,
+    adpChange: 3,
+    injury: null,
+});
+const BOARD = {
+    season: "2027",
+    standsInFor: null,
+    unread: false,
+    source: "madeup",
+    teams: 12,
+    ppr: 1,
+    passTd: 4,
+    superflex: false,
+    listField: "adp_ppr",
+    researchUsed: false,
+    adpDays: 7,
+    historyDays: 8,
+    replacement: {},
+    players: Array.from({ length: 12 }, (_, i) => boardPlayer(i + 1)),
+};
+const DYNASTY = {
+    format: "1qb",
+    season: "2027",
+    horizon: 3,
+    teams: 12,
+    fittedOn: "ppr startups",
+    players: Array.from({ length: 12 }, (_, i) => ({
+        playerId: `${i + 1}`,
+        name: `Player Number${i + 1}`,
+        position: ["QB", "RB", "WR", "TE"][i % 4],
+        team: "KC",
+        place: i + 1,
+        value: 300 - i * 10,
+    })),
+    picks: [],
+    margins: [],
+    evenLead: 0.1,
+};
+
+const json = (body) => ({
+    status: 200,
+    contentType: "application/json",
+    body: JSON.stringify(body),
+});
+
+const PAGES = [
+    {
+        name: "tier-list",
+        path: "board/",
+        tap: ".otb-row .ot-tap",
+        routes: {
+            "**/api/v1/board?**": json(BOARD),
+            "**/api/v1/board/notes": json([]),
+        },
+    },
+    {
+        name: "keepers",
+        path: "keepers/",
+        tap: ".otk-list .ot-tap",
+        routes: {
+            "**/api/v1/keepers/players?**": json([
+                { playerId: "1", name: "Player Number1", position: "RB", team: "KC" },
+            ]),
+        },
+        async act(page) {
+            await page.getByLabel("Add a player (type a name)").fill("Player");
+            await page
+                .getByRole("button", { name: /Player Number1/ })
+                .first()
+                .click();
+        },
+    },
+    {
+        name: "scouting",
+        path: "scouting/",
+        tap: ".osc-first .ot-tap",
+        setup: { source: { kind: "sleeper", id: "1180208371531350016" } },
+        routes: {
+            "**/api/v1/sleeper/leagues/**": {
+                status: 200,
+                contentType: "application/json",
+                body: readFileSync(new URL("../fixtures/scouting-report.json", import.meta.url)),
+            },
+        },
+    },
+    {
+        name: "dynasty",
+        path: "dynasty/",
+        tap: ".otdy-list .ot-tap",
+        routes: { "**/api/v1/dynasty/**": json(DYNASTY) },
+    },
+];
+
+async function tour(browser, base, spec, device, settings, scheme) {
+    const context = await browser.newContext({ ...settings, colorScheme: scheme });
+    const page = await context.newPage();
+    page.setDefaultTimeout(WAIT);
+    const problems = [];
+    const asked = [];
+    try {
+        await page.route(/sleepercdn|espncdn/, (route) => route.abort());
+        await page.route("**/api/v1/**", (route) => route.fulfill(json({})));
+        for (const [pattern, answer] of Object.entries(spec.routes))
+            await page.route(pattern, (route) => route.fulfill(answer));
+        page.on("request", (r) => {
+            if (/\/api\/v1\/.*\/players\/\d/.test(r.url())) asked.push(r.url());
+        });
+        await page.addInitScript((setup) => {
+            globalThis.localStorage.setItem(
+                "ontheclock.dashboard.v1",
+                JSON.stringify({ token: "k".repeat(24), draftId: null, slots: {} }),
+            );
+            if (setup)
+                globalThis.localStorage.setItem("ontheclock.setup.v1", JSON.stringify(setup));
+        }, spec.setup ?? null);
+        await page.goto(`${base}/app/${spec.path}`);
+        await spec.act?.(page);
+        const tap = page.locator(spec.tap).first();
+        await tap.waitFor();
+        if (SHOTS !== null)
+            await page.screenshot({ path: join(SHOTS, `${spec.name}-${device}-${scheme}.png`) });
+        if ((await page.locator(":is(button, a, label, summary) :is(button, a)").count()) > 0)
+            problems.push("a button inside a button");
+        await tap.click();
+        const sheet = page.locator("dialog.otv");
+        await sheet.locator("h2").waitFor();
+        await page.waitForTimeout(500); // the sheet slides and fades in
+        problems.push(...(await pageProblems(page, "dialog.otv", settings)));
+        if (SHOTS !== null)
+            await page.screenshot({
+                path: join(SHOTS, `${spec.name}-open-${device}-${scheme}.png`),
+            });
+        await page.goBack();
+        await sheet.waitFor({ state: "detached" });
+        if (!page.url().includes(spec.path)) problems.push("Back left the page");
+        await tap.click();
+        await sheet.locator("h2").waitFor();
+        await page.keyboard.press("Escape");
+        await sheet.waitFor({ state: "detached" });
+        if (asked.length > 0) problems.push(`the view asked the server: ${asked[0]}`);
+    } catch (error) {
+        problems.push(error.message.split("\n")[0]);
+    } finally {
+        await context.close();
+    }
+    return problems.map((line) => `${spec.name} ${device} ${scheme}: ${line}`);
+}
+
+async function main() {
+    if (SHOTS !== null) mkdirSync(SHOTS, { recursive: true });
+    const server = await serve(site);
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const executablePath = process.env.OTC_CHROMIUM;
+    const browser = await chromium.launch({ ...(executablePath ? { executablePath } : {}) });
+    try {
+        const problems = [];
+        for (const spec of PAGES)
+            for (const [device, settings] of [
+                ["desktop", DESKTOP],
+                ["phone", PHONE],
+            ])
+                for (const scheme of ["dark", "light"])
+                    problems.push(...(await tour(browser, base, spec, device, settings, scheme)));
+        check(
+            problems.length === 0,
+            `the player view works on the prep pages${problems.length ? `:\n  ${problems.join("\n  ")}` : ""}`,
+        );
+    } finally {
+        await browser.close();
+        server.close();
+    }
+}
+
+main()
+    .then(() => {
+        clearTimeout(watchdog);
+        console.log("e2e: passed");
+    })
+    .catch((error) => {
+        console.error(error);
+        process.exit(1);
+    });

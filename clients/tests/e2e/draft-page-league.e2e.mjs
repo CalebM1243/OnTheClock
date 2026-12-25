@@ -61,6 +61,12 @@ async function signedOut(browser, base, query = "") {
     await page.route("**/api/v1/**", (route) =>
         route.fulfill({ status: 401, json: { detail: "no" } }),
     );
+    // Someone this browser saw signed in before (a stranger gets the front page instead).
+    // Coming back with `?paste=` needs no such note.
+    if (query === "")
+        await page.addInitScript(() =>
+            globalThis.localStorage.setItem("ontheclock.front.signedin.v1", "1"),
+        );
     await page.goto(`${base}/${query}`, { waitUntil: "load" });
     await page.locator(".otd-setup").waitFor({ timeout: WAIT });
     return { context, page };

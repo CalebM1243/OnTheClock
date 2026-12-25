@@ -22,6 +22,7 @@ from ontheclock.api.waivers import get_espn_store_of
 from ontheclock.config import Settings
 from ontheclock.domain.enums import Position
 from ontheclock.main import create_app
+from ontheclock.waivers.alerts import AlertAction, following
 from ontheclock.waivers.elimination import elimination_state, league_advice
 from ontheclock.waivers.espn import EspnWaiverSnapshot, SleeperStatus, espn_advice
 from ontheclock.waivers.guillotine_bids import (
@@ -215,9 +216,45 @@ def test_a_free_player_who_has_played_counts_from_next_week() -> None:
 def test_the_page_knows_which_games_have_kicked_off(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(WeekLines, "started", lambda self, team, now: team is not None)
     read = datetime(2026, 12, 22, tzinfo=UTC)
-    advice = league_advice(_full_league(), read, WeekLines(games={}, read_at=read), read)
+    raw = _full_league().model_dump(by_alias=True)
+    raw["lineupSlotCounts"][20] += 1  # a spare spot: everyone held has played and is locked
+    snapshot = EspnWaiverSnapshot.model_validate(raw)
+    advice = league_advice(snapshot, read, WeekLines(games={}, read_at=read), read)
     assert advice.moves
-    assert all(m.from_next_week for m in advice.moves)
+    assert all(m.from_next_week and m.drop is None for m in advice.moves)
+
+
+def test_the_news_alert_names_the_move_the_page_lists() -> None:
+    """A starter is out and an IR spot is open. The usual moves would put him there; the
+    guillotine's bid drops someone, and the alert says the same."""
+    raw = _full_league().model_dump(by_alias=True)
+    for player in raw["players"]:
+        if player["id"] in (101, 102):  # both his starting backs
+            player |= {"injuryStatus": "OUT", "projected": 0.0}
+    snapshot = EspnWaiverSnapshot.model_validate(raw)
+    read = datetime(2026, 12, 22, tzinfo=UTC)
+    usual = espn_advice(snapshot, read)
+    assert any(a.replacement is not None and a.replacement.to_ir for a in usual.alerts)
+
+    advice = league_advice(snapshot, read)
+    move = next(m for m in advice.moves if m.add.position is Position.RB)
+    assert move.drop is not None
+    told = [a for a in advice.alerts if a.replacement is not None]
+    assert {a.player.player_id for a in told} == {"101", "102"}
+    assert all(a.replacement == move for a in told)
+
+
+def test_the_news_alert_names_no_pickup_when_the_page_lists_none_at_his_position() -> None:
+    raw = _full_league().model_dump(by_alias=True)
+    for player in raw["players"]:
+        if player["id"] == 101:
+            player |= {"injuryStatus": "OUT", "projected": 0.0}
+    advice = league_advice(
+        EspnWaiverSnapshot.model_validate(raw), datetime(2026, 12, 22, tzinfo=UTC)
+    )
+    (alert,) = following(advice.alerts, [m for m in advice.moves if m.add.position is Position.WR])
+    assert (alert.action, alert.replacement) == (AlertAction.SIT, None)
+    assert alert.points_at_stake == advice.alerts[0].points_at_stake
 
 
 def test_a_later_drop_never_counts_on_an_earlier_claim() -> None:

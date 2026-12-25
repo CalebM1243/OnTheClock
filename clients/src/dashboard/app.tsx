@@ -25,6 +25,7 @@ import { draftIdFromInput } from "../core/sleeper";
 import { DraftStore } from "../core/state";
 import type { ByHandOffer, Refind } from "../core/view";
 import { LivePanel } from "../ui/LivePanel";
+import { DraftPlayers } from "../player/draft-players";
 import { SiteFooter } from "../ui/SiteNav";
 import { GoogleOrKey } from "../site/KeyForm";
 import { PageHeader } from "../site/PageHeader";
@@ -34,10 +35,11 @@ import { wasRead } from "../league/draft-state";
 import { leagueIdFromInput } from "../league/load";
 import { SIGN_IN_FIRST_TO_FOLLOW, type Problem } from "../league/pasted";
 import { useLeagueKind, type LeagueKind } from "./league-kind";
-import { DraftBox, FollowLeague, submitDraft, type ReadLeague } from "./league-draft";
+import { DraftBox, FollowLeague, submitDraft, type ReadLeague, Unread } from "./league-draft";
 import { browserReadFeeds, useRefind, type DraftShape } from "./espn-refind";
 import { loadRemembered, saveRemembered, type Remembered, type TextStore } from "./remembered";
-import { clearSavedLeague } from "../site/saved-league";
+import { signOutHere } from "../site/sign-out";
+import { SIGNED_IN_NOTE } from "../site/signed-in-note";
 import { keepScreenOn } from "./wakelock";
 
 export { loadRemembered, saveRemembered, type Remembered, type TextStore };
@@ -161,9 +163,18 @@ function TokenField(props: {
   );
 }
 
-/** Who this page follows drafts as: signed in, a way to sign in, or a key field. */
+/** The height of the sign-in button and "Use an access key instead", kept while the page asks
+ * who is here, so what is under it does not move when they arrive. Here and not in the style
+ * sheet, which every page pays for. */
+const WAIT_STYLE = { minHeight: "136px" };
+
+/** Who this page follows drafts as: signed in, a way to sign in, or a key field. Until the
+ * server has said, neither is offered unless a key is kept here (#1498). */
 function Who(props: {
-  readonly account: Account | null;
+  readonly account: Account | null | undefined;
+  readonly storage: TextStore;
+  /** The access key this device had already. */
+  readonly kept: string;
   readonly draftId: string | null;
   readonly leagueId: string | null;
   readonly token: string;
@@ -171,6 +182,13 @@ function Who(props: {
   readonly onSignOut: () => void;
 }): JSX.Element {
   const { account } = props;
+  const before = !!props.storage.getItem(SIGNED_IN_NOTE);
+  // Who is here couldn't be asked, and somebody was, last time (#1548).
+  if (account === null && props.kept === "" && before) return <Unread />;
+  if (account === undefined && props.token === "") {
+    // A place to keep for the sign-in button while the answer is out.
+    return before ? <></> : <div class="otd-who-wait" style={WAIT_STYLE} aria-hidden="true" />;
+  }
   if (account?.signedIn === true) {
     return (
       <p class="otd-who">
@@ -279,12 +297,17 @@ function follow(
   });
 }
 
+/** What the link box starts with: a league pasted before signing in, else the last draft. */
+function useDraftBox(pasted: string | null | undefined, last: string | null) {
+  return useState(pasted ?? (last === null || ESPN_FEED_ID.test(last) ? "" : last));
+}
+
 function Setup(props: {
   readonly serverUrl: string;
   readonly readFeeds: ReadFeeds | undefined;
   readonly onFollowEspn: (found: EspnDraft, token: string) => void;
   readonly remembered: Remembered;
-  readonly account: Account | null;
+  readonly account: Account | null | undefined;
   readonly onGo: (draftId: string, token: string) => void;
   readonly onSignOut: () => void;
   readonly readLeague: ReadLeague | undefined;
@@ -293,10 +316,7 @@ function Setup(props: {
   /** A league's number the person pasted before signing in. */
   readonly pasted?: string | null;
 }): JSX.Element {
-  const last = props.remembered.draftId;
-  const [draft, setDraft] = useState(
-    props.pasted ?? (last === null || ESPN_FEED_ID.test(last) ? "" : last),
-  );
+  const [draft, setDraft] = useDraftBox(props.pasted, props.remembered.draftId);
   const [token, setToken] = useState(props.remembered.token);
   const [problem, setProblem] = useState<Problem | null>(null);
   const [reading, setReading] = useState(false);
@@ -305,13 +325,14 @@ function Setup(props: {
   const league = useLeagueKind(props.storage);
   // A Sleeper league's own draft comes first: the ESPN note goes under the link box.
   const espn = <EspnDraftsFor setup={props} token={token} signedIn={signedIn} league={league} />;
-  // Whether this device already has a way in, when the page opened: then the sign-in sits at
-  // the foot. A key the server turned away brings it back up, next to its message.
+  // A device with a way in has the sign-in at the foot; a key turned away brings it back up.
   const known = signedIn || props.remembered.token.trim() !== "";
   const placed = known && problem?.message !== SIGN_IN_FIRST_TO_FOLLOW.message;
   const who = (
     <Who
       account={props.account}
+      storage={props.storage}
+      kept={props.remembered.token}
       draftId={draftIdFromInput(draft)}
       leagueId={leagueIdFromInput(draft)}
       token={token}
@@ -321,7 +342,7 @@ function Setup(props: {
   );
   return (
     <div class="ots-frame">
-      <PageHeader page="panel" title="draft" />
+      <PageHeader page="panel" heading="Draft" />
       <form
         class="otd-setup"
         noValidate
@@ -439,41 +460,45 @@ function run(client: ClientLike, store: DraftStore): () => void {
   };
 }
 
-/** Who is signed in: null until the server says (or for good, if it can't). */
+/** The page waits this long for the server to say who is signed in. */
+const WHO_MS = 4_000;
+
+/** Who is signed in: `undefined` while the server is being asked, null when it can't or
+ * won't say (the key field is the way in then). */
 function useAccount(
   loadAccount: AppProps["loadAccount"],
-): [Account | null, (change: (was: Account | null) => Account | null) => void] {
-  const [account, setAccount] = useState<Account | null>(null);
+): [Account | null | undefined, (change: AccountChange) => void] {
+  const [account, setAccount] = useState<Account | null | undefined>(
+    loadAccount === undefined ? null : undefined,
+  );
   useEffect(() => {
     if (loadAccount === undefined) return undefined;
     let live = true;
-    loadAccount().then(
-      (found) => {
-        if (live) setAccount(found);
-      },
-      () => undefined, // the server can't say: the key field stays
-    );
+    const unsaid = (): void => {
+      if (live) setAccount((was) => was ?? null);
+    };
+    const late = setTimeout(unsaid, WHO_MS);
+    loadAccount().then((found) => {
+      if (live) setAccount(found);
+    }, unsaid);
     return () => {
       live = false;
+      clearTimeout(late);
     };
   }, [loadAccount]);
   return [account, setAccount];
 }
 
+type AccountChange = (was: Account | null | undefined) => Account | null | undefined;
+
 /** End the session at the server, then show the page signed out (whatever it said). */
 async function signOutThen(
   signOut: AppProps["signOut"],
   store: TextStore,
-  setAccount: (change: (was: Account | null) => Account | null) => void,
+  setAccount: (change: AccountChange) => void,
 ): Promise<void> {
-  try {
-    await signOut?.();
-  } catch {
-    // The server can't be reached: this page still forgets who was signed in.
-  } finally {
-    clearSavedLeague(store); // clear saved setup on sign out
-    setAccount((was) => (was === null ? null : { ...was, signedIn: false, email: null }));
-  }
+  await signOutHere(store, async () => signOut?.());
+  setAccount((was) => (was ? { ...was, signedIn: false, email: null } : was));
 }
 
 /** What is remembered once the draft is followed under the id `to`, as the team in
@@ -697,25 +722,28 @@ export function App(props: AppProps): JSX.Element {
     );
   }
   return (
-    <LivePanel
-      theme={siteTheme}
-      store={store}
-      refind={refind}
-      slot={slot}
-      findingTeam={seat.finding}
-      notice={seat.notice}
-      tags={tags}
-      keepersPage="keepers/"
-      onGoByHand={openPractice}
-      onChooseSlot={(chosen) => chooseSlot(store, now, chosen)}
-      onSayPresence={(team, presence) => {
-        const ticket = opened.current;
-        const current = (): boolean => opened.current === ticket;
-        sendPresence(props, store, { draftId, token: remembered.token, current }, team, presence);
-      }}
-      onRetry={() => client?.retry()}
-      onOpenSettings={() => setFollowing(false)}
-    />
+    <DraftPlayers place="rail">
+      <LivePanel
+        wholePage
+        theme={siteTheme}
+        store={store}
+        refind={refind}
+        slot={slot}
+        findingTeam={seat.finding}
+        notice={seat.notice}
+        tags={tags}
+        keepersPage="keepers/"
+        onGoByHand={openPractice}
+        onChooseSlot={(chosen) => chooseSlot(store, now, chosen)}
+        onSayPresence={(team, presence) => {
+          const ticket = opened.current;
+          const current = (): boolean => opened.current === ticket;
+          sendPresence(props, store, { draftId, token: remembered.token, current }, team, presence);
+        }}
+        onRetry={() => client?.retry()}
+        onOpenSettings={() => setFollowing(false)}
+      />
+    </DraftPlayers>
   );
 }
 

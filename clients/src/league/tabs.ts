@@ -1,18 +1,19 @@
 /** The league page's tabs, in button order. One line per tab: see `LeagueTab` in types.ts. */
-import { luckTab } from "./LuckTab";
-import { draftTab } from "./draft-tab";
-import { managersTab, movesTab, recapTab } from "./Moves";
-import { lineupTab } from "./Lineup";
-import { oddsTab } from "./Odds";
-import { regretTab } from "./RegretTab";
-import { rivalriesTab } from "./RivalriesTab";
-import { powerTab } from "./PowerRankings";
-import { tradeTab } from "./TradeAnalyzer";
+import { h } from "preact";
+
 import type { IconName } from "../site/Icon";
+import { lineupTab } from "./Lineup";
+import { MORE, type MoreId } from "./more-meta";
+import { MorePage } from "./more-loader";
+import { thisWeekTab } from "./ThisWeek";
+import { tradeTab } from "./TradeAnalyzer";
 import type { LeagueTab } from "./types";
 import { waiversTab } from "./Waivers";
-import { thisWeekTab } from "./ThisWeek";
-import { whatifTab } from "./WhatIfTab";
+
+/** A page under More: its code is loaded when it is first opened (more-pages.ts). */
+function more(page: MoreId): LeagueTab {
+  return { ...MORE[page], panel: (props) => h(MorePage, { ...props, page }) };
+}
 
 /** The buttons that stay on screen. */
 export const MAIN_TABS: readonly LeagueTab[] = [thisWeekTab, lineupTab, waiversTab, tradeTab];
@@ -31,34 +32,69 @@ export const MORE_GROUPS: readonly MoreGroup[] = [
   {
     title: "The race",
     items: [
-      { tab: oddsTab, about: "Who makes the playoffs, who wins the title.", icon: "trending-up" },
-      { tab: powerTab, about: "Which teams are strongest right now.", icon: "list-ordered" },
-      { tab: luckTab, about: "Who got wins they didn't earn, and who got robbed.", icon: "clover" },
-      { tab: rivalriesTab, about: "Your record against each leaguemate.", icon: "swords" },
+      {
+        tab: more("odds"),
+        about: "Who makes the playoffs, who wins the title.",
+        icon: "trending-up",
+      },
+      { tab: more("power"), about: "Which teams are strongest right now.", icon: "list-ordered" },
+      {
+        tab: more("luck"),
+        about: "Who got wins they didn't earn, and who got robbed.",
+        icon: "clover",
+      },
+      { tab: more("rivalries"), about: "Your record against each leaguemate.", icon: "swords" },
     ],
   },
   {
     title: "Looking back",
     items: [
-      { tab: movesTab, about: "Every trade and pickup, graded.", icon: "arrow-left-right" },
-      { tab: whatifTab, about: "The standings with the trades switched off.", icon: "undo-2" },
+      { tab: more("moves"), about: "Every trade and pickup, graded.", icon: "arrow-left-right" },
+      { tab: more("whatif"), about: "The standings with the trades switched off.", icon: "undo-2" },
       {
-        tab: regretTab,
+        tab: more("regret"),
         about: "Points left on the bench, and losses that cost.",
         icon: "armchair",
       },
-      { tab: recapTab, about: "Awards: best trade, best pickup, most active.", icon: "award" },
-      { tab: managersTab, about: "Each manager's habits and lineup skill.", icon: "users" },
-      { tab: draftTab, about: "Each team's draft graded on the season.", icon: "clipboard-list" },
+      { tab: more("recap"), about: "Awards: best trade, best pickup, most active.", icon: "award" },
+      { tab: more("managers"), about: "Each manager's habits and lineup skill.", icon: "users" },
+      {
+        tab: more("draft"),
+        about: "Each team's draft graded on the season.",
+        icon: "clipboard-list",
+      },
     ],
   },
 ];
+
+/** A guillotine league's whole race: one row in place of the pages about games. */
+const WHOS_LEFT: MoreGroup["items"][number] = {
+  tab: more("who"),
+  about: "Every team, and the week it went out.",
+  icon: "list-ordered",
+};
+
+/** The rows under More for this league. `guillotine` is `null` while its kind isn't known:
+ * then no row that may have to go is shown. */
+export function moreGroups(guillotine: boolean | null): readonly MoreGroup[] {
+  if (guillotine === false) return MORE_GROUPS;
+  return MORE_GROUPS.map((group, i) => ({
+    title: group.title,
+    items:
+      i === 0
+        ? guillotine === true
+          ? [WHOS_LEFT]
+          : []
+        : group.items.filter((item) => item.tab.needsOpponents !== true),
+  })).filter((group) => group.items.length > 0);
+}
 
 /** Every tab: the buttons first, then what is under More. Ids never change, so alert
  * links keep working. */
 export const TABS: readonly LeagueTab[] = [
   ...MAIN_TABS,
   ...MORE_GROUPS.flatMap((group) => group.items.map((item) => item.tab)),
+  WHOS_LEFT.tab,
 ];
 
 /** The page a fresh visit opens on. */

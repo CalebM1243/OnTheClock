@@ -39,6 +39,7 @@ function move(id: string, name: string, gain: number): WaiverMove {
 function view(extra: Partial<WaiverAdvice>): void {
   const advice: WaiverAdvice = {
     week: 5,
+    season: 2026,
     played: [],
     guillotine: null,
     starters: [],
@@ -75,8 +76,8 @@ describe("smaller waiver moves", () => {
   it("says the forecast is used, marks the small gain and keeps the warning", () => {
     view({ smallMoves: true, wednesdayForecast: true });
     expect(screen.getByText(forecast)).toBeTruthy();
-    expect(screen.getAllByText(/small gain/)).toHaveLength(1);
-    expect(screen.getByText(/\+2\.4 pts/).parentElement?.textContent).toContain("small gain");
+    expect(screen.getAllByText("Small gain")).toHaveLength(1);
+    expect(screen.getByText(/\+2\.4 pts/).closest("li")?.textContent).toContain("Small gain");
     expect(screen.getByText(unproven)).toBeTruthy();
   });
 
@@ -89,7 +90,7 @@ describe("smaller waiver moves", () => {
   it("changes nothing for everyone else", () => {
     view({});
     expect(screen.queryByText(forecast)).toBeNull();
-    expect(screen.queryByText(/small gain/)).toBeNull();
+    expect(screen.queryByText("Small gain")).toBeNull();
     expect(screen.getByText(/still being tested against real managers/)).toBeTruthy();
   });
 });

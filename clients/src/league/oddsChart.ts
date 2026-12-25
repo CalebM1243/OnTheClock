@@ -9,16 +9,17 @@ import type {
   OddsTeamOut,
   PlayoffOdds,
 } from "../core/api.gen";
+import { spreadLabels } from "./chartkit";
 import { teamLabel, teamLabelFor } from "./names";
 import { plural } from "./plural";
 
-export const CHART = { width: 720, height: 360, left: 44, right: 64, top: 16, bottom: 36 } as const;
+export const CHART = { width: 720, height: 320, left: 44, right: 36, top: 16, bottom: 32 } as const;
 
 export type Metric = "playoffs" | "title";
 
-/** x of the i-th of n weeks. One week sits in the middle. */
-export function xAt(index: number, count: number): number {
-  const span = CHART.width - CHART.left - CHART.right;
+/** x of the i-th of n weeks, in a chart `width` wide. One week sits in the middle. */
+export function xAt(index: number, count: number, width: number = CHART.width): number {
+  const span = width - CHART.left - CHART.right;
   return count <= 1 ? CHART.left + span / 2 : CHART.left + (span * index) / (count - 1);
 }
 
@@ -28,9 +29,12 @@ export function yAt(chance: number): number {
   return CHART.top + span * (1 - Math.min(1, Math.max(0, chance)));
 }
 
-export function pathOf(values: readonly number[]): string {
+export function pathOf(values: readonly number[], width: number = CHART.width): string {
   return values
-    .map((v, i) => `${i === 0 ? "M" : "L"}${xAt(i, values.length).toFixed(1)},${yAt(v).toFixed(1)}`)
+    .map(
+      (v, i) =>
+        `${i === 0 ? "M" : "L"}${xAt(i, values.length, width).toFixed(1)},${yAt(v).toFixed(1)}`,
+    )
     .join(" ");
 }
 
@@ -56,32 +60,43 @@ export function swingText(odds: PlayoffOdds, swing: OddsSwingOut): string {
   const before = team?.playoffs[at - 1];
   const points = Math.round(Math.abs(swing.change) * 100);
   const range =
-    before === undefined || after === undefined ? "" : ` (${percent(before)} to ${percent(after)})`;
+    before === undefined || after === undefined
+      ? ""
+      : ` (${percent(before)} to ${percent(after, !odds.inSeason && at === odds.weeks.length - 1)})`;
   return `${teamLabelFor(odds.teamNames, swing.team, odds.mine)}: playoff odds ${swing.change >= 0 ? "up" : "down"} ${points} points in week ${swing.week}${range}`;
 }
 
-/** A line's label at its right end; teams whose labels would touch are nudged apart. */
+/** The labels' heights when there is no room for all of them: `first`'s, then each one, from
+ * the best chance down, that touches none already placed. The rest go unnamed. */
+function someRows(
+  rows: readonly { readonly team: number; readonly y: number }[],
+  gap: number,
+  first: readonly number[],
+): ReadonlyMap<number, number> {
+  const kept = new Map<number, number>();
+  const order = [...rows].sort(
+    (a, b) => Number(first.includes(b.team)) - Number(first.includes(a.team)),
+  );
+  for (const { team, y } of order)
+    if ([...kept.values()].every((taken) => Math.abs(taken - y) >= gap)) kept.set(team, y);
+  return kept;
+}
+
+/** A line's label at its right end; teams whose labels would touch are nudged apart. A league
+ * with more teams than the chart has room for names `first` (yours, the picked one) and those
+ * that fit. */
 export function labelRows(
   teams: readonly OddsTeamOut[],
   metric: Metric,
   gap = 13,
+  first: readonly number[] = [],
 ): ReadonlyMap<number, number> {
   const rows = teams
     .map((t) => ({ team: t.team, y: yAt(curveOf(t, metric).at(-1) ?? 0) }))
     .sort((a, b) => a.y - b.y || a.team - b.team);
-  for (let i = 1; i < rows.length; i++) {
-    const prev = rows[i - 1];
-    const row = rows[i];
-    if (prev && row && row.y - prev.y < gap) row.y = prev.y + gap;
-  }
-  // Labels pushed past the bottom edge move back up, pushing the ones above them.
   const bottom = CHART.height - CHART.bottom;
-  for (let i = rows.length - 1; i >= 0; i--) {
-    const row = rows[i];
-    const below = rows[i + 1];
-    if (row) row.y = Math.min(row.y, below ? below.y - gap : bottom);
-  }
-  return new Map(rows.map((r) => [r.team, r.y]));
+  if ((rows.length - 1) * gap > bottom - CHART.top) return someRows(rows, gap, first);
+  return spreadLabels(rows, gap, bottom);
 }
 
 /** The summary a screen reader gets for the whole chart. */

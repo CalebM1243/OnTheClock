@@ -150,6 +150,7 @@ export interface AvailabilityReport {
   readonly followingPickNo: number | null;
   readonly history: HistoryReport | null;
   readonly managerId: string;
+  readonly marksWaiting: boolean;
   readonly modelName: string;
   readonly nextPickNo: number | null;
   readonly oddsCorrected: boolean;
@@ -570,6 +571,7 @@ export interface EspnLeagueKept {
   readonly drafted: boolean | null;
   readonly guillotine: boolean;
   readonly leagueId: string;
+  readonly name: string | null;
   readonly readAt: string;
   readonly season: number;
   readonly seasonOver: boolean;
@@ -648,6 +650,7 @@ export interface GameOut {
  */
 export interface Guillotine {
   readonly finalWeek: number;
+  readonly out: readonly GuillotineGone[];
   readonly outWeek: number | null;
   readonly over: boolean;
   readonly teams: readonly GuillotineTeam[];
@@ -657,10 +660,21 @@ export interface Guillotine {
   readonly youAreOut: boolean;
 }
 
+/**
+ * A team that has been knocked out.
+ */
+export interface GuillotineGone {
+  readonly mine: boolean;
+  readonly name: string;
+  readonly teamId: number;
+  readonly week: number | null;
+}
+
 export interface GuillotineTeam {
   readonly budgetLeft: number | null;
   readonly mine: boolean;
   readonly name: string;
+  readonly teamId: number;
   readonly waiverRank: number | null;
 }
 
@@ -883,6 +897,13 @@ export interface LineupHoleOut {
 }
 
 /**
+ * My team is out of a guillotine league.
+ */
+export interface LineupKnockedOut {
+  readonly week: number | null;
+}
+
+/**
  * Where the week stands once games have started.
  */
 export interface LineupLiveOut {
@@ -909,6 +930,7 @@ export interface LineupOut {
   readonly closeCalls: readonly LineupSwapOut[];
   readonly fine: boolean;
   readonly holes: readonly LineupHoleOut[];
+  readonly knockedOut?: LineupKnockedOut;
   readonly live?: LineupLiveOut;
   readonly noOdds: string | null;
   readonly notes: readonly string[];
@@ -916,6 +938,7 @@ export interface LineupOut {
   readonly oddsIfTheyFix: number | null;
   readonly oddsSet: number | null;
   readonly opponent: string | null;
+  readonly opponentId?: string;
   readonly opponentPoints: number | null;
   readonly pointsBest: number;
   readonly pointsSet: number;
@@ -924,6 +947,7 @@ export interface LineupOut {
   readonly startersKnown: boolean;
   readonly survive?: LineupSurviveOut;
   readonly team: string;
+  readonly teamId?: string;
   readonly upside: LineupUpsideOut | null;
   readonly week: number;
   readonly weeklySource: string;
@@ -947,8 +971,12 @@ export interface LineupPlayerOut {
 
 export interface LineupRiskOut {
   readonly chanceOut: number;
+  readonly left: number | null;
   readonly mine: boolean;
+  readonly points: number | null;
+  readonly projected: number;
   readonly team: string;
+  readonly teamId: string;
 }
 
 export interface LineupSeatOut {
@@ -963,6 +991,7 @@ export interface LineupSurviveOut {
   readonly chanceBest: number;
   readonly chanceIfTheyFix: number | null;
   readonly chanceSet: number;
+  readonly lastWeek: boolean;
   readonly teams: readonly LineupRiskOut[];
   readonly teamsLeft: number;
 }
@@ -1388,7 +1417,9 @@ export interface ReadPlayer {
 export interface RecentPickOut {
   readonly isYou: boolean;
   readonly name: string;
+  readonly nflTeam: string | null;
   readonly pickNo: number;
+  readonly playerId: string | null;
   readonly position: string | null;
   readonly price: number | null;
   readonly round: number;
@@ -1606,6 +1637,7 @@ export interface ScoutingReport {
   readonly notes: readonly string[];
   readonly platform: string;
   readonly readAt: string | null;
+  readonly season: number | null;
   readonly seasonsRead: readonly string[];
   readonly teams: number;
 }
@@ -2066,6 +2098,7 @@ export interface WaiverAdvice {
   readonly refreshSeconds: number | null;
   readonly resting: readonly string[];
   readonly roster: readonly WaiverPlayer[];
+  readonly season: number | null;
   readonly smallMoves: boolean;
   readonly starters: readonly string[];
   readonly streams: readonly WaiverStream[];

@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { LeagueApp } from "../src/league/LeagueApp";
 import { ESPN_CHOICE_KEY, savePlatform, type LeagueFetch } from "../src/league/load";
+import { COUNT_KEY } from "../src/league/league-count";
 import { STUCK_AFTER_MS } from "../src/league/Loading";
 import { startOn } from "./more-tabs";
 
@@ -41,6 +42,7 @@ function open(platform: "sleeper" | "espn", fetch: LeagueFetch): void {
     setItem: (k: string, v: string) => void store.set(k, v),
   };
   storage.setItem("ontheclock.dashboard.v1", JSON.stringify({ token: TOKEN }));
+  storage.setItem(COUNT_KEY, JSON.stringify({ n: 1, at: Date.now() })); // counted already
   if (platform === "sleeper") {
     storage.setItem(
       "ontheclock.league.v1",

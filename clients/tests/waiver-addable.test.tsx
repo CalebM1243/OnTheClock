@@ -4,7 +4,8 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import type { WaiverAdvice, WaiverMove, WaiverPlayer } from "../src/core/api.gen";
 import { PicturesFrom } from "../src/league/pics";
-import { AdviceView, howToAdd, lookAgainText } from "../src/league/Waivers";
+import { howToAdd } from "../src/league/move-row";
+import { AdviceView, lookAgainText } from "../src/league/Waivers";
 
 afterEach(cleanup);
 
@@ -38,6 +39,7 @@ const MOVE: WaiverMove = {
 
 function adviceWith(extra: Partial<WaiverAdvice>): WaiverAdvice {
   return {
+    season: 2026,
     week: 16,
     played: [],
     guillotine: null,

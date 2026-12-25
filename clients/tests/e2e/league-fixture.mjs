@@ -206,7 +206,7 @@ export function draftReport(extremes = false) {
     const picks = [];
     for (let round = 1; round <= ROUNDS; round += 1)
         for (let k = 0; k < TEAMS; k += 1) {
-            const slot = round % 2 ? k + 1 : TEAMS - k;
+            const seat = round % 2 ? k + 1 : TEAMS - k;
             const pickNo = (round - 1) * TEAMS + k + 1;
             const expected = tenth(Math.max(5, 260 * Math.exp(-pickNo / 45)));
             const swing =
@@ -219,9 +219,9 @@ export function draftReport(extremes = false) {
             const [name, position] = PLAYERS[(pickNo * 7) % PLAYERS.length];
             picks.push({
                 pickNo,
-                slot,
+                slot: pickNo,
                 round,
-                team: slot,
+                team: seat,
                 name: `${name}${pickNo > PLAYERS.length ? ` ${pickNo}` : ""}`,
                 position,
                 amount: null,
@@ -315,7 +315,7 @@ export function powerRankings(extremes = false) {
                 blurb:
                     extremes && r < 2
                         ? "Has won every single week by an enormous margin and keeps climbing the all-play table while the rest of the league watches from far below."
-                        : `Scoring ${tenth(130 - r * 3)} a game, ${r < 6 ? "in" : "out of"} the playoff spots.`,
+                        : `${["Still on top at 131.2 points a game", "Climbs 1 spot", "3 straight weeks above the league median"][r] ?? "Holds at 118.4 points a game"}, ${tenth(Math.abs(12 - r * 2.3))} points a week ${r < 6 ? "above" : "below"} average over the last 3 weeks.`,
             };
         }),
     };
@@ -819,6 +819,8 @@ export function lineupAdvice(extremes = false, guillotine = false, fine = false)
         week: 9,
         team: "Your team",
         opponent: extremes ? "The Extraordinarily Long Team Name Of The Century" : "Gridiron Gurus",
+        teamId: "1",
+        opponentId: "2",
         noOdds: null,
         notes: [],
         startersKnown: true,
@@ -916,7 +918,46 @@ export function lineupAdvice(extremes = false, guillotine = false, fine = false)
                 team: extremes ? `The Extraordinarily Long Team Name Number ${i}` : name,
                 chanceOut: [0.41, 0.29, 0.18, 0.12][i],
                 mine: i === 2,
+                teamId: String(i + 1),
+                points: extremes ? 100.5 + i : 61.2 + 4 * i,
+                projected: 96.4 + 5 * i,
+                left: i,
             })),
+            lastWeek: false,
         },
+    };
+}
+
+/** The teams of a guillotine league in week 9: four still in, the rest out one a week.
+ * `out`: yours went last week. */
+export function guillotineLeague(extremes = false, out = false) {
+    const long = (name, i) => (extremes ? `The Extraordinarily Long Team Name Number ${i}` : name);
+    const names = ["Gridiron Gurus", "Fourth and Long", "Your team", "Waiver Wire Wizards"];
+    const teams = names
+        .map((name, i) => ({
+            teamId: i + 1,
+            name: long(name, i),
+            mine: i === 2,
+            budgetLeft: 40 + 20 * i,
+            waiverRank: null,
+        }))
+        .filter((team) => !(out && team.mine));
+    const gone = Array.from({ length: 8 }, (_, i) => ({
+        teamId: i + 5,
+        name: long(`Team ${i + 5}`, i + 5),
+        mine: false,
+        week: 8 - i,
+    }));
+    if (out) gone.unshift({ teamId: 3, name: long("Your team", 3), mine: true, week: 8 });
+    return {
+        finalWeek: 12,
+        out: gone,
+        outWeek: out ? 8 : null,
+        over: false,
+        teams,
+        teamsOut: gone.length,
+        usesFaab: true,
+        weeksLeft: 4,
+        youAreOut: out,
     };
 }

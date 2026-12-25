@@ -179,6 +179,11 @@ describe("the list", () => {
     expect(list.items[0]?.text).toBe("League read from Sleeper 2 days ago");
     expect(list.items.at(-2)?.text).toBe("No finished practice draft yet.");
     expect(readyList(input({ setup: sleeper, facts: undefined })).date).toBe("");
+    // A read that left the date out altogether says the same, and doesn't throw.
+    const without = { ...facts(), dateMs: undefined as unknown as null };
+    expect(readyList(input({ setup: sleeper, facts: without })).date).toBe(
+      "No date set on Sleeper yet",
+    );
     const none = readyList(input({ setup: sleeper, facts: facts({ dateMs: null }) }));
     expect(none.date).toBe("No date set on Sleeper yet"); // read, and it had none
     expect(none.checked).toBe(true);
@@ -392,17 +397,17 @@ describe("on the Prep board", () => {
   const app = (store: Memory, fetch: never) =>
     render(<BoardApp serverUrl="https://otc.example" storage={store} fetch={fetch} />);
 
-  it("takes the date from the ESPN read and keeps it for the next visit, even signed out", async () => {
+  it("takes the date from the ESPN read and keeps it for the next visit, even unanswered", async () => {
     const store = new Memory();
     saveSetup(store, { ...espn, slot: 10 });
     // Read just now: an hour ago is "yesterday" in the first hour after midnight.
-    app(store, server(401, [practiceRead({ readAgeSeconds: 0 })]));
+    app(store, server(500, [practiceRead({ readAgeSeconds: 0 })]));
     await waitFor(() => expect(screen.getByText(/Your draft: /)).toBeTruthy());
-    expect(screen.getByText(/League read from ESPN today/)).toBeTruthy();
+    expect(screen.getByText(/League read from ESPN (today|yesterday)/)).toBeTruthy();
     expect(loadReady(store).facts["espn:111"]?.dateMs).toBeGreaterThan(Date.now());
     cleanup();
     // The next visit with no read at all (the server is out of reach) still has it.
-    app(store, server(401, []));
+    app(store, server(500, []));
     expect(screen.getByText(/Your draft: /)).toBeTruthy();
   });
 

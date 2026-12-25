@@ -8,6 +8,7 @@ import type { DraftState, DraftStore } from "../core/state";
 import { buildView, type ByHandOffer, type PanelView, type Refind } from "../core/view";
 import type { PlayerTag } from "../core/tags";
 import { Panel, Pill, type PanelTheme, type SayPresence, type TabId } from "./Panel";
+import { SpokenLine } from "./spoken";
 import { TagsContext } from "./tags";
 
 const NO_TAGS: ReadonlyMap<string, PlayerTag> = new Map();
@@ -38,6 +39,8 @@ export interface LivePanelProps {
   readonly tags?: ReadonlyMap<string, PlayerTag>;
   /** The keeper page's address, for the hint before a keeper league's draft. */
   readonly keepersPage?: string;
+  /** The panel is the whole page (the dashboard): a computer's width gets columns. */
+  readonly wholePage?: boolean;
   /** Drawn right under the panel, from the view it shows (the practice page's button
    * that takes the advised player). */
   readonly below?: (view: PanelView, state: DraftState) => ComponentChildren;
@@ -68,6 +71,43 @@ function shownView(
   return notice ? { ...shown, notices: [notice, ...shown.notices] } : shown;
 }
 
+/** Folding and unfolding swap one control for the other. When the person did it from the
+ * panel's own button, focus goes to the other control (`goTo` says which, just before the
+ * change); it never moves otherwise, because a turn starting must not take focus from the
+ * draft room. `line` goes on an element beside the panel, to find the controls from. */
+function useFoldFocus(
+  folded: boolean,
+  onCollapse: ((collapsed: boolean) => void) | undefined,
+): {
+  readonly line: { current: HTMLDivElement | null };
+  readonly fold: (() => void) | undefined;
+  readonly unfold: (() => void) | undefined;
+} {
+  const line = useRef<HTMLDivElement | null>(null);
+  const next = useRef<"pill" | "fold" | null>(null);
+  useEffect(() => {
+    const control = next.current;
+    next.current = null;
+    if (control === null) return;
+    line.current?.parentNode?.querySelector<HTMLElement>(`[data-otc-focus="${control}"]`)?.focus();
+  }, [folded]);
+  const change = (to: boolean, control: "pill" | "fold") => () => {
+    next.current = control;
+    onCollapse?.(to);
+  };
+  return {
+    line,
+    fold: onCollapse === undefined ? undefined : change(true, "pill"),
+    unfold: onCollapse === undefined ? undefined : change(false, "fold"),
+  };
+}
+
+/** The view for this state and time, with the page's notice and the by-hand offer's wait. */
+function useShownView(state: DraftState, time: number, props: LivePanelProps): PanelView {
+  const built = buildView(state, props.slot, time, props.refind ?? null);
+  return shownView(built, useBehindFor(built.boardBehind, time), props.notice);
+}
+
 export function LivePanel(props: LivePanelProps): JSX.Element {
   const { store } = props;
   const now = props.now ?? Date.now;
@@ -87,30 +127,39 @@ export function LivePanel(props: LivePanelProps): JSX.Element {
     const timer = setInterval(() => setTime(now()), 1000);
     return () => clearInterval(timer);
   }, [now]);
-  const built = buildView(state, props.slot, time, props.refind ?? null);
-  const view = shownView(built, useBehindFor(built.boardBehind, time), props.notice);
+  const view = useShownView(state, time, props);
   const onCollapse = props.onCollapse;
-  if (props.collapsed && onCollapse) {
-    return <Pill view={view} theme={props.theme} onExpand={() => onCollapse(false)} />;
-  }
+  const folded = Boolean(props.collapsed && onCollapse);
+  const { line, fold, unfold } = useFoldFocus(folded, onCollapse);
+  const spoken = <SpokenLine view={view} lineRef={line} />;
+  // One shape folded or open, so the message line stays the same element across a fold (a
+  // new one would be born with its text, and often be skipped).
   return (
     <TagsContext.Provider value={props.tags ?? NO_TAGS}>
-      <Panel
-        view={view}
-        theme={props.theme}
-        onChooseSlot={props.onChooseSlot}
-        findingTeam={Boolean(props.findingTeam)}
-        onRetry={props.onRetry}
-        {...(props.onCopyDiagnostics ? { onCopyDiagnostics: props.onCopyDiagnostics } : {})}
-        {...(props.onSayPresence ? { onSayPresence: props.onSayPresence } : {})}
-        {...(onCollapse ? { onCollapse: () => onCollapse(true) } : {})}
-        {...(props.onOpenSettings ? { onOpenSettings: props.onOpenSettings } : {})}
-        {...(props.onGoByHand ? { onGoByHand: props.onGoByHand } : {})}
-        {...(props.initialTab ? { initialTab: props.initialTab } : {})}
-        {...(props.initialFinder ? { initialFinder: props.initialFinder } : {})}
-        {...(props.keepersPage ? { keepersPage: props.keepersPage } : {})}
-      />
-      {props.below?.(view, state)}
+      {spoken}
+      {folded && unfold ? (
+        <Pill view={view} theme={props.theme} onExpand={unfold} />
+      ) : (
+        <>
+          <Panel
+            view={view}
+            theme={props.theme}
+            onChooseSlot={props.onChooseSlot}
+            findingTeam={Boolean(props.findingTeam)}
+            wholePage={Boolean(props.wholePage)}
+            onRetry={props.onRetry}
+            {...(props.onCopyDiagnostics ? { onCopyDiagnostics: props.onCopyDiagnostics } : {})}
+            {...(props.onSayPresence ? { onSayPresence: props.onSayPresence } : {})}
+            {...(fold ? { onCollapse: fold } : {})}
+            {...(props.onOpenSettings ? { onOpenSettings: props.onOpenSettings } : {})}
+            {...(props.onGoByHand ? { onGoByHand: props.onGoByHand } : {})}
+            {...(props.initialTab ? { initialTab: props.initialTab } : {})}
+            {...(props.initialFinder ? { initialFinder: props.initialFinder } : {})}
+            {...(props.keepersPage ? { keepersPage: props.keepersPage } : {})}
+          />
+          {props.below?.(view, state)}
+        </>
+      )}
     </TagsContext.Provider>
   );
 }

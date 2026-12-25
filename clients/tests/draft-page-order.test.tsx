@@ -62,8 +62,9 @@ describe("where the sign-in sits on the Draft page", () => {
     expect(before(submit, keyField())).toBe(true);
   });
 
-  it("comes before the link box, so the box and its button are side by side, with no key", () => {
+  it("comes before the link box, so the box and its button are side by side, with no key", async () => {
     const { container } = show(new Store(), { leagueId: LEAGUE });
+    await screen.findByLabelText("Access key", { exact: false });
     expect(container.querySelector(".otd-who-foot")).toBeNull();
     const box = screen.getByLabelText("Draft link or number", { exact: false });
     const submit = screen.getByRole("button", { name: "Follow the draft" });
@@ -92,8 +93,9 @@ describe("where the sign-in sits on the Draft page", () => {
     expect(before(keyField(), box)).toBe(true);
   });
 
-  it("keeps what is typed in the key field and the Enter key when it moves", () => {
+  it("keeps what is typed in the key field and the Enter key when it moves", async () => {
     const { container } = show(new Store());
+    await screen.findByLabelText("Access key", { exact: false });
     fireEvent.input(keyField(), { target: { value: "otc_typed" } });
     expect((keyField() as HTMLInputElement).value).toBe("otc_typed");
     expect(container.querySelector("form")?.contains(keyField())).toBe(true);

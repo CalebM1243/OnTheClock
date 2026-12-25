@@ -7,6 +7,7 @@ import { howSureText, type Sureness } from "../src/league/HowSure";
 import { WEEK_CSS } from "../src/league/week.styles";
 import {
   barChances,
+  leftLine,
   MatchupCard,
   oddsSentence,
   resultText,
@@ -94,7 +95,14 @@ describe("the matchup card", () => {
     const survive = (teamsLeft: number) =>
       ({
         ...BASE,
-        survive: { chanceSet: 0.8, chanceBest: 0.9, chanceIfTheyFix: null, teams: [], teamsLeft },
+        survive: {
+          chanceSet: 0.8,
+          chanceBest: 0.9,
+          chanceIfTheyFix: null,
+          teams: [],
+          teamsLeft,
+          lastWeek: false,
+        },
         opponent: null,
       }) as LineupOut;
     card(survive(6));
@@ -155,6 +163,7 @@ describe("the matchup card", () => {
     card({ ...BASE, live });
     expect(document.querySelector(".otl-stage")?.textContent).toBe("Final");
     expect(document.querySelector(".otl-odds-line")?.textContent).toBe("You won by 5.8.");
+    expect(document.querySelector(".otl-match")?.getAttribute("data-won")).toBe("true");
     expect(document.querySelector(".otl-chance")).toBeNull();
     const text = (points: number): string | null =>
       resultText({ ...BASE, live: { ...live, points } });
@@ -167,6 +176,50 @@ describe("the matchup card", () => {
     const long = { ...BASE, live, noOdds: "This matchup lasts two weeks.", oddsSet: null };
     expect(stageOf(long)).toBe("read");
     expect(resultText(long)).toBeNull();
+  });
+
+  it("is not final while a ruled-out starter's game is still to come", () => {
+    // Monday, 6:30 PM: he trails, his last starter was just ruled out, and a free agent
+    // could still take the spot. "Final. You lost" would tell him to give up.
+    const live = {
+      known: true,
+      points: 100.2,
+      opponentPoints: 104,
+      left: 0,
+      opponentLeft: 0,
+      ended: false,
+      unscored: false,
+      rough: false,
+      asOf: null,
+    };
+    const out = { ...player, injury: "Out", projected: 0 };
+    const hole = (starter: LineupPlayerOut | null) => ({
+      slot: "RB",
+      player: starter,
+      reason: "Out",
+      fix: null,
+    });
+    const waiting: LineupOut = {
+      ...BASE,
+      live,
+      oddsSet: 0,
+      oddsBest: 0,
+      holes: [hole({ ...out, kickoff: "2026-12-29T01:15:00Z" })],
+    };
+    expect(stageOf(waiting)).toBe("live");
+    expect(resultText(waiting)).toBeNull();
+    card(waiting, 0);
+    expect(document.querySelector(".otl-stage")?.textContent).toBe("Live");
+    expect(document.body.textContent).not.toContain("You lost");
+    // His game has begun (the server drops him), his team has no game, or the spot is empty
+    // after the last game: nothing is left to change.
+    for (const holes of [[], [hole(out)], [hole(null)]])
+      expect(resultText({ ...waiting, holes })).toBe("You lost by 3.8.");
+    // The other side: they trail, and a bench player of theirs can still go in.
+    const ahead = { ...waiting, holes: [], live: { ...live, points: 110 } };
+    expect(stageOf({ ...ahead, oddsIfTheyFix: 0.7 })).toBe("live");
+    expect(resultText({ ...ahead, oddsIfTheyFix: 0.7 })).toBeNull();
+    expect(resultText({ ...ahead, oddsIfTheyFix: null })).toBe("You won by 6.0.");
   });
 
   it("writes 0%, 100%, ties and sure things without a false certainty", () => {
@@ -242,8 +295,15 @@ describe("a gap in their lineup", () => {
   });
 
   it("covers a guillotine league's teams", () => {
-    const survive = { teamsLeft: 9, chanceSet: 0.9, chanceBest: 0.9, chanceIfTheyFix: 0.8 };
-    card({ ...BASE, survive } as LineupOut);
+    const survive = {
+      teamsLeft: 9,
+      lastWeek: false,
+      chanceSet: 0.9,
+      chanceBest: 0.9,
+      chanceIfTheyFix: 0.8,
+      teams: [],
+    };
+    card({ ...BASE, survive });
     screen.getByText("80% if rivals fill their gaps.");
   });
 });
@@ -252,5 +312,57 @@ describe("before the first kickoff", () => {
   it("says once that the numbers are projections", () => {
     render(<MatchupCard lineup={BASE} changes={0} />);
     expect(document.querySelector(".otl-match-proj")?.textContent).toContain("projected");
+  });
+});
+
+describe("who is still to play", () => {
+  const live = (over: object) =>
+    ({
+      ...BASE,
+      live: {
+        known: true,
+        points: 12.2,
+        opponentPoints: 31.8,
+        left: 8,
+        opponentLeft: 8,
+        ended: false,
+        unscored: false,
+        rough: true,
+        asOf: null,
+        ...over,
+      },
+    }) as LineupOut;
+  const line = () => document.querySelector(".otl-left");
+
+  it.each([
+    ["both sides playing", {}, "8 of yours and 8 of theirs left."],
+    ["theirs done", { left: 3, opponentLeft: 0 }, "They are done. 3 of yours left."],
+    ["yours done", { left: 0, opponentLeft: 2 }, "You are done. 2 of theirs left."],
+    ["no opponent, or a guillotine league", { opponentLeft: null }, "8 of yours left."],
+    ["an older ESPN read", { unscored: true }, "8 of yours and 8 of theirs left."],
+  ])("%s", (_, over, text) => {
+    card(live(over));
+    expect(line()?.textContent).toBe(text);
+    expect(document.querySelector(".otl-mside-under")?.textContent).toBe("projected 96.4");
+  });
+
+  it("goes once the week is over", () => {
+    card(live({ left: 0, opponentLeft: 0 }));
+    expect(line()).toBeNull();
+    expect(leftLine(live({ left: 0, opponentLeft: null }))).toBe("");
+  });
+
+  it("is not there before the first kickoff", () => {
+    card(BASE);
+    expect(line()).toBeNull();
+  });
+
+  it("leaves the projection out where there is none, never null", () => {
+    card({ ...live({}), opponentPoints: null });
+    expect(document.querySelectorAll(".otl-mside-under").length).toBe(1);
+    cleanup();
+    card({ ...live({}), startersKnown: false });
+    expect(document.querySelector(".otl-mside-under")).toBeNull();
+    expect(document.body.textContent).not.toMatch(/null|NaN/);
   });
 });

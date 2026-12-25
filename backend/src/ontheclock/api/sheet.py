@@ -16,6 +16,7 @@ from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request
 
 from ontheclock.api.security import client_address, limit_client, require_token
 from ontheclock.api.sleeper import Advice, Hub, Predictions, SleeperIdPath, followed
+from ontheclock.features import EXPERT_MIX, feature_on
 from ontheclock.recommend.live import AdviceUnavailableError
 from ontheclock.sessions.advice import (
     AdviceBusyError,
@@ -74,7 +75,14 @@ async def _sheet(
     manager_id: str,
 ) -> Sheet:
     try:
-        return await make_sheet(advice, predictions, session, manager_id, client_address(request))
+        return await make_sheet(
+            advice,
+            predictions,
+            session,
+            manager_id,
+            client_address(request),
+            owner=feature_on(request, EXPERT_MIX),
+        )
     except AdviceNotSetUpError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except AdviceUnavailableError as exc:

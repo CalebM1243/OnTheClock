@@ -17,6 +17,8 @@
     "icons": "node scripts/icons.mjs",
     "guide:screenshots": "node scripts/guide-screenshots.mjs",
     "store:images": "node scripts/store-images.mjs",
+    "front:images": "node scripts/front-images.mjs",
+    "pictures": "npm run build && npm run guide:screenshots && npm run store:images",
     "build:dashboard": "vite build --config vite.dashboard.config.ts",
     "build:demo": "vite build --config vite.demo.config.ts",
     "typecheck": "tsc --noEmit",
@@ -32,6 +34,7 @@
     "test:e2e:league": "node scripts/run-e2e.mjs league",
     "test:e2e:rest": "node scripts/run-e2e.mjs rest",
     "test:e2e:webkit": "node scripts/run-e2e.mjs webkit",
+    "test:season": "node tests/season/season.ts",
     "fixture:espn-league": "node scripts/espn-league-fixture.mjs",
     "publish:extension": "node scripts/publish-extension.mjs"
   },

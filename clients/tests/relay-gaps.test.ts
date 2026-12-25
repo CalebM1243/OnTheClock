@@ -444,9 +444,9 @@ describe("what a refused word says", () => {
     const e = await send(500);
     expect(a).toEqual(b);
     expect(a.ok ? "" : a.detail).toContain("access key");
-    expect(c.ok ? "" : c.detail).toContain("not following");
-    expect(d.ok ? "" : d.detail).toContain("Too many");
-    expect(e.ok ? "" : e.detail).toContain("HTTP 500");
+    expect(c.ok ? "" : c.detail).toContain("aren't following");
+    expect(d.ok ? "" : d.detail).toContain("We're busy");
+    expect(e.ok ? "" : e.detail).toContain("(500)");
   });
 
   it("stops its own timer when it is done, and aborts at ten seconds", async () => {
@@ -477,7 +477,10 @@ describe("what a refused word says", () => {
       "autopick",
     );
     fire();
-    expect(await result).toEqual({ ok: false, detail: "The server could not be reached." });
+    expect(await result).toEqual({
+      ok: false,
+      detail: "We can't connect. Check your internet, then try again.",
+    });
     expect(aborted).toBe(true);
     expect(cleared).toEqual(["handle"]);
   });

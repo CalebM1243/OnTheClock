@@ -301,7 +301,7 @@ function dateLine(input: ReadyInput): string {
   const { setup, facts, now, timeZone } = input;
   const who = platformName(setup);
   if (facts === undefined) return "";
-  const ms = facts.dateMs;
+  const ms = facts.dateMs ?? null; // a read with no date may leave it out
   if (ms === null) return `No date set on ${who} yet`;
   const text = dateWords(ms, timeZone);
   if (now > ms) return `The draft date on ${who}, ${text}, has passed`;

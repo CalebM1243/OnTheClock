@@ -71,7 +71,9 @@ describe("the paste box", () => {
     const { fetch } = server();
     view(new Store(), fetch);
     await findLeagues();
-    fireEvent.input(screen.getByLabelText("Or paste a league link"), { target: { value: text } });
+    fireEvent.input(screen.getByLabelText("Sleeper league link or number"), {
+      target: { value: text },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Use this league" }));
   }
 
@@ -87,7 +89,9 @@ describe("the paste box", () => {
     expect((await screen.findByRole("alert")).textContent).toBe(
       "Handcuff works with Sleeper and ESPN, not Yahoo.",
     );
-    fireEvent.input(screen.getByLabelText("Or paste a league link"), { target: { value: "hmm" } });
+    fireEvent.input(screen.getByLabelText("Sleeper league link or number"), {
+      target: { value: "hmm" },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Use this league" }));
     expect((await screen.findByRole("alert")).textContent).toBe(
       "Paste a Sleeper league link or its number.",
@@ -169,7 +173,7 @@ describe("choosing a league on the League page", () => {
     // The name is on top of every tab now.
     expect(screen.getByText("Chopped 🏈")).toBeTruthy();
     expect(screen.getByText("Sleeper · me")).toBeTruthy();
-    openTab("Rivalries");
+    await openTab("Rivalries");
     expect(screen.getByText("Chopped 🏈")).toBeTruthy();
   });
 
@@ -200,7 +204,7 @@ describe("choosing a league on the League page", () => {
     fireEvent.input(screen.getByLabelText("Your Sleeper username"), { target: { value: "me" } });
     fireEvent.click(screen.getByRole("button", { name: "Find my leagues" }));
     expect((await screen.findByRole("alert")).textContent).toContain("Paste your league's link");
-    fireEvent.input(screen.getByLabelText("Or paste a league link"), {
+    fireEvent.input(screen.getByLabelText("Sleeper league link or number"), {
       target: { value: `https://sleeper.com/leagues/${ONE}/team` },
     });
     fireEvent.click(screen.getByRole("button", { name: "Use this league" }));
@@ -236,7 +240,7 @@ describe("choosing a league on the League page", () => {
   it("shows names as text, whatever they hold, and keeps long ones inside the page", async () => {
     const nasty = "<img src=x onerror=alert(1)>" + "w".repeat(70);
     const store = new Store();
-    const { fetch } = server(() => answer(200, [{ ...LISTED[0], name: nasty }]));
+    const { fetch } = server(() => answer(200, [{ ...LISTED[0], name: nasty }, LISTED[1]]));
     const { container } = view(store, fetch);
     await findLeagues();
     expect(container.querySelector("img")).toBeNull();
@@ -254,7 +258,7 @@ describe("choosing a league on the League page", () => {
     saveChoice(store, { leagueId: ONE, username: "me", name: "Office League" });
     const { fetch } = server();
     view(store, fetch);
-    openTab("Rivalries");
+    await openTab("Rivalries");
     const field = await screen.findByLabelText("Access key");
     expect(screen.queryByText(/on the Waivers tab/)).toBeNull();
     fireEvent.input(field, { target: { value: TOKEN } });
@@ -413,7 +417,9 @@ describe("review fixes", () => {
     view(store, fetch);
     // Switch to another league by pasting its link while the name is still being read.
     fireEvent.click(screen.getByRole("button", { name: "Switch league" }));
-    fireEvent.input(screen.getByLabelText("Or paste a league link"), { target: { value: TWO } });
+    fireEvent.input(screen.getByLabelText("Sleeper league link or number"), {
+      target: { value: TWO },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Use this league" }));
     expect(loadChoice(store)).toEqual({ leagueId: TWO, username: "me" });
     late.resolve(answer(200, LISTED));
@@ -432,7 +438,7 @@ describe("the open tab and the browser's Back button", () => {
   const pressed = (name: string): boolean =>
     screen.getByRole("button", { name }).getAttribute("aria-pressed") === "true";
 
-  it("adds a history entry per tab, Back goes back a tab, a reload stays on the tab", () => {
+  it("adds a history entry per tab, Back goes back a tab, a reload stays on the tab", async () => {
     const fake = fakePage();
     const { fetch } = server();
     const tabHistory = browserTabHistory(fake.page);
@@ -441,7 +447,7 @@ describe("the open tab and the browser's Back button", () => {
     fireEvent.click(screen.getByRole("button", { name: "Waivers" }));
     fireEvent.click(screen.getByRole("button", { name: "Waivers" })); // same tab: no entry
     expect(fake.depth()).toBe(2);
-    openTab("Rivalries"); // the More list is one entry, the page under it another
+    await openTab("Rivalries"); // the More list is one entry, the page under it another
     expect(fake.depth()).toBe(4);
     expect(pressed("More")).toBe(true);
     fake.back();
