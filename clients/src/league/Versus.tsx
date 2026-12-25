@@ -33,13 +33,10 @@ export type VersusProps = Omit<WithBothProps, "children" | "lineup"> & {
 /** The figure in his row: his points once his game is on, else what he is projected. */
 const figure = (player: LineupPlayerOut): number => player.scored ?? shownPoints(player);
 
-/** False for a defensive player: we have his points and nothing else of him. */
-const isRated = (player: LineupPlayerOut): boolean => player.position !== null;
-
 /** Whether `player` has the lower figure of his row. A score and a projection aren't
  * compared: a man who has just kicked off would always look the worse one. */
 export function isLower(player: LineupPlayerOut | null, other: LineupPlayerOut | null): boolean {
-  if (player === null || other === null || !isRated(player) || !isRated(other)) return false;
+  if (player === null || other === null) return false;
   if ((typeof player.scored === "number") !== (typeof other.scored === "number")) return false;
   // As printed: 12.04 and 12.0 look the same, so neither is the lower.
   return Number(figure(player).toFixed(1)) < Number(figure(other).toFixed(1));
@@ -73,17 +70,15 @@ function Man(props: {
       </span>
     );
   }
-  if (!isRated(player)) {
+  // A defensive player: we have his points and nothing else of him.
+  if (player.position === null) {
+    const points = player.scored?.toFixed(1);
     return (
       <span class="otvs-man">
         <Pic player={player} />
         <span class="otvs-name">{player.name}</span>
         <span class="otvs-line">
-          {typeof player.scored === "number" ? (
-            <span class="otvs-pts">{player.scored.toFixed(1)}</span>
-          ) : (
-            <span class="otvs-meta">not rated</span>
-          )}
+          <span class={points ? "otvs-pts" : "otvs-meta"}>{points ?? "not rated"}</span>
         </span>
       </span>
     );
