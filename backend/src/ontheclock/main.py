@@ -333,8 +333,7 @@ def create_app(
             planning_in_a_process(),
         ):
             app.state.accounts = app.state.gate.accounts = accounts
-            app.state.imports = imported
-            app.state.problems = reports
+            app.state.imports, app.state.problems = imported, reports
             try:
                 async with (
                     usage.counting(app, settings),
@@ -351,8 +350,7 @@ def create_app(
                     yield
             finally:
                 app.state.accounts = app.state.gate.accounts = None
-                app.state.imports = None
-                app.state.problems = None
+                app.state.imports = app.state.problems = None
 
     @asynccontextmanager
     async def serving(app: FastAPI) -> AsyncIterator[None]:

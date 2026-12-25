@@ -307,7 +307,7 @@ export function ProblemApp(props: ProblemProps): JSX.Element {
           </p>
         )}
         <Thanks sent={sent} signedIn={who.account} back={backPath(from)} />
-        {off && <p role="status">Reports are switched off on this server.</p>}
+        {off && <p role="status">Reports are switched off here.</p>}
         {!sent && !off && (
           <ProblemForm
             draft={draft}

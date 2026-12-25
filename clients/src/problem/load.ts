@@ -106,8 +106,6 @@ export function sentRows(report: ProblemIn, account: boolean): readonly Row[] {
 
 // ------------------------------------------------------------------ the calls
 
-const UNREACHABLE = "Couldn't reach the server. Try again in a moment.";
-
 async function call(
   fetchFn: ProblemFetch,
   url: string,
@@ -239,7 +237,7 @@ function reasonFor(status: number, body: unknown): string {
   if (status === 422) return "Please check what you wrote and try again.";
   if (status === 413) return "That report is too big to send.";
   if (status === 403) return "That didn't come from this site's own page. Open the page again.";
-  return `The report could not be sent (error ${status}). Try again in a moment.`;
+  return `We couldn't send your report (error ${status}). Try again in a moment.`;
 }
 
 /** Send the report. A refusal says why and keeps nothing: the text stays in the box. */

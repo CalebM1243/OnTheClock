@@ -204,6 +204,10 @@ NOT_COUNTED: Mapping[tuple[str, str], str] = {
         "about the app, not a part of it",
         "GET /stats",
         "GET /strategies",
+        "GET /problems/about",
+        "POST /problems",
+        # Reading your own reports is not using a fantasy feature.
+        "GET /problems/mine",
     ),
 }
 

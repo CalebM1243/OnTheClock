@@ -305,7 +305,7 @@ describe("when it goes wrong", () => {
       /Cross-site request refused/,
     ],
     [{ status: 500, body: null }, /error 500/],
-    [{ status: 503, body: { detail: "Reports are switched off on this server." } }, /switched off/],
+    [{ status: 503, body: { detail: "Reports are switched off here." } }, /switched off/],
   ])("says what happened for %j", async (post, words) => {
     page(server({ post }));
     await ready();
@@ -319,7 +319,7 @@ describe("when it goes wrong", () => {
     await ready();
     write("hi");
     send();
-    expect((await screen.findByRole("alert")).textContent).toMatch(/Couldn't reach the server/);
+    expect((await screen.findByRole("alert")).textContent).toMatch(/We can't connect/);
     expect(screen.getByLabelText<HTMLTextAreaElement>("What happened?").value).toBe("hi");
   });
 
@@ -335,7 +335,7 @@ describe("when it goes wrong", () => {
 
   it("says reports are switched off, with no form", async () => {
     page(server({ about: { status: 200, body: { version: "3f2a91c", on: false } } }));
-    await screen.findByText("Reports are switched off on this server.");
+    await screen.findByText("Reports are switched off here.");
     expect(screen.queryByLabelText("What happened?")).toBeNull();
   });
 

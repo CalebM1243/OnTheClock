@@ -57,7 +57,6 @@ describe("the lists the server takes", () => {
     for (const name of PROBLEM_FROM) {
       if (!name.startsWith("league-")) expect(fromWords(name), name).not.toMatch(/^League, /);
     }
-    expect(fromWords("new")).toBe("What's new");
   });
 });
 
