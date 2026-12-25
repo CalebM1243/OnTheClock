@@ -350,7 +350,7 @@ function Head(props: {
           {stage === "before" && !props.aside && <span class="otl-match-proj"> · projected</span>}
         </p>
       ) : (
-        <h2 id="otl-lineup-title">
+        <h2 id="otl-lineup-title" data-page-heading>
           {title}
           {round !== null && ` · ${round}`}
         </h2>

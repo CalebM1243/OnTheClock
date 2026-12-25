@@ -47,11 +47,13 @@ function open(sleeper: unknown[] | null, espn: unknown[] | null) {
   const urls: string[] = [];
   const fetch = (url: string) => {
     urls.push(url);
-    const list = url.includes("/users/")
-      ? sleeper
-      : /\/(practice\/espn-leagues|espn\/leagues)$/.test(url)
-        ? espn
-        : undefined;
+    const list = url.includes("/users/friend/")
+      ? [sleeperRow(`${TWO}1`, "Theirs"), sleeperRow(`${TWO}2`, "Theirs too")]
+      : url.includes("/users/")
+        ? sleeper
+        : /\/(practice\/espn-leagues|espn\/leagues)$/.test(url)
+          ? espn
+          : undefined;
     const status = list === null ? 500 : list === undefined ? 404 : 200;
     return Promise.resolve({ status, json: () => Promise.resolve(list ?? {}) });
   };
@@ -99,6 +101,34 @@ describe("Switch league", () => {
     expect(screen.getByRole("button", { name: "ESPN" })).toBeTruthy();
   });
 
+  it("goes to the picked league's page, also after a tap on the site already chosen", async () => {
+    open([sleeperRow(ONE, "Office")], [espnRow("424242", "Neighbors")]);
+    fireEvent.click(button());
+    await list();
+    fireEvent.click(screen.getByRole("button", { name: "Add a league" }));
+    fireEvent.click(screen.getByRole("button", { name: "Sleeper" }));
+    fireEvent.click(button());
+    fireEvent.click(button());
+    fireEvent.click(within(await list()).getAllByRole("button")[1]!);
+    await waitFor(() => expect(screen.queryByRole("list", { name: "Your leagues" })).toBeNull());
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+    expect(document.activeElement).not.toBe(button());
+  });
+
+  it("doesn't count a friend's leagues as one's own", async () => {
+    open([sleeperRow(ONE, "Office")], []);
+    fireEvent.click(button());
+    await list();
+    fireEvent.click(screen.getByRole("button", { name: "Add a league" }));
+    const search = (user: string): void => {
+      fireEvent.input(screen.getByLabelText("Your Sleeper username"), { target: { value: user } });
+      fireEvent.click(screen.getByRole("button", { name: "Find my leagues" }));
+    };
+    search("friend");
+    await screen.findByText("Theirs too");
+    expect(screen.queryByRole("button", { name: /All leagues/ })).toBeNull();
+  });
+
   it("says which site it couldn't read, under the leagues it could", async () => {
     const { urls } = open([sleeperRow(ONE, "Office")], null);
     fireEvent.click(button());
@@ -140,5 +170,15 @@ describe("Switch league", () => {
     await waitFor(() => expect(screen.queryByRole("list", { name: "Your leagues" })).toBeNull());
     expect(document.activeElement).toBe(button());
     expect(loadChoice(store)?.leagueId).toBe(ONE);
+  });
+
+  it("goes on in the chooser when a league is added from the keyboard", async () => {
+    open([sleeperRow(ONE, "Office"), sleeperRow(TWO, "Family")], null);
+    fireEvent.click(await screen.findByRole("button", { name: "Switch league" }));
+    const add = await screen.findByRole("button", { name: "Add a league" });
+    add.focus();
+    fireEvent.click(add);
+    const sites = await screen.findByRole("group", { name: "Platform" });
+    expect(document.activeElement).toBe(within(sites).getByRole("button", { pressed: true }));
   });
 });

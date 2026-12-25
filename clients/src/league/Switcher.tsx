@@ -4,8 +4,9 @@
  * is the one "Your leagues" reads, so it opens at once the second time. Loaded only when it
  * is wanted (more-loader.tsx). League names are other people's text: shown as text only.
  */
+import { AgainButton } from "../site/AgainButton";
 import type { JSX } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 
 import { rememberPlatform } from "../site/league-link";
 import { Icon } from "../site/Icon";
@@ -20,18 +21,28 @@ import { siteName } from "./platform-link";
 export function Switcher(props: ChooserProps): JSX.Element {
   const { mine, again } = useMyLeagues({ ...props, now: props.now ?? Date.now });
   const [adding, setAdding] = useState(false);
+  const chooser = useRef<HTMLDivElement>(null);
   useCounted(props.onListed, mine);
+  // "Add a league" is gone with the list: a person on a keyboard goes on in the chooser.
+  useLayoutEffect(() => {
+    const box = chooser.current;
+    const first = box?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (adding)
+      (first ?? box?.querySelector<HTMLElement>("button"))?.focus({ preventScroll: true });
+  }, [adding]);
   if (mine === null) return <Loading>Looking for your leagues…</Loading>;
   // Nothing to list, or a key is wanted: the chooser says why and asks for what it needs.
   const nothing = (mine.leagues.length === 0 && mine.failed.length === 0) || mine.needsKey !== null;
   // The name in use is filled in, not searched: the list above already has its leagues.
   if (adding || nothing) {
     return (
-      <LeagueChooser
-        {...props}
-        choice={nothing ? props.choice : null}
-        savedUser={props.choice?.username ?? props.savedUser}
-      />
+      <div ref={chooser}>
+        <LeagueChooser
+          {...props}
+          choice={nothing ? props.choice : null}
+          savedUser={props.choice?.username ?? props.savedUser}
+        />
+      </div>
     );
   }
   return <Leagues {...props} mine={mine} again={again} onAdd={() => setAdding(true)} />;
@@ -141,9 +152,7 @@ function CouldNot(props: { readonly mine: MyLeagues; readonly again: () => void 
       {failed.map((site) => (
         <p key={site} class="otd-problem" role="alert">
           Couldn't read your {siteName(site)} leagues.{" "}
-          <button type="button" class="ot-btn" data-kind="quiet" onClick={props.again}>
-            Try again
-          </button>
+          <AgainButton what={site} kind="quiet" onClick={props.again} />
         </p>
       ))}
     </>

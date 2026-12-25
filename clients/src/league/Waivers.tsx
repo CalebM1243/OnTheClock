@@ -125,7 +125,7 @@ function NoEspnLeague(props: {
 }): JSX.Element {
   return (
     <section class="ots-card" aria-labelledby="otl-espn-title">
-      <h2 id="otl-espn-title">
+      <h2 id="otl-espn-title" data-page-heading>
         {espnLeagueWasKnown(props.storage, props.token)
           ? EXPIRED_VISIT_TITLE
           : "No ESPN league yet"}
@@ -339,7 +339,7 @@ function MovesSection(props: {
           <Tag short={ageText(advice.projectionsAt, props.now)} />
         )}
       </p>
-      <h2 id="otl-moves-title" tabIndex={-1}>
+      <h2 id="otl-moves-title" tabIndex={-1} data-page-heading>
         {movesTitle(advice)}
       </h2>
       {advice.resting?.map((line) => (

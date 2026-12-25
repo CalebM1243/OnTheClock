@@ -7,6 +7,7 @@
  * ESPN: pick from the leagues the extension sent.
  * League names are other people's text: shown as text only, never as HTML.
  */
+import { AgainButton } from "../site/AgainButton";
 import type { ComponentChildren, JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
@@ -17,6 +18,7 @@ import { SwitcherLater } from "./more-loader";
 import {
   ESPN_CHOICE_KEY,
   leagueIdFromInput,
+  loadChoice,
   loadEspnLeagues,
   loadEspnNames,
   loadUserLeagues,
@@ -44,7 +46,8 @@ export interface ChooserProps {
   readonly token: string;
   readonly onKey: (key: string) => void;
   readonly platform: Platform;
-  readonly onPlatform: (platform: Platform) => void;
+  /** `tapped`: the person pressed that site's button, so the keyboard stays on it. */
+  readonly onPlatform: (platform: Platform, tapped?: boolean) => void;
   /** The Sleeper league in use, if any. */
   readonly choice: LeagueChoice | null;
   readonly onSleeper: (choice: LeagueChoice) => void;
@@ -80,7 +83,7 @@ function Platforms(props: ChooserProps): JSX.Element {
           type="button"
           data-platform={name}
           aria-pressed={props.platform === name}
-          onClick={() => props.onPlatform(name)}
+          onClick={() => props.onPlatform(name, true)}
         >
           {props.start === true ? (
             <>
@@ -248,6 +251,9 @@ function opensAll(
 ): boolean {
   if (props.onListed === undefined) return false;
   props.onUser(user.trim());
+  // Looking at someone else's leagues says nothing of how many are this person's.
+  const mine = loadChoice(props.storage)?.username.toLowerCase();
+  if (mine !== undefined && mine !== user.trim().toLowerCase()) return false;
   return props.onListed("sleeper", leagues.filter((l) => l.status !== "complete").length);
 }
 
@@ -492,6 +498,13 @@ function useEspnNames(
   return names;
 }
 
+/** The line a person on a keyboard waits on. */
+const LookingFor = (props: { readonly site: string }): JSX.Element => (
+  <p class="ots-status" data-loading tabIndex={-1}>
+    Looking for your {props.site} leagues…
+  </p>
+);
+
 function EspnChooser(props: ChooserProps): JSX.Element {
   const { serverUrl, fetch, token, storage, start = false } = props;
   const [leagues, setLeagues] = useState<LoadedLeagues | null>(null);
@@ -513,7 +526,7 @@ function EspnChooser(props: ChooserProps): JSX.Element {
       live = false;
     };
   }, [fetch, serverUrl, token, attempt]);
-  if (leagues === null) return <p class="ots-status">Looking for your ESPN leagues…</p>;
+  if (leagues === null) return <LookingFor site="ESPN" />;
   if (leagues.kind === "needs-key")
     return <KeyForm wrongKey={leagues.wrongKey} onKey={props.onKey} />;
   if (leagues.kind === "problem" || leagues.kind === "stale") {
@@ -522,9 +535,7 @@ function EspnChooser(props: ChooserProps): JSX.Element {
         <p class="otd-problem" role="alert">
           {leagues.message}
         </p>
-        <button type="button" class="ot-btn" onClick={() => setAttempt((n) => n + 1)}>
-          Try again
-        </button>
+        <AgainButton what="ESPN leagues" onClick={() => setAttempt((n) => n + 1)} />
       </>
     );
   }
@@ -675,6 +686,7 @@ export function LeagueBar(
           ref={button}
           type="button"
           class="ot-btn"
+          data-switch-league
           aria-expanded={props.open}
           aria-controls="otl-chooser"
           onClick={() => props.onOpen(!props.open)}

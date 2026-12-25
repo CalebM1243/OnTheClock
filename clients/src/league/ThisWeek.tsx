@@ -279,7 +279,7 @@ function Head(props: {
   const { mine } = props;
   return (
     <>
-      <h2 id="otl-week-title" class={props.hidden ? "ot-sr" : undefined}>
+      <h2 id="otl-week-title" class={props.hidden ? "ot-sr" : undefined} data-page-heading>
         {weekTitle(props.week, mine)}
       </h2>
       {mine !== null && mine.best.length === 0 && <p class="otl-note">{outLine(mine)}</p>}

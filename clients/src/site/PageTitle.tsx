@@ -11,7 +11,10 @@ export function PageTitle(props: {
 }): JSX.Element {
   return (
     <div class="ots-title">
-      <h1 id={props.id} tabIndex={props.id === undefined ? undefined : -1}>
+      <h1
+        id={props.id}
+        {...(props.id === undefined ? {} : { tabIndex: -1, "data-page-heading": "" })}
+      >
         {props.children}
       </h1>
       {props.line !== undefined && <p>{props.line}</p>}

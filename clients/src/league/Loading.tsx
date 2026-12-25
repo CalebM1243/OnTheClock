@@ -10,6 +10,7 @@
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
+import { AgainButton } from "../site/AgainButton";
 import { Skeleton } from "../site/Skeleton";
 
 export const SLOW_AFTER_MS = 3000;
@@ -48,14 +49,12 @@ export function Loading(props: {
   return (
     <div class="ots-loading">
       <Skeleton shape={props.shape ?? "both"} />
-      <p class="ots-status" role="status">
+      <p class="ots-status" role="status" data-loading tabIndex={-1}>
         {props.children}
         {stuck && canAsk ? (
           <>
             <span class="otl-slow"> {STUCK_TEXT}</span>{" "}
-            <button type="button" class="ot-btn" onClick={again}>
-              Try again
-            </button>
+            <AgainButton what={props.children} onClick={again} />
           </>
         ) : (
           slow && <span class="otl-slow"> {SLOW_TEXT}</span>

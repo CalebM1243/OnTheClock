@@ -26,6 +26,8 @@ import {
   sawList,
 } from "./league-count";
 import { LeagueBar, type ChooserProps } from "./LeagueChooser";
+import { usePageFocus } from "./page-focus";
+import { ReadyLine } from "./ready-line";
 import {
   ESPN_CHOICE_KEY,
   espnLeagueWasKnown,
@@ -161,60 +163,6 @@ function useTabTitle(view: string, first: string): void {
   }, [view, first]);
 }
 
-/** The heading a page opened from More (or by a jump) puts keyboard focus on. */
-const PAGE_HEADING = ".otl-stick ~ h2, .otl-stick ~ * h2:not(.ots-problem-title)";
-const FOCUS_WAIT_MS = 5000;
-
-/**
- * After a page is opened from inside the page (not with the four tab buttons, not on first
- * load, not by Back), focus moves to the page's first heading and the page is scrolled to the
- * top. The heading may not be there yet (a page that loads first shows its own heading), so
- * this waits for it, for a few seconds at most. `arm(page)` marks the page that is to take focus.
- */
-function usePageFocus(view: string, frame: { readonly current: HTMLElement | null }) {
-  // The page that is to take focus, not just "a page": an effect for an earlier page can run
-  // late (a slow phone, or a quick second tap) and must not take the mark of the next one.
-  const armed = useRef<string | null>(null);
-  useEffect(() => {
-    if (armed.current !== view) return undefined;
-    armed.current = null;
-    const root = frame.current;
-    if (root === null) return undefined;
-    const find = (): HTMLElement | null =>
-      (view === MORE_ID ? root.querySelector<HTMLElement>(`#${MORE_TITLE_ID}`) : null) ??
-      Array.from(root.querySelectorAll<HTMLElement>(PAGE_HEADING)).find(
-        (h) => h.closest("footer, [hidden]") === null,
-      ) ??
-      null;
-    const focusIt = (heading: HTMLElement): void => {
-      if (!heading.hasAttribute("tabindex")) heading.setAttribute("tabindex", "-1");
-      heading.focus({ preventScroll: true });
-      globalThis.scrollTo?.(0, 0);
-    };
-    const now = find();
-    if (now !== null) {
-      focusIt(now);
-      return undefined;
-    }
-    const watcher = new MutationObserver(() => {
-      const found = find();
-      if (found === null) return;
-      watcher.disconnect();
-      clearTimeout(timer);
-      focusIt(found);
-    });
-    const timer = setTimeout(() => watcher.disconnect(), FOCUS_WAIT_MS);
-    watcher.observe(root, { childList: true, subtree: true });
-    return () => {
-      watcher.disconnect();
-      clearTimeout(timer);
-    };
-  }, [view]);
-  return (page: string): void => {
-    armed.current = page;
-  };
-}
-
 /** The page's title and focus: the frame to put a ref on, and how a page opens from inside
  * the page (More, "‹ More", a jump), which takes focus; the tab buttons keep it. */
 function usePageBehaviour(view: string, open: (id: string) => void, league: string) {
@@ -235,6 +183,26 @@ function usePageBehaviour(view: string, open: (id: string) => void, league: stri
     open(id);
   };
   return { frame, openPage, readAgain, first, onOffSeason: () => setOff(league) };
+}
+
+/** Switching the site in the chooser keeps focus on that site's button; when the chooser
+ * goes away with the switch (the first choice), on "Switch league", never the body. */
+function useKeepPlatformFocus(
+  platform: Platform,
+  frame: { readonly current: HTMLElement | null },
+): { current: Platform | null } {
+  const wanted = useRef<Platform | null>(null);
+  useEffect(() => {
+    const name = wanted.current;
+    wanted.current = null;
+    const root = frame.current;
+    if (name === null || root === null) return;
+    const button =
+      root.querySelector<HTMLElement>(`[data-platform="${name}"]`) ??
+      root.querySelector<HTMLElement>("[data-switch-league]");
+    button?.focus({ preventScroll: true });
+  }, [platform]);
+  return wanted;
 }
 
 /** The access key, kept in the browser as it is set. */
@@ -326,12 +294,12 @@ function useSeveral(
     if (!connected || counted.current || !countIsOld(storage, now())) return undefined;
     let live = true;
     const timer = setTimeout(() => {
-      counted.current = true;
       void loadAllLeagues()
         .then((code) => code.loadMyLeagues({ fetch, serverUrl, token }, myUsername(storage)))
         .then(
           (mine) => {
-            if (!live) return;
+            if (!live) return; // asked again: the key or the league changed
+            counted.current = true;
             rememberCount(storage, mine, now());
             redraw((n) => n + 1);
           },
@@ -635,6 +603,7 @@ function LeaguePage(
   };
   const needsLeague = useNeedsLeague(props, token, platform, choice, starting);
   const { several, onListed } = useSeveral(props, token, needsLeague, view, openPage);
+  const platformFocus = useKeepPlatformFocus(platform, frame);
   const at = { platform, token, storage, onKey: useKey };
   const ways = { view, onOpen: openPage, onReplace: show, onOffSeason: page.onOffSeason };
   const chooser: ChooserProps = {
@@ -644,12 +613,13 @@ function LeaguePage(
     fetch: watch.fetch,
     now: props.now,
     choice,
-    onPlatform: (next: Platform): void => {
+    onPlatform: (next: Platform, tapped = false): void => {
       watch.reset(true);
       rememberPlatform(storage, next);
       // An ESPN league was chosen or listed here before: the tab shows it, or says that its
       // read expired.
       if (next === "espn" && hasEspnLeague(storage, token)) setStarting(false);
+      platformFocus.current = tapped && next !== platform ? next : null;
       setPlatform(next);
     },
     ...whatPicksDo(storage, picked),
@@ -658,6 +628,7 @@ function LeaguePage(
   return (
     <KeyContext.Provider value={useKey}>
       <div class="ots-frame" ref={frame}>
+        <ReadyLine view={view} name={tabLabel(view, first)} frame={frame} />
         <PageHeader page="league" heading={null} />
         {view === LEAGUES_ID ? (
           <EveryLeague chooser={chooser} storage={storage} />

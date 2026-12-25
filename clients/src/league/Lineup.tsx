@@ -5,6 +5,7 @@
  * survive the week instead, and every living team's risk. The odds are estimates from
  * projections, and nothing here ever changes a lineup on the platform.
  */
+import { AgainButton } from "../site/AgainButton";
 import { Problem } from "../site/Problem";
 import { Icon } from "../site/Icon";
 import { GoLink, type Go } from "./GoLink";
@@ -308,9 +309,7 @@ function HoleItem(props: {
         />
       </div>
       {props.first && pickups.again !== undefined && (
-        <button type="button" class="ot-btn" onClick={pickups.again}>
-          Try again
-        </button>
+        <AgainButton what="free players" onClick={pickups.again} />
       )}
       {props.first && pickups.open !== undefined && (
         <button type="button" class="ot-btn" data-wrap="true" onClick={pickups.open}>
@@ -916,9 +915,10 @@ function Lower(props: { readonly lineup: LineupOut }): JSX.Element {
 function LineupPanel(props: TabProps): JSX.Element {
   const leagueId = useChosenLeague(props);
   const both = useContext(BothContext);
-  // A knocked-out team is offered no alerts about a lineup it no longer has, and a lineup
-  // that didn't load is one failure on the page, not two (#1551).
-  const [noAlerts, setNoAlerts] = useState(false);
+  // The alerts card is drawn once the lineup is in: before that it would be the only thing on
+  // the page, and jump down (#1204). A knocked-out team is offered no alerts about a lineup
+  // it no longer has, and a lineup that didn't load is one failure, not two (#1551).
+  const [alertsFit, setAlertsFit] = useState(false);
   if (typeof leagueId !== "string") {
     return (
       <NoLeague
@@ -943,10 +943,10 @@ function LineupPanel(props: TabProps): JSX.Element {
           username={username}
           now={now}
           onOpenTab={props.onOpenTab}
-          onSettled={(gone, failed) => setNoAlerts(gone || failed)}
+          onSettled={(gone, failed) => setAlertsFit(!gone && !failed)}
           {...(push ? { alertsLink: true } : {})}
         />
-        {push && !noAlerts && (
+        {push && alertsFit && (
           <div class="otl-under" hidden={both?.shown === true}>
             <PhoneAlerts
               serverUrl={serverUrl}

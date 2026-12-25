@@ -15,7 +15,9 @@ import type { JSX } from "preact";
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 
 import { SERVER_OFF } from "../core/host-answer";
+import { AgainButton } from "../site/AgainButton";
 import { siteWhy } from "../site/problem-words";
+import { announceReady } from "./announce";
 
 /** An answer this old (or older) is read again when the page wakes. */
 export const STALE_AFTER_MS = 2 * 60_000;
@@ -64,6 +66,12 @@ export interface LiveReadOptions<R> {
 }
 
 type Mode = "first" | "quiet" | "loud" | "manual";
+
+/** Only a tap on Refresh speaks; the page's own re-reads are quiet. */
+function sayRefreshed(before: unknown, answer: { readonly kind: string }): void {
+  if (before === null || answer.kind !== "ok") return;
+  announceReady(JSON.stringify(before) === JSON.stringify(answer) ? "Up to date" : "Updated", true);
+}
 
 function hidden(): boolean {
   return typeof document !== "undefined" && document.visibilityState === "hidden";
@@ -213,10 +221,12 @@ export function useLiveRead<R extends { readonly kind: string }>(
       setTrouble((t) => ({ failures: t.failures + 1, off, why }));
       return "failed";
     }
+    const before = shown.current;
     shown.current = answer;
     arrived.current = o.now();
     setView({ loaded: answer, arrivedAt: arrived.current });
     setTrouble(CLEAR);
+    if (mode === "manual") sayRefreshed(before, answer);
     return "done";
   }, []);
 
@@ -280,7 +290,7 @@ export function Freshness(props: {
   const from = clockText(arrivedAt);
   if (checking) {
     return (
-      <p class="otl-note otl-freshness" role="status">
+      <p class="otl-note otl-freshness" role="status" data-checking>
         Checking for newer news. This is from {from}.
       </p>
     );
@@ -291,9 +301,7 @@ export function Freshness(props: {
         {off === true ? SERVER_OFF : (why ?? `Couldn't get ${props.what}.`)} This one is from {from}
         .
       </p>
-      <button type="button" class="ot-btn" onClick={refresh}>
-        Try again
-      </button>
+      <AgainButton what={props.what} onClick={refresh} />
     </div>
   );
 }

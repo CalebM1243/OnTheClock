@@ -2,6 +2,7 @@
  * On ESPN it only means that this account has no read of it yet. */
 import type { JSX } from "preact";
 
+import { AgainButton } from "../site/AgainButton";
 import { ALERT, Mark } from "../site/Problem";
 
 export function GoneLeague(props: {
@@ -26,9 +27,7 @@ export function GoneLeague(props: {
       <button type="button" class="ot-btn" data-kind="primary" onClick={props.onBack}>
         {back === null ? "Choose a league" : `Back to ${back === "" ? "your league" : back}`}
       </button>
-      <button type="button" class="ot-btn" data-kind="quiet" onClick={props.onRetry}>
-        Try again
-      </button>
+      <AgainButton what="league" kind="quiet" onClick={props.onRetry} />
     </div>
   );
 }

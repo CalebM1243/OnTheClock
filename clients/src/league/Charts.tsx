@@ -49,7 +49,9 @@ function NetBars(props: ChartsProps): JSX.Element {
   const rows = [...card.teams].sort((a, b) => b.total - a.total);
   return (
     <section class={props.folded ? "otl-graph" : "ots-card"} aria-labelledby="otl-bars-title">
-      <h2 id="otl-bars-title">Net points from moves, by team</h2>
+      <h2 id="otl-bars-title" data-page-heading>
+        Net points from moves, by team
+      </h2>
       <DivergingBars
         summary={`Net starting-lineup points from trades and pickups. ${rows
           .map((t) => `${label(card.teamNames, t.team)} ${t.total.toFixed(1)}`)

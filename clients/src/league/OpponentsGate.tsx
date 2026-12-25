@@ -29,7 +29,7 @@ export function OpponentsGate(
   if (gated) {
     return (
       <section class="ots-card">
-        <p>We don&apos;t suggest trades in guillotine leagues yet.</p>
+        <p data-page-heading>We don&apos;t suggest trades in guillotine leagues yet.</p>
         {shared.onOpenTab && (
           <button type="button" class="ot-btn" onClick={() => shared.onOpenTab?.(MORE.moves.id)}>
             {MORE.moves.label}

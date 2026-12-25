@@ -485,6 +485,23 @@ async function openRow(page, id) {
     }
 }
 
+/** The pages the four buttons open: they leave keyboard focus on the button. */
+const BUTTON_TABS = new Set(["week", "lineup", "waivers", "trade"]);
+
+/** Every page names its own heading (`data-page-heading`, issue #1204), and a page opened
+ * from the More list has taken keyboard focus there: not on the body, not on a card below. */
+async function landsOnHeading(page, id) {
+    await page.locator("[data-page-heading]").first().waitFor({ state: "attached" });
+    if (BUTTON_TABS.has(id)) return;
+    await page
+        .waitForFunction(() => document.activeElement?.matches("[data-page-heading]"), null, {
+            timeout: 5000,
+        })
+        .catch(() => {
+            throw new Error(`${id}: keyboard focus is not on the page's heading`);
+        });
+}
+
 function screens() {
     const list = [];
     for (const extremes of [false, true])
@@ -497,6 +514,7 @@ function screens() {
                     id === "odds" ? (page, device) => oddsProblems(page, device, extremes) : null,
                 act: async (page) => {
                     await openTab(page, label);
+                    await landsOnHeading(page, id);
                     if (id === "trade") {
                         // One tap from the top to the analyzer, then one player from each
                         // side, then the analysis.
@@ -589,6 +607,28 @@ function screens() {
                 await page.getByText(said[status]).waitFor();
             },
         });
+    // "Try again" by keyboard: the button goes away, and the person ends on the page's heading.
+    list.push({
+        name: "league-try-again",
+        path: "/league/",
+        extremes: false,
+        act: async (page) => {
+            let down = true;
+            await page.route("**/waivers**", (route) =>
+                down ? json(route, { detail: "Sleeper is down" }, 500) : route.fallback(),
+            );
+            await openTab(page, "Waivers");
+            const again = page.getByRole("button", { name: "Try again" });
+            await again.waitFor();
+            down = false;
+            await again.press("Enter");
+            await page.waitForFunction(
+                () => document.activeElement?.id === "otl-moves-title",
+                null,
+                { timeout: 5000 },
+            );
+        },
+    });
     // Every league of both sites in one list (#1472).
     for (const extremes of [false, true])
         list.push({

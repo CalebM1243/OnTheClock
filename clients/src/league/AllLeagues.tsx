@@ -4,6 +4,7 @@
  * that league's own This week. The leagues are read one at a time (all-leagues.ts), and the
  * cards change places once, when all are in, never while the person is using the page.
  */
+import { AgainButton } from "../site/AgainButton";
 import type { ComponentChildren, JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
@@ -337,9 +338,7 @@ function Again(props: { readonly children: string; readonly onAgain: () => void 
   return (
     <div class="ola-again">
       <span>{props.children}</span>
-      <button type="button" class="ot-btn" onClick={props.onAgain}>
-        Try again
-      </button>
+      <AgainButton what={props.children} onClick={props.onAgain} />
     </div>
   );
 }

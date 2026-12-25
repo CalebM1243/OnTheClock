@@ -3,6 +3,7 @@
  * only its status number for someone reporting it. */
 import type { JSX } from "preact";
 
+import { AgainButton } from "./AgainButton";
 import { askedLately, CHECK_INTERNET, passes, useAskAgain } from "./ask-again";
 import { NO_CONNECTION, OUR_SIDE, siteWhy } from "./problem-words";
 
@@ -67,14 +68,13 @@ export function Problem(props: {
       <h2 class="ots-problem-title">We couldn&apos;t load {props.what}</h2>
       <p>{sentence}</p>
       {props.onRetry !== undefined && (
-        <button
-          type="button"
-          class="ot-btn"
-          data-kind={props.page === true ? "primary" : undefined}
+        <AgainButton
+          what={props.what}
+          kind={props.page === true ? "primary" : undefined}
           onClick={props.onRetry}
         >
-          {props.button ?? "Try again"}
-        </button>
+          {props.button}
+        </AgainButton>
       )}
       {code !== null && <p class="ots-problem-code">{code}</p>}
     </div>
@@ -96,9 +96,7 @@ export function ProblemRow(props: {
       <span>
         {props.part} didn&apos;t load.{why === undefined ? "" : ` ${why}`}
       </span>
-      <button type="button" class="ot-btn" data-kind="quiet" onClick={props.onRetry}>
-        Try again
-      </button>
+      <AgainButton what={props.part} kind="quiet" onClick={props.onRetry} />
     </div>
   );
 }
