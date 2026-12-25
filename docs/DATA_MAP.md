@@ -126,7 +126,7 @@ Shared, not per account (public data, or counters):
 
 ## In the browser (the web app's storage and cache)
 
-"Not now" on the "Keep Handcuff on your phone" card is kept in `localStorage`
+The x on the "Add it to your Home Screen" row is kept in `localStorage`
 (`ontheclock.add-to-phone.v1`, the number 1). Signing out leaves it: it is about the phone.
 
 The service worker (`clients/src/dashboard/public/sw.js`) keeps two files of ours in the

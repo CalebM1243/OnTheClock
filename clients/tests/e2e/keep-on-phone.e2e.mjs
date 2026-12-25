@@ -1,6 +1,6 @@
-// "Keep Handcuff on your phone" (issue #1192) on a phone-sized screen in a real Chromium:
-// no card signed out, the card under the week's list once the answer is in, the browser's
-// install event behind its button, and "Not now" staying gone after a reload.
+// "Add it to your Home Screen" (issues #1192, #1431) on a phone-sized screen in a real Chromium:
+// no row signed out, the row under the best lineup once the answer is in, its steps behind a
+// tap, the browser's install event behind its button, and the x staying gone after a reload.
 //
 //   npm run build:dashboard && node tests/e2e/keep-on-phone.e2e.mjs
 //
@@ -75,6 +75,8 @@ try {
             serviceWorkers: "block",
         });
         context.setDefaultTimeout(15_000);
+        // A Friday: the row rests while Sunday's and Monday's games are on.
+        await context.clock.setFixedTime(new Date("2026-12-18T17:00:00Z"));
         await context.addInitScript(() => {
             localStorage.setItem(
                 "ontheclock.league.v1",
@@ -84,23 +86,35 @@ try {
         const page = await context.newPage();
         const errors = [];
         page.on("pageerror", (error) => errors.push(error.message));
-        const card = page.getByRole("heading", { name: "Keep Handcuff on your phone" });
+        const card = page.getByRole("heading", { name: "Add it to your Home Screen" });
         await page.goto(`${origin}/app/league/`);
         await page.getByText("Sign in with Google").first().waitFor();
         check((await card.count()) === 0, `${scheme}: signed out, no card`);
         signedIn = true;
         await page.reload();
         await card.waitFor();
-        const list = await page.locator("section.otl-week").boundingBox();
+        const list = await page.locator("section.otl-weekbest").boundingBox();
         const box = await page.locator("section.otl-keep").boundingBox();
-        check(box.y >= list.y + list.height, `${scheme}: the card is under the list`);
+        check(box.y >= list.y + list.height, `${scheme}: the row is under the best lineup`);
+        check(box.height <= 80, `${scheme}: it is one row`);
+        const x = page.getByRole("button", { name: "Don't show this again" });
+        const target = await x.boundingBox();
+        check(target.width >= 44 && target.height >= 44, `${scheme}: the x is 44 px`);
+        const opener = page.getByRole("button", { name: "Add it to your Home Screen" });
+        await opener.click();
+        await page.getByText("Open the browser's menu").waitFor();
+        await opener.click();
+        check(
+            (await page.getByText("Open the browser's menu").count()) === 0,
+            `${scheme}: a tap opens and closes the steps`,
+        );
         await page.evaluate(() => {
             const event = new Event("beforeinstallprompt", { cancelable: true });
             event.prompt = () => Promise.resolve();
             event.userChoice = new Promise(() => {});
             window.dispatchEvent(event);
         });
-        const add = page.getByRole("button", { name: "Add to home screen" });
+        const add = page.getByRole("button", { name: "Add", exact: true });
         await add.waitFor();
         check((await add.boundingBox()).height >= 44, `${scheme}: the button is 44 px high`);
         if (SHOTS) {
@@ -113,11 +127,11 @@ try {
             () => window.document.documentElement.scrollWidth > window.innerWidth,
         );
         check(!wide, `${scheme}: no sideways scroll at 320 px`);
-        await page.getByRole("button", { name: "Not now" }).click();
+        await page.getByRole("button", { name: "Don't show this again" }).click();
         await page.reload();
         await page.locator("section.otl-week").waitFor();
         await page.waitForTimeout(500);
-        check((await card.count()) === 0, `${scheme}: "Not now" stays after a reload`);
+        check((await card.count()) === 0, `${scheme}: the x stays after a reload`);
         check(errors.length === 0, `${scheme}: no page errors ${errors.join(" | ")}`);
         await context.close();
     }

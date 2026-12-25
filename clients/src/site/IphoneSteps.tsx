@@ -1,6 +1,6 @@
 /**
  * How to add the site to an iPhone's or iPad's Home Screen. One list, shown by the "Phone
- * alerts" card and the "Keep Handcuff on your phone" card (the Guide says it in its own
+ * alerts" card and the "Add it to your Home Screen" row (the Guide says it in its own
  * page). Safari's words change between iOS versions: check them on a current iPhone.
  */
 import type { JSX } from "preact";

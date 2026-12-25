@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/pr
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { installOffer, type InstallWindow } from "../src/league/install";
-import { KeepOnPhone, MENU_STEPS, NOT_NOW_KEY } from "../src/league/KeepOnPhone";
+import { gamesOn, KeepOnPhone, MENU_STEPS, NOT_NOW_KEY } from "../src/league/KeepOnPhone";
 import { clearSavedLeague } from "../src/site/saved-league";
 
 afterEach(() => {
@@ -44,7 +44,10 @@ function storage() {
   };
 }
 
-function card(win: InstallWindow, store = storage()) {
+/** A Friday noon in December, Eastern. */
+const FRIDAY = Date.parse("2026-12-18T17:00:00Z");
+
+function card(win: InstallWindow, store = storage(), now = FRIDAY) {
   const install = installOffer(win);
   const shown = render(
     <KeepOnPhone
@@ -54,13 +57,15 @@ function card(win: InstallWindow, store = storage()) {
       leagueId="1179000000000000001"
       username="me"
       withKey={false}
+      now={now}
     />,
   );
   return { install, store, shown };
 }
 
-const title = () => screen.queryByRole("heading", { name: "Keep Handcuff on your phone" });
-const add = () => screen.queryByRole("button", { name: "Add to home screen" });
+const title = () => screen.queryByRole("heading", { name: "Add it to your Home Screen" });
+const row = () => screen.queryByRole("button", { name: "Add it to your Home Screen" });
+const add = () => screen.queryByRole("button", { name: "Add" });
 
 describe("when the card shows", () => {
   it("never on a computer", () => {
@@ -73,25 +78,49 @@ describe("when the card shows", () => {
     expect(title()).toBeNull();
   });
 
-  it("gives an iPhone the steps, mentions alerts, and keeps the league for the app", async () => {
+  it("is one row on an iPhone; a tap opens the steps and keeps the league for the app", async () => {
     const written: string[] = [];
     vi.spyOn(document, "cookie", "set").mockImplementation((line) => void written.push(line));
     card(device({ agent: "Mozilla (iPhone)" }).win);
     expect(title()).not.toBeNull();
-    expect(screen.getByRole("list")).toBeTruthy();
-    expect(document.body.textContent).toContain("what makes kickoff alerts possible");
-    expect(document.body.textContent).toContain("Don't see Share?");
+    expect(document.body.textContent).toContain("Needed for kickoff alerts");
+    expect(screen.queryByRole("list")).toBeNull();
+    expect(row()?.getAttribute("aria-expanded")).toBe("false");
     expect(add()).toBeNull();
+    await new Promise((later) => setTimeout(later, 20));
+    expect(written).toEqual([]);
+    fireEvent.click(row() as HTMLElement);
+    await waitFor(() => expect(screen.getByRole("list")).toBeTruthy());
+    expect(row()?.getAttribute("aria-expanded")).toBe("true");
+    expect(document.body.textContent).toContain("Don't see Share?");
     await waitFor(() => expect(written[0]).toContain("otc_carry=lineup%2Fsleeper%2F"));
+    fireEvent.click(row() as HTMLElement);
+    await waitFor(() => expect(screen.queryByRole("list")).toBeNull());
   });
 
-  it("says where the menu is on an Android browser that can't ask", () => {
+  it("says where the menu is on an Android browser that can't ask, once open", async () => {
     const written = vi.spyOn(document, "cookie", "set");
     card(device().win);
-    expect(document.body.textContent).toContain(MENU_STEPS);
+    expect(document.body.textContent).not.toContain(MENU_STEPS);
     expect(document.body.textContent).not.toContain("kickoff alerts");
+    fireEvent.click(row() as HTMLElement);
+    await screen.findByText(MENU_STEPS);
     expect(add()).toBeNull();
     expect(written).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["Sunday 12:59 PM Eastern", "2026-12-20T17:59:00Z", false],
+    ["Sunday 1 PM Eastern", "2026-12-20T18:00:00Z", true],
+    ["Monday", "2026-12-21T12:00:00Z", true],
+    ["Tuesday 5:59 AM Eastern", "2026-12-22T10:59:00Z", true],
+    ["Tuesday 6 AM Eastern", "2026-12-22T11:00:00Z", false],
+    ["Sunday 1 PM in September", "2026-09-20T17:00:00Z", true],
+    ["Thursday night", "2026-12-18T02:00:00Z", false],
+  ])("%s: games on is told", (_, when, on) => {
+    expect(gamesOn(Date.parse(when))).toBe(on);
+    card(device().win, storage(), Date.parse(when));
+    expect(title() === null).toBe(on);
   });
 });
 
@@ -103,7 +132,7 @@ describe("a browser that can ask", () => {
     phone.send("beforeinstallprompt", event);
     expect(event.preventDefault).toHaveBeenCalled();
     await waitFor(() => expect(add()).not.toBeNull());
-    expect(document.body.textContent).not.toContain(MENU_STEPS);
+    expect(row()).toBeNull();
     fireEvent.click(add() as HTMLElement);
     await waitFor(() => expect(title()).toBeNull());
     expect(event.prompt).toHaveBeenCalledTimes(1);
@@ -136,11 +165,11 @@ describe("a browser that can ask", () => {
   });
 });
 
-describe("Not now", () => {
+describe("the x", () => {
   it("hides it for good, also after signing out", async () => {
     const phone = device();
     const { store, shown } = card(phone.win);
-    fireEvent.click(screen.getByRole("button", { name: "Not now" }));
+    fireEvent.click(screen.getByRole("button", { name: "Don't show this again" }));
     await waitFor(() => expect(title()).toBeNull());
     shown.unmount();
     clearSavedLeague(store);
