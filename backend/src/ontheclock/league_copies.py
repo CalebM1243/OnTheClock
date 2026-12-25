@@ -38,10 +38,11 @@ from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 
+from ontheclock.api.turns import TooManyWaiting
 from ontheclock.keep_seconds import SEASON_OVER_SECONDS, UNDRAFTED_SECONDS, WEEK_SECONDS
 from ontheclock.sealing import DataKey, SealError
 from ontheclock.sqlite_erase import erase_deleted, erase_earlier, erase_log
@@ -362,6 +363,23 @@ class LeagueCopies:
             return None
         return {(league, Kind(kind)) for league, kind in found if kind in KEEP_SECONDS}
 
+    def stamps(self, account: int) -> dict[tuple[str, Kind], float] | None:
+        """When each of the account's reads on the file was read, without opening any.
+        ``None``: the file couldn't be asked. Never raises."""
+        if self._key is None:
+            return {}
+        try:
+            with self._lock:
+                found = self._db.execute(
+                    "SELECT league, kind, saved FROM copies WHERE account = ?", (account,)
+                ).fetchall()
+        except sqlite3.Error as exc:
+            log.warning("espn league copies: not read (%s)", type(exc).__name__)
+            return None
+        return {
+            (league, Kind(kind)): saved for league, kind, saved in found if kind in KEEP_SECONDS
+        }
+
     def load(self, account: int, wanted: set[tuple[str, Kind]]) -> list[Copy]:
         """These of the account's reads (:meth:`rows`), oldest first. A row that can't be
         opened (another key, damage) is left out. Never raises."""
@@ -508,6 +526,9 @@ ASK_MAX_SECONDS = 60.0
 
 RESERVE_WAIT_SECONDS = 20.0
 """How long an ask waits for room for the leagues it brings back, before the answer is 503."""
+MAX_ASKS_WAITING = 20
+"""Of one account's asks, at most this many wait behind the one being restored; the next is
+answered 429 at once. A page asks for a few things of one league, so two devices fit."""
 
 
 class LeaguesBusyError(Exception):
@@ -524,6 +545,23 @@ class _Room:
 def age_of(copy: Copy) -> float:
     """How long ago ESPN was read for this copy."""
     return max(0.0, time.time() - copy.read_at.timestamp())
+
+
+@dataclass
+class _Look:
+    """A list that looks at each league once: what it says about the league is the few
+    fields the list shows (``None``: not one it lists)."""
+
+    visit: Callable[[str], object]
+    found: list[object]
+
+
+@dataclass(frozen=True)
+class _Listed:
+    """What a list saw in one saved read, good while that same read is on the file."""
+
+    saved: float
+    facts: object
 
 
 @dataclass
@@ -575,6 +613,10 @@ class Restorer:
         """Per account, the file's reads still to restore (by league tag). Listed on the
         account's first ask; anything saved later is in memory already."""
         self._locks: dict[int, asyncio.Lock] = {}
+        self._queued: dict[int, int] = {}
+        """Per account, the asks waiting for its lock."""
+        self._listed: dict[int, dict[tuple[str, Kind], _Listed]] = {}
+        """Per account, what the lists saw in reads that are only on the file."""
         self._forgotten: dict[int, int] = {}
         self._weight: dict[tuple[int, str, Kind], int] = {}
         """Bytes each read in memory was sent with."""
@@ -713,6 +755,7 @@ class Restorer:
     def forget(self, account: int) -> int:
         self._forgotten[account] = self._forgotten.get(account, 0) + 1
         self._pending.pop(account, None)
+        self._listed.pop(account, None)
         for table in (self._current, self._safe, self._nocopy):
             for key in [k for k in table if k[0] == account]:
                 table.discard(key)
@@ -791,19 +834,20 @@ class Restorer:
         *,
         exact: bool = False,
         background: bool = False,
-        each: Callable[[str], None] | None = None,
+        each: _Look | None = None,
         hold: _Hold | None = None,
     ) -> None:
         """Restore what a route reads: these ``kinds``, of one league or of all. Kinds that
         stand for the same upload are restored together unless ``exact``. ``background``:
         the server's own read (a phone alert, the daily look), which doesn't count as use
         by a person and so is the first to be let go of. To read what it brings back, use
-        :meth:`reading`. ``each``: look at each league as it comes back (the function is
-        called with its id) and let it go again at once, for a list that needs a few fields.
-        Raises 503 when there is no room within ``RESERVE_WAIT_SECONDS`` (a server's own read
-        too: its reader counts that as a read that failed, not as a league that was never
-        sent)."""
-        async with self._locks.setdefault(account, asyncio.Lock()):
+        :meth:`reading`. ``each``: look at each league as it comes back and let it go again at
+        once, for a list that needs a few fields (those are remembered, so the next list doesn't
+        unpack it again). Raises 429 when the account already has ``MAX_ASKS_WAITING`` asks waiting
+        (not for the server's own reads), and 503 when there is no room within
+        ``RESERVE_WAIT_SECONDS`` (a server's own read too: its reader counts that as a read that
+        failed, not as a league that was never sent)."""
+        async with self._turn(account, background=background):
             if hold is not None:
                 hold.began = float("inf")
             busy = await self._restore_locked(
@@ -817,6 +861,27 @@ class Restorer:
                 headers={"Retry-After": "5"},
             )
 
+    @contextlib.asynccontextmanager
+    async def _turn(self, account: int, *, background: bool) -> AsyncIterator[None]:
+        """The account's turn: one restore at a time, and only so many waiting for it."""
+        lock = self._locks.setdefault(account, asyncio.Lock())
+        waits = lock.locked() and not background
+        if waits:
+            if self._queued.get(account, 0) >= MAX_ASKS_WAITING:
+                raise TooManyWaiting
+            self._queued[account] = self._queued.get(account, 0) + 1
+        try:
+            await lock.acquire()
+        finally:
+            if waits:
+                self._queued[account] -= 1
+                if not self._queued[account]:
+                    del self._queued[account]
+        try:
+            yield
+        finally:
+            lock.release()
+
     async def _restore_locked(
         self,
         app: FastAPI,
@@ -825,7 +890,7 @@ class Restorer:
         kinds: Collection[Kind],
         exact: bool,
         background: bool,
-        each: Callable[[str], None] | None,
+        each: _Look | None,
     ) -> bool:
         """The body of :meth:`restore`, with the account's lock held. Whether it gave up
         for want of room (what is left stays on the file for the next ask)."""
@@ -841,6 +906,8 @@ class Restorer:
         tag = None if league_id is None else self.store.tag(league_id)
         wide = set(kinds) if exact else {one for kind in kinds for one in family(kind)}
         wanted = {row for row in pending if row[1] in wide and tag in (None, row[0])}
+        if each is not None and wanted:
+            wanted -= await self._remembered(account, wanted, each)
         if not wanted:
             return False
         pending -= wanted
@@ -864,6 +931,40 @@ class Restorer:
             self._put_back(account, generation, pending, todo, copies)
             raise
         return False
+
+    async def _remembered(
+        self, account: int, wanted: set[tuple[str, Kind]], look: _Look
+    ) -> set[tuple[str, Kind]]:
+        """Of ``wanted``, the reads a list has seen before and that are still the same on
+        the file: their fields go to ``look`` without unpacking them."""
+        listed = self._listed.get(account)
+        if not listed:
+            return set()
+        stamps = await asyncio.to_thread(self.store.stamps, account)
+        if stamps is None:
+            return set()
+        now, seen = self._wall(), set()
+        for row in wanted:
+            one = listed.get(row)
+            if one is None:
+                continue
+            if stamps.get(row) != one.saved:
+                del listed[row]  # replaced or gone
+                continue
+            seen.add(row)
+            # One past its time is not listed, and is not worth unpacking to say so.
+            if one.facts is not None and now - one.saved < KEEP_SECONDS[row[1]]:
+                look.found.append(one.facts)
+        return seen
+
+    def _look_at(self, account: int, copy: Copy, look: _Look) -> None:
+        facts = look.visit(copy.league_id)
+        if facts is not None:
+            look.found.append(facts)
+        tag = self.store.tag(copy.league_id)
+        if tag is not None:
+            seen = self._listed.setdefault(account, {})
+            seen[(tag, copy.kind)] = _Listed(copy.read_at.timestamp(), facts)
 
     def _put_back(
         self,
@@ -891,7 +992,7 @@ class Restorer:
         copies: list[Copy],
         generation: int,
         quiet: bool,
-        each: Callable[[str], None] | None,
+        each: _Look | None,
         pending: set[tuple[str, Kind]],
     ) -> None:
         """Bring back the copies of one batch: room for all of them at once first, so that
@@ -920,7 +1021,7 @@ class Restorer:
         copy: Copy,
         generation: int,
         quiet: bool,
-        each: Callable[[str], None] | None,
+        each: _Look | None,
         pending: set[tuple[str, Kind]],
         room: _Room,
     ) -> None:
@@ -935,7 +1036,7 @@ class Restorer:
             ):
                 apply()
                 if each is not None:
-                    each(copy.league_id)
+                    self._look_at(account, copy, each)
                     self._release_one(account, copy, pending)
                     return
                 self._current.add(key)
@@ -1240,16 +1341,19 @@ async def restore_kinds(
         await restorer.restore(request.app, account, league_id, kinds, exact=exact)
 
 
-async def restore_each(
-    request: Request, kind: Kind, visit: Callable[[str], None], *, exact: bool = True
-) -> None:
+async def restore_each[T](
+    request: Request, kind: Kind, visit: Callable[[str], T | None], *, exact: bool = True
+) -> list[T]:
     """Look at every league of this person that is only on the file, one at a time (``visit``
-    is called with its id while it is in memory) and let each go again at once: for a list
-    that needs a few fields and not every league in memory at the same time."""
+    is called with its id while it is in memory, and returns the few fields a list shows)
+    and let each go again at once. A league seen before, with the same read on the file, is
+    not unpacked again."""
     restorer: Restorer | None = getattr(request.app.state, "league_restorer", None)
     account = _account_id(request)
+    look = _Look(visit, [])
     if restorer is not None and account is not None:
-        await restorer.restore(request.app, account, None, (kind,), exact=exact, each=visit)
+        await restorer.restore(request.app, account, None, (kind,), exact=exact, each=look)
+    return cast("list[T]", look.found)
 
 
 def restored(*kinds: Kind) -> Any:
