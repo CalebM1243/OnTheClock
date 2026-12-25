@@ -23,6 +23,7 @@ from ontheclock.lineups.odds import Spread, doubtful_spread, player_spread, tota
 from ontheclock.lineups.survive import Survival, capped, out_chances
 from ontheclock.waivers.live import LivePlayer
 from ontheclock.waivers.replay import best_lineup
+from ontheclock.waivers.rules import IDP_SLOTS
 
 MIN_GAIN = 0.005
 """A riskier or safer player is suggested only when it raises the win chance this much."""
@@ -39,6 +40,13 @@ unless the others need it."""
 CLOSE_CALL_COST = 3.0
 """A close call that costs more projected points than this is not shown: it isn't close.
 A judgment about what "close" means, not a fitted number."""
+
+DEFENDER_SEATS = frozenset(slot.value for slot in IDP_SLOTS)
+"""Seats that take individual defensive players, which we don't rate (issue #1226)."""
+UNRATED_NOTE = (
+    "Your league starts defensive players. We don't rate them, so the projected points "
+    "and win chance leave them out for both teams."
+)
 
 Chance = Callable[[Collection[str]], float]
 """The odds of a lineup (the players still movable; locked starters are counted in)."""
@@ -198,13 +206,26 @@ class _Roster:
     def spread(self, lineup: Collection[str]) -> Spread:
         return total(self.score(p) for p in lineup)
 
+    def locked(self, by_seat: Sequence[str]) -> dict[int, str]:
+        """Seat -> the starter who stays in it once games have started: his own has, or he
+        is a defender we don't rate. Nobody can be weighed against him, and what he has
+        scored counts (issue #1537)."""
+        started, seats = self.started(), self.week.seats
+        if not started:
+            return {}
+        return {
+            i: p
+            for i, p in enumerate(by_seat)
+            if p in started or (p != EMPTY and _unrated(self.week, seats[i].value, p))
+        }
+
     def locked_best(self, active: Sequence[str], by_seat: Sequence[str]) -> list[str]:
         """The best lineup a team can still field: whoever has started stays in his
         seat, and the other seats take the best of those who haven't."""
         started = self.started()
-        kept = {i: p for i, p in enumerate(by_seat) if p in started}
         if not started:
             return sorted(self.best(active))
+        kept = self.locked(by_seat)
         seats = tuple(s for i, s in enumerate(self.week.seats) if i not in kept)
         rest = _Roster(replace(self.week, seats=seats))
         return [*kept.values(), *sorted(rest.best([p for p in active if p not in started]))]
@@ -313,8 +334,25 @@ def _set_lineup(
         placed = [(slot, p or EMPTY) for slot, p in roster.seating(starters)]
     by_seat = [p if p in active else EMPTY for _, p in placed]
     by_seat = [EMPTY if p in by_seat[:i] else p for i, p in enumerate(by_seat)]
-    holes = [(i, p) for i, p in enumerate(by_seat) if p == EMPTY or roster.points(p) == 0.0]
+    holes = [
+        (i, p)
+        for i, p in enumerate(by_seat)
+        if p == EMPTY or (roster.points(p) == 0.0 and not _unrated(roster.week, seats[i].value, p))
+    ]
     return starters, by_seat, holes
+
+
+def _unrated(week: LineupWeek, slot: str, player: str) -> bool:
+    """A defender we know nothing about, set in a defender seat: not a hole."""
+    return slot in DEFENDER_SEATS and player not in week.players
+
+
+def doesnt_rate_defenders(week: LineupWeek) -> bool:
+    """The league starts defensive players and none are rated here (ESPN sends its own)."""
+    return any(s.value in DEFENDER_SEATS for s in week.seats) and not any(
+        p.position is not None and p.position.value in DEFENDER_SEATS | {"IDP_FLEX"}
+        for p in week.players.values()
+    )
 
 
 def _reason(player: LivePlayer | None) -> str:
@@ -616,7 +654,7 @@ class _Mine:
     active: list[str]
     best: set[str]
     locked: Mapping[int, str]
-    """Seat -> the starter whose game has started."""
+    """Seat -> the starter who stays (:meth:`_Roster.locked`)."""
 
 
 def _mine(full: _Roster, notes: list[str]) -> _Mine:
@@ -628,7 +666,7 @@ def _mine(full: _Roster, notes: list[str]) -> _Mine:
     if started:
         if team.starters is not None:
             _, placed, _ = _set_lineup(full, team, team.starters)
-            locked = {i: p for i, p in enumerate(placed) if p in started}
+            locked = full.locked(placed)
             seats = tuple(s for i, s in enumerate(week.seats) if i not in locked)
             roster = _Roster(replace(week, seats=seats))
             still = tuple(p for i, p in enumerate(placed) if i not in locked)
@@ -705,9 +743,115 @@ def _against(full: _Roster, mine: _Mine, notes: list[str]) -> _Against:
     return _Against(chance, theirs, theirs_best)
 
 
+BEST_BALL_NOTE = "Best ball: Sleeper counts your best lineup by itself, so there is nothing to set."
+
+
+def _best_set(week: LineupWeek) -> LineupWeek:
+    """``week`` with both teams set to their best lineup: what a best ball league scores."""
+    roster = _Roster(week)
+
+    def best(team: LineupTeam) -> LineupTeam:
+        active = sorted(dict.fromkeys(team.active))[:MAX_PLAYERS_SHOWN]
+        worth = {p: max(roster.score(p).mean, 0.0) for p in active}
+        chosen = best_lineup(week.seats, active, roster.positions, worth)
+        seated = tuple(p or EMPTY for _, p in roster.seating(chosen))
+        return replace(team, starters=seated, in_slot_order=True)
+
+    return replace(
+        week,
+        best_ball=False,
+        mine=best(week.mine),
+        opponent=None if week.opponent is None else best(week.opponent),
+    )
+
+
+FILLED = 1000.0
+"""Added to each score so a seat is filled even by a player below zero, as the platform does."""
+
+
+def scored_best(week: LineupWeek, team: LineupTeam) -> float:
+    """A best ball team's points so far: those of the best lineup of what has been
+    scored, which need not be the one expected to end up best."""
+    live = week.live
+    if live is None:
+        return 0.0
+    roster = _Roster(week)
+    # A defender we don't rate can't be weighed: the platform's own pick stands.
+    kept = {
+        i: p
+        for i, (seat, p) in enumerate(zip(week.seats, team.starters or (), strict=False))
+        if p in live.share and _unrated(week, seat.value, p)
+    }
+    seats = tuple(s for i, s in enumerate(week.seats) if i not in kept)
+    played = sorted(p for p in set(team.active) if p in live.share)[:MAX_PLAYERS_SHOWN]
+    worth = {p: roster.banked(p) + FILLED for p in played}
+    chosen = best_lineup(seats, played, roster.positions, worth)
+    return sum(roster.banked(p) for p in [*kept.values(), *sorted(chosen)])
+
+
+def _best_ball_board(week: LineupWeek, board: Scoreboard) -> Scoreboard:
+    """``board`` of the lineups expected to end up best, with best ball's points so far.
+    Anyone on a roster can still count, so it isn't over while one of them has to play."""
+    live, roster = week.live, _Roster(week)
+    if live is None:  # there is a scoreboard only once games have started
+        return board
+
+    def left(team: LineupTeam, expected: int) -> int:
+        return expected or sum(p in live.pending for p in set(team.active) if roster.left(p).mean)
+
+    teams = [week.mine, *([] if week.opponent is None else [week.opponent])]
+    active = {p for t in teams for p in t.active}
+    other = week.opponent
+    return replace(
+        board,
+        points=scored_best(week, week.mine),
+        opponent_points=None if other is None else scored_best(week, other),
+        left=left(week.mine, board.left),
+        opponent_left=None
+        if other is None or board.opponent_left is None
+        else left(other, board.opponent_left),
+        rough=any(0.0 < live.share.get(p, 1.0) < 1.0 for p in active),
+        known=any(p in live.share for p in active),
+    )
+
+
+def _best_ball_survive(week: LineupWeek, survive: Survive) -> Survive:
+    rivals = () if week.knockout is None else week.knockout.rivals
+    teams = {t.team_id: t for t in (week.mine, *rivals)}
+    return replace(
+        survive,
+        teams=tuple(
+            r if r.points is None else replace(r, points=scored_best(week, teams[r.team_id]))
+            for r in survive.teams
+        ),
+    )
+
+
+def _best_ball(week: LineupWeek) -> Advice:
+    advice = advise(_best_set(week))
+    board, survive = advice.scoreboard, advice.survive
+    return replace(
+        advice,
+        scoreboard=None if board is None else _best_ball_board(week, board),
+        survive=None if survive is None else _best_ball_survive(week, survive),
+        holes=(),
+        changes=(),
+        upside=None,
+        close_calls=(),
+        fine=False,
+        points_best=advice.points_set,
+        odds_best=advice.odds_set,
+        odds_if_they_fix=None,
+        notes=(*advice.notes, BEST_BALL_NOTE),
+        after=advice.best,
+    )
+
+
 def advise(week: LineupWeek) -> Advice:
     if week.out:
         return Advice(True, (), 0.0, 0.0, None, None, None, None)
+    if week.best_ball:
+        return _best_ball(week)
     full = _Roster(week)
     notes: list[str] = []
     if week.live is not None and week.live.note is not None:
@@ -720,6 +864,8 @@ def advise(week: LineupWeek) -> Advice:
         for p in week.mine.ir[:MAX_PLAYERS_SHOWN]
         if full.points(p) > 0 and p not in full.started()
     )
+    if doesnt_rate_defenders(week):
+        notes.append(UNRATED_NOTE)
     against = _against(full, mine, notes)
     roster, current, locked = mine.roster, mine.current, mine.locked
     planner = _Planner(roster, current, against.chance)
@@ -789,7 +935,8 @@ def _scoreboard(
     full: _Roster, mine: Sequence[str], theirs: Sequence[str] | None
 ) -> Scoreboard | None:
     live = full.week.live
-    if live is None or not live.scores or not live.started:
+    # Best ball locks no one (``started`` is empty), so scores show by ``share``.
+    if live is None or not live.scores or not (live.started or live.share):
         return None
 
     def left(lineup: Sequence[str]) -> int:
@@ -846,13 +993,8 @@ def _risk(
     # A starter whose game has begun but whose score wasn't sent (a rival's Sleeper matchup
     # can be missing) is counted as 0: no score is better than one that is too low.
     unsent = live is not None and any(p in live.share and p not in scored for p in lineup)
-    if (
-        live is not None
-        and live.scores
-        and live.started
-        and team.starters is not None
-        and not unsent
-    ):
+    games_on = live is not None and bool(live.started or live.share)
+    if live is not None and live.scores and games_on and team.starters is not None and not unsent:
         points = sum(roster.banked(p) for p in sorted(lineup))
         # A score missing or cut short, or a starter we know nothing about (a defensive
         # player), leaves open who is still to play.
@@ -948,6 +1090,8 @@ class SetPoints:
 def set_lineup_points(week: LineupWeek) -> SetPoints:
     """What ``week.mine``'s set lineup is expected to score: the same numbers the Lineup
     tab shows for a team's set lineup, and what filling its holes would add."""
+    if week.best_ball:
+        week = _best_set(week)
     full = _Roster(week)
     mine = _mine(full, [])
     lineup = [*mine.locked.values(), *mine.current]

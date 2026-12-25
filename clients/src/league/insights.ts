@@ -53,6 +53,22 @@ function addSide(row: number[], side: Side): void {
   }
 }
 
+/** A trade with draft picks or waiver money in it: the points leave them out, so it has
+ * no winner. */
+export function hasExtras(move: CardMoveOut): boolean {
+  return (move.picks ?? 0) > 0 || move.money === true;
+}
+
+/** What else changed hands, in words ("" when only players did). */
+export function extrasWords(move: CardMoveOut): string {
+  const picks = move.picks ?? 0;
+  const parts = [
+    ...(picks > 0 ? [picks === 1 ? "1 draft pick" : `${picks} draft picks`] : []),
+    ...(move.money === true ? ["waiver money"] : []),
+  ];
+  return parts.join(" and ");
+}
+
 export interface Highlight {
   readonly move: CardMoveOut;
   readonly side: Side;
@@ -75,12 +91,23 @@ export interface Leaderboard {
 }
 
 export function leaderboard(card: TransactionCard): Leaderboard {
-  const traders = card.teams.filter((t) => t.moves > 0);
+  // Picks and money are not in the points, so those trades say nothing about who won.
+  const extras = sidesOf(card, "trade").filter(({ move }) => hasExtras(move));
+  const traders = card.teams
+    .filter((t) => t.moves > 0)
+    .map((t) => ({
+      team: t.team,
+      trades: extras
+        .filter(({ side }) => side.team === t.team)
+        .reduce((left, { side }) => left - side.gain, t.trades),
+    }));
   const byTrades = [...traders].sort((a, b) => b.trades - a.trades);
   const best = byTrades[0];
   const worst = byTrades[byTrades.length - 1];
-  const pickups = sidesOf(card, "pickup").sort((a, b) => b.side.gain - a.side.gain);
-  const trades = card.moves.filter((m) => m.kind === "trade");
+  const pickups = sidesOf(card, "pickup")
+    .filter((p) => p.side.gets.length > 0)
+    .sort((a, b) => b.side.gain - a.side.gain);
+  const trades = card.moves.filter((m) => m.kind === "trade" && !hasExtras(m));
   const biggest = [...trades].sort((a, b) => Math.abs(b.swing) - Math.abs(a.swing))[0];
   return {
     bestTrader: best && best.trades > 0 ? { team: best.team, points: best.trades } : null,

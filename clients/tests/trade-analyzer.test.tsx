@@ -269,6 +269,38 @@ describe("trade analyzer data", () => {
 });
 
 describe("trade analyzer page", () => {
+  it("does not show the answer to the old trade under the new picks", async () => {
+    const waiting: (() => void)[] = [];
+    const fetchFn: LeagueFetch = (url) =>
+      url.endsWith("/trade-analysis")
+        ? new Promise((done) => {
+            waiting.push(() => done(answer(200, ANALYSIS)));
+          })
+        : Promise.resolve(answer(200, TRADE_LEAGUE));
+    render(
+      <TradeAnalyzer
+        serverUrl={SERVER}
+        fetch={fetchFn}
+        token={TOKEN}
+        platform="sleeper"
+        leagueId={LEAGUE}
+        username="me_user"
+      />,
+    );
+    await sidesReady();
+    fireEvent.click(screen.getByLabelText(/Star Back/));
+    fireEvent.click(screen.getByLabelText(/Other Back/));
+    fireEvent.click(screen.getByRole("button", { name: "Analyze trade" }));
+    fireEvent.click(screen.getByLabelText(/Wide One/));
+    waiting[0]?.();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByText("What this trade changes")).toBeNull();
+    // Asked again, the second answer shows even though the first is still out.
+    fireEvent.click(screen.getByRole("button", { name: "Analyze trade" }));
+    waiting[1]?.();
+    expect(await screen.findByText("What this trade changes")).toBeTruthy();
+  });
+
   it("picks players, analyzes, and shows both sides", async () => {
     const posted: string[] = [];
     const fetchFn: LeagueFetch = (_url, init) => {
@@ -526,6 +558,12 @@ describe("trades worth offering", () => {
       .map((box) => box.closest("label")?.textContent);
     expect(checked).toHaveLength(2);
     expect(checked.join()).toMatch(/Wide One.*Other Back/);
+  });
+
+  it("names the two team pickers apart", async () => {
+    show(server(IDEAS).fetch);
+    expect(await screen.findByRole("combobox", { name: "You give: team" })).toBeTruthy();
+    expect(screen.getByRole("combobox", { name: "You get: team" })).toBeTruthy();
   });
 
   it("names who would have to be dropped, only when someone would", async () => {

@@ -106,4 +106,5 @@ export const BARS_CSS = `${CHARTKIT_CSS}
   .otc-track { grid-area: 2 / 2 / 3 / 4; min-height: 16px; }
   .otc-bar { height: 12px; }
 }
+@media (forced-colors: active) { .otc-bar { forced-color-adjust: none; background: CanvasText; } }
 `;
