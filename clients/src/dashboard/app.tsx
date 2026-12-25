@@ -22,6 +22,7 @@ import type { Hello } from "../core/messages";
 import { sayPresence, type FetchLike } from "../core/presence";
 import { checkServerUrl } from "../core/server-url";
 import { checkSeat } from "../core/seat-follow";
+import { draftInAddress, followInAddress, leaveInAddress } from "./draft-address";
 import { draftIdFromInput } from "../core/sleeper";
 import { DraftStore } from "../core/state";
 import type { ByHandOffer, Refind } from "../core/view";
@@ -38,7 +39,13 @@ import { SIGN_IN_FIRST_TO_FOLLOW, type Problem } from "../league/pasted";
 import { useLeagueKind, type LeagueKind } from "./league-kind";
 import { DraftBox, FollowLeague, submitDraft, type ReadLeague, Unread } from "./league-draft";
 import { browserReadFeeds, useRefind, type DraftShape } from "./espn-refind";
-import { loadRemembered, saveRemembered, type Remembered, type TextStore } from "./remembered";
+import {
+  followed,
+  loadRemembered,
+  saveRemembered,
+  type Remembered,
+  type TextStore,
+} from "./remembered";
 import { signOutHere } from "../site/sign-out";
 import { SIGNED_IN_NOTE } from "../site/signed-in-note";
 import { keepScreenOn } from "./wakelock";
@@ -697,37 +704,45 @@ export function openPractice(offer: ByHandOffer): void {
   window.open(`practice/?${ask.toString()}`, "_blank", "noopener");
 }
 
+/** What the page remembers, with the draft `named` in the address put first; every
+ * change is saved, beside what another tab saved for its own drafts. */
+function useRemembered(
+  store: TextStore,
+  named: string | null,
+): [Remembered, (next: Remembered) => void] {
+  const [remembered, setRemembered] = useState(() => {
+    const loaded = loadRemembered(store);
+    return named === null ? loaded : { ...loaded, draftId: named };
+  });
+  const update = (next: Remembered): void => {
+    setRemembered(next);
+    saveRemembered(store, next, remembered);
+  };
+  return [remembered, update];
+}
+
 export function App(props: AppProps): JSX.Element {
   const store = useMemo(() => new DraftStore(), []);
   // A draft named in the address, if it is one: nonsense there is as good as nothing.
   const named = useMemo(
-    () => (props.draftFromAddress ? draftIdFromInput(props.draftFromAddress) : null),
+    () => (props.draftFromAddress ? followed(props.draftFromAddress.trim()) : null),
     [props.draftFromAddress],
   );
-  const [remembered, setRemembered] = useState(() => {
-    const loaded = loadRemembered(props.storage);
-    return named === null ? loaded : { ...loaded, draftId: named };
-  });
-  // Following starts by itself only for a draft named in the address: a link someone
-  // was sent should just work. Otherwise the person presses the button.
+  const [remembered, update] = useRemembered(props.storage, named);
+  // Only a draft named in the address is followed by itself: a sent link should just work.
   const [following, setFollowing] = useState(named !== null);
   const [client, setClient] = useState<ClientLike | null>(null);
   const [account, setAccount] = useAccount(props.loadAccount);
-  // Counts channels opened, so an answer about an earlier draft or team is dropped.
-  const opened = useRef(0);
+  const opened = useRef(0); // channels opened: a late answer about an earlier one is dropped
   const draftId = remembered.draftId;
   const slot = draftId === null ? null : (remembered.slots[draftId] ?? null);
   const tags = useTags(props.loadTags, following ? remembered.token : null);
   const siteTheme = useSiteTheme();
 
-  const update = (next: Remembered): void => {
-    setRemembered(next);
-    saveRemembered(props.storage, next);
-  };
-
   const now = { following, draftId, slot, remembered, update };
   const { refind, noteDraft } = useEspnRefind(props, store, now);
   const team = useTeam(props, now);
+  const leave = useDraftAddress({ ...now, setFollowing });
 
   useChannel(props, store, opened, setClient, {
     draftId: following ? draftId : null,
@@ -781,7 +796,7 @@ export function App(props: AppProps): JSX.Element {
           sendPresence(props, store, { draftId, token: remembered.token, current }, team, presence);
         }}
         onRetry={() => client?.retry()}
-        onOpenSettings={() => setFollowing(false)}
+        onOpenSettings={leave}
       />
     </DraftPlayers>
   );
@@ -831,6 +846,42 @@ function useTeam(props: AppProps, now: SeatNow) {
     notice: seat.notice ?? order.notice,
     onLive: order.onLive,
     forget: order.clear,
+  };
+}
+
+/** The followed draft and the page's address go together (`draft-address.ts` has the rule):
+ * following puts the draft in the address, so a reload or the Back button of a phone that
+ * threw the page away finds it again; Back leaves the draft for the setup form, Forward
+ * follows it again. Returns what leaves the draft for the form, taking it out of the
+ * address too. */
+function useDraftAddress(
+  now: SeatNow & { readonly setFollowing: (following: boolean) => void },
+): () => void {
+  const latest = useRef(now);
+  latest.current = now;
+  const { following, draftId } = now;
+  useEffect(() => {
+    if (following && draftId !== null) followInAddress(window.location, window.history, draftId);
+  }, [following, draftId]);
+  useEffect(() => {
+    const onPop = (): void => {
+      const { remembered, update, setFollowing } = latest.current;
+      const named = followed((draftInAddress(window.location.href) ?? "").trim());
+      if (named === null) {
+        setFollowing(false);
+        return;
+      }
+      if (named !== remembered.draftId) update({ ...remembered, draftId: named });
+      setFollowing(true);
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+  return () => {
+    // Back one step when following added one (the page hears that Back too and shows the
+    // form again); else the address is cleaned where it is.
+    leaveInAddress(window.location, window.history);
+    now.setFollowing(false);
   };
 }
 

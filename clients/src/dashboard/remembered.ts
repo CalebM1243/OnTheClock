@@ -8,7 +8,7 @@ import { draftIdFromInput } from "../core/sleeper";
 import { clearSavedLeague } from "../site/saved-league";
 
 /** A draft worth remembering: a Sleeper draft's number or an ESPN feed id. */
-function followed(text: string): string | null {
+export function followed(text: string): string | null {
   return ESPN_FEED_ID.test(text) ? text : draftIdFromInput(text);
 }
 
@@ -98,16 +98,54 @@ function rememberedSlots(raw: unknown): Record<string, number> {
   return slots;
 }
 
-export function saveRemembered(store: TextStore, remembered: Remembered): void {
+/** `next`'s entries of `field` over the stored ones: only what this page changed since
+ * `before` (an entry added, moved or removed) overrides, so another tab's choices for its
+ * own drafts stay. The changed ones go last, as the newest. */
+function mergedByDraft<T>(
+  stored: Readonly<Record<string, T>>,
+  before: Readonly<Record<string, T>>,
+  next: Readonly<Record<string, T>>,
+): Record<string, T> {
+  const entries = new Map(Object.entries(stored));
+  for (const id of Object.keys(before)) if (!Object.hasOwn(next, id)) entries.delete(id);
+  for (const [id, value] of Object.entries(next)) {
+    if (Object.hasOwn(before, id) && before[id] === value) continue;
+    entries.delete(id);
+    entries.set(id, value);
+  }
+  return Object.fromEntries(entries);
+}
+
+/** `next`, with the teams (and their managers) of drafts this page did not touch taken
+ * from what is stored now. */
+function mergeWithStored(stored: Remembered, before: Remembered, next: Remembered): Remembered {
+  return {
+    ...next,
+    slots: mergedByDraft(stored.slots, before.slots, next.slots),
+    managers: mergedByDraft(stored.managers ?? {}, before.managers ?? {}, next.managers ?? {}),
+  };
+}
+
+/** Save what this page remembers. With `previous` (what this page held before the change),
+ * the teams saved by another tab for other drafts are kept, not written over. */
+export function saveRemembered(
+  store: TextStore,
+  remembered: Remembered,
+  previous?: Remembered,
+): void {
   // A different key than the one saved: whatever league was saved with it goes. Saving no
   // key (a signed-in person) is not a change of person; sign out and delete clear it.
   const before = loadRemembered(store).token;
   if (before !== "" && remembered.token !== "" && before !== remembered.token) {
     clearSavedLeague(store);
   }
-  const slots = Object.fromEntries(Object.entries(remembered.slots).slice(-MAX_DRAFTS));
+  const merged =
+    previous === undefined
+      ? remembered
+      : mergeWithStored(loadRemembered(store), previous, remembered);
+  const slots = Object.fromEntries(Object.entries(merged.slots).slice(-MAX_DRAFTS));
   const looked = rememberedLooked(remembered.looked, slots);
-  const managers = rememberedManagers(remembered.managers, slots);
+  const managers = rememberedManagers(merged.managers, slots);
   const { looked: _all, managers: _managers, ...rest } = remembered;
   try {
     store.setItem(
