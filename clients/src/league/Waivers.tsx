@@ -6,20 +6,24 @@
 import { Problem } from "../site/Problem";
 import { Figure } from "./TeamRow";
 import { Pic, PicturesFrom } from "./pics";
-import { Half, PlayerRow, Tag, type RowTag } from "./PlayerRow";
+import { Half, PlayerRow, Tag } from "./PlayerRow";
+import { PlayerMeta } from "../ui/PlayerMeta";
 import { GoLink, type Go } from "./GoLink";
 import type { ComponentChildren, JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
-import type {
-  WaiverAdvice,
-  WaiverMove,
-  WaiverPlayer,
-  WaiverStream,
-  WaiverTrend,
-} from "../core/api.gen";
+import type { WaiverAdvice, WaiverStream, WaiverTrend } from "../core/api.gen";
 import { GetExtension } from "../ui/GetExtension";
-import { Counted, shownPoints } from "./counted";
+import { about, ifHePlays, shownPoints, sinceRead } from "./counted";
+import {
+  howToAdd,
+  limitTags,
+  MoveRow,
+  oldNumbers,
+  oldTags,
+  pickupMove,
+  streamMove,
+} from "./move-row";
 import { GuillotineSection } from "./Guillotine";
 import {
   ageText,
@@ -37,15 +41,13 @@ import {
 } from "./load";
 
 import { About } from "../site/About";
-import { ALERTS_CSS, ALERTS_HOW, AlertsSection, type SeenStore } from "./NewsAlerts";
-import { limitText } from "./news-alerts";
+import { ALERTS_CSS, ALERTS_HOW, AlertsSection, moveId, type SeenStore } from "./NewsAlerts";
 import { KeyForm } from "../site/KeyForm";
 import type { LeagueTab, TabProps } from "./types";
 import { Loading } from "./Loading";
 import { chosenEspnLeague } from "./espn-choice";
 import { WhatChanged, useNews, waiverItemHolds, whatChangedWaivers } from "./what-changed";
 import { Freshness, useLiveRead, type Fresh } from "./keep-current";
-import { orderText } from "./order";
 import { isOld } from "./age";
 import { Stale } from "./Stale";
 import { Sure } from "./Sure";
@@ -344,13 +346,14 @@ function MovesSection(props: {
       ) : (
         <ol class="otl-jobs">
           {advice.moves.map((move) => (
-            <MoveItem
+            <li
               key={move.add.playerId}
-              move={move}
-              now={props.now}
-              pageOld={isOld(advice.projectionsAt, props.now)}
-              small={advice.smallMoves && move.gain < SMALL_GAIN}
-            />
+              id={moveId(move.add.playerId)}
+              tabIndex={-1}
+              class="otl-advice otl-row"
+            >
+              <MoveRow move={pickupMove(move, advice, props.now)} />
+            </li>
           ))}
         </ol>
       )}
@@ -415,50 +418,6 @@ function suggestedAges(advice: WaiverAdvice, now: number): readonly string[] {
     const age = ageText(add.updatedAt, now);
     return age === "" ? [] : [`Sleeper's projection for ${add.name}: ${age}.`];
   });
-}
-
-/** How the added player can be had: the tag, and the whole sentence behind it. */
-const HOW_TO_ADD = {
-  now: (name: string) => ({ short: "Free now", full: `Add ${name} now` }),
-  claim: (name: string) => ({ short: "On waivers", full: `Claim ${name}` }),
-  no: (name: string) => ({ short: "Can't add today", full: `${name} can't be added today` }),
-  unknown: (name: string) => ({
-    short: "Check waivers",
-    full: `Check that ${name} isn't on waivers`,
-  }),
-} as const;
-
-/** Whether a free player can be added at once (none from an older answer, or when it
- * wasn't worked out). */
-export function howToAdd(addable: WaiverMove["addable"] | undefined, name: string): RowTag[] {
-  return addable ? [HOW_TO_ADD[addable](name)] : [];
-}
-
-/** Why a move's points all come later: a claim runs later, or the game has started. */
-function fromNextWeek(move: WaiverMove): RowTag {
-  const short = "From next week";
-  if (move.addable === "claim" || move.addable === "no") return { short, full: short };
-  // A bye or no projection at all: nothing has started, there is just nothing this week.
-  const why =
-    move.add.projected === 0
-      ? `nothing expected from ${move.add.name} this week`
-      : `${move.add.name}'s game has started`;
-  return { short, full: `${short} (${why})` };
-}
-
-/** A warning about the league's position limit, "" where there is none to give. */
-function limitTags(limit: number | null | undefined, player: WaiverPlayer): RowTag[] {
-  const full = limitText(limit, player);
-  return full === "" ? [] : [{ short: "Position limit", full }];
-}
-
-/** Sleeper's numbers this old are from before the last week of news. */
-const OLD_PROJECTION_HOURS = 7 * 24;
-
-function oldTags(player: WaiverPlayer, now: number): RowTag[] {
-  if (!isOld(player.updatedAt, now, OLD_PROJECTION_HOURS)) return [];
-  const full = `Sleeper's projection for him: ${ageText(player.updatedAt, now)}`;
-  return [{ short: "Old projection", full }];
 }
 
 /** "Look again Sunday from 11 AM", in the reader's time zone. */
@@ -608,7 +567,6 @@ function News(props: {
       advice={advice}
       seen={seen}
       now={now}
-      label={playerLabel}
       also={props.also}
       onOpenTab={props.onOpenTab}
     />
@@ -645,18 +603,17 @@ function RosterSection(props: { readonly advice: WaiverAdvice }): JSX.Element {
           <li key={player.playerId}>
             <Pic player={player} />
             <span class="otl-row-words">
-              <strong>
-                <NameNotes player={player} inTable />
-              </strong>{" "}
-              <span class="op-meta">
-                <span class="op-pos" data-pos={player.position ?? undefined}>
-                  {player.position ?? "?"}
-                </span>{" "}
-                {player.team !== null && <span>{player.team}</span>}{" "}
-                {advice.played?.includes(player.playerId) && (
-                  <Tag short="Played" full="played or playing" />
-                )}
-              </span>
+              <strong>{player.name}</strong>{" "}
+              <PlayerMeta
+                player={player}
+                notes={[
+                  ifHePlays(player),
+                  sinceRead(player),
+                  advice.played?.includes(player.playerId) && (
+                    <Tag short="Played" full="played or playing" />
+                  ),
+                ]}
+              />
             </span>{" "}
             <Figure>{shownPoints(player).toFixed(1)}</Figure>
           </li>
@@ -682,7 +639,9 @@ function StreamSection({ advice }: { readonly advice: WaiverAdvice }) {
       ) : (
         <ul class="otl-jobs">
           {streams.map((stream) => (
-            <StreamItem key={stream.add.playerId} stream={stream} />
+            <li key={stream.add.playerId} class="otl-advice otl-row">
+              <MoveRow move={streamMove(stream)} />
+            </li>
           ))}
         </ul>
       )}
@@ -704,39 +663,6 @@ function StreamSource(props: { readonly advice: WaiverAdvice; readonly now: numb
   );
 }
 
-function StreamItem(props: { readonly stream: WaiverStream }): JSX.Element {
-  const { stream } = props;
-  const { current, drop } = stream;
-  // The defense he replaces is usually the one to drop: its points then sit beside its name.
-  const same = drop !== null && current?.playerId === drop.playerId;
-  const now = `${stream.currentPoints.toFixed(1)} pts`;
-  return (
-    <li class="otl-advice otl-row">
-      <PlayerRow
-        first={<AddHalf player={stream.add} />}
-        second={
-          drop === null ? null : (
-            <Half player={drop} text={`Drop ${drop.name}`} points={same ? now : null} out />
-          )
-        }
-        tags={[
-          ...(stream.bid === null ? [] : [{ short: `Bid $${stream.bid}` }]),
-          ...howToAdd(stream.addable, stream.add.name),
-          ...(current === null
-            ? [{ short: "DEF spot empty", full: "Your DEF spot is empty" }]
-            : []),
-          ...(stream.needsDrop
-            ? [{ short: "Roster full", full: "Your roster is full, so drop someone to make room" }]
-            : []),
-        ]}
-        by={[current === null || same ? "" : `${playerLabel(current)} projects ${now}`]}
-        points={`${stream.addPoints.toFixed(1)} pts`}
-        span="this week"
-      />
-    </li>
-  );
-}
-
 function TrendingSection(props: { readonly advice: WaiverAdvice; readonly now: number }) {
   const { advice } = props;
   if (advice.trendingAt === null) return null;
@@ -747,6 +673,8 @@ function TrendingSection(props: { readonly advice: WaiverAdvice; readonly now: n
   const noneHelp = advice.trending.every(
     (trend) => trend.gain <= 0 && !suggested.has(trend.player.playerId),
   );
+  const pageOld = isOld(advice.projectionsAt, props.now);
+  const allOld = advice.trending.every((trend) => oldNumbers(trend.player, props.now));
   return (
     <section class="ots-card" aria-labelledby="otl-trend-title">
       <h2 id="otl-trend-title">Trending on Sleeper, free in your league</h2>
@@ -754,14 +682,19 @@ function TrendingSection(props: { readonly advice: WaiverAdvice; readonly now: n
         <p>None of the players most added across Sleeper today is free here.</p>
       ) : (
         <>
-          {noneHelp && <p>None of these would improve your lineup.</p>}
+          {(noneHelp || (allOld && !pageOld)) && (
+            <p>
+              {noneHelp && "None of these would improve your lineup."}{" "}
+              {allOld && !pageOld && "These use last week's projections."}
+            </p>
+          )}
           <ol class="otl-jobs">
             {advice.trending.map((trend) => (
               <TrendItem
                 key={trend.player.playerId}
                 trend={trend}
                 now={props.now}
-                pageOld={isOld(advice.projectionsAt, props.now)}
+                allOld={pageOld || allOld}
                 suggested={suggested.has(trend.player.playerId)}
               />
             ))}
@@ -787,9 +720,9 @@ function TrendingSource(props: { readonly advice: WaiverAdvice; readonly now: nu
 export function trendWorth(trend: WaiverTrend): string {
   const drop =
     trend.drop !== null
-      ? `, dropping ${playerLabel(trend.drop)}`
+      ? `, dropping ${trend.drop.name}`
       : trend.toIr
-        ? `, moving ${playerLabel(trend.toIr)} to IR`
+        ? `, moving ${trend.toIr.name} to IR`
         : "";
   if (trend.gain <= 0) return "";
   const points = `+${trend.gain.toFixed(1)} pts for you${drop}`;
@@ -799,7 +732,8 @@ export function trendWorth(trend: WaiverTrend): string {
 function TrendItem(props: {
   readonly trend: WaiverTrend;
   readonly now: number;
-  readonly pageOld: boolean;
+  /** The numbers behind every row are old, which is said once above them. */
+  readonly allOld: boolean;
   /** Already suggested in a move or a defense card above. */
   readonly suggested: boolean;
 }): JSX.Element {
@@ -807,14 +741,14 @@ function TrendItem(props: {
   return (
     <li class="otl-advice otl-row">
       <PlayerRow
-        first={<Half player={trend.player} text={<NameNotes player={trend.player} />} />}
+        first={<Half player={trend.player} text={trend.player.name} note={about(trend.player)} />}
         tags={[
           ...(props.suggested ? [{ short: "Suggested above" }] : []),
           ...(!props.suggested && trend.worthClaim
             ? howToAdd(trend.addable, trend.player.name)
             : []),
           ...limitTags(trend.overLimit, trend.player),
-          ...(props.pageOld ? [] : oldTags(trend.player, props.now)),
+          ...(props.allOld ? [] : oldTags(trend.player, props.now)),
         ]}
         by={[props.suggested ? "" : trendWorth(trend)]}
         points={trend.adds.toLocaleString("en-US")}
@@ -861,13 +795,13 @@ function IrNotices(props: {
         <p key={back.player.playerId} class="otl-ir">
           {back.drop?.playerId === back.player.playerId ? (
             <>
-              <strong>Drop {playerLabel(back.player)}</strong>. He may not stay in IR, your roster
-              has no room for him, and you can't add anyone while he's there.
+              <strong>Drop {back.player.name}</strong>. He may not stay in IR, your roster has no
+              room for him, and you can't add anyone while he's there.
             </>
           ) : (
             <>
-              <strong>Move {playerLabel(back.player)} out of IR</strong>. He may not stay there, and
-              you can't add anyone until he's out.{irRoom(back)}
+              <strong>Move {back.player.name} out of IR</strong>. He may not stay there, and you
+              can't add anyone until he's out.{irRoom(back)}
             </>
           )}
         </p>
@@ -881,99 +815,8 @@ function irRoom(back: NonNullable<WaiverAdvice["irReturns"]>[number]): string {
   if (back.noRoom) {
     return " Your roster is full, and we can't suggest who to drop without projections for defensive players, so choose who goes yourself.";
   }
-  if (back.toIr !== null) return ` Move ${playerLabel(back.toIr)} to IR to make room.`;
-  return back.drop === null ? "" : ` Drop ${playerLabel(back.drop)} to make room.`;
-}
-
-/** A late guillotine bid's points cover every week left; other moves say no span. */
-function overWeeks(weeks: number | null | undefined): string {
-  if (typeof weeks !== "number") return "";
-  return weeks === 1 ? " this week" : ` over ${weeks} weeks`;
-}
-
-/** A move worth less than this is called a small gain (the usual floor for a move). */
-const SMALL_GAIN = 6;
-
-function MoveItem(props: {
-  readonly move: WaiverMove;
-  readonly now: number;
-  /** The heading already says the numbers are old: no row need say it again. */
-  readonly pageOld: boolean;
-  readonly small: boolean;
-}): JSX.Element {
-  const { move } = props;
-  const order = orderText(move);
-  const weeks = overWeeks(move.weeksLeft).trim();
-  return (
-    <li class="otl-advice otl-row">
-      <PlayerRow
-        first={<AddHalf player={move.add} />}
-        second={
-          move.drop !== null ? (
-            <Half player={move.drop} text={`Drop ${move.drop.name}`} out />
-          ) : move.toIr ? (
-            <Half player={move.toIr} text={`Move ${move.toIr.name} to IR`} out />
-          ) : (
-            <Half player={null} text="Into an open spot" out />
-          )
-        }
-        tags={[
-          ...(move.bid === null ? [] : [{ short: `Bid $${move.bid}` }]),
-          ...howToAdd(move.addable, move.add.name),
-          ...(move.fromNextWeek ? [fromNextWeek(move)] : []),
-          ...limitTags(move.overLimit, move.add),
-          ...(props.pageOld ? [] : oldTags(move.add, props.now)),
-        ]}
-        by={[order === "" ? "" : <span class="otl-hurt">{order}</span>]}
-        points={`+${move.gain.toFixed(1)} pts`}
-        span={dotted(weeks, props.small ? "small gain" : "") || null}
-      />
-    </li>
-  );
-}
-
-/** The parts of a line that say something, with dots between. */
-function dotted(...parts: readonly string[]): string {
-  return parts.filter((part) => part !== "").join(" · ");
-}
-
-function AddHalf(props: { readonly player: WaiverPlayer }): JSX.Element {
-  return (
-    <Half
-      player={props.player}
-      text={
-        <>
-          Add <NameNotes player={props.player} />
-        </>
-      }
-    />
-  );
-}
-
-/** His name with what to know about his health. `inTable`: the roster table prints the
- * counted number in its own column. */
-function NameNotes(props: {
-  readonly player: WaiverPlayer;
-  readonly inTable?: boolean;
-}): JSX.Element {
-  const { player } = props;
-  return (
-    <>
-      {player.name}
-      {player.injury !== null && <span class="otl-hurt"> ({player.injury})</span>}
-      <Counted player={player} tag={player.injury === null} main={props.inTable !== true} />
-      {player.statusChanged && (
-        <span class="otl-hurt">
-          {player.injury === null ? " (cleared since your ESPN read)" : " new since your ESPN read"}
-        </span>
-      )}
-    </>
-  );
-}
-
-export function playerLabel(player: WaiverPlayer): string {
-  const where = [player.position, player.team].filter((part) => part !== null).join(", ");
-  return where === "" ? player.name : `${player.name} (${where})`;
+  if (back.toIr !== null) return ` Move ${back.toIr.name} to IR to make room.`;
+  return back.drop === null ? "" : ` Drop ${back.drop.name} to make room.`;
 }
 
 export const waiversTab: LeagueTab = {

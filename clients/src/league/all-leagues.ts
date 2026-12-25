@@ -5,7 +5,7 @@
  * card here never says something else than the league's own page. No browser globals here.
  */
 import type { LineupOut, WaiverAdvice } from "../core/api.gen";
-import { deadline, swapPlayers } from "./Lineup";
+import { deadline, swapPlayers } from "./move-row";
 import { loadLineup, type LoadedLineup } from "./lineup-load";
 import {
   loadAdvice,

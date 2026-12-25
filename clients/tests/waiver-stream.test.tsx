@@ -102,7 +102,7 @@ describe("the defense stream block", () => {
     view({ streams: [{ ...SWAP, drop: other }] });
     const text = document.body.textContent ?? "";
     expect(text).toContain("Drop Spare Back");
-    expect(text).toContain("Chicago (DEF, KC) projects 6.2 pts");
+    expect(text).toContain("Chicago projects 6.2 pts");
   });
 
   it("says someone must be dropped when the roster is full", () => {

@@ -775,7 +775,7 @@ slots.
   whose price the board does not have (every price is then too high by their share).
   `top` limits these options too.
 * **Expert ranks are optional, and off by default.** `ONTHECLOCK_ADVICE_CONSENSUS=owner`
-  (the operator's own account only) or `all` (everyone; `true` still means this) mixes FantasyPros' consensus ranks into the projections a draft is advised on: the
+  (the operator's own account only) or `all` (the same for the mix: another account never gets it; `true` still means this) mixes FantasyPros' consensus ranks into the projections a draft is advised on: the
   player the experts rank k-th at his position gets Sleeper's k-th highest projection
   there, and his points become 75% his own and 25% that (QB, RB, WR, TE; a player
   listed as out is never raised). Measured on dated August projections of 2019, 2020,
@@ -1024,7 +1024,7 @@ file works too). See `src/ontheclock/config.py`.
 | `ONTHECLOCK_PREDICTION_PER_CLIENT` | `2` | Simulations one client address may have running or waiting at once (1 to 64). Raise it if a proxy makes every client look like one address |
 | `ONTHECLOCK_ADVICE_PROJECTIONS` | `off` | `sleeper`: give pick advice, from Sleeper's season projections (an endpoint outside its published API). `off`: no advice |
 | `ONTHECLOCK_SLEEPER_PROJECTIONS_URL` | `https://api.sleeper.com` | Where those projections are read |
-| `ONTHECLOCK_ADVICE_CONSENSUS` | `off` | `owner`: mix FantasyPros' expert ranks into the projections the operator's own drafts are advised on; `all`: every account's (refused with open sign-up); `true`/`false` = `all`/`off` (below) |
+| `ONTHECLOCK_ADVICE_CONSENSUS` | `off` | `owner`: mix FantasyPros' expert ranks into the projections the operator's own drafts are advised on; `all`: the same as `owner`, refused with open sign-up; `true`/`false` = `all`/`off` (below) |
 | `ONTHECLOCK_ADVICE_CONSENSUS_WEIGHT` | `0.25` | The ranks' share of that mix (0 to 1) |
 | `ONTHECLOCK_ADVICE_PROJECTIONS_HOURS` | `6` | How long a season's projections are used before they are read again (up to 168) |
 | `ONTHECLOCK_IN_SEASON_FORM` | `true` | On the live Sleeper waiver and trade pages, value the weeks after this one from this season's games. `false`: from the season projection, which Sleeper leaves at its draft-day value (docs/WAIVERS.md) |

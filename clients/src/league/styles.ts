@@ -25,16 +25,6 @@ export const LEAGUE_CSS = `
 .ots-frame h2[tabindex="-1"]:focus { outline: none; }
 .otl-age { color: var(--ot-muted); font-size: var(--ot-text-sm); display: flex; flex-wrap: wrap; align-items: center; gap: var(--ot-space-2) var(--ot-space-3); }
 .otl-age .otl-refresh { margin-left: auto; }
-.otl-moves { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--ot-space-2); }
-.otl-move { display: grid; grid-template-columns: 1fr auto; gap: var(--ot-space-1) var(--ot-space-3); padding: var(--ot-space-3) var(--ot-space-4); border-radius: var(--ot-radius-md); background: var(--ot-inset); border: 1px solid transparent; }
-@media ${WIDE_FROM} {
-  /* A figure stays near its player: two alerts a row, and one alone keeps it by the name. */
-  .otl-moves:has(> li + li) { display: grid; grid-template-columns: 1fr 1fr; }
-  .otl-move:only-child { grid-template-columns: auto 1fr; } .otl-move:only-child .otl-gain { text-align: left; }
-}
-.otl-move strong { font-size: var(--ot-text-base); }
-.otl-gain { color: var(--ot-text); font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; }
-.otl-why { color: var(--ot-muted); font-size: var(--ot-text-sm); grid-column: 1 / -1; }
 .otl-news { color: var(--ot-muted); font-size: var(--ot-text-sm); grid-column: 1 / -1; }
 .ots-card .otl-window { color: var(--ot-accent-text); font-size: var(--ot-text-sm); margin: var(--ot-space-2) 0 var(--ot-space-3); }
 .ots-frame .otl-table { display: table; width: 100%; margin: 0; border-collapse: collapse; font-size: var(--ot-text-sm); }
@@ -94,8 +84,6 @@ export const LEAGUE_CSS = `
 .otl-draft-links { display: flex; flex-wrap: wrap; gap: 0.75rem; }
 .otl-stale p { color: var(--ot-text-2); }
 .ots-status.otl-stale button { border: 1px solid var(--ot-line-strong); background: var(--ot-btn); box-shadow: var(--ot-btn-shadow); color: var(--ot-text); font-size: var(--ot-text-sm); font-weight: 600; }
-.otl-hurt { color: var(--ot-bad); font-weight: 600; }
-.otl-order { grid-column: 1 / -1; }
 .ots-card .otl-note { color: var(--ot-muted); font-size: var(--ot-text-sm); margin: var(--ot-space-3) 0 0; }
 .otl-tabs button { flex: 1 1 auto; padding: 0 var(--ot-space-1); }
 @media ${WIDE_FROM} { .otl-tabs button { flex: none; padding: 0 var(--ot-space-5); } }

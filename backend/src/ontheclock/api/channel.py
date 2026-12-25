@@ -109,7 +109,6 @@ from ontheclock.api.security import (
     DraftAllowance,
     Gate,
     Verdict,
-    caller_is_owner,
     request_address,
     websocket_session,
 )
@@ -117,6 +116,7 @@ from ontheclock.api.sleeper import AuctionBlockNow, LiveDraft, feed_state
 from ontheclock.domain.enums import DraftStatus, DraftType
 from ontheclock.domain.models import DomainModel
 from ontheclock.engine import DraftEngine
+from ontheclock.features import EXPERT_MIX
 from ontheclock.prediction.live import AvailabilityReport, PredictionUnavailableError
 from ontheclock.recommend.live import AdviceUnavailableError
 from ontheclock.research.live import NewsFlag
@@ -1189,7 +1189,6 @@ def channels_for(
     drafts: DraftAllowance | None = None,
     may_read: Callable[[Caller, str], bool] | None = None,
     moved_to: MovedTo | None = None,
-    admin_emails: frozenset[str] = frozenset(),
 ) -> LiveChannels:
     """The channels of an app with this gate (its keys are the channel's)."""
     return LiveChannels(
@@ -1203,5 +1202,5 @@ def channels_for(
         still_valid=gate.still_valid,
         may_read=may_read,
         moved_to=moved_to,
-        is_owner=lambda caller: caller_is_owner(caller, admin_emails),
+        is_owner=lambda caller: gate.features.on_for_caller(caller, EXPERT_MIX),
     )

@@ -54,6 +54,7 @@ export const WEEK_CSS = `
 /* The smallest phones in a wide system font: two jobs still show whole. */
 @media (max-width: 520px) { .ots-card.otl-match .otl-note { margin: 0; } .ots-frame .otl-weekmain .otl-job { padding: var(--ot-space-1) 0; } }
 @media (max-width: 379px) { .otl-mside-pts { font-size: var(--ot-text-display); } .ots-card .otl-odds-line strong { font-size: var(--ot-text-xl); } .otl-odds-line .otl-odds-more { font-size: var(--ot-text-xs); } }
+@media (max-width: 379px) { .ots-frame .otl-weekmain .otl-job { column-gap: var(--ot-space-2); } .otl-weekmain .otl-job-right { min-width: 0; max-width: 92px; } .otl-weekmain .otl-job-by { font-size: var(--ot-text-xs); } }
 @media (max-width: 339px) { .otl-mside-pts { font-size: var(--ot-text-title); } }
 /* The bar is a field: a line every ten yards, brighter at midfield. */
 .otl-chance { position: relative; display: flex; height: 16px; border-radius: var(--ot-radius-sm); background: var(--ot-raised); overflow: hidden; }
@@ -72,8 +73,9 @@ export const WEEK_CSS = `
 .ots-card .otl-group { margin: var(--ot-space-2) 0 0; color: var(--ot-muted); font-size: var(--ot-text-sm); font-weight: 650; }
 .otl-jobs { list-style: none; margin: 0; padding: 0; }
 .otl-jobs li + li { border-top: 1px solid var(--ot-line); }
-.ots-frame .otl-job { display: flex; flex-wrap: wrap; align-items: center; gap: 6px var(--ot-space-3); width: 100%; min-height: 60px; padding: 10px 0; box-sizing: border-box; border: 0; background: transparent; color: var(--ot-text); font: inherit; text-align: left; white-space: normal; cursor: pointer; }
-.ots-frame .otl-job:hover .otl-job-title { text-decoration: underline; text-underline-offset: 3px; }
+.ots-frame .otl-job { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 6px var(--ot-space-3); width: 100%; min-height: 60px; padding: 10px 0; box-sizing: border-box; border: 0; background: transparent; color: var(--ot-text); font: inherit; text-align: left; white-space: normal; cursor: pointer; }
+.ots-frame .otl-job-go { position: absolute; z-index: 1; inset: 0; width: 100%; min-height: 0; padding: 0; border: 0; border-radius: var(--ot-radius-md); background: none; }
+.ots-frame .otl-job:has(> .otl-job-go:hover) .otl-job-title { text-decoration: underline; text-underline-offset: 3px; }
 .otl-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px var(--ot-space-3); min-height: 60px; box-sizing: border-box; }
 .otl-advice { padding: var(--ot-space-3) 0; }
 .otl-jobs > li:first-child, .otl-jobs > li:first-child > .otl-job { padding-top: 0; }
@@ -84,7 +86,6 @@ export const WEEK_CSS = `
 .otl-half .op-lead { flex: none; }
 .otl-nobody { display: block; box-sizing: border-box; width: 40px; height: 40px; border-radius: 50%; border: 2px dashed var(--ot-line-strong); }
 .otl-job-title { font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
-.otl-job-status { color: var(--ot-bad); font-weight: 600; }
 .otl-job-detail { color: var(--ot-text-2); font-size: var(--ot-text-sm); font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
 .otl-job-by, .otl-job-span, .otl-vs { color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .otl-half-out > .otl-half-words:first-child { padding-left: 50px; }
@@ -92,9 +93,11 @@ export const WEEK_CSS = `
    rows sit in decides, so a side column on a computer stacks as a phone does. */
 .otl-half-out .op-pic { --d: 28px; margin: 0 6px; filter: saturate(.35); opacity: .8; }
 .otl-half-out .op-logo { display: none; }
-.otl-half-out .otl-half-words { flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 0 7px; }
+.otl-half-out .otl-half-words { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 0 7px; }
 .otl-job-tags { box-sizing: border-box; flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: var(--ot-space-1); padding-left: 50px; }
-.otl-job-tags .otl-tag { margin-left: 0; }
+.otl-tag { display: inline-block; padding: 1px 7px; border: 0; border-radius: var(--ot-radius-sm); background: var(--ot-raised); color: var(--ot-text-2); font: inherit; font-size: var(--ot-text-xs); font-weight: 600; line-height: 1.5; white-space: nowrap; }
+.ots-frame .otl-job .otl-tag-tap { position: relative; z-index: 2; }
+.otl-tag-tap { margin: -12px 0; padding: 12px 0; border: 0; background: none; font: inherit; cursor: pointer; }
 .otl-job-bys { box-sizing: border-box; flex: 1 0 100%; display: flex; flex-direction: column; gap: 2px; padding-left: 50px; }
 .otl-jobs { container-type: inline-size; }
 @container (min-width: 480px) {

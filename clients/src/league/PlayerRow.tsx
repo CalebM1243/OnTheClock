@@ -3,25 +3,33 @@
  * way for him, what it is worth on the right and small print below. This week, Lineup and
  * Waivers all draw their rows with it, so a move looks the same on every tab.
  */
-import type { ComponentChildren, JSX } from "preact";
+import { Fragment, type ComponentChildren, type JSX } from "preact";
+import { useState } from "preact/hooks";
 
-import type { PicPlayer } from "../ui/PlayerPic";
 import { Pic } from "./pics";
+import type { PicPlayer } from "../ui/PlayerPic";
+import { PlayerMeta } from "../ui/PlayerMeta";
+
+/** A player as the rows draw him: his picture, then position, team and status. */
+export interface RowPlayer extends PicPlayer {
+  readonly injury?: string | null;
+}
 
 /** One half of a row: his picture, what to do, then position, team and points. */
 export function Half(props: {
   /** Null for a spot with nobody in it: an empty ring, or no picture in the second half. */
-  readonly player: PicPlayer | null;
+  readonly player: RowPlayer | null;
   /** What to do, with his name in it. */
   readonly text: ComponentChildren;
   /** His points, or what else stands beside his team. */
-  readonly points?: string | null;
+  readonly note?: string | null;
+  /** Words about him after his status: "New". */
+  readonly marks?: readonly RowTag[];
   /** The second half: smaller and greyer, the player who makes way. */
   readonly out?: boolean;
 }): JSX.Element {
   const { player } = props;
   const out = props.out === true;
-  const points = props.points ?? null;
   return (
     <span class={out ? "otl-half otl-half-out" : "otl-half"}>
       {player !== null && <Pic player={player} />}
@@ -33,15 +41,13 @@ export function Half(props: {
       <span class="otl-half-words">
         <span class={out ? "otl-job-detail" : "otl-job-title"}>{props.text}</span>{" "}
         {player !== null && (
-          <span class="op-meta">
-            {player.position !== null && (
-              <span class="op-pos" data-pos={player.position}>
-                {player.position}
-              </span>
-            )}{" "}
-            {player.team !== null && <span>{player.team}</span>}{" "}
-            {points !== null && <span class="otl-half-pts">{points}</span>}
-          </span>
+          <PlayerMeta
+            player={player}
+            marks={props.marks?.map((mark) => (
+              <Tag key={mark.short} {...mark} />
+            ))}
+            notes={[props.note ?? null]}
+          />
         )}
       </span>
     </span>
@@ -54,15 +60,33 @@ export interface RowTag {
   readonly full?: string;
 }
 
-/** A short word on a row. A screen reader hears the whole sentence, not the short form. */
-export function Tag({ short, full }: RowTag): JSX.Element {
+/** A short word on a row. A screen reader hears the whole sentence, not the short form.
+ * With `onOpen` a tap shows the sentence too: there is no hover on a phone. */
+export function Tag(props: RowTag & { readonly onOpen?: () => void }): JSX.Element {
+  const { short, full, onOpen } = props;
   if (full === undefined || full === short) return <span class="otl-tag">{short}</span>;
-  return (
-    <span class="otl-tag" title={full}>
+  const words = (
+    <>
       <span aria-hidden="true">{short}</span>
       <span class="ot-sr">{full}</span>
+    </>
+  );
+  const tag = (
+    <span class="otl-tag" title={full}>
+      {words}
     </span>
   );
+  if (onOpen === undefined) return tag;
+  return (
+    <button type="button" class="otl-tag-tap" onClick={onOpen}>
+      {tag}
+    </button>
+  );
+}
+
+/** Green with a plus, red with a minus, else plain. */
+function toneClass(points: string): string {
+  return points.startsWith("+") ? " ot-up" : points.startsWith("−") ? " ot-down" : "";
 }
 
 /** The two halves with what goes under them, and the number on the right. */
@@ -77,26 +101,34 @@ export function PlayerRow(props: {
   /** A few words each about this row ("Bid $7"), side by side. */
   readonly tags?: readonly RowTag[];
 }): JSX.Element {
+  const [open, setOpen] = useState<string | null>(null);
   const second = props.second ?? null;
   const points = props.points ?? null;
+  const span = props.span ?? null;
   const tags = props.tags ?? [];
-  const by = (props.by ?? []).filter((line) => line !== null && line !== "" && line !== false);
+  const said = tags.find((tag) => tag.short === open)?.full;
+  const by = [said, ...(props.by ?? [])].filter(Boolean);
   return (
     <>
       <span class="otl-job-main" data-two={second !== null}>
         {props.first} {second}
       </span>{" "}
-      {points !== null && (
+      {(points !== null || span !== null) && (
         <span class="otl-job-right">
-          <span class={`otl-job-pts${points.startsWith("+") ? " ot-up" : ""}`}>{points}</span>{" "}
-          {(props.span ?? null) !== null && <span class="otl-job-span">{props.span}</span>}
+          {points !== null && <span class={`otl-job-pts${toneClass(points)}`}>{points}</span>}{" "}
+          {span !== null && <span class="otl-job-span">{span}</span>}
         </span>
       )}{" "}
       {tags.length > 0 && (
         <span class="otl-job-tags">
-          {tags.map((tag) => (
-            <Tag key={tag.short} {...tag} />
-          ))}
+          {tags.map((tag) => {
+            const tap = (): void => setOpen(open === tag.short ? null : tag.short);
+            return (
+              <Fragment key={tag.short}>
+                <Tag {...tag} onOpen={tap} />{" "}
+              </Fragment>
+            );
+          })}
         </span>
       )}{" "}
       {by.length > 0 && (

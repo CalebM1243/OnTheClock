@@ -238,7 +238,7 @@ async function main() {
         await slow.close();
 
         // A laptop: the picture ends above the results band, and nothing covers it.
-        for (const width of [1366, 1280, 1024]) {
+        for (const width of [1440, 1366, 1280, 1024, 1000, 920]) {
             const wide = await browser.newContext({ viewport: { width, height: 900 } });
             wide.setDefaultTimeout(WAIT);
             run = await open(
@@ -252,6 +252,34 @@ async function main() {
             check(
                 picture2 !== null && band !== null && picture2.y + picture2.height <= band.y,
                 `at ${width} px the picture ends (${Math.round((picture2?.y ?? 0) + (picture2?.height ?? 0))}) above the results band (${Math.round(band?.y ?? 0)})`,
+            );
+            // With the results on, the results card and the cards section are as wide as the
+            // page's content, and nothing scrolls sideways.
+            const measured = await run.page.evaluate(() => {
+                const page = document.querySelector(".otf");
+                const style = page ? globalThis.getComputedStyle(page) : null;
+                const inner =
+                    page && style
+                        ? page.getBoundingClientRect().width -
+                          parseFloat(style.paddingLeft) -
+                          parseFloat(style.paddingRight)
+                        : 0;
+                const widthOf = (selector) =>
+                    document.querySelector(selector)?.getBoundingClientRect().width ?? 0;
+                return {
+                    inner,
+                    result: widthOf(".otf-result"),
+                    covers: widthOf(".otf-covers"),
+                    scroll: document.documentElement.scrollWidth,
+                    view: document.documentElement.clientWidth,
+                };
+            });
+            check(
+                measured.inner > 0 &&
+                    measured.result >= measured.inner - 2 &&
+                    measured.covers >= measured.inner - 2 &&
+                    measured.scroll <= measured.view,
+                `at ${width} px the results card (${Math.round(measured.result)}) and the cards section (${Math.round(measured.covers)}) are as wide as the content (${Math.round(measured.inner)}), and the page does not scroll sideways (${measured.scroll} in ${measured.view})`,
             );
             await wide.close();
         }

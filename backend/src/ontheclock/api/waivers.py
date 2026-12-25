@@ -84,6 +84,7 @@ from ontheclock.waivers.espn_numbers import EspnNumbers
 from ontheclock.waivers.espn_store import EspnWaiverStore, Kept, LeagueShape
 from ontheclock.waivers.keeping import KeepingAdvice, ReadChart
 from ontheclock.waivers.kickoff_times import Matchup, sleeper_kickoffs
+from ontheclock.waivers.last_pool import with_last_pool
 from ontheclock.waivers.live import LiveAdvice, LiveMove, LivePlayer, LockHold
 from ontheclock.waivers.matchup import Candidate, GameLines, WeekLines, picks
 from ontheclock.waivers.news import news_window, refresh_seconds
@@ -896,7 +897,12 @@ def _caller_key(request: Request) -> str:
 EspnLeagueId = Annotated[str, Path(pattern=r"^\d{1,12}$")]
 
 
-@router.post("/espn/leagues/{league_id}/waivers", response_model=WaiverAdvice)
+@router.post(
+    "/espn/leagues/{league_id}/waivers",
+    response_model=WaiverAdvice,
+    # After a restart the saved read is back first, for its free agents.
+    dependencies=[restored(Kind.WAIVERS)],
+)
 async def espn_waivers_from_snapshot(
     request: Request,
     league_id: EspnLeagueId,
@@ -907,6 +913,15 @@ async def espn_waivers_from_snapshot(
     answer is also kept for the League page."""
     raw = await _body(request, MAX_SNAPSHOT_BYTES)
     snapshot = _parse(EspnWaiverSnapshot, raw)
+    before = store.get(_caller_key(request), league_id)
+    if before is not None:
+        week = await lines.week(snapshot.season, snapshot.period)
+        # Off the event loop: an upload may be large.
+        filled = await asyncio.to_thread(
+            lambda: with_last_pool(raw, before.sent(), before.read_at, lines.now(), week)
+        )
+        if filled is not raw:
+            raw, snapshot = filled, _parse(EspnWaiverSnapshot, filled)
     read_at = datetime.now(UTC)
     news, corrected = await asyncio.gather(
         _read_news(request.app, snapshot.season, snapshot.period),

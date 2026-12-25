@@ -9,7 +9,6 @@ import { teamFill, teamLetters } from "../site/TeamDisc";
 import type { ComponentChildren, JSX } from "preact";
 
 import type { LineupOut } from "../core/api.gen";
-import { letters } from "../ui/PlayerPic";
 import { chance } from "./Lineup";
 
 /** The sentence under the bar: the chance now, and once the lineup changes are made. */
@@ -143,7 +142,7 @@ function Side(props: {
     <div class="otl-mside" data-you={props.you === true}>
       <span
         class="otl-crest"
-        data-letters={props.team ? teamLetters(name) : letters(name)}
+        data-letters={teamLetters(name)}
         style={props.team ? { background: teamFill(Number(props.team)), color: "#fff" } : undefined}
         aria-hidden="true"
       />

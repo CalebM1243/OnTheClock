@@ -12,6 +12,14 @@ import type { SheetRow } from "../core/my-team";
 import { Pos } from "./words";
 import { Pic } from "./pics";
 
+/** Whether focus is inside `element`, also when it is in a shadow root (the extension's
+ * panel is in a closed one, where `document.activeElement` is only the host). */
+function focusIn(element: HTMLElement): boolean {
+  const root = element.getRootNode() as Document | ShadowRoot;
+  const active = root.activeElement;
+  return active !== null && element.contains(active);
+}
+
 /** What the website adds to the roster's rows; the extension gives nothing, so its rows
  * stay pictures and it carries none of the player view. */
 export interface TeamPlayers {
@@ -57,7 +65,14 @@ export function useTeamSheet(id: string, myTurn: boolean, hasTeam: boolean): Tea
     sheetRef.current?.querySelector(".otc-sheet-head")?.scrollIntoView?.({ block: "nearest" });
   }, [shown]);
   useEffect(() => {
-    if (myTurn) setOpen(false);
+    if (!myTurn) return;
+    // Closing by itself must not drop the person's place: if focus is in the sheet, it goes
+    // to the clock's heading (the sheet is about to go). Otherwise focus is left alone.
+    const sheet = sheetRef.current;
+    if (sheet !== null && focusIn(sheet)) {
+      sheet.closest(".otc")?.querySelector<HTMLElement>(".otc-clock-head")?.focus();
+    }
+    setOpen(false);
   }, [myTurn]);
   // Another team chosen (the old team's view is gone for a moment): start closed.
   useEffect(() => {
