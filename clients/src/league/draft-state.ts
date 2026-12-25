@@ -113,6 +113,18 @@ function seatOf(seat: unknown): number | null {
     : null;
 }
 
+/** The draft still to come of a league whose teams have players. The draft's own state
+ * counts, and nothing is said of one the server couldn't read. */
+function comingDraft(value: Record<string, unknown>, id: string | null): ComingDraft | null {
+  const draft = value.draftStatus;
+  if (value.status === "drafting" || draft === "drafting" || draft === "paused") {
+    return { id, start: null, onNow: true };
+  }
+  if (draft !== "pre_draft") return null;
+  const start = typeof value.draftStart === "number" ? value.draftStart : null;
+  return { id, start, onNow: false };
+}
+
 export function readState(body: unknown): SleeperLeagueRead | null {
   if (typeof body !== "object" || body === null) return null;
   const value = body as Record<string, unknown>;
@@ -125,12 +137,13 @@ export function readState(body: unknown): SleeperLeagueRead | null {
     case "drafting": {
       // A league that already has players (a dynasty league's rookie draft) keeps its tabs.
       if (value.hasPlayers === true) {
-        const coming = {
-          id: draftId,
-          start: typeof value.draftStart === "number" ? value.draftStart : null,
-          onNow: value.status === "drafting",
+        const coming = comingDraft(value, draftId);
+        return {
+          state: { kind: "drafted" },
+          name,
+          draftSlot: null,
+          ...(coming === null ? {} : { coming }),
         };
-        return { state: { kind: "drafted" }, name, draftSlot: null, coming };
       }
       return {
         state: { kind: value.status === "drafting" ? "drafting" : "pre-draft", draftId },

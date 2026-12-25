@@ -8,6 +8,7 @@
  * or Sleeper for it. What can't be known is never ticked: the line says what to do.
  */
 import type { TextStore } from "../dashboard/remembered";
+import { daysBetween } from "./day-count";
 import {
   lineupOf,
   scoringWords,
@@ -21,6 +22,8 @@ export const READY_KEY = "ontheclock.ready.v1";
 const MAX_LEAGUES = 10;
 const MAX_PRACTICING = 5;
 const DAY = 86_400_000;
+
+export { daysBetween };
 /** A practice draft or printed sheet older than this is last season's: not counted. */
 const STALE_DAYS = 60;
 /** A printed sheet this old is printed again: the player numbers in it move. */
@@ -256,23 +259,6 @@ export interface ReadyInput {
 const PRACTICE = { href: "/app/practice/", label: "Practice" };
 const SHEET = { href: "/app/cheatsheet/", label: "Make the sheet" };
 const SHEET_AGAIN = { href: "/app/cheatsheet/", label: "Print again" };
-
-/** The calendar day of `ms` in the reader's time zone, as a day count. */
-function dayOf(ms: number, timeZone?: string): number {
-  const text = new Intl.DateTimeFormat("en-CA", {
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    ...(timeZone === undefined ? {} : { timeZone }),
-  }).format(new Date(ms));
-  const [y, m, d] = text.split("-").map(Number);
-  return Math.round(Date.UTC(y ?? 1970, (m ?? 1) - 1, d ?? 1) / DAY);
-}
-
-/** Whole calendar days from `from` to `to` in the reader's time zone (negative: before). */
-export function daysBetween(from: number, to: number, timeZone?: string): number {
-  return dayOf(to, timeZone) - dayOf(from, timeZone);
-}
 
 /** "today", "yesterday", "3 days ago": calendar days, not blocks of 24 hours. */
 export function ago(then: number, now: number, timeZone?: string): string {

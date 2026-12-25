@@ -9929,6 +9929,17 @@
       ],
       "title": "Draftstart"
      },
+     "draftStatus": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Draftstatus"
+     },
      "guillotine": {
       "title": "Guillotine",
       "type": "boolean"

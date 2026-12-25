@@ -1,4 +1,5 @@
 /** When a league's draft is, in the reader's own time zone, for This week. */
+import { daysBetween } from "../site/day-count";
 import type { ComingDraft } from "./draft-state";
 
 const DAY = 86_400_000;
@@ -10,21 +11,6 @@ export interface DraftWords {
   readonly line: string;
   /** Its day has come, or it is on: following it is the thing to do. */
   readonly today: boolean;
-}
-
-/** Days from one calendar day to another in a time zone: 11 PM to 1 AM is one day. */
-function daysBetween(from: number, to: number, timeZone: string | undefined): number {
-  const day = (ms: number): number => {
-    const parts = new Intl.DateTimeFormat("en-US", {
-      year: "numeric",
-      month: "numeric",
-      day: "numeric",
-      timeZone,
-    }).formatToParts(ms);
-    const part = (type: string): number => Number(parts.find((p) => p.type === type)?.value);
-    return Date.UTC(part("year"), part("month") - 1, part("day"));
-  };
-  return Math.round((day(to) - day(from)) / DAY);
 }
 
 /** "Friday, May 12 at 7:00 PM". */

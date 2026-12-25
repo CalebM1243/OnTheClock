@@ -162,6 +162,7 @@ def test_when_the_draft_cannot_be_read_the_rest_still_answers(
     sleeper.broken[f"/draft/{DRAFT}"] = code
     status, body = _get("")
     assert (status, body["draftStart"], body["hasPlayers"]) == (200, None, True)
+    assert body["draftStatus"] is None
 
 
 def test_the_seat_and_the_date_come_from_one_read_of_the_draft(sleeper: FakeSleeperAPI) -> None:
@@ -170,3 +171,13 @@ def test_the_seat_and_the_date_come_from_one_read_of_the_draft(sleeper: FakeSlee
     _, body = _get()
     assert (body["draftSlot"], body["draftStart"]) == (4, START)
     assert sleeper.calls.count(f"/draft/{DRAFT}") == 1
+
+
+@pytest.mark.parametrize("draft", ["drafting", "paused", "complete"])
+def test_the_drafts_own_state_is_said_while_the_league_says_pre_draft(
+    sleeper: FakeSleeperAPI, draft: str
+) -> None:
+    _dynasty(sleeper)
+    sleeper.responses[f"/draft/{DRAFT}"]["status"] = draft
+    status, body = _get("")
+    assert (status, body["draftStatus"], body["draftStart"]) == (200, draft, None)

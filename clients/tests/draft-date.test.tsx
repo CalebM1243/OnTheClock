@@ -61,7 +61,12 @@ describe("when the draft is, in words", () => {
 });
 
 describe("a draft still to come in a league that keeps its tabs", () => {
-  const dynasty = { status: "pre_draft", draftId: "9001", hasPlayers: true };
+  const dynasty = {
+    status: "pre_draft",
+    draftId: "9001",
+    hasPlayers: true,
+    draftStatus: "pre_draft",
+  };
   const NOW = Date.parse("2027-05-20T12:00:00Z");
 
   it("is read with its date, and only when teams have players", () => {
@@ -73,6 +78,13 @@ describe("a draft still to come in a league that keeps its tabs", () => {
     expect(readState({ ...dynasty, status: "drafting" })?.coming?.onNow).toBe(true);
     expect(readState({ ...dynasty, hasPlayers: false })?.coming).toBeUndefined();
     expect(readState({ ...dynasty, status: "in_season" })?.coming).toBeUndefined();
+  });
+
+  it("goes by the draft's own state, and says nothing of one that wasn't read", () => {
+    expect(readState({ ...dynasty, draftStatus: "drafting" })?.coming?.onNow).toBe(true);
+    expect(readState({ ...dynasty, draftStatus: "paused" })?.coming?.onNow).toBe(true);
+    expect(readState({ ...dynasty, draftStatus: "complete" })?.coming).toBeUndefined();
+    expect(readState({ ...dynasty, draftStatus: null })?.coming).toBeUndefined();
   });
 
   it("offers to follow it only on its day", () => {

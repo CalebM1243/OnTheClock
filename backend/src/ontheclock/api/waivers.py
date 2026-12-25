@@ -752,6 +752,9 @@ def league_draft_id(value: object) -> str | None:
     return value if isinstance(value, str) and value.isdecimal() and len(value) <= 25 else None
 
 
+DRAFT_STATES = frozenset({"pre_draft", "drafting", "paused", "complete"})
+
+
 class SleeperLeagueFormat(DomainModel):
     guillotine: bool
     """A guillotine ("Chopped") league: no head-to-head games."""
@@ -765,6 +768,9 @@ class SleeperLeagueFormat(DomainModel):
     """When that draft is set to start (Unix epoch milliseconds), while it is still to come;
     ``None``: no date, not read, or the read failed. Read for a league whose teams already
     have players (its tabs are open months before the draft), or when ``user`` was given."""
+    draft_status: str | None = None
+    """That draft's own state (``pre_draft``, ``drafting``, ``paused`` or ``complete``), which
+    can be ahead of :attr:`status`; ``None``: not read, the read failed, or odd."""
     has_players: bool | None = None
     """Before and during the draft only: whether any team already has players (a dynasty
     league's rookie draft); ``None``: not asked, or Sleeper couldn't say."""
@@ -816,8 +822,9 @@ async def sleeper_league_format(
         status=status,
         draft_id=draft_id,
         draft_start=_sane_start(draft.start_time)
-        if draft is not None and status == "pre_draft"
+        if draft is not None and draft.status == "pre_draft"
         else None,
+        draft_status=draft.status if draft is not None and draft.status in DRAFT_STATES else None,
         has_players=has_players,
         draft_slot=await _draft_slot(request, service, user, draft)
         if user is not None and draft is not None
