@@ -56,7 +56,7 @@ describe("the built page", () => {
       expect(summary).toContain(SEEN_TEXT[seen(s)]);
       expect(summary).toContain(effects(s));
     }
-    expect(page.querySelectorAll("table").length).toBeGreaterThan(10);
+    expect(page.querySelectorAll(".otg-seasons").length).toBeGreaterThan(10);
   });
 
   it("uses no id twice", () => {

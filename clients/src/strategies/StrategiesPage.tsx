@@ -2,8 +2,8 @@
  * The strategies page: draft strategies tested on real drafts. It is drawn into the built
  * HTML (`draw.tsx`), so it reads without scripts. The answer comes first,
  * a headline worked out from the data, then one row per strategy grouped by verdict
- * (Helps, Hurts, Mixed or leaning, No clear effect, Pending). Tapping a row opens its
- * rule, finding and table; the method and the chart are folded away. Adding a strategy
+ * (Helps, Hurts, Maybe, No clear effect, Pending). Tapping a row opens its finding, its
+ * rule and each season in words; the method and the chart are folded away. Adding a strategy
  * is a data change only (backend `showcase/strategies.json`).
  */
 import type { JSX } from "preact";
@@ -15,23 +15,33 @@ import type { SeasonResult, Strategies, Strategy, Verdict } from "../core/api.ge
 import { IntervalChart, type IntervalRow, Legend, Sized } from "../stats/charts";
 import { count, longDate, REPO_URL, signed } from "../stats/words";
 
-export const VERDICT_TEXT: Record<Verdict, string> = {
-  helps: "Helps",
-  hurts: "Hurts",
-  "leans-helps": "Leans helps",
-  "leans-hurts": "Leans hurts",
-  mixed: "Mixed",
-  noise: "Noise",
-  "too-small": "Too small to matter",
-  pending: "Pending data",
-};
+/** One decimal without its sign, a gap that rounds to nothing as 0.0. */
+const size = (value: number): string => Math.abs(value).toFixed(1);
 
-/** One decimal with a sign, for the effect cells: `+18.7`, `-0.6`. */
-export const tenth = (value: number): string => (value >= 0 ? "+" : "") + value.toFixed(1);
+/** A result in words, its range always beside it: "100.5 points worse (88.4 to 113.0)";
+ * "0.6 points better (5.5 worse to 6.5 better)" when the range has both sides. */
+export function said(
+  r: { readonly value: number; readonly low: number; readonly high: number },
+  unit: string,
+  less: string,
+  more: string,
+): string {
+  const [value, low, high] = [r.value, r.low, r.high].map((n) => Math.round(n * 10) / 10) as [
+    number,
+    number,
+    number,
+  ];
+  const side = (n: number): string => (n === 0 ? size(n) : `${size(n)} ${n < 0 ? less : more}`);
+  const words = value === 0 ? "No difference" : `${size(value)} ${unit} ${value < 0 ? less : more}`;
+  if (value > 0 && low >= 0) return `${words} (${size(low)} to ${size(high)})`;
+  if (value < 0 && high <= 0) return `${words} (${size(high)} to ${size(low)})`;
+  return `${words} (${side(low)} to ${side(high)})`;
+}
 
-/** `+18.7 [+8.0, +29.8]` */
-export const interval = (r: { value: number; low: number; high: number }): string =>
-  `${tenth(r.value)} [${tenth(r.low)}, ${tenth(r.high)}]`;
+export const pointsSaid = (r: SeasonResult): string => said(r.points, "points", "worse", "better");
+
+export const playoffsSaid = (r: SeasonResult): string =>
+  said(r.playoffs, "points of 100", "less often", "more often");
 
 /** The results a strategy is judged on: with pick odds where that was run. */
 export function shown(strategy: Strategy): readonly SeasonResult[] {
@@ -48,61 +58,64 @@ export function chartRows(list: readonly Strategy[]): IntervalRow[] {
         value: r.points.value,
         low: r.points.low,
         high: r.points.high,
-        tip: `${s.name}, ${r.season}: ${interval(r.points)} points per season`,
+        tip: `${s.name}, ${r.season}: ${pointsSaid(r)} a season`,
       })),
     );
 }
 
-function ResultTable(props: {
+/** Each season in words: how many points, then how often it made the playoffs. */
+function Seasons(props: {
   readonly results: readonly SeasonResult[];
   readonly caption: string;
 }): JSX.Element {
   return (
-    <table>
-      <caption class="otg-caption">{props.caption}</caption>
-      <thead>
-        <tr>
-          <th scope="col">Season</th>
-          <th scope="col">Points per season</th>
-          <th scope="col">Playoff rate (pp)</th>
-          <th scope="col">Seats</th>
-        </tr>
-      </thead>
-      <tbody>
+    <>
+      <p class="otg-caption">{props.caption}</p>
+      <ul class="otg-seasons">
         {props.results.map((r) => (
-          <tr key={r.season}>
-            <th scope="row">
-              {r.season} <span class="otg-weeks">({r.weeks} wk)</span>
-            </th>
-            <td>{interval(r.points)}</td>
-            <td>{interval(r.playoffs)}</td>
-            <td>{r.seats.toLocaleString("en-US")}</td>
-          </tr>
+          <li key={r.season}>
+            <b>
+              {r.season}, {r.weeks} weeks
+            </b>
+            <span>{pointsSaid(r)}</span>
+            <span>Playoffs: {playoffsSaid(r)}</span>
+          </li>
         ))}
-      </tbody>
-    </table>
+      </ul>
+    </>
   );
+}
+
+/** The evidence of a strategy tested another way, without its issue number:
+ * "Issue #306: measured on ..." is "Measured on ...". */
+export function testedHow(evidence: string): string {
+  const words = evidence.replace(/^Issue #\d+: */, "");
+  return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
 function StrategyBody({ strategy }: { readonly strategy: Strategy }): JSX.Element {
   const odds = strategy.withOdds.length > 0;
   return (
     <div class="otg-body">
-      <p class="otg-rule">{strategy.rule}</p>
-      <p class="ots-meaning">{strategy.finding}</p>
-      {strategy.evidence !== null && <p class="otg-evidence">{strategy.evidence}</p>}
+      <p class="otg-finding">{strategy.finding}</p>
+      {typeof strategy.evidence === "string" && (
+        <p class="otg-more-said">How we tested it: {testedHow(strategy.evidence)}</p>
+      )}
+      <p class="otg-more-said">The strategy: {strategy.rule}</p>
       {strategy.results.length > 0 && (
-        <ResultTable
+        <Seasons
           results={shown(strategy)}
           caption={
-            odds ? "Against the full advice, with pick odds" : "Against the advice (no pick odds)"
+            odds
+              ? "Against the full advice, with its odds of who is left at your next pick"
+              : "Against the advice"
           }
         />
       )}
       {odds && (
         <details>
-          <summary>The same test without pick odds</summary>
-          <ResultTable results={strategy.results} caption="Against the advice (no pick odds)" />
+          <summary>The same test without those odds</summary>
+          <Seasons results={strategy.results} caption="Against the advice" />
         </details>
       )}
     </div>
@@ -111,16 +124,15 @@ function StrategyBody({ strategy }: { readonly strategy: Strategy }): JSX.Elemen
 
 /** An effect to one decimal with its sign; a gap that rounds to nothing is a plain 0. */
 export function plain(value: number): string {
-  const size = Math.abs(value).toFixed(1);
-  if (size === "0.0") return "0";
-  return (value < 0 ? "−" : "+") + size;
+  if (size(value) === "0.0") return "0";
+  return (value < 0 ? "−" : "+") + size(value);
 }
 
 /** "+19.0 and +12.3 points a season": each measured season's effect, in season order. */
 export function effects(strategy: Strategy): string {
   const results = shown(strategy);
   if (results.length === 0)
-    return strategy.verdict === "pending" ? "Waiting on data" : "Not measured here";
+    return strategy.verdict === "pending" ? "Waiting on data" : "Tested another way";
   const numbers = results.map((r) => plain(r.points.value));
   const last = numbers.pop() as string;
   const list = numbers.length === 0 ? last : `${numbers.join(", ")} and ${last}`;
@@ -193,18 +205,24 @@ export const CLEAR_POINTS = 25;
 
 /** The verdict the page shows. The data file's `helps` / `hurts` only say the interval
  * cleared zero in both seasons; the page calls it "clearly" only when the smaller season's
- * gap is also more than `CLEAR_POINTS`, and "maybe" otherwise. */
-export type Seen = Verdict | "maybe-helps" | "maybe-hurts";
+ * gap is also more than `CLEAR_POINTS`, and "maybe" otherwise. A `leans-` verdict (clear in
+ * one season, level in the other) is a maybe too. */
+export type Seen = Exclude<Verdict, "leans-helps" | "leans-hurts"> | "maybe-helps" | "maybe-hurts";
 
 export const SEEN_TEXT: Record<Seen, string> = {
-  ...VERDICT_TEXT,
   helps: "Clearly helps",
   hurts: "Clearly hurts",
   "maybe-helps": "Maybe helps",
   "maybe-hurts": "Maybe hurts",
+  mixed: "Mixed",
+  noise: "No clear effect",
+  "too-small": "Too small to matter",
+  pending: "Waiting on data",
 };
 
 export function seen(strategy: Strategy): Seen {
+  if (strategy.verdict === "leans-helps") return "maybe-helps";
+  if (strategy.verdict === "leans-hurts") return "maybe-hurts";
   if (strategy.verdict !== "helps" && strategy.verdict !== "hurts") return strategy.verdict;
   const smallest = Math.min(...shown(strategy).map((r) => Math.abs(r.points.value)));
   if (smallest > CLEAR_POINTS) return strategy.verdict;
@@ -224,7 +242,7 @@ export const GROUPS: readonly Group[] = [
   {
     key: "mixed",
     title: "Maybe: smaller gaps, or mixed",
-    verdicts: ["maybe-helps", "maybe-hurts", "leans-helps", "leans-hurts", "mixed"],
+    verdicts: ["maybe-helps", "maybe-hurts", "mixed"],
   },
   { key: "none", title: "No clear effect", verdicts: ["noise", "too-small"] },
   { key: "pending", title: "Waiting on data", verdicts: ["pending"] },
@@ -291,6 +309,13 @@ export function breakdown(list: readonly Strategy[]): string {
     `two seasons are too few to be sure of smaller gaps.` +
     (short === "" ? "" : ` Points are per season; ${short}.`)
   );
+}
+
+/** "472 to 635 teams": how many each season's figures come from. */
+export function teamsTested(list: readonly Strategy[]): string {
+  const seats = list.flatMap((s) => [...s.results, ...s.withOdds].map((r) => r.seats));
+  const [least, most] = [Math.min(...seats), Math.max(...seats)];
+  return `${least === most ? "" : `${count(least)} to `}${count(most)} teams`;
 }
 
 /** False while the page is drawn at build time and on its first draw over it: the chart,
@@ -360,7 +385,11 @@ export function StrategiesPage({ page }: { readonly page: Strategies }): JSX.Ele
         <p class="ots-meaning">{breakdown(page.strategies)}</p>
         <p class="ots-meaning">{page.method}</p>
         <p class="ots-meaning">
-          A verdict needs the interval to clear zero; anything else is labelled noise.{" "}
+          A strategy that leans one way shows here as a maybe, and noise as no clear effect.
+          {rows.length > 0 && ` A season's figures come from ${teamsTested(page.strategies)}.`} The
+          range in brackets is the 95% interval over these drafts; it doesn't cover the luck of a
+          season. Except where a row says so, the advice was tested without its odds of who is left
+          at your next pick.{" "}
           <a class="ots-source" href={REPO_URL + page.source} rel="noreferrer">
             How we tested
           </a>

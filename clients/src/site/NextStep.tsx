@@ -8,7 +8,7 @@ export function NextStep(): JSX.Element {
   return (
     <p class="ot-next">
       <a class="ot-next-how" href="../">
-        › How it works
+        › See what Handcuff does
       </a>
     </p>
   );

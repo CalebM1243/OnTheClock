@@ -33,7 +33,10 @@ try {
         "with scripts off the answer and every strategy are there",
     );
     await page.locator(".otg-row > summary").first().click();
-    check(await page.locator(".otg-row table").first().isVisible(), "and a row opens its table");
+    check(
+        await page.locator(".otg-row .otg-seasons").first().isVisible(),
+        "and a row opens its seasons",
+    );
     await plain.close();
 
     for (const [width, height] of [
