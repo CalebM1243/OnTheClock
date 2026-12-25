@@ -47,6 +47,7 @@ function setup() {
     now: () => now,
     signedIn: () => Promise.resolve(state.signedIn),
     draftOpen: () => Promise.resolve(state.drafting),
+    mayRead: () => Promise.resolve(true),
     read: async (league, history) => {
       reads.push(`${league.leagueId}:${league.teamId}${history ? ":history" : ""}`);
       await during?.();
