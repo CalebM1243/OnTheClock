@@ -1276,7 +1276,9 @@ function marginReason(
       const said = far ? String(Math.round(runnerUp.behindBest)) : ahead;
       return `${far ? "About " : ""}${said} ${said === "1" ? "point" : "points"} a season ahead of ${runnerUp.name} with the rest of the draft played out.`;
     }
-    return `${ahead} ${ahead === "1" ? "point" : "points"} of team value ahead of the next option, ${runnerUp.name}.`;
+    // A name such as "Omar Cooper Jr." brings its own full stop.
+    const stop = runnerUp.name.endsWith(".") ? "" : ".";
+    return `${ahead} ${ahead === "1" ? "point" : "points"} of team value ahead of the next option, ${runnerUp.name}${stop}`;
   }
   if (planned) return "Put first by playing out the rest of the draft.";
   if (best.nextBest !== null && onTheClock) {

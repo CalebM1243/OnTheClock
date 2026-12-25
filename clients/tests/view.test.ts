@@ -663,6 +663,10 @@ describe("reasonsFor", () => {
     expect(reasonsFor({ ...option, stays: null }, runnerUp, true, null, null)).toContain(
       "1 point of team value ahead of the next option, Next Guy.",
     );
+    const junior = { ...runnerUp, name: "Omar Cooper Jr." };
+    expect(reasonsFor({ ...option, stays: null }, junior, true, null, null)).toContain(
+      "1 point of team value ahead of the next option, Omar Cooper Jr.",
+    );
   });
 
   it("explains bench picks, lineup changes and what the following pick is worth", () => {
