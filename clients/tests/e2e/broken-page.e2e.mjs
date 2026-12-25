@@ -5,7 +5,7 @@
 //   npm run build:dashboard && node tests/e2e/broken-page.e2e.mjs
 //
 // Nothing here reaches the internet: every request the pages make is answered here.
-import { mkdtempSync, symlinkSync } from "node:fs";
+import { mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -21,6 +21,9 @@ const watchdog = setTimeout(() => {
 
 const site = mkdtempSync(join(tmpdir(), "otc-broken-"));
 symlinkSync(join(root, "dist/dashboard"), join(site, "app"));
+// The server falls back to this for a path that is no file; without it, one stray request
+// ends the run.
+writeFileSync(join(site, "index.html"), "");
 
 const LEAGUE = "7770001";
 // Every field the page checks, with a list that holds nothing where a player should be.
