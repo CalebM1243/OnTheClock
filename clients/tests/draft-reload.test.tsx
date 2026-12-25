@@ -126,7 +126,7 @@ describe("a followed draft is in the address", () => {
   it("the settings button takes the draft out of the address, and a new draft goes back in", async () => {
     open(new Store());
     await followByHand("4242");
-    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    fireEvent.click(screen.getByRole("button", { name: "Your drafts" }));
     await screen.findByLabelText("Draft link or number");
     await waitFor(() => expect(addressDraft()).toBeNull());
     await followByHand("5151");

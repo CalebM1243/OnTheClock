@@ -6,6 +6,7 @@ export const MORE = {
   power: { id: "power", label: "Power rankings", needsOpponents: true },
   luck: { id: "luck", label: "Luck", needsOpponents: true },
   rivalries: { id: "rivalries", label: "Rivalries", needsOpponents: true },
+  story: { id: "week-recap", label: "Week recap" },
   moves: { id: "moves", label: "Trades and pickups" },
   whatif: { id: "whatif", label: "What if", needsOpponents: true },
   regret: { id: "regret", label: "Lineup regret" },

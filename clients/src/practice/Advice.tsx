@@ -83,6 +83,7 @@ function Advice(props: AdviceProps): JSX.Element {
   }, [serverUrl, createClient, draftId, slot, props.token, store]);
   return (
     <LivePanel
+      turnSignal={{}}
       theme={useSiteTheme()}
       store={store}
       slot={slot}

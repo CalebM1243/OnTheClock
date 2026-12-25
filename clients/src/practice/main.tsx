@@ -1,7 +1,4 @@
 /** The practice page: glue between the browser and `PracticeApp`. */
-
-import { render } from "preact";
-
 import { TAP_CSS } from "../player/Tap";
 import { fetchTags } from "../core/tags";
 import { DASHBOARD_CSS } from "../dashboard/styles";
@@ -11,6 +8,7 @@ import { AGAIN_CSS } from "./again.styles";
 import { loadPanel } from "./PanelLater";
 import { PracticeApp } from "./PracticeApp";
 import { PRACTICE_CSS } from "./styles";
+import { render } from "../site/mount";
 
 const host = document.getElementById("app");
 if (host !== null) {

@@ -246,8 +246,9 @@ try {
         const size = `${width}x${height}`;
         for (const [name, messages] of Object.entries(drafts)) {
             const page = await live(messages, { width, height });
-            // An auction's rows say more, on two lines.
-            await look(page, `${size}, ${name}`, name === "auction" ? 2 : 3);
+            // An auction's rows say more, on two lines, under a box that is always there.
+            const rows = width < 700 ? 1 : 2;
+            await look(page, `${size}, ${name}`, name === "auction" ? rows : 3);
             if (name === "your turn") {
                 await scrolls(page, size);
                 await finds(page, size);

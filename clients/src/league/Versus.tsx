@@ -22,7 +22,8 @@ import { More } from "./More";
 import { NeedsKey } from "./NeedsKey";
 import { Pic } from "./pics";
 import { SlotName } from "./slot-name";
-import { seatStage, seatWhen } from "./seat-game";
+import { notRated, seatStage, seatWhen } from "./seat-game";
+import { useShort } from "./two-columns";
 import type { WithBothProps } from "./WithBoth";
 
 export type VersusProps = Omit<WithBothProps, "children" | "lineup"> & {
@@ -36,7 +37,7 @@ const figure = (player: LineupPlayerOut): number => player.scored ?? shownPoints
 /** Whether `player` has the lower figure of his row. A score and a projection aren't
  * compared: a man who has just kicked off would always look the worse one. */
 export function isLower(player: LineupPlayerOut | null, other: LineupPlayerOut | null): boolean {
-  if (player === null || other === null) return false;
+  if (player === null || other === null || notRated(player) || notRated(other)) return false;
   if ((typeof player.scored === "number") !== (typeof other.scored === "number")) return false;
   // As printed: 12.04 and 12.0 look the same, so neither is the lower.
   return Number(figure(player).toFixed(1)) < Number(figure(other).toFixed(1));
@@ -53,6 +54,15 @@ function Guess(props: { readonly dotOnPhone: boolean }): JSX.Element {
       </span>
     </>
   );
+}
+
+/** "proj" for a number that is a projection: not for a score, or where there is none. */
+function Guessed(props: {
+  readonly player: LineupPlayerOut;
+  readonly dotOnPhone: boolean;
+}): JSX.Element | null {
+  if (typeof props.player.scored === "number" || notRated(props.player)) return null;
+  return <Guess dotOnPhone={props.dotOnPhone} />;
 }
 
 /** One player: his picture at the outer edge, his name, his points and his game. */
@@ -98,14 +108,18 @@ function Man(props: {
         {stage === "before" && player.injury && <StatusTag status={player.injury} />}
       </strong>
       <span class="otvs-line">
-        <span class="otvs-pts">{figure(player).toFixed(1)}</span>{" "}
+        {notRated(player) ? (
+          <span class="otvs-meta">not rated</span>
+        ) : (
+          <span class="otvs-pts">{figure(player).toFixed(1)}</span>
+        )}{" "}
         <span class="otvs-meta">
           {position !== null && (
             <span class="op-pos" data-pos={position}>
               {position}
             </span>
           )}{" "}
-          {typeof player.scored !== "number" && <Guess dotOnPhone={stage !== "before"} />}
+          <Guessed player={player} dotOnPhone={stage !== "before"} />
           {player.team && <span class="otvs-more otvs-club">{player.team} </span>}
           {stage === "playing" ? (
             <span>proj {player.projected.toFixed(1)}</span>
@@ -124,15 +138,41 @@ interface Row {
   readonly theirs: LineupPlayerOut | null;
 }
 
+/** Whether some of his game is still to come and he may yet score in it. One ruled out, or on
+ * his bye, is projected for nothing and won't. */
+function toPlay(player: LineupPlayerOut | null): boolean {
+  if (player === null) return false;
+  const stage = seatStage(player);
+  return stage !== "done" && !(stage === "before" && player.projected === 0);
+}
+
+interface Group {
+  /** The small heading over its rows; none for the table in its own order. */
+  readonly head: string | null;
+  readonly rows: readonly Row[];
+}
+
+/** The starters with those still to play first, once at least half the rows are done; before
+ * that, and when nobody or everybody is done, in their own order. */
+export function playOrder(rows: readonly Row[]): readonly Group[] {
+  const left = rows.filter(({ mine, theirs }) => toPlay(mine) || toPlay(theirs));
+  const done = rows.filter((row) => !left.includes(row));
+  if (left.length === 0 || done.length * 2 < rows.length) return [{ head: null, rows }];
+  return [
+    { head: "Still to play", rows: left },
+    { head: "Done", rows: done },
+  ];
+}
+
 function Rows(props: {
   readonly caption: string;
   readonly heads: readonly [string, string];
-  readonly rows: readonly Row[];
+  readonly groups: readonly Group[];
   readonly current: boolean;
   /** A bench row has nobody on one side when that bench is shorter: nothing is missing. */
   readonly bench?: boolean;
 }): JSX.Element {
-  const { rows, heads, current, bench = false } = props;
+  const { groups, heads, current, bench = false } = props;
   const man = (player: LineupPlayerOut | null, other: LineupPlayerOut | null, slot: string) =>
     bench && player === null ? null : (
       <Man player={player} other={bench ? null : other} slot={slot} current={current} />
@@ -149,17 +189,26 @@ function Rows(props: {
           <th scope="col">{heads[1]}</th>
         </tr>
       </thead>
-      <tbody>
-        {rows.map(({ slot, mine, theirs }, i) => (
-          <tr key={`${slot}-${i}`}>
-            <td>{man(mine, theirs, slot)}</td>
-            <th scope="row" class="otvs-slot">
-              <SlotName slot={slot} />
-            </th>
-            <td>{man(theirs, mine, slot)}</td>
-          </tr>
-        ))}
-      </tbody>
+      {groups.map(({ head, rows }) => (
+        <tbody key={head ?? ""}>
+          {head !== null && (
+            <tr class="otvs-group">
+              <th scope="colgroup" colSpan={3}>
+                {head}
+              </th>
+            </tr>
+          )}
+          {rows.map(({ slot, mine, theirs }, i) => (
+            <tr key={`${slot}-${i}`}>
+              <td>{man(mine, theirs, slot)}</td>
+              <th scope="row" class="otvs-slot">
+                <SlotName slot={slot} />
+              </th>
+              <td>{man(theirs, mine, slot)}</td>
+            </tr>
+          ))}
+        </tbody>
+      ))}
     </table>
   );
 }
@@ -215,16 +264,19 @@ function Lineups(props: {
   const { both } = props;
   const heads = [`Your ${kind(both.mine)} lineup`, `Their ${kind(both.theirs)} lineup`] as const;
   const bench = benchRows(both);
+  // Of an older read nobody knows who has played.
+  const short = useShort() && both.current;
+  const starters = short ? playOrder(both.seats) : [{ head: null, rows: both.seats }];
   return (
     <section class="ots-card otvs-card" aria-label="Both lineups, slot by slot">
       <Said {...props} />
-      <Rows caption="Starters" heads={heads} rows={both.seats} current={both.current} />
+      <Rows caption="Starters" heads={heads} groups={starters} current={both.current} />
       {bench.length > 0 && (
         <More label="Both benches">
           <Rows
             caption="Benches"
             heads={["Your bench", "Their bench"]}
-            rows={bench}
+            groups={[{ head: null, rows: bench }]}
             current={both.current}
             bench
           />
@@ -304,7 +356,7 @@ export function Versus(props: VersusProps): JSX.Element {
   return (
     <div ref={top} class="otvs-page" role="group" aria-label={BOTH_LABEL}>
       <style>{BOTH_CSS}</style>
-      <Back to={props.tab} onBack={props.onBack} />
+      <Back to={props.tab} title={BOTH_LABEL} onBack={props.onBack} />
       <MatchupCard lineup={lineup} changes={changes} />
       <Body {...props} />
     </div>

@@ -6,32 +6,24 @@
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
-import type { DraftPick, DraftSnapshot, Manager } from "../core/api.gen";
+import type { DraftPick, DraftSnapshot } from "../core/api.gen";
 import { teamChoices } from "../core/view";
 import type { PanelBoard } from "../ui/Panel";
 
 /** How many of the latest picks the line names. */
 const TAKEN = 3;
 
-function teamName(manager: Manager | undefined, slot: number): string {
-  return manager?.teamName || manager?.displayName || `Team ${slot}`;
-}
-
-/** "Just taken: Saquon Barkley (RB) · CeeDee Lamb (WR)", newest first; in an auction
- * "Just taken: Saquon Barkley $41 to Sam's Team". "" before the first pick, and null when
- * no draft is under way. */
+/** "Just taken: Saquon Barkley (RB) · CeeDee Lamb (WR)", newest first. "" before the first
+ * pick, and null when no draft is under way, or in an auction: its clock says the last sale. */
 export function justTaken(snapshot: DraftSnapshot): string | null {
   if (snapshot.status !== "drafting" && snapshot.status !== "paused") return null;
-  const auction = snapshot.context.settings.draftType === "auction";
+  if (snapshot.context.settings.draftType === "auction") return null;
   const latest = snapshot.picks
     .filter((pick) => !pick.isKeeper)
     .sort((a, b) => b.pickNo - a.pickNo)
     .slice(0, TAKEN);
   if (latest.length === 0) return "";
-  const one = (pick: DraftPick): string =>
-    auction && pick.auctionAmount !== null
-      ? `${pick.player.name} $${pick.auctionAmount} to ${teamName(pick.manager, pick.draftSlot)}`
-      : `${pick.player.name} (${pick.player.position ?? "?"})`;
+  const one = (pick: DraftPick): string => `${pick.player.name} (${pick.player.position ?? "?"})`;
   return `Just taken: ${latest.map(one).join(" · ")}`;
 }
 

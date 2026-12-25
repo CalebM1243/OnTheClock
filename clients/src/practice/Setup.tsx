@@ -9,6 +9,7 @@ import { MOST, FEWEST } from "../site/can-practice";
 import { isDynasty } from "../site/league-kind";
 import { scoringWords, type LeagueSetup } from "../site/league-setup";
 import { About } from "../site/About";
+import { BrowserFirst } from "../ui/BrowserFirst";
 import { GetExtension } from "../ui/GetExtension";
 
 import { cantCopy, offeredDraft, type CantCopy } from "./cant-copy";
@@ -664,6 +665,50 @@ function useBeforeSignIn(
   };
 }
 
+interface StartState {
+  /** Something is still missing or being read: a press then points at it. */
+  readonly waiting: boolean;
+  readonly busy: boolean;
+  readonly signedOut: boolean;
+  /** What it starts, when that isn't the league as it is. */
+  readonly label?: string | undefined;
+}
+
+/** Pale only while the other teams draft. Signed out it only signs in, which inside another
+ * app Google refuses: it says so there instead (ui/BrowserFirst.tsx). */
+function StartButton(props: { readonly button: StartState }): JSX.Element {
+  const { button } = props;
+  const start = (
+    <button
+      type="submit"
+      disabled={!button.signedOut && button.busy}
+      data-busy={button.busy}
+      data-waiting={button.waiting}
+    >
+      {button.busy
+        ? "The other teams are drafting…"
+        : button.signedOut
+          ? button.waiting
+            ? "Sign in"
+            : "Sign in and start"
+          : (button.label ?? "Start the practice draft")}
+    </button>
+  );
+  if (!button.signedOut) return start;
+  return (
+    <BrowserFirst
+      href={googleStartHref(currentPath())}
+      anyway={
+        <button type="submit" class="otd-inapp-anyway">
+          Try signing in anyway
+        </button>
+      }
+    >
+      {start}
+    </BrowserFirst>
+  );
+}
+
 /** What follows the form's fields: why a start was refused, the question before a by-hand
  * draft replaces kept picks, and the Start button (Sign in and start, when signed out). */
 function StartFooter(props: {
@@ -673,14 +718,7 @@ function StartFooter(props: {
   readonly onEnded: () => void;
   readonly onNo: () => void;
   readonly asking: { readonly kept: number; readonly onNo: () => void } | null;
-  readonly button: {
-    /** Something is still missing or being read: a press then points at it. */
-    readonly waiting: boolean;
-    readonly busy: boolean;
-    readonly signedOut: boolean;
-    /** What it starts, when that isn't the league as it is. */
-    readonly label?: string | undefined;
-  };
+  readonly button: StartState;
 }): JSX.Element {
   const { asking, button } = props;
   return (
@@ -695,21 +733,7 @@ function StartFooter(props: {
       {asking === null ? null : (
         <KeptConfirm kept={asking.kept} onYes={props.onEnded} onNo={asking.onNo} />
       )}
-      {/* Pale only while the other teams draft. Signed out it only signs in. */}
-      <button
-        type="submit"
-        disabled={!button.signedOut && button.busy}
-        data-busy={button.busy}
-        data-waiting={button.waiting}
-      >
-        {button.busy
-          ? "The other teams are drafting…"
-          : button.signedOut
-            ? button.waiting
-              ? "Sign in"
-              : "Sign in and start"
-            : (button.label ?? "Start the practice draft")}
-      </button>
+      <StartButton button={button} />
     </>
   );
 }

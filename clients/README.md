@@ -26,7 +26,7 @@ The panel shows, for your team in a live draft:
 
 ## Setup
 
-Node 22 or newer.
+Node 22.6 or newer. The checks and the server build use Node 24.
 
 ```bash
 cd clients

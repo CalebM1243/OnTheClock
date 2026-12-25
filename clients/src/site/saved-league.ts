@@ -16,6 +16,8 @@ export const SAVED_LEAGUE_KEYS: readonly string[] = [
   "ontheclock.keepers.sleeperUser.v1",
   "ontheclock.board.format.v1",
   "ontheclock.league.v1",
+  "ontheclock.league.sleeperUser",
+  "ontheclock.league.linked.v1",
   "ontheclock.league.count.v1",
   "ontheclock.league.guillotine.v1",
   "ontheclock.league.espn.v1",
@@ -26,11 +28,15 @@ export const SAVED_LEAGUE_KEYS: readonly string[] = [
   "ontheclock.keepers.anyway.v1",
   "ontheclock.league.odds-team.v1",
   "ontheclock.league.rivalry-team.v1",
+  "ontheclock.league.chance.v1",
+  "ontheclock.league.last.v1",
   "ontheclock.keepers.extras.v1",
   "ontheclock.rewind.user.v1",
   "ontheclock.ready.v1",
   "ontheclock.practice.last.v1",
   "ontheclock.practice.past.v1",
+  "ontheclock.practice.v1",
+  "ontheclock.practice.hand.v1",
 ];
 
 type Clearable = TextStore & { removeItem?(key: string): void };

@@ -1,5 +1,5 @@
-/** When the NFL season is on. It opens on the Thursday after Labor Day (the first Monday of
- * September), give or take a day. */
+/** When the NFL season is on, and how far off the next one is. It opens on the Thursday after
+ * Labor Day (the first Monday of September), give or take a day, so the page says "about". */
 const DAY = 86_400_000;
 
 /** Noon UTC on the Thursday after Labor Day of `year`. */
@@ -7,6 +7,22 @@ export function openingThursday(year: number): number {
   const first = new Date(Date.UTC(year, 8, 1, 12));
   const toMonday = (8 - first.getUTCDay()) % 7;
   return first.getTime() + (toMonday + 3) * DAY;
+}
+
+/** The next opening game from `now`. */
+export function nextKickoff(now: number): number {
+  const year = new Date(now).getUTCFullYear();
+  const own = openingThursday(year);
+  return now <= own ? own : openingThursday(year + 1);
+}
+
+/** "About 16 weeks to kickoff"; days once it is under three weeks. */
+export function toKickoff(now: number): string {
+  const days = Math.max(0, Math.round((nextKickoff(now) - now) / DAY));
+  if (days < 2) return "Kickoff is almost here";
+  return days < 21
+    ? `About ${days} days to kickoff`
+    : `About ${Math.round(days / 7)} weeks to kickoff`;
 }
 
 /** No season is on or about to start: from early January (fantasy seasons are over) until a

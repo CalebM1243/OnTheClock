@@ -61,6 +61,7 @@ export const PRACTICE_CSS = `
 .otp-next { flex: 1 1 100%; display: flex; align-items: center; min-height: 52px; padding: 8px 12px; border-radius: var(--ot-radius-md); background: var(--ot-inset); color: var(--ot-text); text-decoration: none; }
 .otp-next span { display: grid; flex: 1; }
 .otp-advice { grid-column: 2; grid-row: 1; position: sticky; top: 12px; height: calc(100dvh - 24px); display: flex; flex-direction: column; min-height: 0; }
+.otp-advice > .otc { --otc-u: var(--ot-u, 1px); overflow-y: auto; }
 .otp-advice > .otc { border-radius: var(--ot-radius-lg); flex: 1 1 auto; height: auto; min-height: 0; }
 .otp-advice > .otp-advised { flex: 0 0 auto; }
 
@@ -83,7 +84,9 @@ export const PRACTICE_CSS = `
 .otp-players { max-height: 60dvh; overflow-y: auto; border-radius: var(--ot-radius-lg); background: var(--ot-surface); scrollbar-width: thin; scrollbar-color: var(--ot-line) transparent; box-shadow: var(--ot-card-shadow); }
 .otp-players li, .otp-picks li { display: flex; align-items: center; gap: 12px; border-top: 1px solid var(--ot-line); }
 .otp-players li { flex: none; min-height: 60px; padding: 8px 12px 8px var(--ot-space-4); box-sizing: border-box; }
-.otp-picks li { min-height: 48px; padding: 4px 8px; }
+.otp-picks li { flex-wrap: wrap; min-height: 48px; padding: 4px 8px; }
+/* Large text: the name goes under the pick. */
+.otp-picks .otp-name { flex-basis: calc(0.15 * var(--ot-large)); }
 .otp-draft .op-lead { margin-right: 0; }
 .otp-players li:first-child, .otp-picks li:first-child { border-top: 0; }
 .otp-name { flex: 1; min-width: 0; display: flex; flex-direction: column; font-weight: 650; line-height: 1.3; overflow-wrap: anywhere; }

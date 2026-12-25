@@ -94,7 +94,7 @@ async function main() {
             chosen: "22",
             kept: [keptLeague("11"), keptLeague("22")],
         });
-        await card.page.getByRole("button", { name: "Lineup", exact: true }).click();
+        await card.page.getByRole("button", { name: "Your draft", exact: true }).click();
         await card.page.getByRole("link", { name: "Practice in this league" }).click();
         await card.page.getByRole("heading", { name: "Family" }).waitFor();
         const start = card.page.getByRole("button", { name: "Start the practice draft" });

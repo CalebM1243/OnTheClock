@@ -1,0 +1,66 @@
+/** What search results, link previews and visitors without scripts see of the public pages. */
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
+import { cleanup, render } from "@testing-library/preact";
+import { afterEach, describe, expect, it } from "vitest";
+
+import { DESCRIPTIONS, plainFront, withDescription } from "../scripts/search-head-plugin.mjs";
+import * as front from "../src/dashboard/front/FrontPage";
+
+afterEach(cleanup);
+
+const SOURCE = resolve(import.meta.dirname, "../src/dashboard");
+const listed = readFileSync(
+  resolve(import.meta.dirname, "../../backend/src/ontheclock/api/search.py"),
+  "utf8",
+);
+
+describe("descriptions", () => {
+  it("every page the server may list has one, short enough to be shown whole", () => {
+    const files = [...listed.matchAll(/ Page\([^,]+, "([^"]+)"/g)].map((found) => found[1] ?? "");
+    expect(files.length).toBeGreaterThanOrEqual(7);
+    for (const file of files) {
+      const built = withDescription(readFileSync(resolve(SOURCE, file), "utf8"), `/${file}`);
+      const texts = [...built.matchAll(/name="description"\s+content="([^"]*)"/g)];
+      expect(texts, file).toHaveLength(1);
+      expect(texts[0]?.[1]?.length ?? 0).toBeGreaterThan(50);
+      expect(texts[0]?.[1]?.length ?? 999).toBeLessThanOrEqual(160);
+      expect(built.match(/property="og:title"/g), file).toHaveLength(1);
+      expect(built, file).toContain('content="/app/share.png"');
+    }
+  });
+
+  it("no two pages share one", () => {
+    const texts = Object.values(DESCRIPTIONS);
+    expect(new Set(texts).size).toBe(texts.length);
+  });
+
+  it("leaves a page that is never listed as it is", () => {
+    const html = "<head><title>League - Handcuff</title></head>";
+    expect(withDescription(html, "/league/index.html")).toBe(html);
+  });
+});
+
+describe("the front page without scripts", () => {
+  it("says every word the page itself says about the app", () => {
+    const inside = plainFront(front).replace(/<\/?noscript>/g, "");
+    const plain = new DOMParser().parseFromString(inside, "text/html").body;
+    const page = render(
+      <front.FrontPage account={null} phone={false} picture="x.jpg" onKey={() => undefined} />,
+    );
+    const words = (text: string | null | undefined): string => (text ?? "").replace(/\s+/g, " ");
+    const said = words(plain.textContent);
+    expect(plain.querySelector("h1")?.textContent).toBe(
+      page.container.querySelector("h1")?.textContent,
+    );
+    for (const selector of [".otf-lede", ".otf-works", ".otf-limits", ".otf-covers li > span"]) {
+      const shown = [...page.container.querySelectorAll(selector)];
+      expect(shown.length, selector).toBeGreaterThan(0);
+      for (const item of shown) expect(said).toContain(words(item.textContent));
+    }
+    // A number never stands without what it was measured on.
+    expect(said).toContain("69% more championships. Won the title 14.3% of the time, vs 8.5%.");
+    expect(said).toContain(front.RESULT.qualifier);
+  });
+});

@@ -193,7 +193,11 @@ async function tour(browser, base, spec, device, settings, scheme) {
         await tap.click();
         await sheet.locator("h2").waitFor();
         await page.keyboard.press("Escape");
+        if ((await page.locator("dialog.otv[data-leaving]").count()) === 0)
+            problems.push("the view is gone at once, without leaving");
+        await page.keyboard.press("Escape"); // a second close has nothing left to do
         await sheet.waitFor({ state: "detached" });
+        if (!page.url().includes(spec.path)) problems.push("closing twice left the page");
         if (asked.length > 0) problems.push(`the view asked the server: ${asked[0]}`);
     } catch (error) {
         problems.push(error.message.split("\n")[0]);
