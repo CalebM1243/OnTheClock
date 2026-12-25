@@ -229,7 +229,7 @@ function SleeperFill(props: PartProps & { readonly onKeyNote: (on: boolean) => v
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        void fill();
+        if (!busy) void fill();
       }}
     >
       <label>
@@ -240,7 +240,7 @@ function SleeperFill(props: PartProps & { readonly onKeyNote: (on: boolean) => v
         Your Sleeper username
         <input value={user} onInput={(e) => setUser(e.currentTarget.value)} autoComplete="off" />
       </label>
-      <button type="submit" class="ot-btn" disabled={busy}>
+      <button type="submit" class="ot-btn" aria-disabled={busy}>
         {busy ? "Reading…" : "Fill in from Sleeper"}
       </button>
       <Said message={message} />
