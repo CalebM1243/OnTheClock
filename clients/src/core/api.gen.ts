@@ -387,6 +387,16 @@ export interface DraftPick {
   readonly roundPick: number;
 }
 
+export interface DraftReadingOut {
+  readonly at: string;
+  readonly picks: number;
+}
+
+export interface DraftReadingsOut {
+  readonly espn: DraftReadingOut | null;
+  readonly sleeper: DraftReadingOut | null;
+}
+
 export interface DraftReport {
   readonly divisions: number;
   readonly draftId: string;
