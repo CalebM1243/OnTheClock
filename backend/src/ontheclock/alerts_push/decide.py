@@ -22,6 +22,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from ontheclock.alerts_push.cover import cover_for
+from ontheclock.alerts_push.names import A_PLAYER, player_name
 from ontheclock.alerts_push.store import Told
 from ontheclock.alerts_push.sunday import EARLIEST_KICKOFF
 from ontheclock.alerts_push.words import NOBODY_TO_FILL, THEN_START
@@ -127,7 +128,7 @@ class _Week:
 
     def name(self, player_id: str) -> str:
         known = self.week.players.get(player_id)
-        return player_id if known is None else known.name
+        return A_PLAYER if known is None else player_name(known.name)
 
     def kickoff(self, player_id: str | None) -> datetime | None:
         known = None if player_id is None else self.week.players.get(player_id)
@@ -137,6 +138,7 @@ class _Week:
         if hole.player is None:
             return f"Your {hole.slot.replace('_', ' ')} spot is empty."
         name = self.name(hole.player)
+        name = name.capitalize() if name == A_PLAYER else name
         status = _INJURY.get(hole.reason.strip().lower())
         if status is not None:
             return f"{name} is {status}."

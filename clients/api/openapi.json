@@ -10774,6 +10774,14 @@
       "title": "Maxplayers",
       "type": "integer"
      },
+     "notes": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Notes",
+      "type": "array",
+      "x-omitted": true
+     },
      "projectionsAt": {
       "anyOf": [
        {
@@ -11447,6 +11455,14 @@
        }
       ],
       "title": "Newswindow"
+     },
+     "notes": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Notes",
+      "type": "array",
+      "x-omitted": true
      },
      "played": {
       "items": {

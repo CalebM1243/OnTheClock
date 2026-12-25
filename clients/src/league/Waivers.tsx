@@ -329,7 +329,7 @@ function MovesSection(props: {
       <h2 id="otl-moves-title" tabIndex={-1}>
         {movesTitle(advice)}
       </h2>
-      {advice.resting?.map((line) => (
+      {[...(advice.notes ?? []), ...(advice.resting ?? [])].map((line) => (
         <p key={line} class="otl-window">
           {line}
         </p>

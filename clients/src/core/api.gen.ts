@@ -2026,6 +2026,7 @@ export interface TradeLeagueOut {
   readonly deadlineWeek: number | null;
   readonly keepsPlayers: boolean;
   readonly maxPlayers: number;
+  readonly notes?: readonly string[];
   readonly projectionsAt: string | null;
   readonly teams: readonly TradeTeamOut[];
   readonly week: number;
@@ -2146,6 +2147,7 @@ export interface WaiverAdvice {
   readonly lookAgain: string | null;
   readonly moves: readonly WaiverMove[];
   readonly newsWindow: string | null;
+  readonly notes?: readonly string[];
   readonly played: readonly string[];
   readonly projectionsAt: string | null;
   readonly refreshSeconds: number | null;

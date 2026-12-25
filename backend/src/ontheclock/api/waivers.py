@@ -11,10 +11,11 @@ never submits a claim, and every answer says how old its data is.
 from __future__ import annotations
 
 import asyncio
+import logging
 from collections.abc import AsyncIterator, Mapping
 from contextlib import nullcontext
 from dataclasses import dataclass, field, replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Annotated, Literal
 from weakref import WeakValueDictionary
 
@@ -64,6 +65,7 @@ from ontheclock.sessions.kept import KeptCopies
 from ontheclock.sessions.sheet import SHEET_SLOTS
 from ontheclock.trades.espn import espn_trade_league
 from ontheclock.trades.store import get_trade_store_of
+from ontheclock.waivers import espn_whole
 from ontheclock.waivers.addable import Add, add_now_first, look_again
 from ontheclock.waivers.elimination import (
     GuillotineView,
@@ -97,6 +99,8 @@ from ontheclock.waivers.season_end import season_over_text
 from ontheclock.waivers.service import LeagueNotReadyError, WaiverService, opener_near
 from ontheclock.waivers.sleeper_average import SleeperAverage
 from ontheclock.waivers.spot_pool import SpotPool
+
+log = logging.getLogger(__name__)
 
 router = APIRouter(
     prefix="/api/v1",
@@ -357,6 +361,10 @@ class WaiverAdvice(DomainModel):
     resting: list[str] = Field(default_factory=list)
     """In week 18: a line for each club, of a player here or suggested, whose seed is
     settled."""
+    notes: list[str] = Field(
+        default_factory=list, exclude_if=lambda v: not v, json_schema_extra=OMITTED
+    )
+    """What to know about the numbers before going by them."""
     has_defenders: bool = False
     """The league starts, or the team holds, individual defensive players."""
     best_ball: bool = Field(default=False, exclude_if=lambda v: not v, json_schema_extra=OMITTED)
@@ -725,6 +733,8 @@ async def league_waivers(
         if advice.guillotine is None and await service.is_best_ball(league_id):
             out = out.as_best_ball()
         out = out.without_adds() if await service.adds_off(league_id) else out
+        if notes := news_notes(service, advice.season, advice.week):
+            out = out.model_copy(update={"notes": notes})
         return with_names(out, listed_players(request.app))
     except NotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
@@ -734,6 +744,64 @@ async def league_waivers(
         raise HTTPException(status_code=502, detail="Unexpected data from Sleeper") from exc
     except PlatformUnavailableError as exc:
         raise HTTPException(status_code=503, detail="Sleeper is unavailable") from exc
+
+
+NO_INJURIES = "Injury news isn't available right now. Check your players before kickoff."
+"""First among an answer's notes when Sleeper's players come without injury status."""
+
+
+def news_notes(service: WaiverService, season: int | None, week: int) -> list[str]:
+    """What an answer says first when Sleeper's newest projections for ``week`` had
+    something missing: that there is no injury news, or how old the ones it uses are."""
+    if not service.injuries_known(str(season), week):
+        return [NO_INJURIES]
+    age = service.standing_in(str(season), week)
+    if age is None or age < timedelta(minutes=1):
+        return []
+    return [
+        f"Sleeper isn't sending new projections. These are {_how_old(age)} old. "
+        "Check your players for injuries before kickoff."
+    ]
+
+
+def _how_old(age: timedelta) -> str:
+    """ "5 minutes", "1 hour", "2 days"."""
+    minutes = max(1, int(age.total_seconds() // 60))
+    count, unit = (minutes, "minute") if minutes < 60 else (minutes // 60, "hour")
+    if unit == "hour" and count >= 48:
+        count, unit = count // 24, "day"
+    return f"{count} {unit}{'' if count == 1 else 's'}"
+
+
+def espn_odd() -> HTTPException:
+    """No read of this week, and the newest one that came wasn't whole: opening the league
+    on ESPN again doesn't help."""
+    return HTTPException(
+        status_code=502, detail="ESPN sent something we can't read. Try again in a minute."
+    )
+
+
+NO_FREE_PLAYERS = "ESPN didn't send its free agents, so there are no pickups to show."
+
+
+def espn_notes(app: FastAPI, caller: str, kept: Kept, *, pickups: bool = False) -> list[str]:
+    """What an ESPN league's answer says first when a read had something missing: that a
+    newer one couldn't be used, that nobody's injury is known, or (``pickups``: on
+    Waivers) that there is no one to pick up."""
+    store = get_espn_store_of(app)
+    notes = []
+    if store.refused(caller, kept.league_id):
+        old = _how_old(timedelta(seconds=store.age(kept)))
+        notes.append(
+            f"ESPN isn't sending everything right now. What you see is {old} old. "
+            "Check your players for injuries before kickoff."
+        )
+    if kept.snapshot is not None:
+        if not espn_whole.injuries_known(kept.snapshot):
+            notes.append(NO_INJURIES)
+        if pickups and not espn_whole.free_players_known(kept.snapshot):
+            notes.append(NO_FREE_PLAYERS)
+    return notes
 
 
 LEAGUE_STATUSES = frozenset({"pre_draft", "drafting", "in_season", "complete"})
@@ -990,11 +1058,28 @@ async def espn_waivers_from_snapshot(
     """Advice from a league snapshot the extension read on ESPN (docs/WAIVERS.md); the
     answer is also kept for the League page."""
     raw = await _body(request, MAX_SNAPSHOT_BYTES)
-    snapshot = _parse(EspnWaiverSnapshot, raw)
+    try:
+        snapshot = _parse(EspnWaiverSnapshot, raw)
+    except HTTPException:
+        store.refuse(_caller_key(request), league_id)
+        raise
     before = store.get(_caller_key(request), league_id)
     if before is not None and before.season > snapshot.season:
         # Last season's page changes nothing: the answer is this season's (#1267).
         return await _kept_answer(request.app, _caller_key(request), before, lines)
+    try:
+        espn_whole.check(snapshot, datetime.now(UTC).date())
+        if (
+            before is not None
+            and before.upload
+            and store.age(before) < espn_whole.SINCE_SECONDS
+            and espn_whole.emptied(snapshot)
+        ):
+            espn_whole.check_since(snapshot, _parse(EspnWaiverSnapshot, before.sent()))
+    except espn_whole.NotWholeLeagueError as exc:
+        log.warning("an ESPN league the extension sent is not whole: %s", exc)
+        store.refuse(_caller_key(request), league_id)
+        raise HTTPException(status_code=422, detail="ESPN left something out") from exc
     if before is not None:
         week = await lines.week(snapshot.season, snapshot.period)
         # Off the event loop: an upload may be large.
@@ -1373,6 +1458,8 @@ async def _current_of(
     news = await _read_news(app, kept.season, kept.period)
     if news is not None and news.moved_on:
         if this_week_only:
+            if store.refused(caller, league_id):
+                raise espn_odd()
             raise HTTPException(status_code=409, detail=REOPEN)
         return kept
     lines = game_lines_of(app)
@@ -1505,6 +1592,8 @@ async def espn_leagues_kept(
         for read_at, league_id, season in finished
         if league_id not in listed
     ]
+    if not found and store.any_refused(caller):
+        raise espn_odd()  # not "open your league on ESPN": the person just did
     return found
 
 
@@ -1531,6 +1620,8 @@ EXPIRED_ESPN_READ = (
 async def no_espn_read(request: Request, league_id: str) -> HTTPException:
     """The answer for a league page that has no waivers read: 410 when one was kept and
     has run out, else 404 (issue #997). Every page that reads the same upload says the same."""
+    if get_espn_store_of(request.app).refused(_caller_key(request), league_id):
+        return espn_odd()
     if await read_ran_out(request, league_id, "waivers"):
         return HTTPException(status_code=410, detail=EXPIRED_ESPN_READ)
     return HTTPException(status_code=404, detail=NO_ESPN_READ)
@@ -1559,4 +1650,7 @@ async def _kept_answer(app: FastAPI, caller: str, kept: Kept, lines: GameLines) 
             worked = await _advised(app, caller, kept.snapshot, kept.read_at, now, inputs)
             advice = replace(worked, injuries_at=advice.injuries_at)
             get_espn_store_of(app).refreshed(caller, kept, advice, started, inputs)
-    return await streamed(advice, lines, kept.guillotine)
+    out = await streamed(advice, lines, kept.guillotine)
+    if notes := espn_notes(app, caller, kept, pickups=True):
+        out = out.model_copy(update={"notes": notes})
+    return out

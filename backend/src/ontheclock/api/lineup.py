@@ -27,15 +27,19 @@ from ontheclock.adapters.errors import (
     UnexpectedPayloadError,
 )
 from ontheclock.adapters.hrrr import Hrrr
+from ontheclock.api.listed import listed_players, with_names
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.trades import EspnId, SleeperId, SleeperUser
 from ontheclock.api.waivers import (
     _caller_key,
     counted_if_less,
     current_league,
+    espn_notes,
+    get_espn_store_of,
     get_game_lines,
     get_waivers,
     league_place,
+    news_notes,
     no_espn_read,
 )
 from ontheclock.domain.models import DomainModel
@@ -567,6 +571,7 @@ async def _worked_out[T](app: FastAPI, work: Callable[[], T]) -> T:
 async def _answer(request: Request, week: LineupWeek) -> LineupOut:
     now = await _now(request, week)
     out = await _worked_out(request.app, partial(lineup_out, now.week, now.ahead))
+    out = with_names(out, listed_players(request.app))
     return await _rested(out, now.week, now.lines)
 
 
@@ -575,7 +580,7 @@ async def _matchup(request: Request, week: LineupWeek) -> MatchupOut:
     out = await _worked_out(request.app, partial(matchup_out, now.week, now.ahead))
     if out is None:
         raise HTTPException(status_code=409, detail=NO_MATCHUP)
-    return out
+    return with_names(out, listed_players(request.app))
 
 
 def get_lineups(request: Request) -> LineupService:
@@ -623,7 +628,10 @@ async def sleeper_lineup(
     user: SleeperUser,
     service: Annotated[LineupService, Depends(get_lineups)],
 ) -> LineupOut:
-    return await _answer(request, await _sleeper_week(request, league_id, user, service))
+    week = await _sleeper_week(request, league_id, user, service)
+    out = await _answer(request, week)
+    notes = news_notes(service.waivers, week.season, week.week)
+    return out.model_copy(update={"notes": [*notes, *out.notes]}) if notes else out
 
 
 @router.get(
@@ -647,13 +655,17 @@ async def sleeper_matchup(
 )
 async def espn_lineup(request: Request, league_id: EspnId) -> LineupOut:
     await current_league(request, league_id)  # today's injury news, or 409
-    week = get_lineup_store_of(request.app).get(_caller_key(request), league_id)
+    caller = _caller_key(request)
+    week = get_lineup_store_of(request.app).get(caller, league_id)
     if week is None:
         raise await no_espn_read(request, league_id)
     brackets = getattr(request.app.state, "espn_playoff_odds", None)
     if brackets is not None:
-        week = with_espn_playoffs(week, brackets.get(_caller_key(request), league_id))
-    return await _answer(request, week)
+        week = with_espn_playoffs(week, brackets.get(caller, league_id))
+    out = await _answer(request, week)
+    kept = get_espn_store_of(request.app).get(caller, league_id)
+    notes = [] if kept is None else espn_notes(request.app, caller, kept)
+    return out.model_copy(update={"notes": [*notes, *out.notes]}) if notes else out
 
 
 @router.get(

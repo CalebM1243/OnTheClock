@@ -72,6 +72,11 @@ function view(extra: Partial<WaiverAdvice>): void {
 const title = /Defense to stream in week 16/;
 
 describe("the defense stream block", () => {
+  it("says when the numbers come without injury news", () => {
+    view({ notes: ["Injury news isn't available right now. Check your players before kickoff."] });
+    expect(screen.getByText(/^Injury news isn't available/)).toBeTruthy();
+  });
+
   it("says whose seed is settled, when the server does", () => {
     view({ resting: ["The Bills' seed is settled: their starters may sit."] });
     expect(screen.getByText(/The Bills' seed is settled/)).toBeTruthy();

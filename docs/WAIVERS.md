@@ -1558,6 +1558,19 @@ Shapes checked read-only on two real leagues on 15 December 2026 (league setting
 rosters with projections, the free-agent filter); the first full run of the extension
 on a live league is still to be checked.
 
+### An ESPN read with something missing
+
+The extension leaves out what ESPN's answer lacks, so a renamed field looked like a league
+whose players score 0, whose lineups are empty or whose games never start.
+`waivers/espn_whole.py` refuses such a read (422; the extension says nothing, as opening the
+league again doesn't help): no NFL team, name, projection or season projection for nearly
+everybody, no lineup on any team from week 2 on, rosters or teams cut off, the person's own
+roster empty, or another that had players in a read of the last day (not in a Knockout
+league). The last whole read of the week stays, and the pages say how old it is; without one
+they ask to try again in a minute (502). A read without injury
+statuses or without free agents is taken, and the page says so. One roster that comes back
+partly is not noticed: it looks like a short bench.
+
 ### The floor on ESPN league pages (issue #671)
 
 ESPN pages keep ESPN's numbers for this week and for every QB, RB, WR and TE, with a floor

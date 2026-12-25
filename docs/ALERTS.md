@@ -46,6 +46,13 @@ from 45 minutes before even when an alert for a starter who is out went out for 
 kickoff (+0.05 [+0.03, +0.07] a week for 0.01 more alerts a week, 2022-2025).
 If a league could not be
 read at all by 20 minutes before, you are told it wasn't checked. A guillotine team that is out gets nothing.
+An answer from Sleeper with something missing that is always there (no players in any roster,
+no points in the projections, nobody with an injury status) counts as not read, so nothing
+worked out from it is sent (`adapters/sleeper/whole.py`, issue #1664).
+So is a league that plays today in which no team has filled half its spots (not best ball):
+its lineups are missing, so nobody is told that a spot is empty. An ESPN read with something
+missing never becomes the league's read ([WAIVERS.md](WAIVERS.md), `waivers/espn_whole.py`):
+the alerts use the last whole one, or say that the lineup wasn't checked.
 
 ### Which league a line is about
 

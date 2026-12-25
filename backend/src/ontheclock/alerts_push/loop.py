@@ -222,7 +222,8 @@ class SleeperWaiverReader:
         read_at = advice.projections_at
         stale = read_at is not None and self._lines.now() - read_at > STALE
         weeks = (slate.week, slate.week - 1) if previous else (slate.week,)
-        if advice.week not in weeks or stale:
+        hurt = self._waivers.injuries_known(str(advice.season), advice.week)
+        if advice.week not in weeks or stale or not hurt:
             return WaiverRead(failed=True)
         return WaiverRead(advice)
 
@@ -283,7 +284,7 @@ class SleeperReader:
                 )
                 if self._clock() - read_at > STALE:
                     return Read(failed=True)
-                week = await self._lineups.week(league.league_id, league.username)
+                week = await self._lineups.week(league.league_id, league.username, game_day=True)
         except (LeagueNotReadyError, NotFoundError):
             return Read()
         except Exception as exc:
