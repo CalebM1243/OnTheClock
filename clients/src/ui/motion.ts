@@ -13,7 +13,7 @@ const QUICK = { duration: 200, easing: "ease-out" } as const;
 export const RISE: Keyframe[] = [{ opacity: 0.35, transform: "translateY(5px)" }, {}];
 /** Something that was put in its place: it settles. */
 export const SETTLE: Keyframe[] = [{ opacity: 0.4, transform: "scale(0.8)" }, {}];
-/** One beat, for a number that wants a look: a new price. */
+/** One beat, for a number that wants a look: a new price, the clock's last seconds. */
 export const BEAT: Keyframe[] = [{ transform: "scale(1.08)" }, {}];
 
 function move(element: Element | null, frames: Keyframe[]): void {

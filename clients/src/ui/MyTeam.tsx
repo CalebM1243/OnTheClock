@@ -9,8 +9,10 @@ import { useContext, useEffect, useRef, useState } from "preact/hooks";
 
 import type { MyTeamView, OnBlockView } from "../core/view";
 import type { SheetRow } from "../core/my-team";
+import { RISE, SETTLE, useMove } from "./motion";
 import { Pos } from "./words";
 import { Pic } from "./pics";
+import { useBackCloses } from "./back-closes";
 
 /** Whether focus is inside `element`, also when it is in a shadow root (the extension's
  * panel is in a closed one, where `document.activeElement` is only the host). */
@@ -54,6 +56,7 @@ export function useTeamSheet(id: string, myTurn: boolean, hasTeam: boolean): Tea
   const footerRef = useRef<HTMLButtonElement | null>(null);
   const sheetRef = useRef<HTMLElement | null>(null);
   const shown = open && hasTeam;
+  useBackCloses(shown, () => setOpen(false));
   const players = useContext(TeamPlayersContext);
   useEffect(() => {
     if (myTurn) players?.myTurn();
@@ -110,6 +113,16 @@ export function footerNeeds(me: MyTeamView): string {
 /** More starting slots than this and the strip shows only its colors, not the letters. */
 const STRIP_WITH_LETTERS = 10;
 
+/** One slot of the strip; it settles when a player fills it. */
+function Slot({ row, letters }: { readonly row: SheetRow; readonly letters: boolean }) {
+  const slot = useMove<HTMLElement>(row.name, row.name === null ? null : SETTLE);
+  return (
+    <i ref={slot} data-open={String(row.name === null)} data-pos={row.position ?? ""}>
+      {letters ? row.slot.replace("SUPERFLEX", "SFLX").replace("FLEX", "FLX") : ""}
+    </i>
+  );
+}
+
 /** The starting lineup in one line: a filled slot in its player's color, an open one as an
  * empty frame. The words above it say the same, so it is hidden from screen readers. */
 function SlotStrip({ me }: { readonly me: MyTeamView }) {
@@ -120,9 +133,7 @@ function SlotStrip({ me }: { readonly me: MyTeamView }) {
   return (
     <span class="otc-strip" aria-hidden="true">
       {rows.map((row, index) => (
-        <i key={index} data-open={String(row.name === null)} data-pos={row.position ?? ""}>
-          {letters ? row.slot.replace("SUPERFLEX", "SFLX").replace("FLEX", "FLX") : ""}
-        </i>
+        <Slot key={index} row={row} letters={letters} />
       ))}
     </span>
   );
@@ -175,9 +186,14 @@ export function TeamFooter(props: { readonly me: MyTeamView; readonly sheet: Tea
 
 function Row({ row, clubs }: { readonly row: SheetRow; readonly clubs: boolean }) {
   const open = row.name === null;
+  const line = useMove<HTMLLIElement>(row.name, open ? null : RISE);
   const players = useContext(TeamPlayersContext);
   return (
-    <li class={`otc-sheet-row${players === null ? "" : " ot-taps"}`} data-open={String(open)}>
+    <li
+      class={`otc-sheet-row${players === null ? "" : " ot-taps"}`}
+      data-open={String(open)}
+      ref={line}
+    >
       <span class="otc-sheet-slot">
         {row.slot === "SUPERFLEX" ? (
           <>

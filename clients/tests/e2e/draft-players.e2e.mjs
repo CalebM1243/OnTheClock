@@ -217,6 +217,83 @@ async function livePage(browser, base, device, settings, scheme) {
     return problems.map((line) => `live draft ${device} ${scheme}: ${line}`);
 }
 
+/** Back closes "My team" and Find before it leaves the draft (#1693). */
+async function backCloses(browser, base) {
+    const context = await browser.newContext(PHONE);
+    const page = await context.newPage();
+    page.setDefaultTimeout(WAIT);
+    const problems = [];
+    const back = () => page.evaluate(() => globalThis.history.back());
+    try {
+        await page.route(/sleepercdn|espncdn/, (route) => route.abort());
+        await page.route("**/api/v1/**", (route) => {
+            const path = new URL(route.request().url()).pathname;
+            if (path.endsWith("/players")) return json(route, { players: [] });
+            if (path.startsWith("/api/v1/practice")) return json(route, STATE);
+            return json(route, {}, 404);
+        });
+        await page.routeWebSocket(/\/channel$/, (ws) => {
+            ws.onMessage(() => {
+                for (const message of recorded) ws.send(JSON.stringify(message));
+            });
+        });
+        await page.addInitScript((draftId) => {
+            globalThis.localStorage.setItem(
+                "ontheclock.dashboard.v1",
+                JSON.stringify({ token: "k".repeat(24), draftId: null, slots: {} }),
+            );
+            globalThis.localStorage.setItem("ontheclock.practice.draft", draftId);
+        }, DRAFT);
+        await page.goto(`${base}/`);
+        await page.goto(`${base}/practice/`);
+        const start = page.getByRole("button", { name: "Start the practice draft" });
+        await start.or(page.locator(".otc-foot")).first().waitFor();
+        if (await start.isVisible()) await start.click();
+        const footer = page.locator(".otc-foot");
+        const mine = page.locator("section.otc-sheet");
+        const view = page.locator("dialog.otv");
+        const find = page.getByRole("button", { name: "Find a player" }).first();
+        const stillHere = () => {
+            if (!page.url().includes("/practice/")) problems.push("Back left the draft");
+        };
+
+        await footer.click();
+        await mine.waitFor();
+        await back();
+        await mine.waitFor({ state: "detached" });
+        stillHere();
+
+        await find.click();
+        await page.locator('[aria-label="Find a player"][aria-expanded="true"]').waitFor();
+        await back();
+        await page.locator('[aria-label="Find a player"][aria-expanded="false"]').waitFor();
+        stillHere();
+
+        await footer.click();
+        await mine.locator(".ot-tap").first().click();
+        await view.waitFor();
+        await back();
+        await view.waitFor({ state: "detached" });
+        if (!(await mine.isVisible())) problems.push("one Back closed two things");
+        await back();
+        await mine.waitFor({ state: "detached" });
+        stillHere();
+
+        // Closed by its own button, it leaves no step behind: the next Back leaves.
+        await footer.click();
+        await mine.getByRole("button", { name: "Close" }).click();
+        await mine.waitFor({ state: "detached" });
+        await page.waitForTimeout(300);
+        await back();
+        await page.waitForURL((url) => !url.pathname.includes("/practice/"));
+    } catch (error) {
+        problems.push(error.message);
+    } finally {
+        await context.close();
+    }
+    return problems.map((line) => `Back on a phone: ${line}`);
+}
+
 async function main() {
     if (SHOTS !== null) mkdirSync(SHOTS, { recursive: true });
     const server = await serve(join(root, "dist/dashboard"));
@@ -232,6 +309,7 @@ async function main() {
             for (const scheme of ["dark", "light"])
                 for (const screen of device === "tablet" ? [tour] : [tour, livePage])
                     problems.push(...(await screen(browser, base, device, settings, scheme)));
+        problems.push(...(await backCloses(browser, base)));
         check(
             problems.length === 0,
             `the player view stays out of the way on draft night screens${problems.length ? `:\n  ${problems.join("\n  ")}` : ""}`,

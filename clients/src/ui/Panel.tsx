@@ -63,6 +63,7 @@ import type {
 } from "../core/view";
 import { Empty, Logo, Notes } from "./common";
 import { LikelyChips, Pos } from "./words";
+import { useBackCloses } from "./back-closes";
 import { FindToggle, Finder } from "./Finder";
 import { YourTeam } from "./YourTeam";
 import { BlockCardRef, NOT_LISTED, useBlockNow } from "./BlockNow";
@@ -328,6 +329,10 @@ function Clock(props: {
 }) {
   const { clock } = props;
   const low = clock.secondsLeft !== null && clock.secondsLeft <= 15;
+  // The last seconds beat only on the person's own turn: someone else's are not their worry.
+  const mine = clock.mode === "mine" && !props.behind;
+  const last = mine && clock.secondsLeft !== null && clock.secondsLeft <= 10;
+  const seconds = useMove<HTMLSpanElement>(clock.secondsLeft, last ? BEAT : null);
   return (
     <section
       class="otc-clock"
@@ -350,6 +355,7 @@ function Clock(props: {
       {clock.secondsLeft === null ? null : (
         <span
           class="otc-clock-time display num"
+          ref={seconds}
           data-low={low ? "true" : "false"}
           title="Estimated from when the last pick was seen"
           role="timer"
@@ -1679,6 +1685,10 @@ function useFinder(board: FinderBoard, initial: FinderState | undefined): Finder
     if (focusNow) setFocusNow(false);
   }, [focusNow]);
   const expanded = asked || isFinding(state);
+  useBackCloses(expanded, () => {
+    set(NO_FINDER);
+    setAsked(false);
+  });
   const open = () => setAsked(true);
   const toggle = () => {
     if (expanded) set(NO_FINDER);

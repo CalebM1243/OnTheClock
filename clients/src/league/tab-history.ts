@@ -5,6 +5,8 @@
  * and a fresh visit opens the first tab. No browser globals here: the page passes `window`.
  */
 
+import type { Over } from "../ui/back-closes";
+
 export interface TabHistory {
   /** The tab the current history entry holds (`null`: none, a fresh visit). */
   current(): string | null;
@@ -18,25 +20,25 @@ export interface TabHistory {
   listen(onChange: (tab: string | null, scrollY?: number) => void): () => void;
   /** Something opened over the tab (the player view) takes a history entry of its own, so
    * Back closes it: `onGone` is called once it is left, by Back or by `back()`. */
-  over?(onGone: () => void): { readonly back: () => void; readonly stop: () => void };
+  over?: Over;
 }
 
 /** The parts of `window` this uses. */
 export interface HistoryPage {
   readonly history: {
     readonly state: unknown;
+    go?(delta: number): void;
     pushState(data: unknown, unused: string, url?: string | null): void;
     replaceState(data: unknown, unused: string, url?: string | null): void;
     back?(): void;
     scrollRestoration?: "auto" | "manual";
   };
   readonly scrollY?: number;
-  addEventListener(type: "popstate", listener: (event: { readonly state: unknown }) => void): void;
-  removeEventListener(
-    type: "popstate",
-    listener: (event: { readonly state: unknown }) => void,
-  ): void;
+  addEventListener(type: "popstate", listener: PopListener, capture?: boolean): void;
+  removeEventListener(type: "popstate", listener: PopListener, capture?: boolean): void;
 }
+
+type PopListener = (event: { readonly state: unknown; stopImmediatePropagation?(): void }) => void;
 
 const MARK = "ontheclock-league-tab";
 const SCROLL = "ontheclock-league-scroll";
@@ -71,6 +73,63 @@ function ownScrolling({ history }: HistoryPage): () => void {
   return () => set("auto");
 }
 
+interface Standing {
+  dropped: boolean;
+  readonly stop: () => void;
+}
+
+/** What stands over each page, the last one opened on top: a Back closes only that. */
+const standing = new WeakMap<HistoryPage, Standing[]>();
+
+function overPage(page: HistoryPage): Over {
+  return (onGone) => {
+    const stack = standing.get(page) ?? [];
+    standing.set(page, stack);
+    page.history.pushState(page.history.state, "");
+    const stop = (): void => {
+      page.removeEventListener("popstate", handler);
+      const at = stack.indexOf(entry);
+      if (at >= 0) stack.splice(at, 1);
+    };
+    const handler = (): void => {
+      // The ones under it hear this Back first, while they are not on top.
+      if (stack[stack.length - 1] !== entry) return;
+      stop();
+      if (!entry.dropped) onGone();
+      if (stack[stack.length - 1]?.dropped) page.history.back?.();
+    };
+    const entry: Standing = { dropped: false, stop };
+    stack.push(entry);
+    page.addEventListener("popstate", handler);
+    const drop = (): void => {
+      if (entry.dropped || !stack.includes(entry)) return;
+      entry.dropped = true;
+      // One step at a time: a second one waits until the first has landed.
+      if (stack[stack.length - 1] === entry) page.history.back?.();
+    };
+    return { back: () => page.history.back?.(), stop, drop };
+  };
+}
+
+/** Before the page goes back to where it was: leave every entry that stands over it,
+ * unheard by anyone else, then run `then`. */
+export function closeAllOver(page: HistoryPage, then: () => void): void {
+  const stack = standing.get(page) ?? [];
+  const steps = stack.length;
+  if (steps === 0 || page.history.go === undefined) {
+    then();
+    return;
+  }
+  for (const entry of [...stack]) entry.stop();
+  const landed: PopListener = (event) => {
+    page.removeEventListener("popstate", landed, true);
+    event.stopImmediatePropagation?.();
+    then();
+  };
+  page.addEventListener("popstate", landed, true);
+  page.history.go(-steps);
+}
+
 export function browserTabHistory(page: HistoryPage): TabHistory {
   return {
     current: () => tabOf(page.history.state),
@@ -89,15 +148,6 @@ export function browserTabHistory(page: HistoryPage): TabHistory {
         restore();
       };
     },
-    over: (onGone) => {
-      page.history.pushState(page.history.state, "");
-      const stop = (): void => page.removeEventListener("popstate", handler);
-      const handler = (): void => {
-        stop();
-        onGone();
-      };
-      page.addEventListener("popstate", handler);
-      return { back: () => page.history.back?.(), stop };
-    },
+    over: overPage(page),
   };
 }
