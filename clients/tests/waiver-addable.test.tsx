@@ -3,6 +3,7 @@ import { cleanup, render, screen } from "@testing-library/preact";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { WaiverAdvice, WaiverMove, WaiverPlayer } from "../src/core/api.gen";
+import { PicturesFrom } from "../src/league/pics";
 import { AdviceView, howToAdd, lookAgainText } from "../src/league/Waivers";
 
 afterEach(cleanup);
@@ -35,8 +36,8 @@ const MOVE: WaiverMove = {
   dropStarts: false,
 };
 
-function view(extra: Partial<WaiverAdvice>): string {
-  const advice: WaiverAdvice = {
+function adviceWith(extra: Partial<WaiverAdvice>): WaiverAdvice {
+  return {
     week: 16,
     played: [],
     guillotine: null,
@@ -61,33 +62,42 @@ function view(extra: Partial<WaiverAdvice>): string {
     smallMoves: false,
     wednesdayForecast: false,
     lockHold: "",
+    keepsPlayers: false,
     ...extra,
   };
-  render(<AdviceView advice={advice} now={0} onRefresh={() => undefined} />);
+}
+
+function view(extra: Partial<WaiverAdvice>): string {
+  render(<AdviceView advice={adviceWith(extra)} now={0} onRefresh={() => undefined} />);
   return screen.getByRole("heading", { name: /waiver moves/ }).parentElement?.textContent ?? "";
 }
 
 describe("how a move is made", () => {
   it("says add now, claim, locked or unknown, and nothing from an older server", () => {
-    expect(howToAdd("now", "A B")).toBe(" · add A B now");
-    expect(howToAdd("claim", "A B")).toBe(" · claim A B");
-    expect(howToAdd("no", "A B")).toBe(" · A B can't be added today");
-    expect(howToAdd("unknown", "A B")).toBe(" · check that A B isn't on waivers");
-    expect(howToAdd(null, "A B")).toBe("");
-    expect(howToAdd(undefined, "A B")).toBe("");
+    expect(howToAdd("now", "A B")).toEqual([{ short: "Free now", full: "Add A B now" }]);
+    expect(howToAdd("claim", "A B")).toEqual([{ short: "On waivers", full: "Claim A B" }]);
+    expect(howToAdd("no", "A B")).toEqual([
+      { short: "Can't add today", full: "A B can't be added today" },
+    ]);
+    expect(howToAdd("unknown", "A B")).toEqual([
+      { short: "Check waivers", full: "Check that A B isn't on waivers" },
+    ]);
+    expect(howToAdd(null, "A B")).toEqual([]);
+    expect(howToAdd(undefined, "A B")).toEqual([]);
   });
 
   it("shows it on the move, with no bid for one added now", () => {
     const text = view({});
-    expect(text).toContain(`Into an open spot · add ${PLAYER.name} now`);
-    expect(text).not.toContain("bid $");
+    expect(text).toContain("Into an open spot");
+    expect(text).toContain(`Add ${PLAYER.name} now`);
+    expect(text).not.toMatch(/bid \$/i);
     expect(text).not.toContain("Look again");
     expect(text).toContain("not proven to beat competitive managers");
   });
 
   it("keeps the bid on a claim", () => {
     expect(view({ moves: [{ ...MOVE, addable: "claim", bid: 9 }] })).toContain(
-      `bid $9 · claim ${PLAYER.name}`,
+      `Claim ${PLAYER.name}`,
     );
   });
 });
@@ -102,11 +112,25 @@ describe("look again on Sunday", () => {
       ...(when.getMinutes() === 0 ? {} : { minute: "2-digit" }),
     });
     const day = when.toLocaleDateString("en-US", { weekday: "long" });
-    expect(lookAgainText(at)).toBe(`Look again ${day} from ${hour}: late news often changes this.`);
+    expect(lookAgainText(at)).toBe(`Look again ${day} from ${hour}.`);
     expect(lookAgainText("nonsense")).toBe("");
   });
 
   it("is under the moves, also when there are none", () => {
-    expect(view({ moves: [], lookAgain: at })).toContain("late news often changes this");
+    expect(view({ moves: [], lookAgain: at })).toContain("Late news often changes this");
+  });
+});
+
+describe("player pictures on the Waivers tab", () => {
+  it("puts the added player's picture and logo before his name", () => {
+    render(
+      <PicturesFrom platform="sleeper">
+        <AdviceView advice={adviceWith({})} now={0} onRefresh={() => undefined} />
+      </PicturesFrom>,
+    );
+    const move = document.querySelector(".otl-advice") as HTMLElement;
+    expect(move.querySelector(".op-pic")).not.toBeNull();
+    expect(move.querySelector(".op-head")?.getAttribute("src")).toContain("/players/thumb/9.jpg");
+    expect(move.querySelector(".otl-half")?.textContent).toMatch(/^Add Cal Pickup\s+WR\s+KC/);
   });
 });

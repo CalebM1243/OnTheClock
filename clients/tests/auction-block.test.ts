@@ -12,6 +12,7 @@ import {
   readSleeperDraft,
   type Fetcher,
 } from "../src/core/auction-block";
+import { EMPTY_STATE, reduce } from "../src/core/state";
 import { MAX_HINT_SCAN_CHARS } from "../src/core/sleeper";
 import recorded from "./fixtures/sleeper-auction-frames.json";
 
@@ -270,5 +271,40 @@ describe("readSleeperDraft", () => {
     const bad = answering("{}");
     expect(await readSleeperDraft(bad.fetcher, "../user/1")).toBeNull();
     expect(bad.calls).toEqual([]);
+  });
+});
+
+describe("who chooses, across the page (#1273)", () => {
+  const draft = {
+    draft_id: DRAFT,
+    type: "auction",
+    status: "drafting",
+    metadata: { last_action_at: "5000", nominating_slot: "4" },
+  };
+  const post = (news: unknown) =>
+    readBlockMessage(structuredClone({ kind: SLEEPER_BLOCK, draftId: DRAFT, news }));
+
+  it("is read as the page's script sent it", () => {
+    const news = blockFromDraft(draft, DRAFT);
+    expect(news).toEqual({ block: null, at: 5000, nominatingSlot: 4 });
+    expect(post(news)?.news).toEqual(news);
+  });
+
+  it("refuses a slot that is none", () => {
+    for (const nominatingSlot of [0, "4", 2.5, 65])
+      expect(post({ block: null, at: 5, nominatingSlot })).toBeNull();
+    expect(post({ block: null, at: 5, nominatingSlot: null })?.news).toEqual({
+      block: null,
+      at: 5,
+    });
+  });
+
+  it("survives the page saying the same moment after the server", () => {
+    const own = post(blockFromDraft(draft, DRAFT))!.news;
+    const told = reduce(EMPTY_STATE, {
+      kind: "block",
+      news: { block: null, at: 5000, nominatingSlot: 4 },
+    });
+    expect(reduce(told, { kind: "block", news: own }).block?.nominatingSlot).toBe(4);
   });
 });

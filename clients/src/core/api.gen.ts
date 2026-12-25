@@ -245,13 +245,20 @@ export interface CardMoveOut {
   readonly winner: number | null;
 }
 
+export interface CardPlayerOut {
+  readonly name: string;
+  readonly playerId: string;
+  readonly position: string | null;
+  readonly team: string | null;
+}
+
 export interface CardSideOut {
   readonly firstWeek: number | null;
   readonly gain: number;
   readonly gets: readonly string[];
-  readonly getsPhotos: readonly string[];
+  readonly getsPlayers: readonly CardPlayerOut[];
   readonly gives: readonly string[];
-  readonly givesPhotos: readonly string[];
+  readonly givesPlayers: readonly CardPlayerOut[];
   readonly team: number;
   readonly trail: readonly number[];
   readonly trailWeeks: readonly number[];
@@ -1199,7 +1206,7 @@ export interface PairOut {
   readonly winsB: number;
 }
 
-export const Platform_VALUES = ["sleeper", "espn"] as const;
+export const Platform_VALUES = ["sleeper", "espn", "yahoo"] as const;
 export type Platform = (typeof Platform_VALUES)[number];
 
 export interface PlayerOdds {
@@ -1936,6 +1943,7 @@ export interface TradeIdeasRequest {
 export interface TradeLeagueOut {
   readonly deadlineAt: string | null;
   readonly deadlineWeek: number | null;
+  readonly keepsPlayers: boolean;
   readonly maxPlayers: number;
   readonly projectionsAt: string | null;
   readonly teams: readonly TradeTeamOut[];
@@ -2047,6 +2055,7 @@ export interface WaiverAdvice {
   readonly hasDefenders: boolean;
   readonly injuriesAt: string | null;
   readonly irReturns: readonly WaiverIrReturn[];
+  readonly keepsPlayers: boolean;
   readonly linesAt: string | null;
   readonly lockHold: "" | "ir" | "drops";
   readonly lookAgain: string | null;

@@ -249,6 +249,36 @@ class Script(unittest.TestCase):
                 with self.subTest(workflow.name):
                     self.assertRegex(text, r"(?m)^    types: \[.*\bready_for_review\b")
 
+    def test_jobs_that_skip_drafts_run_when_marked_ready_and_off_pull_requests(
+        self,
+    ) -> None:
+        rule = "github.event_name != 'pull_request' || !github.event.pull_request.draft"
+        skipping = {}
+        for workflow in (REPO / ".github" / "workflows").glob("*.yml"):
+            head, jobs = workflow.read_text(encoding="utf-8").split("\njobs:\n", 1)
+            for job in re.split(r"(?m)^  (?=[\w-]+:$)", jobs)[1:]:
+                condition = re.search(r"(?m)^    if: (.*pull_request\.draft.*)$", job)
+                if not condition or "pull_request.draft != true" in condition[1]:
+                    continue
+                name = job.split(":", 1)[0]
+                skipping.setdefault(workflow.name, set()).add(name)
+                with self.subTest(f"{workflow.name}: {name}"):
+                    # Main, the nightly runs and runs by hand are never skipped.
+                    self.assertEqual(condition[1], rule)
+                    self.assertRegex(head, r"(?m)^    types: \[.*\bready_for_review\b")
+        self.assertEqual(
+            skipping,
+            {
+                "deploy-scripts.yml": {
+                    "scripts",
+                    "job-runner-windows",
+                    "home-setup-windows",
+                },
+                "espn-mock.yml": {"mock"},
+                "sleeper-mock.yml": {"mock"},
+            },
+        )
+
     def test_an_unknown_job_fails(self) -> None:
         done = subprocess.run(
             [sys.executable, str(SCRIPT), "nope"],

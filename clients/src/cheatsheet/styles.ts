@@ -4,7 +4,7 @@ export const CHEATSHEET_CSS = `
 .otl-form { display: grid; gap: var(--ot-space-3); grid-template-columns: 1fr auto; align-items: end; margin: var(--ot-space-3) 0; }
 @media (max-width: 640px) { .otl-form { grid-template-columns: 1fr; } }
 .cs-head button { min-height: var(--ot-control); padding: 0 var(--ot-space-4); border-radius: var(--ot-radius-md); border: 0; background: var(--ot-accent); color: var(--ot-accent-ink); font-weight: 700; cursor: pointer; }
-.cs-modes { margin-bottom: var(--ot-space-3); }
+.cs-modes { margin-bottom: var(--ot-space-3); } @media (max-width: 520px) { .cs-modes { display: grid; } }
 .cs-head .cs-spot-unknown { flex: 1 0 100%; font-weight: 600; }
 .cs-modes button { white-space: normal; min-width: 0; padding: var(--ot-space-1) var(--ot-space-3); }
 .ots-card .cs-hint { color: var(--ot-muted); font-size: var(--ot-text-sm); }
@@ -12,8 +12,25 @@ export const CHEATSHEET_CSS = `
 .cs-settings label { display: flex; flex-direction: column; gap: var(--ot-space-1); }
 .cs-settings button { min-height: var(--ot-control); padding: 0 var(--ot-space-4); border-radius: var(--ot-radius-md); border: 1px solid var(--ot-accent-mark); background: var(--ot-accent); color: var(--ot-accent-ink); font-weight: 700; }
 .cs-settings button:disabled { background: var(--ot-raised); border-color: var(--ot-line); color: var(--ot-muted); }
-.cs-slots { grid-column: 1 / -1; display: grid; gap: var(--ot-space-2) var(--ot-space-3); grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); border: 1px solid var(--ot-line); border-radius: var(--ot-radius-md); padding: var(--ot-space-3); margin: 0; }
-.cs-slots legend { color: var(--ot-text-2); font-size: var(--ot-text-sm); padding: 0 6px; }
+.cs-slots { grid-column: 1 / -1; display: grid; gap: var(--ot-space-2); grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); border: 0; padding: 0; margin: 0; }
+.ots-frame .cs-slots label { flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; min-height: 52px; padding: 4px 4px 4px 12px; border-radius: 12px; background: linear-gradient(var(--pos), var(--pos)) 0 50% / 4px 26px no-repeat, var(--ot-inset); color: var(--ot-text); font-size: 14px; font-weight: 650; line-height: 1.15; }
+.ots-frame .cs-slots label[data-none] { color: var(--ot-muted); font-weight: 500; }
+.ots-frame .cs-slots input { flex: none; width: 52px; min-width: 0; padding: 0 4px; text-align: center; font-weight: 700; }
+.cs-settings .cs-hint { grid-column: 1 / -1; margin: 0; }
+.cs-settings button { grid-column: 1 / -1; min-width: 220px; } @media (min-width: 641px) { .cs-settings button { justify-self: start; } }
+.cs-setup { display: grid; gap: var(--ot-space-4); } .cs-setup > * { min-width: 0; } .cs-setup > .ots-card { border-color: transparent; border-radius: 14px; }
+.cs-paper { display: none; }
+@media (min-width: 900px) {
+  .cs-setup { grid-template: auto 1fr / minmax(0, 1fr) 270px; gap: var(--ot-space-4) var(--ot-space-6); align-items: start; }
+  .cs-setup > .ots-title { grid-column: 1 / -1; } .cs-setup > .ots-card { grid-area: 2 / 1; }
+  .cs-paper { grid-area: 2 / 2; display: block; box-sizing: border-box; width: 250px; aspect-ratio: 8.5 / 11; margin: 14px auto 0; padding: 18px 16px; background: #fff; border-radius: 4px; box-shadow: 0 18px 40px rgb(0 0 0 / .35); transform: rotate(2deg); }
+  .cs-paper b { display: block; width: 46%; height: 9px; background: #111; border-radius: 2px; margin-bottom: 14px; }
+  .cs-paper div { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px 10px; }
+  .cs-paper span { display: flex; flex-direction: column; gap: 5px; min-height: 58px; } .cs-paper strong { font: 700 12px/1 var(--ot-font-head); color: #111; padding-bottom: 3px; border-bottom: 2px solid var(--pos, #888); }
+  .cs-paper i { height: 4px; border-radius: 2px; background: #c9c3ba; }
+  .cs-paper em { display: block; height: 92px; margin-top: 14px; border-top: 2px solid #111; background: repeating-linear-gradient(#0000 0 11px, #ddd8d0 11px 12px); }
+}
+.cs-slots legend { color: var(--ot-text-2); font-size: var(--ot-text-sm); padding: 0 0 6px; }
 .cs-slots legend small { color: var(--ot-muted); }
 .cs-head .cs-back { background: transparent; color: #7a5200; border: 1px solid #b07a10; }
 .cs-sheet { background: #fff; color: #111; border-radius: var(--ot-radius-md); padding: var(--ot-space-4) 18px; font-size: 13px; line-height: 1.35; }
@@ -40,6 +57,16 @@ export const CHEATSHEET_CSS = `
 .cs-marks p { margin: 2px 0; font-size: 11px; }
 .cs-hurt { font-weight: 700; }
 .cs-foot { margin: 8px 0 0; font-size: 10.5px; color: #333; }
+@media screen {
+  .cs-sheet { padding: var(--ot-space-5); border-radius: 16px; font-size: 14px; line-height: 1.5; }
+  .cs-head { align-items: center; } .cs-head h2 { flex: 1 0 100%; font: 700 30px/1.1 var(--ot-font-head); }
+  .cs-grid { gap: 20px 24px; } .cs-pos h3 { padding-bottom: 3px; border-bottom: 3px solid var(--pos, #111); font: 700 20px/1.1 var(--ot-font-head); }
+  .cs-tier { margin: 0; padding: 5px 0; } .cs-tier + .cs-tier { border-top: 1px solid #e6e1d8; }
+  .cs-windows caption { font: 700 20px/1.1 var(--ot-font-head); margin-bottom: 6px; } .cs-windows { margin-top: 24px !important; }
+  .ots-frame .cs-windows th, .ots-frame .cs-windows td { padding: 7px 8px; border: 0; border-bottom: 1px solid #e6e1d8; font-size: 13px; } .ots-frame .cs-windows thead th { background: #f4f0e8; }
+  .cs-foot { font-size: 12px; }
+}
+@media screen and (max-width: 720px) { .cs-sheet { padding: var(--ot-space-4); } .cs-head p { flex: 1 0 100%; } .cs-head button { flex: 1 1 0; } .ots-frame .cs-windows th, .ots-frame .cs-windows td { padding: 7px 5px; } }
 @page { size: letter portrait; margin: 0.4in; }
 @media print {
   html, body { background: #fff !important; }
