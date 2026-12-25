@@ -1120,7 +1120,8 @@ def test_what_a_list_remembers_goes_with_the_read(
         for number in range(3):
             store.save(1, f"new{number}", Kind.WAIVERS, b"x" * 100, datetime.now(UTC))
             await _list(restorer, 1, [])
-            assert len(restorer._listed[1]) == MAX_LEAGUES
+            # What was pushed out is forgotten (the new one was never only on the file).
+            assert len(restorer._listed[1]) == MAX_LEAGUES - number - 1
 
     asyncio.run(run())
 
