@@ -19,9 +19,7 @@ function Facts(props: { readonly move: Move }): JSX.Element | null {
     first.why,
     ...tags.map((tag) => tag.short),
     before === null ? "" : beforeText(before),
-  ].filter(
-    Boolean,
-  );
+  ].filter(Boolean);
   if (!position && !injury && words.length === 0) return null;
   return (
     <span class="otl-brief-facts">

@@ -116,7 +116,7 @@ export function BestLineupTable(props: { readonly lineup: LineupOut }): JSX.Elem
   );
   // The likely scores are for games still to come: with all of them on or over, no column.
   const ranged = seats.some(
-    ({ player }) => player !== null && (player.unrated !== true && seatStage(player) === "before"),
+    ({ player }) => player !== null && player.unrated !== true && seatStage(player) === "before",
   );
   const most = Math.max(1, ...lineup.best.map((seat) => seat.player?.high ?? 0));
   return (
