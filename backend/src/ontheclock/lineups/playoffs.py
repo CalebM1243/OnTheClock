@@ -85,8 +85,8 @@ def playoffs_from_games(raw: object, team: int, at: PlayoffWeek) -> Playoffs | N
     """``team``'s label from the league's own bracket (``winners_bracket``) and nothing
     else: the same as :func:`playoffs_of` gives after reading every week of the season.
     ``None`` where only the scores could tell: a bracket that isn't readable, one that
-    still shows an earlier round, or a round not fully drawn. They are a call for every week, and on a playoff Sunday
-    that is what every lineup would then wait for."""
+    still shows an earlier round, or a round not fully drawn. The scores are a call for
+    every week, and on a playoff Sunday every lineup would then wait for them."""
     try:
         # Seeds only break ties and pair a round not yet drawn, neither of which is
         # asked for here, so the teams' order doesn't matter.

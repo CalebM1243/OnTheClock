@@ -195,7 +195,7 @@ def test_a_round_decided_early_is_the_same_either_way() -> None:
 def _semifinals(*seconds: int | None) -> list[dict[str, Any]]:
     """Six teams that reseed: the semifinals, whose second teams Sleeper fills in once the
     first round is over, carry no link to it."""
-    games = [
+    games: list[dict[str, Any]] = [
         {"r": 1, "m": 1, "t1": 4, "t2": 5, "w": 4, "l": 5},
         {"r": 1, "m": 2, "t1": 3, "t2": 6, "w": 3, "l": 6},
     ]
