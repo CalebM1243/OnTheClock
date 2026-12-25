@@ -248,7 +248,8 @@ async def live_draft(
     if since == engine.version and feed == "following":
         return Response(status_code=204)
     snapshot = engine.snapshot()
-    clocks: DraftClocks | None = getattr(request.app.state, "draft_clocks", None)
+    channels = getattr(request.app.state, "live_channels", None)
+    clocks: DraftClocks | None = None if channels is None else channels.clocks
     pause = None if clocks is None else await clocks.pause(snapshot)
     return LiveDraft(
         feed=feed,

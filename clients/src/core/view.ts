@@ -763,6 +763,7 @@ function myTeam(snapshot: DraftSnapshot, slot: number, managerId: string): MyTea
 
 // ------------------------------------------------------------------ the clock
 
+export const NIGHT_WORDS = "Paused until";
 const LONGEST_PICK_MS = 60 * 86_400_000;
 
 /** "Paused until 8:00 AM · " while a slow draft stands still for the night, in the
@@ -773,7 +774,7 @@ function nightWords(snapshot: DraftSnapshot & { readonly pause?: NightPause }, n
   const until = pausedUntil(nowMs, snapshot.pause);
   if (until === null) return "";
   const time = new Date(until).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
-  return `Paused until ${time} · `;
+  return `${NIGHT_WORDS} ${time} · `;
 }
 
 /** Seconds left for the pick on the clock, estimated: the server passes on no clock

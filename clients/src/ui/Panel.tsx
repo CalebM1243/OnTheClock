@@ -28,7 +28,7 @@ import {
   type GoneHit,
 } from "../core/finder";
 import type { InjuryView } from "../core/injury";
-import { DIAGNOSTICS_AFTER_SECONDS, IF_GONE } from "../core/view";
+import { DIAGNOSTICS_AFTER_SECONDS, IF_GONE, NIGHT_WORDS } from "../core/view";
 import type {
   AdviceView,
   DynastyBanner,
@@ -224,6 +224,7 @@ function Clock(props: { readonly clock: ClockView; readonly behind: boolean }) {
       class="otc-clock"
       data-mode={clock.mode}
       data-behind={String(props.behind)}
+      data-night={clock.sub.startsWith(NIGHT_WORDS) ? "true" : undefined}
       aria-label="Draft clock"
     >
       <div class="otc-clock-text">

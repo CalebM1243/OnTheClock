@@ -65,6 +65,8 @@ export const PANEL_CSS = `
 .otc-clock[data-mode="mine"] .otc-clock-head { font-size: 24px; }
 .otc-clock-sub { font-size: 13px; line-height: 1.3; color: var(--muted); overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .otc-clock[data-mode="mine"] .otc-clock-sub { color: var(--accent-ink); font-weight: 600; }
+/* The night's words take room of their own: two lines, so the pick is never cut off. */
+.otc-clock[data-mode="waiting"][data-night] .otc-clock-sub { display: -webkit-box; white-space: normal; }
 .otc-clock-time { font-weight: 700; font-size: 32px; line-height: 1; color: var(--soft); flex-shrink: 0; padding: 6px 0; }
 .otc-clock[data-mode="mine"] .otc-clock-time { font-size: 40px; color: var(--accent-ink); }
 .otc-clock-time[data-low="true"] { color: var(--low); }
