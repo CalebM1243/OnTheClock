@@ -124,13 +124,14 @@ describe("limits and their raises", () => {
   });
 
   it("adds every raise, of an old page or a new one, and can leave one file out", () => {
-    const dir = folder({ "one.json": { a: 70 }, "two.json": { a: 30, b: -100, c: 200 } });
-    expect(limits(dir)).toEqual({ a: 1100, b: 400, c: 200 });
+    const dir = folder({ "one.json": { a: 70 }, "two.json": { a: 30, c: 200 } });
+    expect(limits(dir)).toEqual({ a: 1100, b: 500, c: 200 });
     expect(limits(dir, "two.json")).toEqual({ a: 1070, b: 500 });
   });
 
-  it("refuses a raise that is not a whole number", () => {
-    expect(() => limits(folder({ "bad.json": { a: "70" } }))).toThrow(/bad\.json/);
+  it("refuses a raise that is not a whole number above 0", () => {
+    for (const a of ["70", 1.5, 0, -100])
+      expect(() => limits(folder({ "bad.json": { a } }))).toThrow(/bad\.json/);
   });
 
   it("raises only a page that is over, by all the change added to it", () => {

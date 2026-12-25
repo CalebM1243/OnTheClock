@@ -9,6 +9,7 @@
  * A raise goes in a file of its own, page-weight-raises/<branch>.json, such as
  * {"league": 620}: the limit is page-weight.json's number plus every raise. Two changes
  * then never edit the same line, so one merging doesn't make the other conflict.
+ * A raise is the size needed, with its reason in the pull request, not spare room.
  * `npm run weight:raise` writes the file with what this change adds over main.
  * `node scripts/page-weight.mjs --fold` moves the raises into page-weight.json (the limits
  * stay the same); do that in a change of its own, when little else is open.
@@ -51,8 +52,9 @@ export function limits(folder, without = null) {
         if (name === without) continue;
         const raise = JSON.parse(readFileSync(join(folder, RAISES, name), "utf8"));
         for (const [page, bytes] of Object.entries(raise)) {
-            if (!Number.isInteger(bytes))
-                throw new Error(`${RAISES}/${name}: "${page}" is not a whole number of bytes`);
+            // Above nothing: a raise file can't lower another change's limit.
+            if (!Number.isInteger(bytes) || bytes <= 0)
+                throw new Error(`${RAISES}/${name}: "${page}" is not a whole number above 0`);
             out[page] = (out[page] ?? 0) + bytes;
         }
     }
