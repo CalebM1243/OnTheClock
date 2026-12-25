@@ -348,10 +348,11 @@ export function dropText(
 export function GapsView(props: ListProps): JSX.Element {
   const { board, notes } = props;
   const by = useContext(AuctionContext)?.prices?.by;
+  const keeping = useContext(KeptContext);
+  // Nobody can draft a kept player, whatever he would go for.
+  const players = board.players.filter((p) => !keeping.has(bareId(p.playerId)));
   const { sleepers, overvalued } =
-    by === undefined
-      ? gaps(board.players)
-      : priceGaps(board.players, (p) => by.get(bareId(p.playerId)));
+    by === undefined ? gaps(players) : priceGaps(players, (p) => by.get(bareId(p.playerId)));
   return (
     <div class="ots-two">
       <section
@@ -555,7 +556,8 @@ function priceLine(auction: Auction, player: BoardPlayer): string {
 /** Whether the list is only this season's rookies, for a rookie draft (#1578). */
 export const RookiesContext = createContext(false);
 
-/** The players a keeper league has kept: still listed, marked and grayed (#1539). */
+/** The players a keeper league has kept, by Sleeper's bare id: still listed, marked and
+ * grayed (#1539). */
 export const KeptContext = createContext<ReadonlySet<string>>(new Set());
 
 /** What he goes for, on his row: his average pick, or in an auction his prices. */
@@ -592,7 +594,7 @@ export function PlayerRow(props: {
 }): JSX.Element {
   const { player, board, notes } = props;
   const [editing, setEditing] = useState(false);
-  const kept = useContext(KeptContext).has(player.playerId);
+  const kept = useContext(KeptContext).has(bareId(player.playerId));
   const auction = useContext(AuctionContext);
   const note = notes.byId.get(player.playerId);
   const top = Math.max(1, ...board.players.map((p) => p.value));
@@ -636,7 +638,7 @@ export function PlayerRow(props: {
           </span>
           <Cost player={player} board={board} kept={kept} />
         </span>
-        <Badges player={player} days={board.adpDays} note={note} />
+        <Badges player={player} days={board.adpDays} note={note} kept={kept} />
         {note !== undefined && note.note !== "" && <span class="otb-note">“{note.note}”</span>}
       </span>
       <span class="otb-val" title={value}>
@@ -663,15 +665,17 @@ function Badges(props: {
   readonly player: BoardPlayer;
   readonly days: number | null;
   readonly note: NoteOut | undefined;
+  readonly kept: boolean;
 }): JSX.Element {
   const { player, note } = props;
   const auction = useContext(AuctionContext) !== null;
-  const gap = auction ? "" : gapText(player);
+  const noGap = auction || props.kept;
+  const gap = noGap ? "" : gapText(player);
   const move = changeText(player, props.days);
   const rising = (player.adpChange ?? 0) > 0;
   return (
     <span class="otb-badges">
-      {!auction && player.label !== null && (player.label !== "sleeper" || isBargain(player)) && (
+      {!noGap && player.label !== null && (player.label !== "sleeper" || isBargain(player)) && (
         <span class={`otb-badge otb-${player.label}`} title={gap}>
           {player.label === "sleeper" ? "▲ Bargain" : "▼ Overpriced"}
           <span class="otb-sr">: {gap}</span>

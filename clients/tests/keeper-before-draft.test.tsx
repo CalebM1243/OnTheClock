@@ -1,6 +1,6 @@
 /** A Sleeper keeper league before its draft (#1539): the kept
  * players are told apart on the Board. */
-import { cleanup, render, screen, waitFor } from "@testing-library/preact";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { BoardApp } from "../src/board/BoardApp";
@@ -27,7 +27,7 @@ class Store implements TextStore {
 }
 
 const player = (n: number): BoardPlayer => ({
-  playerId: `${n}`,
+  playerId: `sleeper:${n}`,
   name: `Player ${n}`,
   position: "RB",
   team: "KC",
@@ -37,8 +37,8 @@ const player = (n: number): BoardPlayer => ({
   overallTier: 1,
   positionTier: 1,
   adp: n,
-  adpGap: 0,
-  label: null,
+  adpGap: n <= 3 ? -20 : 0,
+  label: n <= 3 ? "overvalued" : null,
   adpChange: null,
   injury: null,
 });
@@ -93,6 +93,17 @@ describe("a keeper league before its draft", () => {
     expect(tag.closest(".otb-meta")).not.toBeNull();
     expect(screen.getByText("Player 2").closest("li")?.textContent).not.toMatch(/pick /);
     expect(screen.getByText("Player 1").closest("li")?.textContent).toMatch(/pick /);
+  });
+
+  it("calls a kept player neither a bargain nor overpriced", async () => {
+    await tierList({ leagueKind: "keeper", kept: ["2"] });
+    await waitFor(() => expect(screen.getAllByText("Kept")).toHaveLength(1));
+    const row = (n: number) => screen.getByText(`Player ${n}`).closest("li")?.textContent;
+    expect(row(2)).not.toMatch(/Overpriced/);
+    expect(row(3)).toMatch(/Overpriced/);
+    fireEvent.click(screen.getByRole("button", { name: "Bargains & overpriced" }));
+    expect(screen.getByText("Player 3")).toBeTruthy();
+    expect(screen.queryByText("Player 2")).toBeNull();
   });
 
   it("marks nobody and says so while keepers aren't set", async () => {

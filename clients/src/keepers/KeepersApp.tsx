@@ -179,6 +179,8 @@ function useNobody(storage: TextStore, setup: LeagueSetup, search: string | unde
     anyway: (id: string): void => {
       rememberAnyway(storage, id);
       setAsked((n) => n + 1);
+      // The pressed button goes away: on to the form that takes its place.
+      setTimeout(() => document.getElementById("otk-players")?.focus(), 0);
     },
     onChoose: (): void => setChoose((n) => n + 1),
   };
@@ -392,7 +394,9 @@ function Candidates(
     onChange(candidates.map((c) => (c.playerId === id ? { ...c, cost } : c)));
   return (
     <section class="ots-card" aria-labelledby="otk-players">
-      <h2 id="otk-players">Players you may keep</h2>
+      <h2 id="otk-players" tabIndex={-1}>
+        Players you may keep
+      </h2>
       {props.children}
       {candidates.length > 0 && (
         <ul class="otk-list">

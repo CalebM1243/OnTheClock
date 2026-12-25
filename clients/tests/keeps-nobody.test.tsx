@@ -1,5 +1,5 @@
 /** Keepers for a league that keeps nobody, and Prep's link order (issue #1451). */
-import { cleanup, fireEvent, render, screen } from "@testing-library/preact";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { KeepersApp } from "../src/keepers/KeepersApp";
@@ -77,12 +77,13 @@ describe("Keepers", () => {
     expect(screen.getByRole("heading", { name: "Office starts fresh every year" })).toBeTruthy();
   });
 
-  it("opens the page anyway, and remembers that for the league", () => {
+  it("opens the page anyway, and remembers that for the league", async () => {
     const s = named(SUNDAY);
     rememberKind(s, ID, "redraft");
     page(s);
     fireEvent.click(screen.getByRole("button", { name: "Work it out anyway" }));
     expect(screen.getByText(FORM)).toBeTruthy();
+    await waitFor(() => expect(document.activeElement?.id).toBe("otk-players"));
     cleanup();
     page(s); // the next visit
     expect(screen.getByText(FORM)).toBeTruthy();

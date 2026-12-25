@@ -7,7 +7,15 @@ import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import type { DynastyRosterOut, DynastyRosterPlayer } from "../core/api.gen";
-import { LOAD_TIMEOUT_MS, loadChoice, request } from "./load";
+import {
+  failure,
+  type Failure,
+  LOAD_TIMEOUT_MS,
+  loadChoice,
+  request,
+  SLEEPER_404,
+  UNEXPECTED,
+} from "./load";
 import { PicturesFrom } from "./pics";
 import { Half, PlayerRow } from "./PlayerRow";
 import { Figure } from "./TeamRow";
@@ -30,43 +38,54 @@ function looksLikeRoster(body: unknown): body is DynastyRosterOut {
   );
 }
 
-/** The person's roster with its values: undefined while it is read, null for none (not a
- * Sleeper dynasty league, no team in it, or a read that failed). One request at most. */
-export function useDynastyRoster(
-  props: TabProps & { readonly leagueId: string | null },
-): DynastyRosterOut | null | undefined {
+/** A roster read: its values, "none" for a league or team that has none to show (not a
+ * Sleeper dynasty league, or no players yet), or why it failed. */
+export type RosterRead =
+  { readonly kind: "ok"; readonly roster: DynastyRosterOut } | { readonly kind: "none" } | Failure;
+
+/** The person's roster with its values, `undefined` while it is read, and a way to read it
+ * again. */
+export function useDynastyRoster(props: TabProps & { readonly leagueId: string | null }): {
+  readonly read: RosterRead | undefined;
+  readonly again: () => void;
+} {
   const { fetch, serverUrl, token, storage, platform, leagueId } = props;
   const username = loadChoice(storage)?.username ?? "";
   const asks = platform === "sleeper" && leagueId !== null && username !== "";
-  const [got, setGot] = useState<DynastyRosterOut | null | undefined>(asks ? undefined : null);
+  const [read, setRead] = useState<RosterRead | undefined>(asks ? undefined : { kind: "none" });
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!asks) {
-      setGot(null);
+      setRead({ kind: "none" });
       return undefined;
     }
     let live = true;
-    setGot(undefined);
+    setRead(undefined);
     const path =
       `/api/v1/sleeper/leagues/${encodeURIComponent(leagueId)}/dynasty-roster` +
       `?user=${encodeURIComponent(username)}`;
-    void request<{ kind: "ok"; body: unknown }>(
+    void request<RosterRead>(
       fetch,
       serverUrl,
       token,
       path,
-      async (answer) => ({
-        kind: "ok",
-        body: answer.status === 200 ? await answer.json() : null,
-      }),
+      async (answer, sent) => {
+        if (answer.status === 409) return { kind: "none" };
+        if (answer.status !== 200) return failure(answer.status, sent, SLEEPER_404);
+        const body = await answer.json();
+        return looksLikeRoster(body)
+          ? { kind: "ok", roster: body }
+          : { kind: "problem", message: UNEXPECTED };
+      },
       LOAD_TIMEOUT_MS,
-    ).then((answer) => {
-      if (live) setGot("body" in answer && looksLikeRoster(answer.body) ? answer.body : null);
+    ).then((got) => {
+      if (live) setRead(got);
     });
     return () => {
       live = false;
     };
-  }, [asks, leagueId, username, fetch, serverUrl, token]);
-  return got;
+  }, [asks, leagueId, username, fetch, serverUrl, token, attempt]);
+  return { read, again: () => setAttempt((n) => n + 1) };
 }
 
 /** "1st", "2nd", "3rd", "11th". */

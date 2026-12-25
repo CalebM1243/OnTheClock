@@ -1,6 +1,6 @@
 /** A dynasty league is told where a number is about this season only, and where the ones
  * that look further ahead are (issue #1567). */
-import { cleanup, render, screen, waitFor } from "@testing-library/preact";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { BoardOut } from "../src/core/api.gen";
@@ -132,13 +132,21 @@ describe("the dynasty roster page", () => {
     expect(screen.getByRole("heading", { name: "Your roster" }).dataset.pageHeading).toBe("true");
   });
 
-  it("says so when there are no values, with the way to the Dynasty page", async () => {
-    page(() => answer(503, {}));
-    await waitFor(() =>
-      expect(screen.getByText("We can't show your roster's values right now")).toBeTruthy(),
-    );
+  it("tries again after a read that failed", async () => {
+    let up = false;
+    page(() => (up ? answer(200, ROSTER) : answer(503, {})));
+    await screen.findByText("We couldn't load your roster's values");
+    up = true;
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await screen.findByText("24,100");
+  });
+
+  it("says who it is for in a league without dynasty values", async () => {
+    page(() => answer(409, { detail: "this league is not a dynasty league" }));
+    await screen.findByText("No roster values for this league");
     const link = screen.getByRole("link", { name: "Open Dynasty values" });
     expect(link.getAttribute("href")).toBe("/app/dynasty/");
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
   });
 });
 
