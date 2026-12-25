@@ -586,7 +586,13 @@ function Jobs(
       >
         <Head w={w} hidden={flat} />
         {props.notice}
-        <Rows w={w} now={props.now} beside={props.beside} onOpen={props.onOpen} {...goUnder(w.over, go)} />
+        <Rows
+          w={w}
+          now={props.now}
+          beside={props.beside}
+          onOpen={props.onOpen}
+          {...goUnder(w.over, go)}
+        />
         {w.waiting && <Loading shape="none">Checking pickups against your lineup…</Loading>}
         <Missing name="lineup" loaded={lineup} onAgain={props.onAgain} />
         {!(props.beside && advice === null) && (
