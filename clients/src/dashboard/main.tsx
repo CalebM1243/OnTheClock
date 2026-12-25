@@ -1,63 +1,28 @@
-/** The dashboard page: glue between the browser and `App`. */
-import { render } from "preact";
+/**
+ * The dashboard's first page (/app/). A stranger, with nothing saved here, gets the front
+ * page; everyone else gets the draft page exactly as before. Each is fetched only for the
+ * visit that needs it, so a stranger never downloads the live-draft code and a person
+ * on draft night never downloads the front page.
+ */
+import { isStranger } from "./front/stranger";
 
-import { fetchTags } from "../core/tags";
-import { loadSleeperState } from "../league/draft-state";
-import { loadChoice } from "../league/load";
-import { PicturesFrom } from "../ui/pics";
-import { endSession } from "../site/sign-out";
-import { PANEL_CSS } from "../ui/styles";
-import { SITE_NAV_CSS } from "../ui/SiteNav";
-import { App, type Account } from "./app";
-import { DASHBOARD_CSS } from "./styles";
-
-/** Who is signed in. The session is an HttpOnly cookie: this page never sees it. */
-async function loadAccount(): Promise<Account> {
-  const answer = await fetch("/auth/me", { credentials: "same-origin", cache: "no-store" });
-  if (!answer.ok) throw new Error(`/auth/me answered ${answer.status}`);
-  const body = (await answer.json()) as Record<string, unknown>;
-  return {
-    google: body.google === true,
-    signedIn: body.signedIn === true,
-    email: typeof body.email === "string" ? body.email : null,
-  };
+/** Tells the boot guard (public/boot-guard.js) that the piece is on its way, so a slow
+ * download is waited for, not taken for a lost script; a failed one hands it back. */
+function loading<T>(host: HTMLElement, piece: Promise<T>): Promise<T> {
+  const text = host.querySelector("[data-boot]");
+  text?.setAttribute("data-pending", "");
+  return piece.catch((error: unknown) => {
+    text?.removeAttribute("data-pending");
+    window.dispatchEvent(new Event("otc-boot-lost"));
+    throw error;
+  });
 }
 
 const host = document.getElementById("app");
 if (host !== null) {
-  const style = document.createElement("style");
-  style.textContent = DASHBOARD_CSS + PANEL_CSS + SITE_NAV_CSS;
-  document.head.append(style);
-  const choice = loadChoice(localStorage);
-  render(
-    <PicturesFrom platform="sleeper">
-      <App
-        serverUrl={location.origin}
-        storage={localStorage}
-        draftFromAddress={new URLSearchParams(location.search).get("draft")}
-        leagueId={choice?.leagueId ?? null}
-        leagueUser={choice?.username ?? null}
-        readLeague={(leagueId, token, user) =>
-          loadSleeperState(
-            (url, init) => fetch(url, init),
-            location.origin,
-            token,
-            leagueId,
-            10_000,
-            user ?? null,
-          )
-        }
-        loadAccount={loadAccount}
-        signOut={endSession}
-        loadTags={(token) =>
-          fetchTags(
-            (url, init) => fetch(url, { ...init, credentials: "same-origin", cache: "no-store" }),
-            location.origin,
-            token,
-          )
-        }
-      />
-    </PicturesFrom>,
-    host,
-  );
+  if (isStranger(localStorage, location.search)) {
+    void loading(host, import("./front/open")).then(({ openFront }) => openFront(host));
+  } else {
+    void loading(host, import("./boot-app")).then(({ bootApp }) => bootApp(host));
+  }
 }

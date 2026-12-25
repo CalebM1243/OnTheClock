@@ -10,7 +10,15 @@
   var MINUTE = 60000;
   var WAIT = 3000;
   var MOST = 2;
+  // A piece the entry script is fetching (data-pending): the load event doesn't wait for it,
+  // so a slow download gets this long before it is taken for lost. A failed fetch says so at
+  // once (the "otc-boot-lost" event).
+  var PENDING_WAIT = 60000;
   var failed = false;
+
+  function pending() {
+    return document.querySelector("#app > [data-boot][data-pending]") !== null;
+  }
 
   function waiting() {
     // Still the only thing in the app's place: an app that started and left it (hidden by
@@ -64,6 +72,8 @@
     true,
   );
 
+  window.addEventListener("otc-boot-lost", lost);
+
   document.addEventListener("click", function (event) {
     var target = event.target;
     var link = target && target.closest ? target.closest("[data-boot-reload]") : null;
@@ -75,6 +85,10 @@
   // This script is loaded `async`, so it can arrive after a script has already failed (the
   // errors were missed) or after the page finished: the text still on screen then means the
   // app never started.
-  if (document.readyState === "complete") lost();
-  else window.addEventListener("load", lost);
+  var judge = function () {
+    if (pending()) setTimeout(lost, PENDING_WAIT);
+    else lost();
+  };
+  if (document.readyState === "complete") judge();
+  else window.addEventListener("load", judge);
 })();
