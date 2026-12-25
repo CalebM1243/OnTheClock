@@ -25,8 +25,9 @@ import { ChannelClient, ESPN_FEED_ID, type ChannelOptions } from "../core/channe
 import type { Hello } from "../core/messages";
 import { sayPresence, type FetchLike } from "../core/presence";
 import { checkServerUrl } from "../core/server-url";
+import { closeAllOver } from "../league/tab-history";
 import { checkSeat } from "../core/seat-follow";
-import { draftInAddress, followInAddress, leaveInAddress, moveInAddress } from "./draft-address";
+import { followInAddress, landedInAddress, leaveInAddress, moveInAddress } from "./draft-address";
 import { draftIdFromInput } from "../core/sleeper";
 import { DraftStore } from "../core/state";
 import type { ByHandOffer, Refind } from "../core/view";
@@ -41,6 +42,7 @@ import { EspnDrafts, type EspnDraft, type ReadFeeds } from "./espn-drafts";
 import { wasRead } from "../league/draft-state";
 import { leagueIdFromInput } from "../league/load";
 import { SIGN_IN_FIRST_TO_FOLLOW, type Problem } from "../league/pasted";
+import { useBoardLeague } from "./followed";
 import { useLeagueKind, type LeagueKind } from "./league-kind";
 import { DraftBox, FollowLeague, submitDraft, type ReadLeague, Unread } from "./league-draft";
 import { browserReadFeeds, useRefind, type DraftShape } from "./espn-refind";
@@ -873,7 +875,7 @@ export function App(props: AppProps): JSX.Element {
 
   const now = { following, draftId, slot, remembered, update };
   const { refind, noteDraft } = useEspnRefind(props, store, now);
-  const team = useTeam(props, now);
+  const team = useTeam(props, now, store);
   const leave = useDraftAddress({ ...now, setFollowing });
 
   useChannel(props, store, opened, setClient, {
@@ -976,8 +978,10 @@ function useOrderChange(now: SeatNow): {
 
 /** What keeps the person's team right: their seat in a league's draft, and their
  * manager when the order changes. */
-function useTeam(props: AppProps, now: SeatNow) {
-  const seat = useSeat(props, now);
+function useTeam(props: AppProps, now: SeatNow, store: DraftStore) {
+  // The draft's own league, as its board names it: not always the one chosen (#1573).
+  const leagueId = useBoardLeague(store, now.draftId) ?? props.leagueId ?? null;
+  const seat = useSeat({ ...props, leagueId }, now);
   const order = useOrderChange(now);
   return {
     finding: seat.finding,
@@ -1004,7 +1008,7 @@ function useDraftAddress(
   useEffect(() => {
     const onPop = (): void => {
       const { remembered, update, setFollowing } = latest.current;
-      const named = followed((draftInAddress(window.location.href) ?? "").trim());
+      const named = followed((landedInAddress(window.location, window.history) ?? "").trim());
       if (named === null) {
         setFollowing(false);
         return;
@@ -1017,16 +1021,18 @@ function useDraftAddress(
   }, []);
   return () => {
     // Back one step when following added one (the page hears that Back too and shows the
-    // form again); else the address is cleaned where it is.
-    leaveInAddress(window.location, window.history);
-    now.setFollowing(false);
+    // form again); else the address is cleaned where it is. An open Find goes first.
+    closeAllOver(window, () => {
+      leaveInAddress(window.location, window.history);
+      now.setFollowing(false);
+    });
   };
 }
 
 /** How long the panel says "Finding your team…" before it asks, as it always has. */
 export const SEAT_WAIT_MS = 2_000;
 
-/** A followed Sleeper draft of the league chosen on the League page: ask the server for
+/** A followed Sleeper draft of the league `leagueId`: ask the server for
  * the saved username's seat in its draft order and take it. The follow itself has
  * started already; this only fills the team in. With no team remembered, `finding` says
  * the panel is still looking (for at most :data:`SEAT_WAIT_MS`, or until the answer
@@ -1059,9 +1065,9 @@ function useSeat(
     }
     let live = true;
     const asked = latest.current.slot;
-    const timer = setTimeout(() => setDone(draftId), SEAT_WAIT_MS);
+    const timer = setTimeout(() => setDone(`${draftId} ${leagueId}`), SEAT_WAIT_MS);
     const finish = (): void => {
-      if (live) setDone(draftId);
+      if (live) setDone(`${draftId} ${leagueId}`);
     };
     void readLeague(leagueId, token, leagueUser).then((got) => {
       finish();
@@ -1081,7 +1087,7 @@ function useSeat(
     if (!following) setSaid(null);
   }, [following]);
   const notice = said !== null && said.draftId === draftId && said.seat === slot ? said.text : null;
-  return { finding: asking && slot === null && done !== draftId, notice };
+  return { finding: asking && slot === null && done !== `${draftId} ${leagueId}`, notice };
 }
 
 /** The person picked a team by hand: it is kept, and never looked for again. The same

@@ -64,6 +64,7 @@ import type {
 } from "../core/view";
 import { Empty, Logo, Notes } from "./common";
 import { LikelyChips, Pos } from "./words";
+import { useBackCloses } from "./back-closes";
 import { FindToggle, Finder } from "./Finder";
 import { YourTeam } from "./YourTeam";
 import { BlockCardRef, useBlockNow } from "./BlockNow";
@@ -329,6 +330,10 @@ function Clock(props: {
 }) {
   const { clock } = props;
   const low = clock.secondsLeft !== null && clock.secondsLeft <= 15;
+  // The last seconds beat only on the person's own turn: someone else's are not their worry.
+  const mine = clock.mode === "mine" && !props.behind;
+  const last = mine && clock.secondsLeft !== null && clock.secondsLeft <= 10;
+  const seconds = useMove<HTMLSpanElement>(clock.secondsLeft, last ? BEAT : null);
   return (
     <section
       class="otc-clock"
@@ -351,6 +356,7 @@ function Clock(props: {
       {clock.secondsLeft === null ? null : (
         <span
           class="otc-clock-time display num"
+          ref={seconds}
           data-low={low ? "true" : "false"}
           title="Estimated from when the last pick was seen"
           role="timer"
@@ -865,7 +871,8 @@ function OnBlock({ block }: { readonly block: OnBlockView }) {
 /** How many of the players found are brought into sight. */
 const FOUND_IN_SIGHT = 3;
 
-/** On a phone the finder's box stands below the player on the block, off the screen (#1572).
+/** On a phone the finder's box stands below the player on the block (#1572) or the best
+ * pick, off the screen or with the keyboard over what it finds.
  * The box must stay where it is in the page (moving a box that has the cursor puts an
  * iPhone's keyboard away), so while it is in use the panel is scrolled to it: the box and
  * what it found are then first under the tabs, and the header says who is being sold.
@@ -1272,6 +1279,7 @@ function AdviceFinder({
       what="the options"
       focusOnOpen={finder.focusNow}
       onFocusChange={finder.hasCursor}
+      onClose={isNarrowScreen() ? finder.toggle : undefined}
     />
   );
 }
@@ -1301,11 +1309,22 @@ function AdviceList(props: {
       </>
     );
   }
-  // One shape whatever the card is (best pick or the plan), so that the finder keeps its
-  // place, its text and its focus when the advice changes under it.
+  return <AdviceOptions advice={advice} mine={mine} odds={props.odds} finder={finder} />;
+}
+
+/** The best pick or the plan, and the other options. One shape whatever the card is, so that
+ * the finder keeps its place, its text and its focus when the advice changes under it. */
+function AdviceOptions(props: {
+  readonly advice: AdviceView;
+  readonly mine: boolean;
+  readonly odds: OddsView;
+  readonly finder: FinderCtx;
+}) {
+  const { advice, mine, finder } = props;
   const plan = advice.plan;
+  const list = useBoxOnTop(finder.expanded, null, false);
   return (
-    <div class="otc-fade">
+    <div class="otc-fade" ref={list} data-open={finder.expanded || undefined}>
       <Dynasty banner={advice.dynasty} />
       {plan === null ? (
         <BestCard advice={advice} mine={mine} finder={finder} />
@@ -1749,6 +1768,10 @@ function useFinder(board: FinderBoard, initial: FinderState | undefined): Finder
     if (focusNow) setFocusNow(false);
   }, [focusNow]);
   const expanded = asked || isFinding(state);
+  useBackCloses(expanded, () => {
+    set(NO_FINDER);
+    setAsked(false);
+  });
   const open = () => setAsked(true);
   const toggle = () => {
     if (expanded) set(NO_FINDER);

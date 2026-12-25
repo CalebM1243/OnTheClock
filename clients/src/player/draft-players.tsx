@@ -4,9 +4,12 @@
  * The extension never imports this.
  */
 import type { ComponentChildren, JSX } from "preact";
+import { useState } from "preact/hooks";
 
 import type { RecentPickOut } from "../core/api.gen";
 import type { OnBlockView } from "../core/view";
+import { browserTabHistory } from "../league/tab-history";
+import { OverContext } from "../ui/back-closes";
 import { TeamPlayersContext } from "../ui/MyTeam";
 import { PlayerOpener, Tap, useLeavePlayer, type Fact, type TapPlayer } from "./Tap";
 
@@ -92,9 +95,13 @@ export function DraftPlayers(props: {
   readonly place: "left" | "rail";
   readonly children: ComponentChildren;
 }): JSX.Element {
+  // "My team" and Find close on Back, as the player view does.
+  const [over] = useState(() => browserTabHistory(window).over ?? null);
   return (
-    <PlayerOpener platform="sleeper" place={props.place}>
-      <Team>{props.children}</Team>
-    </PlayerOpener>
+    <OverContext.Provider value={over}>
+      <PlayerOpener platform="sleeper" place={props.place}>
+        <Team>{props.children}</Team>
+      </PlayerOpener>
+    </OverContext.Provider>
   );
 }

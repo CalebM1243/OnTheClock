@@ -330,7 +330,7 @@ export const PANEL_CSS = `
 .otc-notes { display: flex; flex-direction: column; gap: 4px; font-size: calc(13 * var(--otc-u)); color: var(--faint); padding: 0 4px; overflow-wrap: anywhere; }
 .otc-more { align-self: center; }
 .otc-finder { display: flex; flex-direction: column; gap: 8px; }
-@media (max-width: 600px) { .otc-fade[data-open] { padding-bottom: 55vh; } .otc-fade[data-open] .otc-finder ~ .otc-nominate { display: none; } }
+@media (max-width: 600px) { .otc-fade[data-open] { padding-bottom: 55vh; } .otc-fade[data-open] .otc-finder ~ .otc-nominate { display: none; } .otc-body:has(.otc-fade[data-open]) .otc-updating { top: 100px; } }
 .otc-finder-top { display: flex; gap: 8px; align-items: center; }
 .otc-find-open { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 10px; border: 0; background: var(--chip); color: var(--text); font-size: calc(13 * var(--otc-u)); font-weight: 600; }
 .otc-find-open[aria-expanded="true"] { background: var(--text); color: var(--bg); }

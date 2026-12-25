@@ -2,12 +2,20 @@
  * address, one rule for the page: `?draft=ID` follows at once, plain `/app/` connects to
  * nothing, and leaving for the form takes the draft out. */
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ChannelOptions } from "../src/core/channel";
 import { App, type ClientLike, type TextStore } from "../src/dashboard/app";
-import { draftInAddress, followInAddress, leaveInAddress } from "../src/dashboard/draft-address";
+import {
+  draftInAddress,
+  followInAddress,
+  landedInAddress,
+  leaveInAddress,
+  moveInAddress,
+} from "../src/dashboard/draft-address";
 import { loadRemembered, saveRemembered } from "../src/dashboard/remembered";
+import { demoMessages } from "../src/demo/scenario";
+import { demo } from "./helpers";
 
 const ESPN = `espn-${"c".repeat(32)}`;
 const KEY = "ontheclock.dashboard.v1";
@@ -190,6 +198,113 @@ describe("saving with what the page held before", () => {
   });
 });
 
+/** The browser's history as it is: entries of its own, and a step back that lands later. */
+function realHistory() {
+  const real = window.history;
+  const replace = real.replaceState.bind(real);
+  const entries: { state: unknown; url: string }[] = [{ state: null, url: window.location.href }];
+  let at = 0;
+  const show = (state: unknown, url?: string | URL | null): void => {
+    replace(state, "", url ?? window.location.href);
+    entries[at] = { state, url: window.location.href };
+  };
+  vi.spyOn(real, "replaceState").mockImplementation((state, _unused, url) => show(state, url));
+  vi.spyOn(real, "pushState").mockImplementation((state, _unused, url) => {
+    at += 1;
+    entries.length = at;
+    show(state, url);
+  });
+  const go = (delta = 0): void => {
+    setTimeout(() => {
+      const entry = entries[at + delta];
+      if (entry === undefined) return;
+      at += delta;
+      replace(entry.state, "", entry.url);
+      window.dispatchEvent(new PopStateEvent("popstate", { state: entry.state }));
+    }, 0);
+  };
+  vi.spyOn(real, "go").mockImplementation(go);
+  vi.spyOn(real, "back").mockImplementation(() => go(-1));
+  return { entries, at: () => at };
+}
+
+/** Time for every step back asked for, and those they ask for, to land. */
+const landed = (): Promise<void> =>
+  act(async () => {
+    for (let i = 0; i < 6; i += 1) await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+
+describe("with something open over the draft", () => {
+  const MOVED = `espn-${"d".repeat(32)}`;
+  const OPEN = { "My team": /My team:/, Find: /Find a player/ };
+
+  async function followed() {
+    const store = new Store();
+    saveRemembered(store, { token: "", draftId: null, slots: { "4242": 7 } });
+    const history = realHistory();
+    const page = open(store);
+    await followByHand("4242");
+    await board(page.clients);
+    return { ...page, history, store };
+  }
+
+  async function board(clients: Client[]): Promise<void> {
+    await act(() => {
+      clients.at(-1)!.options.onStatus({ phase: "open" });
+      for (const message of demoMessages(demo({ slot: 7 }))) {
+        clients.at(-1)!.options.onMessage(message);
+      }
+    });
+  }
+
+  const press = async (name: RegExp): Promise<void> => {
+    await act(() => void fireEvent.click(screen.getAllByRole("button", { name })[0]!));
+  };
+
+  it.each(Object.entries(OPEN))(
+    "%s: a draft that goes on under another id is still that one after Back",
+    async (_what, button) => {
+      const { clients, history, store } = await followed();
+      await press(button);
+      expect(history.at()).toBe(2);
+      await act(() =>
+        clients.at(-1)!.options.onMessage({ type: "moved", draftId: MOVED, slot: 7 }),
+      );
+      await landed();
+      if (history.at() === 2) await act(() => window.history.back());
+      await landed();
+      expect(history.at()).toBe(1);
+      expect(addressDraft()).toBe(MOVED);
+      expect(loadRemembered(store).draftId).toBe(MOVED);
+      expect(clients.map((c) => c.options.draftId)).toEqual(["4242", MOVED]);
+      // One more Back leaves the draft.
+      await act(() => window.history.back());
+      await landed();
+      expect(screen.getByLabelText("Draft link or number")).toBeTruthy();
+    },
+  );
+
+  it.each(Object.entries(OPEN))(
+    "%s: after a reload the first tap on Your drafts leaves",
+    async (_what, button) => {
+      const { unmount, history, store } = await followed();
+      await press(button);
+      expect(history.at()).toBe(2);
+      // A reload: the page is gone with all it knew, and its entries stay.
+      vi.mocked(window.history.back).mockImplementationOnce(() => undefined);
+      unmount();
+      window.dispatchEvent(new PopStateEvent("popstate"));
+      expect(history.at()).toBe(2);
+      const again = open(store);
+      await board(again.clients);
+      await press(/^Your drafts$/);
+      await landed();
+      expect(screen.getByLabelText("Draft link or number")).toBeTruthy();
+      expect([history.at(), addressDraft()]).toEqual([0, null]);
+    },
+  );
+});
+
 describe("the address helpers", () => {
   const history = () => {
     const calls: string[] = [];
@@ -222,5 +337,22 @@ describe("the address helpers", () => {
       "push https://x.test/app/?draft=42",
       "back",
     ]);
+  });
+
+  it("knows a draft by its newest id, until an older one is followed by choice", () => {
+    const { value, calls } = history();
+    const at = (id: string) => ({ href: `https://x.test/app/?draft=${id}` });
+    moveInAddress(at("1"), value, "2");
+    moveInAddress(at("2"), value, "3");
+    expect(landedInAddress(at("1"), value)).toBe("3");
+    expect(calls.at(-1)).toBe("replace https://x.test/app/?draft=3");
+    expect(landedInAddress(at("9"), value)).toBe("9");
+    expect(landedInAddress({ href: "https://x.test/app/" }, value)).toBeNull();
+    followInAddress({ href: "https://x.test/app/" }, value, "1");
+    expect(landedInAddress(at("1"), value)).toBe("1");
+    // Back to an id it had before: that one is in use again, and nothing goes in circles.
+    moveInAddress(at("3"), value, "2");
+    expect(landedInAddress(at("3"), value)).toBe("2");
+    expect(landedInAddress(at("2"), value)).toBe("2");
   });
 });
