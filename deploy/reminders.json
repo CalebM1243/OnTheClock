@@ -6,12 +6,6 @@
     "text": "Open the app, sign out and sign in with Google again. Google may delete a sign-in client that nobody has used for six months."
   },
   {
-    "id": "node-24",
-    "day": "2027-04-01",
-    "title": "Move the builds to Node.js 24",
-    "text": "Node.js 22 ends on 30 April 2027. Start a Claude thread with the link of issue #1667."
-  },
-  {
     "id": "before-drafts",
     "day": "2027-07-01",
     "title": "The drafts are coming",

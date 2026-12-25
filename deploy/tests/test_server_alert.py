@@ -480,7 +480,6 @@ class OutsideSites(unittest.TestCase):
         "schedule": 48,
         "espnProjections": 48,
         "rain": 48,
-        "yahoo": 6,
         "googleSignIn": 0,
     }
     TUESDAY = datetime(2027, 10, 5, 12, tzinfo=UTC)

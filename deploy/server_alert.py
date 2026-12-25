@@ -273,12 +273,6 @@ _OUTSIDE: dict[str, tuple[str, str, str, int]] = {
         f"{HEALS} If it is still there in a week, {_START}.",
         48,
     ),
-    "yahoo": (
-        "Yahoo",
-        "Yahoo leagues show nothing new and get no phone alerts.",
-        f"Check the app in Yahoo's developer pages is still active; if it is, {_START}.",
-        6,
-    ),
     "googleSignIn": (
         "Google sign-in",
         "Nobody can sign in with Google.",

@@ -24,7 +24,6 @@ notifications.
 | **Deploy** | an automatic deploy failed, was rolled back, or did not run because a check failed on main | `deploy.yml`, after each deploy |
 | **ESPN mock** | the nightly live ESPN mock draft failed two drafting runs in a row: ESPN changed its draft page, or our board, panel or advice fell behind it ([ESPN_MOCK_TEST.md](ESPN_MOCK_TEST.md)) | `espn-mock.yml`, nightly |
 | **Sleeper mock** | the nightly live Sleeper check failed two runs in a row: Sleeper changed its API or draft page addresses, stopped letting the extension read it, or our board fell out of step with Sleeper's ([SLEEPER_MOCK_TEST.md](SLEEPER_MOCK_TEST.md)) | `sleeper-mock.yml`, nightly |
-
 | **Restarting** | this commit's server started 3 times in 24 hours (`startsToday`), so it crashes and is started again, which looks well from outside. A deploy is a new commit and doesn't count | the server itself (`watched.py`), shown on `/healthz` |
 | **Memory nearly full** | memory in use was over 85% of its limit at 4 checks in a row (`memory` is `high`) | same |
 | **Daily captures** | `captures-health.yml` failed ([CAPTURES.md](CAPTURES.md)) | the workflow's last job |
@@ -33,11 +32,11 @@ notifications.
 | **ESPN untested** | the nightly ESPN mock was skipped seven nights in a row between 1 July and 15 September: no test account is set up | `espn-mock.yml` |
 
 **The sites we depend on.** `/healthz` shows `outside`: for each of Sleeper, Sleeper's
-numbers and calendar, the NFL schedule file, ESPN's numbers, the rain forecast, Yahoo and
+numbers and calendar, the NFL schedule file, ESPN's numbers, the rain forecast and
 Google sign-in, `ok`, `failed` or `not tried yet` (`backend/src/ontheclock/outside.py`). The
 server asks Sleeper itself every three hours, and every ten minutes while something is
 wrong. The alert waits until a site has been failing for its time: Sleeper 1 hour from
-Thursday to Monday in season, else 6; Sleeper's numbers and Yahoo 6 hours; the schedule
+Thursday to Monday in season, else 6; Sleeper's numbers 6 hours; the schedule
 file, ESPN and rain 48 hours, as a stand-in does their work; Google sign-in at once. From
 February to April an empty projections list is normal and not looked at.
 
