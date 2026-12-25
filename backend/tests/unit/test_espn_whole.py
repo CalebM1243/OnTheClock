@@ -16,7 +16,10 @@ import pytest
 import time_machine
 from fastapi.testclient import TestClient
 
+from ontheclock.adapters.espn.players import SleeperPlayer
 from ontheclock.alerts_push.names import A_PLAYER, player_name
+from ontheclock.api import lineup
+from ontheclock.api.listed import UNKNOWN_PLAYER
 from ontheclock.api.waivers import NO_FREE_PLAYERS, NO_INJURIES
 from ontheclock.config import Settings
 from ontheclock.main import create_app
@@ -261,3 +264,21 @@ def test_refused_reads_are_kept_per_account_and_for_a_day() -> None:
     now[0] = REFUSED_SECONDS
     store.refuse("three", "1")
     assert list(store._refused) == [("three", "1")]
+
+
+def test_a_nameless_player_doesnt_get_the_name_of_a_sleeper_player_with_his_number(
+    api: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """ESPN's older numbers are in the range of Sleeper's."""
+    sent = copy.deepcopy(WHOLE)
+    mine = next(t for t in sent["teams"] if t["id"] == sent["teamId"])
+    nameless = next(p for p in sent["players"] if p["id"] == mine["starters"][0])
+    nameless["fullName"] = ""
+    known = {str(nameless["id"]): SleeperPlayer(str(nameless["id"]), "Some Stranger", None, "KC")}
+    monkeypatch.setattr(lineup, "listed_players", lambda _app: known)
+    assert api.post(LEAGUE + "waivers", json=sent).status_code == 200
+    for page in ("lineup", "lineup/matchup"):
+        answer = api.get(LEAGUE + page)
+        assert answer.status_code == 200, answer.text
+        assert "Some Stranger" not in answer.text
+        assert UNKNOWN_PLAYER in answer.text
