@@ -224,7 +224,7 @@ export interface AuctionView {
   /** The most the team can bid on one player and still fill every spot at $1. */
   readonly maxBid: number;
   /** The most any other team can bid. */
-  readonly othersMaxBid: number;
+  readonly othersMaxBid: number | null;
   /** "This room pays about 25% over usual prices…" when its sales so far have run
    * well over or under the usual prices (the likely prices count it); else null. */
   readonly heat: string | null;
@@ -1575,6 +1575,22 @@ export function heatLine(heat: number): string | null {
   return `This room pays about ${percent}% ${way} usual prices. Likely prices count it.`;
 }
 
+/** What is said when an auction's sheet could not be read (see `message-repair.ts`): the
+ * advice for an auction is the sheet, so its absence must not read as "no picks left". */
+export const AUCTION_UNREADABLE =
+  "The auction prices couldn't be read. Reload the page or the extension.";
+
+/** The sheet was left out of this answer because it could not be read. */
+function auctionUnreadable(served: ServedAdvice): boolean {
+  return (served as { auctionUnreadable?: boolean }).auctionUnreadable === true;
+}
+
+/** How many players were left off the sheet because their prices could not be read. */
+function auctionItemsDropped(served: ServedAdvice): number {
+  const n = (served as { auctionItemsDropped?: unknown }).auctionItemsDropped;
+  return typeof n === "number" && n > 0 ? n : 0;
+}
+
 /** An auction's advice: the person's budget, and each player's worth, likely price
  * and the most to bid. */
 function auctionView(
@@ -1595,6 +1611,14 @@ function auctionView(
     const sales = sheet.pricesMissing === 1 ? "1 sale" : `${sheet.pricesMissing} sales`;
     notes.push(
       `The board has no price for ${sales}: budgets look fuller than they are, so prices run high.`,
+    );
+  }
+  const dropped = auctionItemsDropped(served);
+  if (dropped > 0) {
+    notes.push(
+      dropped === 1
+        ? "1 player's price couldn't be read."
+        : `${dropped} players' prices couldn't be read.`,
     );
   }
   notes.push(...sourceNotes(served));
@@ -1619,7 +1643,7 @@ function auctionView(
     auction: {
       budget: `$${sheet.budgetLeft} left · ${spots} to fill`,
       maxBid: sheet.maxBid,
-      othersMaxBid: sheet.othersMaxBid,
+      othersMaxBid: Number.isFinite(sheet.othersMaxBid) ? sheet.othersMaxBid : null,
       heat: heatLine(sheet.roomHeat),
       rows: rows.map(row),
       ...nominations(withoutTaken(sheet.nominate, fresh, taken).map(row), rows, row),
@@ -1925,6 +1949,11 @@ function adviceView(
     return noAdvice(why.status, why.reason);
   }
   const sheet = served.advice.auction ?? null;
+  // An auction's advice is the sheet (the server sends none for picks): none now is a fault.
+  const isAuction = snapshot.context.settings.draftType === "auction";
+  if (sheet === null && (isAuction || auctionUnreadable(served))) {
+    return noAdvice("none", AUCTION_UNREADABLE);
+  }
   if (sheet !== null)
     return auctionView(served, sheet, snapshot, nflTeams, {
       block: state.block,
