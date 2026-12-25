@@ -637,7 +637,7 @@ class WaiverService:
         )
         # Off the event loop: the lineup search takes a fair part of a second in big leagues.
         bench_locked = _bench_locked(settings, roster, started, locked)
-        keep = None if chop else await self._kept_for_later(settings, len(rosters), lineup)
+        keep = await self._kept_for_later(settings, len(rosters), lineup)
         advice = await asyncio.to_thread(
             advise,
             week=week,

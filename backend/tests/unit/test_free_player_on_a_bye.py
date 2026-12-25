@@ -30,7 +30,7 @@ def test_the_moves_and_the_most_added_list_agree_on_a_player_with_a_bye(
         mine = [("q1", "QB", 20), ("r1", "RB", 14), ("r2", "RB", 2), ("w1", "WR", 12)]
         return [
             *(_row(pid, position, points * games) for pid, position, points in mine),
-            _row("star", "RB", star * games),
+            _row("star", "RB", star * games) | {"player": {"position": "RB", "team": "DET"}},
         ]
 
     # 18 points a game all season, and no game in week 10 (Sleeper lists him with 0).
@@ -99,19 +99,41 @@ def test_an_espn_free_agent_on_a_bye_is_offered_from_next_week() -> None:
             "teams": [{"id": 1, "players": [pid for pid, _ in mine]}],
             "players": [
                 *(player(pid, points) for pid, points in mine),
-                player(9, 0, status="FREEAGENT") | {"seasonProjected": 306},
+                player(9, 0, team=8, status="FREEAGENT") | {"seasonProjected": 306},
             ],
         }
     )
-    [move] = espn_advice(snapshot, datetime(2027, 9, 29, 12, tzinfo=UTC)).moves
+    byes = {"DET": 4}
+    [move] = espn_advice(snapshot, datetime(2027, 9, 29, 12, tzinfo=UTC), byes=byes).moves
     assert (move.add.player_id, move.from_next_week) == ("9", True)
     assert evening_line(_move(move, {})).endswith("over the next weeks, from next week).")
+
+
+def _free(team: str | None, bye: int | None) -> tuple[str, ...]:
+    """Who is picked up in week 10: a healthy free back with 0 this week and 18 a game."""
+    players = {
+        "r1": LivePlayer("r1", "r1", Position.RB, "KC", None, 2.0, 2.0, bye_week=7),
+        "fa": LivePlayer("fa", "fa", Position.RB, team, None, 0.0, 18.0, bye_week=bye),
+    }
+    advice = advise(
+        week=10, roster_positions=["RB"], roster=["r1"], rostered=frozenset(["r1"]),
+        players=players, budget_left=None, projections_at=None,
+    )  # fmt: skip
+    return tuple(m.add.player_id for m in advice.moves)
+
+
+def test_only_a_player_whose_team_is_off_is_offered_with_nothing_this_week() -> None:
+    assert _free("DET", 10) == ("fa",)  # his bye, by the schedule
+    assert _free("DET", None) == ("fa",)  # no schedule: nobody on his team scores
+    assert _free("DET", 7) == ()  # his team plays: he just isn't expected to
+    assert _free("KC", None) == ()  # no schedule, and a teammate is expected to score
+    assert _free(None, None) == ()  # no team at all
 
 
 def test_a_player_with_no_later_week_is_not_added() -> None:
     players = {
         "r1": LivePlayer("r1", "r1", Position.RB, "KC", None, 2.0, 2.0),
-        "fa": LivePlayer("fa", "fa", Position.RB, "KC", None, 0.0, 18.0),
+        "fa": LivePlayer("fa", "fa", Position.RB, "DET", None, 0.0, 18.0),
     }
     advice = advise(
         week=17, roster_positions=["RB"], roster=["r1"], rostered=frozenset(["r1"]),

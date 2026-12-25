@@ -601,7 +601,7 @@ def advise(
         locked=locked,
         frozen=frozen | keep,
     )
-    view, later = _with_looks(view, started, before_kickoff, helper)
+    view, later = _with_looks(view, players, started, before_kickoff, helper)
     # A locked player can't be moved, in or out of injured reserve.
     movable = [p for p in returning if p not in frozen]
     stash = [p for p in stash if p not in frozen]
@@ -679,7 +679,11 @@ def advise(
 
 
 def _with_looks(
-    view: SeatView, started: frozenset[str], before_kickoff: LiveOutlook, helper: Helper
+    view: SeatView,
+    players: Mapping[str, LivePlayer],
+    started: frozenset[str],
+    before_kickoff: LiveOutlook,
+    helper: Helper,
 ) -> tuple[SeatView, frozenset[str]]:
     """``view`` with the free players ranking by this week would never look at, and
     those whose points (with the played ones) only start next week."""
@@ -689,13 +693,26 @@ def _with_looks(
         gone = replace(view, free=view.free & started, knowledge=before_kickoff)
         view = replace(view, played=tuple(top_free(gone, helper.candidates_per_position)))
     # Nor would it look at one whose team is off this week, however good he is after it.
-    idle = _idle(replace(view, knowledge=before_kickoff), started, helper)
+    off = _team_off(players, view.week)
+    idle = _idle(replace(view, knowledge=before_kickoff), off - started, helper)
     return replace(view, played=(*view.played, *idle)), started | frozenset(idle)
 
 
-def _idle(view: SeatView, started: frozenset[str], helper: Helper) -> tuple[str, ...]:
-    """The free players who can play, haven't played and have nothing this week (a bye,
-    most often) but may still be worth a claim, judged by this week and the next
+def _team_off(players: Mapping[str, LivePlayer], week: int) -> frozenset[str]:
+    """The players whose team has no game in ``week``: its bye, or, where the schedule
+    wasn't read, a team nobody is expected to score for. Never one without a team."""
+    playing = {p.team for p in players.values() if p.this_week > 0}
+    return frozenset(
+        pid
+        for pid, p in players.items()
+        if p.team is not None
+        and (p.team not in playing if p.bye_week is None else p.bye_week == week)
+    )
+
+
+def _idle(view: SeatView, off: frozenset[str], helper: Helper) -> tuple[str, ...]:
+    """The free players who can play and whose team is off this week (``off``) but who
+    may still be worth a claim, judged by this week and the next
     :data:`IDLE_WEEKS_AHEAD`: at each position the best few, and only those worth more
     over those weeks than the weakest of the players with points this week who are
     looked at anyway (each one looked at costs time)."""
@@ -712,7 +729,7 @@ def _idle(view: SeatView, started: frozenset[str], helper: Helper) -> tuple[str,
         bar.setdefault(view.positions[pid], []).append(total(pid))
     startable: set[Position] = set().union(*(slot.eligible for slot in view.seats))
     by_position: dict[Position, list[tuple[float, str]]] = {}
-    for pid in view.free - started:
+    for pid in view.free & off:
         position = view.positions.get(pid)
         if position not in startable or view.knowledge.expected(pid, view.week) > 0:
             continue

@@ -970,10 +970,12 @@ out". A week-old ESPN read (409) is plain text with a quiet "Look again" button,
 
 **Who is looked at.** The best four free players at each position by their points this
 week, plus, separately, the best four of those with nothing this week: those whose game has
-started (by their points this week before it) and those who can play but are expected to
-score 0, most often a bye. One of these is looked at only if he is worth more over this week
-and the next three than the fourth best at his position with points this week. Both count from
-next week, and the page and the evening alert say so.
+started (by their points this week before it) and those who can play but whose team is off (its
+bye in the schedule; where the schedule wasn't read, a team nobody is expected to score for).
+A healthy player with 0 while his team plays, or one without a team, isn't one of them. One
+of these is looked at only if he is worth more over this week and the next three than the
+fourth best at his position with points this week. Both count from next week, and the page
+and the evening alert say so.
 
 **Which weeks count.** A move is worth what it adds over this week and the next three,
 but never a week after the league's **final** fantasy week, playoffs included

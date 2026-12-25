@@ -18,6 +18,7 @@ from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.dynasty.trade_value import Chart, ChartPlayer, TradeFormat, load_chart_file
 from ontheclock.main import create_app
 from ontheclock.waivers import keeping
+from ontheclock.waivers.addable import Add
 from ontheclock.waivers.keeping import kept_players
 from ontheclock.waivers.live import LivePlayer, advise
 from tests.conftest import FakeSleeperAPI
@@ -146,3 +147,48 @@ def test_a_chart_that_is_slow_or_missing_keeps_nobody(monkeypatch: pytest.Monkey
     monkeypatch.setattr(keeping, "CHART_SECONDS", 0.01)
     for read in (None, _read_of(None), _read_of(None, slow=True)):
         assert asyncio.run(kept_players(read, {"type": 2}, teams=12, seats=[])) == frozenset()
+
+
+def test_a_kept_player_on_a_locked_bench_is_still_never_the_drop() -> None:
+    mine = {"r1": 9.0, "k": 0.5, "w": 8.0}
+    players = {p: LivePlayer(p, p, Position.RB, "KC", None, pts, pts) for p, pts in mine.items()}
+    players["fa"] = LivePlayer("fa", "fa", Position.RB, "KC", None, 30.0, 30.0)
+    advice = advise(
+        week=10, roster_positions=["RB", "RB", "BN"], roster=list(mine),
+        rostered=frozenset(mine), players=players, budget_left=None, projections_at=None,
+        started=frozenset({"k"}), bench_locked=frozenset({"k"}), keep=frozenset({"k"}),
+        addable={"fa": Add.CLAIM}, claims_after=True,
+    )  # fmt: skip
+    assert advice.moves
+    assert all(m.drop is not None and m.drop.player_id != "k" for m in advice.moves)
+
+
+def test_it_does_not_blame_locked_players_when_only_kept_ones_are_in_the_way() -> None:
+    players = {"r1": LivePlayer("r1", "r1", Position.RB, "KC", None, 2.0, 2.0)}
+    players["fa"] = LivePlayer("fa", "fa", Position.RB, "KC", None, 30.0, 30.0)
+    advice = advise(
+        week=10, roster_positions=["RB"], roster=["r1"], rostered=frozenset(["r1"]),
+        players=players, budget_left=None, projections_at=None, keep=frozenset(["r1"]),
+        frozen=frozenset(["r1"]),
+    )  # fmt: skip
+    assert (advice.moves, advice.lock_hold) == ((), "")
+
+
+@pytest.mark.parametrize(
+    ("seats", "fmt"),
+    [
+        ([RosterSlot.QB, RosterSlot.RB], TradeFormat.ONE_QB),
+        ([RosterSlot.QB, RosterSlot.SUPER_FLEX], TradeFormat.SUPERFLEX),
+    ],
+)
+def test_a_second_quarterback_spot_reads_the_superflex_list(
+    seats: list[RosterSlot], fmt: TradeFormat
+) -> None:
+    asked: list[TradeFormat] = []
+
+    async def read(wanted: TradeFormat) -> Chart | None:
+        asked.append(wanted)
+        return None
+
+    asyncio.run(kept_players(read, {"type": 2}, teams=12, seats=seats))
+    assert asked == [fmt]
