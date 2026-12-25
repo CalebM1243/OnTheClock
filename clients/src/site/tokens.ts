@@ -79,7 +79,7 @@ export const COLOR = {
   accentEdge: "#ffb224",
   /** How strong a team's color is behind its player, against the dark page's strength. White
    * turns a full wash to candy pink or to mud. */
-  teamWash: "1",
+  teamWash: "100%",
   /** The shapes that stand in for what is still loading: quiet, on white too. */
   waiting: "#33251f",
   /** The top of the card with this week's score: lighter than the page, never tan on white. */
@@ -197,7 +197,7 @@ export const LIGHT = {
     tile: "var(--ot-inset)",
     tileEdge: "var(--ot-line)",
     accentEdge: "#e2950c",
-    teamWash: "0.55",
+    teamWash: "55%",
     waiting: "#f4ead9",
     leadTop: "var(--ot-inset)",
     cardShadow:

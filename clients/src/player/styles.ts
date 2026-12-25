@@ -7,7 +7,7 @@ export const SHEET_CSS = `
 @keyframes otv-up { from { opacity: 0; transform: translateY(16px); } }
 @keyframes otv-side { from { opacity: 0; transform: translateX(16px); } }
 .otv :is(h2, h3, p, dl, dd) { margin: 0; }
-.otv-head { position: relative; touch-action: none; display: grid; grid-template-columns: auto minmax(0, 1fr) var(--ot-control); gap: 0 var(--ot-space-4); align-items: center; padding: var(--ot-space-5) var(--ot-space-3) var(--ot-space-4) var(--ot-space-4); background: linear-gradient(100deg, color-mix(in srgb, var(--team) calc(50% * var(--ot-team-wash)), var(--ot-surface)), color-mix(in srgb, var(--team) calc(14% * var(--ot-team-wash)), var(--ot-surface)) 82%); }
+.otv-head { position: relative; touch-action: none; display: grid; grid-template-columns: auto minmax(0, 1fr) var(--ot-control); gap: 0 var(--ot-space-4); align-items: center; padding: var(--ot-space-5) var(--ot-space-3) var(--ot-space-4) var(--ot-space-4); background: linear-gradient(100deg, color-mix(in srgb, color-mix(in srgb, var(--team) 50%, var(--ot-surface)) var(--ot-team-wash), var(--ot-surface)), color-mix(in srgb, color-mix(in srgb, var(--team) 14%, var(--ot-surface)) var(--ot-team-wash), var(--ot-surface)) 82%); }
 /* Close stays in reach while the rest scrolls. */
 @media (max-width: 699px) and (min-height: 560px) { .otv-head { position: sticky; top: 0; z-index: 3; } }
 .otv-grab { position: absolute; top: 8px; left: 50%; width: 36px; height: 4px; margin-left: -18px; border-radius: var(--ot-radius-pill); background: color-mix(in srgb, var(--ot-text) 45%, transparent); }
