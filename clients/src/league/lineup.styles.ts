@@ -37,7 +37,6 @@ export const LINEUP_CSS = `
 .otl-lineup p.ots-card { margin: 0; }
 .otl-notes:empty { display: none; }
 .otl-lineup-about { grid-column: 1 / -1; }
-.otl-locked { color: var(--ot-muted); font-size: var(--ot-text-xs); }
 .otl-lone { container-type: inline-size; }
 .ots-card > p + .otl-swaps, .ots-card > p + .otl-lone { margin-top: var(--ot-space-3); }
 .otl-swaps { container-type: inline-size; list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
@@ -56,8 +55,6 @@ export const LINEUP_CSS = `
 .otl-compare-fold p { margin: var(--ot-space-2) 0 0; }
 .otl-compare-fold td { color: var(--ot-text); }
 @media (max-width: 359px) { .otl-compare-fold table, .otl-compare-fold small { font-size: var(--ot-text-xs); } .otl-compare-fold col.otl-compare-label { width: 33%; } }
-.otl-compare-panel thead th { color: var(--ot-text); font-weight: 600; }
-.otl-compare-panel p { margin: var(--ot-space-2) 0 0; }
 .otl-hole > .ot-btn { margin: var(--ot-space-2) 0 0 50px; }
 section.otl-danger { border: 2px solid var(--ot-bad); }
 .ots-card .otl-warning { margin: 0 0 var(--ot-space-3); color: var(--ot-bad); font-weight: 700; }
@@ -73,19 +70,37 @@ section.otl-danger { border: 2px solid var(--ot-bad); }
 .otl-seat { display: flex; align-items: center; }
 .otl-seat .otl-slot { flex: none; width: 44px; }
 .otl-seat strong { font-weight: 650; line-height: 1.25; }
-.ots-frame .otl-seats td { height: 44px; padding-top: 4px; padding-bottom: 4px; }
+.ots-frame .otl-seats td { height: 47px; padding-top: 2px; padding-bottom: 2px; }
 .ots-frame .otl-seats tr:last-child td { border-bottom: 0; padding-bottom: 0; }
 .ots-frame .otl-seats .otl-seat-pts { padding-right: 0; font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; }
 .ots-frame .otl-seats th:last-child { padding-right: 0; }
+.otl-seats .otl-slot .op-pos { display: block; margin-top: 2px; }
+.otl-seat-under { display: block; color: var(--ot-muted); font-family: var(--ot-font); font-size: var(--ot-text-xs); font-weight: 500; line-height: 1.3; white-space: nowrap; }
+/* The bar stands beside the name, so who he plays and when has all of the line below it. */
+.otl-best { container-type: inline-size; }
+.otl-seats { --bar: 44px; }
+.otl-seats .otl-seat .otl-slot { width: max(44px, 3.3em); min-width: 0; }
+.otl-seats .op-meta { margin-right: calc(-12px - var(--bar)); }
+.otl-seat-when { margin-left: -4px; white-space: nowrap; }
+.otl-seat-when::before { content: "· "; }
+/* On a line of its own, after an injury tag, it has nothing to be parted from. */
+.op-turn + span > .otl-seat-when { margin-left: 0; }
+.op-turn + span > .otl-seat-when::before { content: none; }
+@container (min-width: 420px) { .otl-seats { --bar: 72px; } }
+/* No room for it, on a narrow phone or with large text: the figures under his points say the same. */
+@container (max-width: 20em) {
+  .otl-seats .op-meta { margin-right: 0; }
+  .otl-seat-when { margin-left: 0; white-space: normal; }
+  .otl-seat-when::before { content: none; }
+  .otl-seats :is(th, td):nth-child(2) { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}
 .otl-benched { color: var(--ot-text); font-weight: 600; }
-.otl-range { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 5px; color: var(--ot-muted); font-size: var(--ot-text-xs); }
+.otl-range { display: inline-block; margin-bottom: 18px; }
 /* From the low to the high likely score, on one scale for the lineup; the mark is the points. */
-.otl-range-bar { position: relative; display: block; width: 72px; height: 6px; border-radius: var(--ot-radius-pill); background: var(--ot-raised); }
+.otl-range-bar { position: relative; display: block; width: var(--bar); height: 6px; border-radius: var(--ot-radius-pill); background: var(--ot-raised); }
 .otl-range-bar::before { content: ""; position: absolute; top: 0; bottom: 0; left: var(--a); width: calc(var(--b) - var(--a)); border-radius: var(--ot-radius-pill); background: var(--ot-other); }
 .otl-range-bar::after { content: ""; position: absolute; top: -3px; bottom: -3px; left: calc(var(--p) - 1px); width: 3px; border-radius: var(--ot-radius-pill); background: var(--ot-text); }
-@media (min-width: 900px) { .otl-range-bar { width: 96px; } }
-@media (min-width: 1360px) { .otl-lineup[data-wide="true"]:has(> .otl-lineup-low:not(:empty)) .otl-range-bar { width: 56px; } .otl-seat strong { overflow-wrap: anywhere; } }
-@media (max-width: 360px) { .otl-range-bar { width: 48px; } .otl-seat .otl-slot { width: 38px; min-width: 0; } }
+@media (min-width: 1360px) { .otl-seat strong { overflow-wrap: anywhere; } }
 @media (forced-colors: active) { .otl-range-bar { border: 1px solid CanvasText; } .otl-range-bar::before, .otl-range-bar::after { forced-color-adjust: none; } }
 .ots-card.otl-fine { display: flex; align-items: center; gap: var(--ot-space-3); font-weight: 600; }
 .otl-fine-mark { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 40px; height: 40px; border-radius: 50%; background: var(--ot-good-bg); color: var(--ot-good); }

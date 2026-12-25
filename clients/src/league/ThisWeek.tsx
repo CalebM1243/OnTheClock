@@ -10,7 +10,6 @@ import type { ComponentChildren, JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import type { LineupOut, WaiverAdvice } from "../core/api.gen";
-import { BestLineupTable } from "./BestLineup";
 import { PicturesFrom } from "./pics";
 import { MoveRow } from "./move-row";
 import { MatchupCard } from "./MatchupCard";
@@ -25,6 +24,7 @@ import { NeedsKey } from "./NeedsKey";
 import { Sure } from "./Sure";
 import { About } from "../site/About";
 import { Stale } from "./Stale";
+import { Starters } from "./Starters";
 import { LEAGUE_OVER, nothingToDo, workOut, type Job, type Pickups, type Work } from "./this-week";
 import { SEASON_OVER_START } from "./season-over";
 import type { LeagueTab, TabProps } from "./types";
@@ -93,8 +93,8 @@ function JobRow(props: { readonly job: Job; readonly onOpen: (id: string) => voi
   const { job } = props;
   return (
     <li>
-      {/* The row opens its tab, each picture its player and each tag its sentence: buttons
-          side by side, the row's own stretched under the others. */}
+      {/* The row opens its tab and each tag its sentence: buttons side by side, the row's own
+          stretched under the others. */}
       <div class="otl-job">
         <button
           type="button"
@@ -335,6 +335,10 @@ function Rows(props: {
   );
 }
 
+/** How the server's note on where the numbers come from starts (`AVERAGED_NOTE` in
+ * api/lineup.py): nothing to act on, so it stands in the fold. */
+const AVERAGED_START = "This week: average of ";
+
 /** The next time to look, what to know first, and the fold that explains the rest. */
 function Foot(props: {
   readonly mine: LineupOut | null;
@@ -349,11 +353,13 @@ function Foot(props: {
   return (
     <div class="otl-foot">
       {again !== null && <p class="otl-window">{lookAgainText(again)}</p>}
-      {mine?.notes.map((note) => (
-        <p key={note} class="otl-note">
-          {note}
-        </p>
-      ))}
+      {mine?.notes
+        .filter((note) => !note.startsWith(AVERAGED_START))
+        .map((note) => (
+          <p key={note} class="otl-note">
+            {note}
+          </p>
+        ))}
       {theirs !== null && <LockNote hold={theirs.lockHold} platform={props.platform} />}
       {theirs?.guillotine?.over === true && <p class="otl-note">{LEAGUE_OVER}</p>}
       <AboutWeek {...props} />
@@ -368,6 +374,11 @@ function AboutWeek(props: Parameters<typeof Foot>[0]): JSX.Element {
     theirs === null ? null : theirs.moves.some((move) => typeof move.weeksLeft === "number");
   return (
     <About age={ageText((mine ?? theirs)?.projectionsAt ?? null, props.now)}>
+      {mine?.notes
+        .filter((note) => note.startsWith(AVERAGED_START))
+        .map((note) => (
+          <p key={note}>{note}</p>
+        ))}
       <Sure lineup={mine} lateBid={lateBid} platform={props.platform} />
       {mine !== null && <ReadAt lineup={mine} platform={props.platform} />}
       {theirs?.lookAgain && <p>Late news often changes this: look again then.</p>}
@@ -433,12 +444,7 @@ export function ThisWeekView(props: {
           />
         </section>
       </div>
-      {best !== null && (
-        <section class="ots-card otl-weekbest" aria-labelledby="otl-weekbest-title">
-          <h2 id="otl-weekbest-title">Best lineup</h2>
-          <BestLineupTable lineup={best} />
-        </section>
-      )}
+      {best !== null && <Starters lineup={best} onOpen={() => props.onOpen("lineup")} />}
     </div>
   );
 }
