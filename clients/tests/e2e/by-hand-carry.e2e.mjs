@@ -155,8 +155,16 @@ async function main() {
         const errors = [];
         page.on("pageerror", (error) => errors.push(`page error: ${error.message}`));
         await page.goto(`${base}/`);
-        await page.getByLabel("Draft link or number").fill(SLEEPER);
+        // A stranger opens on the front page: give it the key, which opens the draft page.
+        // The front page opens the key box by itself once the server says it has no Google sign-in.
+        await page.getByRole("heading", { level: 1 }).waitFor();
+        await page.waitForLoadState("networkidle");
+        if (!(await page.getByLabel("Access key").isVisible())) {
+            await page.getByText("I have an access key").tap();
+        }
         await page.getByLabel("Access key").fill(TOKEN);
+        await page.getByRole("button", { name: "Use this key" }).tap();
+        await page.getByLabel("Draft link or number").fill(SLEEPER);
         await page.getByRole("button", { name: "Follow the draft" }).tap();
         await page.getByText("Which team is yours?").waitFor();
         await page
