@@ -144,8 +144,9 @@ describe("the panel", () => {
 
   function panel(
     answers: Partial<Record<ShareRequest["action"], ShareAnswer>>,
-    { href = URL_, trusted = (): boolean => true } = {},
+    { href = URL_, trusted = (_event: Event): boolean => true } = {},
   ) {
+    let person = true;
     const sent: ShareRequest[] = [];
     const reads: string[] = [];
     let here = href;
@@ -164,7 +165,7 @@ describe("the panel", () => {
       },
       setInterval: () => 0,
       digest,
-      trusted,
+      trusted: (event) => trusted(event) && (event.type !== "keydown" || person),
       today: () => new Date("2026-12-22T00:00:00Z"),
     });
     made.start();
@@ -181,7 +182,17 @@ describe("the panel", () => {
       here = next;
       made.check();
     };
-    return { sent, reads, text, press, move };
+    const focused = (): Element | null =>
+      (root()?.getRootNode() as ShadowRoot | undefined)?.activeElement ?? null;
+    const keydown = (key: string, trusted = true) => {
+      const outer = root()?.parentElement;
+      const event = new KeyboardEvent("keydown", { key, bubbles: true, composed: true });
+      person = trusted;
+      outer?.dispatchEvent(event);
+      person = true;
+      return event;
+    };
+    return { sent, reads, text, press, move, focused, keydown };
   }
 
   const notShared = { ok: true, shared: false, seasons: [], notes: [] } as const;
@@ -273,5 +284,211 @@ describe("the panel", () => {
     expect(ui.text()).toBe("Share past drafts");
     ui.move("https://fantasy.espn.com/football/");
     expect(document.getElementById(PANEL_ID)).toBeNull();
+  });
+});
+
+describe("the panel and keyboard focus", () => {
+  afterEach(() => {
+    document.getElementById(PANEL_ID)?.remove();
+    document.getElementById("their-search")?.remove();
+  });
+  // Same fake as above, reduced: only what these tests need.
+  function ui(answers: Partial<Record<ShareRequest["action"], ShareAnswer>>) {
+    let here = URL_;
+    const made = new SharePanel({
+      document,
+      href: () => here,
+      cookies: () => `SWID=${ANN}`,
+      read: reading(league(true)),
+      send: (request) => {
+        const answer = answers[request.action];
+        return answer === undefined ? Promise.reject(new Error("gone")) : Promise.resolve(answer);
+      },
+      setInterval: () => 0,
+      digest,
+      trusted: () => true,
+      today: () => new Date("2026-12-22T00:00:00Z"),
+    });
+    made.start();
+    const root = () => made.content as HTMLElement;
+    const text = () => root().textContent ?? "";
+    const button = (label: string) =>
+      [...root().querySelectorAll("button")].find((b) => b.textContent === label) as HTMLElement;
+    const focused = () => (root().getRootNode() as ShadowRoot).activeElement;
+    const press = (label: string) => {
+      button(label).focus();
+      button(label).click();
+    };
+    const heading = () => root().querySelector("h2");
+    const esc = () => {
+      const event = new KeyboardEvent("keydown", {
+        key: "Escape",
+        bubbles: true,
+        cancelable: true,
+      });
+      root().querySelector(".box")?.dispatchEvent(event);
+      return event;
+    };
+    return {
+      made,
+      root,
+      text,
+      button,
+      focused,
+      press,
+      heading,
+      esc,
+      move: (u: string) => {
+        here = u;
+        made.check();
+      },
+    };
+  }
+  const notShared = { ok: true, shared: false, seasons: [], notes: [] } as const;
+  const shared: ShareAnswer = { ok: true, shared: true, seasons: ["2026"], notes: [] };
+  const until = (check: () => boolean) => vi.waitFor(() => expect(check()).toBe(true));
+
+  it("puts focus on each new heading through open, consent, shared, delete and deleted", async () => {
+    const p = ui({ status: notShared, share: shared, delete: notShared });
+    p.press("Share past drafts");
+    await until(() => p.text().includes(CONSENT_TITLE));
+    expect(p.focused()).toBe(p.heading());
+    expect(p.heading()?.getAttribute("tabindex")).toBe("-1");
+    p.press("Share");
+    await until(() => p.text().includes("This league is shared"));
+    expect(p.focused()?.textContent).toBe("This league is shared");
+    p.press("Delete them");
+    await until(() => p.text().includes("Your copy of this league's drafts is deleted."));
+    expect(p.focused()?.textContent).toBe("Deleted");
+  });
+
+  it("names the box by its heading and describes it by its lines, without trapping focus", async () => {
+    const p = ui({ status: notShared });
+    p.press("Share past drafts");
+    await until(() => p.text().includes(CONSENT_TITLE));
+    const box = p.root().querySelector(".box") as HTMLElement;
+    expect(box.getAttribute("aria-labelledby")).toBe(p.heading()?.id);
+    const ids = (box.getAttribute("aria-describedby") ?? "").split(" ");
+    expect(ids).toHaveLength(5);
+    for (const id of ids) expect(box.querySelector(`#${id}`)).not.toBeNull();
+    expect(box.getAttribute("aria-modal")).toBeNull();
+  });
+
+  it("returns focus to the button on Cancel, Close and Escape", async () => {
+    const p = ui({ status: notShared });
+    for (const how of ["Cancel", "Escape"]) {
+      p.press("Share past drafts");
+      await until(() => p.text().includes(CONSENT_TITLE));
+      if (how === "Escape") {
+        const event = p.esc();
+        expect(event.defaultPrevented).toBe(true);
+      } else p.press(how);
+      expect(p.text()).toBe("Share past drafts");
+      expect(p.focused()).toBe(p.button("Share past drafts"));
+    }
+  });
+
+  it("returns focus to the button on Close", async () => {
+    const p = ui({ status: { ok: false, problem: "Set the two keys." } });
+    p.press("Share past drafts");
+    await until(() => p.text().includes("Set the two keys."));
+    expect(p.focused()).toBe(p.heading());
+    p.press("Close");
+    expect(p.focused()).toBe(p.button("Share past drafts"));
+  });
+
+  it("does not let Escape close the box while sharing or deleting", async () => {
+    const later: { finish: ((a: ShareAnswer) => void) | null } = { finish: null };
+    // A share that never answers keeps the box on "Sharing…".
+    const hang = new SharePanel({
+      document,
+      href: () => URL_,
+      cookies: () => `SWID=${ANN}`,
+      read: reading(league(true)),
+      send: (request) =>
+        request.action === "status"
+          ? Promise.resolve(notShared)
+          : new Promise<ShareAnswer>((resolve) => (later.finish = resolve)),
+      setInterval: () => 0,
+      digest,
+      trusted: () => true,
+      today: () => new Date("2026-12-22T00:00:00Z"),
+    });
+    hang.start();
+    const root = () => hang.content as HTMLElement;
+    const click = (label: string) =>
+      [...root().querySelectorAll("button")].find((b) => b.textContent === label)?.click();
+    click("Share past drafts");
+    await until(() => (root().textContent ?? "").includes(CONSENT_TITLE));
+    click("Share");
+    await until(() => (root().textContent ?? "").includes("Sharing…"));
+    const event = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    root().querySelector(".box")?.dispatchEvent(event);
+    expect(root().textContent).toContain("Sharing…");
+    expect(event.defaultPrevented).toBe(false);
+    await until(() => later.finish !== null);
+    later.finish?.(shared);
+    await until(() => (root().textContent ?? "").includes("This league is shared"));
+  });
+
+  it("ignores an Escape a page script made up", async () => {
+    const trusted = vi.fn((event: Event) => event.type !== "keydown");
+    const made = new SharePanel({
+      document,
+      href: () => URL_,
+      cookies: () => "",
+      read: reading(league(true)),
+      send: () => Promise.resolve(notShared),
+      setInterval: () => 0,
+      digest,
+      trusted,
+      today: () => new Date("2026-12-22T00:00:00Z"),
+    });
+    made.start();
+    const root = made.content as HTMLElement;
+    root.querySelector("button")?.click();
+    await until(() => (root.textContent ?? "").includes(CONSENT_TITLE));
+    const event = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    root.querySelector(".box")?.dispatchEvent(event);
+    expect(root.textContent).toContain(CONSENT_TITLE);
+    expect(event.defaultPrevented).toBe(false);
+  });
+
+  it("moves no focus when the league changes with focus outside the box", async () => {
+    const theirs = document.createElement("input");
+    theirs.id = "their-search";
+    document.body.append(theirs);
+    const p = ui({ status: notShared });
+    p.press("Share past drafts");
+    await until(() => p.text().includes(CONSENT_TITLE));
+    theirs.focus();
+    p.move(URL_.replace("1111", "2222"));
+    expect(p.text()).toBe("Share past drafts");
+    expect(document.activeElement).toBe(theirs);
+  });
+
+  it("does not take focus from the person's own field when an answer arrives late", async () => {
+    const theirs = document.createElement("input");
+    theirs.id = "their-search";
+    document.body.append(theirs);
+    let answer: (a: ShareAnswer) => void = () => undefined;
+    const made = new SharePanel({
+      document,
+      href: () => URL_,
+      cookies: () => "",
+      read: reading(league(true)),
+      send: () => new Promise<ShareAnswer>((resolve) => (answer = resolve)),
+      setInterval: () => 0,
+      digest,
+      trusted: () => true,
+      today: () => new Date("2026-12-22T00:00:00Z"),
+    });
+    made.start();
+    const root = made.content as HTMLElement;
+    root.querySelector("button")?.click();
+    theirs.focus();
+    answer(notShared);
+    await until(() => (root.textContent ?? "").includes(CONSENT_TITLE));
+    expect(document.activeElement).toBe(theirs);
   });
 });

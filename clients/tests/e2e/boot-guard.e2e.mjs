@@ -10,7 +10,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { chromium } from "playwright-core";
+import { launchBrowser } from "./browser.mjs";
 
 import { PHONE, check, serve } from "./audit.mjs";
 
@@ -75,8 +75,7 @@ try {
     const { main, shared } = scripts();
     const server = await serve(dist);
     const base = `http://127.0.0.1:${server.address().port}/league/`;
-    const executablePath = process.env.OTC_CHROMIUM;
-    const browser = await chromium.launch({ ...(executablePath ? { executablePath } : {}) });
+    const browser = await launchBrowser();
     try {
         // 1. The main script refused once: the page opens by itself, at the league in the link.
         {

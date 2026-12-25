@@ -286,7 +286,10 @@ was decided (a player who missed his last game is taken to return step by step).
 Claims the best pair worth at least 6 points (less in the league's last three weeks,
 see "The floor near the season's end"), then the next on the new roster (two at most a
 week). FAAB bid: $1 per point gained per $100 of the league's full budget (so $12 for a 12-point
-move in a $100 league and $120 in a $1,000 league), at most half the budget left.
+move in a $100 league and $120 in a $1,000 league), at most half the budget left. Where a Sleeper
+league sets a minimum bid (`waiver_bid_min`), no claim, defense swaps included, is under
+it, the bids shown together stay within the money left, and with less than the minimum
+left only players who can be added now are offered.
 
 Scaling by the budget is a units fix, **not a proven points gain**. Share of contested
 claims won, 2025 tune part, waiver floor 4, injury-report news:
@@ -915,6 +918,17 @@ position, if that move still adds the helper's floor. If none does, the move is
 shown with "Your league allows N at QB. Check that this fits." It is a warning, not a
 block: teams in Sleeper's data did sometimes go over (issue 540). ESPN limits aren't read.
 
+## Leagues that keep players (issue #1289)
+
+A move is worth what it adds this season, so a young star who is out for the year looks like
+the best drop. In a Sleeper keeper or dynasty league (`settings.type` 1 or 2) the players
+worth keeping are never the drop: the first of the dynasty trade values
+(`docs/DYNASTY_TRADES.md`), as many as the teams have starting spots together (dynasty) or
+keepers (`max_keepers`, 3 when missing), from the superflex list where a second quarterback
+can start. He may still go to injured reserve. When the chart can't be read within a few
+seconds the advice comes without this. The answer says `keepsPlayers` (the trade
+analyzer's too). ESPN leagues aren't covered yet.
+
 ## A pickup that only makes sense after another (issue #941)
 
 The helper values each move on the roster the ones above it leave. The Waivers tab and the
@@ -956,6 +970,15 @@ a claim. The moves are not yet shown to beat real managers: a one-line "How sure
 moves says "not proven to beat competitive managers" (the late guillotine bid rule says it was
 tested on made-up leagues), with the longer explanation folded under "How these are worked
 out". A week-old ESPN read (409) is plain text with a quiet "Look again" button, not an error.
+
+**Who is looked at.** The best four free players at each position by their points this
+week, plus, separately, the best four of those with nothing this week: those whose game has
+started (by their points this week before it) and those who can play but whose team is off (its
+bye in the schedule; where the schedule wasn't read, a team nobody is expected to score for).
+A healthy player with 0 while his team plays, or one without a team, isn't one of them. One
+of these is looked at only if he is worth more over this week and the next three than the
+fourth best at his position with points this week. Both count from next week, and the page
+and the evening alert say so.
 
 **Which weeks count.** A move is worth what it adds over this week and the next three,
 but never a week after the league's **final** fantasy week, playoffs included

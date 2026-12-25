@@ -18,7 +18,7 @@ from ontheclock.adapters.errors import (
 from ontheclock.adapters.sleeper import SleeperClient
 from ontheclock.adapters.sleeper.seasons import finished_week, obj, to_league_season
 from ontheclock.adapters.sleeper.team_names import read_team_names
-from ontheclock.adapters.sleeper.weeks import read_week
+from ontheclock.adapters.sleeper.weeks import read_week, with_set_scores
 from ontheclock.domain.enums import Position
 from ontheclock.domain.nfl import normalize_position
 from ontheclock.inseason.seasons import LeagueSeason
@@ -146,7 +146,7 @@ class TransactionService:
             moves = await self._week(league_id, "transactions", number, league, state)
             if not isinstance(matchups, list) or not isinstance(moves, list):
                 raise UnexpectedPayloadError("a week is not a list")
-            weeks[number] = (matchups, moves)
+            weeks[number] = (with_set_scores(matchups), moves)
         draft, picks = await self._draft_of(league_id)
         try:
             league_season = to_league_season(

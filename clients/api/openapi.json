@@ -10376,6 +10376,11 @@
       ],
       "title": "Deadlineweek"
      },
+     "keepsPlayers": {
+      "default": false,
+      "title": "Keepsplayers",
+      "type": "boolean"
+     },
      "maxPlayers": {
       "default": 10,
       "title": "Maxplayers",
@@ -10973,6 +10978,11 @@
       },
       "title": "Irreturns",
       "type": "array"
+     },
+     "keepsPlayers": {
+      "default": false,
+      "title": "Keepsplayers",
+      "type": "boolean"
      },
      "linesAt": {
       "anyOf": [

@@ -538,6 +538,49 @@ def test_a_trade_offers_file_broken_inside_that_still_opens_is_moved_aside(tmp_p
     assert _count_aside(folder, OFFERS_FILE) == 1
 
 
+def test_the_accounts_files_id_lasts_until_the_file_is_replaced(tmp_path: Path) -> None:
+    """What the PC's copy will read to tell a rebuilt server from a deleted account."""
+    settings = Settings(
+        environment="test",
+        accounts_db=tmp_path / ACCOUNTS_FILE,
+        captures_dir=tmp_path / "captures",
+        admin_token=SecretStr("x" * 44),
+    )
+
+    def listed() -> str:
+        with TestClient(create_app(settings)) as api:
+            answer = api.get(
+                "/api/v1/admin/espn-numbers", headers={"Authorization": f"Bearer {'x' * 44}"}
+            )
+            assert answer.status_code == 200, answer.text
+            found = answer.json()["accountsFile"]
+        assert re.fullmatch(r"[0-9a-f]{32}", found)
+        return str(found)
+
+    first = listed()
+    assert listed() == first  # a restart
+    (tmp_path / ACCOUNTS_FILE).write_bytes(b"\x00junk" * 2000)  # damaged: moved aside
+    second = listed()
+    assert second != first
+    for path in tmp_path.glob(ACCOUNTS_FILE + "*"):  # lost
+        path.unlink()
+    assert listed() not in (first, second)
+
+
+def test_an_accounts_file_from_before_gets_an_id(tmp_path: Path) -> None:
+    with AccountStore(tmp_path / ACCOUNTS_FILE) as store:
+        store.create("jake")
+    db = sqlite3.connect(tmp_path / ACCOUNTS_FILE)
+    db.execute("DROP TABLE file_id")
+    db.commit()
+    db.close()
+    with AccountStore(tmp_path / ACCOUNTS_FILE) as store:
+        made = store.file_id
+        assert [a.name for a in store.accounts()] == ["jake"]
+    with AccountStore(tmp_path / ACCOUNTS_FILE) as again:
+        assert again.file_id == made
+
+
 def test_numbers_go_on_above_files_put_back_on_a_new_server(tmp_path: Path) -> None:
     """A lost disk: the server starts empty, the saved files come back, then it restarts."""
     settings = Settings(

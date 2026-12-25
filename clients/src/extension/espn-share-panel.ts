@@ -68,6 +68,11 @@ export class SharePanel {
   private host: HTMLElement | null = null;
   private root: HTMLElement | null = null;
   private slot: HTMLElement | null = null;
+  private shadow: ShadowRoot | null = null;
+  /** True while the box shows a step with no buttons (sharing, deleting): Escape waits. */
+  private busy = false;
+  /** The person pressed something in the panel since the league last changed. */
+  private engaged = false;
 
   /** What the panel shows. Its shadow root is closed: page scripts can't reach it. */
   get content(): HTMLElement | null {
@@ -93,15 +98,18 @@ export class SharePanel {
     const page = this.page();
     if (page === null) {
       this.host?.remove();
-      this.host = this.root = this.slot = null;
+      this.host = this.root = this.slot = this.shadow = null;
       this.leagueId = null;
+      this.engaged = false;
+      this.busy = false;
       return;
     }
     if (this.host !== null && this.leagueId === page.leagueId) return;
     this.leagueId = page.leagueId;
+    this.engaged = false;
     this.slot?.replaceChildren();
     this.mount();
-    this.closed();
+    this.closed(false);
   }
 
   private mount(): void {
@@ -123,7 +131,9 @@ export class SharePanel {
     const root = doc.createElement("div");
     root.className = "main";
     outer.append(slot, root);
+    outer.addEventListener("keydown", (event) => this.keydown(event));
     shadow.append(style, outer);
+    this.shadow = shadow;
     doc.documentElement.append(host);
     this.host = host;
     this.root = root;
@@ -160,10 +170,37 @@ export class SharePanel {
     if (onClick !== undefined) {
       // The panel is in ESPN's page: a script there must not be able to press it.
       made.addEventListener("click", (event) => {
-        if ((this.deps.trusted ?? ((e: Event) => e.isTrusted))(event)) onClick();
+        if (this.isTrusted(event)) {
+          this.engaged = true;
+          onClick();
+        }
       });
     }
     return made;
+  }
+
+  private isTrusted(event: Event): boolean {
+    return (this.deps.trusted ?? ((e: Event) => e.isTrusted))(event);
+  }
+
+  /** Escape closes the box when focus is in it, except while sharing or deleting. */
+  private keydown(event: KeyboardEvent): void {
+    if (event.key !== "Escape" || !this.isTrusted(event)) return;
+    if (this.busy || (this.root?.querySelector(".box") ?? null) === null) return;
+    event.stopPropagation();
+    event.preventDefault();
+    this.closed(true);
+  }
+
+  /**
+   * Whether the panel may move focus now: focus is already inside it, or the person just
+   * pressed something here and nothing else on the page has focus (Safari doesn't focus a
+   * button on click). Never when the person is somewhere else on ESPN's page.
+   */
+  private mayFocus(): boolean {
+    if ((this.shadow?.activeElement ?? null) !== null) return true;
+    const active = this.deps.document.activeElement;
+    return this.engaged && (active === null || active === this.deps.document.body);
   }
 
   private button(text: string, onClick: () => void, className = ""): HTMLElement {
@@ -172,26 +209,46 @@ export class SharePanel {
     return made;
   }
 
-  private closed(): void {
+  /** Show the button. `refocus`: the person closed the box, so put focus back on it. */
+  private closed(refocus: boolean): void {
+    const focus = refocus && this.mayFocus();
     this.view += 1;
-    this.root?.replaceChildren(this.button("Share past drafts", () => void this.open()));
+    this.busy = false;
+    const button = this.button("Share past drafts", () => void this.open());
+    this.root?.replaceChildren(button);
+    if (focus) button.focus();
   }
 
   private box(title: string, lines: readonly string[], buttons: readonly HTMLElement[]): number {
+    const focus = this.mayFocus();
     const box = this.element("div", "", { className: "box" });
+    // Named by its heading and described by its lines; not modal, focus is never trapped.
+    const heading = this.element("h2", title);
+    heading.id = "share-title";
+    heading.setAttribute("tabindex", "-1");
+    const paragraphs = lines.map((line, i) => {
+      const p = this.element("p", line);
+      p.id = `share-line-${i}`;
+      return p;
+    });
     box.setAttribute("role", "dialog");
-    box.setAttribute("aria-label", title);
-    box.append(this.element("h2", title), ...lines.map((line) => this.element("p", line)));
+    box.setAttribute("aria-labelledby", heading.id);
+    if (paragraphs.length > 0) {
+      box.setAttribute("aria-describedby", paragraphs.map((p) => p.id).join(" "));
+    }
+    box.append(heading, ...paragraphs);
     const row = this.element("div", "", { className: "row" });
     row.append(...buttons);
     box.append(row);
+    this.busy = buttons.length === 0;
     this.root?.replaceChildren(box);
+    if (focus) heading.focus();
     this.view += 1;
     return this.view;
   }
 
   private close(): HTMLElement {
-    return this.button("Close", () => this.closed());
+    return this.button("Close", () => this.closed(true));
   }
 
   private async ask(request: ShareRequest): Promise<ShareAnswer> {
@@ -216,7 +273,7 @@ export class SharePanel {
     else {
       this.box(CONSENT_TITLE, CONSENT_LINES, [
         this.button("Share", () => void this.share(), "go"),
-        this.button("Cancel", () => this.closed()),
+        this.button("Cancel", () => this.closed(true)),
       ]);
     }
   }

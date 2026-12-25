@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.transactions.grade import Move, MoveKind, SeasonData, Side
 from ontheclock.transactions.whatif import (
@@ -343,3 +345,50 @@ def test_a_many_for_one_trade_with_a_bye_week_is_cut_like_the_grade() -> None:
     # both: cut to 2 (other, mid) -> mid 7 + 4 = 11: -13.
     assert cell.effects == (0.0, -14.0, 3.0, -13.0)
     assert cell.effects[1] == -grade_move(d, many).sides[0].gain
+
+
+def _swap(week: int, a: int, a_gets: str, b: int, b_gets: str) -> Move:
+    got, gave = frozenset({a_gets}), frozenset({b_gets})
+    return Move(MoveKind.TRADE, week, (Side(a, got, gave), Side(b, gave, got)))
+
+
+@pytest.mark.parametrize("newest_first", [False, True])
+def test_a_player_traded_on_is_not_given_back_when_both_trades_are_undone(
+    newest_first: bool,
+) -> None:
+    # Team 1 traded bad1 for star, then star for mid. Without either trade it still has
+    # bad1 (5) + other (10) = 15, not the star it never would have had.
+    pts = {"bad1": 5.0, "other": 10.0, "star": 25.0, "mid": 20.0}
+    d = data(
+        {
+            1: {1: {"bad1", "other"}, 2: {"star"}, 3: {"mid"}},
+            2: {1: {"star", "other"}, 2: {"bad1"}, 3: {"mid"}},
+            3: {1: {"mid", "other"}, 2: {"bad1"}, 3: {"star"}},
+        },
+        {w: dict(pts) for w in (1, 2, 3)},
+    )
+    trades = [_swap(1, 1, "star", 2, "bad1"), _swap(2, 1, "mid", 3, "star")]
+    if newest_first:
+        trades.reverse()
+    result = whatif_of(d, trades, schedule(Game(3, 1, 2, 30.0, 5.0)), {})
+    assert result is not None
+    cell = next(c for c in result.cells if c.team == 1)
+    assert cell.trades == (0, 1)
+    assert cell.effects[0b11] == 15.0 - 30.0
+
+
+def test_a_player_traded_away_and_back_is_left_as_the_roster_has_him() -> None:
+    pts = {"bad1": 5.0, "other": 10.0, "star": 25.0}
+    d = data(
+        {
+            1: {1: {"star", "other"}, 2: {"bad1"}},
+            2: {1: {"bad1", "other"}, 2: {"star"}},
+            3: {1: {"star", "other"}, 2: {"bad1"}},
+        },
+        {w: dict(pts) for w in (1, 2, 3)},
+    )
+    trades = [_swap(2, 1, "bad1", 2, "star"), _swap(3, 1, "star", 2, "bad1")]
+    result = whatif_of(d, trades, schedule(Game(3, 1, 2, 35.0, 5.0)), {})
+    assert result is not None
+    cell = next(c for c in result.cells if c.team == 1)
+    assert cell.effects[0b11] == 0.0

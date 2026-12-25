@@ -40,6 +40,7 @@ const TRADE_LEAGUE: TradeLeagueOut = {
   weeklySource: "sleeper",
   deadlineAt: null,
   deadlineWeek: null,
+  keepsPlayers: false,
   teams: [
     {
       teamId: "1",
