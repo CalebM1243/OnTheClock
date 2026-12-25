@@ -41,7 +41,12 @@ from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from typing import Any, Literal
 
-from ontheclock.adapters.base import DraftSource, FedSource, HintedSource, SlowableSource
+from ontheclock.adapters.base import (
+    DraftSource,
+    FedSource,
+    HintedSource,
+    SlowableSource,
+)
 from ontheclock.adapters.errors import AdapterError, PlatformUnavailableError
 from ontheclock.domain.enums import DraftStatus
 from ontheclock.domain.events import AuctionBlockChanged, ContextLoaded
@@ -49,6 +54,10 @@ from ontheclock.engine import DraftEngine
 from ontheclock.sessions.tasks import stop_tasks
 
 log = logging.getLogger(__name__)
+
+NEAR_PER_PLACE = 3
+"""Drafts about to start (13 calls a minute each, at full pace) that fit where one
+drafting draft (54) would, with room to spare."""
 
 SourceFactory = Callable[[str], DraftSource]
 """Makes the source for a draft id. The hub calls it once per session."""
@@ -264,6 +273,17 @@ class DraftSession:
         return source.polling if isinstance(source, FedSource) else True
 
     @property
+    def near_start(self) -> bool:
+        """True while the server looks often for this draft to start."""
+        source = self._source
+        return not self.ended and bool(getattr(source, "near_start", False))
+
+    def slow_start_by(self, factor: float) -> None:
+        slow = getattr(self._source, "slow_start_by", None)  # Sleeper's source only
+        if slow is not None:
+            slow(factor)
+
+    @property
     def waiting_to_start(self) -> bool:
         """True while the server reads the platform for a draft that has not started: it
         is read once a minute and costs next to nothing, so it takes no reading place."""
@@ -400,6 +420,16 @@ class DraftHub:
         for session in self._sessions.values():
             # A draft an extension has taken over no longer costs reads: back to normal.
             session.slow_by(factor if session.polling else 1.0)
+        self._share_starts(cap)
+
+    def _share_starts(self, cap: int) -> None:
+        """Drafts about to start take no reading place, but each is looked at often: share
+        what the places not in use would cost among them, so drafting drafts aren't slowed
+        for drafts that wait."""
+        near = [s for s in self._sessions.values() if s.near_start]
+        factor = max(1.0, len(near) / (max(1, cap - self.polled) * NEAR_PER_PLACE))
+        for session in near:
+            session.slow_start_by(factor)
 
     async def sweep(self) -> None:
         """Drop sessions that are no longer needed: idle ones, failed ones whose retry
