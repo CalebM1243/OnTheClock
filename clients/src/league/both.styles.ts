@@ -21,6 +21,7 @@ export const BOTH_CSS = `
 .otvs-off { color: var(--ot-bad); font-size: var(--ot-text-xs); font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .otvs-off[data-up="true"] { color: var(--ot-good); }
 .otvs-stood-one { display: inline-block; }
+.otvs-stood-who { white-space: nowrap; }
 .otvs-man[data-lower="true"] .otvs-pts { color: var(--ot-muted); font-weight: 600; }
 .otvs-meta { color: var(--ot-muted); font-size: var(--ot-text-xs); white-space: nowrap; }
 .otvs-more { display: none; }
@@ -33,9 +34,11 @@ td:last-child > .otvs-man > :not(.op-lead) { grid-column: 1; }
 td:last-child > .otvs-man > .otvs-name { grid-row: 1; }
 td:last-child > .otvs-man > .otvs-line { grid-row: 2; flex-direction: row-reverse; }
 td:last-child > .otvs-man[data-empty] { grid-template-columns: minmax(0, 1fr); }
+/* On a phone what he stands above or below wraps under the score instead of running into it. */
+@container (max-width: 42.64em) { .otvs-line { flex-wrap: wrap; column-gap: 6px; row-gap: 0; } .otvs-score { flex-wrap: wrap; column-gap: 4px; row-gap: 0; } td:last-child .otvs-score { justify-content: flex-end; } }
 /* The narrowest phones: room for a "Questionable" tag between the picture and the slot. */
 @container (max-width: 17em) { .otvs-meta { white-space: normal; } }
-@container (max-width: 300px) { .ots-card .otvs-table { --pic: 24px; } .otvs-table :is(th, td):nth-child(2) { width: max(36px, 2.8 * var(--ot-text-xs)); } .otvs-man { column-gap: 4px; } .otvs-name .op-injury { padding-inline: 2px; font-size: var(--ot-text-xs); } }
+@container (max-width: 300px) { .ots-card .otvs-table { --pic: 24px; } .otvs-table :is(th, td):nth-child(2) { width: max(36px, 2.8 * var(--ot-text-xs)); } .otvs-man, td:last-child > .otvs-man { column-gap: 4px; padding-right: 0; } .otvs-pts { font-size: var(--ot-text-lg); } .otvs-name .op-injury { padding-inline: 2px; font-size: var(--ot-text-xs); } }
 /* Large text: the picture stands over the name. */
 @container (max-width: 14em) {
   .otvs-man:not([data-empty]), td:last-child > .otvs-man:not([data-empty]) { grid-template-columns: minmax(0, 1fr); }

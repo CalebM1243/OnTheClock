@@ -53,11 +53,22 @@ export function against(player: LineupPlayerOut): number | null {
 /** "+14.1" or "−4.2": his own sign, whoever's side he is on. */
 const signed = (off: number): string => `${off > 0 ? "+" : "−"}${Math.abs(off).toFixed(1)}`;
 
-function Off({ off }: { readonly off: number }): JSX.Element {
+/** His figure, and for a starter how far it stands from what we expected: a bench man's
+ * day moves nothing. */
+function Score(props: {
+  readonly player: LineupPlayerOut;
+  readonly starter: boolean;
+}): JSX.Element {
+  const off = props.starter ? against(props.player) : null;
   return (
-    <span class="otvs-off" data-up={off > 0 ? "true" : "false"}>
-      <span class="ot-sr">against what we expected: </span>
-      {signed(off)}
+    <span class="otvs-score">
+      <span class="otvs-pts">{figure(props.player).toFixed(1)}</span>
+      {off !== null && (
+        <span class="otvs-off" data-up={off > 0 ? "true" : "false"}>
+          <span class="ot-sr">against what we expected: </span>
+          {signed(off)}
+        </span>
+      )}
     </span>
   );
 }
@@ -101,7 +112,7 @@ export function furthest(seats: MatchupOut["seats"]): {
 function Named({ lead, man }: { readonly lead: string; readonly man: Stood }): JSX.Element {
   return (
     <span class="otvs-stood-one">
-      {lead}: {shortName(man.player.name, man.player.position)},{" "}
+      {lead}: <span class="otvs-stood-who">{shortName(man.player.name, man.player.position)}</span>,{" "}
       <span class="otvs-off" data-up={man.off > 0 ? "true" : "false"}>
         {signed(man.off)}
       </span>{" "}
@@ -157,8 +168,6 @@ function Man(props: {
   const when = seatWhen(player, props.current);
   // A slot that names his position needs no tag for it.
   const position = player.position === slot ? null : player.position;
-  // Starters only: a bench man's day moves nothing.
-  const off = slot === "BN" ? null : against(player);
   return (
     <span class="otvs-man" data-lower={isLower(player, props.other)}>
       <Pic player={player} />
@@ -170,10 +179,7 @@ function Man(props: {
         {stage === "before" && player.injury && <StatusTag status={player.injury} />}
       </strong>
       <span class="otvs-line">
-        <span class="otvs-score">
-          <span class="otvs-pts">{figure(player).toFixed(1)}</span>
-          {off !== null && <Off off={off} />}
-        </span>{" "}
+        <Score player={player} starter={slot !== "BN"} />{" "}
         <span class="otvs-meta">
           {position !== null && (
             <span class="op-pos" data-pos={position}>
