@@ -116,7 +116,9 @@ function teamsText(league: SleeperUserLeague): string {
 
 function SleeperChooser(props: ChooserProps): JSX.Element {
   const [user, setUser] = useState(props.choice?.username ?? props.savedUser ?? "");
-  const typed = (next: string): void => {
+  // People write their name as "@name"; Sleeper's names have no "@".
+  const typed = (written: string): void => {
+    const next = written.replace(/^\s*@/, "");
     setUser(next);
     props.onUserTyped?.(next);
   };
@@ -172,7 +174,11 @@ function FindLeagues(
     props.onSleeper({ leagueId: league.leagueId, username: user.trim(), name: league.name });
   const search = (): void => {
     if (!validUsername(user)) {
-      props.onProblem({ message: "Enter your Sleeper username." });
+      props.onProblem({
+        message: user.includes("@")
+          ? "That's an email, not a username."
+          : "Enter your Sleeper username.",
+      });
       return;
     }
     props.onProblem(null);
