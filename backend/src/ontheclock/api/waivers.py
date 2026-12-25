@@ -19,7 +19,7 @@ from typing import Annotated, Literal
 from weakref import WeakValueDictionary
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path, Query, Request
-from pydantic import Field, ValidationError
+from pydantic import BeforeValidator, Field, ValidationError
 from pydantic.config import JsonDict
 
 from ontheclock.account_data import forget_if_deleted
@@ -63,7 +63,7 @@ from ontheclock.sessions.advice import AdviceService, ProjectionStore, current_d
 from ontheclock.sessions.espn_players import SleeperPlayerList
 from ontheclock.sessions.kept import KeptCopies
 from ontheclock.sessions.sheet import SHEET_SLOTS
-from ontheclock.team_pictures import sleeper_pictures
+from ontheclock.team_pictures import espn_picture, sleeper_pictures
 from ontheclock.trades.espn import espn_trade_league
 from ontheclock.trades.store import get_trade_store_of
 from ontheclock.waivers.addable import Add, add_now_first, look_again
@@ -74,7 +74,13 @@ from ontheclock.waivers.elimination import (
     league_advice,
 )
 from ontheclock.waivers.elimination_sleeper import is_guillotine as is_sleeper_guillotine
-from ontheclock.waivers.espn import EspnWaiverSnapshot, SleeperStatus, kickoffs, season_ended
+from ontheclock.waivers.espn import (
+    MAX_TEAMS,
+    EspnWaiverSnapshot,
+    SleeperStatus,
+    kickoffs,
+    season_ended,
+)
 from ontheclock.waivers.espn_form import LOOK_SECONDS, EspnForm
 from ontheclock.waivers.espn_inputs import EspnInputs
 from ontheclock.waivers.espn_news import (
@@ -1138,6 +1144,26 @@ def _league_name(upload: bytes) -> str | None:
     return (name or "").strip()[:MAX_LEAGUE_NAME].strip() or None
 
 
+class _TeamLogo(ExtensionModel):
+    id: int
+    logo: Annotated[str | None, BeforeValidator(espn_picture)] = None
+
+
+class _TeamLogos(ExtensionModel):
+    """Each team's picture in the extension's upload, only where ESPN hosts it. Read apart
+    from the snapshot, like the league's name, so the January test's read is unchanged."""
+
+    teams: list[_TeamLogo] = Field(default_factory=list, max_length=MAX_TEAMS)
+
+
+def _team_logos(upload: bytes) -> tuple[tuple[int, str], ...]:
+    try:
+        teams = _TeamLogos.model_validate_json(upload).teams
+    except ValidationError:
+        return ()  # the circles keep their letters
+    return tuple((t.id, t.logo) for t in teams if t.logo is not None)
+
+
 def _drafted(snapshot: EspnWaiverSnapshot) -> bool | None:
     """Whether the league has drafted, as far as this read can say. Players on any team
     mean yes. Teams with no players mean "not yet" only in scoring period 1 (ESPN
@@ -1172,7 +1198,7 @@ def _keep_waivers(
         guillotine=is_guillotine(snapshot),
         drafted=_drafted(snapshot),
         name=_league_name(upload),
-        pictures=tuple((t.id, t.logo) for t in snapshot.teams if t.logo is not None),
+        pictures=_team_logos(upload),
     )
     view = guillotine_view(snapshot)
     get_espn_store_of(app).put(

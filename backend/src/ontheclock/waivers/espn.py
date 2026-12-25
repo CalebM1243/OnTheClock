@@ -19,13 +19,12 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Annotated
 
-from pydantic import BeforeValidator, Field, model_validator
+from pydantic import Field, model_validator
 
 from ontheclock.adapters.espn.mapping import LINEUP_SLOTS, POSITIONS, defense_team, nfl_team
 from ontheclock.domain.enums import Position
 from ontheclock.domain.enums import RosterSlot as Slot
 from ontheclock.domain.models import ExtensionModel
-from ontheclock.team_pictures import espn_picture
 from ontheclock.waivers.addable import add_now_first, espn_addable
 from ontheclock.waivers.last_week import with_last_week
 from ontheclock.waivers.live import (
@@ -116,9 +115,6 @@ class EspnSnapshotTeam(ExtensionModel):
     extension didn't send it."""
     losses: Annotated[int, Field(ge=0, le=30)] | None = None
     ties: Annotated[int, Field(ge=0, le=30)] = 0
-    logo: Annotated[str | None, BeforeValidator(espn_picture)] = None
-    """The team's picture, only when it is on ESPN's own picture servers (never a reason
-    to refuse the read); ``None`` from older extensions."""
     starters: Annotated[list[int], Field(max_length=MAX_ROSTER)] | None = None
     """Players set in a starting slot; ``None`` from older extensions."""
     points_for: Annotated[float, Field(ge=0, le=100_000, allow_inf_nan=False)] | None = None
