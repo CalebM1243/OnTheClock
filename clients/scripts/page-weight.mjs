@@ -5,10 +5,79 @@
  * `npm run check:weight` fails when a page goes over its budget in page-weight.json, so a
  * page's code cannot creep back up unnoticed. Budgets are about 25% above the sizes of
  * 12-23; raise one in the same change that adds code on purpose.
+ *
+ * A raise goes in a file of its own, page-weight-raises/<branch>.json, such as
+ * {"league": 620}: the limit is page-weight.json's number plus every raise. Two changes
+ * then never edit the same line, so one merging doesn't make the other conflict.
+ * `npm run weight:raise` writes the file with what this change adds over main.
+ * `node scripts/page-weight.mjs --fold` moves the raises into page-weight.json (the limits
+ * stay the same); do that in a change of its own, when little else is open.
  */
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import {
+    existsSync,
+    mkdirSync,
+    mkdtempSync,
+    readFileSync,
+    readdirSync,
+    rmSync,
+    statSync,
+    symlinkSync,
+    writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { resolve, dirname, join, relative, basename } from "node:path";
 import { gzipSync } from "node:zlib";
+
+const BUDGETS = "page-weight.json";
+const RAISES = "page-weight-raises";
+
+/** The raise files' names, in order; none when the folder is not there. */
+function raiseFiles(folder) {
+    const raises = join(folder, RAISES);
+    if (!existsSync(raises)) return [];
+    return readdirSync(raises)
+        .filter((name) => name.endsWith(".json"))
+        .sort();
+}
+
+/** Every page's limit: its number in `folder`'s page-weight.json plus every raise, leaving
+ * out the raise file named `without`. */
+export function limits(folder, without = null) {
+    const out = JSON.parse(readFileSync(join(folder, BUDGETS), "utf8"));
+    for (const name of raiseFiles(folder)) {
+        if (name === without) continue;
+        const raise = JSON.parse(readFileSync(join(folder, RAISES, name), "utf8"));
+        for (const [page, bytes] of Object.entries(raise)) {
+            if (!Number.isInteger(bytes))
+                throw new Error(`${RAISES}/${name}: "${page}" is not a whole number of bytes`);
+            out[page] = (out[page] ?? 0) + bytes;
+        }
+    }
+    return out;
+}
+
+/** The raise a change needs: for each page over its limit, all the change added to it
+ * (`now` less `before`, never less than what it is over), up to the next 10 bytes. The
+ * whole growth, not only what is over, so that two changes merged one after the other are
+ * still within the limit. */
+export function raiseFor(now, before, limit) {
+    const out = {};
+    for (const [page, bytes] of Object.entries(now).sort()) {
+        const over = bytes - (limit[page] ?? 0);
+        if (over <= 0) continue;
+        const added = bytes - (before[page] ?? 0);
+        out[page] = Math.ceil(Math.max(over, added) / 10) * 10;
+    }
+    return out;
+}
+
+/** Write every raise into page-weight.json and delete the raise files. */
+export function fold(folder) {
+    const sum = limits(folder);
+    writeFileSync(join(folder, BUDGETS), `${JSON.stringify(sum, null, 2)}\n`);
+    for (const name of raiseFiles(folder)) rmSync(join(folder, RAISES, name));
+}
 
 /** Files a page's HTML pulls in before first paint: scripts, preloads and style sheets. */
 export function referencedFiles(html) {
@@ -91,19 +160,68 @@ function weigh(files, seen, later) {
     return bytes;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
-    const dist = resolve(import.meta.dirname, "../dist/dashboard");
-    const budgets = JSON.parse(
-        readFileSync(resolve(import.meta.dirname, "page-weight.json"), "utf8"),
-    );
-    const weights = pageWeights(dist);
+/** The fonts' bytes beside every page's weight, all of a built dist/dashboard. */
+function measure(dist) {
+    const fonts = readdirSync(resolve(dist, "fonts"))
+        .filter((name) => name.endsWith(".woff2"))
+        .reduce((sum, name) => sum + statSync(resolve(dist, "fonts", name)).size, 0);
+    return { ...pageWeights(dist), fonts };
+}
+
+/** Build this checkout and the commit it branched from main at, and write this branch's
+ * raise file. */
+function writeRaise() {
+    const clients = resolve(import.meta.dirname, "..");
+    const git = (...args) => execFileSync("git", args, { cwd: clients, encoding: "utf8" }).trim();
+    const build = (folder) =>
+        execFileSync("npm", ["run", "build:dashboard"], {
+            cwd: folder,
+            stdio: "ignore",
+            shell: process.platform === "win32",
+        });
+    const branch = git("rev-parse", "--abbrev-ref", "HEAD").replace(/[^A-Za-z0-9]+/g, "-");
+    const base = git("merge-base", "HEAD", "origin/main");
+    // A file of this name that main already has belongs to an earlier change: leave it.
+    let name = `${branch}.json`;
+    for (let n = 2; git("ls-tree", base, `scripts/${RAISES}/${name}`) !== ""; n += 1)
+        name = `${branch}-${n}.json`;
+    build(clients);
+    const now = measure(resolve(clients, "dist/dashboard"));
+    const work = mkdtempSync(join(tmpdir(), "weight-base-"));
+    let before;
+    try {
+        git("worktree", "add", "--detach", work, base);
+        symlinkSync(
+            resolve(clients, "node_modules"),
+            join(work, "clients/node_modules"),
+            "junction",
+        );
+        build(join(work, "clients"));
+        before = measure(join(work, "clients/dist/dashboard"));
+    } finally {
+        git("worktree", "remove", "--force", work);
+    }
+    const raise = raiseFor(now, before, limits(import.meta.dirname, name));
+    const file = resolve(import.meta.dirname, RAISES, name);
+    if (Object.keys(raise).length === 0) {
+        rmSync(file, { force: true });
+        console.log("Every page is within its limit: no raise needed.");
+        return;
+    }
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, `${JSON.stringify(raise, null, 2)}\n`);
+    console.log(`Wrote ${relative(clients, file)}: ${JSON.stringify(raise)}`);
+}
+
+function check() {
+    const budgets = limits(import.meta.dirname);
+    const weights = measure(resolve(import.meta.dirname, "../dist/dashboard"));
     let bad = 0;
     // The fonts are cached for a year and shared by every page: one budget of their own.
     const fontLimit = budgets.fonts;
     delete budgets.fonts;
-    const fontBytes = readdirSync(resolve(dist, "fonts"))
-        .filter((name) => name.endsWith(".woff2"))
-        .reduce((sum, name) => sum + statSync(resolve(dist, "fonts", name)).size, 0);
+    const fontBytes = weights.fonts;
+    delete weights.fonts;
     const fontsOver = fontLimit === undefined || fontBytes > fontLimit;
     if (fontsOver) bad += 1;
     console.log(
@@ -123,5 +241,15 @@ if (import.meta.url === `file://${process.argv[1]}`) {
             bad += 1;
         }
     }
+    if (bad > 0)
+        console.log(
+            "Added on purpose? `npm run weight:raise` writes the raise (don't edit the json).",
+        );
     process.exit(bad === 0 ? 0 : 1);
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+    if (process.argv.includes("--raise")) writeRaise();
+    else if (process.argv.includes("--fold")) fold(import.meta.dirname);
+    else check();
 }
