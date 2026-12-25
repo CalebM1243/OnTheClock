@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import json
 import time
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 
+from ontheclock.api import story as story_api
 from ontheclock.main import create_app
 from ontheclock.research.costs import LIST_PRICES
 from ontheclock.research.live import LiveBudget, LiveSettings
@@ -272,3 +274,23 @@ def test_claudes_version_is_the_owners_alone_until_opened(tmp_path: Path) -> Non
             seen.append(answer.json()["written"])
         assert seen[0] is None
         assert seen[1]["state"] == "writing"
+
+
+def test_a_week_with_a_two_week_matchup_keeps_the_built_in_recap(
+    league: FakeSleeperAPI,  # noqa: F811
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    league.responses["/state/nfl"] = {"season": "2026", "season_type": "regular", "week": 3}
+    choose = story_api.choose
+
+    def two_weeks(*args: Any) -> Any:
+        facts = choose(*args)
+        assert facts.games
+        return replace(facts, games=tuple(replace(g, half=2) for g in facts.games))
+
+    monkeypatch.setattr(story_api, "choose", two_weeks)
+    with _api() as api:
+        fake = _with_writer(api, tmp_path, 1)
+        assert api.get(ROUTE, params={"style": "roast"}, headers=OURS).json()["written"] is None
+        assert fake.counts == []

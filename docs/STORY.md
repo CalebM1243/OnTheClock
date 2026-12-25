@@ -190,6 +190,9 @@ for any part that didn't pass the check, and for a failed or capped writing.
   `_MONTH_CAP`. It stops by itself when the price list in `research/costs.py` is over
   45 days old. `/healthz` says `storyWriting`.
 
+A week with a two-week playoff matchup keeps the built-in recap and offers no choice: the
+facts sheet carries only one week's points, and such a matchup is won over both.
+
 ### Before turning it on
 
 ```

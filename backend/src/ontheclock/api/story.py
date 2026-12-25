@@ -335,6 +335,10 @@ def _written(
     writer: StoryWriter | None = getattr(request.app.state, "story_writer", None)
     if writer is None or not writer.on or not feature_on(request, RECAP_AI):
         return story
+    # A two-week matchup is won over both weeks, which the facts sheet doesn't carry:
+    # such a week keeps the built-in recap.
+    if any(game.half is not None for game in facts.games):
+        return story
     if style is None:
         out = WrittenOut(state="none", style=None)
     else:
