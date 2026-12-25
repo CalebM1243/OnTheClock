@@ -91,7 +91,8 @@ describe("the list", () => {
   it("with nothing done says what to do first and shows the date in the reader's time zone", () => {
     const list = readyList(input({ facts: undefined }));
     expect(list.done).toBe(false);
-    expect(list.date).toBe("No date set on ESPN yet");
+    expect(list.date).toBe(""); // never read here: no date is claimed, and nothing is counted
+    expect(list.checked).toBe(false);
     expect(marks(input({ facts: undefined }))).toEqual([
       expect.stringMatching(/^todo:No read of this league from ESPN yet/),
       "done:Scoring and lineup set: half PPR",
@@ -177,8 +178,17 @@ describe("the list", () => {
     expect(list.items.map((i) => i.text).join(" | ")).not.toMatch(/draft spot/i);
     expect(list.items[0]?.text).toBe("League read from Sleeper 2 days ago");
     expect(list.items.at(-2)?.text).toBe("No finished practice draft yet.");
-    expect(readyList(input({ setup: sleeper, facts: undefined })).date).toBe(
+    expect(readyList(input({ setup: sleeper, facts: undefined })).date).toBe("");
+    // A read that left the date out altogether says the same, and doesn't throw.
+    const without = { ...facts(), dateMs: undefined as unknown as null };
+    expect(readyList(input({ setup: sleeper, facts: without })).date).toBe(
       "No date set on Sleeper yet",
+    );
+    const none = readyList(input({ setup: sleeper, facts: facts({ dateMs: null }) }));
+    expect(none.date).toBe("No date set on Sleeper yet"); // read, and it had none
+    expect(none.checked).toBe(true);
+    expect(readyList(input({ setup: sleeper, facts: facts() })).date).toMatch(
+      /^Your draft: Fri, Aug 27/,
     );
     expect(marks(input({ setup: sleeper, facts: undefined }))[0]).toMatch(/Fill in from Sleeper/);
   });
@@ -484,6 +494,40 @@ describe("on the other pages", () => {
     );
     const link = await screen.findByRole("link", { name: /Get ready: 2 things left/ });
     expect(link.getAttribute("href")).toBe("/app/board/");
+  });
+
+  it("on the Draft page, a Sleeper league never read says so, with no date or count; the ESPN note goes under the link box", async () => {
+    const store = new Memory();
+    saveSetup(store, { ...espn, source: { kind: "sleeper", id: "9" }, platform: "sleeper" });
+    render(
+      <App
+        serverUrl="https://draft.example"
+        storage={store}
+        loadAccount={() => Promise.resolve({ google: false, signedIn: false, email: null })}
+      />,
+    );
+    const link = await screen.findByRole("link", { name: "Get ready for your draft" });
+    expect(link.getAttribute("href")).toBe("/app/board/");
+    expect(screen.queryByText(/No date set/)).toBeNull();
+    expect(screen.queryByText(/things left/)).toBeNull();
+  });
+
+  it("on the Draft page, an ESPN league that was read no longer gets the install link", async () => {
+    const store = new Memory();
+    saveSetup(store, espn);
+    rememberFacts(store, "espn:111", facts());
+    render(
+      <App
+        serverUrl="https://draft.example"
+        storage={store}
+        loadAccount={() => Promise.resolve({ google: false, signedIn: true, email: "a@b.c" })}
+        readFeeds={() =>
+          Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ feeds: [] }) })
+        }
+      />,
+    );
+    await screen.findByText(/Your ESPN draft appears here when you open the draft room/);
+    expect(screen.queryByText("Get the extension")).toBeNull();
   });
 
   it("leaves the Draft page as it was with no league chosen, or once it has drafted", async () => {
