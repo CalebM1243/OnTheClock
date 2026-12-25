@@ -43,6 +43,9 @@ export const PRACTICE_CSS = `
 .otp-yours { background: linear-gradient(100deg, var(--ot-accent-bg), var(--ot-surface) 75%); color: var(--ot-text); box-shadow: var(--ot-lead-shadow); }
 .otp-yours strong { color: var(--ot-accent-text); }
 .otp-done { background: var(--ot-good-bg); color: var(--ot-good); }
+/* During a draft these pages have no .ots-frame, which gives this line its height elsewhere. */
+.otp-draft .ots-about > summary { display: flex; align-items: center; min-height: var(--ot-control); cursor: pointer; }
+@media (forced-colors: active) { #app .otd-setup button[type="submit"], .otp-draft .otp-advised button { border: 1px solid ButtonBorder; } }
 .otp-note { margin: 0; color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .otp-filters { display: flex; flex-direction: column; gap: 8px; }
 .otp-filters input { height: 48px; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-field); background: var(--ot-inset); color: var(--ot-text); padding: 0 14px; font: inherit; font-size: var(--ot-text-md); box-sizing: border-box; }

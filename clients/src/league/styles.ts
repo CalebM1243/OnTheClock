@@ -120,8 +120,7 @@ export const LEAGUE_CSS = `
 .otl-tabs button { flex: 1 1 auto; padding: 0 var(--ot-space-1); }
 @media ${WIDE_FROM} { .otl-tabs button { flex: none; padding: 0 var(--ot-space-5); } }
 .otl-menu { display: flex; flex-direction: column; gap: var(--ot-space-4); }
-.otl-menu h2, .otl-menu h3 { margin: 0; }
-.otl-menu h3 { color: var(--ot-muted); font-size: var(--ot-text-sm); font-weight: 600; }
+.otl-menu h2 { margin: 0; color: var(--ot-muted); font-size: var(--ot-text-sm); font-weight: 600; }
 .otl-menu-group { display: flex; flex-direction: column; gap: var(--ot-space-2); }
 .otl-menu ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .ots-frame .otl-menu button { display: flex; flex-direction: row; align-items: center; gap: var(--ot-space-3); width: 100%; min-height: var(--ot-control); padding: var(--ot-space-2) 0; box-sizing: border-box; border: 0; border-bottom: 1px solid var(--ot-line); border-radius: 0; white-space: normal; background: transparent; color: var(--ot-text); font: inherit; text-align: left; cursor: pointer; }

@@ -119,7 +119,7 @@ export const SITE_NAV_CSS = `
 .ot-sitenav a.ot-sitenav-account { margin-left: 10px; position: relative; }
 .ot-sitenav a.ot-sitenav-account::before { content: ""; position: absolute; left: -6px; top: 10px; bottom: 10px; width: 1px; background: var(--ot-line-strong); }
 .ot-sitenav a:hover { color: var(--ot-text, #f8f1e6); background: var(--ot-raised, #33251f); }
-.ot-sitenav a[aria-current="page"] { color: var(--ot-text, #f8f1e6); background: var(--ot-raised, #33251f); font-weight: 650; box-shadow: inset 0 -2px 0 var(--ot-accent, #ffb224); }
+.ot-sitenav a[aria-current="page"] { color: var(--ot-text, #f8f1e6); background: var(--ot-raised, #33251f); font-weight: 650; box-shadow: inset 0 -2px 0 var(--ot-accent-mark, #ffb224); }
 .ot-sitenav a:focus-visible, .ot-sitenav button.ot-sitenav-btn:focus-visible { outline: 2px solid var(--ot-focus, #9cc4ff); outline-offset: -2px; }
 .ot-sitenav button.ot-sitenav-btn { display: none; }
 @media (max-width: 720px) {
@@ -131,6 +131,8 @@ export const SITE_NAV_CSS = `
   .ot-sitenav-list a.ot-sitenav-account { margin: 6px 0 0; border-top: 1px solid var(--ot-line); border-radius: 0 0 var(--ot-radius-md) var(--ot-radius-md); }
   .ot-sitenav a.ot-sitenav-account::before { display: none; }
 }
+/* A contrast theme drops the fill, the shadow and the shade that mark the page you are on. */
+@media (forced-colors: active) { :is(.ot-sitenav, .ot-sitefoot) a[aria-current="page"] { background: Highlight; color: HighlightText; forced-color-adjust: none; } }
 .ot-sitefoot { display: flex; flex-wrap: wrap; gap: 2px 4px; justify-content: center; margin-top: var(--ot-space-4, 16px); padding-top: var(--ot-space-3, 12px); border-top: 1px solid var(--ot-line, #2a323c); font-size: var(--ot-text-sm); }
 .ot-sitefoot a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; color: var(--ot-muted, #9aa6b2); text-decoration: none; }
 /* A phone: all four in one row, or two by two where they do not fit; never one left over. */

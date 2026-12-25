@@ -68,6 +68,7 @@ export const DYNASTY_CSS = `
 .otdy-valcell strong { display: block; font-size: var(--ot-text-lg); font-variant-numeric: tabular-nums; }
 .otdy-bar { display: inline-block; width: 80px; height: 4px; border-radius: 2px; background: var(--ot-line); overflow: hidden; }
 .otdy-bar i { display: block; height: 100%; background: var(--ot-accent-mark); }
+@media (forced-colors: active) { .otdy-bar, .otdy-bartrack { border: 1px solid CanvasText; } .otdy-bartrack .otdy-bar i, .otdy-bar i, .otdy-barrow .otdy-bartrack i { forced-color-adjust: none; background: CanvasText; } .ots-frame .otdy-tick { fill: CanvasText; } }
 .otdy-short { display: none; }
 /* Wide enough for a long bar: it fills the row from beside the name to the number. */
 @media (min-width: 700px) {

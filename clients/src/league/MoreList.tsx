@@ -24,7 +24,7 @@ export function MoreList(
     <section class="ots-card otl-menu" aria-labelledby={MORE_TITLE_ID}>
       {moreGroups(guillotine).map((group) => (
         <div key={group.title} class="otl-menu-group">
-          <h3>{group.title}</h3>
+          <h2>{group.title}</h2>
           <ul>
             {group.items.map(({ tab, about, icon }) => (
               <li key={tab.id}>

@@ -528,6 +528,12 @@ describe("trades worth offering", () => {
     expect(checked.join()).toMatch(/Wide One.*Other Back/);
   });
 
+  it("names the two team pickers apart", async () => {
+    show(server(IDEAS).fetch);
+    expect(await screen.findByRole("combobox", { name: "You give: team" })).toBeTruthy();
+    expect(screen.getByRole("combobox", { name: "You get: team" })).toBeTruthy();
+  });
+
   it("names who would have to be dropped, only when someone would", async () => {
     const [idea] = IDEAS.ideas;
     const drops = [p("w1", "Spare Guy", "WR", 5)];

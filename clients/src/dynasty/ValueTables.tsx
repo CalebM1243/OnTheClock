@@ -6,6 +6,7 @@ import type { ComponentChildren, JSX } from "preact";
 import { useState } from "preact/hooks";
 
 import type { DynastyValuedPlayer, DynastyTradeValues } from "../core/api.gen";
+import { useAddedRows } from "../ui/added-rows";
 import { PlayerCell, PlayerPic } from "../ui/PlayerPic";
 import { Tap } from "../player/Tap";
 import { tappedDynasty } from "./facts";
@@ -125,6 +126,7 @@ function PlayerTable(props: {
   const [limit, setLimit] = useState(PAGE);
   const all = filterPlayers(props.players, text, position, props.players.length);
   const shown = all.slice(0, limit);
+  const goToAdded = useAddedRows(shown.length);
   const topValue = Math.max(1, ...props.players.map((p) => p.value));
   return (
     <section class="ots-card" aria-label="Player values">
@@ -163,7 +165,14 @@ function PlayerTable(props: {
       <PlayerRows shown={shown} all={props.players} topValue={topValue} />
       {shown.length === 0 ? <p class="ots-meaning">No player matches.</p> : null}
       {all.length > shown.length && (
-        <button type="button" class="ot-btn otdy-more" onClick={() => setLimit((n) => n + PAGE)}>
+        <button
+          type="button"
+          class="ot-btn otdy-more"
+          onClick={(event) => {
+            goToAdded(event.currentTarget, shown.length);
+            setLimit(limit + PAGE);
+          }}
+        >
           Show more
         </button>
       )}

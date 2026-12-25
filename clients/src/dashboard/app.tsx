@@ -620,6 +620,7 @@ export function App(props: AppProps): JSX.Element {
   }
   return (
     <DraftPlayers place="rail">
+      <h1 class="ot-sr">Live draft</h1>
       <LivePanel
         wholePage
         theme={siteTheme}

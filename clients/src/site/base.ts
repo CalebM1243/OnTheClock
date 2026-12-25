@@ -155,7 +155,7 @@ const SWITCHES = `
 @media (pointer: coarse) { .ot-seg button, .otl-platforms button { min-height: 40px; } }
 @media (max-width: 359px) { .ot-seg { display: flex; } .ot-seg button { flex: 1 1 auto; min-width: 0; padding: 0 var(--ot-space-2); } }
 /* In a Windows contrast theme the chosen one takes the system's highlight. */
-@media (forced-colors: active) { .ot-seg button[aria-pressed="true"], .otl-platforms button[aria-pressed="true"], .ot-chips button[aria-pressed="true"] { background: Highlight; color: HighlightText; border-color: Highlight; forced-color-adjust: none; } }
+@media (forced-colors: active) { .ot-seg button[aria-pressed="true"], .ot-seg button[aria-checked="true"], .ot-seg label:has(input:checked), .otl-platforms button[aria-pressed="true"], .ot-chips button[aria-pressed="true"], button.otb-chip[aria-pressed="true"] { background: Highlight !important; color: HighlightText !important; border-color: Highlight !important; forced-color-adjust: none; } }
 
 .ot-tabbar { display: flex; gap: var(--ot-space-1); overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--ot-line); margin: 0; padding: 0; max-width: 100vw; box-sizing: border-box; }
 .ot-tabbar::-webkit-scrollbar { display: none; }
@@ -167,7 +167,7 @@ const SWITCHES = `
 .ot-tabbar button:focus-visible { outline-offset: -2px; }
 /* The smallest phones, in a wide system font: tabs keep 8 px between them. */
 @media (max-width: 340px) { .ot-tabbar { gap: var(--ot-space-2); } .ot-tabbar button { padding-left: var(--ot-space-2); padding-right: var(--ot-space-2); } }
-@media (forced-colors: active) { .ot-tabbar button { border-bottom-color: Canvas; } .ot-tabbar button[aria-pressed="true"], .ot-tabbar button[aria-selected="true"], .ot-tabbar button::after { border-bottom-color: Highlight; } }
+@media (forced-colors: active) { .ot-tabbar button { border-bottom-color: Canvas; } .ot-tabbar button[aria-pressed="true"], .ot-tabbar button[aria-selected="true"], .ot-tabbar button[aria-pressed="true"]::after, .ot-tabbar button[aria-selected="true"]::after { border-bottom-color: Highlight; } }
 `;
 
 /** Small shared pieces: badges, positive/negative numbers, empty states. */
