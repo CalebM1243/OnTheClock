@@ -74,7 +74,7 @@ describe("practice drafts and the prep-board tags", () => {
     const channels = await start(() => Promise.resolve(tags));
     await waitFor(() => expect(channels).toHaveLength(1));
     for (const message of RECORDED) channels[0]!.onMessage(message as never);
-    await screen.findByText("Best pick: Player 5");
+    await screen.findByText("You're on the clock. Best pick: Player 5");
     await waitFor(() => {
       expect(document.querySelector('.otc-tag[data-tag="target"]')?.textContent).toBe("Target");
       expect(document.querySelector('.otc-tag[data-tag="avoid"]')?.textContent).toBe("Avoid");
@@ -85,7 +85,7 @@ describe("practice drafts and the prep-board tags", () => {
     const channels = await start(() => Promise.resolve(null));
     await waitFor(() => expect(channels).toHaveLength(1));
     for (const message of RECORDED) channels[0]!.onMessage(message as never);
-    await screen.findByText("Best pick: Player 5");
+    await screen.findByText("You're on the clock. Best pick: Player 5");
     expect(document.querySelector(".otc-tag")).toBeNull();
   });
 
