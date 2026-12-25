@@ -426,6 +426,24 @@ def test_a_read_that_never_returns_is_a_failed_read(monkeypatch: pytest.MonkeyPa
     assert found == Read(failed=True)
 
 
+def test_a_league_name_that_never_comes_does_not_cost_the_check(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The name is read last: with the pages slow (after a restart, say) the league is
+    still checked before kickoff, under the person's team name."""
+
+    async def never(account: int) -> list[Any]:
+        await asyncio.sleep(30)
+        return []
+
+    monkeypatch.setattr(espn, "NAME_SECONDS", 0.05)
+    monkeypatch.setattr(espn, "READ_SECONDS", 5.0)
+    found = read(kept(), news(), never)
+    assert not found.failed
+    assert found.week is not None
+    assert found.week.league_name == ""
+
+
 def test_a_team_knocked_out_is_not_reported_as_unchecked() -> None:
     out = replace(espn_week(EspnWaiverSnapshot.model_validate(SNAPSHOT), NOW), out=True)
     out = replace(out, mine=replace(out.mine, starters=None))
