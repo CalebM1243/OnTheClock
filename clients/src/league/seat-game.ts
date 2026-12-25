@@ -27,6 +27,7 @@ export function seatWhen(player: LineupPlayerOut, current: boolean): string {
   if (stage === "before") {
     return typeof player.kickoff === "string" ? dayAndTime(player.kickoff) : "";
   }
-  if (stage === "done") return "final";
+  // One sitting out has nothing left, but his club's game may not be over yet.
+  if (stage === "done") return satOut(player) && player.game?.state === "on" ? "" : "final";
   return stage === "playing" && current ? "playing" : "locked";
 }

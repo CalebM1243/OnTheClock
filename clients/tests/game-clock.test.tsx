@@ -63,6 +63,13 @@ describe("under a starter's face", () => {
       ...more,
     }) as LineupPlayerOut;
 
+  it("says nothing of final for one sitting out while his club still plays", () => {
+    const sat = { injury: "IR", scored: 0, low: 0, high: 0, projected: 0 };
+    expect(faceScore(player({ ...sat, game: game() }), true).when).toBe("");
+    const over = game({ state: "over", time: null });
+    expect(faceScore(player({ ...sat, game: over }), true).when).toBe("final");
+  });
+
   it("shows the clock where it said playing", () => {
     expect(faceScore(player({}), true)).toMatchObject({ when: "playing", live: true });
     expect(faceScore(player({ game: game() }), true)).toMatchObject({
