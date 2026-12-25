@@ -190,6 +190,12 @@ function SeeTeam({ teamPage }: { readonly teamPage: string | null }) {
   );
 }
 
+/** A dynasty team is built for years, so say which one the grades are for. */
+function OnlySeason({ season }: { readonly season: string | null }) {
+  if (season === null) return null;
+  return <span class="otc-report-mine-sub">For the {season} season only.</span>;
+}
+
 function MyTeam(props: {
   readonly row: ReportTeamRow;
   readonly report: ReportView;
@@ -204,6 +210,7 @@ function MyTeam(props: {
           {row.name === YOU ? null : <span class="otc-label">Your team</span>}
           <span class="otc-report-mine-name">{row.name === YOU ? "Your team" : row.name}</span>
           <span class="otc-report-mine-sub">{report.headline}</span>
+          <OnlySeason season={report.onlySeason} />
         </div>
       </div>
       <Details row={row} actions={<SeeTeam teamPage={props.teamPage} />} />
@@ -287,7 +294,9 @@ export function ReportTab(props: {
     <div class="otc-fade">
       {report.mine !== null ? (
         <MyTeam row={report.mine} report={report} teamPage={props.teamPage ?? null} />
-      ) : null}
+      ) : (
+        <OnlySeason season={report.onlySeason} />
+      )}
       <section aria-label="Power ranking">
         <div class="otc-report-head">
           <span class="otc-label">Power ranking</span>

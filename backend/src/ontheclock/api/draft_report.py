@@ -90,7 +90,7 @@ class SeasonDraftTeam(DomainModel):
     best: SeasonDraftPick | None
     worst: SeasonDraftPick | None
     out_week: int | None = Field(
-        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED_WHEN_OFF
     )
     """The week a team in a guillotine league went out."""
 
@@ -133,6 +133,10 @@ class SeasonDraftReport(DomainModel):
     team_names: dict[str, str] = Field(default_factory=dict)
     """Team number (as text) to the name the platform shows; missing = "Team N"."""
     read_at: datetime | None = None
+    only_season: str | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED_WHEN_OFF
+    )
+    """Set in a dynasty league: the one season these grades are for."""
 
     @classmethod
     def of(
@@ -156,6 +160,7 @@ class SeasonDraftReport(DomainModel):
             ],
             team_names={str(k): v for k, v in (team_names or {}).items()},
             read_at=read_at,
+            only_season=card.only_season,
         )
 
 

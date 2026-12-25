@@ -109,6 +109,14 @@ def test_a_whole_league_is_graded_with_its_draft() -> None:
     assert [p.slot for p in draft.picks] == [1, 2]
 
 
+def test_only_a_dynasty_league_s_draft_grades_name_their_season() -> None:
+    for kind, season in ((2, "2026"), (0, None), (1, None)):
+        service = _service(_Client(_with_draft(_league(type=kind), "snake")))
+        draft = asyncio.run(service.draft(LEAGUE))
+        assert draft is not None
+        assert draft.only_season == season
+
+
 def test_an_auction_draft_ranks_by_price() -> None:
     service = _service(_Client(_with_draft(_league(), "auction")))
     draft = asyncio.run(service.draft(LEAGUE))

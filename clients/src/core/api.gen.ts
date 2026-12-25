@@ -1726,6 +1726,7 @@ export interface SeasonDraftReport {
   readonly busts: readonly SeasonDraftPick[];
   readonly curve: readonly SeasonDraftCurvePoint[];
   readonly kind: "snake" | "auction";
+  readonly onlySeason?: string;
   readonly picks: readonly SeasonDraftPick[];
   readonly readAt: string | null;
   readonly roundBests: readonly SeasonDraftRound[];

@@ -121,6 +121,9 @@ class DraftCard:
     round_bests: tuple[RoundBest, ...]
     clubs: Mapping[str, str] = field(default_factory=dict)
     """Each drafted player's NFL team, where the platform gives it."""
+    only_season: str | None = None
+    """A dynasty league's season: the grades are for that one year of teams built for
+    several. ``None`` in any other league, and where the platform can't say."""
 
 
 def grade_draft(

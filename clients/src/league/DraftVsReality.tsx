@@ -180,6 +180,7 @@ export function ReportView(props: { readonly report: SeasonDraftReport; readonly
           <h2 id="otv-teams-title" data-page-heading>
             Draft grades in hindsight
           </h2>
+          {report.onlySeason && <p class="otl-note">For the {report.onlySeason} season only.</p>}
           <TeamGrades report={report} names={names} auction={auction} />
           <More label="How the grades work">
             <p class="otl-note">

@@ -22,7 +22,7 @@ from ontheclock.adapters.sleeper.team_names import read_team_names
 from ontheclock.adapters.sleeper.weeks import read_week, with_set_scores
 from ontheclock.domain.enums import Position
 from ontheclock.domain.nfl import normalize_position
-from ontheclock.inseason.seasons import LeagueSeason
+from ontheclock.inseason.seasons import LeagueKindCode, LeagueSeason
 from ontheclock.luck.compute import Standing, luck_of
 from ontheclock.transactions.draft import DraftCard, grade_draft, picks_of
 from ontheclock.transactions.extras import extras_of
@@ -201,7 +201,9 @@ class TransactionService:
                 )
         if graded is not None:
             clubs = {p.player: teams[p.player] for p in graded.picks if p.player in teams}
-            graded = replace(graded, clubs=clubs)
+            dynasty = league_season.kind is LeagueKindCode.DYNASTY
+            only = league_season.season if dynasty else None
+            graded = replace(graded, clubs=clubs, only_season=only)
 
         def about(player: str) -> tuple[str | None, str | None]:
             return positions.get(player), teams.get(player)

@@ -9191,6 +9191,18 @@
       "title": "Kind",
       "type": "string"
      },
+     "onlySeason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Onlyseason",
+      "x-omitted": true
+     },
      "picks": {
       "items": {
        "$ref": "#/components/schemas/SeasonDraftPick"

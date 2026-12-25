@@ -360,3 +360,13 @@ describe("a knocked-out team (#1579)", () => {
     expect(document.body.textContent).not.toMatch(/out in week|weeks it was in/i);
   });
 });
+
+describe("a dynasty league (#1579)", () => {
+  it("says which season the grades are for, and no other league does", () => {
+    render(<ReportView report={{ ...REPORT, onlySeason: "2027" }} names={{}} />);
+    expect(screen.getByText("For the 2027 season only.")).toBeTruthy();
+    cleanup();
+    render(<ReportView report={REPORT} names={{}} />);
+    expect(screen.queryByText(/season only/)).toBeNull();
+  });
+});
