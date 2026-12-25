@@ -46,7 +46,12 @@ RULES: dict[str, tuple[str, str | None]] = {
         + re.escape("backend/src/ontheclock/alerts_push/store.py")
         + "|"
         # This week's test reads the words of a lineup note from the server.
-        + re.escape("backend/src/ontheclock/api/lineup.py"),
+        + re.escape("backend/src/ontheclock/api/lineup.py")
+        + "|"
+        # The search description test reads the listing, the calculator's test the cases.
+        + re.escape("backend/src/ontheclock/api/search.py")
+        + "|"
+        + re.escape("backend/tests/fixtures/guillotine_cases.json"),
     ),
     # The same files, for the job that runs both in a real browser.
     "browser": (
@@ -81,7 +86,10 @@ RULES: dict[str, tuple[str, str | None]] = {
         + "|"
         + re.escape("clients/tests/fixtures/name-search-cases.json")
         + "|"
-        + re.escape("clients/src/site/theme-init.js"),
+        + re.escape("clients/src/site/theme-init.js")
+        + "|"
+        # A listed page must be a page of the build: its folder's index.html.
+        + r"clients/src/dashboard/[\w.-]+(?:/index\.html)?",
     ),
     # The real drafts in backend/tests, through the Python server and nothing else.
     "replay": (_under("clients", "deploy", ".railway") + r"|\.dockerignore", None),

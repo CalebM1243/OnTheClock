@@ -369,27 +369,27 @@ export async function loadEspnNames(
   return names;
 }
 
-/** Whether a Sleeper league is a guillotine one; `false` when the server can't say,
- * so a tab is never hidden on a failed read. Never throws. */
+/** Whether a Sleeper league is a guillotine one; `null` when the server can't say, so a page
+ * is never hidden on a failed read. Never throws. */
 export async function loadSleeperGuillotine(
   fetchFn: LeagueFetch,
   baseUrl: string,
   token: string,
   leagueId: string,
   timeoutMs = LOAD_TIMEOUT_MS,
-): Promise<boolean> {
-  const result = await request<{ kind: "ok"; guillotine: boolean }>(
+): Promise<boolean | null> {
+  const result = await request<{ kind: "ok"; guillotine: boolean | null }>(
     fetchFn,
     baseUrl,
     token,
     `/api/v1/sleeper/leagues/${encodeURIComponent(leagueId)}/format`,
     async (answer) => {
       const body = (await answer.json()) as { guillotine?: unknown } | null;
-      return { kind: "ok", guillotine: answer.status === 200 && body?.guillotine === true };
+      return { kind: "ok", guillotine: answer.status === 200 ? body?.guillotine === true : null };
     },
     timeoutMs,
   );
-  return result.kind === "ok" && result.guillotine;
+  return result.kind === "ok" ? result.guillotine : null;
 }
 
 function looksLikeKept(value: unknown): value is EspnLeagueKept {

@@ -1,20 +1,66 @@
 /** The cheat sheet's own settings: whose scoring its numbers use, and the lineup slot by
  * slot. The league itself (size, scoring, draft spot...) is in "Your league" above. */
-import type { JSX } from "preact";
+import type { ComponentChildren, JSX } from "preact";
+import { useState } from "preact/hooks";
 
 import type { SheetSettings } from "../core/api.gen";
-import { type LeagueSetup, sheetSettings } from "../site/league-setup";
+import { benchOf, sheetSettings, type LeagueSetup } from "../site/league-setup";
 import { MAX_STARTERS, SHEET_SLOTS, startersIn, type Slots } from "./settings";
+
+/** The line under the league's row: what the sheet uses that the row doesn't say. */
+export function usedLine(setup: LeagueSetup): string {
+  const bench = benchOf(setup.slots);
+  const rounds = startersIn(setup.slots) + bench;
+  return [...(setup.auction ? [] : [`${rounds} rounds`]), `${bench} bench`].join(", ");
+}
+
+/** The draft spot, when nobody has said it: the same list as Practice. */
+function SpotPicker(props: {
+  readonly setup: LeagueSetup;
+  readonly onSetup: (setup: LeagueSetup) => void;
+}): JSX.Element | null {
+  const { setup, onSetup } = props;
+  // Kept on the page once shown, so a wrong tap can be taken back.
+  const [asked] = useState(setup.slot === 0);
+  if (setup.auction || (!asked && setup.slot !== 0)) return null;
+  return (
+    <label class="cs-spot">
+      Draft spot
+      <select
+        value={String(setup.slot)}
+        onChange={(e) => onSetup({ ...setup, slot: Number(e.currentTarget.value) })}
+      >
+        <option value="0">Not set yet</option>
+        {Array.from({ length: setup.teams }, (_, i) => (
+          <option key={i + 1} value={String(i + 1)}>
+            Spot {i + 1}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
 
 export function SettingsForm(props: {
   readonly setup: LeagueSetup;
   readonly onSetup: (setup: LeagueSetup) => void;
   readonly onMake: (settings: SheetSettings) => Promise<void>;
+  /** With a league chosen the settings are folded away under "Change settings", with
+   * what else goes there (the choice of a Sleeper draft). */
+  readonly folded?: ComponentChildren;
 }): JSX.Element {
-  const { setup, onSetup } = props;
-  const slots: Slots = setup.slots;
-  const starters = startersIn(slots);
+  const { setup, onSetup, folded } = props;
+  const starters = startersIn(setup.slots);
   const fits = starters >= 1 && starters <= MAX_STARTERS;
+  const fields = <Fields setup={setup} onSetup={onSetup} starters={starters} />;
+  const make = (
+    <>
+      <SpotPicker setup={setup} onSetup={onSetup} />
+      <button type="submit" class="cs-make" disabled={!fits}>
+        Make my sheet
+      </button>
+    </>
+  );
   return (
     <form
       class="cs-settings"
@@ -23,6 +69,37 @@ export function SettingsForm(props: {
         if (fits) void props.onMake(sheetSettings(setup));
       }}
     >
+      {folded === undefined ? (
+        <>
+          {fields}
+          {make}
+        </>
+      ) : (
+        <>
+          <p class="cs-used">{usedLine(setup)}</p>
+          {make}
+          <details class="cs-fold" open={fits ? undefined : true}>
+            <summary>Change settings</summary>
+            <div class="cs-settings">
+              {folded}
+              {fields}
+            </div>
+          </details>
+        </>
+      )}
+    </form>
+  );
+}
+
+function Fields(props: {
+  readonly setup: LeagueSetup;
+  readonly onSetup: (setup: LeagueSetup) => void;
+  readonly starters: number;
+}): JSX.Element {
+  const { setup, onSetup, starters } = props;
+  const slots: Slots = setup.slots;
+  return (
+    <>
       <label>
         Platform scoring
         <select
@@ -70,14 +147,6 @@ export function SettingsForm(props: {
           </label>
         ))}
       </fieldset>
-      {setup.slot === 0 && !setup.auction && (
-        <p class="cs-hint" role="note">
-          Your draft spot isn't set (above), so the sheet will be for pick 1.
-        </p>
-      )}
-      <button type="submit" disabled={!fits}>
-        Make my sheet
-      </button>
-    </form>
+    </>
   );
 }

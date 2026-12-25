@@ -2,7 +2,7 @@
  * (a real browser and server) is `npm run test:season`. */
 import { describe, expect, it } from "vitest";
 
-import { checkKnown, faultsOnPage, isFaultStatus, KNOWN } from "./season/checks";
+import { checkFixed, checkKnown, faultsOnPage, FIXED, isFaultStatus, KNOWN } from "./season/checks";
 import { DRAFT_AT, TEAMS, weekAt } from "./season/league";
 import { makeNfl, TEAMS as NFL_TEAMS, WEEKS } from "./season/nfl";
 import { LEAGUE_ID, Sleeper, USERNAME } from "./season/sleeper";
@@ -81,12 +81,16 @@ describe("the short season's checks", () => {
   });
 
   it("report a known fault while it is there, and fail once it is gone", () => {
-    for (const known of KNOWN) expect(known.issue).toBeGreaterThan(0);
-    const [countdown] = KNOWN;
-    if (countdown === undefined) return;
-    expect(checkKnown(countdown, "Get ready: 4 things left").still).toContain(
-      `#${countdown.issue}`,
-    );
-    expect(checkKnown(countdown, "Week 18").fault).toContain("remove its line");
+    for (const known of [...KNOWN, ...FIXED]) expect(known.issue).toBeGreaterThan(0);
+    const known = { issue: 7, moment: "m", path: "/", pattern: /stale/, says: "it is stale" };
+    expect(checkKnown(known, "a stale page").still).toContain("#7");
+    expect(checkKnown(known, "Week 18").fault).toContain("remove its line");
+  });
+
+  it("fail when a fixed fault comes back", () => {
+    const [countdown] = FIXED;
+    if (countdown === undefined) throw new Error("no fixed fault listed");
+    expect(checkFixed(countdown, "Get ready: 4 things left")).toContain("#1315 is back");
+    expect(checkFixed(countdown, "Week 18")).toBeUndefined();
   });
 });
