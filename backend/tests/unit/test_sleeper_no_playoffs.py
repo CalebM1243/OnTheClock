@@ -37,7 +37,9 @@ def test_a_league_without_playoffs_still_trades_late_in_the_season() -> None:
         "roster_positions": ["QB", "RB", "WR", "FLEX", "BN"],
         "settings": {"playoff_week_start": 0, "playoff_teams": 6},
     }
-    rosters = [{"roster_id": n, "owner_id": str(n), "players": [], "settings": {}} for n in (1, 2)]
+    rosters: list[dict[str, object]] = [
+        {"roster_id": n, "owner_id": str(n), "players": [], "settings": {}} for n in (1, 2)
+    ]
     read = sleeper_league(
         league=info, rosters=rosters, users=[], week=15, players={},
         projections_at=None, user_id=None,
