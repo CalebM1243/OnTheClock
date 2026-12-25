@@ -68,15 +68,25 @@ def is_client_test(text: str) -> bool:
 def silent_client_marks(text: str) -> list[str]:
     """``it.only``, ``describe.each(..).skip``, ``it.todo``; ``skipIf`` says when, so it may stay."""
     return re.findall(
-        r"(?:\b(?:it|test|describe)(?:\.\w+)*|\))\.(?:only|skip|todo)\(",
+        r"(?:\b(?:it|test|describe)(?:\.\w+)*|\))\.(?:only|skip|todo)\b(?=\.\w+|\()",
         "\n".join(code_lines(text)),
     )
 
 
 def python_tests(tree: ast.Module) -> list[str]:
+    """The test functions, and the ``Test...`` classes that have a test method."""
     functions = (ast.FunctionDef, ast.AsyncFunctionDef)
-    top = [n.name for n in tree.body if isinstance(n, functions)]
-    return [name for name in top if name.startswith("test_")]
+
+    def tests(body: list[ast.stmt]) -> list[str]:
+        names = [n.name for n in body if isinstance(n, functions)]
+        return [name for name in names if name.startswith("test_")]
+
+    classes = [
+        n.name
+        for n in tree.body
+        if isinstance(n, ast.ClassDef) and n.name.startswith("Test") and tests(n.body)
+    ]
+    return tests(tree.body) + classes
 
 
 def skips_without_reason(tree: ast.Module) -> list[int]:
@@ -157,7 +167,18 @@ class TheseChecks(unittest.TestCase):
 
     def test_marks_on_tests(self) -> None:
         text = 'it.only("a")\n  describe.each(x).skip("b")\nit.skipIf(w)("c")\n// it.skip("d")'
-        self.assertEqual(silent_client_marks(text), ["it.only(", ").skip("])
+        self.assertEqual(silent_client_marks(text), ["it.only", ").skip"])
+        text = 'it.skip.each(x)("a")\ntest.only.each(x)("b")\nit.skipIf(w).each(x)("c")'
+        self.assertEqual(silent_client_marks(text), ["it.skip", "test.only"])
+
+    def test_a_test_class_counts_when_it_has_a_test(self) -> None:
+        code = (
+            "def test_a(): ...\ndef helper(): ...\n"
+            "class TestB:\n  async def test_b(self): ...\n"
+            "class TestData:\n  size = 1\n"
+            "class Fake:\n  def test_c(self): ...\n"
+        )
+        self.assertEqual(python_tests(ast.parse(code)), ["test_a", "TestB"])
 
     def test_reasons(self) -> None:
         code = (

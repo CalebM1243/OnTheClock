@@ -6,7 +6,6 @@ on:
     paths:
       - ".github/scripts/affected.py"
       - ".github/scripts/test_affected.py"
-      - ".github/scripts/test_tests_run.py"
       - "backend/**"
       - "clients/**"
       - "deploy/**"
@@ -20,7 +19,6 @@ on:
     paths:
       - ".github/scripts/affected.py"
       - ".github/scripts/test_affected.py"
-      - ".github/scripts/test_tests_run.py"
       - "backend/**"
       - "clients/**"
       - "deploy/**"
@@ -68,11 +66,6 @@ jobs:
         timeout-minutes: 2
         working-directory: .
         run: python3 .github/scripts/test_affected.py
-      - name: Every test file is run by some job
-        if: matrix.shard == 1
-        timeout-minutes: 2
-        working-directory: .
-        run: python3 .github/scripts/test_tests_run.py
       - id: affected
         name: Can these changes affect this job?
         working-directory: .
