@@ -26,6 +26,8 @@ export function Loading(props: {
   /** The shapes drawn around the sentence: what is coming (default: a card and rows).
    * "none": the page draws its own. */
   readonly shape?: "card" | "rows" | "both" | "none" | undefined;
+  /** The page's sentence already says how long: no second time is added. */
+  readonly timed?: boolean | undefined;
 }): JSX.Element {
   const { onAgain } = props;
   const [slow, setSlow] = useState(false);
@@ -56,7 +58,7 @@ export function Loading(props: {
           <AgainButton what={props.children} onClick={again} />
         </>
       ) : (
-        slow && <span class="otl-slow"> {SLOW_TEXT}</span>
+        slow && !props.timed && <span class="otl-slow"> {SLOW_TEXT}</span>
       )}
     </p>
   );

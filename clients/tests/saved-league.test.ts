@@ -97,6 +97,8 @@ const KEPT = [
 KEPT.push("ontheclock.share.leave-out.v1");
 /** Whether this device buzzes or sounds on a turn is about the device, not a league (#1346). */
 KEPT.push("ontheclock.turnsignal.v1");
+/** "Not now" on the keep-it-on-your-phone card is about the phone, not the league (#1192). */
+KEPT.push("ontheclock.add-to-phone.v1");
 
 function sources(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -110,7 +112,9 @@ describe("every saved key", () => {
   it("is either cleared with the league or kept on purpose", () => {
     const used = new Set<string>();
     for (const file of sources("src")) {
-      for (const hit of readFileSync(file, "utf8").matchAll(/"(ontheclock\.[A-Za-z.-]+\.v\d+)"/g)) {
+      for (const hit of readFileSync(file, "utf8").matchAll(
+        /"(ontheclock\.(?:[A-Za-z.-]+\.v\d+|league\.sleeperUser))"/g,
+      )) {
         used.add(hit[1] ?? "");
       }
     }

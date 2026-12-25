@@ -32,7 +32,8 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import Field
 
 from ontheclock.accounts import Account, AccountStore
-from ontheclock.api.auth import _message_page, page
+from ontheclock.api.auth import _message_page
+from ontheclock.api.pages import page
 from ontheclock.api.security import (
     Caller,
     ClientRateLimit,

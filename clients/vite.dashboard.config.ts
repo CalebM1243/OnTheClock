@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import preact from "@preact/preset-vite";
 import { defineConfig } from "vite";
 
+import { appHeadPlugin } from "./scripts/app-head-plugin.mjs";
 import { bootGuardPlugin } from "./scripts/boot-guard-plugin.mjs";
 import { earlyStartPlugin } from "./scripts/early-start-plugin.mjs";
 import { firstScreenPlugin } from "./scripts/first-screen-plugin.mjs";
@@ -10,10 +11,12 @@ import { staticPagesPlugin } from "./scripts/static-pages-plugin.mjs";
 import { cssCommentsPlugin } from "./scripts/css-comments-plugin.mjs";
 import { fontsPlugin } from "./scripts/fonts-plugin.mjs";
 import { themeInitPlugin } from "./scripts/theme-init-plugin.mjs";
+import { drawnPagePlugin } from "./scripts/drawn-page-plugin.mjs";
+import { searchHeadPlugin } from "./scripts/search-head-plugin.mjs";
 import { buildIdPlugin } from "./scripts/build-id-plugin.mjs";
 
 // The dashboard page, built into dist/dashboard: static files for the backend to
-// serve from its own origin. Fifteen pages: the draft panel (index.html, at /app/), the
+// serve from its own origin. Sixteen pages: the draft panel (index.html, at /app/), the
 // stats page (stats/index.html, at /app/stats/), the strategies page
 // (strategies/index.html, at /app/strategies/), the waiver page (league/index.html,
 // at /app/league/), the dynasty trade values (dynasty/index.html, at /app/dynasty/), the keeper page (keepers/index.html, at /app/keepers/), the
@@ -26,7 +29,10 @@ import { buildIdPlugin } from "./scripts/build-id-plugin.mjs";
 // (practice/index.html, at /app/practice/: a draft against computer leaguemates) and
 // the draft rewind (rewind/index.html, at /app/rewind/: a past draft replayed with
 // the advice) and the scouting report (scouting/index.html, at /app/scouting/:
-// leaguemates' habits before a draft).
+// leaguemates' habits before a draft), the handcuffs page (handcuffs/index.html, at
+// /app/handcuffs/: every team's backup running back), the problem report form
+// (problem/index.html, at /app/problem/: "Report a problem", linked from every footer) and
+// the try-a-draft page (try/index.html, at /app/try/: four picks without an account).
 const root = resolve(import.meta.dirname, "src/dashboard");
 
 export default defineConfig({
@@ -38,11 +44,14 @@ export default defineConfig({
     buildIdPlugin(import.meta.dirname),
     bootGuardPlugin(),
     firstScreenPlugin(),
+    drawnPagePlugin(),
+    appHeadPlugin(),
     staticPagesPlugin(),
     themeInitPlugin(),
     // After the color script: it names files on its tag.
     earlyStartPlugin(),
     fontsPlugin(),
+    searchHeadPlugin(),
   ],
   build: {
     outDir: "../../dist/dashboard",
@@ -56,6 +65,7 @@ export default defineConfig({
         main: resolve(root, "index.html"),
         stats: resolve(root, "stats/index.html"),
         strategies: resolve(root, "strategies/index.html"),
+        guillotine: resolve(root, "guillotine/index.html"),
         league: resolve(root, "league/index.html"),
         board: resolve(root, "board/index.html"),
         dynasty: resolve(root, "dynasty/index.html"),
@@ -68,7 +78,10 @@ export default defineConfig({
         account: resolve(root, "account/index.html"),
         extension: resolve(root, "extension/index.html"),
         practice: resolve(root, "practice/index.html"),
+        handcuffs: resolve(root, "handcuffs/index.html"),
+        try: resolve(root, "try/index.html"),
         rewind: resolve(root, "rewind/index.html"),
+        problem: resolve(root, "problem/index.html"),
         // Not a page: the small script earlyStartPlugin puts at the top of every page.
         early: resolve(import.meta.dirname, "src/site/early-start.ts"),
       },

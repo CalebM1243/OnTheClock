@@ -7,6 +7,7 @@
 //
 // Nothing here reaches the internet. Every wait has a limit, and the whole run is stopped
 // after two minutes whatever happens.
+/* global localStorage, sessionStorage */
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -197,9 +198,30 @@ async function main() {
             (await run.page
                 .getByRole("link", { name: "Sign in with Google", exact: true })
                 .first()
-                .getAttribute("href")) === "/auth/google/start?next=%2Fapp%2F",
+                .getAttribute("href")) === "/auth/google/start?next=%2Fapp%2Fleague%2F",
             "the button starts Google sign-in and comes back to the app",
         );
+
+        // A link with a tag (issue #1160): the sign-in link carries it, nothing is stored.
+        const kept = () =>
+            run.page.evaluate(() => [
+                Object.entries(localStorage),
+                // How far down the page was, and its path without the address's `?` part.
+                Object.entries(sessionStorage).filter(([key]) => key !== "ontheclock.place"),
+                document.cookie,
+            ]);
+        const withoutTag = JSON.stringify(await kept());
+        await run.page.goto(`${run.url}/?from=Reddit`);
+        const tagged = run.page.getByRole("link", { name: "Sign in with Google", exact: true });
+        await tagged.first().waitFor();
+        check(
+            (await tagged.first().getAttribute("href")) ===
+                "/auth/google/start?next=%2Fapp%2F&from=reddit",
+            "a link's tag goes on the sign-in link",
+        );
+        check(JSON.stringify(await kept()) === withoutTag, "the tag is not stored in the browser");
+        const place = await run.page.evaluate(() => sessionStorage.getItem("ontheclock.place"));
+        check(!/reddit/i.test(place ?? ""), "nor in the place kept for a reload");
         await phone2.close();
 
         // The words don't jump when the server's answer arrives late: before it, the button

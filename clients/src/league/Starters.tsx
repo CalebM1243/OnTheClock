@@ -1,8 +1,7 @@
 /**
  * "Your starters" on This week: the lineup as it is set, one face a starter, with a ring
  * on each one to take out and a dashed circle for an empty slot. The lineup's full table is
- * the Lineup tab's; this card opens it. Nothing here is new advice: the set lineup is the
- * best lineup with the server's changes undone.
+ * the Lineup tab's; this card opens it. Nothing here is new advice.
  */
 import type { JSX } from "preact";
 
@@ -13,8 +12,9 @@ import { RISE, useMove } from "../ui/motion";
 import { StatusTag } from "../ui/StatusTag";
 import { shownPoints } from "./counted";
 import { stageOf } from "./MatchupCard";
+import { clockLine } from "./clock-line";
 import { Pic } from "./pics";
-import { seatStage, seatWhen } from "./seat-game";
+import { ratedSeats, satOut, seatStage, seatWhen } from "./seat-game";
 
 /** One slot of the set lineup. */
 export interface Starter {
@@ -24,22 +24,41 @@ export interface Starter {
   readonly change: boolean;
 }
 
-/** The set lineup, in the order of the best lineup's seats. When the server couldn't read
- * the set lineup it lists no changes, and these are the best lineup's players. A slot with
- * nobody in the best lineup and no hole (a defender's) is left out. */
+/** The set lineup as the server read it (#1680): only who is in an advised change, or can't
+ * score, is marked. A swap too small to advise shows whom I set, unmarked. */
+function asSet(lineup: LineupOut, seats: NonNullable<LineupOut["setSeats"]>): Starter[] {
+  const out = new Set(
+    [...lineup.changes.map((swap) => swap.sit), ...lineup.holes.map((hole) => hole.player)].map(
+      (player) => player?.playerId,
+    ),
+  );
+  const empty = lineup.holes.filter((hole) => hole.player === null).map((hole) => hole.slot);
+  return ratedSeats(seats).flatMap(({ slot, player }): Starter[] => {
+    if (player !== null) return [{ player, change: out.has(player.playerId) }];
+    return empty.includes(slot) ? [{ player: null, change: true }] : [];
+  });
+}
+
+/** The set lineup, in the order of its seats. Without `setSeats` it is the best lineup, or it
+ * wasn't sent, or the answer is an older one: then each change is undone. A defender, or a
+ * slot with nobody in the best lineup and no hole, is left out. */
 export function setStarters(lineup: LineupOut): Starter[] {
+  if (lineup.setSeats !== undefined) return asSet(lineup, lineup.setSeats);
   const swaps = [...lineup.changes, ...lineup.holes.flatMap((h) => (h.fix ? [h.fix] : []))];
   const inPlaceOf = new Map(
     swaps.flatMap((swap) => (swap.start ? [[swap.start.playerId, swap.sit] as const] : [])),
   );
   const unfilled = lineup.holes.filter((hole) => hole.fix === null);
-  return lineup.best.flatMap(({ slot, player }): Starter[] => {
+  const rated = ratedSeats(lineup.best);
+  return lineup.best.flatMap((seat): Starter[] => {
+    const { slot, player } = seat;
     if (player === null) {
       const i = unfilled.findIndex((hole) => hole.slot === slot);
       if (i < 0) return [];
       const [hole] = unfilled.splice(i, 1);
       return [{ player: hole?.player ?? null, change: true }];
     }
+    if (!rated.includes(seat)) return [];
     const set = inPlaceOf.get(player.playerId);
     return set === undefined ? [{ player, change: false }] : [{ player: set, change: true }];
   });
@@ -49,7 +68,9 @@ export function setStarters(lineup: LineupOut): Starter[] {
  * scores. Once one has started, the counts are over the best lineup, as "of yours left" on
  * the matchup card is. `current` is false for an older read, which can't say who plays. */
 export function startersLine(lineup: LineupOut, current: boolean): string {
-  const players = lineup.best.flatMap(({ player }) => (player === null ? [] : [player]));
+  const players = ratedSeats(lineup.best).flatMap(({ player }) =>
+    player === null ? [] : [player],
+  );
   const stages = players.map(seatStage);
   const count = (stage: ReturnType<typeof seatStage>): number =>
     stages.filter((s) => s === stage).length;
@@ -93,6 +114,22 @@ export interface FaceScore {
   readonly live: boolean;
 }
 
+/** The line under his points. The real game's clock stands in place of "playing", the
+ * whole score being too wide here. */
+function underPoints(
+  player: LineupPlayerOut,
+  current: boolean,
+  when: string,
+): Pick<FaceScore, "when" | "live"> {
+  const stage = seatStage(player);
+  const clock =
+    when === "bye" || when === "started" || satOut(player)
+      ? null
+      : clockLine(player.team, player.game, stage, current);
+  if (clock !== null) return { when: clock.time, live: clock.live };
+  return { when, live: current && stage === "playing" };
+}
+
 /** The same figures the Lineup tab shows for him. `current` as in `startersLine`. */
 export function faceScore(player: LineupPlayerOut, current: boolean): FaceScore {
   const stage = seatStage(player);
@@ -109,8 +146,7 @@ export function faceScore(player: LineupPlayerOut, current: boolean): FaceScore 
     points: out || bye ? null : (player.scored ?? shownPoints(player)),
     scored,
     tag: out ? player.injury : null,
-    when,
-    live: current && stage === "playing",
+    ...underPoints(player, current, when),
   };
 }
 

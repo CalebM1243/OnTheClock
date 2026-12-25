@@ -6,6 +6,7 @@ import type { PowerRankings } from "../core/api.gen";
 import {
   ESPN_HISTORY_404,
   LOAD_TIMEOUT_MS,
+  mineQuery,
   SLEEPER_404,
   UNEXPECTED,
   failure,
@@ -25,8 +26,9 @@ export function loadPower(
   platform: Platform,
   leagueId: string,
   timeoutMs = LOAD_TIMEOUT_MS,
+  username?: string,
 ): Promise<LoadedPower> {
-  const path = `/api/v1/${platform}/leagues/${encodeURIComponent(leagueId)}/power`;
+  const path = `/api/v1/${platform}/leagues/${encodeURIComponent(leagueId)}/power${mineQuery(platform, username)}`;
   const notFound = platform === "sleeper" ? SLEEPER_404 : ESPN_HISTORY_404;
   return request<LoadedPower>(
     fetchFn,

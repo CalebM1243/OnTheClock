@@ -28,7 +28,7 @@ from typing import Any
 from ontheclock.adapters.errors import NotFoundError, RequestBudgetExceededError
 from ontheclock.adapters.fair import ALERT, current_account
 from ontheclock.adapters.ratelimit import Limiter
-from ontheclock.adapters.sleeper.client import SleeperClient
+from ontheclock.adapters.sleeper.whole import SeasonSleeperClient
 
 STATE_SECONDS = 60.0
 """``/state/nfl``: what Sleeper's own cache does (``s-maxage=60``, checked 24 Dec 2026)."""
@@ -115,8 +115,8 @@ class _Stamping:
             box[0] = self._clock()
 
 
-class SharedSleeperClient(SleeperClient):
-    """A :class:`SleeperClient` that shares the answers in :data:`RULES`.
+class SharedSleeperClient(SeasonSleeperClient):
+    """A :class:`SeasonSleeperClient` that shares the answers in :data:`RULES`.
 
     - An error is never kept; everyone waiting on a failed call gets that error, and
       the next ask calls again.

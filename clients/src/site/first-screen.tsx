@@ -13,19 +13,18 @@ import type { ComponentChildren, JSX } from "preact";
 
 import { Front, FRONT_CSS } from "../dashboard/front/FrontPage";
 import { ACCOUNT_CSS } from "../account/styles";
-import { BoardWaiting, VIEWS as BOARD_VIEWS } from "../board/BoardApp";
+import { VIEWS as BOARD_VIEWS } from "../board/BoardApp";
 import { BOARD_CSS } from "../board/styles";
 import { DASHBOARD_CSS } from "../dashboard/styles";
 import { VIEWS as DYNASTY_VIEWS } from "../dynasty/views";
 import { MAIN_TAB_LABELS } from "../league/tab-labels";
 import { LEAGUE_CSS } from "../league/styles";
 import { PRACTICE_CSS } from "../practice/styles";
-import { ScoutingWaiting } from "../scouting/ScoutingApp";
-import { SCOUTING_CSS } from "../scouting/styles";
-import type { SitePage } from "../ui/SiteNav";
+import { PROBLEM_CSS } from "../problem/styles";
+import { SiteBar, type SitePage } from "../ui/SiteNav";
 import { SITE_CSS } from "./base";
 import { Icon } from "./Icon";
-import { PageHeader } from "./PageHeader";
+import { PageHeader, saidAbove } from "./PageHeader";
 import { PageTitle } from "./PageTitle";
 import { gateTitle, type GatedPage } from "./SignInGate";
 import { Skeleton } from "./Skeleton";
@@ -78,17 +77,27 @@ function ViewRow(props: {
   );
 }
 
-function Frame(props: { readonly children: ComponentChildren }): JSX.Element {
-  return <div class="ots-frame">{props.children}</div>;
+/** With the bar at the bottom of a phone, so it is there from the start too. */
+function Frame(props: {
+  readonly page: SitePage | null;
+  readonly children: ComponentChildren;
+}): JSX.Element {
+  return (
+    <div class="ots-frame">
+      {props.children}
+      <SiteBar page={props.page} />
+    </div>
+  );
 }
 
 /** The League page. Its title is the open tab's name, which the page's first script reads
  * from the address or the browser's history (`data-tab`, theme-init.js): all are drawn and
- * the styles show the one. A page under More, and the league's own name, are shapes. Someone
- * in several leagues (`data-several`) sees the way back to them, or their page itself. */
+ * the styles show the one. A page under More, and the league's own name, are shapes. On an
+ * upright phone the title isn't drawn: the marked tab says it. Someone in several leagues
+ * (`data-several`) sees the way back to them, or their page itself. */
 function LeagueFirst(): JSX.Element {
   return (
-    <Frame>
+    <Frame page="league">
       <PageHeader page="league" heading={null} />
       <div class="otl-bar otc-first-league">
         <span class="ot-btn otl-back otc-first-all" aria-hidden="true">
@@ -131,20 +140,21 @@ function plain(
   line?: string,
   shape: Shape = "both",
   above?: JSX.Element,
-  /** In place of the shapes, with its own styles. */
-  body: JSX.Element = <Shapes shape={shape} />,
-  css = "",
 ): FirstScreen {
   return {
     view: (
-      <Frame>
+      <Frame page={page}>
         <PageHeader page={page} heading={null} />
-        {title !== null && <PageTitle line={line}>{title}</PageTitle>}
+        {title !== null && (
+          <PageTitle line={line} said={saidAbove(page, title)}>
+            {title}
+          </PageTitle>
+        )}
         {above}
-        {body}
+        <Shapes shape={shape} />
       </Frame>
     ),
-    css: SITE_CSS + css,
+    css: SITE_CSS,
   };
 }
 
@@ -163,7 +173,7 @@ function titled(
 ): FirstScreen {
   return {
     view: (
-      <Frame>
+      <Frame page={page}>
         <PageHeader
           page={page}
           heading={title}
@@ -195,9 +205,9 @@ function gated(page: GatedPage, screen: FirstScreen): FirstScreen {
     view: (
       <>
         <div class="otc-first-new">
-          <Frame>
+          <Frame page={page}>
             <PageHeader page={page} heading={null} />
-            <PageTitle>{gateTitle(page)}</PageTitle>
+            <PageTitle said={saidAbove(page, gateTitle(page))}>{gateTitle(page)}</PageTitle>
             <Skeleton shape="card" />
           </Frame>
         </div>
@@ -217,7 +227,7 @@ const HOME: FirstScreen = {
         <Front picture="front-panel.jpg" onSignedIn={() => undefined} onKey={() => undefined} />
       </div>
       <div class="otc-first-known">
-        <Frame>
+        <Frame page="panel">
           <PageHeader page="panel" heading="Draft" />
           <div class="otd-setup">
             <p>Follow a draft from this device: who to take, and who will still be there.</p>
@@ -239,13 +249,13 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
   }),
   "/board/index.html": gated("board", {
     ...titled("board", "Board", undefined, {
+      shape: "rows",
       above: (
         <>
           <LeagueLine />
           <ViewRow class="otl-platforms otb-views" labels={BOARD_VIEWS.map((v) => v.label)} />
         </>
       ),
-      body: <BoardWaiting />,
     }),
     css: SITE_CSS + BOARD_CSS,
   }),
@@ -275,9 +285,7 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
       "Scouting",
       "How the people in your league draft, and who they may take first.",
       "card",
-      <LeagueLine note="Scouting reads the league you choose here: its past drafts." />,
-      <ScoutingWaiting>Reading past drafts…</ScoutingWaiting>,
-      SCOUTING_CSS,
+      <LeagueLine />,
     ),
   ),
   "/stats/index.html": titled(
@@ -286,18 +294,14 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
     "What the advice would have done in past drafts, and how that was measured.",
     { hide: ["rewind"] },
   ),
-  "/strategies/index.html": titled(
-    "strategies",
-    "Draft strategies",
-    "Well-known plans, tested against the advice.",
-    { hide: ["rewind"], shape: "rows" },
-  ),
+  // Not the strategies, handcuffs and guillotine pages: the build draws those whole
+  // (scripts/drawn-page-plugin.mjs).
   "/rewind/index.html": gated(
     "rewind",
     plain(
       "rewind",
       "Your past draft",
-      "Replay one of your past drafts with Handcuff in your seat. Everyone else keeps their real picks, the advice knows only what was known on draft day, and both teams are scored on how the season really went.",
+      "Replay one of your drafts with Handcuff picking for you.",
       "card",
     ),
   ),
@@ -315,5 +319,9 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
     ...titled("account", "Account", undefined, { shape: "card" }),
     css: SITE_CSS + ACCOUNT_CSS,
   }),
+  "/problem/index.html": {
+    ...plain(null, null, undefined, "card"),
+    css: SITE_CSS + PROBLEM_CSS,
+  },
   "/extension/index.html": plain(null, null, undefined, "card"),
 };

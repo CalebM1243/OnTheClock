@@ -55,7 +55,17 @@ function serveApp() {
             file = join(folder, path.endsWith("/") ? path : "", "index.html");
         if (!existsSync(file)) file = join(folder, "index.html");
         response.setHeader("content-type", TYPES[extname(file)] ?? "application/octet-stream");
-        response.end(readFileSync(file));
+        // With the stats closed, as here, the server takes a drawn page's drawing out.
+        const body = readFileSync(file);
+        response.end(
+            extname(file) === ".html"
+                ? body
+                      .toString("utf8")
+                      .replace(/<!--drawn-->.*?<!--\/drawn-->/gs, (part) =>
+                          part.includes("<main") ? '<main id="app"></main>' : "",
+                      )
+                : body,
+        );
     });
     return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(server)));
 }
@@ -148,16 +158,20 @@ async function main() {
                     await reachSignIn(on, base, path);
                     const link = on.getByRole("link", GOOGLE).first();
                     await link.waitFor();
-                    const want = `/auth/google/start?next=${encodeURIComponent(path)}`;
+                    // The front page comes back to League (the lineup, or the draft before one).
+                    const back = path === "/app/" ? "/app/league/" : path;
+                    const want = `/auth/google/start?next=${encodeURIComponent(back)}`;
                     const href = await link.getAttribute("href");
                     if (href !== want) problems.push(`${path} ${device}: link goes to ${href}`);
                     if (GATED.includes(path)) {
                         const shown = await on.evaluate(() => ({
                             gate: document.querySelectorAll(".ots-gate").length,
                             cards: document.querySelectorAll(".ots-frame > section, main").length,
-                            fields: [...document.querySelectorAll("input, select")].filter((el) =>
-                                el.checkVisibility(),
-                            ).length,
+                            fields: [
+                                ...document.querySelectorAll(
+                                    ".ots-frame > :not(footer) :is(input, select)",
+                                ),
+                            ].filter((el) => el.checkVisibility()).length,
                             buttons: document.querySelectorAll(".ots-gate a, .ots-gate button")
                                 .length,
                             tabs: document.querySelectorAll('[role="tab"], form:not(.otd-setup)')

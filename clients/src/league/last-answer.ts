@@ -1,6 +1,7 @@
 /**
- * The last good answer of a League page, kept on this device (issue #1360): shown at once
- * on opening, and when a new read can't be had. Signing out, forgetting the league and
+ * The last good answers of the League pages, kept on this device (issue #1360): shown at once
+ * on opening, and when a new read can't be had; and the headlines of the More list
+ * (more-facts.ts). Signing out, forgetting the league and
  * deleting the account clear it with the rest of the saved league (site/saved-league.ts).
  * Storage that is blocked, full or damaged is treated as empty, never an error.
  */

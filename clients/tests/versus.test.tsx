@@ -8,7 +8,7 @@ import { looksLikeBoth } from "../src/league/both-load";
 import { LeagueApp } from "../src/league/LeagueApp";
 import { savePlatform, type LeagueFetch } from "../src/league/load";
 import { browserTabHistory } from "../src/league/tab-history";
-import { benchRows, isLower } from "../src/league/Versus";
+import { against, benchRows, furthest, isLower, playOrder } from "../src/league/Versus";
 
 afterEach(() => {
   cleanup();
@@ -163,6 +163,70 @@ it("benches of different length run on", () => {
   ]);
 });
 
+describe("who is above and below what we expected (#1606)", () => {
+  const playing = man("Chase Brown", { scored: 24, projected: 28.1, low: 25, before: 14 });
+  const final = man("Xavier Worthy", { scored: 6, projected: 6, low: 6, high: 6, before: 10.2 });
+  const missed = man("Sam Sat", { scored: 0, projected: 0, low: 0, high: 0, before: 9.4 });
+  const close = man("Cal Close", { scored: 11, projected: 11, low: 11, high: 11, before: 10 });
+
+  it("counts his projection as it stands against the one before his game", () => {
+    expect(against(playing)).toBe(14.1);
+    expect(against(final)).toBe(-4.2);
+    expect(against(missed)).toBe(-9.4);
+    expect(against(close)).toBeNull(); // within a point
+    expect(against(man("Not Yet"))).toBeNull(); // before kickoff, or an older answer
+  });
+
+  it("names only those at least 3 off, either one alone, or none", () => {
+    const seats = [
+      { slot: "RB", mine: final, theirs: playing },
+      { slot: "WR", mine: close, theirs: null },
+    ];
+    expect(furthest(seats)).toMatchObject({
+      above: { player: playing, off: 14.1, whose: "theirs" },
+      below: { player: final, off: -4.2, whose: "yours" },
+    });
+    const twoUp = [{ slot: "RB", mine: playing, theirs: close }];
+    expect(furthest(twoUp)).toMatchObject({ above: { off: 14.1 }, below: null });
+    expect(furthest([{ slot: "RB", mine: close, theirs: null }])).toEqual({
+      above: null,
+      below: null,
+    });
+  });
+
+  const seats = [{ slot: "RB", mine: final, theirs: playing }];
+  const top = (): string => document.querySelector(".otvs-stood")?.textContent ?? "";
+
+  it("signs each starter's figure and says who stood furthest over the table", async () => {
+    await open({ both: { seats } });
+    await see();
+    expect(top()).toBe(
+      "Most above what we expected: C. Brown, +14.1 (theirs). Most below: X. Worthy, −4.2 (yours).",
+    );
+    const [row] = cells();
+    expect(row?.[0]).toContain("6.0against what we expected: −4.2");
+    expect(row?.[2]).toContain("24.0against what we expected: +14.1");
+    // A best ball league's sides are its best ones: the same figures.
+    cleanup();
+    await open({ both: { seats, mine: { ...BOTH.mine, shown: "best" } } });
+    await see();
+    expect(top()).toContain("+14.1");
+  });
+
+  it("says nothing over the table of an older read", async () => {
+    await open({ both: { seats, current: false } });
+    await see();
+    expect(top()).toBe("");
+    expect(document.querySelectorAll(".otvs-off")).toHaveLength(2);
+  });
+
+  it("draws an answer kept from before the figure, with no figures", async () => {
+    await open();
+    await see();
+    expect(document.querySelector(".otvs-off, .otvs-stood")).toBeNull();
+  });
+});
+
 describe("both lineups on the League page", () => {
   it("shows a row a slot, an empty one as Empty, and gives no advice", async () => {
     const asked = await open();
@@ -177,7 +241,7 @@ describe("both lineups on the League page", () => {
     expect(screen.getByText("Your set lineup")).toBeTruthy();
     expect(screen.queryByText(/isn't your best/)).toBeNull();
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Both lineups");
-    expect(document.title).toContain("Both lineups");
+    expect(document.title).toBe("Both lineups · League · Handcuff");
     expect(asked.filter((url) => url.includes("/lineup/matchup"))).toHaveLength(1);
   });
 
@@ -197,6 +261,27 @@ describe("both lineups on the League page", () => {
     expect(first?.[0]).not.toContain("proj");
     expect(first?.[2]).toMatch(/18\.4 proj · /);
     expect(second?.[0]).toMatch(/5\.0.*proj 18\.4/);
+  });
+
+  it("a defender we don't rate shows his points and no projection", async () => {
+    const defender = man("Defender", { position: null, team: null, projected: 0, low: 0, high: 0 });
+    const scored = { ...defender, scored: 6.5, projected: 6.5, low: 6.5, high: 6.5 };
+    await open({
+      both: {
+        seats: [
+          { slot: "LB", mine: scored, theirs: defender },
+          { slot: "DL", mine: scored, theirs: { ...scored, scored: 3 } },
+        ],
+      },
+    });
+    await see();
+    expect(cells().slice(0, 2)).toEqual([
+      ["Defender6.5", "LB", "Defendernot rated"],
+      ["Defender6.5", "DL", "Defender3.0"],
+    ]);
+    // Only the lower of two scores is dimmed, never a man without one.
+    const lower = [...document.querySelectorAll('[data-lower="true"]')];
+    expect(lower.map((one) => one.textContent)).toEqual(["Defender3.0"]);
   });
 
   it("a long slot name is shortened", async () => {
@@ -228,7 +313,7 @@ describe("both lineups on the League page", () => {
   it("the way back on the page and the tab's own button both close it", async () => {
     await open();
     await see();
-    fireEvent.click(screen.getByRole("button", { name: "Back to Lineup" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Back to Lineup/ }));
     expect(link()).not.toBeNull();
     await see();
     fireEvent.click(screen.getByRole("button", { name: "Lineup" }));
@@ -267,6 +352,49 @@ describe("both lineups on the League page", () => {
     fireEvent.click(link() as HTMLElement);
     expect(await screen.findByRole("alert")).toBeTruthy();
     expect(screen.getByRole("button", { name: /Try again/ })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Back to Lineup" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Back to Lineup/ })).toBeTruthy();
+  });
+});
+
+describe("who is still to play comes first (#1718)", () => {
+  const done = (name: string): LineupPlayerOut => man(name, { scored: 8, low: 8, high: 8 });
+  const row = (slot: string, mine: LineupPlayerOut | null, theirs: LineupPlayerOut | null) => ({
+    slot,
+    mine,
+    theirs,
+  });
+  const heads = (rows: Parameters<typeof playOrder>[0]) =>
+    playOrder(rows).map(({ head, rows: of }) => [head, of.map(({ slot }) => slot)]);
+
+  it("once half the rows are done", () => {
+    const rows = [
+      row("QB", done("a"), done("b")),
+      row("RB", done("c"), man("d")),
+      row("WR", done("e"), done("f")),
+      row("TE", man("g"), done("h")),
+    ];
+    expect(heads(rows)).toEqual([
+      ["Still to play", ["RB", "TE"]],
+      ["Done", ["QB", "WR"]],
+    ]);
+  });
+
+  it("keeps the table's order before that, and when nobody or everybody is done", () => {
+    const asItIs = [[null, ["QB", "RB", "WR"]]];
+    const early = [
+      row("QB", done("a"), done("b")),
+      row("RB", man("c"), man("d")),
+      row("WR", man("e"), man("f")),
+    ];
+    expect(heads(early)).toEqual(asItIs);
+    expect(heads(early.map(({ slot }) => row(slot, done("a"), done("b"))))).toEqual(asItIs);
+  });
+
+  it("does not count one who was ruled out, or an empty spot", () => {
+    const out = man("out", { injury: "Out", projected: 0 });
+    expect(heads([row("QB", done("a"), out), row("RB", man("c"), null)])).toEqual([
+      ["Still to play", ["RB"]],
+      ["Done", ["QB"]],
+    ]);
   });
 });

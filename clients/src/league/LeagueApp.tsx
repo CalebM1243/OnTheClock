@@ -12,6 +12,7 @@ import { Back } from "./Back";
 import { parseDeepLink } from "./deep-link";
 import { rememberEspn, rememberPlatform, rememberSleeper } from "../site/league-link";
 import type { OpenedLeague } from "./AllLeagues";
+import { useAccountLeague } from "./account-league";
 import { GoneLeague } from "./GoneLeague";
 import { useGoneWatch, type GoneWatch } from "./gone-watch";
 import { followLink, type LinkStore } from "./linked";
@@ -41,6 +42,7 @@ import {
   type LeagueChoice,
   type Platform,
 } from "./load";
+import { Loading } from "./Loading";
 import { KeyContext, LockContext } from "./NeedsKey";
 import { StartPage } from "./StartPage";
 import { OFF_SEASON } from "./off-season";
@@ -49,12 +51,14 @@ import { BOTH_LABEL, BothContext, bothOver, splitBoth } from "./both";
 import { TabBar } from "./TabBar";
 import { scrollWhenTall, toTabTop } from "./tab-scroll";
 import type { TabProps } from "./types";
-import { AllLeaguesPage, loadAllLeagues } from "./more-loader";
+import { AllLeaguesPage, forgetAllLeagues, loadAllLeagues } from "./more-loader";
 import { MORE_ID, MORE_TITLE_ID, MoreList } from "./MoreList";
 import { FIRST_TAB, MAIN_TABS, TABS, isMoreTab } from "./tabs";
 import type { LeagueAppProps } from "./types";
 import { PageHeader } from "../site/PageHeader";
+import { pageTitle } from "../site/name";
 import { PageTitle } from "../site/PageTitle";
+import type { ProblemFrom } from "../site/problem-from";
 import { SiteFooter } from "../ui/SiteNav";
 
 export type { LeagueAppProps } from "./types";
@@ -158,11 +162,11 @@ function Tabs(props: {
   return <TabBar tabs={tabs} view={view} onPick={props.onPick} />;
 }
 
-/** The browser title follows the open page: "Lineup - Handcuff", "More - Handcuff". */
+/** The browser title follows the open page: "Lineup · League · Handcuff", "More · League · Handcuff". */
 function useTabTitle(view: string, first: string): void {
   useEffect(() => {
     if (typeof document === "undefined") return;
-    document.title = `${tabLabel(view, first)} - Handcuff`;
+    document.title = pageTitle(tabLabel(view, first), "League");
   }, [view, first]);
 }
 
@@ -276,7 +280,7 @@ function OpenPage(
   if (view === MORE_ID) return <MoreList {...shared} onPick={onOpen} />;
   return (
     <>
-      {isMoreTab(view) && <Back to="More" onBack={() => onOpen(MORE_ID)} />}
+      {isMoreTab(view) && <Back to="More" title={tabLabel(view)} onBack={() => onOpen(MORE_ID)} />}
       <OpponentsGate
         {...shared}
         onOpenTab={onOpen}
@@ -434,6 +438,8 @@ function useAlertLinks(
       const link = parseDeepLink(hash);
       if (link === null) return;
       if (handedOver(hash)) return void show(link.tab); // acted on before the first draw
+      // "Your leagues" asked for by an alert: what was read a while ago isn't shown again.
+      if (link.tab === LEAGUES_ID) forgetAllLeagues();
       followLink(storage, link);
       show(link.tab);
       changed();
@@ -454,6 +460,16 @@ export function LeagueApp(props: LeagueAppProps): JSX.Element {
       <LeaguePage {...props} start={start} />
     </LockContext.Provider>
   );
+}
+
+/** In the tabs' place until a league is chosen: a wait for the account's own, then the start
+ * page. */
+function NoLeagueYet(props: {
+  readonly waiting: boolean;
+  readonly chooser: ChooserProps;
+}): JSX.Element {
+  if (props.waiting) return <Loading>Looking for your league…</Loading>;
+  return <StartPage {...props.chooser} />;
 }
 
 /** The page of all leagues. A tap on one, or one picked in the chooser there, makes it the
@@ -563,21 +579,21 @@ function TheLeague(props: {
   );
 }
 
-/** What a pick in the chooser saves. */
+/** What a pick in the chooser saves. `picked` hears whether the page chose by itself. */
 function whatPicksDo(
   storage: TextStore,
-  picked: () => void,
+  picked: (byItself: boolean) => void,
 ): Pick<ChooserProps, "onSleeper" | "onEspn"> {
   return {
     onSleeper: (next) => {
       rememberSleeper(storage, next);
       countAgain(storage);
-      picked();
+      picked(false);
     },
-    onEspn: (leagueId) => {
+    onEspn: (leagueId, byItself) => {
       rememberEspn(storage, leagueId);
       countAgain(storage);
-      picked();
+      picked(byItself === true);
     },
   };
 }
@@ -605,6 +621,7 @@ function LeaguePage(
     setEpoch((n) => n + 1);
   };
   useAlertLinks(props, handedOver, show, changed);
+  const account = useAccountLeague(props, token, changed);
   useLeagueName(props, token, choice, setChoice);
 
   /** Another league: the open page reads it, and focus follows; all leagues gives way. */
@@ -633,8 +650,12 @@ function LeaguePage(
       if (next === "espn" && hasEspnLeague(storage, token)) setStarting(false);
       platformFocus.current = tapped && next !== platform ? next : null;
       setPlatform(next);
+      if (tapped) account.picked();
     },
-    ...whatPicksDo(storage, picked),
+    ...whatPicksDo(storage, (byItself) => {
+      if (!byItself) account.picked();
+      picked();
+    }),
     ...rememberedUser(storage),
   };
   return (
@@ -643,9 +664,9 @@ function LeaguePage(
         <ReadyLine view={view} name={tabLabel(view, first)} frame={frame} />
         <PageHeader page="league" heading={null} />
         {view === LEAGUES_ID ? (
-          <EveryLeague chooser={chooser} storage={storage} />
+          <EveryLeague key={epoch} chooser={chooser} storage={storage} />
         ) : needsLeague && watch.gone === null ? (
-          <StartPage {...chooser} />
+          <NoLeagueYet waiting={account.waiting} chooser={chooser} />
         ) : (
           <TheLeague
             {...{ chooser, both, view, first }}
@@ -658,7 +679,7 @@ function LeaguePage(
             </Gone>
           </TheLeague>
         )}
-        <SiteFooter />
+        <SiteFooter from={`league-${view}` as ProblemFrom} />
       </div>
     </KeyContext.Provider>
   );

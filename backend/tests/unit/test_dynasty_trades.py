@@ -61,6 +61,7 @@ from ontheclock.dynasty.trade_value import (
 )
 from ontheclock.main import create_app
 from ontheclock.prediction.adp import AdpEntry, AdpTable
+from ontheclock.sessions.advice import current_draft_season
 from tests.conftest import FakeSleeperAPI
 
 CURVES = FormatCurves(
@@ -345,6 +346,21 @@ def test_trade_values_route(listed: FakeSleeperAPI) -> None:
         assert body["margins"]
         assert body["evenLead"] == EVEN_LEAD
         assert api.get("/api/v1/dynasty/trade-values?format=bad").status_code == 422
+
+
+def test_trade_values_mark_the_season_s_rookies(
+    fake_sleeper: FakeSleeperAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rows = _rows()
+    season = current_draft_season()
+    rows[79]["player"]["metadata"] = {"rookie_year": season}
+    rows[78]["player"]["metadata"] = {"rookie_year": str(int(season) - 1)}
+    fake_sleeper.router.get(url__startswith=f"{DEFAULT_PROJECTIONS_URL}/projections/").mock(
+        side_effect=lambda request: httpx.Response(200, json=rows)
+    )
+    with _api() as api:
+        players = api.get("/api/v1/dynasty/trade-values").json()["players"]
+    assert [p["playerId"] for p in players if p.get("rookie")] == ["p79"]
 
 
 def test_trade_check_route(listed: FakeSleeperAPI) -> None:

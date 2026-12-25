@@ -5,7 +5,7 @@ import { useContext, useEffect, useLayoutEffect, useRef, useState } from "preact
 
 import type { LineupOut } from "../core/api.gen";
 import { Back } from "./Back";
-import { BothContext, hasBoth } from "./both";
+import { BOTH_LABEL, BothContext, hasBoth } from "./both";
 import type { LeagueFetch, Platform } from "./load";
 import type { LiveRead } from "./keep-current";
 import { Loading } from "./Loading";
@@ -65,7 +65,7 @@ function VersusLater(props: VersusProps): JSX.Element {
   if (failed)
     return (
       <>
-        <Back to={props.tab} onBack={props.onBack} />
+        <Back to={props.tab} title={BOTH_LABEL} onBack={props.onBack} />
         <p class="otd-problem" role="alert">
           Couldn't load both lineups. Reload and try again.
         </p>

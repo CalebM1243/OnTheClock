@@ -18,7 +18,7 @@ import { fileURLToPath } from "node:url";
 
 import { chromium } from "playwright-core";
 
-import { DESKTOP, PHONE, SMALL_PHONE, WAIT, check, pageProblems, serve } from "./audit.mjs";
+import { DESKTOP, PHONE, SMALL_PHONE, WAIT, check, pageProblems, serve, lanes } from "./audit.mjs";
 import {
     lineupAdvice,
     playoffOddsInPlayoffs,
@@ -31,6 +31,8 @@ import {
 } from "./league-fixture.mjs";
 import { LEAGUE, answerAll, json, remember, userLeagues } from "./league-answers.mjs";
 
+// The Lineup card with a spot to fix: its title on a computer, and on a phone.
+const FIX_CARD = /^(Fix first|Do now)$/;
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const SHOTS = process.env.OTC_SHOTS ?? null;
 const DEVICES = [
@@ -40,7 +42,7 @@ const DEVICES = [
 ];
 const TABS = [
     ["week", "This week", null],
-    ["waivers", "Waivers", "Switch league"],
+    ["waivers", "Waivers", null],
     ["lineup", "Lineup", "Best lineup"],
     ["moves", "Trades and pickups", "League leaderboard"],
     ["whatif", "What if", null],
@@ -52,6 +54,7 @@ const TABS = [
     ["draft", "Draft vs reality", null],
     ["rivalries", "Rivalries", null],
     ["power", "Power rankings", null],
+    ["week-recap", "Week recap", "Awards"],
     ["trade", "Trades", "What this trade changes"],
 ];
 
@@ -359,18 +362,34 @@ async function openTab(page, label) {
     await page.getByRole("button", { name: label, exact: true }).click();
 }
 
+/** What opens the list of leagues: "Switch league", or on a phone the league's name in the
+ * header. */
+const switchLeague = (page) =>
+    page.locator('[aria-controls="otl-chooser"]').filter({ visible: true }).first();
+
 /** The league bar shows whole (#937: another tab's `.otl-bar` rule cut it to 10 px, and a
  * click on the clipped button still worked, so only the sizes can tell). */
 async function leagueBarShowsWhole(page) {
     const bar = page.locator("section.otl-bar");
-    await bar.waitFor();
+    await bar.waitFor({ state: "attached" });
     const { client, scroll } = await bar.evaluate((el) => ({
         client: el.clientHeight,
-        scroll: el.scrollHeight,
+        // The way back to All leagues is taller than its line on purpose: it hangs out of it.
+        scroll:
+            el.scrollHeight +
+            Math.min(
+                0,
+                ...[...el.querySelectorAll(":scope > .otl-back")].map((back) =>
+                    Number.parseFloat(globalThis.getComputedStyle(back).marginBottom),
+                ),
+            ),
     }));
-    if (client < scroll || client < 40)
+    // Its text may round to a pixel more than its box. On an upright phone the title is only
+    // heard (issue #1689): the bar takes no room, or is a line of its own.
+    const empty = client === 0 && (page.viewportSize()?.width ?? 0) <= 640;
+    if (!empty && (client < scroll - 1 || client < 18))
         throw new Error(`the league bar is cut: ${client} px shown of ${scroll}`);
-    const button = await page.getByRole("button", { name: "Switch league" }).boundingBox();
+    const button = await switchLeague(page).boundingBox();
     if (button === null || button.height < 40) throw new Error("Switch league is cut");
 }
 
@@ -400,7 +419,7 @@ async function phoneTradeFits(page) {
 /** A platform picked in the chooser the league bar opens. */
 async function switchTo(page, platform) {
     await leagueBarShowsWhole(page);
-    await page.getByRole("button", { name: "Switch league" }).click();
+    await switchLeague(page).click();
     await leagueBarShowsWhole(page);
     // The sites are behind "Add a league", under the list of the person's leagues.
     await page.getByRole("button", { name: "Add a league" }).click();
@@ -655,7 +674,7 @@ function screens() {
                     } else if (id === "waivers") {
                         // A remembered league is one bar; the chooser opens on request.
                         await leagueBarShowsWhole(page);
-                        await page.getByRole("button", { name: shown }).click();
+                        await switchLeague(page).click();
                         await leagueBarShowsWhole(page);
                         await page.getByRole("button", { name: "Add a league" }).click();
                         await page.getByText("Use a league link instead").click();
@@ -754,7 +773,7 @@ function screens() {
                     ),
                 );
                 await page.getByRole("button", { name: "Lineup", exact: true }).click();
-                await page.getByRole("button", { name: "Switch league" }).click();
+                await switchLeague(page).click();
                 await page.getByRole("list", { name: "Your leagues" }).waitFor();
                 await page.getByRole("button", { name: "Add a league" }).waitFor();
                 await leagueBarShowsWhole(page);
@@ -767,7 +786,7 @@ function screens() {
             extremes,
             act: async (page) => {
                 await page.getByRole("button", { name: "Lineup", exact: true }).click();
-                await page.getByRole("button", { name: "Switch league" }).click();
+                await switchLeague(page).click();
                 await leagueBarShowsWhole(page);
                 await page.getByRole("button", { name: "Add a league" }).click();
                 await page.getByLabel("Your Sleeper username").fill("someone");
@@ -915,8 +934,7 @@ function screens() {
                 .waitFor();
             // The chooser stays open after switching platform; open it if it is not.
             const chooser = page.getByRole("list", { name: "Your ESPN leagues" });
-            if ((await chooser.count()) === 0)
-                await page.getByRole("button", { name: "Switch league" }).click();
+            if ((await chooser.count()) === 0) await switchLeague(page).click();
             await chooser.waitFor();
         },
         verify: async (page) => {
@@ -949,6 +967,9 @@ function screens() {
             await page.evaluate(() => {
                 globalThis.localStorage.setItem("ontheclock.league.platform.v1", "espn");
                 globalThis.localStorage.setItem("ontheclock.league.espn.v1", "111");
+                // The first visit may have saved "Your league" as the Sleeper one by now. The
+                // League page moves that record along with its choice; here it goes.
+                globalThis.localStorage.removeItem("ontheclock.setup.v1");
             });
             await page.reload();
             await page
@@ -1185,12 +1206,9 @@ function screens() {
     return list;
 }
 
-/** The heading over the spots to fix: the first on a phone, the second on a laptop. */
-const TO_FIX = /^(Do now|Fix first)$/;
-
 /** A Lineup page left open on a phone that sleeps for an hour (#1001): back on the page it
- * reads again by itself, and a starter ruled out meanwhile is under what there is
- * to do ("Do now" on a phone, "Fix first" on a laptop) with no tap. */
+ * reads again by itself, and a starter ruled out meanwhile is under "Fix first" ("Do now" on
+ * a phone) with no tap. */
 async function wakeReadsAgain(browser, base) {
     const page = await browser.newPage(PHONE);
     page.setDefaultTimeout(WAIT);
@@ -1209,7 +1227,7 @@ async function wakeReadsAgain(browser, base) {
         await openTab(page, "Lineup");
         await page.getByRole("heading", { name: "Best lineup" }).waitFor();
         check(
-            (await page.getByRole("heading", { name: TO_FIX }).count()) === 0,
+            (await page.getByRole("heading", { name: FIX_CARD }).count()) === 0,
             "at 9:50 nobody needs fixing",
         );
         const setVisibility = (state) =>
@@ -1227,7 +1245,7 @@ async function wakeReadsAgain(browser, base) {
         await page.clock.fastForward("01:05:00");
         check(reads === before, "a hidden Lineup page sends no request");
         await setVisibility("visible");
-        await page.getByRole("heading", { name: TO_FIX }).waitFor();
+        await page.getByRole("heading", { name: FIX_CARD }).waitFor();
         check(
             reads === before + 1,
             "waking after 65 minutes asks once, and the starter is among what to do",
@@ -1285,7 +1303,7 @@ async function newLineShown(browser, base, device) {
             `the page with the line passes the checks: ${problems.join("; ")}`,
         );
         await page.getByRole("button", { name: "Show me" }).click();
-        const fix = page.getByRole("heading", { name: TO_FIX });
+        const fix = page.getByRole("heading", { name: FIX_CARD });
         // The scroll may be smooth: give it a moment, and say where the heading was if it fails.
         let where = null;
         for (let i = 0; i < 20 && !(await inView(fix)); i += 1) {
@@ -1326,9 +1344,9 @@ async function focusKept(browser, base) {
                 name,
             );
         await page.getByRole("button", { name: "Lineup", exact: true }).click();
-        await titled("Lineup - Handcuff", "the Lineup tab is titled Lineup");
+        await titled("Lineup · League · Handcuff", "the Lineup tab is titled Lineup");
         await page.getByRole("button", { name: "Waivers", exact: true }).click();
-        await titled("Waivers - Handcuff", "the Waivers tab is titled Waivers");
+        await titled("Waivers · League · Handcuff", "the Waivers tab is titled Waivers");
         await page.getByRole("button", { name: "More", exact: true }).focus();
         await page.keyboard.press("Enter");
         await page.getByRole("heading", { name: "More", exact: true }).waitFor();
@@ -1341,7 +1359,7 @@ async function focusKept(browser, base) {
         await page.locator("#otl-odds-title").waitFor();
         await page.waitForFunction(() => document.activeElement?.id === "otl-odds-title");
         check(await onHeading("week by week"), "Playoff odds: focus is on the page's heading");
-        await titled("Playoff odds - Handcuff", "the page is titled Playoff odds");
+        await titled("Playoff odds · League · Handcuff", "the page is titled Playoff odds");
         const top = await page.evaluate(() => globalThis.scrollY);
         await page.clock.fastForward("05:05");
         check(
@@ -1352,11 +1370,14 @@ async function focusKept(browser, base) {
         await page.getByRole("button", { name: "Back to More" }).focus();
         await page.keyboard.press("Enter");
         await page.waitForFunction(() => document.activeElement?.id === "otl-more-title");
-        await titled("More - Handcuff", "the More list is titled More");
+        await titled("More · League · Handcuff", "the More list is titled More");
     } finally {
         await page.close();
     }
 }
+
+/** How many screens are audited at once. */
+const LANES = 3;
 
 async function main() {
     check(existsSync(join(root, "dist/dashboard/index.html")), "the dashboard has been built");
@@ -1372,44 +1393,54 @@ async function main() {
     try {
         const problems = [];
         let count = 0;
-        for (const screen of screens())
-            for (const [device, settings] of DEVICES) {
-                const page = await browser.newPage(settings);
-                page.setDefaultTimeout(WAIT);
-                const errors = [];
-                page.on("pageerror", (error) => errors.push(`page error: ${error.message}`));
-                try {
-                    await answerAll(
-                        page,
-                        screen.extremes,
-                        screen.guillotine,
-                        screen.fine,
-                        screen.state ?? null,
-                    );
-                    await page.goto(`${base}${screen.path}`);
-                    await remember(page);
-                    await screen.act(page);
-                    await page.waitForTimeout(200);
-                    const found = [
-                        ...errors,
-                        ...(await pageProblems(page, null, settings)),
-                        ...(await brokenHeadings(page)),
-                        ...(await clubDiscs(page)),
-                        ...(screen.verify ? await screen.verify(page, settings) : []),
-                    ];
-                    for (const line of found) problems.push(`${screen.name} ${device}: ${line}`);
-                    if (SHOTS !== null)
-                        await page.screenshot({
-                            path: join(SHOTS, `${screen.name}-${device}.png`),
-                            fullPage: true,
-                        });
-                } catch (error) {
-                    problems.push(`${screen.name} ${device}: ${error.message.split("\n")[0]}`);
-                } finally {
-                    await page.close();
-                }
-                count += 1;
+        // LANES screens at a time: most of each is waiting for the page to settle. What
+        // they find is read in the screens' order.
+        const lane = lanes(LANES);
+        const audit = async (screen, device, settings) => {
+            const lines = [];
+            const page = await browser.newPage(settings);
+            page.setDefaultTimeout(WAIT);
+            const errors = [];
+            page.on("pageerror", (error) => errors.push(`page error: ${error.message}`));
+            try {
+                await answerAll(
+                    page,
+                    screen.extremes,
+                    screen.guillotine,
+                    screen.fine,
+                    screen.state ?? null,
+                );
+                await page.goto(`${base}${screen.path}`);
+                await remember(page);
+                await screen.act(page);
+                await page.waitForTimeout(200);
+                lines.push(
+                    ...errors,
+                    ...(await pageProblems(page, null, settings)),
+                    ...(await brokenHeadings(page)),
+                    ...(await clubDiscs(page)),
+                    ...(screen.verify ? await screen.verify(page, settings) : []),
+                );
+                if (SHOTS !== null)
+                    await page.screenshot({
+                        path: join(SHOTS, `${screen.name}-${device}.png`),
+                        fullPage: true,
+                    });
+            } catch (error) {
+                lines.push(error.message.split("\n")[0]);
+            } finally {
+                await page.close();
             }
+            return lines.map((line) => `${screen.name} ${device}: ${line}`);
+        };
+        const audits = [];
+        for (const screen of screens())
+            for (const [device, settings] of DEVICES)
+                audits.push(lane(() => audit(screen, device, settings)));
+        for (const lines of await Promise.all(audits)) {
+            problems.push(...lines);
+            count += 1;
+        }
         check(
             await practiceSideways(browser, base),
             "on a phone held sideways the practice panel's advice still scrolls",

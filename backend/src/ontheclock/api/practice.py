@@ -41,6 +41,7 @@ from ontheclock.api.security import (
 from ontheclock.domain.enums import RosterSlot
 from ontheclock.domain.models import MAX_TEAMS, DomainModel
 from ontheclock.engine import UpcomingPick
+from ontheclock.features import TRY_DRAFT, feature_on
 from ontheclock.league_copies import Apply, Copy, Kind, keep_copy, restored
 from ontheclock.practice.auction import AuctionTurnError, AuctionView
 from ontheclock.practice.drafts import (
@@ -66,6 +67,7 @@ from ontheclock.practice.espn import (
 from ontheclock.practice.league import PracticeSettings
 from ontheclock.prediction.live import PredictionUnavailableError
 from ontheclock.sessions.hub import DraftSession
+from ontheclock.trydraft.keeper import PackKeeper
 
 log = logging.getLogger(__name__)
 
@@ -409,6 +411,9 @@ def _followed(request: Request, draft_id: str, caller: Caller | None) -> DraftSe
     return found
 
 
+SIZES_TAKEN = "Practice takes leagues of 8 to 16 teams."
+
+
 def _refused(exc: Exception) -> HTTPException:
     if isinstance(exc, TooManyPracticeDraftsError):
         return HTTPException(status_code=503, detail=str(exc), headers={"Retry-After": "60"})
@@ -424,6 +429,9 @@ def _refused(exc: Exception) -> HTTPException:
     ):
         return HTTPException(status_code=409, detail=str(exc))
     if isinstance(exc, PredictionUnavailableError):
+        # The model's own sentence about sizes says nothing to the person (#1566).
+        if str(exc).startswith("drafts with "):
+            return HTTPException(status_code=422, detail=SIZES_TAKEN)
         return HTTPException(status_code=422, detail=str(exc))
     if isinstance(exc, PracticeError):
         return HTTPException(status_code=422, detail=str(exc))
@@ -474,6 +482,49 @@ async def practice_from_draft(request: Request, drafts: Drafts) -> PracticeState
             owner=caller if isinstance(caller, Caller) else None,
             client=client_address(request),
         )
+    except (PracticeError, PredictionUnavailableError, AdapterError) as exc:
+        raise _refused(exc) from exc
+    return _state(await draft.view())
+
+
+class FromTry(DomainModel):
+    """The draft tried without an account to go on with: its pack and its four picks."""
+
+    pack: str = Field(pattern=r"^[0-9a-f]{16}$")
+    path: str = Field(pattern=r"^[0-3]{4}$")
+
+
+TRY_EXPIRED = "That draft has expired. Start one with the same settings."
+
+
+@router.post(
+    "/from-try",
+    response_model=PracticeState,
+    status_code=201,
+    dependencies=[restored(Kind.PRACTICE)],
+)
+async def practice_from_try(request: Request, drafts: Drafts) -> PracticeState:
+    """Go on with the draft tried at ``/app/try/``: a practice draft with the pack's own
+    picks on its board, at the person's fifth turn. The picks come from the server's
+    pack, never from the browser."""
+    keeper: PackKeeper | None = getattr(request.app.state, "try_draft", None)
+    if keeper is None or not feature_on(request, TRY_DRAFT):
+        raise HTTPException(status_code=404, detail="Not Found")
+    body = _validate(await _body(request, 1_000), FromTry)
+    answers = keeper.answers.get(body.pack)
+    if answers is None:
+        raise HTTPException(status_code=410, detail=TRY_EXPIRED)
+    kept, caller = answers.kept, getattr(request.state, "caller", None)
+    try:
+        draft = await drafts.from_picks(
+            kept.settings,
+            kept.picks[body.path],
+            seed=kept.seed,
+            owner=caller if isinstance(caller, Caller) else None,
+            client=client_address(request),
+        )
+    except PlayerUnavailableError as exc:
+        raise HTTPException(status_code=410, detail=TRY_EXPIRED) from exc
     except (PracticeError, PredictionUnavailableError, AdapterError) as exc:
         raise _refused(exc) from exc
     return _state(await draft.view())

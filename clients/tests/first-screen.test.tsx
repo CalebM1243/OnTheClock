@@ -29,8 +29,9 @@ import { MAIN_TAB_LABELS } from "../src/league/tab-labels";
 import { MAIN_TABS } from "../src/league/tabs";
 import { Skeleton } from "../src/site/Skeleton";
 
-/** Pages without a shape of their own: the script-free ones. */
-const WITHOUT = ["guide", "privacy", "terms"];
+/** Pages without a shape of their own: the script-free ones, the ones the build draws whole
+ * (scripts/drawn-page-plugin.mjs), and the try-a-draft page, which has its own small header. */
+const WITHOUT = ["guide", "privacy", "terms", "strategies", "handcuffs", "guillotine", "try"];
 
 describe("the first screens", () => {
   let drawn: Record<string, Drawn> = {};

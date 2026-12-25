@@ -237,9 +237,8 @@ export function foldProblems(page, scope, touch) {
     );
 }
 
-/** axe's findings on the page as it is now (within `scope`, or the whole page). */
-export async function axeProblems(page, scope) {
-    // Words still rising into place are half see-through: read once they stand.
+/** Words still rising into place are half see-through: colors are read once they stand. */
+export async function still(page) {
     await page.evaluate(() => {
         const ends = document
             .getAnimations()
@@ -247,6 +246,11 @@ export async function axeProblems(page, scope) {
             .map((one) => one.finished.catch(() => null));
         return Promise.race([Promise.all(ends), new Promise((done) => setTimeout(done, 2_000))]);
     });
+}
+
+/** axe's findings on the page as it is now (within `scope`, or the whole page). */
+export async function axeProblems(page, scope) {
+    await still(page);
     await page.addScriptTag({ content: axeSource });
     const result = await page.evaluate(
         (scope) =>
@@ -286,4 +290,21 @@ export async function audit(browser, url, device, selector, prepare = null, act 
     } finally {
         await page.close();
     }
+}
+
+/** Runs the jobs given to it, at most `count` at a time, in the order given. */
+export function lanes(count) {
+    let free = count;
+    const waiting = [];
+    return async (job) => {
+        if (free > 0) free -= 1;
+        else await new Promise((resolve) => waiting.push(resolve));
+        try {
+            return await job();
+        } finally {
+            const next = waiting.shift();
+            if (next) next();
+            else free += 1;
+        }
+    };
 }

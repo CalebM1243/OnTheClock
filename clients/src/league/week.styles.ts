@@ -8,7 +8,7 @@ export const WEEK_CSS = `
 @media (min-width: 900px) {
   .otl-weekside { gap: var(--ot-space-4); }
   .otl-weekpage[data-wide="true"] { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--ot-space-4); align-items: start; }
-  .otl-weekpage[data-wide="true"] > :is(.otl-underfoot, .otl-weeknotice, .otl-match) { grid-column: 1 / -1; }
+  .otl-weekpage[data-wide="true"] > :is(.otl-underfoot, .otl-weeknotice, .otl-match, .otl-lastweek, .otl-over) { grid-column: 1 / -1; }
 }
 /* The matchup is the page's scoreboard: amber light from your corner, the two scores its one big figure. */
 .otl-match { position: relative; isolation: isolate; background: linear-gradient(var(--ot-lead-top), var(--ot-surface)); }
@@ -46,6 +46,8 @@ export const WEEK_CSS = `
 .ots-card .otl-match-week { flex: none; max-width: 100%; font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; color: var(--ot-text); }
 .otl-match-proj { display: none; color: var(--ot-muted); font-size: var(--ot-text-sm); font-weight: 600; }
 .otl-stage { flex: none; white-space: nowrap; padding: 3px 10px; border-radius: var(--ot-radius-sm); background: var(--ot-raised); color: var(--ot-text-2); font-size: var(--ot-text-xs); font-weight: 700; }
+/* A time in the tag is longer than its other words: with large text it takes two lines. */
+.otl-stage[data-read] { flex: 0 1 auto; min-width: 0; white-space: normal; }
 .ots-card .otl-round-note { flex: 0 0 100%; max-width: none; margin: 0; color: var(--ot-text-2); }
 /* Nothing to see in it, or only the line for screen readers: it takes no gap. */
 .otl-weeknotice:not(:has(> :not(.otl-sr))) { position: absolute; }
@@ -88,8 +90,8 @@ export const WEEK_CSS = `
   .ots-card .otl-group { margin-top: 0; }
   .ots-card.otl-match { gap: var(--ot-space-1); }
   /* The first job's name and points stand over the bottom bar when the page opens. */
-  .otl-weekpage > .otl-match > .otl-note:has(+ .otl-seeboth) { padding-right: max(0px, 9.5em - var(--ot-large)); }
-  .ots-frame .otl-weekpage > .otl-match > .otl-note + .otl-seeboth { margin-block: min(0px, var(--ot-large) - 24px - var(--ot-space-1)) -4px; }
+  .otl-weekpage > .otl-match > .otl-note:not([data-names]):has(+ .otl-seeboth) { padding-right: max(0px, 9.5em - var(--ot-large)); }
+  .ots-frame .otl-weekpage > .otl-match > .otl-note:not([data-names]) + .otl-seeboth { margin-block: min(0px, var(--ot-large) - 24px - var(--ot-space-1)) -4px; }
   .ots-frame .otl-weekmain > .otl-week:not(.otl-flat) { padding-top: var(--ot-space-3); gap: var(--ot-space-1); }
   /* How old the answer is stands in the fold ("About these numbers"); here it is only read out. */
   .otl-weeknotice:not(:has(> div)) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -162,6 +164,7 @@ export const WEEK_CSS = `
 .otl-half-out .otl-half-words { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 0 7px; }
 .otl-job-tags { box-sizing: border-box; flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: var(--ot-space-1); padding-left: 50px; }
 .otl-tag { display: inline-block; padding: 1px 7px; border: 0; border-radius: var(--ot-radius-sm); background: var(--ot-raised); color: var(--ot-text-2); font: inherit; font-size: var(--ot-text-xs); font-weight: 600; line-height: 1.5; white-space: nowrap; }
+.otl-job-tags .otl-tag { white-space: normal; }
 .ots-frame .otl-job .otl-tag-tap { position: relative; z-index: 2; }
 .otl-tag-tap { display: flex; margin: -12px 0; padding: 12px 0; border: 0; background: none; font: inherit; cursor: pointer; }
 .otl-job-bys { box-sizing: border-box; flex: 1 0 100%; display: flex; flex-direction: column; gap: 2px; padding-left: 50px; }
@@ -257,8 +260,32 @@ export const WEEK_CSS = `
 .otl-shapes .otl-shape-bar { height: 16px; }
 .otl-week .otl-shapes + .ots-status { padding: var(--ot-space-3) 0; }
 @keyframes otl-appear { from { opacity: 0; } }
+.ots-frame .otl-lastweek { display: flex; align-items: center; justify-content: space-between; gap: var(--ot-space-2); width: 100%; min-height: 44px; padding: var(--ot-space-2) var(--ot-space-4); border: 1px solid var(--ot-line); border-radius: var(--ot-radius-lg); background: var(--ot-surface); color: inherit; font: inherit; font-weight: 700; text-align: left; white-space: normal; overflow-wrap: anywhere; cursor: pointer; }
+.otl-lastweek > .ots-icon { flex: none; color: var(--ot-muted); }
+.ots-frame .otl-lastweek[data-wait] { box-sizing: border-box; cursor: default; }
+.otl-lastweek[data-wait] > span { color: transparent; border-radius: var(--ot-radius-sm); background: var(--ot-waiting); }
+.otl-lastweek[data-wait] > .ots-icon { visibility: hidden; }
+.otl-lastweek[data-late="true"] > * { animation: otl-appear .2s; }
+@media (prefers-reduced-motion: reduce) { .otl-lastweek[data-late="true"] > * { animation: none; } }
 @keyframes otl-shapes { 0%, 100% { opacity: .6; } 50% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .otl-shapes i { animation: none; } }
+.otl-weekpage > .otl-keep { grid-column: 1 / -1; padding-block: var(--ot-space-2); padding-right: var(--ot-space-1); }
+.otl-keep-row { position: relative; display: flex; align-items: center; gap: var(--ot-space-2); }
+.otl-keep-row > * { flex: none; }
+.otl-keep-mark { display: inline-flex; padding: var(--ot-space-1); border-radius: var(--ot-radius-md); background: var(--ot-raised); }
+.otl-keep-row > .otl-keep-words { flex: 1 1 0; min-width: 0; }
+.otl-weekpage .otl-keep .otl-keep-words > * { margin: 0; font-family: inherit; font-size: var(--ot-text-base); line-height: 1.3; }
+.otl-weekpage .otl-keep .otl-keep-words > .otl-note { font-size: var(--ot-text-sm); }
+.ots-frame .otl-keep-open { min-height: 0; margin: -10px 0 -12px; padding: 10px 0 12px; border: 0; background: none; color: inherit; font: inherit; text-align: left; white-space: normal; cursor: pointer; }
+@media (max-width: 339px) { .ots-frame .otl-keep-open { margin: -6px 0; padding: 6px 0; } }
+/* The whole row opens the steps; the x stays above it. */
+.otl-keep-open::after { content: ""; position: absolute; inset: calc(-1 * var(--ot-space-2)) 0; }
+.otl-keep-row > .ots-icon { color: var(--ot-muted); transition: transform var(--ot-fast) ease-out; }
+.otl-keep-row:has([aria-expanded="true"]) > .ots-icon { transform: rotate(90deg); }
+.ots-frame .otl-keep-x { position: relative; z-index: 1; margin-left: calc(-1 * var(--ot-space-2)); display: inline-flex; align-items: center; justify-content: center; width: 44px; min-width: 44px; height: 44px; padding: 0; border: 0; border-radius: var(--ot-radius-md); background: none; color: var(--ot-muted); cursor: pointer; }
+.otl-keep-steps { padding: var(--ot-space-2) var(--ot-space-3) var(--ot-space-2) 0; }
+.otl-keep-steps p { margin: var(--ot-space-2) 0; }
+.otl-keep-steps a { display: inline-flex; align-items: center; min-height: 44px; font-size: var(--ot-text-sm); }
 @media ${WIDE_FROM} {
   /* The faces in one row where all fit at 58 px each, else in two even ones: the list is
      then as wide as half of them, at 64. */
@@ -290,6 +317,7 @@ export const WEEK_CSS = `
 /* With large text the worth goes under the name, which then has the whole line. */
 .otl-brief-words { flex: 1 1 calc(88 * var(--ot-u)); display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .otl-brief-facts { color: var(--ot-text-2); font-size: var(--ot-text-sm); }
+.otl-brief-fact { display: inline-block; }
 .otl-brief-facts .op-pos { margin-right: 3px; }
 .otl-brief .otl-job-pts { line-height: 1; }
 /* Lineup in one column: the matchup in less height, This week being the page about the score. */

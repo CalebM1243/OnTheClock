@@ -35,7 +35,7 @@ export function answerId(whose: Whose, what: string): AnswerId | null {
 
 /** What a new answer is kept under, or `null` when the key it was read with has gone from this
  * device: signed out in another tab, whose answers a page left open must not put back. */
-function keepId(whose: Whose, what: string): AnswerId | null {
+export function keepId(whose: Whose, what: string): AnswerId | null {
   if (whose.token !== "" && loadRemembered(whose.storage).token !== whose.token) return null;
   return answerId(whose, what);
 }

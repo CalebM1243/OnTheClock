@@ -48,7 +48,9 @@ jobs:
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+      - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+        with:
+          prune-cache: true
       - name: List the locked packages
         working-directory: backend
         run: uv export --locked --no-hashes --no-emit-project --format requirements-txt -o "$RUNNER_TEMP/requirements.txt"
@@ -73,10 +75,35 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
-          node-version: 22
+          node-version: 24
       - name: What ships (any advisory fails)
         timeout-minutes: 3
         run: npm audit --omit=dev --audit-level=low
       - name: Build tools (high or critical fails)
         timeout-minutes: 3
         run: npm audit --audit-level=high
+
+  report:
+    # One plain issue while this check fails, closed when it passes (#1665).
+    name: "monitor: tell the owner"
+    needs: [python, npm]
+    if: ${{ always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+      actions: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          sparse-checkout: deploy
+      - name: Open or close the check's issue
+        # A cancelled or skipped run says nothing either way.
+        if: ${{ contains(needs.*.result, 'failure') || !contains(needs.*.result, 'cancelled') && !contains(needs.*.result, 'skipped') }}
+        timeout-minutes: 3
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          RESULT: ${{ contains(needs.*.result, 'failure') && 'failed' || 'ok' }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: python3 deploy/server_alert.py job audit "$RESULT" "$RUN_URL"

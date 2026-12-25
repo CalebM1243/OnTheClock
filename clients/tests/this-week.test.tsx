@@ -229,7 +229,7 @@ describe.each([["sleeper"], ["espn"]] as const)("the This week tab on %s", (plat
       /^Start Good One RB KC 10\.0 pts Sit Poor One RB KC 10\.0 pts \+3\.4 pts win chance \+2% Before .*$/,
     );
     expect(list[2]).toMatch(/^Add Cal Pickup WR KC Drop Ben Bench WR KC \+8\.3 pts next weeks$/);
-    expect(list[3]).toMatch(/^Add Def A DEF KC Drop Def B WR KC 5\.4 pts 8\.1 pts this week$/);
+    expect(list[3]).toMatch(/^Add Def A DEF KC Drop Def B WR KC \+2\.7 pts this week$/);
     // The deadline comes from the first kickoff, only where the Lineup tab has one.
     expect(list[0]).toMatch(/Before \w{3} \d{1,2}:\d{2} (AM|PM)$/);
     expect(list[1]).toMatch(/Before \w{3} \d{1,2}:\d{2} (AM|PM)$/);
@@ -392,7 +392,7 @@ describe.each([["sleeper"], ["espn"]] as const)("the This week tab on %s", (plat
     ];
     app(ok(LINEUP, { ...ADVICE, moves, streams: [] }), platform);
     await waitFor(() => expect(rows()).toHaveLength(5));
-    expect(rows()[2]).toMatch(/Add Long One.*\+.* pts over 3 weeks$/);
+    expect(rows()[2]).toMatch(/Add Long One.*\+.* pts next 3 weeks$/);
     expect(rows()[3]).toMatch(/Add Short One.*\+.* pts this week$/);
     expect(rows()[4]).toMatch(/Add Later One.*\+.* pts next weeks From next week/);
   });
@@ -496,16 +496,18 @@ describe("the This week tab keeps the caution the other tabs give", () => {
     expect(screen.queryByText("Nothing to do right now.")).toBeNull();
   });
 
-  it("puts a player who must leave IR first, and does not say nothing to do", async () => {
+  it("lists a player who must leave IR, and does not say nothing to do", async () => {
     const back = { player: wp("Iris Reserve"), drop: null, toIr: null, noRoom: false };
+    const line = /^Move Iris Reserve out of IR WR KC You can't add anyone until this is done$/;
+    // A lineup change locks at a kickoff and nothing the IR move holds up has a time.
     app(ok(LINEUP, { ...ADVICE, irReturns: [back] }));
     await waitFor(() => expect(rows().length).toBeGreaterThan(2));
-    expect(rows()[0]).toMatch(
-      /^Move Iris Reserve out of IR WR KC You can't add anyone until this is done$/,
-    );
+    expect(rows()[0]).not.toMatch(line);
+    expect(rows().filter((row) => line.test(row))).toHaveLength(1);
     cleanup();
     app(ok(quiet, { ...none, irReturns: [back] }));
     await waitFor(() => expect(rows()).toHaveLength(1));
+    expect(rows()[0]).toMatch(line);
     expect(screen.queryByText("Nothing to do right now.")).toBeNull();
   });
 
@@ -711,7 +713,7 @@ describe("every row is on the tab it came from, with the same points", () => {
     expect(container.textContent).toContain("Cal Pickup");
     expect(container.textContent).toContain("Def A");
     // Defense: the same number the Waivers tab shows, and who it replaces.
-    expect(container.textContent).toContain("8.1 pts");
+    expect(container.textContent).toContain("+2.7 pts");
   });
 });
 

@@ -5,16 +5,19 @@
  * when a different key replaces the saved one, so the next person starts clean.
  */
 import type { TextStore } from "../dashboard/remembered";
+import { dropCarry, type CookieJar } from "./carry-cookie";
 
 /** Every local-storage key that holds league choices or settings. */
 export const SAVED_LEAGUE_KEYS: readonly string[] = [
   "ontheclock.setup.v1",
+  "ontheclock.read.v1",
   "ontheclock.espn.seen.v1",
   "ontheclock.cheatsheet.v1",
   "ontheclock.keepers.format.v1",
   "ontheclock.keepers.sleeperUser.v1",
   "ontheclock.board.format.v1",
   "ontheclock.league.v1",
+  "ontheclock.league.sleeperUser",
   "ontheclock.league.linked.v1",
   "ontheclock.league.count.v1",
   "ontheclock.league.guillotine.v1",
@@ -29,12 +32,19 @@ export const SAVED_LEAGUE_KEYS: readonly string[] = [
   "ontheclock.keepers.extras.v1",
   "ontheclock.rewind.user.v1",
   "ontheclock.ready.v1",
+  "ontheclock.practice.v1",
+  "ontheclock.practice.hand.v1",
 ];
 
 type Clearable = TextStore & { removeItem?(key: string): void };
 
-/** Forget the saved league. Never throws (blocked storage has nothing to forget). */
-export function clearSavedLeague(store: TextStore): void {
+/** Forget the saved league, and the copy of it kept for an iPhone's home-screen app.
+ * Never throws (blocked storage has nothing to forget). */
+export function clearSavedLeague(
+  store: TextStore,
+  jar: CookieJar | null = typeof document === "undefined" ? null : document,
+): void {
+  if (jar !== null) dropCarry(jar);
   const target = store as Clearable;
   for (const key of SAVED_LEAGUE_KEYS) {
     try {

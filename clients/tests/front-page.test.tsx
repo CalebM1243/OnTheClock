@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { Front, FrontPage, signInWords } from "../src/dashboard/front/FrontPage";
 import { SIGNED_IN_HINT, isStranger, noteSignedIn } from "../src/dashboard/front/stranger";
 import { signupOf, type AccountProbe } from "../src/site/account-probe";
+import { SITE_ACCOUNT, SITE_PAGES } from "../src/ui/SiteNav";
 
 afterEach(cleanup);
 
@@ -106,7 +107,7 @@ describe("the sign-up words", () => {
     const buttons = screen.getAllByRole("link", { name: "Sign in with Google" });
     expect(buttons).toHaveLength(2);
     const button = buttons[0]!;
-    expect(button.getAttribute("href")).toBe("/auth/google/start?next=%2Fapp%2F");
+    expect(button.getAttribute("href")).toBe("/auth/google/start?next=%2Fapp%2Fleague%2F");
     cleanup();
     page(probe("invite"));
     expect(screen.getAllByRole("link", { name: /invite only/ })).toHaveLength(2);
@@ -238,6 +239,7 @@ describe("the front page", () => {
       ["Privacy", "privacy/"],
       ["Terms", "terms/"],
       ["Contact", "privacy/#contact"],
+      ["Report a problem", "problem/?from=front"],
     ]);
   });
 
@@ -379,5 +381,62 @@ describe("Front", () => {
     await waitFor(() => expect(ask).toHaveBeenCalled());
     expect(onSignedIn).not.toHaveBeenCalled();
     expect(screen.getAllByRole("link", { name: /Sign in with Google/ }).length).toBeGreaterThan(0);
+  });
+});
+
+describe("the menu on the front page", () => {
+  it("is at the top with the same links as every page's menu", () => {
+    page(probe("open"));
+    const menu = screen.getByRole("navigation", { name: "Handcuff pages" });
+    const links = [...menu.querySelectorAll("a")].map((a) => [
+      a.getAttribute("href"),
+      a.textContent,
+    ]);
+    const theirs = [...SITE_PAGES, SITE_ACCOUNT].map((p) => [p.href, p.label]);
+    expect(links).toEqual(theirs);
+    const button = screen.getByRole("button", { name: "Menu" });
+    fireEvent.click(button);
+    expect(button.getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("closes on Escape and gives the button the focus back", async () => {
+    page(probe("open"));
+    const button = screen.getByRole("button", { name: "Menu" });
+    expect(document.getElementById(button.getAttribute("aria-controls") ?? "")).not.toBeNull();
+    fireEvent.click(button);
+    await waitFor(() => expect(button.getAttribute("aria-expanded")).toBe("true"));
+    button.blur();
+    // The listener is added after the list is drawn.
+    await waitFor(() => {
+      fireEvent.keyDown(document, { key: "Escape" });
+      expect(button.getAttribute("aria-expanded")).toBe("false");
+    });
+    expect(document.activeElement).toBe(button);
+  });
+});
+
+describe("trying a draft without an account", () => {
+  const account = {
+    google: true,
+    signedIn: false,
+    signup: "invite" as const,
+    frontResults: false,
+  };
+
+  it("comes first, sign-in second, when the server offers it", () => {
+    page({ ...account, tryDraft: true });
+    const [intro] = document.querySelectorAll(".otf-intro");
+    const links = [...(intro?.querySelectorAll("a") ?? [])];
+    expect(links.map((a) => a.getAttribute("href"))).toEqual([
+      "try/",
+      "/auth/google/start?next=%2Fapp%2F",
+    ]);
+    expect(links[0]?.textContent).toBe("Try a draft nowNo account, about a minute");
+    expect(links.map((a) => a.className)).toEqual(["otf-primary", "otf-secondary"]);
+  });
+
+  it("is not there otherwise", () => {
+    page(account);
+    expect(document.querySelector('a[href="try/"]')).toBeNull();
   });
 });

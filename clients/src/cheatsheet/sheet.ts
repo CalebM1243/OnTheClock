@@ -1,5 +1,5 @@
 /**
- * The backup cheat sheet's numbers, worked out from what the server already answers
+ * The cheat sheet's numbers, worked out from what the server already answers
  * for a draft (`/live`, `/advice`, `/availability`): the user's pick numbers, tiers
  * per position, who is likely to last to each pick, and an auction's price lines.
  * Pure functions, no browser globals: the page prints what they return.
@@ -365,4 +365,10 @@ export function turnsOf(windows: readonly Window[]): readonly (readonly Window[]
 export function sameRows(lists: readonly (readonly Row[])[]): boolean {
   const names = lists.map((rows) => rows.map((r) => r.id).join(" "));
   return names.every((n) => n === names[0]);
+}
+
+/** A player's two prices in an auction, as the cheat sheet and the tier list write them:
+ * what the room is likely to pay, and the most worth bidding when that is more. */
+export function priceText(price: number, bidUpTo: number | null): string {
+  return bidUpTo !== null && bidUpTo > price ? `$${price}–$${bidUpTo}` : `$${price}`;
 }

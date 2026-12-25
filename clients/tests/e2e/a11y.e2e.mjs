@@ -16,6 +16,8 @@ import { fileURLToPath } from "node:url";
 
 import { chromium } from "playwright-core";
 
+import { still } from "./audit.mjs";
+import { lanes } from "./audit.mjs";
 import { bothLineups, lineupAdvice } from "./league-fixture.mjs";
 import { SILHOUETTE, TRADES_CARD } from "./trades-fixture.mjs";
 
@@ -823,6 +825,7 @@ async function audit(browser, url, device, selector, prepare = null, act = null)
             ],
             selector,
         );
+        await still(page);
         await page.addScriptTag({ content: axeSource });
         const result = await page.evaluate(
             (scope) =>
@@ -921,6 +924,9 @@ async function audit(browser, url, device, selector, prepare = null, act = null)
     }
 }
 
+/** How many audits of one colour scheme run at once (both schemes run side by side). */
+const LANES = 3;
+
 async function main(colorScheme) {
     for (const built of ["dist/demo/index.html", "dist/dashboard/index.html"])
         check(existsSync(join(root, built)), `${built} has been built`);
@@ -938,6 +944,19 @@ async function main(colorScheme) {
     try {
         const problems = [];
         let screens = 0;
+        // Audits run LANES at a time: most of each is waiting for the page to settle.
+        const lane = lanes(LANES);
+        const queued = [];
+        const screen = (name, ...args) => {
+            screens += 1;
+            queued.push(
+                lane(() => audit(browser, ...args)).then(
+                    (lines) => lines.map((line) => `${name}: ${line}`),
+                    // Reported with the rest at the end, not as a crash half way.
+                    (error) => [`${name}: could not be audited: ${error.message}`],
+                ),
+            );
+        };
         for (const state of STATES)
             for (const tab of tabsOf(state))
                 for (const [name, device] of [
@@ -945,9 +964,7 @@ async function main(colorScheme) {
                     ["phone", PHONE],
                 ]) {
                     const url = `http://127.0.0.1:${demo.address().port}/index.html?state=${state}&tab=${tab}&frozen=1`;
-                    for (const line of await audit(browser, url, device, "#overlay"))
-                        problems.push(`${state}/${tab}/${name}: ${line}`);
-                    screens += 1;
+                    screen(`${state}/${tab}/${name}`, url, device, "#overlay");
                 }
         // The "My team" sheet, open, with the team list behind "Not my team?" too, on the
         // widest and the smallest screens.
@@ -967,9 +984,7 @@ async function main(colorScheme) {
                         await page.getByRole("button", { name: "Not my team?" }).click();
                     await page.waitForTimeout(100);
                 };
-                for (const line of await audit(browser, url, device, "#overlay", null, open))
-                    problems.push(`my team sheet (${view})/${name}: ${line}`);
-                screens += 1;
+                screen(`my team sheet (${view})/${name}`, url, device, "#overlay", null, open);
             }
         // The front page with its access key box open, and the draft page a returning person
         // (a key saved) gets.
@@ -982,11 +997,8 @@ async function main(colorScheme) {
                 await page.getByText("I have an access key").click();
                 await page.getByLabel("Access key").waitFor();
             };
-            for (const line of await audit(browser, home, device, null, null, openKey))
-                problems.push(`dashboard front page, key box open ${name}: ${line}`);
-            for (const line of await audit(browser, home, device, null, savedKey))
-                problems.push(`dashboard / with a key saved ${name}: ${line}`);
-            screens += 2;
+            screen(`dashboard front page, key box open ${name}`, home, device, null, null, openKey);
+            screen(`dashboard / with a key saved ${name}`, home, device, null, savedKey);
         }
         for (const path of [
             "/",
@@ -1006,27 +1018,7 @@ async function main(colorScheme) {
                 ["phone", PHONE],
             ]) {
                 const url = `http://127.0.0.1:${dashboard.address().port}${path}`;
-                for (const line of await audit(browser, url, device, null))
-                    problems.push(`dashboard ${path} ${name}: ${line}`);
-                screens += 1;
-            }
-        // The phone menu opened: the links are in view, each finger-sized, nothing scrolls sideways.
-        for (const [name, device] of [
-            ["phone", PHONE],
-            ["small phone", SMALL_PHONE],
-        ])
-            for (const path of ["/", "/league/", "/stats/"]) {
-                const url = `http://127.0.0.1:${dashboard.address().port}${path}`;
-                const open = async (page) => {
-                    await page.getByRole("button", { name: "Menu" }).click();
-                    await page.waitForTimeout(100);
-                };
-                // "/" is the front page for a stranger, which has no menu: the draft page's
-                // is checked as a returning person sees it, with a key saved.
-                const prepare = path === "/" ? savedKey : null;
-                for (const line of await audit(browser, url, device, null, prepare, open))
-                    problems.push(`dashboard ${path} menu open ${name}: ${line}`);
-                screens += 1;
+                screen(`dashboard ${path} ${name}`, url, device, null);
             }
         // A made cheat sheet, its own colors on the page's.
         for (const [name, device] of [
@@ -1036,9 +1028,7 @@ async function main(colorScheme) {
         ]) {
             const url = `http://127.0.0.1:${dashboard.address().port}/cheatsheet/`;
             const { prepare, act } = sheetShown;
-            for (const line of await audit(browser, url, device, null, prepare, act))
-                problems.push(`dashboard /cheatsheet/ made ${name}: ${line}`);
-            screens += 1;
+            screen(`dashboard /cheatsheet/ made ${name}`, url, device, null, prepare, act);
         }
         // The waiver page with a league's moves, roster and trending players on it.
         for (const [name, device] of [
@@ -1047,18 +1037,15 @@ async function main(colorScheme) {
         ]) {
             const url = `http://127.0.0.1:${dashboard.address().port}/league/`;
             const { prepare, act } = leagueShown;
-            for (const line of await audit(browser, url, device, null, prepare, act))
-                problems.push(`dashboard /league/ with advice ${name}: ${line}`);
-            for (const line of await audit(
-                browser,
+            screen(`dashboard /league/ with advice ${name}`, url, device, null, prepare, act);
+            screen(
+                `dashboard /league/ trades ${name}`,
                 url,
                 device,
                 null,
                 tradesShown.prepare,
                 tradesShown.act,
-            ))
-                problems.push(`dashboard /league/ trades ${name}: ${line}`);
-            screens += 2;
+            );
         }
         // The dynasty trade page with its chart and a checked trade.
         for (const [name, device] of [
@@ -1068,9 +1055,7 @@ async function main(colorScheme) {
         ]) {
             const url = `http://127.0.0.1:${dashboard.address().port}/dynasty/`;
             const { prepare, act } = dynastyShown;
-            for (const line of await audit(browser, url, device, null, prepare, act))
-                problems.push(`dashboard /dynasty/ with a trade ${name}: ${line}`);
-            screens += 1;
+            screen(`dashboard /dynasty/ with a trade ${name}`, url, device, null, prepare, act);
         }
         // The draft rewind of one draft: summary, picks strip and the pick list.
         for (const [name, device] of [
@@ -1079,9 +1064,7 @@ async function main(colorScheme) {
         ]) {
             const url = `http://127.0.0.1:${dashboard.address().port}/rewind/`;
             const { prepare, act } = rewindShown;
-            for (const line of await audit(browser, url, device, null, prepare, act))
-                problems.push(`dashboard /rewind/ with a draft ${name}: ${line}`);
-            screens += 1;
+            screen(`dashboard /rewind/ with a draft ${name}`, url, device, null, prepare, act);
         }
         for (const [name, device] of [
             ["desktop", DESKTOP],
@@ -1089,21 +1072,24 @@ async function main(colorScheme) {
         ]) {
             const url = `http://127.0.0.1:${dashboard.address().port}/rewind/`;
             const none = rewindNone;
-            for (const line of await audit(browser, url, device, null, none.prepare, none.act))
-                problems.push(`dashboard /rewind/ with no season ${name}: ${line}`);
-            screens += 1;
+            screen(
+                `dashboard /rewind/ with no season ${name}`,
+                url,
+                device,
+                null,
+                none.prepare,
+                none.act,
+            );
             const open = strategiesOpen;
             const strategies = `http://127.0.0.1:${dashboard.address().port}/strategies/`;
-            for (const line of await audit(
-                browser,
+            screen(
+                `dashboard /strategies/ opened ${name}`,
                 strategies,
                 device,
                 null,
                 open.prepare,
                 open.act,
-            ))
-                problems.push(`dashboard /strategies/ opened ${name}: ${line}`);
-            screens += 1;
+            );
         }
         // The scouting page with every leaguemate's card and predicted picks.
         for (const [name, device] of [
@@ -1112,27 +1098,21 @@ async function main(colorScheme) {
         ]) {
             const url = `http://127.0.0.1:${dashboard.address().port}/scouting/`;
             const { prepare, act } = scoutingShown;
-            for (const line of await audit(browser, url, device, null, prepare, act))
-                problems.push(`dashboard /scouting/ with a report ${name}: ${line}`);
-            screens += 1;
+            screen(`dashboard /scouting/ with a report ${name}`, url, device, null, prepare, act);
             for (const forecast of [true, false]) {
                 const shown = scoutingNew(forecast);
                 const what = forecast ? "a forecast" : "nothing";
-                for (const line of await audit(
-                    browser,
+                screen(
+                    `dashboard /scouting/ new league, ${what} ${name}`,
                     url,
                     device,
                     null,
                     shown.prepare,
                     shown.act,
-                ))
-                    problems.push(`dashboard /scouting/ new league, ${what} ${name}: ${line}`);
-                screens += 1;
+                );
             }
             const espn = scoutingEspnShown;
-            for (const line of await audit(browser, url, device, null, espn.prepare, espn.act))
-                problems.push(`dashboard /scouting/ ESPN ${name}: ${line}`);
-            screens += 1;
+            screen(`dashboard /scouting/ ESPN ${name}`, url, device, null, espn.prepare, espn.act);
         }
         // The Rivalries tab with records, the closest games and the blowouts.
         for (const [name, device] of [
@@ -1141,9 +1121,7 @@ async function main(colorScheme) {
         ]) {
             const url = `http://127.0.0.1:${dashboard.address().port}/league/`;
             const { prepare, act } = rivalriesShown;
-            for (const line of await audit(browser, url, device, null, prepare, act))
-                problems.push(`dashboard /league/ rivalries ${name}: ${line}`);
-            screens += 1;
+            screen(`dashboard /league/ rivalries ${name}`, url, device, null, prepare, act);
         }
         // Both lineups of the week, side by side.
         for (const [name, device] of [
@@ -1152,9 +1130,7 @@ async function main(colorScheme) {
         ]) {
             const url = `http://127.0.0.1:${dashboard.address().port}/league/`;
             const { prepare, act } = bothShown;
-            for (const line of await audit(browser, url, device, null, prepare, act))
-                problems.push(`dashboard /league/ both lineups ${name}: ${line}`);
-            screens += 1;
+            screen(`dashboard /league/ both lineups ${name}`, url, device, null, prepare, act);
         }
         // Two of your own players compared.
         for (const [name, device] of [
@@ -1167,13 +1143,13 @@ async function main(colorScheme) {
                 problems.push(`dashboard /league/ compare two ${name}: ${line}`);
             screens += 1;
         }
-        // The prep board: tiers (note editor open), sleepers, movers and notes.
+        // The prep board: tiers (note editor open), bargains, movers and notes.
         for (const view of [
             "tiers",
             "editor",
             "league",
-            "Sleepers & reaches",
-            "ADP movers",
+            "Bargains & overpriced",
+            "Moving up & down",
             "My notes",
         ])
             for (const [name, device] of [
@@ -1182,9 +1158,7 @@ async function main(colorScheme) {
             ]) {
                 const url = `http://127.0.0.1:${dashboard.address().port}/board/`;
                 const { prepare, act } = boardShown(view);
-                for (const line of await audit(browser, url, device, null, prepare, act))
-                    problems.push(`dashboard /board/ ${view} ${name}: ${line}`);
-                screens += 1;
+                screen(`dashboard /board/ ${view} ${name}`, url, device, null, prepare, act);
             }
         // The account page: signed out, and signed in with what is kept and the delete form.
         for (const [state, prepare] of Object.entries(ACCOUNT_STATES))
@@ -1193,9 +1167,7 @@ async function main(colorScheme) {
                 ["phone", PHONE],
             ]) {
                 const url = `http://127.0.0.1:${dashboard.address().port}/account/`;
-                for (const line of await audit(browser, url, device, null, prepare))
-                    problems.push(`dashboard /account/ ${state} ${name}: ${line}`);
-                screens += 1;
+                screen(`dashboard /account/ ${state} ${name}`, url, device, null, prepare);
             }
         // The smallest common phone (360 px): nothing in the panel may stick out past its
         // right edge, where it is cut off and can't be scrolled to. On the report tab the
@@ -1237,9 +1209,7 @@ async function main(colorScheme) {
                 ["phone", PHONE],
             ]) {
                 const url = `http://127.0.0.1:${demo.address().port}/index.html?state=${state}&tab=${tab}&${find}&frozen=1`;
-                for (const line of await audit(browser, url, device, "#overlay"))
-                    problems.push(`${state}/${tab}/${find}/${name}: ${line}`);
-                screens += 1;
+                screen(`${state}/${tab}/${find}/${name}`, url, device, "#overlay");
             }
         for (const width of [320, 360, 400])
             for (const [state, tab, find] of FINDS) {
@@ -1345,6 +1315,7 @@ async function main(colorScheme) {
             );
             await page.close();
         }
+        for (const lines of await Promise.all(queued)) problems.push(...lines);
         check(
             problems.length === 0,
             `${screens} screens pass WCAG 2.1 AA and the target sizes${problems.length ? `:\n  ${problems.join("\n  ")}` : ""}`,

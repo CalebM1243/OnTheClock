@@ -21,7 +21,7 @@ from collections import OrderedDict
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 
-from ontheclock.adapters.errors import AdapterError
+from ontheclock.adapters.errors import AdapterError, NotFoundError
 from ontheclock.adapters.sleeper.client import SleeperClient, redacting_logs
 from ontheclock.adapters.sleeper.history import load_league_history
 from ontheclock.adapters.sleeper.source import SleeperDraftSource
@@ -72,9 +72,11 @@ class Models:
     predictor_for: PredictorFor
 
 
-def leaguemates(context: DraftContext) -> list[Leaguemate]:
+def leaguemates(context: DraftContext, *, order_set: bool = True) -> list[Leaguemate]:
+    """``order_set``: without it the seats a platform fills in are nobody's yet."""
     return [
-        Leaguemate(m.platform_id, m.user_id, m.team_name, m.draft_slot) for m in context.managers
+        Leaguemate(m.platform_id, m.user_id, m.team_name, m.draft_slot if order_set else None)
+        for m in context.managers
     ]
 
 
@@ -171,9 +173,16 @@ class ScoutingService:
 
     async def _make(self, league_id: str) -> ScoutingReport:
         with redacting_logs():
-            source = await SleeperDraftSource.for_league(self._client, league_id)
+            try:
+                source = await SleeperDraftSource.for_league(self._client, league_id)
+            except NotFoundError:
+                # A league with no draft set up has nothing to read; one that isn't there
+                # raises again here.
+                await self._client.get_league(league_id)
+                return build_report("sleeper", (), (), None)
             context = await source.load_context()
-            mates = leaguemates(context)
+            order_set = source.order_set
+            mates = leaguemates(context, order_set=order_set)
             if self._history is None:
                 return build_report("sleeper", mates, (), None, notes=(OFF,))
             try:
@@ -190,7 +199,12 @@ class ScoutingService:
         if excluded is None:
             # Nobody is shown: anyone could be on the list.
             return build_report("sleeper", (), (), None, notes=(UNREADABLE,))
-        early, early_note = await self._early(context, drafts, excluded)
+        # Without an order no pick has a manager, so none of their habits may count in it.
+        early, early_note = await (
+            self._early(context, drafts, excluded, EARLY_ROUNDS)
+            if order_set
+            else self._early(context, (), excluded, 1)
+        )
         if early_note:
             notes.append(early_note)
         book = await self._book(notes)
@@ -201,7 +215,8 @@ class ScoutingService:
             drafts,
             book,
             excluded=excluded,
-            early=early,
+            early=early if order_set else (),
+            open_picks=() if order_set else early,
             early_rounds=EARLY_ROUNDS,
             notes=notes,
         )
@@ -254,7 +269,11 @@ class ScoutingService:
             return None
 
     async def _early(
-        self, context: DraftContext, drafts: Sequence[CorpusDraft], excluded: frozenset[str]
+        self,
+        context: DraftContext,
+        drafts: Sequence[CorpusDraft],
+        excluded: frozenset[str],
+        rounds: int,
     ) -> tuple[tuple[UpcomingPickOutlook, ...], str | None]:
         if self._models is None:
             return (), "No pick model on this server: predicted picks are left out."
@@ -265,7 +284,13 @@ class ScoutingService:
         try:
             early = await asyncio.wait_for(
                 asyncio.to_thread(
-                    early_picks, self._models, context, drafts, excluded, room_list=listed
+                    early_picks,
+                    self._models,
+                    context,
+                    drafts,
+                    excluded,
+                    rounds,
+                    room_list=listed,
                 ),
                 EARLY_SECONDS,
             )

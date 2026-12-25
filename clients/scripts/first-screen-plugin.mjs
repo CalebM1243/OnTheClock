@@ -150,6 +150,8 @@ const LIGHT_MARK = "{--ot-mark-starter:#d98a00;--ot-mark-backup:#2a1911}";
 const TABS = ["week", "lineup", "waivers", "trade", "more", "leagues"];
 export const TITLE_CSS =
     ".otc-first-league .otl-bar-line{min-height:59px}.otc-first-league .ots-skel-bar{width:46%;margin:4px 0}" +
+    // On a phone the league's name stands in the header, so there is no second line here.
+    "@media(max-width:720px){.otc-first-league .otl-bar-line{min-height:35px}.otc-first-league .otl-bar-text>.ots-skel-bar:last-child{display:none}}" +
     ".otc-first-league .otc-first-other{height:35px;width:38%;margin:0}.otc-first-title{display:none}" +
     TABS.map((id) => `:root[data-tab=${id}] .otc-first-title[data-for=${id}]`).join() +
     "{display:block}" +
@@ -158,10 +160,18 @@ export const TITLE_CSS =
     ":root:not([data-several]) .otc-first-all,:root[data-tab=leagues] :is(.otc-first-all,.otc-first-known .otl-tabs,.otc-first-league .ots-skel-bar,.otc-first-tab),:root:not([data-tab=leagues]) .otc-first-list{display:none}" +
     ":root[data-tab=leagues] .otc-first-league .otl-bar-line{min-height:0}" +
     // The list stands as near its title as in the app (.ola).
-    "@media(min-width:721px){:root[data-tab=leagues] .otc-first-league{margin-bottom:calc(var(--ot-space-3) - var(--ot-space-4))}}";
+    "@media(min-width:721px){:root[data-tab=leagues] .otc-first-league{margin-bottom:calc(var(--ot-space-3) - var(--ot-space-4))}}" +
+    // An upright phone: no title over the tabs, which say it (league/styles.ts).
+    "@media(max-width:640px),(max-width:720px) and (min-height:451px){" +
+    ":root:not([data-tab=leagues]) .otc-first-league .otl-bar-line{position:absolute;width:1px;height:1px;min-height:0;overflow:hidden;clip-path:inset(50%)}" +
+    ":root[data-tab=leagues] .otc-first-league .otl-bar-line{position:static}" +
+    ":root:not([data-tab=leagues],[data-several]) .otc-first-league{margin-bottom:calc(-1*var(--ot-space-4) - var(--ot-space-1))}}" +
+    "@media(max-width:520px){:root:not([data-tab=leagues],[data-several]) .otc-first-league{margin-bottom:calc(-1*var(--ot-space-3) - var(--ot-space-1))}}";
 
 /** The league's line before its words (site/first-screen.tsx). */
-const LINE_CSS = ".otc-first-line .ots-skel-bar{flex:none;width:46%}";
+const LINE_CSS =
+    ".otc-first-line .ots-skel-bar{flex:none;width:46%}" +
+    ".otp-setup-wrap>.otc-first-line{margin-bottom:var(--ot-space-4)}";
 
 /** What only the first screen needs: no inset of the holder's own, shapes shown at once (the
  * app's own shapes too, while it takes over), and the words later, under the shapes. */

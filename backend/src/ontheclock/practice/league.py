@@ -31,6 +31,7 @@ from ontheclock.domain.models import (
     RosterRequirements,
     ScoringSettings,
 )
+from ontheclock.sessions.sheet import MAX_PER_STARTING_SLOT, MAX_STARTERS, SHEET_SLOTS
 
 MIN_TEAMS = 4
 MAX_TEAMS = 16
@@ -38,6 +39,8 @@ MAX_BENCH = 20
 MIN_BUDGET = 50
 MAX_BUDGET = 1000
 MAX_HAND_PICKS = 600
+MAX_ROUNDS = 36
+"""Starters and bench together: 16 teams of this many is inside ``MAX_HAND_PICKS``."""
 PPR: dict[str, float] = {"ppr": 1.0, "half": 0.5, "std": 0.0}
 LABEL: dict[str, str] = {"ppr": "ppr", "half": "half_ppr", "std": "std"}
 YOU = "You"
@@ -53,6 +56,15 @@ class PracticeSettings(DomainModel):
     flex: int = Field(default=1, ge=0, le=3)
     kicker: bool = True
     te_premium: float = Field(default=0.0, ge=0.0, le=2.0)
+    pass_td: Literal[4, 6] = 4
+    """Points for a passing touchdown."""
+    slots: dict[RosterSlot, Annotated[int, Field(ge=0, le=MAX_BENCH)]] | None = Field(
+        default=None, max_length=len(SHEET_SLOTS)
+    )
+    """The league's own lineup and bench, slot by slot, as the site's "Your league" names
+    them. ``None``: the usual one built from ``lineup``, ``flex``, ``kicker`` and ``bench``.
+    With ``slots`` those four say nothing (only the offensive slots, flexes, K, DEF and
+    the bench may be set)."""
     slot: int | None = Field(default=None, ge=1, le=MAX_TEAMS)
     """The person's place in the first round; ``None``: drawn at random."""
     sleeper_league: str | None = Field(default=None, pattern=r"^\d{1,25}$")
@@ -78,6 +90,21 @@ class PracticeSettings(DomainModel):
     again after the server lost the draft)."""
 
     @model_validator(mode="after")
+    def _slots_fit(self) -> PracticeSettings:
+        if self.slots is None:
+            return self
+        if any(slot not in SHEET_SLOTS for slot in self.slots):
+            raise ValueError("only offensive, flex, K, DEF and bench slots can be set")
+        starting = {s: n for s, n in self.slots.items() if s is not RosterSlot.BENCH}
+        if not 1 <= sum(starting.values()) <= MAX_STARTERS:
+            raise ValueError(f"1 to {MAX_STARTERS} starting slots")
+        if any(n > MAX_PER_STARTING_SLOT for n in starting.values()):
+            raise ValueError(f"at most {MAX_PER_STARTING_SLOT} of one starting slot")
+        if sum(self.slots.values()) > MAX_ROUNDS:
+            raise ValueError(f"at most {MAX_ROUNDS} starting and bench slots together")
+        return self
+
+    @model_validator(mode="after")
     def _slot_fits(self) -> PracticeSettings:
         if self.sleeper_league is not None and self.espn_league is not None:
             raise ValueError("one league at a time")
@@ -96,6 +123,8 @@ def manager_id(slot: int) -> str:
 
 
 def roster_for(settings: PracticeSettings) -> RosterRequirements:
+    if settings.slots is not None:
+        return RosterRequirements(slots={slot: n for slot, n in settings.slots.items() if n})
     slots = {
         RosterSlot.QB: 2 if settings.lineup == "2qb" else 1,
         RosterSlot.RB: 2,
@@ -117,9 +146,11 @@ def context_for(
 ) -> DraftContext:
     """The league ``settings`` describe, with the person in board column ``slot``."""
     roster = roster_for(settings)
-    label = "2qb" if settings.lineup != "1qb" else LABEL[settings.scoring]
+    two_qbs = roster.slots.get(RosterSlot.QB, 0) >= 2 or RosterSlot.SUPER_FLEX in roster.slots
+    label = "2qb" if two_qbs else LABEL[settings.scoring]
     scoring = ScoringSettings(
         points_per_reception=PPR[settings.scoring],
+        passing_td_points=float(settings.pass_td),
         te_reception_bonus=settings.te_premium,
         platform_label=label,
     )
@@ -175,7 +206,7 @@ async def read_sleeper_league(
     season's or the coming one). The board order is the one that draft had; a league
     whose order isn't set yet gets a random one (in an auction: the order teams put
     players up in). Raises :class:`LeagueNotUsableError` for a league that is not a
-    redraft snake or auction, and the client's own errors when
+    redraft snake, linear or auction, and the client's own errors when
     Sleeper can't be read. ``need_order``: a league whose order isn't set is refused, not
     given a random one (a draft entered by hand needs the real order)."""
     league = await client.get_league(league_id)
@@ -183,7 +214,8 @@ async def read_sleeper_league(
     if not drafts:
         raise LeagueNotUsableError("this league has no draft to read its settings from")
     draft = max(drafts, key=lambda d: (d.start_time or 0, d.season))
-    if draft.type not in ("snake", "auction"):
+    # A linear draft keeps the same order every round; the draft order knows that.
+    if draft.type not in ("snake", "linear", "auction"):
         raise LeagueNotUsableError("only snake drafts and auctions can be practiced")
     users = await client.get_league_users(league_id)
     rosters = await client.get_league_rosters(league_id)

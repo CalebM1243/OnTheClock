@@ -13,6 +13,7 @@ import { DESKTOP, PHONE, WAIT, serve } from "./audit.mjs";
 import { launchBrowser } from "./browser.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
+// Strategies, Handcuffs and the guillotine page are not here: they come drawn whole (site/drawn.ts).
 const PAGES = [
     "/",
     "/league/",
@@ -25,6 +26,7 @@ const PAGES = [
     "/rewind/",
     "/dynasty/",
     "/account/",
+    "/problem/",
     "/extension/",
 ];
 const SLACK = 2;

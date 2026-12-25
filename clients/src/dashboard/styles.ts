@@ -12,14 +12,17 @@ html, body { height: 100%; }
 #app { --otc-name: var(--ot-text-display); --otc-key: var(--ot-text-display); --otc-face: 72px; }
 #app > .otc { --otc-u: var(--ot-u, 1px); max-width: 880px; overflow-y: auto; }
 #app > .otc[data-rails="team"], #app > .otc[data-rails="both"] { max-width: 1440px; }
+/* The panel fills a phone's screen: keep its head and sides clear of the notch. */
+@media (max-width: 559px) { #app > .otc { padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); } }
 @media (min-width: 560px) { #app:has(> .otc) { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); box-sizing: border-box; } }
-.otd-setup { width: 100%; max-width: 440px; margin: auto; padding: 32px 22px; box-sizing: border-box; display: flex; flex-direction: column; gap: 18px; }
+.otd-setup { width: 100%; max-width: 440px; margin: auto; padding: max(32px, env(safe-area-inset-top)) max(22px, env(safe-area-inset-right)) max(32px, env(safe-area-inset-bottom)) max(22px, env(safe-area-inset-left)); box-sizing: border-box; display: flex; flex-direction: column; gap: 18px; }
 .ots-frame > .otd-setup { margin: 0; max-width: 560px; padding: var(--ot-space-2) 0 0; }
 .otd-setup h1 { margin: 0; font: 700 var(--ot-text-title)/1.1 var(--ot-font-head); display: flex; gap: 10px; align-items: center; }
 .otd-setup h1 svg { color: var(--ot-accent-text); }
 .otd-setup p { margin: 0 0 6px; color: var(--ot-muted); }
 .otd-setup label { display: flex; flex-direction: column; gap: 6px; font-weight: 600; font-size: var(--ot-text-sm); color: var(--ot-text); }
 .otd-setup small { font-weight: 400; color: var(--ot-muted); }
+.otd-key > button { display: block; width: 100%; margin-top: var(--ot-space-3); }
 .otd-setup input { height: 48px; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-field); background: var(--ot-inset); color: var(--ot-text); padding: 0 14px; font: inherit; }
 .otd-setup button { min-height: 50px; border-radius: var(--ot-radius-md); border: 0; background: var(--ot-accent); color: var(--ot-accent-ink); font: inherit; font-weight: 700; cursor: pointer; }
 /* The person's own league is the way in: the link box steps back to a second choice. */

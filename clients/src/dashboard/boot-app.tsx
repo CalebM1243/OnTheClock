@@ -11,6 +11,7 @@ import { endSession } from "../site/sign-out";
 import { PAGE_PANEL_CSS } from "./sideways.styles";
 import { SITE_NAV_CSS } from "../ui/SiteNav";
 import { App, type Account } from "./app";
+import { browserFeed } from "./page-feed";
 import { noteSignedIn } from "./front/stranger";
 import { DASHBOARD_CSS } from "./styles";
 import { render } from "../site/mount";
@@ -45,6 +46,7 @@ export function bootApp(host: HTMLElement): void {
     <PicturesFrom platform="sleeper">
       <App
         serverUrl={location.origin}
+        sleeperFeed={browserFeed((url, init) => fetch(url, init))}
         storage={localStorage}
         draftFromAddress={new URLSearchParams(location.search).get("draft")}
         pasteFromAddress={new URLSearchParams(location.search).get("paste")}

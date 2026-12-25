@@ -207,7 +207,7 @@ async function main() {
             "one tap on Turn on alerts switches alerts on for every league",
         );
         await page.getByRole("checkbox", { name: /before kickoff/ }).check();
-        await page.getByRole("checkbox", { name: /claims run, Sunday and Monday night$/ }).check();
+        await page.getByRole("checkbox", { name: /before your trade deadline$/ }).check();
         await page.getByRole("button", { name: "Send a test alert" }).click();
         await page.getByText("Sent. It should arrive").waitFor();
         check(
@@ -294,6 +294,32 @@ async function main() {
             "turning off removes this phone",
         );
         check(errors.length === 0, `no page or policy errors: ${errors.join("; ")}`);
+
+        // The app open on the Board: a tap takes that same window to the league's Lineup.
+        const home = await browser.newContext({ viewport: { width: 390, height: 844 } });
+        await home.grantPermissions(["notifications"], { origin });
+        home.setDefaultTimeout(WAIT);
+        const app = await home.newPage();
+        await app.addInitScript(prepare);
+        await app.addInitScript(() => {
+            Object.defineProperty(navigator, "standalone", { value: true });
+        });
+        await app.goto(`${origin}/app/board/`);
+        await app.waitForFunction(() => navigator.serviceWorker.controller !== null);
+        const [appWorker] = home.serviceWorkers();
+        // The page listens (app-mode.js) once it has drawn.
+        await app.waitForSelector('script[src$="app-mode.js"]', { state: "attached" });
+        await app.waitForLoadState("networkidle");
+        await appWorker.evaluate(async () => {
+            await self.registration.showNotification("Lineup", {
+                data: { url: "/app/league/#lineup" },
+            });
+            const [notification] = await self.registration.getNotifications();
+            self.dispatchEvent(new NotificationEvent("notificationclick", { notification }));
+        });
+        await app.waitForURL(/\/app\/league\//);
+        await app.getByRole("button", { name: "Lineup", pressed: true }).waitFor();
+        check(home.pages().length === 1, "a tap takes the open app from the Board to the Lineup");
 
         // An iPhone's Safari, before the page is on the Home Screen.
         const phone = await browser.newContext({

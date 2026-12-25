@@ -6,6 +6,8 @@
 import type { JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
+import { IphoneSteps } from "../site/IphoneSteps";
+import { keepCarry } from "./iphone-carry";
 import type { LeagueFetch, Platform } from "./load";
 import {
   loadAlerts,
@@ -31,7 +33,7 @@ function hold(busy: boolean): {
 
 const ALL_LABEL = "Alert me for all my leagues";
 const ALL_WAIVERS_LABEL =
-  "Also waiver moves: the evening before claims run, Sunday and Monday night, in all leagues";
+  "Also waiver moves: the evening before claims run, Sunday and Monday night, and before your trade deadline, in all leagues";
 export const SLEEPER_NOTE =
   "To include your Sleeper leagues, turn this on once from a Sleeper league here.";
 export const LEFT_OUT = "Ten leagues is the most. Left out: ";
@@ -173,20 +175,24 @@ function allBody(props: PhoneAlertsProps, on: boolean, waivers: boolean): object
   };
 }
 
-function InstallSteps(): JSX.Element {
+/** The steps, and while they show, the league kept for the app they add. */
+function InstallSteps(props: {
+  readonly platform: Platform;
+  readonly leagueId: string;
+  readonly username: string | null;
+  readonly withKey: boolean;
+}): JSX.Element {
+  const { platform, leagueId, username } = props;
+  useEffect(
+    () => keepCarry(document, platform, leagueId, username),
+    [platform, leagueId, username],
+  );
   return (
     <details class="otl-more">
       <summary>An iPhone only sends alerts to apps on your Home Screen. Do this once</summary>
-      <ol class="otl-steps">
-        <li>
-          In Safari, tap the <strong>Share</strong> button.
-        </li>
-        <li>
-          Choose <strong>Add to Home Screen</strong>, then <strong>Add</strong>.
-        </li>
-        <li>Open Handcuff from your Home Screen and sign in again there.</li>
+      <IphoneSteps withKey={props.withKey}>
         <li>Come back to the Lineup tab and turn alerts on.</li>
-      </ol>
+      </IphoneSteps>
       <p class="otl-note">Needs iOS 16.4 or newer.</p>
     </details>
   );
@@ -505,7 +511,10 @@ function League(props: {
             {...hold(busy)}
             onChange={(event) => !busy && watch(true, event.currentTarget.checked, "leagueWaivers")}
           />
-          <span>Also waiver moves: the evening before claims run, Sunday and Monday night</span>
+          <span>
+            Also waiver moves: the evening before claims run, Sunday and Monday night, and before
+            your trade deadline
+          </span>
         </label>
       )}
       <Saving on={props.alerts.saving === "leagueWaivers"} />
@@ -622,7 +631,14 @@ function CardBody(props: {
         </>
       )}
       {state.kind === "unavailable" && <p class="otl-note">{state.reason}</p>}
-      {state.kind === "install" && <InstallSteps />}
+      {state.kind === "install" && (
+        <InstallSteps
+          platform={of.platform}
+          leagueId={of.leagueId}
+          username={of.username}
+          withKey={of.token !== ""}
+        />
+      )}
       {state.kind === "unsupported" && (
         <p class="otl-note">This browser can't receive alerts. Try Chrome or Safari on a phone.</p>
       )}

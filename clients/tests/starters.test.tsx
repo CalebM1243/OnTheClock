@@ -68,6 +68,41 @@ describe("the set lineup", () => {
     expect(named(setStarters(lineup({ changes })))).toEqual(["A", "Bench*", "C"]);
   });
 
+  it("leaves out a defender we don't rate, in the faces and in the counts", () => {
+    const defender = player("Defender", { position: null, team: null });
+    const found = lineup({
+      best: [
+        { slot: "RB", player: done("A") },
+        { slot: "LB", player: defender },
+        { slot: "DL", player: { ...defender, scored: 3, low: 3, high: 3 } },
+      ],
+    });
+    expect(named(setStarters(found))).toEqual(["A"]);
+    expect(startersLine(found, true)).toBe("1 done");
+  });
+
+  it("is what the server says is set, also when the better swap is too small to advise", () => {
+    const setSeats = ["A", "Set", "C"].map((name) => ({ slot: "RB", player: player(name) }));
+    expect(named(setStarters(lineup({ fine: true, setSeats })))).toEqual(["A", "Set", "C"]);
+    const changes = [swap(player("B"), player("Set"))];
+    expect(named(setStarters(lineup({ changes, setSeats })))).toEqual(["A", "Set*", "C"]);
+  });
+
+  it("marks an empty slot and a player who can't score, and leaves out defender seats", () => {
+    const resting = player("Resting");
+    const setSeats = [
+      { slot: "RB", player: null },
+      { slot: "TE", player: resting },
+      { slot: "LB", player: player("Defender", { position: null, team: null }) },
+      { slot: "WR", player: player("A") },
+    ];
+    const holes = [
+      { slot: "RB", player: null, reason: "empty", fix: null },
+      { slot: "TE", player: resting, reason: "bye", fix: null },
+    ];
+    expect(named(setStarters(lineup({ holes, setSeats })))).toEqual(["empty*", "Resting*", "A"]);
+  });
+
   it("has an empty slot where a fix fills one", () => {
     const holes = [{ slot: "RB", player: null, reason: "empty", fix: swap(player("A"), null) }];
     expect(named(setStarters(lineup({ holes })))).toEqual(["empty*", "B", "C"]);

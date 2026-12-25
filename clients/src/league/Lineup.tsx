@@ -26,7 +26,8 @@ import type {
 } from "../core/api.gen";
 import { BestLineupTable } from "./BestLineup";
 import { BothContext } from "./both";
-import { MatchupCard } from "./MatchupCard";
+import { AFTER, AfterDrop, goUnder } from "./OverRosterCard";
+import { MatchupCard, oldScores, ScoresNote } from "./MatchupCard";
 import { WithBoth } from "./WithBoth";
 import { BYE_HEADING, onBye } from "./playoff-week";
 import { hasStandings, isSettled } from "./guillotine-week";
@@ -60,7 +61,7 @@ import {
   type LiveRead,
   useLiveRead,
 } from "./keep-current";
-import { DEFENDER_HOLE, DEFENDER_SLOTS } from "../core/idp";
+import { DEFENDER_SLOTS, defenderHole, unratedSpot } from "../core/idp";
 import {
   ageText,
   canTryAgain,
@@ -329,6 +330,7 @@ function HoleItem(props: {
   readonly goal: Goal;
   /** What the Waivers tab lists for this spot, "" for none (see `coverTexts`). */
   readonly cover: string;
+  readonly site: Go["platform"] | undefined;
   /** The first spot nobody on the bench fits: only it has the way to Waivers, one for all. */
   readonly first: boolean;
 }): JSX.Element {
@@ -341,7 +343,13 @@ function HoleItem(props: {
       </li>
     );
   }
-  const defender = DEFENDER_SLOTS.includes(hole.slot);
+  // A defender spot we have no numbers for, or that was checked and nobody free fills.
+  const defender =
+    unratedSpot(hole.slot, props.site) ||
+    (DEFENDER_SLOTS.includes(hole.slot) &&
+      cover === "" &&
+      pickups.status !== "looking" &&
+      pickups.status !== "failed");
   const looked =
     pickups.status === "looking"
       ? " Looking on waivers…"
@@ -355,7 +363,10 @@ function HoleItem(props: {
     <li class="otl-swap otl-hole" data-row>
       <div class="otl-row">
         <MoveRow
-          move={{ ...holeMove(hole, props.goal), notes: [defender ? DEFENDER_HOLE : none] }}
+          move={{
+            ...holeMove(hole, props.goal),
+            notes: [defender ? defenderHole(props.site) : none],
+          }}
         />
       </div>
       {props.first && pickups.again !== undefined && (
@@ -457,6 +468,7 @@ function Matchup(props: {
   const { lineup, now } = props;
   const changes = lineup.changes.length + lineup.holes.filter((hole) => hole.fix !== null).length;
   const covers = coverTexts(lineup.holes, useContext(PickupContext).advice);
+  const short = useShort();
   return (
     <MatchupCard
       pickup={covers.some((text) => text !== "")}
@@ -464,14 +476,14 @@ function Matchup(props: {
       changes={changes}
       title={`Week ${lineup.week} lineup`}
       aside={props.aside}
-      small={useShort()}
-      scope={oddsScope(lineup.live)}
+      small={short}
+      scope={short && oldScores(lineup) !== null ? "" : oddsScope(lineup.live)}
       site={props.platform}
       kept={props.kept}
       old={props.kept}
     >
       <MatchupNotes lineup={lineup} />
-      {lineup.live && <Scoreboard live={lineup.live} />}
+      {!short && lineup.live && <Scoreboard live={lineup.live} />}
       {isOld(lineup.projectionsAt, now) && (
         <p class="otl-note">Projections {ageText(lineup.projectionsAt, now)}.</p>
       )}
@@ -512,6 +524,7 @@ function AboutLineup(props: {
   const source = weeklySourceText(lineup.weeklySource);
   return (
     <About state={<Since read={props.read} at={lineup.projectionsAt} now={props.now} />}>
+      <ScoresNote lineup={lineup} />
       <p>
         <button
           type="button"
@@ -664,7 +677,10 @@ function HoleRows(props: ToDoProps): JSX.Element {
   const { holes } = props.lineup;
   const covers = coverTexts(holes, useContext(PickupContext).advice);
   const firstStuck = holes.findIndex(
-    (hole) => hole.fix === null && !DEFENDER_SLOTS.includes(hole.slot),
+    (hole, i) =>
+      hole.fix === null &&
+      !unratedSpot(hole.slot, props.go?.platform) &&
+      !(DEFENDER_SLOTS.includes(hole.slot) && (covers[i] ?? "") === ""),
   );
   return (
     <>
@@ -675,6 +691,7 @@ function HoleRows(props: ToDoProps): JSX.Element {
           goal={goalOf(props.lineup)}
           cover={covers[i] ?? ""}
           first={i === firstStuck}
+          site={props.go?.platform}
         />
       ))}
     </>
@@ -730,20 +747,31 @@ function Fine(props: ToDoProps): JSX.Element | null {
   return <NothingToChange lineup={props.lineup} kept={props.kept} />;
 }
 
+/** The headings of the spots to fix and of the changes. Under the card of a team over its
+ * limit, whichever comes first says that it waits. */
+function titlesOf(lineup: LineupOut, short: boolean): readonly [string, string] {
+  const changes = "Changes to make";
+  const holes = lineup.holes.length > 0;
+  const first = holes ? (short ? "Do now" : "Fix first") : changes;
+  return [lineup.overRoster ? AFTER : first, holes || !lineup.overRoster ? changes : AFTER];
+}
+
 function ToDo(props: ToDoProps): JSX.Element {
   const { lineup, go } = props;
+  const short = useShort();
   const holes = lineup.holes.length > 0;
   const changes = lineup.changes.length > 0;
   const subs = hasAutoSubs(lineup);
+  const [first, second] = titlesOf(lineup, short);
   const holeRows = <HoleRows {...props} />;
   const changeRows = <ChangeRows {...props} />;
   // In one column all there is to do stands in one card, in the same order, with one button.
-  if (useShort() && (holes || changes)) {
+  if (short && (holes || changes)) {
     return (
       <>
         <RowsCard
           lineup={lineup}
-          title={holes ? "Do now" : "Changes to make"}
+          title={first}
           holes={holes}
           rows={
             <>
@@ -761,9 +789,9 @@ function ToDo(props: ToDoProps): JSX.Element {
   }
   return (
     <>
-      {holes && <RowsCard lineup={lineup} title="Fix first" holes rows={holeRows} />}
+      {holes && <RowsCard lineup={lineup} title={first} holes rows={holeRows} />}
       {changes && (
-        <RowsCard lineup={lineup} title="Changes to make" holes={false} rows={changeRows}>
+        <RowsCard lineup={lineup} title={second} holes={false} rows={changeRows}>
           {!subs && <GoLink go={go} />}
         </RowsCard>
       )}
@@ -976,47 +1004,49 @@ export function LineupView(props: {
     );
   }
   return (
-    <div class="otl-lineup" data-wide={!out} data-old={kept || undefined}>
-      {props.notice}
-      <Matchup
-        lineup={lineup}
-        now={props.now}
-        aside={props.aside ?? null}
-        platform={props.platform}
-        kept={kept}
-      />
-      {/* No seats: a knocked-out team, with nothing to set. The matchup says why. */}
-      {!out && (
-        <div ref={left} class="otl-lineup-left">
-          {onBye(lineup) && todo.length > 0 && <h2 class="otl-anyway">{BYE_HEADING}</h2>}
-          <ToDo lineup={lineup} kept={kept} {...(go ? { go } : {})} />
-        </div>
-      )}
-      {!out && (
-        <div class="otl-lineup-right">
-          <BestLineup lineup={lineup}>{short && hasChoices(lineup) ? null : compare}</BestLineup>
-        </div>
-      )}
-      {!out && (
-        <div class="otl-lineup-low">
-          <Lower lineup={lineup} short={short} compare={compare} />
-        </div>
-      )}
-      <Notes
-        lineup={lineup}
-        {...(props.rainAsked === undefined ? {} : { rainAsked: props.rainAsked })}
-      />
-      <div class="otl-lineup-about">
-        <AboutLineup
+    <AfterDrop over={lineup.overRoster} go={go} more={false}>
+      <div class="otl-lineup" data-wide={!out} data-old={kept || undefined}>
+        {props.notice}
+        <Matchup
           lineup={lineup}
-          {...(props.platform ? { platform: props.platform } : {})}
           now={props.now}
-          onRefresh={props.onRefresh}
-          read={props.read}
+          aside={props.aside ?? null}
+          platform={props.platform}
+          kept={kept}
         />
+        {/* No seats: a knocked-out team, with nothing to set. The matchup says why. */}
+        {!out && (
+          <div ref={left} class="otl-lineup-left">
+            {onBye(lineup) && todo.length > 0 && <h2 class="otl-anyway">{BYE_HEADING}</h2>}
+            <ToDo lineup={lineup} kept={kept} {...goUnder(lineup.overRoster, go)} />
+          </div>
+        )}
+        {!out && (
+          <div class="otl-lineup-right">
+            <BestLineup lineup={lineup}>{short && hasChoices(lineup) ? null : compare}</BestLineup>
+          </div>
+        )}
+        {!out && (
+          <div class="otl-lineup-low">
+            <Lower lineup={lineup} short={short} compare={compare} />
+          </div>
+        )}
+        <Notes
+          lineup={lineup}
+          {...(props.rainAsked === undefined ? {} : { rainAsked: props.rainAsked })}
+        />
+        <div class="otl-lineup-about">
+          <AboutLineup
+            lineup={lineup}
+            {...(props.platform ? { platform: props.platform } : {})}
+            now={props.now}
+            onRefresh={props.onRefresh}
+            read={props.read}
+          />
+        </div>
+        {props.news}
       </div>
-      {props.news}
-    </div>
+    </AfterDrop>
   );
 }
 

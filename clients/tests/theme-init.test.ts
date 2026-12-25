@@ -127,6 +127,15 @@ describe("theme-init.js", () => {
     expect(run(null)).toBeNull();
   });
 
+  it("marks a browser that has used the app, not one that only chose its colors", () => {
+    const known = (kept: Record<string, string>): boolean => attributes(kept).has("data-known");
+    expect(known({ "ontheclock.theme.v1": "dark", "ontheclock.league.v1": "{}" })).toBe(true);
+    expect(known({ "ontheclock.dashboard.v1": "{}" })).toBe(true);
+    expect(known({ "ontheclock.theme.v1": "dark" })).toBe(false);
+    expect(known({ "ontheclock.league.v1": "", other: "x" })).toBe(false);
+    expect(known({})).toBe(false);
+  });
+
   it("does nothing, and does not throw, when storage is blocked", () => {
     expect(run("dark", true)).toBeNull();
   });

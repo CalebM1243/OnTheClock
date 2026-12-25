@@ -35,6 +35,11 @@ export interface Sent {
   readonly sent: string;
 }
 
+/** The access key as a request header: sent only where the address is safe to carry it. */
+export function keyHeaders(baseUrl: string, token: string): Record<string, string> {
+  return token !== "" && checkServerUrl(baseUrl).ok ? { Authorization: `Bearer ${token}` } : {};
+}
+
 /** Ask for `path` and hand the answer to `read`, which runs inside the time limit, so a
  * body that never ends is given up on too. Never throws. */
 export async function ask<A extends HostCheckable, R, M extends Method>(
@@ -48,10 +53,8 @@ export async function ask<A extends HostCheckable, R, M extends Method>(
 ): Promise<R | NoAnswer> {
   const secure = checkServerUrl(baseUrl).ok;
   const sent = secure ? token : "";
-  const headers: Record<string, string> = {
-    Accept: "application/json",
-    ...keyHeaders(baseUrl, token),
-  };
+  const headers: Record<string, string> = { Accept: "application/json" };
+  Object.assign(headers, keyHeaders(baseUrl, token));
   if (asked.body !== undefined) headers["Content-Type"] = "application/json";
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -71,12 +74,6 @@ export async function ask<A extends HostCheckable, R, M extends Method>(
   } finally {
     clearTimeout(timer);
   }
-}
-
-/** The key's header for a request to `baseUrl`: none without a key, or to an address the
- * key may not go to. For the few calls that don't go through `ask`. */
-export function keyHeaders(baseUrl: string, token: string): Record<string, string> {
-  return token === "" || !checkServerUrl(baseUrl).ok ? {} : { Authorization: `Bearer ${token}` };
 }
 
 export function unanswered(value: unknown): value is NoAnswer {
