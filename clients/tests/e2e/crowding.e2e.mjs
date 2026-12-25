@@ -34,7 +34,6 @@ const PAGES = [
     "/rewind/",
     "/dynasty/",
     "/account/",
-    "/problem/",
     "/guide/",
     "/privacy/",
     "/terms/",

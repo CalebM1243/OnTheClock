@@ -213,7 +213,7 @@ const LEAGUE_BAR = `
 .ots-league-line strong { font-size: var(--ot-text-sm); color: var(--ot-muted); font-weight: 600; }
 .ots-league-line span { font-size: var(--ot-text-sm); color: var(--ot-text); min-width: 0; overflow-wrap: anywhere; }
 .ots-league-line button { flex: none; }
-@media (max-width: 520px) { .ots-league { padding: 4px 4px 4px var(--ot-space-3); } .ots-league-line strong { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); } .ots-league-line > div { position: relative; } .ots-league-line button { border-color: transparent; background: none; color: var(--ot-link); } }
+@media (max-width: 520px) { .ots-league { padding: 6px var(--ot-space-1) 6px var(--ot-space-3); } .ots-league-line strong { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); } .ots-league-line > div { position: relative; } .ots-league-line button { border-color: transparent; background: none; color: var(--ot-link); } }
 .ots-league-note { margin: 0; font-size: var(--ot-text-sm); color: var(--ot-muted); }
 .ots-league-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: var(--ot-space-3); padding-bottom: var(--ot-space-2); }
 .ots-league-form label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; }

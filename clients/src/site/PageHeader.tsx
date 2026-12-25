@@ -48,13 +48,6 @@ export function PageHeader(props: {
         </p>
         <SiteNav current={props.page} />
       </header>
-      {heading !== null &&
-        heading !== "" &&
-        (TITLE_UNSEEN.includes(props.page) ? (
-          <h1 class="ot-sr">{heading}</h1>
-        ) : (
-          <PageTitle line={props.line}>{heading}</PageTitle>
-        ))}
       {grouped && links !== undefined && (
         <nav class={`ots-pages${extra}`} aria-label={`${section.label} pages`}>
           {links.map((p) => (

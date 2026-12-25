@@ -65,7 +65,7 @@ export const ANALYZER_CSS = `
 .otl-side-detail { display: flex; flex-direction: column; gap: var(--ot-space-3); }
 .otl-trade-side h3 { flex: 1 1 0; min-width: 0; margin: 0; font-size: var(--ot-text-md); line-height: 1.25; overflow-wrap: anywhere; }
 .ots-frame .otl-trade-side .otl-fig-num { font-size: var(--ot-text-xl); }
-.otl-trade-side h4 { margin: 0 0 2px; color: var(--ot-muted); font-size: var(--ot-text-sm); font-weight: 600; }
+.otl-trade-side h4 { margin: 0 0 var(--ot-space-2); color: var(--ot-muted); font-size: var(--ot-text-sm); font-weight: 600; }
 .ots-card .otl-trade-side p { margin: 0; }
 .otl-tfaces li { display: flex; align-items: center; min-height: 44px; }
 .otl-weeks { list-style: none; margin: 0; padding: 0; }
