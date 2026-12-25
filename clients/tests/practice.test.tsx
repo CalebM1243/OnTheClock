@@ -282,6 +282,38 @@ describe("the practice page", () => {
     expect(seen.filter((s) => s.url.includes("/leagues/1180000000000000001"))).toHaveLength(1);
   });
 
+  it.each([
+    [422, { detail: "dynasty leagues can't be practiced yet" }, /dynasty league yet/, 12],
+    [
+      200,
+      { teams: Array.from({ length: 18 }, (_, i) => ({ teamId: `${i}`, name: `T${i}` })) },
+      /Yours has 18\./,
+      16,
+    ],
+  ])(
+    "offers the settings for a league that can't be copied (%s)",
+    async (status, body, words, size) => {
+      const { fetch, seen } = server((one) =>
+        one.url.includes("/leagues/") ? { status, body } : { status: 201, body: state() },
+      );
+      render(
+        <PracticeApp
+          serverUrl={BASE}
+          storage={memory()}
+          fetch={fetch}
+          leagueFromAddress="1180000000000000001"
+        />,
+      );
+      await screen.findByText(words);
+      expect(screen.queryByRole("alert")).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: `Practice with ${size} teams` }));
+      await screen.findByText("You're on the clock.");
+      const sent = JSON.parse(seen.find((s) => s.method === "POST")?.body ?? "{}");
+      expect(sent).toMatchObject({ teams: size });
+      expect(sent).not.toHaveProperty("sleeperLeague");
+    },
+  );
+
   it("ignores an address that isn't a league's number", async () => {
     const { fetch, seen } = server(() => ({ status: 201, body: state() }));
     render(

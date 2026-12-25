@@ -409,6 +409,9 @@ def _followed(request: Request, draft_id: str, caller: Caller | None) -> DraftSe
     return found
 
 
+SIZES_TAKEN = "Practice takes leagues of 8 to 16 teams."
+
+
 def _refused(exc: Exception) -> HTTPException:
     if isinstance(exc, TooManyPracticeDraftsError):
         return HTTPException(status_code=503, detail=str(exc), headers={"Retry-After": "60"})
@@ -424,6 +427,9 @@ def _refused(exc: Exception) -> HTTPException:
     ):
         return HTTPException(status_code=409, detail=str(exc))
     if isinstance(exc, PredictionUnavailableError):
+        # The model's own sentence about sizes says nothing to the person (#1566).
+        if str(exc).startswith("drafts with "):
+            return HTTPException(status_code=422, detail=SIZES_TAKEN)
         return HTTPException(status_code=422, detail=str(exc))
     if isinstance(exc, PracticeError):
         return HTTPException(status_code=422, detail=str(exc))

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 
 import { GetExtension } from "../ui/GetExtension";
 
+import { cantCopy, type CantCopy } from "./cant-copy";
 import {
   DEFAULT_SETTINGS,
   espnLeagues,
@@ -206,12 +207,42 @@ function KindFields(props: {
   );
 }
 
+function LinkField(props: {
+  readonly value: string;
+  readonly onInput: (value: string) => void;
+}): JSX.Element {
+  return (
+    <label>
+      Sleeper league link or number
+      <input
+        value={props.value}
+        onInput={(e) => props.onInput(e.currentTarget.value)}
+        inputMode="url"
+        placeholder="https://sleeper.com/leagues/…"
+        autocomplete="off"
+        spellcheck={false}
+      />
+      <small>
+        Your leaguemates' past drafts make each computer team draft like them. An auction league
+        practices as an auction.
+      </small>
+    </label>
+  );
+}
+
 function LeagueFields(props: {
   readonly api: Client;
   /** A league to read as soon as the form opens (from the page's address). */
   readonly initial?: string | null;
   readonly onChoose: (league: string | null, team: string | null) => void;
+  /** Told when the league read can't be copied (null again for one that can). */
+  readonly onCant: (cant: CantCopy | null) => void;
 }): JSX.Element {
+  const [cant, setCant] = useState<CantCopy | null>(null);
+  const said = (next: CantCopy | null): void => {
+    setCant(next);
+    props.onCant(next);
+  };
   const [link, setLink] = useState(props.initial ?? "");
   const [teams, setTeams] = useState<readonly Team[] | null>(null);
   const [team, setTeam] = useState<string | null>(null);
@@ -226,13 +257,18 @@ function LeagueFields(props: {
     }
     setBusy(true);
     setProblem(null);
+    said(null);
     const answer = await leagueTeams(props.api, league);
     setBusy(false);
+    const refused = answer.ok ? null : answer.message;
+    const found = cantCopy(refused, answer.ok ? answer.value.length : 0);
+    said(found);
     if (!answer.ok) {
-      setProblem(answer.message);
+      if (found === null) setProblem(answer.message);
+      else setTeams(null);
       return;
     }
-    setTeams(answer.value);
+    setTeams(found === null ? answer.value : null);
     setTeam(null);
     props.onChoose(league, null);
   };
@@ -241,21 +277,7 @@ function LeagueFields(props: {
   }, [props.api, props.initial]);
   return (
     <div class="otp-league">
-      <label>
-        Sleeper league link or number
-        <input
-          value={link}
-          onInput={(e) => setLink(e.currentTarget.value)}
-          inputMode="url"
-          placeholder="https://sleeper.com/leagues/…"
-          autocomplete="off"
-          spellcheck={false}
-        />
-        <small>
-          Your leaguemates' past drafts make each computer team draft like them. An auction league
-          practices as an auction.
-        </small>
-      </label>
+      <LinkField value={link} onInput={setLink} />
       <button type="button" class="otp-secondary" disabled={busy} onClick={() => void find()}>
         {busy ? "Reading the league…" : "Find my league's teams"}
       </button>
@@ -263,6 +285,11 @@ function LeagueFields(props: {
         <div class="otd-problem" role="alert">
           {problem}
         </div>
+      )}
+      {cant === null ? null : (
+        <p class="otp-note" role="status">
+          {cant.words}
+        </p>
       )}
       {teams === null ? null : (
         <Choice
@@ -364,7 +391,9 @@ function bodyFor(
   league: { league: string | null; team: string | null },
   espn: string | null,
   byHand: boolean,
+  cant: CantCopy | null,
 ): PracticeSettings {
+  if (cant !== null) return { ...settings, teams: cant.teams, slot: null };
   const how = byHand ? ({ mode: "byHand" } as const) : {};
   if (mode === "settings") {
     return { ...settings, ...how, ...(byHand ? { draftType: "snake" as const } : {}) };
@@ -426,6 +455,7 @@ function SetupBody(props: {
   readonly espn: string | null;
   readonly onEspn: (league: string | null) => void;
   readonly onLeague: (league: string | null, team: string | null) => void;
+  readonly onCant: (cant: CantCopy | null) => void;
   readonly initialLeague: string | null;
   readonly wantedEspn: WantedEspn | null;
 }): JSX.Element {
@@ -453,7 +483,12 @@ function SetupBody(props: {
           <SettingsFields settings={settings} byHand={byHand} onChange={props.onSettings} />
         </>
       ) : mode === "league" ? (
-        <LeagueFields api={props.api} initial={props.initialLeague} onChoose={props.onLeague} />
+        <LeagueFields
+          api={props.api}
+          initial={props.initialLeague}
+          onChoose={props.onLeague}
+          onCant={props.onCant}
+        />
       ) : (
         <EspnFields
           api={props.api}
@@ -616,7 +651,21 @@ function About(): JSX.Element {
   );
 }
 
-export function SetupForm(props: {
+function StartButton(props: {
+  readonly disabled: boolean;
+  readonly busy: boolean;
+  readonly cant: CantCopy | null;
+}): JSX.Element {
+  const { cant } = props;
+  const words = cant === null ? "Start the practice draft" : `Practice with ${cant.teams} teams`;
+  return (
+    <button type="submit" disabled={props.disabled}>
+      {props.busy ? "The other teams are drafting…" : words}
+    </button>
+  );
+}
+
+interface SetupFormProps {
   readonly api: Client;
   readonly onStarted: (draft: PracticeState, settings: PracticeSettings) => void;
   /** Picks this browser kept of an unfinished by-hand draft (a new by-hand draft would
@@ -626,7 +675,9 @@ export function SetupForm(props: {
   readonly league?: string | null;
   /** An ESPN league to open on (see `WantedEspn`). A Sleeper league in the address wins. */
   readonly espn?: WantedEspn | null;
-}): JSX.Element {
+}
+
+export function SetupForm(props: SetupFormProps): JSX.Element {
   const named = props.league ? leagueIdFromInput(props.league) : null;
   const wantedEspn = named === null ? (props.espn ?? null) : null;
   const [mode, setMode, touched] = useStartMode(props.api, named !== null, wantedEspn);
@@ -638,15 +689,17 @@ export function SetupForm(props: {
   const [busy, setBusy] = useState(false);
   // A message from before a new key no longer holds.
   useEffect(() => setProblem(null), [props.api]);
-  const ready = canStart(mode, byHand, settings, espn, league);
-  const [asking, setAsking] = useState(false);
-  const [handOpen, setHandOpen] = useState(false);
+  const [refused, setCant] = useState<CantCopy | null>(null);
+  const cant = mode === "league" ? refused : null;
+  const ready = cant !== null || canStart(mode, byHand, settings, espn, league);
+  const [asking, setAsking] = useState(false),
+    [handOpen, setHandOpen] = useState(false);
   const kept = props.keptPicks ?? 0;
   const start = async (): Promise<void> => {
     setAsking(false);
     setBusy(true);
     setProblem(null);
-    const body = bodyFor(mode, settings, league, espn, byHand);
+    const body = bodyFor(mode, settings, league, espn, byHand, cant);
     const answer = await startPractice(props.api, body);
     setBusy(false);
     if (answer.ok) props.onStarted(answer.value, body);
@@ -682,6 +735,7 @@ export function SetupForm(props: {
         espn={espn}
         onEspn={setEspn}
         onLeague={(l, team) => setLeague({ league: l, team })}
+        onCant={setCant}
         initialLeague={named}
         wantedEspn={wantedEspn}
       />
@@ -695,9 +749,7 @@ export function SetupForm(props: {
       {asking ? (
         <KeptConfirm kept={kept} onYes={() => void start()} onNo={() => setAsking(false)} />
       ) : null}
-      <button type="submit" disabled={!ready || busy}>
-        {busy ? "The other teams are drafting…" : "Start the practice draft"}
-      </button>
+      <StartButton disabled={!ready || busy} busy={busy} cant={cant} />
       <About />
     </form>
   );
