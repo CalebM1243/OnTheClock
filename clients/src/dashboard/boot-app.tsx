@@ -5,7 +5,7 @@ import { render } from "preact";
 
 import { TAP_CSS } from "../player/Tap";
 import { fetchTags } from "../core/tags";
-import { loadSleeperState } from "../league/draft-state";
+import { loadSleeperLeague } from "../league/draft-state";
 import { loadChoice } from "../league/load";
 import { PicturesFrom } from "../ui/pics";
 import { endSession } from "../site/sign-out";
@@ -47,10 +47,11 @@ export function bootApp(host: HTMLElement): void {
         serverUrl={location.origin}
         storage={localStorage}
         draftFromAddress={new URLSearchParams(location.search).get("draft")}
+        pasteFromAddress={new URLSearchParams(location.search).get("paste")}
         leagueId={choice?.leagueId ?? null}
         leagueUser={choice?.username ?? null}
         readLeague={(leagueId, token, user, onFail) =>
-          loadSleeperState(
+          loadSleeperLeague(
             watchedFetch(onFail),
             location.origin,
             token,
