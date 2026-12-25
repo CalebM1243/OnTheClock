@@ -39,7 +39,7 @@ import {
   slotsByManager,
 } from "./format";
 import type { GoneHit } from "./finder";
-import { openStarterFor, teamSheet, type TeamSheet } from "./my-team";
+import { openNow, openStarterFor, teamSheet, teamSize, type TeamSheet } from "./my-team";
 import { injuryLookup, type InjuryLookup, type InjuryView } from "./injury";
 import type { LiveMessage, NewsFlag } from "./messages";
 import { reportView, type ReportView } from "./report-view";
@@ -474,7 +474,8 @@ export interface MyTeamView {
   readonly roster: readonly RosterLine[];
   /** Starting slots still open, e.g. ["QB", "2 RB", "FLEX"]. */
   readonly needs: readonly string[];
-  /** The draft is over: an open slot is then one to fill from waivers. */
+  /** The draft is over, or this auction team has all its players: an open slot is then one
+   * to fill from waivers. */
   readonly finished: boolean;
   /** A best ball league: no lineup to set, no waivers. */
   readonly bestBall: boolean;
@@ -800,7 +801,9 @@ function myTeam(snapshot: DraftSnapshot, slot: number, managerId: string): MyTea
   const team = snapshot.teams.find((candidate) => candidate.managerId === managerId);
   const needs: string[] = [];
   const rookie = rookieDraft(snapshot.context);
-  for (const [slotKey, open] of Object.entries(rookie ? {} : (team?.openSlots ?? {}))) {
+  for (const [slotKey, open] of Object.entries(
+    rookie || team === undefined ? {} : openNow(snapshot, team),
+  )) {
     if (slotKey === "BN" || open === undefined) continue;
     if (open > 0) needs.push(open === 1 ? slotName(slotKey) : `${open} ${slotName(slotKey)}`);
   }
@@ -814,7 +817,11 @@ function myTeam(snapshot: DraftSnapshot, slot: number, managerId: string): MyTea
       keeper: entry.isKeeper,
     })),
     needs,
-    finished: snapshot.status === "complete",
+    // A full auction team waits for the others: what is open comes from waivers.
+    finished:
+      snapshot.status === "complete" ||
+      (snapshot.context.settings.draftType === "auction" &&
+        (team?.entries.length ?? 0) >= teamSize(snapshot.context)),
     bestBall: snapshot.context.bestBall,
     rookie,
     sheet: teamSheet(snapshot, team),
@@ -1084,11 +1091,24 @@ function roleOf(option: Option, openSlots: readonly string[]): string {
   return `${ordinal(option.depth)} backup ${position}`.trim();
 }
 
-function roleReason(option: Option, openSlots: readonly string[]): string {
+/** How many of each slot a team has open. */
+type TeamOpen = Readonly<Record<string, number | undefined>>;
+
+/** What he would do on the team. `teamOpen`: the slots the team list beside it shows as
+ * open, or null when no list is shown. The advice may hold a slot open that the list shows
+ * filled (it expects better than the player in it), so "fills" is only said of an open one. */
+function roleReason(
+  option: Option,
+  openSlots: readonly string[],
+  teamOpen: TeamOpen | null = null,
+): string {
   if (option.role === "starter") {
     const slot = option.slot === null ? "your lineup" : `your ${slotName(option.slot)} slot`;
     if (option.replaces !== null && option.replaces !== "") {
       return `Starts in ${slot}, moving ${option.replaces} to the bench.`;
+    }
+    if (option.slot !== null && teamOpen !== null && !((teamOpen[option.slot] ?? 0) > 0)) {
+      return `Good enough to start at ${slotName(option.slot)}.`;
     }
     return `Fills ${slot}.`;
   }
@@ -1118,6 +1138,8 @@ export interface ReasonExtras {
   /** Starting spots still open that the best pick does not fill, when it is worth
    * saying so (see `openSpots`); null or left out otherwise. */
   readonly open?: OpenSpots | null;
+  /** The slots the team list shows as open (see `roleReason`). */
+  readonly teamOpen?: TeamOpen | null;
   /** Nobody's picks were predicted, so no chance is said off the clock. */
   readonly unpredicted?: boolean;
   /** A rookie draft: no word about starting slots or depth. */
@@ -1246,7 +1268,7 @@ export function reasonsFor(
       reasons.push(`${percent(best.pTop)} to be your best option when it comes.`);
     }
   }
-  if (extra.rookie !== true) reasons.push(roleReason(best, openSlots));
+  if (extra.rookie !== true) reasons.push(roleReason(best, openSlots, extra.teamOpen));
   if (extra.open !== undefined && extra.open !== null) reasons.push(openSpotReason(extra.open));
   // A toss-up is said once, in its own badge; "x points ahead" would say the opposite.
   const margin = extra.tossUp === true ? null : marginReason(best, runnerUp, onTheClock, planned);
@@ -1652,9 +1674,10 @@ function stillNeeded(
   block: AuctionBlock,
   position: Position | null,
   team: TeamState | null,
+  openSlots: TeamOpen,
 ): string | null {
   if (position === null) return null;
-  const slot = team === null ? null : openStarterFor(team.openSlots, position);
+  const slot = team === null ? null : openStarterFor(openSlots, position);
   if (team === null || slot === null) return null;
   const name = slotName(slot);
   const need = `No better than a free agent. You still need ${/^(RB|LB|IDP)/.test(name) ? "an" : "a"} ${name}`;
@@ -1672,6 +1695,7 @@ function onSheet(
   option: AuctionOption,
   maxBid: number | null,
   team: TeamState | null,
+  openSlots: TeamOpen,
 ): Verdict {
   const most = Math.min(option.bidUpTo, maxBid ?? option.bidUpTo);
   const capped = most < option.worth;
@@ -1694,7 +1718,7 @@ function onSheet(
   // A team defense is "it" (#1490).
   const defense = option.position === "DEF";
   if (option.worth === 0) {
-    const open = stillNeeded(block, option.position, team);
+    const open = stillNeeded(block, option.position, team, openSlots);
     if (open !== null) {
       return { verdict: "letGo", headline: "No need to bid", detail: open, bidUpTo: most };
     }
@@ -1752,7 +1776,7 @@ function onBlockView(
   const verdict =
     option === null
       ? offSheet(block, youLead, sheet, maxBid)
-      : onSheet(block, youLead, option, maxBid, team);
+      : onSheet(block, youLead, option, maxBid, team, team === null ? {} : openNow(snapshot, team));
   const left = block.endsAt === null ? null : Math.ceil((block.endsAt - sleeperNow) / 1000);
   return {
     playerId: block.playerId,
@@ -2269,6 +2293,8 @@ interface CardMoment {
   readonly mine: string | null;
   /** Open starting spots the best pick leaves open (see `openSpots`), or null. */
   readonly open: OpenSpots | null;
+  /** The slots "My team" shows as open; null when the team is not there. */
+  readonly teamOpen: TeamOpen | null;
 }
 
 /** The open starting spots the best pick leaves open, from the board's own count of the
@@ -2286,7 +2312,12 @@ function openSpotsFor(
     (sum, n) => sum + n,
     0,
   );
-  return openSpots(best, options, team.openSlots, size - team.entries.length, planned);
+  return openSpots(best, options, openNow(snapshot, team), size - team.entries.length, planned);
+}
+
+function teamOpenOf(snapshot: DraftSnapshot, managerId: string): TeamOpen | null {
+  const team = snapshot.teams.find((candidate) => candidate.managerId === managerId);
+  return team === undefined ? null : openNow(snapshot, team);
 }
 
 /** The toss-up badge and the reasons of the best-pick card. On the person's turn with
@@ -2307,7 +2338,10 @@ function cardWords(
       : null;
   const rookie = served.dynasty?.kind === "rookie";
   if (at.yourTurn) {
-    return { tossUp, reasons: rookie ? [] : [roleReason(first, draft.advice.openSlots)] };
+    return {
+      tossUp,
+      reasons: rookie ? [] : [roleReason(first, draft.advice.openSlots, at.teamOpen)],
+    };
   }
   const reasons = reasonsFor(
     first,
@@ -2321,6 +2355,7 @@ function cardWords(
       rest: options.slice(1, 5),
       tossUp: tossUp !== null,
       open: at.open,
+      teamOpen: at.teamOpen,
       unpredicted: served.noOddsBecause !== null,
       rookie,
     },
@@ -2490,6 +2525,7 @@ function snakeAdvice(
             options,
             draft.advice.orderedBy === "planner",
           ),
+    teamOpen: teamOpenOf(snapshot, draft.managerId),
   });
   // Between turns with odds in an ordinary draft: the short list stands in for the card
   // (on your turn with old advice there are no odds, so no list).

@@ -8,6 +8,10 @@
  * here gives each slot a player, which the server's counts do not. If the open slots
  * that come out differ from the server's `openSlots`, the sheet lists the players by
  * position instead, so it never shows a lineup the server disagrees with.
+ *
+ * The server never moves a player it has placed, so with both a WR/RB and a WR/TE slot it
+ * can call a slot open that moving one player would fill. The sheet and the words beside
+ * it (`openNow`) move him. The server's own count stays as it is: the advice rests on it.
  */
 import type { DraftContext, DraftSnapshot, Position, RosterEntry, TeamState } from "./api.gen";
 import { pickLabel, slotName } from "./format";
@@ -27,7 +31,7 @@ export interface SheetRow {
 }
 
 export interface TeamSheet {
-  /** "My team: 5 of 15". */
+  /** "My team: 5 of 15", or "My team: 17 players, 2 over the limit". */
   readonly summary: string;
   /** The starting slots in the league's order (laid out by slot), or every player by
    * position (the fallback). */
@@ -128,6 +132,93 @@ function fill(entries: readonly RosterEntry[], slots: Readonly<Record<string, nu
   return out;
 }
 
+/** The same lineup with a benched player started wherever moving players already placed
+ * makes room for him. Only crossing slots (WR/RB beside WR/TE) can gain from it: when one
+ * slot takes all that the other does, whoever could move is already as narrow as he fits. */
+function rearranged(filled: Filled, slots: Readonly<Record<string, number>>): Filled {
+  const bySlot = new Map([...filled.bySlot].map(([slot, taken]) => [slot, [...taken]]));
+  const order = Object.keys(slots)
+    .filter((slot) => slot !== BENCH && (slots[slot] ?? 0) > 0)
+    .sort(bySpecificity);
+  const fits = (entry: RosterEntry): string[] => {
+    const position = entry.player.position;
+    return position === null
+      ? []
+      : order.filter((slot) => ELIGIBLE[slot]?.includes(position) === true);
+  };
+  /** Seats him by moving as few players as can be: the nearest free slot, looked for
+   * breadth first, then everybody on the way there moves one slot along. */
+  const seat = (entry: RosterEntry): boolean => {
+    // For each slot reached: the player who would come in, and the slot he leaves.
+    const reached = new Map<string, { readonly comes: RosterEntry; readonly from: string | null }>(
+      fits(entry).map((slot) => [slot, { comes: entry, from: null }]),
+    );
+    for (const slot of reached.keys()) {
+      const taken = bySlot.get(slot) ?? [];
+      if (taken.length < (slots[slot] ?? 0)) {
+        for (let at: string | null = slot; at !== null;) {
+          const step = reached.get(at);
+          if (step === undefined) break;
+          bySlot.set(at, [...(bySlot.get(at) ?? []), step.comes]);
+          at = step.from;
+          if (at !== null) {
+            bySlot.set(
+              at,
+              (bySlot.get(at) ?? []).filter((one) => one !== step.comes),
+            );
+          }
+        }
+        return true;
+      }
+      for (const comes of taken) {
+        for (const next of fits(comes)) {
+          if (!reached.has(next)) reached.set(next, { comes, from: slot });
+        }
+      }
+    }
+    return false;
+  };
+  const rest = [...filled.bench, ...filled.overflow].filter((entry) => !seat(entry));
+  const spots = slots[BENCH] ?? 0;
+  return { bySlot, bench: rest.slice(0, spots), overflow: rest.slice(spots) };
+}
+
+/** The lineup to show, or null when the server counts other slots open than it leaves. */
+function lineupOf(
+  entries: readonly RosterEntry[],
+  slots: Readonly<Record<string, number>>,
+  server: TeamState["openSlots"] | null,
+): Filled | null {
+  const asServer = fill(entries, slots);
+  const best = rearranged(asServer, slots);
+  if (server === null || sameOpen(openAfter(slots, asServer), server)) return best;
+  return sameOpen(openAfter(slots, best), server) ? best : null;
+}
+
+/** The slots of a team still open, bench included, as its sheet shows them: what every
+ * sentence about an open spot goes by, so that the page says one thing. */
+export function openNow(snapshot: DraftSnapshot, team: TeamState): TeamState["openSlots"] {
+  const slots = snapshot.context.roster.slots as Readonly<Record<string, number>>;
+  const lineup = lineupOf(team.entries, slots, team.openSlots);
+  return lineup === null ? team.openSlots : Object.fromEntries(openAfter(slots, lineup));
+}
+
+/** How many players a team drafts: its roster, or fewer when an auction has fewer rounds
+ * (the rest come from waivers). */
+export function teamSize(context: DraftContext): number {
+  const slots = Object.values(context.roster.slots as Readonly<Record<string, number>>);
+  const spots = slots.reduce((sum, n) => sum + n, 0);
+  const { draftType, rounds } = context.settings;
+  return draftType === "auction" ? Math.min(spots, rounds) : spots;
+}
+
+/** "My team: 5 of 15"; traded picks can leave a team with more players than spots. */
+function summaryOf(players: number, size: number): string {
+  return players > size
+    ? `My team: ${players} players, ${players - size} over the limit`
+    : `My team: ${players} of ${size}`;
+}
+
 /** The open slots as the server counts them, from the places left in `slots`. */
 function openAfter(slots: Readonly<Record<string, number>>, filled: Filled): Map<string, number> {
   const open = new Map<string, number>();
@@ -151,8 +242,7 @@ export function teamSheet(snapshot: DraftSnapshot, team: TeamState | undefined):
   const slots = snapshot.context.roster.slots as Readonly<Record<string, number>>;
   const teams = snapshot.context.settings.teams;
   const auction = snapshot.context.settings.draftType === "auction";
-  const size = Object.values(slots).reduce((sum, n) => sum + n, 0);
-  const summary = `My team: ${entries.length} of ${size}`;
+  const summary = summaryOf(entries.length, teamSize(snapshot.context));
   const row = (slot: string, entry: RosterEntry | null): SheetRow => ({
     slot,
     name: entry?.player.name ?? null,
@@ -165,9 +255,8 @@ export function teamSheet(snapshot: DraftSnapshot, team: TeamState | undefined):
     const rows = entries.map((entry) => row(entry.player.position ?? "?", entry));
     return rookieSheet(rows, picksHeld(snapshot.context, team.managerId));
   }
-  const filled = fill(entries, slots);
-  const matches = team === undefined || sameOpen(openAfter(slots, filled), team.openSlots);
-  if (!matches) return byPosition(summary, entries, row);
+  const filled = lineupOf(entries, slots, team?.openSlots ?? null);
+  if (filled === null) return byPosition(summary, entries, row);
   const rows: SheetRow[] = [];
   for (const [slot, n] of Object.entries(slots)) {
     if (slot === BENCH || n <= 0) continue;
