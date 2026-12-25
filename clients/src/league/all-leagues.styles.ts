@@ -40,6 +40,8 @@ export const ALL_LEAGUES_CSS = `
 @media (forced-colors: active) { .ola-bar { border: 1px solid CanvasText; } .ola-bar i { forced-color-adjust: none; } }
 .ola-worth { flex: none; margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; font-family: var(--ot-font-head); font-size: var(--ot-text-lg); line-height: 1.15; font-weight: 700; font-variant-numeric: tabular-nums; }
 .ola-worth small { color: var(--ot-muted); font-family: var(--ot-font); font-size: var(--ot-text-xs); font-weight: 600; }
+.ots-card .ola-news { margin: 0; color: var(--ot-muted); font-size: var(--ot-text-sm); }
+.ots-card .ola-news[data-wait] > span { color: transparent; border-radius: var(--ot-radius-sm); background: var(--ot-waiting); }
 .ots-card .ola-quiet { margin: 0; color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .ola-again { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ot-space-2); color: var(--ot-text-2); font-size: var(--ot-text-sm); }
 .ola-wait { display: flex; flex-direction: row; align-items: flex-start; gap: var(--ot-space-3); min-height: 100px; }

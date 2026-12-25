@@ -835,6 +835,15 @@ export interface LastSaleOut {
 }
 
 /**
+ * What This week says of the week before, without the rest of its story.
+ */
+export interface LastWeekAnswer {
+  readonly gotThrough: StoryGotThroughOut | null;
+  readonly lastWeek: StoryLastWeekOut | null;
+  readonly week: number | null;
+}
+
+/**
  * The calculator's league format, as read (same fields as the page's form).
  */
 export interface LeagueFormat {
@@ -1991,6 +2000,26 @@ export interface StoryGameOut {
   readonly winner: number | null;
 }
 
+/**
+ * A guillotine week the asking person's team is still in after.
+ */
+export interface StoryGotThroughOut {
+  readonly outName: string;
+  readonly outPoints: number;
+  readonly points: number;
+  readonly until: string;
+}
+
+/**
+ * How the asking person's own last week ended (:mod:`ontheclock.story.last_week`).
+ */
+export interface StoryLastWeekOut {
+  readonly opponentPoints: number;
+  readonly points: number;
+  readonly until: string;
+  readonly won: boolean | null;
+}
+
 export interface StoryNextGameOut {
   readonly first: number;
   readonly firstName: string;
@@ -2399,9 +2428,11 @@ export interface WeekStory {
   readonly finishedWeeks: readonly number[];
   readonly finishes: readonly StoryChopFinishOut[];
   readonly games: readonly StoryGameOut[];
+  readonly gotThrough: StoryGotThroughOut | null;
   readonly guillotine: boolean;
   readonly idle: readonly number[];
   readonly knockedOut: readonly StoryChopTeamOut[];
+  readonly lastWeek: StoryLastWeekOut | null;
   readonly median: number | null;
   readonly nextGames: readonly StoryNextGameOut[];
   readonly playoff: boolean;

@@ -674,3 +674,18 @@ describe("a tapped alert about several leagues", () => {
     expect(loadChoice(store)?.leagueId).toBe(id(80)); // nothing was picked for them
   });
 });
+
+describe("last week's line", () => {
+  it("never holds up another league's card", async () => {
+    const at = server({ [id(1)]: change("One", SUNDAY), [id(2)]: change("Two", SUNDAY) });
+    const plain = at.fetch;
+    // The news of the week before never comes.
+    visit({
+      ...at,
+      fetch: (url: string) =>
+        url.includes("/last-week") ? new Promise<never>(() => undefined) : plain(url),
+    });
+    await waitFor(() => expect(said("Two")).toContain("Two Starter"));
+    expect(said("One")).toContain("One Starter");
+  });
+});
