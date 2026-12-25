@@ -645,3 +645,32 @@ describe("what is known of the leagues", () => {
     expect(hasSeveral(store)).toBe(false);
   });
 });
+
+describe("a tapped alert about several leagues", () => {
+  it("opens Your leagues and reads them again", async () => {
+    const at = server({ [id(1)]: { site: "sleeper", name: "Office" } });
+    const store = new Store();
+    store.setItem("ontheclock.dashboard.v1", JSON.stringify({ token: TOKEN }));
+    store.setItem(COUNT_KEY, JSON.stringify({ n: 3, at: NOW }));
+    saveChoice(store, { leagueId: id(80), username: "me", name: "Chosen" });
+    let tap: (hash: string) => void = () => undefined;
+    const links = (open: (hash: string) => void) => {
+      tap = open;
+      return () => undefined;
+    };
+    render(
+      <LeagueApp
+        serverUrl="https://x.test"
+        storage={store}
+        fetch={at.fetch}
+        now={() => NOW}
+        links={links}
+      />,
+    );
+    await waitFor(() => expect(names()).toEqual(["Office"]));
+    const before = at.weeks();
+    tap("#leagues");
+    await waitFor(() => expect(at.weeks()).toBeGreaterThan(before));
+    expect(loadChoice(store)?.leagueId).toBe(id(80)); // nothing was picked for them
+  });
+});

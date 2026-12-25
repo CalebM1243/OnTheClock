@@ -1675,3 +1675,38 @@ async def test_settings_that_cant_be_used_near_the_start_are_reported(
             if isinstance(event, SourceDegraded):
                 break
     assert any(isinstance(e, SourceDegraded) for e in events)
+
+
+@pytest.mark.parametrize(
+    ("named", "live", "chosen"),
+    [
+        ("11", False, "11"),  # the league's own draft, not the one set up and never used
+        ("22", False, "22"),  # a dynasty league's next rookie draft is its own
+        (None, False, "22"),
+        ("11", True, "33"),  # a draft under way comes first
+    ],
+)
+async def test_for_league_takes_the_leagues_own_draft(
+    fake_sleeper: FakeSleeperAPI,
+    sleeper_client: SleeperClient,
+    named: str | None,
+    live: bool,
+    chosen: str,
+) -> None:
+    def draft(draft_id: str, status: str) -> dict[str, object]:
+        return {
+            "draft_id": draft_id,
+            "status": status,
+            "type": "snake",
+            "season": "2026",
+            "sport": "nfl",
+            "settings": {"teams": 12, "rounds": 15},
+        }
+
+    drafts = [draft("11", "complete"), draft("22", "pre_draft")]
+    if live:
+        drafts.append(draft("33", "drafting"))
+    fake_sleeper.responses["/league/9/drafts"] = drafts
+    fake_sleeper.responses["/league/9"] = {"league_id": "9", "season": "2026", "draft_id": named}
+    source = await SleeperDraftSource.for_league(sleeper_client, "9")
+    assert source.draft_id == chosen
