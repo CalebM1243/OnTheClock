@@ -10,7 +10,6 @@ import pytest
 from ontheclock.adapters.errors import UnexpectedPayloadError
 from ontheclock.config import MAX_ACCOUNTS_LIMIT
 from ontheclock.transactions import store as store_module
-from ontheclock.transactions.espn import espn_photo
 from ontheclock.transactions.grade import (
     Move,
     MoveGrade,
@@ -20,12 +19,11 @@ from ontheclock.transactions.grade import (
     SideGrade,
     TeamTotal,
 )
-from ontheclock.transactions.report import MAX_NAMES_PER_SIDE, MAX_TRAIL, Card, card_of
+from ontheclock.transactions.report import MAX_NAMES_PER_SIDE, MAX_TRAIL, Card, CardPlayer, card_of
 from ontheclock.transactions.service import (
     MAX_KEPT,
     TransactionService,
     TransactionsNotReadyError,
-    sleeper_photo,
 )
 from ontheclock.transactions.store import MAX_CALLERS, MAX_LEAGUES_PER_CALLER, CardStore
 
@@ -278,25 +276,28 @@ def test_a_failed_shared_read_fails_everyone_and_is_tried_again() -> None:
     asyncio.run(run())
 
 
-def test_card_carries_headshots_lined_up_with_the_sorted_names_and_the_trail() -> None:
+def test_card_carries_players_lined_up_with_the_sorted_names_and_the_trail() -> None:
     move = Move(MoveKind.TRADE, 4, (Side(1, frozenset({"20", "10"}), frozenset({"-16001"})),))
     grade = MoveGrade(move, (SideGrade(1, 6.04, 2, 4, (2.0, 6.04), (4, 6)),), 1, 6.04)
     names = {"20": "Zed Z", "10": "Abe A", "-16001": "Rams D/ST"}
-    card = card_of(Report((grade,), (TeamTotal(1),)), names, 5, None, photo=espn_photo)
+    about = {"10": ("WR", "KC")}
+    card = card_of(
+        Report((grade,), (TeamTotal(1),)),
+        names,
+        5,
+        None,
+        about=lambda p: about.get(p, (None, None)),
+    )
     side = card.moves[0].sides[0]
     assert side.gets == ("Abe A", "Zed Z")
-    assert side.gets_photos == (espn_photo("10"), espn_photo("20"))
-    assert side.gives_photos == ("",)  # a defense has no headshot
+    assert side.gets_players == (
+        CardPlayer("10", "Abe A", "WR", "KC"),
+        CardPlayer("20", "Zed Z"),
+    )
+    assert side.gives_players == (CardPlayer("-16001", "Rams D/ST"),)
     assert side.first_week == 4
     assert side.trail == (2.0, 6.0)
     assert side.trail_weeks == (4, 6)
-
-
-def test_photo_addresses_are_the_two_allowed_hosts_and_empty_for_defenses() -> None:
-    assert sleeper_photo("4046") == "https://sleepercdn.com/content/nfl/players/thumb/4046.jpg"
-    assert sleeper_photo("KC") == ""
-    assert espn_photo("3918298") == "https://a.espncdn.com/i/headshots/nfl/players/full/3918298.png"
-    assert espn_photo("-16001") == ""
 
 
 def test_the_trail_is_capped_for_a_long_season() -> None:
@@ -317,7 +318,7 @@ def test_the_card_caps_are_twelve_names_and_twenty_two_weeks() -> None:
     grade = MoveGrade(move, (SideGrade(1, 1.0, 23, 1, long, tuple(range(1, 24))),), 1, 6.04)
     (card_move,) = card_of(Report((grade,), (TeamTotal(1),)), {}, 23).moves
     side = card_move.sides[0]
-    assert len(side.gets) == len(side.gives) == len(side.gets_photos) == 12
+    assert len(side.gets) == len(side.gives) == len(side.gets_players) == 12
     assert side.trail == long[:22]
     assert side.trail_weeks == tuple(range(1, 23))
     assert card_move.swing == 6.0  # rounded to a tenth

@@ -35,16 +35,17 @@ npm ci
 
 ## Everyday commands
 
-| Task                                                 | Command                                                                            |
-| ---------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| The panel in a browser, on made-up data              | `npm run dev`, then open http://127.0.0.1:5173                                     |
-| Tests                                                | `npm test`                                                                         |
-| Tests with coverage (what CI runs)                   | `npm run test:coverage`                                                            |
-| Type-check                                           | `npm run typecheck`                                                                |
-| Lint                                                 | `npm run lint`                                                                     |
-| Format                                               | `npm run format`                                                                   |
-| Build the extension, dashboard and demo              | `npm run build`                                                                    |
-| The built extension and dashboard in a real Chromium | `npm run build && npm run test:e2e` (once: `npx playwright-core install chromium`) |
+| Task                                                                | Command                                                                                                                                            |
+| ------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The panel in a browser, on made-up data                             | `npm run dev`, then open http://127.0.0.1:5173                                                                                                     |
+| Tests                                                               | `npm test`                                                                                                                                         |
+| Tests with coverage (what CI runs)                                  | `npm run test:coverage`                                                                                                                            |
+| Type-check                                                          | `npm run typecheck`                                                                                                                                |
+| Lint                                                                | `npm run lint`                                                                                                                                     |
+| Format                                                              | `npm run format`                                                                                                                                   |
+| Build the extension, dashboard and demo                             | `npm run build`                                                                                                                                    |
+| The built extension and dashboard in a real Chromium                | `npm run build && npm run test:e2e` (once: `npx playwright-core install chromium`)                                                                 |
+| The dashboard pages in WebKit (Safari's engine, as on every iPhone) | `npm run build && npx playwright-core install webkit && npm run test:e2e:webkit` (one check: `OTC_ENGINE=webkit node tests/e2e/dashboard.e2e.mjs`) |
 
 The demo page needs no server: it feeds the real panel a made-up 12-team draft. Its
 links switch between the panel's states (on the clock, waiting, choosing a team,

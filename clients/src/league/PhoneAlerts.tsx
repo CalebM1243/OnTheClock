@@ -78,6 +78,13 @@ type State =
 
 export const BLOCKED =
   "Notifications are blocked for Handcuff. Allow them in your phone's settings, then try again.";
+/** The same on a computer, where the setting is the browser's. */
+export const BLOCKED_ON_A_COMPUTER = BLOCKED.replace("your phone's", "your browser's");
+
+function blockedText(): string {
+  const touch = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
+  return touch ? BLOCKED : BLOCKED_ON_A_COMPUTER;
+}
 const FAILED = "This browser couldn't turn alerts on. Try again in a moment.";
 export const ESPN_NOTE =
   "ESPN alerts use your lineup from the last time the league was open on ESPN, and say when " +
@@ -271,7 +278,7 @@ function phoneSteps(
     act(async () => {
       const device = await browser.subscribe(publicKey);
       if (device === null) {
-        setNote(browser.blocked() ? BLOCKED : FAILED);
+        setNote(browser.blocked() ? blockedText() : FAILED);
         return;
       }
       const problem = await send("devices", device);

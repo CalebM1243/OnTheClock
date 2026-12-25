@@ -557,8 +557,8 @@ class PredictionService:
         room is opened (a reload of the page, a second person in the same league), so
         its words go by league and season: there is one draft of a league in a season."""
         context = session.engine.context
-        if context.platform is Platform.ESPN and context.league_id:
-            return f"espn:{context.league_id}:{context.season}"
+        if context.platform in (Platform.ESPN, Platform.YAHOO) and context.league_id:
+            return f"{context.platform.value}:{context.league_id}:{context.season}"
         return session.draft_id
 
     def presence(self, session: DraftSession) -> Mapping[str, Presence]:

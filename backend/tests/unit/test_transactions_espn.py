@@ -195,7 +195,8 @@ def test_the_schedule_leaves_out_unplayed_games_only() -> None:
         _game(week=3, homeScore=7.5, awayScore=0.0),
         _game(week=4, homeScore=1.0, awayScore=1.0),
     ]
-    snapshot = EspnHistorySnapshot.model_validate(_base() | {"games": games})
+    weeks = [{"week": w, "teams": [_team(1), _team(2)]} for w in range(1, 5)]
+    snapshot = EspnHistorySnapshot.model_validate(_base() | {"games": games, "weeks": weeks})
     schedule = espn_schedule(snapshot)
     assert [(g.week, g.home_score, g.away_score) for g in schedule.games] == [
         (2, 0.0, 7.5),
@@ -205,6 +206,13 @@ def test_the_schedule_leaves_out_unplayed_games_only() -> None:
     assert (schedule.regular_weeks, schedule.playoff_teams) == (14, None)
     told = EspnHistorySnapshot.model_validate(_base() | {"regularWeeks": 13, "playoffTeams": 6})
     assert (espn_schedule(told).regular_weeks, espn_schedule(told).playoff_teams) == (13, 6)
+
+
+def test_the_schedule_leaves_out_games_of_weeks_the_history_does_not_hold() -> None:
+    # The week being played is listed with its score so far.
+    games = [_game(week=1), _game(week=2, homeScore=12.0, awayScore=45.0)]
+    snapshot = EspnHistorySnapshot.model_validate(_base() | {"games": games})
+    assert [g.week for g in espn_schedule(snapshot).games] == [1]
 
 
 def test_espn_input_reads_rosters_starters_and_names() -> None:

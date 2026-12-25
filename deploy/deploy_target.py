@@ -30,7 +30,8 @@ both events (the dependency audit) counts by its push run alone.
 
 The push runs of this workflow and of the server health check, and check runs named
 ``deploy:`` or ``monitor:`` (which run on main's newest commit all day and may wait on a
-timer or find the server down), are not waited for.
+timer or find the server down), are not waited for. Nor are the dependency audit and the
+store zip (:data:`NOT_NEEDED_IN_TIME`), though a failure of theirs seen by then blocks.
 
 The decision, made again every ``POLL`` seconds for ``WAIT`` at most:
 
@@ -61,11 +62,19 @@ from typing import Any
 from server_alert import GitHub
 
 POLL = 30.0
-WAIT = 30 * 60.0
+WAIT = 60 * 60.0
+"""An hour: with every runner busy a check can queue for longer than it runs (12-24)."""
 MAX_COMMITS = 50
 """How far down main the walk looks (about six hours of busy merging)."""
 NOT_WAITED_FOR = ("deploy:", "monitor:")
 PASSED = {"success", "skipped", "neutral"}
+NOT_NEEDED_IN_TIME = (
+    ".github/workflows/audit.yml",
+    ".github/workflows/webstore.yml",
+)
+"""Push runs a deploy does not wait for: they judge nothing that goes into the image (the
+advisories against lockfiles the pull request's own audit already read, and the store
+zip). One that has already failed still blocks."""
 BACKEND = "backend.yml"
 BACKEND_PATH = f".github/workflows/{BACKEND}"
 NOT_WAITED_FOR_WORKFLOWS = (
@@ -86,6 +95,13 @@ def _path(run: dict[str, Any]) -> str:
     return str(run.get("path", "")).split("@")[0]
 
 
+def _finished(item: dict[str, Any]) -> bool:
+    """Whether a run or check is over. GitHub can leave one that passed at status
+    ``in_progress`` with its conclusion set (12-24: a finished audit held a deploy for 30
+    minutes until it failed); only a finished one has a conclusion."""
+    return item.get("status") == "completed" or bool(item.get("conclusion"))
+
+
 def classify(push_runs: list[dict[str, Any]], check_runs: list[dict[str, Any]]) -> State:
     """A commit's state from its push workflow runs (newest first) and its check runs.
 
@@ -95,7 +111,7 @@ def classify(push_runs: list[dict[str, Any]], check_runs: list[dict[str, Any]]) 
     backend = next((r for r in push_runs if _path(r) == BACKEND_PATH), None)
     if backend is None:
         return State("no-ci")
-    if backend.get("status") != "completed":
+    if not _finished(backend):
         return State("pending", "backend is still running")
     if backend.get("conclusion") != "success":
         return State("bad", f"backend: {backend.get('conclusion')}")
@@ -104,15 +120,20 @@ def classify(push_runs: list[dict[str, Any]], check_runs: list[dict[str, Any]]) 
         if _path(run) not in NOT_WAITED_FOR_WORKFLOWS:
             counted.setdefault(_path(run), run)
     unfinished = [
-        str(r.get("name", _path(r))) for r in counted.values() if r.get("status") != "completed"
+        str(r.get("name", _path(r)))
+        for r in counted.values()
+        if not _finished(r) and _path(r) not in NOT_NEEDED_IN_TIME
     ]
     suites = {r.get("check_suite_id") for r in counted.values()}
+    no_hurry = {
+        r.get("check_suite_id") for r in counted.values() if _path(r) in NOT_NEEDED_IN_TIME
+    }
     # A run that ended badly may have left no check (a startup failure), or its failed
     # check may be beyond the page of check runs read: the run's own result counts too.
     failed_runs = [
         f"{r.get('name', _path(r))} (workflow): {r.get('conclusion')}"
         for r in counted.values()
-        if r.get("status") == "completed" and r.get("conclusion") not in PASSED
+        if _finished(r) and r.get("conclusion") not in PASSED
     ]
 
     def counts(check: dict[str, Any]) -> bool:
@@ -126,12 +147,16 @@ def classify(push_runs: list[dict[str, Any]], check_runs: list[dict[str, Any]]) 
     bad = [
         f"{r.get('name')}: {r.get('conclusion')}"
         for r in waited
-        if r.get("status") == "completed" and r.get("conclusion") not in PASSED
+        if _finished(r) and r.get("conclusion") not in PASSED
     ]
     bad += failed_runs
     if bad:
         return State("bad", "; ".join(bad))
-    pending = [str(r.get("name")) for r in waited if r.get("status") != "completed"]
+    pending = [
+        str(r.get("name"))
+        for r in waited
+        if not _finished(r) and (r.get("check_suite") or {}).get("id") not in no_hurry
+    ]
     pending += [f"{name} (workflow)" for name in unfinished]
     if pending:
         return State("pending", "still running: " + ", ".join(pending))

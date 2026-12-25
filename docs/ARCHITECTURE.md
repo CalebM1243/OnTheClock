@@ -183,7 +183,11 @@ minute per IP, which with the default budget (600 a minute, 70% of it for live d
 means 7 drafts followed at once *that the server reads itself*. A draft the extension feeds (it reads
 Sleeper in the person's browser and posts the picks, `POST /sleeper/drafts/<id>/feed`) costs the
 server about 1.4 calls a minute and doesn't count toward the 7 (unless a second person watches
-the same draft: fed data is shown only to the one who fed it); see docs/CAPACITY.md. League, users and rosters load once per draft. Failures
+the same draft: fed data is shown only to the one who fed it); see docs/CAPACITY.md. The extension
+also sends the draft and its traded picks every 30 s, and at once when the draft page hears the draft
+changed; where they differ from what the server has, the server reads Sleeper (from the hint
+allowance). While a draft is paused its picks are read every 15 s, for undone and edited picks.
+League, users and rosters load once per draft. Failures
 back off exponentially (capped at 60 s); two failed polls in a row emit `SourceDegraded` so the UI can
 warn that data is stale.
 
@@ -2111,7 +2115,8 @@ bid, and up to five players to nominate.
   for the league's format, the same list a Sleeper room shows and the pick predictions
   read for a team on autopick (`LIST_FIELDS`, read by `sessions/advice.auction_list`).
   A player's share of the spare money (budgets left, less $1
-  for every open spot) falls off as `exp(-adp / (decay x teams x roster spots))`, over
+  for every open spot, of the teams with a spot open: a full team's leftover can buy
+  nothing) falls off as `exp(-adp / (decay x teams x roster spots))`, over
   the players still unsold, with a decay of 0.215, or 0.24 where two quarterbacks can
   start (`price_decay`). The price to beat is what the other teams would pay: their
   spare money per open spot, spread that way, and never more than the most any of them
@@ -2198,6 +2203,9 @@ bid, and up to five players to nominate.
   player who fills one is worth anything, and each at least $1 (the slot has to be
   bought). Without it the simulated auctions ended teams with no kicker: the bench
   players bought with the last spots each looked worth a dollar.
+* *Position limits*: where a Sleeper room holds teams to them and the team is at one,
+  players of that position are worth nothing to it and are not put up (`room_left`, as
+  in snake drafts).
 * *The most to bid* is the worth, no more than the team can bid. In an auction the
   winner pays about the second-highest bid, so bidding up to the worth costs nothing
   when nobody values the player as much.

@@ -24,6 +24,8 @@ on:
     - cron: "17 9 * * *"
   workflow_dispatch:
   pull_request:
+    # A draft skips the slow jobs: marking it ready runs them.
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - ".github/workflows/espn-mock.yml"
       - "clients/src/extension/espn-*.ts"
@@ -49,6 +51,8 @@ concurrency:
 jobs:
   mock:
     name: rehearse, then draft a live ESPN mock
+    # Not on a draft: marking it ready runs it. Skipped here, it takes no runner.
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
