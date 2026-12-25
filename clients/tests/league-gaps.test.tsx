@@ -265,7 +265,7 @@ describe("the Lineup tab says what is true of this week", () => {
       ],
     });
     expect(text).toContain("SUPER FLEX WR Flexed  KC Questionable");
-    expect(text).toContain("K No one to start");
+    expect(text).toMatch(/K No one to start–RB/); // one dash, under Pts
     expect(text).toContain("RB WR Healthy");
     expect(text.match(/Questionable/g)).toHaveLength(1);
   });

@@ -172,14 +172,12 @@ export function BestLineupTable(props: { readonly lineup: LineupOut }): JSX.Elem
             </td>
             {ranged && (
               <td class="num otl-range">
-                {seat.player === null
-                  ? "–"
-                  : isAhead(seat.player) && (
-                      <>
-                        <Bar player={seat.player} most={most} at="column" />
-                        <span class="ot-sr">{range(seat.player)}</span>
-                      </>
-                    )}
+                {seat.player !== null && isAhead(seat.player) && (
+                  <>
+                    <Bar player={seat.player} most={most} at="column" />
+                    <span class="ot-sr">{range(seat.player)}</span>
+                  </>
+                )}
               </td>
             )}
             <td class="num otl-seat-pts">
