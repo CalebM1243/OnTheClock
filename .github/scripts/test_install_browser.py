@@ -14,15 +14,21 @@ from pathlib import Path
 
 SCRIPT = Path(__file__).with_name("install-browser.sh")
 
-# "install-deps" reads the first package source: "hangs" never answers, "broken" fails.
+# "install-deps" reads the first package source: "hangs" never answers and leaves
+# a package half unpacked, "broken" fails. Like apt, it refuses to go on after a half
+# unpacked package until "dpkg --configure -a" has run.
 NODE = """#!/bin/bash
 echo "node $*" >> "$CALLS"
 if [ "$2" = install-deps ]; then
+    [ -e "$HOME/half-unpacked" ] && exit 100
     case "$(head -1 "$APT_MIRRORS")" in
-        hangs*) sleep 60 ;;
+        hangs*) touch "$HOME/half-unpacked"; sleep 60 ;;
         broken*) exit 100 ;;
     esac
 fi
+"""
+DPKG = """#!/bin/bash
+[ "$*" = "--configure -a" ] && rm -f "$HOME/half-unpacked"
 """
 # The stand-in runs commands as this user, and leaves the machine's own apt files alone.
 SUDO = """#!/bin/bash
@@ -40,10 +46,11 @@ class InstallBrowser(unittest.TestCase):
         self.bin.mkdir()
         self.stand_in("node", NODE)
         self.stand_in("sudo", SUDO)
+        self.stand_in("dpkg", DPKG)
         self.stand_in("ldd", "#!/bin/bash\necho 'libnss3.so => /lib/libnss3.so (0x1)'\n")
-        browser = self.root / "browsers/chromium-1/chrome"
-        browser.parent.mkdir(parents=True)
-        browser.write_text("")
+        self.browser = self.root / "browsers/chromium-1/chrome"
+        self.browser.parent.mkdir(parents=True)
+        self.browser.write_text("")
 
     def stand_in(self, name: str, text: str) -> None:
         path = self.bin / name
@@ -80,6 +87,12 @@ class InstallBrowser(unittest.TestCase):
         code, _, said = self.run_script("chromium")
         self.assertEqual(code, 1)
         self.assertIn("libnss3.so => not found", said)
+
+    def test_a_chromium_that_cannot_be_checked_fails(self) -> None:
+        self.browser.unlink()
+        code, _, said = self.run_script("chromium")
+        self.assertEqual(code, 1)
+        self.assertIn("no Chromium program found", said)
 
     def test_webkit_takes_the_first_source_that_works(self) -> None:
         code, asked, _ = self.run_script("webkit", "good", "good")

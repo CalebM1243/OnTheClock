@@ -29,8 +29,13 @@ webkit_packages() {
 case "$engine" in
     chromium)
         node "$cli" install chromium
-        missing=$(find "${PLAYWRIGHT_BROWSERS_PATH:-$HOME/.cache/ms-playwright}" -type f \
-            \( -name chrome -o -name chrome-headless-shell \) -exec ldd {} + | grep "not found" | sort -u || true)
+        programs=$(find "${PLAYWRIGHT_BROWSERS_PATH:-$HOME/.cache/ms-playwright}" -type f \
+            \( -name chrome -o -name chrome-headless-shell \))
+        if [ -z "$programs" ]; then
+            echo "::error::no Chromium program found after the install: was it renamed?"
+            exit 1
+        fi
+        missing=$(xargs -d '\n' ldd <<<"$programs" | grep "not found" | sort -u || true)
         if [ -n "$missing" ]; then
             echo "::error::Chromium needs libraries this runner image lacks: install them here"
             echo "$missing"
@@ -49,6 +54,9 @@ case "$engine" in
             echo "The nearest package source failed or stopped answering; on to the next one:"
             sudo sed -i 1d "$mirrors"
             cat "$mirrors"
+            # A time limit that ran out while packages were being unpacked leaves them half
+            # done, and apt then refuses to install anything until they are finished.
+            sudo env DEBIAN_FRONTEND=noninteractive timeout -k 10 60 dpkg --configure -a || true
             webkit_packages
         fi
         node "$cli" install webkit
