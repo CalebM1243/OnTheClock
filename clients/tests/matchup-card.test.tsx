@@ -144,7 +144,7 @@ describe("the matchup card", () => {
     });
     const big = [...document.querySelectorAll(".otl-mside-pts")].map((n) => n.textContent);
     expect(big).toEqual(["42.5", "30.0"]);
-    expect(document.querySelector(".otl-stage")?.textContent).toBe("Live");
+    expect(document.querySelector(".otl-stage")?.textContent).toBe("Live. You lead by 12.5");
     expect(document.querySelector(".otl-mside-under")?.textContent).toMatch(/^projected /);
   });
 
@@ -209,7 +209,7 @@ describe("the matchup card", () => {
     expect(stageOf(waiting)).toBe("live");
     expect(resultText(waiting)).toBeNull();
     card(waiting, 0);
-    expect(document.querySelector(".otl-stage")?.textContent).toBe("Live");
+    expect(document.querySelector(".otl-stage")?.textContent).toBe("Live. Behind by 3.8");
     expect(document.body.textContent).not.toContain("You lost");
     // His game has begun (the server drops him), his team has no game, or the spot is empty
     // after the last game: nothing is left to change.
@@ -235,10 +235,11 @@ describe("the matchup card", () => {
     expect(screen.getAllByText("100.0")).toHaveLength(2);
   });
 
-  it("cuts a long team name with an ellipsis rather than widening the page", () => {
+  it("gives a team name two lines, and cuts a longer one rather than widening the page", () => {
     card({ ...BASE, team: "A".repeat(80) });
     expect(document.querySelector(".otl-mside-name")?.textContent).toHaveLength(80);
-    expect(WEEK_CSS).toMatch(/\.otl-mside-name \{[^}]*text-overflow: ellipsis/);
+    expect(WEEK_CSS).toMatch(/\.otl-mside-name \{[^}]*-webkit-line-clamp: 2/);
+    expect(WEEK_CSS).toMatch(/\.otl-mside-name \{[^}]*overflow-wrap: anywhere/);
   });
 });
 
@@ -364,5 +365,45 @@ describe("who is still to play", () => {
     card({ ...live({}), startersKnown: false });
     expect(document.querySelector(".otl-mside-under")).toBeNull();
     expect(document.body.textContent).not.toMatch(/null|NaN/);
+  });
+});
+
+describe("who is ahead while games are on", () => {
+  const at = (points: number, opponentPoints: number | null, more = {}): LineupOut =>
+    ({
+      ...BASE,
+      live: { known: true, points, opponentPoints, left: 3, opponentLeft: 2, ...more },
+    }) as unknown as LineupOut;
+  const ahead = () => document.querySelector(".otl-match")?.getAttribute("data-ahead");
+  const tag = () => document.querySelector(".otl-stage")?.textContent;
+
+  it("is said with the points, and lights the card only for you", () => {
+    card(at(70.7, 68.9));
+    expect([tag(), ahead()]).toEqual(["Live. You lead by 1.8", "true"]);
+    cleanup();
+    card(at(60, 68.9));
+    expect([tag(), ahead()]).toEqual(["Live. Behind by 8.9", "false"]);
+  });
+
+  it("is a tie when both show the same", () => {
+    card(at(68.9, 68.9));
+    expect([tag(), ahead()]).toEqual(["Live. Tied", null]);
+    cleanup();
+    card(at(60.04, 59.96));
+    expect([tag(), ahead()]).toEqual(["Live. Tied", null]);
+    cleanup();
+    card(at(60.06, 59.94));
+    expect([tag(), ahead()]).toEqual(["Live. You lead by 0.2", "true"]);
+  });
+
+  it("is not said before a point, without their score, or of an older read", () => {
+    card(at(0, 0));
+    expect([tag(), ahead()]).toEqual(["Live", null]);
+    cleanup();
+    card(at(20, null));
+    expect([tag(), ahead()]).toEqual(["Live", null]);
+    cleanup();
+    card(at(20, 10, { ended: true }));
+    expect([tag(), ahead()]).toEqual(["Scores so far", null]);
   });
 });

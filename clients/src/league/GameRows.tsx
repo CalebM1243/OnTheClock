@@ -6,7 +6,7 @@ import { TeamDisc } from "../site/TeamDisc";
 /** Goes into the styles of each page that shows games. */
 export const GAME_CSS = `.otl-game { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: var(--ot-space-2); }
 .otl-gameside { display: flex; align-items: center; gap: var(--ot-space-2); min-width: 0; }
-.otl-gameside .otl-team-name { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.otl-gameside .otl-team-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; flex: 1 1 0; min-width: 0; overflow: hidden; overflow-wrap: anywhere; text-wrap: balance; line-height: 1.2; }
 .otl-gameside[data-lead="true"] { gap: var(--ot-space-3); }
 .otl-gameside[data-lead="true"] .otl-fig-num { font-size: var(--ot-text-xl); }
 .otl-gameside[data-lost="true"] :is(.otl-team-name, .otl-fig-num) { color: var(--ot-muted); font-weight: 500; }

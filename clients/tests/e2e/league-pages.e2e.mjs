@@ -60,6 +60,17 @@ const watchdog = setTimeout(() => {
     process.exit(2);
 }, 480_000);
 
+/** The Lineup answer once your final is over, against 112.8. */
+const wonFinal = (points) => ({
+    ...lineupAdvice(),
+    ...{ week: 17, oddsIfTheyFix: null, holes: [], changes: [], upside: null, closeCalls: [] },
+    playoffs: { round: "final", state: "in", lastWeek: true },
+    live: {
+        ...{ points, opponentPoints: 112.8, left: 0, opponentLeft: 0 },
+        ...{ rough: false, unscored: false, ended: false, known: true, asOf: null },
+    },
+});
+
 /** Table headings with a word split over two lines, as a squeezed column does. */
 function brokenHeadings(page) {
     return page.evaluate(() =>
@@ -894,6 +905,22 @@ function screens() {
             },
             verify: extremes ? undefined : calmLineup,
         });
+    // The final is over: the title fills the score card, second place does not.
+    for (const [name, points, words] of [
+        ["title", 128.4, "You won the title."],
+        ["second", 104.8, "You finished second."],
+    ])
+        for (const tab of ["This week", "Lineup"])
+            list.push({
+                name: `league-${name}-${tab === "Lineup" ? "lineup" : "week"}`,
+                path: "/league/",
+                act: async (page) => {
+                    await page.route("**/lineup?*", (route) => json(route, wonFinal(points)));
+                    await page.reload();
+                    await page.getByRole("button", { name: tab, exact: true }).click();
+                    await page.getByText(words).waitFor();
+                },
+            });
     for (const extremes of [false, true])
         list.push({
             name: `league-both-lineups${extremes ? "-extremes" : ""}`,

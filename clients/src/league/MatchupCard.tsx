@@ -12,7 +12,7 @@ import { useContext } from "preact/hooks";
 import type { LineupOut } from "../core/api.gen";
 import { Icon } from "../site/Icon";
 import { BothContext, hasBoth } from "./both";
-import { playoffWords } from "./playoff-week";
+import { playoffWords, roundResult } from "./playoff-week";
 import { ChanceContext, type Moved, movedSince } from "./chance-seen";
 import { aimWords, isSettled, standingLine, type Site } from "./guillotine-week";
 import { chance } from "./Lineup";
@@ -165,12 +165,44 @@ export function leftLine(lineup: LineupOut, short = false): string {
     : `${yours} and ${live.opponentLeft} of theirs left.`;
 }
 
+/** Who is ahead while games are on: "You lead by 1.8". `null` without both scores, or before
+ * anybody has one. */
+export function leadOf(lineup: LineupOut): { words: string; ahead: boolean | null } | null {
+  const { live, opponent } = lineup;
+  if (stageOf(lineup) !== "live" || opponent === null || !live) return null;
+  const theirs = live.opponentPoints;
+  if (theirs === null || (live.points === 0 && theirs === 0)) return null;
+  // Between the scores as shown: 60.04 and 59.96 both read 60.0.
+  const shown = (points: number): number => Number(points.toFixed(1));
+  const by = shown(live.points) - shown(theirs);
+  if (Math.abs(by) < 0.05) return { words: "Tied", ahead: null };
+  return by > 0
+    ? { words: `You lead by ${by.toFixed(1)}`, ahead: true }
+    : { words: `Behind by ${(-by).toFixed(1)}`, ahead: false };
+}
+
 const STAGE_WORDS: Readonly<Record<Stage, string | null>> = {
   before: null,
   live: "Live",
   read: "Scores so far",
   final: "Final",
 };
+
+/** What stage the games are at; while they are on, who is ahead, which says that they are. */
+function StageTag(props: {
+  readonly lineup: LineupOut;
+  readonly stage: Stage;
+}): JSX.Element | null {
+  const lead = leadOf(props.lineup);
+  const words = lead?.words ?? STAGE_WORDS[props.stage];
+  if (words === null) return null;
+  return (
+    <span class="otl-stage" data-ahead={lead?.ahead ?? undefined}>
+      {lead !== null && <span class="ot-sr">Live. </span>}
+      {words}
+    </span>
+  );
+}
 
 function Side(props: {
   readonly name: string;
@@ -237,6 +269,32 @@ function Sides(props: { readonly lineup: LineupOut; readonly stage: Stage }): JS
   );
 }
 
+/** The result with what it means in the playoffs. The title and second place lead it, the
+ * way on ("You're through to the final.") follows. */
+function withRound(lineup: LineupOut, result: string): string {
+  const won = result.startsWith("You won");
+  const round = result === "You tied." ? null : roundResult(lineup, won);
+  if (round === null) return result;
+  return lineup.playoffs?.round === "final"
+    ? `${round} ${result.replace(/^You w/, "W").replace(/^You l/, "L")}`
+    : `${result} ${round}`;
+}
+
+/** What the line under the bar says, parted after what leads it: the chance itself, or the
+ * first sentence of the result ("You won by 5.8."). */
+function said(
+  lineup: LineupOut,
+  changes: number,
+  pickup: boolean,
+): { readonly first: string; readonly rest: string } | null {
+  const result = resultText(lineup);
+  const sentence =
+    result === null ? oddsSentence(lineup, changes, pickup) : withRound(lineup, result);
+  if (sentence === null) return null;
+  const end = sentence.indexOf(result === null ? "%" : ". ") + 1 || sentence.length;
+  return { first: sentence.slice(0, end), rest: sentence.slice(end) };
+}
+
 /** The one line under the bar: the result once it is over, else the chance. */
 function Verdict(props: {
   readonly lineup: LineupOut;
@@ -245,14 +303,11 @@ function Verdict(props: {
   /** ", up from 58% at noon": the end of the first sentence, for a screen reader. */
   readonly heard: string;
 }): JSX.Element | null {
-  const { lineup, heard } = props;
-  const sentence = resultText(lineup) ?? oddsSentence(lineup, props.changes, props.pickup);
-  // The chance leads its sentence; the result ("You won by 5.8.") is all of it.
-  const cut = (sentence?.indexOf("%") ?? -1) + 1 || sentence?.length;
-  const first = sentence?.slice(0, cut);
-  if (!sentence) return null;
+  const words = said(props.lineup, props.changes, props.pickup);
+  if (words === null) return null;
+  const { heard } = props;
   // What the changes would make it stands on its own line, in green.
-  const rest = sentence.slice(cut);
+  const { first, rest } = words;
   const split = rest.indexOf(". ") + 1 || rest.length;
   return (
     <p class="otl-odds-line">
@@ -270,11 +325,23 @@ function Verdict(props: {
   );
 }
 
-/** A win lights the card and a loss leaves it plain; a tie, or a week still going, neither. */
-function wonMark(lineup: LineupOut): { "data-won"?: boolean } {
+/** A win or a lead lights the card, a loss or being behind leaves it plain; a tie, or a week
+ * without scores, neither. The title fills it. */
+function litMarks(lineup: LineupOut): {
+  "data-won"?: boolean;
+  "data-ahead"?: boolean;
+  "data-title"?: true;
+} {
   const result = resultText(lineup);
-  if (result === null || result === "You tied.") return {};
-  return { "data-won": result.startsWith("You won") };
+  if (result === null) {
+    const ahead = leadOf(lineup)?.ahead ?? null;
+    return ahead === null ? {} : { "data-ahead": ahead };
+  }
+  if (result === "You tied.") return {};
+  const won = result.startsWith("You won");
+  const { playoffs } = lineup;
+  const title = won && playoffs?.round === "final" && playoffs.state === "in";
+  return { "data-won": won, ...(title ? { "data-title": true } : {}) };
 }
 
 type Bar = ReturnType<typeof barChances>;
@@ -335,7 +402,6 @@ function Head(props: {
   readonly aside: ComponentChildren;
 }): JSX.Element {
   const { lineup, title, stage } = props;
-  const words = STAGE_WORDS[stage];
   const playoffs = playoffWords(lineup);
   const round = playoffs?.title ?? null;
   const note = playoffs?.note ?? null;
@@ -355,7 +421,7 @@ function Head(props: {
           {round !== null && ` · ${round}`}
         </h2>
       )}
-      {words !== null && <span class="otl-stage">{words}</span>}
+      <StageTag lineup={lineup} stage={stage} />
       {props.aside}
       {note !== null && <p class="otl-round-note">{note}</p>}
     </div>
@@ -389,7 +455,7 @@ export function MatchupCard(props: {
     <section
       class="ots-card otl-match"
       data-stage={stage}
-      {...wonMark(lineup)}
+      {...litMarks(lineup)}
       {...(props.title === undefined
         ? { "aria-label": `Week ${lineup.week} matchup` }
         : { "aria-labelledby": "otl-lineup-title" })}

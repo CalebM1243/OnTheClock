@@ -352,7 +352,7 @@ describe("the Lineup tab's words", () => {
     };
     const best = [{ slot: "RB", player: played }];
     const text = view({ ...LINEUP, live, best });
-    expect(text).toMatch(/LiveLittle Lambs14\.2.*Rams38\.2/);
+    expect(text).toMatch(/Behind by 24\.0Little Lambs14\.2.*Rams38\.2/);
     expect(text).toContain("1 of yours and 2 of theirs left.");
     expect(text).toContain("these odds are rough");
     expect(text).toContain("You trail by 24.0 with 1 of your players left.");
