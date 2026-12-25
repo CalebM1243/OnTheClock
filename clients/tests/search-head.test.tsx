@@ -1,5 +1,5 @@
 /** What search results, link previews and visitors without scripts see of the public pages. */
-import { readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { cleanup, render } from "@testing-library/preact";
@@ -36,9 +36,18 @@ describe("descriptions", () => {
     expect(new Set(texts).size).toBe(texts.length);
   });
 
-  it("leaves a page that is never listed as it is", () => {
-    const html = "<head><title>League - Handcuff</title></head>";
-    expect(withDescription(html, "/league/index.html")).toBe(html);
+  it("gives every page of the site a link card, listed or not", () => {
+    const folders = readdirSync(SOURCE, { withFileTypes: true })
+      .filter(
+        (entry) => entry.isDirectory() && existsSync(resolve(SOURCE, entry.name, "index.html")),
+      )
+      .map((entry) => `/${entry.name}/index.html`);
+    for (const path of folders) expect(Object.keys(DESCRIPTIONS), path).toContain(path);
+  });
+
+  it("leaves a file that is not a page of the site as it is", () => {
+    const html = "<head><title>Demo</title></head>";
+    expect(withDescription(html, "/demo/index.html")).toBe(html);
   });
 });
 

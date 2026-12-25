@@ -75,6 +75,25 @@ PAGES: Final = (
 )
 """Every page that may ever be listed. A new page is unlisted until it is added here."""
 
+PREVIEWED: Final = tuple(
+    f"{name}/index.html"
+    for name in (
+        "account",
+        "board",
+        "cheatsheet",
+        "dynasty",
+        "extension",
+        "keepers",
+        "league",
+        "practice",
+        "problem",
+        "rewind",
+        "scouting",
+    )
+)
+"""Pages that are never listed but whose links get sent to friends. A chat app shows the
+picture only when its address is in full, so the server writes it into these too."""
+
 
 class SearchListing:
     """The switch, the listed pages and what is served about them."""
@@ -153,34 +172,39 @@ def about_the_app(origin: str) -> str:
     return json.dumps(data, separators=(",", ":")).replace("<", "\\u003c")
 
 
+def with_picture(html: str, origin: str) -> str:
+    """The page with a full share picture address."""
+    picture = escape(f"{origin}{SHARE_PICTURE}", quote=True)
+    return html.replace(f'content="{SHARE_PICTURE}"', f'content="{picture}"')
+
+
 def with_address(html: str, path: str, origin: str) -> str:
     """The page with its one true address in its head and a full share picture address."""
     address = escape(f"{origin}{path}", quote=True)
     head = f'<link rel="canonical" href="{address}">\n<meta property="og:url" content="{address}">'
     if path == FRONT_PAGE:
         head += f'\n<script type="application/ld+json">{about_the_app(origin)}</script>'
-    picture = escape(f"{origin}{SHARE_PICTURE}", quote=True)
-    html = html.replace(f'content="{SHARE_PICTURE}"', f'content="{picture}"')
+    html = with_picture(html, origin)
     return html.replace("</head>", f"{head}\n</head>", 1)
 
 
-def _add_page(app: FastAPI, page: Page, body: Callable[[], bytes]) -> None:
+def _add_page(app: FastAPI, path: str, body: Callable[[], bytes]) -> None:
     async def answer(request: Request) -> Response:
         return html_answer(body(), request.headers)
 
-    app.add_api_route(page.path, answer, methods=["GET", "HEAD"], include_in_schema=False)
+    app.add_api_route(path, answer, methods=["GET", "HEAD"], include_in_schema=False)
 
 
-def _body(drawn: DrawnFiles, page: Page, origin: str) -> Callable[[], bytes]:
+def _body(drawn: DrawnFiles, file: str, addressed: Callable[[str], str]) -> Callable[[], bytes]:
     """The page's bytes with its address: made once, or at each visit for a drawn page."""
 
     def made() -> bytes:
-        html = drawn.html(page.file)
+        html = drawn.html(file)
         if html is None:
-            html = (drawn.folder / page.file).read_text(encoding="utf-8")
-        return with_address(html, page.path, origin).encode("utf-8")
+            html = (drawn.folder / file).read_text(encoding="utf-8")
+        return addressed(html).encode("utf-8")
 
-    if drawn.html(page.file) is None:
+    if drawn.html(file) is None:
         body = made()
         return lambda: body
     return made
@@ -200,8 +224,18 @@ def add_routes(app: FastAPI, search: SearchListing, drawn: DrawnFiles) -> None:
         async def sitemap() -> Response:
             return Response(search.sitemap_xml(), media_type="application/xml")
 
-    if search.origin is None:
+    origin = search.origin
+    if origin is None:
         return
     for page in PAGES:
         if (drawn.folder / page.file).is_file():
-            _add_page(app, page, _body(drawn, page, search.origin))
+
+            def addressed(html: str, path: str = page.path) -> str:
+                return with_address(html, path, origin)
+
+            _add_page(app, page.path, _body(drawn, page.file, addressed))
+    for file in PREVIEWED:
+        if not (drawn.folder / file).is_file():
+            continue
+        body = _body(drawn, file, lambda html: with_picture(html, origin))
+        _add_page(app, f"/app/{file.removesuffix('index.html')}", body)
