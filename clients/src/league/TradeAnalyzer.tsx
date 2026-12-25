@@ -9,6 +9,8 @@ import { Icon } from "../site/Icon";
 import { Problem } from "../site/Problem";
 import { Stale } from "./Stale";
 import { PicturesFrom } from "./pics";
+import { dayAndTime } from "./move-row";
+import { isOld } from "./age";
 import type { JSX } from "preact";
 import { useEffect, useState, useRef } from "preact/hooks";
 
@@ -302,7 +304,7 @@ function TradeBuilder(props: TradeAnalyzerProps & { readonly league: TradeLeague
   return (
     <>
       {canFind && <Switch view={view} onPick={find.setView} />}
-      <Notes league={league} />
+      <Notes league={league} platform={props.platform} />
       {find.opened && (
         <div hidden={view === "check" && canFind}>
           <Suggestions
@@ -368,12 +370,25 @@ function useWide(): boolean {
   return wide;
 }
 
+/** An ESPN league's teams are as they were at the last visit, a week old or not: said once
+ * that is a day back; "" otherwise. */
+export function espnTradeVisit(league: TradeLeagueOut, platform: Platform, now: number): string {
+  const at = league.projectionsAt;
+  if (platform !== "espn" || at === null || !isOld(at, now, 24)) return "";
+  return `Teams and records are from your last visit to ESPN (${dayAndTime(at)}).`;
+}
+
 /** Above the sides: where the numbers come from, and the trade deadline when it is near. */
-function Notes(props: { readonly league: TradeLeagueOut }): JSX.Element {
+function Notes(props: {
+  readonly league: TradeLeagueOut;
+  readonly platform: Platform;
+}): JSX.Element {
   const deadline = deadlineNotice(props.league, Date.now());
   const sourceLine = weeklySourceText(props.league.weeklySource);
+  const visit = espnTradeVisit(props.league, props.platform, Date.now());
   return (
     <div class="otl-trade-notes">
+      {visit !== "" && <p>{visit}</p>}
       {sourceLine !== "" && <p>{sourceLine}</p>}
       {deadline !== null && <p role="status">{deadline}</p>}
     </div>

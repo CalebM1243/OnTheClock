@@ -56,7 +56,7 @@ import {
 import { KeyForm } from "../site/KeyForm";
 import type { LeagueTab, TabProps } from "./types";
 import { Loading } from "./Loading";
-import { chosenEspnLeague } from "./espn-choice";
+import { chosenEspnLeague, keepOpenedEspnLeague } from "./espn-choice";
 import { WhatChanged, useNews, waiverItemHolds, whatChangedWaivers } from "./what-changed";
 import { Freshness, Since, useLiveRead, type Fresh } from "./keep-current";
 import { isOld } from "./age";
@@ -163,6 +163,8 @@ export function EspnPanel(props: PanelProps): JSX.Element {
     void loadEspnLeagues(fetch, serverUrl, token).then((result) => {
       if (!live) return;
       rememberEspnLeagues(storage, result, token);
+      const first = result.kind === "ok" ? result.leagues[0] : undefined;
+      if (first !== undefined) keepOpenedEspnLeague(storage, first.leagueId);
       setLeagues(result);
     });
     return () => {

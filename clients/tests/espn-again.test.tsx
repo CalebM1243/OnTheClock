@@ -6,6 +6,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { EspnAgain, espnOldOf } from "../src/league/EspnAgain";
 import { Since, type Fresh } from "../src/league/keep-current";
 import { scoresMissing } from "../src/league/Lineup";
+import { keepOpenedEspnLeague } from "../src/league/espn-choice";
+import { ESPN_CHOICE_KEY } from "../src/league/load";
+import { espnTradeVisit } from "../src/league/TradeAnalyzer";
+import type { TradeLeagueOut } from "../src/core/api.gen";
 import { ESPN_EXPIRED, ESPN_REOPEN, EXPIRED_VISIT, failure } from "../src/league/load";
 import { Stale } from "../src/league/Stale";
 
@@ -130,5 +134,34 @@ describe("how old an ESPN league's numbers say they are", () => {
     );
     expect(scoresMissing({ ...live, unscored: false, ended: false })).toBe("");
     expect(scoresMissing(null)).toBe("");
+  });
+});
+
+describe("what an ESPN league keeps between visits", () => {
+  it("keeps the number of a league opened by itself, and never over a choice", () => {
+    const kept = new Map<string, string>();
+    const store = {
+      getItem: (key: string) => kept.get(key) ?? null,
+      setItem: (key: string, value: string) => void kept.set(key, value),
+    };
+    keepOpenedEspnLeague(store, "123");
+    expect(store.getItem(ESPN_CHOICE_KEY)).toBe("123");
+    keepOpenedEspnLeague(store, "456");
+    expect(store.getItem(ESPN_CHOICE_KEY)).toBe("123");
+    const full = { getItem: () => null, setItem: () => void JSON.parse("full") };
+    expect(() => keepOpenedEspnLeague(full, "123")).not.toThrow();
+  });
+
+  it("says when Trades' teams are from, once that is a day back", () => {
+    const at = new Date(2027, 9, 10, 10, 55).toISOString();
+    const league = { projectionsAt: at } as TradeLeagueOut;
+    const soon = new Date(2027, 9, 10, 20, 0).getTime();
+    const later = new Date(2027, 9, 12, 9, 0).getTime();
+    expect(espnTradeVisit(league, "espn", later)).toBe(
+      "Teams and records are from your last visit to ESPN (Sun 10:55 AM).",
+    );
+    expect(espnTradeVisit(league, "espn", soon)).toBe("");
+    expect(espnTradeVisit(league, "sleeper", later)).toBe("");
+    expect(espnTradeVisit({ ...league, projectionsAt: null }, "espn", later)).toBe("");
   });
 });
