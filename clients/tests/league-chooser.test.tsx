@@ -615,3 +615,43 @@ describe("last season, before a new one is renewed (#1489)", () => {
     expect(screen.queryByText(/pick last season/) !== null).toBe(found === "pick last season");
   });
 });
+
+describe("a new person once the season is over (#1709)", () => {
+  const done = { ...LISTED[0]!, status: "complete", season: "2026", lastSeason: false };
+  const OVER = "The 2026 season is over.";
+  const at = (day: string) => () => Date.parse(`${day}T18:00:00Z`);
+
+  it.each([
+    ["all finished", "2027-01-13", [done], true],
+    [
+      "one finished, one still playing",
+      "2027-01-13",
+      [done, { ...LISTED[1]!, status: "in_season" }],
+      false,
+    ],
+    ["last season's, after Sleeper moved on", "2027-03-10", [{ ...done, lastSeason: true }], false],
+  ])("says so above the list only when every league is: %s", async (_name, day, rows, said) => {
+    const { fetch } = server(() => answer(200, rows));
+    view(new Store(), fetch, { now: at(day) });
+    fireEvent.input(screen.getByLabelText("Your Sleeper username"), { target: { value: "me" } });
+    fireEvent.click(screen.getByRole("button", { name: "Find my leagues" }));
+    await screen.findAllByRole("button", { name: /Office League/ });
+    expect(screen.queryByText(OVER) !== null).toBe(said);
+  });
+
+  it.each([
+    ["2027-01-13", true, true],
+    ["2027-03-10", true, false],
+    ["2027-08-20", false, false],
+    ["2027-10-10", false, false],
+  ])("on %s: what works now %s, no hurry on ESPN %s", async (day, between, noHurry) => {
+    const { fetch } = server();
+    const empty: LeagueFetch = (url, init) =>
+      url.endsWith("/espn/leagues") ? Promise.resolve(answer(200, [])) : fetch(url, init);
+    view(new Store(), empty, { now: at(day) });
+    expect(screen.queryByText("Right now") !== null).toBe(between);
+    fireEvent.click(screen.getByRole("button", { name: /^ESPN/ }));
+    await screen.findByRole("button", { name: /Look again/ });
+    expect(screen.queryByText(/so there is no hurry/) !== null).toBe(noHurry);
+  });
+});

@@ -459,6 +459,7 @@ function LeagueList(props: {
   const next = Number(last[0]?.season) + 1;
   return (
     <>
+      {last.length === 0 && <SeasonIsOver leagues={now} />}
       {now.length > 0 && <Rows {...props} leagues={now} label="Your Sleeper leagues" />}
       {last.length > 0 && now.length > 0 && <h3 class="otl-last-season">Last season</h3>}
       {last.length > 0 && now.length === 0 && (
@@ -468,6 +469,23 @@ function LeagueList(props: {
       )}
       {last.length > 0 && <Rows {...props} leagues={last} label="Last season's Sleeper leagues" />}
     </>
+  );
+}
+
+/** Said above a list in which every league has finished (after Sleeper moves on to the
+ * new year they are "last season", and the list says so itself). */
+function SeasonIsOver(props: {
+  readonly leagues: readonly SleeperUserLeague[];
+}): JSX.Element | null {
+  if (props.leagues.some((league) => league.status !== "complete")) return null;
+  const season = props.leagues[0]?.season;
+  return (
+    <p class="otl-note">
+      <strong>
+        The {season === null || season === undefined ? "" : `${season} `}season is over.
+      </strong>{" "}
+      Open your league to see how it went. Next season's league shows up here once it is renewed.
+    </p>
   );
 }
 

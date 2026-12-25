@@ -8,6 +8,7 @@ import type { JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
 import { EXTENSION_PAGE, isPhone, shareLink } from "../getext/load";
+import { isBetweenSeasons } from "./kickoff";
 import { platformLink } from "./platform-link";
 
 /** Coming back to the page asks again, but not more often than this. */
@@ -18,6 +19,21 @@ function onPhone(): boolean {
   return isPhone(navigator.userAgent, matchMedia("(pointer: coarse)").matches);
 }
 
+/** February to September. */
+const renewalMonth = (day: Date): boolean => day.getMonth() >= 1 && day.getMonth() <= 8;
+
+/** In January there is nothing to hurry for. From February {@link NotRenewed} has the
+ * line to say instead: never both. */
+function NoHurry(props: { readonly now: number }): JSX.Element | null {
+  if (!isBetweenSeasons(props.now) || renewalMonth(new Date(props.now))) return null;
+  return (
+    <p class="otl-note">
+      The season is over, so there is no hurry. Set this up now to look back, or before your next
+      draft.
+    </p>
+  );
+}
+
 /** Before a league is renewed, ESPN's site asks for a season that doesn't exist yet, so
  * last season's has to be asked for. Shown from February to September, while no league of
  * this season has been found. */
@@ -26,7 +42,7 @@ export function NotRenewed(props: {
   readonly now: number;
 }): JSX.Element | null {
   const today = new Date(props.now);
-  if (today.getMonth() < 1 || today.getMonth() > 8) return null;
+  if (!renewalMonth(today)) return null;
   const page = props.leagueId === null ? null : platformLink("espn", props.leagueId);
   return (
     <p class="otl-note">
@@ -135,12 +151,14 @@ export function EspnSteps(props: {
 }): JSX.Element {
   const phone = props.phone ?? onPhone();
   useLookOnReturn(props.onLook);
+  const now = props.now ?? Date.now();
   return (
     <div class="otl-espn">
+      <NoHurry now={now} />
       {phone ? <SendToComputer /> : null}
       {phone ? <h3>On the computer</h3> : null}
       <Steps phone={phone} />
-      <NotRenewed leagueId={props.lastLeague ?? null} now={props.now ?? Date.now()} />
+      <NotRenewed leagueId={props.lastLeague ?? null} now={now} />
       <p class="otl-espn-look">
         <span>{phone ? "Done on the computer?" : "This page looks again when you come back."}</span>
         <button type="button" class="ot-btn" onClick={props.onLook}>
