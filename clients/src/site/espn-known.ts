@@ -18,7 +18,6 @@ import {
   type Scoring,
   isScoring,
 } from "./league-setup";
-import { isNumber } from "../core/guards";
 
 export interface EspnKnown {
   readonly leagueId: string;
@@ -55,6 +54,7 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "obj
 const orNull = <T>(v: unknown, ok: (x: unknown) => x is T): T | null => (ok(v) ? v : null);
 const isWhole = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v > 0;
 const isText = (v: unknown): v is string => typeof v === "string" && v !== "";
+const isNumber = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 const isPassTd = (v: unknown): v is 4 | 6 => v === 4 || v === 6;
 
 /** A practice read as the pages use it. Every field is checked: an older server leaves the
