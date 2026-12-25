@@ -5284,6 +5284,18 @@
    "LineupPlayerOut": {
     "additionalProperties": false,
     "properties": {
+     "before": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Before",
+      "x-omitted": true
+     },
      "counted": {
       "anyOf": [
        {
