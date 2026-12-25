@@ -430,7 +430,7 @@ describe("trying a draft without an account", () => {
     const links = [...(intro?.querySelectorAll("a") ?? [])];
     expect(links.map((a) => a.getAttribute("href"))).toEqual([
       "try/",
-      "/auth/google/start?next=%2Fapp%2F",
+      "/auth/google/start?next=%2Fapp%2Fleague%2F",
     ]);
     expect(links[0]?.textContent).toBe("Try a draft nowNo account, about a minute");
     expect(links.map((a) => a.className)).toEqual(["otf-primary", "otf-secondary"]);

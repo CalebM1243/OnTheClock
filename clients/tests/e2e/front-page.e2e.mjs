@@ -216,7 +216,7 @@ async function main() {
         await tagged.first().waitFor();
         check(
             (await tagged.first().getAttribute("href")) ===
-                "/auth/google/start?next=%2Fapp%2F&from=reddit",
+                "/auth/google/start?next=%2Fapp%2Fleague%2F&from=reddit",
             "a link's tag goes on the sign-in link",
         );
         check(JSON.stringify(await kept()) === withoutTag, "the tag is not stored in the browser");
