@@ -80,7 +80,7 @@ from ontheclock.api import (
 )
 from ontheclock.api.channel import ChannelLimits, LiveChannels, channels_for
 from ontheclock.api.lineup import hrrr_of
-from ontheclock.api.restore import restore_read
+from ontheclock.api.restore import release_league, restore_read
 from ontheclock.api.security import (
     Caller,
     ClientRateLimit,
@@ -577,9 +577,8 @@ def _alert_loop(app: FastAPI) -> contextlib.AbstractAsyncContextManager[None]:
 
     async def espn_kept(account_id: int) -> list[Kept]:
         restorer: Restorer | None = app.state.league_restorer
-        if restorer is not None:
-            await restorer.restore(app, account_id, None, (Kind.WAIVERS,))
-        return waivers.get_espn_store_of(app).leagues(caller_key(account_id))
+        async with _reading(app, restorer, account_id, None):
+            return waivers.get_espn_store_of(app).leagues(caller_key(account_id))
 
     # "Alert me for all my leagues": the card and the daily look find leagues with this.
     finder = AppFinder(service, espn_kept)
@@ -608,12 +607,24 @@ def _alert_loop(app: FastAPI) -> contextlib.AbstractAsyncContextManager[None]:
     )
 
 
+@contextlib.asynccontextmanager
+async def _reading(
+    app: FastAPI, restorer: Restorer | None, account_id: int, league_id: str | None
+) -> AsyncIterator[None]:
+    """A phone alert's read of saved ESPN leagues: brought back as the server's own read,
+    and kept until the read is done."""
+    if restorer is None:
+        yield
+        return
+    async with restorer.reading(app, account_id, league_id, (Kind.WAIVERS,), background=True):
+        yield
+
+
 def _espn_alert_reader(app: FastAPI) -> espn_alerts.EspnReader:
     async def kept(account_id: int, league_id: str) -> Kept | None:
         restorer: Restorer | None = app.state.league_restorer
-        if restorer is not None:
-            await restorer.restore(app, account_id, league_id, (Kind.WAIVERS,))
-        return waivers.get_espn_store_of(app).get(caller_key(account_id), league_id)
+        async with _reading(app, restorer, account_id, league_id):
+            return waivers.get_espn_store_of(app).get(caller_key(account_id), league_id)
 
     async def news(season: int, week: int, max_age: float) -> News | None:
         service = waivers.get_espn_news(app)
@@ -630,9 +641,8 @@ def _espn_alert_reader(app: FastAPI) -> espn_alerts.EspnReader:
 def _espn_waiver_reader(app: FastAPI) -> espn_alerts.EspnWaiverReader:
     async def tab(account_id: int, league_id: str) -> tuple[waivers.WaiverAdvice, Kept] | None:
         restorer: Restorer | None = app.state.league_restorer
-        if restorer is not None:
-            await restorer.restore(app, account_id, league_id, (Kind.WAIVERS,))
-        return await waivers.espn_tab(app, caller_key(account_id), league_id)
+        async with _reading(app, restorer, account_id, league_id):
+            return await waivers.espn_tab(app, caller_key(account_id), league_id)
 
     return espn_alerts.EspnWaiverReader(tab)
 
@@ -699,7 +709,19 @@ def _league_copies(app: FastAPI, settings: Settings) -> Iterator[None]:
     with opened_copies(
         path, _data_key(settings), max_total_bytes=settings.league_copies_limit_mb * 1_000_000
     ) as store:
-        app.state.league_restorer = None if store is None else Restorer(store, restore_read)
+        app.state.league_restorer = (
+            None
+            if store is None
+            else Restorer(
+                store,
+                restore_read,
+                release=lambda caller, league_id, kinds: release_league(
+                    app, caller, league_id, kinds
+                ),
+                limit=settings.espn_leagues_in_memory,
+                memory_bytes=settings.espn_leagues_memory_mb * 1_000_000,
+            )
+        )
         try:
             yield
         finally:
@@ -1140,6 +1162,9 @@ def _add_healthz(app: FastAPI, settings: Settings) -> None:
                 **_store_use(request.app, memory=True),
                 **await asyncio.to_thread(_store_use, request.app, memory=False),
             },
+            # ESPN leagues in memory against their limit, and how many reads came back
+            # from the file since the start (#1122): counts only.
+            **_leagues_in_memory(request.app),
             # Whether the whole-draft planner finishes its plans in time (#931): counts
             # and seconds since the server started, nothing about a draft or a person.
             **_planner_health(request.app),
@@ -1200,6 +1225,20 @@ def _store_use(app: FastAPI, *, memory: bool) -> dict[str, dict[str, float]]:
             continue
         use[name] = {"usedMb": round(used / 1e6, 2), "share": round(used / most, 3)}
     return use
+
+
+def _leagues_in_memory(app: FastAPI) -> dict[str, int]:
+    restorer: Restorer | None = getattr(app.state, "league_restorer", None)
+    if restorer is None:
+        return {}
+    return {
+        "espnLeaguesInMemory": restorer.in_memory(),
+        "espnLeaguesLimit": restorer.limit,
+        "espnLeaguesMemoryMb": round(restorer.estimated_bytes() / 1e6),
+        "espnLeaguesMemoryLimitMb": round(restorer.memory_bytes / 1e6),
+        "espnLeaguesReleased": restorer.let_go_count,
+        "espnReadsRestored": restorer.restored_count,
+    }
 
 
 def _disk_health(settings: Settings) -> dict[str, int]:
