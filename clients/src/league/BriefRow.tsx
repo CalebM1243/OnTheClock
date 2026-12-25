@@ -14,10 +14,10 @@ import { toneClass } from "./PlayerRow";
 function Facts(props: { readonly move: Move }): JSX.Element | null {
   const { first, tags, before } = props.move;
   const { position = null, injury = null } = first.player ?? {};
-  const words = [...tags.map((tag) => tag.short), before === null ? "" : beforeText(before)]
-    .filter(Boolean)
-    .join(" · ");
-  if (!position && !injury && words === "") return null;
+  const words = [...tags.map((tag) => tag.short), before === null ? "" : beforeText(before)].filter(
+    Boolean,
+  );
+  if (!position && !injury && words.length === 0) return null;
   return (
     <span class="otl-brief-facts">
       {position && (
@@ -25,7 +25,14 @@ function Facts(props: { readonly move: Move }): JSX.Element | null {
           {position}
         </span>
       )}{" "}
-      {injury && <StatusTag status={injury} />} {words}
+      {injury && <StatusTag status={injury} />}{" "}
+      {/* A line breaks between two facts, not inside one ("Runs Wed 2:00" over "AM"). */}
+      {words.map((word, i) => (
+        <span key={word}>
+          {i > 0 && " · "}
+          <span class="otl-brief-fact">{word}</span>
+        </span>
+      ))}
     </span>
   );
 }

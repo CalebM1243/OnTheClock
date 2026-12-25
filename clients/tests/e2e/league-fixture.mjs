@@ -342,7 +342,10 @@ export function waiverAdvice() {
         projectionsAt: "2026-12-15T16:00:00Z",
         starters: ["1", "2", "3", "4", "5"],
         roster: Array.from({ length: 15 }, (_, i) =>
-            player(i, i === 6 ? { injury: "Out", team: null } : {}),
+            player(
+                i,
+                i === 6 ? { injury: "Out", team: null } : { shown: { projected: tenth(8 + i) } },
+            ),
         ),
         moves: [0, 1, 2]
             .map((i) => ({
@@ -353,6 +356,9 @@ export function waiverAdvice() {
                 overLimit: null,
                 toIr: null,
                 fromNextWeek: i === 2,
+                weeks: 3,
+                ...(i === 0 ? { addable: "claim", claimRuns: "2026-12-16T08:00:00Z" } : {}),
+                ...(i === 2 ? { fills: "TE" } : {}),
             }))
             .map((move, i) => (i === 1 ? { ...move, drop: null, toIr: player(7) } : move)),
         irReturns: [{ player: player(13), drop: player(12), toIr: null, noRoom: false }],
@@ -860,7 +866,23 @@ export function lineupAdvice(extremes = false, guillotine = false, fine = false)
         oddsChange,
         moves: [],
     });
+    const side = (id, name, points, left) => ({ teamId: String(id), name, points, left });
     const advice = {
+        around: {
+            games: [
+                {
+                    first: side(1, "Your team", 41.2, 5),
+                    second: side(2, "Gridiron Gurus", 38.9, 4),
+                },
+                {
+                    first: side(3, "The Extraordinarily Long Team Name Of The Century", 101.35, 0),
+                    second: side(4, "Team 4", 77, 0),
+                },
+            ],
+            ranked: [side(5, "Hail Marys", 88.4, 1), side(6, "Bench Warmers", null, null)],
+            idle: ["Endzone Elders"],
+            asOf: "2026-11-08T19:00:00Z",
+        },
         week: 9,
         team: "Your team",
         opponent: extremes ? "The Extraordinarily Long Team Name Of The Century" : "Gridiron Gurus",

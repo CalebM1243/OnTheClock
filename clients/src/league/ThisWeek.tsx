@@ -14,6 +14,7 @@ import type { LineupOut, WaiverAdvice } from "../core/api.gen";
 import { PicturesFrom } from "./pics";
 import { BriefRow } from "./BriefRow";
 import { MoveRow } from "./move-row";
+import { AroundLeague } from "./AroundLeague";
 import { MatchupCard, stageOf } from "./MatchupCard";
 import { WithBoth } from "./WithBoth";
 import { RAIN_RETRY_MS, ReadAt } from "./Lineup";
@@ -494,6 +495,16 @@ function Underfoot(props: ViewProps): JSX.Element | null {
   );
 }
 
+/** The league's other scores, once the lineup brings some. */
+function Others(props: {
+  readonly lineup: LineupOut | null;
+  readonly now: number;
+}): JSX.Element | null {
+  const { lineup } = props;
+  if (!lineup?.around) return null;
+  return <AroundLeague around={lineup.around} mine={lineup.teamId} now={props.now} />;
+}
+
 /** What there is to do. With nothing, and starters to show, it is one flat row, so their
  * points are on the first screen; the foot then stands under them. */
 function Jobs(
@@ -528,6 +539,7 @@ function Jobs(
         )}
         {!flat && <WeekFoot {...props} />}
       </section>
+      <Others lineup={w.mine} now={props.now} />
     </div>
   );
 }
