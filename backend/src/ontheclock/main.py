@@ -96,6 +96,7 @@ from ontheclock.board.adp_history import ADP_FILE, AdpHistory
 from ontheclock.board.notes import NOTES_FILE, NoteStore
 from ontheclock.board.snapshots import AdpSnapshotLoop
 from ontheclock.config import Settings, get_settings
+from ontheclock.connector import wiring as connector
 from ontheclock.damaged import (
     DataHealth,
     highest_account_number,
@@ -107,6 +108,7 @@ from ontheclock.damaged import (
 )
 from ontheclock.domain.enums import Platform
 from ontheclock.domain.models import DraftContext
+from ontheclock.features import EXPERT_MIX, STAND_IN, Features
 from ontheclock.imports import IMPORTS_FILE, ImportStore
 from ontheclock.inseason import service as captures
 from ontheclock.inseason.copied import CopyMarker
@@ -324,6 +326,7 @@ def create_app(
             try:
                 async with (
                     _phone_alerts(app, settings),
+                    connector.running(app, settings),
                     serving(app),
                     _warming(app, settings),
                     _probing(app, settings),
@@ -417,9 +420,12 @@ def create_app(
                 # Before the clients close: a feed must not poll with a closed client.
                 await hub.close()
 
-    if problem := settings.api_token_problem or settings.signup_problem:
-        # Refuse to start with a token that could be guessed or sign-up open without
-        # the data key; the message has no secret.
+    if problem := (
+        settings.api_token_problem or settings.signup_problem or settings.consensus_problem
+    ):
+        # Refuse to start with a token that could be guessed, sign-up open without the
+        # data key, or the expert ranks for everyone on an open server; the message has
+        # no secret.
         raise RuntimeError(problem)
     production = settings.environment == "production"
     # The interactive docs and the schema are for development; a deployed server keeps
@@ -437,8 +443,7 @@ def create_app(
     app.add_middleware(AccountScope)
     # The accounts file is opened when the server starts (the lifespan): until then the
     # gate has no accounts, which in production means closed.
-    app.state.accounts = app.state.imports = None
-    app.state.gate = Gate(settings, None)
+    _start_without_accounts(app, settings)
     app.state.client_limit = ClientRateLimit(settings.api_requests_per_minute)
     app.state.draft_allowance = DraftAllowance(
         settings.live_drafts_per_account, settings.live_idle_seconds
@@ -560,6 +565,14 @@ async def _phone_alerts(app: FastAPI, settings: Settings) -> AsyncIterator[None]
                 app.state.alerts = app.state.alerts_store = None
 
 
+def _start_without_accounts(app: FastAPI, settings: Settings) -> None:
+    """No accounts until the lifespan opens the file; the feature switches read them
+    from ``app.state`` once it has."""
+    app.state.accounts = app.state.imports = None
+    app.state.gate = Gate(settings, None)
+    app.state.features = app.state.gate.features
+
+
 def _alert_loop(app: FastAPI) -> contextlib.AbstractAsyncContextManager[None]:
     """The kickoff alerts (:mod:`ontheclock.alerts_push.loop`), once the Sleeper client
     is up. Nothing runs when phone alerts are off."""
@@ -569,11 +582,11 @@ def _alert_loop(app: FastAPI) -> contextlib.AbstractAsyncContextManager[None]:
     service = waivers.get_waivers_of(app)
     lines = waivers.game_lines_of(app)
 
+    features: Features = app.state.features
+
     def owner(account_id: int) -> bool:
-        accounts: AccountStore | None = app.state.accounts
-        account = None if accounts is None else accounts.account_by_id(account_id)
-        settings: Settings = app.state.settings
-        return account is not None and account.email in settings.admin_email_set
+        """Who may be given the stand-in's numbers: the same rule as a request's."""
+        return features.on_for_id(account_id, STAND_IN)
 
     def active(account_id: int) -> bool:
         accounts: AccountStore | None = app.state.accounts
@@ -660,6 +673,11 @@ def _push_subject(settings: Settings) -> str:
     return "https://github.com/CalebM1243/OnTheClock"
 
 
+def _add_phone_and_connector_holders(app: FastAPI, holders: AccountDataHolders) -> None:
+    _add_alerts_holder(app, holders)
+    connector.add_holder(app, holders)
+
+
 def _add_alerts_holder(app: FastAPI, holders: AccountDataHolders) -> None:
     def store() -> PushStore | None:
         held: PushStore | None = getattr(app.state, "alerts_store", None)
@@ -699,7 +717,7 @@ def _add_lineup_data(app: FastAPI, holders: AccountDataHolders) -> None:
 
     holders.register(
         "espn-lineups",
-        "ESPN leagues read for lineup advice (server memory only)",
+        "ESPN leagues read for lineup advice",
         count=count,
         forget=forget,
     )
@@ -822,7 +840,7 @@ def _add_trade_data(app: FastAPI, holders: AccountDataHolders) -> None:
 
     holders.register(
         "espn-trades",
-        "ESPN leagues read for the trade analyzer (server memory only)",
+        "ESPN leagues read for the trade analyzer",
         count=trades_count,
         forget=trades_forget,
     )
@@ -852,13 +870,13 @@ def _add_practice_data(app: FastAPI, holders: AccountDataHolders) -> None:
 
     holders.register(
         "practice-drafts",
-        "Practice drafts being held (server memory only)",
+        "Practice drafts being held",
         count=practice_count,
         forget=practice_forget,
     )
     holders.register(
         "practice-espn-leagues",
-        "ESPN leagues sent for practice drafts (server memory only)",
+        "ESPN leagues sent for practice drafts",
         count=leagues_count,
         forget=leagues_forget,
     )
@@ -875,9 +893,28 @@ def _add_odds_data(app: FastAPI, holders: AccountDataHolders) -> None:
 
     holders.register(
         "espn-playoff-odds",
-        "ESPN league playoff odds by week (server memory only)",
+        "ESPN league playoff odds by week",
         count=odds_count,
         forget=odds_forget,
+    )
+
+
+def _add_prediction_marks(app: FastAPI, holders: AccountDataHolders) -> None:
+    """Who is picking for a team, as the account said it, per draft (in memory)."""
+
+    def marks_count(account_id: int) -> int:
+        service = getattr(app.state, "predictions", None)
+        return 0 if service is None else service.count(account_id)
+
+    def marks_forget(account_id: int) -> int:
+        service = getattr(app.state, "predictions", None)
+        return 0 if service is None else service.forget(account_id)
+
+    holders.register(
+        "autopick-marks",
+        "Which teams you marked as on autopick in drafts (server memory only)",
+        count=marks_count,
+        forget=marks_forget,
     )
 
 
@@ -893,7 +930,7 @@ def _register_rivalries(app: FastAPI, holders: AccountDataHolders) -> None:
 
     holders.register(
         "espn-rivalries",
-        "ESPN league head-to-head records (server memory only)",
+        "ESPN league head-to-head records",
         count=rivalry_count,
         forget=rivalry_forget,
     )
@@ -911,7 +948,7 @@ def _register_scouting(app: FastAPI, holders: AccountDataHolders) -> None:
 
     holders.register(
         "espn-scouting",
-        "ESPN leagues' scouting reports (server memory only)",
+        "ESPN leagues' scouting reports",
         count=scouting_count,
         forget=scouting_forget,
     )
@@ -1019,7 +1056,7 @@ def _add_account_data(app: FastAPI) -> None:
 
     holders.register(
         "espn-power-rankings",
-        "ESPN league weekly team points for the power rankings (server memory only)",
+        "ESPN league weekly team points for the power rankings",
         count=power_count,
         forget=power_forget,
     )
@@ -1028,14 +1065,14 @@ def _add_account_data(app: FastAPI) -> None:
     _register_trade_offers(app, holders)
     holders.register(
         "espn-transactions",
-        "ESPN league trades and pickups graded (server memory only)",
+        "ESPN league trades and pickups graded",
         count=card_count,
         forget=card_forget,
     )
 
     holders.register(
         "espn-waivers",
-        "ESPN leagues read for waiver advice (server memory only)",
+        "ESPN leagues read for waiver advice",
         count=espn_count,
         forget=espn_forget,
     )
@@ -1054,10 +1091,11 @@ def _add_account_data(app: FastAPI) -> None:
 
     _add_practice_data(app, holders)
     _add_odds_data(app, holders)
+    _add_prediction_marks(app, holders)
 
     holders.register(
         "espn-live-drafts",
-        "ESPN drafts being followed live (server memory only)",
+        "ESPN drafts being followed live",
         count=drafts_count,
         forget=drafts_forget,
     )
@@ -1065,7 +1103,7 @@ def _add_account_data(app: FastAPI) -> None:
     _add_yahoo_data(app, holders)
     _add_rewind_holder(app, holders)
     _add_league_copies_holder(app, holders)
-    _add_alerts_holder(app, holders)
+    _add_phone_and_connector_holders(app, holders)
 
     # Imported league drafts (:mod:`ontheclock.imports`), kept on disk.
     def imported() -> ImportStore | None:
@@ -1116,7 +1154,7 @@ def _add_rewind_holder(app: FastAPI, holders: AccountDataHolders) -> None:
 
     holders.register(
         "draft-rewinds",
-        "Past drafts you rewound against the advice (server memory only)",
+        "Past drafts you rewound against the advice",
         count=rewind_count,
         forget=rewind_forget,
     )
@@ -1136,6 +1174,7 @@ def _add_signin(app: FastAPI, settings: Settings) -> None:
     app.include_router(access.router)
     _add_account_data(app)
     app.include_router(account.router)
+    connector.add(app, settings)  # the Claude connector needs sign-in
 
 
 def _add_healthz(app: FastAPI, settings: Settings) -> None:
@@ -1435,7 +1474,7 @@ async def _predictions(
     if settings.environment == "production" or settings.deployed_commit:
         app.state.models_status = await _check_models(store, settings.models_dir)
     # The scouting report reads past drafts at the same patient pace, from the same models.
-    app.state.scouting = _scouting_service(settings, reader, store)
+    app.state.scouting = _scouting_service(settings, reader, store, projections)
     return _prediction_service(
         settings,
         reader,
@@ -1558,7 +1597,10 @@ def _imports_for_deletion(
 
 
 def _scouting_service(
-    settings: Settings, reader: SleeperClient, store: ModelStore | None
+    settings: Settings,
+    reader: SleeperClient,
+    store: ModelStore | None,
+    projections: ProjectionStore | None,
 ) -> ScoutingService:
     """Pre-draft scouting reports (docs/SCOUTING.md): past drafts only with the
     exclusion list, as the predictions' history."""
@@ -1570,7 +1612,10 @@ def _scouting_service(
             seasons=settings.history_seasons,
         )
     models = None if store is None else ScoutingModels(store.loaded, store.predictor_for)
-    return ScoutingService(reader, history, models)
+    room_list = None
+    if settings.prediction_room_list and projections is not None:
+        room_list = SleeperRoomList(projections)
+    return ScoutingService(reader, history, models, room_list=room_list)
 
 
 def _history_on(settings: Settings) -> bool:
@@ -1903,7 +1948,7 @@ def advised_drafts_limit(settings: Settings) -> int:
 def _expert_mix(settings: Settings) -> ExpertMix | None:
     """FantasyPros' expert ranks mixed into draft advice, only when switched on (they
     are for personal, non-commercial use)."""
-    if not settings.advice_consensus:
+    if settings.advice_consensus == "off" or settings.feature_levels[EXPERT_MIX] == "off":
         return None
     return ExpertMix(ConsensusSource(http_fetch()), settings.advice_consensus_weight)
 

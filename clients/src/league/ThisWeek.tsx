@@ -4,6 +4,7 @@
  * arrives; if one fails the other still shows and the page says which is missing. Nothing
  * here is new advice, and each row opens the tab it came from.
  */
+import { Problem, ProblemRow } from "../site/Problem";
 import { GoLink, type Go } from "./GoLink";
 import type { ComponentChildren, JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
@@ -11,7 +12,7 @@ import { useEffect, useState } from "preact/hooks";
 import type { LineupOut, WaiverAdvice } from "../core/api.gen";
 import { BestLineupTable } from "./BestLineup";
 import { PicturesFrom } from "./pics";
-import { Half, PlayerRow } from "./PlayerRow";
+import { MoveRow } from "./move-row";
 import { MatchupCard } from "./MatchupCard";
 import { RAIN_RETRY_MS, ReadAt } from "./Lineup";
 import { loadLineup, type LoadedLineup } from "./lineup-load";
@@ -24,16 +25,7 @@ import { NeedsKey } from "./NeedsKey";
 import { Sure } from "./Sure";
 import { About } from "../site/About";
 import { Stale } from "./Stale";
-import {
-  changeCount,
-  irJobs,
-  LEAGUE_OVER,
-  lineupJobs,
-  nothingToDo,
-  pickupJobs,
-  type Job,
-  type Pickups,
-} from "./this-week";
+import { LEAGUE_OVER, nothingToDo, workOut, type Job, type Pickups, type Work } from "./this-week";
 import { SEASON_OVER_START } from "./season-over";
 import type { LeagueTab, TabProps } from "./types";
 import { WEEK_CSS } from "./week.styles";
@@ -90,43 +82,28 @@ function useRainRetry(read: LiveRead<LoadedLineup>): void {
   }, [pending, asked, ask, loaded]);
 }
 
+/** The row in one sentence, for a screen reader's button. */
+function jobLabel(job: Job): string {
+  const sides = [job.first, job.second].flatMap((side) => [side?.text, side?.player?.injury]);
+  return [...sides, job.points, job.span].filter(Boolean).join(", ");
+}
+
 /** A lineup change or a pickup; the whole row opens the tab it came from. */
 function JobRow(props: { readonly job: Job; readonly onOpen: (id: string) => void }): JSX.Element {
   const { job } = props;
-  const alone = job.points === null;
-  const status = job.status === null ? null : <span class="otl-job-status"> {job.status}</span>;
-  const words = (text: string, mine: boolean): JSX.Element => (
-    <>
-      {text}
-      {mine && status}
-    </>
-  );
   return (
     <li>
-      <button type="button" class="otl-job" onClick={() => props.onOpen(job.from)}>
-        <PlayerRow
-          first={
-            <Half
-              player={job.who?.player ?? null}
-              points={job.who?.points ?? null}
-              text={words(job.title, alone)}
-            />
-          }
-          second={
-            job.detail === null ? null : (
-              <Half
-                player={job.other?.player ?? null}
-                points={job.other?.points ?? null}
-                text={words(job.detail, !alone)}
-                out
-              />
-            )
-          }
-          by={[[job.moves, job.by].filter((part) => part !== null).join(" · ")]}
-          points={job.points}
-          span={job.span}
+      {/* The row opens its tab, each picture its player and each tag its sentence: buttons
+          side by side, the row's own stretched under the others. */}
+      <div class="otl-job">
+        <button
+          type="button"
+          class="otl-job-go"
+          aria-label={jobLabel(job)}
+          onClick={() => props.onOpen(job.from)}
         />
-      </button>
+        <MoveRow move={job} />
+      </div>
     </li>
   );
 }
@@ -185,15 +162,8 @@ function Missing(props: {
     );
   }
   if (loaded.kind === "ok") return null;
-  const why = loaded.kind === "problem" ? loaded.message : "";
-  return (
-    <div class="ots-status otl-missing">
-      <p role="alert">{`The ${props.name} part is missing. ${why}`.trim()}</p>
-      <button type="button" class="ot-btn" onClick={props.onAgain}>
-        Try again
-      </button>
-    </div>
-  );
+  const part = props.name.charAt(0).toUpperCase() + props.name.slice(1);
+  return <ProblemRow part={part} onRetry={props.onAgain} />;
 }
 
 /** A knocked-out team has no seats: its own line says why, not an empty list. */
@@ -260,7 +230,17 @@ function blocked(
         onAgain={stale.over === true || stale.waiting === true ? undefined : onAgain}
       />
     );
-  return null;
+  return bothFailed(lineup, advice, onAgain);
+}
+
+/** Both reads failed: one block, whose button asks for both again. */
+function bothFailed(
+  lineup: LoadedLineup | null,
+  advice: Loaded | null,
+  onAgain: () => void,
+): JSX.Element | null {
+  if (lineup?.kind !== "problem" || advice?.kind !== "problem") return null;
+  return <Problem page what="this week" message={lineup.message} onRetry={onAgain} />;
 }
 
 /** What goes with the pickup rows: the refresh reminder, the ones left out, the rest. */
@@ -395,32 +375,6 @@ function AboutWeek(props: Parameters<typeof Foot>[0]): JSX.Element {
     </About>
   );
 }
-
-const weekOf = (mine: LineupOut | null, theirs: WaiverAdvice | null): number | undefined =>
-  (mine ?? theirs)?.week;
-
-/** What the two answers come to, so far. */
-function workOut(lineup: LoadedLineup | null, advice: Loaded | null) {
-  const mine = lineup?.kind === "ok" ? lineup.lineup : null;
-  const theirs = advice?.kind === "ok" ? advice.advice : null;
-  const jobs = mine === null ? [] : lineupJobs(mine, theirs);
-  const ir = theirs === null ? [] : irJobs(theirs);
-  // A pickup is checked against the lineup changes, so it waits for the lineup's answer.
-  const picked = theirs !== null && lineup !== null ? pickupJobs(theirs, mine) : null;
-  return {
-    mine,
-    theirs,
-    picked,
-    changes: mine === null ? 0 : changeCount(mine),
-    ir,
-    jobs,
-    count: ir.length + jobs.length + (picked?.pickups.length ?? 0),
-    week: weekOf(mine, theirs),
-    waiting: theirs !== null && lineup === null,
-  };
-}
-
-type Work = ReturnType<typeof workOut>;
 
 export function ThisWeekView(props: {
   readonly lineup: LoadedLineup | null;

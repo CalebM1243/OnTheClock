@@ -3,10 +3,10 @@
  * `GET /api/v1/rewind/sleeper/{draft}?user=`), and what each answer means for the page.
  * No browser globals here: the page passes its own `fetch`.
  */
-import { hostAnswered, SERVER_OFF } from "../core/host-answer";
+import { readableDetail } from "../site/problem-words";
+import { ask, noAnswerProblem, unanswered } from "../core/ask";
+import { BAD_ANSWER, NEEDS_HTTPS, errorText } from "../core/words";
 import type { DraftRewindOut, RewindDraftOut } from "../core/api.gen";
-import { checkServerUrl } from "../core/server-url";
-import { NEEDS_HTTPS } from "../stats/load";
 
 export type RewindFetch = (
   url: string,
@@ -27,7 +27,7 @@ export const REWIND_TIMEOUT_MS = 90_000;
 export const LIST_TIMEOUT_MS = 30_000;
 const USERNAME = /^[A-Za-z0-9_]{1,40}$/;
 const DRAFT_ID = /^\d{1,25}$/;
-const UNEXPECTED = "The server's answer wasn't what this page expects.";
+const UNEXPECTED = BAD_ANSWER;
 
 export function validUsername(input: string): boolean {
   return USERNAME.test(input.trim());
@@ -43,28 +43,22 @@ async function request<R>(
   read: (answer: Answer) => Promise<R | Failure>,
   timeoutMs: number,
 ): Promise<R | Failure> {
-  const secure = checkServerUrl(baseUrl).ok;
-  const headers: Record<string, string> = { Accept: "application/json" };
-  if (token !== "" && secure) headers.Authorization = `Bearer ${token}`;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const answer = await fetchFn(`${baseUrl}${path}`, {
-      headers,
-      signal: controller.signal,
-      credentials: "same-origin",
-    });
-    if (await hostAnswered(answer)) return { kind: "problem", message: SERVER_OFF };
-    if (answer.status === 401) {
-      if (!secure) return { kind: "problem", message: NEEDS_HTTPS };
-      return { kind: "needs-key", wrongKey: token !== "" };
-    }
-    return await read(answer);
-  } catch {
-    return { kind: "problem", message: "Couldn't reach the server. Try again in a moment." };
-  } finally {
-    clearTimeout(timer);
-  }
+  const got = await ask(
+    fetchFn,
+    baseUrl,
+    token,
+    path,
+    {},
+    timeoutMs,
+    async (answer, { secure }): Promise<R | Failure> => {
+      if (answer.status === 401) {
+        if (!secure) return { kind: "problem", message: NEEDS_HTTPS };
+        return { kind: "needs-key", wrongKey: token !== "" };
+      }
+      return await read(answer);
+    },
+  );
+  return unanswered(got) ? noAnswerProblem(got) : got;
 }
 
 /** The server's own words for a refusal (they are written for people), or a plain
@@ -76,19 +70,19 @@ async function problem(answer: Answer): Promise<Failure> {
   } catch {
     detail = null;
   }
-  const words = typeof detail === "string" && detail.length <= 400 ? detail : null;
+  const words = readableDetail(answer.status, detail);
   switch (answer.status) {
     case 404:
     case 409:
     case 422:
     case 503:
-      return { kind: "problem", message: words ?? `The server answered ${answer.status}.` };
+      return { kind: "problem", message: words ?? errorText(answer.status) };
     case 429:
       return { kind: "problem", message: words ?? "Too many tries from here. Wait a minute." };
     case 504:
       return { kind: "problem", message: "The rewind took too long. Try again in a minute." };
     default:
-      return { kind: "problem", message: `The server answered ${answer.status}. Try again soon.` };
+      return { kind: "problem", message: errorText(answer.status) };
   }
 }
 

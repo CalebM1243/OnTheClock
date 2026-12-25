@@ -20,29 +20,29 @@ export const CONSENT_LINES: readonly string[] = [
     "for each manager.",
   "Not sent: your ESPN password or cookies, ESPN account ids, or any person's, team's or " +
     "league's name.",
-  "The Handcuff server keeps the drafts for your account, encrypted, with the league and " +
-    "managers replaced by codes. Whoever runs the server may use them to improve the pick " +
+  "Handcuff keeps the drafts for your account, encrypted, with the league and " +
+    "managers replaced by codes. Whoever runs Handcuff may use them to improve the pick " +
     "predictions.",
   "Delete them any time here or on your account page. Drafts already copied into a training " +
-    "set are removed if you ask whoever runs the server.",
+    "set are removed if you ask whoever runs Handcuff.",
   "These drafts include your leaguemates' picks, so only share if your league is fine with it.",
 ];
 
 const CSS = `
   :host { color-scheme: light dark; }
   button { font: inherit; cursor: pointer; border-radius: 8px; padding: 10px 14px;
-    border: 1px solid light-dark(#dcd4c6, #443229); background: light-dark(#ffffff, #261b17); color: light-dark(#1c1713, #f8f1e6); }
+    border: 1px solid light-dark(#e8dac5, #443229); background: light-dark(#fffdf9, #261b17); color: light-dark(#2a1911, #f8f1e6); }
   button.go { background: #0e6b43; border-color: #0e6b43; color: #ffffff; }
   button:disabled { cursor: default; opacity: 0.6; }
   .box { width: min(360px, calc(100vw - 32px)); max-height: 70vh; overflow: auto;
-    margin-bottom: 8px; padding: 14px; border-radius: 12px; background: light-dark(#ffffff, #261b17);
-    color: light-dark(#1c1713, #f8f1e6); border: 1px solid light-dark(#dcd4c6, #443229); }
+    margin-bottom: 8px; padding: 14px; border-radius: 12px; background: light-dark(#fffdf9, #261b17);
+    color: light-dark(#2a1911, #f8f1e6); border: 1px solid light-dark(#e8dac5, #443229); }
   h2 { margin: 0 0 8px; font-size: 15px; }
   p { margin: 0 0 8px; }
   .row { display: flex; gap: 8px; flex-wrap: wrap; }
   .root { display: flex; flex-direction: column; align-items: flex-end; }
   .note { width: min(360px, calc(100vw - 32px)); margin-bottom: 8px; padding: 12px 14px;
-    border-radius: 12px; background: light-dark(#ffffff, #261b17); color: light-dark(#1c1713, #f8f1e6); border: 1px solid light-dark(#dcd4c6, #443229); }
+    border-radius: 12px; background: light-dark(#fffdf9, #261b17); color: light-dark(#2a1911, #f8f1e6); border: 1px solid light-dark(#e8dac5, #443229); }
   .note h2 { margin: 0 0 4px; font-size: 14px; }
   .note .row { margin-top: 8px; }
   .main { display: flex; flex-direction: column; align-items: flex-end; }

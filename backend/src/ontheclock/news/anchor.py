@@ -9,6 +9,12 @@ What is stamped is the ASCII text ``SEQ:HASH`` (the line :command:`news collect`
 The signed answer (a ``.tsr`` file, with the authority's certificates inside) is kept
 under ``anchors/``. This module checks that an answer is for the digest it was asked about
 and reads its time; :mod:`ontheclock.news.trust` checks the authority's signature.
+
+DigiCert gives its address as plain ``http``. That is safe here because only a hash is
+sent and the answer is signed and carries our nonce, so it is allowed only for an
+authority whose root ships in this package (``root_pem``): ``collect`` then always checks
+the signature before it keeps the answer. Every other authority, and every root that is
+fetched, is reached over ``https`` only. Redirects are never followed.
 """
 
 from __future__ import annotations
@@ -50,11 +56,11 @@ class Authority:
 AUTHORITIES: tuple[Authority, ...] = (
     Authority(
         "digicert",
-        "https://timestamp.digicert.com",
+        "http://timestamp.digicert.com",
         "DigiCert's page (knowledge.digicert.com, RFC 3161 time-stamp authority server) says "
         "only that it offers a timestamp server; it states nothing on who may use it or on "
         "limits. One request a day is made, nothing is redistributed.",
-        date(2026, 12, 22),
+        date(2026, 12, 24),
         DIGICERT_ROOT_SHA256,
         root_pem=DIGICERT_TRUSTED_ROOT_G4,
     ),
@@ -204,11 +210,13 @@ def check_answer(answer: bytes, imprint: bytes, nonce: int | None = None) -> Sta
 
 
 def request_stamp(
-    url: str, imprint: bytes, client: httpx.Client | None = None
+    url: str, imprint: bytes, client: httpx.Client | None = None, *, shipped_root: bool = False
 ) -> tuple[bytes, Stamp]:
     """Ask one authority. Returns the signed answer and what it says. Raises
-    :class:`AnchorError` on any failure; an answer for another digest is never returned."""
-    if not url.startswith("https://"):
+    :class:`AnchorError` on any failure; an answer for another digest is never returned.
+    ``shipped_root``: the authority's root ships here, so ``http`` is allowed too; the
+    caller must then check the signature before it trusts the answer."""
+    if not url.startswith(("https://", "http://") if shipped_root else "https://"):
         raise AnchorError("authorities are reached over https only")
     nonce = secrets.randbits(63)
     owned = client is None

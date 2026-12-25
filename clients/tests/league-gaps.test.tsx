@@ -264,7 +264,7 @@ describe("the Lineup tab says what is true of this week", () => {
         { slot: "RB", player: p("Healthy") },
       ],
     });
-    expect(text).toContain("SUPER FLEX Flexed Questionable");
+    expect(text).toContain("SUPER FLEX Flexed WR KC Questionable");
     expect(text).toContain("K No one to start");
     expect(text).toContain("RB Healthy");
     expect(text.match(/Questionable/g)).toHaveLength(1);

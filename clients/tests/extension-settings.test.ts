@@ -297,7 +297,7 @@ describe("the settings page", () => {
       ),
     ).toEqual({
       kind: "bad",
-      text: "Handcuff's server is switched off or restarting. Your league is fine. Try again in a few minutes.",
+      text: "We're switched off or restarting. Your league is fine. Try again in a few minutes.",
     });
     expect(
       (

@@ -4,7 +4,7 @@
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
         <meta name="theme-color" content="#1a1210" media="(prefers-color-scheme: dark)" />
-        <meta name="theme-color" content="#f4f1ea" media="(prefers-color-scheme: light)" />
+        <meta name="theme-color" content="#f5efe3" media="(prefers-color-scheme: light)" />
         <meta name="referrer" content="no-referrer" />
         <title>Handcuff terms of use</title>
         <style>
@@ -13,6 +13,7 @@
                 --ot-bg: #1a1210;
                 --ot-text: #f8f1e6;
                 --ot-raised: #33251f;
+                --ot-btn: var(--ot-raised);
                 --ot-line: #443229;
                 --ot-line-strong: #5e473a;
                 --ot-link: #9cc4ff;
@@ -25,32 +26,36 @@
             @media (prefers-color-scheme: light) {
                 :root:not([data-theme="dark"]) {
                     color-scheme: light;
-                    --ot-bg: #f4f1ea;
-                    --ot-text: #1c1713;
-                    --ot-raised: #efe9dd;
-                    --ot-line: #dcd4c6;
-                    --ot-line-strong: #b9ad9b;
+                    --ot-bg: #f5efe3;
+                    --ot-text: #2a1911;
+                    --ot-raised: #eedfc7;
+                    --ot-surface: #fffdf9;
+                    --ot-btn: var(--ot-surface);
+                    --ot-line: #e8dac5;
+                    --ot-line-strong: #c9b291;
                     --ot-link: #1a55a8;
-                    --ot-muted: #5f5449;
-                    --ot-text-2: #3a322b;
-                    --ot-accent-mark: #a86500;
+                    --ot-muted: #66513f;
+                    --ot-text-2: #443228;
+                    --ot-accent-mark: #ba6c00;
                     --ot-mark-starter: #d98a00;
-                    --ot-mark-backup: #1c1713;
+                    --ot-mark-backup: #2a1911;
                 }
             }
             :root[data-theme="light"] {
                 color-scheme: light;
-                --ot-bg: #f4f1ea;
-                --ot-text: #1c1713;
-                --ot-raised: #efe9dd;
-                --ot-line: #dcd4c6;
-                --ot-line-strong: #b9ad9b;
+                --ot-bg: #f5efe3;
+                --ot-text: #2a1911;
+                --ot-raised: #eedfc7;
+                --ot-surface: #fffdf9;
+                --ot-btn: var(--ot-surface);
+                --ot-line: #e8dac5;
+                --ot-line-strong: #c9b291;
                 --ot-link: #1a55a8;
-                --ot-muted: #5f5449;
-                --ot-text-2: #3a322b;
-                --ot-accent-mark: #a86500;
+                --ot-muted: #66513f;
+                --ot-text-2: #443228;
+                --ot-accent-mark: #ba6c00;
                 --ot-mark-starter: #d98a00;
-                --ot-mark-backup: #1c1713;
+                --ot-mark-backup: #2a1911;
             }
             body {
                 margin: 0;
@@ -67,6 +72,15 @@
                 max-width: 44rem;
                 margin: 0 auto;
                 padding: 2rem 1.25rem 4rem;
+            }
+            h1,
+            h2 {
+                font-family:
+                    "Barlow Condensed", "Barlow Condensed Fallback", "Arial Narrow", sans-serif;
+            }
+            h1,
+            h2 {
+                text-wrap: balance;
             }
             h1 {
                 font-size: 1.6rem;
@@ -127,15 +141,6 @@
             .site-name b {
                 font-weight: inherit;
             }
-            .site-name span {
-                color: var(--ot-muted);
-                font-weight: 500;
-            }
-            .site-name span::before {
-                content: "/";
-                margin-right: 10px;
-                color: var(--ot-line-strong);
-            }
             .site-row {
                 display: flex;
                 gap: 2px;
@@ -179,6 +184,24 @@
             .site-foot a:hover {
                 color: var(--ot-text);
             }
+            .site-bar nav a.site-account {
+                margin-left: 10px;
+                position: relative;
+            }
+            .site-row a.site-account::before {
+                content: "";
+                position: absolute;
+                left: -6px;
+                top: 10px;
+                bottom: 10px;
+                width: 1px;
+                background: #3a4553;
+            }
+            .site-fold nav a.site-account {
+                margin: 8px 0 0;
+                border-top: 1px solid #2a323d;
+                border-radius: 0 0 8px 8px;
+            }
             .site-fold {
                 display: none;
             }
@@ -186,12 +209,6 @@
                 .site-bar {
                     padding: 0 12px;
                     margin-top: 12px;
-                }
-            }
-            @media (max-width: 374px) {
-                .site-name b,
-                .site-name span::before {
-                    display: none;
                 }
             }
             @media (max-width: 720px) {
@@ -217,11 +234,12 @@
                     padding: 0 14px;
                     border: 1px solid var(--ot-line-strong);
                     border-radius: 10px;
-                    background: var(--ot-raised);
+                    background: var(--ot-btn);
                     font-weight: 600;
                     cursor: pointer;
                 }
                 .site-fold nav {
+                    margin-top: 8px;
                     display: flex;
                     flex-direction: column;
                 }
@@ -229,7 +247,55 @@
                     min-height: 44px;
                 }
             }
+            .toc {
+                display: none;
+            }
+            /* A computer: the frame is the app's (site/wide.ts), with the headings at the side. */
+            @media (min-width: 1200px) {
+                main,
+                .site-bar,
+                .site-foot {
+                    max-width: clamp(1180px, 92vw, 1480px);
+                }
+                main {
+                    box-sizing: border-box;
+                    padding: 2rem 20px 4rem 326px;
+                }
+                main > :not(.toc) {
+                    max-width: 36rem;
+                }
+                .toc {
+                    display: block;
+                    position: sticky;
+                    top: 16px;
+                    float: left;
+                    width: 250px;
+                    margin-left: -306px;
+                }
+                .toc ul {
+                    list-style: none;
+                    margin: 0;
+                    padding: 0;
+                }
+                .toc li {
+                    margin: 0;
+                }
+                .toc a {
+                    display: block;
+                    padding: 8px 12px;
+                    border-radius: 8px;
+                    color: var(--ot-text-2);
+                    font-size: 14px;
+                    line-height: 1.4;
+                    text-decoration: none;
+                }
+                .toc a:hover {
+                    background: var(--ot-raised);
+                    color: var(--ot-text);
+                }
+            }
             @media print {
+                .toc,
                 .site-bar,
                 .site-foot {
                     display: none;
@@ -302,7 +368,7 @@
                             fill="var(--ot-mark-starter, #ffb224)"
                             mask="url(#ott-b)"
                         /></svg
-                    ><b>Handcuff</b> <span>terms</span></a
+                    ><b>Handcuff</b></a
                 >
                 <nav class="site-row" aria-label="Handcuff pages">
                     <a href="/app/league/">League</a>
@@ -310,6 +376,7 @@
                     <a href="/app/board/">Prep</a>
                     <a href="/app/stats/">Results</a>
                     <a href="/app/guide/">Guide</a>
+                    <a class="site-account" href="/app/account/">Account</a>
                 </nav>
                 <details class="site-fold">
                     <summary>Menu</summary>
@@ -319,11 +386,23 @@
                         <a href="/app/board/">Prep</a>
                         <a href="/app/stats/">Results</a>
                         <a href="/app/guide/">Guide</a>
+                        <a class="site-account" href="/app/account/">Account</a>
                     </nav>
                 </details>
             </div>
         </header>
         <main>
+            <nav class="toc" aria-label="On this page">
+                <ul>
+                    <li><a href="#what-it-is">What it is</a></li>
+                    <li><a href="#advice-is-a-guess">Advice is a guess</a></li>
+                    <li><a href="#your-account">Your account</a></li>
+                    <li><a href="#fair-use">Fair use</a></li>
+                    <li><a href="#changes-and-no-promises">Changes, and no promises</a></li>
+                    <li><a href="#privacy">Privacy</a></li>
+                    <li><a href="#questions">Questions</a></li>
+                </ul>
+            </nav>
             <h1>Terms of use</h1>
             <p class="updated">Last updated December 15, 2026.</p>
             <p>
@@ -336,7 +415,7 @@
                  put it in the first paragraph and under "Questions". Same address as the
                  privacy policy's REMOVAL CONTACT. docs/STORE_LISTING.md "Open items". -->
 
-            <h2>What it is</h2>
+            <h2 id="what-it-is">What it is</h2>
             <ul>
                 <li>
                     A helper for fantasy football drafts and waivers on Sleeper and ESPN. It guesses
@@ -353,14 +432,14 @@
                 </li>
             </ul>
 
-            <h2>Advice is a guess</h2>
+            <h2 id="advice-is-a-guess">Advice is a guess</h2>
             <p>
                 Projections, predictions, odds and grades are estimates from past data and can be
                 wrong. You make your own picks, and you are responsible for them. Handcuff is not a
                 betting or gambling service, and its advice is not meant for wagering.
             </p>
 
-            <h2>Your account</h2>
+            <h2 id="your-account">Your account</h2>
             <ul>
                 <li>
                     For now Handcuff is by invitation only. Keep your access key and sign-in to
@@ -376,7 +455,7 @@
                 </li>
             </ul>
 
-            <h2>Fair use</h2>
+            <h2 id="fair-use">Fair use</h2>
             <p>Please don't:</p>
             <ul>
                 <li>
@@ -390,7 +469,7 @@
                 <li>use it for anything unlawful, or to harass anyone.</li>
             </ul>
 
-            <h2>Changes, and no promises</h2>
+            <h2 id="changes-and-no-promises">Changes, and no promises</h2>
             <ul>
                 <li>
                     Handcuff is provided as it is, free of charge, with no warranty of any kind. It
@@ -408,18 +487,17 @@
                 </li>
             </ul>
 
-            <h2>Privacy</h2>
+            <h2 id="privacy">Privacy</h2>
             <p>
                 The <a href="/app/privacy/">privacy policy</a> says what Handcuff keeps, why, and
                 how to have it removed.
             </p>
 
-            <h2>Questions</h2>
+            <h2 id="questions">Questions</h2>
             <p>Ask the person who invited you, or the operator who gave you access.</p>
         </main>
         <footer class="site-foot" aria-label="More Handcuff pages">
             <a href="/app/dynasty/">Dynasty trades</a>
-            <a href="/app/account/">Account</a>
             <a href="/app/privacy/">Privacy</a>
             <a href="/app/terms/" aria-current="page">Terms</a>
         </footer>

@@ -4,10 +4,13 @@
  * after a few seconds the line says so, instead of looking stuck. After 15 seconds, a
  * page that can ask again offers "Try again" (issue #1007): on a weak signal the first
  * request may never come back, and the page gives up on its own only at 30 seconds.
- * Announced politely to screen readers.
+ * Grey shapes of what is coming sit above the sentence (after 200 ms, so a quick answer never
+ * flashes them); only the sentence is announced, politely.
  */
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
+
+import { Skeleton } from "../site/Skeleton";
 
 export const SLOW_AFTER_MS = 3000;
 export const SLOW_TEXT = "The first look can take about 15 seconds.";
@@ -19,6 +22,8 @@ export function Loading(props: {
   readonly children: string;
   /** Drops the waiting request and sends a new one; without it there is no button. */
   readonly onAgain?: (() => void) | undefined;
+  /** The shapes drawn above the sentence: what is coming (default: a card and rows). */
+  readonly shape?: "card" | "rows" | "both" | undefined;
 }): JSX.Element {
   const { onAgain } = props;
   const [slow, setSlow] = useState(false);
@@ -41,18 +46,21 @@ export function Loading(props: {
     onAgain?.();
   };
   return (
-    <p class="ots-status" role="status">
-      {props.children}
-      {stuck && canAsk ? (
-        <>
-          <span class="otl-slow"> {STUCK_TEXT}</span>{" "}
-          <button type="button" class="ot-btn" onClick={again}>
-            Try again
-          </button>
-        </>
-      ) : (
-        slow && <span class="otl-slow"> {SLOW_TEXT}</span>
-      )}
-    </p>
+    <div class="ots-loading">
+      <Skeleton shape={props.shape ?? "both"} />
+      <p class="ots-status" role="status">
+        {props.children}
+        {stuck && canAsk ? (
+          <>
+            <span class="otl-slow"> {STUCK_TEXT}</span>{" "}
+            <button type="button" class="ot-btn" onClick={again}>
+              Try again
+            </button>
+          </>
+        ) : (
+          slow && <span class="otl-slow"> {SLOW_TEXT}</span>
+        )}
+      </p>
+    </div>
   );
 }

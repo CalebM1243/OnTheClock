@@ -180,7 +180,12 @@ describe("the key form with Google sign-in off, or no clear answer", () => {
     serverSays(() => json({}, 503));
     expect(await probeAccount()).toBeNull();
     serverSays(me(true));
-    expect(await probeAccount()).toEqual({ google: true, signedIn: false });
+    expect(await probeAccount()).toEqual({
+      google: true,
+      signedIn: false,
+      signup: "invite",
+      frontResults: false,
+    });
   });
 });
 
@@ -236,9 +241,9 @@ describe("the League page, set to ESPN, signed out", () => {
   });
 
   it("says why when the server fails, instead of 'No ESPN league yet'", async () => {
-    serverSays(me(true));
+    serverSays(me(true, true));
     signedOutLeague("lineup", 503);
-    await screen.findByText(/The server answered 503/);
+    await screen.findByText(/went wrong on our side/);
     expect(screen.queryByText(/No ESPN league yet/)).toBeNull();
   });
 });
@@ -255,22 +260,13 @@ describe("the League page with no league chosen", () => {
     return { store, view };
   }
 
-  it("signed out with Google on: the sign-in form comes before anything is typed", async () => {
+  it("signed out with Google on: only the sign-in screen", async () => {
     serverSays(me(true));
     noLeague(null);
+    await screen.findByRole("heading", { name: "Sign in to see your league" });
     await screen.findByRole("link", { name: "Sign in with Google" });
-    expect(screen.getByLabelText("Your Sleeper username")).toBeTruthy();
-  });
-
-  it("shows the sign-in block once, also after Find my leagues", async () => {
-    serverSays(me(true));
-    noLeague(null);
-    await screen.findByRole("link", { name: "Sign in with Google" });
-    fireEvent.input(screen.getByLabelText("Your Sleeper username"), { target: { value: "me_1" } });
-    fireEvent.click(screen.getByRole("button", { name: "Find my leagues" }));
-    await screen.findByText(/Sign in above first/);
+    expect(screen.queryByLabelText("Your Sleeper username")).toBeNull();
     expect(screen.getAllByRole("link", { name: "Sign in with Google" })).toHaveLength(1);
-    expect(screen.getAllByLabelText("Access key")).toHaveLength(1);
   });
 
   it("signed in: no sign-in form", async () => {
@@ -289,8 +285,8 @@ describe("the League page with no league chosen", () => {
     expect(screen.queryByLabelText("Access key")).toBeNull();
   });
 
-  it("keeps the typed Sleeper username across the trip to sign in", async () => {
-    serverSays(me(true));
+  it("keeps the typed Sleeper username for the next visit", async () => {
+    serverSays(me(true, true));
     const first = noLeague(null);
     fireEvent.input(await screen.findByLabelText("Your Sleeper username"), {
       target: { value: "me_1" },
@@ -330,7 +326,7 @@ describe("the account page", () => {
         fetch={() => Promise.resolve({ status: 401, json: () => Promise.resolve({}) })}
       />,
     );
-    await screen.findByLabelText("Your access key");
+    await screen.findByLabelText("Access key");
     await waitFor(() =>
       expect(screen.queryByRole("link", { name: "Sign in with Google" })).toBeNull(),
     );
@@ -351,7 +347,7 @@ describe("the league bar on the Keepers and Scouting pages", () => {
       target: { value: "me_1" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Fill in from Sleeper" }));
-    await screen.findByText(/This server wants an access key/);
+    await screen.findByText(/You need an access key here/);
   }
 
   /** Both reads have answered: the note's one button is on the page. */
@@ -362,14 +358,13 @@ describe("the league bar on the Keepers and Scouting pages", () => {
       return links[0] as HTMLElement;
     });
 
-  it("offers Sign in with Google on Scouting, coming back to the page", async () => {
+  it("shows only the sign-in screen on Scouting, coming back to the page", async () => {
     serverSays(me(true));
-    await fillIn(
-      "/app/scouting/",
-      <ScoutingApp serverUrl="https://x.test" storage={new Store()} fetch={refuse} />,
-    );
+    history.replaceState(null, "", "/app/scouting/");
+    render(<ScoutingApp serverUrl="https://x.test" storage={new Store()} fetch={refuse} />);
     const link = await oneLink();
     expect(link.getAttribute("href")).toBe(googleStartHref("/app/scouting/"));
+    expect(screen.queryByRole("button", { name: "Change" })).toBeNull();
   });
 
   it("offers it on Keepers too, and only when the server has it on", async () => {
@@ -390,15 +385,6 @@ describe("the league bar on the Keepers and Scouting pages", () => {
     );
     const link = await oneLink();
     expect(link.getAttribute("href")).toBe(googleStartHref("/app/keepers/"));
-  });
-
-  it("offers it when the ESPN leagues need the key", async () => {
-    serverSays(me(true));
-    history.replaceState(null, "", "/app/scouting/");
-    render(<ScoutingApp serverUrl="https://x.test" storage={new Store()} fetch={refuse} />);
-    fireEvent.click(screen.getByRole("button", { name: "Change" }));
-    expect(await screen.findByText(/This server wants an access key/)).toBeTruthy();
-    expect(await screen.findByRole("link", { name: "Sign in with Google" })).toBeTruthy();
   });
 });
 
@@ -441,7 +427,7 @@ describe("the ESPN list in the league bar after a key is put in", () => {
     wantsKey = false;
     view.rerender(bar("k"));
     await screen.findByRole("button", { name: /Use ESPN league 111/ });
-    expect(screen.queryByText(/wants an access key/)).toBeNull();
+    expect(screen.queryByText(/You need an access key here/)).toBeNull();
     expect(screen.queryByRole("link", { name: "Sign in with Google" })).toBeNull();
   });
 });

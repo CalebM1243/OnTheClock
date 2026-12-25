@@ -59,6 +59,8 @@ function state(extra: Partial<PracticeState> = {}): PracticeState {
         name: "Bijan Robinson",
         position: "RB",
         price: null,
+        playerId: null,
+        nflTeam: null,
       },
     ],
     mine: [],
@@ -131,7 +133,9 @@ describe("the practice routes", () => {
     expect(problemFor(401, null)).toMatch(/Sign in/);
     expect(problemFor(404, "x")).toMatch(/ended/);
     expect(problemFor(503, null)).toMatch(/busy/);
-    expect(problemFor(500, null)).toBe("The server answered 500.");
+    expect(problemFor(500, null)).toBe(
+      "Something went wrong on our side. Try again in a minute. (500)",
+    );
   });
 
   it("never sends the key over plain http and survives a network failure", async () => {
@@ -712,7 +716,7 @@ describe("practicing an ESPN league", () => {
     const { fetch } = server(() => ({ status: 401, body: {} }));
     setupPage(fetch);
     fireEvent.click(await screen.findByRole("radio", { name: "ESPN league" }));
-    await screen.findByText(/Sign in first/);
+    await screen.findByText(/Sign in to start your practice draft/);
   });
 
   it("takes an access key itself once the server turns it away", async () => {
@@ -728,8 +732,10 @@ describe("practicing an ESPN league", () => {
       target: { value: "otc_bad" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Use this key" }));
-    await waitFor(() => expect(screen.queryByText(/Sign in first/)).toBeNull());
-    fireEvent.click(screen.getByRole("button", { name: "Start the practice draft" }));
+    await waitFor(() =>
+      expect(screen.queryByText(/Sign in to start your practice draft/)).toBeNull(),
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Start the practice draft" }));
     await screen.findByText(/That key didn't work/);
     fireEvent.input(screen.getByLabelText("Access key"), { target: { value: "otc_good" } });
     fireEvent.click(screen.getByRole("button", { name: "Use this key" }));
@@ -772,6 +778,8 @@ describe("practicing an ESPN league", () => {
     refuse = false;
     fireEvent.input(screen.getByLabelText("Access key"), { target: { value: "otc_good" } });
     fireEvent.click(screen.getByRole("button", { name: "Use this key" }));
-    await waitFor(() => expect(screen.queryByText(/Sign in first/)).toBeNull());
+    await waitFor(() =>
+      expect(screen.queryByText(/Sign in to start your practice draft/)).toBeNull(),
+    );
   });
 });

@@ -3,6 +3,9 @@
  * (`GET /api/v1/sleeper/leagues/{league}/waivers?user=`) and what each answer means
  * for the page. No browser globals here: the page passes its own `fetch`.
  */
+import { ask, noAnswerProblem, unanswered } from "../core/ask";
+import type { HostCheckable } from "../core/host-answer";
+import { BAD_ANSWER, NEEDS_HTTPS, UNREACHABLE, errorText } from "../core/words";
 import type {
   EspnLeagueKept,
   RivalriesOut,
@@ -10,9 +13,6 @@ import type {
   TransactionCard,
   WaiverAdvice,
 } from "../core/api.gen";
-import { hostAnswered, SERVER_OFF, type HostCheckable } from "../core/host-answer";
-import { checkServerUrl } from "../core/server-url";
-import { NEEDS_HTTPS } from "../stats/load";
 import { seasonOverOf, seasonOverSentence, startsOnceOf } from "./season-over";
 
 export type LeagueFetch = (
@@ -33,7 +33,12 @@ export type LeagueFetch = (
 export type Loaded =
   | { readonly kind: "ok"; readonly advice: WaiverAdvice }
   | { readonly kind: "needs-key"; readonly wrongKey: boolean }
-  | { readonly kind: "problem"; readonly message: string }
+  | {
+      readonly kind: "problem";
+      readonly message: string;
+      /** An error on our side: asking again may fix it. */
+      readonly retry?: true;
+    }
   /** Not a failure: the answer is a week behind and only the person can bring it up to
    * date (an ESPN league has to be opened on ESPN again). Shown calmly, not in red.
    * `over`: the season is over; `waiting`: the season starts with week 1. Neither has
@@ -82,7 +87,7 @@ export function notReady(json: unknown): NotReady {
   if (over !== null) return { message: over, mode: "over" };
   const text = (json as { detail?: unknown } | null)?.detail;
   if (typeof text !== "string" || text === "" || text.length > 300) {
-    return { message: "The server says this isn't ready yet. Try again soon.", mode: "again" };
+    return { message: "This isn't ready yet. Try again soon.", mode: "again" };
   }
   const said = text.trim().toLowerCase();
   if (said === "this league's season is over") return { message: SEASON_OVER_TEXT, mode: "over" };
@@ -90,8 +95,8 @@ export function notReady(json: unknown): NotReady {
   if (said.startsWith(WEEK_ONE_DATED)) return { message: text, mode: "waiting" };
   return { message: text, mode: "again" };
 }
-export const LOST_REQUEST = "Couldn't reach the server. Try again in a moment.";
-const TOO_MANY = "Too many tries from here. Wait a minute.";
+export const LOST_REQUEST = UNREACHABLE;
+export const TOO_MANY = "Too many tries from here. Wait a minute.";
 const LEAGUE_ID = /^\d{6,25}$/;
 const LEAGUE_IN_LINK = /\/leagues\/(\d{6,25})(?:[/?#]|$)/;
 const USERNAME = /^[A-Za-z0-9_]{1,40}$/;
@@ -121,26 +126,19 @@ export async function request<R>(
   read: (answer: Answer, sentToken: string) => Promise<R | Failure>,
   timeoutMs: number,
 ): Promise<R | Failure> {
-  const secure = checkServerUrl(baseUrl).ok;
-  const headers: Record<string, string> = { Accept: "application/json" };
-  if (token !== "" && secure) headers.Authorization = `Bearer ${token}`;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const answer = await fetchFn(`${baseUrl}${path}`, {
-      headers,
-      signal: controller.signal,
-      credentials: "same-origin",
-    });
-    // The host's own answer (the server is switched off): not "your league wasn't found".
-    if (await hostAnswered(answer)) return { kind: "problem", message: SERVER_OFF };
-    const loaded = await read(answer, secure ? token : "");
-    return isNeedsKey(loaded) && !secure ? { kind: "problem", message: NEEDS_HTTPS } : loaded;
-  } catch {
-    return { kind: "problem", message: LOST_REQUEST };
-  } finally {
-    clearTimeout(timer);
-  }
+  const got = await ask(
+    fetchFn,
+    baseUrl,
+    token,
+    path,
+    {},
+    timeoutMs,
+    async (answer, { secure, sent }): Promise<R | Failure> => {
+      const loaded = await read(answer, sent);
+      return isNeedsKey(loaded) && !secure ? { kind: "problem", message: NEEDS_HTTPS } : loaded;
+    },
+  );
+  return unanswered(got) ? noAnswerProblem(got) : got;
 }
 
 /** A Sleeper league's advice, read by the server. Never throws. */
@@ -417,11 +415,10 @@ export const ESPN_404 =
 
 /** Why the trades card has nothing for an ESPN league, and what to do. */
 export const ESPN_HISTORY_404 =
-  "No season history from ESPN yet. The extension sends it after it reads your league on " +
-  "ESPN: open any page of the league while signed in to ESPN and give it a minute, then " +
-  "press Try again. Also after the server restarts: open the league on ESPN again.";
+  "No season history yet. Open your league on ESPN with the extension on, wait a minute, " +
+  "then press Try again.";
 
-export const UNEXPECTED = "The server's answer wasn't what this page expects.";
+export const UNEXPECTED = BAD_ANSWER;
 
 async function readAnswer(answer: Answer, token: string, notFound: string): Promise<Loaded> {
   if (answer.status === 409) return staleFrom(await answer.json().catch(() => null));
@@ -454,7 +451,7 @@ export function failure(status: number, token: string, notFound: string): Failur
     case 429:
       return { kind: "problem", message: TOO_MANY };
     default:
-      return { kind: "problem", message: `The server answered ${status}. Try again soon.` };
+      return { kind: "problem", message: errorText(status), retry: true };
   }
 }
 
@@ -462,11 +459,7 @@ export function failure(status: number, token: string, notFound: string): Failur
  * A refused key, a missing league or a league out of season answers the same each time. */
 export function canTryAgain(failed: Failure): boolean {
   if (failed.kind !== "problem") return false;
-  return (
-    failed.message === LOST_REQUEST ||
-    failed.message === TOO_MANY ||
-    failed.message.startsWith("The server answered ")
-  );
+  return failed.message === LOST_REQUEST || failed.message === TOO_MANY || failed.retry === true;
 }
 
 export function looksLikeAdvice(body: unknown): body is WaiverAdvice {
@@ -527,12 +520,12 @@ export interface LeagueChoice {
 /** The longest league name kept or shown; the server cuts the same. */
 export const MAX_LEAGUE_NAME = 100;
 
-const CHOICE_KEY = "ontheclock.league.v1";
+export const SLEEPER_CHOICE_KEY = "ontheclock.league.v1";
 
 export function loadChoice(store: { getItem(key: string): string | null }): LeagueChoice | null {
   let raw: unknown;
   try {
-    raw = JSON.parse(store.getItem(CHOICE_KEY) ?? "null");
+    raw = JSON.parse(store.getItem(SLEEPER_CHOICE_KEY) ?? "null");
   } catch {
     return null;
   }
@@ -551,17 +544,25 @@ export function saveChoice(
   store: { setItem(key: string, value: string): void },
   choice: LeagueChoice,
 ): void {
-  store.setItem(CHOICE_KEY, JSON.stringify(choice));
+  store.setItem(SLEEPER_CHOICE_KEY, JSON.stringify(choice));
 }
 
 export type Platform = "sleeper" | "espn";
 /** The ESPN league picked last (the League and scouting pages share it). */
 export const ESPN_CHOICE_KEY = "ontheclock.league.espn.v1";
-const PLATFORM_KEY = "ontheclock.league.platform.v1";
+export const PLATFORM_KEY = "ontheclock.league.platform.v1";
 
 export function loadPlatform(store: { getItem(key: string): string | null }): Platform {
   return store.getItem(PLATFORM_KEY) === "espn" ? "espn" : "sleeper";
 }
+
+/** Whether this browser was ever told which site the league is on. */
+export function hasPlatform(store: { getItem(key: string): string | null }): boolean {
+  return store.getItem(PLATFORM_KEY) !== null;
+}
+
+/** The Sleeper username typed in the chooser, kept so a trip away to sign in loses nothing. */
+export const TYPED_USER_KEY = "ontheclock.league.sleeperUser";
 
 export function savePlatform(
   store: { setItem(key: string, value: string): void },

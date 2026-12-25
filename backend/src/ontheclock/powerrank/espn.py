@@ -3,7 +3,11 @@
 from __future__ import annotations
 
 from ontheclock.powerrank.service import LeagueWeeks
-from ontheclock.transactions.espn import EspnHistorySnapshot, team_names
+from ontheclock.transactions.espn import (
+    EspnHistorySnapshot,
+    regular_last_week,
+    team_names,
+)
 
 
 def weeks_from_espn(snapshot: EspnHistorySnapshot) -> LeagueWeeks:
@@ -18,4 +22,4 @@ def weeks_from_espn(snapshot: EspnHistorySnapshot) -> LeagueWeeks:
         }
         if scores:
             weekly[week.week] = scores
-    return LeagueWeeks(weekly, team_names(snapshot), snapshot.regular_weeks or None)
+    return LeagueWeeks(weekly, team_names(snapshot), regular_last_week(snapshot))

@@ -104,7 +104,9 @@ function Disc(props: {
         data-letters={defense ? (player.team ?? "D") : letters(player.name)}
       />
     );
-  return <span class={whole ? "op-disc op-disc-logo" : "op-disc"}>{inside}</span>;
+  // His club's color stands only behind a real picture: letters on it look like a team.
+  const kind = whole ? " op-disc-logo" : head === "" ? " op-disc-letters" : "";
+  return <span class={`op-disc${kind}`}>{inside}</span>;
 }
 
 export function PlayerPic(props: {
@@ -147,11 +149,14 @@ export function PlayerCell(props: {
   /** More words for the second line ("40.1 pts"). */
   readonly more?: ComponentChildren;
   readonly children?: ComponentChildren;
+  /** A picture that does something (a button around it), in place of the plain one. */
+  readonly pic?: ComponentChildren;
+  readonly class?: string;
 }): JSX.Element {
   const { player } = props;
   return (
-    <span class="op-cell">
-      <PlayerPic player={player} source={props.source} size={props.size ?? "m"} />
+    <span class={props.class === undefined ? "op-cell" : `op-cell ${props.class}`}>
+      {props.pic ?? <PlayerPic player={player} source={props.source} size={props.size ?? "m"} />}
       <span class="op-words">
         <span class="op-name">
           {player.name}

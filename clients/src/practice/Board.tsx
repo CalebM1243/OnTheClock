@@ -1,9 +1,12 @@
 /** The practice page's board: who is on the clock, the players left, the picks made. */
 import type { ComponentChildren, JSX } from "preact";
+import { Tap } from "../player/Tap";
+import { tappedPick } from "../player/draft-players";
 import { useEffect, useState } from "preact/hooks";
 
 import { Pic } from "../ui/pics";
 import { AuctionBox, MostField } from "./Auction";
+import { Position } from "./Position";
 import {
   dollars,
   makePick,
@@ -96,15 +99,12 @@ export function PlayerList(props: {
               position: player.position,
               team: player.nflTeam,
             }}
-            size="s"
           />
-          <span class="ot-pos" data-pos={player.position ?? ""}>
-            {player.position ?? "?"}
-          </span>
           <span class="otp-name">
             {player.name}
             <small>
-              {[player.nflTeam, `ADP ${player.adp.toFixed(1)}`].filter(Boolean).join(" · ")}
+              <Position position={player.position} />{" "}
+              {[player.nflTeam, `Avg pick ${player.adp.toFixed(1)}`].filter(Boolean).join(" · ")}
             </small>
           </span>
           <button
@@ -132,23 +132,35 @@ export function Picks(props: {
       <h2>{props.title}</h2>
       <ol>
         {props.picks.map((pick) => (
-          <li key={pick.pickNo} class={pick.isYou ? "otp-me" : ""}>
+          <li key={pick.pickNo} class={pick.isYou ? "otp-me ot-taps" : "ot-taps"}>
             <span class="otp-no" title={`Pick ${pick.pickNo} overall`}>
               {pick.price === null
                 ? `${pick.round}.${String(pick.pickNo - (pick.round - 1) * props.teams).padStart(2, "0")}`
                 : `$${pick.price}`}
             </span>
-            <span class="ot-pos" data-pos={pick.position ?? ""}>
-              {pick.position ?? "?"}
-            </span>
+            <Tap player={tappedPick(pick, props.teams)} size="s" />
             <span class="otp-name">
               {pick.name}
-              <small>{pick.team}</small>
+              <small>
+                <Position position={pick.position} /> {pick.team}
+              </small>
             </span>
           </li>
         ))}
       </ol>
     </section>
+  );
+}
+
+/** The person's team and the latest picks: under the players on a phone, a column of their
+ * own on a computer. */
+export function PicksSoFar({ draft }: { readonly draft: PracticeState }): JSX.Element {
+  return (
+    // On a computer this column scrolls by itself, so the keyboard must be able to reach it.
+    <div class="otp-side" role="group" aria-label="Your team and the latest picks" tabIndex={0}>
+      <Picks title="Your team" picks={draft.mine} teams={draft.teams} />
+      <Picks title="Latest picks" picks={[...draft.recent].reverse()} teams={draft.teams} />
+    </div>
   );
 }
 
@@ -360,8 +372,7 @@ export function Board(props: {
           />
         </>
       )}
-      <Picks title="Your team" picks={draft.mine} teams={draft.teams} />
-      <Picks title="Latest picks" picks={[...draft.recent].reverse()} teams={draft.teams} />
+      <PicksSoFar draft={draft} />
     </section>
   );
 }

@@ -167,14 +167,13 @@ function show(
   return run;
 }
 
-const said = (): string =>
-  screen.getByText(/No one on your bench to start there/).textContent ?? "";
+const said = (): string => screen.getByText(/No one on your bench fits/).textContent ?? "";
 
 describe("a spot nobody on the bench can fill names the pickup the Waivers tab lists", () => {
   it("says who is free now, and the button opens Waivers", async () => {
     const run = show(lineup("QB"), () => Promise.resolve(answer(200, advice(move(WARD)))));
     await waitFor(() => expect(said()).toContain("Free now: Cam Ward (QB · TEN)."));
-    expect(said()).toBe("No one on your bench to start there. Free now: Cam Ward (QB · TEN).");
+    expect(said()).toBe("No one on your bench fits. Free now: Cam Ward (QB · TEN).");
     fireEvent.click(screen.getByRole("button", { name: "See the pickup on Waivers" }));
     expect(run.opened).toEqual(["waivers"]);
     expect(run.urls.filter((u) => u.includes("/waivers"))).toHaveLength(1);
@@ -196,7 +195,7 @@ describe("a spot nobody on the bench can fill names the pickup the Waivers tab l
     const run = show(lineup("QB"), () => Promise.resolve(answer(200, advice(listed))));
     await waitFor(() => expect(run.urls.some((u) => u.includes("/waivers"))).toBe(true));
     await new Promise((r) => setTimeout(r, 20));
-    expect(said()).toBe("No one on your bench to start there.");
+    expect(said()).toBe("No one on your bench fits.");
     expect(screen.getByRole("button", { name: "See the pickup on Waivers" })).toBeTruthy();
   });
 
@@ -206,7 +205,7 @@ describe("a spot nobody on the bench can fill names the pickup the Waivers tab l
       release = () => resolve(answer(200, advice(move(WARD))));
     });
     show(lineup("QB"), () => slow);
-    await waitFor(() => expect(said()).toContain("Looking for a free player…"));
+    await waitFor(() => expect(said()).toContain("Looking on waivers…"));
     expect(screen.getByRole("button", { name: "See the pickup on Waivers" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
     release();
@@ -247,7 +246,7 @@ describe("a spot nobody on the bench can fill names the pickup the Waivers tab l
     });
     await waitFor(() => screen.getByRole("button", { name: "Try again" }));
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-    await waitFor(() => expect(said()).toContain("Looking for a free player…"));
+    await waitFor(() => expect(said()).toContain("Looking on waivers…"));
     waiting.forEach((release) => release());
     await waitFor(() => expect(said()).toContain("Free now"));
   });
@@ -369,9 +368,9 @@ describe("switching leagues", () => {
     const { rerender } = render(<Lineup {...props} leagueId="111" />);
     await waitFor(() => expect(said()).toContain("Free now: Cam Ward"));
     rerender(<Lineup {...props} leagueId="222" />);
-    await waitFor(() => screen.getByText(/No one on your bench to start there/));
+    await waitFor(() => screen.getByText(/No one on your bench fits/));
     await new Promise((r) => setTimeout(r, 30));
-    expect(said()).toBe("No one on your bench to start there. Couldn't check for free players.");
+    expect(said()).toBe("No one on your bench fits. Couldn't check for free players.");
   });
 });
 
@@ -416,7 +415,7 @@ describe("a pickup already on screen when the page checks again (#1007 review)",
     run.state.waivers = () => new Promise((_, reject) => (lose = () => reject(new Error("x"))));
     await run.wake();
     await waitFor(() => expect(run.state.waiverUrls).toHaveLength(2));
-    expect(said()).toBe("No one on your bench to start there. Free now: Cam Ward (QB · TEN).");
+    expect(said()).toBe("No one on your bench fits. Free now: Cam Ward (QB · TEN).");
     lose();
     await waitFor(() => expect(said()).toContain("Couldn't check again, so he may be gone."));
     expect(said()).toContain("Free now: Cam Ward (QB · TEN).");
@@ -476,7 +475,7 @@ describe("two checks open at once (#1007 review)", () => {
     rerender(<Lineup {...props} leagueId="222" />);
     await waitFor(() => expect(releases["222"]).not.toHaveLength(0));
     await act(() => releases["111"]?.forEach((release) => release()));
-    await waitFor(() => expect(said()).toContain("Looking for a free player…"));
+    await waitFor(() => expect(said()).toContain("Looking on waivers…"));
     expect(said()).not.toContain("Cam Ward");
     // Answer each check of the new league as it is opened, including ones still to come.
     let answered = 0;
@@ -484,7 +483,7 @@ describe("two checks open at once (#1007 review)", () => {
       const open = releases["222"] ?? [];
       open.slice(answered).forEach((release) => release());
       answered = open.length;
-      expect(said()).toBe("No one on your bench to start there.");
+      expect(said()).toBe("No one on your bench fits.");
     });
   });
 });
@@ -500,7 +499,7 @@ describe("a spot that gets filled while a check is lost (#1007 review)", () => {
     run.state.lineup = lineup("QB");
     run.state.waivers = () => new Promise(() => undefined);
     await run.wake();
-    await waitFor(() => expect(said()).toContain("Looking for a free player…"));
+    await waitFor(() => expect(said()).toContain("Looking on waivers…"));
     expect(said()).not.toContain("Couldn't check");
   });
 });
@@ -517,7 +516,7 @@ describe("checks that overlap or restart (#1007 review, round 2)", () => {
     await waitFor(() => expect(said()).toContain("Free now: Cam Ward"));
     await act(() => lose());
     await new Promise((r) => setTimeout(r, 20));
-    expect(said()).toBe("No one on your bench to start there. Free now: Cam Ward (QB · TEN).");
+    expect(said()).toBe("No one on your bench fits. Free now: Cam Ward (QB · TEN).");
   });
 
   it("the old league's answer arriving last does not replace the new league's state", async () => {
@@ -549,11 +548,11 @@ describe("checks that overlap or restart (#1007 review, round 2)", () => {
       const open = releases["222"] ?? [];
       open.slice(answered).forEach((release) => release());
       answered = open.length;
-      expect(said()).toBe("No one on your bench to start there.");
+      expect(said()).toBe("No one on your bench fits.");
     });
     await act(() => releases["111"]?.forEach((release) => release()));
     await new Promise((r) => setTimeout(r, 20));
-    expect(said()).toBe("No one on your bench to start there.");
+    expect(said()).toBe("No one on your bench fits.");
   });
 
   it("Try again on a held pickup takes the failure and the button away at once", async () => {
@@ -567,7 +566,7 @@ describe("checks that overlap or restart (#1007 review, round 2)", () => {
     run.state.waivers = () => new Promise(() => undefined);
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(run.state.waiverUrls).toHaveLength(3));
-    expect(said()).toBe("No one on your bench to start there. Free now: Cam Ward (QB · TEN).");
+    expect(said()).toBe("No one on your bench fits. Free now: Cam Ward (QB · TEN).");
     expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
   });
 
@@ -594,7 +593,7 @@ describe("checks that overlap or restart (#1007 review, round 2)", () => {
     const watcher = new MutationObserver(() => seen.push(document.body.textContent ?? ""));
     watcher.observe(document.body, { subtree: true, childList: true, characterData: true });
     rerender(<Lineup {...props} leagueId="222" />);
-    await waitFor(() => expect(said()).toContain("Looking for a free player…"));
+    await waitFor(() => expect(said()).toContain("Looking on waivers…"));
     watcher.disconnect();
     expect(said()).not.toContain("Cam Ward");
     expect(seen.length).toBeGreaterThan(0);

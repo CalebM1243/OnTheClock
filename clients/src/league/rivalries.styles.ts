@@ -1,6 +1,8 @@
-/** The Rivalries tab's own styles (the tables and cards come from the shared ones). */
-export const RIVALRIES_CSS = `
-.otv-highlights { list-style: none; margin: 12px 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 24px; }
-.otv-highlights li { color: var(--ot-text-2); }
-.otv-table th:not(:first-child) { text-align: right; }
+/** The Rivalries tab's own styles (the rows and cards come from the shared ones). */
+import { GAME_CSS } from "./GameRows";
+
+export const RIVALRIES_CSS = `${GAME_CSS}
+/* Nobody picked yet: the two game lists sit side by side, not alone in the second column. */
+@media (min-width: 900px) { [data-unpicked] > .otl-col { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: var(--ot-space-4); } [data-unpicked] > [aria-labelledby="otv-all-title"] { display: none; } }
+.otv-pickteam { max-width: 360px; margin-bottom: var(--ot-space-4); }
 `;

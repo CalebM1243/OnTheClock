@@ -12,7 +12,7 @@ export const BOARD_CSS = `
 .otb-down h2 { color: var(--ot-bad); }
 .otb-filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; justify-content: space-between; margin-bottom: 6px; }
 .otb-search { display: flex; flex-direction: column; gap: 4px; font-size: var(--ot-text-sm); color: var(--ot-text-2); min-width: 220px; }
-.otb-search input { min-height: 44px; padding: 0 12px; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-line); background: transparent; color: var(--ot-text); font: inherit; }
+.otb-search input { min-height: 44px; padding: 0 12px; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-field); background: transparent; color: var(--ot-text); font: inherit; }
 .otb-count { color: var(--ot-muted); font-size: var(--ot-text-sm); margin: 6px 0 0 !important; }
 .otb-tier { --tier: var(--ot-accent-mark); margin-top: var(--ot-space-6); }
 .otb-tier-2, .otb-strip-tier.otb-tier-2 { --tier: color-mix(in srgb, var(--ot-accent-mark) 86%, var(--ot-other)); } .otb-tier-3, .otb-strip-tier.otb-tier-3 { --tier: color-mix(in srgb, var(--ot-accent-mark) 72%, var(--ot-other)); } .otb-tier-4, .otb-strip-tier.otb-tier-4 { --tier: color-mix(in srgb, var(--ot-accent-mark) 58%, var(--ot-other)); }
@@ -26,7 +26,7 @@ export const BOARD_CSS = `
 .otb-tier-drop { margin-left: auto; font-variant-numeric: tabular-nums; }
 .otb-tier-drop:not(:empty)::before { content: "↓" / ""; margin-right: 5px; color: var(--ot-bad); font-weight: 700; }
 .otb-rows { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ot-space-2); }
-.otb-row { display: grid; grid-template-columns: 24px auto minmax(0, 1fr) 76px 44px; gap: 0 10px; align-items: center; min-height: 64px; padding: 8px 4px 8px 8px; box-sizing: border-box; border-radius: var(--ot-radius-md); background: linear-gradient(90deg, color-mix(in srgb, var(--team) 30%, var(--ot-surface)), var(--ot-surface) 62%); }
+.otb-row { display: grid; grid-template-columns: 24px auto minmax(0, 1fr) 76px 44px; gap: 0 10px; align-items: center; min-height: 64px; padding: 8px 4px 8px 8px; box-sizing: border-box; border-radius: var(--ot-radius-md); background: linear-gradient(90deg, color-mix(in srgb, var(--team) 30%, var(--ot-surface)), var(--ot-surface) 62%); box-shadow: var(--ot-card-shadow); }
 .otb-rank { font: 700 18px/1 var(--ot-font-head); font-variant-numeric: tabular-nums; color: var(--ot-text-2); text-align: center; }
 .otb-main { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .otb-name { font-weight: 700; font-size: var(--ot-text-base); line-height: 1.2; overflow-wrap: anywhere; }
@@ -39,7 +39,7 @@ export const BOARD_CSS = `
 .otb-bar { height: 5px; border-radius: 2px; background: var(--ot-line); overflow: hidden; }
 .otb-bar i { display: block; height: 100%; background: var(--tier, var(--ot-accent-mark)); border-radius: 2px; }
 .otb-edit { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border-radius: var(--ot-radius-md); border: 0; background: transparent; color: var(--ot-muted); cursor: pointer; }
-.otb-edit:hover, .otb-edit[aria-expanded="true"], .otb-edit[data-noted] { color: var(--ot-accent-text); } .otb-edit:hover { background: var(--ot-raised); }
+.otb-edit:hover, .otb-edit[aria-expanded="true"], .otb-edit[data-noted] { color: var(--ot-accent-text); } @media (hover: hover) and (min-width: 701px) { .otb-edit:hover { background: var(--ot-raised); } }
 .otb-tier-top .otb-row { grid-template-columns: 30px auto minmax(0, 1fr) 96px 44px; min-height: 104px; padding: 14px 8px 14px 12px; gap: 0 14px; border-radius: var(--ot-radius-lg); background: linear-gradient(100deg, color-mix(in srgb, var(--team) 58%, var(--ot-surface)), color-mix(in srgb, var(--team) 12%, var(--ot-surface)) 78%); }
 .otb-tier-top .otb-name { font: 700 28px/1.05 var(--ot-font-head); }
 .otb-tier-top .otb-rank { font-size: var(--ot-text-xl); color: var(--ot-text); }
@@ -55,13 +55,12 @@ export const BOARD_CSS = `
 .otb-loading .ots-skel { margin-top: var(--ot-space-4); }
 @media (min-width: 521px) { .otb-filters { position: sticky; top: 0; z-index: 2; padding: 8px 0; background: var(--ot-bg); align-items: center; } .otb-search-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); } }
 @media (min-width: 900px) { .otb-rows, .otb-loading .ots-skel { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } .otb-strip-bars { height: 110px; } }
+@media (min-width: 1600px) { .otb-rows, .otb-loading .ots-skel { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (prefers-reduced-motion: no-preference) {
   .otb-strip-bars i { animation: otb-grow .5s cubic-bezier(.2,.7,.2,1) backwards; }
 }
 @keyframes otb-grow { from { transform: scaleY(0); } }
 @media (max-width: 520px) { .otb-row { grid-template-columns: 20px auto minmax(0, 1fr) 50px 34px; gap: 0 7px; padding: 8px 0 8px 5px; } .otb-edit { width: 44px; margin: 0 0 0 -10px; } .otb-filters { position: sticky; top: 0; z-index: 2; flex-wrap: nowrap; align-items: center; padding: 6px 0; background: var(--ot-bg); } .otb-chips { flex: 1 1 0; } .otb-strip-bars { height: 48px; } .otb-tier-top .otb-row { grid-template-columns: 20px auto minmax(0, 1fr) 64px 34px; gap: 0 8px; padding: 12px 0 12px 6px; } .otb-tier-top .otb-name { font-size: var(--ot-text-xl); } .otb-tier-top .otb-valnum { font-size: var(--ot-text-title); } .otb-meta { gap: 2px 5px; font-size: var(--ot-text-xs); } }
-.otb-injured { color: var(--ot-text); border: 1px solid var(--ot-line-strong); font-weight: 700; }
-.otb-hurt { color: var(--ot-text-2); }
 .otb-facts { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--ot-text-2); font-size: var(--ot-text-sm); font-variant-numeric: tabular-nums; }
 .otb-badges { display: flex; flex-wrap: wrap; gap: 6px; }
 .otb-badges:empty { display: none; }
@@ -75,18 +74,18 @@ export const BOARD_CSS = `
 .otb-tag-sleeper { color: var(--ot-pos-teal); background: var(--ot-good-bg); }
 .otb-tag-watch { color: var(--ot-pos-k); background: var(--ot-raised); }
 .otb-note { color: var(--ot-text-2); font-size: var(--ot-text-sm); font-style: italic; overflow-wrap: anywhere; }
-.otb-editor { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 8px; padding: 10px 8px 2px 0; border-top: 1px solid var(--ot-line); margin-top: 6px; }
-.otb-editor fieldset { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.otb-editor { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 8px; padding: 10px 8px 4px; border-top: 1px solid var(--ot-line); margin-top: 6px; }
+.otb-editor fieldset { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 8px; }
 .otb-editor legend { font-size: var(--ot-text-sm); color: var(--ot-text-2); margin-bottom: 6px; padding: 0; }
 .otb-editor > label { font-size: var(--ot-text-sm); color: var(--ot-text-2); }
-.otb-editor textarea { border-radius: var(--ot-radius-md); border: 1px solid var(--ot-line); background: var(--ot-surface); color: var(--ot-text); font: inherit; padding: 8px 10px; resize: vertical; }
+.otb-editor textarea { border-radius: var(--ot-radius-md); border: 1px solid var(--ot-field); background: var(--ot-surface); color: var(--ot-text); font: inherit; padding: 8px 10px; resize: vertical; }
 .otb-editor-buttons { display: flex; gap: 8px; flex-wrap: wrap; }
 .otb-editor-buttons button { min-height: 44px; padding: 0 16px; border-radius: var(--ot-radius-md); border: 0; background: var(--ot-accent); color: var(--ot-accent-ink); font: inherit; font-weight: 700; cursor: pointer; }
 .otb-editor-buttons .otb-quiet { background: transparent; color: var(--ot-text-2); border: 1px solid var(--ot-line); font-weight: 600; }
 .otb-editor-buttons button:disabled { opacity: .6; cursor: wait; }
-.otb-tagpick { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 12px; border-radius: var(--ot-radius-pill); border: 1px solid var(--ot-line); cursor: pointer; font-size: var(--ot-text-sm); }
+.otb-tagpick { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; box-sizing: border-box; padding: 0 12px; border-radius: var(--ot-radius-pill); border: 1px solid var(--ot-line); cursor: pointer; font-size: var(--ot-text-sm); }
 .otb-tagpick { position: relative; }
-.otb-tagpick input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.otb-editor .otb-tagpick input[type="radio"] { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .otb-tagpick::before { content: ""; width: 14px; height: 14px; border-radius: 50%; border: 2px solid currentColor; box-sizing: border-box; }
 .otb-tagpick:has(input:checked)::before { background: currentColor; box-shadow: inset 0 0 0 2px var(--ot-bg); }
 .otb-tagpick.otb-tag-none { color: var(--ot-text-2); }
@@ -98,7 +97,7 @@ export const BOARD_CSS = `
 .otb-group { margin-top: 14px; }
 .otb-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .otb-chip:focus-visible, .otb-edit:focus-visible, .otb-search input:focus-visible, .otb-editor textarea:focus-visible, .otb-editor button:focus-visible, .otb-tagpick:has(input:focus-visible), .otb-links a:focus-visible { outline: 2px solid var(--ot-link); outline-offset: 2px; }
-@media (max-width: 520px) { .otb-views { flex-wrap: nowrap; width: 100%; } .otb-views button { flex: 1 1 auto; min-width: 0; padding: 0 4px; font-size: var(--ot-text-sm); white-space: nowrap; } .otb-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -2px; padding: 2px; } .otb-chips::-webkit-scrollbar { display: none; } .ot-chips .otb-chip { flex: none; min-width: 0; padding: 0 12px; } .otb-search { position: relative; flex: 0 0 44px; min-width: 0; } .otb-search input { box-sizing: border-box; width: 100%; } .otb-search input:not(:focus):placeholder-shown { padding: 0; color: transparent; cursor: pointer; } .otb-search input:not(:focus):placeholder-shown::placeholder { color: transparent; } .otb-search:has(input:not(:focus):placeholder-shown)::before { content: ""; position: absolute; left: 14px; top: 13px; width: 11px; height: 11px; border: 2px solid var(--ot-text-2); border-radius: 50%; pointer-events: none; } .otb-search:has(input:not(:focus):placeholder-shown)::after { content: ""; position: absolute; left: 26px; top: 26px; width: 7px; height: 2px; background: var(--ot-text-2); transform: rotate(45deg); pointer-events: none; } .otb-search:has(input:focus), .otb-search:has(input:not(:placeholder-shown)) { flex: 1 0 58%; } .otb-search-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } }
+@media (max-width: 520px) { .otb-views { flex-wrap: nowrap; width: 100%; } .otb-views button { flex: 1 1 auto; min-width: 0; padding: 0 4px; font-size: var(--ot-text-sm); white-space: nowrap; } .otb-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 0 0 -2px; padding: 2px 0 2px 2px; } .otb-chips::-webkit-scrollbar { display: none; } .ot-chips .otb-chip { flex: none; min-width: 0; padding: 0 12px; } .otb-search { position: relative; flex: 0 0 44px; min-width: 0; } .otb-search input { box-sizing: border-box; width: 100%; } .otb-search input:not(:focus):placeholder-shown { padding: 0; color: transparent; cursor: pointer; background-position: center; } .otb-search input:not(:focus):placeholder-shown::placeholder { color: transparent; } .otb-search:has(input:focus), .otb-search:has(input:not(:placeholder-shown)) { flex: 1 0 58%; } .otb-search-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } }
 @media (max-width: 400px) { .otb-views { overflow-x: auto; scrollbar-width: none; } .otb-views::-webkit-scrollbar { display: none; } .otb-views button { flex: none; padding: 0 10px; font-size: var(--ot-text-xs); } }
 .ots-frame .otb-about { margin: 0; } .otb-section { gap: 0; } .otb-section h2 { margin: 0 0 var(--ot-space-1); font-size: var(--ot-text-xl); line-height: 1.1; } .otb-filters { gap: var(--ot-space-2); margin-bottom: 0; } .otb-count { margin: var(--ot-space-1) 0; } .otb-about summary { min-height: 44px; line-height: 44px; padding: 0; }
 @media (max-width: 360px) { .otb-tier-top .op-pic { --d: 40px; } .otb-tier-top .otb-name { font-size: var(--ot-text-lg); } .otb-tier-top .otb-valnum { font-size: var(--ot-text-xl); } .otb-row .op-pic { --d: 32px; } .otb-row, .otb-tier-top .otb-row { grid-template-columns: 18px auto minmax(0, 1fr) 46px 34px; gap: 0 6px; } .otb-name { font-size: var(--ot-text-sm); } .otb-tier h3 { gap: var(--ot-space-2); } .otb-tier-size { white-space: nowrap; } .otb-tier-drop { text-align: right; } }

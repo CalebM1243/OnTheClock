@@ -301,21 +301,21 @@ describe("Overlay", () => {
     choice("On autopick").click();
     await settle();
     expect(r.port.said.at(-1)).toEqual({ kind: "presence", slot: 9, presence: "autopick" });
-    await waitFor(() => expect(choice("Here").disabled).toBe(true));
+    await waitFor(() => expect(choice("Here").getAttribute("aria-disabled")).toBe("true"));
     r.port.send({
       kind: "presence",
       result: { ok: true, teams: [{ slot: 9, presence: "autopick" }] },
     });
     await waitFor(() => expect(choice("On autopick").getAttribute("aria-checked")).toBe("true"));
-    expect(choice("Here").disabled).toBe(false);
+    expect(choice("Here").getAttribute("aria-disabled")).toBeNull();
 
     choice("Here").click();
     await settle();
     r.port.send({
       kind: "presence",
-      result: { ok: false, detail: "The server could not be reached." },
+      result: { ok: false, detail: "We can't connect. Check your internet, then try again." },
     });
-    await r.see("The server could not be reached.");
+    await r.see("We can't connect. Check your internet, then try again.");
 
     // A word whose worker goes away is not left hanging.
     choice("Here").click();
@@ -341,6 +341,58 @@ describe("Overlay", () => {
     await settle();
     expect(r.storage.data.collapsed).toBe(false);
     await r.see("Trey McBride");
+  });
+
+  it("keeps its message line and its focus in the closed shadow root", async () => {
+    const r = rig();
+    r.storage.data = { slots: { "123": 7 }, collapsed: true };
+    await r.start();
+    r.feed({ picksMade: 20 });
+    await settle();
+    const live = (): HTMLElement =>
+      r.overlay.panel?.querySelector('[data-testid="otc-live"]') as HTMLElement;
+    const inside = (): Element | null =>
+      (r.overlay.panel?.getRootNode() as ShadowRoot).activeElement;
+    await waitFor(() => expect(live()).toBeTruthy());
+    await waitFor(() => expect(live().textContent).not.toBe(""));
+    const before = live();
+    expect(before.textContent).toMatch(/^You're up (next|in \d+ picks)$/);
+    // The draft room's own search box has focus: a turn starting must not take it.
+    const theirs = document.createElement("input");
+    document.body.append(theirs);
+    theirs.focus();
+    for (const message of demoMessages(demo({ picksMade: 30 }))) {
+      r.port.send({ kind: "message", message });
+    }
+    await waitFor(() => expect(live().textContent).toMatch(/^You're on the clock\. Best pick: /));
+    expect(live()).toBe(before);
+    expect(document.activeElement).toBe(theirs);
+    expect(inside()).toBeNull();
+    theirs.remove();
+    // Unfolding with the keyboard lands on the fold button, folding on the pill.
+    const pill = r.overlay.panel?.querySelector(".otc-pill") as HTMLButtonElement;
+    pill.focus();
+    pill.click();
+    await waitFor(() => expect(inside()?.getAttribute("aria-label")).toBe("Collapse panel"));
+    (inside() as HTMLButtonElement).click();
+    await waitFor(() => expect(inside()?.classList.contains("otc-pill")).toBe(true));
+  });
+
+  it("moves focus to the clock heading when My team closes itself in the shadow root", async () => {
+    const r = rig();
+    r.storage.data = { slots: { "123": 7 } };
+    await r.start();
+    r.feed({ picksMade: 20 });
+    await settle();
+    (await r.button("My team:")).click();
+    const inside = (): Element | null =>
+      (r.overlay.panel?.getRootNode() as ShadowRoot).activeElement;
+    await waitFor(() => expect(inside()?.getAttribute("aria-label")).toBe("My team"));
+    for (const message of demoMessages(demo({ picksMade: 30 }))) {
+      r.port.send({ kind: "message", message });
+    }
+    await waitFor(() => expect(inside()?.classList.contains("otc-clock-head")).toBe(true));
+    expect(r.overlay.panel?.querySelector(".otc-sheet")).toBeNull();
   });
 
   it("follows the page to another draft and away from drafts", async () => {
@@ -535,9 +587,7 @@ describe("Overlay", () => {
     expect(ports).toBe(MAX_PORT_FAILURES + 1);
     r.timers.advance(600_000);
     expect(r.ports).toHaveLength(ports);
-    await r.see(
-      "The server did not answer after several tries. Check your internet connection, then try again.",
-    );
+    await r.see("We couldn't connect after several tries. Check your internet, then try again.");
     (await r.button("Try again")).click();
     expect(r.ports).toHaveLength(ports + 1);
   });

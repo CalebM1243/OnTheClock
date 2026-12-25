@@ -50,7 +50,8 @@ def dashboard_csp(*, pictures: bool = True) -> str:
     return (
         f"default-src 'none'; script-src 'self' '{THEME_INIT_HASH}'; connect-src 'self'; "
         f"img-src {images}; "
-        "style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; "
+        "style-src 'unsafe-inline'; font-src 'self'; frame-ancestors 'none'; "
+        "base-uri 'none'; form-action 'self'; "
         # The home-screen app and the worker that shows phone alerts (docs/ALERTS.md).
         "manifest-src 'self'; worker-src 'self'"
     )
@@ -69,6 +70,26 @@ _COMMON = {
     "Cross-Origin-Resource-Policy": "same-origin",
     "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=()",
 }
+
+
+ROBOTS_TXT = (
+    "User-agent: *\n"
+    "Allow: /$\n"
+    "Allow: /app/$\n"
+    "Allow: /app/assets/\n"
+    "Allow: /app/share.png\n"
+    "Allow: /app/front-panel.jpg\n"
+    "Allow: /app/icons/\n"
+    "Allow: /app/guide/\n"
+    "Allow: /app/privacy/\n"
+    "Allow: /app/terms/\n"
+    "Disallow: /\n"
+)
+"""What search engines may list: the front page, the guide, the privacy notice and the
+terms, plus the scripts and pictures the front page is drawn from (it is built by its
+scripts, so a crawler that can't fetch them sees an empty page). Everything else (the
+pages that need a league, the API, ``/admin``) is kept out. Robots rules are a request,
+not a lock: every other page still asks for a sign-in."""
 
 
 def _is_dashboard(path: str) -> bool:
@@ -93,7 +114,9 @@ def add_security_headers(app: FastAPI, *, hsts: bool, pictures: bool = True) -> 
         path = request.url.path
         if _is_dashboard(path):
             headers["Content-Security-Policy"] = dashboard_policy
-            if path.startswith(DASHBOARD_PATH + "/assets/") and response.status_code == 200:
+            # Built scripts carry a hash in their name, fonts a version: neither changes.
+            kept = (DASHBOARD_PATH + "/assets/", DASHBOARD_PATH + "/fonts/")
+            if path.startswith(kept) and response.status_code == 200:
                 headers["Cache-Control"] = "public, max-age=31536000, immutable"
             else:
                 headers["Cache-Control"] = "no-cache"
@@ -118,3 +141,7 @@ def mount_dashboard(app: FastAPI, folder: Path) -> None:
     @app.get("/", include_in_schema=False)
     async def home() -> RedirectResponse:
         return RedirectResponse(DASHBOARD_PATH + "/", status_code=307)
+
+    @app.get("/robots.txt", include_in_schema=False)
+    async def robots() -> Response:
+        return Response(ROBOTS_TXT, media_type="text/plain; charset=utf-8")

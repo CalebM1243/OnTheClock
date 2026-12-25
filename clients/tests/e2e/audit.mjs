@@ -5,7 +5,7 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
-import { extname, join, normalize } from "node:path";
+import { extname, join, posix } from "node:path";
 
 const axeSource = readFileSync(
     createRequire(import.meta.url).resolve("axe-core/axe.min.js"),
@@ -15,6 +15,7 @@ export const WAIT = 15_000;
 const TYPES = {
     ".html": "text/html",
     ".js": "text/javascript",
+    ".woff2": "font/woff2",
     ".css": "text/css",
     ".json": "application/json",
 };
@@ -35,7 +36,7 @@ export function check(ok, what) {
 /** A folder served as it is, with index.html for any path that is no file. */
 export function serve(folder) {
     const server = createServer((request, response) => {
-        const path = normalize(decodeURIComponent(new URL(request.url, "http://x").pathname));
+        const path = posix.normalize(decodeURIComponent(new URL(request.url, "http://x").pathname));
         let file = join(folder, path);
         if (!file.startsWith(folder) || !existsSync(file) || !statSync(file).isFile())
             file = join(folder, path.endsWith("/") ? path : "", "index.html");
@@ -159,14 +160,24 @@ export function targetProblems(page, scope, touch) {
                     `${scope ?? "body"} :is(button, a, select, summary, input)`,
                 ),
             ]
-                // A checkbox or radio inside its label is hit anywhere on the label.
-                .map((element) => [
-                    element,
-                    (element.matches("input[type=checkbox], input[type=radio]")
-                        ? (element.closest("label") ?? element)
-                        : element
-                    ).getBoundingClientRect(),
-                ])
+                // A checkbox or radio inside its label is hit anywhere on the label, and a
+                // player's picture anywhere on the row it opens him from (player/Tap.tsx).
+                .map((element) => {
+                    const over = element.matches("input[type=checkbox], input[type=radio]")
+                        ? element.closest("label")
+                        : element.matches('.ot-tap[data-alone="false"]')
+                          ? element.closest(".ot-taps")
+                          : null;
+                    const own = element.getBoundingClientRect();
+                    const wide = over?.getBoundingClientRect() ?? own;
+                    return [
+                        element,
+                        {
+                            width: Math.max(own.width, wide.width),
+                            height: Math.max(own.height, wide.height),
+                        },
+                    ];
+                })
                 .filter(([, box]) => box.width > 0)
                 .filter(([, box]) => box.width < 24 || box.height < (touch ? 40 : 24))
                 .map(

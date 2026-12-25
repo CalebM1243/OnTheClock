@@ -192,6 +192,10 @@ class AvailabilityReport(DomainModel):
     share of simulated drafts."""
     history: HistoryReport | None = None
     """Which past drafts set the managers' starting styles, if any were looked up."""
+    marks_waiting: bool = False
+    """True when the account's autopick marks have no simulation of their own yet (the
+    server runs only a few different sets per draft at once): these are the shared
+    odds, without them, until a place is free. Never set by the predictor itself."""
 
 
 # ------------------------------------------------------------------------- loading
@@ -959,13 +963,20 @@ class LivePredictor:
         *,
         priors: Mapping[str, Array] | None = None,
         rng: np.random.Generator | None = None,
+        room_list: Mapping[str, float] | None = None,
     ) -> tuple[UpcomingPickOutlook, ...]:
         """Every pick still to come in the first ``rounds`` rounds, with the players
         each took most often in the simulation: the scouting report's "who they'll take
         in rounds 1-2" before the draft (:mod:`ontheclock.scouting`). ``priors`` as in
-        :meth:`predict`."""
+        :meth:`predict`.
+
+        ``room_list`` is used only when the ADP table is an earlier season's than the
+        draft's, to bring it up to date as :meth:`predict` does: with the season's own
+        table the report is made from that alone."""
         context = engine.context
-        live = self.rebuild(engine, priors)
+        if not _is_stand_in(self.adp, context.season):
+            room_list = None
+        live = self.rebuild(engine, priors, room_list)
         last = min(rounds * context.settings.teams, context.settings.total_picks)
         made = {pick.pick_no for pick in engine.picks}
         ahead = [

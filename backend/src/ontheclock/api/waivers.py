@@ -19,7 +19,7 @@ from typing import Annotated, Literal
 from weakref import WeakValueDictionary
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path, Query, Request
-from pydantic import Field
+from pydantic import Field, ValidationError
 
 from ontheclock.account_data import forget_if_deleted
 from ontheclock.accounts import Account
@@ -33,13 +33,14 @@ from ontheclock.adapters.espn.projections import EspnProjections
 from ontheclock.adapters.sleeper import reading_fresh
 from ontheclock.adapters.sleeper.seasons import GUILLOTINE_TYPE, obj
 from ontheclock.api.espn import _body, _parse
-from ontheclock.api.security import Caller, is_owner, limit_client, require_token
+from ontheclock.api.security import Caller, limit_client, require_token
 from ontheclock.api.turns import TooManyWaiting, places_of, turns_of
 from ontheclock.config import Settings
 from ontheclock.domain.enums import RosterSlot
-from ontheclock.domain.models import DomainModel
+from ontheclock.domain.models import DomainModel, ExtensionModel
 from ontheclock.dynasty.current_chart import current_chart
 from ontheclock.dynasty.trade_value import Chart, TradeFormat
+from ontheclock.features import STAND_IN, feature_on
 from ontheclock.keep_seconds import keep_for
 from ontheclock.league_copies import (
     Apply,
@@ -83,6 +84,7 @@ from ontheclock.waivers.espn_numbers import EspnNumbers
 from ontheclock.waivers.espn_store import EspnWaiverStore, Kept, LeagueShape
 from ontheclock.waivers.keeping import KeepingAdvice, ReadChart
 from ontheclock.waivers.kickoff_times import Matchup, sleeper_kickoffs
+from ontheclock.waivers.last_pool import with_last_pool
 from ontheclock.waivers.live import LiveAdvice, LiveMove, LivePlayer, LockHold
 from ontheclock.waivers.matchup import Candidate, GameLines, WeekLines, picks
 from ontheclock.waivers.news import news_window, refresh_seconds
@@ -647,7 +649,7 @@ async def league_waivers(
         # Refresh reads Sleeper again rather than from what other people's pages kept.
         with reading_fresh() if refresh else nullcontext():
             advice = await service.advice(
-                league_id, user, refresh=refresh, lines=lines, owner=is_owner(request)
+                league_id, user, refresh=refresh, lines=lines, owner=feature_on(request, STAND_IN)
             )
         return await streamed(advice, lines, advice.guillotine)
     except NotFoundError as exc:
@@ -829,6 +831,8 @@ MAX_SNAPSHOT_BYTES = 1_000_000
 
 class EspnLeagueKept(DomainModel):
     league_id: str
+    name: str | None = None
+    """The league's own name; ``None`` when not known (an older extension)."""
     season: int
     read_at: datetime
     """When the extension last read the league on ESPN."""
@@ -851,6 +855,7 @@ class EspnLeagueKept(DomainModel):
         shape = kept.shape
         return cls(
             league_id=kept.league_id,
+            name=None if shape is None else shape.name,
             season=kept.season,
             read_at=kept.read_at,
             teams=None if shape is None else shape.teams,
@@ -898,7 +903,8 @@ EspnLeagueId = Annotated[str, Path(pattern=r"^\d{1,12}$")]
 @router.post(
     "/espn/leagues/{league_id}/waivers",
     response_model=WaiverAdvice,
-    # After a restart the saved read is back first, so an older season is seen as older.
+    # After a restart the saved read is back first, so an older season is seen as older
+    # and a read without free agents keeps the last one's.
     dependencies=[restored(Kind.WAIVERS)],
 )
 async def espn_waivers_from_snapshot(
@@ -911,10 +917,18 @@ async def espn_waivers_from_snapshot(
     answer is also kept for the League page."""
     raw = await _body(request, MAX_SNAPSHOT_BYTES)
     snapshot = _parse(EspnWaiverSnapshot, raw)
-    newer = store.get(_caller_key(request), league_id)
-    if newer is not None and newer.season > snapshot.season:
+    before = store.get(_caller_key(request), league_id)
+    if before is not None and before.season > snapshot.season:
         # Last season's page changes nothing: the answer is this season's (#1267).
-        return await _kept_answer(request.app, _caller_key(request), newer, lines)
+        return await _kept_answer(request.app, _caller_key(request), before, lines)
+    if before is not None:
+        week = await lines.week(snapshot.season, snapshot.period)
+        # Off the event loop: an upload may be large.
+        filled = await asyncio.to_thread(
+            lambda: with_last_pool(raw, before.sent(), before.read_at, lines.now(), week)
+        )
+        if filled is not raw:
+            raw, snapshot = filled, _parse(EspnWaiverSnapshot, filled)
     read_at = datetime.now(UTC)
     news, corrected = await asyncio.gather(
         _read_news(request.app, snapshot.season, snapshot.period),
@@ -982,6 +996,25 @@ async def _keep_numbers(
     await asyncio.to_thread(store.keep, account.id, league_id, snapshot, read_at, week)
 
 
+MAX_LEAGUE_NAME = 100
+
+
+class _LeagueName(ExtensionModel):
+    """The league's own name (ESPN's ``settings.name``) in the extension's upload; older
+    extensions send none. Read apart from the snapshot, which the advice and the January
+    test work from. People write it: shown as text only, never logged."""
+
+    name: str | None = None
+
+
+def _league_name(upload: bytes) -> str | None:
+    try:
+        name = _LeagueName.model_validate_json(upload).name
+    except ValidationError:
+        return None  # not text: the number is shown, as without a name
+    return (name or "").strip()[:MAX_LEAGUE_NAME].strip() or None
+
+
 def _drafted(snapshot: EspnWaiverSnapshot) -> bool | None:
     """Whether the league has drafted, as far as this read can say. Players on any team
     mean yes. Teams with no players mean "not yet" only in scoring period 1 (ESPN
@@ -1020,6 +1053,7 @@ def _keep_waivers(
         lineup_slot_counts=tuple(sorted(snapshot.lineup_slot_counts.items())),
         guillotine=is_guillotine(snapshot),
         drafted=_drafted(snapshot),
+        name=_league_name(upload),
     )
     view = guillotine_view(snapshot)
     get_espn_store_of(app).put(
@@ -1150,11 +1184,18 @@ async def _corrected(
     return await form.read(caller, snapshot, seconds)
 
 
+async def _news_seconds(lines: GameLines, season: int, week: int) -> int:
+    """How old Sleeper's injury news may get for an ESPN league this week."""
+    games = await lines.week(season, week)
+    kickoffs = None if games is None else [g.kickoff for g in games.games.values()]
+    return refresh_seconds(news_window(lines.now(), kickoffs=kickoffs))
+
+
 async def _read_news(app: FastAPI, season: int, period: int) -> News | None:
     service = get_espn_news(app)
     if service is None:
         return None
-    max_age = refresh_seconds(news_window(datetime.now(UTC)))
+    max_age = await _news_seconds(game_lines_of(app), season, period)
     return await service.read(season, period, max_age)
 
 
@@ -1324,8 +1365,10 @@ async def _refreshed(
 ) -> Kept | None:
     store = get_espn_store_of(app)
     kept = store.get(caller, league_id)  # a newer read may have landed meanwhile
-    seconds = refresh_seconds(news_window(datetime.now(UTC)))
-    if kept is None or not kept.upload or not store.due(kept, seconds):
+    if kept is None or not kept.upload:
+        return kept
+    seconds = await _news_seconds(lines, kept.season, kept.period)
+    if not store.due(kept, seconds):
         return kept
     snapshot = EspnWaiverSnapshot.model_validate_json(kept.sent())
     sleeper = _from_sleeper(app, snapshot, news, kept.read_at)
@@ -1384,12 +1427,13 @@ async def espn_leagues_kept(
     # The leagues only on the file are looked at one at a time and let go of again: a list
     # needs a few fields, so only those are kept, never the unpacked league.
 
-    def look(league_id: str) -> None:
+    def look(league_id: str) -> tuple[float, EspnLeagueKept] | None:
         one = store.get(caller, league_id)
-        if one is not None and all(listed.league_id != league_id for _, listed in kept):
-            kept.append((one.at, EspnLeagueKept.of(one)))
+        return None if one is None else (one.at, EspnLeagueKept.of(one))
 
-    await restore_each(request, Kind.WAIVERS, look, exact=False)
+    for at, seen in await restore_each(request, Kind.WAIVERS, look, exact=False):
+        if all(listed.league_id != seen.league_id for _, listed in kept):
+            kept.append((at, seen))
     kept.sort(key=lambda pair: pair[0], reverse=True)
     found = [one for _, one in kept]
     # After a restart the finished leagues' history copies are still on disk, whether or not
@@ -1400,12 +1444,13 @@ async def espn_leagues_kept(
         for league_id, kept_weeks in store_of_weeks.finished(caller)
     ]
 
-    def look_back(league_id: str) -> None:
+    def look_back(league_id: str) -> tuple[datetime, str, int] | None:
         kept_weeks = store_of_weeks.get(caller, league_id)
-        if kept_weeks is not None and kept_weeks.keep > KEEP_SECONDS:
-            finished.append((kept_weeks.read_at, league_id, kept_weeks.season))
+        if kept_weeks is None or kept_weeks.keep <= KEEP_SECONDS:
+            return None
+        return kept_weeks.read_at, league_id, kept_weeks.season
 
-    await restore_each(request, Kind.HISTORY_OVER, look_back)
+    finished += await restore_each(request, Kind.HISTORY_OVER, look_back)
     listed = {k.league_id for k in found}
     finished.sort(key=lambda row: row[0], reverse=True)
     found += [

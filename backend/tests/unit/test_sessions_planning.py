@@ -55,7 +55,7 @@ class PlannerOdds(Odds):
         self.generation = 0
         self.memo = RebuildMemo()
 
-    def planning_basis(self, session: object) -> PlanningBasis:
+    def planning_basis(self, session: object, client: str | None = None) -> PlanningBasis:
         return PlanningBasis(
             lambda context: LivePredictor(best_or_worst(), make_table(), runs=100, team_range=None),
             {},

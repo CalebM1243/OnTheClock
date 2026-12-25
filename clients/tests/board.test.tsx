@@ -337,7 +337,7 @@ describe("BoardApp", () => {
     expect(screen.getByText("Injured, not tiered")).toBeTruthy();
     expect(screen.getByText("6 players in 2 tiers")).toBeTruthy(); // the unavailable one is no tier
     expect(screen.getByTitle(/Hurt Star is listed IR/)).toBeTruthy();
-    expect(screen.getByText(/✚ Questionable/)).toBeTruthy();
+    expect(screen.getByText("Questionable")).toBeTruthy();
     expect(screen.getByText(/kept out of the tiers/)).toBeTruthy();
     expect(screen.queryByText(/as of 2026/)).toBeNull(); // the draft's own season: no caveat
   });
@@ -354,7 +354,7 @@ describe("BoardApp", () => {
     await screen.findByText("Overall tiers");
     // Said above the list too, not only in the fold under it.
     expect(screen.getByText(/These are 2026 season projections/)).toBeTruthy();
-    expect(screen.getByText(/✚ IR \(as of 2026\)/)).toBeTruthy();
+    expect(screen.getByText("IR, 2026")).toBeTruthy();
     expect(screen.getByTitle(/Hurt Star was listed IR last season: still ranked/)).toBeTruthy();
     expect(screen.queryByText("Injured, not tiered")).toBeNull();
   });
@@ -542,10 +542,8 @@ describe("a hurt target", () => {
     ]);
     const notice = screen.getByText(/1 of your 1 target is out/);
     expect(notice.className).toBe("otb-hurt-notice");
-    const badge = document.querySelector(".otb-badge.otb-hurt");
+    const badge = document.querySelector(".op-injury[data-quiet='true']");
     expect(badge).not.toBeNull();
-    // Each class has exactly one rule, so a badge never takes the notice's box.
-    expect(BOARD_CSS.match(/\.otb-hurt \{/g)).toHaveLength(1);
     expect(BOARD_CSS.match(/\.otb-hurt-notice \{/g)).toHaveLength(1);
   });
 

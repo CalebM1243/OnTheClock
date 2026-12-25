@@ -95,7 +95,7 @@ const LEAGUE = {
   scoringPeriodId: 14,
   members: [{ id: ME, displayName: "secret" }],
   settings: {
-    name: "Secret league name",
+    name: "Sunday League",
     acquisitionSettings: { isUsingAcquisitionBudget: true, acquisitionBudget: 1000 },
     rosterSettings: { lineupSlotCounts: { "0": 1, "2": 2, "20": 6, "21": 1, x: 3 } },
     scheduleSettings: { matchupPeriodCount: 14, playoffTeamCount: 6 },
@@ -168,6 +168,20 @@ describe("ESPN league pages", () => {
     if (!("snapshot" in answer)) throw new Error(answer.problem);
     const flags = new Map(answer.snapshot.players.map((p) => [p.id, p.rosterLocked]));
     expect([flags.get(1), flags.get(2), flags.get(11)]).toEqual([true, undefined, undefined]);
+  });
+
+  it.each([
+    ["  Sunday League  ", "Sunday League"],
+    ["\u{1F3C8}".repeat(101), "\u{1F3C8}".repeat(100)],
+    ["   ", undefined],
+    [7, undefined],
+    [undefined, undefined],
+  ])("sends the league's own name, trimmed and cut at 100 characters (%#)", (given, sent) => {
+    const settings = { ...LEAGUE.settings, name: given };
+    const answer = waiverSnapshot({ ...LEAGUE, settings }, null, 3, 2026);
+    if (!("snapshot" in answer)) throw new Error(answer.problem);
+    expect(answer.snapshot.name).toBe(sent);
+    expect("name" in answer.snapshot).toBe(sent !== undefined);
   });
 
   it("sends the league's scoring rules, leaving out what isn't one", () => {
@@ -401,6 +415,7 @@ describe("ESPN league pages", () => {
       seasonProjected: null,
       seasonPerGame: null,
     });
+    expect(snap.name).toBe("Sunday League");
     const text = JSON.stringify(snap);
     for (const secret of ["secret", "Secret", "streak", ME, OTHER, "percentOwned", "1797"]) {
       expect(text).not.toContain(secret);

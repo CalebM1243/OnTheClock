@@ -46,6 +46,7 @@ import { EmptyState, PageTitle } from "../site/PageTitle";
 import { PageHeader } from "../site/PageHeader";
 import { KeyForm } from "../site/KeyForm";
 import { PlayerCell, PlayerPic } from "../ui/PlayerPic";
+import { PlayerOpener, Tap, type TapPlayer } from "../player/Tap";
 import { teamWash } from "../ui/team-colors";
 import { SiteFooter } from "../ui/SiteNav";
 
@@ -107,62 +108,64 @@ export function KeepersApp(props: KeepersAppProps): JSX.Element {
   useLinkedKeepers(props, token, setCandidates);
   return (
     <div class="ots-frame">
-      <PageHeader page="keepers" />
-      <PageTitle title="Keepers">For leagues where you keep players from last season.</PageTitle>
-      <LeagueBar
-        setup={setup}
-        onChange={changeSetup}
-        storage={storage}
-        serverUrl={props.serverUrl}
-        token={token}
-        fetch={props.fetch}
-        {...(linked === null
-          ? {}
-          : {
-              note: "This visit uses the draft's own settings from the link. Change anything here to use your league instead.",
-            })}
-      />
-      <div class="otk-two">
-        <Candidates
-          {...props}
+      <PlayerOpener platform="sleeper">
+        <PageHeader page="keepers" heading={null} />
+        <PageTitle line="For leagues where you keep players from last season.">Keepers</PageTitle>
+        <LeagueBar
+          setup={setup}
+          onChange={changeSetup}
+          storage={storage}
+          serverUrl={props.serverUrl}
           token={token}
-          format={format}
-          candidates={candidates}
-          onChange={setCandidates}
-          onKeyProblem={setNeedsKey}
+          fetch={props.fetch}
+          {...(linked === null
+            ? {}
+            : {
+                note: "This visit uses the draft's own settings from the link. Change anything here to use your league instead.",
+              })}
         />
-        <div class="otk-side">
-          {needsKey?.kind === "needs-key" && (
-            <KeyForm wrongKey={needsKey.wrongKey} onKey={useKey} />
-          )}
-          <Compare
+        <div class="otk-two">
+          <Candidates
             {...props}
             token={token}
             format={format}
             candidates={candidates}
+            onChange={setCandidates}
             onKeyProblem={setNeedsKey}
           />
+          <div class="otk-side">
+            {needsKey?.kind === "needs-key" && (
+              <KeyForm wrongKey={needsKey.wrongKey} onKey={useKey} />
+            )}
+            <Compare
+              {...props}
+              token={token}
+              format={format}
+              candidates={candidates}
+              onKeyProblem={setNeedsKey}
+            />
+          </div>
+          <div class="otk-more">
+            <KeeperRules format={format} extras={extras} onChange={changeExtras} />
+            <LeagueLoad
+              {...props}
+              token={token}
+              setup={setup}
+              extras={extras}
+              onSetup={(next, nextExtras) => {
+                saveSetup(storage, next);
+                sendLeagueToLeaguePage(storage);
+                changeSetup(next);
+                changeExtras(nextExtras);
+              }}
+              onRead={setCandidates}
+              onKeyProblem={setNeedsKey}
+            />
+            <WhatItMeans />
+          </div>
         </div>
-        <div class="otk-more">
-          <KeeperRules format={format} extras={extras} onChange={changeExtras} />
-          <LeagueLoad
-            {...props}
-            token={token}
-            setup={setup}
-            extras={extras}
-            onSetup={(next, nextExtras) => {
-              saveSetup(storage, next);
-              sendLeagueToLeaguePage(storage);
-              changeSetup(next);
-              changeExtras(nextExtras);
-            }}
-            onRead={setCandidates}
-            onKeyProblem={setNeedsKey}
-          />
-          <WhatItMeans />
-        </div>
-      </div>
-      <SiteFooter />
+        <SiteFooter />
+      </PlayerOpener>
     </div>
   );
 }
@@ -278,6 +281,24 @@ function KeeperRules(props: {
   );
 }
 
+const SEE_TIERS = [{ label: "See the tier list", href: "/app/board/" }] as const;
+
+/** A player of the compared list, as the player view shows him: what the comparison found,
+ * once there is one. */
+function tapped(option: KeeperOption): TapPlayer {
+  return {
+    ...option,
+    team: option.nflTeam,
+    facts: {
+      tiles: [
+        { name: "Projected", value: option.points.toFixed(0), under: "points" },
+        { name: "Value", value: option.value.toFixed(0) },
+      ],
+      ways: SEE_TIERS,
+    },
+  };
+}
+
 function Candidates(
   props: KeepersAppProps & {
     readonly token: string;
@@ -298,7 +319,24 @@ function Candidates(
         <ul class="otk-list">
           {candidates.map((c) => (
             <li key={c.playerId} style={{ "--team": teamWash(c.team) }}>
-              <PlayerCell source="sleeper" player={c} />
+              <PlayerCell
+                source="sleeper"
+                player={c}
+                class="ot-taps"
+                pic={
+                  <Tap
+                    player={{
+                      ...c,
+                      facts: {
+                        tiles: [],
+                        ways: SEE_TIERS,
+                        note: "Compare your keepers to see his numbers here.",
+                      },
+                    }}
+                    pic={<PlayerPic source="sleeper" player={c} />}
+                  />
+                }
+              />
               <label>
                 {snake ? "Costs round" : "Costs $"}
                 <input
@@ -557,8 +595,11 @@ function KeptCards(props: {
   return (
     <ul class="otk-kept" aria-label="Players to keep">
       {kept.map((o) => (
-        <li key={o.playerId} style={{ "--team": teamWash(o.nflTeam) }}>
-          <PlayerPic source="sleeper" player={{ ...o, team: o.nflTeam }} size="l" />
+        <li key={o.playerId} class="ot-taps" style={{ "--team": teamWash(o.nflTeam) }}>
+          <Tap
+            player={tapped(o)}
+            pic={<PlayerPic source="sleeper" player={{ ...o, team: o.nflTeam }} size="l" />}
+          />
           <span class="otk-kept-who">
             <strong>{o.name}</strong>
             <span>{snake ? `Costs round ${o.round}` : `Costs $${o.price}`}</span>
@@ -583,7 +624,18 @@ function Row(props: {
   return (
     <tr>
       <th scope="row">
-        <PlayerCell source="sleeper" player={{ ...o, team: o.nflTeam }} size="s" />
+        <PlayerCell
+          source="sleeper"
+          player={{ ...o, team: o.nflTeam }}
+          size="s"
+          class="ot-taps"
+          pic={
+            <Tap
+              player={tapped(o)}
+              pic={<PlayerPic source="sleeper" player={{ ...o, team: o.nflTeam }} size="s" />}
+            />
+          }
+        />
       </th>
       <td>
         {snake ? (

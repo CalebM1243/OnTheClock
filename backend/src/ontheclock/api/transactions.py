@@ -48,6 +48,7 @@ from ontheclock.transactions.espn import (
     espn_draft_names,
     espn_draft_picks,
     espn_input,
+    espn_matchup_weeks,
     espn_schedule,
     kept_for_the_winter,
     last_week_in,
@@ -572,8 +573,9 @@ async def _grade(snapshot: EspnHistorySnapshot, read_at: datetime) -> _Graded:
         raise HTTPException(status_code=409, detail="no week has been played yet")
     report = await asyncio.to_thread(grade_season, data, moves)
     schedule = espn_schedule(snapshot)
-    whatif = await asyncio.to_thread(whatif_of, data, moves, schedule, names)
-    regret = await asyncio.to_thread(regret_of, data, names, schedule)
+    matchups = espn_matchup_weeks(snapshot)
+    whatif = await asyncio.to_thread(whatif_of, data, moves, schedule, names, matchups)
+    regret = await asyncio.to_thread(regret_of, data, names, schedule, matchups)
     drafted = await asyncio.to_thread(
         grade_draft,
         data,

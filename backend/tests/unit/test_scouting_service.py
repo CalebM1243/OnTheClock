@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import json
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -10,14 +12,18 @@ from fastapi.testclient import TestClient
 
 from ontheclock.adapters.sleeper import SleeperClient
 from ontheclock.config import Settings
+from ontheclock.domain import DraftContext, Position
 from ontheclock.main import create_app
+from ontheclock.prediction.adp import ListedPlayer, RoomList
 from ontheclock.privacy import ExclusionList
 from ontheclock.scouting.report import ScoutingReport
 from ontheclock.scouting.service import UNREADABLE, Models, ScoutingService
+from ontheclock.sessions import advice as advice_module
 from ontheclock.sessions.history import HistorySettings
-from ontheclock.sessions.predictions import ModelStore
+from ontheclock.sessions.predictions import ModelStore, RoomListSource
 from tests.conftest import FakeSleeperAPI, load_sleeper
 from tests.prediction_helpers import add_adp_season, write_sleeper_models
+from tests.unit.test_api import serve_projections
 
 SCENARIO = "league_snake_3rr"
 LEAGUE = "1180000000000000001"
@@ -45,12 +51,17 @@ def league(fake_sleeper: FakeSleeperAPI) -> FakeSleeperAPI:
 
 
 def service(
-    client: SleeperClient, models_dir: Path | None, tmp_path: Path, *, history: bool = True
+    client: SleeperClient,
+    models_dir: Path | None,
+    tmp_path: Path,
+    *,
+    history: bool = True,
+    room_list: RoomListSource | None = None,
 ) -> ScoutingService:
     settings = HistorySettings(exclusions_file=tmp_path / "exclusions", salt_file=tmp_path / "salt")
     store = ModelStore(models_dir, runs=200) if models_dir is not None else None
     models = Models(store.loaded, store.predictor_for) if store is not None else None
-    return ScoutingService(client, settings if history else None, models)
+    return ScoutingService(client, settings if history else None, models, room_list=room_list)
 
 
 async def test_a_league_before_its_draft_gets_habits_and_predicted_picks(
@@ -80,6 +91,79 @@ async def test_a_league_before_its_draft_gets_habits_and_predicted_picks(
         if not (user.get("metadata") or {}).get("team_name"):
             assert user["display_name"] not in dumped
     assert "Team Ppr" in {m.team_name for m in report.leaguemates}
+
+
+ROOKIE = "9999"
+
+
+def current_list() -> RoomList:
+    """This season's list: a rookie the tables never saw first, then their players with
+    the last of last season's now ahead of the others."""
+    ids = [ROOKIE, "5299", "4984", *(str(5000 + i) for i in range(299))]
+    return RoomList(
+        ListedPlayer(pid, float(place), f"Player {pid}", Position.RB)
+        for place, pid in enumerate(ids, start=1)
+    )
+
+
+async def listed(context: DraftContext) -> RoomList:
+    return current_list()
+
+
+def last_seasons_table_only(models_dir: Path) -> None:
+    path = models_dir / "adp.json"
+    book = json.loads(path.read_text())
+    del book["2027/ppr-sf"]
+    path.write_text(json.dumps(book))
+
+
+def first_pick(report: ScoutingReport) -> str:
+    mate = next(m for m in report.leaguemates if m.team_slot == 1)
+    return mate.early_picks[0].likely[0].player_id
+
+
+def likely_players(report: ScoutingReport) -> set[str]:
+    return {
+        likely.player_id
+        for m in report.leaguemates
+        for pick in m.early_picks
+        for likely in pick.likely
+    }
+
+
+async def test_last_seasons_table_is_brought_up_to_date_by_the_rooms_list(
+    league: FakeSleeperAPI, sleeper_client: SleeperClient, models_dir: Path, tmp_path: Path
+) -> None:
+    last_seasons_table_only(models_dir)
+    stale = await service(sleeper_client, models_dir, tmp_path).sleeper(LEAGUE)
+    assert first_pick(stale) == "5000"
+    report = await service(sleeper_client, models_dir, tmp_path, room_list=listed).sleeper(LEAGUE)
+    # The top of this season's list now leads, the rookie among them.
+    assert first_pick(report) in {ROOKIE, "5299"}
+    assert ROOKIE in likely_players(report)
+
+
+async def test_this_seasons_table_gives_the_same_report_with_or_without_a_list(
+    league: FakeSleeperAPI, sleeper_client: SleeperClient, models_dir: Path, tmp_path: Path
+) -> None:
+    without = await service(sleeper_client, models_dir, tmp_path).sleeper(LEAGUE)
+    report = await service(sleeper_client, models_dir, tmp_path, room_list=listed).sleeper(LEAGUE)
+    # The simulation is random; who leads each pick in this fixture is not.
+    assert first_pick(report) == first_pick(without) == "5000"
+    assert not likely_players(report) & {ROOKIE, "5299"}
+
+
+async def test_a_list_that_cannot_be_read_still_gives_a_report(
+    league: FakeSleeperAPI, sleeper_client: SleeperClient, models_dir: Path, tmp_path: Path
+) -> None:
+    async def broken(context: DraftContext) -> RoomList:
+        raise RuntimeError("no list today")
+
+    last_seasons_table_only(models_dir)
+    scouting = service(sleeper_client, models_dir, tmp_path, room_list=broken)
+    report = await scouting.sleeper(LEAGUE)
+    assert report.early_rounds == 2
+    assert first_pick(report) == "5000"
 
 
 async def test_reports_are_kept_and_made_once(
@@ -172,3 +256,39 @@ def test_the_route(league: FakeSleeperAPI, models_dir: Path, tmp_path: Path) -> 
         assert body["earlyRounds"] == 2
         assert api.get("/api/v1/sleeper/leagues/999/scouting").status_code == 404
         assert api.get("/api/v1/sleeper/leagues/abc/scouting").status_code == 422
+
+
+def test_the_server_hands_scouting_the_sleeper_rooms_list(
+    league: FakeSleeperAPI, models_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(advice_module, "_today", lambda: date(2027, 7, 1))
+    last_seasons_table_only(models_dir)
+    rows = [
+        {
+            "player_id": player.player_id,
+            "season": "2027",
+            "stats": {"adp_ppr": player.place, "adp_2qb": player.place},
+            "player": {"position": "RB", "first_name": "Player", "last_name": player.player_id},
+        }
+        for player in current_list().players
+    ]
+    serve_projections(league, rows)
+    settings = Settings(
+        environment="test",
+        api_requests_per_minute=100_000,
+        models_dir=models_dir,
+        advice_projections="sleeper",
+        advice_consensus="off",
+        profile_exclusions_file=tmp_path / "exclusions",
+        profile_salt_file=tmp_path / "salt",
+    )
+    with TestClient(create_app(settings)) as api:
+        answer = api.get(f"/api/v1/sleeper/leagues/{LEAGUE}/scouting")
+        assert answer.status_code == 200, answer.text
+        likely = {
+            player["playerId"]
+            for mate in answer.json()["leaguemates"]
+            for pick in mate["earlyPicks"]
+            for player in pick["likely"]
+        }
+        assert ROOKIE in likely

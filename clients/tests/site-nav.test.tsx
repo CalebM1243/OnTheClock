@@ -2,7 +2,14 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/pr
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { PageHeader } from "../src/site/PageHeader";
-import { ALL_PAGES, SITE_FOOTER, SITE_PAGES, SiteNav, sectionOf } from "../src/ui/SiteNav";
+import {
+  ALL_PAGES,
+  SITE_ACCOUNT,
+  SITE_FOOTER,
+  SITE_PAGES,
+  SiteNav,
+  sectionOf,
+} from "../src/ui/SiteNav";
 
 afterEach(cleanup);
 
@@ -11,7 +18,11 @@ describe("SiteNav", () => {
     expect(SITE_PAGES.map((s) => s.label)).toEqual(["League", "Draft", "Prep", "Results", "Guide"]);
     render(<SiteNav current={null} />);
     const links = screen.getAllByRole("link", { hidden: true });
-    expect(links.map((a) => a.getAttribute("href"))).toEqual(SITE_PAGES.map((s) => s.href));
+    // The five page links, then Account set apart at the end.
+    expect(links.map((a) => a.getAttribute("href"))).toEqual([
+      ...SITE_PAGES.map((s) => s.href),
+      SITE_ACCOUNT.href,
+    ]);
     expect(links.filter((a) => a.getAttribute("aria-current") === "page")).toHaveLength(0);
   });
 
@@ -23,7 +34,9 @@ describe("SiteNav", () => {
         .getAllByRole("link", { hidden: true })
         .filter((a) => a.getAttribute("aria-current") === "page");
       expect(marked).toHaveLength(1);
-      expect(marked[0]?.getAttribute("href")).toBe(sectionOf(current)?.href);
+      expect(marked[0]?.getAttribute("href")).toBe(
+        current === "account" ? SITE_ACCOUNT.href : sectionOf(current)?.href,
+      );
     },
   );
 
@@ -126,9 +139,9 @@ describe("SiteNav", () => {
 });
 
 describe("PageHeader", () => {
-  it("names a page of a group by the group and shows the row with its page marked", () => {
+  it("titles a page with its own name and shows the row with its page marked", () => {
     render(<PageHeader page="keepers" />);
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toContain("prep");
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Keepers");
     const row = screen.getByRole("navigation", { name: "Prep pages" });
     const links = [...row.querySelectorAll("a")];
     expect(links.map((a) => a.textContent)).toEqual([
@@ -149,14 +162,14 @@ describe("PageHeader", () => {
 
   it("does the same for Results, including the past-draft page", () => {
     render(<PageHeader page="rewind" />);
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toContain("results");
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Your past draft");
     const row = screen.getByRole("navigation", { name: "Results pages" });
     expect(row.querySelector('[aria-current="page"]')?.textContent).toBe("Your past draft");
   });
 
   it("has no row for a single-page section or a footer page, and uses its own title", () => {
-    render(<PageHeader page="dynasty" title="dynasty" />);
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toContain("dynasty");
+    render(<PageHeader page="dynasty" heading="Dynasty trades" />);
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Dynasty trades");
     expect(screen.queryByRole("navigation", { name: /pages$/ })?.getAttribute("aria-label")).toBe(
       "Handcuff pages",
     );

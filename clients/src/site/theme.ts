@@ -14,7 +14,7 @@ export type ThemeChoice = "device" | "light" | "dark";
 export const THEME_KEY = "ontheclock.theme.v1";
 
 /** The top bar colour of each set (`theme-color`), the page colour of the set. */
-export const THEME_COLOR = { dark: "#1a1210", light: "#f4f1ea" } as const;
+export const THEME_COLOR = { dark: "#1a1210", light: "#f5efe3" } as const;
 
 export const THEME_CHOICES: readonly { readonly value: ThemeChoice; readonly label: string }[] = [
   { value: "device", label: "Same as device" },

@@ -652,6 +652,8 @@ def test_an_invited_browser_signs_in_and_uses_the_api_with_its_cookie(
         "name": None,
         "admin": False,
         "signup": "invite",
+        "features": [],
+        "frontResults": False,
     }
     accounts(api).allow_email(FRIEND)
     done = browser_sign_in(api, google, "/app/?draft=1180000000000000101")
@@ -820,6 +822,16 @@ def test_sign_in_steps_are_rate_limited_per_address(api: TestClient) -> None:
     answers = [api.get("/auth/google/start").status_code for _ in range(40)]
     assert answers.count(302) == 30
     assert answers[-1] == 429
+
+
+def test_the_front_page_results_switch_is_off_unless_the_server_turns_it_on(
+    tmp_path: Path,
+) -> None:
+    for value, expected in ((None, False), (True, True)):
+        extra = {} if value is None else {"front_results": value}
+        app = create_app(settings(tmp_path, **extra))
+        with TestClient(app, base_url=ORIGIN, follow_redirects=False) as api:
+            assert api.get("/auth/me").json()["frontResults"] is expected
 
 
 def test_a_server_without_google_says_so(tmp_path: Path) -> None:

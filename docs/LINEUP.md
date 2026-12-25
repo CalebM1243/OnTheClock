@@ -23,7 +23,7 @@ player when that really raises the chance. Read-only: it never changes a lineup.
    the heading is not shown.
 6. The best lineup.
 
-Each empty-or-injured fix and each change says "Do this before Sun 12:00 PM": the first
+Each empty-or-injured fix and each change says "Before Sun 12:00 PM": the first
 kickoff, in your time zone, that locks a player in it (nothing when the week's schedule isn't
 known; a saved copy or Sleeper's kickoffs stand in while the file can't be read, docs/ALERTS.md). An ESPN league with a set lineup also says when the extension last read it, since a change made on ESPN
 after that isn't seen.
@@ -41,7 +41,7 @@ own Start/Bench column; it points here.
 
 ## A spot nobody on the bench can fill (issue #943)
 
-"No one on your bench to start there" now continues with the free player the Waivers tab
+"No one on your bench fits" now continues with the free player the Waivers tab
 lists for that spot: "Free now: Cam Ward (QB · TEN)." (he can be added now) or "Put in a
 claim for Cam Ward (QB · TEN)." (only claimed), with a button "See the pickup on Waivers".
 Each open spot gets the next move the Waivers answer lists whose position fits the slot

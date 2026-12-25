@@ -5,8 +5,11 @@
 import type { JSX } from "preact";
 
 import type { LuckOut, LuckTeamOut } from "../core/api.gen";
+import { TeamDisc } from "../site/TeamDisc";
 import { ChartBox, LineLegend, niceTicks, tickText } from "./chartkit";
 import { DivergingBars } from "./DivergingBars";
+import { More } from "./More";
+import { Figure, toneOf } from "./TeamRow";
 import { teamLabel } from "./names";
 import { MEDIAN_NOTE } from "./whatif-standings";
 
@@ -39,7 +42,7 @@ const plain: Label = (team) => teamLabel(undefined, team);
 
 export const STANDINGS_NOTE =
   "Your league's standings don't match its weekly scores, which happens when scoring settings " +
-  "change during the season. Records, points and luck here follow the standings. All-play and " +
+  "change during the season. Records, points and luck here follow the standings. The record against everyone and " +
   "expected wins use the weekly scores as Sleeper shows them now, so there is no week-by-week chart.";
 
 /** "+1.2" / "-0.8" / "0.0": a signed one-decimal number. */
@@ -59,35 +62,37 @@ export function luckSentence(team: LuckTeamOut): string {
   if (Math.abs(team.luck) < 0.05)
     return `${real}, as its scores earned (${expected} expected wins)`;
   return team.luck > 0
-    ? `${real}: ${signed(team.luck)} wins more than its scores earned (${expected} expected)`
-    : `${real}: ${signed(team.luck)} wins fewer than its scores earned (${expected} expected)`;
+    ? `${real}: ${team.luck.toFixed(1)} wins more than its scores earned (${expected} expected)`
+    : `${real}: ${(-team.luck).toFixed(1)} wins fewer than its scores earned (${expected} expected)`;
 }
 
 function LuckView(props: { readonly luck: LuckOut; readonly label: Label }): JSX.Element {
   const { luck, label: teamLabel } = props;
   const first = luck.teams[0] as LuckTeamOut;
   const last = luck.teams[luck.teams.length - 1] as LuckTeamOut;
+  const differ = luck.standingsDiffer === true;
   return (
-    <>
-      <section class="ots-card" aria-labelledby="otl-luck-title">
-        <h2 id="otl-luck-title">Who the schedule helped and hurt</h2>
-        <div class="otl-luckcards">
-          <div class="otl-luckcard otl-lucky">
-            <span>Luckiest</span>
-            <strong>{teamLabel(first.team)}</strong>
-            <small>{luckSentence(first)}</small>
-          </div>
-          <div class="otl-luckcard otl-unlucky">
-            <span>Unluckiest</span>
-            <strong>{teamLabel(last.team)}</strong>
-            <small>{luckSentence(last)}</small>
-          </div>
-        </div>
-        <LuckBars teams={luck.teams} label={teamLabel} />
-        <LuckNote median={luck.medianGame === true} />
-        {luck.standingsDiffer === true ? <p class="otl-note">{STANDINGS_NOTE}</p> : null}
+    <div class="otl-page" data-cols="">
+      <section class="ots-card otl-leadcard otl-wide" aria-labelledby="otl-luck-title">
+        <h2 id="otl-luck-title" data-page-heading>
+          Who the schedule helped and hurt
+        </h2>
+        <ul class="otl-halves">
+          <LuckHalf kicker="Luckiest" team={first} name={teamLabel(first.team)} />
+          <LuckHalf kicker="Unluckiest" team={last} name={teamLabel(last.team)} />
+        </ul>
       </section>
-      {luck.standingsDiffer === true ? null : (
+      <div class="otl-col">
+        <section class="ots-card" aria-labelledby="otl-luckbars-title">
+          <h2 id="otl-luckbars-title">Wins above or below what each team earned</h2>
+          <LuckBars teams={luck.teams} label={teamLabel} />
+          <More label="How luck is counted">
+            <LuckNote median={luck.medianGame === true} />
+          </More>
+          {differ ? <p class="otl-note">{STANDINGS_NOTE}</p> : null}
+        </section>
+      </div>
+      {differ ? null : (
         <section class="ots-card" aria-labelledby="otl-luckweeks-title">
           <h2 id="otl-luckweeks-title">How luck built up, week by week</h2>
           <LuckLines luck={luck} label={teamLabel} />
@@ -96,49 +101,82 @@ function LuckView(props: { readonly luck: LuckOut; readonly label: Label }): JSX
           </p>
         </section>
       )}
-      <section class="ots-card" aria-labelledby="otl-lucktable-title">
-        <h2 id="otl-lucktable-title">Records against every team</h2>
-        <div
-          class="otc-scroll"
-          tabindex={0}
-          role="region"
-          aria-label="Records table, scrolls sideways"
-        >
-          <table class="otl-table otl-lucktable">
-            <thead>
-              <tr>
-                <th scope="col">Team</th>
-                <th scope="col">Record</th>
-                <th scope="col">All-play</th>
-                <th scope="col">Expected wins</th>
-                <th scope="col">Luck</th>
-                <th scope="col">Points for</th>
-                <th scope="col">Points against</th>
+      <LuckTable luck={luck} label={teamLabel} />
+    </div>
+  );
+}
+
+function LuckHalf(props: {
+  readonly kicker: string;
+  readonly team: LuckTeamOut;
+  readonly name: string;
+}): JSX.Element {
+  const { team, name } = props;
+  return (
+    <li class="otl-half-team">
+      <TeamDisc team={team.team} name={name} size="l" />
+      <span class="otl-team-words">
+        <span class="otl-kicker">{props.kicker}</span>
+        <strong class="otl-team-name">{name}</strong>
+        <span class="otl-team-sub">{luckSentence(team)}</span>
+      </span>
+      <Figure tone={toneOf(Number(team.luck.toFixed(1)))} under="wins">
+        {signed(team.luck)}
+      </Figure>
+    </li>
+  );
+}
+
+function LuckTable(props: { readonly luck: LuckOut; readonly label: Label }): JSX.Element {
+  const { luck, label: teamLabel } = props;
+  return (
+    <section class="ots-card otl-wide" aria-labelledby="otl-lucktable-title">
+      <h2 id="otl-lucktable-title">Records against every team</h2>
+      <div
+        class="otc-scroll"
+        tabindex={0}
+        role="region"
+        aria-label="Records table, scrolls sideways"
+      >
+        <table class="otl-table otl-lucktable">
+          <thead>
+            <tr>
+              <th scope="col">Team</th>
+              <th scope="col">Record</th>
+              <th scope="col">vs everyone</th>
+              <th scope="col">Expected wins</th>
+              <th scope="col">Luck</th>
+              <th scope="col">Points for</th>
+              <th scope="col">Points against</th>
+            </tr>
+          </thead>
+          <tbody>
+            {luck.teams.map((team) => (
+              <tr key={team.team}>
+                <td>
+                  <span class="otl-cell-team">
+                    <TeamDisc team={team.team} name={teamLabel(team.team)} size="s" />
+                    <span>{teamLabel(team.team)}</span>
+                  </span>
+                </td>
+                <td class="num">{record(team.wins, team.losses, team.ties)}</td>
+                <td class="num">
+                  {record(team.allPlayWins, team.allPlayLosses, team.allPlayTies)}
+                </td>
+                <td class="num">{team.expectedWins.toFixed(1)}</td>
+                <td class="num">{signed(team.luck)}</td>
+                <td class="num">{team.pointsFor.toFixed(1)}</td>
+                <td class="num">{team.pointsAgainst.toFixed(1)}</td>
               </tr>
-            </thead>
-            <tbody>
-              {luck.teams.map((team) => (
-                <tr key={team.team}>
-                  <td>{teamLabel(team.team)}</td>
-                  <td class="num">{record(team.wins, team.losses, team.ties)}</td>
-                  <td class="num">
-                    {record(team.allPlayWins, team.allPlayLosses, team.allPlayTies)}
-                  </td>
-                  <td class="num">{team.expectedWins.toFixed(1)}</td>
-                  <td class="num">{signed(team.luck)}</td>
-                  <td class="num">{team.pointsFor.toFixed(1)}</td>
-                  <td class="num">{team.pointsAgainst.toFixed(1)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <p class="otl-note">
-          All-play is the record if each team played all the others every week. Over{" "}
-          {luck.weeks.length} regular-season {luck.weeks.length === 1 ? "week" : "weeks"}.
-        </p>
-      </section>
-    </>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p class="otl-note">
+        "Vs everyone" is the record if each team played all the others every week. Over{" "}
+        {luck.weeks.length} regular-season {luck.weeks.length === 1 ? "week" : "weeks"}.
+      </p>
+    </section>
   );
 }
 
@@ -163,7 +201,6 @@ export function LuckBars(props: {
   const teamLabel = props.label ?? plain;
   return (
     <DivergingBars
-      tone="luck"
       summary={`Luck in wins by team: ${props.teams
         .map((t) => `${teamLabel(t.team)} ${signed(t.luck)}`)
         .join(", ")}`}
@@ -179,8 +216,8 @@ export function LuckBars(props: {
 
 const CH = 280;
 const PAD = { left: 48, right: 26, top: 14, bottom: 30 };
-const LUCKY = "var(--ot-accent-mark)";
-const UNLUCKY = "var(--ot-series-2)";
+const LUCKY = "var(--ot-gain)";
+const UNLUCKY = "var(--ot-loss)";
 
 /** Cumulative luck by week: the luckiest and unluckiest teams in colour, the rest grey. */
 export function LuckLines(props: { readonly luck: LuckOut; readonly label?: Label }): JSX.Element {

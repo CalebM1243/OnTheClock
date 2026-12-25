@@ -1,16 +1,21 @@
+import { WIDE_FROM } from "../site/wide";
+
 /** The stats page's own styles, over the shared site look (site/base.ts, which the
  * dashboard's styles start with). The setup form reuses the dashboard's (`.otd-setup`). */
 export const STATS_CSS = `
-.ots-hero { display: flex; flex-direction: column; gap: var(--ot-space-5); padding: var(--ot-space-5); border-radius: var(--ot-radius-lg); background: linear-gradient(150deg, color-mix(in srgb, var(--ot-accent) 20%, var(--ot-surface)), var(--ot-surface) 58%); }
+.ots-hero { display: flex; flex-direction: column; gap: var(--ot-space-5); padding: var(--ot-space-5); border-radius: var(--ot-radius-lg); background: linear-gradient(150deg, color-mix(in srgb, var(--ot-accent) 20%, var(--ot-surface)), var(--ot-surface) 58%); box-shadow: var(--ot-lead-shadow); }
 .ots-hero-main { display: grid; gap: var(--ot-space-5); }
-.ots-hero h3 { margin: var(--ot-space-3) 0 var(--ot-space-4); display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--ot-space-2) var(--ot-space-3); font-weight: 600; }
+.ots-hero h2 { margin: var(--ot-space-3) 0 var(--ot-space-4); display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--ot-space-2) var(--ot-space-3); font-weight: 600; }
 .ots-big { font: 700 var(--ot-text-hero)/.9 var(--ot-font-head); color: var(--ot-text); font-variant-numeric: tabular-nums; }
+.ots-hero h2 small { font: 500 var(--ot-text-lg)/1 var(--ot-font); color: var(--ot-text-2); }
 .ots-big-unit { font-size: var(--ot-text-lg); color: var(--ot-text-2); font-weight: 500; }
 .ots-sub { margin: 0 0 var(--ot-space-2); color: var(--ot-text-2); font-size: var(--ot-text-sm); max-width: 62ch; }
+.ots-sub a { display: inline-block; padding: 11px 0; margin: -11px 0; }
 .ots-share { display: flex; align-items: center; gap: var(--ot-space-4); }
 .ots-share .ots-tile { padding: 0; background: none; } .ots-share .ots-tile strong { font-size: var(--ot-text-display); }
 .ots-seats { flex: none; display: grid; grid-template-columns: repeat(10, 9px); gap: 4px; } .ots-seats i { height: 9px; border-radius: 2px; background: var(--ot-line-strong); } .ots-seats .ots-seat-on { background: var(--ot-series-1); }
 .ots-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: var(--ot-space-3); }
+@media ${WIDE_FROM} { .ots-tiles { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); } }
 .ots-tile { display: flex; flex-direction: column; gap: 6px; padding: var(--ot-space-3) var(--ot-space-4); border-radius: var(--ot-radius-md); background: var(--ot-inset); }
 .ots-tile strong { font: 700 var(--ot-text-xl)/1 var(--ot-font-head); font-variant-numeric: tabular-nums; }
 .ots-tile span { color: var(--ot-text-2); font-size: var(--ot-text-sm); line-height: 1.35; }
@@ -38,13 +43,18 @@ export const STATS_CSS = `
 .ots-legend { display: flex; gap: var(--ot-space-4); flex-wrap: wrap; font-size: var(--ot-text-xs); color: var(--ot-muted); margin: var(--ot-space-1) 0 var(--ot-space-2); }
 .ots-legend span { display: inline-flex; align-items: center; gap: 6px; }
 .ots-legend i { width: 12px; height: 4px; border-radius: 2px; display: inline-block; }
+/* Contrast themes: chart words and lines take the system's text color (SVG keeps its own
+   otherwise), and the legend keeps its squares, which say which bar is ours. */
+@media (forced-colors: active) { .ots-chart text { fill: CanvasText; } .ots-chart line { stroke: CanvasText; } .ots-legend i, .ots-tip-row i { forced-color-adjust: none; } }
 .ots-notes { margin: var(--ot-space-2) 0 var(--ot-space-3); padding-left: 18px; color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .ots-notes li { margin: 3px 0; }
 .ots-card details { margin-top: var(--ot-space-2); }
 .ots-frame table { margin-top: var(--ot-space-2); display: block; overflow-x: auto; }
 .ots-frame th, .ots-frame td { white-space: nowrap; }
 .ots-source { display: inline-block; padding: 3px 0; margin-top: 6px; font-size: var(--ot-text-sm); overflow-wrap: anywhere; }
-@media (pointer: coarse) { .ots-source { padding: 12px 0; } }
+/* In a sentence it keeps the lines evenly apart. */
+p > .ots-source { display: inline; margin-top: 0; padding: 5px 0; }
+@media (pointer: coarse) { .ots-source, p > .ots-source { padding: 15px 0; } }
 .ots-two { display: grid; grid-template-columns: 1fr; gap: var(--ot-space-4); }
 @media (min-width: 900px) { .ots-two { grid-template-columns: 1fr 1fr; } }
 .ots-highlights { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--ot-space-4); }

@@ -2,16 +2,18 @@
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
-import type { WaiverAdvice, WaiverAlert, WaiverPlayer } from "../core/api.gen";
+import type { WaiverAdvice, WaiverAlert, WaiverMove } from "../core/api.gen";
 import type { TextStore } from "../dashboard/remembered";
-import { Pic } from "./pics";
+import { Icon } from "../site/Icon";
+import { about } from "./counted";
+import { Half, PlayerRow, type RowTag } from "./PlayerRow";
 import {
   actionText,
   cleared,
   isNew,
   loadSeen,
   saveSeen,
-  stakeText,
+  stakeOf,
   statusesOf,
   type Seen,
 } from "./news-alerts";
@@ -30,10 +32,11 @@ export function AlertsSection(props: {
   readonly advice: WaiverAdvice;
   readonly seen?: SeenStore | undefined;
   readonly now: number;
-  readonly label: (player: WaiverPlayer) => string;
   readonly onOpenTab?: ((id: string) => void) | undefined;
+  /** What else was checked and needs nothing, said in the same card. */
+  readonly also?: string | null;
 }): JSX.Element {
-  const { label, onOpenTab } = props;
+  const { onOpenTab } = props;
   const { advice, seen } = props;
   // The baseline is what was seen before this page opened, so an alert stays "new"
   // through auto-refreshes until the next visit.
@@ -51,71 +54,122 @@ export function AlertsSection(props: {
   }, [advice, storage, key]);
   const back = cleared(advice, before);
   const fresh = advice.alerts.filter((a) => isNew(a, before)).length + back.length;
+  const also = props.also ?? null;
+  if (advice.alerts.length === 0 && back.length === 0) {
+    return (
+      <Checked
+        lines={[
+          "No injury news on your roster, and no rising free agent worth a claim.",
+          ...(also === null ? [] : [also]),
+        ]}
+      />
+    );
+  }
   return (
     <section class="ots-card otl-alerts" aria-labelledby="otl-alerts-title">
       <h2 id="otl-alerts-title">
         News alerts{" "}
         {fresh > 0 && <span class="otl-new-count">{fresh} new since your last visit</span>}
       </h2>
-      {advice.alerts.length === 0 && back.length === 0 ? (
-        <p>No injury news on your roster, and no rising free agent worth a claim.</p>
-      ) : (
-        <ul class="otl-moves">
-          {advice.alerts.map((alert) => (
-            <AlertItem
-              key={alert.player.playerId}
-              alert={alert}
-              fresh={isNew(alert, before)}
-              label={label}
-              benched={!advice.starters.includes(alert.player.playerId)}
-              hasMoves={advice.moves.length > 0}
-              onOpenTab={onOpenTab}
+      <ul class="otl-jobs otl-alert-list">
+        {advice.alerts.map((alert) => (
+          <AlertItem
+            key={alert.player.playerId}
+            alert={alert}
+            fresh={isNew(alert, before)}
+            benched={!advice.starters.includes(alert.player.playerId)}
+            moves={advice.moves}
+            onOpenTab={onOpenTab}
+          />
+        ))}
+        {back.map((p) => (
+          <li key={p.playerId} class="otl-advice otl-row">
+            <PlayerRow
+              first={<Half player={p} text={p.name} marks={[NEW]} />}
+              by={["No longer on the injury report: back to a full week."]}
             />
-          ))}
-          {back.map((p) => (
-            <li key={p.playerId} class="otl-move otl-alert otl-alert-back">
-              <strong>
-                <Pic player={p} />
-                {label(p)}
-              </strong>
-              <span class="otl-tag otl-tag-new">New</span>
-              <span class="otl-why">No longer on the injury report: back to a full week.</span>
-            </li>
-          ))}
-        </ul>
-      )}
+          </li>
+        ))}
+      </ul>
+      {also !== null && <p class="otl-note">{also}</p>}
     </section>
   );
 }
 
+/** What was looked at and needs nothing, one ticked line each. */
+function Checked(props: { readonly lines: readonly string[] }): JSX.Element {
+  return (
+    <section class="ots-card otl-alerts" aria-labelledby="otl-alerts-title">
+      <h2 id="otl-alerts-title">Also checked</h2>
+      <ul class="otl-checked">
+        {props.lines.map((line) => (
+          <li key={line}>
+            <span aria-hidden="true">
+              <Icon name="check" />
+            </span>
+            {line}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+const RISING: RowTag = { short: "Rising" };
+const NEW: RowTag = { short: "New" };
+
 function AlertItem(props: {
   readonly alert: WaiverAlert;
   readonly fresh: boolean;
-  readonly label: (player: WaiverPlayer) => string;
   readonly benched: boolean;
-  readonly hasMoves: boolean;
+  readonly moves: readonly WaiverMove[];
   readonly onOpenTab?: ((id: string) => void) | undefined;
 }) {
-  const { alert, fresh, label, benched, hasMoves, onOpenTab } = props;
-  const status = alert.kind === "rising" ? "Rising" : (alert.player.injury ?? "");
+  const { alert, benched, moves, onOpenTab } = props;
+  const added = alert.kind === "rising" ? alert.player : alert.replacement?.add;
+  const listed = moves.find((move) => move.add.playerId === added?.playerId);
+  const marks = [...(alert.kind === "rising" ? [RISING] : []), ...(props.fresh ? [NEW] : [])];
   return (
-    <li class={`otl-move otl-alert otl-alert-${alert.kind}`}>
-      <strong>
-        <Pic player={alert.player} />
-        {label(alert.player)} <span class="otl-tag">{status}</span>
-        {fresh && <span class="otl-tag otl-tag-new">New</span>}
-      </strong>
-      <span class="otl-gain" data-none={alert.pointsAtStake < 0.05}>
-        {onLineupTab(alert) && alert.pointsAtStake < 0.05 ? "In your lineup" : stakeText(alert)}
-      </span>
-      <span class="otl-why">
-        {onLineupTab(alert) ? (
-          <LineupLink onOpenTab={onOpenTab} />
-        ) : (
-          actionText(alert, label, benched, hasMoves)
-        )}
-      </span>
+    <li class="otl-advice otl-row">
+      <PlayerRow
+        first={
+          <Half
+            player={alert.player}
+            text={alert.player.name}
+            note={about(alert.player)}
+            marks={marks}
+          />
+        }
+        {...stakeOf(alert)}
+        by={[
+          onLineupTab(alert) ? (
+            <LineupLink onOpenTab={onOpenTab} />
+          ) : (
+            <>
+              {actionText(alert, benched, moves.length > 0, listed !== undefined)}{" "}
+              {listed !== undefined && <SeeMove playerId={listed.add.playerId} />}
+            </>
+          ),
+        ]}
+      />
     </li>
+  );
+}
+
+/** The id of a move's row on the page, for the links to it. */
+export const moveId = (playerId: string): string => `otl-move-${playerId}`;
+
+/** Takes the reader to the move in the card below instead of saying it twice. */
+function SeeMove(props: { readonly playerId: string }): JSX.Element {
+  const go = (): void => {
+    const row = document.getElementById(moveId(props.playerId));
+    row?.scrollIntoView?.({ block: "center" });
+    row?.focus({ preventScroll: true });
+  };
+  return (
+    <button type="button" class="otl-textlink" onClick={go}>
+      See the move
+    </button>
   );
 }
 
@@ -146,16 +200,12 @@ export const ALERTS_CSS = `
 .ots-card .otl-heading-tags { float: right; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--ot-space-1); margin: 2px 0 var(--ot-space-1) var(--ot-space-2); }
 .ots-card .otl-heading-tags:empty { display: none; }
 .ots-card .otl-heading-tags .otl-tag { margin-left: 0; }
-.ots-frame .otl-textlink { min-height: var(--ot-control); padding: 0; border: 0; background: none; color: var(--ot-link); font: inherit; text-decoration: underline; cursor: pointer; }
-.otl-new-count { margin-left: 8px; padding: 2px 8px; border-radius: var(--ot-radius-pill); background: var(--ot-bad-bg); color: var(--ot-bad); font-size: var(--ot-text-sm); font-weight: 700; vertical-align: middle; }
-.otl-alert-injury { border-left: 4px solid var(--ot-bad); }
-.otl-alert-rising { border-left: 4px solid var(--ot-good); }
-.otl-alert-back { border-left: 4px solid var(--ot-link); }
-.otl-alert-rising .otl-gain { color: var(--ot-good); }
-.otl-alert-injury .otl-gain { color: var(--ot-bad); }
-.otl-alert .otl-gain[data-none="true"] { color: var(--ot-muted); font-weight: 600; }
-/* Side by side on a phone, a long verdict squeezes the player name onto three lines. */
-@media (max-width: 480px) { .otl-alert .otl-gain { grid-column: 1 / -1; text-align: left; } }
-.otl-tag { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: var(--ot-radius-sm); background: var(--ot-raised); color: var(--ot-text-2); font-size: var(--ot-text-xs); font-weight: 600; vertical-align: middle; }
-.otl-tag-new { background: var(--ot-accent); color: var(--ot-accent-ink); }
+.ots-frame .otl-textlink { position: relative; padding: 0; border: 0; background: none; color: var(--ot-link); font: inherit; text-decoration: underline; cursor: pointer; }
+.ots-frame .otl-textlink::after { content: ""; position: absolute; inset: -13px 0; }
+.otl-new-count { margin-left: 8px; color: var(--ot-muted); font-family: var(--ot-font); font-size: var(--ot-text-sm); font-weight: 600; }
+/* The full-width card above the moves: two alerts to a line where there is room. */
+@media (min-width: 1200px) {
+  .otl-wv-head .otl-alert-list { display: grid; grid-template-columns: 1fr 1fr; column-gap: var(--ot-space-8); }
+  .otl-wv-head .otl-alert-list > li:nth-child(2) { border-top: 0; padding-top: 0; }
+}
 `;
