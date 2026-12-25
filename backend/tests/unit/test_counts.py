@@ -172,6 +172,18 @@ def test_the_lists_match_the_clients() -> None:
         assert tuple(part.strip().strip('"') for part in block.split(",") if part.strip()) == listed
 
 
+def test_the_hourly_limit_is_for_a_whole_address_block(tmp_path: Path) -> None:
+    named = settings(tmp_path).model_copy(update={"client_ip_header": "X-Real-IP"})
+    with TestClient(create_app(named), base_url=ORIGIN) as api:
+        codes = [
+            api.post(
+                BROKEN, json=broken(), headers={**SAME, "X-Real-IP": f"2001:db8:1:2::{n}"}
+            ).status_code
+            for n in range(1, 7)
+        ]
+    assert codes == [204] * 4 + [429] * 2
+
+
 def test_a_fault_writing_broken_pages_does_not_count_a_refusal_twice(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

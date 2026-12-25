@@ -27,6 +27,7 @@ from ontheclock.api.security import (
     request_address,
     same_origin,
 )
+from ontheclock.connector.oauth import address_block
 from ontheclock.domain.models import DomainModel
 from ontheclock.problems.names import PAGES
 from ontheclock.problems.store import AddressLimit
@@ -81,7 +82,7 @@ async def page_error(body: PageErrorIn, request: Request) -> None:
     gate: Gate = request.app.state.gate
     if not (same_origin(request) or gate.knows(bearer(request))):
         raise HTTPException(status_code=403, detail="Cross-site request refused.")
-    address = request_address(request)
+    address = address_block(request_address(request))
     limit: AddressLimit = request.app.state.page_error_limit
     if not limit.take(address):
         raise HTTPException(status_code=429, detail=TOO_MANY, headers={"Retry-After": "3600"})
