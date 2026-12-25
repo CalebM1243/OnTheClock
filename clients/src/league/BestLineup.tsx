@@ -2,9 +2,11 @@
 import type { JSX } from "preact";
 
 import type { LineupOut, LineupPlayerOut } from "../core/api.gen";
+import { DEFENDER_SLOTS } from "../core/idp";
 import { Pic } from "./pics";
 import { PlayerMeta } from "../ui/PlayerMeta";
 import { ifHePlays, range, shownPoints } from "./counted";
+import { SlotName } from "./slot-name";
 import { stageOf } from "./MatchupCard";
 import { seatStage, seatWhen } from "./seat-game";
 
@@ -38,7 +40,7 @@ function Slot(props: { readonly seat: LineupOut["best"][number] }): JSX.Element 
   const position = player === null || player.position === slot ? null : player.position;
   return (
     <span class="otl-slot">
-      {slot.replace("_", " ")}
+      <SlotName slot={slot} />
       {position !== null && (
         <span class="op-pos" data-pos={position}>
           {" "}
@@ -107,8 +109,12 @@ export function BestLineupTable(props: { readonly lineup: LineupOut }): JSX.Elem
   const { lineup } = props;
   const benched = toStart(lineup);
   const current = stageOf(lineup) !== "read";
+  // A defender seat has no row: we don't rate defenders, so there is no name or number for it.
+  const seats = lineup.best.filter(
+    (seat) => (seat.player?.position ?? null) !== null || !DEFENDER_SLOTS.includes(seat.slot),
+  );
   // With every game over there is nothing left to show in that column.
-  const ranged = lineup.best.some(({ player }) => player === null || seatStage(player) !== "done");
+  const ranged = seats.some(({ player }) => player === null || seatStage(player) !== "done");
   const most = Math.max(1, ...lineup.best.map((seat) => seat.player?.high ?? 0));
   return (
     <table class="otl-table otl-seats">
@@ -121,7 +127,7 @@ export function BestLineupTable(props: { readonly lineup: LineupOut }): JSX.Elem
         </tr>
       </thead>
       <tbody>
-        {lineup.best.map((seat, i) => (
+        {seats.map((seat, i) => (
           <tr key={`${seat.slot}-${i}`}>
             <td>
               <span class="otl-seat">

@@ -7,7 +7,7 @@ import asyncio
 import re
 import time
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from ontheclock.adapters.errors import (
@@ -15,6 +15,7 @@ from ontheclock.adapters.errors import (
     PlatformUnavailableError,
     UnexpectedPayloadError,
 )
+from ontheclock.adapters.espn.players import SleeperPlayer
 from ontheclock.adapters.sleeper import SleeperClient
 from ontheclock.adapters.sleeper.seasons import finished_week, obj, to_league_season
 from ontheclock.adapters.sleeper.team_names import read_team_names
@@ -24,6 +25,7 @@ from ontheclock.domain.nfl import normalize_position
 from ontheclock.inseason.seasons import LeagueSeason
 from ontheclock.luck.compute import Standing, luck_of
 from ontheclock.transactions.draft import DraftCard, grade_draft, picks_of
+from ontheclock.transactions.extras import extras_of
 from ontheclock.transactions.grade import grade_season
 from ontheclock.transactions.regret import regret_of
 from ontheclock.transactions.report import Card, card_of
@@ -58,9 +60,16 @@ def _standings(season: LeagueSeason) -> dict[int, Standing]:
 
 class TransactionService:
     def __init__(
-        self, client: SleeperClient, *, monotonic: Callable[[], float] = time.monotonic
+        self,
+        client: SleeperClient,
+        *,
+        monotonic: Callable[[], float] = time.monotonic,
+        listed: Callable[[], Mapping[str, SleeperPlayer]] = dict,
     ) -> None:
+        """``listed``: Sleeper's player list as held now, for the names of players without
+        a projection (defensive players)."""
         self._client = client
+        self._listed = listed
         self._monotonic = monotonic
         self._kept: dict[str, _Kept] = {}
         self._lock = asyncio.Lock()
@@ -156,6 +165,9 @@ class TransactionService:
             raise TransactionsNotReadyError(str(exc)) from exc
         team_names = await read_team_names(self._client, league_id, rosters)
         names, positions, teams = await self._players(season)
+        listed = self._listed()
+        names = {**{p: x.name for p, x in listed.items() if x.name}, **names}
+        teams = {**{p: x.team for p, x in listed.items() if x.team}, **teams}
         try:
             data, moves_in = await asyncio.to_thread(season_input, league_season, positions)
         except ReplayError as exc:
@@ -173,6 +185,8 @@ class TransactionService:
         schedule = sleeper_schedule(league_season)
         whatif = await asyncio.to_thread(whatif_of, data, moves_in, schedule, names)
         regret = await asyncio.to_thread(regret_of, data, names, schedule)
+        if league_season.best_ball:
+            regret = replace(regret, best_ball=True)
         if len(self._drafts) >= MAX_KEPT:
             self._drafts.pop(next(iter(self._drafts)))
         self._drafts[league_id] = graded
@@ -186,6 +200,7 @@ class TransactionService:
             whatif=whatif,
             luck=luck_of(schedule, _standings(league_season)),
             regret=regret,
+            extras=extras_of(league_season),
         )
 
     async def _week(self, league_id: str, kind: str, number: int, league: Any, state: Any) -> Any:

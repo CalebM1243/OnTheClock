@@ -19,6 +19,7 @@ import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
+from typing import Protocol
 from urllib.parse import quote
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -27,11 +28,13 @@ from ontheclock.adapters.fair import alert_turn, for_alerts
 from ontheclock.adapters.hrrr import Hrrr
 from ontheclock.alerts_push.all_leagues import Finder, refresh
 from ontheclock.alerts_push.decide import (
+    CONSOLATION,
     FIRST_MINUTES,
     LAST_MINUTES,
     SATURDAY_TITLE,
     UNCHECKED_MINUTES,
     alert_for,
+    consolation,
     saturday_lines,
     stuck_alert_due,
     told_keys,
@@ -415,6 +418,10 @@ def due_kickoffs(slate: Slate, now: datetime) -> list[datetime]:
     )
 
 
+class DraftTick(Protocol):
+    async def tick(self, now: datetime) -> None: ...
+
+
 class AlertLoop:
     def __init__(
         self,
@@ -431,6 +438,7 @@ class AlertLoop:
         rain: Hrrr | None = None,
         finder: Finder | None = None,
         evening_readers: dict[str, EveningReader] | None = None,
+        drafts: DraftTick | None = None,
     ) -> None:
         """``active``: whether the account may still use the server. ``late_readers``: the
         reads for the late Sunday and Monday looks (Sleeper only). ``reminders``: the one
@@ -438,7 +446,7 @@ class AlertLoop:
         docs/ALERTS.md). ``rain``: the shared
         forecast read for the rain rule (``None`` leaves it off). ``finder``: looks up the
         leagues of accounts with "Alert me for all my leagues" each day (``None``: no one's
-        are looked up)."""
+        are looked up). ``drafts``: the reminders before a draft, whatever the day."""
         self.store = store
         self.sender = sender
         self.lines = lines
@@ -451,6 +459,9 @@ class AlertLoop:
         self.rain = rain
         self.finder = finder
         self.evening_readers = evening_readers or {}
+        self.drafts = drafts
+        self._no_lineup: set[tuple[int, str]] = set()
+        """Leagues read as best ball, where nobody sets a lineup. Forgotten by a restart."""
         self._pickup_left: dict[int, float] = {}
         """Seconds left, by account, to read the Waivers answer for a spot nobody can fill
         in this check (reset at the start of each)."""
@@ -461,6 +472,11 @@ class AlertLoop:
             await self._alerts(now)
         except Exception:  # not a cancel: stopping the server must not start a look
             log.exception("phone alerts: the round failed")
+        if self.drafts is not None:
+            try:
+                await self.drafts.tick(now)
+            except Exception:
+                log.exception("phone alerts: the draft reminders failed")
         # After the alerts, so a slow Sleeper never holds back one that is due.
         await self._look(now)
 
@@ -616,7 +632,9 @@ class AlertLoop:
         mark = look.kickoff.timestamp() + SATURDAY_MARK
         said: dict[tuple[str, str], set[str]] = {}
         for item in sent:
-            said.setdefault(_key(item.league), set()).update(item.lines)
+            said.setdefault(_key(item.league), set()).update(
+                line.removeprefix(CONSOLATION) for line in item.lines
+            )
         due: list[_Due] = []
         for league in await asyncio.to_thread(self.store.leagues, account):
             read = reads.get(_key(league))
@@ -639,6 +657,7 @@ class AlertLoop:
                 continue
             done = Told(1, checked=True)
             if lines:
+                lines = consolation(week, lines)
                 lines = [*lines, read.note] if read.note else lines
                 due.append(_Due(league, look.kickoff, tuple(lines), done, told))
             else:
@@ -846,6 +865,8 @@ class AlertLoop:
             return self._missing(league, slate, read.outdated)
         if read.week is None:
             return await self._unread(account, league, slate) if read.failed else []
+        if read.week.best_ball:
+            self._no_lineup.add((account, league.league_id))
         now = self.clock()
         teams = _nfl_teams(read.week)
         title = clean_title(
@@ -889,9 +910,17 @@ class AlertLoop:
             )
             if alert is not None:
                 sent |= told_keys(alert.told)
-                lines = (*alert.lines, read.note) if read.note else alert.lines
+                lines = consolation(week, list(alert.lines))
+                lines = [*lines, read.note] if read.note else lines
                 out.append(
-                    _Due(league, kickoff, lines, alert.told, told, reminder=alert.reminder_only)
+                    _Due(
+                        league,
+                        kickoff,
+                        tuple(lines),
+                        alert.told,
+                        told,
+                        reminder=alert.reminder_only,
+                    )
                 )
             elif not told.checked:
                 seen = replace(told, checked=True)
@@ -949,6 +978,8 @@ class AlertLoop:
 
     async def _unread(self, account: int, league: League, slate: Slate) -> list[_Due]:
         """One "couldn't check" for a kickoff that is close and was never looked at."""
+        if (account, league.league_id) in self._no_lineup:
+            return []
         now = self.clock()
         out: list[_Due] = []
         for kickoff in due_kickoffs(slate, now):

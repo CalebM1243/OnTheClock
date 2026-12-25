@@ -203,7 +203,7 @@ describe("power rankings", () => {
     render(
       <LeagueApp serverUrl="https://example.test" storage={store} fetch={fetch} now={() => 0} />,
     );
-    openTab("Power rankings");
+    await openTab("Power rankings");
     await waitFor(() => expect(screen.getByText("Power rankings after week 9")).toBeTruthy());
     expect(urls.some((u) => u.endsWith(`/sleeper/leagues/${LEAGUE}/power`))).toBe(true);
   });

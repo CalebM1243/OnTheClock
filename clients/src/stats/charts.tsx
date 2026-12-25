@@ -265,7 +265,16 @@ function IntervalMark(props: {
         stroke={SURFACE}
         stroke-width={2}
       />
-      <text x={scaleX(g, row.high, lo, hi) + 8} y={y + 4} fill={INK} font-size={13}>
+      <text
+        x={scaleX(g, row.high, lo, hi) + 8}
+        y={y + 4}
+        fill={INK}
+        font-size={13}
+        // The zero line or a grid line may run behind the number: it stops around it.
+        stroke={SURFACE}
+        stroke-width={4}
+        paint-order="stroke"
+      >
         {format(row.value)}
       </text>
     </g>

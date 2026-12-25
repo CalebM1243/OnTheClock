@@ -20,29 +20,17 @@ import { chromium } from "playwright-core";
 
 import { DESKTOP, PHONE, SMALL_PHONE, WAIT, check, pageProblems, serve } from "./audit.mjs";
 import {
-    draftReport,
-    keeperLeague,
-    keeperPlan,
     lineupAdvice,
-    playoffOdds,
     playoffOddsInPlayoffs,
-    powerRankings,
-    rivalries,
-    practicePlayers,
-    practiceState,
     tradeAnalysis,
     tradeIdeas,
     tradeIdeasNamed,
     tradeIdeasWithOffers,
     tradeLeague,
-    transactionsCard,
-    waiverAdvice,
 } from "./league-fixture.mjs";
-import { SILHOUETTE } from "./trades-fixture.mjs";
+import { LEAGUE, answerAll, json, remember } from "./league-answers.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
-const showcase = (name) =>
-    JSON.parse(readFileSync(join(root, "../backend/src/ontheclock/showcase", name), "utf8"));
 const SHOTS = process.env.OTC_SHOTS ?? null;
 const DEVICES = [
     ["desktop", DESKTOP],
@@ -65,86 +53,11 @@ const TABS = [
     ["power", "Power rankings", null],
     ["trade", "Trades", "What this trade changes"],
 ];
-const LEAGUE = "1180208371531350016";
 
 const watchdog = setTimeout(() => {
     console.error("e2e: still running after eight minutes, giving up");
     process.exit(2);
 }, 480_000);
-
-const json = (route, body, status = 200) =>
-    route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
-
-/** A user's leagues; the extremes are a 100-character name without a space and an emoji one. */
-const userLeagues = (extremes) => [
-    {
-        leagueId: LEAGUE,
-        name: extremes ? "W".repeat(100) : "Office League",
-        teams: 12,
-        guillotine: false,
-    },
-    {
-        leagueId: "1180208371531350017",
-        name: extremes ? "🏈🔥 Chopped 🏆" : "Chopped",
-        teams: 18,
-        guillotine: true,
-    },
-];
-
-/** Answers every API call the pages make, from the fixtures. */
-async function answerAll(page, extremes, guillotine = false, fine = false, state = null) {
-    await page.route("https://sleepercdn.com/**", (route) =>
-        route.fulfill({ status: 200, contentType: "image/svg+xml", body: SILHOUETTE }),
-    );
-    await page.route("**/api/v1/**", (route) => {
-        const url = new URL(route.request().url());
-        const path = url.pathname;
-        if (state !== null && path.endsWith("/format")) return json(route, state);
-        if (path.includes("/sleeper/leagues/")) {
-            if (path.endsWith("/lineup"))
-                return json(route, lineupAdvice(extremes, guillotine, fine));
-            if (path.endsWith("/power")) return json(route, powerRankings(extremes));
-            if (path.endsWith("/rivalries")) return json(route, rivalries(extremes));
-            if (path.endsWith("/playoff-odds")) return json(route, playoffOdds(extremes));
-            if (path.endsWith("/trade-league")) return json(route, tradeLeague());
-            if (path.endsWith("/trade-analysis")) return json(route, tradeAnalysis(extremes));
-            if (path.endsWith("/trade-ideas")) return json(route, tradeIdeas(extremes));
-            if (path.endsWith("/draft-report")) return json(route, draftReport(extremes));
-            if (path.endsWith("/transactions")) return json(route, transactionsCard(extremes));
-            return json(route, waiverAdvice());
-        }
-        if (path.startsWith("/api/v1/sleeper/users/")) return json(route, userLeagues(extremes));
-        if (path.endsWith("/stats")) return json(route, showcase("scoreboard.json"));
-        if (path.endsWith("/strategies")) return json(route, showcase("strategies.json"));
-        if (path.startsWith("/api/v1/keepers/sleeper/")) return json(route, keeperLeague());
-        if (path === "/api/v1/keepers") return json(route, keeperPlan(extremes));
-        if (path.startsWith("/api/v1/keepers/players")) return json(route, { players: [] });
-        if (path.endsWith("/players") && path.startsWith("/api/v1/practice/"))
-            return json(route, practicePlayers());
-        if (path.startsWith("/api/v1/practice/")) return json(route, practiceState());
-        return json(route, { detail: "Not in this test." }, 404);
-    });
-}
-
-/** A key, a chosen Sleeper league and a practice draft remembered from before. */
-async function remember(page) {
-    await page.evaluate(
-        ({ league, draft }) => {
-            const store = globalThis.localStorage;
-            store.setItem(
-                "ontheclock.dashboard.v1",
-                JSON.stringify({ token: "k".repeat(24), draftId: null, slots: {} }),
-            );
-            store.setItem(
-                "ontheclock.league.v1",
-                JSON.stringify({ leagueId: league, username: "someone" }),
-            );
-            store.setItem("ontheclock.practice.v1", draft);
-        },
-        { league: LEAGUE, draft: practiceState().draftId },
-    );
-    await page.reload();
-}
 
 /** Table headings with a word split over two lines, as a squeezed column does. */
 function brokenHeadings(page) {
@@ -383,6 +296,13 @@ async function leagueBarShowsWhole(page) {
     if (button === null || button.height < 40) throw new Error("Switch league is cut");
 }
 
+/** Both sides' rosters: what the phone leaves closed is opened from its card. */
+async function openRosters(page) {
+    await page.getByRole("button", { name: "Find a trade", exact: true }).waitFor();
+    const add = page.getByRole("button", { name: /^Add a player/ });
+    while ((await add.count()) > 0) await add.first().click();
+}
+
 /** On a phone the trade analyzer has no box that scrolls inside the page, and "Analyze
  * trade" is in view with what is picked once each side has a player (#946). */
 async function phoneTradeFits(page) {
@@ -465,6 +385,18 @@ async function playoffsProblems(page, device, extremes) {
     return out;
 }
 
+/** On a laptop with nothing to change, the line that says so runs across and the best lineup
+ * starts at the left edge under it: no column left empty. */
+async function calmLineup(page, settings) {
+    if (settings.viewport.width < 900) return [];
+    const [line, best] = await Promise.all(
+        [".otl-fine", ".otl-lineup-right"].map((at) => page.locator(at).boundingBox()),
+    );
+    return Math.abs(line.x - best.x) < 2 && best.y > line.y && line.width > best.width
+        ? []
+        : ["the best lineup doesn't start under the line that says the lineup is fine"];
+}
+
 /** The screens: a page, what to do on it, and what shows it has its data. */
 function screens() {
     const list = [];
@@ -481,16 +413,8 @@ function screens() {
                     if (id === "trade") {
                         // One tap from the top to the analyzer, then one player from each
                         // side, then the analysis.
-                        // The check is what opens; each side's roster opens from its card.
-                        await page
-                            .getByRole("button", { name: "Find a trade", exact: true })
-                            .waitFor();
-                        // A card's button goes once its roster is open, so the second one first.
-                        await page
-                            .getByRole("button", { name: /^Add a player/ })
-                            .nth(1)
-                            .click();
-                        await page.getByRole("button", { name: /^Add a player/ }).click();
+                        // The check is what opens, with your roster (both on a laptop).
+                        await openRosters(page);
                         const phone = (page.viewportSize()?.width ?? 1000) <= 640;
                         for (const team of await page.locator(".otl-trade-team").all()) {
                             await team
@@ -599,18 +523,18 @@ function screens() {
                 );
                 await openTab(page, "Trades");
                 // (The button stands under a chosen player, so he is chosen first.)
-                await page.getByRole("button", { name: "Find a trade", exact: true }).waitFor();
-                await page
-                    .getByRole("button", { name: /^Add a player/ })
-                    .nth(1)
-                    .click();
+                await openRosters(page);
                 const theirs = page
                     .locator(".otl-trade-team")
                     .nth(1)
                     .locator("input[type=checkbox]");
                 // Six players are never all kickers and defenses, who have no button.
                 for (let k = 0; k < 6; k += 1) await theirs.nth(k).check();
-                await page.getByRole("button", { name: "Done", exact: true }).click();
+                await page
+                    .locator(".otl-trade-team")
+                    .nth(1)
+                    .getByRole("button", { name: "Done", exact: true })
+                    .click();
                 await page
                     .getByRole("button", { name: /^Find offers for him/ })
                     .first()
@@ -624,8 +548,12 @@ function screens() {
         path: "/league/",
         extremes: false,
         act: async (page) => {
-            await page.route("**/trade-ideas", (route) =>
-                json(route, { ...tradeIdeasWithOffers(), hidden: true, ideas: [] }),
+            // A league that keeps players gets no ideas, and the person's offers are read alone.
+            await page.route("**/trade-league**", (route) =>
+                json(route, { ...tradeLeague(), keepsPlayers: true }),
+            );
+            await page.route("**/trade-offers**", (route) =>
+                json(route, tradeIdeasWithOffers().offers),
             );
             await openTab(page, "Trades");
             await page.getByRole("heading", { name: "Your offers" }).waitFor();
@@ -643,10 +571,8 @@ function screens() {
             act: async (page) => {
                 await page.route("**/trade-ideas", (route) => json(route, body, status));
                 await openTab(page, "Trades");
-                // With ideas, they are behind the switch; when they can't be loaded there is
-                // only the check, and the reason shows below it.
-                if (status === 200)
-                    await page.getByRole("button", { name: "Find a trade", exact: true }).click();
+                // The ideas are behind the switch, and are asked for once it is opened.
+                await page.getByRole("button", { name: "Find a trade", exact: true }).click();
                 await page.getByText(text).waitFor();
             },
         });
@@ -766,9 +692,13 @@ function screens() {
                 ]),
             );
             // Without the practice draft `remember` saved, the page opens on its setup.
-            await page.evaluate(() => globalThis.localStorage.removeItem("ontheclock.practice.v1"));
+            await page.evaluate(() => {
+                globalThis.localStorage.removeItem("ontheclock.practice.v1");
+                // "Your league" follows the League page's choice: this ESPN league.
+                globalThis.localStorage.setItem("ontheclock.league.platform.v1", "espn");
+                globalThis.localStorage.setItem("ontheclock.league.espn.v1", "111");
+            });
             await page.reload();
-            await page.getByRole("radio", { name: "ESPN league" }).click();
             await page
                 .getByText(/Office League/)
                 .first()
@@ -785,6 +715,19 @@ function screens() {
                 await page.getByRole("button", { name: "Lineup", exact: true }).click();
                 await page.getByText("Your lineup is fine").waitFor();
             },
+            verify: extremes ? undefined : calmLineup,
+        });
+    for (const extremes of [false, true])
+        list.push({
+            name: `league-both-lineups${extremes ? "-extremes" : ""}`,
+            path: "/league/",
+            extremes,
+            act: async (page) => {
+                await page.getByRole("button", { name: "Lineup", exact: true }).click();
+                await page.getByRole("button", { name: "See both lineups" }).click();
+                await page.getByRole("table", { name: "Starters" }).waitFor();
+                await page.getByText("Both benches").click();
+            },
         });
     for (const extremes of [false, true])
         list.push({
@@ -797,6 +740,26 @@ function screens() {
                 await page.getByRole("heading", { name: "Who could go out" }).waitFor();
             },
         });
+    // A guillotine league's own pages: the week, the race on one page, and how it ended.
+    for (const extremes of [false, true])
+        for (const [name, tab, text, guillotine] of [
+            ["week-guillotine", "This week", /to survive this week/, true],
+            ["whos-left", "Who's left", "4 teams still in", true],
+            ["trades-guillotine", "Trades", /suggest trades in guillotine/, true],
+            ["week-knocked-out", "This week", "Knocked out in week 8", "out"],
+            ["lineup-knocked-out", "Lineup", /week 8/, "out"],
+            ["waivers-knocked-out", "Waivers", "The teams still in", "out"],
+        ])
+            list.push({
+                name: `league-${name}${extremes ? "-extremes" : ""}`,
+                path: "/league/",
+                extremes,
+                guillotine,
+                act: async (page) => {
+                    await openTab(page, tab);
+                    await page.getByText(text).first().waitFor();
+                },
+            });
     // The hosting is off: its own 404 (and a 502 page) on every call. No page may blame the
     // league, the Sleeper name or ESPN; each says the server is switched off.
     for (const [tab, platform, host] of [
@@ -851,7 +814,9 @@ function screens() {
             path: "/keepers/",
             extremes,
             act: async (page) => {
-                await page.getByText("Read my keepers from Sleeper").click();
+                await page
+                    .getByText(/^(Use another league or username|Read my keepers from Sleeper)$/)
+                    .click();
                 await page.getByLabel("League link or id").fill(LEAGUE);
                 await page.getByLabel("Your Sleeper username").fill("someone");
                 await page.getByRole("button", { name: "Read my league" }).click();

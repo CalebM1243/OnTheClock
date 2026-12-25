@@ -169,6 +169,12 @@ describe("the Auto-subs block", () => {
 });
 
 describe("the Lineup tab's words", () => {
+  it("never calls a best ball team's set lineup the best one", () => {
+    const text = view({ ...QUIET, bestBall: true });
+    expect(text).toContain("Sleeper counts your best lineup by itself");
+    expect(text).not.toContain("already has the most projected points");
+  });
+
   it("says what a doubtful player counts for, beside the number shown", () => {
     const hurt = { ...p("Doubt", 14, "Questionable"), counted: 8.8 };
     const text = view({
@@ -442,13 +448,38 @@ const SURVIVING: LineupOut = {
   oddsBest: null,
   survive: {
     teamsLeft: 3,
+    lastWeek: false,
     chanceSet: 0.93,
     chanceBest: 0.97,
     chanceIfTheyFix: null,
     teams: [
-      { team: "Rams", chanceOut: 0.64, mine: false },
-      { team: "Bears", chanceOut: 0.29, mine: false },
-      { team: "Little Lambs", chanceOut: 0.07, mine: true },
+      {
+        team: "Rams",
+        chanceOut: 0.64,
+        mine: false,
+        teamId: "1",
+        points: null,
+        projected: 100,
+        left: null,
+      },
+      {
+        team: "Bears",
+        chanceOut: 0.29,
+        mine: false,
+        teamId: "1",
+        points: null,
+        projected: 100,
+        left: null,
+      },
+      {
+        team: "Little Lambs",
+        chanceOut: 0.07,
+        mine: true,
+        teamId: "1",
+        points: null,
+        projected: 100,
+        left: null,
+      },
     ],
   },
 };

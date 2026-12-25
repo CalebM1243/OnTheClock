@@ -17,9 +17,62 @@ export function niceTicks(lo: number, hi: number, count = 4): number[] {
   return ticks;
 }
 
-/** A tick as text: whole numbers, thousands separated. */
+/** A tick as text, thousands separated: whole numbers, or as many digits as steps under 1
+ * need, so that two ticks never read the same. */
 export function tickText(value: number): string {
-  return Math.round(value).toLocaleString("en-US");
+  return value.toLocaleString("en-US", { maximumFractionDigits: 2 });
+}
+
+/** A chart narrower than this has room to name only a few of its lines. */
+const NARROW = 480;
+
+/** The lines a chart `width` wide names at their ends. With room, all of them. On a phone at
+ * most four: yours, the one picked, the first and the last of `ranked` (best first). */
+export function namedLines(
+  ranked: readonly number[],
+  width: number,
+  mine: number | null,
+  picked: number | null,
+): ReadonlySet<number> {
+  return width >= NARROW ? new Set(ranked) : mainLines(ranked, mine, picked);
+}
+
+/** Yours, the one picked, and the first and last of `ranked`: those that are in the league. */
+export function mainLines(
+  ranked: readonly number[],
+  mine: number | null,
+  picked: number | null,
+): ReadonlySet<number> {
+  const wanted = [mine, picked, ranked[0], ranked.at(-1)];
+  return new Set(wanted.filter((n): n is number => typeof n === "number" && ranked.includes(n)));
+}
+
+export interface EndLabel {
+  readonly team: number;
+  readonly y: number;
+}
+
+/** Heights for the labels at the lines' ends: those that would touch are nudged apart, down
+ * first, and back up when that passes `bottom`. */
+export function spreadLabels(
+  ends: readonly EndLabel[],
+  gap: number,
+  bottom: number,
+): ReadonlyMap<number, number> {
+  const rows = ends
+    .map(({ team, y }) => ({ team, y }))
+    .sort((a, b) => a.y - b.y || a.team - b.team);
+  for (let i = 1; i < rows.length; i++) {
+    const prev = rows[i - 1];
+    const row = rows[i];
+    if (prev && row && row.y - prev.y < gap) row.y = prev.y + gap;
+  }
+  for (let i = rows.length - 1; i >= 0; i--) {
+    const row = rows[i];
+    const below = rows[i + 1];
+    if (row) row.y = Math.min(row.y, below ? below.y - gap : bottom);
+  }
+  return new Map(rows.map((r) => [r.team, r.y]));
 }
 
 /** Draws at the size the screen gives it, so text keeps its size on a phone instead of
@@ -90,5 +143,6 @@ export const CHARTKIT_CSS = `
 .otc-legend-val { color: var(--ot-text); font-variant-numeric: tabular-nums; font-weight: 600; }
 .otc-grid { stroke: var(--ot-line); stroke-width: 1; }
 .otc-zero { stroke: var(--ot-axis); stroke-width: 1; }
+@media (forced-colors: active) { .ots-frame .otc-tick { fill: CanvasText; } }
 .otc-tick { fill: var(--ot-muted); font-size: var(--ot-text-xs); font-variant-numeric: tabular-nums; }
 `;

@@ -4,6 +4,7 @@
  * expected lineup, and how old the projections behind it are. Read-only.
  */
 import { Problem } from "../site/Problem";
+import { outOf } from "./guillotine-week";
 import { Figure } from "./TeamRow";
 import { Pic, PicturesFrom } from "./pics";
 import { Half, PlayerRow, Tag } from "./PlayerRow";
@@ -12,7 +13,7 @@ import { GoLink, type Go } from "./GoLink";
 import type { ComponentChildren, JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
-import type { WaiverAdvice, WaiverStream, WaiverTrend } from "../core/api.gen";
+import type { Guillotine, WaiverAdvice, WaiverStream, WaiverTrend } from "../core/api.gen";
 import { GetExtension } from "../ui/GetExtension";
 import { about, ifHePlays, shownPoints, sinceRead } from "./counted";
 import {
@@ -326,23 +327,17 @@ function MovesSection(props: {
         )}
       </p>
       <h2 id="otl-moves-title" tabIndex={-1}>
-        Week {advice.week} waiver moves
+        {movesTitle(advice)}
       </h2>
       {advice.resting?.map((line) => (
         <p key={line} class="otl-window">
           {line}
         </p>
       ))}
-      <IrNotices returns={advice.irReturns} />
+      <IrNotices returns={advice.irReturns} addsOff={advice.addsOff === true} />
       <LockNote hold={advice.lockHold} platform={props.go?.platform} />
       {advice.moves.length === 0 ? (
-        !advice.lockHold && (
-          <p>
-            {streamed(advice).length > 0
-              ? "No other pickup is worth a claim. The defense below is worth a look."
-              : "No add beats your roster by enough to be worth a claim this week."}
-          </p>
-        )
+        !advice.lockHold && <p>{noMovesText(advice)}</p>
       ) : (
         <ol class="otl-jobs">
           {advice.moves.map((move) => (
@@ -362,6 +357,21 @@ function MovesSection(props: {
       {props.children}
     </section>
   );
+}
+
+/** The moves card's title; a league with pickups switched off is told so (issue #1565). */
+function movesTitle(advice: WaiverAdvice): string {
+  return advice.addsOff === true
+    ? "Your league has pickups switched off"
+    : `Week ${advice.week} waiver moves`;
+}
+
+/** What the card says without a move. */
+function noMovesText(advice: WaiverAdvice): string {
+  if (advice.addsOff === true) return "Your commissioner can turn them back on in Sleeper.";
+  return streamed(advice).length > 0
+    ? "No other pickup is worth a claim. The defense below is worth a look."
+    : "No add beats your roster by enough to be worth a claim this week.";
 }
 
 /** Everything that explains the tab's numbers, each thing once, with Refresh. */
@@ -437,6 +447,7 @@ function MovesNote(props: { readonly advice: WaiverAdvice }): JSX.Element {
   const { moves, smallMoves, hasDefenders } = props.advice;
   // Missing from an answer saved or served before the field existed.
   const late = moves.some((move) => typeof move.weeksLeft === "number");
+  const span = props.advice.lastWeek === true ? "for this week" : "over the next few weeks";
   return (
     <>
       <Sure lineup={null} lateBid={late} platform={undefined} />
@@ -444,8 +455,8 @@ function MovesNote(props: { readonly advice: WaiverAdvice }): JSX.Element {
         {late
           ? "Moves come from projected points over the weeks left (only the next four while more than six teams are in), and each one assumes you win those above it. A bid is a quarter of the money you'd have left for a player who adds 2 or more points a week, else $1."
           : smallMoves
-            ? "Moves come from projected points over the next few weeks. Small gains are listed too. These moves have not been shown to beat the most active managers' own."
-            : "Moves come from projected points over the next few weeks. They are still being tested against real managers' waiver moves."}
+            ? `Moves come from projected points ${span}. Small gains are listed too. These moves have not been shown to beat the most active managers' own.`
+            : `Moves come from projected points ${span}. They are still being tested against real managers' waiver moves.`}
       </p>
       <p>
         This page never makes a claim for you. Check the news before you claim: a role can change
@@ -471,7 +482,8 @@ function AboutFor(props: {
     <AboutWaivers
       advice={props.advice}
       now={props.now}
-      out={props.out}
+      // Without pickups there are no moves to explain either.
+      out={props.out || props.advice.addsOff === true}
       onRefresh={props.onRefresh}
       readFailed={props.fresh?.failed === true}
       sources={props.sources ?? []}
@@ -479,7 +491,28 @@ function AboutFor(props: {
   );
 }
 
-export function AdviceView(props: {
+/** A knocked-out team: the teams still in and nothing else (issue #1463). */
+function OnlyTable(props: {
+  readonly league: Guillotine;
+  readonly fresh?: Fresh | undefined;
+}): JSX.Element {
+  return (
+    <div class="otl-wv">
+      <div class="otl-wv-head">
+        {props.fresh !== undefined && <Freshness read={props.fresh} what="newer moves" />}
+        <GuillotineSection league={props.league} />
+      </div>
+    </div>
+  );
+}
+
+export function AdviceView(props: Parameters<typeof PlayingView>[0]): JSX.Element {
+  const league = outOf(props.advice.guillotine);
+  if (league === null) return <PlayingView {...props} />;
+  return <OnlyTable league={league} fresh={props.fresh} />;
+}
+
+function PlayingView(props: {
   readonly advice: WaiverAdvice;
   readonly now: number;
   readonly onRefresh: () => void;
@@ -788,6 +821,8 @@ export function LockNote(props: {
 function IrNotices(props: {
   /** Missing from an answer saved or served before the field existed. */
   readonly returns: WaiverAdvice["irReturns"] | undefined;
+  /** Nobody can be added in this league anyway, so that is no reason to do it. */
+  readonly addsOff: boolean;
 }): JSX.Element {
   return (
     <>
@@ -795,13 +830,18 @@ function IrNotices(props: {
         <p key={back.player.playerId} class="otl-ir">
           {back.drop?.playerId === back.player.playerId ? (
             <>
-              <strong>Drop {back.player.name}</strong>. He may not stay in IR, your roster has no
-              room for him, and you can't add anyone while he's there.
+              <strong>Drop {back.player.name}</strong>.{" "}
+              {props.addsOff
+                ? "He may not stay in IR, and your roster has no room for him."
+                : "He may not stay in IR, your roster has no room for him, and you can't add anyone while he's there."}
             </>
           ) : (
             <>
-              <strong>Move {back.player.name} out of IR</strong>. He may not stay there, and you
-              can't add anyone until he's out.{irRoom(back)}
+              <strong>Move {back.player.name} out of IR</strong>.{" "}
+              {props.addsOff
+                ? "He may not stay there."
+                : "He may not stay there, and you can't add anyone until he's out."}
+              {irRoom(back)}
             </>
           )}
         </p>

@@ -7,6 +7,7 @@ import {
   HOST_ID,
   MAX_PORT_FAILURES,
   Overlay,
+  RENEW_WAIT_MS,
   draftIdFromUrl,
   type OverlayDeps,
   type WorkerPort,
@@ -1199,5 +1200,130 @@ describe("Overlay on a finished draft", () => {
     await r.changeTeam(2);
     expect(r.ports).toHaveLength(2);
     expect(r.port.said).toContainEqual({ kind: "watch", draftId: "123", slot: 2 });
+  });
+});
+
+describe("Overlay follows the team when the draft order changes", () => {
+  /** A live message whose board puts manager `who` in column `column` and another
+   * manager in the column `who` left (or none: `who` gone). */
+  function reshuffled(order: Record<string, string>): ToPage {
+    const live = demoMessages(demo()).find((m) => m.type === "live")!;
+    const context = { ...live.snapshot.context, slotToManagerId: order };
+    return { kind: "message", message: { ...live, snapshot: { ...live.snapshot, context } } };
+  }
+  const watched = (r: Rig): (number | null)[] =>
+    r.port.said.flatMap((m) => (m.kind === "watch" ? [m.slot] : []));
+
+  it("remembers who holds the chosen column, then goes where they go", async () => {
+    const r = rig();
+    r.storage.data = { slots: { "123": 3 } };
+    await r.start();
+    r.port.send({ kind: "status", status: { phase: "open" } });
+    r.port.send(reshuffled({ "3": "mine", "10": "other" }));
+    await settle();
+    expect(r.storage.data.managers).toEqual({ "123": "mine" });
+    r.port.send(reshuffled({ "10": "mine", "3": "other" }));
+    await settle();
+    expect(watched(r)).toEqual([3, 10]);
+    expect(r.storage.data.slots).toEqual({ "123": 10 });
+    await r.see("The draft order changed: your first pick is now 1.10.");
+    // The same board again changes nothing.
+    r.port.send(reshuffled({ "10": "mine", "3": "other" }));
+    expect(watched(r)).toEqual([3, 10]);
+  });
+
+  it("uses the manager saved earlier, even if the order changed while the page was closed", async () => {
+    const r = rig();
+    r.storage.data = { slots: { "123": 3 }, managers: { "123": "mine" } };
+    await r.start();
+    r.port.send(reshuffled({ "10": "mine", "3": "other" }));
+    await settle();
+    expect(watched(r)).toEqual([3, 10]);
+  });
+
+  it("asks for the team again when the manager has left the draft", async () => {
+    const r = rig();
+    r.storage.data = { slots: { "123": 3 }, managers: { "123": "mine" } };
+    await r.start();
+    r.port.send(reshuffled({ "3": "other" }));
+    await settle();
+    expect(watched(r)).toEqual([3, null]);
+    expect(r.storage.data.slots).toEqual({});
+    expect(r.storage.data.managers).toEqual({});
+    await r.see("no longer in this draft");
+  });
+
+  it("forgets the old manager when the person picks another team by hand", async () => {
+    const r = rig();
+    r.storage.data = { slots: { "123": 7 } };
+    await r.start();
+    r.feed();
+    await settle();
+    expect(Object.keys(r.storage.data.managers as object)).toEqual(["123"]);
+    await r.changeTeam(5);
+    expect(r.storage.data.slots).toEqual({ "123": 5 });
+    expect(r.storage.data.managers ?? {}).toEqual({});
+  });
+});
+
+describe("Overlay when a room's feed is renewed", () => {
+  let feed = "espn-a";
+  let room = "77/2027/4";
+
+  async function open() {
+    feed = "espn-a";
+    room = "77/2027/4";
+    const r = rig({ draftId: () => feed, room: () => room, defaultSlot: () => 1 });
+    await r.start();
+    r.feed();
+    await r.see("Live");
+    return r;
+  }
+  const watches = (port: Port) => port.said.filter((m) => m.kind === "watch");
+
+  it("keeps the panel, what is open and the chosen team", async () => {
+    const r = await open();
+    await r.changeTeam(5);
+    r.feed();
+    (await r.button("Opponents")).click();
+    await settle();
+    const host = r.host;
+    const shown = r.text;
+    feed = "espn-b";
+    r.overlay.sync();
+    await settle();
+    expect(r.host).toBe(host);
+    expect(r.ports).toHaveLength(1);
+    expect(watches(r.port).at(-1)).toEqual({ kind: "watch", draftId: "espn-b", slot: 5 });
+    expect((r.storage.data.slots as Record<string, number>)["espn-b"]).toBe(5);
+    expect(r.text.length).toBeGreaterThan(shown.length / 2);
+  });
+
+  it("asks once, for the last of two new ids", async () => {
+    const r = await open();
+    const before = watches(r.port).length;
+    feed = "espn-b";
+    feed = "espn-c";
+    r.overlay.sync();
+    r.overlay.sync();
+    expect(watches(r.port).slice(before)).toEqual([{ kind: "watch", draftId: "espn-c", slot: 1 }]);
+  });
+
+  it("builds again for another room", async () => {
+    const r = await open();
+    const host = r.host;
+    feed = "espn-b";
+    room = "78/2027/4";
+    r.overlay.sync();
+    await settle();
+    expect(r.host).not.toBe(host);
+  });
+
+  it("says it is reconnecting when the new feed stays silent", async () => {
+    const r = await open();
+    feed = "espn-b";
+    r.overlay.sync();
+    r.timers.advance(RENEW_WAIT_MS);
+    await r.see("Reconnecting");
   });
 });

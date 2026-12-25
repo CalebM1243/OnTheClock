@@ -46,6 +46,8 @@ once games are played (a Refresh reads them again). Nobody's roster is in it."""
 LEAGUE_PARTS = ("league_id", "status", "settings", "scoring_settings", "roster_positions")
 """What an entry of a user's league list must hold to stand for the league itself: Sleeper
 sends the same object in both."""
+BRACKET_SECONDS = 600.0
+"""A league's playoff bracket: it changes once a week, when a round's games are final."""
 UNKNOWN_LEAGUES = 20
 UNKNOWN_WINDOW_SECONDS = 600.0
 """An account that asks for this many league numbers Sleeper doesn't know within this
@@ -75,6 +77,7 @@ RULES: tuple[Rule, ...] = (
     Rule(re.compile(r"/league/\d+/rosters"), LEAGUE_SECONDS, "rosters"),
     Rule(re.compile(r"/league/\d+/matchups/\d{1,2}"), LEAGUE_SECONDS, "matchups"),
     Rule(re.compile(r"/league/\d+/transactions/\d{1,2}"), LEAGUE_SECONDS, "transactions"),
+    Rule(re.compile(r"/league/\d+/winners_bracket"), BRACKET_SECONDS, "bracket"),
 )
 
 _FRESH: ContextVar[bool] = ContextVar("ontheclock_sleeper_read_fresh", default=False)

@@ -5,9 +5,10 @@
  */
 import { SignInPage, useSignedOut } from "../site/SignInGate";
 import type { JSX } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useContext, useEffect, useRef, useState } from "preact/hooks";
 
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
+import { Back } from "./Back";
 import { parseDeepLink } from "./deep-link";
 import {
   rememberEspn,
@@ -33,10 +34,12 @@ import {
 import { KeyContext, LockContext } from "./NeedsKey";
 import { StartPage } from "./StartPage";
 import { OpponentsGate } from "./OpponentsGate";
+import { BOTH_LABEL, BothContext, bothOver, splitBoth } from "./both";
 import { TabBar } from "./TabBar";
+import { scrollWhenTall, toTabTop } from "./tab-scroll";
 import type { TabProps } from "./types";
 import { AllLeaguesPage, loadAllLeagues } from "./more-loader";
-import { Back, MORE_ID, MORE_TITLE_ID, MoreList } from "./MoreList";
+import { MORE_ID, MORE_TITLE_ID, MoreList } from "./MoreList";
 import { FIRST_TAB, MAIN_TABS, TABS, isMoreTab } from "./tabs";
 import type { LeagueAppProps } from "./types";
 import { PageHeader } from "../site/PageHeader";
@@ -46,9 +49,10 @@ import { SiteFooter } from "../ui/SiteNav";
 export type { LeagueAppProps } from "./types";
 export { AdviceView, autoRefreshMs, trendWorth } from "./Waivers";
 
-/** A page to open: a tab, the More list or all your leagues. Anything else opens the first
- * tab. */
+/** A page to open: a tab (with both lineups over it or not), the More list or all your
+ * leagues. Anything else opens the first tab. */
 function knownTab(id: string | null | undefined): string {
+  if (typeof id === "string" && splitBoth(id).both) return id;
   return id === MORE_ID || id === LEAGUES_ID || TABS.some((tab) => tab.id === id)
     ? (id as string)
     : FIRST_TAB.id;
@@ -58,24 +62,57 @@ function knownTab(id: string | null | undefined): string {
  * visit opens on all leagues for someone in two or more. */
 function useOpenTab(props: LeagueAppProps, linkedTab: string | null) {
   const { tabHistory, storage } = props;
-  const [view, setView] = useState<string>(() => {
+  const [page, setPage] = useState<string>(() => {
     const fresh = hasSeveral(storage) ? LEAGUES_ID : FIRST_TAB.id;
     const start = linkedTab ?? tabHistory?.current() ?? fresh;
     // Kept in the entry, so Back comes back here and not to the first tab.
     if (start === LEAGUES_ID) tabHistory?.replace(start);
     return knownTab(start);
   });
-  useEffect(() => tabHistory?.listen((tab) => setView(knownTab(tab))), [tabHistory]);
+  // The page the latest draw shows: Back onto the same one (the player view closing) must
+  // not move the page.
+  const drawn = useRef(page);
+  drawn.current = page;
+  const moving = useRef<(() => void) | null>(null);
+  /** Ends the scroll still going on, then starts the next one. */
+  const move = (start: () => (() => void) | null): void => {
+    moving.current?.();
+    moving.current = start();
+  };
+  useEffect(() => {
+    const stop = tabHistory?.listen((tab, y) => {
+      const next = knownTab(tab);
+      if (next !== drawn.current) move(() => (y === undefined ? null : scrollWhenTall(y)));
+      setPage(next);
+    });
+    return () => {
+      move(() => null);
+      stop?.();
+    };
+  }, [tabHistory]);
   const open = (id: string): void => {
-    if (id === view) return;
+    if (id === page) return;
     tabHistory?.push(id);
-    setView(id);
+    setPage(id);
   };
   const show = (id: string): void => {
     tabHistory?.replace(id);
-    setView(id);
+    setPage(id);
   };
-  return { view, open, show };
+  /** A tap on the tab row: with the row stuck, the new tab starts at its top. */
+  const pick = (id: string, frame: HTMLElement | null): void => {
+    if (id === page) return;
+    open(id);
+    move(() => toTabTop(frame));
+  };
+  const { tab: view, both: shown } = splitBoth(page);
+  const both = {
+    shown,
+    open: () => open(bothOver(view)),
+    close: () => open(view),
+    gone: () => show(view),
+  };
+  return { view, open, show, pick, both };
 }
 
 /** The name of an open page: a tab's label, or "More" for the list. */
@@ -85,7 +122,12 @@ function tabLabel(view: string): string {
 }
 
 function ViewTitle({ view }: { readonly view: string }): JSX.Element {
-  return <PageTitle id={view === MORE_ID ? MORE_TITLE_ID : undefined}>{tabLabel(view)}</PageTitle>;
+  const both = useContext(BothContext)?.shown === true;
+  return (
+    <PageTitle id={view === MORE_ID ? MORE_TITLE_ID : undefined}>
+      {both ? BOTH_LABEL : tabLabel(view)}
+    </PageTitle>
+  );
 }
 
 /** The page's title (the open tab's name) over the four tab buttons. */
@@ -106,7 +148,7 @@ function useTabTitle(view: string): void {
 }
 
 /** The heading a page opened from More (or by a jump) puts keyboard focus on. */
-const PAGE_HEADING = ".otl-tabs ~ h2, .otl-tabs ~ * h2:not(.ots-problem-title)";
+const PAGE_HEADING = ".otl-stick ~ h2, .otl-stick ~ * h2:not(.ots-problem-title)";
 const FOCUS_WAIT_MS = 5000;
 
 /**
@@ -127,7 +169,7 @@ function usePageFocus(view: string, frame: { readonly current: HTMLElement | nul
     const find = (): HTMLElement | null =>
       (view === MORE_ID ? root.querySelector<HTMLElement>(`#${MORE_TITLE_ID}`) : null) ??
       Array.from(root.querySelectorAll<HTMLElement>(PAGE_HEADING)).find(
-        (h) => h.closest("footer") === null,
+        (h) => h.closest("footer, [hidden]") === null,
       ) ??
       null;
     const focusIt = (heading: HTMLElement): void => {
@@ -227,16 +269,21 @@ function useLeagueName(
 /** What the open page shows: the More list, or a tab (with a way back to More when it
  * was opened from there). */
 function OpenPage(
-  props: TabProps & { readonly view: string; readonly onOpen: (id: string) => void },
+  props: TabProps & {
+    readonly view: string;
+    readonly onOpen: (id: string) => void;
+    readonly onReplace: (id: string) => void;
+  },
 ): JSX.Element {
-  const { view, onOpen, ...shared } = props;
-  if (view === MORE_ID) return <MoreList onPick={onOpen} />;
+  const { view, onOpen, onReplace, ...shared } = props;
+  if (view === MORE_ID) return <MoreList {...shared} onPick={onOpen} />;
   return (
     <>
       {isMoreTab(view) && <Back to="More" onBack={() => onOpen(MORE_ID)} />}
       <OpponentsGate
         {...shared}
         onOpenTab={onOpen}
+        onReplaceTab={onReplace}
         tab={TABS.find((tab) => tab.id === view) ?? FIRST_TAB}
       />
     </>
@@ -415,7 +462,7 @@ function LeaguePage(
   const [switching, setSwitching] = useState(false);
   const [starting, setStarting] = useState(platform === "sleeper" && choice === null);
   const several = useSeveral(props, token);
-  const { view, open, show } = useOpenTab(props, startLink?.tab ?? null);
+  const { view, open, show, pick, both } = useOpenTab(props, startLink?.tab ?? null);
   const { frame, openPage, readAgain } = usePageBehaviour(view, open);
   const [epoch, setEpoch] = useState(0); // league changes and tapped alerts: tabs read again
   const changed = (): void => {
@@ -434,6 +481,7 @@ function LeaguePage(
     changed();
   };
   const at = { platform, token, onKey: useKey };
+  const ways = { view, onOpen: openPage, onReplace: show };
   const chooser: ChooserProps = {
     ...at,
     serverUrl,
@@ -472,7 +520,7 @@ function LeaguePage(
         ) : needsLeague ? (
           <StartPage {...chooser} />
         ) : (
-          <>
+          <BothContext.Provider value={both}>
             <LeagueBar
               {...chooser}
               onAll={onAll}
@@ -482,9 +530,9 @@ function LeaguePage(
             >
               <ViewTitle view={view} />
             </LeagueBar>
-            <Tabs view={view} onPick={open} />
-            <OpenPage key={epoch} {...props} {...at} view={view} onOpen={openPage} />
-          </>
+            <Tabs view={view} onPick={(id) => pick(id, frame.current)} />
+            <OpenPage key={epoch} {...props} {...at} {...ways} />
+          </BothContext.Provider>
         )}
         <SiteFooter />
       </div>

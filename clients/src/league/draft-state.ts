@@ -5,7 +5,7 @@
  * league is told from what the extension last sent. No browser globals here.
  */
 import type { EspnLeagueKept } from "../core/api.gen";
-import { request, type LeagueFetch } from "./load";
+import { request, TOO_MANY, type LeagueFetch } from "./load";
 
 /** How long the tabs wait for the league's state: a slow or failing read must cost the
  * tab next to nothing, and then it loads as before. */
@@ -32,7 +32,55 @@ export interface SleeperLeagueRead {
   readonly draftSlot: number | null;
 }
 
+/** Why a league could not be read, when the reason is something the person can act on:
+ * not signed in (the server answered 401/403), the server couldn't be reached or is off,
+ * or too many tries (429). Anything else is just "couldn't be read" (`null`). */
+export interface LeagueProblem {
+  readonly problem: "signin" | "offline" | "busy";
+  /** The server-side words for `offline` and `busy`, as the League tabs already say them. */
+  readonly message: string;
+}
+
+/** True for a league that was read (not a {@link LeagueProblem}). */
+export function wasRead(got: SleeperLeagueRead | LeagueProblem | null): got is SleeperLeagueRead {
+  return got !== null && "state" in got;
+}
+
 const DRAFT_ID = /^\d{1,25}$/;
+
+/** A Sleeper league's state, with the reason when it can't be read and the person can act
+ * on it. `null`: can't be read for any other reason (never throws). */
+export async function loadSleeperLeague(
+  fetchFn: LeagueFetch,
+  baseUrl: string,
+  token: string,
+  leagueId: string,
+  timeoutMs = STATE_TIMEOUT_MS,
+  user: string | null = null,
+): Promise<SleeperLeagueRead | LeagueProblem | null> {
+  const result = await request<{ kind: "ok"; read: SleeperLeagueRead | LeagueProblem | null }>(
+    fetchFn,
+    baseUrl,
+    token,
+    `/api/v1/sleeper/leagues/${encodeURIComponent(leagueId)}/format${
+      user === null ? "" : `?user=${encodeURIComponent(user)}`
+    }`,
+    async (answer) => {
+      if (answer.status === 401 || answer.status === 403) {
+        return { kind: "ok", read: { problem: "signin", message: "" } };
+      }
+      if (answer.status === 429) {
+        return { kind: "ok", read: { problem: "busy", message: TOO_MANY } };
+      }
+      if (answer.status !== 200) return { kind: "ok", read: null };
+      return { kind: "ok", read: readState(await answer.json()) };
+    },
+    timeoutMs,
+  );
+  if ("read" in result) return result.read;
+  // The server is off or couldn't be reached (`request` words both), not "your league".
+  return result.kind === "problem" ? { problem: "offline", message: result.message } : null;
+}
 
 /** A Sleeper league's state; `null` when it can't be read (the tabs then do as before). */
 export async function loadSleeperState(
@@ -43,20 +91,8 @@ export async function loadSleeperState(
   timeoutMs = STATE_TIMEOUT_MS,
   user: string | null = null,
 ): Promise<SleeperLeagueRead | null> {
-  const result = await request<{ kind: "ok"; read: SleeperLeagueRead | null }>(
-    fetchFn,
-    baseUrl,
-    token,
-    `/api/v1/sleeper/leagues/${encodeURIComponent(leagueId)}/format${
-      user === null ? "" : `?user=${encodeURIComponent(user)}`
-    }`,
-    async (answer) => {
-      if (answer.status !== 200) return { kind: "ok", read: null };
-      return { kind: "ok", read: readState(await answer.json()) };
-    },
-    timeoutMs,
-  );
-  return "read" in result ? result.read : null;
+  const got = await loadSleeperLeague(fetchFn, baseUrl, token, leagueId, timeoutMs, user);
+  return wasRead(got) ? got : null;
 }
 
 /** A seat in the draft order: a whole number from 1 to 64, else `null`. */

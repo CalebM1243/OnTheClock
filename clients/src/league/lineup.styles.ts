@@ -1,5 +1,6 @@
 /** The Lineup tab's own styles (after the league page's shared ones). */
 export const LINEUP_CSS = `
+.otl-anyway { margin: var(--ot-space-2) 0 0; font-size: var(--ot-text-lg); }
 .otl-lineup, .otl-wv, .otl-lineup-left, .otl-lineup-right, .otl-lineup-low { display: flex; flex-direction: column; gap: var(--ot-space-3); min-width: 0; }
 .otl-wv-left, .otl-wv-right { display: flex; flex-direction: column; gap: var(--ot-space-3); min-width: 0; }
 .otl-wv-head { display: flex; flex-direction: column; gap: var(--ot-space-3); }
@@ -34,6 +35,16 @@ export const LINEUP_CSS = `
   .otl-lineup[data-wide="true"] > .otl-lineup-right { grid-row: 3; }
   .otl-lineup[data-wide="true"] > .otl-lineup-low { grid-column: 3; grid-row: 3; }
 }
+/* Nothing to change: that line runs across, and the best lineup takes the wide side, so no
+   column is left empty under one sentence. */
+@media (min-width: 900px) {
+  .otl-lineup[data-wide="true"]:has(> .otl-lineup-left > .otl-fine:only-child) { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); grid-template-rows: none; }
+  .otl-lineup[data-wide="true"]:has(> .otl-lineup-left > .otl-fine:only-child) > .otl-lineup-left { grid-column: 1 / -1; }
+  .otl-lineup[data-wide="true"]:has(> .otl-lineup-left > .otl-fine:only-child) > .otl-lineup-right { grid-column: 1; grid-row: 4; }
+  .otl-lineup[data-wide="true"]:has(> .otl-lineup-left > .otl-fine:only-child) > .otl-lineup-low { grid-column: 2; grid-row: 4; }
+  .otl-lineup[data-wide="true"]:has(> .otl-lineup-left > .otl-fine:only-child):has(> .otl-lineup-low:empty) > .otl-lineup-right { grid-column: 1 / -1; }
+  .ots-frame .otl-lineup-left > .otl-fine:only-child { max-width: none; }
+}
 .otl-lineup p.ots-card { margin: 0; }
 .otl-notes:empty { display: none; }
 .otl-lineup-about { grid-column: 1 / -1; }
@@ -59,6 +70,15 @@ export const LINEUP_CSS = `
 section.otl-danger { border: 2px solid var(--ot-bad); }
 .ots-card .otl-warning { margin: 0 0 var(--ot-space-3); color: var(--ot-bad); font-weight: 700; }
 .otl-mine td { font-weight: 700; }
+.ots-card .otl-risks { list-style: none; margin: 0; padding: 0; }
+.otl-risk { display: flex; align-items: center; gap: var(--ot-space-3); min-height: 48px; padding: var(--ot-space-2) 0; border-top: 1px solid var(--ot-line); }
+.otl-risk:first-child { border-top: 0; }
+.otl-risk-who { display: flex; flex: 1; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.otl-risk-who small, .otl-risk-chance small { color: var(--ot-muted); font-size: var(--ot-text-sm); font-weight: 400; }
+.otl-risk.otl-mine { font-weight: 700; }
+.otl-risk-pts, .otl-risk-chance { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.otl-risk-pts { min-width: 3.2em; }
+.otl-risk-chance { min-width: 5.5em; }
 .ots-card .otl-line { margin: 0 0 var(--ot-space-1); overflow-wrap: anywhere; }
 .ots-card .otl-effect { margin: 0; color: var(--ot-muted); font-size: var(--ot-text-sm); font-variant-numeric: tabular-nums; }
 .ots-card .otl-face-line { display: flex; align-items: center; }
@@ -121,7 +141,7 @@ section.otl-danger { border: 2px solid var(--ot-bad); }
   /* What follows a name stays together: where it does not fit, it all goes under the name. */
   .otl-row-words .op-meta { flex-shrink: 0; max-width: 100%; }
 }
-@media (min-width: 900px) { .otl-rows { display: grid; grid-template-columns: 1fr 1fr; column-gap: var(--ot-space-8); } }
+@media (min-width: 700px) { .otl-rows { display: grid; grid-template-columns: 1fr 1fr; column-gap: var(--ot-space-8); } }
 .otl-seat-who { min-width: 0; }
 .otl-notes > * { margin: 0 0 var(--ot-space-2); font-size: var(--ot-text-sm); color: var(--ot-muted); }
 .otl-alertlink { background: none; border: 0; padding: 0 var(--ot-space-1); min-height: 44px; flex: none; color: var(--ot-link); font: inherit; font-size: var(--ot-text-sm); text-decoration: underline; cursor: pointer; }

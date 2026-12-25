@@ -117,6 +117,8 @@ describe("a followed draft opens on the person's own team", () => {
     last().feed();
     expect(await screen.findByText("You're on the clock")).toBeTruthy();
     expect(screen.queryByText("Which team is yours?")).toBeNull();
+    // The page has a title for someone who can't see it.
+    expect(screen.getByRole("heading", { level: 1, name: "Live draft" })).toBeTruthy();
   });
 
   it("says it is finding the team, with no team to tap, until the answer comes", async () => {
@@ -142,7 +144,7 @@ describe("a followed draft opens on the person's own team", () => {
     await waitFor(() => expect(store.saved.slots).toEqual({ [DRAFT]: 9 }));
     await waitFor(() => expect(last().options.hello).toMatchObject({ slot: 9 }));
     // The button's own read asks nothing about the person.
-    expect(readLeague.mock.calls[0]).toEqual([LEAGUE, TOKEN]);
+    expect(readLeague.mock.calls[0]?.slice(0, 3)).toEqual([LEAGUE, TOKEN, undefined]);
   });
 });
 

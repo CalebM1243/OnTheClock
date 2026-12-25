@@ -273,6 +273,8 @@ try {
             ...done,
             "ontheclock.ready.v1": JSON.stringify({ ...ready, facts: {} }),
         });
+        // Said only once ESPN has been read (#1128), so wait for that read.
+        await none.page.getByText("No date set on ESPN yet").waitFor({ timeout: WAIT });
         check(/No date set on ESPN yet/.test(await text(none.page)), `${name}: no date says so`);
         await none.context.close();
     }

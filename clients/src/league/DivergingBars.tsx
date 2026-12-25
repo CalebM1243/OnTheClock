@@ -1,6 +1,7 @@
-/** Bars either side of a zero line, one row per team. Made of ordinary HTML so a long
- * team name wraps instead of being cut and a value label always has room, however
- * large the number: the longest bar stops short of the edge by the label's width. */
+/** Bars either side of a zero line, one row per team: name, bar, value. The zero line stands
+ * where the numbers put it, so no width is kept for a side that has little or nothing. Made
+ * of ordinary HTML so a long team name wraps instead of being cut, and the values have a
+ * column of their own, however large the number. */
 import type { JSX } from "preact";
 
 import { TeamDisc } from "../site/TeamDisc";
@@ -11,20 +12,38 @@ export interface BarRow {
   readonly key: number;
   readonly name: string;
   readonly value: number;
-  /** The text at the bar's end, with its sign. */
+  /** The value in words, with its sign. */
   readonly text: string;
 }
 
-/** Fraction (0..1) of the available length for a value; a bar never vanishes. */
+/** Length of a value's bar as a fraction (0..1) of its side, whose longest is `biggest`. */
 export function barFraction(value: number, biggest: number): number {
   if (value === 0) return 0;
   return Math.min(1, Math.abs(value) / Math.max(biggest, 1e-9));
 }
 
-/** Room in ems the value labels need at a bar's end: the longest text, at most 0.62 em a
- * character, plus a gap. */
+/** The largest loss and the largest gain, both as positive numbers (0: none on that side).
+ * The two sides share the width in this proportion, which keeps one scale for both. */
+export function sidesOf(values: readonly number[]): {
+  readonly loss: number;
+  readonly gain: number;
+} {
+  return { loss: Math.max(0, ...values.map((v) => -v)), gain: Math.max(0, ...values) };
+}
+
+/** Room in ems the column of values needs: the longest text, at most 0.62 em a character,
+ * plus a gap. */
 export function labelReserve(texts: readonly string[]): number {
   return Math.max(3, ...texts.map((t) => t.length)) * 0.62 + 0.8;
+}
+
+/** The two columns either side of the zero line. A side in use never closes completely, so
+ * its shortest bar shows; without any loss the line stands at the left. */
+export function sideColumns(values: readonly number[]): string {
+  const { loss, gain } = sidesOf(values);
+  if (loss === 0) return "1px minmax(0, 1fr)";
+  const left = loss / (loss + gain);
+  return `minmax(4px, ${left.toFixed(4)}fr) minmax(4px, ${(1 - left).toFixed(4)}fr)`;
 }
 
 export function DivergingBars(props: {
@@ -32,8 +51,10 @@ export function DivergingBars(props: {
   readonly summary: string;
 }): JSX.Element {
   const { rows } = props;
+  const values = rows.map((r) => r.value);
+  const { loss, gain } = sidesOf(values);
+  const columns = sideColumns(values);
   const reserve = labelReserve(rows.map((r) => r.text));
-  const biggest = Math.max(1e-9, ...rows.map((r) => Math.abs(r.value)));
   return (
     <ul
       class="otc-bars"
@@ -42,28 +63,21 @@ export function DivergingBars(props: {
     >
       {rows.map((row) => {
         const up = row.value >= 0;
-        const fraction = barFraction(row.value, biggest);
+        const length = barFraction(row.value, up ? gain : loss) * 100;
         const bar = (
           <span
             class={`otc-bar ${up ? "otc-pos" : "otc-neg"}`}
-            style={{ width: `calc((100% - var(--otc-reserve, 4em)) * ${fraction.toFixed(4)})` }}
-            aria-hidden="true"
+            style={{ width: `${length.toFixed(2)}%` }}
           />
         );
-        const value = <span class="otc-val">{row.text}</span>;
         return (
           <li key={row.key} class="otc-row">
             <TeamDisc team={row.key} name={row.name} size="s" />
             <span class="otc-name">{row.name}</span>
-            <span class="otc-track">
-              <span class="otc-half otc-left">
-                {up ? null : value}
-                {up ? null : bar}
-              </span>
-              <span class="otc-half otc-right">
-                {up ? bar : null}
-                {up ? value : null}
-              </span>
+            <span class="otc-val">{row.text}</span>
+            <span class="otc-track" style={{ gridTemplateColumns: columns }} aria-hidden="true">
+              <span class="otc-half otc-left">{up ? null : bar}</span>
+              <span class="otc-half otc-right">{up ? bar : null}</span>
             </span>
           </li>
         );
@@ -74,15 +88,23 @@ export function DivergingBars(props: {
 
 export const BARS_CSS = `${CHARTKIT_CSS}
 .otc-bars { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
-.otc-row { display: grid; grid-template-columns: 28px minmax(6em, 30%) 1fr; align-items: center; gap: 10px; min-height: 40px; padding: 4px 0; box-sizing: border-box; }
+.otc-row { display: grid; grid-template-columns: 28px minmax(6em, 30%) minmax(0, 1fr) var(--otc-reserve, 4em); align-items: center; gap: 10px; min-height: 40px; padding: 4px 0; box-sizing: border-box; }
 .otc-name { color: var(--ot-text); font-size: var(--ot-text-sm); font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
-.otc-track { display: grid; grid-template-columns: 1fr 1fr; align-items: center; min-height: 26px; }
-.otc-half { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.otc-track { grid-area: 1 / 3; display: grid; align-items: center; min-height: 26px; }
+.otc-half { display: flex; align-items: center; min-width: 0; min-height: inherit; }
 .otc-left { justify-content: flex-end; border-right: 1px solid var(--ot-axis); }
 .otc-right { justify-content: flex-start; }
 .otc-bar { height: 16px; min-width: 2px; flex: none; }
 .otc-pos { background: var(--ot-gain); border-radius: 0 4px 4px 0; }
 .otc-neg { background: var(--ot-loss); border-radius: 4px 0 0 4px; }
-.otc-val { color: var(--ot-text); font-family: var(--ot-font-head); font-size: var(--ot-text-md); font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
-@media (max-width: 480px) { .otc-row { grid-template-columns: 28px minmax(5em, 40%) 1fr; gap: var(--ot-space-2); } }
+.otc-val { grid-area: 1 / 4; text-align: right; color: var(--ot-text); font-family: var(--ot-font-head); font-size: var(--ot-text-md); font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* A phone: the bar under the name, so it has the row's whole width. */
+@media (max-width: 480px) {
+  .otc-row { grid-template-columns: 28px minmax(0, 1fr) auto; gap: 2px var(--ot-space-2); min-height: 52px; }
+  .otc-row .ots-team { grid-row: 1 / 3; }
+  .otc-val { grid-area: 1 / 3; }
+  .otc-track { grid-area: 2 / 2 / 3 / 4; min-height: 16px; }
+  .otc-bar { height: 12px; }
+}
+@media (forced-colors: active) { .otc-bar { forced-color-adjust: none; background: CanvasText; } }
 `;

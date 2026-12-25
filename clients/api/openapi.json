@@ -198,6 +198,11 @@
       "title": "Devices",
       "type": "integer"
      },
+     "draftReminders": {
+      "default": false,
+      "title": "Draftreminders",
+      "type": "boolean"
+     },
      "leagues": {
       "items": {
        "$ref": "#/components/schemas/WatchedOut"
@@ -285,6 +290,11 @@
      },
      "allWaivers": {
       "title": "Allwaivers",
+      "type": "boolean"
+     },
+     "draftReminders": {
+      "default": false,
+      "title": "Draftreminders",
       "type": "boolean"
      },
      "leagues": {
@@ -1447,6 +1457,18 @@
       "title": "Kind",
       "type": "string"
      },
+     "money": {
+      "default": false,
+      "title": "Money",
+      "type": "boolean",
+      "x-omitted": true
+     },
+     "picks": {
+      "default": 0,
+      "title": "Picks",
+      "type": "integer",
+      "x-omitted": true
+     },
      "sides": {
       "items": {
        "$ref": "#/components/schemas/CardSideOut"
@@ -2522,6 +2544,46 @@
     "title": "DraftType",
     "type": "string"
    },
+   "DraftsIn": {
+    "additionalProperties": false,
+    "properties": {
+     "on": {
+      "title": "On",
+      "type": "boolean"
+     },
+     "timeZone": {
+      "default": "",
+      "pattern": "^[A-Za-z0-9_+/-]{0,64}$",
+      "title": "Timezone",
+      "type": "string"
+     },
+     "username": {
+      "default": "",
+      "pattern": "^[A-Za-z0-9_]{0,40}$",
+      "title": "Username",
+      "type": "string"
+     }
+    },
+    "required": [
+     "on"
+    ],
+    "title": "DraftsIn",
+    "type": "object"
+   },
+   "DraftsOut": {
+    "additionalProperties": false,
+    "properties": {
+     "draftReminders": {
+      "title": "Draftreminders",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "draftReminders"
+    ],
+    "title": "DraftsOut",
+    "type": "object"
+   },
    "DropRegretOut": {
     "additionalProperties": false,
     "properties": {
@@ -3545,6 +3607,13 @@
       "title": "Finalweek",
       "type": "integer"
      },
+     "out": {
+      "items": {
+       "$ref": "#/components/schemas/GuillotineGone"
+      },
+      "title": "Out",
+      "type": "array"
+     },
      "outWeek": {
       "anyOf": [
        {
@@ -3597,6 +3666,43 @@
     "title": "Guillotine",
     "type": "object"
    },
+   "GuillotineGone": {
+    "additionalProperties": false,
+    "description": "A team that has been knocked out.",
+    "properties": {
+     "mine": {
+      "title": "Mine",
+      "type": "boolean"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "teamId": {
+      "title": "Teamid",
+      "type": "integer"
+     },
+     "week": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Week"
+     }
+    },
+    "required": [
+     "teamId",
+     "name",
+     "mine",
+     "week"
+    ],
+    "title": "GuillotineGone",
+    "type": "object"
+   },
    "GuillotineTeam": {
     "additionalProperties": false,
     "properties": {
@@ -3619,6 +3725,10 @@
       "title": "Name",
       "type": "string"
      },
+     "teamId": {
+      "title": "Teamid",
+      "type": "integer"
+     },
      "waiverRank": {
       "anyOf": [
        {
@@ -3632,6 +3742,7 @@
      }
     },
     "required": [
+     "teamId",
      "name",
      "mine",
      "budgetLeft",
@@ -4798,6 +4909,28 @@
     "title": "LineupHoleOut",
     "type": "object"
    },
+   "LineupKnockedOut": {
+    "additionalProperties": false,
+    "description": "My team is out of a guillotine league.",
+    "properties": {
+     "week": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Week"
+     }
+    },
+    "required": [
+     "week"
+    ],
+    "title": "LineupKnockedOut",
+    "type": "object"
+   },
    "LineupLiveOut": {
     "additionalProperties": false,
     "description": "Where the week stands once games have started.",
@@ -4910,6 +5043,12 @@
       "title": "Best",
       "type": "array"
      },
+     "bestBall": {
+      "default": false,
+      "title": "Bestball",
+      "type": "boolean",
+      "x-omitted": true
+     },
      "changes": {
       "items": {
        "$ref": "#/components/schemas/LineupSwapOut"
@@ -4934,6 +5073,17 @@
       },
       "title": "Holes",
       "type": "array"
+     },
+     "knockedOut": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/LineupKnockedOut"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "x-omitted": true
      },
      "live": {
       "anyOf": [
@@ -5024,6 +5174,17 @@
        }
       ],
       "title": "Opponentpoints"
+     },
+     "playoffs": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/LineupPlayoffsOut"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "x-omitted": true
      },
      "pointsBest": {
       "title": "Pointsbest",
@@ -5238,6 +5399,35 @@
     "title": "LineupPlayerOut",
     "type": "object"
    },
+   "LineupPlayoffsOut": {
+    "additionalProperties": false,
+    "properties": {
+     "lastWeek": {
+      "title": "Lastweek",
+      "type": "boolean"
+     },
+     "round": {
+      "title": "Round",
+      "type": "string"
+     },
+     "state": {
+      "enum": [
+       "in",
+       "bye",
+       "out"
+      ],
+      "title": "State",
+      "type": "string"
+     }
+    },
+    "required": [
+     "round",
+     "state",
+     "lastWeek"
+    ],
+    "title": "LineupPlayoffsOut",
+    "type": "object"
+   },
    "LineupRiskOut": {
     "additionalProperties": false,
     "properties": {
@@ -5245,19 +5435,53 @@
       "title": "Chanceout",
       "type": "number"
      },
+     "left": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Left"
+     },
      "mine": {
       "title": "Mine",
       "type": "boolean"
      },
+     "points": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Points"
+     },
+     "projected": {
+      "title": "Projected",
+      "type": "number"
+     },
      "team": {
       "title": "Team",
+      "type": "string"
+     },
+     "teamId": {
+      "title": "Teamid",
       "type": "string"
      }
     },
     "required": [
      "team",
      "chanceOut",
-     "mine"
+     "mine",
+     "teamId",
+     "points",
+     "projected",
+     "left"
     ],
     "title": "LineupRiskOut",
     "type": "object"
@@ -5310,6 +5534,10 @@
       "title": "Chanceset",
       "type": "number"
      },
+     "lastWeek": {
+      "title": "Lastweek",
+      "type": "boolean"
+     },
      "teams": {
       "items": {
        "$ref": "#/components/schemas/LineupRiskOut"
@@ -5327,7 +5555,8 @@
      "chanceSet",
      "chanceBest",
      "chanceIfTheyFix",
-     "teams"
+     "teams",
+     "lastWeek"
     ],
     "title": "LineupSurviveOut",
     "type": "object"
@@ -5931,6 +6160,132 @@
      "leagueRank"
     ],
     "title": "MarketView",
+    "type": "object"
+   },
+   "MatchupOut": {
+    "additionalProperties": false,
+    "description": "Both lineups of this week's matchup, slot by slot.",
+    "properties": {
+     "current": {
+      "title": "Current",
+      "type": "boolean"
+     },
+     "mine": {
+      "$ref": "#/components/schemas/MatchupSideOut"
+     },
+     "seats": {
+      "items": {
+       "$ref": "#/components/schemas/MatchupSeatOut"
+      },
+      "title": "Seats",
+      "type": "array"
+     },
+     "theirs": {
+      "$ref": "#/components/schemas/MatchupSideOut"
+     },
+     "week": {
+      "title": "Week",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "week",
+     "mine",
+     "theirs",
+     "seats",
+     "current"
+    ],
+    "title": "MatchupOut",
+    "type": "object"
+   },
+   "MatchupSeatOut": {
+    "additionalProperties": false,
+    "properties": {
+     "mine": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/LineupPlayerOut"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "slot": {
+      "title": "Slot",
+      "type": "string"
+     },
+     "theirs": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/LineupPlayerOut"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "slot",
+     "mine",
+     "theirs"
+    ],
+    "title": "MatchupSeatOut",
+    "type": "object"
+   },
+   "MatchupSideOut": {
+    "additionalProperties": false,
+    "properties": {
+     "bench": {
+      "items": {
+       "$ref": "#/components/schemas/LineupPlayerOut"
+      },
+      "title": "Bench",
+      "type": "array"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "projected": {
+      "title": "Projected",
+      "type": "number"
+     },
+     "scored": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Scored"
+     },
+     "shown": {
+      "enum": [
+       "set",
+       "best",
+       "assumed"
+      ],
+      "title": "Shown",
+      "type": "string"
+     },
+     "teamId": {
+      "title": "Teamid",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "teamId",
+     "shown",
+     "projected",
+     "scored",
+     "bench"
+    ],
+    "title": "MatchupSideOut",
     "type": "object"
    },
    "MyFeed": {
@@ -7664,6 +8019,12 @@
     "additionalProperties": false,
     "description": "Each team's real starting lineup against its best lineup in hindsight.",
     "properties": {
+     "bestBall": {
+      "default": false,
+      "title": "Bestball",
+      "type": "boolean",
+      "x-omitted": true
+     },
      "blunders": {
       "items": {
        "$ref": "#/components/schemas/RegretBlunderOut"
@@ -10795,6 +11156,12 @@
       "title": "Teams",
       "type": "array"
      },
+     "ungradedTrades": {
+      "default": 0,
+      "title": "Ungradedtrades",
+      "type": "integer",
+      "x-omitted": true
+     },
      "weeksGraded": {
       "title": "Weeksgraded",
       "type": "integer"
@@ -10954,12 +11321,24 @@
    "WaiverAdvice": {
     "additionalProperties": false,
     "properties": {
+     "addsOff": {
+      "default": false,
+      "title": "Addsoff",
+      "type": "boolean",
+      "x-omitted": true
+     },
      "alerts": {
       "items": {
        "$ref": "#/components/schemas/WaiverAlert"
       },
       "title": "Alerts",
       "type": "array"
+     },
+     "bestBall": {
+      "default": false,
+      "title": "Bestball",
+      "type": "boolean",
+      "x-omitted": true
      },
      "budgetLeft": {
       "anyOf": [
@@ -11010,6 +11389,12 @@
       "default": false,
       "title": "Keepsplayers",
       "type": "boolean"
+     },
+     "lastWeek": {
+      "default": false,
+      "title": "Lastweek",
+      "type": "boolean",
+      "x-omitted": true
      },
      "linesAt": {
       "anyOf": [
@@ -11211,6 +11596,12 @@
        }
       ],
       "title": "Adds"
+     },
+     "bestBall": {
+      "default": false,
+      "title": "Bestball",
+      "type": "boolean",
+      "x-omitted": true
      },
      "inLineup": {
       "title": "Inlineup",
@@ -12248,6 +12639,47 @@
     ]
    }
   },
+  "/api/v1/alerts/drafts": {
+   "post": {
+    "operationId": "remind_drafts_api_v1_alerts_drafts_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DraftsIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DraftsOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Remind Drafts",
+    "tags": [
+     "alerts"
+    ]
+   }
+  },
   "/api/v1/alerts/leagues": {
    "post": {
     "operationId": "watch_league_api_v1_alerts_leagues_post",
@@ -13038,6 +13470,49 @@
      }
     },
     "summary": "Espn Lineup",
+    "tags": [
+     "lineup"
+    ]
+   }
+  },
+  "/api/v1/espn/leagues/{league_id}/lineup/matchup": {
+   "get": {
+    "operationId": "espn_matchup_api_v1_espn_leagues__league_id__lineup_matchup_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MatchupOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Espn Matchup",
     "tags": [
      "lineup"
     ]
@@ -15523,6 +15998,59 @@
      }
     },
     "summary": "Sleeper Lineup",
+    "tags": [
+     "lineup"
+    ]
+   }
+  },
+  "/api/v1/sleeper/leagues/{league_id}/lineup/matchup": {
+   "get": {
+    "operationId": "sleeper_matchup_api_v1_sleeper_leagues__league_id__lineup_matchup_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "user",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_]{1,40}$",
+       "title": "User",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MatchupOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sleeper Matchup",
     "tags": [
      "lineup"
     ]

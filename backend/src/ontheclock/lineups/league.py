@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
+from typing import Literal
 
 from ontheclock.domain.enums import RosterSlot
 from ontheclock.waivers.live import LivePlayer
@@ -35,6 +36,10 @@ class Knockout:
 
     rivals: tuple[LineupTeam, ...]
     """The other teams still in."""
+    last_week: bool = False
+    """This is the league's last week: it decides the league, not just who goes out."""
+    all_known: bool = True
+    """No team starts a player the advice left out (a defensive player on ESPN)."""
 
 
 @dataclass(frozen=True)
@@ -59,8 +64,20 @@ class Live:
     stops mid-game."""
     finished: frozenset[str] = frozenset()
     """Players whose game is over by the clock now (not by the read)."""
+    pending: frozenset[str] = frozenset()
+    """Starters whose game is still to come or on, by the clock now."""
     as_of: datetime | None = None
     """When the scores were read, if that is before some game that has started."""
+
+
+@dataclass(frozen=True)
+class Playoffs:
+    round: str
+    """``quarterfinals``, ``semifinals``, ``final`` or ``round N``."""
+    state: Literal["in", "bye", "out"]
+    """``out``: knocked out, or never made the bracket."""
+    last_week: bool
+    """The league's final is this week: nothing comes after it."""
 
 
 @dataclass(frozen=True)
@@ -77,6 +94,8 @@ class LineupWeek:
     """Where this week's numbers came from (:mod:`ontheclock.waivers.stand_in`)."""
     out: bool = False
     """The person's team has been knocked out, so there is no lineup to set."""
+    out_week: int | None = None
+    """The week it went out; ``None`` while in, or when the platform didn't say."""
     knockout: Knockout | None = None
     """A guillotine league with my team still in: who else is."""
     season: int = 0
@@ -95,9 +114,14 @@ class LineupWeek:
     max_subs: int | None = None
     """Sleeper leagues with auto-subs on (best ball and guillotine leagues left out): the
     most subs a team may name; ``None`` everywhere else (:mod:`ontheclock.lineups.subs`)."""
+    best_ball: bool = False
+    """Sleeper best ball: the platform counts each team's best lineup by itself, so the set
+    lineup means nothing and no player is locked (issue #1227)."""
     rain_pending: bool = False
     """The rain forecast for a game of this week is still being read and none is held, so
     this answer has no rain in it yet; a later ask will."""
     rain_in: Mapping[str, str] = field(default_factory=dict)
     """NFL team -> the city of its game where rain is forecast and the rain rule counts
     its players for less (:mod:`ontheclock.lineups.rain`); empty when it doesn't."""
+    playoffs: Playoffs | None = None
+    """From the first playoff week: the round, a bye or out (``lineups/playoffs.py``)."""

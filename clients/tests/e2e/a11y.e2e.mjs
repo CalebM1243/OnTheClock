@@ -16,6 +16,7 @@ import { fileURLToPath } from "node:url";
 
 import { chromium } from "playwright-core";
 
+import { bothLineups, lineupAdvice } from "./league-fixture.mjs";
 import { SILHOUETTE, TRADES_CARD } from "./trades-fixture.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
@@ -362,6 +363,51 @@ const strategiesOpen = {
         await page.waitForTimeout(150);
     },
 };
+/** A made cheat sheet: white paper on a dark page too, with no draft spot set, so the menu
+ * that asks for one is on it. */
+const SHEET = JSON.parse(readFileSync(join(root, "tests/fixtures/sheet-12x16.json"), "utf8"));
+const sheetShown = {
+    prepare: async (page) => {
+        await page.route("**/api/v1/sheet", (route) =>
+            route.fulfill(
+                json({
+                    snapshot: {
+                        version: 1,
+                        picksMade: 0,
+                        context: {
+                            season: "2027",
+                            settings: {
+                                teams: SHEET.teams,
+                                rounds: 16,
+                                draftType: "snake",
+                                reversalRound: 0,
+                            },
+                            slotToManagerId: Object.fromEntries(
+                                Array.from({ length: SHEET.teams }, (_, i) => [i + 1, `m${i + 1}`]),
+                            ),
+                            tradedPicks: [],
+                            managers: [],
+                            roster: {
+                                slots: { QB: 1, RB: 2, WR: 2, TE: 1, FLEX: 1, K: 1, DEF: 1 },
+                                positionLimits: {},
+                            },
+                        },
+                    },
+                    advice: { advice: { auction: null, advice: { options: [] } }, projections: {} },
+                    availability: SHEET.availability,
+                    noOddsBecause: null,
+                    board: SHEET.board,
+                }),
+            ),
+        );
+    },
+    act: async (page) => {
+        await page.getByRole("button", { name: "Make my sheet" }).click();
+        await page.getByText("Choose your spot").waitFor();
+        // The row under the pointer is read too: it must keep the paper's color.
+        await page.locator(".cs-windows tbody tr").first().hover();
+    },
+};
 /** The dynasty trade page with its chart and a checked trade. */
 const DYNASTY_VALUES = {
     format: "1qb",
@@ -539,6 +585,38 @@ const rivalriesShown = {
     },
 };
 
+/** Both lineups of a matchup side by side, the benches open. */
+const bothShown = {
+    prepare: (page) =>
+        page.route("**/api/v1/sleeper/leagues/**", (route) => {
+            const { pathname } = new URL(route.request().url());
+            if (pathname.endsWith("/lineup/matchup")) return route.fulfill({ json: bothLineups() });
+            if (pathname.endsWith("/lineup")) return route.fulfill({ json: lineupAdvice() });
+            return route.fulfill({ status: 404, json: {} });
+        }),
+    act: async (page) => {
+        await page.evaluate(() => {
+            globalThis.localStorage.setItem(
+                "ontheclock.dashboard.v1",
+                JSON.stringify({ token: "k".repeat(24), draftId: null, slots: {} }),
+            );
+            globalThis.localStorage.setItem(
+                "ontheclock.league.v1",
+                JSON.stringify({ leagueId: "1180208371531350016", username: "someone" }),
+            );
+        });
+        await page.reload();
+        await page.getByRole("button", { name: "Lineup", exact: true }).click();
+        await page.getByRole("button", { name: "See both lineups" }).click();
+        await page.getByRole("table", { name: "Starters" }).waitFor();
+        await page.getByText("Both benches").click();
+        // The fold fades in; half faded, its small text has too little contrast.
+        await page
+            .locator("details[open] .otvs-table")
+            .evaluate((table) => Promise.all(table.getAnimations().map((a) => a.finished)));
+    },
+};
+
 /** The scouting page with a (synthetic) 12-team report on it. */
 const scoutingShown = {
     prepare: (page) =>
@@ -562,9 +640,45 @@ const scoutingShown = {
             );
         });
         await page.reload();
-        await page.getByRole("heading", { name: "Before the draft" }).waitFor();
+        await page.getByRole("heading", { name: /^Read \d+ past season/ }).waitFor();
     },
 };
+
+/** Scouting in a league with no earlier draft: with a forecast of round 1 to open on, or
+ * with nothing yet. */
+const scoutingNew = (forecast) => ({
+    prepare: (page) =>
+        page.route("**/api/v1/sleeper/leagues/**", (route) => {
+            const report = JSON.parse(
+                readFileSync(new URL("../fixtures/scouting-report.json", import.meta.url), "utf8"),
+            );
+            const none = { seasons: 0, habits: [], noPattern: [] };
+            const leaguemates = report.leaguemates.map((mate) => ({
+                ...mate,
+                ...none,
+                earlyPicks: forecast ? mate.earlyPicks : [],
+            }));
+            return route.fulfill({ json: { ...report, seasonsRead: [], leaguemates } });
+        }),
+    act: async (page) => {
+        await page.evaluate(() => {
+            globalThis.localStorage.setItem(
+                "ontheclock.dashboard.v1",
+                JSON.stringify({ token: "k".repeat(24), draftId: null, slots: {} }),
+            );
+            globalThis.localStorage.setItem(
+                "ontheclock.setup.v1",
+                JSON.stringify({ source: { kind: "sleeper", id: "1180208371531350016" } }),
+            );
+        });
+        await page.reload();
+        await (
+            forecast
+                ? page.getByText(/^This league has no earlier draft/)
+                : page.getByRole("link", { name: "Practice against this league" })
+        ).waitFor();
+    },
+});
 
 /** The scouting page on its ESPN side: two leagues the extension sent, a report kept. */
 const scoutingEspnShown = {
@@ -610,7 +724,7 @@ const scoutingEspnShown = {
             );
         });
         await page.reload();
-        await page.getByRole("heading", { name: "Before the draft" }).waitFor();
+        await page.getByRole("heading", { name: /^Read \d+ past season/ }).waitFor();
     },
 };
 
@@ -766,6 +880,9 @@ async function audit(browser, url, device, selector, prepare = null, act = null)
                 .getAnimations()
                 // The draft panel keeps its slow loading spinner; it is not part of #1236.
                 .filter((a) => a.animationName !== "otc-spin")
+                // Nor is what lies in a closed fold: nobody sees it, and Chromium leaves its
+                // animations as they were until the fold opens.
+                .filter((a) => a.effect?.target?.checkVisibility() ?? true)
                 .map((a) => `motion: ${a.animationName ?? a.transitionProperty} still moves`),
         );
         return [
@@ -888,6 +1005,18 @@ async function main(colorScheme) {
                     problems.push(`dashboard ${path} menu open ${name}: ${line}`);
                 screens += 1;
             }
+        // A made cheat sheet, its own colors on the page's.
+        for (const [name, device] of [
+            ["desktop", DESKTOP],
+            ["tablet", { ...PHONE, viewport: { width: 820, height: 1180 } }],
+            ["phone", PHONE],
+        ]) {
+            const url = `http://127.0.0.1:${dashboard.address().port}/cheatsheet/`;
+            const { prepare, act } = sheetShown;
+            for (const line of await audit(browser, url, device, null, prepare, act))
+                problems.push(`dashboard /cheatsheet/ made ${name}: ${line}`);
+            screens += 1;
+        }
         // The waiver page with a league's moves, roster and trending players on it.
         for (const [name, device] of [
             ["desktop", DESKTOP],
@@ -963,6 +1092,20 @@ async function main(colorScheme) {
             for (const line of await audit(browser, url, device, null, prepare, act))
                 problems.push(`dashboard /scouting/ with a report ${name}: ${line}`);
             screens += 1;
+            for (const forecast of [true, false]) {
+                const shown = scoutingNew(forecast);
+                const what = forecast ? "a forecast" : "nothing";
+                for (const line of await audit(
+                    browser,
+                    url,
+                    device,
+                    null,
+                    shown.prepare,
+                    shown.act,
+                ))
+                    problems.push(`dashboard /scouting/ new league, ${what} ${name}: ${line}`);
+                screens += 1;
+            }
             const espn = scoutingEspnShown;
             for (const line of await audit(browser, url, device, null, espn.prepare, espn.act))
                 problems.push(`dashboard /scouting/ ESPN ${name}: ${line}`);
@@ -977,6 +1120,17 @@ async function main(colorScheme) {
             const { prepare, act } = rivalriesShown;
             for (const line of await audit(browser, url, device, null, prepare, act))
                 problems.push(`dashboard /league/ rivalries ${name}: ${line}`);
+            screens += 1;
+        }
+        // Both lineups of the week, side by side.
+        for (const [name, device] of [
+            ["desktop", DESKTOP],
+            ["phone", PHONE],
+        ]) {
+            const url = `http://127.0.0.1:${dashboard.address().port}/league/`;
+            const { prepare, act } = bothShown;
+            for (const line of await audit(browser, url, device, null, prepare, act))
+                problems.push(`dashboard /league/ both lineups ${name}: ${line}`);
             screens += 1;
         }
         // The prep board: tiers (note editor open), sleepers, movers and notes.
