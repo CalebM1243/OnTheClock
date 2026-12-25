@@ -133,6 +133,8 @@ export interface Props {
   readonly choice: LeagueChoice | null;
   /** The page's view. A row that comes late waits for the next one if the page is scrolled. */
   readonly view: string;
+  /** Opens "Your leagues", which lists every draft. */
+  readonly onAll: () => void;
 }
 
 /** The league on the page, `null` on all your leagues. ESPN's is the one picked, else the
@@ -224,7 +226,13 @@ export function OtherDraft(props: Props): JSX.Element | null {
         {more > 0 && (
           <>
             {" "}
-            <a href="../">and {more} more</a>
+            {view === LEAGUES_ID ? (
+              <span>and {more} more</span>
+            ) : (
+              <button type="button" onClick={props.onAll}>
+                and {more} more
+              </button>
+            )}
           </>
         )}
       </p>
@@ -241,6 +249,6 @@ export const OTHER_DRAFT_CSS = `
 .otl-otherdraft { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ot-space-2) var(--ot-space-3); padding: var(--ot-space-2) var(--ot-space-3); border: 1px solid var(--ot-accent); border-radius: var(--ot-radius-md); background: color-mix(in srgb, var(--ot-accent) 14%, var(--ot-surface)); }
 .otl-otherdraft p { flex: 1 1 12em; min-width: 0; margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .otl-otherdraft p span { white-space: nowrap; }
-.otl-otherdraft p a { display: inline-block; padding: 12px 0; margin: -12px 0; color: var(--ot-accent-text); }
+.otl-otherdraft p button { display: inline-block; padding: 12px 0; margin: -12px 0; border: 0; background: none; font: inherit; color: var(--ot-accent-text); text-decoration: underline; cursor: pointer; }
 .otl-otherdraft .ot-btn { flex: none; min-height: 44px; }
 `;

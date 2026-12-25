@@ -39,6 +39,18 @@ export function countIsOld(store: TextStore, now: number): boolean {
   return kept === null || now - kept.at > COUNT_FOR_MS;
 }
 
+/** Another account or league was added: the kept count no longer covers them all, so it is
+ * read again at once rather than next week. */
+export function ageCount(store: TextStore): void {
+  const kept = readCount(store);
+  if (kept === null) return;
+  try {
+    store.setItem(COUNT_KEY, JSON.stringify({ n: kept.n, at: 0 }));
+  } catch {
+    // Not kept: counted again next week.
+  }
+}
+
 /** Nothing is kept from a list that came back in part. */
 export function rememberCount(store: TextStore, mine: Counted, now: number): void {
   if (mine.failed.length > 0 || mine.needsKey !== null) return;

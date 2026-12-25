@@ -1,5 +1,5 @@
 /** Another league about to draft, said on the League page (issue #1484), with a moved clock. */
-import { act, cleanup, render, screen } from "@testing-library/preact";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/preact";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { TextStore } from "../src/dashboard/remembered";
@@ -55,6 +55,7 @@ afterEach(() => {
 });
 
 const fetchFn = vi.fn(() => Promise.reject(new Error("offline")));
+const onAll = vi.fn();
 
 function show(storage: TextStore, view = "week", platform: Here["platform"] = "sleeper") {
   fetchFn.mockClear();
@@ -68,6 +69,7 @@ function show(storage: TextStore, view = "week", platform: Here["platform"] = "s
       platform={platform}
       choice={platform === "espn" ? null : { leagueId: "1", name: "Office", username: "me" }}
       view={view}
+      onAll={onAll}
     />,
   );
 }
@@ -140,7 +142,8 @@ describe("the row", () => {
   it("names the soonest of two and links the other", () => {
     show(store([draft({ leagueId: "3", name: "Later", start: NOW + 2 * HOUR }), draft()]));
     expect(row()).toContain("Sunday Crew drafts in 19 min");
-    expect(screen.getByRole("link", { name: "and 1 more" }).getAttribute("href")).toBe("../");
+    fireEvent.click(screen.getByRole("button", { name: "and 1 more" }));
+    expect(onAll).toHaveBeenCalledOnce();
   });
 });
 
@@ -183,15 +186,15 @@ describe("on the League page", () => {
   const OFFICE = "1180208371531350016";
   const TOKEN_KEY = "ontheclock.dashboard.v1";
   /** Two leagues on Sleeper, the second about to draft; `listed` edits its row. */
-  function league(countAt: number, listed: Record<string, unknown>, hash: string) {
+  function league(countAt: number, listed: Record<string, unknown>, hash: string, n = 2) {
     const kept = new Map<string, string>();
     const storage: TextStore = {
       getItem: (key) => kept.get(key) ?? null,
       setItem: (key, value) => void kept.set(key, value),
     };
     storage.setItem(TOKEN_KEY, JSON.stringify({ token: "league-token-0123456789" }));
-    saveChoice(storage, { leagueId: OFFICE, name: "Office", username: "me" });
-    storage.setItem(COUNT_KEY, JSON.stringify({ n: 2, at: countAt }));
+    if (n > 1) saveChoice(storage, { leagueId: OFFICE, name: "Office", username: "me" });
+    storage.setItem(COUNT_KEY, JSON.stringify({ n, at: countAt }));
     const urls: string[] = [];
     const row = (leagueId: string, name: string) => ({
       leagueId,
@@ -236,6 +239,17 @@ describe("on the League page", () => {
 
   it("shows the row when the weekly count of leagues does the reading", async () => {
     league(NOW - 8 * 24 * HOUR, soon, "#lineup");
+    await wait();
+    expect(document.querySelector(".otl-otherdraft")?.textContent).toContain("Sunday Crew drafts");
+  });
+
+  it("counts again as soon as a Sleeper username is added", async () => {
+    // Counted as one league a moment ago, before this username was typed.
+    league(NOW, soon, "", 1);
+    fireEvent.input(screen.getByLabelText("Your Sleeper username"), { target: { value: "me" } });
+    fireEvent.click(screen.getByRole("button", { name: "Find my leagues" }));
+    await act(async () => void (await vi.advanceTimersByTimeAsync(100)));
+    fireEvent.click(screen.getByRole("button", { name: /Office/ }));
     await wait();
     expect(document.querySelector(".otl-otherdraft")?.textContent).toContain("Sunday Crew drafts");
   });

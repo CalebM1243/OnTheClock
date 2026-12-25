@@ -17,7 +17,14 @@ import {
   rememberSleeper,
 } from "../site/league-link";
 import type { OpenedLeague } from "./AllLeagues";
-import { countIsOld, hasSeveral, LEAGUES_ID, LEAGUES_LABEL, rememberCount } from "./league-count";
+import {
+  ageCount,
+  countIsOld,
+  hasSeveral,
+  LEAGUES_ID,
+  LEAGUES_LABEL,
+  rememberCount,
+} from "./league-count";
 import { LeagueBar, type ChooserProps } from "./LeagueChooser";
 import {
   ESPN_CHOICE_KEY,
@@ -30,6 +37,7 @@ import {
   TYPED_USER_KEY,
   type LeagueChoice,
   type Platform,
+  espnLeagueNow,
 } from "./load";
 import { KeyContext, LockContext } from "./NeedsKey";
 import { StartPage } from "./StartPage";
@@ -292,9 +300,22 @@ function OpenPage(
   );
 }
 
+/** Keeps the league picked. A Sleeper username or an ESPN league not used here before means
+ * the leagues are counted anew. */
+function keepSleeper(storage: TextStore, next: LeagueChoice): void {
+  const { username } = next;
+  if (username !== "" && username !== loadChoice(storage)?.username) ageCount(storage);
+  rememberSleeper(storage, next);
+}
+
+function keepEspn(storage: TextStore, leagueId: string): void {
+  if (leagueId !== espnLeagueNow(storage)) ageCount(storage);
+  rememberEspn(storage, leagueId);
+}
+
 /** Whether the person is in two leagues or more. Counted quietly, once a week, a little
  * after the page has opened so its own answers come first. */
-function useSeveral(props: LeagueAppProps, token: string): boolean {
+function useSeveral(props: LeagueAppProps, token: string, epoch: number): boolean {
   const { storage, fetch, serverUrl, now } = props;
   const [several, setSeveral] = useState(() => hasSeveral(storage));
   // Another league's draft may have been kept too (OtherDraft): the page draws again.
@@ -319,7 +340,7 @@ function useSeveral(props: LeagueAppProps, token: string): boolean {
       live = false;
       clearTimeout(timer);
     };
-  }, [storage, fetch, serverUrl, token]);
+  }, [storage, fetch, serverUrl, token, epoch]);
   return several;
 }
 
@@ -459,11 +480,16 @@ function EveryLeague(props: {
 }
 
 /** Over the page: its header, then another league's draft if one is near. */
-function Top(props: OtherDraftProps & { readonly needsLeague: boolean }): JSX.Element {
+function Top(
+  props: Omit<OtherDraftProps, "onAll"> & {
+    readonly needsLeague: boolean;
+    readonly openPage: (view: string) => void;
+  },
+): JSX.Element {
   return (
     <>
       <PageHeader page="league" heading={null} />
-      {!props.needsLeague && <OtherDraft {...props} />}
+      {!props.needsLeague && <OtherDraft {...props} onAll={() => props.openPage(LEAGUES_ID)} />}
     </>
   );
 }
@@ -477,10 +503,10 @@ function LeaguePage(
   const { platform, setPlatform, choice, setChoice, reload } = useSavedLeague(storage);
   const [switching, setSwitching] = useState(false);
   const [starting, setStarting] = useState(platform === "sleeper" && choice === null);
-  const several = useSeveral(props, token);
+  const [epoch, setEpoch] = useState(0); // league changes and tapped alerts: tabs read again
+  const several = useSeveral(props, token, epoch);
   const { view, open, show, pick, both } = useOpenTab(props, startLink?.tab ?? null);
   const { frame, openPage, readAgain } = usePageBehaviour(view, open);
-  const [epoch, setEpoch] = useState(0); // league changes and tapped alerts: tabs read again
   const changed = (): void => {
     reload(); // what is saved now: a different key may have cleared the league
     setSwitching(false);
@@ -513,12 +539,12 @@ function LeaguePage(
       setPlatform(next);
     },
     onSleeper: (next: LeagueChoice): void => {
-      rememberSleeper(storage, next);
+      keepSleeper(storage, next);
       picked();
     },
     ...rememberedUser(storage),
     onEspn: (leagueId: string): void => {
-      rememberEspn(storage, leagueId);
+      keepEspn(storage, leagueId);
       picked();
     },
   };
@@ -530,7 +556,7 @@ function LeaguePage(
   return (
     <KeyContext.Provider value={useKey}>
       <div class="ots-frame" ref={frame}>
-        <Top {...props} {...{ token, view, platform, choice, needsLeague }} />
+        <Top {...props} {...{ token, view, platform, choice, needsLeague, openPage }} />
         {view === LEAGUES_ID ? (
           <EveryLeague chooser={chooser} storage={storage} />
         ) : needsLeague ? (
