@@ -3,8 +3,6 @@
  * the Sleeper lineup advice has been shown to beat the most active managers. Everything
  * else says what it is: not proven, estimates only, or tested only on made-up leagues.
  */
-import type { JSX } from "preact";
-
 import type { Platform } from "./load";
 
 export type Sureness =
@@ -30,16 +28,4 @@ export function howSureText(what: Sureness): string {
     return "How sure: the same method gained about 0.9 points a week on Sleeper leagues. Not tested on ESPN leagues.";
   }
   return "How sure: tested. About +0.9 points a week against competitive managers, if you check before every kickoff.";
-}
-
-/** `about` names what the line is about, where two of them stand under each other. */
-export function HowSure(props: { readonly what: Sureness; readonly about?: string }): JSX.Element {
-  const text = howSureText(props.what);
-  return (
-    <p class="otl-sure">
-      {props.about === undefined
-        ? text
-        : text.replace("How sure:", `How sure about ${props.about}:`)}
-    </p>
-  );
 }
