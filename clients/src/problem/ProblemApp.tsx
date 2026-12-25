@@ -133,6 +133,9 @@ function useServer(
  * already up), and again after one is sent. */
 function useMine(props: ProblemProps, who: Who, token: string, sent: boolean): readonly MyReport[] {
   const [mine, setMine] = useState<readonly MyReport[]>([]);
+  // Another sign-in or key: the list on screen is no longer theirs. (A sent report keeps
+  // it, so it doesn't blink.)
+  useEffect(() => setMine([]), [who, token]);
   useEffect(() => {
     if (!who.account) return undefined;
     let live = true;

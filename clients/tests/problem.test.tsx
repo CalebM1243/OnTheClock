@@ -416,6 +416,22 @@ describe("your reports", () => {
     expect((card() as HTMLElement).querySelector("b")).toBeNull();
   });
 
+  it("is taken down when the key changes to one that isn't signed in", async () => {
+    const reply = { status: 200, body: mine };
+    const { rerender } = page(server({ ...signedIn, mine: reply }));
+    await waitFor(() => expect(card()).not.toBeNull());
+    rerender(
+      <ProblemApp
+        serverUrl={BASE}
+        storage={store("another-key")}
+        fetch={server({ mine: reply }).fetch}
+        search=""
+        userAgent={CHROME}
+      />,
+    );
+    await waitFor(() => expect(card()).toBeNull());
+  });
+
   it("is not asked for when signed out", async () => {
     const fake = server({ mine: { status: 200, body: mine } });
     page(fake);
