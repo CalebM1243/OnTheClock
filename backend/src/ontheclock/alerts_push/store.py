@@ -488,6 +488,16 @@ class PushStore:
             # Can't tell what was sent: say nothing more rather than repeat it.
             return Told(count=99, checked=True)
 
+    def drop_old_sent(self) -> None:
+        """Sent records past their time go. :meth:`tell` drops them too, but says nothing
+        from February to August."""
+        with self._writing() as db:
+            gone = db.execute(
+                "DELETE FROM sent WHERE kickoff < ?", (self._clock() - SENT_KEEP_SECONDS,)
+            ).rowcount
+        if gone:
+            self._erase()
+
     def tell(self, account: int, league: League, kickoff: float, told: Told) -> None:
         tag = self._league_key(league.platform, league.league_id)
         fields = {

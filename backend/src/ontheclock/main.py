@@ -353,6 +353,7 @@ def create_app(
                     _alert_loop(app),
                     earlier_assets.keeping(settings.dashboard_dir, settings.earlier_assets_dir),
                     _forgetting_unused(app, settings),
+                    _dropping_old(app),
                 ):
                     _forget_gone(app, settings, accounts)
                     yield
@@ -1056,6 +1057,43 @@ def _add_prediction_marks(app: FastAPI, holders: AccountDataHolders) -> None:
         count=marks_count,
         forget=marks_forget,
     )
+
+
+TIDY_EVERY_SECONDS = 24 * 3600.0
+
+
+@contextlib.asynccontextmanager
+async def _dropping_old(app: FastAPI) -> AsyncIterator[None]:
+    """At the start and then once a day, drops what is past its time in the files that
+    otherwise clear it only as something is saved or opened, so a quiet server keeps to
+    the times too."""
+
+    async def loop() -> None:
+        while True:  # once at the start too: a server may restart more than once a day
+            restorer: Restorer | None = app.state.league_restorer
+            alerts_store: PushStore | None = app.state.alerts_store
+            imported: ImportStore | None = app.state.imports
+            jobs = [
+                ("league copies", restorer.store.purge if restorer else None),
+                ("sent alerts", alerts_store.drop_old_sent if alerts_store else None),
+                ("imported drafts", imported.expire if imported else None),
+            ]
+            for what, job in jobs:
+                if job is None:
+                    continue
+                try:
+                    await asyncio.to_thread(job)
+                except (sqlite3.Error, OSError) as exc:
+                    log.warning("old %s could not be dropped (%s)", what, type(exc).__name__)
+            await asyncio.sleep(TIDY_EVERY_SECONDS)
+
+    task = asyncio.create_task(loop(), name="drop-old")
+    try:
+        yield
+    finally:
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
 
 
 def _register_rivalries(app: FastAPI, holders: AccountDataHolders) -> None:
