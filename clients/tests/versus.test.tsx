@@ -249,7 +249,7 @@ describe("both lineups on the League page", () => {
   it("the way back on the page and the tab's own button both close it", async () => {
     await open();
     await see();
-    fireEvent.click(screen.getByRole("button", { name: "Back to Lineup" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Back to Lineup/ }));
     expect(link()).not.toBeNull();
     await see();
     fireEvent.click(screen.getByRole("button", { name: "Lineup" }));
@@ -288,6 +288,6 @@ describe("both lineups on the League page", () => {
     fireEvent.click(link() as HTMLElement);
     expect(await screen.findByRole("alert")).toBeTruthy();
     expect(screen.getByRole("button", { name: /Try again/ })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Back to Lineup" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Back to Lineup/ })).toBeTruthy();
   });
 });

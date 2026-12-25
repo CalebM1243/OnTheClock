@@ -317,7 +317,7 @@ export function Versus(props: VersusProps): JSX.Element {
   return (
     <div ref={top} class="otvs-page" role="group" aria-label={BOTH_LABEL}>
       <style>{BOTH_CSS}</style>
-      <Back to={props.tab} onBack={props.onBack} />
+      <Back to={props.tab} title={BOTH_LABEL} onBack={props.onBack} />
       <MatchupCard lineup={lineup} changes={changes} />
       <Body {...props} />
     </div>

@@ -9,6 +9,8 @@ import { TEAM_CSS } from "./team.styles";
 
 /** A phone: narrow, or a touch screen on its side. */
 const PHONE = "(max-width: 720px), (max-height: 450px) and (pointer: coarse)";
+/** A phone held upright, where the page's title isn't drawn over the tabs (issue #1689). */
+const UPRIGHT = "(max-width: 640px), (max-width: 720px) and (min-height: 451px)";
 
 export const LEAGUE_CSS = `
 #app { height: auto; display: block; }
@@ -72,7 +74,7 @@ export const LEAGUE_CSS = `
 .otl-bar-line .ot-btn { flex: none; }
 .ots-cardshare-open { align-self: flex-start; margin-top: var(--ot-space-3); }
 .otl-bar-note { margin: 0; color: var(--ot-muted); font-size: var(--ot-text-sm); }
-.otl-headpick { display: none; }
+.otl-headpick, .otl-back-title { display: none; }
 @media (max-width: 720px) {
   .ots-frame:has(.otl-headpick) { position: relative; }
   .ots-frame .otl-headpick { display: inline-flex; align-items: center; gap: var(--ot-space-1); position: absolute; top: var(--ot-space-5); right: var(--ot-space-5); min-height: var(--ot-control); max-width: min(55%, 100% - 4.4 * var(--ot-text-lg) - 70px, 100% - 3.3 * min(var(--ot-text-title), 12vw) - 52px); padding: 0 var(--ot-space-3); border: 1px solid var(--ot-line-strong); border-radius: var(--ot-radius-md); background: var(--ot-raised); color: var(--ot-text); font: inherit; font-size: var(--ot-text-sm); font-weight: 600; cursor: pointer; }
@@ -81,6 +83,18 @@ export const LEAGUE_CSS = `
   .otl-headpick svg { flex: none; transform: rotate(90deg); }
   .otl-bar-text p, .otl-bar-line > .ot-btn { display: none; }
 }
+@media ${UPRIGHT} {
+  /* The chosen tab says the page's name just below: the title is there to be heard, and takes
+     no room. A page the tabs don't name has it in the row that leads back. */
+  .otl-bar-text > .ots-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .otl-bar-line:not(:has(.otl-old-read)) { position: absolute; }
+  .otl-bar:not(:has(> .otl-back, > .ots-card, .otl-old-read)) { margin-bottom: calc(-1 * var(--ot-space-4) - var(--ot-space-1)); }
+  .otl-back-to { display: none; }
+  .ots-frame .otl-back { max-width: 100%; }
+  .ots-frame .otl-back:has(.otl-back-title):hover:not(:disabled) { text-decoration: none; }
+  .ots-frame .otl-back .otl-back-title { display: block; min-width: 0; text-align: left; white-space: normal; font: 700 var(--ot-text-title)/1.1 var(--ot-font-head); color: var(--ot-text); overflow-wrap: anywhere; }
+}
+@media (max-width: 520px) { .otl-bar.otl-bar:not(:has(> .otl-back, > .ots-card, .otl-old-read)) { margin-bottom: calc(-1 * var(--ot-space-3) - var(--ot-space-1)); } }
 @media (max-width: 520px) { .ots-frame .otl-headpick { top: var(--ot-space-3); right: var(--ot-space-3); } }
 @media (max-width: 374px) { .ots-frame .otl-headpick { max-width: min(45%, 100% - 4.4 * var(--ot-text-lg) - 70px, 100% - 3.3 * min(var(--ot-text-title), 12vw) - 52px); } }
 /* A phone on its side: the page's name, the league and "Switch league" on one line. */

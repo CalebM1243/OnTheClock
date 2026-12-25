@@ -305,13 +305,15 @@ const switchLeague = (page) =>
  * click on the clipped button still worked, so only the sizes can tell). */
 async function leagueBarShowsWhole(page) {
     const bar = page.locator("section.otl-bar");
-    await bar.waitFor();
+    await bar.waitFor({ state: "attached" });
     const { client, scroll } = await bar.evaluate((el) => ({
         client: el.clientHeight,
         scroll: el.scrollHeight,
     }));
-    // Its text may round to a pixel more than its box. On a phone it is the page's title alone.
-    if (client < scroll - 1 || client < 30)
+    // Its text may round to a pixel more than its box. On an upright phone the title is only
+    // heard (issue #1689): the bar takes no room, or is a line of its own.
+    const empty = client === 0 && (page.viewportSize()?.width ?? 0) <= 640;
+    if (!empty && (client < scroll - 1 || client < 18))
         throw new Error(`the league bar is cut: ${client} px shown of ${scroll}`);
     const button = await switchLeague(page).boundingBox();
     if (button === null || button.height < 40) throw new Error("Switch league is cut");
