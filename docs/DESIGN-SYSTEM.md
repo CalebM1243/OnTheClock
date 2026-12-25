@@ -113,6 +113,13 @@ are on the left and the defense to stream and trending players on the right, so 
 and the order seen agree. Rows in these cards are lines between rows, not boxes in a box; a
 news alert is a row like the others, two to a line from 1200 px wide.
 
+Under 900 px (`useShort()`) This week and Lineup say things once and in fewer lines. This week
+draws each move with `BriefRow.tsx`, and "Your starters" waits for the first kickoff while there
+are lineup moves to make. Lineup has the small `MatchupCard`, one "Do now" card for the spots to
+fix, the changes and the auto-subs with one amber button, then Best lineup, and "Other options"
+with the close calls and the riskier or safer pick as closed lines. Phone alerts is one closed line
+once it is on for the league. The order of the moves is the same at every width.
+
 Lineup, Waivers and This week each end their list with a link to the league's team page on
 ESPN or Sleeper (`GoLink.tsx`, address in `platform-link.ts`, from the league id only). The pages
 for adding players could not be confirmed from a public source, so both links use the team page.

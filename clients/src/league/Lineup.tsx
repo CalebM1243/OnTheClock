@@ -9,7 +9,7 @@ import { Problem } from "../site/Problem";
 import { Icon } from "../site/Icon";
 import { GoLink, type Go } from "./GoLink";
 import type { JSX } from "preact";
-import { createContext } from "preact";
+import { createContext, type ComponentChildren } from "preact";
 import { useContext, useEffect, useState } from "preact/hooks";
 
 import type {
@@ -20,6 +20,7 @@ import type {
   LineupPlayerOut,
   LineupRiskOut,
   LineupSurviveOut,
+  LineupSwapOut,
   WaiverAdvice,
 } from "../core/api.gen";
 import { BestLineupTable } from "./BestLineup";
@@ -43,6 +44,7 @@ import {
   type Goal,
 } from "./move-row";
 import { StatusTag } from "../ui/StatusTag";
+import { shortName } from "../core/short-name";
 import { ComparePanel } from "./ComparePanel";
 import { LINEUP_CSS } from "./lineup.styles";
 import { NO_ONE_THERE, coverTexts } from "./cover";
@@ -65,6 +67,7 @@ import { isOld } from "./age";
 import { PhoneAlerts } from "./PhoneAlerts";
 import type { LeagueTab, TabProps } from "./types";
 import { Loading } from "./Loading";
+import { useShort } from "./use-short";
 import { About } from "../site/About";
 import { Stale } from "./Stale";
 import { NeedsKey } from "./NeedsKey";
@@ -407,6 +410,7 @@ function Matchup(props: {
       changes={changes}
       title={`Week ${lineup.week} lineup`}
       aside={props.aside}
+      small={useShort()}
       scope={oddsScope(lineup.live)}
       site={props.platform}
     >
@@ -583,77 +587,149 @@ function RiskTable(props: { readonly survive: LineupSurviveOut }): JSX.Element {
   );
 }
 
-function ToDo(props: { readonly lineup: LineupOut; readonly go?: Go }): JSX.Element {
-  const { holes, changes, startersKnown } = props.lineup;
-  const goal = goalOf(props.lineup);
+interface ToDoProps {
+  readonly lineup: LineupOut;
+  readonly go?: Go;
+}
+
+/** The spots to fix, each a row. */
+function HoleRows(props: ToDoProps): JSX.Element {
+  const { holes } = props.lineup;
   const covers = coverTexts(holes, useContext(PickupContext).advice);
   return (
     <>
-      {holes.length > 0 && (
-        <section
-          class={goal === "survival" ? "ots-card otl-danger" : "ots-card"}
-          data-tone={goal === "survival" ? "danger" : undefined}
-          aria-labelledby="otl-lineup-holes"
+      {holes.map((hole, i) => (
+        <HoleItem
+          key={`${hole.slot}-${i}`}
+          hole={hole}
+          goal={goalOf(props.lineup)}
+          cover={covers[i] ?? ""}
+        />
+      ))}
+    </>
+  );
+}
+
+function ChangeRows(props: ToDoProps): JSX.Element {
+  return (
+    <>
+      {props.lineup.changes.map((swap) => (
+        <li key={`${swap.start?.playerId}-${swap.sit?.playerId}`} class="otl-swap">
+          <ComparePanel swap={swap} options={{ close: false, time: dayAndTime }}>
+            <MoveRow move={lineupMove(swap, goalOf(props.lineup))} />
+          </ComparePanel>
+        </li>
+      ))}
+    </>
+  );
+}
+
+/** A card of rows, red where a starter who can't score can end the season. */
+function RowsCard(props: {
+  readonly lineup: LineupOut;
+  readonly title: string;
+  /** The rows hold a spot to fix. */
+  readonly holes: boolean;
+  readonly rows: ComponentChildren;
+  readonly children?: ComponentChildren;
+}): JSX.Element {
+  const { holes } = props;
+  const danger = holes && goalOf(props.lineup) === "survival";
+  const id = holes ? "otl-lineup-holes" : "otl-lineup-changes";
+  return (
+    <section
+      class={danger ? "ots-card otl-danger" : "ots-card"}
+      data-tone={danger ? "danger" : undefined}
+      aria-labelledby={id}
+    >
+      <h2 id={id} tabIndex={-1}>
+        {props.title}
+      </h2>
+      {danger && <p class="otl-warning">A starter who can't score can end your season.</p>}
+      <ul class="otl-swaps">{props.rows}</ul>
+      {props.children}
+    </section>
+  );
+}
+
+/** Nothing to change, where that is known. */
+function Fine(props: ToDoProps): JSX.Element | null {
+  const { startersKnown, holes, changes, fine, bestBall } = props.lineup;
+  if (!startersKnown || holes.length > 0 || changes.length > 0) return null;
+  return (
+    <p class="ots-card otl-fine">
+      <span class="otl-fine-mark" aria-hidden="true">
+        <Icon name="check" />
+      </span>
+      <span>
+        {bestBall
+          ? "Best ball: Sleeper counts your best lineup by itself, so there is nothing to set."
+          : fine
+            ? "Your lineup is fine. Changing it would add too few points to matter; see Close calls."
+            : "Your set lineup already has the most projected points."}
+      </span>
+    </p>
+  );
+}
+
+function ToDo(props: ToDoProps): JSX.Element {
+  const { lineup, go } = props;
+  const holes = lineup.holes.length > 0;
+  const changes = lineup.changes.length > 0;
+  const holeRows = <HoleRows {...props} />;
+  const changeRows = <ChangeRows {...props} />;
+  // In one column all there is to do stands in one card, in the same order, with one button.
+  if (useShort() && (holes || changes)) {
+    return (
+      <>
+        <RowsCard
+          lineup={lineup}
+          title={holes ? "Do now" : "Changes to make"}
+          holes={holes}
+          rows={
+            <>
+              {holeRows}
+              {changeRows}
+            </>
+          }
         >
-          <h2 id="otl-lineup-holes" tabIndex={-1}>
-            Fix first
-          </h2>
-          {goal === "survival" && (
-            <p class="otl-warning">A starter who can't score can end your season.</p>
-          )}
-          <ul class="otl-swaps">
-            {holes.map((hole, i) => (
-              <HoleItem key={`${hole.slot}-${i}`} hole={hole} goal={goal} cover={covers[i] ?? ""} />
-            ))}
-          </ul>
-        </section>
+          <AutoSubs lineup={lineup} within />
+          <GoLink go={go} what="lineup" />
+        </RowsCard>
+        <Fine {...props} />
+      </>
+    );
+  }
+  return (
+    <>
+      {holes && <RowsCard lineup={lineup} title="Fix first" holes rows={holeRows} />}
+      {changes && (
+        <RowsCard lineup={lineup} title="Changes to make" holes={false} rows={changeRows}>
+          <GoLink go={go} what="lineup" />
+        </RowsCard>
       )}
-      {changes.length > 0 && (
-        <section class="ots-card" aria-labelledby="otl-lineup-changes">
-          <h2 id="otl-lineup-changes" tabIndex={-1}>
-            Changes to make
-          </h2>
-          <ul class="otl-swaps">
-            {changes.map((swap) => (
-              <li key={`${swap.start?.playerId}-${swap.sit?.playerId}`} class="otl-swap">
-                <ComparePanel swap={swap} options={{ close: false, time: dayAndTime }}>
-                  <MoveRow move={lineupMove(swap, goal)} />
-                </ComparePanel>
-              </li>
-            ))}
-          </ul>
-          <GoLink go={props.go} what="lineup" />
-        </section>
-      )}
-      {holes.length > 0 && changes.length === 0 && <GoLink go={props.go} what="lineup" />}
-      {startersKnown && holes.length === 0 && changes.length === 0 && (
-        <p class="ots-card otl-fine">
-          <span class="otl-fine-mark" aria-hidden="true">
-            <Icon name="check" />
-          </span>
-          <span>
-            {props.lineup.bestBall
-              ? "Best ball: Sleeper counts your best lineup by itself, so there is nothing to set."
-              : props.lineup.fine
-                ? "Your lineup is fine. Changing it would add too few points to matter; see Close calls."
-                : "Your set lineup already has the most projected points."}
-          </span>
-        </p>
-      )}
-      <AutoSubs lineup={props.lineup} />
+      {holes && !changes && <GoLink go={go} what="lineup" />}
+      <Fine {...props} />
+      <AutoSubs lineup={lineup} />
     </>
   );
 }
 
 /** Sleeper leagues with auto-subs on: whom to name for a Questionable starter. The server
  * leaves the list out when there is no one to name, so it may be missing. */
-function AutoSubs(props: { readonly lineup: LineupOut }): JSX.Element | null {
+function AutoSubs(props: {
+  readonly lineup: LineupOut;
+  /** At the end of the card that lists the changes, not in one of its own. */
+  readonly within?: boolean;
+}): JSX.Element | null {
   const pairs: readonly AutoSubOut[] | undefined = props.lineup.autoSubs;
   if (pairs === undefined || pairs.length === 0) return null;
   const first = deadline(pairs.map((pair) => ({ ...pair.starter, kickoff: pair.before })));
+  const within = props.within === true;
+  const Title = within ? "h3" : "h2";
   return (
-    <section class="ots-card" aria-labelledby="otl-lineup-subs">
-      <h2 id="otl-lineup-subs">Auto-subs</h2>
+    <section class={within ? "otl-subs" : "ots-card"} aria-labelledby="otl-lineup-subs">
+      <Title id="otl-lineup-subs">Auto-subs</Title>
       <ul class="otl-swaps">
         {pairs.map((pair) => (
           <li key={`${pair.starter.playerId}-${pair.sub.playerId}`} class="otl-swap">
@@ -691,17 +767,63 @@ function hasOdds(lineup: LineupOut): boolean {
   return lineup.survive ? lineup.survive.teamsLeft > 1 : lineup.oddsBest !== null;
 }
 
-function Risk(props: { readonly lineup: LineupOut }): JSX.Element | null {
+/** Who for whom: "J. Meyers over Z. Flowers", with how many more there are. */
+function choiceLine(swaps: readonly LineupSwapOut[], goal: Goal): string {
+  const [first] = swaps;
+  if (first === undefined) return "";
+  const names = [first.start, first.sit].flatMap((p) =>
+    p === null ? [] : [shortName(p.name, p.position)],
+  );
+  const who = names.length === 2 ? names.join(" over ") : lineupMove(first, goal, true).first.text;
+  return swaps.length === 1 ? who : `${who}, and ${swaps.length - 1} more`;
+}
+
+/** A choice besides the best lineup: a card of its own, or, in one column, one line that
+ * says who and what it is worth and opens to the whole of it. */
+function Choice(props: {
+  readonly short: boolean;
+  readonly id: string;
+  readonly title: string;
+  readonly line: string;
+  readonly worth: string | null;
+  readonly children: ComponentChildren;
+}): JSX.Element {
+  const { short, id, title, line, worth, children } = props;
+  if (!short) {
+    return (
+      <section class="ots-card" aria-labelledby={id}>
+        <h2 id={id}>{title}</h2>
+        {children}
+      </section>
+    );
+  }
+  return (
+    <details class="otl-option">
+      <summary>
+        <span class="otl-option-words">
+          <strong id={id}>{title}</strong> <span class="otl-note">{line}</span>
+        </span>{" "}
+        <span class="otl-option-worth">{worth}</span>
+      </summary>
+      {children}
+    </details>
+  );
+}
+
+function Risk(props: { readonly lineup: LineupOut; readonly short: boolean }): JSX.Element | null {
   const { upside } = props.lineup;
   const board = props.lineup.live ?? null;
   const standing = board === null ? null : standingText(board);
   const goal = goalOf(props.lineup);
   if (upside === null || !hasOdds(props.lineup)) return null;
   return (
-    <section class="ots-card" aria-labelledby="otl-lineup-upside">
-      <h2 id="otl-lineup-upside">
-        {upside.kind === "safer" ? "Play it safer" : "Take more upside"}
-      </h2>
+    <Choice
+      short={props.short}
+      id="otl-lineup-upside"
+      title={upside.kind === "safer" ? "Play it safer" : "Take more upside"}
+      line={choiceLine([upside.swap], goal)}
+      worth={lineupMove(upside.swap, goal, true).span}
+    >
       <p>
         {goal === "survival"
           ? upside.kind === "safer"
@@ -718,7 +840,7 @@ function Risk(props: { readonly lineup: LineupOut }): JSX.Element | null {
           <MoveRow move={lineupMove(upside.swap, goal, true)} />
         </div>
       </div>
-    </section>
+    </Choice>
   );
 }
 
@@ -745,6 +867,7 @@ export function LineupView(props: {
       : { platform: props.platform, leagueId: props.leagueId };
   const out = lineup.best.length === 0;
   const gone = lineup.knockedOut;
+  const short = useShort();
   if (gone) {
     return (
       <div class="otl-lineup">
@@ -778,7 +901,7 @@ export function LineupView(props: {
       )}
       {!out && (
         <div class="otl-lineup-low">
-          <Lower lineup={lineup} />
+          <Lower lineup={lineup} short={short} />
         </div>
       )}
       <Notes
@@ -830,6 +953,8 @@ function AlertsLink(): JSX.Element {
       class="otl-alertlink"
       onClick={() => {
         const title = document.getElementById("otl-alerts-title");
+        const fold = title?.closest("details");
+        if (fold) fold.open = true;
         title?.scrollIntoView({ block: "start" });
         title?.focus();
       }}
@@ -850,34 +975,68 @@ function BestLineup(props: { readonly lineup: LineupOut }): JSX.Element {
   );
 }
 
-/** Below the best lineup: the near misses, the riskier pick, and who could go out. */
-function Lower(props: { readonly lineup: LineupOut }): JSX.Element {
+/** Whether there is a choice to look at besides the best lineup. */
+const hasChoices = (lineup: LineupOut): boolean =>
+  lineup.closeCalls.length > 0 || (lineup.upside !== null && hasOdds(lineup));
+
+function CloseCalls(props: {
+  readonly lineup: LineupOut;
+  readonly short: boolean;
+}): JSX.Element | null {
   const { lineup } = props;
-  const { survive } = lineup;
+  const { closeCalls } = lineup;
+  const [closest] = closeCalls;
+  if (closest === undefined) return null;
+  const goal = goalOf(lineup);
   const noRisk = noRiskText(lineup);
   return (
+    <Choice
+      short={props.short}
+      id="otl-lineup-close"
+      title="Close calls"
+      line={choiceLine(closeCalls, goal)}
+      worth={lineupMove(closest, goal, true).points}
+    >
+      <p class="otl-note">
+        {closeCalls.some((swap) => swap.pointsChange >= 0.05)
+          ? "Swaps that add very little, or cost the least."
+          : "Swaps that cost the least."}
+      </p>
+      <ul class="otl-swaps">
+        {closeCalls.map((swap) => (
+          <li key={`${swap.start?.playerId}-${swap.sit?.playerId}`} class="otl-swap">
+            <ComparePanel swap={swap} options={{ close: true, time: dayAndTime }}>
+              <MoveRow move={lineupMove(swap, goal, true)} />
+            </ComparePanel>
+          </li>
+        ))}
+      </ul>
+      {noRisk !== null && <p class="otl-note">{noRisk}</p>}
+    </Choice>
+  );
+}
+
+/** Below the best lineup: the near misses, the riskier pick, and who could go out. In one
+ * column the first two are lines of one card. */
+function Lower(props: { readonly lineup: LineupOut; readonly short: boolean }): JSX.Element {
+  const { lineup, short } = props;
+  const { survive } = lineup;
+  const choices = (
     <>
-      {lineup.closeCalls.length > 0 && (
-        <section class="ots-card" aria-labelledby="otl-lineup-close">
-          <h2 id="otl-lineup-close">Close calls</h2>
-          <p class="otl-note">
-            {lineup.closeCalls.some((swap) => swap.pointsChange >= 0.05)
-              ? "Swaps that add very little, or cost the least."
-              : "Swaps that cost the least."}
-          </p>
-          <ul class="otl-swaps">
-            {lineup.closeCalls.map((swap) => (
-              <li key={`${swap.start?.playerId}-${swap.sit?.playerId}`} class="otl-swap">
-                <ComparePanel swap={swap} options={{ close: true, time: dayAndTime }}>
-                  <MoveRow move={lineupMove(swap, goalOf(lineup), true)} />
-                </ComparePanel>
-              </li>
-            ))}
-          </ul>
-          {noRisk !== null && <p class="otl-note">{noRisk}</p>}
+      <CloseCalls lineup={lineup} short={short} />
+      <Risk lineup={lineup} short={short} />
+    </>
+  );
+  return (
+    <>
+      {short && hasChoices(lineup) ? (
+        <section class="ots-card otl-options" aria-labelledby="otl-lineup-options">
+          <h2 id="otl-lineup-options">Other options</h2>
+          {choices}
         </section>
+      ) : (
+        choices
       )}
-      <Risk lineup={lineup} />
       {survive && survive.teamsLeft > 1 && <AtRisk survive={survive} />}
     </>
   );

@@ -30,6 +30,8 @@ import {
 } from "./league-fixture.mjs";
 import { LEAGUE, answerAll, json, remember } from "./league-answers.mjs";
 
+// The Lineup card with a spot to fix: its title on a computer, and on a phone.
+const FIX_CARD = /^(Fix first|Do now)$/;
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const SHOTS = process.env.OTC_SHOTS ?? null;
 const DEVICES = [
@@ -881,7 +883,8 @@ function screens() {
 }
 
 /** A Lineup page left open on a phone that sleeps for an hour (#1001): back on the page it
- * reads again by itself, and a starter ruled out meanwhile is under "Fix first" with no tap. */
+ * reads again by itself, and a starter ruled out meanwhile is under "Fix first" ("Do now" on
+ * a phone) with no tap. */
 async function wakeReadsAgain(browser, base) {
     const page = await browser.newPage(PHONE);
     page.setDefaultTimeout(WAIT);
@@ -900,7 +903,7 @@ async function wakeReadsAgain(browser, base) {
         await openTab(page, "Lineup");
         await page.getByRole("heading", { name: "Best lineup" }).waitFor();
         check(
-            (await page.getByRole("heading", { name: "Fix first" }).count()) === 0,
+            (await page.getByRole("heading", { name: FIX_CARD }).count()) === 0,
             "at 9:50 nobody needs fixing",
         );
         const setVisibility = (state) =>
@@ -918,7 +921,7 @@ async function wakeReadsAgain(browser, base) {
         await page.clock.fastForward("01:05:00");
         check(reads === before, "a hidden Lineup page sends no request");
         await setVisibility("visible");
-        await page.getByRole("heading", { name: "Fix first" }).waitFor();
+        await page.getByRole("heading", { name: FIX_CARD }).waitFor();
         check(
             reads === before + 1,
             "waking after 65 minutes asks once, and the starter is under Fix first",
@@ -976,7 +979,7 @@ async function newLineShown(browser, base, device) {
             `the page with the line passes the checks: ${problems.join("; ")}`,
         );
         await page.getByRole("button", { name: "Show me" }).click();
-        const fix = page.getByRole("heading", { name: "Fix first" });
+        const fix = page.getByRole("heading", { name: FIX_CARD });
         // The scroll may be smooth: give it a moment, and say where the heading was if it fails.
         let where = null;
         for (let i = 0; i < 20 && !(await inView(fix)); i += 1) {

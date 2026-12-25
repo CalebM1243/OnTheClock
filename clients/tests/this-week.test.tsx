@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type {
   LineupOut,
@@ -952,5 +952,27 @@ describe("the player who can't stay in his spot (issues #1196 and #1385)", () =>
       text: "Fix QB: Cy",
       note: "no points projected",
     });
+  });
+});
+
+describe("Your starters on a phone", () => {
+  beforeEach(() => {
+    vi.stubGlobal("matchMedia", () => ({
+      matches: false,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("waits for the first kickoff while there are moves to make", async () => {
+    app(ok());
+    await screen.findByText(/Start Fresh Back/);
+    expect(screen.queryByText("Your starters")).toBeNull();
+    cleanup();
+    app(ok({ ...LINEUP, holes: [], changes: [] }));
+    await screen.findByText("Your starters");
   });
 });
