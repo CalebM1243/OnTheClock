@@ -70,10 +70,25 @@ export const LEAGUE_CSS = `
 .otl-bar-text p strong { margin-right: var(--ot-space-1); font-weight: 650; color: var(--ot-text); }
 .otl-bar-text p span { display: inline-block; max-width: 100%; color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .otl-bar-line .ot-btn { flex: none; }
+.ots-cardshare-open { align-self: flex-start; margin-top: var(--ot-space-3); }
+.otl-bar-note { margin: 0; color: var(--ot-muted); font-size: var(--ot-text-sm); }
+.otl-headpick { display: none; }
+@media (max-width: 720px) {
+  .ots-frame:has(.otl-headpick) { position: relative; }
+  .ots-frame .otl-headpick { display: inline-flex; align-items: center; gap: var(--ot-space-1); position: absolute; top: var(--ot-space-5); right: var(--ot-space-5); min-height: var(--ot-control); max-width: min(55%, 100% - 4.4 * var(--ot-text-lg) - 70px, 100% - 3.3 * min(var(--ot-text-title), 12vw) - 52px); padding: 0 var(--ot-space-3); border: 1px solid var(--ot-line-strong); border-radius: var(--ot-radius-md); background: var(--ot-raised); color: var(--ot-text); font: inherit; font-size: var(--ot-text-sm); font-weight: 600; cursor: pointer; }
+  .otl-headpick span::after { content: attr(data-name); }
+  .otl-headpick span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .otl-headpick svg { flex: none; transform: rotate(90deg); }
+  .otl-bar-text p, .otl-bar-line > .ot-btn { display: none; }
+}
+@media (max-width: 520px) { .ots-frame .otl-headpick { top: var(--ot-space-3); right: var(--ot-space-3); } }
+@media (max-width: 374px) { .ots-frame .otl-headpick { max-width: min(45%, 100% - 4.4 * var(--ot-text-lg) - 70px, 100% - 3.3 * min(var(--ot-text-title), 12vw) - 52px); } }
 /* A phone on its side: the page's name, the league and "Switch league" on one line. */
 @media ${SIDEWAYS} {
   /* "Back to More" stands right under the tabs, where "More" leads to the same list. */
   .ots-frame .otl-stick ~ .otl-back { display: none; }
+  /* The league's name stays inside the header, which is lower here. */
+  .ots-frame .otl-headpick { top: calc(env(safe-area-inset-top, 0px) + 2px); }
   /* "Back to All leagues" keeps its place, at the start of the line. */
   .otl-bar { flex-flow: row wrap; align-items: center; }
   .ots-frame .otl-bar > .otl-back { align-self: center; margin-block: 0; }

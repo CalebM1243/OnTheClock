@@ -76,9 +76,9 @@ async function problemsOf(browser, base, path, [device, settings]) {
     try {
         await page.goto(`${base}${path}`);
         const phone = settings.viewport.width <= 720;
-        const menu = phone
-            ? page.locator(".ot-sitenav-btn, .site-fold summary").first()
-            : page.locator(".ot-sitenav-list a, .site-row a").first();
+        const menu = page
+            .locator(phone ? ".ot-bar a, .site-tabs a" : ".ot-sitenav-list a, .site-row a")
+            .first();
         await menu.waitFor();
         const found = await page.evaluate(
             ({ phone }) => {
@@ -94,7 +94,7 @@ async function problemsOf(browser, base, path, [device, settings]) {
                         header === null ? null : Math.round(header.getBoundingClientRect().height),
                     footer: links("footer a"),
                     menuLinks: phone ? 0 : links(".ot-sitenav-list a, .site-row a"),
-                    button: phone ? links(".ot-sitenav-btn, .site-fold summary") : 1,
+                    barLinks: links(".ot-bar a, .site-tabs a"),
                     row: links(".ots-pages a"),
                     rowLines: new Set(
                         [...document.querySelectorAll(".ots-pages a")].map((e) =>
@@ -132,7 +132,8 @@ async function problemsOf(browser, base, path, [device, settings]) {
         else if (phone && found.header > HEADER_MAX)
             lines.push(`the header is ${found.header} px high on a phone, over ${HEADER_MAX}`);
         if (found.footer < 3) lines.push(`the footer has ${found.footer} links, not 3`);
-        if (phone && found.button < 1) lines.push("no Menu button");
+        if (phone && found.barLinks !== 5) lines.push(`the bar has ${found.barLinks} links, not 5`);
+        if (!phone && found.barLinks !== 0) lines.push("the bar shows on a computer");
         if (!phone && found.menuLinks < 5)
             lines.push(`the menu shows ${found.menuLinks} links, not 5`);
         const rowExpected = ROWS[path] ?? 0;
@@ -146,12 +147,15 @@ async function problemsOf(browser, base, path, [device, settings]) {
             lines.push(`the page's name is cut in the header: ${found.nameCut.join(", ")}`);
         if (found.cut.length > 0) lines.push(`text cut off in: ${found.cut.join(", ")}`);
         if (phone) {
-            // Open: the list is under the title row, and the header grows to hold it.
-            await menu.click();
-            const shown = await page
-                .locator(".ot-sitenav-list.is-open a, .site-fold[open] nav a")
-                .count();
-            if (shown < 5) lines.push(`the open menu shows ${shown} links, not 5`);
+            // At the foot of the page nothing hides under the bar.
+            const under = await page.evaluate(() => {
+                globalThis.scrollTo(0, document.documentElement.scrollHeight);
+                const bar = document.querySelector(".ot-bar, .site-tabs").getBoundingClientRect();
+                return [...document.querySelectorAll("footer a")]
+                    .filter((e) => e.getBoundingClientRect().bottom > bar.top + 1)
+                    .map((e) => e.textContent.trim());
+            });
+            if (under.length > 0) lines.push(`under the bar: ${under.join(", ")}`);
         }
     } catch (error) {
         lines.push(`could not check: ${error.message}`);
