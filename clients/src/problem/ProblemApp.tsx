@@ -90,7 +90,7 @@ function KindChoice(props: {
 function SentList(props: { readonly rows: ReturnType<typeof sentRows> }): JSX.Element {
   return (
     <section class="otp-sent" aria-labelledby="otp-sent-title">
-      <h3 id="otp-sent-title">Sent with your report</h3>
+      <h2 id="otp-sent-title">Sent with your report</h2>
       <dl class="otp-facts" data-testid="sent-list">
         {props.rows.map((row) => (
           <>
@@ -297,9 +297,8 @@ export function ProblemApp(props: ProblemProps): JSX.Element {
 
   return (
     <div class="ots-frame">
-      <PageHeader page={null} title="report a problem" />
-      <section class="ots-card" aria-labelledby="otp-title">
-        <h2 id="otp-title">Report a problem</h2>
+      <PageHeader page={null} title="Report a problem" />
+      <section class="ots-card" aria-label="Your report">
         {!sent && !off && (
           <p class="ots-meaning">
             Say what is wrong, what looks off, or what you'd like to see. Only the person who runs

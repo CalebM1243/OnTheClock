@@ -12,7 +12,7 @@ export const PROBLEM_CSS = `
 .otp-count { font-variant-numeric: tabular-nums; }
 .otp-tick { flex-direction: row !important; align-items: flex-start; gap: var(--ot-space-3) !important; font-weight: 400 !important; color: var(--ot-text-2); min-height: 44px; align-items: center; }
 .otp-tick input { flex: none; }
-.otp-sent h3 { margin: 0 0 var(--ot-space-2); }
+.otp-sent h2 { font: 600 var(--ot-text-md)/1.4 var(--ot-font); margin: 0 0 var(--ot-space-2); }
 .otp-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--ot-space-1) var(--ot-space-4); margin: 0; font-size: var(--ot-text-sm); }
 .otp-facts dt { color: var(--ot-muted); }
 .otp-facts dd { margin: 0; overflow-wrap: anywhere; }
