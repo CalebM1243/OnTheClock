@@ -54,6 +54,7 @@ from ontheclock.league_copies import (
     restore_kinds,
     restored,
 )
+from ontheclock.lineups.around import EspnWeekUpload
 from ontheclock.lineups.espn import espn_week, keep_espn_week
 from ontheclock.lineups.league import LineupWeek
 from ontheclock.playoffodds.espn_title import keep_espn_lines
@@ -64,7 +65,8 @@ from ontheclock.sessions.kept import KeptCopies
 from ontheclock.sessions.sheet import SHEET_SLOTS
 from ontheclock.trades.espn import espn_trade_league
 from ontheclock.trades.store import get_trade_store_of
-from ontheclock.waivers.addable import Add, add_now_first, look_again
+from ontheclock.waivers.addable import Add, add_now_first, espn_claim_runs, look_again
+from ontheclock.waivers.counted import CountedMove
 from ontheclock.waivers.elimination import (
     GuillotineView,
     guillotine_view,
@@ -105,6 +107,18 @@ router = APIRouter(
 )
 
 
+OMITTED: JsonDict = {"x-omitted": True}
+"""Marks a flag that is left out of the answer while it is off (as in the Lineup answer)."""
+
+
+class WaiverShown(DomainModel):
+    """This week's number as the Lineup tab shows it: ``projected`` and ``counted`` as
+    on :class:`WaiverPlayer`."""
+
+    projected: float
+    counted: float | None = None
+
+
 class WaiverPlayer(DomainModel):
     player_id: str
     name: str
@@ -124,6 +138,11 @@ class WaiverPlayer(DomainModel):
     counted: float | None = None
     """What the advice counts him for this week where that isn't ``projected`` (a
     Questionable player before the inactive list is out); ``None`` when the same."""
+    shown: WaiverShown | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    """Sleeper: the numbers to print for this week, where the Lineup tab's average of
+    Sleeper's and ESPN's differs from ``projected``. Advice never uses them."""
 
 
 AddState = Literal["now", "claim", "no", "unknown"]
@@ -133,7 +152,7 @@ class WaiverMove(DomainModel):
     add: WaiverPlayer
     drop: WaiverPlayer | None
     gain: float
-    """Expected points added over the next four weeks (this week counting most)."""
+    """Expected points added over ``weeks`` weeks (this week counting most)."""
     bid: int | None
     over_limit: int | None = None
     """The league's limit at ``add``'s position, when the move would go over it."""
@@ -141,11 +160,23 @@ class WaiverMove(DomainModel):
     """Who to move to an open IR slot to make room, in place of a drop."""
     weeks_left: int | None
     """A late guillotine bid: ``gain`` is over this many weeks, all that are left."""
+    weeks: int | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    """How many weeks ``gain`` counts, this one among them."""
+    fills: str | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    """The position with a starting spot that nobody on the roster plays until this move."""
     from_next_week: bool
     """His game this week has started: the points all come from later weeks."""
     addable: AddState | None = None
     """Whether he can be added ``now``, only claimed (``claim``), not today (``no``) or
     it can't be told (``unknown``); ``None``: not worked out."""
+    claim_runs: datetime | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    """When a claim for him runs; left out when he needs none, or it isn't sure."""
     after: list[WaiverPlayer] = Field(default_factory=list)
     """The players added by the moves above this one that it only makes sense after
     (alone on today's roster it would gain less than the floor); empty when it stands
@@ -183,10 +214,6 @@ class WaiverTrend(DomainModel):
     addable: AddState | None = None
     """Whether he can be added ``now``, only claimed (``claim``), not today (``no``) or
     it can't be told (``unknown``); ``None``: not worked out."""
-
-
-OMITTED: JsonDict = {"x-omitted": True}
-"""Marks a flag that is left out of the answer while it is off (as in the Lineup answer)."""
 
 
 class WaiverAlert(DomainModel):
@@ -239,6 +266,10 @@ class WaiverStream(DomainModel):
     addable: AddState | None = None
     """Whether he can be added ``now``, only claimed (``claim``), not today (``no``) or
     it can't be told (``unknown``); ``None``: not worked out."""
+    claim_runs: datetime | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    """When a claim for it runs; left out when it needs none, or it isn't sure."""
 
 
 class GuillotineTeam(DomainModel):
@@ -415,6 +446,20 @@ class WaiverAdvice(DomainModel):
         alerts = [a.model_copy(update={"best_ball": True}) for a in self.alerts]
         return self.model_copy(update={"best_ball": True, "alerts": alerts})
 
+    def with_claim_runs(self, runs: Mapping[str, datetime]) -> WaiverAdvice:
+        """The same answer with ``runs`` (player id -> when a claim for him runs) on the
+        moves and defenses that have to be claimed."""
+
+        def timed[T: (WaiverMove, WaiverStream)](rows: list[T]) -> list[T]:
+            return [
+                r.model_copy(update={"claim_runs": runs.get(r.add.player_id)})
+                if r.addable == "claim"
+                else r
+                for r in rows
+            ]
+
+        return self.model_copy(update={"moves": timed(self.moves), "streams": timed(self.streams)})
+
     @classmethod
     def of(cls, advice: LiveAdvice, view: GuillotineView | None = None) -> WaiverAdvice:
         return cls(
@@ -585,6 +630,8 @@ def _move(m: LiveMove, states: Mapping[str, Add]) -> WaiverMove:
         drop=None if m.drop is None else _player(m.drop),
         gain=round(m.gain, 1),
         weeks_left=m.weeks_left,
+        weeks=m.weeks if isinstance(m, CountedMove) else m.weeks_left,
+        fills=m.fills.value if isinstance(m, CountedMove) and m.fills else None,
         bid=None if state == "now" else m.bid,
         over_limit=m.over_limit,
         to_ir=None if m.to_ir is None else _player(m.to_ir),
@@ -616,6 +663,34 @@ def _player(p: LivePlayer) -> WaiverPlayer:
         averaged=p.averaged,
         counted=counted_if_less(p),
     )
+
+
+def shown_of(p: LivePlayer) -> WaiverShown:
+    return WaiverShown(
+        projected=0.0 if p.chance == 0.0 else round(p.this_week, 1), counted=counted_if_less(p)
+    )
+
+
+def with_shown[M: DomainModel](model: M, numbers: Mapping[str, LivePlayer]) -> M:
+    """``model`` with ``shown`` set on every player in it, however deep, whose averaged
+    number differs from the one the advice used. Nothing else changes."""
+    if not numbers:
+        return model
+    if isinstance(model, WaiverPlayer):
+        known = numbers.get(model.player_id)
+        if known is None:
+            return model
+        shown = shown_of(known)
+        if (shown.projected, shown.counted) == (model.projected, model.counted):
+            return model
+        return model.model_copy(update={"shown": shown})
+
+    def again(value: object) -> object:
+        if isinstance(value, list):
+            return [again(item) for item in value]
+        return with_shown(value, numbers) if isinstance(value, DomainModel) else value
+
+    return model.model_copy(update={name: again(value) for name, value in model})
 
 
 def game_lines_of(app: FastAPI) -> GameLines:
@@ -722,8 +797,17 @@ async def league_waivers(
                 league_id, user, refresh=refresh, lines=lines, owner=feature_on(request, STAND_IN)
             )
         out = await streamed(advice, lines, advice.guillotine)
+        out = out.with_claim_runs(await service.claim_runs(league_id, advice, lines))
         if advice.guillotine is None and await service.is_best_ball(league_id):
             out = out.as_best_ball()
+        shown = await service.shown_numbers(
+            league_id,
+            advice.season,
+            advice.week,
+            lines=lines,
+            owner=feature_on(request, STAND_IN),
+        )
+        out = with_shown(out, shown)
         out = out.without_adds() if await service.adds_off(league_id) else out
         return with_names(out, listed_players(request.app))
     except NotFoundError as exc:
@@ -990,7 +1074,7 @@ async def espn_waivers_from_snapshot(
     """Advice from a league snapshot the extension read on ESPN (docs/WAIVERS.md); the
     answer is also kept for the League page."""
     raw = await _body(request, MAX_SNAPSHOT_BYTES)
-    snapshot = _parse(EspnWaiverSnapshot, raw)
+    snapshot = _parse(EspnWeekUpload, raw)
     before = store.get(_caller_key(request), league_id)
     if before is not None and before.season > snapshot.season:
         # Last season's page changes nothing: the answer is this season's (#1267).
@@ -1002,7 +1086,7 @@ async def espn_waivers_from_snapshot(
             lambda: with_last_pool(raw, before.sent(), before.read_at, lines.now(), week)
         )
         if filled is not raw:
-            raw, snapshot = filled, _parse(EspnWaiverSnapshot, filled)
+            raw, snapshot = filled, _parse(EspnWeekUpload, filled)
     read_at = datetime.now(UTC)
     news, corrected = await asyncio.gather(
         _read_news(request.app, snapshot.season, snapshot.period),
@@ -1040,7 +1124,8 @@ async def espn_waivers_from_snapshot(
     await keep_copy(request, league_id, kind, raw, read_at)
     await _keep_numbers(request, league_id, snapshot, read_at, lines)
     await forget_if_deleted(request.app, _caller_account(request))
-    return await streamed(advice, lines, guillotine_view(snapshot))
+    out = await streamed(advice, lines, guillotine_view(snapshot))
+    return out.with_claim_runs(_espn_claim_runs(snapshot, now))
 
 
 async def _advised(
@@ -1161,7 +1246,7 @@ def _keep_waivers(
 
 
 async def restore_waivers(app: FastAPI, caller: str, copy: Copy, age: float) -> Apply:
-    snapshot = EspnWaiverSnapshot.model_validate_json(copy.payload)
+    snapshot = EspnWeekUpload.model_validate_json(copy.payload)
     lines = game_lines_of(app)
     inputs = EspnInputs(
         # A start must not wait for Sleeper: the first look asks it (:func:`_refreshed`).
@@ -1435,7 +1520,7 @@ async def _refreshed(
     seconds = await _news_seconds(lines, kept.season, kept.period)
     if not store.due(kept, seconds):
         return kept
-    snapshot = EspnWaiverSnapshot.model_validate_json(kept.sent())
+    snapshot = EspnWeekUpload.model_validate_json(kept.sent())
     sleeper = _from_sleeper(app, snapshot, news, kept.read_at)
     if sleeper.read_at is None:
         return kept  # Sleeper down or slow: what was there
@@ -1559,4 +1644,10 @@ async def _kept_answer(app: FastAPI, caller: str, kept: Kept, lines: GameLines) 
             worked = await _advised(app, caller, kept.snapshot, kept.read_at, now, inputs)
             advice = replace(worked, injuries_at=advice.injuries_at)
             get_espn_store_of(app).refreshed(caller, kept, advice, started, inputs)
-    return await streamed(advice, lines, kept.guillotine)
+    out = await streamed(advice, lines, kept.guillotine)
+    return out.with_claim_runs(_espn_claim_runs(kept.snapshot, lines.now()))
+
+
+def _espn_claim_runs(snapshot: EspnWaiverSnapshot | None, now: datetime) -> dict[str, datetime]:
+    players = () if snapshot is None else snapshot.players
+    return espn_claim_runs({str(p.id): (p.status, p.waiver_process_date) for p in players}, now)

@@ -197,7 +197,7 @@ such a game has no alert). It names what the Waivers tab's own answer says can s
 done: up to 2 moves and 1 defense swap for players who can be added now (docs/WAIVERS.md,
 "Who can be added now"), never one "from next week". One that can't be told is named with
 "Check that Player A isn't on waivers". "Waivers before kickoff: Add Player A, drop Player B
-(+7.4 over the next weeks)." A tap opens that league's Waivers tab, or "Your leagues" when the message is about several.
+(+7.4 over the next 4 weeks)." A tap opens that league's Waivers tab, or "Your leagues" when the message is about several.
 
 An ESPN league the person opened this season is also read in the background while Chrome
 runs (docs/WAIVERS.md, "Kept up to date by itself"), so these alerts see fresh data without
