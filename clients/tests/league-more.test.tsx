@@ -120,9 +120,16 @@ describe("the League page's buttons and the More list", () => {
     app();
     await openTab("Luck");
     expect(pressed("More")).toBe(true);
-    expect(screen.getByRole("button", { name: "Back to More" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Back to More/ })).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "The race" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Back to More" }));
+    // On an upright phone the row is the page's title too: there the h1 is only heard.
+    const back = screen.getByRole("button", { name: /^Back to More/ });
+    expect(back.querySelector(".otl-back-title")?.textContent).toBe("Luck");
+    expect(back.getAttribute("aria-label")).toBe("Back to More from Luck");
+    expect(screen.getAllByRole("heading", { level: 1 }).map((h) => h.textContent)).toEqual([
+      "Luck",
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: /^Back to More/ }));
     expect(screen.getByRole("heading", { name: "The race" })).toBeTruthy();
   });
 
@@ -130,7 +137,7 @@ describe("the League page's buttons and the More list", () => {
     app();
     fireEvent.click(screen.getByRole("button", { name: "Waivers" }));
     expect(pressed("Waivers")).toBe(true);
-    expect(screen.queryByRole("button", { name: "Back to More" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Back to More/ })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Trades" }));
     expect(pressed("Trades")).toBe(true);
     expect(pressed("More")).toBe(false);
@@ -143,7 +150,7 @@ describe("the League page's buttons and the More list", () => {
         app();
         await openTab(tab.label);
         expect(pressed("More"), tab.id).toBe(true);
-        expect(screen.getByRole("button", { name: "Back to More" }), tab.id).toBeTruthy();
+        expect(screen.getByRole("button", { name: /^Back to More/ }), tab.id).toBeTruthy();
       }
     }
   });
@@ -157,7 +164,7 @@ describe("the League page's buttons and the More list", () => {
     cleanup();
     app({ tabHistory: startOn("rivalries") });
     expect(pressed("More")).toBe(true);
-    expect(screen.getByRole("button", { name: "Back to More" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Back to More/ })).toBeTruthy();
   });
 
   it("opens on This week on a fresh visit, with no saved tab or an unreadable one", () => {
