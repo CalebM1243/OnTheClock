@@ -143,10 +143,18 @@ starter nobody can replace is not sent alone after that). The message uses what 
 already read of each league, so no league is read twice. Every league with "Alert me
 before kickoff" ticked, or all leagues switched on, gets it, Sleeper and ESPN; all share
 one notification. ESPN messages
-end with the age of the last read; with no ESPN read of this week nothing is sent here
-("Couldn't check your ESPN lineup" keeps its own rule and time). A guillotine team that is
+end with the age of the last read. A guillotine team that is
 out gets nothing. A league that can't be read is tried again at each check until 8:30 PM,
 then skipped in silence.
+
+An ESPN league with no read from this NFL week (read last week, or never) gets one line
+instead, once a week: "Open your league on ESPN before Sunday, so your lineup can be
+checked." A message with only such lines is titled "Open ESPN before Sunday". It never
+takes the place of a change to make: when both don't fit, those leagues are only named at
+the end, or left off. It doesn't count as the league's Saturday message, so opening the
+league before 8:30 PM still brings its changes. A league that is over, not yet drafted,
+couldn't be looked up, or was sent without its set lineup is not asked. "Couldn't check
+your ESPN lineup" keeps its own rule and time (issue #1453).
 
 Measured with the live alert code on real Sleeper redraft leagues, the lineup set once
 before Thursday and then only alerts followed (points a week over today's alerts, leagues

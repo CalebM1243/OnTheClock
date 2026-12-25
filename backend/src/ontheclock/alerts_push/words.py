@@ -9,5 +9,7 @@ THEN_START = " Start "
 """Between what is wrong with a starter and who covers him."""
 PICKUP = ". Add free agent "
 """Between "nobody on the bench" and the free player who can fill the spot."""
+OPEN_SATURDAY = "Open your league on ESPN before Sunday, so your lineup can be checked."
+"""The Saturday evening message's line for an ESPN league not read this NFL week."""
 NOT_READ = ("Couldn't check ", "Open your league ")
 """How a line starts when it holds nothing to do, only that a league wasn't read."""

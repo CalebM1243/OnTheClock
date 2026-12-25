@@ -94,18 +94,18 @@ class EspnReader:
     async def _read(self, account: int, league: League, slate: Slate) -> Read:
         kept = await self._kept(account, league.league_id)
         if kept is None or not kept.upload:
-            return Read(missing=True)
+            return Read(missing=True, unopened=True)
         if kept.season == slate.season and self._over(kept, slate.week):
             # The league's last period is behind this NFL week, whichever week it was read
             # in (the background reader stops by itself once the league is over): there
             # is nothing to alert about, and no "couldn't check".
             return Read()
         if (kept.season, kept.period) != (slate.season, slate.week):
-            return Read(missing=True)
+            return Read(missing=True, unopened=self._drafted(kept))
         snapshot = EspnWaiverSnapshot.model_validate_json(kept.sent())
         news = await self._news(snapshot.season, snapshot.period, MAX_AGE_SECONDS)
         if news is not None and news.moved_on:
-            return Read(missing=True)
+            return Read(missing=True, unopened=snapshot.drafted is not False)
         week, injuries_at = await self._week_of(snapshot, kept.read_at, news)
         now = self._clock()
         current = injuries_at is not None and now - injuries_at <= STALE
@@ -118,6 +118,15 @@ class EspnReader:
         if self._label is not None:
             week = await self._label(account, league.league_id, week)
         return Read(week, note=read_note(kept.read_at, league.zone), read_at=kept.read_at)
+
+    @staticmethod
+    def _drafted(kept: Kept) -> bool:
+        """Whether the league has drafted, as far as the kept read says; one that can't
+        be parsed counts as drafted."""
+        try:
+            return EspnWaiverSnapshot.model_validate_json(kept.sent()).drafted is not False
+        except Exception:
+            return True
 
     @staticmethod
     def _over(kept: Kept, week: int) -> bool:

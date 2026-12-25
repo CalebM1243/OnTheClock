@@ -65,7 +65,14 @@ from ontheclock.alerts_push.sunday import (
     UNCHECKED_MINUTES as WAIVERS_UNCHECKED_MINUTES,
 )
 from ontheclock.alerts_push.webpush import Delivery, Sender
-from ontheclock.alerts_push.words import AGE_LINE, NOBODY_TO_FILL, NOT_READ, PICKUP, THEN_START
+from ontheclock.alerts_push.words import (
+    AGE_LINE,
+    NOBODY_TO_FILL,
+    NOT_READ,
+    OPEN_SATURDAY,
+    PICKUP,
+    THEN_START,
+)
 from ontheclock.api.waivers import WaiverAdvice, streamed
 from ontheclock.domain.enums import Position
 from ontheclock.inseason.seasons import finite_numbers
@@ -102,6 +109,8 @@ is only named from 45 minutes before)."""
 SAID = "said"
 """In a Sunday waiver alert's record: "open your league on ESPN" was sent, and the moves
 are still owed once ESPN has been read again."""
+OPEN_TITLE = "Open ESPN before Sunday"
+"""The Saturday message's title when all it asks is to open leagues."""
 MAX_LINES = 12
 PLATFORMS = {"sleeper": "Sleeper", "espn": "ESPN"}
 WAIVER_MARK = 0.5
@@ -142,6 +151,9 @@ class Read:
     """A last line for any alert from this read (how old an ESPN read is)."""
     read_at: datetime | None = None
     """ESPN: when the extension read the league. The reminder (docs/ALERTS.md) needs it."""
+    unopened: bool = False
+    """With ``missing``: a league with no read from this NFL week, which opening it on
+    ESPN would give; the Saturday message asks for that."""
 
 
 Reader = Callable[[int, League, Slate], Awaitable[Read]]
@@ -423,6 +435,22 @@ def _compose(due: list[_Due], names: dict[tuple[str, str], str] | None, more: st
     return [*out[:room], last] if last else out[:room]
 
 
+def _saturday_body(due: list[_Due], names: dict[tuple[str, str], str] | None) -> list[str]:
+    """:func:`_compose` for the Saturday message, where asking to open a league never
+    takes the place of a change to make: if fitting everything would cut one, those
+    leagues are only named at the end."""
+    more = "More in your lineup."
+    lines = _compose(due, names, more)
+    fixes = [item for item in due if item.lines != (OPEN_SATURDAY,)]
+    if not fixes or len(fixes) == len(due):
+        return lines
+    alone = _compose(fixes, names, more)
+    if all(line in lines for line in alone):
+        return lines
+    left = [(names or {}).get(_key(i.league), "League") for i in due if i not in fixes]
+    return [*alone, _also(left)] if len(alone) < MAX_LINES else alone
+
+
 def _nfl_teams(week: LineupWeek) -> tuple[str, ...]:
     found = (week.players.get(p) for p in week.mine.active)
     return tuple(sorted({p.team for p in found if p is not None and p.team is not None}))
@@ -674,7 +702,12 @@ class AlertLoop:
             told = await asyncio.to_thread(self.store.told, account, league, mark)
             if told.count:
                 continue
-            if read.week is None:  # ESPN with no read of this week: its own message
+            if read.week is None:
+                # ESPN with no read of this week: asked once to open it, and the record
+                # stays at nothing sent, so the changes can still follow once it is read.
+                if read.unopened and SAID not in told.out:
+                    asked = Told(0, frozenset({SAID}), True)
+                    due.append(_Due(league, look.kickoff, (OPEN_SATURDAY,), asked, told))
                 continue
             try:
                 week = await self._worked(read.week, slate)
@@ -699,13 +732,14 @@ class AlertLoop:
     async def _send_saturday(self, account: int, due: list[_Due]) -> None:
         due = _urgent_first(due)
         kickoff = due[0].kickoff
-        lines = _compose(due, await self._names(account), "More in your lineup.")
+        lines = _saturday_body(due, await self._names(account))
+        only_open = all(item.lines == (OPEN_SATURDAY,) for item in due)
         await self._remember(account, due, SATURDAY_MARK)
         await self._deliver(
             account,
             due,
             {
-                "title": SATURDAY_TITLE,
+                "title": OPEN_TITLE if only_open else SATURDAY_TITLE,
                 "body": "\n".join(lines),
                 "url": _lineup_link(due),
                 "tag": f"saturday-{int(kickoff.timestamp())}",

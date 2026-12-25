@@ -25,6 +25,7 @@ from ontheclock.alerts_push import loop as alert_loop
 from ontheclock.alerts_push.espn import EspnReader, read_note
 from ontheclock.alerts_push.loop import Read
 from ontheclock.alerts_push.store import League, PushStore
+from ontheclock.alerts_push.words import OPEN_SATURDAY
 from ontheclock.api.lineup import lineup_out
 from ontheclock.api.waivers import espn_alert_week
 from ontheclock.config import Settings
@@ -165,11 +166,11 @@ def _matched(espn_id: int) -> bool:
     ],
 )
 def test_no_read_of_this_week_is_said(found: Kept | None) -> None:
-    assert read(found, news()) == Read(missing=True)
+    assert read(found, news()) == Read(missing=True, unopened=True)
 
 
 def test_once_the_week_has_moved_on_it_is_no_read() -> None:
-    assert read(kept(), news(moved_on=True)) == Read(missing=True)
+    assert read(kept(), news(moved_on=True)) == Read(missing=True, unopened=True)
 
 
 def test_a_read_without_the_set_lineup_checked_nothing() -> None:
@@ -373,7 +374,7 @@ def test_an_alert_is_worked_out_as_the_lineup_tab_does_it(tmp_path: Path) -> Non
 
 
 def test_a_read_from_the_same_week_of_another_season_is_no_read() -> None:
-    assert read(replace(kept(), season=SEASON - 1), news()) == Read(missing=True)
+    assert read(replace(kept(), season=SEASON - 1), news()) == Read(missing=True, unopened=True)
 
 
 def test_news_that_cannot_be_matched_to_players_checks_nothing() -> None:
@@ -515,7 +516,10 @@ def test_a_league_that_plays_in_week_18_with_a_week_17_read_is_still_told(
 ) -> None:
     found = _read_in_week(read_week=17, final=18, slate_week=18)
     assert found.missing
-    assert _messages(store, found) == ["Couldn't check your ESPN lineup, open the league on ESPN."]
+    assert _messages(store, found) == [
+        OPEN_SATURDAY,
+        "Couldn't check your ESPN lineup, open the league on ESPN.",
+    ]
 
 
 def test_a_two_week_final_that_ended_in_week_16_is_silent_in_week_17() -> None:
