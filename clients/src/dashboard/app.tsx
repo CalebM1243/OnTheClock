@@ -49,6 +49,7 @@ import {
 } from "./remembered";
 import { signOutHere } from "../site/sign-out";
 import { SIGNED_IN_NOTE } from "../site/signed-in-note";
+import { liveBoard } from "./live-board";
 import { keepScreenOn } from "./wakelock";
 
 export { loadRemembered, saveRemembered, type Remembered, type TextStore };
@@ -800,6 +801,7 @@ export function App(props: AppProps): JSX.Element {
         notice={team.notice}
         tags={tags}
         keepersPage="keepers/"
+        board={liveBoard}
         onGoByHand={openPractice}
         onChooseSlot={(chosen) => chooseSlot(store, now, chosen, team.forget)}
         onSayPresence={(team, presence) => {

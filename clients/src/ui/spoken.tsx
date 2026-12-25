@@ -2,7 +2,7 @@
  * The one message line a screen reader listens to while drafting. It is mounted for as long
  * as the panel is, folded or open, so it is never born with its text (a live message that
  * appears already filled is often skipped). It says, each when it changes: "You're up in N
- * picks", "You're on the clock. Best pick: X", "X is gone. Best pick now: Y", and that a
+ * picks", "You're on the clock. Best pick: X", "You took X", "X is gone. Best pick now: Y", and that a
  * draft has not started, is paused or is over. The clock's seconds are never in it.
  */
 import type { JSX, Ref } from "preact";
@@ -29,6 +29,8 @@ export function spokenLine(view: PanelView): string {
     return best === null ? clock.headline : `${clock.headline}. Best pick: ${best.name}`;
   }
   const parts: string[] = [];
+  // Its own sentences, whose last full stop the join below would double.
+  if (advice.landed !== null) parts.push(advice.landed.spoken.replace(/\.$/, ""));
   if (saysHeadline(clock)) parts.push(clock.headline);
   if (advice.goneName !== null) {
     const now = advice.plan?.rows[0]?.name;
