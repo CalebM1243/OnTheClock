@@ -6,6 +6,7 @@ import { useAccountProbe } from "../site/account-probe";
 import type { LeagueSetup } from "../site/league-setup";
 import { GetExtension } from "../ui/GetExtension";
 
+import { cantCopy, type CantCopy } from "./cant-copy";
 import { fitNotes, settingsFromSetup } from "./fit";
 
 import {
@@ -76,8 +77,11 @@ function LeagueFields(props: {
   readonly api: Client;
   readonly leagueId: string;
   readonly onChoose: (league: string | null, team: string | null) => void;
+  /** Told when the league read can't be copied (null again for one that can). */
+  readonly onCant: (cant: CantCopy | null) => void;
 }): JSX.Element {
-  const { api, leagueId, onChoose } = props;
+  const { api, leagueId, onChoose, onCant } = props;
+  const [cant, setCant] = useState<CantCopy | null>(null);
   const [teams, setTeams] = useState<readonly Team[] | null>(null);
   const [team, setTeam] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -87,9 +91,15 @@ function LeagueFields(props: {
     setTeams(null);
     setTeam(null);
     setProblem(null);
+    setCant(null);
     onChoose(null, null);
     void leagueTeams(api, leagueId).then((answer) => {
       if (!live) return;
+      const refused = answer.ok ? null : answer.message;
+      const found = cantCopy(refused, answer.ok ? answer.value.length : 0);
+      setCant(found);
+      onCant(found);
+      if (found !== null) return;
       if (!answer.ok) {
         setProblem(answer.message);
         return;
@@ -97,8 +107,10 @@ function LeagueFields(props: {
       setTeams(answer.value);
       onChoose(leagueId, null);
     });
+    // The offer goes with the league it was for.
     return () => {
       live = false;
+      onCant(null);
     };
   }, [api, leagueId, tries]);
   return (
@@ -115,7 +127,14 @@ function LeagueFields(props: {
           </button>
         </div>
       )}
-      {teams === null && problem === null ? <p class="otp-note">Reading the league…</p> : null}
+      {teams === null && problem === null && cant === null ? (
+        <p class="otp-note">Reading the league…</p>
+      ) : null}
+      {cant === null ? null : (
+        <p class="otp-note" role="status">
+          {cant.words}
+        </p>
+      )}
       {teams === null ? null : (
         <Choice
           label="Which team is yours?"
@@ -233,8 +252,22 @@ function bodyFor(
   league: ChosenSleeper,
   espn: string | null,
   byHand: boolean,
+  cant: CantCopy | null,
 ): PracticeSettings {
   const how = byHand ? ({ mode: "byHand" } as const) : {};
+  if (cant !== null) {
+    // By hand stays by hand, from a spot the offered size has.
+    const { teams } = cant;
+    return byHand
+      ? {
+          ...settings,
+          ...how,
+          teams,
+          draftType: "snake",
+          slot: Math.min(settings.slot ?? 1, teams),
+        }
+      : { ...settings, teams, slot: null };
+  }
   const own = { ...settings, ...how, ...(byHand ? { draftType: "snake" as const } : {}) };
   if (place.kind === "espn") {
     return espn === null ? own : { ...DEFAULT_SETTINGS, ...how, espnLeague: espn };
@@ -402,10 +435,12 @@ function Where(props: {
   readonly place: Place;
   readonly onLeague: (league: string | null, team: string | null) => void;
   readonly onEspn: (found: Found) => void;
+  readonly onCant: (cant: CantCopy | null) => void;
 }): JSX.Element | null {
   const { place } = props;
   if (place.kind === "sleeper") {
-    return <LeagueFields api={props.api} leagueId={place.id} onChoose={props.onLeague} />;
+    const { onLeague, onCant } = props;
+    return <LeagueFields api={props.api} leagueId={place.id} onChoose={onLeague} onCant={onCant} />;
   }
   if (place.kind === "espn") {
     return <EspnFields api={props.api} wanted={place.wanted} onFound={props.onEspn} />;
@@ -471,6 +506,8 @@ export function StartProblem(props: {
   );
 }
 
+const SCORING = { ppr: "PPR", half: "half PPR", std: "standard" } as const;
+
 /** Who the other teams are, under the button. */
 function About(): JSX.Element {
   return (
@@ -481,23 +518,40 @@ function About(): JSX.Element {
   );
 }
 
-/** The Start button. Signed out (with Google on) it says what a press leads to (#1130); the
- * league's settings are saved in the browser, so they are still there after the sign-in. */
+/** Start, or for a league that can't be copied, what is offered in its place. Signed out
+ * (with Google on) the button says what a press leads to (#1130); the league's settings are
+ * saved in the browser, so they are still there after the sign-in. */
 function StartButton(props: {
   readonly api: Client;
   readonly busy: boolean;
   readonly disabled: boolean;
+  readonly cant: CantCopy | null;
+  readonly scoring: PracticeSettings["scoring"];
 }): JSX.Element {
   const probe = useAccountProbe();
   const signedOut = probe?.google === true && !probe.signedIn && props.api.token === "";
+  const { cant } = props;
+  const start = cant === null ? "Start the practice draft" : `Practice with ${cant.teams} teams`;
   return (
-    <button type="submit" disabled={props.disabled}>
-      {props.busy
-        ? "The other teams are drafting…"
-        : signedOut
-          ? "Sign in and start"
-          : "Start the practice draft"}
-    </button>
+    <>
+      {cant === null ? null : (
+        <p class="otp-note">
+          You can still practice with {cant.teams} teams and {SCORING[props.scoring]} scoring.
+        </p>
+      )}
+      <button type="submit" disabled={props.disabled}>
+        {props.busy ? "The other teams are drafting…" : signedOut ? "Sign in and start" : start}
+      </button>
+    </>
+  );
+}
+
+/** By hand with no draft spot set: where to set it. */
+function SpotNote(): JSX.Element {
+  return (
+    <p class="otp-note" role="status">
+      Choose your draft spot in "Your league" above: by hand it is a fact about the real room.
+    </p>
   );
 }
 
@@ -526,7 +580,8 @@ export function SetupForm(props: {
   useEffect(() => setProblem(null), [props.api]);
   const spotMissing = byHand && settings.slot === null;
   const ownSettings = usesOwnSettings(place, espn);
-  const ready = canStart(place, league, espn, spotMissing);
+  const [cant, setCant] = useState<CantCopy | null>(null);
+  const ready = cant !== null || canStart(place, league, espn, spotMissing);
   const [asking, setAsking] = useState(false);
   const [handOpen, setHandOpen] = useState(false);
   const kept = props.keptPicks ?? 0;
@@ -534,7 +589,7 @@ export function SetupForm(props: {
     setAsking(false);
     setBusy(true);
     setProblem(null);
-    const body = bodyFor(place, settings, league, espn.id, byHand);
+    const body = bodyFor(place, settings, league, espn.id, byHand, cant);
     const answer = await startPractice(props.api, body);
     setBusy(false);
     if (answer.ok) props.onStarted(answer.value, body);
@@ -561,13 +616,10 @@ export function SetupForm(props: {
         place={place}
         onLeague={(l, team) => setLeague({ league: l, team })}
         onEspn={setEspn}
+        onCant={setCant}
       />
       {ownSettings ? <FitNote setup={props.setup} /> : null}
-      {spotMissing && ownSettings ? (
-        <p class="otp-note" role="status">
-          Choose your draft spot in "Your league" above: by hand it is a fact about the real room.
-        </p>
-      ) : null}
+      {spotMissing && ownSettings ? <SpotNote /> : null}
       <StartProblem
         api={props.api}
         problem={problem}
@@ -578,7 +630,13 @@ export function SetupForm(props: {
       {asking ? (
         <KeptConfirm kept={kept} onYes={() => void start()} onNo={() => setAsking(false)} />
       ) : null}
-      <StartButton api={props.api} busy={busy} disabled={!ready || busy} />
+      <StartButton
+        api={props.api}
+        busy={busy}
+        disabled={!ready || busy}
+        cant={cant}
+        scoring={settings.scoring}
+      />
       <About />
     </form>
   );
