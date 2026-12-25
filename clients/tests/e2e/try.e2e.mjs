@@ -95,8 +95,12 @@ async function visit(browser, base, name, device, problems) {
     problems.push(...(await audit(page, `${name}, the result`, device)));
     const words = await page.locator("body").innerText();
     check(!/projected points|\b0 points/i.test(words), `${name}: no stand-in number shows`);
+    // Only how far the page was scrolled, for a reload in this tab (site/place.ts).
     const stored = await page.evaluate(
-        () => globalThis.localStorage.length + globalThis.sessionStorage.length,
+        () =>
+            globalThis.localStorage.length +
+            Object.keys(globalThis.sessionStorage).filter((key) => key !== "ontheclock.place")
+                .length,
     );
     const cookies = await context.cookies();
     check(stored === 0 && cookies.length === 0, `${name}: nothing is kept in the browser`);

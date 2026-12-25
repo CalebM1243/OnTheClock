@@ -78,6 +78,10 @@ function standIn(asked) {
                 leftOut: [],
             });
         }
+        // The league waits for week 1: a 404 would mean that it is gone (#1549).
+        if (path.includes("/leagues/")) {
+            return json({ detail: "lineup advice is for the regular season" }, 409);
+        }
         let file = join(dashboard, normalize(path.slice("/app".length)));
         if (path.endsWith("/")) file = join(file, "index.html");
         if (path.startsWith("/app/") && file.startsWith(dashboard) && existsSync(file)) {
