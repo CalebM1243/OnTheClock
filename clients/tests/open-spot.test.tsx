@@ -73,6 +73,19 @@ describe("openSpots", () => {
   });
 });
 
+describe("the level option follows the toss-up line of the kind of answer", () => {
+  const opts = [best, option({ name: "Level WR", position: "WR", behindBest: 2.5 })];
+  it("is 1 point for a quick answer and 3 for the whole-draft check's", () => {
+    expect(openSpots(best, opts, { WR: 1 }, 1, false)?.rival).toBeNull();
+    expect(openSpots(best, opts, { WR: 1 }, 1, true)?.rival).toEqual({
+      name: "Level WR",
+      position: "WR",
+    });
+    const far = [best, option({ name: "Far WR", position: "WR", behindBest: 3.1 })];
+    expect(openSpots(best, far, { WR: 1 }, 1, true)?.rival).toBeNull();
+  });
+});
+
 describe("openSpotReason", () => {
   it("words one, two and three positions, and a level option", () => {
     expect(openSpotReason({ positions: ["WR"], rival: null })).toBe(

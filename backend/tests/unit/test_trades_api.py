@@ -138,6 +138,16 @@ def test_a_trade_through_the_sleeper_route(league: FakeSleeperAPI) -> None:
     assert body["weeksCounted"] == 6
 
 
+@pytest.mark.parametrize("kind", [0, 1, 2])
+def test_the_trade_league_says_whether_the_league_keeps_players(
+    league: FakeSleeperAPI, kind: int
+) -> None:
+    league.responses[f"/league/{LEAGUE}"]["settings"]["type"] = kind
+    with _api() as api:
+        body = api.get(f"{ROUTE}/trade-league", params={"user": "me_user"}).json()
+    assert body["keepsPlayers"] is (kind != 0)
+
+
 def test_scaling_the_points_shown_changes_no_winner_and_no_confidence() -> None:
     league = make_league()
     result = analyze_trade(league, "1", "2", ["r1"], ["r2"])
@@ -456,7 +466,7 @@ def test_ideas_from_stand_in_numbers_are_not_served_to_anyone_else(
         return []
 
     monkeypatch.setattr(TradeService, "league", read)
-    monkeypatch.setattr(trades_api, "is_owner", lambda _: owner[0])
+    monkeypatch.setattr(trades_api, "feature_on", lambda _request, _name: owner[0])
     monkeypatch.setattr(trades_api, "unavailable", lambda _: None)
     monkeypatch.setattr(trades_api, "find_trades", found)
     with _api() as api:

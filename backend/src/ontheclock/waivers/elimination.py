@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from datetime import datetime
+from functools import partial
 from typing import Any
 
 from ontheclock.waivers.espn import (
@@ -19,6 +20,7 @@ from ontheclock.waivers.espn import (
     espn_advice,
     espn_inputs,
     kickoffs,
+    locked_players,
 )
 from ontheclock.waivers.guillotine_bids import guillotine_bids
 from ontheclock.waivers.live import LiveAdvice
@@ -188,8 +190,11 @@ def league_advice(
     if state is None:
         return advice
     if snapshot.team_id not in state.out:
+        if advice.lock_hold == "ir":
+            return advice  # nobody can be added, so there is nothing to bid on
         started, _ = kickoffs(snapshot, games, now or read_at)
-        moves = guillotine_bids(
+        bids = partial(
+            guillotine_bids,
             snapshot,
             state,
             started,
@@ -199,8 +204,14 @@ def league_advice(
             read_at=read_at,
             sleeper=sleeper,
             settled=settled,
+            returns=advice.ir_returns,
         )
-        return advice if moves is None else replace(advice, moves=moves)
+        frozen = locked_players(snapshot, games, now or read_at)
+        moves = bids(frozen=frozen)
+        if moves is None:
+            return advice
+        held = not moves and bool(frozen) and bool(bids())
+        return replace(advice, moves=moves, lock_hold="drops" if held else "")
     return replace(advice, moves=(), alerts=(), ir_returns=(), budget_left=None, stream_pool=None)
 
 

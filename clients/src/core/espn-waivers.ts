@@ -144,6 +144,9 @@ export interface SnapshotPlayer {
 
 export interface WaiverSnapshot {
   readonly season: number;
+  /** The league's own name (ESPN's `settings.name`), trimmed and cut at 100 characters;
+   * absent when ESPN sends none. Shown as text only; never logged. */
+  readonly name?: string;
   readonly period: number;
   readonly teamId: number;
   readonly lineupSlotCounts: Record<string, number>;
@@ -170,6 +173,9 @@ export interface WaiverSnapshot {
   readonly scoringItems: ScoringItem[];
   /** ESPN's `status.createdAsLeagueType` (6: Knockout). */
   readonly leagueType: number | null;
+  /** ESPN's `draftDetail.drafted`; null when ESPN doesn't say. A league that hasn't
+   * drafted is kept for weeks on the server, not a week (issue #997). */
+  readonly drafted: boolean | null;
   /** When the league's trades close (epoch ms), or null: no deadline. */
   readonly tradeDeadline: number | null;
   /** The person's own starting lineup: who has played keeps his slot. */
@@ -315,6 +321,13 @@ function slotCounts(settings: Json): Record<string, number> {
   return out;
 }
 
+/** `{ name }` from `settings.name`, or nothing: whole characters, at most 100. */
+function leagueName(settings: Json): { name?: string } {
+  const given = typeof settings.name === "string" ? settings.name.trim() : "";
+  const name = Array.from(given).slice(0, 100).join("").trim();
+  return name === "" ? {} : { name };
+}
+
 /** ESPN's name for each team: `name`, else "location nickname", cut at 60. */
 export function teamNames(league: unknown): { id: number; name: string }[] {
   const out: { id: number; name: string }[] = [];
@@ -451,6 +464,13 @@ function leagueType(league: Json): number | null {
   return type !== null && type >= 0 && type <= 100 ? type : null;
 }
 
+/** Whether ESPN says the league has drafted (`draftDetail.drafted`); null when it
+ * doesn't say either way. */
+export function draftedOf(league: unknown): boolean | null {
+  const detail = isObject(league) && isObject(league.draftDetail) ? league.draftDetail : {};
+  return typeof detail.drafted === "boolean" ? detail.drafted : null;
+}
+
 /** ESPN's FAAB counter may go this far either way (the server's limit). */
 const MAX_SPENT = 100_000;
 
@@ -585,6 +605,7 @@ export function waiverSnapshot(
   return {
     snapshot: {
       season,
+      ...leagueName(settings),
       period,
       teamId,
       lineupSlotCounts: slotCounts(settings),
@@ -600,6 +621,7 @@ export function waiverSnapshot(
       scoringType: scoringType(settings),
       scoringItems: scoringItems(settings),
       leagueType: leagueType(league),
+      drafted: draftedOf(league),
       tradeDeadline: tradeDeadline(settings),
       lineup: startingLineup(league, teamId),
       actuals: true,

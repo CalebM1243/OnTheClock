@@ -4,14 +4,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ScoutingReport } from "../src/core/api.gen";
 import type { LeagueFetch } from "../src/league/load";
 import { saveChoice } from "../src/league/load";
+import { DEFAULT_SETUP, loadSetup, saveSetup } from "../src/site/league-setup";
 import { loadScouting, looksLikeReport, shareText } from "../src/scouting/load";
-import {
-  likelyText,
-  pickLabel,
-  rememberedLeague,
-  ScoutingApp,
-  seasonsText,
-} from "../src/scouting/ScoutingApp";
+import { likelyText, pickLabel, ScoutingApp, seasonsText } from "../src/scouting/ScoutingApp";
 import { NEEDS_HTTPS } from "../src/stats/load";
 import REPORT_JSON from "./fixtures/scouting-report.json";
 
@@ -28,6 +23,13 @@ function memory(entries: Record<string, string> = {}) {
     setItem: (key: string, value: string) => void data.set(key, value),
     removeItem: (key: string) => void data.delete(key),
   };
+}
+
+/** A browser store with "Your league" already naming a Sleeper (or ESPN) league. */
+function chosen(source: { kind: "sleeper" | "espn"; id: string }) {
+  const storage = memory();
+  saveSetup(storage, { ...DEFAULT_SETUP, source });
+  return storage;
 }
 
 function answering(status: number, body: unknown): LeagueFetch & ReturnType<typeof vi.fn> {
@@ -66,10 +68,10 @@ describe("loadScouting", () => {
     const down = await loadScouting(answering(503, {}), SERVER, "k", LEAGUE);
     expect(down.kind).toBe("problem");
     const odd = await loadScouting(answering(200, { leaguemates: "no" }), SERVER, "k", LEAGUE);
-    expect(odd.kind === "problem" && odd.message).toMatch(/doesn't understand/);
+    expect(odd.kind === "problem" && odd.message).toMatch(/went wrong/);
     const thrown = vi.fn(() => Promise.reject(new Error("offline")));
     const gone = await loadScouting(thrown, SERVER, "k", LEAGUE);
-    expect(gone.kind === "problem" && gone.message).toMatch(/Couldn't reach/);
+    expect(gone.kind === "problem" && gone.message).toMatch(/We can't connect/);
   });
 
   it("gives up after the timeout", async () => {
@@ -108,13 +110,16 @@ describe("wording", () => {
 });
 
 describe("ScoutingApp", () => {
-  it("starts from the league picked on the waiver page and shows each leaguemate", async () => {
+  it("starts from the league picked on the League page and shows each leaguemate", async () => {
     const storage = memory();
     saveChoice(storage, { leagueId: LEAGUE, username: "someone" });
-    expect(rememberedLeague(storage)).toBe(LEAGUE);
     const fetchFn = answering(200, REPORT);
     render(<ScoutingApp serverUrl={SERVER} storage={storage} fetch={fetchFn} />);
     const card = await screen.findByRole("article", { name: "Gridiron Gang" });
+    // It stands in for this visit: nothing is saved by opening the page, and the bar says
+    // the settings were not read from that league.
+    expect(loadSetup(storage).source).toEqual({ kind: "typed" });
+    expect(screen.getByText(/settings: check these/)).toBeTruthy();
     expect(within(card).getByText("2 seasons: medium confidence")).toBeTruthy();
     expect(within(card).getByText(/Takes a kicker earlier than the league/)).toBeTruthy();
     expect(within(card).getByText(/No pattern/)).toBeTruthy();
@@ -128,23 +133,34 @@ describe("ScoutingApp", () => {
     expect(screen.getAllByRole("article")).toHaveLength(12);
   });
 
-  it("scouts a pasted league link and remembers it", async () => {
-    const storage = memory();
+  it("reads the league set on another prep page", async () => {
     const fetchFn = answering(200, REPORT);
-    render(<ScoutingApp serverUrl={SERVER} storage={storage} fetch={fetchFn} />);
-    expect(fetchFn).not.toHaveBeenCalled();
-    const input = screen.getByLabelText("Sleeper league link or ID");
-    fireEvent.input(input, { target: { value: "not a league" } });
-    fireEvent.click(screen.getByRole("button", { name: "Scout the league" }));
-    expect(screen.getByRole("alert").textContent).toMatch(/Paste a Sleeper league/);
-    fireEvent.input(input, { target: { value: `https://sleeper.com/leagues/${LEAGUE}/team` } });
-    fireEvent.click(screen.getByRole("button", { name: "Scout the league" }));
+    render(
+      <ScoutingApp
+        serverUrl={SERVER}
+        storage={chosen({ kind: "sleeper", id: LEAGUE })}
+        fetch={fetchFn}
+      />,
+    );
     await screen.findByRole("heading", { name: "Before the draft" });
-    expect(rememberedLeague(storage)).toBe(LEAGUE);
+    expect(fetchFn.mock.calls.map((call) => call[0])).toContain(
+      `${SERVER}/api/v1/sleeper/leagues/${LEAGUE}/scouting`,
+    );
+    // Its own league boxes are gone: the league is chosen in "Your league".
+    expect(screen.queryByLabelText("Sleeper league link or ID")).toBeNull();
+    expect(screen.queryByRole("group", { name: "Platform" })).toBeNull();
+  });
+
+  it("asks to choose a league when none is set, and reads nothing", () => {
+    const fetchFn = answering(200, REPORT);
+    render(<ScoutingApp serverUrl={SERVER} storage={memory()} fetch={fetchFn} />);
+    expect(screen.getByText(/Choose your league above/)).toBeTruthy();
+    // Only the bar looks at the kept ESPN leagues: nothing is scouted.
+    expect(fetchFn.mock.calls.some((call) => String(call[0]).includes("scouting"))).toBe(false);
   });
 
   it("asks for a key and retries with it", async () => {
-    const storage = memory({ "ontheclock.scouting.v1": LEAGUE });
+    const storage = chosen({ kind: "sleeper", id: LEAGUE });
     const fetchFn = vi.fn((_url: string, init: { headers: Record<string, string> }) =>
       Promise.resolve(
         init.headers.Authorization === "Bearer good-key"
@@ -161,16 +177,17 @@ describe("ScoutingApp", () => {
   });
 
   it("shows a problem with a way to try again", async () => {
-    const storage = memory({ "ontheclock.scouting.v1": LEAGUE });
+    const storage = chosen({ kind: "sleeper", id: LEAGUE });
     const fetchFn = answering(503, {});
     render(<ScoutingApp serverUrl={SERVER} storage={storage} fetch={fetchFn} />);
     await screen.findByRole("alert");
+    const before = fetchFn.mock.calls.length;
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-    await waitFor(() => expect(fetchFn).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(fetchFn.mock.calls.length).toBeGreaterThan(before));
   });
 
   it("lists the report's notes", async () => {
-    const storage = memory({ "ontheclock.scouting.v1": LEAGUE });
+    const storage = chosen({ kind: "sleeper", id: LEAGUE });
     const notes = ["Predicted picks appear once the league sets its draft order."];
     render(
       <ScoutingApp
@@ -186,8 +203,8 @@ describe("ScoutingApp", () => {
 describe("ESPN leagues", () => {
   const ESPN = "123456";
   const KEPT = [
-    { leagueId: "999", season: 2026, readAt: "2026-12-15T00:00:00Z" },
-    { leagueId: ESPN, season: 2026, readAt: "2026-12-15T00:00:00Z" },
+    { leagueId: "999", season: 2026, readAt: "2026-12-15T00:00:00Z", teams: 10, slots: {} },
+    { leagueId: ESPN, season: 2026, readAt: "2026-12-15T00:00:00Z", teams: 12, slots: {} },
   ];
   const READ_AT = "2026-12-16T00:00:00Z";
   const NOW = Date.parse("2026-12-16T03:00:00Z");
@@ -201,11 +218,8 @@ describe("ESPN leagues", () => {
     });
   }
 
-  it("reads the report the extension sent for the league picked on the League page", async () => {
-    const storage = memory({
-      "ontheclock.league.platform.v1": "espn",
-      "ontheclock.league.espn.v1": ESPN,
-    });
+  it("reads the report the extension sent for the league in Your league", async () => {
+    const storage = chosen({ kind: "espn", id: ESPN });
     const fetchFn = server(() => ({
       status: 200,
       body: { ...REPORT, platform: "espn", earlyRounds: 0, readAt: READ_AT },
@@ -224,44 +238,25 @@ describe("ESPN leagues", () => {
     ).toBeTruthy();
     const urls = fetchFn.mock.calls.map((call) => call[0]);
     expect(urls).toContain(`${SERVER}/api/v1/espn/leagues/${ESPN}/scouting`);
-    // No Sleeper form on the ESPN side; the other league can be picked.
     expect(screen.queryByLabelText("Sleeper league link or ID")).toBeNull();
-    fireEvent.change(screen.getByLabelText("ESPN league"), { target: { value: "999" } });
+    // Another league picked in the bar is the one read next.
+    fireEvent.click(screen.getByRole("button", { name: "Change" }));
+    fireEvent.click(await screen.findByRole("button", { name: /Use ESPN league 999/ }));
     await waitFor(() =>
       expect(fetchFn.mock.calls.map((call) => call[0])).toContain(
         `${SERVER}/api/v1/espn/leagues/999/scouting`,
       ),
     );
-    expect(storage.getItem("ontheclock.league.espn.v1")).toBe("999");
+    expect(loadSetup(storage).source).toEqual({ kind: "espn", id: "999" });
   });
 
-  it("says how to send a league when none was sent, or when its drafts weren't", async () => {
-    const storage = memory({ "ontheclock.league.platform.v1": "espn" });
-    const none = server(() => ({ status: 404, body: {} }), []);
-    render(<ScoutingApp serverUrl={SERVER} storage={storage} fetch={none as LeagueFetch} />);
-    expect(await screen.findByText(/No ESPN league yet/)).toBeTruthy();
-    cleanup();
+  it("says how to send a league when its drafts weren't", async () => {
+    const storage = chosen({ kind: "espn", id: ESPN });
     const missing = server(() => ({ status: 404, body: {} }), KEPT.slice(0, 1));
     render(<ScoutingApp serverUrl={SERVER} storage={storage} fetch={missing as LeagueFetch} />);
     expect((await screen.findByRole("alert")).textContent).toMatch(
       /No ESPN read of this league's past drafts yet/,
     );
-  });
-
-  it("switches platform and remembers it", async () => {
-    const storage = memory();
-    const fetchFn = server(() => ({ status: 404, body: {} }), []);
-    render(<ScoutingApp serverUrl={SERVER} storage={storage} fetch={fetchFn as LeagueFetch} />);
-    expect(screen.getByLabelText("Sleeper league link or ID")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "ESPN" }));
-    expect(await screen.findByText(/No ESPN league yet/)).toBeTruthy();
-    expect(storage.getItem("ontheclock.league.platform.v1")).toBe("espn");
-  });
-
-  it("asks for a key before listing ESPN leagues", async () => {
-    const storage = memory({ "ontheclock.league.platform.v1": "espn" });
-    render(<ScoutingApp serverUrl={SERVER} storage={storage} fetch={answering(401, {})} />);
-    expect(await screen.findByLabelText("Access key")).toBeTruthy();
   });
 
   it("loads an ESPN report from its own path", async () => {
@@ -279,7 +274,7 @@ describe("ESPN leagues", () => {
     );
     expect(down).toEqual({
       kind: "problem",
-      message: "The server is unavailable. Try again soon.",
+      message: "Something went wrong on our side. Try again soon.",
     });
   });
 });

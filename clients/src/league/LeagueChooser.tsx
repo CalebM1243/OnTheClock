@@ -7,27 +7,37 @@
  * ESPN: pick from the leagues the extension sent.
  * League names are other people's text: shown as text only, never as HTML.
  */
-import type { JSX } from "preact";
+import type { ComponentChildren, JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
 import type { EspnLeagueKept, SleeperUserLeague } from "../core/api.gen";
+import type { TextStore } from "../dashboard/remembered";
 import {
   ESPN_CHOICE_KEY,
   leagueIdFromInput,
   loadEspnLeagues,
+  loadEspnNames,
   loadUserLeagues,
+  oldReadText,
   validUsername,
   type LeagueChoice,
   type LeagueFetch,
   type LoadedLeagues,
   type LoadedUserLeagues,
   type Platform,
+  rememberEspnLeagues,
 } from "./load";
+import { Icon } from "../site/Icon";
 import { KeyForm } from "../site/KeyForm";
+import { TeamDisc } from "../site/TeamDisc";
+import { EspnSteps } from "./EspnSteps";
+import { noLeaguesYet, otherPlatform, whatWasPasted, type Problem } from "./pasted";
+import { GetExtension } from "../ui/GetExtension";
+import { useAccountProbe } from "../site/account-probe";
 
 export interface ChooserProps {
   readonly serverUrl: string;
-  readonly storage: { getItem(key: string): string | null };
+  readonly storage: TextStore;
   readonly fetch: LeagueFetch;
   readonly token: string;
   readonly onKey: (key: string) => void;
@@ -37,19 +47,44 @@ export interface ChooserProps {
   readonly choice: LeagueChoice | null;
   readonly onSleeper: (choice: LeagueChoice) => void;
   readonly onEspn: (leagueId: string) => void;
+  /** The Sleeper username typed before, kept so a trip to sign in doesn't lose it. */
+  readonly savedUser?: string | undefined;
+  readonly onUserTyped?: (user: string) => void;
+  /** The clock (tests move it). */
+  readonly now?: () => number;
+  /** The first choice, on the start page: the two sites are two cards with what each needs,
+   * a found username folds away, and a person's only league opens by itself. */
+  readonly start?: boolean;
 }
+
+const SITES = {
+  sleeper: { name: "Sleeper", needs: "Just your username" },
+  espn: { name: "ESPN", needs: "Set up once on a computer" },
+} as const;
 
 function Platforms(props: ChooserProps): JSX.Element {
   return (
-    <div class="otl-platforms" role="group" aria-label="Platform">
+    <div
+      class={props.start === true ? "otl-sites" : "otl-platforms"}
+      role="group"
+      aria-label="Platform"
+    >
       {(["sleeper", "espn"] as const).map((name) => (
         <button
           key={name}
           type="button"
+          data-platform={name}
           aria-pressed={props.platform === name}
           onClick={() => props.onPlatform(name)}
         >
-          {name === "sleeper" ? "Sleeper" : "ESPN"}
+          {props.start === true ? (
+            <>
+              <strong>{SITES[name].name}</strong>
+              <span>{SITES[name].needs}</span>
+            </>
+          ) : (
+            SITES[name].name
+          )}
         </button>
       ))}
     </div>
@@ -66,14 +101,25 @@ export function LeagueChooser(props: ChooserProps): JSX.Element {
   );
 }
 
+const STAGE: Readonly<Record<string, string>> = {
+  pre_draft: "not drafted yet",
+  drafting: "drafting now",
+  complete: "season over",
+};
+
 function teamsText(league: SleeperUserLeague): string {
   const teams = league.teams === null ? "" : `${league.teams} teams`;
-  return [teams, league.guillotine ? "guillotine" : ""].filter((p) => p !== "").join(" · ");
+  const stage = STAGE[league.status ?? ""] ?? "";
+  return [teams, league.guillotine ? "guillotine" : "", stage].filter((p) => p !== "").join(" · ");
 }
 
 function SleeperChooser(props: ChooserProps): JSX.Element {
-  const [user, setUser] = useState(props.choice?.username ?? "");
-  const [problem, setProblem] = useState("");
+  const [user, setUser] = useState(props.choice?.username ?? props.savedUser ?? "");
+  const typed = (next: string): void => {
+    setUser(next);
+    props.onUserTyped?.(next);
+  };
+  const [problem, setProblem] = useState<Problem | null>(null);
   const [found, setFound] = useState<LoadedUserLeagues | "loading" | null>(null);
   const done = found !== null && found !== "loading" ? found : null;
   return (
@@ -81,17 +127,24 @@ function SleeperChooser(props: ChooserProps): JSX.Element {
       <FindLeagues
         {...props}
         user={user}
-        onUser={setUser}
+        onUser={typed}
         found={found}
         onFound={setFound}
         onProblem={setProblem}
       />
-      {problem !== "" && (
+      {problem !== null && (
         <p class="otd-problem" role="alert">
-          {problem}
+          {problem.message}
+          {problem.link === undefined ? null : (
+            <>
+              {" "}
+              <a href={problem.link.href}>{problem.link.label}</a>
+            </>
+          )}
         </p>
       )}
       <PasteLeague
+        open={done?.kind === "problem" || (done?.kind === "ok" && done.leagues.length === 0)}
         user={user}
         known={done?.kind === "ok" ? done.leagues : []}
         onProblem={setProblem}
@@ -107,22 +160,28 @@ function FindLeagues(
     readonly user: string;
     readonly onUser: (user: string) => void;
     readonly found: LoadedUserLeagues | "loading" | null;
-    readonly onFound: (found: LoadedUserLeagues | "loading") => void;
-    readonly onProblem: (problem: string) => void;
+    readonly onFound: (found: LoadedUserLeagues | "loading" | null) => void;
+    readonly onProblem: (problem: Problem | null) => void;
   },
 ): JSX.Element {
-  const { serverUrl, fetch, token, user, found, onFound } = props;
+  const { serverUrl, fetch, token, user, found, onFound, start = false } = props;
   const latest = useRef(0);
+  const box = useRef<HTMLInputElement>(null);
+  const pick = (league: SleeperUserLeague): void =>
+    props.onSleeper({ leagueId: league.leagueId, username: user.trim(), name: league.name });
   const search = (): void => {
     if (!validUsername(user)) {
-      props.onProblem("Enter your Sleeper username.");
+      props.onProblem({ message: "Enter your Sleeper username." });
       return;
     }
-    props.onProblem("");
+    props.onProblem(null);
     onFound("loading");
     const mine = ++latest.current;
     void loadUserLeagues(fetch, serverUrl, token, user).then((result) => {
-      if (mine === latest.current) onFound(result);
+      if (mine !== latest.current) return;
+      const only = start && result.kind === "ok" ? onlyOne(result.leagues) : null;
+      if (only !== null) pick(only);
+      else onFound(result);
     });
   };
   const done = found !== null && found !== "loading" ? found : null;
@@ -134,95 +193,210 @@ function FindLeagues(
   useEffect(() => {
     if (done?.kind === "needs-key" && token !== "") search();
   }, [token]);
+  const again = (): void => {
+    onFound(null);
+    setTimeout(() => box.current?.focus(), 0);
+  };
   return (
     <>
-      <form
-        class="otl-find"
-        onSubmit={(event) => {
-          event.preventDefault();
-          search();
-        }}
-      >
-        <label>
-          Your Sleeper username
-          <input
-            autocomplete="username"
-            maxLength={40}
-            value={user}
-            onInput={(event) => props.onUser((event.target as HTMLInputElement).value)}
-          />
-        </label>
-        <button type="submit" class="ot-btn" data-kind="primary" disabled={found === "loading"}>
-          Find my leagues
-        </button>
-      </form>
-      {found === "loading" && <p class="ots-status">Looking for your leagues…</p>}
-      {done?.kind === "needs-key" && <KeyForm wrongKey={done.wrongKey} onKey={props.onKey} />}
-      {done?.kind === "problem" && (
-        <p class="otd-problem" role="alert">
-          {done.message}
-        </p>
-      )}
-      {done?.kind === "ok" && (
-        <LeagueList
-          leagues={done.leagues}
-          current={props.choice?.leagueId ?? null}
-          onPick={(league) =>
-            props.onSleeper({ leagueId: league.leagueId, username: user.trim(), name: league.name })
-          }
+      {start && done?.kind === "ok" && done.leagues.length > 0 ? (
+        <FoundFor user={user} onChange={again} />
+      ) : (
+        <UserForm
+          user={user}
+          box={box}
+          hint={start}
+          busy={found === "loading"}
+          onUser={props.onUser}
+          onSearch={search}
         />
       )}
+      <FoundCount found={done} />
+      {found === "loading" && <p class="ots-status">Looking for your leagues…</p>}
+      <SearchAnswer {...props} answer={done} onPick={pick} />
     </>
   );
 }
 
-/** "Or paste a league link": for a league the list does not show, or when it is down. */
-function PasteLeague(props: {
+function UserForm(props: {
   readonly user: string;
-  readonly known: readonly SleeperUserLeague[];
-  readonly onProblem: (problem: string) => void;
-  readonly onSleeper: (choice: LeagueChoice) => void;
+  readonly box: { current: HTMLInputElement | null };
+  /** Say where the username is, for a first visit. */
+  readonly hint: boolean;
+  readonly busy: boolean;
+  readonly onUser: (user: string) => void;
+  readonly onSearch: () => void;
 }): JSX.Element {
-  const [link, setLink] = useState("");
   return (
     <form
-      class="otl-find otl-paste"
+      class="otl-find"
       onSubmit={(event) => {
         event.preventDefault();
-        const leagueId = leagueIdFromInput(link);
-        if (leagueId === null) {
-          props.onProblem("Paste a Sleeper league link or its number.");
-        } else if (!validUsername(props.user)) {
-          props.onProblem("Enter your Sleeper username above.");
-        } else {
-          props.onProblem("");
-          const username = props.user.trim();
-          const name = props.known.find((l) => l.leagueId === leagueId)?.name;
-          props.onSleeper(
-            name === undefined ? { leagueId, username } : { leagueId, username, name },
-          );
-        }
+        props.onSearch();
       }}
     >
-      <label>
-        Or paste a league link
-        <input
-          inputMode="url"
-          autocomplete="off"
-          maxLength={200}
-          placeholder="Sleeper league link or ID"
-          value={link}
-          onInput={(event) => setLink((event.target as HTMLInputElement).value)}
-        />
-      </label>
-      <button type="submit" class="ot-btn">
-        Use this league
+      <div class="otl-user">
+        <label>
+          Your Sleeper username
+          <input
+            ref={props.box}
+            autocomplete="username"
+            autocapitalize="none"
+            spellcheck={false}
+            maxLength={40}
+            value={props.user}
+            aria-describedby={props.hint ? "otl-user-hint" : undefined}
+            onInput={(event) => props.onUser((event.target as HTMLInputElement).value)}
+          />
+        </label>
+        {props.hint && (
+          <small id="otl-user-hint">It's on your Sleeper profile. No password needed.</small>
+        )}
+      </div>
+      <button type="submit" class="ot-btn" data-kind="primary" disabled={props.busy}>
+        Find my leagues
       </button>
     </form>
   );
 }
 
+/** What the search came back with: the leagues, a sign-in, or what went wrong. */
+function SearchAnswer(
+  props: ChooserProps & {
+    readonly user: string;
+    readonly answer: LoadedUserLeagues | null;
+    readonly onPick: (league: SleeperUserLeague) => void;
+  },
+): JSX.Element | null {
+  const { answer } = props;
+  switch (answer?.kind) {
+    case "needs-key":
+      return <NeedsSignIn wrongKey={answer.wrongKey} token={props.token} onKey={props.onKey} />;
+    case "problem":
+      return (
+        <p class="otd-problem" role="alert">
+          {answer.message}
+        </p>
+      );
+    case "ok":
+      return (
+        <LeagueList
+          user={props.user}
+          leagues={answer.leagues}
+          current={props.choice?.leagueId ?? null}
+          onPick={props.onPick}
+        />
+      );
+    default:
+      return null;
+  }
+}
+
+/** The league to open without asking: the only one, unless its season is over. */
+function onlyOne(leagues: readonly SleeperUserLeague[]): SleeperUserLeague | null {
+  const [first] = leagues;
+  return first !== undefined && leagues.length === 1 && first.status !== "complete" ? first : null;
+}
+
+/** Whose leagues are listed, in place of the form that found them. */
+function FoundFor(props: { readonly user: string; readonly onChange: () => void }): JSX.Element {
+  return (
+    <p class="otl-found">
+      <span>
+        Leagues of <strong>{props.user.trim()}</strong>
+      </span>
+      <button type="button" class="ot-btn" data-kind="quiet" onClick={props.onChange}>
+        Not you?
+      </button>
+    </p>
+  );
+}
+
+/** "3 leagues found", for screen readers: the line is always there, so the count is spoken. */
+function FoundCount(props: { readonly found: LoadedUserLeagues | null }): JSX.Element {
+  const count = props.found?.kind === "ok" ? props.found.leagues.length : 0;
+  return (
+    <p class="otl-sr" role="status">
+      {count === 0 ? "" : `${count} ${count === 1 ? "league" : "leagues"} found`}
+    </p>
+  );
+}
+
+/** What a search answers when it needs a sign-in. The League page already shows the
+ * sign-in form above the chooser when Google is on (StartPage.tsx): not shown twice. */
+function NeedsSignIn(props: {
+  readonly wrongKey: boolean;
+  readonly token: string;
+  readonly onKey: (key: string) => void;
+}): JSX.Element {
+  const probe = useAccountProbe();
+  if (props.token === "" && probe?.google === true && !probe.signedIn) {
+    return (
+      <p class="ots-status" role="status">
+        Sign in above first, then find your leagues.
+      </p>
+    );
+  }
+  return <KeyForm wrongKey={props.wrongKey} onKey={props.onKey} />;
+}
+
+/** The league link: for a league the list does not show, or when it is down. Under
+ * a fold, so the page asks one thing at a time; open at once when the search failed. */
+function PasteLeague(props: {
+  readonly open: boolean;
+  readonly user: string;
+  readonly known: readonly SleeperUserLeague[];
+  readonly onProblem: (problem: Problem | null) => void;
+  readonly onSleeper: (choice: LeagueChoice) => void;
+}): JSX.Element {
+  const [link, setLink] = useState("");
+  return (
+    <details class="otl-more otl-paste" open={props.open ? true : undefined}>
+      <summary>Use a league link instead</summary>
+      <form
+        class="otl-find"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const leagueId = leagueIdFromInput(link);
+          if (leagueId === null) {
+            props.onProblem(
+              otherPlatform(whatWasPasted(link)) ?? {
+                message: "Paste a Sleeper league link or its number.",
+              },
+            );
+          } else if (!validUsername(props.user)) {
+            props.onProblem({ message: "Enter your Sleeper username above." });
+          } else {
+            props.onProblem(null);
+            const username = props.user.trim();
+            const name = props.known.find((l) => l.leagueId === leagueId)?.name;
+            props.onSleeper(
+              name === undefined ? { leagueId, username } : { leagueId, username, name },
+            );
+          }
+        }}
+      >
+        <label>
+          Sleeper league link or number
+          <input
+            inputMode="url"
+            autocomplete="off"
+            maxLength={200}
+            placeholder="sleeper.com/leagues/…"
+            value={link}
+            onInput={(event) => setLink((event.target as HTMLInputElement).value)}
+          />
+        </label>
+        <button type="submit" class="ot-btn">
+          Use this league
+        </button>
+      </form>
+    </details>
+  );
+}
+
 function LeagueList(props: {
+  readonly user: string;
   readonly leagues: readonly SleeperUserLeague[];
   readonly current: string | null;
   readonly onPick: (league: SleeperUserLeague) => void;
@@ -230,21 +404,25 @@ function LeagueList(props: {
   if (props.leagues.length === 0) {
     return (
       <p class="ots-status">
-        No leagues for that username this season. Check the spelling, or paste a league link below.
+        {noLeaguesYet(props.user).message} <a href="/app/practice/">Go to Practice</a>
       </p>
     );
   }
   return (
     <ul class="otl-leagues" aria-label="Your Sleeper leagues">
-      {props.leagues.map((league) => (
+      {props.leagues.map((league, index) => (
         <li key={league.leagueId}>
           <button
             type="button"
             aria-pressed={league.leagueId === props.current}
             onClick={() => props.onPick(league)}
           >
-            <span class="otl-league-name">{league.name}</span>
-            <span class="otl-league-meta">{teamsText(league)}</span>
+            <TeamDisc team={index + 1} name={league.name} />
+            <span class="otl-team-words">
+              <span class="otl-league-name">{league.name}</span>
+              <span class="otl-league-meta">{teamsText(league)}</span>
+            </span>
+            <Icon name="chevron-right" />
           </button>
         </li>
       ))}
@@ -252,20 +430,48 @@ function LeagueList(props: {
   );
 }
 
-/** ESPN has no league names: "League 12345 (2026)". */
-export function espnLeagueLabel(league: EspnLeagueKept): string {
-  return `League ${league.leagueId} (${league.season})`;
+/** The league's own name with its season, or "League 12345 (2026)" while it isn't known. */
+export function espnLeagueLabel(league: EspnLeagueKept, name?: string): string {
+  return `${name ?? `League ${league.leagueId}`} (${league.season})`;
+}
+
+/** The names of the person's ESPN leagues, asked for once there is a league to name (so a
+ * page without one asks nothing, and the lineup is never kept waiting). */
+function useEspnNames(
+  props: Pick<ChooserProps, "serverUrl" | "fetch" | "token">,
+  wanted: boolean,
+): ReadonlyMap<string, string> {
+  const { serverUrl, fetch, token } = props;
+  const [names, setNames] = useState<ReadonlyMap<string, string>>(new Map());
+  useEffect(() => {
+    if (!wanted) return undefined;
+    let live = true;
+    void loadEspnNames(fetch, serverUrl, token).then((found) => {
+      if (live) setNames(found);
+    });
+    return () => {
+      live = false;
+    };
+  }, [fetch, serverUrl, token, wanted]);
+  return names;
 }
 
 function EspnChooser(props: ChooserProps): JSX.Element {
-  const { serverUrl, fetch, token, storage } = props;
+  const { serverUrl, fetch, token, storage, start = false } = props;
   const [leagues, setLeagues] = useState<LoadedLeagues | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const names = useEspnNames(props, leagues?.kind === "ok" && leagues.leagues.length > 0);
   useEffect(() => {
     let live = true;
-    setLeagues(null);
+    // Looking again leaves the start page's steps where they are.
+    setLeagues((was) => (start && was?.kind === "ok" ? was : null));
     void loadEspnLeagues(fetch, serverUrl, token).then((result) => {
-      if (live) setLeagues(result);
+      if (!live) return;
+      rememberEspnLeagues(storage, result, token);
+      const [only] = start && result.kind === "ok" ? result.leagues : [];
+      if (only !== undefined && result.kind === "ok" && result.leagues.length === 1)
+        props.onEspn(only.leagueId);
+      else setLeagues(result);
     });
     return () => {
       live = false;
@@ -286,12 +492,16 @@ function EspnChooser(props: ChooserProps): JSX.Element {
       </>
     );
   }
+  if (leagues.leagues.length === 0 && start) {
+    return <EspnSteps onLook={() => setAttempt((n) => n + 1)} />;
+  }
   if (leagues.leagues.length === 0) {
     return (
       <>
         <p class="ots-status">
-          No ESPN league yet: open your league on ESPN in a browser where the OnTheClock extension
-          is signed in.
+          No ESPN league yet: open your league on ESPN in a browser where the Handcuff extension is
+          signed in.
+          <GetExtension />
         </p>
         <button type="button" class="ot-btn" onClick={() => setAttempt((n) => n + 1)}>
           Look again
@@ -303,28 +513,50 @@ function EspnChooser(props: ChooserProps): JSX.Element {
   const shown = leagues.leagues.find((l) => l.leagueId === kept) ?? leagues.leagues[0];
   return (
     <ul class="otl-leagues" aria-label="Your ESPN leagues">
-      {leagues.leagues.map((league) => (
+      {leagues.leagues.map((league, index) => (
         <li key={league.leagueId}>
           <button
             type="button"
-            aria-pressed={league.leagueId === shown?.leagueId}
+            aria-pressed={!start && league.leagueId === shown?.leagueId}
             onClick={() => props.onEspn(league.leagueId)}
           >
-            <span class="otl-league-name">{espnLeagueLabel(league)}</span>
+            <TeamDisc team={index + 1} name={names.get(league.leagueId) ?? "League"} />
+            <span class="otl-team-words">
+              <span class="otl-league-name">
+                {espnLeagueLabel(league, names.get(league.leagueId))}
+              </span>
+              {league.teams === null ? null : (
+                <span class="otl-league-meta">{league.teams} teams</span>
+              )}
+            </span>
+            <Icon name="chevron-right" />
           </button>
+          <OldRead readAt={league.readAt} now={props.now} />
         </li>
       ))}
     </ul>
   );
 }
 
-/** The bar above the tabs: which league is being read, and a way to switch. */
+/** A quiet line for an ESPN read more than a week old (kept for weeks before a draft). */
+function OldRead(props: {
+  readonly readAt: string;
+  readonly now?: (() => number) | undefined;
+}): JSX.Element | null {
+  const text = oldReadText(props.readAt, (props.now ?? Date.now)());
+  return text === "" ? null : <span class="otl-old-read">{text}</span>;
+}
+
+/** The top of every League page: the page's name, which league is being read, and a way
+ * to switch. */
 export function LeagueBar(
   props: ChooserProps & {
     readonly open: boolean;
     readonly onOpen: (open: boolean) => void;
     /** Changes when the league does (ESPN's choice is in `storage`, not in props). */
     readonly epoch: number;
+    /** The page's name. */
+    readonly children: ComponentChildren;
   },
 ): JSX.Element {
   const { serverUrl, fetch, token, storage, platform } = props;
@@ -341,6 +573,7 @@ export function LeagueBar(
       live = false;
     };
   }, [fetch, serverUrl, token, storage, platform, props.epoch]);
+  const names = useEspnNames(props, platform === "espn" && espn !== null);
   const button = useRef<HTMLButtonElement>(null);
   const wasOpen = useRef(false);
   useEffect(() => {
@@ -353,15 +586,20 @@ export function LeagueBar(
     ? (props.choice?.name ?? "Your Sleeper league")
     : espn === null
       ? "Your ESPN league"
-      : espnLeagueLabel(espn);
-  const where = sleeper ? ["Sleeper", props.choice?.username ?? ""] : ["ESPN"];
+      : (names.get(espn.leagueId) ?? espnLeagueLabel(espn));
+  const where = sleeper
+    ? ["Sleeper", props.choice?.username ?? ""]
+    : ["ESPN", espn === null ? "" : `${espn.season}`];
   return (
     <section class="otl-bar" aria-label="League">
       <div class="otl-bar-line">
-        <p class="otl-bar-text">
-          <strong>{title}</strong>
-          <span>{where.filter((part) => part !== "").join(" · ")}</span>
-        </p>
+        <div class="otl-bar-text">
+          {props.children}
+          <p>
+            <strong>{title}</strong> <span>{where.filter((part) => part !== "").join(" · ")}</span>
+          </p>
+          {espn !== null && !sleeper && <OldRead readAt={espn.readAt} now={props.now} />}
+        </div>
         <button
           ref={button}
           type="button"
@@ -374,7 +612,7 @@ export function LeagueBar(
         </button>
       </div>
       {props.open && (
-        <div id="otl-chooser">
+        <div id="otl-chooser" class="ots-card">
           <LeagueChooser {...props} />
         </div>
       )}

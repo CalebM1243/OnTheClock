@@ -5,7 +5,9 @@
  * (`POST .../trade-ideas`). Read-only: none ever proposes a trade on the platform.
  * No browser globals here: the page passes its own `fetch`.
  */
-import { hostAnswered, SERVER_OFF } from "../core/host-answer";
+import { readableDetail } from "../site/problem-words";
+import { ask, noAnswerProblem, unanswered } from "../core/ask";
+import { BAD_ANSWER, NEEDS_HTTPS, errorText } from "../core/words";
 import type {
   OfferIn,
   OffersOut,
@@ -14,17 +16,21 @@ import type {
   TradeLeagueOut,
   TradeRequest,
 } from "../core/api.gen";
-import { checkServerUrl } from "../core/server-url";
-import { NEEDS_HTTPS } from "../stats/load";
-import { seasonOverSentence } from "./season-over";
-import { ESPN_404, LOAD_TIMEOUT_MS, type LeagueFetch, type Platform } from "./load";
+import {
+  ESPN_404,
+  ESPN_EXPIRED,
+  LOAD_TIMEOUT_MS,
+  notReady,
+  type LeagueFetch,
+  type Platform,
+} from "./load";
 
 /** The server gives up looking for ideas after 30 seconds; wait a little longer. */
 export const IDEAS_TIMEOUT_MS = 40_000;
 
 type Problem =
   | { readonly kind: "needs-key"; readonly wrongKey: boolean }
-  | { readonly kind: "problem"; readonly message: string }
+  | { readonly kind: "problem"; readonly message: string; readonly waiting?: true }
   /** Not a failure: the league's season is over (the server's own sentence). */
   | { readonly kind: "over"; readonly message: string };
 
@@ -32,8 +38,7 @@ export type LoadedTradeLeague = { readonly kind: "ok"; readonly league: TradeLea
 export type LoadedTradeIdeas = { readonly kind: "ok"; readonly found: TradeIdeasOut } | Problem;
 export type LoadedTrade = { readonly kind: "ok"; readonly analysis: TradeAnalysisOut } | Problem;
 
-const UNEXPECTED = "The server's answer wasn't what this page expects.";
-const UNREACHABLE = "Couldn't reach the server. Try again in a moment.";
+const UNEXPECTED = BAD_ANSWER;
 
 async function call(
   fetchFn: LeagueFetch,
@@ -44,35 +49,27 @@ async function call(
   timeoutMs: number,
   method?: "PUT" | "DELETE",
 ): Promise<{ status: number; json: unknown; sent: string } | Problem> {
-  const secure = checkServerUrl(baseUrl).ok;
-  const headers: Record<string, string> = { Accept: "application/json" };
-  if (token !== "" && secure) headers.Authorization = `Bearer ${token}`;
-  if (body !== null) headers["Content-Type"] = "application/json";
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const answer = await fetchFn(`${baseUrl}${path}`, {
-      headers,
-      signal: controller.signal,
-      credentials: "same-origin",
-      ...(method !== undefined
-        ? { method, ...(body === null ? {} : { body }) }
-        : body === null
-          ? {}
-          : { method: "POST" as const, body }),
-    });
-    if (answer.status === 401 && !secure) return { kind: "problem", message: NEEDS_HTTPS };
-    if (await hostAnswered(answer)) return { kind: "problem", message: SERVER_OFF };
-    const json =
-      answer.status === 200 || answer.status === 422 || answer.status === 409
-        ? await answer.json()
-        : null;
-    return { status: answer.status, json, sent: secure ? token : "" };
-  } catch {
-    return { kind: "problem", message: UNREACHABLE };
-  } finally {
-    clearTimeout(timer);
-  }
+  const got = await ask(
+    fetchFn,
+    baseUrl,
+    token,
+    path,
+    {
+      ...(method !== undefined ? { method } : body === null ? {} : { method: "POST" }),
+      ...(body === null ? {} : { body }),
+    },
+    timeoutMs,
+    async (answer, { secure, sent }) => {
+      if (answer.status === 401 && !secure)
+        return { kind: "problem", message: NEEDS_HTTPS } as const;
+      const json =
+        answer.status === 200 || answer.status === 422 || answer.status === 409
+          ? await answer.json().catch(() => null)
+          : null;
+      return { status: answer.status, json, sent };
+    },
+  );
+  return unanswered(got) ? noAnswerProblem(got) : got;
 }
 
 function failure(status: number, sent: string, json: unknown, platform: Platform): Problem {
@@ -84,19 +81,28 @@ function failure(status: number, sent: string, json: unknown, platform: Platform
         kind: "problem",
         message: platform === "espn" ? ESPN_404 : "That league, or your team in it, wasn't found.",
       };
-    case 409: {
-      const over = seasonOverSentence(json);
-      return over !== null
-        ? { kind: "over", message: over }
-        : { kind: "problem", message: "Trades are analyzed during the regular season." };
-    }
+    case 410:
+      return { kind: "problem", message: ESPN_EXPIRED };
+    case 409:
+      return notReadyProblem(json);
     case 422:
-      return { kind: "problem", message: detail(json) ?? "That trade can't be analyzed." };
+      return {
+        kind: "problem",
+        message: readableDetail(status, detail(json)) ?? "That trade can't be analyzed.",
+      };
     case 429:
       return { kind: "problem", message: "Too many tries from here. Wait a minute." };
     default:
-      return { kind: "problem", message: `The server answered ${status}. Try again soon.` };
+      return { kind: "problem", message: errorText(status) };
   }
+}
+
+function notReadyProblem(json: unknown): Problem {
+  const said = notReady(json);
+  if (said.mode === "over") return { kind: "over", message: said.message };
+  return said.mode === "waiting"
+    ? { kind: "problem", message: said.message, waiting: true }
+    : { kind: "problem", message: said.message };
 }
 
 /** The server's reason for refusing a trade, when it is a plain sentence. */
@@ -175,7 +181,7 @@ export async function loadTradeIdeas(
   const got = await call(fetchFn, baseUrl, token, path, body, timeoutMs);
   if ("kind" in got) return got;
   if (got.status === 503) {
-    return { kind: "problem", message: "The server couldn't look for trades just now." };
+    return { kind: "problem", message: "We couldn't look for trades just now." };
   }
   if (got.status !== 200) return failure(got.status, got.sent, got.json, platform);
   return looksLikeIdeas(got.json)

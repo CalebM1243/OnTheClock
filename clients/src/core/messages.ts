@@ -7,6 +7,7 @@
  * check is of shape, not of meaning: enough that the code which reads a message
  * can't trip over a missing list or a string where an object should be.
  */
+import { mendMessage } from "./message-repair";
 import type {
   AuctionBlockNow,
   AvailabilityReport,
@@ -48,6 +49,13 @@ export interface UnavailableMessage {
 export type AdviceMessage = ServedAdvice & { readonly type: "advice" };
 export interface AdviceUnavailableMessage {
   readonly type: "adviceUnavailable";
+  readonly detail: string;
+}
+
+/** Every place for advice on the server is taken: the board works, advice comes when a
+ * place is free (the server asks again itself every 30 s). */
+export interface BusyMessage {
+  readonly type: "busy";
   readonly detail: string;
 }
 
@@ -100,6 +108,7 @@ export type ChannelMessage =
   | UnavailableMessage
   | AdviceMessage
   | AdviceUnavailableMessage
+  | BusyMessage
   | ReportMessage
   | ReportUnavailableMessage
   | BlockMessage
@@ -107,7 +116,13 @@ export type ChannelMessage =
   | MovedMessage;
 
 export type ParseResult =
-  | { readonly ok: true; readonly message: ChannelMessage | BeatMessage }
+  | {
+      readonly ok: true;
+      readonly message: ChannelMessage | BeatMessage;
+      /** What was left out of the message because it could not be read (see
+       * `message-repair.ts`); absent when nothing was. */
+      readonly repaired?: readonly string[];
+    }
   /** A `type` this client does not know: a newer server. Ignored, not an error. */
   | { readonly ok: false; readonly unknownType: string }
   | { readonly ok: false; readonly unknownType?: undefined; readonly problem: string };
@@ -623,6 +638,7 @@ function checkBody(problems: string[], type: string, value: Json): boolean {
       return true;
     case "unavailable":
     case "adviceUnavailable":
+    case "busy":
     case "reportUnavailable":
       need(problems, isText(value.detail), "detail");
       return true;
@@ -656,13 +672,16 @@ export function parseMessage(text: unknown): ParseResult {
   const type = value.type;
   if (typeof type !== "string") return { ok: false, problem: "no type" };
   const problems: string[] = [];
+  // Optional parts first: what cannot be read there is left out, not a reason to refuse.
+  const repaired = mendMessage(type, value);
   if (!checkBody(problems, type, value)) return { ok: false, unknownType: type.slice(0, 40) };
   if (problems.length > 0) {
     const shown = problems.slice(0, 3).join("; ");
     const more = problems.length > 3 ? ` (+${problems.length - 3} more)` : "";
     return { ok: false, problem: `bad ${type} message: ${shown}${more}` };
   }
-  return { ok: true, message: value as unknown as ChannelMessage | BeatMessage };
+  const message = value as unknown as ChannelMessage | BeatMessage;
+  return repaired.length === 0 ? { ok: true, message } : { ok: true, message, repaired };
 }
 
 /** The hello as the server wants it. Throws on values the server would refuse, so a

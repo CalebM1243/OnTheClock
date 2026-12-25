@@ -11,7 +11,7 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
-import { extname, join, normalize } from "node:path";
+import { extname, join, posix } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { chromium } from "playwright-core";
@@ -36,6 +36,7 @@ const STATES = [
     "tossup",
     "gone",
     "firstlook",
+    "took",
     "openspot",
     "checking",
     "nominate",
@@ -68,7 +69,7 @@ const TYPES = {
 const watchdog = setTimeout(() => {
     console.error("e2e: still running after five minutes, giving up");
     process.exit(2);
-}, 300_000);
+}, 600_000);
 
 function check(ok, what) {
     if (!ok) throw new Error(`e2e: ${what}`);
@@ -78,7 +79,7 @@ function check(ok, what) {
 /** A folder served as it is, with index.html for any path that is no file. */
 function serve(folder) {
     const server = createServer((request, response) => {
-        const path = normalize(decodeURIComponent(new URL(request.url, "http://x").pathname));
+        const path = posix.normalize(decodeURIComponent(new URL(request.url, "http://x").pathname));
         let file = join(folder, path);
         if (!file.startsWith(folder) || !existsSync(file) || !statSync(file).isFile())
             file = join(folder, path.endsWith("/") ? path : "", "index.html");
@@ -168,7 +169,8 @@ const leagueShown = {
             ),
         );
         await page.reload();
-        await page.getByLabel("Or paste a league link").fill("1180208371531350016");
+        await page.getByText("Use a league link instead").click();
+        await page.getByLabel("Sleeper league link or number").fill("1180208371531350016");
         await page.getByLabel("Your Sleeper username").fill("someone");
         await page.getByRole("button", { name: "Use this league" }).click();
         await openTab(page, "Waivers");
@@ -178,9 +180,8 @@ const leagueShown = {
 
 /** Opens a League page by its name: straight from the buttons, or through "More". */
 async function openTab(page, label) {
-    const name = label === "Trade analyzer" ? "Trades" : label;
     const bar = page.getByRole("group", { name: "Section" });
-    const direct = bar.getByRole("button", { name, exact: true });
+    const direct = bar.getByRole("button", { name: label, exact: true });
     if ((await direct.count()) > 0) return direct.click();
     await bar.getByRole("button", { name: "More", exact: true }).click();
     await page.getByRole("button", { name: label, exact: true }).click();
@@ -222,12 +223,15 @@ const BOARD = {
         boardPlayer(2, { label: "sleeper", adpGap: 20, adp: 22, adpChange: 6 }),
         boardPlayer(3, { label: "overvalued", adpGap: -15, adpChange: -4 }),
         ...Array.from({ length: 12 }, (_, i) => boardPlayer(i + 4)),
+        boardPlayer(16, { name: "Hurt Target", overallTier: 0, positionTier: 0, injury: "IR" }),
+        boardPlayer(17, { name: "Maybe Back", injury: "Questionable" }),
     ],
 };
 const NOTES = [
     { playerId: "sleeper:1", tag: "target", note: "my guy", updatedAt: "2026-12-16T00:00:00Z" },
     { playerId: "sleeper:3", tag: "avoid", note: "", updatedAt: "2026-12-16T00:00:00Z" },
     { playerId: "sleeper:4", tag: "sleeper", note: "", updatedAt: "2026-12-16T00:00:00Z" },
+    { playerId: "sleeper:16", tag: "target", note: "", updatedAt: "2026-12-16T00:00:00Z" },
     { playerId: "sleeper:5", tag: "watch", note: "", updatedAt: "2026-12-16T00:00:00Z" },
 ];
 const json = (body) => ({
@@ -245,7 +249,8 @@ const boardShown = (view) => ({
         if (view === "editor")
             await page.getByRole("button", { name: "Edit note on Player 1" }).click();
         else if (view === "league") await page.getByRole("button", { name: "Change" }).click();
-        else if (view !== "tiers") await page.getByRole("button", { name: view }).click();
+        else if (view !== "tiers")
+            await page.getByRole("button", { name: view, exact: true }).click();
     },
 });
 /** The draft rewind of a made-up league: the summary, the picks strip and every pick. */
@@ -300,6 +305,7 @@ const REWIND = {
 };
 const rewindShown = {
     prepare: async (page) => {
+        await page.route("**/api/v1/rewind", (route) => route.fulfill(json(["2025"])));
         await page.route("**/api/v1/rewind/sleeper/drafts**", (route) =>
             route.fulfill(
                 json([
@@ -327,6 +333,33 @@ const rewindShown = {
         await page.reload();
         await page.getByRole("button", { name: /Sunday Night League/ }).click();
         await page.getByText("Where the advice differed").waitFor();
+    },
+};
+/** The rewind page before any season's files are on the server: one plain line. */
+const rewindNone = {
+    prepare: async (page) => {
+        await page.route("**/api/v1/rewind", (route) => route.fulfill(json([])));
+    },
+    act: async (page) => {
+        await page.getByText("No past season is ready to replay yet").waitFor();
+    },
+};
+/** The strategies page with a row and both folds open. */
+const strategiesOpen = {
+    prepare: async (page) => {
+        const body = readFileSync(
+            join(root, "../backend/src/ontheclock/showcase/strategies.json"),
+            "utf8",
+        );
+        await page.route("**/api/v1/strategies", (route) =>
+            route.fulfill({ status: 200, contentType: "application/json", body }),
+        );
+    },
+    act: async (page) => {
+        await page.locator(".otg-row > summary").first().click();
+        await page.locator(".otg-fold > summary").first().click();
+        await page.locator(".otg-fold > summary").nth(1).click();
+        await page.waitForTimeout(150);
     },
 };
 /** The dynasty trade page with its chart and a checked trade. */
@@ -377,11 +410,21 @@ const dynastyShown = {
             }),
         ),
     act: async (page) => {
-        const [give, get] = await page.getByPlaceholder("Name").all();
-        await give.fill("bijan");
-        await page.getByRole("button", { name: /Bijan Robinson/ }).click();
-        await get.fill("chase");
-        await page.getByRole("button", { name: /Ja'Marr Chase/ }).click();
+        await page.getByRole("button", { name: "Check a trade" }).click();
+        for (const [side, name] of [
+            [0, "Bijan Robinson"],
+            [1, "Ja'Marr Chase"],
+        ]) {
+            await page
+                .getByRole("button", { name: /^Add a player/ })
+                .nth(side)
+                .click();
+            await page.getByPlaceholder("Name").last().fill(name.split(" ")[1]);
+            await page
+                .getByRole("button", { name: new RegExp(name) })
+                .first()
+                .click();
+        }
         await page.getByRole("button", { name: "Check the trade" }).click();
         await page.getByText(/About even/).waitFor();
         // On a phone no table may be wider than its card, so every value is in view.
@@ -397,7 +440,7 @@ const dynastyShown = {
         );
         if (wide.length > 0)
             throw new Error(`dynasty tables too wide on a phone: ${wide.join("; ")}`);
-        await page.getByText("Player values").first().waitFor();
+        await page.getByRole("button", { name: "Player values" }).waitFor();
     },
 };
 
@@ -512,7 +555,11 @@ const scoutingShown = {
                 "ontheclock.dashboard.v1",
                 JSON.stringify({ token: "k".repeat(24), draftId: null, slots: {} }),
             );
-            globalThis.localStorage.setItem("ontheclock.scouting.v1", "1180208371531350016");
+            // "Your league" names the Sleeper league to scout.
+            globalThis.localStorage.setItem(
+                "ontheclock.setup.v1",
+                JSON.stringify({ source: { kind: "sleeper", id: "1180208371531350016" } }),
+            );
         });
         await page.reload();
         await page.getByRole("heading", { name: "Before the draft" }).waitFor();
@@ -529,8 +576,20 @@ const scoutingEspnShown = {
             const listed = route.request().url().endsWith("/api/v1/espn/leagues");
             const body = listed
                 ? [
-                      { leagueId: "111", season: 2026, readAt: "2026-12-15T00:00:00Z" },
-                      { leagueId: "222", season: 2026, readAt: "2026-12-15T00:00:00Z" },
+                      {
+                          leagueId: "111",
+                          season: 2026,
+                          readAt: "2026-12-15T00:00:00Z",
+                          teams: 12,
+                          slots: {},
+                      },
+                      {
+                          leagueId: "222",
+                          season: 2026,
+                          readAt: "2026-12-15T00:00:00Z",
+                          teams: 10,
+                          slots: {},
+                      },
                   ]
                 : { ...report, platform: "espn", readAt: new Date().toISOString() };
             return route.fulfill({
@@ -545,7 +604,10 @@ const scoutingEspnShown = {
                 "ontheclock.dashboard.v1",
                 JSON.stringify({ token: "k".repeat(24), draftId: null, slots: {} }),
             );
-            globalThis.localStorage.setItem("ontheclock.league.platform.v1", "espn");
+            globalThis.localStorage.setItem(
+                "ontheclock.setup.v1",
+                JSON.stringify({ source: { kind: "espn", id: "111" } }),
+            );
         });
         await page.reload();
         await page.getByRole("heading", { name: "Before the draft" }).waitFor();
@@ -606,7 +668,7 @@ async function audit(browser, url, device, selector, prepare = null, act = null)
                         (element) =>
                             `layout: a ${element.tagName.toLowerCase()} starts ${Math.round(-element.getBoundingClientRect().left)} px off the left edge`,
                     ),
-                ...[...document.querySelectorAll(".ota-facts dd")]
+                ...[...document.querySelectorAll(".ota-facts:not(.ota-counts) dd")]
                     .filter((dd) => dd.getBoundingClientRect().width < 120)
                     .map(
                         (dd) =>
@@ -642,19 +704,88 @@ async function audit(browser, url, device, selector, prepare = null, act = null)
                     ),
             { scope: selector, touch: device === PHONE },
         );
-        return [...layout, ...found, ...small.map((line) => `target-size: ${line}`)];
+        // An iPhone zooms in on a box with text under 16 px (#1222): none on a touch screen.
+        const zooming = !device.hasTouch
+            ? []
+            : await page.evaluate(() =>
+                  [
+                      ...document.querySelectorAll(
+                          '#app :is(input:not([type="checkbox"], [type="radio"]), select, textarea)',
+                      ),
+                  ]
+                      .filter((box) => box.getBoundingClientRect().width > 0)
+                      .filter((box) => parseFloat(globalThis.getComputedStyle(box).fontSize) < 16)
+                      .map(
+                          (box) =>
+                              `ios-zoom: a ${box.tagName.toLowerCase()} "${box.getAttribute("aria-label") ?? box.getAttribute("name") ?? box.id}" is ${globalThis.getComputedStyle(box).fontSize}`,
+                      ),
+              );
+        // Fields fit what goes in them (#1236), and nothing moves when asked not to.
+        const fields = await page.evaluate(() => {
+            const text = document.createElement("canvas").getContext("2d");
+            return [
+                ...document.querySelectorAll(
+                    '#app :is(input:not([type="checkbox"], [type="radio"], [type="file"]), select, textarea)',
+                ),
+            ]
+                .filter((box) => box.getBoundingClientRect().width > 0)
+                .flatMap((box) => {
+                    const wide = box.getBoundingClientRect().width;
+                    const style = globalThis.getComputedStyle(box);
+                    text.font = style.font;
+                    const needs =
+                        box.tagName === "SELECT"
+                            ? text.measureText(box.selectedOptions[0]?.textContent ?? "").width +
+                              parseFloat(style.paddingLeft) +
+                              parseFloat(style.paddingRight)
+                            : 0;
+                    const name = `${box.tagName.toLowerCase()} "${box.getAttribute("aria-label") ?? box.id}"`;
+                    return [
+                        ...(wide > 421 ? [`fields: a ${name} is ${Math.round(wide)} px wide`] : []),
+                        ...(needs > wide + 1
+                            ? [
+                                  `fields: a ${name} cuts its choice "${box.selectedOptions?.[0]?.textContent}" needs ${Math.round(needs)} has ${Math.round(wide)}`,
+                              ]
+                            : []),
+                    ];
+                });
+        });
+        await page.emulateMedia({ reducedMotion: "reduce", colorScheme: page.colorScheme });
+        await page.waitForTimeout(250); // a slide that began before the request ends
+        const moving = await page.evaluate(() =>
+            document
+                .getAnimations()
+                // The draft panel keeps its slow loading spinner; it is not part of #1236.
+                .filter((a) => a.animationName !== "otc-spin")
+                .map((a) => `motion: ${a.animationName ?? a.transitionProperty} still moves`),
+        );
+        return [
+            ...layout,
+            ...fields,
+            ...moving,
+            ...zooming,
+            ...found,
+            ...small.map((line) => `target-size: ${line}`),
+        ];
     } finally {
         await page.close();
     }
 }
 
-async function main() {
+async function main(colorScheme) {
     for (const built of ["dist/demo/index.html", "dist/dashboard/index.html"])
         check(existsSync(join(root, built)), `${built} has been built`);
     const demo = await serve(join(root, "dist/demo"));
     const dashboard = await serve(join(root, "dist/dashboard"));
     const executablePath = process.env.OTC_CHROMIUM;
     const browser = await chromium.launch({ ...(executablePath ? { executablePath } : {}) });
+    const openPage = browser.newPage.bind(browser);
+    browser.newPage = async (options = {}) => {
+        const page = await openPage({ colorScheme, ...options });
+        page.colorScheme = colorScheme;
+        return page;
+    };
+    console.log(`Colour scheme: ${colorScheme}`);
     try {
         const problems = [];
         let screens = 0;
@@ -769,6 +900,28 @@ async function main() {
             const { prepare, act } = rewindShown;
             for (const line of await audit(browser, url, device, null, prepare, act))
                 problems.push(`dashboard /rewind/ with a draft ${name}: ${line}`);
+            screens += 1;
+        }
+        for (const [name, device] of [
+            ["desktop", DESKTOP],
+            ["phone", PHONE],
+        ]) {
+            const url = `http://127.0.0.1:${dashboard.address().port}/rewind/`;
+            const none = rewindNone;
+            for (const line of await audit(browser, url, device, null, none.prepare, none.act))
+                problems.push(`dashboard /rewind/ with no season ${name}: ${line}`);
+            screens += 1;
+            const open = strategiesOpen;
+            const strategies = `http://127.0.0.1:${dashboard.address().port}/strategies/`;
+            for (const line of await audit(
+                browser,
+                strategies,
+                device,
+                null,
+                open.prepare,
+                open.act,
+            ))
+                problems.push(`dashboard /strategies/ opened ${name}: ${line}`);
             screens += 1;
         }
         // The scouting page with every leaguemate's card and predicted picks.
@@ -985,7 +1138,11 @@ async function main() {
     }
 }
 
-main()
+// Every check runs twice, with a dark device and with a light one (the site follows the
+// device). OTC_COLOR_SCHEME=light or =dark runs only that one.
+const SCHEMES = process.env.OTC_COLOR_SCHEME ? [process.env.OTC_COLOR_SCHEME] : ["dark", "light"];
+// Side by side, not one after the other: the runner gives a file four minutes.
+Promise.all(SCHEMES.map((scheme) => main(scheme === "light" ? "light" : "dark")))
     .then(() => {
         clearTimeout(watchdog);
         console.log("e2e: passed");

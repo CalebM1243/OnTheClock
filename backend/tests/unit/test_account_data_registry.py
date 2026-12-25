@@ -38,8 +38,10 @@ REMOVERS = ("forget", "delete_account", "end_client")
 # class -> the holder (account_data name) that forgets it.
 HOLDERS: dict[str, str] = {
     "ontheclock.adapters.espn.source.EspnFeeds": "espn-live-drafts",
+    "ontheclock.adapters.yahoo.source.YahooFeeds": "yahoo-live-drafts",
     "ontheclock.alerts_push.store.PushStore": "phone-alerts",
     "ontheclock.board.notes.NoteStore": "board-notes",
+    "ontheclock.connector.store.ConnectorStore": "claude-connector",
     "ontheclock.imports.ImportStore": "league-imports",
     "ontheclock.league_copies.LeagueCopies": "espn-league-copies",
     "ontheclock.league_copies.Restorer": "espn-league-copies",
@@ -51,6 +53,7 @@ HOLDERS: dict[str, str] = {
     "ontheclock.rewind.service.RewindService": "draft-rewinds",
     "ontheclock.rivalry.store.RivalryStore": "espn-rivalries",
     "ontheclock.scouting.store.ReportStore": "espn-scouting",
+    "ontheclock.sessions.predictions.PredictionService": "autopick-marks",
     "ontheclock.trades.offers.OfferStore": "trade-offers",
     "ontheclock.trades.store.TradeLeagueStore": "espn-trades",
     "ontheclock.transactions.store.CardStore": "espn-transactions",

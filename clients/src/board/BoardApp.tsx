@@ -6,17 +6,21 @@
  * The format comes from "Your league" (the setup every prep page shares): no league
  * link or name is asked for or sent.
  */
+import { SignInPage, useSignedOut } from "../site/SignInGate";
+import { Problem } from "../site/Problem";
 import type { JSX } from "preact";
 import { useEffect, useMemo, useState } from "preact/hooks";
 
 import type { BoardOut, BoardPlayer, NoteOut } from "../core/api.gen";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
-import { loadBoard, loadNotes, saveNote, type BoardFetch, type Result } from "./load";
+import { TOO_MANY, loadBoard, loadNotes, saveNote, type BoardFetch, type Result } from "./load";
 import { NotesView } from "./NotesView";
 import { GapsView, MoversView, TiersView, type NoteActions } from "./views";
 import { PageHeader } from "../site/PageHeader";
 import { KeyForm } from "../site/KeyForm";
 import { LeagueBar } from "../site/LeagueBar";
+import { GetReady } from "../site/GetReady";
+import { loadReady } from "../site/ready";
 import { boardFormat, lineupOf, loadSetup, type LeagueSetup } from "../site/league-setup";
 import { SiteFooter } from "../ui/SiteNav";
 
@@ -24,7 +28,12 @@ export interface BoardAppProps {
   readonly serverUrl: string;
   readonly storage: TextStore;
   readonly fetch: BoardFetch;
+  /** Waits this long (ms); tests pass a quick one. */
+  readonly wait?: (ms: number) => Promise<void>;
 }
+
+/** How long a load waits after a 429 before it goes on. */
+const RATE_WAIT_MS = 65_000;
 
 type View = "tiers" | "gaps" | "movers" | "notes";
 const VIEWS: readonly { readonly id: View; readonly label: string }[] = [
@@ -44,6 +53,8 @@ export function BoardApp(props: BoardAppProps): JSX.Element {
     () => wanted,
     [wanted.scoring, wanted.superflex, wanted.teams, wanted.passTd],
   );
+  const [ready, setReady] = useState(() => loadReady(storage));
+  const lookAgain = (): void => setReady(loadReady(storage));
   const [view, setView] = useState<View>("tiers");
   const [attempt, setAttempt] = useState(0);
   const [board, setBoard] = useState<Result<BoardOut> | null>(null);
@@ -62,8 +73,16 @@ export function BoardApp(props: BoardAppProps): JSX.Element {
 
   const useKey = (key: string): void => {
     saveRemembered(storage, { ...loadRemembered(storage), token: key });
+    // A different key starts from a clean league: take what is saved now, not what was open.
+    setSetup(loadSetup(storage));
+    setReady(loadReady(storage));
     setToken(key);
   };
+  const signedOut = useSignedOut(token, board?.kind === "needs-key");
+  if (signedOut) {
+    const wrong = board?.kind === "needs-key" && board.wrongKey;
+    return <SignInPage page="board" wrongKey={wrong} onKey={useKey} />;
+  }
   return (
     <div class="ots-frame">
       <PageHeader page={"board"} />
@@ -74,10 +93,12 @@ export function BoardApp(props: BoardAppProps): JSX.Element {
         serverUrl={serverUrl}
         token={token}
         fetch={fetch}
+        onFacts={lookAgain}
         {...(lineupOf(setup.slots) === "2qb"
           ? { note: "This page has no 2-QB list: it shows the superflex one." }
           : {})}
       />
+      <GetReady setup={setup} ready={ready} />
       <div class="otl-platforms otb-views" role="group" aria-label="Board view">
         {VIEWS.map((v) => (
           <button
@@ -95,6 +116,7 @@ export function BoardApp(props: BoardAppProps): JSX.Element {
         view={view}
         notes={notes}
         onKey={useKey}
+        onSeeNotes={() => setView("notes")}
         onRetry={() => setAttempt((n) => n + 1)}
       />
       <SiteFooter />
@@ -112,10 +134,13 @@ function useNotes(props: BoardAppProps, token: string, attempt: number): NotesSt
   const { serverUrl, fetch } = props;
   const [byId, setById] = useState<ReadonlyMap<string, NoteOut>>(new Map());
   const [problem, setProblem] = useState("");
+  const [readFailed, setReadFailed] = useState(false);
   useEffect(() => {
     let live = true;
     void loadNotes(fetch, serverUrl, token).then((result) => {
-      if (!live || result.kind !== "ok") return;
+      if (!live) return;
+      setReadFailed(result.kind !== "ok");
+      if (result.kind !== "ok") return;
       setById(new Map(result.value.map((n) => [n.playerId, n])));
     });
     return () => {
@@ -137,7 +162,46 @@ function useNotes(props: BoardAppProps, token: string, attempt: number): NotesSt
     });
     return true;
   };
-  return { byId, save, problem };
+  const readAll: NoteActions["readAll"] = async () => {
+    const result = await loadNotes(fetch, serverUrl, token);
+    setReadFailed(result.kind !== "ok");
+    if (result.kind !== "ok") return null;
+    const all = new Map(result.value.map((n) => [n.playerId, n]));
+    setById(all);
+    return all;
+  };
+  const restore: NoteActions["restore"] = async (list, onWait) => {
+    const wait = props.wait ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+    let done = 0;
+    for (const n of list) {
+      let result = await saveNote(fetch, serverUrl, token, n.playerId, n.tag, n.note);
+      // The server takes about 240 requests a minute from one address: wait, then go on.
+      for (
+        let tries = 0;
+        tries < 3 && result.kind === "problem" && result.message === TOO_MANY;
+        tries++
+      ) {
+        onWait?.();
+        await wait(RATE_WAIT_MS);
+        result = await saveNote(fetch, serverUrl, token, n.playerId, n.tag, n.note);
+      }
+      if (result.kind !== "ok")
+        return {
+          done,
+          failed: result.kind === "problem" ? result.message : "Your access key is needed.",
+        };
+      const saved = result.value;
+      setById((old) => {
+        const next = new Map(old);
+        if (saved === null) next.delete(n.playerId);
+        else next.set(n.playerId, saved);
+        return next;
+      });
+      done += 1;
+    }
+    return { done, failed: null };
+  };
+  return { byId, save, readFailed, readAll, restore, problem };
 }
 
 function Body(props: {
@@ -145,36 +209,36 @@ function Body(props: {
   readonly view: View;
   readonly notes: NotesState;
   readonly onKey: (key: string) => void;
+  readonly onSeeNotes: () => void;
   readonly onRetry: () => void;
 }): JSX.Element {
   const { board, notes } = props;
   if (board === null)
     return (
-      <p class="ots-status" role="status">
-        Building your board…
-      </p>
+      <div class="otb-loading">
+        <p class="otb-count" role="status">
+          Building your board…
+        </p>
+        <div class="ots-skel" aria-hidden="true">
+          {Array.from({ length: 8 }, (_, i) => (
+            <i key={i} />
+          ))}
+        </div>
+      </div>
     );
   if (board.kind === "needs-key") return <KeyForm wrongKey={board.wrongKey} onKey={props.onKey} />;
   if (board.kind === "problem")
-    return (
-      <div class="ots-status">
-        <p class="otd-problem" role="alert">
-          {board.message}
-        </p>
-        <button type="button" onClick={props.onRetry}>
-          Try again
-        </button>
-      </div>
-    );
+    return <Problem page what="the tier list" message={board.message} onRetry={props.onRetry} />;
   return (
     <>
-      <About board={board.value} />
       {notes.problem !== "" && (
         <p class="otd-problem" role="alert">
           {notes.problem}
         </p>
       )}
-      <Chosen board={board.value} view={props.view} notes={notes} />
+      <StandIn board={board.value} />
+      <Chosen board={board.value} view={props.view} notes={notes} onSeeNotes={props.onSeeNotes} />
+      <About board={board.value} />
     </>
   );
 }
@@ -183,6 +247,7 @@ function Chosen(props: {
   readonly board: BoardOut;
   readonly view: View;
   readonly notes: NoteActions;
+  readonly onSeeNotes: () => void;
 }): JSX.Element {
   const { board, view, notes } = props;
   const byId = useMemo(
@@ -191,7 +256,7 @@ function Chosen(props: {
   );
   switch (view) {
     case "tiers":
-      return <TiersView board={board} notes={notes} />;
+      return <TiersView board={board} notes={notes} onSeeNotes={props.onSeeNotes} />;
     case "gaps":
       return <GapsView board={board} notes={notes} />;
     case "movers":
@@ -199,6 +264,21 @@ function Chosen(props: {
     case "notes":
       return <NotesView board={board} players={byId} notes={notes} />;
   }
+}
+
+/** Said above the list, not only in the fold under it, when another season's numbers stand in. */
+function StandIn(props: { readonly board: BoardOut }): JSX.Element | null {
+  const { board } = props;
+  if (!board.standsInFor) return null;
+  return (
+    <p class="otb-count">
+      These are {board.season ?? "last"} season projections,{" "}
+      {board.unread
+        ? `because ${board.standsInFor}'s could not be read`
+        : `until ${board.standsInFor}'s are out`}
+      .
+    </p>
+  );
 }
 
 /** One line on where the numbers come from, so nobody mistakes them for magic. */

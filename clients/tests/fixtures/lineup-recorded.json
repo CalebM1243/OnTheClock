@@ -1,0 +1,954 @@
+{
+ "knockout": {
+  "best": [
+   {
+    "player": {
+     "counted": null,
+     "high": 30.1,
+     "injury": null,
+     "low": 9.9,
+     "name": "Player 1",
+     "playerId": "1",
+     "position": "QB",
+     "projected": 20.0,
+     "team": "KC"
+    },
+    "slot": "QB"
+   },
+   {
+    "player": {
+     "counted": null,
+     "high": 7.8,
+     "injury": null,
+     "low": 0.0,
+     "name": "Player 3",
+     "playerId": "3",
+     "position": "RB",
+     "projected": 3.0,
+     "team": "KC"
+    },
+    "slot": "RB"
+   },
+   {
+    "player": {
+     "counted": null,
+     "high": 21.7,
+     "injury": null,
+     "low": 4.1,
+     "name": "Player 4",
+     "playerId": "4",
+     "position": "WR",
+     "projected": 12.0,
+     "team": "KC"
+    },
+    "slot": "WR"
+   },
+   {
+    "player": {
+     "counted": null,
+     "high": 24.8,
+     "injury": null,
+     "low": 5.2,
+     "name": "Player 2",
+     "playerId": "2",
+     "position": "RB",
+     "projected": 14.0,
+     "team": "KC"
+    },
+    "slot": "FLEX"
+   }
+  ],
+  "changes": [],
+  "closeCalls": [
+   {
+    "moves": [
+     {
+      "player": {
+       "counted": null,
+       "high": 24.8,
+       "injury": null,
+       "low": 5.2,
+       "name": "Player 2",
+       "playerId": "2",
+       "position": "RB",
+       "projected": 14.0,
+       "team": "KC"
+      },
+      "slot": "RB"
+     }
+    ],
+    "oddsChange": -0.0122,
+    "pointsChange": -1.0,
+    "sit": {
+     "counted": null,
+     "high": 7.8,
+     "injury": null,
+     "low": 0.0,
+     "name": "Player 3",
+     "playerId": "3",
+     "position": "RB",
+     "projected": 3.0,
+     "team": "KC"
+    },
+    "start": {
+     "counted": null,
+     "high": 5.5,
+     "injury": null,
+     "low": 0.0,
+     "name": "Player 5",
+     "playerId": "5",
+     "position": "WR",
+     "projected": 2.0,
+     "team": "KC"
+    }
+   }
+  ],
+  "fine": false,
+  "holes": [
+   {
+    "fix": {
+     "moves": [],
+     "oddsChange": 0.359,
+     "pointsChange": 14.0,
+     "sit": null,
+     "start": {
+      "counted": null,
+      "high": 24.8,
+      "injury": null,
+      "low": 5.2,
+      "name": "Player 2",
+      "playerId": "2",
+      "position": "RB",
+      "projected": 14.0,
+      "team": "KC"
+     }
+    },
+    "player": null,
+    "reason": "empty",
+    "slot": "RB"
+   },
+   {
+    "fix": {
+     "moves": [],
+     "oddsChange": 0.3118,
+     "pointsChange": 12.0,
+     "sit": null,
+     "start": {
+      "counted": null,
+      "high": 21.7,
+      "injury": null,
+      "low": 4.1,
+      "name": "Player 4",
+      "playerId": "4",
+      "position": "WR",
+      "projected": 12.0,
+      "team": "KC"
+     }
+    },
+    "player": null,
+    "reason": "empty",
+    "slot": "WR"
+   },
+   {
+    "fix": {
+     "moves": [],
+     "oddsChange": 0.0779,
+     "pointsChange": 3.0,
+     "sit": null,
+     "start": {
+      "counted": null,
+      "high": 7.8,
+      "injury": null,
+      "low": 0.0,
+      "name": "Player 3",
+      "playerId": "3",
+      "position": "RB",
+      "projected": 3.0,
+      "team": "KC"
+     }
+    },
+    "player": null,
+    "reason": "empty",
+    "slot": "FLEX"
+   }
+  ],
+  "noOdds": null,
+  "notes": [],
+  "oddsBest": null,
+  "oddsIfTheyFix": null,
+  "oddsSet": null,
+  "opponent": null,
+  "opponentPoints": null,
+  "pointsBest": 49.0,
+  "pointsSet": 20.0,
+  "projectionsAt": "2026-12-15T00:00:00Z",
+  "startersKnown": true,
+  "survive": {
+   "chanceBest": 0.8511,
+   "chanceIfTheyFix": null,
+   "chanceSet": 0.2384,
+   "teams": [
+    {
+     "chanceOut": 0.7616,
+     "mine": true,
+     "team": "Team 3"
+    },
+    {
+     "chanceOut": 0.2384,
+     "mine": false,
+     "team": "Team 5"
+    }
+   ],
+   "teamsLeft": 2
+  },
+  "team": "Team 3",
+  "upside": null,
+  "week": 14,
+  "weeklySource": "sleeper"
+ },
+ "live": {
+  "best": [
+   {
+    "player": {
+     "counted": null,
+     "high": 24.6,
+     "injury": null,
+     "kickoff": "2026-12-15T03:00:00Z",
+     "locked": true,
+     "low": 10.4,
+     "name": "Player 1",
+     "playerId": "1",
+     "position": "QB",
+     "projected": 17.5,
+     "scored": 7.5,
+     "team": "KC"
+    },
+    "slot": "QB"
+   },
+   {
+    "player": {
+     "counted": null,
+     "high": 7.8,
+     "injury": null,
+     "kickoff": "2026-12-15T03:00:00Z",
+     "low": 0.0,
+     "name": "Player 3",
+     "playerId": "3",
+     "position": "RB",
+     "projected": 3.0,
+     "team": "KC"
+    },
+    "slot": "RB"
+   },
+   {
+    "player": {
+     "counted": null,
+     "high": 5.5,
+     "injury": null,
+     "kickoff": "2026-12-15T03:00:00Z",
+     "low": 0.0,
+     "name": "Player 5",
+     "playerId": "5",
+     "position": "WR",
+     "projected": 2.0,
+     "team": "KC"
+    },
+    "slot": "WR"
+   },
+   {
+    "player": {
+     "counted": null,
+     "high": 21.7,
+     "injury": null,
+     "kickoff": "2026-12-15T03:00:00Z",
+     "low": 4.1,
+     "name": "Player 4",
+     "playerId": "4",
+     "position": "WR",
+     "projected": 12.0,
+     "team": "KC"
+    },
+    "slot": "FLEX"
+   }
+  ],
+  "changes": [],
+  "closeCalls": [],
+  "fine": false,
+  "holes": [
+   {
+    "fix": {
+     "moves": [],
+     "oddsChange": 0.0832,
+     "pointsChange": 3.0,
+     "sit": null,
+     "start": {
+      "counted": null,
+      "high": 7.8,
+      "injury": null,
+      "kickoff": "2026-12-15T03:00:00Z",
+      "low": 0.0,
+      "name": "Player 3",
+      "playerId": "3",
+      "position": "RB",
+      "projected": 3.0,
+      "team": "KC"
+     }
+    },
+    "player": null,
+    "reason": "empty",
+    "slot": "RB"
+   },
+   {
+    "fix": {
+     "moves": [],
+     "oddsChange": 0.3414,
+     "pointsChange": 12.0,
+     "sit": null,
+     "start": {
+      "counted": null,
+      "high": 21.7,
+      "injury": null,
+      "kickoff": "2026-12-15T03:00:00Z",
+      "low": 4.1,
+      "name": "Player 4",
+      "playerId": "4",
+      "position": "WR",
+      "projected": 12.0,
+      "team": "KC"
+     }
+    },
+    "player": null,
+    "reason": "empty",
+    "slot": "WR"
+   },
+   {
+    "fix": {
+     "moves": [],
+     "oddsChange": 0.0548,
+     "pointsChange": 2.0,
+     "sit": null,
+     "start": {
+      "counted": null,
+      "high": 5.5,
+      "injury": null,
+      "kickoff": "2026-12-15T03:00:00Z",
+      "low": 0.0,
+      "name": "Player 5",
+      "playerId": "5",
+      "position": "WR",
+      "projected": 2.0,
+      "team": "KC"
+     }
+    },
+    "player": null,
+    "reason": "empty",
+    "slot": "FLEX"
+   }
+  ],
+  "live": {
+   "asOf": null,
+   "ended": false,
+   "known": true,
+   "left": 4,
+   "opponentLeft": 1,
+   "opponentPoints": 0.0,
+   "points": 7.5,
+   "rough": true,
+   "unscored": false
+  },
+  "noOdds": null,
+  "notes": [],
+  "oddsBest": 0.6261,
+  "oddsIfTheyFix": null,
+  "oddsSet": 0.1611,
+  "opponent": "Team 5",
+  "opponentPoints": 30.0,
+  "pointsBest": 34.5,
+  "pointsSet": 17.5,
+  "projectionsAt": "2026-12-15T00:00:00Z",
+  "startersKnown": true,
+  "team": "Team 3",
+  "upside": null,
+  "week": 14,
+  "weeklySource": "sleeper"
+ },
+ "ordinary": {
+  "best": [
+   {
+    "player": {
+     "counted": null,
+     "high": 30.1,
+     "injury": null,
+     "kickoff": "2026-12-15T03:00:00Z",
+     "low": 9.9,
+     "name": "Player 1",
+     "playerId": "1",
+     "position": "QB",
+     "projected": 20.0,
+     "team": "KC"
+    },
+    "slot": "QB"
+   },
+   {
+    "player": {
+     "counted": null,
+     "high": 7.8,
+     "injury": null,
+     "kickoff": "2026-12-15T03:00:00Z",
+     "low": 0.0,
+     "name": "Player 3",
+     "playerId": "3",
+     "position": "RB",
+     "projected": 3.0,
+     "team": "KC"
+    },
+    "slot": "RB"
+   },
+   {
+    "player": {
+     "counted": null,
+     "high": 21.7,
+     "injury": null,
+     "kickoff": "2026-12-15T03:00:00Z",
+     "low": 4.1,
+     "name": "Player 4",
+     "playerId": "4",
+     "position": "WR",
+     "projected": 12.0,
+     "team": "KC"
+    },
+    "slot": "WR"
+   },
+   {
+    "player": {
+     "counted": null,
+     "high": 24.8,
+     "injury": null,
+     "kickoff": "2026-12-15T03:00:00Z",
+     "low": 5.2,
+     "name": "Player 2",
+     "playerId": "2",
+     "position": "RB",
+     "projected": 14.0,
+     "team": "KC"
+    },
+    "slot": "FLEX"
+   }
+  ],
+  "changes": [],
+  "closeCalls": [
+   {
+    "moves": [
+     {
+      "player": {
+       "counted": null,
+       "high": 24.8,
+       "injury": null,
+       "kickoff": "2026-12-15T03:00:00Z",
+       "low": 5.2,
+       "name": "Player 2",
+       "playerId": "2",
+       "position": "RB",
+       "projected": 14.0,
+       "team": "KC"
+      },
+      "slot": "RB"
+     }
+    ],
+    "oddsChange": -0.0122,
+    "pointsChange": -1.0,
+    "sit": {
+     "counted": null,
+     "high": 7.8,
+     "injury": null,
+     "kickoff": "2026-12-15T03:00:00Z",
+     "low": 0.0,
+     "name": "Player 3",
+     "playerId": "3",
+     "position": "RB",
+     "projected": 3.0,
+     "team": "KC"
+    },
+    "start": {
+     "counted": null,
+     "high": 5.5,
+     "injury": null,
+     "kickoff": "2026-12-15T03:00:00Z",
+     "low": 0.0,
+     "name": "Player 5",
+     "playerId": "5",
+     "position": "WR",
+     "projected": 2.0,
+     "team": "KC"
+    }
+   }
+  ],
+  "fine": false,
+  "holes": [
+   {
+    "fix": {
+     "moves": [],
+     "oddsChange": 0.359,
+     "pointsChange": 14.0,
+     "sit": null,
+     "start": {
+      "counted": null,
+      "high": 24.8,
+      "injury": null,
+      "kickoff": "2026-12-15T03:00:00Z",
+      "low": 5.2,
+      "name": "Player 2",
+      "playerId": "2",
+      "position": "RB",
+      "projected": 14.0,
+      "team": "KC"
+     }
+    },
+    "player": null,
+    "reason": "empty",
+    "slot": "RB"
+   },
+   {
+    "fix": {
+     "moves": [],
+     "oddsChange": 0.3118,
+     "pointsChange": 12.0,
+     "sit": null,
+     "start": {
+      "counted": null,
+      "high": 21.7,
+      "injury": null,
+      "kickoff": "2026-12-15T03:00:00Z",
+      "low": 4.1,
+      "name": "Player 4",
+      "playerId": "4",
+      "position": "WR",
+      "projected": 12.0,
+      "team": "KC"
+     }
+    },
+    "player": null,
+    "reason": "empty",
+    "slot": "WR"
+   },
+   {
+    "fix": {
+     "moves": [],
+     "oddsChange": 0.0779,
+     "pointsChange": 3.0,
+     "sit": null,
+     "start": {
+      "counted": null,
+      "high": 7.8,
+      "injury": null,
+      "kickoff": "2026-12-15T03:00:00Z",
+      "low": 0.0,
+      "name": "Player 3",
+      "playerId": "3",
+      "position": "RB",
+      "projected": 3.0,
+      "team": "KC"
+     }
+    },
+    "player": null,
+    "reason": "empty",
+    "slot": "FLEX"
+   }
+  ],
+  "noOdds": null,
+  "notes": [],
+  "oddsBest": 0.8511,
+  "oddsIfTheyFix": null,
+  "oddsSet": 0.2384,
+  "opponent": "Team 5",
+  "opponentPoints": 30.0,
+  "pointsBest": 49.0,
+  "pointsSet": 20.0,
+  "projectionsAt": "2026-12-15T00:00:00Z",
+  "startersKnown": true,
+  "team": "Team 3",
+  "upside": null,
+  "week": 14,
+  "weeklySource": "sleeper"
+ },
+ "rain": {
+  "best": [
+   {
+    "player": {
+     "counted": null,
+     "high": 30.1,
+     "injury": null,
+     "low": 9.9,
+     "name": "Player 1",
+     "playerId": "1",
+     "position": "QB",
+     "projected": 20.0,
+     "rain": true,
+     "team": "KC"
+    },
+    "slot": "QB"
+   },
+   {
+    "player": {
+     "counted": null,
+     "high": 7.8,
+     "injury": null,
+     "low": 0.0,
+     "name": "Player 3",
+     "playerId": "3",
+     "position": "RB",
+     "projected": 3.0,
+     "team": "KC"
+    },
+    "slot": "RB"
+   },
+   {
+    "player": {
+     "counted": null,
+     "high": 21.7,
+     "injury": null,
+     "low": 4.1,
+     "name": "Player 4",
+     "playerId": "4",
+     "position": "WR",
+     "projected": 12.0,
+     "team": "KC"
+    },
+    "slot": "WR"
+   },
+   {
+    "player": {
+     "counted": null,
+     "high": 24.8,
+     "injury": null,
+     "low": 5.2,
+     "name": "Player 2",
+     "playerId": "2",
+     "position": "RB",
+     "projected": 14.0,
+     "team": "KC"
+    },
+    "slot": "FLEX"
+   }
+  ],
+  "changes": [],
+  "closeCalls": [
+   {
+    "moves": [
+     {
+      "player": {
+       "counted": null,
+       "high": 24.8,
+       "injury": null,
+       "low": 5.2,
+       "name": "Player 2",
+       "playerId": "2",
+       "position": "RB",
+       "projected": 14.0,
+       "team": "KC"
+      },
+      "slot": "RB"
+     }
+    ],
+    "oddsChange": -0.0122,
+    "pointsChange": -1.0,
+    "sit": {
+     "counted": null,
+     "high": 7.8,
+     "injury": null,
+     "low": 0.0,
+     "name": "Player 3",
+     "playerId": "3",
+     "position": "RB",
+     "projected": 3.0,
+     "team": "KC"
+    },
+    "start": {
+     "counted": null,
+     "high": 5.5,
+     "injury": null,
+     "low": 0.0,
+     "name": "Player 5",
+     "playerId": "5",
+     "position": "WR",
+     "projected": 2.0,
+     "team": "KC"
+    }
+   }
+  ],
+  "fine": false,
+  "holes": [
+   {
+    "fix": {
+     "moves": [],
+     "oddsChange": 0.359,
+     "pointsChange": 14.0,
+     "sit": null,
+     "start": {
+      "counted": null,
+      "high": 24.8,
+      "injury": null,
+      "low": 5.2,
+      "name": "Player 2",
+      "playerId": "2",
+      "position": "RB",
+      "projected": 14.0,
+      "team": "KC"
+     }
+    },
+    "player": null,
+    "reason": "empty",
+    "slot": "RB"
+   },
+   {
+    "fix": {
+     "moves": [],
+     "oddsChange": 0.3118,
+     "pointsChange": 12.0,
+     "sit": null,
+     "start": {
+      "counted": null,
+      "high": 21.7,
+      "injury": null,
+      "low": 4.1,
+      "name": "Player 4",
+      "playerId": "4",
+      "position": "WR",
+      "projected": 12.0,
+      "team": "KC"
+     }
+    },
+    "player": null,
+    "reason": "empty",
+    "slot": "WR"
+   },
+   {
+    "fix": {
+     "moves": [],
+     "oddsChange": 0.0779,
+     "pointsChange": 3.0,
+     "sit": null,
+     "start": {
+      "counted": null,
+      "high": 7.8,
+      "injury": null,
+      "low": 0.0,
+      "name": "Player 3",
+      "playerId": "3",
+      "position": "RB",
+      "projected": 3.0,
+      "team": "KC"
+     }
+    },
+    "player": null,
+    "reason": "empty",
+    "slot": "FLEX"
+   }
+  ],
+  "noOdds": null,
+  "notes": [],
+  "oddsBest": 0.8511,
+  "oddsIfTheyFix": null,
+  "oddsSet": 0.2384,
+  "opponent": "Team 5",
+  "opponentPoints": 30.0,
+  "pointsBest": 49.0,
+  "pointsSet": 20.0,
+  "projectionsAt": "2026-12-15T00:00:00Z",
+  "startersKnown": true,
+  "team": "Team 3",
+  "upside": null,
+  "week": 14,
+  "weeklySource": "sleeper"
+ },
+ "rain-pending": {
+  "best": [
+   {
+    "player": {
+     "counted": null,
+     "high": 30.1,
+     "injury": null,
+     "low": 9.9,
+     "name": "Player 1",
+     "playerId": "1",
+     "position": "QB",
+     "projected": 20.0,
+     "team": "KC"
+    },
+    "slot": "QB"
+   },
+   {
+    "player": {
+     "counted": null,
+     "high": 7.8,
+     "injury": null,
+     "low": 0.0,
+     "name": "Player 3",
+     "playerId": "3",
+     "position": "RB",
+     "projected": 3.0,
+     "team": "KC"
+    },
+    "slot": "RB"
+   },
+   {
+    "player": {
+     "counted": null,
+     "high": 21.7,
+     "injury": null,
+     "low": 4.1,
+     "name": "Player 4",
+     "playerId": "4",
+     "position": "WR",
+     "projected": 12.0,
+     "team": "KC"
+    },
+    "slot": "WR"
+   },
+   {
+    "player": {
+     "counted": null,
+     "high": 24.8,
+     "injury": null,
+     "low": 5.2,
+     "name": "Player 2",
+     "playerId": "2",
+     "position": "RB",
+     "projected": 14.0,
+     "team": "KC"
+    },
+    "slot": "FLEX"
+   }
+  ],
+  "changes": [],
+  "closeCalls": [
+   {
+    "moves": [
+     {
+      "player": {
+       "counted": null,
+       "high": 24.8,
+       "injury": null,
+       "low": 5.2,
+       "name": "Player 2",
+       "playerId": "2",
+       "position": "RB",
+       "projected": 14.0,
+       "team": "KC"
+      },
+      "slot": "RB"
+     }
+    ],
+    "oddsChange": -0.0122,
+    "pointsChange": -1.0,
+    "sit": {
+     "counted": null,
+     "high": 7.8,
+     "injury": null,
+     "low": 0.0,
+     "name": "Player 3",
+     "playerId": "3",
+     "position": "RB",
+     "projected": 3.0,
+     "team": "KC"
+    },
+    "start": {
+     "counted": null,
+     "high": 5.5,
+     "injury": null,
+     "low": 0.0,
+     "name": "Player 5",
+     "playerId": "5",
+     "position": "WR",
+     "projected": 2.0,
+     "team": "KC"
+    }
+   }
+  ],
+  "fine": false,
+  "holes": [
+   {
+    "fix": {
+     "moves": [],
+     "oddsChange": 0.359,
+     "pointsChange": 14.0,
+     "sit": null,
+     "start": {
+      "counted": null,
+      "high": 24.8,
+      "injury": null,
+      "low": 5.2,
+      "name": "Player 2",
+      "playerId": "2",
+      "position": "RB",
+      "projected": 14.0,
+      "team": "KC"
+     }
+    },
+    "player": null,
+    "reason": "empty",
+    "slot": "RB"
+   },
+   {
+    "fix": {
+     "moves": [],
+     "oddsChange": 0.3118,
+     "pointsChange": 12.0,
+     "sit": null,
+     "start": {
+      "counted": null,
+      "high": 21.7,
+      "injury": null,
+      "low": 4.1,
+      "name": "Player 4",
+      "playerId": "4",
+      "position": "WR",
+      "projected": 12.0,
+      "team": "KC"
+     }
+    },
+    "player": null,
+    "reason": "empty",
+    "slot": "WR"
+   },
+   {
+    "fix": {
+     "moves": [],
+     "oddsChange": 0.0779,
+     "pointsChange": 3.0,
+     "sit": null,
+     "start": {
+      "counted": null,
+      "high": 7.8,
+      "injury": null,
+      "low": 0.0,
+      "name": "Player 3",
+      "playerId": "3",
+      "position": "RB",
+      "projected": 3.0,
+      "team": "KC"
+     }
+    },
+    "player": null,
+    "reason": "empty",
+    "slot": "FLEX"
+   }
+  ],
+  "noOdds": null,
+  "notes": [],
+  "oddsBest": 0.8511,
+  "oddsIfTheyFix": null,
+  "oddsSet": 0.2384,
+  "opponent": "Team 5",
+  "opponentPoints": 30.0,
+  "pointsBest": 49.0,
+  "pointsSet": 20.0,
+  "projectionsAt": "2026-12-15T00:00:00Z",
+  "rainPending": true,
+  "startersKnown": true,
+  "team": "Team 3",
+  "upside": null,
+  "week": 14,
+  "weeklySource": "sleeper"
+ }
+}

@@ -1198,7 +1198,7 @@ describe("the history in the reader and the worker", () => {
     };
     const text = await sendSnapshot({ ok: true, url: "https://s.test", token: "" }, message, post);
     expect(calls).toEqual(["https://s.test/api/v1/espn/leagues/1111/transactions"]);
-    expect(text).toBe("history: sent this league to OnTheClock");
+    expect(text).toBe("history: sent this league to Handcuff");
     expect(snapshotMessage(message)).not.toBeNull();
     expect(snapshotMessage({ ...message, route: "../x" })).toBeNull();
   });
@@ -1228,6 +1228,20 @@ describe("the schedule", () => {
       { week: 3, home: 1, away: 2, homeScore: 101.23, awayScore: 90 },
     ]);
     expect(parseGames(null)).toEqual([]);
+  });
+
+  it("leaves out a game that is still being played, and keeps a finished tie", () => {
+    const side = (teamId: number, totalPoints: number) => ({ teamId, totalPoints });
+    const made = (matchupPeriodId: number, winner: string) => ({
+      matchupPeriodId,
+      winner,
+      home: side(1, 12),
+      away: side(2, 31),
+    });
+    const payload = {
+      schedule: [made(1, "HOME"), made(2, "AWAY"), made(3, "TIE"), made(4, "UNDECIDED")],
+    };
+    expect(parseGames(payload).map((g) => g.week)).toEqual([1, 2, 3]);
   });
 
   it("lists the pairings of unplayed games without any score", () => {

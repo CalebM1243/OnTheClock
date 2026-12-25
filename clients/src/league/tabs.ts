@@ -1,45 +1,68 @@
 /** The league page's tabs, in button order. One line per tab: see `LeagueTab` in types.ts. */
-import { luckTab } from "./LuckTab";
-import { draftTab } from "./draft-tab";
-import { managersTab, movesTab, recapTab } from "./Moves";
+import { h } from "preact";
+
+import type { IconName } from "../site/Icon";
 import { lineupTab } from "./Lineup";
-import { oddsTab } from "./Odds";
-import { regretTab } from "./RegretTab";
-import { rivalriesTab } from "./RivalriesTab";
-import { powerTab } from "./PowerRankings";
+import { MORE, type MoreId } from "./more-meta";
+import { MorePage } from "./more-loader";
+import { thisWeekTab } from "./ThisWeek";
 import { tradeTab } from "./TradeAnalyzer";
 import type { LeagueTab } from "./types";
 import { waiversTab } from "./Waivers";
-import { whatifTab } from "./WhatIfTab";
 
-/** The buttons that stay on screen. A fifth ("This week") joins them in the next change. */
-export const MAIN_TABS: readonly LeagueTab[] = [lineupTab, waiversTab, tradeTab];
+/** A page under More: its code is loaded when it is first opened (more-pages.ts). */
+function more(page: MoreId): LeagueTab {
+  return { ...MORE[page], panel: (props) => h(MorePage, { ...props, page }) };
+}
+
+/** The buttons that stay on screen. */
+export const MAIN_TABS: readonly LeagueTab[] = [thisWeekTab, lineupTab, waiversTab, tradeTab];
 
 /** The pages under "More", in two groups, each with the question it answers. */
 export interface MoreGroup {
   readonly title: string;
-  readonly items: readonly { readonly tab: LeagueTab; readonly about: string }[];
+  readonly items: readonly {
+    readonly tab: LeagueTab;
+    readonly about: string;
+    readonly icon: IconName;
+  }[];
 }
 
 export const MORE_GROUPS: readonly MoreGroup[] = [
   {
     title: "The race",
     items: [
-      { tab: oddsTab, about: "Each team's chance to make the playoffs and win the title." },
-      { tab: powerTab, about: "Which teams are strongest, counting recent weeks more." },
-      { tab: luckTab, about: "Who got wins their scores didn't earn, and who got robbed." },
-      { tab: rivalriesTab, about: "Your record against each leaguemate over the seasons." },
+      {
+        tab: more("odds"),
+        about: "Who makes the playoffs, who wins the title.",
+        icon: "trending-up",
+      },
+      { tab: more("power"), about: "Which teams are strongest right now.", icon: "list-ordered" },
+      {
+        tab: more("luck"),
+        about: "Who got wins they didn't earn, and who got robbed.",
+        icon: "clover",
+      },
+      { tab: more("rivalries"), about: "Your record against each leaguemate.", icon: "swords" },
     ],
   },
   {
     title: "Looking back",
     items: [
-      { tab: movesTab, about: "Every trade and pickup, graded on the league's real weeks." },
-      { tab: whatifTab, about: "How the standings look with the trades switched off." },
-      { tab: regretTab, about: "Points each team left on its bench, and losses that cost." },
-      { tab: recapTab, about: "Awards: best trade, best pickup, most active manager." },
-      { tab: managersTab, about: "Each manager's habits and how well they set lineups." },
-      { tab: draftTab, about: "Each team's draft graded on how the season went." },
+      { tab: more("moves"), about: "Every trade and pickup, graded.", icon: "arrow-left-right" },
+      { tab: more("whatif"), about: "The standings with the trades switched off.", icon: "undo-2" },
+      {
+        tab: more("regret"),
+        about: "Points left on the bench, and losses that cost.",
+        icon: "armchair",
+      },
+      { tab: more("recap"), about: "Awards: best trade, best pickup, most active.", icon: "award" },
+      { tab: more("managers"), about: "Each manager's habits and lineup skill.", icon: "users" },
+      {
+        tab: more("draft"),
+        about: "Each team's draft graded on the season.",
+        icon: "clipboard-list",
+      },
     ],
   },
 ];
@@ -51,8 +74,8 @@ export const TABS: readonly LeagueTab[] = [
   ...MORE_GROUPS.flatMap((group) => group.items.map((item) => item.tab)),
 ];
 
-/** The page a fresh visit opens on. ("This week" takes this place in the next change.) */
-export const FIRST_TAB: LeagueTab = lineupTab;
+/** The page a fresh visit opens on. */
+export const FIRST_TAB: LeagueTab = thisWeekTab;
 
 /** True for a page that is opened from the More list. */
 export function isMoreTab(id: string): boolean {

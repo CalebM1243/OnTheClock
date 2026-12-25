@@ -81,6 +81,8 @@ class Person:
     problems: list[str] = field(default_factory=list)
     connected: bool = False
     advice_messages: int = 0
+    busy_messages: int = 0
+    """How many times the channel said every place for advice was taken."""
     boards: dict[int, int] = field(default_factory=dict)
     """Board version -> picks it held, to match advice to picks."""
 
@@ -105,6 +107,8 @@ class Person:
             for count, pick in self.picks.items():
                 if count <= made and pick.advice_at is None:
                     pick.advice_at = now
+        elif kind == "busy":
+            self.busy_messages += 1
         elif kind in ("error", "notice", "problem"):
             self.problems.append(json.dumps(message)[:200])
 
@@ -352,6 +356,10 @@ def models_folder(tmp: Path, given: Path | None, rows: list[dict[str, Any]]) -> 
 
 
 async def run(args: argparse.Namespace) -> dict[str, Any]:
+    if args.sunday:
+        from tests.load.sunday import run_sunday
+
+        return await run_sunday(args)
     with TemporaryDirectory() as tmp_dir, FakeSleeper() as fake:
         tmp = Path(tmp_dir)
         rows = json.loads((SLEEPER_FIXTURES / SCENARIO / "projections_2026.json").read_text())
@@ -363,6 +371,9 @@ async def run(args: argparse.Namespace) -> dict[str, Any]:
             "ONTHECLOCK_MAX_LIVE_DRAFTS": str(min(100, args.snake + args.auction + 1)),
         }
         env["ONTHECLOCK_ADVICE_WORKERS"] = str(args.advice_workers)
+        # Measuring the server's own limit needs it out of the way (0: no limit); the
+        # busy rows set it.
+        env["ONTHECLOCK_MAX_ADVISED_DRAFTS"] = str(args.max_advised)
         if args.cpus:
             env["OTC_CHAOS_SERVER_CPUS"] = args.cpus
         server = Server(
@@ -487,6 +498,8 @@ def summary(
             "noBoard": sum(p.board_at is None for p in picks),
             "noAdvice": sum(p.advice_at is None for p in picks),
             "adviceMessages": sum(p.advice_messages for p in group),
+            "busyMessages": sum(p.busy_messages for p in group),
+            "draftsToldBusy": sum(p.busy_messages > 0 for p in group),
             "neverConnected": sum(not p.connected for p in group),
             "problems": sum(len(p.problems) for p in group),
             "someProblems": [x for p in group for x in p.problems][:3],
@@ -504,6 +517,22 @@ def main() -> None:
         action="store_true",
         help="the Sleeper drafts are fed by the extension (posts of the picks), not only polled",
     )
+    parser.add_argument(
+        "--sunday",
+        type=int,
+        default=0,
+        metavar="N",
+        help="a Sunday in season instead of drafts: N accounts, each with a Sleeper league "
+        "of its own, open Lineup then Waivers within --window; half have phone alerts on "
+        "(tests/load/sunday.py)",
+    )
+    parser.add_argument("--window", type=float, default=600.0, help="--sunday: seconds")
+    parser.add_argument(
+        "--alert-wait",
+        type=float,
+        default=360.0,
+        help="--sunday: seconds after the window to wait for the alert checks",
+    )
     parser.add_argument("--picks", type=int, default=30)
     parser.add_argument("--every", type=float, default=5.0)
     parser.add_argument("--settle", type=float, default=15.0)
@@ -513,6 +542,12 @@ def main() -> None:
         type=int,
         default=0,
         help="advice processes (0: one per CPU the server is pinned to; 1: a thread)",
+    )
+    parser.add_argument(
+        "--max-advised",
+        type=int,
+        default=0,
+        help="ONTHECLOCK_MAX_ADVISED_DRAFTS for the server (0: no limit, to measure it)",
     )
     parser.add_argument("--models", type=Path)
     parser.add_argument("--server-log", type=Path, help="keep the server's log here")

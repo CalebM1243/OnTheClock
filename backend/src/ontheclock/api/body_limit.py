@@ -57,7 +57,15 @@ LARGER: tuple[tuple[str, int], ...] = (
 _MAX_LENGTH_DIGITS = 18
 
 
+SMALL: tuple[tuple[str, int], ...] = (("/mcp", 12 * 1024),)
+"""Path prefixes allowed less than the rest: Claude's connector sends a few hundred bytes
+(and checks its own token), so more than this is not one."""
+
+
 def limit_for(path: str) -> int:
+    for prefix, limit in SMALL:
+        if path == prefix or path.startswith(prefix + "/"):
+            return limit
     for prefix, limit in LARGER:
         if path == prefix or path.startswith(prefix + "/"):
             return limit
@@ -138,6 +146,8 @@ class _Body:
         try:
             async with asyncio.timeout_at(self._deadline):
                 message = await self._next()
+                if self._seen > self._limit:
+                    return await self._refuse(413, _too_large(self._limit))
                 if not self._checked and self._seen > UNKNOWN_LIMIT:
                     self._checked = True
                     if not self._known(self._scope):

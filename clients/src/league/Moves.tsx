@@ -1,15 +1,11 @@
-/** The Trades and pickups, Season recap and Managers tabs: all read the graded moves of
- * the league chosen on the Waivers tab (Sleeper) or the ESPN league the extension sent. */
+/** Which league a tab reads, and what it shows while there is none. Every tab uses this,
+ * so it stays in the League page's first load (the More pages load later: more-pages.ts). */
+import { Problem } from "../site/Problem";
 import type { JSX } from "preact";
 
-import { DraftVsReality } from "./DraftVsReality";
+import { GetExtension } from "../ui/GetExtension";
 import { EXPIRED_VISIT, espnLeagueWasKnown, loadChoice, type Failure, type Platform } from "./load";
-import { PROFILES_CSS } from "./profiles.styles";
-import { RECAP_CSS } from "./recap.styles";
-import { Transactions } from "./Transactions";
-import { TRADES_CSS } from "./trades.styles";
-import type { LeagueTab, TabProps } from "./types";
-import type { PanelProps } from "./Waivers";
+import type { TabProps } from "./types";
 import { Loading } from "./Loading";
 import { NeedsKey } from "./NeedsKey";
 import { useEspnChoice } from "./espn-choice";
@@ -55,71 +51,28 @@ export function NoLeague(props: {
       return <NeedsKey wrongKey={leagueId.failure.wrongKey} />;
     }
     return (
-      <div class="ots-status">
-        <p class="otd-problem" role="alert">
-          {leagueId.failure.message}
-        </p>
-        <button type="button" class="ot-btn" onClick={leagueId.retry}>
-          Try again
-        </button>
-      </div>
+      <Problem
+        page
+        what="your league"
+        message={leagueId.failure.message}
+        onRetry={leagueId.retry}
+      />
     );
   }
   return (
     <p class="ots-status">
-      {props.platform === "sleeper"
-        ? "Choose your league above."
-        : props.storage !== undefined &&
-            props.token !== undefined &&
-            espnLeagueWasKnown(props.storage, props.token)
-          ? EXPIRED_VISIT
-          : "No ESPN league yet: open your league on ESPN with the extension."}
+      {props.platform === "sleeper" ? (
+        "Choose your league above."
+      ) : props.storage !== undefined &&
+        props.token !== undefined &&
+        espnLeagueWasKnown(props.storage, props.token) ? (
+        EXPIRED_VISIT
+      ) : (
+        <>
+          No ESPN league yet: open your league on ESPN with the extension.
+          <GetExtension />
+        </>
+      )}
     </p>
   );
 }
-
-/** The graded trades and pickups of the league chosen on the Waivers tab (Sleeper) or
- * the ESPN league the extension last sent. */
-export function MovesPanel(
-  props: PanelProps & {
-    readonly platform: Platform;
-    readonly as: "moves" | "managers" | "recap" | "whatif" | "draft" | "regret" | "luck";
-  },
-): JSX.Element {
-  const { serverUrl, fetch, token, platform } = props;
-  const leagueId = useChosenLeague(props);
-  if (typeof leagueId !== "string") {
-    return (
-      <NoLeague
-        leagueId={leagueId}
-        platform={platform}
-        storage={props.storage}
-        token={props.token}
-      />
-    );
-  }
-  const shared = { serverUrl, fetch, token, platform, leagueId, onKey: props.onKey };
-  if (props.as === "draft") return <DraftVsReality {...shared} />;
-  return <Transactions {...shared} as={props.as} />;
-}
-
-export const movesTab: LeagueTab = {
-  id: "moves",
-  label: "Trades and pickups",
-  panel: (props) => <MovesPanel {...props} as="moves" />,
-  css: TRADES_CSS,
-};
-
-export const recapTab: LeagueTab = {
-  id: "recap",
-  label: "Season recap",
-  panel: (props) => <MovesPanel {...props} as="recap" />,
-  css: RECAP_CSS,
-};
-
-export const managersTab: LeagueTab = {
-  id: "managers",
-  label: "Managers",
-  panel: (props) => <MovesPanel {...props} as="managers" />,
-  css: PROFILES_CSS,
-};

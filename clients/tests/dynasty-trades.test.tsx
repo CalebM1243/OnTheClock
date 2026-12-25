@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { DynastyTradeOut, DynastyTradeValues } from "../src/core/api.gen";
@@ -18,7 +18,10 @@ import { detail, headline, matching, pickLabel, pickValue } from "../src/dynasty
 import { filterPlayers } from "../src/dynasty/ValueTables";
 import { NEEDS_HTTPS } from "../src/stats/load";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  history.replaceState(null, "", location.pathname);
+});
 
 const TOKEN = "dynasty-token-0123456789";
 const POSITIONS = ["QB", "RB", "WR", "TE"];
@@ -149,7 +152,7 @@ describe("loading the chart and checking a trade", () => {
     [422, "couldn't read"],
     [429, "Wait a minute"],
     [503, "can't be read right now"],
-    [500, "answered 500"],
+    [500, "(500)"],
   ])("explains a %i", async (status, words) => {
     const loaded = await loadValues(
       () => Promise.resolve(answer(status, { detail: "x" })),
@@ -237,6 +240,12 @@ describe("the page's pieces", () => {
 });
 
 describe("DynastyApp", () => {
+  const search = (side: string) =>
+    within(screen.getByRole("region", { name: side })).getByPlaceholderText("Name");
+  const add = (kind: "player" | "pick", side: string): void => {
+    fireEvent.click(screen.getByRole("button", { name: `Add a ${kind}: ${side}` }));
+  };
+
   function app(open = true, fetch = server(open).fetch, storage: TextStore = new Store()) {
     return render(
       <DynastyApp serverUrl="https://x.test" storage={storage} fetch={fetch} thisYear={2027} />,
@@ -246,16 +255,18 @@ describe("DynastyApp", () => {
   it("shows the chart, builds a trade and checks it", async () => {
     const { calls, fetch } = server(true);
     app(true, fetch);
-    await screen.findByText("Player values");
+    await screen.findByRole("table", { name: "Player values" });
     expect(screen.getAllByText("Bijan Robinson").length).toBeGreaterThan(0);
 
-    const [give, get] = screen.getAllByPlaceholderText("Name");
-    fireEvent.input(give!, { target: { value: "bijan" } });
+    fireEvent.click(screen.getByRole("button", { name: "Check a trade" }));
+    add("player", "You give");
+    fireEvent.input(search("You give"), { target: { value: "bijan" } });
     fireEvent.click(await screen.findByRole("button", { name: /Bijan Robinson/ }));
-    fireEvent.input(get!, { target: { value: "chase" } });
+    add("player", "You get");
+    fireEvent.input(search("You get"), { target: { value: "chase" } });
     fireEvent.click(await screen.findByRole("button", { name: /Ja'Marr Chase/ }));
-    const addPick = screen.getAllByRole("button", { name: "Add pick" });
-    fireEvent.click(addPick[1]!);
+    add("pick", "You get");
+    fireEvent.click(screen.getByRole("button", { name: "Add pick" }));
     expect(screen.getByText("2027 round 1 pick")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Check the trade" }));
@@ -276,12 +287,43 @@ describe("DynastyApp", () => {
   it("reloads for superflex", async () => {
     const { calls, fetch } = server(true);
     app(true, fetch);
-    await screen.findByText("Player values");
+    await screen.findByRole("table", { name: "Player values" });
     fireEvent.click(screen.getByRole("button", { name: "Superflex" }));
     await waitFor(() => expect(calls.some((c) => c.url.endsWith("format=sf"))).toBe(true));
     expect(screen.getByRole("button", { name: "Superflex" }).getAttribute("aria-pressed")).toBe(
       "true",
     );
+  });
+
+  it("opens the values first and keeps the view in the address", async () => {
+    app();
+    await screen.findByRole("table", { name: "Player values" });
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Dynasty values");
+    expect(screen.getByText("Points above a starter, next 3 seasons.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Picks" }));
+    expect(location.hash).toBe("#picks");
+    fireEvent.click(screen.getByRole("button", { name: "Check a trade" }));
+    expect(location.hash).toBe("#trade");
+    fireEvent.click(screen.getByRole("button", { name: "Player values" }));
+    expect(location.hash).toBe("");
+  });
+
+  it("shows 50 players, then more", async () => {
+    app();
+    const table = await screen.findByRole("table", { name: "Player values" });
+    expect(table.querySelectorAll("tbody tr")).toHaveLength(50);
+    fireEvent.click(screen.getByRole("button", { name: "Show more" }));
+    expect(table.querySelectorAll("tbody tr")).toHaveLength(60);
+  });
+
+  it("says a trade was cleared when the format changes under it", async () => {
+    app();
+    await screen.findByRole("table", { name: "Player values" });
+    fireEvent.click(screen.getByRole("button", { name: "Check a trade" }));
+    add("pick", "You give");
+    fireEvent.click(screen.getByRole("button", { name: "Add pick" }));
+    fireEvent.click(screen.getByRole("button", { name: "Superflex" }));
+    expect(await screen.findByText(/Your trade was cleared/)).toBeTruthy();
   });
 
   it("asks for the key, keeps it, and loads with it", async () => {
@@ -291,7 +333,7 @@ describe("DynastyApp", () => {
     const input = await screen.findByLabelText("Access key");
     fireEvent.input(input, { target: { value: TOKEN } });
     fireEvent.click(screen.getByRole("button", { name: "Use this key" }));
-    await screen.findByText("Player values");
+    await screen.findByRole("table", { name: "Player values" });
     expect([...storage.data.values()].join("")).toContain(TOKEN);
   });
 
@@ -304,6 +346,6 @@ describe("DynastyApp", () => {
     await screen.findByText(/can't be read right now/);
     fail = false;
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-    await screen.findByText("Player values");
+    await screen.findByRole("table", { name: "Player values" });
   });
 });

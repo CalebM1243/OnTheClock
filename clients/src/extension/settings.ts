@@ -11,7 +11,7 @@
  */
 
 export interface ServerSettings {
-  /** e.g. `https://example.up.railway.app`; OnTheClock's own server unless the person
+  /** e.g. `https://example.up.railway.app`; Handcuff's own server unless the person
    * saved another. */
   readonly serverUrl: string;
   /** What the server is sent as `Authorization: Bearer`: the session from signing in
@@ -21,7 +21,7 @@ export interface ServerSettings {
   readonly signedInAs?: string;
 }
 
-/** OnTheClock's server, built in so nobody has to type an address. The manifest lets
+/** Handcuff's server, built in so nobody has to type an address. The manifest lets
  * the extension reach it without asking. */
 export const DEFAULT_SERVER_URL = "https://ontheclock-production.up.railway.app";
 
@@ -37,15 +37,15 @@ export { checkServerUrl, type UrlCheck } from "../core/server-url";
 import { checkServerUrl } from "../core/server-url";
 
 export const SIGN_IN_FIRST =
-  "Sign in first: open OnTheClock's settings and sign in with Google, or enter your access key there.";
+  "Sign in first: open Handcuff's settings and sign in with Google, or enter your access key there.";
 
 /** Where to connect with these settings, or why not: no server, a bad address, or
- * OnTheClock's own server without a sign-in (it would only refuse). A server of the
+ * Handcuff's own server without a sign-in (it would only refuse). A server of the
  * person's own may have no keys, so it is tried without one. */
 export function serverFor(
   settings: ServerSettings,
 ): { readonly ok: true; readonly url: string } | { readonly ok: false; readonly problem: string } {
-  if (settings.serverUrl === "") return { ok: false, problem: "No server has been set up yet." };
+  if (settings.serverUrl === "") return { ok: false, problem: "Nothing is set up yet." };
   const checked = checkServerUrl(settings.serverUrl);
   if (!checked.ok) return checked;
   if (settings.token === "" && checked.origin === new URL(DEFAULT_SERVER_URL).origin) {
@@ -81,12 +81,26 @@ export async function saveServerSettings(
 export interface PanelMemory {
   readonly slots: Readonly<Record<string, number>>;
   readonly collapsed: boolean;
+  /** The colours the person chose for the panel on draft pages: "device" (the default),
+   * "light" or "dark". Separate from the website's choice: the extension cannot read the
+   * website's storage without a new permission. */
+  readonly theme: PanelThemeChoice;
+}
+
+export type PanelThemeChoice = "device" | "light" | "dark";
+
+/** The word kept for the theme; anything else found there counts as "device". */
+export function parsePanelTheme(raw: unknown): PanelThemeChoice {
+  return raw === "light" || raw === "dark" ? raw : "device";
 }
 
 const MAX_DRAFTS = 50;
 
+/** The key in `chrome.storage.sync` that holds the panel's colour choice. */
+export const THEME_STORAGE_KEY = "theme";
+
 export async function loadPanelMemory(store: KeyValueStore): Promise<PanelMemory> {
-  const raw = await store.get(["slots", "collapsed"]);
+  const raw = await store.get(["slots", "collapsed", THEME_STORAGE_KEY]);
   const slots: Record<string, number> = {};
   if (typeof raw.slots === "object" && raw.slots !== null) {
     for (const [draftId, slot] of Object.entries(raw.slots as Record<string, unknown>)) {
@@ -100,7 +114,11 @@ export async function loadPanelMemory(store: KeyValueStore): Promise<PanelMemory
       }
     }
   }
-  return { slots, collapsed: raw.collapsed === true };
+  return {
+    slots,
+    collapsed: raw.collapsed === true,
+    theme: parsePanelTheme(raw[THEME_STORAGE_KEY]),
+  };
 }
 
 export async function rememberSlot(
@@ -117,4 +135,8 @@ export async function rememberSlot(
 
 export async function rememberCollapsed(store: KeyValueStore, collapsed: boolean): Promise<void> {
   await store.set({ collapsed });
+}
+
+export async function rememberTheme(store: KeyValueStore, theme: PanelThemeChoice): Promise<void> {
+  await store.set({ [THEME_STORAGE_KEY]: theme });
 }

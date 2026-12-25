@@ -166,6 +166,28 @@ describe("what the dashboard remembers", () => {
   });
 });
 
+describe("the drafts whose team the page found", () => {
+  it("are kept with their team, and nothing else is kept as one", () => {
+    const store = new Store();
+    saveRemembered(store, {
+      token: TOKEN,
+      draftId: null,
+      slots: { 123: 4, 124: 5 },
+      looked: ["123", "999", "../x", `espn-${"a".repeat(32)}`],
+    });
+    expect(loadRemembered(store)).toEqual({
+      token: TOKEN,
+      draftId: null,
+      slots: { 123: 4, 124: 5 },
+      looked: ["123"],
+    });
+    store.data.set(KEY, JSON.stringify({ token: TOKEN, slots: { 123: 4 }, looked: "123" }));
+    expect(loadRemembered(store)).toEqual({ token: TOKEN, draftId: null, slots: { 123: 4 } });
+    store.data.set(KEY, JSON.stringify({ token: TOKEN, slots: {}, looked: ["123"] }));
+    expect(loadRemembered(store).looked).toBeUndefined();
+  });
+});
+
 describe("the dashboard", () => {
   it("asks for a draft first, and says what is wrong with one that is not", () => {
     const { clients } = show();
@@ -189,7 +211,7 @@ describe("the dashboard", () => {
 
   it("has the menu and footer, and only two links of its own under the form", () => {
     show();
-    expect(screen.getByRole("navigation", { name: "OnTheClock pages" })).toBeTruthy();
+    expect(screen.getByRole("navigation", { name: "Handcuff pages" })).toBeTruthy();
     expect(screen.getByRole("contentinfo")).toBeTruthy();
     const form = document.querySelector("form.otd-setup") as HTMLElement;
     expect([...form.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual([
@@ -564,6 +586,19 @@ describe("signing in", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
     expect(signOut).toHaveBeenCalledOnce();
     expect(await screen.findByRole("link", { name: "Sign in with Google" })).toBeTruthy();
+  });
+
+  it("clears the saved setup on sign out", async () => {
+    const { store } = signedIn(
+      { google: true, signedIn: true, email: "friend@example.com" },
+      { signOut: () => Promise.resolve() },
+    );
+    store.setItem("ontheclock.setup.v1", '{"teams":12}');
+    store.setItem("ontheclock.league.espn.v1", "424242");
+    fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+    await screen.findByRole("link", { name: "Sign in with Google" });
+    expect(store.getItem("ontheclock.setup.v1") ?? "").toBe("");
+    expect(store.getItem("ontheclock.league.espn.v1") ?? "").toBe("");
   });
 
   it("asks for a key on a server without Google, or one that can't say", async () => {

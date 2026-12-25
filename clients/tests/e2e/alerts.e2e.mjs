@@ -14,6 +14,8 @@ import { createServer } from "node:http";
 import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { themeInitHash } from "../../scripts/theme-init-plugin.mjs";
+
 import { chromium } from "playwright-core";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
@@ -38,12 +40,13 @@ const TYPES = {
     ".html": "text/html; charset=utf-8",
     ".js": "text/javascript; charset=utf-8",
     ".png": "image/png",
+    ".woff2": "font/woff2",
     ".webmanifest": "application/manifest+json",
 };
 /** As api/web.py sends it. */
 const CSP =
-    "default-src 'none'; script-src 'self'; connect-src 'self'; img-src 'self' data:; " +
-    "style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; " +
+    `default-src 'none'; script-src 'self' '${themeInitHash()}'; connect-src 'self'; img-src 'self' data:; ` +
+    "style-src 'unsafe-inline'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; " +
     "manifest-src 'self'; worker-src 'self'";
 
 /** The dashboard under /app/ and the alert routes, as the backend answers them. */
@@ -293,6 +296,7 @@ async function main() {
         const safari = await phone.newPage();
         await safari.addInitScript(prepare);
         await safari.goto(`${origin}/app/league/#lineup`);
+        await safari.getByText("An iPhone only sends alerts to apps on your Home Screen").click();
         await safari.getByText("Add to Home Screen").waitFor();
         check(true, "an iPhone is told to add the page to the Home Screen first");
         if (SHOTS) {

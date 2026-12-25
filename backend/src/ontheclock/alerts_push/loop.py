@@ -23,6 +23,7 @@ from urllib.parse import quote
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from ontheclock.adapters.errors import NotFoundError
+from ontheclock.adapters.fair import alert_turn, for_alerts
 from ontheclock.adapters.hrrr import Hrrr
 from ontheclock.alerts_push.all_leagues import Finder, refresh
 from ontheclock.alerts_push.decide import (
@@ -61,6 +62,7 @@ from ontheclock.alerts_push.sunday import (
     UNCHECKED_MINUTES as WAIVERS_UNCHECKED_MINUTES,
 )
 from ontheclock.alerts_push.webpush import Delivery, Sender
+from ontheclock.alerts_push.words import AGE_LINE, NOBODY_TO_FILL, THEN_START
 from ontheclock.api.waivers import WaiverAdvice, streamed
 from ontheclock.domain.enums import Position
 from ontheclock.inseason.seasons import finite_numbers
@@ -186,6 +188,7 @@ class SleeperWaiverReader:
         self._lines = lines
         self._owner = owner
 
+    @for_alerts
     async def __call__(self, account: int, league: League, slate: Slate) -> WaiverRead:
         return await self._read(account, league, slate, frozenset())
 
@@ -220,6 +223,7 @@ class SleeperWaiverReader:
             return WaiverRead(failed=True)
         return WaiverRead(advice)
 
+    @for_alerts
     async def evening(
         self, account: int, league: League, slate: Slate, now: datetime
     ) -> EveningLook:
@@ -242,6 +246,7 @@ class SleeperWaiverReader:
         read = await self._read(account, league, slate, frozenset(), previous=True)
         return EveningLook(run, read=read)
 
+    @for_alerts
     async def late(self, account: int, league: League, slate: Slate) -> WaiverRead:
         """The answer for a late look: only where the tab uses the lower floor, with no
         kicker or defense added (left out before the moves are picked) and no defense
@@ -266,6 +271,7 @@ class SleeperReader:
         self._lineups = lineups
         self._clock = clock
 
+    @for_alerts
     async def __call__(self, account: int, league: League, slate: Slate) -> Read:
         try:
             async with asyncio.timeout(READ_SECONDS):
@@ -319,15 +325,15 @@ def _rank(line: str) -> int:
     with a cover, 1 a swap, 2 anything else (couldn't check, open your league), 3 nobody
     on the bench to fill in. The ESPN age line goes with its league (see
     :func:`_footer`)."""
-    if "No one on your bench can fill in" in line:
+    if NOBODY_TO_FILL in line:
         return 3
     if _GAIN.search(line):
-        return 0 if ". Start " in line else 1
+        return 0 if f".{THEN_START}" in line else 1
     return 2
 
 
 def _footer(line: str) -> bool:
-    return line.startswith("As of your ")
+    return line.startswith(AGE_LINE)
 
 
 def _block(lines: list[str], keep: int) -> list[str]:
@@ -540,7 +546,8 @@ class AlertLoop:
             async with slot:
                 try:
                     if self.active(account):
-                        await refresh(self.store, finder, account, stamp)
+                        with alert_turn(account):
+                            await refresh(self.store, finder, account, stamp)
                 except Exception:
                     log.exception("phone alerts: an account's leagues weren't looked up")
 
@@ -933,7 +940,7 @@ class AlertLoop:
             line = f"Couldn't check your {name} lineup, open the league on {name}."
             if outdated:
                 line = (
-                    f"Couldn't check your {name} lineup. Update the OnTheClock extension, "
+                    f"Couldn't check your {name} lineup. Update the Handcuff extension, "
                     f"then open the league on {name}."
                 )
             told = Told()

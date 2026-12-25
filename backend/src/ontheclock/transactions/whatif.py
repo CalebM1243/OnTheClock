@@ -19,6 +19,7 @@ when switched off: every trade can still be switched, the combination is approxi
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 
@@ -117,13 +118,21 @@ class WhatIf:
     """``None`` when the league does not play the median."""
 
 
+def weeks_of(matchup_weeks: Mapping[int, tuple[int, ...]] | None, matchup: int) -> tuple[int, ...]:
+    """The NFL weeks of a schedule's ``week``. A league whose matchups last more than a
+    week names them (``Schedule`` then counts matchups); otherwise a game's week is it."""
+    return (matchup_weeks or {}).get(matchup, (matchup,))
+
+
 def whatif_of(
     data: SeasonData,
     moves: Sequence[Move],
     schedule: Schedule,
     names: Mapping[str, str],
+    matchup_weeks: Mapping[int, tuple[int, ...]] | None = None,
 ) -> WhatIf | None:
-    """``None`` when there is nothing to show: no trades, or no scored games."""
+    """``None`` when there is nothing to show: no trades, or no scored games.
+    ``matchup_weeks``: see :func:`weeks_of`."""
     trades = [m for m in moves if m.kind is MoveKind.TRADE and len(m.sides) == 2]
     games = tuple(g for g in schedule.games if g.week <= schedule.regular_weeks)
     if not trades or not games:
@@ -134,19 +143,21 @@ def whatif_of(
     median = _median(schedule, games) if schedule.median_game else None
     byes = () if median is None else median.byes
     teams = sorted({t for g in games for t in (g.home, g.away)} | {b.team for b in byes})
-    for week in sorted({g.week for g in games}):
-        if week not in data.rosters:
-            continue
+    for matchup in sorted({g.week for g in games}):
         for team in teams:
-            roster = data.rosters[week].get(team)
-            if roster is None:
-                continue
-            active = _active(data, trades, first, team, week)
-            if not active:
-                continue
-            if (week, team) not in real:
-                real[(week, team)] = lineup_points(data, week, roster)
-            cells.append(_cell(data, trades, team, week, roster, active, real[(week, team)]))
+            spans = []
+            for week in weeks_of(matchup_weeks, matchup):
+                roster = data.rosters.get(week, {}).get(team)
+                if roster is None:
+                    continue
+                active = _active(data, trades, first, team, week)
+                if not active:
+                    continue
+                if (week, team) not in real:
+                    real[(week, team)] = lineup_points(data, week, roster)
+                spans.append((week, roster, tuple(active), real[(week, team)]))
+            if spans:
+                cells.append(_cell(data, trades, team, matchup, spans))
     return WhatIf(
         tuple(teams),
         tuple(_trade(t, names) for t in trades),
@@ -172,28 +183,32 @@ def _median(schedule: Schedule, games: Sequence[Game]) -> WhatIfMedian:
     )
 
 
+_Week = tuple[int, frozenset[str], tuple[int, ...], float]
+"""One NFL week of a team's game: the week, its roster, the trades that show in the
+roster by then, and what its lineup scored."""
+
+
 def _cell(
-    data: SeasonData,
-    trades: Sequence[Move],
-    team: int,
-    week: int,
-    roster: frozenset[str],
-    active: Sequence[int],
-    real: float,
+    data: SeasonData, trades: Sequence[Move], team: int, matchup: int, spans: Sequence[_Week]
 ) -> Cell:
-    def effect(chosen: Sequence[int], mask: int) -> float:
-        sides = [trades[i].sides for i in chosen]
-        alt = _undo(roster, sides, team, mask)
+    def week_effect(span: _Week, chosen: Sequence[int], mask: int) -> float:
+        week, roster, shown, real = span
+        undone = [i for bit, i in enumerate(chosen) if mask >> bit & 1 and i in shown]
+        if not undone:
+            return 0.0
+        sides = [trades[i].sides for i in undone]
+        every = (1 << len(sides)) - 1
+        alt = _undo(roster, sides, team, every)
         # Like the trade grade: the roster is cut to its real size only when the trades
         # undone brought this team a player.
-        brought = any(
-            mask >> bit & 1 and next(s for s in pair if s.team == team).gets
-            for bit, pair in enumerate(sides)
-        )
-        return round(
-            lineup_points(data, week, alt, size=len(roster) if brought else None) - real, 2
-        )
+        brought = any(next(s for s in pair if s.team == team).gets for pair in sides)
+        size = len(roster) if brought else None
+        return lineup_points(data, week, alt, size=size) - real
 
+    def effect(chosen: Sequence[int], mask: int) -> float:
+        return round(sum(week_effect(span, chosen, mask) for span in spans), 2)
+
+    active = sorted({i for _, _, shown, _ in spans for i in shown})
     exact = list(active)
     extra: list[tuple[int, float]] = []
     if len(active) > MAX_TRADES_PER_WEEK:
@@ -206,7 +221,7 @@ def _cell(
     effects = tuple(effect(exact, mask) for mask in range(1 << len(exact)))
     return Cell(
         team,
-        week,
+        matchup,
         tuple(exact),
         effects,
         tuple(i for i, _ in extra),
@@ -238,13 +253,17 @@ def _active(
 def _undo(
     roster: frozenset[str], sides: Sequence[tuple[Side, ...]], team: int, mask: int
 ) -> frozenset[str]:
-    out = set(roster)
+    """``roster`` without the trades in ``mask``. Each player is netted over all of them
+    first, so one received in a trade and sent on in another is not handed back, whatever
+    order the trades are listed in; one who nets out at zero stays as the roster has him."""
+    net: Counter[str] = Counter()
     for bit, pair in enumerate(sides):
         if mask >> bit & 1:
             side = next(s for s in pair if s.team == team)
-            out -= side.gets
-            out |= side.gives
-    return frozenset(out)
+            net.update(side.gets)
+            net.subtract(side.gives)
+    without = roster - {player for player, count in net.items() if count > 0}
+    return without | {player for player, count in net.items() if count < 0}
 
 
 def _trade(move: Move, names: Mapping[str, str]) -> WhatIfTrade:

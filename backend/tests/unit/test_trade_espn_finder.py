@@ -554,6 +554,9 @@ def test_two_espn_players_on_one_sleeper_player_and_who_is_projected() -> None:
 
 
 class _Byes:
+    async def week(self, season: int, week: int) -> None:
+        return None
+
     async def byes(self, season: int) -> dict[str, int]:
         return {"KC": 10}
 

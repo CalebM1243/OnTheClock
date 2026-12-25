@@ -28,6 +28,7 @@ from ontheclock.waivers.espn import (
 from ontheclock.waivers.knowledge import Outlook
 from ontheclock.waivers.live import (
     AfterKickoff,
+    IrReturn,
     LiveKnowledge,
     LiveMove,
     LiveOutlook,
@@ -120,7 +121,8 @@ def _seats_filled(view: SeatView, roster: Set[str]) -> int:
 
 def _covering(view: SeatView, sure: Sequence[str], add: str, earlier: Sequence[Claim]) -> list[str]:
     """Who of ``sure`` can go for ``add``: however the ``earlier`` claims end, the roster
-    still fills as many seats as today's. A player with no known position never goes."""
+    still fills as many seats as today's. A player with no known position never goes, nor
+    one of ``view.frozen``."""
     today = _seats_filled(view, view.roster)
     ends = [
         (view.roster - {c.drop for c in won}) | {c.add for c in won}
@@ -131,6 +133,7 @@ def _covering(view: SeatView, sure: Sequence[str], add: str, earlier: Sequence[C
         p
         for p in sure
         if p in view.positions
+        and p not in view.frozen
         and all(_seats_filled(view, (r - {p}) | {add}) >= today for r in ends)
     ]
 
@@ -217,6 +220,8 @@ def guillotine_bids(
     read_at: datetime | None = None,
     sleeper: Mapping[int, float] | None = None,
     settled: frozenset[str] = frozenset(),
+    returns: Sequence[IrReturn] = (),
+    frozen: frozenset[str] = frozenset(),
 ) -> tuple[LiveMove, ...] | None:
     """This run's claims for the person's team in an ESPN Knockout league.
 
@@ -227,9 +232,11 @@ def guillotine_bids(
     ``statuses``: injury news newer than the ESPN read; ``byes``, ``games``, ``read_at``:
     as for :func:`~ontheclock.waivers.espn.espn_players`. ``settled``: the NFL clubs whose
     playoff seed is settled before week 18 (:mod:`ontheclock.waivers.resting`).
+    ``returns``: who has to come out of IR first, and who goes for each of them;
+    ``frozen``: players who may not be dropped now.
     """
     setup = guillotine_setup(
-        snapshot, state, started, statuses, byes, games, read_at, sleeper, settled
+        snapshot, state, started, statuses, byes, games, read_at, sleeper, settled, returns, frozen
     )
     if setup is None:
         return None
@@ -258,6 +265,8 @@ def guillotine_setup(
     read_at: datetime | None = None,
     sleeper: Mapping[int, float] | None = None,
     settled: frozenset[str] = frozenset(),
+    returns: Sequence[IrReturn] = (),
+    frozen: frozenset[str] = frozenset(),
 ) -> tuple[dict[str, LivePlayer], SeatView] | None:
     """The players and the view over the weeks the rule counts, which :func:`guillotine_bids`
     claims on (the same arguments); ``None`` when the rule has nothing to say."""
@@ -278,16 +287,21 @@ def guillotine_setup(
         live = AfterKickoff(live, state.week, started)
     sitting = _likely_to_sit(players, settled)
     knowledge: Outlook = Resting(live, sitting) if sitting else live
+    roster = {str(p) for p in mine.players if p not in set(mine.reserve)}
+    for back in returns:
+        roster.add(back.player.player_id)
+        roster -= {p.player_id for p in (back.drop, back.to_ir) if p is not None}
     view = SeatView(
         week=state.week,
         remaining=tuple(range(state.week, state.final_week + 1)),
-        roster=frozenset(str(p) for p in mine.players if p not in set(mine.reserve)),
+        roster=frozenset(roster),
         free=frozenset(positions) - held,
         budget=mine.budget_left,
         roster_cap=sum(1 for n in names if n not in NOT_ROSTER),
         seats=lineup_seats(names),
         positions=positions,
         knowledge=knowledge,
+        frozen=frozen,
     )
     view = horizon(view, len(state.alive))
     return players, view

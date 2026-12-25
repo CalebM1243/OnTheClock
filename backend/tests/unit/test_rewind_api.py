@@ -39,9 +39,11 @@ from ontheclock.rewind.data import (
     SeasonSource,
     build_pack,
     ensure_season,
+    files_signature,
     install_pack,
     leaks,
     load_season,
+    ready_seasons,
     rewind_tables,
     week_file,
     zip_pack,
@@ -379,8 +381,49 @@ async def test_projections_are_saved_once_and_finished_weeks_are_kept(tmp_path: 
     calls.clear()
     await ensure_season(tmp_path, "2026", _source(calls), weeks_played=17, finished=True,
                         now=lambda: clock[0])  # fmt: skip
-    assert calls == [f"w{n}" for n in range(5, 18)]
+    # Over: the totals and every week are read once more, then nothing.
+    assert calls == ["stats", *(f"w{n}" for n in range(1, 18))]
     assert week_file(tmp_path, "2026", 17).is_file()
+    calls.clear()
+    await ensure_season(tmp_path, "2026", _source(calls), weeks_played=17, finished=True,
+                        now=lambda: clock[0])  # fmt: skip
+    assert calls == []
+
+
+async def test_a_season_read_in_october_is_read_again_once_it_is_over(tmp_path: Path) -> None:
+    played, down = [6], [False]
+
+    async def projections(season: str) -> list[Any]:
+        return [{"saved_after": played[0]}]
+
+    async def stats(season: str) -> list[Any]:
+        return [{"weeks": played[0]}]
+
+    async def week(season: str, number: int) -> list[Any]:
+        if down[0] and number == 3:
+            raise RuntimeError("Sleeper is down")
+        return [{"week": number, "read_after": played[0]}]
+
+    def read(path: Path) -> Any:
+        return json.loads(path.read_text())
+
+    folder = tmp_path / "2025"
+    source = SeasonSource(projections, stats, week)
+    await ensure_season(tmp_path, "2025", source, weeks_played=6, finished=False)
+    before = files_signature(folder)
+    played[0], down[0] = 17, True
+    with pytest.raises(RuntimeError):  # halfway: what was saved stays usable
+        await ensure_season(tmp_path, "2025", source, weeks_played=17, finished=True)
+    assert not (folder / "final.json").exists()
+    assert read(week_file(tmp_path, "2025", 6))[0]["read_after"] == 6
+    down[0] = False
+    await ensure_season(tmp_path, "2025", source, weeks_played=17, finished=True)
+    assert read(folder / "stats.json") == [{"weeks": 17}]
+    # Week 6 was the newest week when read, before its corrections were in.
+    assert read(week_file(tmp_path, "2025", 6))[0]["read_after"] == 17
+    # The projections stay what was known on draft day.
+    assert read(folder / "projections.json") == [{"saved_after": 6}]
+    assert files_signature(folder) != before
 
 
 @pytest.mark.parametrize("season", ["2024", "2027", "../x"])
@@ -449,6 +492,61 @@ def test_a_season_without_its_files_is_not_ready(tmp_path: Path) -> None:
     packed(tmp_path)
     with pytest.raises(SeasonNotReadyError, match="hasn't been read"):
         load_season(tmp_path, "2025")
+
+
+def _season_files(root: Path, season: str, *, book: bool, rows: bool) -> None:
+    folder = root / season
+    folder.mkdir(parents=True, exist_ok=True)
+    if book:
+        (folder / "pack").mkdir(exist_ok=True)
+        (folder / "pack" / "adp-book.json").write_text("{}")
+    if rows:
+        (folder / "projections.json").write_text("[]")
+        (folder / "stats.json").write_text("[]")
+
+
+def test_the_seasons_ready_to_replay_are_listed(tmp_path: Path) -> None:
+    assert ready_seasons(None) == []
+    assert ready_seasons(tmp_path) == []
+    _season_files(tmp_path, "2025", book=True, rows=False)  # no season rows yet
+    _season_files(tmp_path, "2026", book=False, rows=True)  # no draft positions yet
+    assert ready_seasons(tmp_path) == []
+    _season_files(tmp_path, "2025", book=True, rows=True)
+    assert ready_seasons(tmp_path) == ["2025"]
+    _season_files(tmp_path, "2026", book=True, rows=True)
+    assert ready_seasons(tmp_path) == ["2025", "2026"]
+
+
+def test_the_seasons_route_answers_none_one_or_both(tmp_path: Path) -> None:
+    with _api(tmp_path) as api:
+        assert api.get("/api/v1/rewind").json() == []
+        _season_files(tmp_path, "2025", book=True, rows=True)
+        assert api.get("/api/v1/rewind").json() == ["2025"]
+        _season_files(tmp_path, "2026", book=True, rows=True)
+        assert api.get("/api/v1/rewind").json() == ["2025", "2026"]
+
+
+def test_the_seasons_route_is_empty_where_rewinds_are_not_set_up() -> None:
+    with TestClient(create_app(Settings(environment="test", rewind_dir=None))) as api:
+        response = api.get("/api/v1/rewind")
+    assert response.status_code == 200
+    assert response.json() == []
+
+
+def test_the_seasons_route_asks_for_the_same_key_as_the_other_rewind_routes(
+    tmp_path: Path,
+) -> None:
+    settings = Settings(
+        environment="test",
+        api_token=SecretStr("s3cret-token"),
+        api_requests_per_minute=100_000,
+        rewind_dir=tmp_path,
+    )
+    with TestClient(create_app(settings)) as api:
+        assert api.get("/api/v1/rewind").status_code == 401
+        assert api.get("/api/v1/rewind/sleeper/drafts", params={"user": "x"}).status_code == 401
+        auth = {"Authorization": "Bearer s3cret-token"}
+        assert api.get("/api/v1/rewind", headers=auth).json() == []
 
 
 # --------------------------------------------------------------------- the pack

@@ -4,6 +4,9 @@
  * opened: notes are written before the draft, not during it. Never throws; anything
  * that is not a list of notes gives `null`, and the panel then shows no badges.
  */
+import { ask, unanswered } from "./ask";
+import { bareId } from "./player-id";
+
 export type TagKind = "target" | "avoid" | "sleeper" | "watch";
 
 export interface PlayerTag {
@@ -50,6 +53,20 @@ export function tagsById(tags: readonly PlayerTag[] | null): ReadonlyMap<string,
   return new Map((tags ?? []).map((t) => [t.playerId, t]));
 }
 
+/** The person's tag on a player, whichever way the id is spelled: our key
+ * (`sleeper:9221`) or the bare id inside it (`9221`). An id with another prefix is only
+ * matched as it is. */
+export function tagOf(
+  tags: ReadonlyMap<string, PlayerTag>,
+  playerId: string,
+): PlayerTag | undefined {
+  return (
+    tags.get(playerId) ??
+    tags.get(bareId(playerId)) ??
+    (playerId === bareId(playerId) ? tags.get(`sleeper:${playerId}`) : undefined)
+  );
+}
+
 /** Ask the server for the person's notes; `null` if that didn't work. */
 export async function fetchTags(
   fetchFn: TagsFetch,
@@ -57,17 +74,8 @@ export async function fetchTags(
   token: string,
   timeoutMs = TAGS_TIMEOUT_MS,
 ): Promise<PlayerTag[] | null> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const headers: Record<string, string> = { Accept: "application/json" };
-    if (token !== "") headers.Authorization = `Bearer ${token}`;
-    const answer = await fetchFn(`${baseUrl}${TAGS_PATH}`, { headers, signal: controller.signal });
-    if (answer.status !== 200) return null;
-    return readTags(await answer.json());
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timer);
-  }
+  const got = await ask(fetchFn, baseUrl, token, TAGS_PATH, {}, timeoutMs, async (answer) =>
+    answer.status === 200 ? readTags(await answer.json()) : null,
+  );
+  return unanswered(got) ? null : got;
 }

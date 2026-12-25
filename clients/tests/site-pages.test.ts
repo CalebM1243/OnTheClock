@@ -9,7 +9,7 @@ import { join, resolve } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { ALL_PAGES, SITE_FOOTER, SITE_PAGES, sectionOf } from "../src/ui/SiteNav";
+import { ALL_PAGES, SITE_ACCOUNT, SITE_FOOTER, SITE_PAGES, sectionOf } from "../src/ui/SiteNav";
 
 /** Every address of the dashboard build as of 2026-12-23, before the menu was regrouped. */
 const TODAYS_ADDRESSES = [
@@ -48,7 +48,7 @@ describe("the site's addresses", () => {
       s.pages.map((p) => p.href),
     );
     const footer = SITE_FOOTER.map((f) => f.href);
-    const reachable = new Set([...menu, ...rows, ...footer]);
+    const reachable = new Set([...menu, ...rows, ...footer, SITE_ACCOUNT.href]);
     for (const address of TODAYS_ADDRESSES) expect(reachable.has(address), address).toBe(true);
     // The row of a section is reached from a menu link that is itself one of its pages.
     for (const s of SITE_PAGES) expect(s.pages.map((p) => p.href)).toContain(s.href);
@@ -57,13 +57,13 @@ describe("the site's addresses", () => {
   it("has every named page in exactly one section, or the footer", () => {
     for (const p of ALL_PAGES) {
       const inFooter = SITE_FOOTER.some((f) => f.href === p.href);
-      expect(sectionOf(p.page) !== null || inFooter, p.href).toBe(true);
+      expect(sectionOf(p.page) !== null || inFooter || p === SITE_ACCOUNT, p.href).toBe(true);
     }
   });
 });
 
 describe("the access-key form", () => {
-  it("is written once outside the account page", () => {
+  it("is written once", () => {
     const found: string[] = [];
     const walk = (dir: string): void => {
       for (const name of readdirSync(dir)) {
@@ -77,11 +77,7 @@ describe("the access-key form", () => {
       }
     };
     walk(resolve("src"));
-    expect(found.sort()).toEqual(
-      ["src/account/AccountApp.tsx", "src/site/KeyForm.tsx"].map((p) =>
-        resolve(p).replace(/\\/g, "/"),
-      ),
-    );
+    expect(found).toEqual([resolve("src/site/KeyForm.tsx").replace(/\\/g, "/")]);
   });
 });
 
@@ -106,7 +102,8 @@ describe("every page's header", () => {
       }
     };
     walk(resolve("src"));
-    // 12 pages draw the shared header: every page of the site but the three script-free ones.
-    expect(seen).toHaveLength(12);
+    // 13 pages draw the shared header: every page of the site but the three script-free ones
+    // (the 13th is the extension page, /app/extension/, reached from the "no league" texts).
+    expect(seen).toHaveLength(13);
   });
 });

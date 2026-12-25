@@ -202,6 +202,9 @@ class EspnWaiverSnapshot(ExtensionModel):
     (:mod:`ontheclock.waivers.espn_numbers`); ``None`` from older extensions."""
     league_type: Annotated[int, Field(ge=0, le=100)] | None = None
     """ESPN's ``createdAsLeagueType`` (6: Knockout)."""
+    drafted: bool | None = None
+    """ESPN's ``draftDetail.drafted``; ``None`` from older extensions (kept as drafted:
+    a week, not :data:`~ontheclock.keep_seconds.UNDRAFTED_SECONDS`)."""
     first_scoring_period: Annotated[int, Field(ge=1, le=25)] | None = None
     regular_weeks: Annotated[int, Field(ge=1, le=18)] | None = None
     """Matchup periods in the regular season (the trade analyzer's odds, the news
@@ -468,6 +471,16 @@ def _strict(
     )
 
 
+def locked_players(
+    snapshot: EspnWaiverSnapshot, games: WeekLines | None, now: datetime
+) -> frozenset[str]:
+    """Who may not be dropped or moved now: ESPN locks a roster spot, bench included,
+    once the player's game starts."""
+    teams = {str(p.id): defense_team(p.id) or nfl_team(p.pro_team_id) for p in snapshot.players}
+    locked = {str(p.id) for p in snapshot.players if p.roster_locked}
+    return started_players(games, teams, now) | locked
+
+
 def espn_advice(
     snapshot: EspnWaiverSnapshot,
     read_at: datetime,
@@ -511,10 +524,7 @@ def espn_inputs(
     active = [str(p) for p in mine.players if str(p) not in reserve]
     regular, _, playoffs = season_shape(snapshot)
     started, locked = kickoffs(snapshot, games, now or read_at)
-    # ESPN locks a roster spot, bench included, once the player's game starts.
-    teams = {str(p.id): defense_team(p.id) or nfl_team(p.pro_team_id) for p in snapshot.players}
-    frozen = started_players(games, teams, now or read_at)
-    frozen |= {str(p.id) for p in snapshot.players if p.roster_locked}
+    frozen = locked_players(snapshot, games, now or read_at)
     helper = None
     if corrected is not None:
         corrected = {

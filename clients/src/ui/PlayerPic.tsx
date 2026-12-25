@@ -1,0 +1,172 @@
+/**
+ * One player, looked at the same way on every page: his picture on his team's color with
+ * the team's logo on its edge, and beside it his name and "position · team".
+ *
+ * The picture is decoration: the name and team are always written beside it, so it is
+ * hidden from screen readers. His letters are drawn by the style sheet from `data-letters`, so they never get into copied or searched text. Its box has a fixed size, so nothing moves when a picture
+ * arrives late, never arrives, or is blocked. Pictures load only near the screen.
+ */
+import type { ComponentChildren, JSX } from "preact";
+import { useState } from "preact/hooks";
+
+import { teamColor } from "./team-colors";
+
+/** Which site the ids are from; "none" asks nobody for anything and shows only letters. */
+export type PicSource = "sleeper" | "espn" | "none";
+/** s 28 px (dense tables), m 40 px (lists), l 64 px (the few players that lead a page). */
+export type PicSize = "s" | "m" | "l";
+
+export interface PicPlayer {
+  readonly playerId: string;
+  readonly name: string;
+  readonly position: string | null;
+  readonly team: string | null;
+}
+
+/** True in the extension's build, which leaves the image addresses out altogether. */
+declare const __OTC_NO_PICTURES__: boolean | undefined;
+
+const ESPN = "https://a.espncdn.com";
+
+/** His picture's address; "" when he can't have one (a defense, an id we don't know). */
+export function headUrl(playerId: string, source: PicSource, size: PicSize = "m"): string {
+  if (typeof __OTC_NO_PICTURES__ !== "undefined") return "";
+  if (source === "none") return "";
+  const [prefix, bare] = playerId.includes(":") ? playerId.split(":", 2) : [source, playerId];
+  if (bare === undefined || !/^\d{1,12}$/.test(bare)) return "";
+  if (prefix === "sleeper") return `https://sleepercdn.com/content/nfl/players/thumb/${bare}.jpg`;
+  if (prefix !== "espn") return "";
+  // The full picture is about 235 kB; the image server cuts it to about 8 (23 for "l").
+  const [w, h] = size === "l" ? [176, 128] : [96, 70];
+  return `${ESPN}/combiner/i?img=/i/headshots/nfl/players/full/${bare}.png&w=${w}&h=${h}`;
+}
+
+/** The team's logo, about 3 kB; "" without a team. */
+export function logoUrl(team: string | null): string {
+  if (typeof __OTC_NO_PICTURES__ !== "undefined") return "";
+  return team !== null && /^[A-Z]{2,3}$/.test(team)
+    ? `${ESPN}/combiner/i?img=/i/teamlogos/nfl/500/${team.toLowerCase()}.png&w=64&h=64`
+    : "";
+}
+
+export function letters(name: string): string {
+  const parts = name
+    .replace(/[^\p{L}\s]/gu, "")
+    .split(/\s+/)
+    .filter((part) => part !== "" && !/^(jr|sr|ii|iii|iv|v)$/i.test(part));
+  const last = parts.length > 1 ? (parts[parts.length - 1]?.[0] ?? "") : "";
+  return ((parts[0]?.[0] ?? "?") + last).toUpperCase();
+}
+
+function Picture(props: {
+  readonly src: string;
+  readonly class: string;
+  readonly onFail: () => void;
+}): JSX.Element {
+  return (
+    <img
+      class={props.class}
+      src={props.src}
+      alt=""
+      loading="lazy"
+      decoding="async"
+      referrerPolicy="no-referrer"
+      onError={props.onFail}
+    />
+  );
+}
+
+/** His face; a defense has none (its logo is the picture). */
+function headOf(player: PicPlayer, source: PicSource, size: PicSize): string {
+  return player.position === "DEF" ? "" : headUrl(player.playerId, source, size);
+}
+
+/** The round part: a defense's whole logo, his face, or his letters. */
+function Disc(props: {
+  readonly player: PicPlayer;
+  /** "" when there is no logo to show. */
+  readonly logo: string;
+  /** "" when there is no face to show. */
+  readonly head: string;
+  readonly onFail: (src: string) => () => void;
+}): JSX.Element {
+  const { player, logo, head, onFail } = props;
+  const defense = player.position === "DEF";
+  const whole = defense && logo !== "";
+  let inside: JSX.Element;
+  if (whole) inside = <Picture key={logo} class="op-big-logo" src={logo} onFail={onFail(logo)} />;
+  else if (head !== "")
+    inside = <Picture key={head} class="op-head" src={head} onFail={onFail(head)} />;
+  else
+    inside = (
+      <span
+        class="op-letters"
+        data-letters={defense ? (player.team ?? "D") : letters(player.name)}
+      />
+    );
+  return <span class={whole ? "op-disc op-disc-logo" : "op-disc"}>{inside}</span>;
+}
+
+export function PlayerPic(props: {
+  readonly player: PicPlayer;
+  /** Required: a wrong site would show another man's face for the same number. */
+  readonly source: PicSource;
+  readonly size?: PicSize;
+}): JSX.Element {
+  const { player, source, size = "m" } = props;
+  // The addresses that failed, so a row reused for another player tries his picture.
+  const [failed, setFailed] = useState<readonly string[]>([]);
+  const fail = (src: string) => () => setFailed((was) => [...was, src]);
+  const color = teamColor(player.team);
+  const logo = source === "none" ? "" : logoUrl(player.team);
+  const showLogo = logo !== "" && !failed.includes(logo);
+  const defense = player.position === "DEF";
+  const head = headOf(player, source, size);
+  const showHead = head !== "" && !failed.includes(head);
+  return (
+    <span
+      class={`op-pic op-${size}`}
+      style={{ "--team": color.fill, "--team-ink": color.ink }}
+      aria-hidden="true"
+    >
+      <Disc player={player} logo={showLogo ? logo : ""} head={showHead ? head : ""} onFail={fail} />
+      {!defense && size !== "s" && showLogo && (
+        <span class="op-logo">
+          <Picture key={logo} class="op-logo-img" src={logo} onFail={fail(logo)} />
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** Picture, name, and "position · team" under it; `children` follow the name. */
+export function PlayerCell(props: {
+  readonly player: PicPlayer;
+  readonly source: PicSource;
+  readonly size?: PicSize;
+  /** More words for the second line ("40.1 pts"). */
+  readonly more?: ComponentChildren;
+  readonly children?: ComponentChildren;
+}): JSX.Element {
+  const { player } = props;
+  return (
+    <span class="op-cell">
+      <PlayerPic player={player} source={props.source} size={props.size ?? "m"} />
+      <span class="op-words">
+        <span class="op-name">
+          {player.name}
+          {props.children}
+        </span>
+        <span class="op-meta">
+          {player.position !== null && (
+            <span class="op-pos" data-pos={player.position}>
+              {player.position}
+            </span>
+          )}
+          {player.team !== null && <span>{player.team}</span>}
+          {props.more}
+        </span>
+      </span>
+    </span>
+  );
+}

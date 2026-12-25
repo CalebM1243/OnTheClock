@@ -20,8 +20,10 @@ is published: no rebuild on anyone's computer.
     manifest with one;
   - `http://localhost/*` and `http://127.0.0.1/*` are asked for only when someone
     points the extension at a server on their own computer, not at install.
-- **For a friend before the listing exists, send `npm run package:extension`'s zip, never
-  the store zip.** The store zip has no `"key"`, so an unpacked copy of it gets a random
+- **For a friend before the listing exists, send them `/app/extension/` on the server
+  (it serves `npm run package:extension`'s zip, built into the image), never the store zip.
+  If the listing is published first, that page should link to the store and the hand-install
+  zip and its out-of-date notice (#953) can go.** The store zip has no `"key"`, so an unpacked copy of it gets a random
   id and Google sign-in refuses it. The hand-install zip passes the same store rules
   (checked the same way when it is packaged) apart from its key and the localhost
   addresses, and its HOW-TO-INSTALL.txt links the guide, the privacy policy, the terms
@@ -46,7 +48,7 @@ is published: no rebuild on anyone's computer.
 
 **Language:** English (United States)
 
-**Description:**
+**Description** (every claim in it must match [CLAIMS.md](CLAIMS.md)):
 
 > OnTheClock sits next to your fantasy football draft board on Sleeper and ESPN and
 > answers the two questions that matter when you're on the clock:
@@ -64,13 +66,20 @@ is published: no rebuild on anyone's computer.
 > • Best pick now, with the reasons and the runner-ups
 > • "Who lasts": each player's chance to be there at your next pick
 > • Opponents: who each team is likely to take before you pick again
-> • Snake, auction and keeper drafts, redraft and dynasty
+> • Snake and auction drafts, budgets from $1 to $1,000, in leagues with superflex, tight end
+> premium, custom lineups and unusual scoring
 > • A post-draft report: grades, power ranking and season odds
 > • Practice drafts, a keeper value calculator and a printable backup cheat sheet
 > • In season, a League page for your Sleeper and ESPN leagues: waiver suggestions,
 > a report card for every trade and pickup, a trade analyzer, power rankings,
-> playoff odds, rivalries and a luck score
+> playoff odds (Sleeper leagues), rivalries and a luck score
 > • A phone page for drafting away from your computer
+>
+> Its numbers are suggestions, and what we claim is limited to what past leagues showed
+> (see the guide's "Which numbers are tested"): lineup checks before kickoff gained about
+> 0.9 points a week on past Sleeper leagues (about half that with ESPN's lineup spots), and the draft
+> advice is compared with real managers of any skill. Waiver and trade moves are not
+> shown to beat active managers.
 >
 > It only reads. It never makes a pick, a bid or any other change in your league, and
 > it never sees your Sleeper or ESPN password.

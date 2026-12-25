@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { TransactionCard } from "../src/core/api.gen";
 import type { TextStore } from "../src/dashboard/remembered";
 import { LeagueApp } from "../src/league/LeagueApp";
+import { PicturesFrom } from "../src/league/pics";
 import { Transactions, points, sideText } from "../src/league/Transactions";
 import { loadTransactions, looksLikeCard, saveChoice, type LeagueFetch } from "../src/league/load";
 
@@ -66,8 +67,8 @@ const CARD: TransactionCard = {
           gain: 28,
           weeks: 8,
           firstWeek: 4,
-          getsPhotos: [],
-          givesPhotos: [],
+          getsPlayers: [],
+          givesPlayers: [],
           trail: [5, 12],
           trailWeeks: [4, 5],
         },
@@ -78,8 +79,8 @@ const CARD: TransactionCard = {
           gain: -18,
           weeks: 8,
           firstWeek: 4,
-          getsPhotos: [],
-          givesPhotos: [],
+          getsPlayers: [],
+          givesPlayers: [],
           trail: [5, 12],
           trailWeeks: [4, 5],
         },
@@ -98,8 +99,8 @@ const CARD: TransactionCard = {
           gain: 12.5,
           weeks: 6,
           firstWeek: 4,
-          getsPhotos: [],
-          givesPhotos: [],
+          getsPlayers: [],
+          givesPlayers: [],
           trail: [5, 12],
           trailWeeks: [4, 5],
         },
@@ -151,7 +152,7 @@ describe("transactions", () => {
     expect(await read(404)).toMatchObject({ kind: "problem" });
     const espn404 = await loadTransactions(give(404), base, TOKEN, "espn", "555");
     expect(espn404).toMatchObject({ kind: "problem" });
-    expect((espn404 as { message: string }).message).toContain("after the server restarts");
+    expect((espn404 as { message: string }).message).toContain("Open your league on ESPN");
     expect((espn404 as { message: string }).message).not.toContain("npm");
     expect(await read(200, { moves: 1 })).toMatchObject({ kind: "problem" });
     const offline: LeagueFetch = () => Promise.reject(new Error("offline"));
@@ -213,19 +214,24 @@ describe("transactions", () => {
       ...CARD,
       moves: CARD.moves.map((m) => ({
         ...m,
-        sides: m.sides.map((s) => ({ ...s, getsPhotos: s.gets.map(() => photo) })),
+        sides: m.sides.map((s) => ({
+          ...s,
+          getsPlayers: s.gets.map((name) => ({ playerId: "1", name, position: "WR", team: "KC" })),
+        })),
       })),
     };
     const fetch: LeagueFetch = () => Promise.resolve(answer(200, withPhoto));
     const { container } = render(
-      <Transactions
-        serverUrl="https://example.test"
-        fetch={fetch}
-        token={TOKEN}
-        platform="sleeper"
-        leagueId={LEAGUE}
-        onKey={() => undefined}
-      />,
+      <PicturesFrom platform="sleeper">
+        <Transactions
+          serverUrl="https://example.test"
+          fetch={fetch}
+          token={TOKEN}
+          platform="sleeper"
+          leagueId={LEAGUE}
+          onKey={() => undefined}
+        />
+      </PicturesFrom>,
     );
     await screen.findByText(/Team 3 won the trade/);
     const img = container.querySelector(`img[src="${photo}"]`) as HTMLImageElement;
@@ -267,10 +273,12 @@ describe("transactions", () => {
     );
     expect(await screen.findByRole("heading", { name: "Team 3" })).toBeTruthy();
     expect(screen.getByText("Trade shark")).toBeTruthy();
+    expect(screen.getByText("Trades added the most lineup points.")).toBeTruthy();
     expect(screen.queryByText("mystery_code")).toBeNull();
-    expect(screen.getByText("1, +28.0 pts net")).toBeTruthy();
-    expect(screen.getByText("2, 1 added points (50%)")).toBeTruthy();
-    expect(screen.getByText("93% of the best lineup, 55 pts left on the bench")).toBeTruthy();
+    const facts = document.querySelector(".otl-stats")?.textContent ?? "";
+    expect(facts).toMatch(/1\s*\+28\.0 pts net/);
+    expect(facts).toMatch(/2\s*1 added points \(50%\)/);
+    expect(facts).toMatch(/Best lineup\s*93%\s*55 pts benched/);
     expect(screen.getByText("Dropped Dan, 41 pts for others")).toBeTruthy();
     expect(screen.getByText("Not known")).toBeTruthy();
   });
@@ -302,8 +310,8 @@ describe("transactions", () => {
           gain: 0,
           weeks: 0,
           firstWeek: 4,
-          getsPhotos: [],
-          givesPhotos: [],
+          getsPlayers: [],
+          givesPlayers: [],
           trail: [5, 12],
           trailWeeks: [4, 5],
         },
@@ -318,8 +326,8 @@ describe("transactions", () => {
         gain: 0,
         weeks: 0,
         firstWeek: 4,
-        getsPhotos: [],
-        givesPhotos: [],
+        getsPlayers: [],
+        givesPlayers: [],
         trail: [5, 12],
         trailWeeks: [4, 5],
       }),

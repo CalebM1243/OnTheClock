@@ -11,8 +11,10 @@ The server runs Google's "authorization code" flow itself, as a confidential cli
 * the **ID token** comes straight from Google's token endpoint over TLS, which OpenID
   Connect (Core 3.1.3.7) accepts in place of checking its signature; its issuer,
   audience (this client), expiry, nonce and ``email_verified`` are all checked;
-* the email must then be **allowed** (:meth:`AccountStore.may_sign_in`): on the
-  operator's allowlist, or one of the operator's own.
+* the person must then be **allowed in** (:meth:`AccountStore.admit_google`): on the
+  operator's allowlist, or one of the operator's own, or, only when the operator has
+  opened sign-up (``ONTHECLOCK_SIGNUP=open``), anyone while the account and day caps
+  have room.
 
 A browser then gets a session cookie. The **extension** can't take cookies from this
 site, so it starts the flow through ``chrome.identity.launchWebAuthFlow`` with a PKCE
@@ -63,7 +65,12 @@ EXTENSION_REDIRECT = re.compile(r"^https://([a-p]{32})\.chromiumapp\.org/[A-Za-z
 PKCE_CHALLENGE = re.compile(r"^[A-Za-z0-9_-]{43}$")
 PKCE_VERIFIER = re.compile(r"^[A-Za-z0-9._~-]{43,128}$")
 CLIENT_STATE = re.compile(r"^[A-Za-z0-9_-]{16,128}$")
-NEXT_PATH = re.compile(r"^/(app|admin)(/[A-Za-z0-9/_.?=&%-]{0,400})?$")
+NEXT_PATH = re.compile(
+    r"^(?:/(?:app|admin)(?:/[A-Za-z0-9/_.?=&%-]{0,400})?"
+    r"|/oauth/continue\?request=[A-Za-z0-9_-]{43})$"
+)
+"""Where a browser may go after signing in: the dashboard, the admin page, and (only)
+the connector's consent step with a request id of ours."""
 DEFAULT_NEXT = "/app/"
 
 
@@ -118,7 +125,7 @@ def pkce_challenge(verifier: str) -> str:
 def safe_next(path: str | None) -> str:
     """Where a browser may be sent after signing in: a page of this server's
     dashboard or admin page, never another site."""
-    if path and NEXT_PATH.match(path) and "//" not in path:
+    if path and NEXT_PATH.fullmatch(path) and "//" not in path:
         return path
     return DEFAULT_NEXT
 

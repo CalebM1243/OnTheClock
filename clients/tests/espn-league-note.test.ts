@@ -177,7 +177,7 @@ describe("the note on the page", () => {
     const panel = pagePanel();
     const { n } = notes(panel, [true, false]);
     await n.reported("1249989", 2026, "sent");
-    expect(shown(panel)).toContain("OnTheClock has this league");
+    expect(shown(panel)).toContain("Handcuff has this league");
     expect(shown(panel)).toContain("Read just now. It stays up to date while Chrome is open.");
     press(panel, "Close");
     expect(shown(panel)).toBe("");
@@ -186,10 +186,10 @@ describe("the note on the page", () => {
   });
 
   it.each<[NoteKind, string]>([
-    ["signin", "Sign in to OnTheClock so it can read this league"],
+    ["signin", "Sign in to Handcuff so it can read this league"],
     ["espn", "Log in to ESPN, then reload this page"],
     ["not-yours", "None of this league's teams is yours, so there is nothing to show"],
-    ["unreachable", "Couldn't reach OnTheClock. It will try again by itself"],
+    ["unreachable", "Couldn't reach Handcuff. It will try again by itself"],
   ])("shows the %s note until it is closed on that page", async (kind, words) => {
     const panel = pagePanel();
     const { n } = notes(panel);
@@ -205,8 +205,8 @@ describe("the note on the page", () => {
     const { n } = notes(panel);
     await n.reported("1249989", 2026, "signin");
     await n.reported("1249989", 2026, "sent");
-    expect(shown(panel)).toContain("OnTheClock has this league");
-    expect(shown(panel)).not.toContain("Sign in to OnTheClock");
+    expect(shown(panel)).toContain("Handcuff has this league");
+    expect(shown(panel)).not.toContain("Sign in to Handcuff");
   });
 
   it("takes a sign-in note away when 'sent' was shown on an earlier visit", async () => {
@@ -221,7 +221,7 @@ describe("the note on the page", () => {
     const panel = pagePanel();
     const { n, asked } = notes(panel);
     await n.reported("1249989", 2026, "signin");
-    press(panel, "Open OnTheClock's settings");
+    press(panel, "Open Handcuff's settings");
     await n.reported("1249989", 2026, "sent");
     press(panel, "See this week's lineup");
     await Promise.resolve();
@@ -247,7 +247,7 @@ describe("the note on the page", () => {
     panel.start();
     const run = vi.fn();
     panel.setNote(noteView("signin"), { run, close: vi.fn() });
-    press(panel, "Open OnTheClock's settings");
+    press(panel, "Open Handcuff's settings");
     expect(run).not.toHaveBeenCalled();
   });
 
@@ -513,12 +513,12 @@ describe("an old problem note", () => {
       ask: () => Promise.resolve({ first: true }),
     });
     await n.reported("1249989", 2026, "signin");
-    expect(shown(panel)).toContain("Sign in to OnTheClock");
+    expect(shown(panel)).toContain("Sign in to Handcuff");
     await n.reported("1249989", 2026, null);
     expect(shown(panel)).toBe("");
     await n.reported("1249989", 2026, "sent");
     await n.reported("1249989", 2026, null);
-    expect(shown(panel)).toContain("OnTheClock has this league");
+    expect(shown(panel)).toContain("Handcuff has this league");
   });
 });
 

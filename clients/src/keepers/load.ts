@@ -3,10 +3,11 @@
  * and what the page remembers of the league's format. No browser globals here: the
  * page passes its own `fetch` and storage.
  */
-import { hostAnswered, SERVER_OFF } from "../core/host-answer";
+import { readableDetail } from "../site/problem-words";
+import { ask, noAnswerProblem, unanswered } from "../core/ask";
+import { BAD_ANSWER, NEEDS_HTTPS, errorText } from "../core/words";
 import type { FoundPlayer, KeeperPlanOut, LeagueReadOut } from "../core/api.gen";
-import { checkServerUrl } from "../core/server-url";
-import { NEEDS_HTTPS } from "../stats/load";
+import { allFlexOf, benchOf, hasKicker, lineupOf, type LeagueSetup } from "../site/league-setup";
 
 export type KeepersFetch = (
   url: string,
@@ -70,7 +71,7 @@ export interface Candidate {
   readonly cost: string;
 }
 
-const UNEXPECTED = "The server's answer wasn't what this page expects.";
+const UNEXPECTED = BAD_ANSWER;
 
 function failure(status: number, sent: string, detail: string | null): Failure {
   switch (status) {
@@ -81,11 +82,11 @@ function failure(status: number, sent: string, detail: string | null): Failure {
     case 422:
     case 502:
     case 503:
-      return { kind: "problem", message: detail ?? `The server answered ${status}.` };
+      return { kind: "problem", message: readableDetail(status, detail) ?? errorText(status) };
     case 429:
       return { kind: "problem", message: "Too many tries from here. Wait a minute." };
     default:
-      return { kind: "problem", message: `The server answered ${status}. Try again soon.` };
+      return { kind: "problem", message: errorText(status) };
   }
 }
 
@@ -106,32 +107,25 @@ async function call<T>(
   body: unknown,
   looks: (value: unknown) => value is T,
 ): Promise<Loaded<T>> {
-  const secure = checkServerUrl(baseUrl).ok;
-  const headers: Record<string, string> = { Accept: "application/json" };
-  if (token !== "" && secure) headers.Authorization = `Bearer ${token}`;
-  if (body !== undefined) headers["Content-Type"] = "application/json";
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), LOAD_TIMEOUT_MS);
-  try {
-    const init = { headers, signal: controller.signal, credentials: "same-origin" as const };
-    const answer = await fetchFn(
-      `${baseUrl}${path}`,
-      body === undefined ? init : { ...init, method: "POST", body: JSON.stringify(body) },
-    );
-    if (await hostAnswered(answer)) return { kind: "problem", message: SERVER_OFF };
-    if (answer.status !== 200) {
-      const failed = failure(answer.status, secure ? token : "", await detailOf(answer));
-      return failed.kind === "needs-key" && !secure
-        ? { kind: "problem", message: NEEDS_HTTPS }
-        : failed;
-    }
-    const value = await answer.json();
-    return looks(value) ? { kind: "ok", value } : { kind: "problem", message: UNEXPECTED };
-  } catch {
-    return { kind: "problem", message: "Couldn't reach the server. Try again in a moment." };
-  } finally {
-    clearTimeout(timer);
-  }
+  const got = await ask(
+    fetchFn,
+    baseUrl,
+    token,
+    path,
+    body === undefined ? {} : { method: "POST", body: JSON.stringify(body) },
+    LOAD_TIMEOUT_MS,
+    async (answer, { secure, sent }): Promise<Loaded<T>> => {
+      if (answer.status !== 200) {
+        const failed = failure(answer.status, sent, await detailOf(answer));
+        return failed.kind === "needs-key" && !secure
+          ? { kind: "problem", message: NEEDS_HTTPS }
+          : failed;
+      }
+      const value = await answer.json();
+      return looks(value) ? { kind: "ok", value } : { kind: "problem", message: UNEXPECTED };
+    },
+  );
+  return unanswered(got) ? noAnswerProblem(got) : got;
 }
 
 /** The league format and candidates as the server's request. A snake candidate costs a
@@ -231,30 +225,11 @@ export function looksLikeRead(body: unknown): body is LeagueReadOut {
   return typeof value.league === "object" && value.league !== null && Array.isArray(value.players);
 }
 
-/** The format and candidates a league read fills in: the players with a projection,
- * the most projected first, each with the cost read ("" where none was). */
-export function fromRead(
-  read: LeagueReadOut,
-  base: Format,
-): { format: Format; candidates: Candidate[] } {
-  const l = read.league;
-  const format = formatFrom({
-    ...base,
-    teams: l.teams,
-    lineup: l.lineup,
-    scoring: l.scoring,
-    bench: l.bench,
-    flex: l.flex,
-    tePremium: l.tePremium,
-    kicker: l.kicker,
-    draftType: l.draftType,
-    slot: l.slot ?? 0,
-    reversalRound: l.reversalRound,
-    budget: l.budget,
-    maxKeepers: l.maxKeepers ?? base.maxKeepers,
-  });
-  const auction = format.draftType === "auction";
-  const candidates = read.players
+/** The players a league read gives: the ones with a projection, the most projected
+ * first, each with the cost read ("" where none was). */
+export function candidatesFromRead(read: LeagueReadOut): Candidate[] {
+  const auction = read.league.draftType === "auction";
+  return read.players
     .filter((p) => p.name !== null)
     .slice(0, MAX_CANDIDATES)
     .map((p) => {
@@ -267,7 +242,6 @@ export function fromRead(
         cost: cost === null ? "" : String(cost),
       };
     });
-  return { format, candidates };
 }
 
 /** A keeper the draft panel's link names (`k=cost|name` or `k=cost|name|sleeperId`). */
@@ -333,6 +307,7 @@ export function looksLikePlayers(body: unknown): body is readonly FoundPlayer[] 
 
 // ---------------------------------------------------------------- what is remembered
 
+/** The key the old keeper page kept its whole format in (read once, for what is kept). */
 const FORMAT_KEY = "ontheclock.keepers.format.v1";
 const LINEUPS = ["1qb", "sf", "2qb"] as const;
 const SCORINGS = ["ppr", "half", "std"] as const;
@@ -367,16 +342,85 @@ export function formatFrom(raw: unknown): Format {
   };
 }
 
-export function loadFormat(store: { getItem(key: string): string | null }): Format {
+// What only the keeper page asks (the rest is "Your league", shared by the draft prep pages).
+
+export interface KeeperExtras {
+  /** The most keepers a team may keep. */
+  readonly maxKeepers: number;
+  /** A snake draft's reversal round; 0: none. */
+  readonly reversalRound: number;
+  /** The same order every round, not a snake. */
+  readonly linear: boolean;
+}
+
+export const DEFAULT_EXTRAS: KeeperExtras = { maxKeepers: 3, reversalRound: 0, linear: false };
+
+const EXTRAS_KEY = "ontheclock.keepers.extras.v1";
+
+function extrasFrom(raw: unknown): Partial<KeeperExtras> {
+  if (typeof raw !== "object" || raw === null) return {};
+  const v = raw as Record<string, unknown>;
+  const out: { -readonly [K in keyof KeeperExtras]?: KeeperExtras[K] } = {};
+  if (typeof v.maxKeepers === "number") out.maxKeepers = within(v.maxKeepers, 1, 6, 3);
+  if (typeof v.reversalRound === "number") out.reversalRound = within(v.reversalRound, 0, 40, 0);
+  if (typeof v.linear === "boolean") out.linear = v.linear;
+  else if (v.draftType === "linear") out.linear = true;
+  return out;
+}
+
+function stored(store: { getItem(key: string): string | null }, key: string): unknown {
   try {
-    return formatFrom(JSON.parse(store.getItem(FORMAT_KEY) ?? "null"));
+    return JSON.parse(store.getItem(key) ?? "null");
   } catch {
-    return DEFAULT_FORMAT;
+    return null;
   }
 }
 
-export function saveFormat(store: { setItem(k: string, v: string): void }, format: Format): void {
-  store.setItem(FORMAT_KEY, JSON.stringify(format));
+/** The saved extras, else what the old keeper page saved, else the defaults. */
+export function loadExtras(store: { getItem(key: string): string | null }): KeeperExtras {
+  return {
+    ...DEFAULT_EXTRAS,
+    ...extrasFrom(stored(store, FORMAT_KEY)),
+    ...extrasFrom(stored(store, EXTRAS_KEY)),
+  };
+}
+
+export function saveExtras(
+  store: { setItem(k: string, v: string): void },
+  extras: KeeperExtras,
+): void {
+  try {
+    store.setItem(EXTRAS_KEY, JSON.stringify(extras));
+  } catch {
+    // Storage that is blocked: the choice lasts until the page closes.
+  }
+}
+
+/** The format the calculator is asked about: "Your league" and the keeper-only choices. */
+export function formatFromSetup(setup: LeagueSetup, extras: KeeperExtras): Format {
+  const auction = setup.auction;
+  return formatFrom({
+    teams: setup.teams,
+    lineup: lineupOf(setup.slots),
+    scoring: setup.scoring,
+    bench: benchOf(setup.slots),
+    flex: allFlexOf(setup.slots),
+    tePremium: setup.tePremium,
+    kicker: hasKicker(setup.slots),
+    draftType: auction ? "auction" : extras.linear ? "linear" : "snake",
+    slot: setup.slot,
+    reversalRound: auction || extras.linear ? 0 : extras.reversalRound,
+    budget: setup.budget,
+    maxKeepers: extras.maxKeepers,
+  });
+}
+
+/** Whether a link names any part of the format. */
+export function linkNamesFormat(search: string): boolean {
+  const q = new URLSearchParams(search);
+  return ["teams", "bench", "slot", "rr", "budget", "lineup", "scoring", "type"].some((n) =>
+    q.has(n),
+  );
 }
 
 /** The format a link names (`?teams=10&lineup=sf&type=snake&slot=3&rr=3...`) on top of

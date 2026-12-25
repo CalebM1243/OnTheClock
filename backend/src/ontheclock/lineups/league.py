@@ -92,6 +92,9 @@ class LineupWeek:
     """Sleeper leagues: some player's number is the average of Sleeper's and ESPN's."""
     league_name: str = ""
     """The league's own name where the platform gives one (Sleeper)."""
+    max_subs: int | None = None
+    """Sleeper leagues with auto-subs on (best ball and guillotine leagues left out): the
+    most subs a team may name; ``None`` everywhere else (:mod:`ontheclock.lineups.subs`)."""
     rain_pending: bool = False
     """The rain forecast for a game of this week is still being read and none is held, so
     this answer has no rain in it yet; a later ask will."""

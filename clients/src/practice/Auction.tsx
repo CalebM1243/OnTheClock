@@ -3,6 +3,8 @@ import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import type { AuctionOut } from "../core/api.gen";
+import { Pic } from "../ui/pics";
+import { Position } from "./Position";
 import { dollars, placeBid, type Client, type PracticeState } from "./load";
 
 function Money({ auction }: { readonly auction: AuctionOut }): JSX.Element {
@@ -52,6 +54,8 @@ function BidBox(props: {
   readonly draft: PracticeState;
   readonly auction: AuctionOut;
   readonly onChange: (draft: PracticeState) => void;
+  /** The server turned the bid away with this status as the draft's end (a 404). */
+  readonly onGone?: (status: number) => void;
 }): JSX.Element | null {
   const { auction } = props;
   const [text, setText] = useState("");
@@ -72,6 +76,7 @@ function BidBox(props: {
     setBusy(false);
     setText("");
     if (answer.ok) props.onChange(answer.value);
+    else if (answer.status === 404 && props.onGone !== undefined) props.onGone(answer.status);
     else setProblem(answer.message);
   };
   return (
@@ -81,26 +86,42 @@ function BidBox(props: {
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
-        if (!busy) void send(dollars(text, auction.maxBid));
+        // "0" is the Pass button's word: typed in the box it is a slip, so it is told like
+        // any other number that can't be a bid.
+        const typed = dollars(text, auction.maxBid);
+        if (!busy) void send(typed === 0 ? null : typed);
       }}
     >
-      <p>
-        <strong>Up for bids:</strong>{" "}
-        <span class="otp-pos" data-pos={block.position ?? ""}>
-          {block.position ?? "?"}
-        </span>{" "}
-        {block.name}
-        {block.nflTeam === null ? "" : ` (${block.nflTeam})`}, put up by{" "}
-        {block.nominator ?? "a team"}. The panel's auction card says what he is worth to you.
-      </p>
-      <MostField value={text} most={auction.maxBid} onInput={setText} />
-      <div class="otp-actions">
-        <button type="submit" disabled={busy}>
-          Bid
-        </button>
-        <button type="button" class="otp-secondary" disabled={busy} onClick={() => void send(0)}>
-          Pass
-        </button>
+      <div class="otp-up">
+        <Pic
+          player={{
+            playerId: block.playerId,
+            name: block.name,
+            position: block.position,
+            team: block.nflTeam,
+          }}
+          size="m"
+        />
+        <p>
+          <span class="otp-up-label">Up for bids:</span>{" "}
+          <strong class="otp-up-name">{block.name}</strong>{" "}
+          <span>
+            <Position position={block.position} />
+            {block.nflTeam === null ? "" : ` ${block.nflTeam}`}, put up by{" "}
+            {block.nominator ?? "a team"}
+          </span>
+        </p>
+      </div>
+      <div class="otp-bid">
+        <MostField value={text} most={auction.maxBid} onInput={setText} />
+        <div class="otp-actions">
+          <button type="submit" disabled={busy}>
+            Bid
+          </button>
+          <button type="button" class="otp-secondary" disabled={busy} onClick={() => void send(0)}>
+            Pass
+          </button>
+        </div>
       </div>
       {problem === null ? null : (
         <div class="otd-problem" role="alert">
@@ -116,6 +137,7 @@ export function AuctionBox(props: {
   readonly draft: PracticeState;
   readonly auction: AuctionOut;
   readonly onChange: (draft: PracticeState) => void;
+  readonly onGone?: (status: number) => void;
 }): JSX.Element {
   const { auction } = props;
   return (
@@ -129,6 +151,7 @@ export function AuctionBox(props: {
           draft={props.draft}
           auction={auction}
           onChange={props.onChange}
+          {...(props.onGone === undefined ? {} : { onGone: props.onGone })}
         />
       ) : null}
       {auction.phase === "nominate" ? (

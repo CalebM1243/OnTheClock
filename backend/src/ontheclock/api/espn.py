@@ -42,6 +42,7 @@ from fastapi import (
     Response,
     WebSocket,
 )
+from fastapi.responses import JSONResponse
 from pydantic import Field, ValidationError
 
 from ontheclock.account_data import forget_if_deleted
@@ -49,7 +50,12 @@ from ontheclock.accounts import Account
 from ontheclock.adapters.errors import AdapterError, NotFoundError, UnexpectedPayloadError
 from ontheclock.adapters.espn.history import MAX_PAST_SEASONS, EspnPastSeason
 from ontheclock.adapters.espn.schemas import EspnLeague, EspnPlayer
-from ontheclock.adapters.espn.source import FEED_ID_PATTERN, EspnFeeds, TooManyFeedsError
+from ontheclock.adapters.espn.source import (
+    FEED_ID_PATTERN,
+    EspnFeed,
+    EspnFeeds,
+    TooManyFeedsError,
+)
 from ontheclock.api.channel import LiveChannels
 from ontheclock.api.imports import keep_history
 from ontheclock.api.security import (
@@ -213,6 +219,29 @@ def _check_reader(request: Request, feeds: EspnFeeds, feed_id: str) -> None:
     # A feed's session outlives it for some minutes: it stays its owner's.
     if isinstance(caller, Caller) and not may_read_owned(feeds.owner_of(feed_id), caller):
         raise HTTPException(status_code=404, detail="no such ESPN draft feed (it may have ended)")
+
+
+def _leader_of(
+    request: Request, feeds: EspnFeeds, feed_id: str, *, heard: bool = False
+) -> EspnFeed | None:
+    """The open feed of the same caller that replaced ``feed_id``, if its page is still
+    plainly feeding it (see :meth:`EspnDraftSource.leading`); else None, and the page
+    that asked starts a feed of its own.
+
+    Heartbeats alone never keep the lead: a page whose room connection died still
+    beats. The lead changes hands only when the leader has had no line for
+    ``quiet_seconds`` AND the asking page carries a line it just heard (``heard``).
+    Two live tabs, or a paused room (no lines anywhere), change nothing. The line itself
+    is never applied to the leader's feed."""
+    newer = feeds.moved_to(feed_id)
+    if newer is None or not newer.source.leading():
+        return None
+    if heard and newer.source.lines_quiet():
+        return None
+    caller = getattr(request.state, "caller", None)
+    if isinstance(caller, Caller) and not may_read_owned(newer.owner, caller):
+        return None
+    return newer
 
 
 def _unavailable(exc: AdapterError) -> HTTPException:
@@ -385,17 +414,26 @@ async def say_goodbye(request: Request, feed_id: FeedIdPath, feeds: Feeds) -> Re
         403: {"description": "Wrong write key."},
         429: {"description": "Too many batches for this feed; `Retry-After` says when."},
         404: {"description": "No such feed, or it has ended: start a new one."},
+        409: {
+            "description": "A newer page of the same account leads this draft: the body "
+            'is `{"movedTo": <feed id>}`; follow that feed, don\'t start another.'
+        },
         413: {"description": "The body is too large."},
     },
 )
 async def push_frames(
     request: Request, feed_id: FeedIdPath, feeds: Feeds, hub: Hub
-) -> FramesApplied:
+) -> FramesApplied | Response:
     """The draft room's lines, in the order they arrived, from the extension that
     started the feed."""
     batch = _parse(FrameBatch, await _body(request, MAX_FRAMES_BYTES))
     feed = feeds.get(feed_id)
     if feed is None:
+        newer = _leader_of(request, feeds, feed_id, heard=bool(batch.lines))
+        if newer is not None:
+            # Two tabs of one account for one league: the newest leads, this older one
+            # follows its feed. Only the feed id is sent, never its write key.
+            return JSONResponse(status_code=409, content={"movedTo": newer.feed_id})
         raise HTTPException(status_code=404, detail="no such ESPN draft feed (it may have ended)")
     if not feed.allows(batch.write_key):
         raise HTTPException(status_code=403, detail="wrong write key for this feed")
@@ -486,7 +524,7 @@ async def feed_presence(
         session, engine = await hub.engine(feed_id)
     except AdapterError as exc:
         raise _unavailable(exc) from exc
-    return say_presence(session, engine, predictions, slot, body.presence)
+    return say_presence(session, engine, predictions, slot, body.presence, client_address(request))
 
 
 # The channel takes its token in its first message, so it is not under the router's

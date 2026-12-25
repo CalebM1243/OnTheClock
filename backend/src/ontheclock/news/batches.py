@@ -76,6 +76,8 @@ class Batch:
     of: Mapping[Ref, tuple[str, ...]] = field(default_factory=dict)
     """Each item's players among ``players`` (Sleeper ids)."""
     cutoff: str = ""
+    week_1: str = ""
+    """The day week 1 of the season starts."""
     hide_team: bool = False
     """The roster is newer than the cutoff, so its team holds later moves: it only groups
     the players, and the agent is not told it."""
@@ -201,7 +203,8 @@ def render(batch: Batch) -> str:
     items = ",\n".join(item_json(i, batch.of[i.ref]) for i in batch.items)
     team = "" if batch.hide_team else f'"team": "{batch.team}",\n'
     return (
-        f'<data>\n{{"news_up_to": "{batch.cutoff}",\n{team}"players": [\n{players}\n],\n'
+        f'<data>\n{{"news_up_to": "{batch.cutoff}",\n"week_1_starts": "{batch.week_1}",\n'
+        f'{team}"players": [\n{players}\n],\n'
         f'"items": [\n{items}\n]}}\n</data>\n'
     )
 

@@ -8,6 +8,7 @@ names: teams are numbers, players are ESPN's public ids and names.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
@@ -15,7 +16,7 @@ from pydantic import Field, model_validator
 
 from ontheclock.adapters.espn.mapping import POSITIONS
 from ontheclock.domain.enums import Position
-from ontheclock.domain.models import ExtensionModel
+from ontheclock.domain.models import MAX_DIVISION_ID, ExtensionModel
 from ontheclock.trades.tendency import Event
 from ontheclock.transactions.draft import DraftPick
 from ontheclock.transactions.grade import Move, MoveKind, SeasonData, Side
@@ -85,6 +86,8 @@ class HistoryPlayer(ExtensionModel):
 class HistoryTeam(ExtensionModel):
     id: Annotated[int, Field(ge=0, le=1000)]
     name: Annotated[str, Field(max_length=60)]
+    division: Annotated[int, Field(ge=0, le=MAX_DIVISION_ID)] | None = None
+    """ESPN's division number (absent: none, or an older extension)."""
 
 
 class HistoryPick(ExtensionModel):
@@ -154,6 +157,20 @@ class EspnHistorySnapshot(ExtensionModel):
     """Scoring weeks in each playoff matchup period, first round first."""
     regular_weeks: Annotated[int, Field(ge=1, le=MAX_WEEKS)] | None = None
     playoff_teams: Annotated[int, Field(ge=1, le=MAX_TEAMS)] | None = None
+    matchup_weeks: Annotated[
+        dict[
+            Annotated[int, Field(ge=1, le=MAX_WEEKS)],
+            Annotated[
+                list[Annotated[int, Field(ge=1, le=LAST_NFL_WEEK)]],
+                Field(min_length=1, max_length=4),
+            ],
+        ],
+        Field(max_length=MAX_WEEKS),
+    ] = Field(default_factory=dict)
+    """The NFL weeks of each matchup period, sent only when some matchup is longer than
+    a week (``week`` of a game, and ``regular_weeks``, count matchup periods)."""
+    median_game: bool = False
+    """Each week every team in the top half of the scoring gets one more win."""
     teams: Annotated[list[HistoryTeam], Field(max_length=MAX_TEAMS)] = Field(default_factory=list)
     """Team names as ESPN shows them (older extensions send none: "Team 3")."""
 
@@ -164,13 +181,28 @@ class EspnHistorySnapshot(ExtensionModel):
             raise ValueError(f"1 to {MAX_SEATS} starting seats")
         return self
 
+    @model_validator(mode="after")
+    def _one_matchup_a_week(self) -> EspnHistorySnapshot:
+        weeks = [week for span in self.matchup_weeks.values() for week in span]
+        if len(weeks) != len(set(weeks)):
+            raise ValueError("a week is in two matchups")
+        return self
+
+
+def regular_last_week(snapshot: EspnHistorySnapshot) -> int | None:
+    """The NFL week the regular season ends with (``None``: the league didn't say)."""
+    regular = snapshot.regular_weeks
+    if regular is None:
+        return None
+    return max(snapshot.matchup_weeks.get(regular, [regular]))
+
 
 def league_last_week(snapshot: EspnHistorySnapshot) -> int:
     """The league's last week: its regular season plus the playoff rounds its size gives
     (capped at the NFL's last week)."""
     teams = len(snapshot.teams) or snapshot.playoff_teams or 2
     playoffs = playoff_weeks(min(snapshot.playoff_teams or DEFAULT_PLAYOFF_TEAMS, teams))
-    return min(LAST_NFL_WEEK, (snapshot.regular_weeks or DEFAULT_REGULAR_WEEKS) + playoffs)
+    return min(LAST_NFL_WEEK, (regular_last_week(snapshot) or DEFAULT_REGULAR_WEEKS) + playoffs)
 
 
 def last_week_in(snapshot: EspnHistorySnapshot) -> int:
@@ -196,13 +228,14 @@ def kept_for_the_winter(snapshot: EspnHistorySnapshot, read_at: datetime) -> boo
     return season_is_over(snapshot, read_at)
 
 
-def espn_photo(player: str) -> str:
-    """ESPN's headshot for a player ("" for a defense, whose ids are negative)."""
-    return (
-        f"https://a.espncdn.com/i/headshots/nfl/players/full/{player}.png"
-        if player.isdecimal()
-        else ""
-    )
+def espn_about(snapshot: EspnHistorySnapshot) -> Callable[[str], tuple[str | None, str | None]]:
+    """Each player's position for the card. ESPN's history has no NFL team."""
+    positions = {
+        str(p.id): POSITIONS[p.default_position_id]
+        for p in snapshot.players
+        if p.default_position_id in POSITIONS
+    }
+    return lambda player: (positions.get(player), None)
 
 
 def team_names(snapshot: EspnHistorySnapshot) -> dict[int, str]:
@@ -266,16 +299,64 @@ def espn_draft_picks(snapshot: EspnHistorySnapshot) -> list[DraftPick]:
     ]
 
 
+def espn_matchup_weeks(snapshot: EspnHistorySnapshot) -> dict[int, tuple[int, ...]]:
+    """Each matchup period's NFL weeks (empty: every matchup is its week)."""
+    return {m: tuple(sorted(w)) for m, w in snapshot.matchup_weeks.items()}
+
+
 def espn_schedule(snapshot: EspnHistorySnapshot) -> Schedule:
+    # ESPN also lists the week being played, and an older extension sends its score so
+    # far. A matchup counts once its last week is in the history.
+    held = last_week_in(snapshot)
+    spans = espn_matchup_weeks(snapshot)
+    games = tuple(
+        Game(g.week, g.home, g.away, g.home_score, g.away_score)
+        for g in snapshot.games
+        if max(spans.get(g.week, (g.week,))) <= held
+        and not (g.home_score == 0 and g.away_score == 0)
+    )
     return Schedule(
-        tuple(
-            Game(g.week, g.home, g.away, g.home_score, g.away_score)
-            for g in snapshot.games
-            if not (g.home_score == 0 and g.away_score == 0)
-        ),
+        games,
         snapshot.regular_weeks or DEFAULT_REGULAR_WEEKS,
         snapshot.playoff_teams,
+        snapshot.median_game,
+        _median_scores(snapshot, games) if snapshot.median_game else {},
     )
+
+
+def _median_scores(
+    snapshot: EspnHistorySnapshot, games: tuple[Game, ...]
+) -> dict[int, dict[int, float]]:
+    """Every team's score in each week with games, for the weeks in which all of them
+    have one (a median never comes from part of the league). A team with a game scores
+    what ESPN lists for it; one with a bye, what its starters scored."""
+    league = {t.id for week in snapshot.weeks for t in week.teams}
+    lineups = {
+        week.week: {
+            t.id: sum(t.points.get(str(p), 0.0) for p in t.starters)
+            for t in week.teams
+            if t.starters
+        }
+        for week in snapshot.weeks
+    }
+    out: dict[int, dict[int, float]] = {}
+    for week in sorted({g.week for g in games}):
+        listed = {
+            team: score
+            for g in games
+            if g.week == week
+            for team, score in ((g.home, g.home_score), (g.away, g.away_score))
+        }
+        span = [lineups.get(w, {}) for w in snapshot.matchup_weeks.get(week, [week])]
+        byes = {
+            team: round(sum(scores[team] for scores in span), 2)
+            for team in league
+            if all(team in scores for scores in span)
+        }
+        scores = {**byes, **listed}
+        if league <= scores.keys():
+            out[week] = scores
+    return out
 
 
 def tendency_events(snapshot: EspnHistorySnapshot) -> list[Event]:

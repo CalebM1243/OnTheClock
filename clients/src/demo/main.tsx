@@ -50,7 +50,14 @@ function feedTossUp(advice: ReturnType<typeof demoMessages>[2]): void {
   store.dispatch({ kind: "message", message: advice });
   const [first, second, ...rest] = advice.advice.advice.options;
   if (first === undefined || second === undefined) return;
-  const options = [{ ...second, behindBest: 0 }, { ...first, behindBest: 0.6 }, ...rest];
+  // A third within the whole-draft check's line (3 points a season): two names.
+  const [third, ...others] = rest;
+  const options = [
+    { ...second, behindBest: 0 },
+    { ...first, behindBest: 0.6 },
+    ...(third === undefined ? [] : [{ ...third, behindBest: 2.4 }]),
+    ...others,
+  ];
   const inner = { ...advice.advice.advice, options, orderedBy: "planner" as const };
   const planned = { ...advice, advice: { ...advice.advice, advice: inner } };
   store.dispatch({ kind: "message", message: planned });
@@ -212,11 +219,29 @@ function feedAuction(options: Parameters<typeof demoMessages>[0]): void {
   store.dispatch({ kind: "block", news: demoAuctionBlock(messages[1], now()) });
 }
 
+/** Our pick (31) was just made: the board has it, the answer is still the one for it. */
+function feedTook(options: Parameters<typeof demoMessages>[0]): void {
+  const [live, availability, advice] = demoMessages(options);
+  const [after] = demoMessages({ ...options, picksMade: 31 });
+  for (const message of [live, availability, advice, after]) {
+    store.dispatch({ kind: "message", message });
+  }
+}
+
+const OWN_FEEDS: Record<
+  string,
+  ((options: Parameters<typeof demoMessages>[0]) => void) | undefined
+> = {
+  gone: (options) => feedGone({ ...options, picksMade }),
+  took: feedTook,
+};
+
 function feed(): void {
   const lastPickAt = new Date(now() - 38_000).toISOString();
   const options = { picksMade, slot: slot ?? 7, lastPickAt };
-  if (state === "gone") {
-    feedGone({ ...options, picksMade });
+  const own = OWN_FEEDS[state];
+  if (own !== undefined) {
+    own(options);
     return;
   }
   if (AUCTION_STATES.has(state)) {
@@ -258,7 +283,7 @@ function feed(): void {
           kind: "message",
           message: {
             type: "adviceUnavailable",
-            detail: "advice is not set up on this server",
+            detail: "advice is not set up here",
           },
         }
       : {

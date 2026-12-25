@@ -27,6 +27,7 @@ from datetime import date
 
 from ontheclock.adapters.espn.source import EspnFeeds
 from ontheclock.adapters.sleeper.projections import LIST_FIELDS, listed_players
+from ontheclock.adapters.yahoo.source import YahooFeeds
 from ontheclock.domain.enums import Platform
 from ontheclock.domain.models import DraftContext
 from ontheclock.prediction.adp import RoomList
@@ -39,6 +40,7 @@ from ontheclock.sessions.advice import (
     stand_in_season,
 )
 from ontheclock.sessions.predictions import RoomListSource
+from ontheclock.sessions.sheet import SHEET_DRAFT_PREFIX
 
 log = logging.getLogger(__name__)
 
@@ -48,7 +50,10 @@ MIN_LISTED = 50
 
 class SleeperRoomList:
     """The list a Sleeper draft room shows for a draft's scoring format (a
-    :data:`~ontheclock.sessions.predictions.RoomListSource`)."""
+    :data:`~ontheclock.sessions.predictions.RoomListSource`). Also for a cheat sheet's
+    made-up draft of any platform: it follows no feed, so no ESPN ranking exists for it,
+    and its odds should stand on this year's list like the prep board's. A live ESPN
+    draft never gets it: its odds were measured with ESPN's list or none."""
 
     def __init__(
         self,
@@ -61,7 +66,9 @@ class SleeperRoomList:
         self._today = today
 
     async def __call__(self, context: DraftContext) -> RoomList | None:
-        if context.platform is not Platform.SLEEPER:
+        if context.platform is not Platform.SLEEPER and not context.draft_id.startswith(
+            SHEET_DRAFT_PREFIX
+        ):
             return None
         bucket = scoring_bucket(context.scoring.points_per_reception, context.roster.is_superflex)
         today = self._today()
@@ -94,6 +101,24 @@ class EspnRoomList:
 
     async def __call__(self, context: DraftContext) -> RoomList | None:
         if context.platform is not Platform.ESPN:
+            return None
+        feeds = self._feeds()
+        feed = feeds.get(context.draft_id) if feeds is not None else None
+        if feed is None or len(feed.room_list) < MIN_LISTED:
+            return None
+        return feed.room_list
+
+
+class YahooRoomList:
+    """The list a Yahoo draft room shows: Yahoo's own rank (or average pick), as the
+    extension sent it with the feed (a :data:`~ontheclock.sessions.predictions.RoomListSource`).
+    ``feeds`` gives the server's Yahoo feeds (``None`` before they exist)."""
+
+    def __init__(self, feeds: Callable[[], YahooFeeds | None]) -> None:
+        self._feeds = feeds
+
+    async def __call__(self, context: DraftContext) -> RoomList | None:
+        if context.platform is not Platform.YAHOO:
             return None
         feeds = self._feeds()
         feed = feeds.get(context.draft_id) if feeds is not None else None

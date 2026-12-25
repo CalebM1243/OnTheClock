@@ -213,6 +213,41 @@ class ClassifyPushOnly(unittest.TestCase):
         checks = [check("deploy: Railway", "in_progress", None, suite=5)]
         self.assertEqual(dt.classify(runs, checks).status, "ready")
 
+    def test_a_passed_check_left_in_progress_is_finished(self) -> None:
+        # 12-24: GitHub kept a passed check at in_progress; the deploy waited, then failed.
+        stuck = [check("lint"), check("scan", "in_progress", "success")]
+        self.assertEqual(dt.classify([backend()], stuck).status, "ready")
+        stuck_run = push_run(".github/workflows/clients.yml", "in_progress", "success", suite=3)
+        self.assertEqual(dt.classify([backend(), stuck_run], [check("lint")]).status, "ready")
+        self.assertEqual(
+            dt.classify([backend("in_progress", "success")], [check("lint")]).status, "ready"
+        )
+
+    def test_a_failed_check_left_in_progress_is_bad(self) -> None:
+        stuck = [check("lint"), check("scan", "in_progress", "failure")]
+        self.assertEqual(dt.classify([backend()], stuck).status, "bad")
+        self.assertEqual(dt.classify([backend("in_progress", "failure")], []).status, "bad")
+
+    def test_the_audit_and_the_store_zip_are_not_waited_for_but_can_block(self) -> None:
+        for path in dt.NOT_NEEDED_IN_TIME:
+            with self.subTest(path):
+                queued = push_run(path, "queued", None, suite=3)
+                checks = [check("lint"), check("late", "queued", None, suite=3)]
+                self.assertEqual(dt.classify([backend(), queued], checks).status, "ready")
+                checks = [
+                    check("lint"),
+                    check("late", "queued", None, suite=3),
+                    check("early", conclusion="failure", suite=3),
+                ]
+                self.assertEqual(dt.classify([backend(), queued], checks).status, "bad")
+                failed = push_run(path, conclusion="failure", suite=3)
+                self.assertEqual(dt.classify([backend(), failed], []).status, "bad")
+
+    def test_the_workflows_named_exist(self) -> None:
+        root = Path(__file__).resolve().parents[2]
+        for path in (dt.BACKEND_PATH, *dt.NOT_WAITED_FOR_WORKFLOWS, *dt.NOT_NEEDED_IN_TIME):
+            self.assertTrue((root / path).is_file(), path)
+
     def test_no_backend_push_run_is_no_ci(self) -> None:
         clients = push_run(".github/workflows/clients.yml")
         self.assertEqual(dt.classify([clients], [check("lint")]).status, "no-ci")
@@ -231,6 +266,11 @@ class Decide(unittest.TestCase):
 
     def test_a_newer_ready_commit_wins(self) -> None:
         self.assertEqual(dt.decide(MAIN, B, states(e=NO_CI)), ("deploy", D))
+
+    def test_the_quiet_hour_run_deploys_only_the_newest_of_several_waiting(self) -> None:
+        # Pushes b, c and d each waited for a quiet hour (exit 3). The scheduled run
+        # starts from main's head (e, docs only), so it deploys d alone, never b or c.
+        self.assertEqual(dt.decide(MAIN, MAIN[0], states(e=NO_CI)), ("deploy", D))
 
     def test_never_older_than_the_anchor(self) -> None:
         # c still running, b and a ready: wait for c, don't go back to b.

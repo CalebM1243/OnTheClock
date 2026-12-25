@@ -150,7 +150,12 @@ describe("choosing a league on the League page", () => {
     view(store, quiet.fetch);
     fireEvent.input(screen.getByLabelText("Your Sleeper username"), { target: { value: "me" } });
     fireEvent.click(screen.getByRole("button", { name: "Find my leagues" }));
-    expect(await screen.findByText(/No leagues for that username this season/)).toBeTruthy();
+    expect(
+      await screen.findByText(/me has no leagues for this season yet. Try a practice draft/),
+    ).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Go to Practice" }).getAttribute("href")).toBe(
+      "/app/practice/",
+    );
     cleanup();
     const nobody = server(() => answer(404));
     view(new Store(), nobody.fetch);
@@ -166,7 +171,7 @@ describe("choosing a league on the League page", () => {
     fireEvent.input(screen.getByLabelText("Your Sleeper username"), { target: { value: "me" } });
     fireEvent.click(screen.getByRole("button", { name: "Find my leagues" }));
     expect((await screen.findByRole("alert")).textContent).toContain("Paste your league's link");
-    fireEvent.input(screen.getByLabelText("Or paste a league link"), {
+    fireEvent.input(screen.getByLabelText("Sleeper league link or number"), {
       target: { value: `https://sleeper.com/leagues/${ONE}/team` },
     });
     fireEvent.click(screen.getByRole("button", { name: "Use this league" }));
@@ -202,7 +207,7 @@ describe("choosing a league on the League page", () => {
   it("shows names as text, whatever they hold, and keeps long ones inside the page", async () => {
     const nasty = "<img src=x onerror=alert(1)>" + "w".repeat(70);
     const store = new Store();
-    const { fetch } = server(() => answer(200, [{ ...LISTED[0], name: nasty }]));
+    const { fetch } = server(() => answer(200, [{ ...LISTED[0], name: nasty }, LISTED[1]]));
     const { container } = view(store, fetch);
     await findLeagues();
     expect(container.querySelector("img")).toBeNull();
@@ -326,7 +331,8 @@ describe("review fixes", () => {
     for (const f of fake.hashchange) f();
     await waitFor(() => expect(screen.queryByText("Office League")).toBeNull());
     expect(await screen.findByText("Chopped 🏈")).toBeTruthy();
-    expect(urls.some((u) => u.includes(`/leagues/${TWO}/waivers`))).toBe(true);
+    // (The draft gate reads the league's state first, so the advice follows a moment later.)
+    await waitFor(() => expect(urls.some((u) => u.includes(`/leagues/${TWO}/waivers`))).toBe(true));
   });
 
   it("goes on with the search once a key is typed into the chooser", async () => {
@@ -378,7 +384,9 @@ describe("review fixes", () => {
     view(store, fetch);
     // Switch to another league by pasting its link while the name is still being read.
     fireEvent.click(screen.getByRole("button", { name: "Switch league" }));
-    fireEvent.input(screen.getByLabelText("Or paste a league link"), { target: { value: TWO } });
+    fireEvent.input(screen.getByLabelText("Sleeper league link or number"), {
+      target: { value: TWO },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Use this league" }));
     expect(loadChoice(store)).toEqual({ leagueId: TWO, username: "me" });
     late.resolve(answer(200, LISTED));
@@ -402,7 +410,7 @@ describe("the open tab and the browser's Back button", () => {
     const { fetch } = server();
     const tabHistory = browserTabHistory(fake.page);
     const first = view(remembered(), fetch, { tabHistory });
-    expect(pressed("Lineup")).toBe(true);
+    expect(pressed("This week")).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "Waivers" }));
     fireEvent.click(screen.getByRole("button", { name: "Waivers" })); // same tab: no entry
     expect(fake.depth()).toBe(2);
@@ -418,7 +426,7 @@ describe("the open tab and the browser's Back button", () => {
         view(remembered(), fetch, { tabHistory: browserTabHistory(fake.page) });
         expect(pressed("Waivers")).toBe(true);
         fake.back();
-        return waitFor(() => expect(pressed("Lineup")).toBe(true));
+        return waitFor(() => expect(pressed("This week")).toBe(true));
       });
     });
   });
@@ -426,7 +434,7 @@ describe("the open tab and the browser's Back button", () => {
   it("opens the first tab on a fresh visit, whatever tab was open elsewhere", () => {
     const fake = fakePage();
     view(remembered(), server().fetch, { tabHistory: browserTabHistory(fake.page) });
-    expect(pressed("Lineup")).toBe(true);
+    expect(pressed("This week")).toBe(true);
   });
 
   it("opens an alert's tab and league, and takes them out of the address bar", async () => {

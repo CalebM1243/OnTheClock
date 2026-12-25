@@ -102,6 +102,11 @@ def _answers(api: TestClient, who: dict[str, str]) -> dict[str, Any]:
         if isinstance(body, dict):
             # When this answer's betting lines were read (PR 494): now, on every ask.
             body.pop("linesAt", None)
+        if isinstance(body, list):
+            # How old a league's read is grows with the clock (#998): not part of "the same".
+            for entry in body:
+                if isinstance(entry, dict):
+                    entry.pop("readAgeSeconds", None)
         out[path] = (said.status_code, body)
     return out
 
@@ -316,8 +321,9 @@ def test_the_league_list_and_the_waiver_page_grade_no_season(
             assert api.get("/api/v1/espn/leagues", headers=jake).status_code == 200
             assert api.get(ROUTES + "waivers", headers=jake).status_code == 200
             assert api.get("/api/v1/practice/espn-leagues", headers=jake).json() != []
-    # Only what was asked for, and the file is opened once for each.
-    assert opened == [{Kind.WAIVERS}, {Kind.PRACTICE}]
+    # Only what was asked for. The list looks at the league and lets it go again, so the
+    # waiver page opens it once more; after that the file is not opened again.
+    assert opened == [{Kind.WAIVERS}, {Kind.WAIVERS}, {Kind.PRACTICE}]
 
 
 def test_an_upload_that_cant_be_graded_is_tried_once(

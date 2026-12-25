@@ -177,8 +177,10 @@ describe("buildView: what can be missing or wrong", () => {
   });
 
   it("marks advice and predictions for an earlier board as not fresh", () => {
-    const [live] = demoMessages(demo({ picksMade: 31 }));
-    const state = reduce(demoState({ picksMade: 30 }), { kind: "message", message: live });
+    const [live] = demoMessages(demo({ picksMade: 30 }));
+    const newer = structuredClone(live);
+    (newer.snapshot as { version: number }).version += 1;
+    const state = reduce(demoState({ picksMade: 30 }), { kind: "message", message: newer });
     const view = buildView(state, 7, NOW);
     expect(view.advice.fresh).toBe(false);
     expect(view.odds.fresh).toBe(false);
@@ -374,14 +376,14 @@ describe("buildView: what can be missing or wrong", () => {
       (live.snapshot.context as { platform: string }).platform = "espn";
     });
     expect(buildView(espn, 7, NOW).notices).toEqual([
-      "OnTheClock isn't hearing everything from ESPN's draft room, so this board may be behind. Check ESPN's own board before you pick.",
+      "Handcuff isn't hearing everything from ESPN's draft room, so this board may be behind. Check ESPN's own board before you pick.",
     ]);
     const stopped = withLive(demoState(), (live) => {
       live.feed = "stopped";
       live.feedError = "Sleeper is unavailable";
     });
     expect(buildView(stopped, 7, NOW).notices[0]).toBe(
-      "The server lost track of this draft: Sleeper is unavailable. This is the last board it saw.",
+      "We lost track of this draft: Sleeper is unavailable. This is the last board we saw.",
     );
   });
 
@@ -476,6 +478,17 @@ describe("buildView: what can be missing or wrong", () => {
       "past drafts are still being read",
       "2 drafted players are unknown to the model.",
     ]);
+  });
+
+  it("says when the account's autopick marks are waiting for a place", () => {
+    const state = demoState();
+    const waiting = { ...state.report!, marksWaiting: true };
+    expect(buildView({ ...state, report: waiting }, 7, NOW).odds.notes).toEqual([
+      "Your autopick marks are waiting: these odds don't have them yet.",
+    ]);
+    expect(
+      buildView({ ...state, report: { ...waiting, marksWaiting: false } }, 7, NOW).odds.notes,
+    ).toEqual([]);
   });
 });
 
@@ -602,8 +615,10 @@ describe("reasonsFor", () => {
         [],
         true,
       ).at(-1);
-    expect(why(3)).toBe(
-      "3 points a season ahead of Next Guy with the rest of the draft played out.",
+    // No badge is passed here, so a lead inside the line is said as level, with no number.
+    expect(why(3)).toBe("About level with Next Guy with the rest of the draft played out.");
+    expect(why(3.5)).toBe(
+      "About 4 points a season ahead of Next Guy with the rest of the draft played out.",
     );
     expect(why(0)).toBe("Put first by playing out the rest of the draft.");
     expect(why(null)).toBe("Put first by playing out the rest of the draft.");
@@ -705,19 +720,61 @@ describe("connectionView", () => {
     });
     expect(
       connectionView({ phase: "waiting", attempt: 2, retryInMs: 200, why: "" }, false).detail,
-    ).toBe(
-      "Can't reach the server (no network, a blocked address, or the server is down). Trying again in 1 s.",
+    ).toBe("We can't connect. Check your internet. Trying again in 1 s.");
+  });
+
+  it("says it is updating, not a connection error, when the server closes to restart", () => {
+    for (const code of [1001, 1012]) {
+      const status: ChannelStatus = {
+        phase: "waiting",
+        attempt: 1,
+        retryInMs: 3000,
+        why: "",
+        code,
+      };
+      expect(connectionView(status, false)).toMatchObject({
+        tone: "busy",
+        label: "Updating",
+        detail: "Updating, back in a few seconds.",
+      });
+      const withBoard = connectionView(status, true);
+      expect(withBoard.label).toBe("Updating");
+      expect(withBoard.detail).toContain("Updating, back in a few seconds.");
+    }
+    // A server that stays gone is a problem again after a while.
+    const long = connectionView(
+      { phase: "waiting", attempt: 9, retryInMs: 3000, why: "", code: 1012 },
+      false,
+      { now: 200_000, troubleSince: 0, statusAt: null },
     );
+    expect(long.label).toBe("Reconnecting");
+    // Without a board too, and 4000 (not an update close) never says Updating.
+    for (const code of [1001, 1012]) {
+      const noBoard = connectionView(
+        { phase: "waiting", attempt: 9, retryInMs: 3000, why: "", code },
+        false,
+        { now: 200_000, troubleSince: 0, statusAt: null },
+      );
+      expect(noBoard.label).toBe("Reconnecting");
+      expect(noBoard.detail).toContain("We're restarting.");
+      expect(noBoard.detail).not.toContain("Updating");
+    }
+    const other = connectionView(
+      { phase: "waiting", attempt: 1, retryInMs: 3000, why: "", code: 4000 },
+      false,
+    );
+    expect(other.label).toBe("Reconnecting");
+    expect(other.detail).toContain("We're restarting.");
   });
 
   it.each([
-    [4429, "429"],
-    [4503, "can't read this draft from Sleeper"],
-    [4408, "first message in time"],
-    [1012, "restarting"],
-    [1006, "Can't reach the server"],
-    [undefined, "Can't reach the server"],
-    [4999, "code 4999"],
+    [4429, "Too many tries"],
+    [4503, "Sleeper isn't answering"],
+    [4408, "slow"],
+    [1006, "We can't connect"],
+    [undefined, "We can't connect"],
+    [4999, "(4999)"],
+    [4000, "restarting"],
   ])("says why a try failed: close code %s", (code, words) => {
     const status: ChannelStatus = {
       phase: "waiting",
@@ -789,7 +846,7 @@ describe("connectionView", () => {
     ).toBeNull();
     expect(
       connectionView(waiting, false, { now: 0, statusAt: 0, troubleSince: 0 }).detail,
-    ).toContain("Can't reach the server");
+    ).toContain("We can't connect");
     expect(
       connectionView(waiting, false, { now: 3_000, statusAt: 0, troubleSince: 0 }).detail,
     ).toMatch(/Trying again now\.$/);
@@ -807,7 +864,7 @@ describe("connectionView", () => {
   it("says why the extension is not set up", () => {
     expect(
       connectionView({ phase: "stopped", reason: "unconfigured", detail: "" }, false).detail,
-    ).toBe("No server has been set up yet. Open the settings to connect.");
+    ).toBe("Nothing is set up yet. Open the settings to connect.");
   });
 });
 

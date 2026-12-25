@@ -106,7 +106,9 @@
     "free": [],
     "frozen": [],
     "full": false,
+    "min_bid": 0,
     "mine": [],
+    "open_spots": 8,
     "spots": 0
    },
    "trending": [],
@@ -221,7 +223,9 @@
     "free": [],
     "frozen": [],
     "full": false,
+    "min_bid": 0,
     "mine": [],
+    "open_spots": 8,
     "spots": 0
    },
    "trending": [],
@@ -327,7 +331,9 @@
     "free": [],
     "frozen": [],
     "full": false,
+    "min_bid": 0,
     "mine": [],
+    "open_spots": 8,
     "spots": 0
    },
    "trending": [],
@@ -542,7 +548,9 @@
     "free": [],
     "frozen": [],
     "full": false,
+    "min_bid": 0,
     "mine": [],
+    "open_spots": 2,
     "spots": 0
    },
    "trending": [],
@@ -724,7 +732,9 @@
     "free": [],
     "frozen": [],
     "full": false,
+    "min_bid": 0,
     "mine": [],
+    "open_spots": 2,
     "spots": 0
    },
    "trending": [],
@@ -801,6 +811,7 @@
    "guillotine": null,
    "hasDefenders": false,
    "irReturns": [],
+   "keepsPlayers": false,
    "lockHold": "",
    "moves": [
     {
@@ -970,6 +981,7 @@
    "guillotine": null,
    "hasDefenders": false,
    "irReturns": [],
+   "keepsPlayers": false,
    "lockHold": "",
    "moves": [
     {
@@ -1091,6 +1103,7 @@
    },
    "hasDefenders": false,
    "irReturns": [],
+   "keepsPlayers": false,
    "lockHold": "",
    "moves": [
     {
@@ -1209,6 +1222,7 @@
    },
    "hasDefenders": false,
    "irReturns": [],
+   "keepsPlayers": false,
    "lockHold": "",
    "moves": [],
    "played": [],

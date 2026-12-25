@@ -23,8 +23,10 @@ NOTICE = ROOT / "clients" / "src" / "dashboard" / "privacy" / "index.html"
 DATA_MAP = ROOT / "docs" / "DATA_MAP.md"
 
 SAID_IN_NOTICE: dict[str, tuple[str, ...]] = {
+    "autopick-marks": ("you mark a team in a draft as on autopick", "nobody else's"),
     "board-notes": ("Notes and tags you put on players on the prep board",),
     "draft-rewinds": ("When you rewind one of your past drafts",),
+    "claude-connector": ("the server keeps a list of the apps connected to the account",),
     "espn-league-copies": ("So that a server restart does not empty your League page",),
     "espn-lineups": ("lineup tab also keeps each team's starters and your opponent",),
     "espn-live-drafts": ("In an ESPN draft room it sends", "while the draft is followed"),
@@ -44,6 +46,7 @@ SAID_IN_NOTICE: dict[str, tuple[str, ...]] = {
     "practice-drafts": ("A practice draft started from an ESPN league page",),
     "practice-espn-leagues": ("up to 14 days",),
     "trade-offers": ("Trade ideas you mark as offered",),
+    "yahoo-live-drafts": ("In a Yahoo draft room it sends", "while the draft is followed"),
 }
 """Holder name -> phrases the notice must contain (whitespace-insensitive)."""
 

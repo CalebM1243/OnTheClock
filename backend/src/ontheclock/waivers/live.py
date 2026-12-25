@@ -93,6 +93,8 @@ SMALL_MOVES_HELPER = Helper(min_gain=2.0, max_moves=4)
 """The owner's Sleeper leagues where the lower floor was tested (issue #724,
 :mod:`ontheclock.waivers.small_moves`). :class:`Helper`'s own default stays."""
 MOVES_SHOWN = 5
+IDLE_WEEKS_AHEAD = 3
+"""How far ahead a free player with nothing this week is judged."""
 TRENDING_SHOWN = 5
 """How many of the players most added across Sleeper, and free in this league, are
 shown with what each would be worth to this roster."""
@@ -520,6 +522,12 @@ class Prepared:
     ahead: frozenset[str]
     before: SeatView
     """The view before players moved out of IR were activated."""
+    later: frozenset[str]
+    """Free players whose points only start next week, with the ones who have played."""
+    frozen: frozenset[str]
+    """Who may not be dropped or moved (``frozen`` and ``bench_locked``)."""
+    bench_locked: frozenset[str]
+    """The bench players only a claim may drop (not those worth keeping)."""
 
 
 def prepare(
@@ -545,9 +553,12 @@ def prepare(
     frozen: frozenset[str] = frozenset(),
     leave_out: frozenset[Position] = frozenset(),
     unlisted: Mapping[str, LivePlayer] | None = None,
+    bench_locked: frozenset[str] = frozenset(),
+    claims_after: bool = False,
+    keep: frozenset[str] = frozenset(),
 ) -> Prepared:
     """The first part of :func:`advise` (same arguments, same meaning)."""
-    addable = dict(addable or {})
+    addable, frozen, bench_locked = dict(addable or {}), frozen | bench_locked, bench_locked - keep
     seats = lineup_seats(roster_positions)
     unlisted = unlisted or {}
     players = with_unlisted(players, unlisted, [*roster, *returning])
@@ -580,22 +591,18 @@ def prepare(
         position_limits=position_limits or {},
         budget_total=budget_total,
         locked=locked,
-        frozen=frozen,
+        frozen=frozen | keep,
     )
-    if started:
-        # A free agent who has played scores nothing more this week, so ranking by
-        # this week would never look at him; the best of them may still be a claim.
-        gone = replace(view, free=view.free & started, knowledge=before_kickoff)
-        view = replace(view, played=tuple(top_free(gone, helper.candidates_per_position)))
+    view, later = _with_looks(view, players, started, before_kickoff, helper)
     # A locked player can't be moved, in or out of injured reserve.
     movable = [p for p in returning if p not in frozen]
     stash = [p for p in stash if p not in frozen]
     before = view
     view, ir_returns = _activate(view, movable, stash, open_ir, players, helper)
-    ahead = waiting if add_now_first else frozenset[str]()
+    ahead = waiting if add_now_first or (claims_after and bench_locked) else frozenset[str]()
     return Prepared(
         addable, seats, unlisted, players, knowledge, helper, started, locked, positions,
-        view, ir_returns, movable, stash, ahead, before,
+        view, ir_returns, movable, stash, ahead, before, later, frozen, bench_locked,
     )  # fmt: skip
 
 
@@ -604,7 +611,7 @@ PREPARE_KEYS = frozenset(
         "week", "roster_positions", "roster", "rostered", "players", "budget_left", "knowledge",
         "helper", "season_end", "position_limits", "returning", "stash", "open_ir",
         "budget_total", "started", "locked", "addable", "add_now_first", "frozen", "leave_out",
-        "unlisted",
+        "unlisted", "bench_locked", "claims_after", "keep",
     }
 )  # fmt: skip
 """The arguments of :func:`advise` that :func:`prepare` takes."""
@@ -644,6 +651,10 @@ def advise(
     frozen: frozenset[str] = frozenset(),
     leave_out: frozenset[Position] = frozenset(),
     set_lineup: frozenset[str] | None = None,
+    bench_locked: frozenset[str] = frozenset(),
+    claims_after: bool = False,
+    min_bid: int = 0,
+    keep: frozenset[str] = frozenset(),
 ) -> LiveAdvice:
     """This week's lineup and best moves for a team. ``rostered``: every player on any
     team in the league (never offered). ``last_week``: the league's last regular-season
@@ -667,7 +678,15 @@ def advise(
     picked from, when not ``knowledge`` (the Wednesday forecast values moves; it doesn't
     set the lineup). ``frozen``: players who may not be dropped or moved now.
     ``set_lineup``: who the person has set to start (``None``: not known), sent with each
-    injury alert. ``leave_out``: positions nobody is added from, left out of the free players before
+    injury alert. ``bench_locked``: bench players the platform won't let go until this
+    week's games are over (Sleeper's ``bench_lock``): frozen like the others, except that
+    a claim, which runs after the games, may still drop them. ``claims_after``: Sunday's
+    games have started, so claims are picked that way even with no game left today.
+    ``min_bid``: the league's smallest bid; a claim is never suggested under it, nor when
+    the money left (after the claims listed above it) is under it.
+    ``keep``: players worth keeping for later seasons: never a drop, though they may go
+    to injured reserve.
+    ``leave_out``: positions nobody is added from, left out of the free players before
     any move is picked (the late Sunday and Monday looks leave out kickers and
     defenses); a player already on the team is unaffected."""
     prep = prepare(
@@ -692,20 +711,27 @@ def advise(
         frozen=frozen,
         leave_out=leave_out,
         unlisted=unlisted,
+        bench_locked=bench_locked,
+        claims_after=claims_after,
+        keep=keep,
     )
     addable, seats, unlisted, players = prep.addable, prep.seats, prep.unlisted, prep.players
     knowledge, helper, started, locked = prep.knowledge, prep.helper, prep.started, prep.locked
     positions, view, ir_returns, movable = prep.positions, prep.view, prep.ir_returns, prep.movable
-    stash, ahead = prep.stash, prep.ahead
-    moves = _moves(view, players, budget_left, helper, started, ahead)
+    stash, ahead, later = prep.stash, prep.ahead, prep.later
+    frozen, bench_locked = prep.frozen, prep.bench_locked
+    moves = _at_least(
+        _moves(view, players, budget_left, helper, later, ahead, bench_locked),
+        budget_left, min_bid, addable,
+    )  # fmt: skip
     stuck = len(movable) < len(returning)
     lock_hold: LockHold = ""
     if stuck:
         # Nobody can be added until he is out of injured reserve.
         moves, lock_hold = (), "ir"
     elif frozen and not moves:
-        unlocked = replace(view, frozen=frozenset())
-        if _moves(unlocked, players, budget_left, helper, started, ahead):
+        unlocked = replace(view, frozen=keep)
+        if _moves(unlocked, players, budget_left, helper, later, ahead, bench_locked):
             lock_hold = "drops"
     listed = [*roster, *returning]
     # The outlook that sets this week's starters has the same rule: who has played is
@@ -752,7 +778,7 @@ def advise(
             *rising_alerts(view=view, trends=trends, helper=helper, last_week=end),
         ]
     )
-    pool = None if stuck else _stream_pool(roster_positions, roster, view, players, unlisted)
+    pool = None if stuck else _stream_pool(roster_positions, view, players, unlisted, min_bid)
     return LiveAdvice(
         week, tuple(starters), known, moves, budget_left, projections_at, trends,
         None if trending is None else trending.read_at, alerts=alerts, season=season,
@@ -763,6 +789,73 @@ def advise(
         addable=addable,
         started=started & frozenset(listed),
     )  # fmt: skip
+
+
+def _with_looks(
+    view: SeatView,
+    players: Mapping[str, LivePlayer],
+    started: frozenset[str],
+    before_kickoff: LiveOutlook,
+    helper: Helper,
+) -> tuple[SeatView, frozenset[str]]:
+    """``view`` with the free players ranking by this week would never look at, and
+    those whose points (with the played ones) only start next week."""
+    if started:
+        # A free agent who has played scores nothing more this week, so ranking by
+        # this week would never look at him; the best of them may still be a claim.
+        gone = replace(view, free=view.free & started, knowledge=before_kickoff)
+        view = replace(view, played=tuple(top_free(gone, helper.candidates_per_position)))
+    # Nor would it look at one whose team is off this week, however good he is after it.
+    off = _team_off(players, view.week)
+    idle = _idle(replace(view, knowledge=before_kickoff), off - started, helper)
+    return replace(view, played=(*view.played, *idle)), started | frozenset(idle)
+
+
+def _team_off(players: Mapping[str, LivePlayer], week: int) -> frozenset[str]:
+    """The players whose team has no game in ``week``: its bye, or, where the schedule
+    wasn't read, a team nobody is expected to score for. Never one without a team."""
+    playing = {p.team for p in players.values() if p.this_week > 0}
+    return frozenset(
+        pid
+        for pid, p in players.items()
+        if p.team is not None
+        and (p.team not in playing if p.bye_week is None else p.bye_week == week)
+    )
+
+
+def _idle(view: SeatView, off: frozenset[str], helper: Helper) -> tuple[str, ...]:
+    """The free players who can play and whose team is off this week (``off``) but who
+    may still be worth a claim, judged by this week and the next
+    :data:`IDLE_WEEKS_AHEAD`: at each position the best few, and only those worth more
+    over those weeks than the weakest of the players with points this week who are
+    looked at anyway (each one looked at costs time)."""
+    weeks = view.remaining[1 : IDLE_WEEKS_AHEAD + 1]  # none once the season is over
+    if not weeks:
+        return ()
+
+    def total(pid: str) -> float:
+        later = sum(view.knowledge.outlook(pid, w, view.week) for w in weeks)
+        return view.knowledge.expected(pid, view.week) + later
+
+    bar: dict[Position, list[float]] = {}
+    for pid in top_free(view, helper.candidates_per_position):
+        bar.setdefault(view.positions[pid], []).append(total(pid))
+    startable: set[Position] = set().union(*(slot.eligible for slot in view.seats))
+    by_position: dict[Position, list[tuple[float, str]]] = {}
+    for pid in view.free & off:
+        position = view.positions.get(pid)
+        if position not in startable or view.knowledge.expected(pid, view.week) > 0:
+            continue
+        worth = total(pid)
+        others = bar.get(position, [])
+        least = min(others) if len(others) >= helper.candidates_per_position else 0.0
+        if worth > least:
+            by_position.setdefault(position, []).append((worth, pid))
+    return tuple(
+        pid
+        for entries in by_position.values()
+        for _, pid in sorted(entries, key=lambda e: (-e[0], e[1]))[: helper.candidates_per_position]
+    )
 
 
 def _shown(players: Mapping[str, LivePlayer], pid: str) -> float:
@@ -804,18 +897,23 @@ def _activate(
 
 def _stream_pool(
     roster_positions: Sequence[str],
-    roster: Sequence[str],
     view: SeatView,
     players: Mapping[str, LivePlayer],
     unlisted: Mapping[str, LivePlayer],
+    min_bid: int,
 ) -> StreamPool:
-    mine = (players.get(p) or unlisted.get(p) for p in sorted(roster))
-    return StreamPool(
+    from ontheclock.waivers.spot_pool import SpotPool  # (imported here: it reads StreamPool)
+
+    mine = (players.get(p) or unlisted.get(p) for p in sorted(view.roster))
+    spots = view.roster_cap - len(view.roster)
+    return SpotPool(
         sum(1 for s in roster_positions if s == Position.DEF.value),
-        len(roster) >= sum(1 for s in roster_positions if s not in NOT_ROSTER),
+        spots <= 0,
         tuple(p for p in mine if p is not None and p.position is Position.DEF),
         tuple(players[p] for p in sorted(view.free) if players[p].position is Position.DEF),
         view.frozen,
+        open_spots=max(0, spots),
+        min_bid=min_bid,
     )
 
 
@@ -867,12 +965,13 @@ def _moves(
     helper: Helper,
     started: frozenset[str],
     waiting: frozenset[str],
+    bench_locked: frozenset[str],
 ) -> tuple[LiveMove, ...]:
     """The helper's claims, each checked against the roster the ones before it leave.
     The helper with the lower floor keeps its own limit: more was not tested."""
     roster = set(view.roster)
     out: list[LiveMove] = []
-    claims = _claims(view, helper, waiting)
+    claims = _claims(view, helper, waiting, bench_locked)
     needs = helper.depends_on(view, claims) if len(claims) > 1 else [()] * len(claims)
     for claim, earlier in zip(claims, needs, strict=True):
         roster.discard(claim.to_ir or "")
@@ -884,11 +983,45 @@ def _moves(
     return tuple(out)
 
 
-def _claims(view: SeatView, helper: Helper, waiting: frozenset[str]) -> list[Claim]:
+def _at_least(
+    moves: tuple[LiveMove, ...],
+    money: int | None,
+    min_bid: int,
+    addable: Mapping[str, Add],
+) -> tuple[LiveMove, ...]:
+    """``moves`` with no claim under the league's ``min_bid``. Each claim assumes those
+    above it are won, so the bids together stay within ``money``; a claim there is no
+    longer the minimum for is left out, with any move that only makes sense after it. A
+    player who can be added now costs nothing and stays."""
+    if not min_bid or money is None:
+        return moves
+    out: list[LiveMove] = []
+    gone: set[str] = set()
+    for move in moves:
+        now = addable.get(move.add.player_id) == Add.NOW
+        needs = {p.player_id for p in move.after}
+        if move.drop is not None:
+            needs.add(move.drop.player_id)
+        if needs & gone or (not now and money < min_bid):
+            gone.add(move.add.player_id)
+            continue
+        if not now:
+            bid = min(max(move.bid or 0, min_bid), money)
+            money -= bid
+            move = replace(move, bid=bid)
+        out.append(move)
+    return tuple(out)
+
+
+def _claims(
+    view: SeatView, helper: Helper, waiting: frozenset[str], bench_locked: frozenset[str]
+) -> list[Claim]:
     """Up to :data:`MOVES_SHOWN` of the helper's claims (the helper with the lower floor
     keeps its own limit: more was not tested). With players in ``waiting``
     (they can't be added now), the helper first runs without them, so that what can be
-    done at once comes first; then on the roster that leaves, with everyone."""
+    done at once comes first; then on the roster that leaves, with everyone. With players
+    in ``bench_locked`` the second run is for those in ``waiting`` alone: their claims
+    run after the games, so they may drop them."""
     shown = helper.max_moves if helper == SMALL_MOVES_HELPER else MOVES_SHOWN
     helper = replace(helper, max_moves=shown)
     if not waiting & view.free:
@@ -907,7 +1040,8 @@ def _claims(view: SeatView, helper: Helper, waiting: frozenset[str]) -> list[Cla
     rest = replace(
         view,
         roster=frozenset(roster),
-        free=view.free - added,
+        free=view.free - added if not bench_locked else (view.free & waiting) - added,
+        frozen=view.frozen - bench_locked,
         played=tuple(p for p in view.played if p not in added),
         stash=tuple(p for p in view.stash if p not in moved),
     )
