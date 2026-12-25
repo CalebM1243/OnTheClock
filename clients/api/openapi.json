@@ -11125,6 +11125,12 @@
    "WaiverAdvice": {
     "additionalProperties": false,
     "properties": {
+     "addsOff": {
+      "default": false,
+      "title": "Addsoff",
+      "type": "boolean",
+      "x-omitted": true
+     },
      "alerts": {
       "items": {
        "$ref": "#/components/schemas/WaiverAlert"

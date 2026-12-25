@@ -2093,6 +2093,7 @@ export const Verdict_VALUES = [
 export type Verdict = (typeof Verdict_VALUES)[number];
 
 export interface WaiverAdvice {
+  readonly addsOff?: boolean;
   readonly alerts: readonly WaiverAlert[];
   readonly budgetLeft: number | null;
   readonly guillotine: Guillotine | null;

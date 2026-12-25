@@ -387,7 +387,9 @@ function Foot(props: {
 function AboutWeek(props: Parameters<typeof Foot>[0]): JSX.Element {
   const { mine, theirs } = props;
   const lateBid =
-    theirs === null ? null : theirs.moves.some((move) => typeof move.weeksLeft === "number");
+    theirs === null || theirs.addsOff === true
+      ? null
+      : theirs.moves.some((move) => typeof move.weeksLeft === "number");
   return (
     <About age={ageText((mine ?? theirs)?.projectionsAt ?? null, props.now)}>
       {mine?.notes

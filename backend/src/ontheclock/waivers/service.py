@@ -733,6 +733,15 @@ class WaiverService:
             stream_pool=None,
         )
 
+    async def adds_off(self, league_id: str) -> bool:
+        """Whether the league's commissioner has pickups switched off now (it can change any
+        day, so it is read each time)."""
+        try:
+            league = obj(await self._client.get_raw(f"/league/{league_id}"))
+        except Exception:  # the flag only trims wording; the answer stands
+            return False
+        return finite_numbers(league.get("settings")).get("disable_adds") == 1
+
     async def _league_users(self, league_id: str) -> object:
         """The league's members (the client keeps them a day); ``None`` when unreadable:
         only the team names come from it, never worth failing the page for."""
