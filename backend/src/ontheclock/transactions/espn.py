@@ -157,6 +157,18 @@ class EspnHistorySnapshot(ExtensionModel):
     """Scoring weeks in each playoff matchup period, first round first."""
     regular_weeks: Annotated[int, Field(ge=1, le=MAX_WEEKS)] | None = None
     playoff_teams: Annotated[int, Field(ge=1, le=MAX_TEAMS)] | None = None
+    matchup_weeks: Annotated[
+        dict[
+            Annotated[int, Field(ge=1, le=MAX_WEEKS)],
+            Annotated[
+                list[Annotated[int, Field(ge=1, le=LAST_NFL_WEEK)]],
+                Field(min_length=1, max_length=4),
+            ],
+        ],
+        Field(max_length=MAX_WEEKS),
+    ] = Field(default_factory=dict)
+    """The NFL weeks of each matchup period, sent only when some matchup is longer than
+    a week (``week`` of a game, and ``regular_weeks``, count matchup periods)."""
     median_game: bool = False
     """Each week every team in the top half of the scoring gets one more win."""
     teams: Annotated[list[HistoryTeam], Field(max_length=MAX_TEAMS)] = Field(default_factory=list)
@@ -169,13 +181,28 @@ class EspnHistorySnapshot(ExtensionModel):
             raise ValueError(f"1 to {MAX_SEATS} starting seats")
         return self
 
+    @model_validator(mode="after")
+    def _one_matchup_a_week(self) -> EspnHistorySnapshot:
+        weeks = [week for span in self.matchup_weeks.values() for week in span]
+        if len(weeks) != len(set(weeks)):
+            raise ValueError("a week is in two matchups")
+        return self
+
+
+def regular_last_week(snapshot: EspnHistorySnapshot) -> int | None:
+    """The NFL week the regular season ends with (``None``: the league didn't say)."""
+    regular = snapshot.regular_weeks
+    if regular is None:
+        return None
+    return max(snapshot.matchup_weeks.get(regular, [regular]))
+
 
 def league_last_week(snapshot: EspnHistorySnapshot) -> int:
     """The league's last week: its regular season plus the playoff rounds its size gives
     (capped at the NFL's last week)."""
     teams = len(snapshot.teams) or snapshot.playoff_teams or 2
     playoffs = playoff_weeks(min(snapshot.playoff_teams or DEFAULT_PLAYOFF_TEAMS, teams))
-    return min(LAST_NFL_WEEK, (snapshot.regular_weeks or DEFAULT_REGULAR_WEEKS) + playoffs)
+    return min(LAST_NFL_WEEK, (regular_last_week(snapshot) or DEFAULT_REGULAR_WEEKS) + playoffs)
 
 
 def last_week_in(snapshot: EspnHistorySnapshot) -> int:
@@ -272,14 +299,21 @@ def espn_draft_picks(snapshot: EspnHistorySnapshot) -> list[DraftPick]:
     ]
 
 
+def espn_matchup_weeks(snapshot: EspnHistorySnapshot) -> dict[int, tuple[int, ...]]:
+    """Each matchup period's NFL weeks (empty: every matchup is its week)."""
+    return {m: tuple(sorted(w)) for m, w in snapshot.matchup_weeks.items()}
+
+
 def espn_schedule(snapshot: EspnHistorySnapshot) -> Schedule:
     # ESPN also lists the week being played, and an older extension sends its score so
-    # far. A game's number is never above its week, so this also suits two-week matchups.
+    # far. A matchup counts once its last week is in the history.
     held = last_week_in(snapshot)
+    spans = espn_matchup_weeks(snapshot)
     games = tuple(
         Game(g.week, g.home, g.away, g.home_score, g.away_score)
         for g in snapshot.games
-        if g.week <= held and not (g.home_score == 0 and g.away_score == 0)
+        if max(spans.get(g.week, (g.week,))) <= held
+        and not (g.home_score == 0 and g.away_score == 0)
     )
     return Schedule(
         games,
@@ -299,7 +333,7 @@ def _median_scores(
     league = {t.id for week in snapshot.weeks for t in week.teams}
     lineups = {
         week.week: {
-            t.id: round(sum(t.points.get(str(p), 0.0) for p in t.starters), 2)
+            t.id: sum(t.points.get(str(p), 0.0) for p in t.starters)
             for t in week.teams
             if t.starters
         }
@@ -313,7 +347,13 @@ def _median_scores(
             if g.week == week
             for team, score in ((g.home, g.home_score), (g.away, g.away_score))
         }
-        scores = {**lineups.get(week, {}), **listed}
+        span = [lineups.get(w, {}) for w in snapshot.matchup_weeks.get(week, [week])]
+        byes = {
+            team: round(sum(scores[team] for scores in span), 2)
+            for team in league
+            if all(team in scores for scores in span)
+        }
+        scores = {**byes, **listed}
         if league <= scores.keys():
             out[week] = scores
     return out
