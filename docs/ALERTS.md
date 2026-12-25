@@ -31,7 +31,9 @@ answer. For what locks at that kickoff:
 A Sleeper team with too many players hears "Drop a player first: your lineup is locked."
 before the rest; it never gets a message for that alone. The pickup messages (Sunday, the
 late looks and the evening before a run) begin "Drop a player first: your pickups are
-locked." the same way. An alert counts the players and no more: naming the drop is a second
+locked." the same way. With several leagues on it stands beside the league's name
+("Office League: drop a player first, your lineup is locked."), so it takes no line from who
+is out. An alert counts the players and no more: naming the drop is a second
 read, left to the pages.
 
 "Kickoff at 1:00 PM: Player A is out. Start Player B (+8.4)." The title names the
