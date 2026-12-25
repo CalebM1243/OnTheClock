@@ -37,11 +37,13 @@ from ontheclock.config import Settings
 from ontheclock.usage.tags import link_tag
 
 DASHBOARD_PATH = "/app"
-THEME_INIT_HASH = "sha256-+V8iH/tvOE/mWky5zl0fBy4GtGgTLPDG0i2BmoQsPrY="
+THEME_INIT_HASH = "sha256-QNFAFJjsM2D2MzEbfLQQgqavTbGpkOzo+Jv2R6LYoz4="
 """The one inline script the pages carry: it puts the saved light/dark choice on ``<html>``
-before the first paint, so there is no flash. Its source is ``clients/src/site/theme-init.js``
-(put inline by ``scripts/theme-init-plugin.mjs``); tests on both sides compare this hash
-with that file. If the two drift apart, only the saved choice stops working, never the page."""
+before the first paint, so there is no flash, and marks a browser that has used the app
+(``data-known``), whose phone header names the page instead of the product. Its source is
+``clients/src/site/theme-init.js`` (put inline by ``scripts/theme-init-plugin.mjs``); tests on
+both sides compare this hash with that file. If the two drift apart, only the saved choice and
+that mark stop working, never the page."""
 
 PICTURE_HOSTS = "https://a.espncdn.com https://sleepercdn.com"
 """The two image servers the player pictures come from (``ONTHECLOCK_PLAYER_PICTURES``)."""

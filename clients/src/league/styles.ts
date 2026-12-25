@@ -2,15 +2,13 @@
  * shared site look (site/base.ts). The keeper and cheat sheet pages reuse the form,
  * table and button rules here. */
 import { TWO_FROM, WIDE_FROM } from "../site/wide";
-import { SIDEWAYS } from "../ui/SiteNav";
+import { SIDEWAYS, UPRIGHT } from "../ui/SiteNav";
 import { PLAYER_PIC_CSS } from "../ui/player-pic.styles";
 import { NEWS_CSS } from "./news.styles";
 import { TEAM_CSS } from "./team.styles";
 
 /** A phone: narrow, or a touch screen on its side. */
 const PHONE = "(max-width: 720px), (max-height: 450px) and (pointer: coarse)";
-/** A phone held upright, where the page's title isn't drawn over the tabs (issue #1689). */
-const UPRIGHT = "(max-width: 640px), (max-width: 720px) and (min-height: 451px)";
 
 export const LEAGUE_CSS = `
 #app { height: auto; display: block; }
@@ -90,14 +88,17 @@ export const LEAGUE_CSS = `
   .otl-bar-text > .ots-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .otl-bar-line:not(:has(.otl-old-read)) { position: absolute; }
   .otl-bar:not(:has(> .otl-back, > .ots-card, .otl-old-read)) { margin-bottom: calc(-1 * var(--ot-space-4) - var(--ot-space-1)); }
+  /* The league's name is the page's own: beside the mark, in the title's letters. */
+  .ots-frame .otl-headpick { right: auto; left: calc(var(--ot-space-5) + 26px); max-width: calc(100% - 2 * var(--ot-space-5) - 26px); padding: 0 var(--ot-space-2); border: 0; background: none; box-shadow: none; font: 700 min(var(--ot-text-title), 12vw)/1.2 var(--ot-font-head); }
+  .ots-frame .otl-headpick svg { width: 20px; height: 20px; }
+  :root:not([data-known]) .ots-header[data-here]:has(~ * .otl-headpick) .ot-brand-name { visibility: hidden; }
   .otl-back-to { display: none; }
   .ots-frame .otl-back { max-width: 100%; }
   .ots-frame .otl-back:has(.otl-back-title):hover:not(:disabled) { text-decoration: none; }
   .ots-frame .otl-back .otl-back-title { display: block; min-width: 0; text-align: left; white-space: normal; font: 700 var(--ot-text-title)/1.1 var(--ot-font-head); color: var(--ot-text); overflow-wrap: anywhere; }
 }
 @media (max-width: 520px) { .otl-bar.otl-bar:not(:has(> .otl-back, > .ots-card, .otl-old-read)) { margin-bottom: calc(-1 * var(--ot-space-3) - var(--ot-space-1)); } }
-@media (max-width: 520px) { .ots-frame .otl-headpick { top: var(--ot-space-3); right: var(--ot-space-3); } }
-@media (max-width: 374px) { .ots-frame .otl-headpick { max-width: min(45%, 100% - 4.4 * var(--ot-text-lg) - 70px, 100% - 3.3 * min(var(--ot-text-title), 12vw) - 52px); } }
+@media (max-width: 520px) { .ots-frame .otl-headpick { top: var(--ot-space-3); left: calc(var(--ot-space-3) + 26px); max-width: calc(100% - 2 * var(--ot-space-3) - 26px); } }
 /* A phone on its side: the page's name, the league and "Switch league" on one line. */
 @media ${SIDEWAYS} {
   /* "Back to More" stands right under the tabs, where "More" leads to the same list. */
