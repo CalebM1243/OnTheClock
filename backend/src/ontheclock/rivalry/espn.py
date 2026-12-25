@@ -67,4 +67,5 @@ def espn_rivalries(snapshot: EspnRivalrySnapshot) -> LeagueRivalries:
         snapshot.left_out,
         mine,
         latest_season=max(g.season for g in games),
+        games=tuple(games),
     )

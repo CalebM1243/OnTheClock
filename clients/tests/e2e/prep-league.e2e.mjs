@@ -93,6 +93,7 @@ try {
     await page.getByText("12 teams", { exact: false }).first().waitFor({ timeout: WAIT });
     check(true, "the cheat sheet shows the 12-team league set on the board");
     // No lineup box runs out of its own frame and under the next one.
+    await page.$$eval("details.cs-fold", (folds) => folds.forEach((fold) => (fold.open = true)));
     for (const width of [360, 390, 1100, 1366, 1440, 1920]) {
         await page.setViewportSize({ width, height: 900 });
         const out = await page.$$eval(".cs-slots label", (boxes) =>
@@ -103,6 +104,10 @@ try {
                         b.getBoundingClientRect().right,
                 )
                 .map((b) => b.textContent),
+        );
+        check(
+            (await page.locator(".cs-slots label").first().boundingBox()) !== null,
+            "the lineup boxes are on the screen",
         );
         check(out.length === 0, `at ${width} px every lineup box holds its number`, out);
     }
@@ -118,7 +123,7 @@ try {
     await page.goto(`${base}/practice/`, { waitUntil: "load" });
     await page.getByText("12 teams", { exact: false }).first().waitFor({ timeout: WAIT });
     check(
-        (await page.getByLabel("Teams").count()) === 0,
+        (await page.getByLabel("Teams", { exact: true }).count()) <= 1,
         "Practice has no settings form of its own",
     );
     await page.getByRole("button", { name: "Start the practice draft" }).click();

@@ -64,6 +64,10 @@ def test_settings_make_a_draft_with_no_league_and_the_same_id_for_any_slot() -> 
     assert context.draft_id.startswith(SHEET_DRAFT_PREFIX)
     assert context.draft_id == sheet_context(other, "2027").draft_id
     assert context.draft_id != sheet_context(one, "2028").draft_id
+    # The id a sheet had before rookie lists: it seeds the predictions, so it stays.
+    assert SheetSettings(teams=12, slot=1).draft_id("2027") == "sheet-38c0106e2c0494d99a9c77ad"
+    rookies = one.model_copy(update={"pool": "rookies"})
+    assert context.draft_id != sheet_context(rookies, "2027").draft_id
     assert context.league_id is None  # nothing to look past drafts up by
     assert context.settings.teams == 10
     assert context.platform.value == "espn"
@@ -413,3 +417,20 @@ def test_a_sheet_with_the_leagues_own_lineup(fake_sleeper: FakeSleeperAPI) -> No
         assert context["settings"]["rounds"] == 12
         bad = api.post(SHEET, json={**body, "slots": {"DL": 2}})
         assert bad.status_code == 422
+
+
+def test_a_rookie_sheet_lists_only_rookies_at_the_same_values(
+    fake_sleeper: FakeSleeperAPI, models_dir: Path
+) -> None:
+    rows = projection_rows()
+    for row in rows:
+        row["player"]["years_exp"] = 0 if row["player_id"].endswith("3") else 4
+    serve_projections(fake_sleeper, rows)
+    body = {"platform": "sleeper", "teams": 12, "scoring": "ppr", "bench": 6, "slot": 5}
+    with live_api(advice_projections="sleeper", models_dir=models_dir, prediction_runs=100) as api:
+        everyone = api.post(SHEET, json=body).json()["board"]
+        rookies = api.post(SHEET, json={**body, "pool": "rookies"}).json()["board"]
+    values = {p["playerId"]: p["value"] for p in everyone}
+    assert rookies
+    assert all(p["playerId"].endswith("3") for p in rookies)
+    assert all(p["value"] == values[p["playerId"]] for p in rookies)

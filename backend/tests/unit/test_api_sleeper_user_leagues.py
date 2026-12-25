@@ -32,7 +32,8 @@ def _league(n: int, **extra: Any) -> dict[str, Any]:
 @pytest.fixture
 def sleeper(fake_sleeper: FakeSleeperAPI) -> FakeSleeperAPI:
     fake_sleeper.responses.update({
-        "/state/nfl": {"season": "2026", "league_season": "2026", "season_type": "regular"},
+        "/state/nfl": {"season": "2026", "league_season": "2026", "season_type": "regular",
+                       "week": 3},
         "/user/me_user": {"user_id": ME, "username": "me_user"},
         f"/user/{ME}/leagues/nfl/2026": [_league(1), _league(2, total_rosters=10)],
     })  # fmt: skip
@@ -87,9 +88,17 @@ def test_each_league_says_its_state_and_draft_or_null_when_odd(
 def test_the_season_is_sleepers_league_season_not_the_calendar_one(
     sleeper: FakeSleeperAPI,
 ) -> None:
-    sleeper.responses["/state/nfl"] = {"season": "2027", "league_season": "2026"}
+    sleeper.responses["/state/nfl"] = {
+        "season": "2027",
+        "league_season": "2026",
+        "season_type": "off",
+    }
     assert len(_get("me_user").json()) == 2
-    sleeper.responses["/state/nfl"] = {"season": "2027", "league_season": "2027"}
+    sleeper.responses["/state/nfl"] = {
+        "season": "2027",
+        "league_season": "2027",
+        "season_type": "off",
+    }
     sleeper.responses[f"/user/{ME}/leagues/nfl/2027"] = [_league(3)]
     assert [x["leagueId"] for x in _get("me_user").json()] == ["1180000000000000003"]
 

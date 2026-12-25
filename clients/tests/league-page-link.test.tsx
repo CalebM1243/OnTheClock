@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { addLeague } from "./more-tabs";
 import type { TextStore } from "../src/dashboard/remembered";
 import { LeagueApp } from "../src/league/LeagueApp";
 import {
@@ -53,7 +54,7 @@ describe("the League page and Your league", () => {
     expect(loadSetup(store).source).toEqual({ kind: "sleeper", id: A });
   });
 
-  it("writes a tapped alert's league into the record, and stays there on the next open", () => {
+  it("writes a tapped alert's league into the record, and stays there on the next open", async () => {
     const store = new Store();
     saveSetup(store, { ...DEFAULT_SETUP, source: { kind: "sleeper", id: A } });
     saveChoice(store, { leagueId: A, username: "me" });
@@ -64,21 +65,24 @@ describe("the League page and Your league", () => {
     });
     tap(`#waivers/sleeper/${B}/me`);
     expect(loadChoice(store)?.leagueId).toBe(B);
-    expect(loadSetup(store)).toMatchObject({
-      source: { kind: "sleeper", id: B },
-      settingsRead: false,
-    });
+    // "Your league" hears of it once it has answered.
+    await waitFor(() =>
+      expect(loadSetup(store)).toMatchObject({
+        source: { kind: "sleeper", id: B },
+        settingsRead: false,
+      }),
+    );
     cleanup();
     open(store);
     expect(loadChoice(store)?.leagueId).toBe(B);
   });
 
-  it("keeps ESPN picked without a league tapped, across opens", () => {
+  it("keeps ESPN picked without a league tapped, across opens", async () => {
     const store = new Store();
     saveSetup(store, { ...DEFAULT_SETUP, source: { kind: "sleeper", id: A } });
     saveChoice(store, { leagueId: A, username: "me" });
     open(store);
-    fireEvent.click(screen.getByRole("button", { name: "Switch league" }));
+    await addLeague();
     fireEvent.click(screen.getByRole("button", { name: /^ESPN/ }));
     expect(loadPlatform(store)).toBe("espn");
     cleanup();

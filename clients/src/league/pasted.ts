@@ -49,6 +49,8 @@ export function whatWasPasted(input: string): Pasted {
 export interface Problem {
   readonly message: string;
   readonly link?: { readonly href: string; readonly label: string };
+  /** A username that is wrong: offer to say where the right one is. */
+  readonly where?: true;
 }
 
 export const ESPN_PASTED: Problem = {

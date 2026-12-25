@@ -3,6 +3,20 @@
 The pre-draft page at `/app/board/` (`clients/src/board/`, `backend/src/ontheclock/board/`,
 route `api/board.py`). It answers "who do I want, and when?" before the draft starts.
 
+## What the three prep pages send
+
+The tier list, the cheat sheet and Keepers use all of "Your league" (#1290). Every field
+is optional; without it the answer is as before.
+
+* Tier list (`GET /api/v1/board`): `te_premium` (0 to 2) and `slots` (spots by name, comma
+  separated, the cheat sheet's names and limits; anything else is a 422). `slots` is sent only
+  when the starters are not the usual ones, so most leagues share one kept list. `superflex`
+  still picks the draft list, and there is no two-quarterback list (the page says so).
+* Cheat sheet (`POST /api/v1/sheet`): `budget` (1 to 1000, an auction only) and `passTd`.
+  At their usual values neither is part of the draft id.
+* Keepers (`POST /api/v1/keepers`): `league.slots` and `league.passTd`. A visit from a
+  draft's link uses that draft's settings, not the league's spots.
+
 ## Where the league comes from
 
 "Your league" (one record in this browser, read by every prep page) is filled from the
@@ -25,38 +39,11 @@ the printed sheet, that it is for pick 1 (an auction has no spot, so nothing is 
 
 ## Get ready (#998)
 
-Under "Your league" the board shows a "Get ready for your draft" list for a league that was
-chosen (ESPN or Sleeper; settings that were only typed have no date, read or sheet to check,
-so nothing shows). `clients/src/site/GetReady.tsx` draws it and `clients/src/site/ready.ts`
-holds the facts and the words. Every line comes from something this browser already holds
-and nothing is asked of ESPN or Sleeper for it:
-
-* **The draft date**, in the reader's time zone ("Your draft: Fri, Aug 27, 7:00 PM CDT (in
-  8 days)"). ESPN: `draftDate` on `GET /api/v1/practice/espn-leagues` (ESPN's kept
-  `draftSettings.date`; 0, a past-of-2020 or a far-off placeholder is "no date"). Sleeper:
-  `draftDate` on the league read the Keepers/League bar already makes when a Sleeper league
-  is filled in (the coming draft's `start_time`). No date: "No date set on ESPN yet". A date
-  more than a day past removes the list (the draft has happened).
-* **League read**, with its age (`readAgeSeconds` for ESPN, the time of the fill-in for
-  Sleeper); after a week it says to read it again.
-* **Scoring and lineup** (ticked once the settings were read and the scoring confirmed) and
-  **draft spot** (not shown for an auction; when not known it says to set it).
-* **Practice**: ticked when a practice draft started for this league in this browser has
-  finished (the Practice page keeps the league each draft was started for).
-* **Cheat sheet**: ticked when it was printed for this league. The Print button keeps the
-  spot, size, scoring and date the sheet was made for; if any of them differs now the line
-  says what changed ("draft spot was 5, now 10") and links to print again.
-
-All of it is kept in `ontheclock.ready.v1` (ten leagues at most, every field checked on the
-way in). Open while something is left; once everything is done it is one line (tick, date)
-that opens to the list, so it takes about 60 to 80 px and the board starts where it did.
-No reminders, alerts or emails.
-
-## Get ready (#998)
-
-Under "Your league" the board shows a "Get ready for your draft" list for a league that was
-chosen (ESPN or Sleeper; settings that were only typed have no date, read or sheet to check,
-so nothing shows). `clients/src/site/GetReady.tsx` draws it and `clients/src/site/ready.ts`
+Every Prep page has "Your league" in one row: the league by name (never its number), its
+settings, one tag ("3 to do", or "All set") and Change. The tag opens the "Get ready" list
+for a league that was chosen (ESPN or Sleeper; settings that were only typed have no date,
+read or sheet to check, so only what the settings lack is listed). A line that can be fixed
+on the page has a link that opens Change at the right box. `clients/src/site/GetReady.tsx` draws it and `clients/src/site/ready.ts`
 holds the facts and the words. Every line comes from something this browser already holds
 and nothing is asked of ESPN or Sleeper for it:
 
@@ -73,7 +60,8 @@ and nothing is asked of ESPN or Sleeper for it:
 * **League read**, with its age (`readAgeSeconds` for ESPN, the time of the fill-in for
   Sleeper); after a week it says to read it again.
 * **Scoring and lineup** (ticked once the settings were read and the scoring confirmed) and
-  **draft spot** (not shown for an auction; when not known it says to set it).
+  **draft spot** (not shown for an auction). While the league has no draft order it is a note,
+  "Your league hasn't set the draft order yet", and is not counted.
 * **Practice**: ticked when a practice draft started for this league in this browser has
   finished (the Practice page keeps the league each draft was started for); one older than 60
   days is last season's and not counted.
@@ -90,8 +78,9 @@ practice drafts, every field checked on the way in). The league bar keeps the ES
 Sleeper facts itself, so it is the same on every Prep page; a Sleeper league saved before
 this says its read's age and date aren't known and to fill it in again. The Draft page, where
 people land, has one line, "Get ready: 2 things left", linking to the board's list (nothing
-for a league that was only typed or has drafted). Open while something is left; once everything is done it is one line (tick, date)
-that opens to the list, so it takes about 60 to 80 px and the board starts where it did.
+for a league that was only typed or has drafted, and no count for a league never read here).
+The count is what can be done now. Each page reads the marks again when it comes back into
+view. The list is closed until the tag is pressed, so the row stays 60 px high or less.
 No reminders, alerts or emails.
 
 ## What it shows
@@ -114,13 +103,13 @@ No reminders, alerts or emails.
 * **Sleepers and overvalued.** `gap = ADP - value rank` on Sleeper's draft list for the
   format (`LIST_FIELDS`). A label needs a gap of at least 10 picks *and* at least 20% of
   the ADP, so 10 picks counts at pick 30 but not at pick 120.
-* **ADP movers.** The server keeps one dated copy of the list a day (top 400 of each ADP
+* **Moving up & down** (ADP movers). The server keeps one dated copy of the list a day (top 400 of each ADP
   field, 45 days, `adp_history.json` beside the accounts file). A background job
   (`board/snapshots.py`) checks once an hour and keeps today's copy from the projections
   advice already holds, so no page visit is needed and no extra Sleeper reads are made;
   serving a board also keeps one. The board compares the newest copy with the one about a week older. Public data,
   nothing about any account. Empty until there are two days.
-* **My notes.** A tag (Target, Avoid, My sleeper, Watch) and a line of text per player,
+* **My notes.** A tag (Target, Avoid, My bargain, Watch) and a line of text per player,
   per account (`notes.sqlite3`, sealed with the data key when set, at most 400 players,
   500 characters). Deleted with the account (`board-notes` holder). The live panel
   (extension and phone page) reads them once when a draft opens and shows the tag next

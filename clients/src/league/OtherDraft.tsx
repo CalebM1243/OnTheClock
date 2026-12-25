@@ -7,14 +7,8 @@ import type { JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
 import type { TextStore } from "../dashboard/remembered";
-import { countIsOld, hasSeveral, LEAGUES_ID, rememberCount } from "./league-count";
-import {
-  espnLeagueNow,
-  loadChoice,
-  type LeagueChoice,
-  type LeagueFetch,
-  type Platform,
-} from "./load";
+import { countIsOld, hasSeveral, LEAGUES_ID, myUsername, rememberCount } from "./league-count";
+import { espnLeagueNow, type LeagueChoice, type LeagueFetch, type Platform } from "./load";
 import { DRAFTS_KEY, type DraftNote, type KeptDraft } from "./draft-note";
 import { loadAllLeagues } from "./more-loader";
 
@@ -177,7 +171,7 @@ function useFreshList(props: Props): void {
         redraw((n) => n + 1);
         return;
       }
-      const who = loadChoice(storage)?.username ?? null;
+      const who = myUsername(storage);
       void loadAllLeagues()
         .then(async (code) => {
           const mine = await code.loadMyLeagues({ fetch, serverUrl, token }, who);
