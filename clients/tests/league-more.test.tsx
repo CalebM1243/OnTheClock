@@ -58,6 +58,7 @@ describe("the League page's buttons and the More list", () => {
         "trade",
         "waivers",
         "week",
+        "week-recap",
         "whatif",
         "whos-left",
       ].sort(),
@@ -109,7 +110,7 @@ describe("the League page's buttons and the More list", () => {
     const list = screen.getByRole("region", { name: "More" });
     expect(within(list).getByRole("heading", { level: 2, name: "The race" })).toBeTruthy();
     expect(within(list).getByRole("heading", { level: 2, name: "Looking back" })).toBeTruthy();
-    expect(within(list).getAllByRole("button")).toHaveLength(10);
+    expect(within(list).getAllByRole("button")).toHaveLength(11);
     const luck = within(list).getByRole("button", { name: "Luck" });
     expect(luck.textContent).toContain("wins they didn't earn");
     expect(luck.getAttribute("aria-describedby")).toBe("otl-about-luck");

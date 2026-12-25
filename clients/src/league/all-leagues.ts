@@ -4,6 +4,8 @@
  * own This week page asks, and its jobs come from the same functions (this-week.ts), so a
  * card here never says something else than the league's own page. No browser globals here.
  */
+import type { LastWeek } from "./last-week";
+import { askLastWeek } from "./news-day";
 import type { LineupOut, WaiverAdvice } from "../core/api.gen";
 import { outOf } from "./guillotine-week";
 import { deadline, swapPlayers } from "./move-row";
@@ -139,6 +141,9 @@ export type LeagueWeek =
   | {
       readonly kind: "ok";
       readonly work: Work;
+      /** How last week ended, while that is news (read after the rest): `null` once there
+       * is nothing to say. */
+      readonly last?: LastWeek | null | undefined;
       /** The part that didn't load, if one is missing. */
       readonly missing: "lineup" | "waiver moves" | null;
     }
@@ -180,6 +185,22 @@ export async function loadWeek(at: Server, league: MyLeague): Promise<LeagueWeek
       : loadAdvice(fetch, serverUrl, token, leagueId, username),
   ]);
   return weekFrom(lineup, advice);
+}
+
+/** The league's card with how last week ended, once that is read; else as it was. */
+export async function withLastWeek(
+  at: Server,
+  league: MyLeague,
+  week: LeagueWeek,
+  now: () => number,
+): Promise<LeagueWeek> {
+  if (week.kind !== "ok") return week;
+  const { platform, leagueId, username } = league;
+  const last = await askLastWeek(
+    { ...at, platform, leagueId, username: platform === "sleeper" ? (username ?? "") : "" },
+    now,
+  );
+  return { ...week, last };
 }
 
 /** The first kickoff a lineup change has to be made before (ms), `null` without one. */

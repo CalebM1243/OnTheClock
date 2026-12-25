@@ -47,6 +47,10 @@ const DRAWINGS: Record<string, readonly Part[]> = {
     "M22 21v-2a4 4 0 0 0-3-3.87",
     { tag: "circle", cx: "9", cy: "7", r: "4" },
   ],
+  "book-open": [
+    "M12 7v14",
+    "M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z",
+  ],
   "clipboard-list": [
     { tag: "rect", width: "8", height: "4", x: "8", y: "2", rx: "1", ry: "1" },
     "M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2",
@@ -88,6 +92,7 @@ export type IconName =
   | "armchair"
   | "users"
   | "clipboard-list"
+  | "book-open"
   | "chevron-right"
   | "chevron-left"
   | "x"

@@ -163,11 +163,11 @@ class OddsService:
         kept = await self._league(league_id)
         mine = None
         if user:
-            owner = await self._user_id(user)
+            owner = await self.user_id(user)
             mine = kept.owners.get(owner) if owner is not None else None
         return kept.report, mine
 
-    async def _user_id(self, user: str) -> str | None:
+    async def user_id(self, user: str) -> str | None:
         key = user.lower()
         if key not in self._users:
             try:
