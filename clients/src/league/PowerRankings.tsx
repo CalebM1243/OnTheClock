@@ -363,18 +363,18 @@ function PowerPanel(props: TabProps): JSX.Element {
 }
 
 export const POWER_CSS = `
-/* With large text the drawing goes under the place. */
-.otl-yours { display: flex; flex-wrap: wrap; gap: var(--ot-space-3) var(--ot-space-5); align-items: end; padding-bottom: var(--ot-space-4); border-bottom: 1px solid var(--ot-line); }
+/* With large text the chart takes a line of its own. */
+.otl-yours { display: flex; flex-wrap: wrap; gap: var(--ot-space-3) var(--ot-space-5); align-items: flex-end; padding-bottom: var(--ot-space-4); border-bottom: 1px solid var(--ot-line); }
 .ots-card .otl-yours-place { display: flex; flex-direction: column; align-items: flex-start; gap: var(--ot-space-2); margin: 0; }
 .otl-yours-who { display: flex; align-items: center; gap: var(--ot-space-2); color: var(--ot-text-2); font-size: var(--ot-text-sm); font-weight: 600; }
 .otl-yours-place > strong { font-family: var(--ot-font-head); font-size: min(var(--ot-text-big), 18vw); line-height: .9; font-variant-numeric: tabular-nums; }
 .otl-yours-move { font-size: var(--ot-text-sm); font-weight: 700; }
-.otl-yours-chart { flex: 1 1 calc(130 * var(--ot-u)); display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 var(--ot-space-2); max-width: 360px; margin: 0; color: var(--ot-muted); font-size: var(--ot-text-xs); line-height: 1.2; }
+.otl-yours-chart { flex: 1 1 calc(9 * var(--ot-text-xs)); min-width: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 var(--ot-space-2); max-width: 360px; margin: 0; color: var(--ot-muted); font-size: var(--ot-text-xs); line-height: 1.2; }
 .otl-yours-chart > span { grid-column: 1; text-align: right; }
 .otl-yours-chart > span + span { align-self: end; }
 .otl-yours-chart > svg { grid-area: 1 / 2 / 3 / 3; display: block; width: 100%; height: auto; }
 .otl-yours-chart > figcaption { grid-column: 2; display: flex; justify-content: space-between; margin-top: var(--ot-space-1); }
-.otl-yours-facts { flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: var(--ot-space-2) var(--ot-space-5); margin: 0; padding: 0; list-style: none; color: var(--ot-muted); font-size: var(--ot-text-sm); }
+.otl-yours-facts { flex: 0 0 100%; display: flex; flex-wrap: wrap; gap: var(--ot-space-2) var(--ot-space-5); margin: 0; padding: 0; list-style: none; color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .otl-yours-facts strong { display: block; }
 .otl-power-heads { color: var(--ot-muted); font-size: var(--ot-text-xs); }
 .otl-power-heads > p { display: flex; justify-content: flex-end; gap: var(--ot-space-3); margin: 0; text-align: right; }
@@ -429,7 +429,7 @@ export const POWER_CSS = `
 @media ${WIDE_FROM} {
   .otl-yours { display: grid; grid-template-columns: auto minmax(0, 360px) minmax(0, 1fr); column-gap: var(--ot-space-8); align-items: center; }
   .otl-yours-place > strong { font-size: var(--ot-text-giant); }
-  .otl-yours-facts { grid-column: auto; gap: var(--ot-space-3) var(--ot-space-8); }
+  .otl-yours-facts { gap: var(--ot-space-3) var(--ot-space-8); }
   .otl-yours-facts strong { font-size: var(--ot-text-title); }
   .otl-power-heads { columns: calc(1px + var(--ot-large)) 2; column-gap: var(--ot-space-8); }
   .otl-power-heads > p + p { display: flex; max-height: calc(999px - var(--ot-large)); overflow: hidden; }

@@ -205,9 +205,9 @@ describe("the Rivalries tab", () => {
     expect(screen.queryByText("Nemesis")).toBeNull();
     expect(document.body.textContent).not.toContain("(you)");
     expect(screen.getByText(/3 games with managers/)).toBeTruthy();
-    fireEvent.change(screen.getByLabelText("Your team"), { target: { value: "1" } });
+    fireEvent.change(screen.getByLabelText("Team"), { target: { value: "1" } });
     await waitFor(() => expect(highlight("Nemesis")).toMatch(/Team 3.*1-3-1/));
-    fireEvent.change(screen.getByLabelText("Your team"), { target: { value: "3" } });
+    fireEvent.change(screen.getByLabelText("Team"), { target: { value: "3" } });
     await waitFor(() => expect(screen.getByText("Favorite victim")).toBeTruthy());
     expect(store.getItem("ontheclock.league.rivalry-team.v1")).toBe(
       JSON.stringify({ [LEAGUE]: 3 }),
@@ -222,7 +222,7 @@ describe("the Rivalries tab", () => {
     const { container } = render(
       <Rivalries {...props(store, () => Promise.resolve(answer(200, NAMED)))} />,
     );
-    const select = await screen.findByLabelText<HTMLSelectElement>("Your team");
+    const select = await screen.findByLabelText<HTMLSelectElement>("Team");
     expect([...select.options].map((o) => o.text)).toEqual([
       "Little Lambs",
       "Team 2",
@@ -252,7 +252,7 @@ describe("the Rivalries tab", () => {
     store.setItem("ontheclock.league.rivalry-team.v1", JSON.stringify({ [LEAGUE]: 1 }));
     const mine = { ...DATA, myTeam: 3 };
     render(<Rivalries {...props(store, () => Promise.resolve(answer(200, mine)))} />);
-    const select = await screen.findByLabelText<HTMLSelectElement>("Your team");
+    const select = await screen.findByLabelText<HTMLSelectElement>("Team");
     expect(select.value).toBe("3");
     expect(screen.getByRole("heading", { name: "Your record" })).toBeTruthy();
     // Another team's figures are never called yours.
@@ -273,10 +273,10 @@ describe("the Rivalries tab", () => {
         />,
       );
     view(LEAGUE);
-    fireEvent.change(await screen.findByLabelText("Your team"), { target: { value: "3" } });
+    fireEvent.change(await screen.findByLabelText("Team"), { target: { value: "3" } });
     cleanup();
     view("1290208371531350017");
-    const other = await screen.findByLabelText<HTMLSelectElement>("Your team");
+    const other = await screen.findByLabelText<HTMLSelectElement>("Team");
     expect(other.value).toBe("");
   });
 
@@ -292,7 +292,7 @@ describe("the Rivalries tab", () => {
         })}
       />,
     );
-    await screen.findByLabelText("Your team");
+    await screen.findByLabelText("Team");
     expect(asked[0]).toContain("/rivalries?user=someone");
   });
 
