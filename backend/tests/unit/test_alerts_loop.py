@@ -341,7 +341,9 @@ def test_an_empty_seat_nobody_can_fill_now_is_not_an_alert(store: PushStore) -> 
     assert world.sent == []
 
 
-def test_a_second_alert_only_for_a_new_starter_and_never_a_third(store: PushStore) -> None:
+def test_a_new_starter_ruled_out_gets_a_second_alert_and_a_late_one_a_third(
+    store: PushStore,
+) -> None:
     world = World(store, both_sunday(), SUNDAY - timedelta(minutes=80))
     squad = [
         player("A", "BUF", 12.0, "Out"),
@@ -358,11 +360,17 @@ def test_a_second_alert_only_for_a_new_starter_and_never_a_third(store: PushStor
         squad[i] = replace(squad[i], injury="Out")
         world.reads["1"] = Read(week(list(squad), ["A", "C", "E"]))
         world.run_to(world.now)
-    assert len(world.sent) == 2
+    assert len(world.sent) == 3
     assert "Player C is out" in world.bodies[1]
     assert "Player A" not in world.bodies[1]
-    world.run_to(SUNDAY)
-    assert len(world.sent) == 2
+    assert "Player E is out" in world.bodies[2]
+    assert "Player C" not in world.bodies[2]
+    squad[0] = replace(squad[0], injury=None)
+    squad.append(player("G", "BUF", 9.0, "Out"))
+    squad.append(player("H", "MIA", 4.0))
+    world.reads["1"] = Read(week(list(squad), ["A", "C", "E", "G"]))
+    world.run_to(world.now + timedelta(minutes=10))
+    assert len(world.sent) == 3  # never a fourth
 
 
 def test_a_restart_in_the_window_sends_nothing_again(store: PushStore) -> None:

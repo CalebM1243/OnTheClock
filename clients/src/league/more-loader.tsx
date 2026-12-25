@@ -134,7 +134,7 @@ function part<T>(bring: () => Promise<T>, cssOf: (loaded: T) => string) {
       );
     return { here: null, wait };
   };
-  return { load, useIt };
+  return { load, useIt, ifLoaded: (): T | null => here };
 }
 
 const more = part<Pages>(
@@ -159,6 +159,9 @@ const allLeagues = part(
   (module) => module.ALL_LEAGUES_CSS,
 );
 export const loadAllLeagues = allLeagues.load;
+
+/** Read everything again. Where the page of all leagues never loaded, nothing is kept. */
+export const forgetAllLeagues = (): void => allLeagues.ifLoaded()?.forgetWeeks();
 
 /** The page of all leagues, for someone in two or more. */
 export function AllLeaguesPage(props: AllLeaguesProps): JSX.Element {
