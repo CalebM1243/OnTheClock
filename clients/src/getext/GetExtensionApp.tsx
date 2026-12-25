@@ -20,10 +20,13 @@ import {
   type InfoFetch,
   type ShareDeps,
 } from "./load";
+import { NeedsChrome } from "./NeedsChrome";
 
 export interface GetExtensionProps {
   readonly origin: string;
   readonly phone: boolean;
+  /** Safari or Firefox on a computer (`needsChrome`). */
+  readonly chrome?: boolean;
   readonly fetch: InfoFetch;
   readonly share?: ShareDeps["share"] | undefined;
   readonly copy?: ShareDeps["copy"] | undefined;
@@ -85,6 +88,7 @@ export function GetExtensionApp(props: GetExtensionProps): JSX.Element {
           shares no other way. Sleeper leagues need no extension.
         </p>
         {props.phone && <PhoneNotice url={url} share={props.share} copy={props.copy} />}
+        {props.chrome === true && <NeedsChrome class="ote-phone" url={url} copy={props.copy} />}
         <p>
           <a class="ot-btn ote-download" href={`./${ZIP_NAME}`} download>
             Download the extension

@@ -12,6 +12,16 @@ interface Doubtful {
   readonly statusChanged?: boolean;
 }
 
+/** A Sleeper waiver answer's player as the pages print him: with the Lineup tab's numbers
+ * for this week where the server sent them (`shown`). For print only: the advice was made
+ * from the plain ones. */
+export function asShown<T extends Doubtful>(
+  player: T & { readonly shown?: Pick<Doubtful, "projected" | "counted"> },
+): T {
+  if (player.shown === undefined) return player;
+  return { ...player, projected: player.shown.projected, counted: player.shown.counted ?? null };
+}
+
 /** The number the advice uses: what a doubtful player counts for, else his projection.
  * Showing it as the main number keeps "sit 16.7, start 10.4" from looking like a mistake. */
 export function shownPoints(player: Doubtful): number {

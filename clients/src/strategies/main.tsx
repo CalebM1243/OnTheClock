@@ -1,24 +1,17 @@
 /** The strategies page: glue between the browser and `StrategiesApp`. */
-import { DASHBOARD_CSS } from "../dashboard/styles";
-import { STATS_CSS } from "../stats/styles";
-import { SITE_NAV_CSS } from "../ui/SiteNav";
+import type { Strategies } from "../core/api.gen";
+import { drawnData, start } from "../site/drawn";
 import { StrategiesApp } from "./StrategiesApp";
-import { STRATEGIES_CSS } from "./styles";
-import { render } from "../site/mount";
 
 const host = document.getElementById("app");
 if (host !== null) {
-  const style = document.createElement("style");
-  // The dashboard's styles for the key form, the stats page's for the cards and
-  // charts, then this page's own.
-  style.textContent = DASHBOARD_CSS + STATS_CSS + STRATEGIES_CSS + SITE_NAV_CSS;
-  document.head.append(style);
-  render(
+  start(
+    host,
     <StrategiesApp
+      drawn={drawnData() as Strategies | null}
       serverUrl={location.origin}
       storage={localStorage}
       fetch={(url, init) => fetch(url, init)}
     />,
-    host,
   );
 }

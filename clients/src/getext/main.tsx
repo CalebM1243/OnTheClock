@@ -2,7 +2,7 @@
 import { DASHBOARD_CSS } from "../dashboard/styles";
 import { STATS_CSS } from "../stats/styles";
 import { GetExtensionApp } from "./GetExtensionApp";
-import { isPhone } from "./load";
+import { isPhone, needsChrome } from "./load";
 import { GETEXT_CSS } from "./styles";
 import { render } from "../site/mount";
 
@@ -19,10 +19,12 @@ if (host !== null) {
     typeof navigator.clipboard?.writeText === "function"
       ? (text: string) => navigator.clipboard.writeText(text)
       : undefined;
+  const phone = isPhone(navigator.userAgent, matchMedia("(pointer: coarse)").matches);
   render(
     <GetExtensionApp
       origin={location.origin}
-      phone={isPhone(navigator.userAgent, matchMedia("(pointer: coarse)").matches)}
+      phone={phone}
+      chrome={needsChrome(navigator.userAgent, phone)}
       fetch={(url) => fetch(url)}
       share={share}
       copy={copy}

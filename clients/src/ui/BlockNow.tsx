@@ -10,9 +10,6 @@ import { clockText } from "../core/format";
 import type { OnBlockView, PanelView } from "../core/view";
 import { BEAT, useMove } from "./motion";
 
-/** In place of the name of a player the sheet does not have. */
-export const NOT_LISTED = "A player not on our list";
-
 /** Where the block card says which of its parts has to stay in view. */
 export const BlockCardRef = createContext<(part: Element | null) => void>(() => undefined);
 
@@ -51,7 +48,7 @@ export function BlockNow(props: {
   const { block } = props;
   const price = useMove<HTMLSpanElement>(block.playerId, BEAT);
   const left = block.secondsLeft;
-  const name = block.name ?? NOT_LISTED;
+  const name = block.name ?? block.stranger;
   return (
     <button
       type="button"

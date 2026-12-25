@@ -363,6 +363,9 @@ function Notes(props: { readonly league: TradeLeagueOut }): JSX.Element {
   const sourceLine = weeklySourceText(props.league.weeklySource);
   return (
     <div class="otl-trade-notes">
+      {(props.league.notes ?? []).map((note) => (
+        <p key={note}>{note}</p>
+      ))}
       {sourceLine !== "" && <p>{sourceLine}</p>}
       {deadline !== null && <p role="status">{deadline}</p>}
     </div>

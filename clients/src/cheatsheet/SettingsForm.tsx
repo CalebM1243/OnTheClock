@@ -101,7 +101,7 @@ function Fields(props: {
   return (
     <>
       <label>
-        Platform scoring
+        Your league is on
         <select
           value={setup.platform}
           onChange={(e) =>

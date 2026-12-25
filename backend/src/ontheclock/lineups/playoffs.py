@@ -26,16 +26,32 @@ WAIT_SECONDS = 6.0
 
 def playoffs_of(bracket: BracketReport | None, team: int, week: int) -> Playoffs | None:
     """``team``'s week ``week`` in ``bracket``; ``None`` when no label would be sure."""
-    if bracket is None or bracket.two_week or bracket.week != week or bracket.round == "done":
+    if bracket is None or bracket.two_week:
+        return None
+    if bracket.round == "done":
+        return _final_played(bracket, team) if bracket.final_week == week else None
+    if bracket.week != week:
         return None
     mine = next((t for t in bracket.teams if t.team == team), None)
     if mine is None:
         return None
+    if mine.out_round == bracket.round:
+        # It lost this week's game, before the others were decided: it played it all the same.
+        return Playoffs(bracket.round, "in", bracket.round == "final")
     # Somebody lost in a round before this one, so this isn't the first.
-    first = all(t.out_round is None for t in bracket.teams)
+    first = all(t.out_round in (None, bracket.round) for t in bracket.teams)
     return _label(
         bracket.round, still_in=mine.state == "in", opponent=mine.opponent, first_round=first
     )
+
+
+def _final_played(bracket: BracketReport, team: int) -> Playoffs | None:
+    """The week of a final that is decided: both finalists still played for the title in it."""
+    mine = next((t for t in bracket.teams if t.team == team), None)
+    if mine is None:
+        return None
+    played = mine.state == "champion" or mine.out_round == "final"
+    return Playoffs("final", "in" if played else "out", True)
 
 
 def _label(
@@ -81,6 +97,19 @@ class PlayoffWeek:
         return kind == 2 or (kind == 1 and self.round_index >= self.rounds - 1)
 
 
+def _undecided(raw: object, round_: int) -> object:
+    """The bracket as it stood while ``round_`` (Sleeper's ``r``, 1 is the first) was played.
+    The site names winners before the week is over, and the week stays what it was."""
+    if not isinstance(raw, list):
+        return raw
+    return [
+        {**g, "w": None, "l": None}
+        if isinstance(g, dict) and isinstance(r := g.get("r"), int) and r >= round_
+        else g
+        for g in raw
+    ]
+
+
 def playoffs_from_games(raw: object, team: int, at: PlayoffWeek) -> Playoffs | None:
     """``team``'s label from the league's own bracket (``winners_bracket``) and nothing
     else: the same as :func:`playoffs_of` gives after reading every week of the season.
@@ -91,13 +120,16 @@ def playoffs_from_games(raw: object, team: int, at: PlayoffWeek) -> Playoffs | N
         # Seeds only break ties and pair a round not yet drawn, neither of which is
         # asked for here, so the teams' order doesn't matter.
         parsed = field_from_sleeper(
-            raw, seed={t: i for i, t in enumerate(at.teams)}, reseed=False, week_counts=()
+            _undecided(raw, at.round_index + 1),
+            seed={t: i for i, t in enumerate(at.teams)},
+            reseed=False,
+            week_counts=(),
         )
     except ValueError:
         return None
     field = parsed.field
     if field is None:
-        return None  # the final is decided
+        return None  # the season's last round is behind this week
     if field.rounds != at.rounds or field.round_index != at.round_index:
         return None  # it is behind, or not the bracket the settings describe
     if len(field.teams()) + len(parsed.out) != at.field:

@@ -264,6 +264,13 @@ describe("choosing a league on the League page", () => {
     );
   });
 
+  it("the phone's league button says which league it is, then what it does", async () => {
+    const store = new Store();
+    saveChoice(store, { leagueId: ONE, username: "me", name: "Office League" });
+    view(store, server().fetch);
+    await screen.findByRole("button", { name: "Office League. Choose another league" });
+  });
+
   it("fills in the name of a league saved without one", async () => {
     const store = new Store();
     saveChoice(store, { leagueId: ONE, username: "me" });
@@ -369,8 +376,7 @@ describe("review fixes", () => {
     const list = await screen.findByRole("list", { name: "Your leagues" });
     expect(urls.filter((u) => u.includes("/users/me/leagues")).length).toBeGreaterThan(0);
     const marked = (label: RegExp): string | null =>
-      screen.getByRole("button", { name: label }).getAttribute("aria-pressed");
-    expect(list).toBeTruthy();
+      within(list).getByRole("button", { name: label }).getAttribute("aria-pressed");
     expect(marked(/Office League/)).toBe("true");
     expect(marked(/Chopped/)).toBe("false");
   });

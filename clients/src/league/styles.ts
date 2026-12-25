@@ -2,7 +2,7 @@
  * shared site look (site/base.ts). The keeper and cheat sheet pages reuse the form,
  * table and button rules here. */
 import { TWO_FROM, WIDE_FROM } from "../site/wide";
-import { SIDEWAYS } from "../ui/SiteNav";
+import { SIDEWAYS, UPRIGHT } from "../ui/SiteNav";
 import { PLAYER_PIC_CSS } from "../ui/player-pic.styles";
 import { NEWS_CSS } from "./news.styles";
 import { TEAM_CSS } from "./team.styles";
@@ -72,10 +72,39 @@ export const LEAGUE_CSS = `
 .otl-bar-text p span { display: inline-block; max-width: 100%; color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .otl-bar-line .ot-btn { flex: none; }
 .ots-cardshare-open { align-self: flex-start; margin-top: var(--ot-space-3); }
+.otl-bar-note { margin: 0; color: var(--ot-muted); font-size: var(--ot-text-sm); }
+.otl-headpick, .otl-back-title { display: none; }
+@media (max-width: 720px) {
+  .ots-frame:has(.otl-headpick) { position: relative; }
+  .ots-frame .otl-headpick { display: inline-flex; align-items: center; gap: var(--ot-space-1); position: absolute; top: var(--ot-space-5); right: var(--ot-space-5); min-height: var(--ot-control); max-width: min(55%, 100% - 4.4 * var(--ot-text-lg) - 70px, 100% - 3.3 * min(var(--ot-text-title), 12vw) - 52px); padding: 0 var(--ot-space-3); border: 1px solid var(--ot-line-strong); border-radius: var(--ot-radius-md); background: var(--ot-raised); color: var(--ot-text); font: inherit; font-size: var(--ot-text-sm); font-weight: 600; cursor: pointer; }
+  .otl-headpick span::after { content: attr(data-name); }
+  .otl-headpick span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .otl-headpick svg { flex: none; transform: rotate(90deg); }
+  .otl-bar-text p, .otl-bar-line > .ot-btn { display: none; }
+}
+@media ${UPRIGHT} {
+  /* The chosen tab says the page's name just below: the title is there to be heard, and takes
+     no room. A page the tabs don't name has it in the row that leads back. */
+  .otl-bar-text > .ots-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .otl-bar-line:not(:has(.otl-old-read)) { position: absolute; }
+  .otl-bar:not(:has(> .otl-back, > .ots-card:not(dialog), .otl-old-read)) { margin-bottom: calc(-1 * var(--ot-space-4) - var(--ot-space-1)); }
+  /* The league's name is the page's own: beside the mark, in the title's letters. */
+  .ots-frame .otl-headpick { right: auto; left: calc(var(--ot-space-5) + 26px); max-width: calc(100% - 2 * var(--ot-space-5) - 26px); padding: 0 var(--ot-space-2); border: 0; background: none; box-shadow: none; font: 700 min(var(--ot-text-title), 12vw)/1.2 var(--ot-font-head); }
+  .ots-frame .otl-headpick svg { width: 20px; height: 20px; }
+  :root:not([data-known]) .ots-header[data-here]:has(~ * .otl-headpick) .ot-brand-name { visibility: hidden; }
+  .otl-back-to { display: none; }
+  .ots-frame .otl-back { max-width: 100%; }
+  .ots-frame .otl-back:has(.otl-back-title):hover:not(:disabled) { text-decoration: none; }
+  .ots-frame .otl-back .otl-back-title { display: block; min-width: 0; text-align: left; white-space: normal; font: 700 var(--ot-text-title)/1.1 var(--ot-font-head); color: var(--ot-text); overflow-wrap: anywhere; }
+}
+@media (max-width: 520px) { .otl-bar.otl-bar:not(:has(> .otl-back, > .ots-card:not(dialog), .otl-old-read)) { margin-bottom: calc(-1 * var(--ot-space-3) - var(--ot-space-1)); } }
+@media (max-width: 520px) { .ots-frame .otl-headpick { top: var(--ot-space-3); left: calc(var(--ot-space-3) + 26px); max-width: calc(100% - 2 * var(--ot-space-3) - 26px); } }
 /* A phone on its side: the page's name, the league and "Switch league" on one line. */
 @media ${SIDEWAYS} {
   /* "Back to More" stands right under the tabs, where "More" leads to the same list. */
   .ots-frame .otl-stick ~ .otl-back { display: none; }
+  /* The league's name stays inside the header, which is lower here. */
+  .ots-frame .otl-headpick { top: calc(env(safe-area-inset-top, 0px) + 2px); }
   /* "Back to All leagues" keeps its place, at the start of the line. */
   .otl-bar { flex-flow: row wrap; align-items: center; }
   .ots-frame .otl-bar > .otl-back { align-self: center; margin-block: 0; }
@@ -119,6 +148,16 @@ export const LEAGUE_CSS = `
 .otl-stale p { color: var(--ot-text-2); }
 .ots-status.otl-stale button { border: 1px solid var(--ot-line-strong); background: var(--ot-btn); box-shadow: var(--ot-btn-shadow); color: var(--ot-text); font-size: var(--ot-text-sm); font-weight: 600; }
 .ots-card .otl-note { color: var(--ot-muted); font-size: var(--ot-text-sm); margin: var(--ot-space-3) 0 0; }
+section.otl-over { border-color: var(--ot-bad); border-width: 2px; background: linear-gradient(var(--ot-bad-bg) 0 0) var(--ot-surface); flex: 0 0 auto; }
+section.otl-over h2 { margin: 0; color: var(--ot-bad); }
+.otl-over > p { margin: var(--ot-space-2) 0 0; }
+.otl-over-list { list-style: none; margin: var(--ot-space-3) 0 0; padding: 0; display: flex; flex-direction: column; gap: var(--ot-space-3); }
+.otl-over-row { display: flex; align-items: center; gap: var(--ot-space-3); min-width: 0; }
+.otl-over-row .op-lead { margin-right: 0; }
+.otl-over-words { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.otl-after { margin: var(--ot-space-2) 0 0; font-size: var(--ot-text-lg); }
+.otl-overpage { display: flex; flex-direction: column; gap: var(--ot-space-3); min-width: 0; }
+.otl-overpage > .otl-lineup.otl-lineup, .otl-overpage > .otl-wv.otl-wv { margin-top: 0; }
 .otl-tabs button { flex: 1 1 auto; padding: 0 var(--ot-space-1); }
 @media ${WIDE_FROM} { .otl-tabs button { flex: none; padding: 0 var(--ot-space-5); } }
 .otl-menu { display: flex; flex-direction: column; gap: var(--ot-space-4); }
