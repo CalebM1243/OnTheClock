@@ -24,7 +24,7 @@ import { count, longDate, pct, points, REPO_URL, seconds, signed } from "./words
 function SourceLink(props: { readonly path: string }): JSX.Element {
   return (
     <a class="ots-source" href={REPO_URL + props.path} rel="noreferrer noopener" target="_blank">
-      The test behind this number
+      The test behind these numbers
     </a>
   );
 }

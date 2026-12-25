@@ -23,7 +23,7 @@ export const STRATEGIES_CSS = `
 .otg-key .otg-less { color: var(--ot-loss); } .otg-key .otg-more { color: var(--ot-gain); }
 .otg-group h3 { margin: 0 0 var(--ot-space-2); font: 700 var(--ot-text-lg)/1.2 var(--ot-font-head); }
 .otg-count { color: var(--ot-muted); font-weight: 400; margin-left: 4px; }
-.otg-rows { display: flex; flex-direction: column; }
+.otg-rows { container-type: inline-size; display: flex; flex-direction: column; }
 .ots-frame .otg-row { margin: 0; border-top: 1px solid var(--ot-line); }
 .ots-frame .otg-row:first-child { border-top: 0; }
 .otg-row > summary { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; align-items: center; gap: 4px 10px; min-height: 60px; box-sizing: border-box; padding: 10px 0; cursor: pointer; line-height: 1.3; }
@@ -33,7 +33,7 @@ export const STRATEGIES_CSS = `
 .otg-bars { grid-column: 2 / -1; position: relative; display: grid; gap: 3px; align-content: center; height: 19px; }
 .otg-bars::before { content: ""; position: absolute; left: var(--zero); top: 0; bottom: 0; width: 1px; background: var(--ot-axis); }
 .otg-bars i { position: relative; height: 8px; border-radius: 2px; min-width: 2px; } .otg-bars .otg-less { background: var(--ot-loss); } .otg-bars .otg-more { background: var(--ot-gain); }
-@media (min-width: 760px) {
+@container (min-width: 45em) {
   .otg-row > summary { grid-template-columns: 20px 190px minmax(0, 1fr) 215px 104px; }
   .otg-bars { grid-area: 1 / 3; } .otg-effects { grid-area: 1 / 4; } .otg-row > summary > .otg-verdict { grid-area: 1 / 5; justify-self: end; }
 }

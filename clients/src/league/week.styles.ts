@@ -83,8 +83,8 @@ export const WEEK_CSS = `
   .ots-card .otl-group { margin-top: 0; }
   .ots-card.otl-match { gap: var(--ot-space-1); }
   /* The first job's name and points stand over the bottom bar when the page opens. */
-  .otl-weekpage > .otl-match > .otl-note:not([data-moved="true"]):has(+ .otl-seeboth) { padding-right: 9.5em; }
-  .ots-frame .otl-weekpage > .otl-match > .otl-note:not([data-moved="true"]) + .otl-seeboth { margin-block: calc(-24px - var(--ot-space-1)) -4px; }
+  .otl-weekpage > .otl-match > .otl-note:not([data-moved="true"]):has(+ .otl-seeboth) { padding-right: max(0px, 9.5em - var(--ot-large)); }
+  .ots-frame .otl-weekpage > .otl-match > .otl-note:not([data-moved="true"]) + .otl-seeboth { margin-block: min(0px, var(--ot-large) - 24px - var(--ot-space-1)) -4px; }
   .ots-frame .otl-weekmain > .otl-week:not(.otl-flat) { padding-top: var(--ot-space-3); gap: var(--ot-space-1); }
   /* How old the answer is stands in the fold ("About these numbers"); here it is only read out. */
   .otl-weeknotice:not(:has(> div)) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -158,6 +158,11 @@ export const WEEK_CSS = `
   .otl-half-out .otl-half-words { flex-direction: column; flex-wrap: nowrap; align-items: flex-start; gap: 2px; }
 }
 .otl-job-right { display: flex; flex-direction: column; align-items: flex-end; flex: none; min-width: 76px; max-width: 116px; text-align: right; }
+/* Large text: his name takes the whole line, what it is worth stands under it. */
+@container (max-width: 14em) {
+  .ots-frame .ots-card .otl-job-main { flex-basis: 100%; }
+  .ots-frame .ots-card .otl-job-right { flex: 1 1 auto; flex-flow: row wrap; align-items: baseline; justify-content: flex-end; gap: 0 var(--ot-space-2); max-width: none; }
+}
 .otl-job-pts { font-family: var(--ot-font-head); font-size: var(--ot-text-lg); line-height: 1.15; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .otl-starters { position: relative; display: flex; flex-direction: column; gap: var(--ot-space-2); min-width: 0; }
 .otl-starters p { margin: 0; }
@@ -184,7 +189,7 @@ export const WEEK_CSS = `
 /* A small phone during games: the first row of points stays above the bottom bar. */
 @media (max-width: 520px) { .otl-starters[data-scores="true"] { gap: var(--ot-space-1); padding-top: var(--ot-space-2); } .otl-starters[data-scores="true"] .otl-face-pts { line-height: 1; } }
 /* Game day: rows of five, each with his points under him. */
-.otl-starters[data-scores="true"] .otl-faces { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); row-gap: var(--ot-space-2); }
+.otl-starters[data-scores="true"] .otl-faces { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(20%, 3.4 * var(--ot-text-sm)), 1fr)); row-gap: var(--ot-space-2); }
 .otl-starters[data-scores="true"] .otl-faces li { flex-direction: column; justify-content: flex-start; width: auto; height: auto; }
 .otl-starters[data-scores="true"] .op-pic, .otl-starters[data-scores="true"] .otl-nobody { --d: 44px; }
 .otl-starters[data-scores="true"] .op-logo { right: -4px; width: 18px; height: 18px; }
@@ -248,15 +253,15 @@ export const WEEK_CSS = `
   .otl-match > .otl-chance { grid-area: 3 / 1; }
   .otl-match > .otl-odds-line { grid-area: 2 / 2; line-height: 1.4; }
   .otl-match > .otl-left { grid-area: 3 / 2; }
-  .otl-mside-pts { font-size: var(--ot-text-giant); }
+  .otl-mside-pts { font-size: min(var(--ot-text-giant), max(96px, 8.5vw)); }
   .otl-crest { width: 44px; height: 44px; font-size: var(--ot-text-md); }
   .otl-mside-name { font-size: var(--ot-text-md); }
   .ots-card.otl-match > .otl-odds-line strong { display: block; margin: 0 0 var(--ot-space-1); font-size: var(--ot-text-display); }
   .ots-card.otl-match[data-stage="final"] > .otl-odds-line strong { font-size: var(--ot-text-big); }
   .otl-match:has(> .otl-seeboth) > .otl-odds-line:not(:has(~ .otl-left)) { grid-row-end: auto; }
-  .otl-match:has(> .otl-seeboth) > .otl-left { padding-right: 148px; }
+  .otl-match:has(> .otl-seeboth) > .otl-left { padding-right: max(0px, 11.4 * var(--ot-text-sm) - var(--ot-large)); padding-bottom: min(var(--ot-control), var(--ot-large)); }
   .otl-match .otl-moved { margin-left: 0; }
-  .ots-frame .otl-match > .otl-seeboth { grid-area: 3 / 2; justify-self: end; margin: 0; }
+  .ots-frame .otl-match > .otl-seeboth { grid-area: 3 / 2; justify-self: end; margin: min(var(--ot-control), var(--ot-large)) 0 0; }
 }
 .otl-match[data-title] .otl-vs { display: none; }
 `;

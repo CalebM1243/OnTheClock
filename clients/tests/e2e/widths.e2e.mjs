@@ -204,7 +204,7 @@ try {
             if (pathname.endsWith("/lineup")) return route.fulfill({ json: lineupAdvice() });
             if (!pathname.endsWith("/waivers")) return route.fulfill({ status: 404, body: "{}" });
             await asked;
-            return route.fulfill({ json: { ...waiverAdvice(), irReturns: [] } });
+            return route.fulfill({ json: waiverAdvice() });
         });
         await page.reload();
         await page.locator(".otl-job").first().waitFor();

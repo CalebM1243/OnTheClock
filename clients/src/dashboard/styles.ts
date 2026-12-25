@@ -10,7 +10,7 @@ html, body { height: 100%; }
 #app { height: 100dvh; display: flex; justify-content: center; }
 /* The headline font is narrow, so the panel's one name and one number can be the page's sizes. */
 #app { --otc-name: var(--ot-text-display); --otc-key: var(--ot-text-display); --otc-face: 72px; }
-#app > .otc { max-width: 880px; }
+#app > .otc { --otc-u: var(--ot-u, 1px); max-width: 880px; overflow-y: auto; }
 #app > .otc[data-rails="team"], #app > .otc[data-rails="both"] { max-width: 1440px; }
 @media (min-width: 560px) { #app:has(> .otc) { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); box-sizing: border-box; } }
 .otd-setup { width: 100%; max-width: 440px; margin: auto; padding: 32px 22px; box-sizing: border-box; display: flex; flex-direction: column; gap: 18px; }
@@ -21,14 +21,10 @@ html, body { height: 100%; }
 .otd-setup label { display: flex; flex-direction: column; gap: 6px; font-weight: 600; font-size: var(--ot-text-sm); color: var(--ot-text); }
 .otd-setup small { font-weight: 400; color: var(--ot-muted); }
 .otd-setup input { height: 48px; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-field); background: var(--ot-inset); color: var(--ot-text); padding: 0 14px; font: inherit; }
-.otd-setup button { height: 50px; border-radius: var(--ot-radius-md); border: 0; background: var(--ot-accent); color: var(--ot-accent-ink); font: inherit; font-weight: 700; cursor: pointer; }
-/* The person's own league is the way in: the link box steps back to a second choice. */
-.otd-setup:has(.otd-follow-league, .otd-espn h2) button[type="submit"] { background: var(--ot-raised); color: var(--ot-text); border: 1px solid var(--ot-line-strong); }
-.otd-who-foot { display: flex; flex-direction: column; gap: var(--ot-space-2); padding-top: var(--ot-space-3); border-top: 1px solid var(--ot-line); }
-.otd-who-foot .otd-google { height: var(--ot-control); background: transparent; color: var(--ot-link); font-weight: 600; justify-content: flex-start; }
+.otd-setup button { min-height: 50px; border-radius: var(--ot-radius-md); border: 0; background: var(--ot-accent); color: var(--ot-accent-ink); font: inherit; font-weight: 700; cursor: pointer; }
 .otd-espn { display: flex; flex-direction: column; gap: 8px; }
 .otd-espn h2 { margin: 0; font-size: var(--ot-text-base); color: var(--ot-text); }
-.otd-setup .otd-espn button { height: auto; min-height: 50px; padding: 10px 14px; overflow-wrap: anywhere; }
+.otd-setup .otd-espn button { padding: 10px 14px; overflow-wrap: anywhere; }
 .otd-espn button small { display: block; color: inherit; }
 .otd-problem { color: var(--ot-bad); font-size: var(--ot-text-sm); }
 .otd-google { display: flex; align-items: center; justify-content: center; height: 50px; border-radius: var(--ot-radius-md); background: var(--ot-text); color: var(--ot-bg); font-weight: 700; text-decoration: none; }

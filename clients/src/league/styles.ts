@@ -114,7 +114,7 @@ export const LEAGUE_CSS = `
 .otl-sure-fold > summary { gap: 0 var(--ot-space-1); }
 .otl-sure { margin: 0 0 var(--ot-space-3); font-size: var(--ot-text-sm); color: var(--ot-text-2); font-weight: 600; }
 .otl-slow { color: var(--ot-muted); }
-.otl-draft-links { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+.otl-draft-links { display: flex; flex-wrap: wrap; gap: 11px; }
 .otl-stale p { color: var(--ot-text-2); }
 .ots-status.otl-stale button { border: 1px solid var(--ot-line-strong); background: var(--ot-btn); box-shadow: var(--ot-btn-shadow); color: var(--ot-text); font-size: var(--ot-text-sm); font-weight: 600; }
 .ots-card .otl-note { color: var(--ot-muted); font-size: var(--ot-text-sm); margin: var(--ot-space-3) 0 0; }

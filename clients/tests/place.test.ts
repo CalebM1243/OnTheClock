@@ -83,6 +83,16 @@ it("knows the place after a reload, when what history was told as the page went 
   expect(placeBefore()).toBe(0);
 });
 
+it("leaves alone the place another page kept", () => {
+  keepPlace(0);
+  at(900);
+  dispatchEvent(new Event("pagehide"));
+  history.replaceState(null, "", "/strategies/");
+  openedBy("reload");
+  expect(placeBefore()).toBe(0);
+  history.replaceState(null, "", "/");
+});
+
 it("a page reloaded at its top stays there, whatever was noted before", () => {
   keepPlace(0);
   dispatchEvent(new Event("pagehide"));

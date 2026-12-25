@@ -15,7 +15,7 @@ export const ACCOUNT_CSS = `
   .ots-cards2 > .ota-slot ~ * { margin-left: calc(50% + var(--ot-space-2)); }
 }
 .ots-card p { color: var(--ot-text-2); }
-.ota-facts { display: grid; grid-template-columns: minmax(120px, 16em) minmax(0, 1fr); gap: var(--ot-space-2) var(--ot-space-4); margin: 0 0 var(--ot-space-3); }
+.ota-facts { display: grid; grid-template-columns: minmax(120px, 16em) minmax(9em, 1fr); gap: var(--ot-space-2) var(--ot-space-4); margin: 0 0 var(--ot-space-3); }
 /* A phone has no room for two columns: each value goes under its name. */
 @media (max-width: 520px) { .ota-facts { grid-template-columns: minmax(0, 1fr); gap: 2px; } .ota-facts dd + dt { margin-top: var(--ot-space-3); } }
 /* Counts stay beside their names at every width. */

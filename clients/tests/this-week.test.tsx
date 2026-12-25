@@ -982,7 +982,19 @@ describe("This week on a computer: the pickups beside the lineup moves (issue #1
     expect(listed("otl-pickups-title")).toBeGreaterThan(0);
     expect(screen.getAllByRole("link", { name: "Open Sleeper" })).toHaveLength(1);
     const main = document.querySelector(".otl-weekmain");
-    expect(main?.textContent).toMatch(/\d changes to make/);
+    expect(main?.textContent).toMatch(/\d changes to make, pickups included/);
+  });
+
+  it("says who must leave injured reserve with the pickups, so the lineup moves stay put", async () => {
+    const [move] = ADVICE.moves;
+    if (move === undefined) throw new Error("no pickup to copy");
+    const back = { player: move.add, drop: null, toIr: null, noRoom: false };
+    app(ok(LINEUP, { ...ADVICE, moves: [], streams: [], irReturns: [back] }));
+    await screen.findByText("Your starters");
+    expect(listed("otl-week-title")).toBe(2);
+    expect(listed("otl-pickups-title")).toBe(1);
+    expect(screen.getByText(/out of IR/).closest("section")?.textContent).toMatch(/^Pickups/);
+    expect(document.querySelector(".otl-weekmain")?.textContent).not.toMatch(/pickups included/);
   });
 
   it("keeps the pickups' place while they are on their way, and the starters wait", async () => {
@@ -992,6 +1004,7 @@ describe("This week on a computer: the pickups beside the lineup moves (issue #1
     );
     await screen.findByText("Pickups");
     expect(screen.getByText("Reading your waiver moves…")).toBeTruthy();
+    expect(document.querySelector(".otl-weekside .ots-skel")).toBeNull();
     expect(screen.queryByText("Your starters")).toBeNull();
   });
 

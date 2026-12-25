@@ -42,7 +42,9 @@ export const PAGE_PANEL_CSS = `${PANEL_CSS}
   ${PANEL} .otc-body { container-type: size; padding-block: 8px; }
   ${PANEL} ${TWO} { display: grid; grid-template-columns: minmax(0, 45fr) minmax(0, 55fr); gap: 0 12px; align-items: start; }
   ${PANEL} ${TWO} > * { grid-column: 2; }
-  ${LEAD.map((lead) => `${PANEL} ${TWO}${lead}`).join(", ")} { order: 0; grid-column: 1; grid-row: 1 / span 30; position: sticky; top: 0; box-sizing: border-box; max-height: 100cqh; margin: 0; padding: 8px 12px 10px; overflow-y: auto; scrollbar-width: none; --otc-name: 28px; --otc-key: 28px; --otc-face: 52px; }
+  ${LEAD.map((lead) => `${PANEL} ${TWO}${lead}`).join(", ")} { order: 0; grid-column: 1; grid-row: 1 / span 30; position: sticky; top: 0; box-sizing: border-box; max-height: 100cqh; margin: 0; padding: 8px 12px 10px; overflow-y: auto; scrollbar-width: none; --otc-name: calc(28 * var(--otc-u)); --otc-key: calc(28 * var(--otc-u)); --otc-face: 52px; }
+  /* It scrolls when it is too tall; its lines never press together. */
+  ${LEAD.map((lead) => `${PANEL} ${TWO}${lead} > *`).join(", ")} { flex-shrink: 0; }
   /* The money is last beside a player up for bids: the clock says what is left. */
   ${PANEL} ${TWO}:has(> .otc-block, ${PUT_UP}) > .otc-money-card { order: 1; margin-top: 12px; }
   ${PANEL} ${TWO} > .otc-dynasty { margin-bottom: 8px; padding: 8px 12px; }
@@ -56,8 +58,8 @@ export const PAGE_PANEL_CSS = `${PANEL_CSS}
   ${PANEL} .otc-fade[data-open] .otc-finder ~ .otc-nominate { display: none; }
   ${PANEL} ${TWO} .otc-row { min-height: 0; padding-block: 7px; }
   ${PANEL} ${TWO} .otc-row-head { padding-bottom: 4px; white-space: nowrap; }
-  ${PANEL} ${TWO} .otc-table[data-cols="options"] :is(.otc-row, .otc-row-head) { grid-template-columns: 16px minmax(0, 1fr) 52px 52px; }
-  ${PANEL} ${TWO} .otc-table[data-cols="options-plain"] :is(.otc-row, .otc-row-head) { grid-template-columns: 16px minmax(0, 1fr) 52px; }
+  ${PANEL} ${TWO} .otc-table[data-cols="options"] :is(.otc-row, .otc-row-head) { grid-template-columns: calc(4px + 12 * var(--ot-u)) minmax(0, 1fr) calc(24px + 28 * var(--ot-u)) calc(24px + 28 * var(--ot-u)); }
+  ${PANEL} ${TWO} .otc-table[data-cols="options-plain"] :is(.otc-row, .otc-row-head) { grid-template-columns: calc(4px + 12 * var(--ot-u)) minmax(0, 1fr) calc(24px + 28 * var(--ot-u)); }
   ${PANEL} ${TWO} .otc-plan-row { grid-template-columns: 16px minmax(0, 1fr) 52px; padding-block: 6px; }
   ${PANEL} ${TWO} .otc-head-short { display: inline; }
   /* On the shortest screens two rows still show whole in a wider font. */

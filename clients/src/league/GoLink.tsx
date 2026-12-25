@@ -47,6 +47,8 @@ export function GoLink(props: {
   readonly go: Go | undefined;
   /** How many changes are listed above it, said from two up. */
   readonly changes?: number;
+  /** Some of them are the pickups, in the card beside this one. */
+  readonly others?: boolean;
   /** No amber: something else on the page is the next step, or the change is a poor one. */
   readonly plain?: boolean;
   readonly onGo?: () => void;
@@ -59,7 +61,11 @@ export function GoLink(props: {
   const { changes = 0 } = props;
   return (
     <div ref={box} class="otl-go" data-sticking={sticking}>
-      {changes > 1 && <p class="otl-go-count">{changes} changes to make</p>}
+      {changes > 1 && (
+        <p class="otl-go-count">
+          {changes} changes to make{props.others === true && ", pickups included"}
+        </p>
+      )}
       <a
         class="ot-btn"
         data-kind={props.plain === true ? undefined : "primary"}

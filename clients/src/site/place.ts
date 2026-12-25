@@ -54,12 +54,13 @@ function noted(state: unknown): number {
 }
 
 /** What `history.replaceState` says as a page is reloaded is lost in Chrome (that the browser
- * should not scroll is not), so for a reload the place is in this tab's own storage too. */
+ * should not scroll is not), so for a reload the place is in this tab's own storage too, with the page it belongs to: a page
+ * that ends without a word (a crash) must not take the place of the one before it. */
 const RELOAD = "ontheclock.place";
 
 function keepForReload(y: number): void {
   try {
-    sessionStorage.setItem(RELOAD, String(y));
+    sessionStorage.setItem(RELOAD, `${y} ${location.pathname}`);
   } catch {
     // Blocked: a reload starts at the top.
   }
@@ -75,8 +76,8 @@ export function wasReloaded(): boolean {
 function reloadedAt(): number | null {
   try {
     const kept = wasReloaded() ? sessionStorage.getItem(RELOAD) : null;
-    const y = Number(kept);
-    return kept !== null && Number.isFinite(y) && y >= 0 ? y : null;
+    const [y, page] = kept?.split(" ") ?? [];
+    return page === location.pathname && Number(y) >= 0 ? Number(y) : null;
   } catch {
     return null;
   }

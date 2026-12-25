@@ -106,7 +106,7 @@ section.otl-danger { border: 2px solid var(--ot-bad); }
 /* On a line of its own, after an injury tag, it has nothing to be parted from. */
 .op-turn + span > .otl-seat-when { margin-left: 0; }
 .op-turn + span > .otl-seat-when::before { content: none; }
-@container (min-width: 420px) { .otl-seats { --bar: 72px; } }
+@container (min-width: 28em) { .otl-seats { --bar: 72px; } }
 /* No room for it, on a narrow phone or with large text: the figures under his points say the same. */
 @container (max-width: 20em) {
   .otl-seats .op-meta { margin-right: 0; }
@@ -114,6 +114,8 @@ section.otl-danger { border: 2px solid var(--ot-bad); }
   .otl-seat-when::before { content: none; }
   .otl-seats :is(th, td):nth-child(2) { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }
+/* Large text. */
+@container (max-width: 17em) { .otl-seats :is(.otl-seat-under, .otl-seat-when) { white-space: normal; } }
 .otl-benched { color: var(--ot-text); font-weight: 600; }
 .otl-range { display: inline-block; margin-bottom: 18px; }
 /* From the low to the high likely score, on one scale for the lineup; the mark is the points. */
@@ -146,7 +148,7 @@ section.otl-danger { border: 2px solid var(--ot-bad); }
 .otl-notes > * { margin: 0 0 var(--ot-space-2); font-size: var(--ot-text-sm); color: var(--ot-muted); }
 .otl-alertlink { background: none; border: 0; padding: 0 var(--ot-space-1); min-height: 44px; flex: none; color: var(--ot-link); font: inherit; font-size: var(--ot-text-sm); text-decoration: underline; cursor: pointer; }
 .otl-slot { display: inline-block; min-width: 3.4em; color: var(--ot-muted); font-size: var(--ot-text-xs); font-weight: 700; }
-.ots-card .otl-steps { margin: var(--ot-space-2) 0; padding-left: 1.4rem; }
+.ots-card .otl-steps { margin: var(--ot-space-2) 0; padding-left: 21px; }
 .otl-steps li { margin-bottom: var(--ot-space-2); }
 .otl-watch { display: flex; align-items: center; gap: var(--ot-space-3); min-height: 44px; margin-bottom: var(--ot-space-3); font-weight: 700; }
 .otl-watch input { width: 22px; height: 22px; flex: none; accent-color: var(--ot-accent-mark); }

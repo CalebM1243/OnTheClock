@@ -7,7 +7,7 @@ export const BOTH_CSS = `
 .ots-card .otvs-table { --pic: 36px; display: table; width: 100%; max-width: 920px; margin: 0 auto; table-layout: fixed; border-collapse: collapse; }
 .otvs-table .op-pic { --d: var(--pic); }
 .ots-card .otvs-table :is(th, td) { padding: 0; vertical-align: middle; }
-.otvs-table :is(th, td):nth-child(2) { width: 48px; }
+.otvs-table :is(th, td):nth-child(2) { width: max(48px, 3 * var(--ot-text-xs)); }
 .otvs-table thead th { white-space: normal; overflow-wrap: anywhere; padding-bottom: var(--ot-space-2); color: var(--ot-muted); font-size: var(--ot-text-sm); font-weight: 600; text-align: left; text-transform: none; letter-spacing: 0; }
 .ots-card .otvs-table :is(th, td):last-child { text-align: right; }
 .ots-card .otvs-table tbody tr:last-child > * { border-bottom: 0; }
@@ -20,7 +20,7 @@ export const BOTH_CSS = `
 .otvs-man[data-lower="true"] .otvs-pts { color: var(--ot-muted); font-weight: 600; }
 .otvs-meta { color: var(--ot-muted); font-size: var(--ot-text-xs); white-space: nowrap; }
 .otvs-more { display: none; }
-@container (max-width: 639px) { .otvs-full { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
+@container (max-width: 42.6em) { .otvs-full { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
 .otvs-man[data-empty] { grid-template-columns: minmax(0, 1fr); }
 .otvs-man[data-empty] .otvs-name { color: var(--ot-muted); }
 td:last-child > .otvs-man { grid-template-columns: minmax(0, 1fr) var(--pic); }
@@ -30,9 +30,20 @@ td:last-child > .otvs-man > .otvs-name { grid-row: 1; }
 td:last-child > .otvs-man > .otvs-line { grid-row: 2; flex-direction: row-reverse; }
 td:last-child > .otvs-man[data-empty] { grid-template-columns: minmax(0, 1fr); }
 /* The narrowest phones: room for a "Questionable" tag between the picture and the slot. */
-@container (max-width: 300px) { .ots-card .otvs-table { --pic: 24px; } .otvs-table :is(th, td):nth-child(2) { width: 36px; } .otvs-man { column-gap: 4px; } .otvs-name .op-injury { padding-inline: 2px; font-size: var(--ot-text-xs); } }
+@container (max-width: 17em) { .otvs-meta { white-space: normal; } }
+@container (max-width: 300px) { .ots-card .otvs-table { --pic: 24px; } .otvs-table :is(th, td):nth-child(2) { width: max(36px, 2.8 * var(--ot-text-xs)); } .otvs-man { column-gap: 4px; } .otvs-name .op-injury { padding-inline: 2px; font-size: var(--ot-text-xs); } }
+/* Large text: the picture stands over the name. */
+@container (max-width: 14em) {
+  .otvs-man:not([data-empty]), td:last-child > .otvs-man:not([data-empty]) { grid-template-columns: minmax(0, 1fr); }
+  .otvs-man > .op-lead, td:last-child > .otvs-man > .op-lead { grid-area: 1 / 1; }
+  td:last-child > .otvs-man > .op-lead { justify-self: end; }
+  .otvs-man > .otvs-name, td:last-child > .otvs-man > .otvs-name { grid-row: 2; }
+  .otvs-man > .otvs-line, td:last-child > .otvs-man > .otvs-line { grid-row: 3; }
+  .otvs-name .op-injury { padding-inline: 2px; font-size: min(var(--ot-text-xs), 5cqi); }
+  .otvs-meta { white-space: normal; }
+}
 /* Room for the whole line: the points stand by the slot, his club and game under his name. */
-@container (min-width: 640px) {
+@container (min-width: 42.65em) {
   .ots-card .otvs-table { --pic: 44px; }
   .otvs-table :is(th, td):nth-child(2) { width: 96px; }
   .otvs-more { display: inline; }

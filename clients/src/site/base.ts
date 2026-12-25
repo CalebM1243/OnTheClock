@@ -10,7 +10,7 @@
 import { BRAND_CSS } from "./Brand";
 import { PIECES_CSS } from "./pieces";
 import { SIDEWAYS, SITE_NAV_CSS } from "../ui/SiteNav";
-import { RESET_CSS, TOKENS_CSS } from "./tokens";
+import { RESET_CSS, TOKENS_CSS, TYPE } from "./tokens";
 import { WIDE_CSS } from "./wide";
 
 const SHELL = `
@@ -22,7 +22,7 @@ ${RESET_CSS}
 .ots-header { display: flex; align-items: center; justify-content: space-between; gap: var(--ot-space-2) var(--ot-space-4); flex-wrap: wrap; padding-bottom: var(--ot-space-3); margin-bottom: var(--ot-space-1); border-bottom: 1px solid var(--ot-line); }
 .ots-header .ots-logoline { margin: 0; display: flex; align-items: center; }
 ${BRAND_CSS}@media (max-width: 720px) {
-  .ots-header .ots-logoline { flex: 1 1 0; min-width: 0; white-space: nowrap; }
+  .ots-header .ots-logoline { flex: 1 1 0; min-width: 0; flex-wrap: wrap; row-gap: 0; }
   .ots-header { padding-bottom: var(--ot-space-2); }
 }
 /* A phone on its side: the page's head takes as little height as fingers allow. */
@@ -109,6 +109,10 @@ const BUTTONS = `
 :where(.ots-frame) :where(button:disabled) { cursor: not-allowed; }
 .ot-btn, :where(.ots-card) :where(button:not([class])) { display: inline-flex; align-items: center; justify-content: center; gap: var(--ot-space-2); min-height: var(--ot-control); padding: 0 var(--ot-space-4); border-radius: var(--ot-radius-md); border: 1px solid var(--ot-line-strong); background: var(--ot-btn); color: var(--ot-text); font: inherit; font-size: var(--ot-text-sm); font-weight: 600; cursor: pointer; white-space: nowrap; box-sizing: border-box; }
 .ot-btn { box-shadow: var(--ot-btn-shadow); }
+/* On a line of its own, with large text, it takes a second line instead of leaving the card. */
+:is(.ots-card, .ots-league-fill, .otd-setup) > .ot-btn { white-space: normal; }
+/* A chart keeps its size, so the words on it keep theirs. */
+svg { --ot-text-xs: ${TYPE.xs}px; --ot-text-sm: ${TYPE.sm}px; }
 a.ot-btn { text-decoration: none; }
 .ot-btn:hover:not(:disabled), :where(.ots-card) :where(button:not([class]):hover:not(:disabled)) { border-color: var(--ot-muted); }
 .ot-btn[data-wrap="true"] { white-space: normal; text-align: center; padding-top: var(--ot-space-1); padding-bottom: var(--ot-space-1); }
@@ -163,7 +167,7 @@ const SWITCHES = `
 /* The mark under the chosen tab is its own box, so TabBar can slide it. */
 .ot-tabbar button[aria-pressed="true"]::after, .ot-tabbar button[aria-selected="true"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: -2px; border-bottom: 2px solid var(--ot-accent-mark); transform-origin: left; }
 .ot-tabbar button:focus-visible { outline-offset: -2px; }
-/* The smallest phones, in a wide system font: tabs keep 8 px between them. */
+/* The smallest phones, where the system font is wide, keep 8 px between tabs. */
 @media (max-width: 340px) { .ot-tabbar { gap: var(--ot-space-2); } .ot-tabbar button { padding-left: var(--ot-space-2); padding-right: var(--ot-space-2); } }
 @media (forced-colors: active) { .ot-tabbar button { border-bottom-color: Canvas; } .ot-tabbar button[aria-pressed="true"], .ot-tabbar button[aria-selected="true"], .ot-tabbar button[aria-pressed="true"]::after, .ot-tabbar button[aria-selected="true"]::after { border-bottom-color: Highlight; } }
 `;
@@ -227,7 +231,7 @@ const LEAGUE_BAR = `
 .ots-league-fill { display: flex; flex-direction: column; gap: var(--ot-space-2); border-top: 1px solid var(--ot-line); padding-top: var(--ot-space-3); }
 .ots-league-fill form { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: var(--ot-space-2); align-items: end; }
 .ots-league-fill label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; }
-.ots-league-fill > .ot-btn { align-self: flex-start; }
+.ots-league-fill > .ot-btn { align-self: flex-start; max-width: 100%; }
 .ots-league-espn { display: flex; flex-wrap: wrap; gap: var(--ot-space-2); }
 .ots-ready { border: 1px solid transparent; border-radius: var(--ot-radius-lg); background: var(--ot-surface); padding: 0 var(--ot-space-3); }
 .ots-ready summary { display: list-item; list-style-position: inside; min-height: var(--ot-control); padding: var(--ot-space-2) 0; cursor: pointer; font-size: var(--ot-text-sm); }

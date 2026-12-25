@@ -315,31 +315,33 @@ function TeamsTable(props: { readonly card: TransactionCard }): JSX.Element {
   return (
     <section class="ots-card" aria-labelledby="otl-teams-title">
       <h2 id="otl-teams-title">Who played the market best</h2>
-      <table class="otl-table">
-        <thead>
-          <tr>
-            <th scope="col">Team</th>
-            <th scope="col">Trades</th>
-            <th scope="col">Pickups</th>
-            <th scope="col">Total</th>
-          </tr>
-        </thead>
-        <tbody>
-          {card.teams.map((team) => (
-            <tr key={team.team}>
-              <td>
-                <span class="otl-cell-team">
-                  <TeamDisc team={team.team} name={teamLabel(names, team.team)} size="s" />
-                  <span>{teamLabel(names, team.team)}</span>
-                </span>
-              </td>
-              <td class="num">{points(team.trades)}</td>
-              <td class="num">{points(team.waivers)}</td>
-              <td class="num">{points(team.total)}</td>
+      <div class="otl-scroll">
+        <table class="otl-table">
+          <thead>
+            <tr>
+              <th scope="col">Team</th>
+              <th scope="col">Trades</th>
+              <th scope="col">Pickups</th>
+              <th scope="col">Total</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {card.teams.map((team) => (
+              <tr key={team.team}>
+                <td>
+                  <span class="otl-cell-team">
+                    <TeamDisc team={team.team} name={teamLabel(names, team.team)} size="s" />
+                    <span>{teamLabel(names, team.team)}</span>
+                  </span>
+                </td>
+                <td class="num">{points(team.trades)}</td>
+                <td class="num">{points(team.waivers)}</td>
+                <td class="num">{points(team.total)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
       <p class="otl-note">Points of starting lineup, over the weeks after each move.</p>
     </section>
   );

@@ -197,7 +197,7 @@ describe("StatsApp", () => {
     expect((await screen.findAllByText(signed(pooled.value))).length).toBeGreaterThan(0);
     expect(document.body.textContent).toContain(`${signed(pooled.low)} to ${signed(pooled.high)}`);
     for (const item of BOARD.highlights) expect(screen.getByText(item.title)).toBeTruthy();
-    expect(screen.getAllByText("The test behind this number").length).toBeGreaterThanOrEqual(3);
+    expect(screen.getAllByText("The test behind these numbers").length).toBeGreaterThanOrEqual(3);
     expect(document.querySelectorAll("svg.ots-chart").length).toBe(5 + 2 + 1);
     expect(document.querySelectorAll("svg title").length).toBeGreaterThan(10);
     const seasons = BOARD.seasons!.rows[0]!;

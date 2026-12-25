@@ -8,7 +8,7 @@ export const TRADES_CSS = `${BARS_CSS}
 .otl-tiles .ots-team { margin: 0 2px; }
 .otl-tiles > li:last-child { padding-bottom: 0; }
 @media (min-width: 700px) {
-  .otl-tiles { grid-template-columns: 1fr 1fr; column-gap: var(--ot-space-6); }
+  .otl-tiles { grid-template-columns: repeat(auto-fill, minmax(max(50% - 24px, min(100%, 230 * var(--ot-u))), 1fr)); column-gap: var(--ot-space-6); }
   .otl-tiles > li:last-child:nth-child(odd) { grid-column: 1 / -1; }
   .otl-tiles > li:nth-child(2) { border-top: 0; padding-top: 0; }
   .otl-tiles > li:nth-last-child(2):nth-child(odd) { padding-bottom: 0; }

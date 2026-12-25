@@ -179,7 +179,7 @@ function Missing(props: {
     return (
       <>
         <Shapes rows={2} />
-        <Loading>{`Reading your ${props.name}…`}</Loading>
+        <Loading shape="none">{`Reading your ${props.name}…`}</Loading>
       </>
     );
   }
@@ -308,7 +308,8 @@ function Group(props: {
 }
 
 /** Who must leave injured reserve (first, so it needs no name), the lineup jobs, then the
- * pickups, each under its name. */
+ * pickups, each under its name. With the pickups in a card of their own, who must leave
+ * injured reserve goes there too: nobody can be added before, and nothing here moves. */
 function Rows(props: {
   readonly w: Work;
   /** The pickups stand in a card of their own beside this one. */
@@ -319,8 +320,8 @@ function Rows(props: {
   const { w, beside, onOpen } = props;
   const pickups = beside ? [] : (w.picked?.pickups ?? []);
   const groups = [
-    { name: null, jobs: w.ir },
-    { name: onBye(w.mine) ? BYE_HEADING : "Your lineup", jobs: w.jobs },
+    { name: null, jobs: beside ? [] : w.ir },
+    { name: "Your lineup", jobs: w.jobs },
     { name: "Pickups", jobs: pickups },
   ].filter((group) => group.jobs.length > 0);
   const changes = w.todo;
@@ -334,7 +335,13 @@ function Rows(props: {
           onOpen={onOpen}
         />
       ))}
-      {(w.jobs.length > 0 || changes > 0) && <GoLink go={props.go} changes={changes} />}
+      {(w.jobs.length > 0 || changes > 0) && (
+        <GoLink
+          go={props.go}
+          changes={changes}
+          others={beside && (w.picked?.pickups.length ?? 0) > 0}
+        />
+      )}
       {w.picked !== null && !beside && <PickupNotes picked={w.picked} onOpen={onOpen} />}
     </>
   );
@@ -342,6 +349,7 @@ function Rows(props: {
 
 /** On a wide screen, the pickups beside the lineup moves; shapes until they are in. */
 function PickupsCard(props: {
+  readonly ir: Work["ir"];
   readonly picked: Pickups | null;
   readonly onOpen: (id: string) => void;
   readonly onAgain: () => void;
@@ -354,7 +362,7 @@ function PickupsCard(props: {
         <Missing name="waiver moves" loaded={null} onAgain={props.onAgain} />
       ) : (
         <>
-          <Group name={null} jobs={picked.pickups} onOpen={onOpen} />
+          <Group name={null} jobs={[...props.ir, ...picked.pickups]} onOpen={onOpen} />
           <PickupNotes picked={picked} onOpen={onOpen} />
         </>
       )}
@@ -494,7 +502,7 @@ function Jobs(
         <Head week={w.week} mine={w.mine} hidden={flat} />
         {props.notice}
         <Rows w={w} beside={props.beside} onOpen={props.onOpen} {...(go ? { go } : {})} />
-        {w.waiting && <Loading>Checking pickups against your lineup…</Loading>}
+        {w.waiting && <Loading shape="none">Checking pickups against your lineup…</Loading>}
         <Missing name="lineup" loaded={lineup} onAgain={props.onAgain} />
         {!(props.beside && advice === null) && (
           <Missing name="waiver moves" loaded={advice} onAgain={props.onAgain} />
@@ -515,7 +523,9 @@ function Jobs(
  * the pickups are on their way their place is kept and the starters under it wait, so nothing
  * on the screen moves when they land. */
 function pickupsBeside(w: Work, waits: boolean): boolean {
-  return w.jobs.length > 0 && (waits || (w.picked?.pickups.length ?? 0) > 0);
+  return (
+    w.jobs.length > 0 && (waits || (w.picked !== null && w.ir.length + w.picked.pickups.length > 0))
+  );
 }
 
 /** Beside what there is to do: the pickups, when they go there, then the starters. */
@@ -525,7 +535,9 @@ function Side(
   const { w, best, beside, onOpen } = props;
   return (
     <div class="otl-weekside">
-      {beside && <PickupsCard picked={w.picked} onOpen={onOpen} onAgain={props.onAgain} />}
+      {beside && (
+        <PickupsCard ir={w.ir} picked={w.picked} onOpen={onOpen} onAgain={props.onAgain} />
+      )}
       {!(beside && props.advice === null) && (
         <Starters lineup={best} onOpen={() => onOpen("lineup")} />
       )}

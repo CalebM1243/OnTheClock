@@ -20,28 +20,28 @@ export const BOARD_CSS = `
 .otb-tier-out { --tier: var(--ot-muted); }
 .otb-tier h3, .otb-group h3 { margin: 0 0 var(--ot-space-2); display: flex; align-items: baseline; gap: var(--ot-space-3); font-size: var(--ot-text-sm); scroll-margin-top: 72px; }
 .otb-tier h3:focus { outline: none; } .otb-tier h3:focus-visible { outline: 2px solid var(--ot-link); outline-offset: 4px; border-radius: var(--ot-radius-sm); }
-.otb-tier-badge { flex: none; font: 700 26px/1 var(--ot-font-head); color: var(--ot-text); }
+.otb-tier-badge { font: 700 calc(26 * var(--ot-u))/1 var(--ot-font-head); color: var(--ot-text); }
 .otb-tier-badge::before { content: ""; display: inline-block; width: 6px; height: 19px; margin-right: 10px; border-radius: 2px; background: var(--tier); vertical-align: -1px; }
 .otb-tier-size, .otb-tier-drop { color: var(--ot-muted); font-weight: 500; font-size: var(--ot-text-sm); }
 .otb-tier-drop { margin-left: auto; font-variant-numeric: tabular-nums; }
 .otb-tier-drop:not(:empty)::before { content: "↓" / ""; margin-right: 5px; color: var(--ot-bad); font-weight: 700; }
 .otb-rows { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ot-space-2); }
 .otb-row { display: grid; grid-template-columns: 24px auto minmax(0, 1fr) 76px 44px; gap: 0 10px; align-items: center; min-height: 64px; padding: 8px 4px 8px 8px; box-sizing: border-box; border-radius: var(--ot-radius-md); background: linear-gradient(90deg, color-mix(in srgb, color-mix(in srgb, var(--team) 30%, var(--ot-surface)) var(--ot-team-wash), var(--ot-surface)), var(--ot-surface) 62%); box-shadow: var(--ot-card-shadow); }
-.otb-rank { font: 700 18px/1 var(--ot-font-head); font-variant-numeric: tabular-nums; color: var(--ot-text-2); text-align: center; }
+.otb-rank { font: 700 calc(18 * var(--ot-u))/1 var(--ot-font-head); font-variant-numeric: tabular-nums; color: var(--ot-text-2); text-align: center; }
 .otb-main { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .otb-name { font-weight: 700; font-size: var(--ot-text-base); line-height: 1.2; overflow-wrap: anywhere; }
 .otb-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 8px; color: var(--ot-text-2); font-size: var(--ot-text-sm); }
 .otb-team { font-weight: 650; }
 .otb-num { font-variant-numeric: tabular-nums; color: var(--ot-muted); white-space: nowrap; }
 .otb-val { display: flex; flex-direction: column; gap: 6px; text-align: right; }
-.otb-valnum { font: 700 24px/1 var(--ot-font-head); font-variant-numeric: tabular-nums; }
-.otb-valnum small { display: block; margin-bottom: 3px; font: 500 12px/1 var(--ot-font); color: var(--ot-muted); }
+.otb-valnum { font: 700 calc(24 * var(--ot-u))/1 var(--ot-font-head); font-variant-numeric: tabular-nums; }
+.otb-valnum small { display: block; margin-bottom: 3px; font: 500 calc(12 * var(--ot-u))/1 var(--ot-font); color: var(--ot-muted); }
 .otb-bar { height: 5px; border-radius: 2px; background: var(--ot-line); overflow: hidden; }
 .otb-bar i { display: block; height: 100%; background: var(--tier, var(--ot-accent-mark)); border-radius: 2px; }
 .otb-edit { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border-radius: var(--ot-radius-md); border: 0; background: transparent; color: var(--ot-muted); cursor: pointer; }
 .otb-edit:hover, .otb-edit[aria-expanded="true"], .otb-edit[data-noted] { color: var(--ot-accent-text); } @media (hover: hover) and (min-width: 701px) { .otb-edit:hover { background: var(--ot-raised); } }
 .otb-tier-top .otb-row { grid-template-columns: 30px auto minmax(0, 1fr) 96px 44px; min-height: 104px; padding: 14px 8px 14px 12px; gap: 0 14px; border-radius: var(--ot-radius-lg); background: linear-gradient(100deg, color-mix(in srgb, color-mix(in srgb, var(--team) 58%, var(--ot-surface)) var(--ot-team-wash), var(--ot-surface)), color-mix(in srgb, color-mix(in srgb, var(--team) 12%, var(--ot-surface)) var(--ot-team-wash), var(--ot-surface)) 78%); }
-.otb-tier-top .otb-name { font: 700 28px/1.05 var(--ot-font-head); }
+.otb-tier-top .otb-name { font: 700 calc(28 * var(--ot-u))/1.05 var(--ot-font-head); }
 .otb-tier-top .otb-rank { font-size: var(--ot-text-xl); color: var(--ot-text); }
 .otb-tier-top .otb-valnum { font-size: var(--ot-text-display); }
 .otb-tier-top .otb-num, .otb-tier-top .otb-valnum small { color: var(--ot-text-2); }
@@ -50,7 +50,7 @@ export const BOARD_CSS = `
 .otb-strip-tier.otb-tier-1 { --tier: var(--ot-accent-mark); } .otb-strip-tier { margin: 0; }
 .otb-strip-bars { display: flex; align-items: flex-end; gap: 1px; height: 84px; border-bottom: 2px solid var(--tier); }
 .otb-strip-bars i { flex: 1 1 0; min-width: 0; background: var(--tier); border-radius: 2px 2px 0 0; transform-origin: bottom; }
-.otb-strip-n { padding: 5px 0 3px; font: 700 15px/1 var(--ot-font-head); color: var(--ot-muted); text-align: center; }
+.otb-strip-n { padding: 5px 0 3px; font: 700 calc(15 * var(--ot-u))/1 var(--ot-font-head); color: var(--ot-muted); text-align: center; }
 .otb-strip-tier:hover .otb-strip-n { color: var(--ot-text); } .otb-strip-tier:hover { background: var(--ot-surface); }
 .otb-loading .ots-skel { margin-top: var(--ot-space-4); }
 @media (min-width: 521px) { .otb-filters { position: sticky; top: 0; z-index: 2; padding: 8px 0; background: var(--ot-bg); align-items: center; } .otb-search-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); } }

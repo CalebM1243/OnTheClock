@@ -10,7 +10,7 @@ import { Logo } from "../ui/common";
 export const BRAND_CSS = `
 .ot-brand { display: inline-flex; align-items: center; gap: 8px; }
 .ot-brand svg { flex: none; color: var(--ot-accent-mark); }
-.ot-brand-name { width: 3.3em; white-space: nowrap; font: 700 var(--ot-text-title)/1 var(--ot-font-head); color: var(--ot-text); }
+.ot-brand-name { width: 3.3em; white-space: nowrap; font: 700 min(var(--ot-text-title), 12vw)/1 var(--ot-font-head); color: var(--ot-text); }
 `;
 
 export function Brand(): JSX.Element {
