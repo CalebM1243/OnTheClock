@@ -6,7 +6,7 @@ function addThemeColorTags(): void {
   document.head.replaceChildren();
   for (const [color, scheme] of [
     ["#1a1210", "dark"],
-    ["#f4f1ea", "light"],
+    ["#f5efe3", "light"],
   ] as const) {
     const meta = document.createElement("meta");
     meta.name = "theme-color";
@@ -65,12 +65,12 @@ describe("the colour choice", () => {
       [...document.querySelectorAll("meta")].map((m) => m.getAttribute("content") ?? "");
     applyChoice("light");
     expect(document.documentElement.getAttribute("data-theme")).toBe("light");
-    expect(colors()).toEqual(["#f4f1ea", "#f4f1ea"]);
+    expect(colors()).toEqual(["#f5efe3", "#f5efe3"]);
     applyChoice("dark");
     expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
     expect(colors()).toEqual(["#1a1210", "#1a1210"]);
     applyChoice("device");
     expect(document.documentElement.hasAttribute("data-theme")).toBe(false);
-    expect(colors()).toEqual(["#1a1210", "#f4f1ea"]);
+    expect(colors()).toEqual(["#1a1210", "#f5efe3"]);
   });
 });

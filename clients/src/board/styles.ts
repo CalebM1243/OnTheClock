@@ -26,7 +26,7 @@ export const BOARD_CSS = `
 .otb-tier-drop { margin-left: auto; font-variant-numeric: tabular-nums; }
 .otb-tier-drop:not(:empty)::before { content: "↓" / ""; margin-right: 5px; color: var(--ot-bad); font-weight: 700; }
 .otb-rows { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ot-space-2); }
-.otb-row { display: grid; grid-template-columns: 24px auto minmax(0, 1fr) 76px 44px; gap: 0 10px; align-items: center; min-height: 64px; padding: 8px 4px 8px 8px; box-sizing: border-box; border-radius: var(--ot-radius-md); background: linear-gradient(90deg, color-mix(in srgb, var(--team) 30%, var(--ot-surface)), var(--ot-surface) 62%); }
+.otb-row { display: grid; grid-template-columns: 24px auto minmax(0, 1fr) 76px 44px; gap: 0 10px; align-items: center; min-height: 64px; padding: 8px 4px 8px 8px; box-sizing: border-box; border-radius: var(--ot-radius-md); background: linear-gradient(90deg, color-mix(in srgb, var(--team) 30%, var(--ot-surface)), var(--ot-surface) 62%); box-shadow: var(--ot-card-shadow); }
 .otb-rank { font: 700 18px/1 var(--ot-font-head); font-variant-numeric: tabular-nums; color: var(--ot-text-2); text-align: center; }
 .otb-main { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .otb-name { font-weight: 700; font-size: var(--ot-text-base); line-height: 1.2; overflow-wrap: anywhere; }
@@ -55,6 +55,7 @@ export const BOARD_CSS = `
 .otb-loading .ots-skel { margin-top: var(--ot-space-4); }
 @media (min-width: 521px) { .otb-filters { position: sticky; top: 0; z-index: 2; padding: 8px 0; background: var(--ot-bg); align-items: center; } .otb-search-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); } }
 @media (min-width: 900px) { .otb-rows, .otb-loading .ots-skel { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } .otb-strip-bars { height: 110px; } }
+@media (min-width: 1600px) { .otb-rows, .otb-loading .ots-skel { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (prefers-reduced-motion: no-preference) {
   .otb-strip-bars i { animation: otb-grow .5s cubic-bezier(.2,.7,.2,1) backwards; }
 }

@@ -39,15 +39,15 @@ export const PRACTICE_CSS = `
 .otp-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; min-height: 44px; }
 .otp-head h1 { margin: 0; font-family: var(--ot-font-head); font-size: var(--ot-text-title); font-weight: 700; line-height: 1.1; }
 /* Whose turn it is, in one line: the panel's clock is the one amber block that shouts it. */
-.otp-status { margin: 0; min-height: 48px; padding: 12px var(--ot-space-4); box-sizing: border-box; border-radius: var(--ot-radius-lg); background: var(--ot-surface); color: var(--ot-text-2); }
-.otp-yours { background: linear-gradient(100deg, var(--ot-accent-bg), var(--ot-surface) 75%); color: var(--ot-text); }
+.otp-status { margin: 0; min-height: 48px; padding: 12px var(--ot-space-4); box-sizing: border-box; border-radius: var(--ot-radius-lg); background: var(--ot-surface); color: var(--ot-text-2); box-shadow: var(--ot-card-shadow); }
+.otp-yours { background: linear-gradient(100deg, var(--ot-accent-bg), var(--ot-surface) 75%); color: var(--ot-text); box-shadow: var(--ot-lead-shadow); }
 .otp-yours strong { color: var(--ot-accent-text); }
 .otp-done { background: var(--ot-good-bg); color: var(--ot-good); }
 .otp-note { margin: 0; color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .otp-filters { display: flex; flex-direction: column; gap: 8px; }
 .otp-filters input { height: 48px; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-field); background: var(--ot-inset); color: var(--ot-text); padding: 0 14px; font: inherit; font-size: var(--ot-text-md); box-sizing: border-box; }
 .otp-players, .otp-picks ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
-.otp-players { max-height: 60dvh; overflow-y: auto; border-radius: var(--ot-radius-lg); background: var(--ot-surface); scrollbar-width: thin; scrollbar-color: var(--ot-line) transparent; }
+.otp-players { max-height: 60dvh; overflow-y: auto; border-radius: var(--ot-radius-lg); background: var(--ot-surface); scrollbar-width: thin; scrollbar-color: var(--ot-line) transparent; box-shadow: var(--ot-card-shadow); }
 .otp-players li, .otp-picks li { display: flex; align-items: center; gap: 12px; border-top: 1px solid var(--ot-line); }
 .otp-players li { flex: none; min-height: 60px; padding: 8px 12px 8px var(--ot-space-4); box-sizing: border-box; }
 .otp-picks li { min-height: 48px; padding: 4px 8px; }
@@ -62,7 +62,7 @@ export const PRACTICE_CSS = `
 .otp-players button:focus-visible, .otp-secondary:focus-visible, .otp-filters input:focus-visible { outline: 2px solid var(--ot-link); outline-offset: 2px; }
 .otp-side { display: flex; flex-direction: column; gap: var(--ot-space-4); min-width: 0; }
 .otp-side:empty { display: none; }
-.otp-picks { padding: 12px 8px 8px; border-radius: var(--ot-radius-lg); background: var(--ot-surface); }
+.otp-picks { padding: 12px 8px 8px; border-radius: var(--ot-radius-lg); background: var(--ot-surface); box-shadow: var(--ot-card-shadow); }
 .otp-picks h2 { margin: 0 8px 4px; font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; color: var(--ot-text); }
 .otp-picks[aria-label="Latest picks"] .otp-me { background: var(--ot-accent-bg); border-radius: var(--ot-radius-sm); }
 @media (pointer: coarse) { .otp-players button { min-height: 44px; } }
@@ -71,7 +71,7 @@ export const PRACTICE_CSS = `
 .otp-auction { display: flex; flex-direction: column; gap: 8px; }
 .otp-money { margin: 0; color: var(--ot-text-2); }
 .otp-money strong { font-family: var(--ot-font-head); font-size: var(--ot-text-lg); color: var(--ot-text); }
-.otp-block { display: flex; flex-direction: column; gap: 12px; padding: var(--ot-space-4); border-radius: var(--ot-radius-lg); background: linear-gradient(100deg, var(--ot-accent-bg), var(--ot-surface) 75%); }
+.otp-block { display: flex; flex-direction: column; gap: 12px; padding: var(--ot-space-4); border-radius: var(--ot-radius-lg); background: linear-gradient(100deg, var(--ot-accent-bg), var(--ot-surface) 75%); box-shadow: var(--ot-lead-shadow); }
 .otp-block p { margin: 0; }
 .otp-up { display: flex; align-items: center; gap: 12px; }
 .otp-up p { min-width: 0; display: flex; flex-direction: column; gap: 2px; color: var(--ot-muted); font-size: var(--ot-text-sm); overflow-wrap: anywhere; }
@@ -86,7 +86,7 @@ export const PRACTICE_CSS = `
 .otp-actions button:disabled { opacity: .55; cursor: default; }
 .otp-most input:focus-visible, .otp-actions button:focus-visible { outline: 2px solid var(--ot-link); outline-offset: 2px; }
 .otp-who { display: flex; flex-direction: column; gap: 8px; }
-.otp-restart { display: flex; flex-direction: column; gap: 12px; padding: var(--ot-space-4); margin-bottom: 12px; border-radius: var(--ot-radius-lg); background: linear-gradient(100deg, var(--ot-accent-bg), var(--ot-surface) 75%); color: var(--ot-text); }
+.otp-restart { display: flex; flex-direction: column; gap: 12px; padding: var(--ot-space-4); margin-bottom: 12px; border-radius: var(--ot-radius-lg); background: linear-gradient(100deg, var(--ot-accent-bg), var(--ot-surface) 75%); color: var(--ot-text); box-shadow: var(--ot-lead-shadow); }
 .otp-restart p { margin: 0; }
 .otp-restart button { min-height: 48px; border-radius: var(--ot-radius-md); border: 0; background: var(--ot-accent); color: var(--ot-accent-ink); font: inherit; font-weight: 700; cursor: pointer; padding: 0 14px; }
 .otp-enter { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; }

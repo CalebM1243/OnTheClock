@@ -4,7 +4,7 @@
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
         <meta name="theme-color" content="#1a1210" media="(prefers-color-scheme: dark)" />
-        <meta name="theme-color" content="#f4f1ea" media="(prefers-color-scheme: light)" />
+        <meta name="theme-color" content="#f5efe3" media="(prefers-color-scheme: light)" />
         <meta name="referrer" content="no-referrer" />
         <title>Handcuff privacy policy</title>
         <style>
@@ -13,6 +13,7 @@
                 --ot-bg: #1a1210;
                 --ot-text: #f8f1e6;
                 --ot-raised: #33251f;
+                --ot-btn: var(--ot-raised);
                 --ot-line: #443229;
                 --ot-line-strong: #5e473a;
                 --ot-link: #9cc4ff;
@@ -25,32 +26,36 @@
             @media (prefers-color-scheme: light) {
                 :root:not([data-theme="dark"]) {
                     color-scheme: light;
-                    --ot-bg: #f4f1ea;
-                    --ot-text: #1c1713;
-                    --ot-raised: #efe9dd;
-                    --ot-line: #dcd4c6;
-                    --ot-line-strong: #b9ad9b;
+                    --ot-bg: #f5efe3;
+                    --ot-text: #2a1911;
+                    --ot-raised: #eedfc7;
+                    --ot-surface: #fffdf9;
+                    --ot-btn: var(--ot-surface);
+                    --ot-line: #e8dac5;
+                    --ot-line-strong: #c9b291;
                     --ot-link: #1a55a8;
-                    --ot-muted: #5f5449;
-                    --ot-text-2: #3a322b;
-                    --ot-accent-mark: #a86500;
+                    --ot-muted: #66513f;
+                    --ot-text-2: #443228;
+                    --ot-accent-mark: #ba6c00;
                     --ot-mark-starter: #d98a00;
-                    --ot-mark-backup: #1c1713;
+                    --ot-mark-backup: #2a1911;
                 }
             }
             :root[data-theme="light"] {
                 color-scheme: light;
-                --ot-bg: #f4f1ea;
-                --ot-text: #1c1713;
-                --ot-raised: #efe9dd;
-                --ot-line: #dcd4c6;
-                --ot-line-strong: #b9ad9b;
+                --ot-bg: #f5efe3;
+                --ot-text: #2a1911;
+                --ot-raised: #eedfc7;
+                --ot-surface: #fffdf9;
+                --ot-btn: var(--ot-surface);
+                --ot-line: #e8dac5;
+                --ot-line-strong: #c9b291;
                 --ot-link: #1a55a8;
-                --ot-muted: #5f5449;
-                --ot-text-2: #3a322b;
-                --ot-accent-mark: #a86500;
+                --ot-muted: #66513f;
+                --ot-text-2: #443228;
+                --ot-accent-mark: #ba6c00;
                 --ot-mark-starter: #d98a00;
-                --ot-mark-backup: #1c1713;
+                --ot-mark-backup: #2a1911;
             }
             body {
                 margin: 0;
@@ -229,7 +234,7 @@
                     padding: 0 14px;
                     border: 1px solid var(--ot-line-strong);
                     border-radius: 10px;
-                    background: var(--ot-raised);
+                    background: var(--ot-btn);
                     font-weight: 600;
                     cursor: pointer;
                 }
@@ -242,7 +247,55 @@
                     min-height: 44px;
                 }
             }
+            .toc {
+                display: none;
+            }
+            /* A computer: the frame is the app's (site/wide.ts), with the headings at the side. */
+            @media (min-width: 1200px) {
+                main,
+                .site-bar,
+                .site-foot {
+                    max-width: clamp(1180px, 92vw, 1480px);
+                }
+                main {
+                    box-sizing: border-box;
+                    padding: 2rem 20px 4rem 326px;
+                }
+                main > :not(.toc) {
+                    max-width: 36rem;
+                }
+                .toc {
+                    display: block;
+                    position: sticky;
+                    top: 16px;
+                    float: left;
+                    width: 250px;
+                    margin-left: -306px;
+                }
+                .toc ul {
+                    list-style: none;
+                    margin: 0;
+                    padding: 0;
+                }
+                .toc li {
+                    margin: 0;
+                }
+                .toc a {
+                    display: block;
+                    padding: 8px 12px;
+                    border-radius: 8px;
+                    color: var(--ot-text-2);
+                    font-size: 14px;
+                    line-height: 1.4;
+                    text-decoration: none;
+                }
+                .toc a:hover {
+                    background: var(--ot-raised);
+                    color: var(--ot-text);
+                }
+            }
             @media print {
+                .toc,
                 .site-bar,
                 .site-foot {
                     display: none;
@@ -339,6 +392,32 @@
             </div>
         </header>
         <main>
+            <nav class="toc" aria-label="On this page">
+                <ul>
+                    <li>
+                        <a href="#what-the-browser-extension-reads-and-when"
+                            >What the browser extension reads, and when</a
+                        >
+                    </li>
+                    <li>
+                        <a href="#if-you-draft-in-a-league-with-someone-who-uses-it"
+                            >If you draft in a league with someone who uses it</a
+                        >
+                    </li>
+                    <li><a href="#if-you-use-it">If you use it</a></li>
+                    <li><a href="#why-it-keeps-what-it-keeps">Why it keeps what it keeps</a></li>
+                    <li>
+                        <a href="#where-it-is-kept-and-who-else-sees-it"
+                            >Where it is kept, and who else sees it</a
+                        >
+                    </li>
+                    <li><a href="#what-it-never-does">What it never does</a></li>
+                    <li><a href="#delete-your-own-data">Delete your own data</a></li>
+                    <li><a href="#contact">How to opt out or have your data removed</a></li>
+                    <li><a href="#children">Children</a></li>
+                    <li><a href="#changes-to-this-policy">Changes to this policy</a></li>
+                </ul>
+            </nav>
             <h1>Privacy policy: what Handcuff keeps about you, and how to have it removed</h1>
             <p class="updated">Last updated December 24, 2026.</p>
             <p>
@@ -355,7 +434,9 @@
                 <a href="/app/account/">account page</a>.
             </p>
 
-            <h2>What the browser extension reads, and when</h2>
+            <h2 id="what-the-browser-extension-reads-and-when">
+                What the browser extension reads, and when
+            </h2>
             <ul>
                 <li>
                     It runs only on Sleeper (sleeper.com, sleeper.app) and on ESPN fantasy football
@@ -381,7 +462,9 @@
                 </li>
             </ul>
 
-            <h2>If you draft in a league with someone who uses it</h2>
+            <h2 id="if-you-draft-in-a-league-with-someone-who-uses-it">
+                If you draft in a league with someone who uses it
+            </h2>
             <ul>
                 <li>
                     During a live draft, it reads the draft board, as anyone in the room can see it.
@@ -467,7 +550,7 @@
                 </li>
             </ul>
 
-            <h2>If you use it</h2>
+            <h2 id="if-you-use-it">If you use it</h2>
             <ul>
                 <li>
                     Your account holds a name (the operator's choice, or with Google sign-in the
@@ -584,7 +667,7 @@
                 </li>
             </ul>
 
-            <h2>Why it keeps what it keeps</h2>
+            <h2 id="why-it-keeps-what-it-keeps">Why it keeps what it keeps</h2>
             <ul>
                 <li>
                     Your account and sessions: to let you in, and to keep each person's drafts,
@@ -610,7 +693,9 @@
                 </li>
             </ul>
 
-            <h2>Where it is kept, and who else sees it</h2>
+            <h2 id="where-it-is-kept-and-who-else-sees-it">
+                Where it is kept, and who else sees it
+            </h2>
             <ul>
                 <li>
                     On Handcuff's server, at a hosting company (Railway) that runs it, over
@@ -644,7 +729,7 @@
                 </li>
             </ul>
 
-            <h2>What it never does</h2>
+            <h2 id="what-it-never-does">What it never does</h2>
             <ul>
                 <li>
                     It never sees or keeps your ESPN or Sleeper password, or your sign-in cookies.
@@ -653,7 +738,7 @@
                 <li>It can't change anything in your league: it only reads.</li>
             </ul>
 
-            <h2>Delete your own data</h2>
+            <h2 id="delete-your-own-data">Delete your own data</h2>
             <p>
                 If you use Handcuff, open the <a href="/app/account/">account page</a> and sign in.
                 It lists what is kept for your account and has a button that deletes all of it at
@@ -663,7 +748,7 @@
                 your computer.
             </p>
 
-            <h2>How to opt out or have your data removed</h2>
+            <h2 id="contact">How to opt out or have your data removed</h2>
             <p>
                 <!-- REMOVAL CONTACT (placeholder): once the operator has an address for
                      removal requests, add "or email ADDRESS" after "gave them access" below,
@@ -683,10 +768,10 @@
                 </li>
             </ul>
 
-            <h2>Children</h2>
+            <h2 id="children">Children</h2>
             <p>Handcuff is not meant for anyone under 13 and doesn't knowingly keep their data.</p>
 
-            <h2>Changes to this policy</h2>
+            <h2 id="changes-to-this-policy">Changes to this policy</h2>
             <p>
                 When this page changes, its date at the top changes too. A change that keeps more
                 about you, or uses it for something new, will be told to the people who use Handcuff

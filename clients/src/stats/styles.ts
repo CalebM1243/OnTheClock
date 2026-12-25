@@ -1,7 +1,9 @@
+import { WIDE_FROM } from "../site/wide";
+
 /** The stats page's own styles, over the shared site look (site/base.ts, which the
  * dashboard's styles start with). The setup form reuses the dashboard's (`.otd-setup`). */
 export const STATS_CSS = `
-.ots-hero { display: flex; flex-direction: column; gap: var(--ot-space-5); padding: var(--ot-space-5); border-radius: var(--ot-radius-lg); background: linear-gradient(150deg, color-mix(in srgb, var(--ot-accent) 20%, var(--ot-surface)), var(--ot-surface) 58%); }
+.ots-hero { display: flex; flex-direction: column; gap: var(--ot-space-5); padding: var(--ot-space-5); border-radius: var(--ot-radius-lg); background: linear-gradient(150deg, color-mix(in srgb, var(--ot-accent) 20%, var(--ot-surface)), var(--ot-surface) 58%); box-shadow: var(--ot-lead-shadow); }
 .ots-hero-main { display: grid; gap: var(--ot-space-5); }
 .ots-hero h2 { margin: var(--ot-space-3) 0 var(--ot-space-4); display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--ot-space-2) var(--ot-space-3); font-weight: 600; }
 .ots-big { font: 700 var(--ot-text-hero)/.9 var(--ot-font-head); color: var(--ot-text); font-variant-numeric: tabular-nums; }
@@ -13,6 +15,7 @@ export const STATS_CSS = `
 .ots-share .ots-tile { padding: 0; background: none; } .ots-share .ots-tile strong { font-size: var(--ot-text-display); }
 .ots-seats { flex: none; display: grid; grid-template-columns: repeat(10, 9px); gap: 4px; } .ots-seats i { height: 9px; border-radius: 2px; background: var(--ot-line-strong); } .ots-seats .ots-seat-on { background: var(--ot-series-1); }
 .ots-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: var(--ot-space-3); }
+@media ${WIDE_FROM} { .ots-tiles { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); } }
 .ots-tile { display: flex; flex-direction: column; gap: 6px; padding: var(--ot-space-3) var(--ot-space-4); border-radius: var(--ot-radius-md); background: var(--ot-inset); }
 .ots-tile strong { font: 700 var(--ot-text-xl)/1 var(--ot-font-head); font-variant-numeric: tabular-nums; }
 .ots-tile span { color: var(--ot-text-2); font-size: var(--ot-text-sm); line-height: 1.35; }

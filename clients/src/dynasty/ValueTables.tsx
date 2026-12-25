@@ -45,7 +45,7 @@ export function ValueList(props: {
   readonly choice: ComponentChildren;
 }): JSX.Element {
   return (
-    <>
+    <div class="ots-beside">
       <PlayerTable players={props.values.players} choice={props.choice} />
       <section class="ots-card" aria-labelledby="otdy-curve">
         <header class="ots-head">
@@ -57,7 +57,7 @@ export function ValueList(props: {
         </header>
         <ValueCurve players={props.values.players} />
       </section>
-    </>
+    </div>
   );
 }
 

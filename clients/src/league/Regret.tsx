@@ -239,7 +239,7 @@ function GridRow(props: {
             key={w}
             class={cell.lostWin ? "otb-cell otb-lost" : "otb-cell"}
             style={{
-              backgroundColor: `color-mix(in srgb, var(--ot-loss) ${shade}%, var(--ot-raised))`,
+              backgroundColor: `color-mix(in srgb, var(--ot-loss) ${shade}%, var(--ot-heat-ground))`,
             }}
             title={`${label(team.team)}, week ${w}: ${cell.regret.toFixed(1)} left on the bench (${cell.actual.toFixed(1)} of ${cell.best.toFixed(1)})${note}`}
           >

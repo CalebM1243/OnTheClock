@@ -32,8 +32,8 @@ export const DYNASTY_CSS = `
 .otdy-pick label { flex: 1 1 130px; }
 .otdy-pick label:last-of-type { flex-basis: 170px; }
 @media (min-width: 481px) { .otdy-pick label { flex: none; } }
-.otdy-pick button, .otdy-check { min-height: 44px; padding: 0 var(--ot-space-4); border-radius: var(--ot-radius-md); border: 1px solid var(--ot-line-strong); background: var(--ot-raised); color: var(--ot-text); font: inherit; font-size: var(--ot-text-sm); font-weight: 650; cursor: pointer; }
-.otdy-check { margin-top: var(--ot-space-4); background: var(--ot-accent); border-color: var(--ot-accent-mark); color: var(--ot-accent-ink); }
+.otdy-pick button, .otdy-check { min-height: 44px; padding: 0 var(--ot-space-4); border-radius: var(--ot-radius-md); border: 1px solid var(--ot-line-strong); background: var(--ot-btn); box-shadow: var(--ot-btn-shadow); color: var(--ot-text); font: inherit; font-size: var(--ot-text-sm); font-weight: 650; cursor: pointer; }
+.otdy-check { margin-top: var(--ot-space-4); background: var(--ot-accent); border-color: var(--ot-accent-edge); color: var(--ot-accent-ink); }
 .otdy-pick button:disabled, .otdy-check:disabled { opacity: .5; cursor: not-allowed; }
 .otdy-verdict { margin-top: var(--ot-space-4); padding: var(--ot-space-4) 0 0; border-top: 1px solid var(--ot-line); }
 .otdy-headline { margin: 0 0 var(--ot-space-3); font-size: var(--ot-text-xl); line-height: 1.25; font-weight: 650; letter-spacing: -0.01em; }
