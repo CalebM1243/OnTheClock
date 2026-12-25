@@ -180,9 +180,11 @@ function TierHead(props: {
   return (
     <h3 id={tierHeadId(number)} tabIndex={-1}>
       <span class="otb-tier-badge">{number === 0 ? "Injured, not tiered" : `Tier ${number}`}</span>
+      <span class="ot-sr">, </span>
       <span class="otb-tier-size">
         {players.length} player{players.length === 1 ? "" : "s"}
       </span>
+      <span class="ot-sr">, </span>
       <span class="otb-tier-drop">{!props.searching && dropText(players, props.next)}</span>
     </h3>
   );

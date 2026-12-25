@@ -107,8 +107,8 @@ describe("the League page's buttons and the More list", () => {
     expect(pressed("Lineup")).toBe(false);
     expect(screen.getByRole("heading", { level: 1, name: "More" })).toBeTruthy();
     const list = screen.getByRole("region", { name: "More" });
-    expect(within(list).getByRole("heading", { name: "The race" })).toBeTruthy();
-    expect(within(list).getByRole("heading", { name: "Looking back" })).toBeTruthy();
+    expect(within(list).getByRole("heading", { level: 2, name: "The race" })).toBeTruthy();
+    expect(within(list).getByRole("heading", { level: 2, name: "Looking back" })).toBeTruthy();
     expect(within(list).getAllByRole("button")).toHaveLength(10);
     const luck = within(list).getByRole("button", { name: "Luck" });
     expect(luck.textContent).toContain("wins they didn't earn");

@@ -12,6 +12,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 
 import type { EspnLeagueKept, SleeperUserLeague } from "../core/api.gen";
 import type { TextStore } from "../dashboard/remembered";
+import { Back } from "./Back";
 import {
   ESPN_CHOICE_KEY,
   leagueIdFromInput,
@@ -28,7 +29,6 @@ import {
   rememberEspnLeagues,
 } from "./load";
 import { Icon } from "../site/Icon";
-import { Back } from "./MoreList";
 import { KeyForm } from "../site/KeyForm";
 import { TeamDisc } from "../site/TeamDisc";
 import { EspnSteps } from "./EspnSteps";

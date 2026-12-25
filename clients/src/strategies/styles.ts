@@ -34,8 +34,8 @@ export const STRATEGIES_CSS = `
 .otg-bars::before { content: ""; position: absolute; left: var(--zero); top: 0; bottom: 0; width: 1px; background: var(--ot-axis); }
 .otg-bars i { position: relative; height: 8px; border-radius: 2px; min-width: 2px; } .otg-bars .otg-less { background: var(--ot-loss); } .otg-bars .otg-more { background: var(--ot-gain); }
 @media (min-width: 760px) {
-  .otg-row > summary { grid-template-columns: 20px 230px 210px minmax(0, 1fr) 104px; }
-  .otg-effects { grid-area: 1 / 3; } .otg-bars { grid-area: 1 / 4; } .otg-row > summary > .otg-verdict { grid-area: 1 / 5; justify-self: end; }
+  .otg-row > summary { grid-template-columns: 20px 190px minmax(0, 1fr) 215px 104px; }
+  .otg-bars { grid-area: 1 / 3; } .otg-effects { grid-area: 1 / 4; } .otg-row > summary > .otg-verdict { grid-area: 1 / 5; justify-self: end; }
 }
 .otg-body { padding: 0 0 var(--ot-space-3); }
 .otg-fold > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 600; }
