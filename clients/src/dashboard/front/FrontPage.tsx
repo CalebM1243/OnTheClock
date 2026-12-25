@@ -4,7 +4,7 @@
  * It makes no claim about winning: the only result it may name is in the results wording.
  */
 import type { JSX } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 
 import { googleStartHref, probeAccount, type AccountProbe } from "../../site/account-probe";
 import { Clip } from "./Clip";
@@ -394,16 +394,34 @@ export const MENU: readonly (readonly [href: string, label: string])[] = [
 
 function Menu(): JSX.Element {
   const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    // As on the other pages: Escape closes the list and puts focus back on the button.
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key !== "Escape") return;
+      setOpen(false);
+      button.current?.focus();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open]);
   return (
     <header class="otf-top">
       <p class="otf-brand">
         <Mark size={36} /> Handcuff
       </p>
       <nav class="otf-menu" aria-label="Handcuff pages">
-        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls="otf-menu-list"
+          ref={button}
+          onClick={() => setOpen(!open)}
+        >
           Menu
         </button>
-        <div class={open ? "is-open" : undefined}>
+        <div id="otf-menu-list" class={open ? "is-open" : undefined}>
           {MENU.map(([href, label]) => (
             <a key={href} href={href} aria-current={href === "/app/" ? "page" : undefined}>
               {label}
@@ -525,6 +543,7 @@ export const FRONT_CSS = `
 .otf-menu div.is-open { display: flex; }
 .otf-menu a { display: flex; align-items: center; min-height: 44px; padding: 0 12px; border-radius: var(--ot-radius-md); color: var(--ot-text-2); text-decoration: none; font-weight: 500; }
 .otf-menu a[aria-current="page"] { color: var(--ot-text); background: var(--ot-raised); font-weight: 650; box-shadow: inset 0 -2px 0 var(--ot-accent-mark); }
+@media (forced-colors: active) { .otf-menu a[aria-current="page"] { background: Highlight; color: HighlightText; forced-color-adjust: none; } }
 @media (min-width: 721px) { .otf-menu { display: block; } .otf-menu button { display: none; } .otf-menu div { display: flex; flex-direction: row; gap: 2px; } }
 .otf-intro { display: flex; flex-direction: column; gap: 14px; order: 1; }
 .otf-shot { order: 2; } .otf-result { order: 3; } .otf-actions { order: 4; } .otf-covers { order: 5; } .otf-phone { order: 6; } .otf-again { order: 7; } .otf-foot { order: 8; }

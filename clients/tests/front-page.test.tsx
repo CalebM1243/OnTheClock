@@ -397,4 +397,19 @@ describe("the menu on the front page", () => {
     fireEvent.click(button);
     expect(button.getAttribute("aria-expanded")).toBe("true");
   });
+
+  it("closes on Escape and gives the button the focus back", async () => {
+    page(probe("open"));
+    const button = screen.getByRole("button", { name: "Menu" });
+    expect(document.getElementById(button.getAttribute("aria-controls") ?? "")).not.toBeNull();
+    fireEvent.click(button);
+    await waitFor(() => expect(button.getAttribute("aria-expanded")).toBe("true"));
+    button.blur();
+    // The listener is added after the list is drawn.
+    await waitFor(() => {
+      fireEvent.keyDown(document, { key: "Escape" });
+      expect(button.getAttribute("aria-expanded")).toBe("false");
+    });
+    expect(document.activeElement).toBe(button);
+  });
 });
