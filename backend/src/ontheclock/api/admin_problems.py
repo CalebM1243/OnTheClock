@@ -24,7 +24,8 @@ from fastapi import APIRouter, Query, Request, Response
 from fastapi.responses import RedirectResponse
 
 from ontheclock.accounts import AccountStore
-from ontheclock.api.auth import _admin, _admin_form, _message_page, form_token, page
+from ontheclock.api.auth import _admin, _admin_form, _message_page, form_token
+from ontheclock.api.pages import page
 from ontheclock.problems.names import page_label
 from ontheclock.problems.store import Report
 

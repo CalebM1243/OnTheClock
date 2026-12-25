@@ -69,7 +69,7 @@ function useEspnAlreadyRead(props: ChooserProps, ready: boolean): void {
     let live = true;
     void loadEspnLeagues(fetch, serverUrl, token).then((result) => {
       if (!live || result.kind !== "ok" || result.leagues.length === 0) return;
-      if (untouched()) latest.current.onPlatform("espn", true);
+      if (untouched()) latest.current.onPlatform("espn");
     });
     return () => {
       live = false;

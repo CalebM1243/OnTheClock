@@ -20,7 +20,8 @@ from fastapi.responses import RedirectResponse
 
 from ontheclock.accounts import AccountStore
 from ontheclock.alerts_push.webpush import Delivery
-from ontheclock.api.auth import _admin, _admin_form, _message_page, form_token, page
+from ontheclock.api.auth import _admin, _admin_form, _message_page, form_token
+from ontheclock.api.pages import page
 from ontheclock.api.usage import owners
 from ontheclock.usage import telling
 from ontheclock.usage.features import Feature
@@ -326,7 +327,7 @@ async def usage_page(
     body = render(numbers, places=places, phones=phones, extra=extra)
     if not store.counting:
         body = f'<p class="bad">Counting is turned off; nothing new is noted.</p>{body}'
-    return page("Usage", f"<main>{body}</main>", extra_css=CSS)
+    return page("Usage", body, extra_css=CSS)
 
 
 def _back(note: str) -> RedirectResponse:
