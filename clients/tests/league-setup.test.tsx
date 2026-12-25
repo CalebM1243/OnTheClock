@@ -1092,6 +1092,12 @@ describe("what the prep pages don't count of a Sleeper league", () => {
     expect(said({ scoring: "ppr" })).toBe("");
   });
 
+  it("adds nothing when the server is older than the page and names no rules", () => {
+    const { scoringLeftOut, ...older } = PLAIN;
+    expect(scoringLeftOut).toEqual([]);
+    expect(sleeperFillNote(older as LeagueFormat)).toBe("Filled in from your Sleeper league.");
+  });
+
   it("names the other rules and the scoring used instead", () => {
     expect(said({ scoringLeftOut: ["first_downs", "carries"] }).trim()).toBe(
       "Your league also scores first downs and carries. These pages count standard scoring, so its players will be ranked a little differently. Your live draft uses your league's own scoring.",
