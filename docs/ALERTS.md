@@ -28,6 +28,14 @@ answer. For what locks at that kickoff:
 * open changes, with the man to start or to sit playing then, worth 1 point or more
   together (from 45 minutes before, when the inactive lists are out).
 
+A Sleeper team with too many players hears "Drop a player first: your lineup is locked."
+before the rest; it never gets a message for that alone. The pickup messages (Sunday, the
+late looks and the evening before a run) begin "Drop a player first: your pickups are
+locked." the same way. With several leagues on it stands beside the league's name
+("Office League: drop a player first, your lineup is locked."), so it takes no line from who
+is out. An alert counts the players and no more: naming the drop is a second
+read, left to the pages.
+
 "Kickoff at 1:00 PM: Player A is out. Start Player B (+8.4)." The title names the
 kickoff time, never the minutes left: the push service holds a message for a phone with
 no signal until kickoff, so a count of minutes would be wrong when it arrives late. The
@@ -192,7 +200,7 @@ such a game has no alert). It names what the Waivers tab's own answer says can s
 done: up to 2 moves and 1 defense swap for players who can be added now (docs/WAIVERS.md,
 "Who can be added now"), never one "from next week". One that can't be told is named with
 "Check that Player A isn't on waivers". "Waivers before kickoff: Add Player A, drop Player B
-(+7.4 over the next weeks)." A tap opens that league's Waivers tab.
+(+7.4 over the next 4 weeks)." A tap opens that league's Waivers tab.
 
 An ESPN league the person opened this season is also read in the background while Chrome
 runs (docs/WAIVERS.md, "Kept up to date by itself"), so these alerts see fresh data without

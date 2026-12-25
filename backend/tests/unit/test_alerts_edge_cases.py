@@ -583,7 +583,7 @@ def a_move(name: str, **more: object) -> WaiverMove:
 MINE = tab().roster
 DROPPED = MINE[0].model_copy(update={"name": "Dropper", "player_id": "D"})
 INJURED = MINE[1].model_copy(update={"name": "Injured", "player_id": "I"})
-GAIN = "(+39.2 over the next weeks)."
+GAIN = "(+39.2 over the next 4 weeks)."
 
 
 @pytest.mark.parametrize(

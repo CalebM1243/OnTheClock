@@ -57,6 +57,16 @@ export interface AllOut {
   readonly leftOut: readonly LeftOutOut[];
 }
 
+/**
+ * The league's games this week, once the first NFL game has kicked off.
+ */
+export interface AroundOut {
+  readonly asOf: string | null;
+  readonly games: readonly LeagueGameOut[];
+  readonly idle: readonly string[];
+  readonly ranked: readonly TeamScoreOut[];
+}
+
 export interface Auction {
   readonly meaning: string;
   readonly notes: readonly string[];
@@ -879,6 +889,11 @@ export interface LeagueFormat {
   readonly teams: number;
 }
 
+export interface LeagueGameOut {
+  readonly first: TeamScoreOut;
+  readonly second: TeamScoreOut;
+}
+
 export interface LeagueIn {
   readonly leagueId: string;
   readonly on: boolean;
@@ -976,6 +991,7 @@ export interface LineupMoveOut {
 }
 
 export interface LineupOut {
+  readonly around?: AroundOut;
   readonly autoSubs?: readonly AutoSubOut[];
   readonly best: readonly LineupSeatOut[];
   readonly bestBall?: boolean;
@@ -993,6 +1009,7 @@ export interface LineupOut {
   readonly opponent: string | null;
   readonly opponentId?: string;
   readonly opponentPoints: number | null;
+  readonly overRoster?: OverRosterOut;
   readonly playoffs?: LineupPlayoffsOut;
   readonly pointsBest: number;
   readonly pointsSet: number;
@@ -1308,6 +1325,21 @@ export interface OptionFinding {
   readonly links: readonly string[];
   readonly pointsChange: number;
   readonly summary: string;
+}
+
+export interface OverPlayerOut {
+  readonly name: string;
+  readonly playerId: string;
+  readonly position: string | null;
+  readonly team: string | null;
+}
+
+export interface OverRosterOut {
+  readonly count: number;
+  readonly drop: readonly OverPlayerOut[];
+  readonly ir: readonly OverPlayerOut[];
+  readonly pickupsOnly: boolean;
+  readonly taxi: readonly OverPlayerOut[];
 }
 
 export interface PairOut {
@@ -2146,6 +2178,13 @@ export interface TeamReport {
   readonly withoutProjection: readonly string[];
 }
 
+export interface TeamScoreOut {
+  readonly left: number | null;
+  readonly name: string;
+  readonly points: number | null;
+  readonly teamId: string;
+}
+
 export interface TeamState {
   readonly budgetLeft: number | null;
   readonly budgetSpent: number | null;
@@ -2323,6 +2362,7 @@ export interface WaiverAdvice {
   readonly lookAgain: string | null;
   readonly moves: readonly WaiverMove[];
   readonly newsWindow: string | null;
+  readonly overRoster?: OverRosterOut;
   readonly played: readonly string[];
   readonly projectionsAt: string | null;
   readonly refreshSeconds: number | null;
@@ -2373,12 +2413,15 @@ export interface WaiverMove {
   readonly addable: "now" | "claim" | "no" | "unknown" | null;
   readonly after: readonly WaiverPlayer[];
   readonly bid: number | null;
+  readonly claimRuns?: string;
   readonly drop: WaiverPlayer | null;
   readonly dropStarts: boolean;
+  readonly fills?: string;
   readonly fromNextWeek: boolean;
   readonly gain: number;
   readonly overLimit: number | null;
   readonly toIr: WaiverPlayer | null;
+  readonly weeks?: number;
   readonly weeksLeft: number | null;
 }
 
@@ -2391,9 +2434,19 @@ export interface WaiverPlayer {
   readonly playerId: string;
   readonly position: string | null;
   readonly projected: number;
+  readonly shown?: WaiverShown;
   readonly statusChanged: boolean;
   readonly team: string | null;
   readonly updatedAt: string | null;
+}
+
+/**
+ * This week's number as the Lineup tab shows it: `projected` and `counted` as
+ * on :class:`WaiverPlayer`.
+ */
+export interface WaiverShown {
+  readonly counted: number | null;
+  readonly projected: number;
 }
 
 /**
@@ -2404,6 +2457,7 @@ export interface WaiverStream {
   readonly addPoints: number;
   readonly addable: "now" | "claim" | "no" | "unknown" | null;
   readonly bid: number | null;
+  readonly claimRuns?: string;
   readonly current: WaiverPlayer | null;
   readonly currentPoints: number;
   readonly drop: WaiverPlayer | null;

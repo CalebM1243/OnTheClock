@@ -265,7 +265,7 @@ def test_a_knocked_out_team_is_told_it_is_a_consolation_game(
     assert world.bodies == ["Consolation game: Start Player B over Player A (+3.0)."]
 
 
-@pytest.mark.parametrize(("last", "said"), [(False, "over the next weeks"), (True, "this week")])
+@pytest.mark.parametrize(("last", "said"), [(False, "over the next 4 weeks"), (True, "this week")])
 def test_the_last_week_has_no_next_weeks_in_either_message(last: bool, said: str) -> None:
     advice = tab().model_copy(update={"last_week": last, "streams": []})
     assert said in waiver_lines(advice)[0]

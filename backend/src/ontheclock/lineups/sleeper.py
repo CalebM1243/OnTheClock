@@ -12,6 +12,7 @@ from typing import Any
 from ontheclock.adapters.errors import NotFoundError, UnexpectedPayloadError
 from ontheclock.adapters.sleeper.seasons import obj
 from ontheclock.inseason.seasons import finite_numbers
+from ontheclock.lineups.around import sleeper_games
 from ontheclock.lineups.espn import GUILLOTINE, KNOCKED_OUT, LONG_MATCHUP
 from ontheclock.lineups.league import EMPTY, Knockout, LineupTeam, LineupWeek, Playoffs
 from ontheclock.lineups.playoffs import Brackets, PlayoffWeek
@@ -20,6 +21,7 @@ from ontheclock.trades.league import TradeLeague, TradeTeam
 from ontheclock.trades.sleeper import sleeper_league
 from ontheclock.waivers.elimination_sleeper import elimination_state, is_guillotine
 from ontheclock.waivers.live import MAX_SEATS, LivePlayer
+from ontheclock.waivers.roster_size import OverRoster
 from ontheclock.waivers.season_end import sleeper_over, two_week_matchup
 from ontheclock.waivers.service import (
     LeagueNotReadyError,
@@ -36,7 +38,11 @@ class LineupService:
         self._waivers = waivers
         self._brackets: Brackets | None = None
 
-    async def week(self, league_id: str, username: str, *, owner: bool = False) -> LineupWeek:
+    async def week(
+        self, league_id: str, username: str, *, owner: bool = False, drops: bool = True
+    ) -> LineupWeek:
+        """``drops``: for a team over its roster limit, also work out whom to drop (a
+        second read); without it only how many."""
         client = self._waivers.client
         # Side by side; their errors are raised in the order the reads used to run.
         league_r, rosters_r, users_r, state_r, who_r = await settled(
@@ -74,6 +80,31 @@ class LineupService:
             averaged=any(p.averaged for p in players.values()),
             league_name=str(league.get("name") or ""),
             playoffs=await self._playoffs(league_id, league, rosters, made),
+            around=sleeper_games(matchups, rosters, users, alive=_alive(league, rosters, week)),
+            over=await self._over(league_id, username, league, rosters, made, owner, drops),
+        )
+
+    async def _over(
+        self,
+        league_id: str,
+        username: str,
+        league: Mapping[str, Any],
+        rosters: object,
+        made: LineupWeek,
+        owner: bool,
+        drops: bool,
+    ) -> OverRoster | None:
+        """The team holding more players than the league allows; ``None`` once it is out."""
+        if made.out or not isinstance(rosters, list):
+            return None
+        number = int(made.mine.team_id)
+        mine = next(
+            (r for r in rosters if isinstance(r, dict) and r.get("roster_id") == number), None
+        )
+        if mine is None:
+            return None
+        return await self._waivers.over_roster(
+            league_id, username, league, mine, owner=owner, names=drops
         )
 
     async def _playoffs(
@@ -131,6 +162,14 @@ class LineupService:
                 league_name=str(league.get("name") or ""),
             )
         return out
+
+
+def _alive(league: Mapping[str, Any], rosters: object, week: int) -> frozenset[str] | None:
+    """A guillotine league's teams still in; ``None`` for any other league."""
+    if not is_guillotine(league):
+        return None
+    state = elimination_state(league, rosters if isinstance(rosters, list) else [], week=week)
+    return frozenset() if state is None else frozenset(str(t.roster_id) for t in state.alive)
 
 
 def _owner_of(roster: object) -> str | None:
