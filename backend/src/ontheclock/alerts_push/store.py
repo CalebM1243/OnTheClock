@@ -328,14 +328,18 @@ class PushStore:
         :data:`MAX_LEAGUES` others already."""
         tag = self._league_key(league.platform, league.league_id)
         with self._writing() as db:
-            if not league.title:
-                # Switching a setting on or off doesn't forget the name last read.
-                row = db.execute(
-                    "SELECT data FROM leagues WHERE account = ? AND league = ?", (account, tag)
-                ).fetchone()
-                kept = None if row is None else self._opened_league(account, tag, row[0])
-                if kept is not None:
-                    league = replace(league, title=kept.title)
+            # Switching a setting on or off doesn't forget the name last read, or that an
+            # ESPN league is over (its read may be gone by now).
+            row = db.execute(
+                "SELECT data FROM leagues WHERE account = ? AND league = ?", (account, tag)
+            ).fetchone()
+            kept = None if row is None else self._opened_league(account, tag, row[0])
+            if kept is not None:
+                league = replace(
+                    league,
+                    title=league.title or kept.title,
+                    last_week=league.last_week or kept.last_week,
+                )
             sealed = self._sealed_league(db, account, tag, league)
             others = db.execute(
                 "SELECT COUNT(*) FROM leagues WHERE account = ? AND league != ?", (account, tag)

@@ -138,3 +138,12 @@ def test_the_last_week_a_read_says_is_kept(store: PushStore) -> None:
     world.run_to(SATURDAY + timedelta(hours=1))
     [kept] = store.leagues(1)
     assert kept.last_week == 202717
+
+
+def test_switching_a_setting_does_not_forget_that_the_league_is_over(store: PushStore) -> None:
+    league = League("espn", "5", zone="America/Chicago")
+    store.watch(1, league)
+    store.remember(1, replace(league, title="Alpha", last_week=202716))
+    store.watch(1, replace(league, waivers=True))
+    [kept] = store.leagues(1)
+    assert (kept.last_week, kept.title, kept.waivers) == (202716, "Alpha", True)
