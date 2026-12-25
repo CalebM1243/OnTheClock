@@ -63,6 +63,9 @@ class Settings(BaseSettings):
     """Wait before the first retry of a failed Sleeper call; it doubles per retry."""
     sleeper_max_wait_seconds: float = Field(default=5.0, ge=0)
     """A Sleeper call that would wait longer than this for its turn fails instead."""
+    sleeper_page_wait_seconds: float = Field(default=8.0, ge=0, le=12)
+    """How long a League page's first Sleeper call waits for its turn before the page is
+    refused; once it has been given one, its other calls wait up to twice this."""
     sleeper_share_reads: bool = True
     """The season pages and alerts keep Sleeper's answers for a few seconds and share
     them (``adapters/sleeper/shared.py``). Off: every page asks Sleeper itself (the load

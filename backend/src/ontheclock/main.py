@@ -282,7 +282,8 @@ def _sleeper_limits(
     drafts: list[DraftHub] = []
     pages = FairTurns(
         _page_limits(limiter, background, drafts),
-        max_wait_seconds=settings.sleeper_max_wait_seconds,
+        max_wait_seconds=settings.sleeper_page_wait_seconds,
+        finish_wait_seconds=2 * settings.sleeper_page_wait_seconds,
     )
     return limiter, background, pages, drafts
 
