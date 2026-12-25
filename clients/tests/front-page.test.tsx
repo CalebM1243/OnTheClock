@@ -123,7 +123,6 @@ describe("the front page", () => {
     expect(screen.getByText(/Live draft help is the specialty/)).toBeTruthy();
     expect(screen.getByText("Works with Sleeper and ESPN")).toBeTruthy();
     expect(screen.getByText(/never picks for you/)).toBeTruthy();
-    expect(screen.getByText("It is free.")).toBeTruthy();
     expect(screen.getByText(/isn't made by Sleeper, ESPN or the NFL/)).toBeTruthy();
   });
 
@@ -139,7 +138,6 @@ describe("the front page", () => {
       "Guillotine leagues",
       "The whole season",
     ]);
-    expect(list.textContent).toContain("our specialty");
     expect(list.textContent).toContain("Yahoo leagues");
     expect(list.textContent).toContain("defensive players (IDP)");
     expect(list.textContent).toContain("you make every move yourself");
@@ -224,7 +222,13 @@ describe("the front page", () => {
 
   it("shows the phone note on a phone only", () => {
     page(probe("open"), true);
-    expect(screen.getByText(/needs the Chrome extension on a computer once/)).toBeTruthy();
+    const note = screen.getByText(/on a computer once/);
+    expect(note.textContent).toContain("needs the Chrome extension on a computer once");
+    // The one way to the extension there: no large button for what a phone can't install.
+    const ways = screen.getAllByRole("link", { name: /Chrome extension/ });
+    expect(ways.map((a) => [a.getAttribute("href"), note.contains(a)])).toEqual([
+      ["extension/", true],
+    ]);
     expect(screen.getByText(/Sleeper draft works right here/)).toBeTruthy();
     cleanup();
     page(probe("open"), false);
@@ -256,6 +260,53 @@ describe("the front page", () => {
     expect(screen.getByText("I have an access key").closest("details")!.open).toBe(true);
     expect(screen.getByRole("link", { name: /Try a practice draft/ }).getAttribute("href")).toBe(
       "practice/",
+    );
+  });
+
+  it("says nothing about invites until the server has answered, and fills the same two lines after", () => {
+    expect(signInWords(null)).toEqual({ button: "Sign in with Google", note: "", underFree: "" });
+    page(null);
+    expect(document.body.textContent).not.toMatch(/invite/i);
+    // The logo mark's colours come from style rules, not attributes, so the page drawn at
+    // build time (which keeps only the variables the rules read) paints it right.
+    expect(document.querySelector('.otf-mark [fill*="var("]')).toBeNull();
+    cleanup();
+    page(probe("open"));
+    expect(document.body.textContent).toContain("No invite needed.");
+  });
+
+  it("answers three worries: what it costs, a lost connection, and many leagues", () => {
+    page(probe("open"));
+    // Once, right under the first sign-in button, and no longer in the small print.
+    const free = screen.getByText("Free. No ads, no betting offers, no card.");
+    expect(free.previousElementSibling?.textContent).toBe("Sign in with Google");
+    expect(document.querySelector(".otf-foot")?.textContent).not.toMatch(/free/i);
+    const card = (title: string): string =>
+      screen.getByText(title, { selector: "li strong" }).closest("li")?.textContent ?? "";
+    expect(card("Live drafts")).toContain("If the connection drops, it reconnects by itself");
+    // Going on by hand is only for some drafts, so the guide explains it, not this page.
+    expect(card("Live drafts")).not.toMatch(/by hand/);
+    expect(card("Lineups, every week")).toContain(
+      "A phone alert before kickoff, only when something needs a change. One switch covers up to ten leagues.",
+    );
+  });
+
+  it("says free once at the top whoever may sign up, and without Google sign-in", () => {
+    for (const account of [
+      probe("open"),
+      probe("invite"),
+      probe("full"),
+      probe("invite", { google: false }),
+    ]) {
+      page(account);
+      const intro = document.querySelector(".otf-intro")?.textContent ?? "";
+      expect(intro.match(/free/gi)).toHaveLength(1);
+      expect(intro).toContain("No ads, no betting offers, no card.");
+      cleanup();
+    }
+    page(probe("invite"));
+    expect(document.querySelector(".otf-intro")?.textContent).toContain(
+      "Use the Google account you were invited with.",
     );
   });
 
