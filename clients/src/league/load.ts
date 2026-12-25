@@ -520,12 +520,12 @@ export interface LeagueChoice {
 /** The longest league name kept or shown; the server cuts the same. */
 export const MAX_LEAGUE_NAME = 100;
 
-const CHOICE_KEY = "ontheclock.league.v1";
+export const SLEEPER_CHOICE_KEY = "ontheclock.league.v1";
 
 export function loadChoice(store: { getItem(key: string): string | null }): LeagueChoice | null {
   let raw: unknown;
   try {
-    raw = JSON.parse(store.getItem(CHOICE_KEY) ?? "null");
+    raw = JSON.parse(store.getItem(SLEEPER_CHOICE_KEY) ?? "null");
   } catch {
     return null;
   }
@@ -544,13 +544,13 @@ export function saveChoice(
   store: { setItem(key: string, value: string): void },
   choice: LeagueChoice,
 ): void {
-  store.setItem(CHOICE_KEY, JSON.stringify(choice));
+  store.setItem(SLEEPER_CHOICE_KEY, JSON.stringify(choice));
 }
 
 export type Platform = "sleeper" | "espn";
 /** The ESPN league picked last (the League and scouting pages share it). */
 export const ESPN_CHOICE_KEY = "ontheclock.league.espn.v1";
-const PLATFORM_KEY = "ontheclock.league.platform.v1";
+export const PLATFORM_KEY = "ontheclock.league.platform.v1";
 
 export function loadPlatform(store: { getItem(key: string): string | null }): Platform {
   return store.getItem(PLATFORM_KEY) === "espn" ? "espn" : "sleeper";
