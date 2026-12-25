@@ -135,6 +135,9 @@ const address = (server) => `http://127.0.0.1:${server.address().port}`;
 const press = (names) => async (page) => {
     for (const name of names) {
         await page.getByRole("button", { name, exact: true }).first().click();
+        // Off what was clicked: a tile left under the pointer is measured with its hover
+        // background, which is not how the screen is seen.
+        await page.mouse.move(0, 0);
         await settled(page);
     }
 };
