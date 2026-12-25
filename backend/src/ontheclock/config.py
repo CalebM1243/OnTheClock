@@ -260,6 +260,10 @@ class Settings(BaseSettings):
     """Where the server keeps a copy of Sleeper's season projections and player list, on
     the volume, so a restart while Sleeper is down still has them. The image's
     entrypoint sets it to ``/data/kept``. Not set: nothing is kept."""
+    try_draft_pack: bool = False
+    """Make the saved answers of the try-draft (:mod:`ontheclock.trydraft`) now and then,
+    in quiet time. Needs ``kept_dir``, pick models and advice. Off until the routes
+    that show them are live."""
     own_week_dir: Path | None = None
     """Where the server keeps the public files behind the stand-in for Sleeper's weekly
     numbers, and the preseason ranks, which are for the owner's personal use (about

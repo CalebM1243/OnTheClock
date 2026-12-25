@@ -85,6 +85,7 @@ from ontheclock.api import (
     story,
     trades,
     transactions,
+    trydraft,
     usage,
     waivers,
     watching,
@@ -180,6 +181,9 @@ from ontheclock.signin import SignIn
 from ontheclock.trades.offers import OFFERS_FILE, OfferStore
 from ontheclock.trades.store import TradeLeagueStore, get_trade_store_of
 from ontheclock.transactions.store import CardStore
+from ontheclock.trydraft.build import PackBuilder
+from ontheclock.trydraft.keeper import PackKeeper, builder_make, models_fingerprint
+from ontheclock.trydraft.pack import PackStore
 from ontheclock.waivers.espn import EspnWaiverSnapshot
 from ontheclock.waivers.espn_news import News
 from ontheclock.waivers.espn_numbers import FOLDER as ESPN_NUMBERS_FOLDER
@@ -217,6 +221,35 @@ async def _warming(app: FastAPI, settings: Settings) -> AsyncIterator[None]:
         if task is not None:
             task.cancel()
             await asyncio.gather(task, return_exceptions=True)
+
+
+@asynccontextmanager
+async def _trying_drafts(
+    app: FastAPI, settings: Settings, predictions: PredictionService, advice: AdviceService
+) -> AsyncIterator[None]:
+    """Keep the try-draft pack made, when switched on (:mod:`ontheclock.trydraft`)."""
+    app.state.try_draft = None
+    if not settings.try_draft_pack or settings.kept_dir is None:
+        yield
+        return
+    keeper = PackKeeper(
+        PackStore(settings.kept_dir / "try"),
+        builder_make(
+            lambda between: PackBuilder(
+                predictions, advice, planner=settings.planner_seconds > 0, between=between
+            )
+        ),
+        busy=lambda: _drafts_under_way(app) + _practice_in_use(app) > 0,
+        season=advice.upcoming_season,
+        models=lambda: models_fingerprint(settings.models_dir),
+    )
+    app.state.try_draft = keeper
+    task = asyncio.create_task(keeper.run(), name="try-draft-pack")
+    try:
+        yield
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
 
 
 PROBE_DELAY_SECONDS = 20.0
@@ -454,7 +487,8 @@ def create_app(
             )
             practice = _start_practice(app, settings, predictions, advice, client, reports)
             try:
-                yield
+                async with _trying_drafts(app, settings, predictions, advice):
+                    yield
             finally:
                 # First the people watching: they are told, then nothing asks any more.
                 await channels.close()
@@ -536,6 +570,7 @@ def create_app(
         yahoo.channel_router,
         practice.router,
         practice.espn_router,
+        trydraft.router,
         practice.channel_router,
         sheet.router,
     ):
@@ -1410,6 +1445,8 @@ def _add_healthz(app: FastAPI, settings: Settings) -> None:
             # Whether the whole-draft planner finishes its plans in time (#931): counts
             # and seconds since the server started, nothing about a draft or a person.
             **_planner_health(request.app),
+            # The try-draft pack (#1184): off, when it was made, or why there is none.
+            "tryDraftPack": _pack_status(request.app),
             # How much memory this container may use and the most it has used: plain
             # numbers about the machine, left out where it can't tell (#1020).
             **memory_mb(),
@@ -1446,6 +1483,11 @@ def _data_status(app: FastAPI, settings: Settings) -> str:
 def _planner_health(app: FastAPI) -> dict[str, str | int]:
     advice: AdviceService | None = getattr(app.state, "advice", None)
     return Planning(0).health() if advice is None else advice.planning.health()
+
+
+def _pack_status(app: FastAPI) -> str:
+    keeper: PackKeeper | None = getattr(app.state, "try_draft", None)
+    return "off" if keeper is None else keeper.status()
 
 
 def _accounts_status(app: FastAPI) -> str:
