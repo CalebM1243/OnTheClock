@@ -20,6 +20,7 @@ export const TRADES_CSS = `${BARS_CSS}
 .otl-trades > .otl-trade { display: block; padding: var(--ot-space-4) 0; }
 .otl-trade-head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--ot-space-3); margin-bottom: var(--ot-space-3); }
 .otl-trade-head .otl-fig { text-align: right; }
+.otl-trade-head + .otl-note { margin: 0 0 var(--ot-space-4); }
 .otl-trade-title { font-size: var(--ot-text-md); line-height: 1.25; overflow-wrap: anywhere; }
 .otl-sides { display: grid; grid-template-columns: 1fr 1fr; }
 .otl-side { min-width: 0; padding-right: var(--ot-space-3); }

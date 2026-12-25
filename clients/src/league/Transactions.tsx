@@ -497,7 +497,8 @@ function TradeItem(props: { readonly move: CardMoveOut; readonly names: Names })
             side={side}
             names={names}
             instead={nothingBut(move)}
-            ungraded={ungraded}
+            // A side that got a player we don't rate has no figure: it would count him as 0.
+            ungraded={ungraded || side.gets.some((name) => move.leftOut?.includes(name))}
           />
         ))}
       </div>

@@ -247,7 +247,14 @@ describe("a finished trade of defenders", () => {
 
   it("names what isn't counted when only some of the players are defenders", async () => {
     const mixed = move({ leftOut: ["T.J. Watt"] }, "Back");
-    const counted = { ...mixed, sides: mixed.sides.map((s, i) => ({ ...s, gain: i ? -4 : 4 })) };
+    const counted = {
+      ...mixed,
+      sides: mixed.sides.map((s, i) => ({
+        ...s,
+        gets: i ? ["T.J. Watt"] : s.gets,
+        gain: i ? -5 : 4,
+      })),
+    };
     const card = {
       ...CARD,
       moves: [counted],
@@ -268,6 +275,8 @@ describe("a finished trade of defenders", () => {
     expect(trade).toContain("Not graded");
     expect(trade).toContain("Back 3");
     expect(trade).toContain("+4.0 pts");
+    // The side that got him has no figure: it would count him as nothing.
+    expect(trade).not.toContain("5.0");
     expect(trade).not.toMatch(/won by|Even trade|only defenders/);
     expect(leaderboard(card).biggestTrade).toBeNull();
     expect(leaderboard(card).bestTrader).toBeNull();
