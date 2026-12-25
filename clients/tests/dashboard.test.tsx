@@ -361,16 +361,20 @@ describe("the dashboard", () => {
   });
 
   it("tries at once when the phone changes from Wi-Fi to mobile data", async () => {
-    const connection = new EventTarget(); // (Safari has none)
+    const connection = Object.assign(new EventTarget(), { type: "wifi" }); // (Safari has none)
     Object.defineProperty(navigator, "connection", { value: connection, configurable: true });
     try {
       const { last, unmount } = show();
       await follow("123");
       const client = last();
+      connection.dispatchEvent(new Event("change")); // a new guess at its speed
+      expect(client.onlines).toBe(0);
+      connection.type = "cellular";
       connection.dispatchEvent(new Event("change"));
       expect(client.onlines).toBe(1);
       unmount();
       await waitFor(() => expect(client.stopped).toBe(1));
+      connection.type = "wifi";
       connection.dispatchEvent(new Event("change"));
       expect(client.onlines).toBe(1); // no longer listening
     } finally {

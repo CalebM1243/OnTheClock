@@ -441,7 +441,9 @@ function openChannel(
 }
 
 /** Tells of a change from Wi-Fi to mobile data, where the browser has it (Android's do). */
-type Network = Pick<EventTarget, "addEventListener" | "removeEventListener">;
+type Network = Pick<EventTarget, "addEventListener" | "removeEventListener"> & {
+  readonly type?: string;
+};
 
 /** Start `client`, and have it try at once (not after its back-off, up to 30 s) when
  * the phone says its network is back or another one, or when the page is looked at
@@ -459,7 +461,13 @@ function run(client: ClientLike, store: DraftStore): () => void {
   window.addEventListener("online", online);
   window.addEventListener("offline", offline);
   const network = (navigator as Navigator & { connection?: Network }).connection;
-  network?.addEventListener("change", online);
+  let through = network?.type;
+  const moved = (): void => {
+    if (network?.type === through) return; // only a new guess at its speed
+    through = network?.type;
+    client.online();
+  };
+  network?.addEventListener("change", moved);
   document.addEventListener("visibilitychange", shown);
   let releaseScreen: (() => void) | null = keepScreenOn();
   const letScreenSleep = (): void => {
@@ -474,7 +482,7 @@ function run(client: ClientLike, store: DraftStore): () => void {
     letScreenSleep();
     window.removeEventListener("online", online);
     window.removeEventListener("offline", offline);
-    network?.removeEventListener("change", online);
+    network?.removeEventListener("change", moved);
     document.removeEventListener("visibilitychange", shown);
     client.stop();
   };
