@@ -32,17 +32,21 @@ on:
       - "clients/package.json"
       - "clients/package-lock.json"
       - "clients/scripts/**"
+      # (not the page-weight budgets: only "clients" reads them, and most pull requests
+      # that change a page change them)
+      - "!clients/scripts/page-weight.json"
       - "clients/*.config.*"
 
 permissions:
   contents: read
 
 concurrency:
-  group: deploy-scripts-${{ github.ref }}
+  group: deploy-scripts-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
   # A newer push replaces a pull request's run. On main nothing is cancelled: the deploy
   # follows only a completed backend run and waits for every check on the commit, so a
   # merge cancelling the run before it left main undeployed (12-16, five merges in a row).
-  # A main run waits for the one under way; GitHub keeps only the newest waiting.
+  # On main every commit is its own group: a merge used to wait for the whole run of the
+  # merge before it (up to 13 minutes, 12-24), and the deploy takes the newest that passed.
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:

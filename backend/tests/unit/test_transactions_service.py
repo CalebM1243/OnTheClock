@@ -19,6 +19,7 @@ POINTS = {"star": 20.0, "bad1": 6.0, "bad2": 5.0, "bad3": 5.0, "other": 8.0}
 class _Player:
     def __init__(self, pid: str) -> None:
         self.first_name, self.last_name, self.position = "P", pid, "RB"
+        self.team = "KC"
 
 
 class _Row:
