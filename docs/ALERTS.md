@@ -204,6 +204,10 @@ started, the read failed or ran out of time) the alert says nothing for it, and 
 Waivers read at any other kickoff. A spot a bench player can fill is told at his kickoff as
 before. Sleeper and ESPN, waiver messages on or off.
 
+A starter on a bye whom nobody on the bench can replace (often the only kicker or defense) has
+no kickoff either, and is told the same way: once, at that kickoff, and only with a free player
+to name. "Player A is on a bye. No one on your bench can fill in. Add free agent Player B."
+
 ## The Sunday waiver alert
 
 A second checkbox, **Also waiver moves: the evening before claims run, Sunday and Monday night, and before your trade deadline**, off at first. Looking
