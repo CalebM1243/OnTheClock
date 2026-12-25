@@ -14,9 +14,7 @@ export const WEEK_CSS = `
 .ots-frame details.otl-claims { padding: 0 var(--ot-space-4); border: 1px solid var(--ot-line); font-size: inherit; }
 .ots-frame details.otl-claims[open] { padding-bottom: var(--ot-space-4); }
 .ots-frame details.otl-claims > summary { min-height: 44px; color: inherit; font-weight: 700; overflow-wrap: anywhere; }
-.otl-over-list { list-style: none; margin: var(--ot-space-1) 0 0; padding: 0; display: flex; flex-direction: column; gap: var(--ot-space-3); font-size: var(--ot-text-sm); }
-.otl-over-row { display: flex; align-items: center; gap: var(--ot-space-3); min-width: 0; }
-.otl-over-words { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.otl-claims > .otl-over-list { margin-top: var(--ot-space-1); font-size: var(--ot-text-sm); }
 .ots-card.otl-claims .otl-note { margin: 0; }
 /* The matchup is the page's scoreboard: amber light from your corner, the two scores its one big figure. */
 .otl-match { position: relative; isolation: isolate; background: linear-gradient(var(--ot-lead-top), var(--ot-surface)); }
