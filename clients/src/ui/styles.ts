@@ -221,9 +221,8 @@ export const PANEL_CSS = `
 .otc-sofar { font-size: 13px; font-weight: 600; color: var(--muted); }
 .otc-name-line { display: flex; flex-wrap: wrap; align-items: center; column-gap: 6px; row-gap: 2px; min-width: 0; }
 .otc-name-line > .otc-player-name, .otc-name-line > .otc-best-name { min-width: 0; }
-.otc .otc-injury { position: relative; flex: none; margin: 0; font: inherit; font-size: 12px; font-weight: 700; line-height: 1.4; padding: 1px 6px; border-radius: 6px; border: 0; color: var(--bad); background: var(--bad-bg); cursor: pointer; }
+.otc .otc-injury { position: relative; margin: 0; border: 0; font-family: inherit; cursor: pointer; }
 .otc .otc-injury::after { content: ""; position: absolute; inset: -5px -3px; }
-.otc .otc-injury[data-quiet="true"] { color: var(--muted); background: var(--chip); font-weight: 600; }
 .otc-injury-detail { flex-basis: 100%; font-size: 13px; line-height: 1.4; color: var(--soft); }
 .otc-player-name { font-size: 15px; font-weight: 650; line-height: 1.25; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .otc-player-sub { font-size: 13px; line-height: 1.3; color: var(--muted); overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }

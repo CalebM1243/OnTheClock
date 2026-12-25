@@ -62,8 +62,8 @@ export function luckSentence(team: LuckTeamOut): string {
   if (Math.abs(team.luck) < 0.05)
     return `${real}, as its scores earned (${expected} expected wins)`;
   return team.luck > 0
-    ? `${real}: ${signed(team.luck)} wins more than its scores earned (${expected} expected)`
-    : `${real}: ${signed(team.luck)} wins fewer than its scores earned (${expected} expected)`;
+    ? `${real}: ${team.luck.toFixed(1)} wins more than its scores earned (${expected} expected)`
+    : `${real}: ${(-team.luck).toFixed(1)} wins fewer than its scores earned (${expected} expected)`;
 }
 
 function LuckView(props: { readonly luck: LuckOut; readonly label: Label }): JSX.Element {

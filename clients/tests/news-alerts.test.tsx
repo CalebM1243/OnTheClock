@@ -2,7 +2,7 @@ import { cleanup, render, screen } from "@testing-library/preact";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { WaiverAdvice, WaiverAlert, WaiverPlayer } from "../src/core/api.gen";
-import { AdviceView, playerLabel } from "../src/league/LeagueApp";
+import { AdviceView } from "../src/league/LeagueApp";
 import { loadAdvice, looksLikeAdvice } from "../src/league/load";
 import {
   actionText,
@@ -11,11 +11,17 @@ import {
   LEAGUES_KEPT,
   loadSeen,
   saveSeen,
-  stakeText,
+  stakeOf,
   statusesOf,
 } from "../src/league/news-alerts";
 
 afterEach(cleanup);
+
+/** The figure and what stands under it, as one line. */
+const stakeText = (alert: WaiverAlert): string => {
+  const { points, span } = stakeOf(alert);
+  return points === null ? span : `${points} ${span}`;
+};
 
 class MemoryStore {
   readonly items = new Map<string, string>();
@@ -123,99 +129,110 @@ function advice(extra: Partial<WaiverAdvice> = {}): WaiverAdvice {
 
 describe("alert wording", () => {
   it("says what the news costs or brings over the rest of the season", () => {
-    expect(stakeText(OUT_ALERT)).toBe("-24.6 pts over 6 weeks");
+    expect(stakeText(OUT_ALERT)).toBe("−24.6 pts over 6 weeks");
     expect(stakeText(RISING)).toBe("+11.0 pts over 6 weeks");
-    expect(stakeText({ ...OUT_ALERT, weeks: 1 })).toBe("-24.6 pts this week");
+    expect(stakeText({ ...OUT_ALERT, weeks: 1 })).toBe("−24.6 pts this week");
     expect(stakeText({ ...OUT_ALERT, pointsAtStake: 0 })).toBe("No effect on your lineup");
   });
 
-  it("says claim only when the pickup's own row says Claim", () => {
-    const said = (addable: "now" | "claim" | "no" | "unknown" | null): string =>
-      actionText(
-        { ...OUT_ALERT, replacement: { ...OUT_ALERT.replacement!, addable } },
-        playerLabel,
-      );
-    expect(said("claim")).toContain("Best pickup: claim Cal Pickup");
-    for (const addable of ["now", "no", "unknown", null] as const)
-      expect(said(addable)).toContain("Best pickup: add Cal Pickup");
-  });
-
   it("says what to do", () => {
-    expect(actionText({ ...OUT_ALERT, inSetLineup: true }, playerLabel)).toBe(
-      "Bench him. Best pickup: add Cal Pickup (RB, KC), dropping Ben Bench (RB, KC) " +
-        "(+12.3 pts over the next weeks).",
+    expect(actionText({ ...OUT_ALERT, inSetLineup: true })).toBe(
+      "Bench him. Best pickup: Cal Pickup, dropping Ben Bench, +12.3 pts over the next weeks.",
     );
     const fix = OUT_ALERT.replacement;
     if (fix === null) throw new Error("no fix");
     const stashed = { ...OUT_ALERT, replacement: { ...fix, drop: null, toIr: FIX } };
-    expect(actionText(stashed, playerLabel)).toContain("moving Cal Pickup (RB, KC) to IR");
+    expect(actionText(stashed)).toContain("moving Cal Pickup to IR");
     const late = { ...OUT_ALERT, replacement: { ...OUT_ALERT.replacement!, fromNextWeek: true } };
-    expect(actionText(late, playerLabel)).toContain(
-      "from next week (Cal Pickup's game has started)",
-    );
+    expect(actionText(late)).toContain("from next week (Cal Pickup's game has started)");
     const claimed = { ...late, replacement: { ...late.replacement, addable: "claim" as const } };
-    expect(actionText(claimed, playerLabel)).toContain("over the next weeks, from next week).");
-    expect(actionText({ ...OUT_ALERT, replacement: null, inSetLineup: true }, playerLabel)).toBe(
+    expect(actionText(claimed)).toContain("over the next weeks, from next week.");
+    expect(actionText({ ...OUT_ALERT, replacement: null, inSetLineup: true })).toBe(
       "Bench him. No free agent is worth a claim right now.",
     );
-    expect(
-      actionText(
-        { ...OUT_ALERT, action: "sit", replacement: null, inSetLineup: true },
-        playerLabel,
-      ),
-    ).toBe("Bench him. No free agent is worth a claim right now.");
-    expect(
-      actionText({ ...OUT_ALERT, action: "sit", inLineup: false, replacement: null }, playerLabel),
-    ).toBe("He's already on your bench. No free agent is worth a claim right now.");
-    expect(actionText({ ...OUT_ALERT, action: "watch" }, playerLabel)).toMatch(/inactives/);
-    expect(actionText({ ...OUT_ALERT, action: "watch", inLineup: false }, playerLabel)).toMatch(
-      /no change/,
+    expect(actionText({ ...OUT_ALERT, action: "sit", replacement: null, inSetLineup: true })).toBe(
+      "Bench him. No free agent is worth a claim right now.",
     );
+    expect(actionText({ ...OUT_ALERT, action: "sit", inLineup: false, replacement: null })).toBe(
+      "He's already on your bench. No free agent is worth a claim right now.",
+    );
+    expect(actionText({ ...OUT_ALERT, action: "watch" })).toMatch(/inactives/);
+    expect(actionText({ ...OUT_ALERT, action: "watch", inLineup: false })).toMatch(/no change/);
     // He'd start if healthy, but the lineup shown benches him while he is in doubt.
-    expect(actionText({ ...OUT_ALERT, action: "watch" }, playerLabel, true)).toMatch(
+    expect(actionText({ ...OUT_ALERT, action: "watch" }, true)).toMatch(
       /left out of your best lineup/,
     );
-    expect(
-      actionText({ ...OUT_ALERT, action: "watch", inLineup: false }, playerLabel, true),
-    ).toMatch(/no change/);
+    expect(actionText({ ...OUT_ALERT, action: "watch", inLineup: false }, true)).toMatch(
+      /no change/,
+    );
     // Once the inactive list is out and he is still projected to play (issue #893): no "check".
     const settled = { ...OUT_ALERT, action: "watch" as const, inactivesOut: true };
-    expect(actionText(settled, playerLabel)).toBe(
+    expect(actionText(settled)).toBe(
       "He still starts. The inactives are out and he is still projected to play.",
     );
-    expect(actionText(settled, playerLabel, true)).toBe(
+    expect(actionText(settled, true)).toBe(
       "The inactives are out and he is still projected to play.",
     );
-    expect(actionText(settled, playerLabel)).not.toMatch(/Check the inactives/);
+    expect(actionText(settled)).not.toMatch(/Check the inactives/);
     // A server from before the field was sent keeps the old wording.
     const { inactivesOut: _gone, ...older } = { ...OUT_ALERT, action: "watch" as const };
-    expect(actionText(older as WaiverAlert, playerLabel)).toMatch(/Check the inactives/);
+    expect(actionText(older as WaiverAlert)).toMatch(/Check the inactives/);
     // Before the inactives: the old wording.
-    expect(actionText({ ...settled, inactivesOut: false }, playerLabel)).toMatch(
+    expect(actionText({ ...settled, inactivesOut: false })).toMatch(
       /Check the inactives about 90 minutes/,
     );
     // Where he sits in the lineup the person set (issue #810).
     const bench = { ...OUT_ALERT, action: "watch" as const, inLineup: false };
-    expect(actionText({ ...bench, inSetLineup: true }, playerLabel)).toBe(
+    expect(actionText({ ...bench, inSetLineup: true })).toBe(
       "He's in your lineup. See the Lineup tab.",
     );
-    expect(actionText({ ...bench, inSetLineup: false }, playerLabel)).toMatch(/no change/);
-    expect(actionText({ ...bench, inSetLineup: null }, playerLabel)).toBe("See the Lineup tab.");
+    expect(actionText({ ...bench, inSetLineup: false })).toMatch(/no change/);
+    expect(actionText({ ...bench, inSetLineup: null })).toBe("See the Lineup tab.");
     // An answer from a server that doesn't send it reads as before.
     const { inSetLineup: _sent, ...old } = bench;
-    expect(actionText(old as WaiverAlert, playerLabel)).toMatch(/no change/);
-    expect(
-      actionText({ ...OUT_ALERT, action: "played", replacement: null, started: true }, playerLabel),
-    ).toBe("His game has started, so only the weeks after this one count.");
+    expect(actionText(old as WaiverAlert)).toMatch(/no change/);
+    expect(actionText({ ...OUT_ALERT, action: "played", replacement: null, started: true })).toBe(
+      "His game has started, so only the weeks after this one count.",
+    );
     const ruledOut = { ...OUT_ALERT, action: "sit" as const, inLineup: false, replacement: null };
-    expect(actionText({ ...ruledOut, inSetLineup: true }, playerLabel)).toBe(
+    expect(actionText({ ...ruledOut, inSetLineup: true })).toBe(
       "Bench him. No free agent is worth a claim right now.",
     );
-    expect(actionText({ ...ruledOut, inSetLineup: false }, playerLabel)).toBe(
+    expect(actionText({ ...ruledOut, inSetLineup: false })).toBe(
       "He's already on your bench. No free agent is worth a claim right now.",
     );
-    expect(actionText(RISING, playerLabel)).toBe(
+    expect(actionText(RISING)).toBe(
       "Free in your league and rising fast (4,210 adds today): worth a claim.",
+    );
+  });
+});
+
+describe("a rising player who adds nothing this week (issue #1196)", () => {
+  const rising = (extra: Partial<WaiverAlert>): WaiverAlert => ({
+    ...OUT_ALERT,
+    kind: "rising",
+    action: "claim",
+    inLineup: false,
+    pointsAtStake: 0,
+    weeks: 1,
+    adds: 100,
+    replacement: null,
+    ...extra,
+  });
+  it("says no help this week, and that the claim is for later weeks", () => {
+    expect(stakeText(rising({}))).toBe("No help this week");
+    expect(actionText(rising({}))).toBe(
+      "Free in your league and rising fast (100 adds today): worth a claim for later weeks.",
+    );
+  });
+  it("never says 'this week' or 'later weeks' where it isn't true", () => {
+    expect(stakeText(rising({ weeks: 6 }))).toBe("Under 0.1 pts over 6 weeks");
+    expect(actionText(rising({ weeks: 6 }))).not.toContain("later weeks");
+    expect(stakeText(rising({ pointsAtStake: 3, weeks: 1 }))).toBe("+3.0 pts this week");
+  });
+  it("keeps 'No effect on your lineup' for an injured player", () => {
+    expect(stakeText({ ...OUT_ALERT, pointsAtStake: 0, inSetLineup: false })).toBe(
+      "No effect on your lineup",
     );
   });
 });
@@ -243,15 +260,15 @@ describe("ruled-out wording follows the lineup and the pickups listed (issue #94
   ])("opens with the lineup fact: %s", (_name, inSet, inLineup, opening) => {
     for (const action of ["sit", "replace"] as const) {
       const alert = { ...first(inSet, inLineup), action };
-      expect(actionText(alert, playerLabel, false, false)).toBe(`${opening} ${REST.none}`);
-      expect(actionText(alert, playerLabel, false, true)).toBe(`${opening} ${REST.other}`);
+      expect(actionText(alert, false, false)).toBe(`${opening} ${REST.none}`);
+      expect(actionText(alert, false, true)).toBe(`${opening} ${REST.other}`);
     }
   });
 
   it("names the pickup at his position first, whether or not other moves exist", () => {
     for (const hasMoves of [false, true]) {
-      const text = actionText({ ...FIXED, inSetLineup: false }, playerLabel, false, hasMoves);
-      expect(text).toMatch(/^He's already on your bench\. Best pickup: add Cal Pickup/);
+      const text = actionText({ ...FIXED, inSetLineup: false }, false, hasMoves);
+      expect(text).toMatch(/^He's already on your bench\. Best pickup: Cal Pickup/);
       expect(text).not.toContain("No free agent");
     }
   });
@@ -272,12 +289,7 @@ describe("ruled-out wording follows the lineup and the pickups listed (issue #94
                   inSetLineup: inSetLineup as boolean | null,
                   player: { ...FIXED.player, injury },
                 };
-                const text = actionText(
-                  alert,
-                  playerLabel,
-                  false,
-                  hasMoves || replacement !== null,
-                );
+                const text = actionText(alert, false, hasMoves || replacement !== null);
                 if (hasMoves || replacement !== null) expect(text).not.toContain("No free agent");
                 if (inSetLineup === false) expect(text).not.toContain("Bench him");
                 expect(text.length).toBeGreaterThan(0);
@@ -291,8 +303,8 @@ describe("ruled-out wording follows the lineup and the pickups listed (issue #94
       player: { ...HURT, injury: "Questionable" },
     };
     for (const hasMoves of [true, false]) {
-      expect(actionText(q, playerLabel, false, hasMoves)).toMatch(/Check the inactives/);
-      expect(actionText(q, playerLabel, false, hasMoves)).not.toMatch(/pickups|free agent/);
+      expect(actionText(q, false, hasMoves)).toMatch(/Check the inactives/);
+      expect(actionText(q, false, hasMoves)).not.toMatch(/pickups|free agent/);
     }
   });
 
@@ -404,8 +416,8 @@ describe("the alerts card", () => {
     expect(screen.getByRole("heading", { name: /News alerts/ }).textContent).toContain(
       "3 new since your last visit",
     );
-    expect(screen.getByText("-24.6 pts over 6 weeks")).toBeTruthy();
-    expect(screen.getByText(/Best pickup: add Cal Pickup/)).toBeTruthy();
+    expect(screen.getByText("−24.6 pts")).toBeTruthy();
+    expect(screen.getByText(/Best pickup: Cal Pickup/)).toBeTruthy();
     expect(screen.getByText(/No longer on the injury report/)).toBeTruthy();
     // The card serves both platforms, so its footnote must not name only one.
     expect(screen.getByText(/your league's site \(Sleeper or ESPN\)/)).toBeTruthy();

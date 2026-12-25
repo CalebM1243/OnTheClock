@@ -27,7 +27,9 @@ import {
   type MyLeagues,
 } from "./all-leagues";
 import { isOld } from "./age";
-import { chance, dayAndTime, RAIN_RETRY_MS } from "./Lineup";
+import { chance, RAIN_RETRY_MS } from "./Lineup";
+import { dayAndTime } from "./move-row";
+import { StatusTag } from "../ui/StatusTag";
 import {
   ageText,
   ESPN_REOPEN,
@@ -258,14 +260,18 @@ function Match(props: { readonly work: Work }): JSX.Element | null {
 /** The first thing to do, as its own page words it, and how many more there are. */
 function FirstJob(props: { readonly job: Job; readonly more: number }): JSX.Element {
   const { job, more } = props;
+  const { first, second } = job;
   return (
     <div class="ola-job">
-      {job.who !== null && <Pic player={job.who.player} />}
+      {first.player !== null && <Pic player={first.player} />}
       <span class="ola-words">
-        <strong>{job.title}</strong>
-        <span class="ola-detail">
-          {job.detail}
-          {job.status !== null && <b> {job.status}</b>}
+        <span class="op-name-line">
+          <strong>{first.text}</strong>{" "}
+          {first.player?.injury && <StatusTag status={first.player.injury} />}
+        </span>
+        <span class="op-name-line">
+          <span class="ola-detail">{second?.text ?? job.notes[0]}</span>{" "}
+          {second?.player?.injury && <StatusTag status={second.player.injury} />}
         </span>
       </span>
       <span class="ola-worth">

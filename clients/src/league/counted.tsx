@@ -1,11 +1,15 @@
 import type { JSX } from "preact";
 
+import type { LineupPlayerOut } from "../core/api.gen";
+
 interface Doubtful {
   readonly projected: number;
   readonly counted?: number | null;
   readonly injury: string | null;
   /** Rain is forecast at his open-air game, so the number the advice uses is lower. */
   readonly rain?: boolean;
+  /** ESPN leagues: his status is not the one ESPN gave when it was read. */
+  readonly statusChanged?: boolean;
 }
 
 /** The number the advice uses: what a doubtful player counts for, else his projection.
@@ -14,33 +18,42 @@ export function shownPoints(player: Doubtful): number {
   return player.counted ?? player.projected;
 }
 
-/** What he scores if he plays (and, with rain, if it is dry), beside the number the advice
- * uses: "(rain forecast, 18.0 if dry)", "(Questionable, rain forecast, 18.0 if he plays and
- * it's dry)" or "(Questionable, 12.0 if he plays)". */
-export function Counted(props: {
-  readonly player: Doubtful;
-  /** False when the tag is already printed beside the name, so it isn't said twice. */
-  readonly tag?: boolean;
-  /** True where no main number stands beside it (a card): say what he counts for too. */
-  readonly main?: boolean;
-}): JSX.Element | null {
-  const { projected, counted, injury } = props.player;
-  if (counted === undefined || counted === null) return null;
-  const rain = props.player.rain === true;
-  const hurt = injury !== null;
-  const value = projected.toFixed(1);
-  const plays = !rain
-    ? `${value} if he plays`
-    : hurt
-      ? `${value} if he plays and it's dry`
-      : `${value} if dry`;
-  const reason = [
-    ...(hurt && props.tag !== false ? [injury] : []),
-    ...(rain ? ["rain forecast"] : []),
+/** What he scores if he plays (and, with rain, if it is dry), for beside the number the
+ * advice uses: "12.0 if he plays", "rain forecast, 18.0 if dry". Null when they are one. */
+export function ifHePlays(player: Doubtful): string | null {
+  if (typeof player.counted !== "number") return null;
+  const value = player.projected.toFixed(1);
+  if (player.rain !== true) return `${value} if he plays`;
+  return `rain forecast, ${value} if ${player.injury === null ? "dry" : "he plays and it's dry"}`;
+}
+
+/** How his injury status differs from the one ESPN gave when it was last read. */
+export function sinceRead(player: Doubtful): string | null {
+  if (player.statusChanged !== true) return null;
+  return `${player.injury === null ? "cleared" : "new"} since your ESPN read`;
+}
+
+/** What stands beside his team: "4.6 pts, 7.2 if he plays". Null when there is nothing to
+ * say, or only a plain number and `points` doesn't ask for it. */
+export function about(player: Doubtful, points = false): string | null {
+  const plays = ifHePlays(player);
+  const parts = [
+    points || plays !== null ? `${shownPoints(player).toFixed(1)} pts` : null,
+    plays,
+    sinceRead(player),
+  ].filter((part) => part !== null);
+  return parts.length === 0 ? null : parts.join(", ");
+}
+
+/** The likely scores, or "final" once his game is over. "3–12"; with a score below zero,
+ * "-4 to 8" so the signs don't run together. */
+export function range(player: LineupPlayerOut): string {
+  if (typeof player.scored === "number" && player.low === player.high) return "final";
+  const [a, b] = [player.low, player.high].map((v) => String(Math.round(v) || 0)) as [
+    string,
+    string,
   ];
-  const body = [...reason, plays].join(", ");
-  const text = props.main === true ? `${counted.toFixed(1)} this week, ${body}` : body;
-  return <span class="otl-hurt"> ({text})</span>;
+  return a.startsWith("-") || b.startsWith("-") ? `${a} to ${b}` : `${a}–${b}`;
 }
 
 /** Says where the Lineup tab counted someone for less because of rain, with the source's

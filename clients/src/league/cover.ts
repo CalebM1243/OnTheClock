@@ -22,6 +22,9 @@ export function slotTakes(slot: string, position: string | null): boolean {
   return position !== null && (SLOT_TAKES[slot] ?? []).includes(position);
 }
 
+/** What a spot nobody can fill says first. */
+export const NO_ONE_THERE = "No one on your bench fits.";
+
 function label(move: WaiverMove): string {
   const where = [move.add.position, move.add.team].filter((part) => part !== null).join(" · ");
   return where === "" ? move.add.name : `${move.add.name} (${where})`;
@@ -34,7 +37,7 @@ function scoresThisWeek(move: WaiverMove): boolean {
 }
 
 /**
- * What to say after "No one on your bench to start there" for each hole (issue #943), in
+ * What to say after "No one on your bench fits" for each hole (issue #943), in
  * order: for a spot with no fix, the next pickup the Waivers tab lists whose position fits
  * the slot, who counts above 0 this week, whose game hasn't started and who no earlier spot
  * was given: "Free now: …" when he can be added now and "Put in a claim for …" when only

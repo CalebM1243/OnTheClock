@@ -10,10 +10,11 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import type { TradeLeagueOut, TradePlayerOut, TradeTeamOut } from "../core/api.gen";
 import { Icon } from "../site/Icon";
 import { TeamDisc } from "../site/TeamDisc";
+import { PlayerMeta } from "../ui/PlayerMeta";
 import { Pic } from "./pics";
 import { plural } from "./plural";
 import type { NamedPlayer } from "./trade-load";
-import { Meta, teamNumber } from "./TradePieces";
+import { teamNumber } from "./TradePieces";
 
 export interface TeamCardProps {
   readonly title: string;
@@ -128,7 +129,9 @@ function Chosen(
           <Pic player={p} />
           <span class="otl-tface-words">
             <strong>{p.name}</strong>{" "}
-            <Meta player={p} reserve={team?.reserve?.includes(p.playerId) === true} />
+            <PlayerMeta
+              player={{ ...p, injury: status(p, team?.reserve?.includes(p.playerId) === true) }}
+            />
           </span>
           <span class="otl-fig">
             <span class="otl-fig-num">{p.rosPoints.toFixed(0)}</span>{" "}
@@ -229,18 +232,18 @@ function Tile(props: {
         />
         <Pic player={p} />
         <strong>{p.name}</strong>{" "}
-        <span class="op-meta">
-          {p.position !== null && (
-            <span class="op-pos" data-pos={p.position}>
-              {p.position}
-            </span>
-          )}{" "}
-          <span>{p.rosPoints.toFixed(0)}</span>{" "}
-          {(p.injury !== null || props.reserve) && <span class="otl-hurt">{p.injury ?? "IR"}</span>}
-        </span>
+        <PlayerMeta
+          player={{ position: p.position, injury: status(p, props.reserve) }}
+          notes={[p.rosPoints.toFixed(0)]}
+        />
       </label>
     </li>
   );
+}
+
+/** His injury status; a player in a reserve spot without one is on injured reserve. */
+function status(p: TradePlayerOut, reserve: boolean): string | null {
+  return p.injury ?? (reserve ? "IR" : null);
 }
 
 const FINDABLE = new Set(["QB", "RB", "WR", "TE"]);
