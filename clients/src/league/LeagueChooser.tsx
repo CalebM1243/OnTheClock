@@ -536,7 +536,8 @@ function Rows(props: {
 
 /** The league's own name with its season, or "League 12345 (2026)" while it isn't known. */
 export function espnLeagueLabel(league: EspnLeagueKept, name?: string): string {
-  return `${name ?? `League ${league.leagueId}`} (${league.season})`;
+  // The server keeps the league's own name after the practice copy is gone (#1616).
+  return `${name ?? league.name ?? `League ${league.leagueId}`} (${league.season})`;
 }
 
 /** The names of the person's ESPN leagues, asked for once there is a league to name (so a
@@ -625,7 +626,11 @@ function EspnChooser(props: ChooserProps): JSX.Element {
             </span>
             <Icon name="chevron-right" />
           </button>
-          <OldRead readAt={league.readAt} now={props.now} />
+          <OldRead
+            readAt={league.readAt}
+            now={props.now}
+            ended={league.seasonOver ? league.season : undefined}
+          />
         </li>
       ))}
     </ul>
@@ -657,8 +662,10 @@ function NoEspnLeagues(props: ChooserProps & { readonly onLook: () => void }): J
 export function OldRead(props: {
   readonly readAt: string;
   readonly now?: (() => number) | undefined;
+  /** The season of a finished league: there is nothing left to read of it. */
+  readonly ended?: number | undefined;
 }): JSX.Element | null {
-  const text = oldReadText(props.readAt, (props.now ?? Date.now)());
+  const text = oldReadText(props.readAt, (props.now ?? Date.now)(), props.ended);
   return text === "" ? null : <span class="otl-old-read">{text}</span>;
 }
 
@@ -748,7 +755,13 @@ export function LeagueBar(
           <p>
             <strong>{title}</strong> <span>{where}</span>
           </p>
-          {espn !== null && !sleeper && <OldRead readAt={espn.readAt} now={props.now} />}
+          {espn !== null && !sleeper && (
+            <OldRead
+              readAt={espn.readAt}
+              now={props.now}
+              ended={espn.seasonOver ? espn.season : undefined}
+            />
+          )}
         </div>
         <button
           ref={button}

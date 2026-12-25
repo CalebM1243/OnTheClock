@@ -47,6 +47,8 @@ export interface MyLeague {
   readonly over: boolean;
   /** ESPN: when the league was last read there. */
   readonly readAt: string | null;
+  /** ESPN: the season of a finished league. */
+  readonly ended?: number | undefined;
 }
 
 export const leagueKey = (league: MyLeague): string => `${league.platform}:${league.leagueId}`;
@@ -106,6 +108,7 @@ async function espnLeagues(at: Server): Promise<MyLeagues> {
     undrafted: l.drafted === false,
     draftAt: more.get(l.leagueId)?.draftAt ?? null,
     over: l.seasonOver,
+    ended: l.seasonOver ? l.season : undefined,
     readAt: l.readAt,
   }));
   return { leagues, failed: [], needsKey: null };

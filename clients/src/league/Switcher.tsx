@@ -113,7 +113,9 @@ function Leagues(
           </span>
           <Icon name="chevron-right" />
         </button>
-        {league.readAt !== null && <OldRead readAt={league.readAt} now={props.now} />}
+        {league.readAt !== null && (
+          <OldRead readAt={league.readAt} now={props.now} ended={league.ended} />
+        )}
       </li>
     );
   };
