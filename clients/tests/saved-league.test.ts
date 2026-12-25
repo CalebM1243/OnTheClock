@@ -83,12 +83,15 @@ describe("saving a key", () => {
   });
 });
 
-/** Kept on purpose: not part of a league (the key and the practice list). */
-const KEPT = ["ontheclock.dashboard.v1", "ontheclock.practice.v1", "ontheclock.practice.hand.v1"];
-/** The colour choice stays on this device when someone signs out (#1168), so it is kept too. */
-KEPT.push("ontheclock.theme.v1");
-/** The note that this browser is signed in (#1498): the Draft page removes it at sign-out. */
-KEPT.push("ontheclock.front.signedin.v1");
+/** Kept on purpose: not part of a league (the key, the practice list, and the colour choice,
+ * which stays on this device when someone signs out, #1168). */
+const KEPT = [
+  "ontheclock.dashboard.v1",
+  "ontheclock.practice.v1",
+  "ontheclock.practice.hand.v1",
+  "ontheclock.theme.v1",
+  "ontheclock.front.signedin.v1",
+];
 
 function sources(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {

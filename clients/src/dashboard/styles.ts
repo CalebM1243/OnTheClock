@@ -32,9 +32,6 @@ html, body { height: 100%; }
 .otd-key label { margin-top: 10px; }
 @media (pointer: coarse) { .otd-key summary { min-height: var(--ot-control); line-height: var(--ot-control); } }
 .otd-who { color: var(--ot-text) !important; }
-/* The height of the sign-in button and "Use an access key instead", kept while the page asks
-   who is here, so the button under it does not move when they arrive. */
-.otd-who-wait { min-height: 136px; }
 .otd-privacy { margin: 8px 0 0; display: flex; flex-direction: column; border-top: 1px solid var(--ot-line); }
 .otd-privacy a { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; padding: 0 4px; border-bottom: 1px solid var(--ot-line); color: var(--ot-text-2); font-size: var(--ot-text-base); font-weight: 500; text-decoration: none; }
 .otd-privacy a::after { content: "›" / ""; color: var(--ot-faint); font-size: var(--ot-text-lg); line-height: 1; }

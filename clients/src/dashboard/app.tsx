@@ -34,7 +34,7 @@ import { DraftBox, FollowLeague, submitDraft, type ReadLeague } from "./league-d
 import { browserReadFeeds, useRefind, type DraftShape } from "./espn-refind";
 import { loadRemembered, saveRemembered, type Remembered, type TextStore } from "./remembered";
 import { signOutHere } from "../site/sign-out";
-import { noteSignedIn, wasSignedIn } from "../site/signed-in-note";
+import { SIGNED_IN_NOTE } from "../site/signed-in-note";
 import { keepScreenOn } from "./wakelock";
 
 export { loadRemembered, saveRemembered, type Remembered, type TextStore };
@@ -145,6 +145,11 @@ function TokenField(props: {
   );
 }
 
+/** The height of the sign-in button and "Use an access key instead", kept while the page asks
+ * who is here, so what is under it does not move when they arrive. Here and not in the style
+ * sheet, which every page pays for. */
+const WAIT_STYLE = { minHeight: "136px" };
+
 /** Who this page follows drafts as: signed in, a way to sign in, or a key field. Until the
  * server has said, neither is offered unless a key is kept here (#1498). */
 function Who(props: {
@@ -158,7 +163,7 @@ function Who(props: {
 }): JSX.Element {
   const { account } = props;
   if (account === undefined && props.token === "") {
-    return props.hold ? <div class="otd-who-wait" aria-hidden="true" /> : <></>;
+    return props.hold ? <div class="otd-who-wait" style={WAIT_STYLE} aria-hidden="true" /> : <></>;
   }
   if (account?.signedIn === true) {
     return (
@@ -249,7 +254,7 @@ function Setup(props: {
         <DraftBox value={draft} onInput={setDraft} />
         <Who
           account={props.account}
-          hold={!wasSignedIn(props.storage)}
+          hold={!props.storage.getItem(SIGNED_IN_NOTE)}
           draftId={draftIdFromInput(draft)}
           token={token}
           onToken={setToken}
@@ -353,7 +358,6 @@ const WHO_MS = 4_000;
  * won't say (the key field is the way in then). */
 function useAccount(
   loadAccount: AppProps["loadAccount"],
-  store: TextStore,
 ): [Account | null | undefined, (change: AccountChange) => void] {
   const [account, setAccount] = useState<Account | null | undefined>(
     loadAccount === undefined ? null : undefined,
@@ -366,15 +370,13 @@ function useAccount(
     };
     const late = setTimeout(unsaid, WHO_MS);
     loadAccount().then((found) => {
-      if (!live) return;
-      noteSignedIn(store, found.signedIn);
-      setAccount(found);
+      if (live) setAccount(found);
     }, unsaid);
     return () => {
       live = false;
       clearTimeout(late);
     };
-  }, [loadAccount, store]);
+  }, [loadAccount]);
   return [account, setAccount];
 }
 
@@ -387,7 +389,6 @@ async function signOutThen(
   setAccount: (change: AccountChange) => void,
 ): Promise<void> {
   await signOutHere(store, async () => signOut?.());
-  noteSignedIn(store, false);
   setAccount((was) => (was ? { ...was, signedIn: false, email: null } : was));
 }
 
@@ -563,7 +564,7 @@ export function App(props: AppProps): JSX.Element {
   // was sent should just work. Otherwise the person presses the button.
   const [following, setFollowing] = useState(named !== null);
   const [client, setClient] = useState<ClientLike | null>(null);
-  const [account, setAccount] = useAccount(props.loadAccount, props.storage);
+  const [account, setAccount] = useAccount(props.loadAccount);
   // Counts channels opened, so an answer about an earlier draft or team is dropped.
   const opened = useRef(0);
   const draftId = remembered.draftId;

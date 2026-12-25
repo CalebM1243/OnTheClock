@@ -49,6 +49,20 @@ function check(ok, what) {
     console.log(`ok: ${what}`);
 }
 
+/** A stranger (nothing saved) opens on the front page: this gives it a key, which takes
+ * the person to the draft page. */
+async function giveKey(page) {
+    // The front page opens the key box by itself once the server says it has no Google sign-in.
+    await page.getByRole("heading", { level: 1 }).waitFor();
+    await page.waitForLoadState("networkidle");
+    if (!(await page.getByLabel("Access key").isVisible())) {
+        await page.getByText("I have an access key").tap();
+    }
+    await page.getByLabel("Access key").fill(TOKEN);
+    await page.getByRole("button", { name: "Use this key" }).tap();
+    await page.getByRole("button", { name: "Follow the draft" }).waitFor();
+}
+
 /** The page is no wider than the screen: nothing to scroll sideways to. */
 async function fits(page) {
     return page.evaluate(
@@ -138,6 +152,7 @@ async function main() {
         // An ESPN draft the computer is following: listed once the key is typed, and
         // one tap from the advice, with the person's own team chosen.
         await page.goto(`${serverUrl}/`);
+        await giveKey(page);
         await page.getByLabel("Access key").fill(TOKEN);
         const listed = page.getByRole("button", { name: /Work League/ });
         await listed.waitFor();
@@ -165,6 +180,7 @@ async function main() {
 
         // The form, and what it says about a draft that is not one.
         await page.goto(`${serverUrl}/`);
+        await giveKey(page);
         const go = page.getByRole("button", { name: "Follow the draft" });
         await go.waitFor();
         check(hellos.length === 0, "it connects to nothing before it is asked");

@@ -30,7 +30,7 @@ function watch() {
     globalThis.requestAnimationFrame(look);
 }
 
-async function open(browser, me) {
+async function open(browser, me, saved) {
     const context = await browser.newContext({ ...PHONE, serviceWorkers: "block" });
     const page = await context.newPage();
     let answered = false;
@@ -44,6 +44,8 @@ async function open(browser, me) {
         if (url.includes("/espn/feeds/mine")) return route.fulfill({ json: { feeds: [] } });
         return route.fulfill({ json: [] });
     });
+    // Something kept here: with nothing at all, a visitor gets the front page instead.
+    await page.addInitScript(([key, value]) => globalThis.localStorage.setItem(key, value), saved);
     await page.addInitScript(watch);
     return { context, page, answered: () => answered };
 }
@@ -53,11 +55,15 @@ const server = await serve(join(root, "dist/dashboard"));
 const base = `http://127.0.0.1:${server.address().port}`;
 try {
     // Signed in: ten openings, the first with a cold cache.
-    const signedIn = await open(browser, {
-        google: true,
-        signedIn: true,
-        email: "me@example.com",
-    });
+    const signedIn = await open(
+        browser,
+        {
+            google: true,
+            signedIn: true,
+            email: "me@example.com",
+        },
+        ["ontheclock.front.signedin.v1", "1"],
+    );
     const totals = { keyFrames: 0, frames: 0 };
     for (let n = 0; n < 10; n++) {
         await signedIn.page.goto(`${base}/`, { waitUntil: "load" });
@@ -72,7 +78,9 @@ try {
 
     // Signed out: the button comes by itself, into a place kept for it.
     for (const google of [true, false]) {
-        const out = await open(browser, { google, signedIn: false, email: null });
+        const league = JSON.stringify({ leagueId: "1180000000000000002", username: "me" });
+        const me = { google, signedIn: false, email: null };
+        const out = await open(browser, me, ["ontheclock.league.v1", league]);
         await out.page.goto(`${base}/`, { waitUntil: "load" });
         const follow = out.page.getByRole("button", { name: "Follow the draft" });
         await follow.waitFor({ timeout: WAIT });
@@ -83,7 +91,9 @@ try {
             : out.page.getByLabel(KEY_LABEL);
         await way.waitFor({ timeout: WAIT });
         const moved = (await follow.boundingBox()).y - before;
-        // A server without Google (not ours) has only the shorter key field: it may move up.
+        // The place kept fits Google's button, so it is never pushed down. Without Google (the
+        // live server today) the shorter key field leaves it to move up about 40 px: only for a
+        // signed-out person who has a league saved here or followed a link.
         check(
             google ? Math.abs(moved) <= 8 : moved <= 8,
             `signed out${google ? "" : ", no Google"}: the Follow button isn't pushed down (${moved} px)`,
