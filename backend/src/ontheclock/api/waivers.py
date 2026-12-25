@@ -34,6 +34,7 @@ from ontheclock.adapters.espn.projections import EspnProjections
 from ontheclock.adapters.sleeper import reading_fresh
 from ontheclock.adapters.sleeper.seasons import GUILLOTINE_TYPE, obj
 from ontheclock.api.espn import _body, _parse
+from ontheclock.api.listed import listed_players, with_names
 from ontheclock.api.security import Caller, limit_client, require_token
 from ontheclock.api.turns import TooManyWaiting, places_of, turns_of
 from ontheclock.config import Settings
@@ -73,6 +74,7 @@ from ontheclock.waivers.elimination import (
 from ontheclock.waivers.elimination_sleeper import is_guillotine as is_sleeper_guillotine
 from ontheclock.waivers.espn import EspnWaiverSnapshot, SleeperStatus, kickoffs, season_ended
 from ontheclock.waivers.espn_form import LOOK_SECONDS, EspnForm
+from ontheclock.waivers.espn_inputs import EspnInputs
 from ontheclock.waivers.espn_news import (
     EspnNews,
     News,
@@ -88,7 +90,7 @@ from ontheclock.waivers.kickoff_times import Matchup, sleeper_kickoffs
 from ontheclock.waivers.last_pool import with_last_pool
 from ontheclock.waivers.last_week import in_last_week
 from ontheclock.waivers.live import LiveAdvice, LiveMove, LivePlayer, LockHold
-from ontheclock.waivers.matchup import Candidate, GameLines, WeekLines, picks
+from ontheclock.waivers.matchup import Candidate, GameLines, picks
 from ontheclock.waivers.news import news_window, refresh_seconds
 from ontheclock.waivers.resting import LAST_WEEK, settled_notes
 from ontheclock.waivers.season_end import season_over_text
@@ -722,7 +724,8 @@ async def league_waivers(
         out = await streamed(advice, lines, advice.guillotine)
         if advice.guillotine is None and await service.is_best_ball(league_id):
             out = out.as_best_ball()
-        return out.without_adds() if await service.adds_off(league_id) else out
+        out = out.without_adds() if await service.adds_off(league_id) else out
+        return with_names(out, listed_players(request.app))
     except NotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except LeagueNotReadyError as exc:
@@ -1010,20 +1013,15 @@ async def espn_waivers_from_snapshot(
     games = await lines.week(snapshot.season, snapshot.period)
     byes = await lines.byes(snapshot.season)
     now = lines.now()
-    settled = await _settled(snapshot, lines)
-    advice = await turns_of(request.app).run(
-        _caller_key(request),
-        league_advice,
-        snapshot,
-        read_at,
-        games,
-        now,
-        sleeper.statuses,
-        corrected,
-        byes,
+    inputs = EspnInputs(
+        statuses=sleeper.statuses,
         sleeper=sleeper.points,
-        settled=settled,
+        corrected=corrected,
+        byes=byes,
+        games=games,
+        settled=await _settled(snapshot, lines),
     )
+    advice = await _advised(request.app, _caller_key(request), snapshot, read_at, now, inputs)
     advice = replace(advice, injuries_at=sleeper.injuries_at)
     started, _ = kickoffs(snapshot, games, now)
     _keep_waivers(
@@ -1033,21 +1031,41 @@ async def espn_waivers_from_snapshot(
         snapshot,
         advice,
         read_at,
+        inputs,
         started=started,
         upload=raw,
-        statuses=sleeper.statuses,
-        sleeper=sleeper.points,
         checked=sleeper.read_at is not None,
-        corrected=corrected,
-        byes=byes,
-        games=games,
-        settled=settled,
     )
     kind = Kind.WAIVERS_PRE if _drafted(snapshot) is False else Kind.WAIVERS
     await keep_copy(request, league_id, kind, raw, read_at)
     await _keep_numbers(request, league_id, snapshot, read_at, lines)
     await forget_if_deleted(request.app, _caller_account(request))
     return await streamed(advice, lines, guillotine_view(snapshot))
+
+
+async def _advised(
+    app: FastAPI,
+    caller: str,
+    snapshot: EspnWaiverSnapshot,
+    read_at: datetime,
+    now: datetime,
+    inputs: EspnInputs,
+) -> LiveAdvice:
+    """The league's advice, worked out in the person's turn. Every place that shows an ESPN
+    league's advice gets it here, so none can leave an input out."""
+    return await turns_of(app).run(
+        caller,
+        league_advice,
+        snapshot,
+        read_at,
+        inputs.games,
+        now,
+        inputs.statuses,
+        inputs.corrected,
+        inputs.byes,
+        sleeper=inputs.sleeper,
+        settled=inputs.settled,
+    )
 
 
 async def _keep_numbers(
@@ -1107,17 +1125,12 @@ def _keep_waivers(
     snapshot: EspnWaiverSnapshot,
     advice: LiveAdvice,
     read_at: datetime,
+    inputs: EspnInputs,
     age: float = 0.0,
     started: frozenset[str] = frozenset(),
     *,
     upload: bytes,
-    statuses: Mapping[int, SleeperStatus] | None = None,
     checked: bool = False,
-    corrected: Mapping[str, float] | None = None,
-    byes: Mapping[str, int] | None = None,
-    games: WeekLines | None = None,
-    sleeper: Mapping[int, float] | None = None,
-    settled: frozenset[str] = frozenset(),
 ) -> None:
     shape = LeagueShape(
         teams=len(snapshot.teams),
@@ -1141,34 +1154,26 @@ def _keep_waivers(
         period=snapshot.period,
         snapshot=snapshot,
         started=started,
-        statuses=statuses,
-        sleeper=sleeper,
-        corrected=corrected,
-        settled=settled,
+        inputs=inputs,
         keep=keep_for(_drafted(snapshot)),
     )
-    _keep_for_trades(app, caller, league_id, snapshot, read_at, age, statuses, byes, games, sleeper)
-    keep_espn_week(app, caller, league_id, snapshot, read_at, age, statuses, byes, games, sleeper)
-    keep_espn_lines(app, caller, league_id, snapshot, read_at, age, statuses, byes, games, sleeper)
+    _keep_for_other_tabs(app, caller, league_id, snapshot, read_at, age, inputs)
 
 
 async def restore_waivers(app: FastAPI, caller: str, copy: Copy, age: float) -> Apply:
     snapshot = EspnWaiverSnapshot.model_validate_json(copy.payload)
-    corrected = await _corrected(app, caller, snapshot)
-    byes = await game_lines_of(app).byes(snapshot.season)
-    games = await game_lines_of(app).week(snapshot.season, snapshot.period)
-    settled = await _settled(snapshot, game_lines_of(app))
-    advice = await turns_of(app).run(
-        caller,
-        league_advice,
-        snapshot,
-        copy.read_at,
-        games,
-        copy.read_at,
-        byes=byes,
-        corrected=corrected,
-        settled=settled,
+    lines = game_lines_of(app)
+    inputs = EspnInputs(
+        # A start must not wait for Sleeper: the first look asks it (:func:`_refreshed`).
+        statuses=None,
+        sleeper=None,
+        corrected=await _corrected(app, caller, snapshot),
+        byes=await lines.byes(snapshot.season),
+        games=await lines.week(snapshot.season, snapshot.period),
+        settled=await _settled(snapshot, lines),
     )
+    # "Now" is the time of the read: the first look takes out the games started since.
+    advice = await _advised(app, caller, snapshot, copy.read_at, copy.read_at, inputs)
     return lambda: _keep_waivers(
         app,
         caller,
@@ -1176,34 +1181,32 @@ async def restore_waivers(app: FastAPI, caller: str, copy: Copy, age: float) -> 
         snapshot,
         advice,
         copy.read_at,
+        inputs,
         age,
         upload=copy.payload,
-        corrected=corrected,
-        byes=byes,
-        games=games,
-        settled=settled,
     )
 
 
-def _keep_for_trades(
+def _keep_for_other_tabs(
     app: FastAPI,
     caller: str,
     league_id: str,
     snapshot: EspnWaiverSnapshot,
     read_at: datetime,
-    age: float = 0.0,
-    statuses: Mapping[int, SleeperStatus] | None = None,
-    byes: Mapping[str, int] | None = None,
-    games: WeekLines | None = None,
-    sleeper: Mapping[int, float] | None = None,
+    age: float,
+    inputs: EspnInputs,
 ) -> None:
-    """Keep the league for the trade analyzer too (in memory, like the advice); a
-    snapshot it can't seat a lineup from is left out rather than failing the waivers."""
+    """Keep the league for the Trades tab, the Lineup tab and the title odds too (in memory,
+    like the advice), from the same inputs."""
+    news, byes, games, sleeper = inputs.statuses, inputs.byes, inputs.games, inputs.sleeper
     try:
-        league = espn_trade_league(snapshot, read_at, statuses, byes, games=games, sleeper=sleeper)
+        league = espn_trade_league(snapshot, read_at, news, byes, games=games, sleeper=sleeper)
     except ValueError:
-        return
-    get_trade_store_of(app).put(caller, league_id, league, age=age)
+        pass  # no lineup can be seated from it: left out rather than failing the waivers
+    else:
+        get_trade_store_of(app).put(caller, league_id, league, age=age)
+    keep_espn_week(app, caller, league_id, snapshot, read_at, age, news, byes, games, sleeper)
+    keep_espn_lines(app, caller, league_id, snapshot, read_at, age, news, byes, games, sleeper)
 
 
 BEFORE_DRAFT = (
@@ -1391,32 +1394,23 @@ async def _with_late_values(
             return kept
         settled = await _settled(kept.snapshot, lines)
         corrected = None
-        if kept.corrected is None:
+        if kept.inputs.corrected is None:
             corrected = await _corrected(app, caller, kept.snapshot, LOOK_SECONDS)
-        if corrected is None and settled == kept.settled:
+        if corrected is None and settled == kept.inputs.settled:
             return kept
         games = await lines.week(kept.season, kept.period)
         byes = await lines.byes(kept.season)
         now = lines.now()
+        inputs = kept.inputs.again(byes=byes, games=games, settled=settled)
+        if corrected is not None:
+            inputs = replace(inputs, corrected=corrected)
         try:
-            advice = await turns_of(app).run(
-                caller,
-                league_advice,
-                kept.snapshot,
-                kept.read_at,
-                games,
-                now,
-                kept.statuses,
-                corrected if corrected is not None else kept.corrected,
-                byes,
-                sleeper=kept.sleeper,
-                settled=settled,
-            )
+            advice = await _advised(app, caller, kept.snapshot, kept.read_at, now, inputs)
         except TooManyWaiting:
             return kept  # the next look asks again
         started, _ = kickoffs(kept.snapshot, games, now)
         advice = replace(advice, injuries_at=kept.advice.injuries_at)
-        store.refreshed(caller, kept, advice, started, corrected, settled)
+        store.refreshed(caller, kept, advice, started, inputs)
         return store.get(caller, league_id)
 
 
@@ -1448,42 +1442,24 @@ async def _refreshed(
     games = await lines.week(snapshot.season, snapshot.period)
     now = lines.now()
     byes = await lines.byes(snapshot.season)
-    settled = await _settled(snapshot, lines)
+    inputs = EspnInputs(
+        statuses=sleeper.statuses,
+        sleeper=sleeper.points,
+        corrected=kept.inputs.corrected,
+        byes=byes,
+        games=games,
+        settled=await _settled(snapshot, lines),
+    )
     try:
-        advice = await turns_of(app).run(
-            caller,
-            league_advice,
-            snapshot,
-            kept.read_at,
-            games,
-            now,
-            sleeper.statuses,
-            kept.corrected,
-            byes,
-            sleeper=sleeper.points,
-            settled=settled,
-        )
+        advice = await _advised(app, caller, snapshot, kept.read_at, now, inputs)
     except TooManyWaiting:
         return kept  # as when Sleeper is slow
     started, _ = kickoffs(snapshot, games, now)
     advice = replace(advice, injuries_at=sleeper.injuries_at)
-    new = store.update(caller, kept, advice, sleeper.statuses, started, sleeper.points, settled)
+    new = store.update(caller, kept, advice, started, inputs)
     if new is None:
         return store.get(caller, league_id)
-    age = store.age(new)
-    for keep in (_keep_for_trades, keep_espn_week, keep_espn_lines):
-        keep(
-            app,
-            caller,
-            league_id,
-            snapshot,
-            new.read_at,
-            age,
-            sleeper.statuses,
-            byes,
-            games,
-            sleeper.points,
-        )
+    _keep_for_other_tabs(app, caller, league_id, snapshot, new.read_at, store.age(new), inputs)
     return new
 
 
@@ -1579,19 +1555,8 @@ async def _kept_answer(app: FastAPI, caller: str, kept: Kept, lines: GameLines) 
         if games is not None and started != kept.started:
             byes = await lines.byes(kept.season)
             settled = await _settled(kept.snapshot, lines)
-            worked = await turns_of(app).run(
-                caller,
-                league_advice,
-                kept.snapshot,
-                kept.read_at,
-                games,
-                now,
-                kept.statuses,
-                kept.corrected,
-                byes,
-                sleeper=kept.sleeper,
-                settled=settled,
-            )
+            inputs = kept.inputs.again(byes=byes, games=games, settled=settled)
+            worked = await _advised(app, caller, kept.snapshot, kept.read_at, now, inputs)
             advice = replace(worked, injuries_at=advice.injuries_at)
-            get_espn_store_of(app).refreshed(caller, kept, advice, started, settled=settled)
+            get_espn_store_of(app).refreshed(caller, kept, advice, started, inputs)
     return await streamed(advice, lines, kept.guillotine)

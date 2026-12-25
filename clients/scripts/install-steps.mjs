@@ -13,7 +13,7 @@ export function installList(folder) {
         "In Chrome, go to chrome://extensions (type it in the address bar).",
         'Switch on "Developer mode" (top right).',
         `Click "Load unpacked" and choose the "${folder}" folder (the one with manifest.json in it).`,
-        'Handcuff\'s settings page opens by itself. Sign in with the Google account you were invited with (or enter the access key you were given), then click "Check my setup". It should say "Ready".',
+        'Handcuff\'s settings page opens by itself. Sign in with Google, using the same account as on the website (or enter the access key you were given), then click "Check my setup". It should say "Ready".',
         "Optional: click the puzzle piece next to the address bar and pin Handcuff, so its button is always there.",
     ];
 }

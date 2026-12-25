@@ -98,12 +98,18 @@ class TradeLeagueStore(CallerLeagues[TradeLeague]):
         return None if league is None else self.labelled(caller, league_id, league)
 
     def labelled(self, caller: str, league_id: str, league: TradeLeague) -> TradeLeague:
-        """``league`` with who tends to trade, when the league's history was read."""
+        """``league`` with the team names of the kept one (the waiver helper's copy of a
+        read has none), and with who tends to trade when the league's history was read."""
+        named = super().get(caller, league_id)
+        if named is not None and named is not league:
+            names = {t.team_id: t.label for t in named.teams}
+            teams = tuple(replace(t, label=names.get(t.team_id, t.label)) for t in league.teams)
+            league = replace(league, teams=teams)
         kept = self._events.get(caller, league_id)
         if kept is None or kept[0] != league.season:
             return league  # no history of this season: no label
-        teams = [t.team_id for t in league.teams]
-        return replace(league, tendency=tendencies(teams, kept[1], league.week))
+        ids = [t.team_id for t in league.teams]
+        return replace(league, tendency=tendencies(ids, kept[1], league.week))
 
     def forget(self, caller: str) -> int:
         """Drop everything kept for ``caller`` (their account was deleted)."""

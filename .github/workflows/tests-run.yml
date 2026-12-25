@@ -1,0 +1,34 @@
+name: tests run
+
+# Checks that every test file is run by some workflow (.github/scripts/test_tests_run.py).
+# On its own, not a step of "backend": it must also start for a pull request that changes
+# only a workflow or adds only a script's test, and the server's tests need not run for
+# those. Pull requests only, like "docs": it must never hold up the automatic deploy,
+# which waits for every check on a main commit (deploy.yml).
+
+on:
+  pull_request:
+    paths:
+      - ".github/scripts/**"
+      - ".github/workflows/**"
+      - "backend/tests/**"
+      - "clients/**"
+      - "deploy/tests/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-run-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: every test file is run
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - name: Every test file is run by some job
+        timeout-minutes: 2
+        run: python3 .github/scripts/test_tests_run.py

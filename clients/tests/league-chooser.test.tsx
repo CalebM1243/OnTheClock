@@ -160,6 +160,20 @@ describe("a remembered league's name", () => {
 });
 
 describe("choosing a league on the League page", () => {
+  it("takes a username written with an @, and says an email is not one", async () => {
+    const { fetch, urls } = server(() => answer(200, []));
+    view(new Store(), fetch);
+    const name = screen.getByLabelText("Your Sleeper username");
+    const find = screen.getByRole("button", { name: "Find my leagues" });
+    fireEvent.input(name, { target: { value: "me@example.com" } });
+    fireEvent.click(find);
+    expect((await screen.findByRole("alert")).textContent).toBe("That's an email, not a username.");
+    expect(urls.some((url) => url.includes("/users/"))).toBe(false);
+    fireEvent.input(name, { target: { value: "  @Me_User " } });
+    fireEvent.click(find);
+    await screen.findByText(/Me_User has no leagues/);
+  });
+
   it("lists your leagues from your username and remembers the one you pick", async () => {
     const store = new Store();
     const { fetch } = server();
