@@ -294,7 +294,9 @@ class SleeperReader:
                 )
                 if self._clock() - read_at > STALE:
                     return Read(failed=True)
-                week = await self._lineups.week(league.league_id, league.username, drops=False, game_day=True)
+                week = await self._lineups.week(
+                    league.league_id, league.username, drops=False, game_day=True
+                )
         except (LeagueNotReadyError, NotFoundError):
             return Read()
         except Exception as exc:
