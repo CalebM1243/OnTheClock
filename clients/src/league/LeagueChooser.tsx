@@ -630,10 +630,15 @@ export function LeagueBar(
   }, [fetch, serverUrl, token, storage, platform, props.epoch]);
   const names = useEspnNames(props, platform === "espn" && espn !== null);
   const button = useRef<HTMLButtonElement>(null);
+  const headpick = useRef<HTMLButtonElement>(null);
   const wasOpen = useRef(false);
   useEffect(() => {
-    // Closing puts the focus back where it was opened from.
-    if (wasOpen.current && !props.open) button.current?.focus();
+    // Closing puts the focus back where it was opened from. A phone shows one of the two
+    // buttons and a computer the other; the hidden one doesn't take focus.
+    if (wasOpen.current && !props.open) {
+      headpick.current?.focus();
+      button.current?.focus();
+    }
     wasOpen.current = props.open;
   }, [props.open]);
   const sleeper = platform === "sleeper";
@@ -643,11 +648,12 @@ export function LeagueBar(
       {props.onAll !== undefined && <Back to="All leagues" onBack={props.onAll} />}
       {/* On a phone: the league's name at the top right, in place of the row below. */}
       <button
+        ref={headpick}
         type="button"
         class="otl-headpick"
         aria-expanded={props.open}
         aria-controls="otl-chooser"
-        aria-label="Choose another league"
+        aria-label={`${title}. Choose another league`}
         onClick={() => props.onOpen(!props.open)}
       >
         <span data-name={title} />
