@@ -220,7 +220,9 @@ describe("what the phone keeps", () => {
 describe("the screen itself", () => {
   afterEach(() => vi.useRealTimers());
 
-  function screen(over: { kept?: Map<string, string>; theme?: string; hang?: boolean } = {}) {
+  function screen(
+    over: { kept?: Map<string, string>; theme?: string; hang?: boolean; status?: number } = {},
+  ) {
     const listeners = new Map<string, (event?: any) => void>();
     const on = (type: string, f: (event?: any) => void) => void listeners.set(type, f);
     const stored = over.kept ?? new Map<string, string>();
@@ -231,6 +233,7 @@ describe("the screen itself", () => {
       asked.push([url, init.cache]);
       if (over.hang === true) return new Promise(() => undefined);
       return Promise.resolve({
+        ok: (over.status ?? 200) === 200,
         text: () =>
           Promise.resolve(
             '<link rel="modulepreload" href="../assets/b.js"><script src="../assets/a.js"></script>',
@@ -264,9 +267,10 @@ describe("the screen itself", () => {
       fetch,
     );
     const fire = (type: string, event?: object) => listeners.get(type)?.(event);
+    const link = { textContent: "Try again" };
     const press = () =>
-      fire("click", { target: { closest: () => ({}) }, preventDefault: () => undefined });
-    return { fire, press, reload, asked, attributes, stored };
+      fire("click", { target: { closest: () => link }, preventDefault: () => undefined });
+    return { fire, press, link, doc, reload, asked, attributes, stored };
   }
 
   it("fetches the page and its scripts afresh, then reloads, when the signal is back", async () => {
@@ -309,6 +313,35 @@ describe("the screen itself", () => {
     expect(s.reload).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
     expect(s.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens by itself after a deploy, though the phone was online all along", async () => {
+    vi.useFakeTimers();
+    const s = screen();
+    await vi.advanceTimersByTimeAsync(14_999);
+    expect(s.asked).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(s.asked[0]).toEqual([`${LEAGUE}#lineup`, "no-store"]);
+    expect(s.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps asking while the server is away, and not from behind another app", async () => {
+    vi.useFakeTimers();
+    const away = screen({ status: 503 });
+    await vi.advanceTimersByTimeAsync(45_000);
+    expect(away.asked).toHaveLength(3);
+    expect(away.reload).not.toHaveBeenCalled();
+    const hidden = screen();
+    hidden.doc.visibilityState = "hidden";
+    await vi.advanceTimersByTimeAsync(45_000);
+    expect(hidden.asked).toEqual([]);
+  });
+
+  it("answers a tap on Try again at once", () => {
+    vi.useFakeTimers();
+    const s = screen({ hang: true });
+    s.press();
+    expect(s.link.textContent).toBe("Trying…");
   });
 
   it("follows the saved light or dark choice", () => {

@@ -330,7 +330,7 @@ nothing to go by: one warning a day in the log, and `/healthz` shows `schedule: 
 
 | Piece | Where |
 |---|---|
-| Home-screen app | `clients/src/dashboard/public/manifest.webmanifest`, icons and iPhone opening pictures drawn by `clients/scripts/icons.mjs`, the head of every page from `clients/scripts/app-head-plugin.mjs` |
+| Home-screen app | `clients/src/dashboard/public/manifest.webmanifest`, icons drawn by `clients/scripts/icons.mjs` |
 | Service worker: shows a push, opens its link, and shows the "No signal" screen | `clients/src/dashboard/public/sw.js` |
 | The "No signal" screen | `clients/src/dashboard/public/offline.html`, `offline.js` |
 | The card | `clients/src/league/PhoneAlerts.tsx`, `phone-alerts.ts`; the link a tap opens in `deep-link.ts` |
@@ -358,9 +358,9 @@ and checked byte for byte against the RFC 8291 example; `pywebpush` would have a
 The app opened from the home screen registers the worker (`boot-guard.js` loads
 `app-mode.js`); in a browser tab it comes only with **Turn on alerts**. When a page can't
 be fetched (no network, 12 seconds of silence, or a 502, 503 or 504 during a deploy) the
-worker shows `offline.html`, which reloads by itself when the phone is back online. Pages
-are always asked of the network first and are never cached, so a deploy still reaches
-phones at once. Only `offline.html` and `offline.js` are kept (and the record below).
+worker shows `offline.html`, which reloads by itself when the phone is back online or the
+server answers again (asked every 15 seconds). Pages are always asked of the network first
+and are never cached, so a deploy still reaches phones at once. Only `offline.html` and `offline.js` are kept (and the record below).
 
 **To switch it off** (the worker is what a broken screen would break): ship `sw.js` without
 its `fetch` listener. The file is served with `no-cache` and is fetched again on each
