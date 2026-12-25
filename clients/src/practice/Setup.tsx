@@ -546,6 +546,15 @@ function StartButton(props: {
   );
 }
 
+/** By hand with no draft spot set: where to set it. */
+function SpotNote(): JSX.Element {
+  return (
+    <p class="otp-note" role="status">
+      Choose your draft spot in "Your league" above: by hand it is a fact about the real room.
+    </p>
+  );
+}
+
 export function SetupForm(props: {
   readonly api: Client;
   /** The league as "Your league" has it: the settings practiced with, and the league
@@ -610,11 +619,7 @@ export function SetupForm(props: {
         onCant={setCant}
       />
       {ownSettings ? <FitNote setup={props.setup} /> : null}
-      {spotMissing && ownSettings ? (
-        <p class="otp-note" role="status">
-          Choose your draft spot in "Your league" above: by hand it is a fact about the real room.
-        </p>
-      ) : null}
+      {spotMissing && ownSettings ? <SpotNote /> : null}
       <StartProblem
         api={props.api}
         problem={problem}
