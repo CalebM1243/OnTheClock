@@ -121,24 +121,32 @@ function RivalryView(props: {
   const [mine, choose] = useMyTeam(data, storage, props.leagueId);
   const rows = mine === null ? [] : versus(data.pairs, mine);
   const { nemesis, victim } = extremes(rows);
+  // Another team than the person's own, where the answer says which is theirs: named, so its
+  // figures are never read as "yours".
+  const other =
+    mine !== null && data.myTeam !== null && data.myTeam !== undefined && mine !== data.myTeam
+      ? teamLabel(data.teamNames, mine)
+      : null;
   return (
     <div class="otl-page" data-cols="" data-unpicked={mine === null ? "" : undefined}>
       <section class="ots-card otl-leadcard otl-wide" aria-labelledby="otv-title">
         <div class="otv-top">
           <h2 id="otv-title" data-page-heading>
-            Your record
+            {other === null ? "Your record" : `${other}'s record`}
           </h2>
           <TeamPick data={data} mine={mine} onChoose={choose} />
         </div>
         {rows.length > 0 && <Overall rows={rows} seasons={data.seasons} />}
-        <Highlights nemesis={nemesis} victim={victim} names={data.teamNames} />
+        <Highlights nemesis={nemesis} victim={victim} names={data.teamNames} own={other === null} />
         {mine !== null && <ShareRivalry data={data} team={mine} rows={rows} storage={storage} />}
       </section>
       <section
         class={mine === null ? "ots-card otl-wide" : "ots-card"}
         aria-labelledby="otv-all-title"
       >
-        <h2 id="otv-all-title">Everyone you have played</h2>
+        <h2 id="otv-all-title">
+          {other === null ? "Everyone you have played" : "Everyone they have played"}
+        </h2>
         {rows.length === 0 ? (
           <p class="otl-team-sub">
             {mine === null
@@ -162,14 +170,14 @@ function RivalryView(props: {
           title="Closest games"
           games={data.closest}
           names={data.teamNames}
-          mine={mine}
+          mine={data.myTeam ?? mine}
         />
         <GameList
           id="otv-blow"
           title="Biggest blowouts"
           games={data.blowouts}
           names={data.teamNames}
-          mine={mine}
+          mine={data.myTeam ?? mine}
         />
       </div>
     </div>
@@ -234,13 +242,15 @@ function Highlights(props: {
   readonly nemesis: VersusRow | null;
   readonly victim: VersusRow | null;
   readonly names: TeamNames;
+  /** Whether the picked team is the person's own. */
+  readonly own: boolean;
 }): JSX.Element | null {
-  const { nemesis, victim, names } = props;
+  const { nemesis, victim, names, own } = props;
   if (nemesis === null && victim === null) return null;
   return (
     <ul class="otl-halves">
-      {nemesis !== null && <Rival kicker="Nemesis" row={nemesis} names={names} />}
-      {victim !== null && <Rival kicker="Favorite victim" row={victim} names={names} />}
+      {nemesis !== null && <Rival kicker="Nemesis" row={nemesis} names={names} own={own} />}
+      {victim !== null && <Rival kicker="Favorite victim" row={victim} names={names} own={own} />}
     </ul>
   );
 }
@@ -249,6 +259,7 @@ function Rival(props: {
   readonly kicker: string;
   readonly row: VersusRow;
   readonly names: TeamNames;
+  readonly own: boolean;
 }): JSX.Element {
   const { row } = props;
   const name = teamLabel(props.names, row.opponent);
@@ -259,7 +270,10 @@ function Rival(props: {
         <span class="otl-kicker">{props.kicker}</span>
         <strong class="otl-team-name">{name}</strong>
       </span>
-      <Figure tone={toneOf(row.wins - row.losses)} under="your record">
+      <Figure
+        tone={toneOf(row.wins - row.losses)}
+        under={props.own ? "your record" : "their record"}
+      >
         {recordText(row)}
       </Figure>
     </li>

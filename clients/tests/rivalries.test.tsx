@@ -254,6 +254,13 @@ describe("the Rivalries tab", () => {
     render(<Rivalries {...props(store, () => Promise.resolve(answer(200, mine)))} />);
     const select = await screen.findByLabelText<HTMLSelectElement>("Your team");
     expect(select.value).toBe("3");
+    expect(screen.getByRole("heading", { name: "Your record" })).toBeTruthy();
+    // Another team's figures are never called yours.
+    fireEvent.change(select, { target: { value: "1" } });
+    expect(screen.getByRole("heading", { name: "Team 1's record" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Everyone they have played" })).toBeTruthy();
+    expect(screen.queryByText("your record")).toBeNull();
+    expect(screen.queryByText("Team 1 (you)")).toBeNull();
   });
 
   it("doesn't use the team picked in one league as yours in another", async () => {
