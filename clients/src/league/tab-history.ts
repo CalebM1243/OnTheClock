@@ -42,6 +42,15 @@ type PopListener = (event: { readonly state: unknown; stopImmediatePropagation?(
 
 const MARK = "ontheclock-league-tab";
 const SCROLL = "ontheclock-league-scroll";
+/** How many entries of things opened over the page the current one stands on, itself
+ * included. It is in the entry, so a reload with something open still knows. */
+const OVER = "ontheclock-over";
+
+function overOf(state: unknown): number {
+  if (typeof state !== "object" || state === null) return 0;
+  const value = (state as Record<string, unknown>)[OVER];
+  return typeof value === "number" ? value : 0;
+}
 
 function tabOf(state: unknown): string | null {
   if (typeof state !== "object" || state === null) return null;
@@ -85,7 +94,9 @@ function overPage(page: HistoryPage): Over {
   return (onGone) => {
     const stack = standing.get(page) ?? [];
     standing.set(page, stack);
-    page.history.pushState(page.history.state, "");
+    const under = page.history.state;
+    const kept = typeof under === "object" ? under : null;
+    page.history.pushState({ ...kept, [OVER]: overOf(under) + 1 }, "");
     const stop = (): void => {
       page.removeEventListener("popstate", handler);
       const at = stack.indexOf(entry);
@@ -111,11 +122,11 @@ function overPage(page: HistoryPage): Over {
   };
 }
 
-/** Before the page goes back to where it was: leave every entry that stands over it,
- * unheard by anyone else, then run `then`. */
+/** Before the page goes back to where it was: leave every entry that stands over it (also
+ * one left from before a reload), unheard by anyone else, then run `then`. */
 export function closeAllOver(page: HistoryPage, then: () => void): void {
   const stack = standing.get(page) ?? [];
-  const steps = stack.length;
+  const steps = Math.max(stack.length, overOf(page.history.state));
   if (steps === 0 || page.history.go === undefined) {
     then();
     return;

@@ -23,7 +23,7 @@ import { sayPresence, type FetchLike } from "../core/presence";
 import { checkServerUrl } from "../core/server-url";
 import { closeAllOver } from "../league/tab-history";
 import { checkSeat } from "../core/seat-follow";
-import { draftInAddress, followInAddress, leaveInAddress, moveInAddress } from "./draft-address";
+import { followInAddress, landedInAddress, leaveInAddress, moveInAddress } from "./draft-address";
 import { draftIdFromInput } from "../core/sleeper";
 import { DraftStore } from "../core/state";
 import type { ByHandOffer, Refind } from "../core/view";
@@ -901,7 +901,7 @@ function useDraftAddress(
   useEffect(() => {
     const onPop = (): void => {
       const { remembered, update, setFollowing } = latest.current;
-      const named = followed((draftInAddress(window.location.href) ?? "").trim());
+      const named = followed((landedInAddress(window.location, window.history) ?? "").trim());
       if (named === null) {
         setFollowing(false);
         return;
