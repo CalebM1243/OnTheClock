@@ -114,7 +114,7 @@ def keeper(folder: Path | None, *charts: Any) -> Keeper:
 
 
 def test_a_bad_download_keeps_the_last_good_list_and_a_restart_reads_it(tmp_path: Path) -> None:
-    bad = [OSError("down"), chart_of(teams=0), chart_of(teams=12), chart_of("2026-01-01")]
+    bad = [OSError("down"), chart_of(teams=0), chart_of(teams=12)]
     kept = keeper(tmp_path, chart_of(), *bad)
     assert kept.refresh()
     good = kept.listing
@@ -124,6 +124,30 @@ def test_a_bad_download_keeps_the_last_good_list_and_a_restart_reads_it(tmp_path
         assert not kept.refresh()
         assert kept.listing == good
     assert keeper(tmp_path).listing == good
+
+
+def test_an_older_file_than_the_list_held_is_a_finished_read(tmp_path: Path) -> None:
+    kept = keeper(tmp_path, chart_of(), chart_of("2026-01-01"))
+    assert kept.refresh()
+    good = kept.listing
+    # Not a failure: the next read waits the usual time, and the newer list stays.
+    assert kept.refresh()
+    assert kept.listing == good
+    assert keeper(tmp_path).listing == good
+
+
+def test_a_volume_that_cannot_be_written_still_serves_the_new_list(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    blocked = tmp_path / "blocked"
+    blocked.write_text("a file where the folder should be")
+    kept = keeper(blocked, chart_of())
+    with caplog.at_level("WARNING"):
+        assert kept.refresh()
+    assert kept.listing is not None
+    assert len(kept.listing.teams) == 32
+    assert "could not be kept" in caplog.text
+    assert "was not refreshed" not in caplog.text
 
 
 def test_a_damaged_kept_file_is_no_list(tmp_path: Path) -> None:

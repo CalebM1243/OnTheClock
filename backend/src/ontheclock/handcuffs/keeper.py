@@ -206,13 +206,18 @@ class Keeper:
             except NotPublishedError:
                 chart = self._fetch(season - 1)
             listing = listing_of(chart)
-            if self.listing is not None and listing.taken < self.listing.taken:
-                return False
-            self.listing = listing
-            self._write(listing)
         except Exception as exc:  # an extra: the last good list stays
             log.warning("the handcuff list was not refreshed (%s)", type(exc).__name__)
             return False
+        if self.listing is not None and listing.taken < self.listing.taken:
+            return True  # a finished read: the list held is newer than the file's
+        self.listing = listing
+        try:
+            self._write(listing)
+        except OSError as exc:
+            # The page has the new list; a volume that can't be written to is no reason
+            # to download the file again every hour.
+            log.warning("the handcuff list could not be kept (%s)", type(exc).__name__)
         return True
 
     async def run(self) -> None:
