@@ -23,6 +23,7 @@ import {
   oldNumbers,
   oldTags,
   pickupMove,
+  SMALL_GAIN,
   streamMove,
 } from "./move-row";
 import { GuillotineSection } from "./Guillotine";
@@ -44,7 +45,6 @@ import {
 import { About } from "../site/About";
 import { useSlide } from "../ui/motion";
 import {
-  ALERTS_CSS,
   ALERTS_HOW,
   AlertsFold,
   AlertsSection,
@@ -56,6 +56,7 @@ import { KeyForm } from "../site/KeyForm";
 import type { LeagueTab, TabProps } from "./types";
 import { Loading } from "./Loading";
 import { chosenEspnLeague } from "./espn-choice";
+import { WAIVERS_CSS } from "./waivers.styles";
 import { WhatChanged, useNews, waiverItemHolds, whatChangedWaivers } from "./what-changed";
 import { Freshness, Since, useLiveRead, type Fresh } from "./keep-current";
 import { isOld } from "./age";
@@ -315,6 +316,10 @@ function noStream(advice: WaiverAdvice): boolean {
   return Boolean(advice.linesAt) && advice.streams.length === 0;
 }
 
+/** Whether the first claim is worth enough to stand large: a small gain never is. */
+const leads = (move: WaiverMove | undefined): boolean =>
+  move !== undefined && move.gain >= SMALL_GAIN;
+
 /** This week's claims, with the injured reserve notices that block them. */
 function MovesSection(props: {
   readonly advice: WaiverAdvice;
@@ -332,7 +337,10 @@ function MovesSection(props: {
     true,
   );
   return (
-    <section class="ots-card" aria-labelledby="otl-moves-title">
+    <section
+      class={leads(advice.moves[0]) ? "ots-card otl-leadcard" : "ots-card"}
+      aria-labelledby="otl-moves-title"
+    >
       <p class="otl-heading-tags">
         {advice.budgetLeft !== null && (
           <Tag
@@ -358,9 +366,10 @@ function MovesSection(props: {
         !advice.lockHold && <p>{noMovesText(advice)}</p>
       ) : (
         <ol ref={list} class="otl-jobs">
-          {advice.moves.map((move) => (
+          {advice.moves.map((move, i) => (
             <li
               key={move.add.playerId}
+              data-lead={i === 0 && leads(move) ? "" : undefined}
               id={moveId(move.add.playerId)}
               tabIndex={-1}
               class="otl-advice otl-row"
@@ -927,7 +936,7 @@ function irRoom(back: NonNullable<WaiverAdvice["irReturns"]>[number]): string {
 export const waiversTab: LeagueTab = {
   id: "waivers",
   label: "Waivers",
-  css: ALERTS_CSS,
+  css: WAIVERS_CSS,
   panel: (props) => (
     <PicturesFrom platform={props.platform}>
       {props.platform === "sleeper" ? <SleeperPanel {...props} /> : <EspnPanel {...props} />}
