@@ -573,11 +573,24 @@ describe("last season, before a new one is renewed (#1489)", () => {
   });
 
   it("puts a renewed league first, with last season's under its own heading", async () => {
-    search([{ ...LISTED[1]!, season: "2027" }, OLD]);
+    const renewed = { ...LISTED[1]!, season: "2027" };
+    // With a finished one beside it: one alone would open by itself, and two being played
+    // would open "Your leagues".
+    const over = { ...renewed, leagueId: "1180208371531350018", name: "Over", status: "complete" };
+    search([renewed, over, OLD]);
     const now = await screen.findByRole("list", { name: "Your Sleeper leagues" });
     const last = screen.getByRole("list", { name: "Last season's Sleeper leagues" });
     expect(screen.getByRole("heading", { name: "Last season" })).toBeTruthy();
     expect(now.compareDocumentPosition(last) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("opens the only league of this season, whatever was left of last season", async () => {
+    const store = new Store();
+    const { fetch } = server(() => answer(200, [{ ...LISTED[0]!, season: "2027" }, OLD]));
+    view(store, fetch, { now: march });
+    fireEvent.input(screen.getByLabelText("Your Sleeper username"), { target: { value: "me" } });
+    fireEvent.click(screen.getByRole("button", { name: "Find my leagues" }));
+    await waitFor(() => expect(loadChoice(store)?.leagueId).toBe(LISTED[0]!.leagueId));
   });
 
   it.each([

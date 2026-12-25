@@ -337,11 +337,11 @@ function SearchAnswer(
   }
 }
 
-/** The league to open without asking: the only one, unless its season is over. */
+/** The league to open without asking: the only one of this season, unless it is over.
+ * Last season's rows don't count. */
 function onlyOne(leagues: readonly SleeperUserLeague[]): SleeperUserLeague | null {
-  const [first] = leagues;
-  if (first === undefined || leagues.length !== 1) return null;
-  return first.lastSeason || first.status === "complete" ? null : first;
+  const [first, second] = leagues.filter((league) => !league.lastSeason);
+  return first !== undefined && second === undefined && first.status !== "complete" ? first : null;
 }
 
 /** Whose leagues are listed, in place of the form that found them. */
