@@ -257,20 +257,28 @@ def test_a_taken_slot_is_open_again_next_week(played: Played) -> None:
     assert (move.add.player_id, round(move.gain, 2)) == ("900", 11.04)
 
 
-def test_no_claim_whose_drop_costs_more_than_it_adds(played: Played) -> None:
-    """Two weeks left and no spare spot: only the TE, still to play, is free to go."""
-    raw = _in_the_last_week(((902, 3, 14.5), (903, 4, 12.0))).model_dump(by_alias=True)
-    counts = raw["lineupSlotCounts"]
-    counts.update({key: 0 for key in counts if int(key) == 20})
-    full = EspnWaiverSnapshot.model_validate(raw | {"finalScoringPeriod": 17})
-    # The WR adds 2.5 points next week and would cost the TE's 9 twice. The TE (12 for 9)
-    # still gets his claim, now and next week.
-    (move,) = played(full).moves
-    assert move.drop is not None
-    assert (move.add.player_id, move.drop.player_id) == ("903", "105")
-    assert played(full.model_copy(update={"players": [
-        p for p in full.players if p.id != 903
-    ]})).moves == ()  # fmt: skip
+@pytest.mark.parametrize(
+    ("free", "claims"),
+    [((902, 3, 14.5), []), ((900, 2, 20.0), [("900", "101")])],
+    ids=["a WR who helps next week only", "a better RB"],
+)
+def test_no_claim_whose_drop_costs_more_than_it_adds(
+    monkeypatch: pytest.MonkeyPatch, free: tuple[int, int, float], claims: list[tuple[str, str]]
+) -> None:
+    """Two weeks left, and all but the first RB (14 points) have played, the spare RB (3)
+    too: he is the only one free to go. The WR adds 2.5 points next week and costs 14 now
+    and 11 then. The RB (20 for 14) is worth it in both weeks."""
+    clubs = {nfl_team(1 + i % 30) for i in (100, 102, 103, 104, 105, 106)}
+    monkeypatch.setattr(WeekLines, "started", lambda self, team, now: team in clubs)
+    raw = _full_league().model_dump(by_alias=True)
+    players = [p for p in raw["players"] if p["id"] < 900]
+    slots = {100: 0, 101: 2, 102: 2, 103: 4, 104: 4, 105: 6}
+    lineup = [{"playerId": p, "slotId": s, "locked": p != 101} for p, s in slots.items()]
+    change = {"players": [*players, _player(*free)], "lineup": lineup, "finalScoringPeriod": 17}
+    snapshot = EspnWaiverSnapshot.model_validate(raw | change)
+    read = datetime(2026, 12, 27, tzinfo=UTC)
+    advice = league_advice(snapshot, read, WeekLines(games={}, read_at=read), read)
+    assert [(m.add.player_id, m.drop and m.drop.player_id) for m in advice.moves] == claims
 
 
 def test_the_page_knows_which_games_have_kicked_off(monkeypatch: pytest.MonkeyPatch) -> None:
