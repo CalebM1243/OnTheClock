@@ -121,18 +121,14 @@ function RivalryView(props: {
   const [mine, choose] = useMyTeam(data, storage, props.leagueId);
   const rows = mine === null ? [] : versus(data.pairs, mine);
   const { nemesis, victim } = extremes(rows);
-  // Another team than the person's own, where the answer says which is theirs: named, so its
-  // figures are never read as "yours".
-  const other =
-    mine !== null && data.myTeam !== null && data.myTeam !== undefined && mine !== data.myTeam
-      ? teamLabel(data.teamNames, mine)
-      : null;
+  const other = otherTeam(data, mine);
+  const said = headings(other);
   return (
     <div class="otl-page" data-cols="" data-unpicked={mine === null ? "" : undefined}>
       <section class="ots-card otl-leadcard otl-wide" aria-labelledby="otv-title">
         <div class="otv-top">
           <h2 id="otv-title" data-page-heading>
-            {other === null ? "Your record" : `${other}'s record`}
+            {said.record}
           </h2>
           <TeamPick data={data} mine={mine} onChoose={choose} />
         </div>
@@ -144,9 +140,7 @@ function RivalryView(props: {
         class={mine === null ? "ots-card otl-wide" : "ots-card"}
         aria-labelledby="otv-all-title"
       >
-        <h2 id="otv-all-title">
-          {other === null ? "Everyone you have played" : "Everyone they have played"}
-        </h2>
+        <h2 id="otv-all-title">{said.all}</h2>
         {rows.length === 0 ? (
           <p class="otl-team-sub">
             {mine === null
@@ -183,6 +177,20 @@ function RivalryView(props: {
     </div>
   );
 }
+
+/** The name of the team picked, where the answer says that another one is the person's own:
+ * its figures are then never called "yours". Null for their own, or when nobody knows. */
+function otherTeam(data: RivalriesOut, picked: number | null): string | null {
+  const own = data.myTeam ?? null;
+  if (own === null || picked === null || picked === own) return null;
+  return teamLabel(data.teamNames, picked);
+}
+
+/** The two headings, for the person's own team or by the name of another. */
+const headings = (other: string | null): { readonly record: string; readonly all: string } =>
+  other === null
+    ? { record: "Your record", all: "Everyone you have played" }
+    : { record: `${other}'s record`, all: "Everyone they have played" };
 
 function TeamPick(props: {
   readonly data: RivalriesOut;
