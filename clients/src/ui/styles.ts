@@ -35,6 +35,7 @@ export const PANEL_CSS = `
 }
 .otc a { color: var(--link); }
 .otc .num { font-variant-numeric: tabular-nums; }
+.otc-live { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .otc .otc-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .otc .display { font-family: var(--ot-font-head, "Space Grotesk", Inter, system-ui, sans-serif); }
 
@@ -276,9 +277,9 @@ export const PANEL_CSS = `
 .otc-seg { display: flex; gap: 2px; padding: 2px; border-radius: 10px; background: var(--bg); }
 .otc-seg[data-busy="true"] { opacity: 0.6; }
 .otc-seg-btn { flex: 1 1 0; height: 28px; padding: 0 6px; border-radius: 8px; border: 0; background: transparent; color: var(--muted); font-size: 13px; font-weight: 600; white-space: nowrap; }
-.otc-seg-btn:hover:not(:disabled) { color: var(--text); }
+.otc-seg-btn:hover:not([aria-disabled="true"]) { color: var(--text); }
 .otc-seg-btn[aria-checked="true"] { background: var(--chip); color: var(--text); }
-.otc-seg-btn:disabled { cursor: default; }
+.otc-seg-btn[aria-disabled="true"] { cursor: default; }
 .otc-chips { display: flex; gap: 6px; flex-wrap: wrap; }
 .otc-chip { font-size: 13px; padding: 4px 8px; border-radius: 6px; background: var(--chip-2); color: var(--soft); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .otc-chip b { font-weight: 700; color: var(--text); margin-left: 2px; }
