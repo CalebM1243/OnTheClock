@@ -336,6 +336,17 @@ describe("a quarterback who came late in a superflex league (#1694)", () => {
     expect(sheet.bench.map((row) => row.name)).toEqual(["Q2"]);
   });
 
+  it("lets no quarterback sit while a runner holds the second superflex spot", () => {
+    const slots = { QB: 1, RB: 1, SUPER_FLEX: 2, BN: 3 };
+    const mine = picked("Q1", "Q2", "R1", "R2", "Q3").map((one, at) => ({
+      ...one,
+      auctionAmount: [30, 5, 20, 10, 40][at]!,
+    }));
+    const sheet = teamSheet(snapshot(slots, { draftType: "auction" }), team(mine, { BN: 2 }));
+    expect(seated(sheet, "SUPERFLEX").sort()).toEqual(["Q2", "Q3"]);
+    expect(sheet.bench.map((row) => row.name)).toEqual(["R2"]);
+  });
+
   it("changes nothing with two quarterback spots and no superflex", () => {
     const sheet = teamSheet(
       snapshot({ QB: 2, RB: 1, BN: 2 }),

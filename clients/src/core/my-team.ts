@@ -191,16 +191,28 @@ function quarterbacksUp(filled: Filled, entries: readonly RosterEntry[]): Filled
   const rest = [...filled.bench, ...filled.overflow];
   const cost = (entry: RosterEntry): number => entry.auctionAmount ?? 0;
   const isQb = (entry: RosterEntry): boolean => entry.player.position === "QB";
-  const waiting = rest
-    .filter(isQb)
-    .sort((a, b) => cost(b) - cost(a) || entries.indexOf(a) - entries.indexOf(b));
-  for (const [at, held] of flex.entries()) {
-    const comes = waiting[0];
-    // A quarterback already there keeps the spot unless this one cost more.
-    if (comes === undefined || (isQb(held) && cost(comes) <= cost(held))) continue;
-    waiting.shift();
+  const waiting = rest.filter(isQb);
+  const dearest = (): RosterEntry | undefined =>
+    waiting.sort((a, b) => cost(b) - cost(a) || entries.indexOf(a) - entries.indexOf(b))[0];
+  const swap = (at: number, comes: RosterEntry): void => {
+    const held = flex[at] as RosterEntry;
     flex[at] = comes;
     rest[rest.indexOf(comes)] = held;
+    waiting.splice(waiting.indexOf(comes), 1, ...(isQb(held) ? [held] : []));
+  };
+  // Spots someone else holds are filled first.
+  for (const [at, held] of flex.entries()) {
+    const comes = dearest();
+    if (comes !== undefined && !isQb(held)) swap(at, comes);
+  }
+  // Then a dearer quarterback takes the cheapest one's spot, for as long as there is one.
+  // (Each spot's cost only rises, so this ends.)
+  for (;;) {
+    const comes = dearest();
+    const costs = flex.map(cost);
+    const at = costs.indexOf(Math.min(...costs));
+    if (comes === undefined || at < 0 || cost(comes) <= cost(flex[at] as RosterEntry)) break;
+    swap(at, comes);
   }
   const order = rest.sort((a, b) => entries.indexOf(a) - entries.indexOf(b));
   const bench = order.slice(0, filled.bench.length);
