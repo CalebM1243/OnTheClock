@@ -7,7 +7,14 @@
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
-import { espnState, loadSleeperState, STATE_TIMEOUT_MS, type LeagueState } from "./draft-state";
+import { DraftSoon } from "./DraftSoon";
+import {
+  espnState,
+  loadSleeperState,
+  STATE_TIMEOUT_MS,
+  type ComingDraft,
+  type LeagueState,
+} from "./draft-state";
 import { ESPN_CHOICE_KEY, loadChoice, loadEspnLeagues, type LeagueFetch } from "./load";
 import { chosenEspnLeague } from "./espn-choice";
 import { Loading } from "./Loading";
@@ -24,6 +31,8 @@ interface Known {
   readonly league: string;
   readonly state: LeagueState | null;
   readonly name: string | null;
+  /** A draft still to come, while the tabs stay open. */
+  readonly coming?: ComingDraft | undefined;
   /** The ESPN league the card is about (digits), when it is one. */
   readonly espnId?: string | null;
 }
@@ -55,7 +64,7 @@ async function readKnown(
   if (platform === "sleeper") {
     if (sleeperId === null) return { league, state: null, name: null };
     const read = await loadSleeperState(fetch, serverUrl, token, sleeperId);
-    return { league, state: read?.state ?? null, name: read?.name ?? null };
+    return { league, state: read?.state ?? null, name: read?.name ?? null, coming: read?.coming };
   }
   // The read the bar shares; the gate itself waits no longer than its own limit.
   const late = new Promise<{ kind: "late" }>((r) =>
@@ -156,6 +165,14 @@ export function DraftGate(
   }, [waiting]);
   if (known === null) return beside ? tab() : <Loading>Reading the league…</Loading>;
   const { state } = known;
+  if (state !== null && state.kind === "drafted" && known.coming !== undefined && id === "week") {
+    return (
+      <>
+        <DraftSoon draft={known.coming} now={shared.now()} />
+        {tab()}
+      </>
+    );
+  }
   if (state === null || state.kind === "drafted") return tab();
   if (state.kind === "over") return page(SEASON_OVER);
   const leagueId =

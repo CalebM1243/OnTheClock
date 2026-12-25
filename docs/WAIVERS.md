@@ -1990,7 +1990,9 @@ asks first where the league is and shows a card instead of the tab (`DraftGate`)
 - **Sleeper:** `GET /api/v1/sleeper/leagues/{id}/format` also answers `name`, `status`
   (`pre_draft`, `drafting`, `in_season`, `complete`, else null), `draftId` (digits only, else
   null) and, only before or during the draft, `hasPlayers` (any roster lists a player, so a
-  dynasty league's rookie draft keeps its tabs; null when Sleeper can't say). The list at
+  dynasty league's rookie draft keeps its tabs; null when Sleeper can't say). When a league
+  with players has its draft still to come, `draftStart` is its date (epoch ms, null without
+  one); This week says when it is (issue #1406). The list at
   `/sleeper/users/{name}/leagues` carries `status` and `draftId` too. A league that can't be
   read gets its tabs as before: nothing is guessed.
 - **ESPN:** `/espn/leagues` has `drafted`: true when any team had a player, false only when none

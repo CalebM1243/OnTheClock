@@ -10811,6 +10811,28 @@
       ],
       "title": "Draftslot"
      },
+     "draftStart": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Draftstart"
+     },
+     "draftStatus": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Draftstatus"
+     },
      "guillotine": {
       "title": "Guillotine",
       "type": "boolean"

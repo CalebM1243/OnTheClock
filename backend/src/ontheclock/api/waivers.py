@@ -34,7 +34,7 @@ from ontheclock.adapters.espn.mapping import LINEUP_SLOTS
 from ontheclock.adapters.espn.projections import EspnProjections
 from ontheclock.adapters.sleeper import reading_fresh
 from ontheclock.adapters.sleeper.client import SleeperClient
-from ontheclock.adapters.sleeper.schemas import SleeperLeague
+from ontheclock.adapters.sleeper.schemas import SleeperDraft, SleeperLeague
 from ontheclock.adapters.sleeper.seasons import GUILLOTINE_TYPE, obj
 from ontheclock.api.espn import _body, _parse
 from ontheclock.api.listed import listed_players, with_defenders, with_names
@@ -925,6 +925,9 @@ def league_draft_id(value: object) -> str | None:
     return value if isinstance(value, str) and value.isdecimal() and len(value) <= 25 else None
 
 
+DRAFT_STATES = frozenset({"pre_draft", "drafting", "paused", "complete"})
+
+
 class SleeperLeagueFormat(DomainModel):
     guillotine: bool
     """A guillotine ("Chopped") league: no head-to-head games."""
@@ -934,6 +937,13 @@ class SleeperLeagueFormat(DomainModel):
     """``pre_draft``, ``drafting``, ``in_season`` or ``complete``; ``None``: not sent or odd."""
     draft_id: str | None = None
     """The league's draft, when Sleeper names one."""
+    draft_start: int | None = None
+    """When that draft is set to start (Unix epoch milliseconds), while it is still to come;
+    ``None``: no date, not read, or the read failed. Read for a league whose teams already
+    have players (its tabs are open months before the draft), or when ``user`` was given."""
+    draft_status: str | None = None
+    """That draft's own state (``pre_draft``, ``drafting``, ``paused`` or ``complete``), which
+    can be ahead of :attr:`status`; ``None``: not read, the read failed, or odd."""
     has_players: bool | None = None
     """Before and during the draft only: whether any team already has players (a dynasty
     league's rookie draft); ``None``: not asked, or Sleeper couldn't say."""
@@ -968,34 +978,65 @@ async def sleeper_league_format(
     name = league.get("name")
     status = league_status(league.get("status"))
     draft_id = league_draft_id(league.get("draft_id"))
+    has_players = (
+        await _rosters_have_players(request, service, league_id)
+        if status in ("pre_draft", "drafting")
+        else None
+    )
+    dated = status == "pre_draft" and has_players is True
+    draft = (
+        await _read_draft(request, service, draft_id)
+        if draft_id is not None and (dated or user is not None)
+        else None
+    )
     return SleeperLeagueFormat(
         guillotine=is_sleeper_guillotine(league),
         name=name.strip()[:MAX_LEAGUE_NAME] or None if isinstance(name, str) else None,
         status=status,
         draft_id=draft_id,
-        has_players=await _rosters_have_players(request, service, league_id)
-        if status in ("pre_draft", "drafting")
+        draft_start=_sane_start(draft.start_time)
+        if draft is not None and draft.status == "pre_draft"
         else None,
-        draft_slot=await _draft_slot(request, service, user, draft_id)
-        if user is not None and draft_id is not None
+        draft_status=draft.status if draft is not None and draft.status in DRAFT_STATES else None,
+        has_players=has_players,
+        draft_slot=await _draft_slot(request, service, user, draft)
+        if user is not None and draft is not None
         else None,
     )
 
 
+async def _read_draft(
+    request: Request, service: WaiverService, draft_id: str
+) -> SleeperDraft | None:
+    """The league's draft, or ``None`` when it can't be read: extra reads never turn a good
+    answer into an error. One more Sleeper call, so it waits for the account's others
+    (:func:`league_place`)."""
+    try:
+        async with places_of(request.app).place(_caller_key(request)):
+            return await service.client.get_draft(draft_id)
+    except (TooManyWaiting, NotFoundError, UnexpectedPayloadError, PlatformUnavailableError):
+        return None
+
+
 async def _draft_slot(
-    request: Request, service: WaiverService, username: str, draft_id: str
+    request: Request, service: WaiverService, username: str, draft: SleeperDraft
 ) -> int | None:
     """The user's seat in the draft order, or ``None`` when the order isn't set, the user
-    isn't in it, or any read fails: extra reads never turn a good answer into an error.
-    Two more Sleeper calls, so it waits for the account's others (:func:`league_place`)."""
+    isn't in it, or the user can't be read (another Sleeper call, as in :func:`_read_draft`)."""
+    if not draft.draft_order:
+        return None
     try:
         async with places_of(request.app).place(_caller_key(request)):
             found = await service.client.get_user(username)
-            draft = await service.client.get_draft(draft_id)
     except (TooManyWaiting, NotFoundError, UnexpectedPayloadError, PlatformUnavailableError):
         return None
-    slot = (draft.draft_order or {}).get(found.user_id)
+    slot = draft.draft_order.get(found.user_id)
     return slot if slot is not None and slot >= 1 else None
+
+
+def _sane_start(start: int | None) -> int | None:
+    """A draft's start time (epoch milliseconds); ``None`` for no date or an odd one."""
+    return start if start is not None and 1_500_000_000_000 < start < 4_100_000_000_000 else None
 
 
 async def _rosters_have_players(

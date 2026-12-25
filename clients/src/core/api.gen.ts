@@ -2040,6 +2040,8 @@ export interface ShownHabit {
 export interface SleeperLeagueFormat {
   readonly draftId: string | null;
   readonly draftSlot: number | null;
+  readonly draftStart: number | null;
+  readonly draftStatus: string | null;
   readonly guillotine: boolean;
   readonly hasPlayers: boolean | null;
   readonly name: string | null;

@@ -25,6 +25,8 @@ export const READY_KEY = "ontheclock.ready.v1";
 const MAX_LEAGUES = 10;
 const MAX_PRACTICING = 5;
 const DAY = 86_400_000;
+
+export { daysBetween };
 /** A practice draft or printed sheet older than this is last season's: not counted. */
 const STALE_DAYS = 60;
 /** A printed sheet this old is printed again: the player numbers in it move. */
