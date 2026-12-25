@@ -360,6 +360,24 @@ describe("the dashboard", () => {
     expect(client.offlines).toBe(1); // no longer listening
   });
 
+  it("tries at once when the phone changes from Wi-Fi to mobile data", async () => {
+    const connection = new EventTarget(); // (Safari has none)
+    Object.defineProperty(navigator, "connection", { value: connection, configurable: true });
+    try {
+      const { last, unmount } = show();
+      await follow("123");
+      const client = last();
+      connection.dispatchEvent(new Event("change"));
+      expect(client.onlines).toBe(1);
+      unmount();
+      await waitFor(() => expect(client.stopped).toBe(1));
+      connection.dispatchEvent(new Event("change"));
+      expect(client.onlines).toBe(1); // no longer listening
+    } finally {
+      Reflect.deleteProperty(navigator, "connection");
+    }
+  });
+
   it("tries at once when the page is looked at again", async () => {
     const { last } = show();
     await follow("123");

@@ -171,8 +171,10 @@ class PollingConfig:
     give_up_after_failures: int = 30
     """Consecutive failed polls before giving up (about 25 minutes at the backoff cap)."""
     max_backoff_seconds: float = 60.0
-    max_watch_seconds: float = 24 * 3600
-    """Hard cap on how long one ``events()`` stream may run, pre-draft wait included."""
+    max_watch_seconds: float = 3 * 24 * 3600
+    """How long one ``events()`` stream may go on without news of the draft (it loads, a
+    pick is made or taken back), the wait before it starts included. Counted from the
+    last news and not from the start: a slow draft goes on for weeks."""
 
     def __post_init__(self) -> None:
         for name in (
@@ -666,8 +668,8 @@ class SleeperDraftSource:
         unreachable, or an answer we can't read) are retried with backoff and reported
         as :class:`SourceDegraded` / :class:`SourceRecovered`, until
         ``give_up_after_failures`` in a row, which raises
-        :class:`PlatformUnavailableError`. Running past ``max_watch_seconds`` raises
-        :class:`WatchTimeoutError`.
+        :class:`PlatformUnavailableError`. ``max_watch_seconds`` without news of the
+        draft raises :class:`WatchTimeoutError`.
 
         A single pick that doesn't fit the board (the commissioner added a round and we
         haven't re-read the draft yet) never ends the stream: it is held back, the draft
@@ -697,10 +699,7 @@ class SleeperDraftSource:
         failures = 0
         while True:
             if self._monotonic() >= deadline:
-                raise WatchTimeoutError(
-                    f"stopped watching draft {self._draft_id} after "
-                    f"{self._config.max_watch_seconds:.0f}s without it completing"
-                )
+                raise WatchTimeoutError("nothing has happened in it for a long time")
             had_stuck_picks = bool(self._stuck)
             self._last_tick_at = self._monotonic()
             self._wake.clear()  # a hint from now on is about a pick this read may miss
@@ -736,6 +735,7 @@ class SleeperDraftSource:
                 return
             if any(isinstance(e, PickMade | PicksInvalidated) for e in events):
                 self._follow_ups.clear()  # the pick a hint was about is in
+                deadline = self._monotonic() + self._config.max_watch_seconds
             await self._wait_for_next_read()
 
     async def _wait_for_next_read(self) -> None:
