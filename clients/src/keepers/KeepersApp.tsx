@@ -33,13 +33,15 @@ import { NumberField } from "./fields";
 import { FillIn, LeagueLoad, useLeagueReader } from "./FillIn";
 import { LeagueBar } from "../site/LeagueBar";
 import { loadSetup, type LeagueSetup } from "../site/league-setup";
-import { EmptyState, PageTitle } from "../site/PageTitle";
+import { EmptyState } from "../site/PageTitle";
 import { PageHeader } from "../site/PageHeader";
 import { KeyForm, SignInRanOut } from "../site/KeyForm";
 import { PlayerCell, PlayerPic } from "../ui/PlayerPic";
 import { PlayerOpener, Tap, type TapPlayer } from "../player/Tap";
 import { teamWash } from "../ui/team-colors";
 import { SiteFooter } from "../ui/SiteNav";
+
+const LINE = "For leagues where you keep players from last season.";
 
 export interface KeepersAppProps {
   readonly serverUrl: string;
@@ -124,8 +126,7 @@ export function KeepersApp(props: KeepersAppProps): JSX.Element {
   return (
     <div class="ots-frame">
       <PlayerOpener platform="sleeper">
-        <PageHeader page="keepers" heading={null} />
-        <PageTitle line="For leagues where you keep players from last season.">Keepers</PageTitle>
+        <PageHeader page="keepers" heading="Keepers" line={LINE} />
         <SignInRanOut />
         <LeagueBar
           setup={setup}

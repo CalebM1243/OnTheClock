@@ -72,7 +72,9 @@ playoff weeks."
 
 - `GET /api/v1/sleeper/leagues/{id}/power`: the server reads the league's matchups,
   users and rosters from Sleeper's public API (kept 10 minutes). Team names are the
-  name a manager gave the team, else "Team N" (never the manager's username).
+  name a manager gave the team, else "Team N" (never the manager's username). With
+  `?user=` (a Sleeper username) the answer names that person's team as `myTeam`, worked
+  out for each ask and never kept in the shared answer; the page then opens on their place.
 - `GET /api/v1/espn/leagues/{id}/power`: from the history the extension sends for the
   trades card (`POST .../transactions`). A team's week is the sum of its starters'
   points. Only team points per week are kept, in server memory, per account (dropped

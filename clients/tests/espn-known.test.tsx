@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
 import type { JSX } from "preact";
 import { useState } from "preact/hooks";
-import { afterEach, describe, expect, it } from "vitest";
+import { beforeAll, afterEach, describe, expect, it } from "vitest";
 
 import { LeagueBar } from "../src/site/LeagueBar";
 import {
@@ -21,6 +21,10 @@ import {
   saveSetup,
   type LeagueSetup,
 } from "../src/site/league-setup";
+import { loadLeagueForm } from "../src/site/league-form-later";
+
+// What "Change" opens is a script of its own: here before the page is drawn.
+beforeAll(async () => void (await loadLeagueForm()));
 
 afterEach(cleanup);
 
@@ -42,8 +46,11 @@ const kept = (id: string, over: Record<string, unknown> = {}) => ({
   teams: 12,
   slots: { QB: 1, RB: 2, WR: 2, TE: 1, FLEX: 1, BN: 6 },
   guillotine: false,
+  leagueKind: null,
   drafted: true,
   seasonOver: false,
+  pictures: {},
+  defenders: 0,
   ...over,
 });
 
@@ -386,9 +393,9 @@ describe("the bar on a page", () => {
     );
     await waitFor(() => expect(now().source.kind).toBe("espn"));
     expect(now()).toMatchObject({ teams: 12, slot: 10, scoring: "half", scoringChecked: true });
-    expect(screen.getByText(/Using your ESPN league Sunday League/)).toBeTruthy();
-    expect(screen.getByText(/pick 10 · Sunday League/)).toBeTruthy(); // the bar's line
-    expect(screen.getAllByText(/Sunday League/).length).toBeGreaterThan(0);
+    // The row names it; nothing more is said.
+    expect(screen.getByText("Sunday League")).toBeTruthy();
+    expect(screen.queryByRole("status")).toBeNull();
     expect(hasSavedLeague(store)).toBe(true);
   });
 
@@ -410,7 +417,9 @@ describe("the bar on a page", () => {
       server(() => ({ kept: [kept("1")], practice: [practice("1")] })),
       { teams: 8, slot: 3 },
     );
-    fireEvent.click(await screen.findByRole("button", { name: "Use my ESPN league" }));
+    fireEvent.click(await screen.findByRole("button", { name: "1 to do" }));
+    fireEvent.click(screen.getByRole("button", { name: "Use my ESPN league" }));
+    expect(screen.getByRole("status").textContent).toBe("Using your ESPN league Sunday League.");
     expect(now()).toMatchObject({ teams: 12, slot: 10 });
   });
 
@@ -445,7 +454,12 @@ describe("the bar on a page", () => {
       store,
       server(() => ({ kept: [kept("1")], practice: [practice("1", { draftSlot: null })] })),
     );
-    expect(await screen.findByText(/Draft spot not set on ESPN yet/)).toBeTruthy();
+    await waitFor(() => expect(loadSetup(store).source.kind).toBe("espn"));
+    expect(
+      screen.getByText(
+        /Your league hasn't set the draft order yet\. Set your spot once ESPN has the order/,
+      ),
+    ).toBeTruthy();
     cleanup();
     const auction = new Memory();
     bar(
@@ -455,8 +469,8 @@ describe("the bar on a page", () => {
         practice: [practice("1", { draftSlot: null, draftType: "auction", budget: 200 })],
       })),
     );
-    await screen.findByText(/Using your ESPN league/);
-    expect(screen.queryByText(/Draft spot not set/)).toBeNull();
+    await waitFor(() => expect(loadSetup(auction).auction).toBe(true));
+    expect(screen.queryByText(/hasn't set the draft order/)).toBeNull();
   });
 
   it("keeps what the person sets while the first read is on its way", async () => {
@@ -471,7 +485,7 @@ describe("the bar on a page", () => {
     fireEvent.click(screen.getByRole("button", { name: "Change" }));
     fireEvent.input(screen.getByLabelText("Teams"), { target: { value: "8" } });
     release();
-    await screen.findByRole("button", { name: "Use my ESPN league" });
+    await screen.findByRole("button", { name: "1 to do" });
     expect(now().teams).toBe(8);
     expect(now().source.kind).toBe("typed");
   });

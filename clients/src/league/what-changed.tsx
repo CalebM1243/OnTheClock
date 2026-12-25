@@ -7,7 +7,8 @@ import { Fragment, type JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
 import type { LineupOut, LineupSwapOut, WaiverAdvice } from "../core/api.gen";
-import { clockText } from "./keep-current";
+import { sinceText } from "../core/clock";
+import { focusHeading } from "../site/AgainButton";
 
 /** One thing that is new: a stable key (to see later whether it still holds), what to say,
  * and the heading "Show me" goes to. */
@@ -19,7 +20,8 @@ export interface Item {
 
 const MOST_NAMED = 2;
 
-function swapKey(swap: LineupSwapOut): string {
+/** One swap, by who starts and who sits. */
+export function swapKey(swap: LineupSwapOut): string {
   return `${swap.start?.playerId ?? ""}>${swap.sit?.playerId ?? ""}`;
 }
 
@@ -161,14 +163,6 @@ export function useNews<T>(
   return { news, dismiss: () => setNews(null) };
 }
 
-/** "9:50 AM", or "Sat 7:34 PM" when the earlier answer is from another day. */
-export function sinceText(at: number, now: number): string {
-  const day = (t: number): string => new Date(t).toDateString();
-  if (day(at) === day(now)) return clockText(at);
-  const weekday = new Date(at).toLocaleDateString("en-US", { weekday: "short" });
-  return `${weekday} ${clockText(at)}`;
-}
-
 const FALLBACKS = [HOLES, CHANGES, "otl-lineup-best", "otl-moves-title"];
 
 /** Scrolls to the first heading that is on the page, the items' own first, and puts the
@@ -193,6 +187,10 @@ export function WhatChanged(props: {
   readonly onDismiss: () => void;
 }): JSX.Element {
   const { news } = props;
+  const dismiss = (): void => {
+    focusHeading(); // the button goes with the line
+    props.onDismiss();
+  };
   const named = news === null ? [] : news.items.slice(0, MOST_NAMED);
   const rest = news === null ? 0 : news.items.length - MOST_NAMED;
   return (
@@ -214,7 +212,7 @@ export function WhatChanged(props: {
             <button type="button" class="ot-btn" onClick={() => showMe(news.items)}>
               Show me
             </button>
-            <button type="button" class="ot-btn" onClick={props.onDismiss}>
+            <button type="button" class="ot-btn" onClick={dismiss}>
               Dismiss
             </button>
           </div>

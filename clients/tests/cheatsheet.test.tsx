@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, afterEach, describe, expect, it, vi } from "vitest";
 
 import type {
   DraftSnapshot,
@@ -41,6 +41,10 @@ import {
 } from "../src/cheatsheet/sheet";
 
 import sheetFixture from "./fixtures/sheet-12x16.json";
+import { loadLeagueForm } from "../src/site/league-form-later";
+
+// What "Change" opens is a script of its own: here before the page is drawn.
+beforeAll(async () => void (await loadLeagueForm()));
 
 afterEach(cleanup);
 
@@ -585,6 +589,31 @@ describe("the page", () => {
     ],
   });
 
+  it("prints a rookie draft's sheet: its rounds, your picks and one list by place", () => {
+    const made = {
+      slot: 3,
+      rookie: { id: "900", rounds: 4, picks: [3, 14] },
+      sheet: {
+        snapshot: { ...snapshot, context: context() },
+        advice,
+        availability: report(),
+        noOddsBecause: null,
+        board: [],
+      },
+    } as unknown as Parameters<typeof Sheet>[0]["made"];
+    render(<Sheet made={made} />);
+    const sheet = screen.getByRole("article", { name: "Draft cheat sheet" });
+    expect(sheet.textContent).toContain("4 rounds, rookies only");
+    expect(sheet.textContent).toMatch(/Your picks: 1\.03, /);
+    expect(screen.getByRole("heading", { level: 2 }).textContent).not.toContain("pick");
+    expect(screen.getByRole("heading", { name: "By place" }).parentElement?.textContent).toMatch(
+      /1Alpha Back KC RB2Quinn Arm BUF QB/,
+    );
+    // No odds from full drafts, and nothing said about them.
+    expect(sheet.querySelector("table")).toBeNull();
+    expect(sheet.textContent).not.toContain("who lasts");
+  });
+
   it("titles a sheet with the drafter and the pick, and can jump by position", () => {
     const made = {
       slot: 3,
@@ -619,7 +648,7 @@ describe("the page", () => {
     expect(screen.getByText("3. Cee")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Your team"), { target: { value: "3" } });
     fireEvent.click(screen.getByText("Make my sheet"));
-    await screen.findByLabelText("Backup draft cheat sheet");
+    await screen.findByLabelText("Draft cheat sheet");
     expect(screen.getAllByText("Alpha Back")[0]).toBeTruthy();
     expect(screen.getAllByText("Quinn Arm")[0]).toBeTruthy();
     expect(calls.some((c) => c.includes("slot=3"))).toBe(true);
@@ -659,7 +688,7 @@ describe("the page", () => {
     });
     fireEvent.click(screen.getByText("Find the teams"));
     fireEvent.click(await screen.findByText("Make my sheet"));
-    await screen.findByLabelText("Backup draft cheat sheet");
+    await screen.findByLabelText("Draft cheat sheet");
     expect(
       screen.getByText("No pick predictions (models are not loaded)", { exact: false }),
     ).toBeTruthy();
@@ -792,12 +821,12 @@ describe("the page from league settings", () => {
     fireEvent.change(screen.getByLabelText("Scoring"), { target: { value: "half" } });
     fireEvent.input(screen.getByLabelText("Superflex (OP)"), { target: { value: "1" } });
     fireEvent.input(screen.getByLabelText("K"), { target: { value: "0" } });
-    fireEvent.change(screen.getByLabelText("Platform scoring"), { target: { value: "sleeper" } });
+    fireEvent.change(screen.getByLabelText("Your league is on"), { target: { value: "sleeper" } });
     fireEvent.input(screen.getByLabelText("Flex spots"), { target: { value: "2" } });
     fireEvent.input(screen.getByLabelText("Bench"), { target: { value: "6" } });
     fireEvent.input(screen.getByLabelText("TE premium"), { target: { value: "0.5" } });
     fireEvent.click(screen.getByText("Make my sheet"));
-    await screen.findByLabelText("Backup draft cheat sheet");
+    await screen.findByLabelText("Draft cheat sheet");
     const posted = sent.find((call) => call.method === "POST");
     expect(posted?.url).toBe("https://otc.example/api/v1/sheet");
     expect(JSON.parse(posted?.body ?? "{}")).toEqual({
@@ -840,7 +869,7 @@ describe("the page from league settings", () => {
     const printFor = async (store: ReturnType<typeof memory>): Promise<void> => {
       render(<CheatSheetApp serverUrl="https://otc.example" storage={store} fetch={fn} />);
       fireEvent.click(screen.getByText("Make my sheet"));
-      await screen.findByLabelText("Backup draft cheat sheet");
+      await screen.findByLabelText("Draft cheat sheet");
       fireEvent.click(screen.getByText("Print or save as PDF"));
       cleanup();
     };
@@ -1003,7 +1032,7 @@ describe("a draft spot that isn't known", () => {
     render(<CheatSheetApp serverUrl="https://otc.example" storage={store} fetch={fn} />);
     expect(screen.getByLabelText<HTMLSelectElement>("Draft spot").value).toBe("0");
     fireEvent.click(screen.getByText("Make my sheet"));
-    const sheet = await screen.findByLabelText("Backup draft cheat sheet");
+    const sheet = await screen.findByLabelText("Draft cheat sheet");
     expect(sheet.querySelector("h2")?.textContent).toBe("Your league");
     expect(screen.getByRole("note").textContent).toBe("Shown for the 1st pick.");
     expect(screen.queryByText(/draft spot isn't/)).toBeNull();
@@ -1019,7 +1048,7 @@ describe("a draft spot that isn't known", () => {
     expect(loadSetup(store).slot).toBe(0);
     fireEvent.change(screen.getByLabelText("Draft spot"), { target: { value: "3" } });
     fireEvent.click(screen.getByText("Make my sheet"));
-    const sheet = await screen.findByLabelText("Backup draft cheat sheet");
+    const sheet = await screen.findByLabelText("Draft cheat sheet");
     expect(sheet.querySelector("h2")?.textContent).toBe("Your league, pick 3");
   });
 
@@ -1050,7 +1079,7 @@ describe("a draft spot that isn't known", () => {
     );
     render(<CheatSheetApp serverUrl="https://otc.example" storage={store} fetch={fn} />);
     fireEvent.click(screen.getByText("Make my sheet"));
-    const sheet = await screen.findByLabelText("Backup draft cheat sheet");
+    const sheet = await screen.findByLabelText("Draft cheat sheet");
     expect(sheet.querySelector("h2")?.textContent).toBe(name);
   });
 
@@ -1060,7 +1089,7 @@ describe("a draft spot that isn't known", () => {
     render(<CheatSheetApp serverUrl="https://otc.example" storage={store} fetch={fn} />);
     expect(screen.queryByLabelText("Draft spot")).toBeNull();
     fireEvent.click(screen.getByText("Make my sheet"));
-    await screen.findByLabelText("Backup draft cheat sheet");
+    await screen.findByLabelText("Draft cheat sheet");
   });
 
   it("is not said for an auction, which has no spot", () => {
@@ -1095,15 +1124,11 @@ describe("with a league chosen", () => {
       ...DEFAULT_SETUP,
       settingsRead: true,
       scoringChecked: true,
-      source: { kind: "sleeper", id: "1180208371531350016" },
+      source: { kind: "sleeper", id: "111", name: "Sunday Crew" },
       teams: 12,
       slot: 3,
       ...extra,
     });
-    store.setItem(
-      "ontheclock.league.v1",
-      JSON.stringify({ leagueId: "1180208371531350016", username: "someone", name: "Sunday Crew" }),
-    );
     return store;
   };
   const show = (store: ReturnType<typeof memory>) =>
@@ -1117,7 +1142,7 @@ describe("with a league chosen", () => {
     expect(fold.textContent).toContain("A Sleeper draft");
     expect(screen.queryByLabelText("Draft spot")).toBeNull();
     fireEvent.click(screen.getByText("Make my sheet"));
-    const sheet = await screen.findByLabelText("Backup draft cheat sheet");
+    const sheet = await screen.findByLabelText("Draft cheat sheet");
     expect(sheet.querySelector("h2")?.textContent).toBe("Sunday Crew, pick 3");
   });
 
@@ -1342,7 +1367,7 @@ describe("your targets and players to avoid on the sheet", () => {
   });
 
   it("says when a target is not on the sheet at all, unless the draft already took him", () => {
-    const line = "1 of your targets isn't on this sheet. Look at My notes on the prep board.";
+    const line = "1 of your targets isn't on this sheet. Look at My notes on the Board.";
     render(<Sheet made={made(BOARD)} tags={tags(tag("sleeper:999", "target"))} />);
     expect(screen.getByText(line)).toBeTruthy();
     cleanup();
@@ -1434,7 +1459,7 @@ describe("your targets and players to avoid on the sheet", () => {
         />,
       );
       fireEvent.click(screen.getByText("Make my sheet"));
-      await screen.findByLabelText("Backup draft cheat sheet");
+      await screen.findByLabelText("Draft cheat sheet");
     };
     await go(() => Promise.resolve([tag("sleeper:1", "target")]));
     await waitFor(() => expect(screen.getAllByRole("img", { name: "target" })).toHaveLength(1));
@@ -1565,12 +1590,8 @@ describe("the picks table", () => {
     );
     expect(screen.getByText(key)).toBeTruthy();
     cleanup();
-    table(1); // no predictions: every pick has the dot, and a line of its own says why
+    table(1); // no predictions: every pick has the dot
     expect(screen.queryByText(key)).toBeNull();
-    cleanup();
-    // Predictions that cover none of these picks.
-    table(1, twelve(), { players: [] } as unknown as AvailabilityReport);
-    expect(screen.getByText(/These picks go by where players usually get drafted/)).toBeTruthy();
   });
 
   it("groups only picks directly after one another", () => {

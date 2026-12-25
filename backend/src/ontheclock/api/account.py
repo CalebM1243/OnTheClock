@@ -44,6 +44,7 @@ from ontheclock.account_data import AccountDataHolders
 from ontheclock.accounts import GOOGLE_KEY_HINT, Account, AccountNotFoundError, AccountStore
 from ontheclock.api.security import Caller, limit_client, require_token
 from ontheclock.domain.models import DomainModel
+from ontheclock.saved_league import LeagueChoice, SavedLeagues
 from ontheclock.signin import SESSION_COOKIE
 
 router = APIRouter(
@@ -164,3 +165,25 @@ async def delete_account(request: Request, body: DeleteRequest, response: Respon
             for name, count in forgotten.counts.items()
         ],
     )
+
+
+class SavedLeagueOut(DomainModel):
+    platform: Literal["sleeper", "espn"] | None = None
+    league_id: str | None = None
+    username: str | None = None
+
+
+@router.get("/account/league", response_model=SavedLeagueOut)
+async def saved_league(request: Request, response: Response) -> SavedLeagueOut:
+    """The league this account follows, as last chosen on any of its devices."""
+    store, account = await _own_account(request)
+    response.headers["Cache-Control"] = "no-store"
+    choice = await asyncio.to_thread(SavedLeagues(store).get, account.id)
+    return SavedLeagueOut() if choice is None else SavedLeagueOut(**choice.model_dump())
+
+
+@router.put("/account/league", status_code=204)
+async def save_league(request: Request, choice: LeagueChoice) -> None:
+    """Keep the league chosen on this device, for the account's other devices."""
+    store, account = await _own_account(request)
+    await asyncio.to_thread(SavedLeagues(store).save, account.id, choice)

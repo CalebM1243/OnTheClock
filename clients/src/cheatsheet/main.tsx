@@ -1,12 +1,11 @@
 /** The cheat sheet page: glue between the browser and `CheatSheetApp`. */
-import { render } from "preact";
-
 import { fetchTags } from "../core/tags";
 import { DASHBOARD_CSS } from "../dashboard/styles";
 import { STATS_CSS } from "../stats/styles";
 import { SITE_NAV_CSS } from "../ui/SiteNav";
 import { CheatSheetApp } from "./CheatSheetApp";
 import { CHEATSHEET_CSS } from "./styles";
+import { render } from "../site/mount";
 import { browserStore } from "../site/browser-store";
 
 const host = document.getElementById("app");

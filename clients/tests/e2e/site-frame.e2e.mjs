@@ -76,9 +76,9 @@ async function problemsOf(browser, base, path, [device, settings]) {
     try {
         await page.goto(`${base}${path}`);
         const phone = settings.viewport.width <= 720;
-        const menu = phone
-            ? page.locator(".ot-sitenav-btn, .site-fold summary").first()
-            : page.locator(".ot-sitenav-list a, .site-row a").first();
+        const menu = page
+            .locator(phone ? ".ot-bar a, .site-tabs a" : ".ot-sitenav-list a, .site-row a")
+            .first();
         await menu.waitFor();
         const found = await page.evaluate(
             ({ phone }) => {
@@ -94,7 +94,7 @@ async function problemsOf(browser, base, path, [device, settings]) {
                         header === null ? null : Math.round(header.getBoundingClientRect().height),
                     footer: links("footer a"),
                     menuLinks: phone ? 0 : links(".ot-sitenav-list a, .site-row a"),
-                    button: phone ? links(".ot-sitenav-btn, .site-fold summary") : 1,
+                    barLinks: links(".ot-bar a, .site-tabs a"),
                     row: links(".ots-pages a"),
                     rowLines: new Set(
                         [...document.querySelectorAll(".ots-pages a")].map((e) =>
@@ -132,7 +132,8 @@ async function problemsOf(browser, base, path, [device, settings]) {
         else if (phone && found.header > HEADER_MAX)
             lines.push(`the header is ${found.header} px high on a phone, over ${HEADER_MAX}`);
         if (found.footer < 3) lines.push(`the footer has ${found.footer} links, not 3`);
-        if (phone && found.button < 1) lines.push("no Menu button");
+        if (phone && found.barLinks !== 5) lines.push(`the bar has ${found.barLinks} links, not 5`);
+        if (!phone && found.barLinks !== 0) lines.push("the bar shows on a computer");
         if (!phone && found.menuLinks < 5)
             lines.push(`the menu shows ${found.menuLinks} links, not 5`);
         const rowExpected = ROWS[path] ?? 0;
@@ -146,12 +147,15 @@ async function problemsOf(browser, base, path, [device, settings]) {
             lines.push(`the page's name is cut in the header: ${found.nameCut.join(", ")}`);
         if (found.cut.length > 0) lines.push(`text cut off in: ${found.cut.join(", ")}`);
         if (phone) {
-            // Open: the list is under the title row, and the header grows to hold it.
-            await menu.click();
-            const shown = await page
-                .locator(".ot-sitenav-list.is-open a, .site-fold[open] nav a")
-                .count();
-            if (shown < 5) lines.push(`the open menu shows ${shown} links, not 5`);
+            // At the foot of the page nothing hides under the bar.
+            const under = await page.evaluate(() => {
+                globalThis.scrollTo(0, document.documentElement.scrollHeight);
+                const bar = document.querySelector(".ot-bar, .site-tabs").getBoundingClientRect();
+                return [...document.querySelectorAll("footer a")]
+                    .filter((e) => e.getBoundingClientRect().bottom > bar.top + 1)
+                    .map((e) => e.textContent.trim());
+            });
+            if (under.length > 0) lines.push(`under the bar: ${under.join(", ")}`);
         }
     } catch (error) {
         lines.push(`could not check: ${error.message}`);
@@ -185,6 +189,76 @@ async function jumps(browser, base) {
     return [`the header moves between pages: ${JSON.stringify([...places])}`];
 }
 
+/** One page top (#1384): one `h1`, every visible one 32 px and at the same left edge on a
+ * phone, titles and the row of pages at one height, and only sizes from the scale on
+ * the pages without a script. */
+async function tops(browser, base) {
+    const page = await browser.newPage(PHONE);
+    await page.route("**/auth/me", (route) => json(route, { google: false, signedIn: false }));
+    await page.route("**/api/**", (route) => json(route, [], 401));
+    await page.addInitScript(() =>
+        globalThis.localStorage.setItem(
+            "ontheclock.dashboard.v1",
+            JSON.stringify({ token: "e2e-token-0123456789", draftId: null, slots: {} }),
+        ),
+    );
+    const lines = [];
+    const rows = new Map();
+    const heights = new Set();
+    for (const path of [...PAGES, "/extension/"]) {
+        await page.goto(`${base}${path}`);
+        await page.locator("h1").first().waitFor({ state: "attached" });
+        const found = await page.evaluate(() => {
+            const titles = [...document.querySelectorAll("h1")];
+            const shown = titles.filter((e) => e.getBoundingClientRect().width > 1);
+            const row = document.querySelector(".ots-pages");
+            const sizes = new Set();
+            const texts = document.createTreeWalker(document.body, 4);
+            while (texts.nextNode()) {
+                const parent = texts.currentNode.parentElement;
+                if (texts.currentNode.textContent.trim() === "" || !parent.checkVisibility())
+                    continue;
+                sizes.add(
+                    Math.round(parseFloat(globalThis.getComputedStyle(parent).fontSize) * 10) / 10,
+                );
+            }
+            return {
+                count: titles.length,
+                shown: shown.map((e) => ({
+                    size: parseFloat(globalThis.getComputedStyle(e).fontSize),
+                    left: Math.round(e.getBoundingClientRect().left),
+                    top: Math.round(e.getBoundingClientRect().top),
+                })),
+                row:
+                    row === null
+                        ? null
+                        : {
+                              name: row.getAttribute("aria-label"),
+                              top: Math.round(row.getBoundingClientRect().top),
+                          },
+                sizes: [...sizes],
+            };
+        });
+        if (found.count !== 1) lines.push(`${path}: ${found.count} h1 headings`);
+        for (const title of found.shown)
+            if (title.size !== 32 || title.left !== 12)
+                lines.push(`${path}: the title is ${title.size} px at ${title.left}`);
+        if (found.row === null) for (const title of found.shown) heights.add(title.top);
+        if (found.row !== null)
+            rows.set(found.row.name, (rows.get(found.row.name) ?? new Set()).add(found.row.top));
+        if (["/guide/", "/privacy/", "/terms/"].includes(path)) {
+            const odd = found.sizes.filter((n) => ![12, 13, 15, 20, 24, 32, 40].includes(n));
+            if (odd.length > 0) lines.push(`${path}: text off the scale: ${odd.join(", ")}`);
+        }
+    }
+    await page.close();
+    if (heights.size > 1)
+        lines.push(`titles without a row of pages sit at ${[...heights].join(" and ")} px`);
+    for (const [name, at] of rows)
+        if (at.size > 1) lines.push(`the row of ${name} sits at ${[...at].join(" and ")} px`);
+    return lines;
+}
+
 async function main() {
     const server = await serve(join(root, "dist/dashboard"));
     const base = `http://127.0.0.1:${server.address().port}`;
@@ -212,7 +286,7 @@ async function main() {
             ),
         );
         await page.reload();
-        const modes = page.getByRole("radio");
+        const modes = page.locator(".otp-modes label");
         await modes.first().waitFor();
         const cut = await modes.evaluateAll((all) =>
             all
@@ -271,6 +345,7 @@ async function main() {
         );
         await page.close();
         problems.push(...(await jumps(browser, base)));
+        problems.push(...(await tops(browser, base)));
         if (problems.length > 0) {
             for (const line of problems) console.error(line);
             throw new Error(`e2e: ${problems.length} problems with the site frame`);

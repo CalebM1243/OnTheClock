@@ -1,6 +1,4 @@
 /** The keeper page: glue between the browser and `KeepersApp`. */
-import { render } from "preact";
-
 import { DASHBOARD_CSS } from "../dashboard/styles";
 import { LEAGUE_CSS } from "../league/styles";
 import { STATS_CSS } from "../stats/styles";
@@ -8,6 +6,7 @@ import { KeepersApp } from "./KeepersApp";
 import { PLAYER_PIC_CSS } from "../ui/player-pic.styles";
 import { KEEPERS_CSS } from "./styles";
 import { TAP_CSS } from "../player/Tap";
+import { render } from "../site/mount";
 import { browserStore } from "../site/browser-store";
 
 const host = document.getElementById("app");

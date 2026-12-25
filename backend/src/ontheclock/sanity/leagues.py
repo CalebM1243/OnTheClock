@@ -69,6 +69,13 @@ class League:
     auction: bool = False
     """An auction instead of a snake draft: every team has :data:`AUCTION_BUDGET` to
     fill its roster with (see :mod:`ontheclock.sanity.auction`)."""
+    budget: int = AUCTION_BUDGET
+    """Each team's money in an auction, when the league says."""
+    slots: tuple[tuple[RosterSlot, int], ...] | None = None
+    """The league's own lineup and bench (``None``: the usual one built from ``lineup``,
+    ``flex``, ``kicker`` and ``bench``)."""
+    pass_td: int = 4
+    """Points for a passing touchdown."""
 
     def __post_init__(self) -> None:
         if not 2 <= self.teams <= MAX_TEAMS:
@@ -107,10 +114,18 @@ class League:
             parts.append("espn")
         if self.auction:
             parts.append("auction")
+        if self.budget != AUCTION_BUDGET:
+            parts.append(f"${self.budget}")
+        if self.slots is not None:
+            parts.append("".join(f"{slot.value}{n}" for slot, n in self.slots))
+        if self.pass_td != 4:
+            parts.append(f"ptd{self.pass_td}")
         return "-".join(parts)
 
     @property
     def roster(self) -> RosterRequirements:
+        if self.slots is not None:
+            return RosterRequirements(slots={slot: n for slot, n in self.slots if n})
         slots = {
             RosterSlot.QB: 2 if self.lineup == "2qb" else 1,
             RosterSlot.RB: 2,
@@ -133,13 +148,18 @@ class League:
     @property
     def scoring_settings(self) -> ScoringSettings:
         if self.as_espn:
-            return _espn_read(self)[1]
+            read = _espn_read(self)[1]
+            if self.pass_td == 4:
+                return read
+            raw = {**read.raw, "pass_td": float(self.pass_td)} if read.raw else read.raw
+            return read.model_copy(update={"raw": raw, "passing_td_points": float(self.pass_td)})
         # No ``raw`` table: like a mock draft, standard scoring with this many points
         # per reception (see ``league_table``). A partial raw table would pay nothing
         # for every stat it leaves out.
         label = "2qb" if self.lineup != "1qb" else LABEL[self.scoring]
         return ScoringSettings(
             points_per_reception=PPR[self.scoring],
+            passing_td_points=float(self.pass_td),
             te_reception_bonus=self.te_premium,
             platform_label=label,
         )
@@ -213,7 +233,10 @@ class League:
             read = build_context(self.mock_draft(draft_id))
             roster, scoring, league_id = read.roster, read.scoring, None
         if self.as_espn:
-            roster, scoring = _espn_read(self)
+            # ESPN's league is read with the usual lineup (it has no slot for every kind
+            # of flex); the league's own spots then take its place.
+            roster = _espn_read(self)[0] if self.slots is None else self.roster
+            scoring = self.scoring_settings
             platform = Platform.ESPN
         return DraftContext(
             platform=platform,
@@ -226,7 +249,7 @@ class League:
                 draft_type=DraftType.AUCTION if self.auction else DraftType.SNAKE,
                 teams=teams,
                 rounds=self.rounds,
-                auction_budget=AUCTION_BUDGET if self.auction else None,
+                auction_budget=self.budget if self.auction else None,
             ),
             managers=tuple(
                 Manager(platform_id=manager_id(slot), draft_slot=slot)
@@ -260,6 +283,7 @@ ESPN_SLOT: dict[RosterSlot, int] = {
 @cache
 def _espn_read(league: League) -> tuple[RosterRequirements, ScoringSettings]:
     """The lineup and scoring the ESPN adapter reads from :meth:`League.espn_league`."""
+    league = replace(league, slots=None)  # the usual lineup: see ``League.context``
     context, _unmapped = espn_mapping.build_context(
         league.espn_league(), draft_id="sanity", league_id="1", season=league.season
     )

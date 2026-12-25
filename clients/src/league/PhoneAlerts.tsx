@@ -4,8 +4,10 @@
  * the league shown.
  */
 import type { JSX } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 
+import { IphoneSteps } from "../site/IphoneSteps";
+import { keepCarry } from "./iphone-carry";
 import type { LeagueFetch, Platform } from "./load";
 import {
   loadAlerts,
@@ -15,6 +17,7 @@ import {
   type PushBrowser,
   type Status,
 } from "./phone-alerts";
+import { useShort } from "./two-columns";
 
 /**
  * While a change is saving the controls are marked busy but not `disabled`: a disabled control
@@ -30,7 +33,7 @@ function hold(busy: boolean): {
 
 const ALL_LABEL = "Alert me for all my leagues";
 const ALL_WAIVERS_LABEL =
-  "Also waiver moves: the evening before claims run, Sunday and Monday night, in all leagues";
+  "Also waiver moves: the evening before claims run, Sunday and Monday night, and before your trade deadline, in all leagues";
 export const SLEEPER_NOTE =
   "To include your Sleeper leagues, turn this on once from a Sleeper league here.";
 export const LEFT_OUT = "Ten leagues is the most. Left out: ";
@@ -172,20 +175,24 @@ function allBody(props: PhoneAlertsProps, on: boolean, waivers: boolean): object
   };
 }
 
-function InstallSteps(): JSX.Element {
+/** The steps, and while they show, the league kept for the app they add. */
+function InstallSteps(props: {
+  readonly platform: Platform;
+  readonly leagueId: string;
+  readonly username: string | null;
+  readonly withKey: boolean;
+}): JSX.Element {
+  const { platform, leagueId, username } = props;
+  useEffect(
+    () => keepCarry(document, platform, leagueId, username),
+    [platform, leagueId, username],
+  );
   return (
     <details class="otl-more">
       <summary>An iPhone only sends alerts to apps on your Home Screen. Do this once</summary>
-      <ol class="otl-steps">
-        <li>
-          In Safari, tap the <strong>Share</strong> button.
-        </li>
-        <li>
-          Choose <strong>Add to Home Screen</strong>, then <strong>Add</strong>.
-        </li>
-        <li>Open Handcuff from your Home Screen and sign in again there.</li>
+      <IphoneSteps withKey={props.withKey}>
         <li>Come back to the Lineup tab and turn alerts on.</li>
-      </ol>
+      </IphoneSteps>
       <p class="otl-note">Needs iOS 16.4 or newer.</p>
     </details>
   );
@@ -504,7 +511,10 @@ function League(props: {
             {...hold(busy)}
             onChange={(event) => !busy && watch(true, event.currentTarget.checked, "leagueWaivers")}
           />
-          <span>Also waiver moves: the evening before claims run, Sunday and Monday night</span>
+          <span>
+            Also waiver moves: the evening before claims run, Sunday and Monday night, and before
+            your trade deadline
+          </span>
         </label>
       )}
       <Saving on={props.alerts.saving === "leagueWaivers"} />
@@ -594,16 +604,16 @@ function Switch(props: {
   );
 }
 
-export function PhoneAlerts(props: PhoneAlertsProps): JSX.Element | null {
-  const alerts = usePhoneAlerts(props);
+/** What the card says and offers, under its title. */
+function CardBody(props: {
+  readonly alerts: Controls;
+  readonly of: PhoneAlertsProps;
+}): JSX.Element {
+  const { alerts, of } = props;
   const { state, note } = alerts;
-  if (state.kind === "loading" || state.kind === "hidden") return null;
   const unread = state.kind === "check-failed" || state.kind === "unsure";
   return (
-    <section class="ots-card otl-alerts" aria-labelledby="otl-alerts-title">
-      <h2 id="otl-alerts-title" tabIndex={-1}>
-        Phone alerts
-      </h2>
+    <>
       {unread && (
         <>
           <p class="otl-note">{state.kind === "unsure" ? UNSURE_PHONE : CHECK_FAILED}</p>
@@ -621,11 +631,18 @@ export function PhoneAlerts(props: PhoneAlertsProps): JSX.Element | null {
         </>
       )}
       {state.kind === "unavailable" && <p class="otl-note">{state.reason}</p>}
-      {state.kind === "install" && <InstallSteps />}
+      {state.kind === "install" && (
+        <InstallSteps
+          platform={of.platform}
+          leagueId={of.leagueId}
+          username={of.username}
+          withKey={of.token !== ""}
+        />
+      )}
       {state.kind === "unsupported" && (
         <p class="otl-note">This browser can't receive alerts. Try Chrome or Safari on a phone.</p>
       )}
-      <Switch alerts={alerts} platform={props.platform} username={props.username} />
+      <Switch alerts={alerts} platform={of.platform} username={of.username} />
       <div role="status">{note !== null && <p class="otl-note">{note}</p>}</div>
       {alerts.unclear && state.kind === "on" && !state.almost && (
         <button
@@ -637,6 +654,49 @@ export function PhoneAlerts(props: PhoneAlertsProps): JSX.Element | null {
           Try again
         </button>
       )}
+    </>
+  );
+}
+
+/** Whether the card opens as one closed line: in one column, when it was found on and set for
+ * this league, so there is nothing left to do in it. Settled by what was found: a tap in the
+ * card never folds it under the finger. */
+function useFolded(state: State): boolean {
+  const short = useShort();
+  const found = useRef<boolean | null>(null);
+  if (state.kind === "loading") found.current = null;
+  else found.current ??= isSet(state);
+  return short && found.current === true;
+}
+
+const isSet = (state: State): boolean =>
+  state.kind === "on" && !state.almost && (state.watching || state.all === true);
+
+export function PhoneAlerts(props: PhoneAlertsProps): JSX.Element | null {
+  const alerts = usePhoneAlerts(props);
+  const { state } = alerts;
+  const folded = useFolded(state);
+  if (state.kind === "loading" || state.kind === "hidden") return null;
+  const title = (
+    <h2 id="otl-alerts-title" tabIndex={-1}>
+      Phone alerts
+    </h2>
+  );
+  const body = <CardBody alerts={alerts} of={props} />;
+  if (folded) {
+    return (
+      <details class="ots-card otl-alerts">
+        <summary>
+          {title} {isSet(state) && <span class="otl-alerts-on">On</span>}
+        </summary>
+        {body}
+      </details>
+    );
+  }
+  return (
+    <section class="ots-card otl-alerts" aria-labelledby="otl-alerts-title">
+      {title}
+      {body}
     </section>
   );
 }

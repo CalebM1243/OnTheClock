@@ -19,6 +19,8 @@ const SHOTS = process.env.OTC_SHOTS ?? null;
 const recorded = JSON.parse(
     readFileSync(join(root, "tests/fixtures/channel-recorded.json"), "utf8"),
 ).filter((message) => message.type !== "report");
+/** An iPad held upright. */
+const TABLET = { viewport: { width: 768, height: 1024 }, hasTouch: true };
 const DRAFT = `practice-${"ef".repeat(16)}`;
 
 const watchdog = setTimeout(() => {
@@ -103,8 +105,14 @@ async function tour(browser, base, device, settings, scheme) {
         problems.push(...(await pageProblems(page, "dialog.otv", settings)));
         if (SHOTS !== null)
             await page.screenshot({ path: join(SHOTS, `practice-open-${device}-${scheme}.png`) });
-        problems.push(...(await covered(page)).map((what) => `the view covers ${what}`));
-        if (!settings.isMobile) {
+        const view = await sheet.boundingBox();
+        const { width, height } = settings.viewport;
+        if (view.x < 0 || view.y < 0 || view.x + view.width > width || view.y + 100 > height)
+            problems.push(`the view is off the screen (${JSON.stringify(view)})`);
+        // An upright tablet has one column: there is nothing to stand beside.
+        if (device !== "tablet")
+            problems.push(...(await covered(page)).map((what) => `the view covers ${what}`));
+        if (device === "desktop") {
             const advice = await page.locator(".otp-advice").boundingBox();
             const box = await sheet.boundingBox();
             if (box.x + box.width > advice.x) problems.push("the view covers the advice");
@@ -209,6 +217,83 @@ async function livePage(browser, base, device, settings, scheme) {
     return problems.map((line) => `live draft ${device} ${scheme}: ${line}`);
 }
 
+/** Back closes "My team" and Find before it leaves the draft (#1693). */
+async function backCloses(browser, base) {
+    const context = await browser.newContext(PHONE);
+    const page = await context.newPage();
+    page.setDefaultTimeout(WAIT);
+    const problems = [];
+    const back = () => page.evaluate(() => globalThis.history.back());
+    try {
+        await page.route(/sleepercdn|espncdn/, (route) => route.abort());
+        await page.route("**/api/v1/**", (route) => {
+            const path = new URL(route.request().url()).pathname;
+            if (path.endsWith("/players")) return json(route, { players: [] });
+            if (path.startsWith("/api/v1/practice")) return json(route, STATE);
+            return json(route, {}, 404);
+        });
+        await page.routeWebSocket(/\/channel$/, (ws) => {
+            ws.onMessage(() => {
+                for (const message of recorded) ws.send(JSON.stringify(message));
+            });
+        });
+        await page.addInitScript((draftId) => {
+            globalThis.localStorage.setItem(
+                "ontheclock.dashboard.v1",
+                JSON.stringify({ token: "k".repeat(24), draftId: null, slots: {} }),
+            );
+            globalThis.localStorage.setItem("ontheclock.practice.draft", draftId);
+        }, DRAFT);
+        await page.goto(`${base}/`);
+        await page.goto(`${base}/practice/`);
+        const start = page.getByRole("button", { name: "Start the practice draft" });
+        await start.or(page.locator(".otc-foot")).first().waitFor();
+        if (await start.isVisible()) await start.click();
+        const footer = page.locator(".otc-foot");
+        const mine = page.locator("section.otc-sheet");
+        const view = page.locator("dialog.otv");
+        const find = page.getByRole("button", { name: "Find a player" }).first();
+        const stillHere = () => {
+            if (!page.url().includes("/practice/")) problems.push("Back left the draft");
+        };
+
+        await footer.click();
+        await mine.waitFor();
+        await back();
+        await mine.waitFor({ state: "detached" });
+        stillHere();
+
+        await find.click();
+        await page.locator('[aria-label="Find a player"][aria-expanded="true"]').waitFor();
+        await back();
+        await page.locator('[aria-label="Find a player"][aria-expanded="false"]').waitFor();
+        stillHere();
+
+        await footer.click();
+        await mine.locator(".ot-tap").first().click();
+        await view.waitFor();
+        await back();
+        await view.waitFor({ state: "detached" });
+        if (!(await mine.isVisible())) problems.push("one Back closed two things");
+        await back();
+        await mine.waitFor({ state: "detached" });
+        stillHere();
+
+        // Closed by its own button, it leaves no step behind: the next Back leaves.
+        await footer.click();
+        await mine.getByRole("button", { name: "Close" }).click();
+        await mine.waitFor({ state: "detached" });
+        await page.waitForTimeout(300);
+        await back();
+        await page.waitForURL((url) => !url.pathname.includes("/practice/"));
+    } catch (error) {
+        problems.push(error.message);
+    } finally {
+        await context.close();
+    }
+    return problems.map((line) => `Back on a phone: ${line}`);
+}
+
 async function main() {
     if (SHOTS !== null) mkdirSync(SHOTS, { recursive: true });
     const server = await serve(join(root, "dist/dashboard"));
@@ -219,10 +304,12 @@ async function main() {
         for (const [device, settings] of [
             ["desktop", DESKTOP],
             ["phone", PHONE],
+            ["tablet", TABLET],
         ])
             for (const scheme of ["dark", "light"])
-                for (const screen of [tour, livePage])
+                for (const screen of device === "tablet" ? [tour] : [tour, livePage])
                     problems.push(...(await screen(browser, base, device, settings, scheme)));
+        problems.push(...(await backCloses(browser, base)));
         check(
             problems.length === 0,
             `the player view stays out of the way on draft night screens${problems.length ? `:\n  ${problems.join("\n  ")}` : ""}`,

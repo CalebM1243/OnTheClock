@@ -99,3 +99,37 @@ describe("OpponentsGate", () => {
     ).toEqual(["luck", "odds", "power", "rivalries", "trade", "whatif"]);
   });
 });
+
+describe("OpponentsGate after a guillotine league's season (issue #1599)", () => {
+  it("says the season is over instead of a Who's left that can't load", async () => {
+    const store = {
+      getItem: (key: string) =>
+        key === "ontheclock.league.v1"
+          ? JSON.stringify({ leagueId: "1180000000000000778", username: "me" })
+          : null,
+      setItem: () => undefined,
+    };
+    render(
+      <OpponentsGate
+        serverUrl="https://otc.test"
+        storage={store}
+        fetch={() =>
+          Promise.resolve({
+            status: 200,
+            json: () =>
+              Promise.resolve({ status: "complete", guillotine: true, name: "Chop", draftId: "1" }),
+          })
+        }
+        now={() => 0}
+        token="k"
+        onKey={() => undefined}
+        platform="sleeper"
+        tab={{ ...tab, id: "whos-left", label: "Who's left", needsOpponents: false }}
+      />,
+      root,
+    );
+    await new Promise((done) => setTimeout(done, 200));
+    expect(root.textContent).toContain("This season is over");
+    expect(root.textContent).not.toContain("didn't load");
+  });
+});

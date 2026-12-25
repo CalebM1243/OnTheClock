@@ -88,7 +88,7 @@ export function useLeagueReader(props: ReaderProps): LeagueReader {
     const found = candidatesFromRead(read);
     lastRead.current = found;
     onCandidates(found);
-    const size = sizeNote(read.league.teams);
+    const size = sizeNote(read.league.leagueTeams ?? read.league.teams);
     setTold({ place, said: { kind: "done", text: `${size}${readSummary(read, found)}` } });
   };
 
@@ -349,7 +349,7 @@ function setupAfterRead(
 ): [LeagueSetup, KeeperExtras] {
   const l = read.league;
   return [
-    cleanSetup({ ...setup, ...setupFromSleeper(l, id) }, setup),
+    cleanSetup({ ...setup, ...setupFromSleeper(l, id, read.leagueName) }, setup),
     {
       maxKeepers: l.maxKeepers ?? extras.maxKeepers,
       reversalRound: l.reversalRound,

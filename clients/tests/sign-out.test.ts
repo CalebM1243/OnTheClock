@@ -1,0 +1,198 @@
+/** Sign-out: this phone's alerts first (at most 2 s), then the session, then the device. */
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join, resolve } from "node:path";
+
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { REMEMBERED_KEY, type TextStore } from "../src/dashboard/remembered";
+import { SAVED_LEAGUE_KEYS } from "../src/site/saved-league";
+import {
+  PHONE_WAIT_MS,
+  SIGNED_IN_NOTE,
+  endSession,
+  forgetOnDevice,
+  removeThisPhone,
+  signOutHere,
+  type PushHolder,
+} from "../src/site/sign-out";
+
+class Store implements TextStore {
+  readonly data = new Map<string, string>();
+  getItem(key: string): string | null {
+    return this.data.get(key) ?? null;
+  }
+  setItem(key: string, value: string): void {
+    this.data.set(key, value);
+  }
+  removeItem(key: string): void {
+    this.data.delete(key);
+  }
+}
+
+afterEach(() => vi.useRealTimers());
+
+function holder(log: string[], opts: { sub?: boolean } = {}): PushHolder {
+  const subscription = {
+    endpoint: "https://push.example/abc",
+    unsubscribe: () => {
+      log.push("unsubscribe");
+      return Promise.resolve(true);
+    },
+  };
+  return {
+    serviceWorker: {
+      getRegistration: (scope: string) => {
+        log.push(`scope ${scope}`);
+        return Promise.resolve({
+          pushManager: {
+            getSubscription: () => Promise.resolve(opts.sub === false ? null : subscription),
+          },
+        });
+      },
+    },
+  };
+}
+
+describe("removing this phone", () => {
+  it("unsubscribes in time when the server never answers the phone call", async () => {
+    const log: string[] = [];
+    const send = ((_url: string, init?: RequestInit) =>
+      new Promise<Response>((_done, fail) => {
+        init?.signal?.addEventListener("abort", () => fail(new Error("aborted")));
+      })) as unknown as typeof fetch;
+    const started = Date.now();
+    await removeThisPhone("", holder(log), send);
+    expect(log).toContain("unsubscribe");
+    expect(Date.now() - started).toBeLessThan(PHONE_WAIT_MS);
+  });
+
+  it("tells the server first, then drops the browser's own subscription", async () => {
+    const log: string[] = [];
+    const send = vi.fn((_url: string, init?: RequestInit) => {
+      log.push("remove");
+      expect(JSON.parse(init?.body as string)).toEqual({ endpoint: "https://push.example/abc" });
+      expect((init?.headers as Record<string, string>).Authorization).toBe("Bearer otc_k");
+      return Promise.resolve(new Response("{}"));
+    }) as unknown as typeof fetch;
+    await removeThisPhone("otc_k", holder(log), send);
+    expect(log).toEqual(["scope /app/", "remove", "unsubscribe"]);
+  });
+
+  it("still unsubscribes when the server can't be reached", async () => {
+    const log: string[] = [];
+    const send = (() => Promise.reject(new Error("offline"))) as unknown as typeof fetch;
+    await removeThisPhone("", holder(log), send);
+    expect(log).toContain("unsubscribe");
+  });
+
+  it("does nothing without a push subscription or a service worker", async () => {
+    const send = vi.fn() as unknown as typeof fetch;
+    await removeThisPhone("", holder([], { sub: false }), send);
+    await removeThisPhone("", {}, send);
+    expect(send).not.toHaveBeenCalled();
+  });
+});
+
+describe("signing out", () => {
+  it("forgets that someone here signed in, so the next person gets the front page", async () => {
+    const store = new Store();
+    store.setItem("ontheclock.front.signedin.v1", "1");
+    await signOutHere(
+      store,
+      () => Promise.resolve(),
+      () => Promise.resolve(),
+    );
+    expect(store.getItem("ontheclock.front.signedin.v1")).toBeNull();
+  });
+
+  it("says whether the server ended the session, and a refusal is not an end", async () => {
+    const off = () => Promise.resolve();
+    expect(await signOutHere(new Store(), off, off)).toBe(true);
+    expect(await signOutHere(new Store(), () => Promise.reject(new Error("offline")), off)).toBe(
+      false,
+    );
+    vi.stubGlobal("fetch", () => Promise.resolve(new Response("", { status: 503 })));
+    await expect(endSession()).rejects.toThrow("503");
+    vi.unstubAllGlobals();
+  });
+
+  it("ends the session even when the phone step hangs, after at most 2 s", async () => {
+    vi.useFakeTimers();
+    const store = new Store();
+    const end = vi.fn(() => Promise.resolve());
+    const done = signOutHere(store, end, () => new Promise<void>(() => undefined));
+    await vi.advanceTimersByTimeAsync(PHONE_WAIT_MS - 1);
+    expect(end).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(2);
+    await done;
+    expect(end).toHaveBeenCalledOnce();
+  });
+
+  it("ends the session when the phone step fails, and when the session call fails", async () => {
+    const end = vi.fn(() => Promise.reject(new Error("offline")));
+    await signOutHere(new Store(), end, () => Promise.reject(new Error("no")));
+    expect(end).toHaveBeenCalledOnce();
+  });
+
+  it("forgets the league, the practice drafts and the whole remembered entry", () => {
+    const store = new Store();
+    for (const key of [...SAVED_LEAGUE_KEYS, REMEMBERED_KEY]) store.setItem(key, "x");
+    store.setItem(REMEMBERED_KEY, JSON.stringify({ token: "otc_secret" }));
+    store.setItem("somebody.else", "kept");
+    forgetOnDevice(store);
+    expect([...store.data.keys()]).toEqual(["somebody.else"]);
+    expect(SAVED_LEAGUE_KEYS).toContain("ontheclock.practice.v1");
+    expect(SAVED_LEAGUE_KEYS).toContain("ontheclock.practice.hand.v1");
+  });
+});
+
+/** Browser-storage keys that hold nothing about a person (a setting of the page itself). */
+const HARMLESS: readonly string[] = [
+  // Tab session storage: the practice form's own choices, gone when the tab closes.
+  "ontheclock.practice.before-sign-in.v1",
+  // The colour choice says nothing about who used the browser.
+  "ontheclock.theme.v1",
+  // The open League tab's name over a sign-in (session storage), and the storage probe.
+  "ontheclock.league.return",
+  "ontheclock.probe",
+  // Whether this device buzzes or sounds on a turn (#1346), and a choice about share
+  // pictures on it (#1179): about the device, not a league.
+  "ontheclock.turnsignal.v1",
+  "ontheclock.share.leave-out.v1",
+  // "Not now" on the keep-it-on-your-phone card (#1192): about the phone.
+  "ontheclock.add-to-phone.v1",
+  // How far down the page was as it was reloaded (session storage).
+  "ontheclock.place",
+  // Tab session storage: that a lost page part was already tried again once.
+  "ontheclock.league.moreReloaded",
+  // Tab session storage: how far down a page was, for the way back.
+  "ontheclock.place",
+  // How this device likes it: a name left off shared pictures, and the sound for a turn.
+  "ontheclock.share.leave-out.v1",
+  "ontheclock.turnsignal.v1",
+];
+
+describe("every ontheclock.* browser key", () => {
+  it("is cleared on sign-out or on the short list of harmless ones", () => {
+    const found = new Set<string>();
+    const walk = (dir: string): void => {
+      for (const name of readdirSync(dir)) {
+        const path = join(dir, name);
+        if (statSync(path).isDirectory()) {
+          // The extension keeps its own settings in the browser's extension storage.
+          if (path.replace(/\\/g, "/").endsWith("src/extension")) continue;
+          walk(path);
+        } else if (/\.tsx?$/.test(name) && name !== "api.gen.ts") {
+          for (const m of readFileSync(path, "utf8").matchAll(
+            /["'`](ontheclock\.[A-Za-z0-9.-]+)["'`]/g,
+          ))
+            if (m[1] !== undefined) found.add(m[1]);
+        }
+      }
+    };
+    walk(resolve("src"));
+    const cleared = new Set([...SAVED_LEAGUE_KEYS, REMEMBERED_KEY, SIGNED_IN_NOTE, ...HARMLESS]);
+    expect([...found].filter((key) => !cleared.has(key)).sort()).toEqual([]);
+    expect(found.size).toBeGreaterThan(10);
+  });
+});

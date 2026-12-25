@@ -38,13 +38,3 @@ export function wasSignedIn(store: { getItem(key: string): string | null }): boo
 export function ranOut(store: { getItem(key: string): string | null }): boolean {
   return store.getItem(SIGNED_IN_NOTE) === ENDED;
 }
-
-/** Signing out or deleting the account: nothing ran out, so nothing is left to say. */
-export function forgetSignedIn(store: NoteStore): void {
-  try {
-    if (store.removeItem !== undefined) store.removeItem(SIGNED_IN_NOTE);
-    else store.setItem(SIGNED_IN_NOTE, "");
-  } catch {
-    // Blocked or full storage: nothing was kept.
-  }
-}

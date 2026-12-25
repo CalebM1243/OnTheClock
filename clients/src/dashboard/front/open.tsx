@@ -1,11 +1,10 @@
 /** Puts the front page into `host`. A signed-in person, or one who gives a key, goes on to
  * the draft page, and the front page's styles go. */
-import { render } from "preact";
-
 import { RESET_CSS, TOKENS_CSS } from "../../site/tokens";
 import { loadRemembered, saveRemembered } from "../remembered";
 import { Front, FRONT_CSS } from "./FrontPage";
 import { noteSignedIn } from "./stranger";
+import { render } from "../../site/mount";
 import { browserStore } from "../../site/browser-store";
 
 /** Shown when the draft page can't be fetched: what happened, and a way to try again. */

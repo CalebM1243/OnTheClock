@@ -157,7 +157,8 @@ def rank_through(weekly: WeeklyPoints, week: int, half_life: float = HALF_LIFE) 
                 all_play_wins=sum(rate[t][w] * (len(clean[w]) - 1) for w in mine),
                 all_play_games=sum(len(clean[w]) - 1 for w in mine),
                 average_points=now_values[t][1],
-                recent_points=sum(recent) / len(recent) if recent else 0.0,
+                # No score in the last weeks (a team since emptied): its average stands.
+                recent_points=sum(recent) / len(recent) if recent else now_values[t][1],
                 streak=streak,
                 history=tuple(by_week[w][t] for w in mine),
             )
