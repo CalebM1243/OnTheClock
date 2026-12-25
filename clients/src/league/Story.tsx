@@ -160,12 +160,15 @@ function StoryView({
   const ranked = story.table.some((t) => t.rank !== null);
   // Two columns where there is room: the games, then what they add up to; under both, what
   // comes next and the copies. Down the page in one column the order is the same.
+  // A playoff week with no games is a league that has no playoffs: ESPN's guillotine
+  // leagues are read this way from week 15.
+  const gameless = story.playoff && story.games.length === 0;
   return (
     <>
       <Pair two={ranked || story.recap.awards.length > 0}>
         <div class="otw-col">
           <section class="ots-card otw-lead" aria-labelledby="otw-title">
-            {story.playoff && (
+            {story.playoff && !gameless && (
               <p>
                 <span class="otl-tag">Playoff week</span>
               </p>
@@ -175,12 +178,12 @@ function StoryView({
             ) : (
               <LeadGame story={story} text={lead} />
             )}
-            {story.games.length === 0 && !story.guillotine && (
+            {story.games.length === 0 && !story.guillotine && !gameless && (
               <p class="otl-note">
                 There are no head-to-head games for this week, so this is scores and awards only.
               </p>
             )}
-            {story.playoff && (
+            {story.playoff && !gameless && (
               <p class="otl-note">
                 Playoff week: records, luck and head-to-head stay as the regular season left them.
               </p>

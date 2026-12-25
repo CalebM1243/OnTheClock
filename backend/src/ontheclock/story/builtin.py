@@ -631,14 +631,15 @@ def ai_copy(facts: WeekFacts) -> str:
     return f"{AI_INTRO}\n\n--- league facts ---\n" + "\n".join(rows) + "\n--- end of facts ---"
 
 
-def _one_stop(text: str) -> str:
-    """A sentence that ends in "Sr." or "Jr." takes no second period."""
-    return re.sub(r"\b(Jr|Sr)\.\.(?!\.)", r"\1.", text)
+def _tidy(text: str) -> str:
+    """What a filled-in name can leave behind: a second period after "Sr." or "Jr.", and
+    an "'s" after a name that ends in s."""
+    return re.sub(r"(?<=[sS])'s\b", "'", re.sub(r"\b(Jr|Sr)\.\.(?!\.)", r"\1.", text))
 
 
 def recap_of(facts: WeekFacts) -> Recap:
     games = tuple(
-        replace(g, headline=_one_stop(g.headline), text=_one_stop(g.text))
+        replace(g, headline=_tidy(g.headline), text=_tidy(g.text))
         for g in game_texts(facts, PAGE_NAME_LIMIT)
     )
     awards = award_lines(facts, PAGE_NAME_LIMIT)
@@ -648,8 +649,8 @@ def recap_of(facts: WeekFacts) -> Recap:
         headline,
         games,
         awards,
-        None if (watch := watch_line(facts)) is None else _one_stop(watch),
-        _one_stop(chat_copy(facts, game_texts(facts), award_lines(facts))),
-        _one_stop(ai_copy(facts)),
+        None if (watch := watch_line(facts)) is None else _tidy(watch),
+        _tidy(chat_copy(facts, game_texts(facts), award_lines(facts))),
+        _tidy(ai_copy(facts)),
         lead,
     )
