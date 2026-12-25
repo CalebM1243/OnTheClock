@@ -1,7 +1,8 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { Front, FrontPage, signInWords } from "../src/dashboard/front/FrontPage";
+import { Front, FRONT_CSS, FrontPage, signInWords } from "../src/dashboard/front/FrontPage";
+import { BRAND_CSS } from "../src/site/Brand";
 import { SIGNED_IN_HINT, isStranger, noteSignedIn } from "../src/dashboard/front/stranger";
 import { signupOf, type AccountProbe } from "../src/site/account-probe";
 
@@ -288,9 +289,11 @@ describe("the front page", () => {
     expect(signInWords(null)).toEqual({ button: "Sign in with Google", note: "", underFree: "" });
     page(null);
     expect(document.body.textContent).not.toMatch(/invite/i);
-    // The logo mark's colours come from style rules, not attributes, so the page drawn at
-    // build time (which keeps only the variables the rules read) paints it right.
-    expect(document.querySelector('.otf-mark [fill*="var("]')).toBeNull();
+    // The mark's colors are in the page's rules, not only in its attributes, so a page drawn
+    // at build time (which keeps only the variables the rules read) paints it right.
+    expect(FRONT_CSS).toContain(BRAND_CSS);
+    for (const post of ["starter", "backup"])
+      expect(FRONT_CSS).toContain(`{ fill: var(--ot-mark-${post}); }`);
     cleanup();
     page(probe("open"));
     expect(document.body.textContent).toContain("No invite needed.");

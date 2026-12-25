@@ -6,6 +6,7 @@
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
+import { Brand, BRAND_CSS } from "../../site/Brand";
 import { googleStartHref, probeAccount, type AccountProbe } from "../../site/account-probe";
 import { Clip } from "./Clip";
 import { signInWords } from "./sign-in-words";
@@ -15,40 +16,6 @@ export { signInWords };
 /** A phone: a touch screen, where an ESPN league needs the extension on a computer first. */
 export function onPhone(): boolean {
   return typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
-}
-
-/** The approved mark: an H of two posts joined by a football. Its colours are the page's
- * tokens (the starter in the accent, the backup in the text colour), so it follows the look. */
-export function Mark(props: { readonly size: number }): JSX.Element {
-  return (
-    <svg
-      class="otf-mark"
-      viewBox="12 12 72 72"
-      width={props.size}
-      height={props.size}
-      aria-hidden="true"
-      focusable="false"
-    >
-      <mask id="otf-mask-posts" maskUnits="userSpaceOnUse" x="0" y="0" width="96" height="96">
-        <rect width="96" height="96" fill="white" />
-        <path d="M24 48Q48 21 72 48Q48 75 24 48Z" fill="black" />
-      </mask>
-      <g mask="url(#otf-mask-posts)">
-        <rect class="otf-post-a" x="17" y="16" width="17" height="64" rx="8.5" />
-        <rect class="otf-post-b" x="62" y="16" width="17" height="64" rx="8.5" />
-      </g>
-      <mask id="otf-mask-ball" maskUnits="userSpaceOnUse" x="0" y="0" width="96" height="96">
-        <path d="M29.5 48Q48 26 66.5 48Q48 70 29.5 48Z" fill="white" />
-        <path
-          d="M41 48H55M44 44v8M52 44v8"
-          stroke="black"
-          stroke-width="2.6"
-          stroke-linecap="round"
-        />
-      </mask>
-      <rect class="otf-post-a" x="24" y="30" width="48" height="36" mask="url(#otf-mask-ball)" />
-    </svg>
-  );
 }
 
 /** The page's first words. The build also puts these, the results and the cards in plain HTML
@@ -395,7 +362,7 @@ export function FrontPage(props: {
     <div class="otf">
       <div class="otf-intro">
         <p class="otf-brand">
-          <Mark size={36} /> Handcuff
+          <Brand at="front" />
         </p>
         <h1>{HEADLINE}</h1>
         <p class="otf-lede">{LEDE}</p>
@@ -482,15 +449,16 @@ export function Front(props: {
   );
 }
 
-export const FRONT_CSS = `
+export const FRONT_CSS = `${BRAND_CSS}
 .otf { width: 100%; max-width: 440px; margin: 0 auto; padding: 20px 22px 40px; box-sizing: border-box; display: flex; flex-direction: column; gap: 14px; }
 .otf p, .otf ul { margin: 0; }
 .otf-intro { display: flex; flex-direction: column; gap: 14px; order: 1; }
 .otf-shot { order: 2; } .otf-result { order: 3; } .otf-actions { order: 4; } .otf-covers { order: 5; } .otf-phone { order: 6; } .otf-again { order: 7; } .otf-foot { order: 8; }
 /* Amber light from the top corner, the headline in the app's own type, the 69% the one big figure. */
 body:has(.otf) { background: radial-gradient(90% 520px at 0 0, color-mix(in srgb, var(--ot-accent) 14%, transparent), transparent 70%) no-repeat, var(--ot-bg); }
-.otf-brand { display: flex; align-items: center; gap: 10px; font: 700 var(--ot-text-xl)/1 var(--ot-font-head); color: var(--ot-text); }
-.otf-mark { flex: none; }
+.otf-brand { display: flex; }
+/* The mark's colors as rules too: a page drawn at build time keeps only the variables its rules read. */
+.otf-brand [fill*="starter"] { fill: var(--ot-mark-starter); } .otf-brand [fill*="backup"] { fill: var(--ot-mark-backup); }
 .otf h1 { margin: 0; font: 700 var(--ot-text-big)/0.95 var(--ot-font-head); text-wrap: balance; }
 .otf-lede { color: var(--ot-text-2); font-size: var(--ot-text-md); }
 .otf-works { color: var(--ot-muted); font-size: var(--ot-text-sm); font-weight: 600; }
@@ -501,7 +469,6 @@ body:has(.otf) { background: radial-gradient(90% 520px at 0 0, color-mix(in srgb
 .otf-note { color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .otf-failed { margin: 0 0 12px; padding: 12px 14px; border: 1px solid var(--ot-line-strong); border-radius: var(--ot-radius-md); background: var(--ot-surface); }
 .otf-failed a { color: var(--ot-accent-text); font-weight: 700; display: inline-block; min-height: 32px; }
-.otf-post-a { fill: var(--ot-accent-mark); } .otf-post-b { fill: var(--ot-text); }
 .otf .otf-free { margin-top: -4px; min-height: calc(1.5 * (var(--ot-text-base) + var(--ot-text-sm))); } .otf-free { color: var(--ot-text); font-size: var(--ot-text-base); }
 .otf-free small { display: block; color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .otf-shot { position: relative; width: 100%; max-width: 390px; align-self: center; margin-top: 6px; }
