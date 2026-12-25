@@ -12,10 +12,10 @@ export const CHEATSHEET_CSS = `
 .cs-settings label { display: flex; flex-direction: column; gap: var(--ot-space-1); }
 .cs-settings button { min-height: var(--ot-control); padding: 0 var(--ot-space-4); border-radius: var(--ot-radius-md); border: 1px solid var(--ot-accent-edge); background: var(--ot-accent); color: var(--ot-accent-ink); font-weight: 700; }
 .cs-settings button:disabled { background: var(--ot-raised); border-color: var(--ot-line); color: var(--ot-muted); }
-.cs-slots { grid-column: 1 / -1; display: grid; gap: var(--ot-space-2); grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); border: 0; padding: 0; margin: 0; }
+.cs-slots { grid-column: 1 / -1; display: grid; gap: var(--ot-space-2); grid-template-columns: repeat(auto-fill, minmax(max(140px, min(162px, 50% - 4px)), 1fr)); border: 0; padding: 0; margin: 0; }
 .ots-frame .cs-slots label { flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; min-height: 52px; padding: 4px 4px 4px 12px; border-radius: 12px; background: linear-gradient(var(--pos), var(--pos)) 0 50% / 4px 26px no-repeat, var(--ot-inset); color: var(--ot-text); font-size: 14px; font-weight: 650; line-height: 1.15; }
 .ots-frame .cs-slots label[data-none] { color: var(--ot-muted); font-weight: 500; }
-.ots-frame .cs-slots input { flex: none; width: 52px; min-width: 0; padding: 0 4px; text-align: center; font-weight: 700; }
+.ots-frame .cs-slots input { flex: 0 1 52px; width: 52px; min-width: 40px; padding: 0 4px; text-align: center; font-weight: 700; }
 .cs-settings .cs-hint { grid-column: 1 / -1; margin: 0; }
 .cs-settings button { grid-column: 1 / -1; min-width: 220px; } @media (min-width: 641px) { .cs-settings button { justify-self: start; } }
 .cs-setup { display: grid; gap: var(--ot-space-4); } .cs-setup > * { min-width: 0; } .cs-setup > .ots-card { border-color: transparent; border-radius: 14px; }
