@@ -7,6 +7,10 @@ import { describe, expect, it } from "vitest";
 import { DASHBOARD_CSS } from "../src/dashboard/styles";
 import { STATS_CSS } from "../src/stats/styles";
 import { SITE_NAV_CSS } from "../src/ui/SiteNav";
+import { ALL_LEAGUES_CSS } from "../src/league/all-leagues.styles";
+import { AROUND_CSS } from "../src/league/AroundLeague";
+import { GAME_CSS } from "../src/league/GameRows";
+import { START_CSS } from "../src/league/start.styles";
 import { LEAGUE_CSS } from "../src/league/styles";
 import { PAGES } from "../src/league/more-pages";
 import { TABS, isMoreTab } from "../src/league/tabs";
@@ -20,6 +24,10 @@ export const SOURCES: Source[] = [
   { name: "dashboard", css: DASHBOARD_CSS },
   { name: "stats", css: STATS_CSS },
   { name: "league", css: LEAGUE_CSS },
+  { name: "all leagues", css: ALL_LEAGUES_CSS },
+  { name: "start", css: START_CSS },
+  { name: "games", css: GAME_CSS },
+  { name: "around", css: AROUND_CSS },
   ...[...TABS.filter((tab) => !isMoreTab(tab.id)), ...Object.values(PAGES)].map((tab) => ({
     name: `tab ${tab.id}`,
     css: tab.css ?? "",

@@ -1283,7 +1283,7 @@ projections (or ESPN's snapshot) and Sleeper's trending adds.
   inactives", and none when the later weeks cost nothing. A Questionable player a platform
   has at 0 is healthy at his per-game number, so his stake is not 0 (as for one ruled out).
   Each alert carries `in_set_lineup` (ESPN's slots, Sleeper's starters; `null` when
-  unknown) and `started`: "Bench player: no change needed" is said only for a player known
+  unknown) and `started`: "No effect on your lineup" stands alone only for a player known
   to be on the bench who would not start healthy; one in the set lineup is told "He's in your
   lineup. See the Lineup tab." The answer's `played` lists roster players whose game has
   started, and once any has, "Your roster this week" is ordered by the number shown and marks

@@ -154,6 +154,7 @@ export const WEEK_CSS = `
 .otl-half-out .otl-half-words { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 0 7px; }
 .otl-job-tags { box-sizing: border-box; flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: var(--ot-space-1); padding-left: 50px; }
 .otl-tag { display: inline-block; padding: 1px 7px; border: 0; border-radius: var(--ot-radius-sm); background: var(--ot-raised); color: var(--ot-text-2); font: inherit; font-size: var(--ot-text-xs); font-weight: 600; line-height: 1.5; white-space: nowrap; }
+.otl-job-tags .otl-tag { white-space: normal; }
 .ots-frame .otl-job .otl-tag-tap { position: relative; z-index: 2; }
 .otl-tag-tap { display: flex; margin: -12px 0; padding: 12px 0; border: 0; background: none; font: inherit; cursor: pointer; }
 .otl-job-bys { box-sizing: border-box; flex: 1 0 100%; display: flex; flex-direction: column; gap: 2px; padding-left: 50px; }
@@ -289,6 +290,7 @@ export const WEEK_CSS = `
 /* With large text the worth goes under the name, which then has the whole line. */
 .otl-brief-words { flex: 1 1 calc(88 * var(--ot-u)); display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .otl-brief-facts { color: var(--ot-text-2); font-size: var(--ot-text-sm); }
+.otl-brief-fact { display: inline-block; }
 .otl-brief-facts .op-pos { margin-right: 3px; }
 .otl-brief .otl-job-pts { line-height: 1; }
 /* Lineup in one column: the matchup in less height, This week being the page about the score. */

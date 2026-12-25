@@ -32,8 +32,8 @@ known; a saved copy or Sleeper's kickoffs stand in while the file can't be read,
 after that isn't seen.
 
 Each row of the best lineup says when he plays; while the schedule isn't known, that is left out.
-Before kickoff it shows the projection over its likely range, while he plays his real points over
-the final score they point to ("proj 20.3"), and after his game only his points. With an ESPN read
+Before kickoff it shows the projection over its likely range (or "on bench" for one to put in),
+while he plays his real points over the final score they point to ("proj 20.3"), and after his game only his points. With an ESPN read
 that is older than his game the row says "locked", not "playing".
 
 **Both lineups.** "See both lineups" on the matchup card (This week and Lineup) opens your set

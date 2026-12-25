@@ -5,7 +5,7 @@ import { useEffect, useMemo } from "preact/hooks";
 import type { WaiverAdvice, WaiverAlert, WaiverMove, WaiverPlayer } from "../core/api.gen";
 import type { TextStore } from "../dashboard/remembered";
 import { Icon } from "../site/Icon";
-import { about } from "./counted";
+import { about, asShown } from "./counted";
 import { Half, PlayerRow, type RowTag } from "./PlayerRow";
 import {
   actionText,
@@ -209,7 +209,7 @@ function AlertItem(props: {
           <Half
             player={alert.player}
             text={alert.player.name}
-            note={about(alert.player)}
+            note={about(asShown(alert.player))}
             marks={marks}
           />
         }

@@ -96,7 +96,7 @@ function Points(props: {
       {stage === "playing" && (
         <span class="otl-seat-under"> proj {player.projected.toFixed(1)}</span>
       )}
-      {stage === "before" && benched && <span class="otl-seat-under otl-benched"> benched</span>}
+      {stage === "before" && benched && <span class="otl-seat-under otl-benched"> on bench</span>}
       {stage === "before" && !benched && (
         <span class="otl-seat-under" aria-hidden="true">
           {range(player)}
@@ -114,9 +114,9 @@ export function BestLineupTable(props: { readonly lineup: LineupOut }): JSX.Elem
   const seats = lineup.best.filter(
     (seat) => seat.player?.unrated === true || ratedSeats([seat]).length > 0,
   );
-  // With every game over there is nothing left to show in that column.
+  // The likely scores are for games still to come: with all of them on or over, no column.
   const ranged = seats.some(
-    ({ player }) => player === null || (player.unrated !== true && seatStage(player) !== "done"),
+    ({ player }) => player !== null && (player.unrated !== true && seatStage(player) === "before"),
   );
   const most = Math.max(1, ...lineup.best.map((seat) => seat.player?.high ?? 0));
   return (
@@ -142,7 +142,9 @@ export function BestLineupTable(props: { readonly lineup: LineupOut }): JSX.Elem
               <td class="num">
                 {seat.player === null || seat.player.unrated === true
                   ? "–"
-                  : seatStage(seat.player) !== "done" && <Range player={seat.player} most={most} />}
+                  : seatStage(seat.player) === "before" && (
+                      <Range player={seat.player} most={most} />
+                    )}
               </td>
             )}
             <td class="num otl-seat-pts">

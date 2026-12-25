@@ -16,10 +16,11 @@ import { useEffect, useState } from "preact/hooks";
 import type { Guillotine, WaiverAdvice, WaiverStream, WaiverTrend } from "../core/api.gen";
 import { ratesDefenders } from "../core/idp";
 import { GetExtension } from "../ui/GetExtension";
-import { about, ifHePlays, shownPoints, sinceRead } from "./counted";
+import { about, asShown, ifHePlays, shownPoints, sinceRead } from "./counted";
 import {
   howToAdd,
   limitTags,
+  lineTotals,
   MoveRow,
   oldNumbers,
   oldTags,
@@ -63,6 +64,7 @@ import { isOld } from "./age";
 import { Stale } from "./Stale";
 import { Sure } from "./Sure";
 import { useTwoColumns } from "./two-columns";
+import { nextWeeks } from "./weeks";
 
 export interface PanelProps extends Omit<TabProps, "platform" | "token"> {
   readonly token: string;
@@ -412,6 +414,9 @@ function AboutWaivers(props: {
   const lines = [
     age === "" ? "Projection age unknown." : "",
     ...props.sources,
+    hasShownNumbers(advice)
+      ? "This week's points: average of Sleeper's and ESPN's projections. Moves are still worked out from Sleeper's."
+      : "",
     newsLine,
     weeklySourceText(advice.weeklySource),
     advice.wednesdayForecast
@@ -449,6 +454,11 @@ function AboutWaivers(props: {
   );
 }
 
+/** Whether any number printed for this week is the average of the two sites'. */
+function hasShownNumbers(advice: WaiverAdvice): boolean {
+  return [...advice.roster, ...advice.moves.map((m) => m.add)].some((p) => p.shown !== undefined);
+}
+
 /** How old Sleeper's numbers on each suggested player are: news may have moved since. */
 function suggestedAges(advice: WaiverAdvice, now: number): readonly string[] {
   return advice.moves.flatMap(({ add }) => {
@@ -477,7 +487,11 @@ function MovesNote(props: {
   const { moves, smallMoves, hasDefenders } = props.advice;
   // Missing from an answer saved or served before the field existed.
   const late = moves.some((move) => typeof move.weeksLeft === "number");
-  const span = props.advice.lastWeek === true ? "for this week" : "over the next few weeks";
+  const weeks = props.advice.lastWeek === true ? 1 : moves[0]?.weeks;
+  const span =
+    weeks === 1
+      ? "for this week"
+      : `over the ${weeks === undefined ? "next few weeks" : nextWeeks(weeks)}, this week counting most`;
   return (
     <>
       <Sure lineup={null} lateBid={late} platform={undefined} />
@@ -627,7 +641,7 @@ function useNewsCard(
     <AlertsSection
       advice={advice}
       alerts={alerts}
-      also={quiet ? NO_STREAM : null}
+      also={quiet ? noStreamText(advice) : null}
       onOpenTab={props.onOpenTab}
     />
   );
@@ -708,7 +722,7 @@ function RosterSection(props: { readonly advice: WaiverAdvice }): JSX.Element {
     <section class="ots-card" aria-labelledby="otl-roster-title">
       <h2 id="otl-roster-title">Your roster, projected points this week</h2>
       <ul class="otl-rows">
-        {advice.roster.map((player) => (
+        {advice.roster.map(asShown).map((player) => (
           <li key={player.playerId}>
             <Pic player={player} />
             <span class="otl-row-words">
@@ -732,7 +746,8 @@ function RosterSection(props: { readonly advice: WaiverAdvice }): JSX.Element {
   );
 }
 
-const NO_STREAM = "No defense swap to make this week beyond any move above.";
+const noStreamText = (advice: WaiverAdvice): string =>
+  `No defense swap to make this week${advice.moves.length > 0 ? " beyond the moves above" : ""}.`;
 
 /** This week's defense swaps from the betting line, apart from the moves above. Shown
  * whenever the lines were read, so "no swap" reads differently from "no lines". */
@@ -744,7 +759,7 @@ function StreamSection({ advice }: { readonly advice: WaiverAdvice }) {
     <section class="ots-card" aria-labelledby="otl-stream-title">
       <h2 id="otl-stream-title">Defense to stream in week {advice.week}</h2>
       {streams.length === 0 ? (
-        <p>{NO_STREAM}</p>
+        <p>{noStreamText(advice)}</p>
       ) : (
         <ul class="otl-jobs">
           {streams.map((stream) => (
@@ -768,6 +783,7 @@ function StreamSource(props: { readonly advice: WaiverAdvice; readonly now: numb
       The defense is for this week only, from the betting line, in default scoring (not your
       league's). Betting lines from <a href="https://github.com/nflverse/nflverse-data">nflverse</a>{" "}
       (CC BY 4.0){age === "" ? "" : `, read ${age.replace(" old", " ago")}`}.
+      {streamed(props.advice).map((stream) => ` By the line: ${lineTotals(stream)}.`)}
     </p>
   );
 }
@@ -850,7 +866,13 @@ function TrendItem(props: {
   return (
     <li class="otl-advice otl-row">
       <PlayerRow
-        first={<Half player={trend.player} text={trend.player.name} note={about(trend.player)} />}
+        first={
+          <Half
+            player={trend.player}
+            text={trend.player.name}
+            note={about(asShown(trend.player))}
+          />
+        }
         tags={[
           ...(props.suggested ? [{ short: "Suggested above" }] : []),
           ...(!props.suggested && trend.worthClaim
