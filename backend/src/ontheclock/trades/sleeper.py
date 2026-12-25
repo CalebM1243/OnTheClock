@@ -162,6 +162,13 @@ class TradeService:
         return outlook, adp_of(rows, ppr=scoring.get("rec", 0.0), superflex=superflex)
 
 
+def deadline_week(settings: Mapping[str, float]) -> int | None:
+    """The week whose last game closes trades (``settings.trade_deadline``); ``None``
+    for 0, 99 or nothing, a league without a deadline."""
+    week = int(settings.get("trade_deadline", 0))
+    return week if 1 <= week <= LAST_NFL_WEEK else None
+
+
 def adp_of(rows: Sequence[SleeperStatRow], *, ppr: float, superflex: bool) -> dict[str, float]:
     """Each player's average draft position in the season projections, for the kind of
     draft closest to the league's."""
@@ -200,8 +207,6 @@ def sleeper_league(
     teams = tuple(_team(r, names, user_id) for r in rosters if isinstance(r, dict))
     regular, playoff_teams, playoffs = season_weeks(settings, len(teams))
     rostered = frozenset(p for t in teams for p in t.players)
-    # A week number; 0 or 99 (or nothing) is a league without a deadline.
-    deadline = int(settings.get("trade_deadline", 0))
     return TradeLeague(
         redraft=settings.get("type", 0) == 0 and not settings.get("best_ball"),
         week=week,
@@ -214,7 +219,7 @@ def sleeper_league(
         teams=teams,
         free=frozenset(players) - rostered,
         projections_at=projections_at,
-        deadline_week=deadline if 1 <= deadline <= LAST_NFL_WEEK else None,
+        deadline_week=deadline_week(settings),
         outlook=outlook,
         unseated=unseated or {},
     )

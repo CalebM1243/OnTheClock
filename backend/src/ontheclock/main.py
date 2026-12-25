@@ -45,6 +45,7 @@ from ontheclock.adapters.yahoo.source import YahooFeed, YahooFeeds
 from ontheclock.alerts_push import espn as espn_alerts
 from ontheclock.alerts_push import loop as alert_loop
 from ontheclock.alerts_push.all_leagues import AppFinder
+from ontheclock.alerts_push.deadline_day import DeadlineAlerts, SleeperDeadlines, espn_deadlines
 from ontheclock.alerts_push.draft_day import AppDraftFinder, DraftReminders
 from ontheclock.alerts_push.store import PUSH_FILE, PushStore, opened_push_store
 from ontheclock.alerts_push.webpush import Sender
@@ -646,6 +647,16 @@ def _alert_loop(app: FastAPI) -> contextlib.AbstractAsyncContextManager[None]:
             rain=hrrr_of(app),
             finder=finder,
             drafts=reminders,
+            deadlines=DeadlineAlerts(
+                ready.store,
+                ready.sender,
+                lines,
+                {
+                    "sleeper": SleeperDeadlines(service.client),
+                    "espn": espn_deadlines(_espn_kept(app)),
+                },
+                active=active,
+            ),
         )
     )
 
@@ -679,12 +690,18 @@ async def _reading(
         yield
 
 
-def _espn_alert_reader(app: FastAPI) -> espn_alerts.EspnReader:
+def _espn_kept(app: FastAPI) -> espn_alerts.KeptReader:
+    """An ESPN league as the account's extension last sent it."""
+
     async def kept(account_id: int, league_id: str) -> Kept | None:
         restorer: Restorer | None = app.state.league_restorer
         async with _reading(app, restorer, account_id, league_id):
             return waivers.get_espn_store_of(app).get(caller_key(account_id), league_id)
 
+    return kept
+
+
+def _espn_alert_reader(app: FastAPI) -> espn_alerts.EspnReader:
     async def news(season: int, week: int, max_age: float) -> News | None:
         service = waivers.get_espn_news(app)
         return None if service is None else await service.read(season, week, max_age)
@@ -700,7 +717,9 @@ def _espn_alert_reader(app: FastAPI) -> espn_alerts.EspnReader:
             store = playoff_odds.get_odds_store_of(app)
             return with_espn_playoffs(week, store.get(caller_key(account_id), league_id))
 
-    return espn_alerts.EspnReader(kept, news, week_of, label=label, pages=_espn_pages(app))
+    return espn_alerts.EspnReader(
+        _espn_kept(app), news, week_of, label=label, pages=_espn_pages(app)
+    )
 
 
 def _espn_waiver_reader(app: FastAPI) -> espn_alerts.EspnWaiverReader:
