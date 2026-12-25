@@ -27,6 +27,8 @@ class KeptWeeks:
     keep: float = KEEP_SECONDS
     final_week: int = 0
     """The league's own last week (0: not known), for "ended after week N"."""
+    keepers: int | None = None
+    """How many players each team keeps; ``None``: not said."""
 
 
 class PowerStore:
@@ -44,11 +46,12 @@ class PowerStore:
         age: float = 0.0,
         keep: float = KEEP_SECONDS,
         final_week: int = 0,
+        keepers: int | None = None,
     ) -> None:
         leagues = self._by_caller.setdefault(caller, OrderedDict())
         self._by_caller.move_to_end(caller)
         leagues[league_id] = KeptWeeks(
-            league, season, read_at, self._monotonic() - age, keep, final_week
+            league, season, read_at, self._monotonic() - age, keep, final_week, keepers
         )
         leagues.move_to_end(league_id)
         while len(leagues) > MAX_LEAGUES_PER_CALLER:

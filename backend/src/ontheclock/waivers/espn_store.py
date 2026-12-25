@@ -54,6 +54,8 @@ class LeagueShape:
     (an empty read in season is never taken for "not drafted")."""
     name: str | None = None
     """The league's own name; ``None`` when the read had none."""
+    keepers: int | None = None
+    """How many players each team keeps; ``None``: not said (an older extension)."""
 
 
 @dataclass(frozen=True)

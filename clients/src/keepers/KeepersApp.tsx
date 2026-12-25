@@ -213,6 +213,12 @@ function KeeperForm(
       >
         <FillIn
           {...props.filling}
+          espn={{
+            fetch: props.fetch,
+            serverUrl: props.serverUrl,
+            token: props.token,
+            onCandidates: props.onCandidates,
+          }}
           now={props.hash === "#fill" && keepersFromLink(props.search ?? "").length === 0}
         />
       </Candidates>

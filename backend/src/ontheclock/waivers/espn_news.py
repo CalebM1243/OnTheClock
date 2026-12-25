@@ -143,6 +143,17 @@ class EspnNews:
             return None
         return News(False, {row.player_id: row for row in rows}, read_at, players)
 
+    async def player_index(self) -> SleeperIndex | None:
+        """Sleeper's players, to match ESPN's with; ``None``: they can't be had now.
+        Never raises."""
+        if self._players is None:
+            return None
+        try:
+            return await asyncio.wait_for(self._players.index(), self._read_seconds)
+        except Exception as exc:  # an extra: it must never fail the page
+            _log.warning("Sleeper's player list could not be read (%s)", type(exc).__name__)
+            return None
+
     async def week_now(self, season: int) -> int | None:
         """The NFL week it is now in ``season``: past any league's last week once the
         playoffs are on or a later season has begun; ``None`` when Sleeper can't say."""
