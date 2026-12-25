@@ -155,8 +155,8 @@ function JobRow(props: {
           onClick={() => props.onOpen(job.from)}
         />
         {props.short ? <BriefRow move={job} /> : <MoveRow move={job} />}
+        <DoneButton mark={job.mark} what={job.first.text} claim={job.claim === true} />
       </div>
-      <DoneButton mark={job.mark} what={job.first.text} claim={job.claim === true} />
     </li>
   );
 }
