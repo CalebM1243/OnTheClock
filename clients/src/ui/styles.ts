@@ -124,7 +124,7 @@ export const PANEL_CSS = `
 .otc-reasons li::before { content: ""; flex-shrink: 0; width: 6px; height: 6px; margin-top: 7px; border-radius: 50%; background: var(--accent-mark); }
 
 .otc-plan-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
-.otc-plan-row { display: grid; grid-template-columns: 16px minmax(0, 1fr) 76px; gap: 0 10px; align-items: start; padding: 10px 0; border-top: 1px solid var(--line-soft); }
+.otc-plan-row { display: grid; grid-template-columns: 14px minmax(0, 1fr) 72px; gap: 0 8px; align-items: start; padding: 10px 0; border-top: 1px solid var(--line-soft); }
 .otc-plan-row:first-child { border-top: 0; padding-top: 0; }
 .otc-plan-row:last-child { padding-bottom: 0; }
 .otc-plan-row > .otc-rank { line-height: 40px; }

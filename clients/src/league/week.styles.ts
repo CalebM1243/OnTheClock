@@ -12,6 +12,7 @@ export const WEEK_CSS = `
 .otl-match p, .otl-match h2 { margin: 0; }
 .otl-match-head { display: flex; align-items: center; justify-content: space-between; gap: var(--ot-space-3); min-height: 24px; }
 .ots-card .otl-match-week { font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; color: var(--ot-text); }
+.otl-match-proj { display: none; color: var(--ot-muted); font-size: var(--ot-text-sm); font-weight: 600; }
 .otl-stage { padding: 3px 10px; border-radius: var(--ot-radius-sm); background: var(--ot-raised); color: var(--ot-text-2); font-size: var(--ot-text-xs); font-weight: 700; }
 .otl-match[data-stage="live"] .otl-stage { background: var(--ot-good-bg); color: var(--ot-good); }
 .otl-match[data-stage="live"] .otl-stage::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: currentColor; vertical-align: 1px; }
@@ -39,6 +40,7 @@ export const WEEK_CSS = `
      "projected" under numbers the sentence below explains. */
   .otl-weekpage, .otl-weekmain { gap: var(--ot-space-2); }
   .otl-weekpage .otl-mside-under { display: none; }
+  .otl-weekpage .otl-match-proj { display: inline; }
   .ots-frame .otl-weekmain .otl-job { gap: 4px var(--ot-space-3); padding: 6px 0; }
   .ots-frame .otl-weekmain .otl-jobs > li:first-child > .otl-job { padding-top: 0; }
   .otl-weekmain .otl-job-main { gap: var(--ot-space-1); }

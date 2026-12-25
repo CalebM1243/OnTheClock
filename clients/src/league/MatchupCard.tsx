@@ -236,7 +236,12 @@ export function MatchupCard(props: {
     >
       <div class="otl-match-head">
         {props.title === undefined ? (
-          <p class="otl-match-week">Week {lineup.week}</p>
+          <p class="otl-match-week">
+            Week {lineup.week}
+            {/* On a phone This week drops the word under each number: said once here, unless
+                the age of the projections is beside it and says what they are. */}
+            {stage === "before" && !props.aside && <span class="otl-match-proj"> · projected</span>}
+          </p>
         ) : (
           <h2 id="otl-lineup-title">{props.title}</h2>
         )}
