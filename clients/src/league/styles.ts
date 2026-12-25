@@ -87,7 +87,7 @@ export const LEAGUE_CSS = `
      no room. A page the tabs don't name has it in the row that leads back. */
   .otl-bar-text > .ots-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .otl-bar-line:not(:has(.otl-old-read)) { position: absolute; }
-  .otl-bar:not(:has(> .otl-back, > .ots-card, .otl-old-read)) { margin-bottom: calc(-1 * var(--ot-space-4) - var(--ot-space-1)); }
+  .otl-bar:not(:has(> .otl-back, > .ots-card:not(dialog), .otl-old-read)) { margin-bottom: calc(-1 * var(--ot-space-4) - var(--ot-space-1)); }
   /* The league's name is the page's own: beside the mark, in the title's letters. */
   .ots-frame .otl-headpick { right: auto; left: calc(var(--ot-space-5) + 26px); max-width: calc(100% - 2 * var(--ot-space-5) - 26px); padding: 0 var(--ot-space-2); border: 0; background: none; box-shadow: none; font: 700 min(var(--ot-text-title), 12vw)/1.2 var(--ot-font-head); }
   .ots-frame .otl-headpick svg { width: 20px; height: 20px; }
@@ -97,7 +97,7 @@ export const LEAGUE_CSS = `
   .ots-frame .otl-back:has(.otl-back-title):hover:not(:disabled) { text-decoration: none; }
   .ots-frame .otl-back .otl-back-title { display: block; min-width: 0; text-align: left; white-space: normal; font: 700 var(--ot-text-title)/1.1 var(--ot-font-head); color: var(--ot-text); overflow-wrap: anywhere; }
 }
-@media (max-width: 520px) { .otl-bar.otl-bar:not(:has(> .otl-back, > .ots-card, .otl-old-read)) { margin-bottom: calc(-1 * var(--ot-space-3) - var(--ot-space-1)); } }
+@media (max-width: 520px) { .otl-bar.otl-bar:not(:has(> .otl-back, > .ots-card:not(dialog), .otl-old-read)) { margin-bottom: calc(-1 * var(--ot-space-3) - var(--ot-space-1)); } }
 @media (max-width: 520px) { .ots-frame .otl-headpick { top: var(--ot-space-3); left: calc(var(--ot-space-3) + 26px); max-width: calc(100% - 2 * var(--ot-space-3) - 26px); } }
 /* A phone on its side: the page's name, the league and "Switch league" on one line. */
 @media ${SIDEWAYS} {

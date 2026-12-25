@@ -228,8 +228,8 @@ button[data-busy="true"]::after { content: ""; position: absolute; inset: auto 0
 /** The "Your league" bar the draft prep pages share (see LeagueBar.tsx). */
 const LEAGUE_BAR = `
 .ots-league { border: 1px solid transparent; border-radius: var(--ot-radius-lg); background: var(--ot-surface); padding: var(--ot-space-1) var(--ot-space-3); display: flex; flex-direction: column; gap: var(--ot-space-2); }
-.ots-league-line { display: flex; align-items: center; gap: var(--ot-space-2); min-height: var(--ot-control); }
-.ots-league-line > div { flex: 1 1 0; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--ot-space-3); position: relative; }
+.ots-league-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ot-space-2); min-height: var(--ot-control); }
+.ots-league-line > div { flex: 1 1 calc(110 * var(--ot-u)); min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--ot-space-3); position: relative; }
 .ots-league-line strong { max-width: 100%; font-size: var(--ot-text-base); line-height: 1.35; font-weight: 700; color: var(--ot-text); overflow-wrap: anywhere; }
 .ots-league-set { min-width: 0; font-size: var(--ot-text-sm); line-height: 1.35; color: var(--ot-text-2); overflow-wrap: anywhere; }
 .ots-league-short { display: none; }

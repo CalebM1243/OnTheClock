@@ -83,6 +83,10 @@ export async function phone(browser, settings) {
     return context;
 }
 
+/** What opens the list of leagues: the league's name in a phone's header, else "Switch league". */
+export const switchLeague = (page) =>
+    page.locator('[aria-controls="otl-chooser"]').filter({ visible: true }).first();
+
 /** Waits until the page's words have stood still for a moment. */
 export async function settled(page) {
     let last = "";
