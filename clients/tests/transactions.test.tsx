@@ -239,7 +239,10 @@ describe("transactions", () => {
         1,
         "1 more trade was for draft picks or waiver money only, or between three or more teams, so it has no grade.",
       ],
-      [2, "2 more trades were for draft picks only or between three teams, so they have no grade."],
+      [
+        2,
+        "2 more trades were for draft picks or waiver money only, or between three or more teams, so they have no grade.",
+      ],
     ] as const) {
       show({ ...CARD, ungradedTrades });
       expect(await screen.findByText(text)).toBeTruthy();
