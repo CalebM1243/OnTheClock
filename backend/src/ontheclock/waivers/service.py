@@ -27,6 +27,7 @@ from ontheclock.adapters.sleeper.projections import (
     league_points,
     league_table,
     position_of,
+    rookie_season,
 )
 from ontheclock.adapters.sleeper.seasons import log_guillotine_shape, obj
 from ontheclock.backtest.scoring import league_scoring
@@ -41,6 +42,7 @@ from ontheclock.waivers.addable import (
     sleeper_claim_runs,
     sunday_played,
 )
+from ontheclock.waivers.advice_inputs import AdviceInputs
 from ontheclock.waivers.elimination_sleeper import (
     SleeperElimination,
     elimination_state,
@@ -49,7 +51,7 @@ from ontheclock.waivers.elimination_sleeper import (
 )
 from ontheclock.waivers.helper import Helper
 from ontheclock.waivers.ir_slots import ir_allowed
-from ontheclock.waivers.keeping import ReadChart, keeping, keeps_players, kept_players
+from ontheclock.waivers.keeping import ReadChart, keeping, keeps_players, kept_players, read_chart
 from ontheclock.waivers.knowledge import Estimate, Knowledge, News
 from ontheclock.waivers.last_week import with_last_week
 from ontheclock.waivers.live import (
@@ -76,6 +78,12 @@ from ontheclock.waivers.live_form import (
 from ontheclock.waivers.matchup import EASTERN, GameLines, WeekLines, started_players
 from ontheclock.waivers.news import CALM_SECONDS, NewsWindow, news_window, refresh_seconds
 from ontheclock.waivers.replay import NOT_ROSTER, ReplayError, lineup_seats
+from ontheclock.waivers.roster_size import (
+    OverRoster,
+    extra_players,
+    over_roster,
+    pickups_only,
+)
 from ontheclock.waivers.rules import position_limits
 from ontheclock.waivers.season_end import (
     LAST_NFL_WEEK,
@@ -614,6 +622,112 @@ class WaiverService:
         """``owner``: as for :meth:`league_players`. ``refresh``: the person asked for the
         newest news (Refresh), so this week's projections are read again if a minute old.
         ``leave_out``: positions nobody is added from (:func:`~ontheclock.waivers.live.advise`)."""
+        read = await self.advice_inputs(
+            league_id, username, refresh=refresh, lines=lines, owner=owner, leave_out=leave_out
+        )
+        return await self._advised(league_id, read)
+
+    async def advice_and_roster_size(
+        self,
+        league_id: str,
+        username: str,
+        *,
+        refresh: bool = False,
+        lines: GameLines | None = None,
+        owner: bool = False,
+    ) -> tuple[LiveAdvice, OverRoster | None]:
+        """:meth:`advice`, and what to do first when the team holds too many players."""
+        read = await self.advice_inputs(
+            league_id, username, refresh=refresh, lines=lines, owner=owner
+        )
+        advice = await self._advised(league_id, read)
+        gone = read.chop is not None and read.team.get("roster_id") in read.chop.gone
+        if gone or not extra_players(read.league, read.team):
+            return advice, None
+        return advice, await self._drops(read, owner=owner)
+
+    async def over_roster(
+        self,
+        league_id: str,
+        username: str,
+        league: Mapping[str, Any],
+        team: Mapping[str, Any],
+        *,
+        owner: bool = False,
+    ) -> OverRoster | None:
+        """For pages that don't work out waiver advice; reads nothing more unless the
+        team is over. The count alone when the rest can't be worked out."""
+        count = extra_players(league, team)
+        if not count:
+            return None
+        try:
+            read = await self.advice_inputs(league_id, username, owner=owner)
+        except Exception as exc:  # the page it rides on must still come
+            _log.warning("who to drop wasn't worked out (%s)", type(exc).__name__)
+            return OverRoster(count, pickups_only=pickups_only(league))
+        return await self._drops(read, owner=owner)
+
+    async def _drops(self, read: AdviceInputs, *, owner: bool) -> OverRoster | None:
+        """:meth:`_over_roster`, or the count alone: the page it rides on must still come."""
+        try:
+            return await self._over_roster(read, owner=owner)
+        except Exception as exc:
+            _log.warning("who to drop wasn't worked out (%s)", type(exc).__name__)
+            count = extra_players(read.league, read.team)
+            return OverRoster(count, pickups_only=pickups_only(read.league))
+
+    async def _over_roster(self, read: AdviceInputs, *, owner: bool) -> OverRoster | None:
+        inputs = read.inputs
+        season, week = inputs["season"], inputs["week"]
+        numbers = await self._numbers(str(season), week, owner=owner, max_age=read.fresh)
+        rookies = {r.player_id for r in numbers.season.rows if rookie_season(r) == season}
+        chart = None
+        if read.keeps:
+            chart = await read_chart(self._dynasty_chart, lineup_seats(inputs["roster_positions"]))
+        return await asyncio.to_thread(
+            over_roster,
+            inputs,
+            league=read.league,
+            team=read.team,
+            stash=inputs["stash"],
+            open_ir=inputs["open_ir"],
+            rookies=rookies,
+            values=None if chart is None else {p.player_id: p.value for p in chart.players},
+            keeps=read.keeps,
+            kept=inputs["keep"],
+        )
+
+    async def _advised(self, league_id: str, read: AdviceInputs) -> LiveAdvice:
+        # Off the event loop: the lineup search takes a fair part of a second in big leagues.
+        plain = await asyncio.to_thread(advise, **read.inputs)
+        advice: LiveAdvice = with_last_week(plain, read.inputs)
+        if read.chop is not None:
+            advice = await self._chopped(
+                advice, read.chop, league_id, read.league, read.rosters, read.team
+            )
+        if read.keeps:
+            advice = keeping(advice)
+        return replace(
+            advice,
+            news_window=None if read.window is None else read.window.value,
+            refresh_seconds=read.fresh,
+            weekly_source=read.source,
+            small_moves=read.helper is not None,
+            wednesday_forecast=read.forecast is not None,
+        )
+
+    async def advice_inputs(
+        self,
+        league_id: str,
+        username: str,
+        *,
+        refresh: bool = False,
+        lines: GameLines | None = None,
+        owner: bool = False,
+        leave_out: frozenset[Position] = frozenset(),
+    ) -> AdviceInputs:
+        """Everything :meth:`advice` reads, as the arguments of
+        :func:`~ontheclock.waivers.live.advise` with the league as read."""
         # Side by side; their errors are raised in the order the reads used to run.
         client = self._client
         league_r, rosters_r, state_r, user_r, trending_r = await settled(
@@ -687,58 +801,45 @@ class WaiverService:
         addable, sunday, played_sunday = await self._addable(
             lines, league_id, int(season), week, players, rostered, rosters, settings
         )
-        # Off the event loop: the lineup search takes a fair part of a second in big leagues.
         bench_locked = _bench_locked(settings, roster, started, locked)
         keep = await self._kept_for_later(settings, len(rosters), lineup)
-        advice: LiveAdvice = with_last_week(
-            await asyncio.to_thread(
-                advise,
-                week=week,
-                roster_positions=lineup,
-                roster=roster,
-                rostered=rostered,
-                players=players,
-                budget_left=budget_left,
-                budget_total=_budget_total(settings),
-                projections_at=numbers.read_at,
-                trending=value(trending_r),
-                last_week=last_week,
-                season=int(season),
-                unlisted=unlisted,
-                knowledge=outlook if forecast is None else forecast,
-                lineup=outlook,
-                helper=helper,
-                season_end=season_end,
-                position_limits=position_limits(settings),
-                returning=returning,
-                stash=stash,
-                open_ir=open_ir,
-                started=started,
-                locked=locked,
-                bench_locked=bench_locked,
-                keep=keep or frozenset(),
-                min_bid=_min_bid(settings),
-                addable=addable,
-                add_now_first=sunday,
-                claims_after=played_sunday,
-                leave_out=leave_out,
-                set_lineup=frozenset(str(p) for p in _list(team.get("starters")) if str(p) != "0")
-                or None,
-            ),
-            {"week": week, "season_end": season_end},
+        inputs: dict[str, Any] = dict(
+            week=week,
+            roster_positions=lineup,
+            roster=roster,
+            rostered=rostered,
+            players=players,
+            budget_left=budget_left,
+            budget_total=_budget_total(settings),
+            projections_at=numbers.read_at,
+            trending=value(trending_r),
+            last_week=last_week,
+            season=int(season),
+            unlisted=unlisted,
+            knowledge=outlook if forecast is None else forecast,
+            lineup=outlook,
+            helper=helper,
+            season_end=season_end,
+            position_limits=position_limits(settings),
+            returning=returning,
+            stash=stash,
+            open_ir=open_ir,
+            started=started,
+            locked=locked,
+            bench_locked=bench_locked,
+            keep=keep or frozenset(),
+            min_bid=_min_bid(settings),
+            addable=addable,
+            add_now_first=sunday,
+            claims_after=played_sunday,
+            leave_out=leave_out,
+            set_lineup=frozenset(str(p) for p in _list(team.get("starters")) if str(p) != "0")
+            or None,
         )
-        if chop is not None:
-            advice = await self._chopped(advice, chop, league_id, league, rosters, team)
-        if keep is not None:
-            advice = keeping(advice)
-        return replace(
-            advice,
-            news_window=None if window is None else window.value,
-            refresh_seconds=fresh,
-            weekly_source=numbers.source,
-            small_moves=helper is not None,
-            wednesday_forecast=forecast is not None,
-        )
+        return AdviceInputs(
+            inputs, chop, league, rosters, team, window, fresh, numbers.source, helper, forecast,
+            keeps=keep is not None,
+        )  # fmt: skip
 
     async def _kept_for_later(
         self, settings: Mapping[str, float], teams: int, lineup: Sequence[str]

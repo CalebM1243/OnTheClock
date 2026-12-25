@@ -21,6 +21,7 @@ from ontheclock.trades.league import TradeLeague, TradeTeam
 from ontheclock.trades.sleeper import sleeper_league
 from ontheclock.waivers.elimination_sleeper import elimination_state, is_guillotine
 from ontheclock.waivers.live import MAX_SEATS, LivePlayer
+from ontheclock.waivers.roster_size import OverRoster
 from ontheclock.waivers.season_end import sleeper_over, two_week_matchup
 from ontheclock.waivers.service import (
     LeagueNotReadyError,
@@ -76,7 +77,29 @@ class LineupService:
             league_name=str(league.get("name") or ""),
             playoffs=await self._playoffs(league_id, league, rosters, made),
             around=sleeper_games(matchups, rosters, users, alive=_alive(league, rosters, week)),
+            over=await self._over(league_id, username, league, rosters, made, owner=owner),
         )
+
+    async def _over(
+        self,
+        league_id: str,
+        username: str,
+        league: Mapping[str, Any],
+        rosters: object,
+        made: LineupWeek,
+        *,
+        owner: bool,
+    ) -> OverRoster | None:
+        """The team holding more players than the league allows; ``None`` once it is out."""
+        if made.out or not isinstance(rosters, list):
+            return None
+        number = int(made.mine.team_id)
+        mine = next(
+            (r for r in rosters if isinstance(r, dict) and r.get("roster_id") == number), None
+        )
+        if mine is None:
+            return None
+        return await self._waivers.over_roster(league_id, username, league, mine, owner=owner)
 
     async def _playoffs(
         self, league_id: str, league: Mapping[str, Any], rosters: Any, made: LineupWeek

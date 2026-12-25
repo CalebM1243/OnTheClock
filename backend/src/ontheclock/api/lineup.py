@@ -27,6 +27,7 @@ from ontheclock.adapters.errors import (
     UnexpectedPayloadError,
 )
 from ontheclock.adapters.hrrr import Hrrr
+from ontheclock.api.over_roster import OverRosterOut, over_roster_out
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.trades import EspnId, SleeperId, SleeperUser
 from ontheclock.api.waivers import (
@@ -267,6 +268,10 @@ class LineupOut(DomainModel):
     opponent_points: float | None
     holes: list[LineupHoleOut]
     changes: list[LineupSwapOut]
+    over_roster: OverRosterOut | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    """The team holds too many players: do this first."""
     upside: LineupUpsideOut | None
     close_calls: list[LineupSwapOut]
     best: list[LineupSeatOut]
@@ -417,6 +422,7 @@ def lineup_out(week: LineupWeek, kickoffs: Mapping[str, datetime] | None = None)
         if starter is not None and sub is not None:
             pairs.append(AutoSubOut(starter=starter, sub=sub, before=pair.before))
     return LineupOut(
+        over_roster=over_roster_out(week.over),
         auto_subs=pairs,
         live=board,
         survive=survive,

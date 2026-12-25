@@ -323,11 +323,17 @@ def _gain(line: str) -> float:
     return float(found[1]) if found else 0.0
 
 
+LOCKED = "Drop a player first: your lineup is locked."
+"""Before everything else said of a league with too many players (issue #1634)."""
+
+
 def _rank(line: str) -> int:
-    """How much a line matters when the notification is too long: 0 a starter who is out
-    with a cover, 1 a swap, 2 anything else (couldn't check, open your league), 3 nobody
-    on the bench to fill in. The ESPN age line goes with its league (see
+    """How much a line matters when the notification is too long: -1 a locked lineup, 0 a
+    starter who is out with a cover, 1 a swap, 2 anything else (couldn't check, open your
+    league), 3 nobody on the bench to fill in. The ESPN age line goes with its league (see
     :func:`_footer`)."""
+    if line == LOCKED:
+        return -1
     if NOBODY_TO_FILL in line:
         return 3
     if _GAIN.search(line):
@@ -912,6 +918,8 @@ class AlertLoop:
                 sent |= told_keys(alert.told)
                 lines = consolation(week, list(alert.lines))
                 lines = [*lines, read.note] if read.note else lines
+                if week.over is not None and not week.over.pickups_only:
+                    lines = [LOCKED, *lines]
                 out.append(
                     _Due(
                         league,

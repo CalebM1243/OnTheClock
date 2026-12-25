@@ -1093,6 +1093,12 @@ that he is still held back at that run.
   moves, the defense, the trending players and any pickup in the news; the news on the team's
   own players and the roster stay. Waivers says "Your league has pickups switched off". The
   commissioner can change it any day, so it is read each time and no page says for how long.
+  **Too many players** (more than the league's spots outside injured reserve and the taxi
+  squad, once drafted): Sleeper locks the lineup and pickups, so the lineup and waiver
+  answers carry `overRoster`: how many, whom to drop (the helper's cheapest drop one after
+  another; in a dynasty league the lowest trade value; never a kept player, and nobody
+  when the trade values can't be read), and who may go to a free injured-reserve or taxi
+  spot instead (`waivers/roster_size.py`). The moves and their numbers don't change.
 * **ESPN.** ESPN's own `status` for the player: `FREEAGENT` or `WAIVERS`. A
   `waiverProcessDate` that has passed since the read counts as free. A free agent whose
   game has started since the read, and any read from an older extension, is unknown.

@@ -28,6 +28,9 @@ answer. For what locks at that kickoff:
 * open changes, with the man to start or to sit playing then, worth 1 point or more
   together (from 45 minutes before, when the inactive lists are out).
 
+A Sleeper team with too many players hears "Drop a player first: your lineup is locked."
+before the rest; it never gets a message for that alone.
+
 "Kickoff at 1:00 PM: Player A is out. Start Player B (+8.4)." The title names the
 kickoff time, never the minutes left: the push service holds a message for a phone with
 no signal until kickoff, so a count of minutes would be wrong when it arrives late. The

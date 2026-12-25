@@ -971,6 +971,7 @@ export interface LineupOut {
   readonly opponent: string | null;
   readonly opponentId?: string;
   readonly opponentPoints: number | null;
+  readonly overRoster?: OverRosterOut;
   readonly playoffs?: LineupPlayoffsOut;
   readonly pointsBest: number;
   readonly pointsSet: number;
@@ -1286,6 +1287,21 @@ export interface OptionFinding {
   readonly links: readonly string[];
   readonly pointsChange: number;
   readonly summary: string;
+}
+
+export interface OverPlayerOut {
+  readonly name: string;
+  readonly playerId: string;
+  readonly position: string | null;
+  readonly team: string | null;
+}
+
+export interface OverRosterOut {
+  readonly count: number;
+  readonly drop: readonly OverPlayerOut[];
+  readonly ir: readonly OverPlayerOut[];
+  readonly pickupsOnly: boolean;
+  readonly taxi: readonly OverPlayerOut[];
 }
 
 export interface PairOut {
@@ -2169,6 +2185,7 @@ export interface WaiverAdvice {
   readonly lookAgain: string | null;
   readonly moves: readonly WaiverMove[];
   readonly newsWindow: string | null;
+  readonly overRoster?: OverRosterOut;
   readonly played: readonly string[];
   readonly projectionsAt: string | null;
   readonly refreshSeconds: number | null;
