@@ -5,8 +5,9 @@ is old."""
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
-from collections.abc import Iterator
+from collections.abc import AsyncIterator, Iterator
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -189,8 +190,12 @@ def test_the_server_reads_espn_leagues_for_the_sunday_alert(
     restored: list[tuple[int, str]] = []
 
     class Restorer:
-        async def restore(self, app_: object, account: int, league_id: str, kinds: object) -> None:
+        @contextlib.asynccontextmanager
+        async def reading(
+            self, app_: object, account: int, league_id: str, kinds: object, **_: object
+        ) -> AsyncIterator[None]:
             restored.append((account, league_id))
+            yield
 
     app.state.league_restorer = Restorer()
     reader = main._espn_waiver_reader(app)
