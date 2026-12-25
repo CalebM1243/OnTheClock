@@ -14,6 +14,7 @@ import type {
   TransactionCard,
   WaiverAdvice,
 } from "../core/api.gen";
+import { seenMark } from "./choice";
 import { beforeWeekOne, seasonOverOf, seasonOverSentence } from "./season-over";
 
 export type LeagueFetch = (
@@ -197,7 +198,7 @@ export function loadEspnAdvice(
 export type LoadedUserLeagues =
   { readonly kind: "ok"; readonly leagues: readonly SleeperUserLeague[] } | Failure;
 
-export const NO_SLEEPER_USER = "No Sleeper user by that name. Check the username.";
+export const NO_SLEEPER_USER = "No Sleeper user by that name. Your team's name won't work here.";
 export const SLEEPER_DOWN =
   "Sleeper isn't answering right now. Paste your league's link below, or try again in a minute.";
 
@@ -248,14 +249,13 @@ function isNeedsKey(value: unknown): boolean {
 
 const ESPN_SEEN_KEY = "ontheclock.league.espn.seen.v1";
 
-/** A short mark of an access key (not the key): the "seen" note belongs to one account,
- * so another account in the same browser never reads it. */
-export function seenMark(token: string): string {
-  let hash = 5381;
-  for (let i = 0; i < token.length; i += 1) {
-    hash = ((hash * 33) ^ token.charCodeAt(i)) >>> 0;
-  }
-  return hash.toString(36);
+/** The league the list opened with while the site is open, for a browser that has not picked. */
+const shownFirst = new WeakMap<object, string | null>();
+
+/** The ESPN league the pages show, as far as this browser knows without asking. */
+export function espnLeagueNow(store: { getItem(key: string): string | null }): string | null {
+  const kept = store.getItem(ESPN_CHOICE_KEY);
+  return kept !== null && kept !== "" ? kept : (shownFirst.get(store) ?? null);
 }
 
 /** Note that ESPN leagues have been listed here for this account (issue #813): an empty
@@ -266,6 +266,7 @@ export function rememberEspnLeagues(
   token: string,
 ): void {
   if (result.kind !== "ok" || result.leagues.length === 0) return;
+  shownFirst.set(store, result.leagues[0]?.leagueId ?? null);
   try {
     store.setItem(ESPN_SEEN_KEY, seenMark(token));
   } catch {
@@ -599,6 +600,22 @@ export function savePlatform(
   store.setItem(PLATFORM_KEY, platform);
 }
 
+/** `?user=` for a Sleeper read that says which team is the person's. */
+export function mineQuery(platform: Platform, username: string | undefined): string {
+  return platform === "sleeper" && username !== undefined && validUsername(username)
+    ? `?user=${encodeURIComponent(username)}`
+    : "";
+}
+
+/** The Sleeper username this browser chose the league with, if it is this league. */
+export function usernameFor(
+  store: { getItem(key: string): string | null },
+  leagueId: string,
+): string | undefined {
+  const choice = loadChoice(store);
+  return choice?.leagueId === leagueId ? choice.username : undefined;
+}
+
 export type LoadedCard =
   { readonly kind: "ok"; readonly card: TransactionCard } | Exclude<Loaded, { kind: "ok" }>;
 
@@ -610,9 +627,11 @@ export function loadTransactions(
   token: string,
   platform: Platform,
   leagueId: string,
+  /** A Sleeper username: the answer then says which team is theirs (`mine`). */
+  username?: string,
   timeoutMs = LOAD_TIMEOUT_MS,
 ): Promise<LoadedCard> {
-  const path = `/api/v1/${platform}/leagues/${encodeURIComponent(leagueId)}/transactions`;
+  const path = `/api/v1/${platform}/leagues/${encodeURIComponent(leagueId)}/transactions${mineQuery(platform, username)}`;
   const notFound = platform === "sleeper" ? SLEEPER_404 : ESPN_HISTORY_404;
   return request<LoadedCard>(
     fetchFn,
@@ -654,8 +673,9 @@ export function loadRivalries(
   platform: Platform,
   leagueId: string,
   timeoutMs = LOAD_TIMEOUT_MS,
+  username?: string,
 ): Promise<LoadedRivalries> {
-  const path = `/api/v1/${platform}/leagues/${encodeURIComponent(leagueId)}/rivalries`;
+  const path = `/api/v1/${platform}/leagues/${encodeURIComponent(leagueId)}/rivalries${mineQuery(platform, username)}`;
   const notFound = platform === "sleeper" ? SLEEPER_404 : ESPN_RIVALRIES_404;
   return request<LoadedRivalries>(
     fetchFn,

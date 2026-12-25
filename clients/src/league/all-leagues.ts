@@ -4,6 +4,8 @@
  * own This week page asks, and its jobs come from the same functions (this-week.ts), so a
  * card here never says something else than the league's own page. No browser globals here.
  */
+import type { LastWeek } from "./last-week";
+import { askLastWeek } from "./news-day";
 import { outOf } from "./guillotine-week";
 import { loadLineup, type LoadedLineup } from "./lineup-load";
 import {
@@ -141,6 +143,9 @@ export type LeagueWeek =
   | {
       readonly kind: "ok";
       readonly work: Work;
+      /** How last week ended, while that is news (read after the rest): `null` once there
+       * is nothing to say. */
+      readonly last?: LastWeek | null | undefined;
       /** The part that didn't load, if one is missing. */
       readonly missing: "lineup" | "waiver moves" | null;
     }
@@ -155,7 +160,7 @@ export type LeagueWeek =
 const isBusy = (one: LoadedLineup | Loaded): boolean =>
   one.kind === "problem" && one.message === TOO_MANY;
 
-export function weekFrom(lineup: LoadedLineup, advice: Loaded): LeagueWeek {
+export function weekFrom(lineup: LoadedLineup, advice: Loaded, site?: Platform): LeagueWeek {
   if (isBusy(lineup) || isBusy(advice)) return { kind: "busy" };
   for (const one of [lineup, advice]) {
     if (one.kind === "needs-key") return one;
@@ -166,7 +171,7 @@ export function weekFrom(lineup: LoadedLineup, advice: Loaded): LeagueWeek {
   if (lineup.kind === "problem" && advice.kind === "problem") return lineup;
   return {
     kind: "ok",
-    work: workOut(lineup, advice),
+    work: workOut(lineup, advice, site),
     missing: lineup.kind !== "ok" ? "lineup" : advice.kind !== "ok" ? "waiver moves" : null,
   };
 }
@@ -181,7 +186,23 @@ export async function loadWeek(at: Server, league: MyLeague): Promise<LeagueWeek
       ? loadEspnAdvice(fetch, serverUrl, token, leagueId)
       : loadAdvice(fetch, serverUrl, token, leagueId, username),
   ]);
-  return weekFrom(lineup, advice);
+  return weekFrom(lineup, advice, platform);
+}
+
+/** The league's card with how last week ended, once that is read; else as it was. */
+export async function withLastWeek(
+  at: Server,
+  league: MyLeague,
+  week: LeagueWeek,
+  now: () => number,
+): Promise<LeagueWeek> {
+  if (week.kind !== "ok") return week;
+  const { platform, leagueId, username } = league;
+  const last = await askLastWeek(
+    { ...at, platform, leagueId, username: platform === "sleeper" ? (username ?? "") : "" },
+    now,
+  );
+  return { ...week, last };
 }
 
 /** A league's jobs, in the order its own page lists them. */
@@ -191,6 +212,9 @@ export const jobsOf = (work: Work): readonly Job[] => [
   ...(work.picked?.pickups ?? []),
 ];
 
+/** Nothing is left to do there, by the advice or by what is marked done. */
+const quiet = (work: Work): boolean => allSet(work) || allMarked(work);
+
 /** Leagues with something to do first, the one with the job due first on top; then the ones
  * not known yet or unreadable, the ones that are set, and those that haven't drafted. */
 function place(league: MyLeague, week: LeagueWeek | null, now: number): readonly [number, number] {
@@ -199,11 +223,13 @@ function place(league: MyLeague, week: LeagueWeek | null, now: number): readonly
   const { work } = week;
   // Knocked out: under every league still being played.
   if (work.mine?.knockedOut || outOf(work.theirs?.guillotine)) return [2.5, 0];
-  if (work.count > 0) {
+  // A locked lineup comes before everything that only locks at a kickoff.
+  if (work.over && !work.over.pickupsOnly) return [0, -Infinity];
+  if (work.count > 0 || work.over) {
     const job = dueFirst(jobsOf(work), now);
     return [0, job === undefined ? Infinity : dueOf(job, now)];
   }
-  return [allSet(work) || allMarked(work) ? 2 : 1, 0];
+  return [quiet(work) ? 2 : 1, 0];
 }
 
 export function inOrder(

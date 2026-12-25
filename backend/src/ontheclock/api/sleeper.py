@@ -34,7 +34,9 @@ from ontheclock.domain.events import AuctionBlock, AuctionBlockChanged
 from ontheclock.domain.models import DomainModel, DraftContext, DraftPick, ExtensionModel
 from ontheclock.engine import DraftEngine, DraftSnapshot
 from ontheclock.features import EXPERT_MIX, feature_on
+from ontheclock.practice.drafts import search_form
 from ontheclock.prediction.live import AvailabilityReport, PredictionUnavailableError
+from ontheclock.recommend.auction import AuctionOption
 from ontheclock.recommend.live import AdviceUnavailableError
 from ontheclock.sessions import DraftHub, DraftSession, SessionNotReadyError, TooManySessionsError
 from ontheclock.sessions.advice import (
@@ -474,6 +476,30 @@ async def draft_presence(
 # ----------------------------------------------------------------------- advice
 
 
+async def _advised(
+    request: Request, session: DraftSession, advice: AdviceService, manager_id: str
+) -> ServedAdvice:
+    """The advice for a team, with what can go wrong said as HTTP."""
+    try:
+        served = await advice.advice(
+            session,
+            manager_id,
+            client=client_address(request),
+            owner=feature_on(request, EXPERT_MIX),
+        )
+    except AdviceNotSetUpError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except AdviceUnavailableError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except ProjectionsUnavailableError as exc:
+        raise HTTPException(
+            status_code=503, detail=str(exc), headers={"Retry-After": "60"}
+        ) from exc
+    except (AdviceBusyError, PredictionBusyError) as exc:
+        raise HTTPException(status_code=503, detail=str(exc), headers={"Retry-After": "2"}) from exc
+    return served
+
+
 @router.get(
     "/drafts/{draft_id}/advice",
     response_model=ServedAdvice,
@@ -509,23 +535,7 @@ async def draft_advice(
         raise HTTPException(status_code=404, detail=f"no team in slot {slot} of this draft")
     if since == engine.version:
         return Response(status_code=204)
-    try:
-        served = await advice.advice(
-            session,
-            manager_id,
-            client=client_address(request),
-            owner=feature_on(request, EXPERT_MIX),
-        )
-    except AdviceNotSetUpError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
-    except AdviceUnavailableError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
-    except ProjectionsUnavailableError as exc:
-        raise HTTPException(
-            status_code=503, detail=str(exc), headers={"Retry-After": "60"}
-        ) from exc
-    except (AdviceBusyError, PredictionBusyError) as exc:
-        raise HTTPException(status_code=503, detail=str(exc), headers={"Retry-After": "2"}) from exc
+    served = await _advised(request, session, advice, manager_id)
     return served.top(top)
 
 
@@ -568,3 +578,49 @@ async def draft_report(
         ) from exc
     except AdviceBusyError as exc:
         raise HTTPException(status_code=503, detail=str(exc), headers={"Retry-After": "2"}) from exc
+
+
+FOUND_ROWS = 8
+"""Rows one look-up past the sheet's list returns at most."""
+
+
+class AuctionFoundRows(DomainModel):
+    """Players of an auction's sheet found by name, those past its list included."""
+
+    engine_version: int
+    """The board these rows were worked out on (``advice.engineVersion``)."""
+    rows: tuple[AuctionOption, ...]
+
+
+@router.get(
+    "/drafts/{draft_id}/find",
+    response_model=AuctionFoundRows,
+    responses={
+        409: {"description": "There is no auction advice for this draft."},
+        503: {"description": "Advice is not set up or not ready yet."},
+    },
+)
+async def auction_sheet_rows(
+    request: Request,
+    draft_id: SleeperIdPath,
+    hub: Hub,
+    advice: Advice,
+    slot: Annotated[int, Query(ge=1, le=64, description="The team's column on the board.")],
+    name: Annotated[str, Query(min_length=3, max_length=60, description="Part of a name.")],
+) -> AuctionFoundRows:
+    """In an auction: up to eight players still for sale whose name holds ``name``, from
+    the whole of the team's sheet. ``/advice`` and the live channel send only its first
+    players. Nothing is worked out that ``/advice`` would not."""
+    session, engine = await followed(request, hub, draft_id)
+    manager_id = engine.context.slot_to_manager_id.get(slot)
+    if manager_id is None:
+        raise HTTPException(status_code=404, detail=f"no team in slot {slot} of this draft")
+    served = await _advised(request, session, advice, manager_id)
+    sheet = served.advice.auction
+    if sheet is None:
+        raise HTTPException(status_code=409, detail="this draft is not an auction")
+    wanted = search_form(name)
+    return AuctionFoundRows(
+        engine_version=served.advice.engine_version,
+        rows=sheet.named(lambda other: wanted != "" and wanted in search_form(other), FOUND_ROWS),
+    )

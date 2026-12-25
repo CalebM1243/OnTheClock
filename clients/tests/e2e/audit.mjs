@@ -237,9 +237,8 @@ export function foldProblems(page, scope, touch) {
     );
 }
 
-/** axe's findings on the page as it is now (within `scope`, or the whole page). */
-export async function axeProblems(page, scope) {
-    // Words still rising into place are half see-through: read once they stand.
+/** Words still rising into place are half see-through: colors are read once they stand. */
+export async function still(page) {
     await page.evaluate(() => {
         const ends = document
             .getAnimations()
@@ -247,6 +246,11 @@ export async function axeProblems(page, scope) {
             .map((one) => one.finished.catch(() => null));
         return Promise.race([Promise.all(ends), new Promise((done) => setTimeout(done, 2_000))]);
     });
+}
+
+/** axe's findings on the page as it is now (within `scope`, or the whole page). */
+export async function axeProblems(page, scope) {
+    await still(page);
     await page.addScriptTag({ content: axeSource });
     const result = await page.evaluate(
         (scope) =>

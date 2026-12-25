@@ -136,6 +136,27 @@ function answer(status: number, body: unknown = {}) {
 }
 
 describe("trade analyzer data", () => {
+  it("says first what is missing in the numbers", async () => {
+    const note = "Injury news isn't available right now. Check the players before you trade.";
+    const fetch = vi.fn<LeagueFetch>(() =>
+      Promise.resolve({
+        status: 200,
+        json: () => Promise.resolve({ ...TRADE_LEAGUE, notes: [note] }),
+      }),
+    );
+    render(
+      <TradeAnalyzer
+        serverUrl={SERVER}
+        fetch={fetch}
+        token={TOKEN}
+        platform="espn"
+        leagueId="123"
+        username=""
+      />,
+    );
+    expect(await screen.findByText(note)).toBeTruthy();
+  });
+
   it("formats points and team names", () => {
     expect(signed(3)).toBe("+3.0");
     expect(signed(-2.25)).toBe("−2.3");
@@ -1073,6 +1094,27 @@ describe("remembering offers", () => {
     await screen.findByText(/You offered this\. No answer yet\./);
     expect(screen.getByText("No trade looks worth offering this week.")).toBeTruthy();
     expect(calls.filter((c) => c.includes("/trade-ideas"))).toHaveLength(2);
+  });
+
+  it("shows no number for an offer that holds a player we don't rate (#1685)", async () => {
+    const { fetch } = keeping(true);
+    const unjudged: LeagueFetch = async (url, init) => {
+      const res = await fetch(url, init);
+      if (!url.includes("/trade-offers") && !url.endsWith("/trade-ideas")) return res;
+      const body = (await res.json()) as { offers?: OffersOut };
+      const offers = body.offers?.offers.map((offer) => ({
+        ...offer,
+        gets: offer.gets.map((player) => ({ ...player, unrated: true })),
+      }));
+      return answer(res.status, offers ? { ...body, offers: { ...body.offers, offers } } : body);
+    };
+    show(unjudged);
+    await findView();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "I offered this: Wide One for Other Back" }),
+    );
+    await screen.findByText("Not judged");
+    expect(screen.queryByText("a week planned")).toBeNull();
   });
 
   it("records the answer and takes a mark back", async () => {

@@ -15,11 +15,13 @@ from collections.abc import Iterable, Mapping, Set
 from ontheclock.domain.enums import Position
 from ontheclock.inseason.seasons import (
     MAX_WEEK,
+    LeagueKindCode,
     LeagueSeason,
     Transaction,
     TransactionStatus,
     TransactionType,
 )
+from ontheclock.story.facts import Knockout
 from ontheclock.transactions.grade import Move, MoveKind, SeasonData, Side
 from ontheclock.transactions.whatif import Schedule, schedule_of_weeks
 from ontheclock.waivers.replay import EMPTY_SLOT, lineup_seats
@@ -97,6 +99,35 @@ def _move(t: Transaction) -> Move | None:
     if kind is not MoveKind.TRADE and len(sides) != 1:
         return None
     return Move(kind, t.week, sides, t.traded_draft_picks)
+
+
+def sleeper_knockout(season: LeagueSeason) -> Knockout:
+    """The week recap's view of the league's format (Sleeper always says its type)."""
+    return Knockout(
+        season.kind is LeagueKindCode.GUILLOTINE,
+        {r.roster_id: r.eliminated_week for r in season.rosters if r.eliminated_week},
+        frozenset(r.roster_id for r in season.rosters),
+    )
+
+
+def sleeper_pairings(season: LeagueSeason) -> dict[int, list[tuple[int, int]]]:
+    """Each read week's pairings (teams sharing a matchup id)."""
+    return {w.week: _pairs((t.matchup_id, t.roster_id) for t in w.teams) for w in season.weeks}
+
+
+def pairings_as_read(rows: Iterable[object]) -> list[tuple[int, int]]:
+    """The pairings in a week's ``matchups`` as Sleeper sends them, for a week that is
+    still to come."""
+    found = [(r.get("matchup_id"), r.get("roster_id")) for r in rows if isinstance(r, Mapping)]
+    return _pairs((m, t) for m, t in found if isinstance(m, int) and isinstance(t, int))
+
+
+def _pairs(sides: Iterable[tuple[int | None, int]]) -> list[tuple[int, int]]:
+    by_id: dict[int, list[int]] = defaultdict(list)
+    for matchup, team in sides:
+        if matchup is not None:
+            by_id[matchup].append(team)
+    return [(ids[0], ids[1]) for ids in map(sorted, by_id.values()) if len(ids) == 2]
 
 
 def sleeper_schedule(season: LeagueSeason) -> Schedule:

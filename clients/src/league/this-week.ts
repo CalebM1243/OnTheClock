@@ -8,12 +8,15 @@
  * to stream. Within a group the server's order is kept. A hole only a listed pickup can fill
  * is one job with it: the pickup's row stands in the hole's place.
  */
-import { DEFENDER_HOLE, DEFENDER_SLOTS } from "../core/idp";
+import { afterDrops, ONE_MORE_SPOT } from "./after-drops";
+import { DEFENDER_SLOTS, defenderHole, unratedSpot } from "../core/idp";
+import type { Platform } from "./load";
 import { NO_ONE_THERE, coverMoves, coverTexts, seatName } from "./cover";
 import type {
   LineupHoleOut,
   LineupOut,
   LineupSwapOut,
+  OverRosterOut,
   WaiverAdvice,
   WaiverMove,
   WaiverStream,
@@ -123,12 +126,18 @@ function pickupDue(
   return how === "now" ? dueAt(kickoff) : {};
 }
 
-function holeJob(hole: LineupHoleOut, i: number, cover: string, goal: Goal): Job {
+function holeJob(
+  hole: LineupHoleOut,
+  i: number,
+  cover: string,
+  goal: Goal,
+  site: Platform | undefined,
+): Job {
   const move = holeMove(hole, goal);
   const mark = holeMark(hole);
-  const none = DEFENDER_SLOTS.includes(hole.slot)
-    ? DEFENDER_HOLE
-    : `${NO_ONE_THERE}${cover === "" ? "" : ` ${cover}`}`;
+  // A defender spot we have no numbers for, or that nobody free can fill, sends to the site.
+  const pick = unratedSpot(hole.slot, site) || (DEFENDER_SLOTS.includes(hole.slot) && cover === "");
+  const none = pick ? defenderHole(site) : `${NO_ONE_THERE}${cover === "" ? "" : ` ${cover}`}`;
   return {
     ...move,
     // Also where nobody on the bench can fill it: the spot still locks at his kickoff.
@@ -182,7 +191,9 @@ export function irJobs(advice: WaiverAdvice): Job[] {
         ? { text: `Move ${back.toIr.name} to IR to make room`, player: back.toIr, note: null }
         : back.drop !== null && !dropHim
           ? { text: `Drop ${back.drop.name} to make room`, player: back.drop, note: null }
-          : null;
+          : advice.overRoster && !dropHim
+            ? { text: ONE_MORE_SPOT, player: null, note: null }
+            : null;
     const { name } = back.player;
     return {
       key: `ir-${back.player.playerId}`,
@@ -218,12 +229,16 @@ export function changeCount(lineup: LineupOut): number {
 }
 
 /** The lineup's jobs. Nothing for a knocked-out team (no seats): its tab says why. */
-export function lineupJobs(lineup: LineupOut, advice: WaiverAdvice | null = null): Job[] {
+export function lineupJobs(
+  lineup: LineupOut,
+  advice: WaiverAdvice | null = null,
+  site?: Platform,
+): Job[] {
   if (lineup.best.length === 0) return [];
   const covers = coverTexts(lineup.holes, advice);
   const goal = goalOf(lineup);
   return [
-    ...lineup.holes.map((hole, i) => holeJob(hole, i, covers[i] ?? "", goal)),
+    ...lineup.holes.map((hole, i) => holeJob(hole, i, covers[i] ?? "", goal, site)),
     ...lineup.changes.map((swap) => changeJob(swap, goal)),
   ];
 }
@@ -301,9 +316,17 @@ export function nothingToDo(
   advice: WaiverAdvice | null,
   rows: number,
 ): boolean {
-  if (lineup === null || advice === null || rows > 0) return false;
+  if (lineup === null || advice === null || rows > 0 || overFrom(lineup, advice)) return false;
   const quiet = lineup.best.length > 0 && lineup.startersKnown;
   return quiet && advice.lockHold === "" && advice.guillotine?.over !== true;
+}
+
+/** A team over the league's limit. Both answers carry it; one that names someone is used. */
+export function overFrom(
+  ...answers: readonly ({ readonly overRoster?: OverRosterOut } | null)[]
+): OverRosterOut | null {
+  const found = answers.flatMap((a) => (a?.overRoster ? [a.overRoster] : []));
+  return found.find((o) => o.drop.length > 0) ?? found[0] ?? null;
 }
 
 const weekOf = (mine: LineupOut | null, theirs: WaiverAdvice | null): number | undefined =>
@@ -363,20 +386,29 @@ function doable(
   return ir.length + (jobs.length === 0 ? 0 : changes) + adds;
 }
 
-/** What the two answers come to, so far. */
-export function workOut(lineup: LoadedLineup | null, advice: Loaded | null) {
+/** What was answered, the pickups as they stand once a team is back within its limit. */
+function answersOf(lineup: LoadedLineup | null, advice: Loaded | null) {
   const mine = lineup?.kind === "ok" ? lineup.lineup : null;
-  const theirs = advice?.kind === "ok" ? advice.advice : null;
+  const read = advice?.kind === "ok" ? advice.advice : null;
+  const over = overFrom(mine, read);
+  const theirs = read === null ? null : afterDrops(read, over);
+  return { mine, theirs, over };
+}
+
+/** What the two answers come to, so far. */
+export function workOut(lineup: LoadedLineup | null, advice: Loaded | null, site?: Platform) {
+  const { mine, theirs, over } = answersOf(lineup, advice);
   const lost = hadLowest(mine);
   const ir = theirs === null || lost ? [] : irJobs(theirs);
   // A pickup is checked against the lineup changes, so it waits for the lineup's answer.
   const all = theirs !== null && lineup !== null && !lost ? pickupJobs(theirs, mine) : null;
   const changes = mine === null ? 0 : changeCount(mine);
-  const { jobs, picked } = rowsOf(mine, theirs, all);
+  const { jobs, picked } = rowsOf(mine, theirs, all, site);
   const held = heldUp(ir, jobs, picked);
   return {
     mine,
     theirs,
+    over,
     picked,
     /** The jobs marked done, left out of the lists and counts (`withoutDone`). */
     done: [] as readonly Job[],
@@ -415,9 +447,10 @@ function rowsOf(
   mine: LineupOut | null,
   theirs: WaiverAdvice | null,
   picked: Pickups | null,
+  site: Platform | undefined,
 ): { readonly jobs: readonly Job[]; readonly picked: Pickups | null } {
   if (mine === null) return { jobs: [], picked };
-  const jobs = lineupJobs(mine, theirs);
+  const jobs = lineupJobs(mine, theirs, site);
   if (picked === null || theirs === null) return { jobs, picked };
   return joinPickups(jobs, picked, mine, theirs);
 }

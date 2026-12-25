@@ -1,7 +1,8 @@
 /**
  * The League page on a phone (issue #1448): from the end of a long tab, another tab is one
  * tap away and starts under the stuck row, however slowly its answer comes; Back returns to
- * the same place; a jump stops below the row.
+ * the same place; a jump stops below the row. The tabs come right under the header and say
+ * the page's name; under More the title is the way back (issue #1689).
  *
  *   npm run build:dashboard && node tests/e2e/league-tabs.e2e.mjs
  *
@@ -90,6 +91,89 @@ const shot = async (page, name) => {
 };
 const toEnd = (page) => page.evaluate(() => globalThis.scrollTo(0, document.body.scrollHeight));
 
+/** What stands at the top of the page, each by its top edge, and how often the page's name
+ * is drawn there. */
+const head = (page) =>
+    page.evaluate(() => {
+        // A title that is only heard is cut to one pixel by the box around it.
+        const drawn = (el) => (el.closest(".ots-title") ?? el).getBoundingClientRect().height > 2;
+        const top = (el) => Math.round(el?.getBoundingClientRect().top ?? -1);
+        const title = document.querySelector("h1").textContent;
+        const says = [...document.querySelectorAll("h1, .otl-tabs button, .otl-back span")];
+        return {
+            title,
+            times: says.filter((el) => drawn(el) && el.textContent === title).length,
+            titles: document.querySelectorAll("h1").length,
+            first: document.querySelector("h1, h2, h3").matches("h1"),
+            tabs: top(document.querySelector(".otl-stick")),
+            back: document.querySelector(".otl-back")?.getBoundingClientRect().height ?? 0,
+            card: top(
+                [...document.querySelectorAll(".otl-stick ~ *, .otl-stick ~ * *")].find(
+                    (el) => drawn(el) && el.matches(".ots-card, .otl-note"),
+                ),
+            ),
+        };
+    });
+
+async function top(browser, base, scheme) {
+    const page = await open(browser, base, 390, scheme);
+    for (const name of ["This week", "Lineup", "Waivers", "Trades", "More"]) {
+        await tab(page, name);
+        await settled(page);
+        const now = await head(page);
+        const seen = `${scheme}, ${name}: ${JSON.stringify(now)}`;
+        check(now.title === name && now.times === 1 && now.titles === 1, `named once, ${seen}`);
+        check(now.first, `the title is the first heading, ${seen}`);
+        // Trades opens with a sentence of its own, not a card.
+        if (name !== "Trades") check(now.card > 0 && now.card <= 135, `card by 135 px, ${seen}`);
+    }
+    // Beside the mark stands the league's name, not ours, and it is the button that switches.
+    const top = await page.evaluate(() => {
+        const box = (el) => el.getBoundingClientRect();
+        const pick = document.querySelector(".otl-headpick");
+        const ours = box(document.querySelector(".ots-header .ot-brand-name")).width;
+        const gap = box(pick).left - box(document.querySelector(".ots-header svg")).right;
+        return { ours, gap, name: pick.querySelector("span").dataset.name };
+    });
+    check(
+        top.ours <= 1 && top.gap >= 0 && top.gap < 16 && top.name !== "",
+        `${scheme}: the header says the league (${JSON.stringify(top)})`,
+    );
+    // A 404 would say that the league is gone, which takes the page's place.
+    await page.route("**/playoff-odds*", (route) => route.fulfill({ status: 503, body: "" }));
+    await page.getByRole("button", { name: /Playoff odds/ }).click();
+    await page.locator(".otl-back").waitFor();
+    await settled(page);
+    const under = await head(page);
+    const seen = `${scheme}: ${JSON.stringify(under)}`;
+    check(under.title === "Playoff odds" && under.times === 1, `under More, named once, ${seen}`);
+    check(under.back >= 44, `the way back can be hit, ${seen}`);
+    await shot(page, `phone-${scheme}-under-more`);
+    // Very large letters on the narrowest phone: the title wraps and is never cut.
+    await page.setViewportSize({ width: 320, height: 664 });
+    await page.evaluate(() => (document.documentElement.style.fontSize = "200%"));
+    await shot(page, `phone-${scheme}-under-more-320`);
+    const over = await page.locator(".otl-back-title").evaluate((el) => {
+        const words = document.createRange();
+        words.selectNodeContents(el);
+        const text = words.getBoundingClientRect();
+        const row = el.closest("button").getBoundingClientRect();
+        return Math.max(text.right - row.right, row.left - text.left, row.right - 320);
+    });
+    check(over <= 0.5, `${scheme}: the title is whole at 320 px and 200% text (${over})`);
+    await page.evaluate(() => (document.documentElement.style.fontSize = ""));
+    await page.setViewportSize({ width: 390, height: 664 });
+    await page.getByRole("button", { name: "Back to More" }).click();
+    check((await head(page)).title === "More", `${scheme}: it leads back to More`);
+    // From 641 px (a phone on its side here) the title is drawn over the tabs, as before.
+    await page.setViewportSize({ width: 641, height: 440 });
+    check(
+        await page.locator(".ots-title").evaluate((el) => el.offsetHeight > 20),
+        "wide: title drawn",
+    );
+    await page.context().close();
+}
+
 async function phone(browser, base, scheme) {
     const page = await open(browser, base, 390, scheme);
     await tab(page, "Waivers");
@@ -168,8 +252,10 @@ async function slowAnswers(browser, base, anchoring) {
     await tab(page, "Lineup");
     const lineup = await rests();
     check(near(lineup, top), `${how}: so does Lineup after two quick taps (${lineup})`);
+    // The tap in between opens nothing when the next one comes before its page is drawn.
     await page.goBack();
-    await page.goBack();
+    const between = await page.evaluate(() => history.state["ontheclock-league-tab"]);
+    if (between !== "waivers") await page.goBack();
     const back = await rests();
     check(near(back, 900), `${how}: Back returns to the place left (${back}, want 900)`);
     await page.context().close();
@@ -215,6 +301,7 @@ const browser = await launchBrowser();
 try {
     const base = `http://127.0.0.1:${server.address().port}`;
     for (const scheme of ["dark", "light"]) {
+        await top(browser, base, scheme);
         await phone(browser, base, scheme);
         await laptop(browser, base, scheme);
     }

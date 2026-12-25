@@ -4,6 +4,8 @@
  * that league's own This week. The leagues are read one at a time (all-leagues.ts), and the
  * cards change places once, when all are in, never while the person is using the page.
  */
+import type { OverRosterOut } from "../core/api.gen";
+import { tooMany } from "./OverRosterCard";
 import { AgainButton } from "../site/AgainButton";
 import type { ComponentChildren, JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
@@ -28,7 +30,10 @@ import {
   type LeagueWeek,
   type MyLeague,
   type MyLeagues,
+  withLastWeek,
 } from "./all-leagues";
+import { lastShown } from "./news-day";
+import type { LastWeek } from "./last-week";
 import { isOld } from "./age";
 import { useOrder } from "./card-order";
 import { Finished, forgetFinishes } from "./FinishedLeagues";
@@ -67,7 +72,7 @@ interface Kept {
 const kept = new Map<string, Kept>();
 const keptLists = new Map<string, MyLeagues>();
 
-/** For tests: nothing is kept from the page before. */
+/** Read everything again: a tapped alert about several leagues (and tests). */
 export function forgetWeeks(): void {
   kept.clear();
   keptLists.clear();
@@ -84,7 +89,19 @@ interface Reading {
 function startReader(
   load: (league: MyLeague) => Promise<LeagueWeek>,
   keep: (league: MyLeague, week: LeagueWeek) => void,
+  /** What the cards can do without: read once none is waiting for its own reads. */
+  more: (league: MyLeague, week: LeagueWeek) => Promise<void>,
 ) {
+  const extras: [MyLeague, LeagueWeek][] = [];
+  let telling = false;
+  const tell = async (): Promise<void> => {
+    if (telling) return;
+    telling = true;
+    for (let extra = extras.shift(); extra && !stopped; extra = extras.shift()) {
+      await more(...extra);
+    }
+    telling = false;
+  };
   const queue: MyLeague[] = [];
   const askedForRain = new Set<string>();
   const timers = new Set<ReturnType<typeof setTimeout>>();
@@ -106,7 +123,8 @@ function startReader(
     later(RAIN_RETRY_MS, () => add([league]));
   };
   const next = async (): Promise<void> => {
-    if (reading || queue.length === 0) return;
+    if (reading) return;
+    if (queue.length === 0) return void tell();
     reading = true;
     const league = queue[0] as MyLeague;
     const week = await load(league);
@@ -121,6 +139,7 @@ function startReader(
     }
     queue.shift();
     rainToo(league, week);
+    extras.push([league, week]);
     reading = false;
     void next();
   };
@@ -148,13 +167,31 @@ function useWeeks(props: AllLeaguesProps, leagues: readonly MyLeague[]): Reading
     // A lost answer never replaces a good one that is on screen; "last week's read", a
     // finished season or a refused key does, or old advice would stay up.
     const lost = week.kind === "problem" || week.kind === "busy";
-    if (!lost || kept.get(id(league))?.week.kind !== "ok") {
-      kept.set(id(league), { week, at: week.kind === "ok" ? now() : -Infinity });
+    const was = kept.get(id(league))?.week;
+    // Last week's line stays while the rest is read again.
+    const next =
+      week.kind === "ok" && week.last === undefined && was?.kind === "ok"
+        ? { ...week, last: was.last }
+        : week;
+    if (!lost || was?.kind !== "ok") {
+      kept.set(id(league), { week: next, at: week.kind === "ok" ? now() : -Infinity });
     }
     draw((n) => n + 1);
   };
   useEffect(() => {
-    const mine = startReader((league) => loadWeek({ fetch, serverUrl, token }, league), keep);
+    const at = { fetch, serverUrl, token };
+    const mine = startReader(
+      (league) => loadWeek(at, league),
+      keep,
+      async (league, week) => {
+        const fuller = await withLastWeek(at, league, week, now);
+        // Onto the week that is kept now: it may have been read again meanwhile.
+        const was = kept.get(id(league));
+        if (fuller.kind !== "ok" || was?.week.kind !== "ok") return;
+        kept.set(id(league), { ...was, week: { ...was.week, last: fuller.last } });
+        draw((n) => n + 1);
+      },
+    );
     reader.current = mine;
     const isOldRead = (league: MyLeague): boolean =>
       now() - (kept.get(id(league))?.at ?? -Infinity) >= KEEP_MS;
@@ -299,6 +336,28 @@ function Match(props: { readonly work: Work }): JSX.Element | null {
   );
 }
 
+/** A team over the limit: that comes before any lineup change. */
+function DropFirst(props: { readonly over: OverRosterOut; readonly more: number }): JSX.Element {
+  const { over, more } = props;
+  const [player] = over.drop;
+  const rest = over.drop.length - 1;
+  const named = player && `Drop ${player.name}${rest > 0 ? ` and ${rest} more` : ""}`;
+  return (
+    <div class="ola-job">
+      {player !== undefined && <Pic player={player} />}
+      <span class="ola-words">
+        <strong>{over.pickupsOnly ? "Drop a player to add one" : "Drop a player first"}</strong>
+        <span class="ola-detail ola-who">{named ?? tooMany(over.count)}</span>
+      </span>
+      {more > 0 && (
+        <span class="ola-worth">
+          <small>{more} more to do</small>
+        </span>
+      )}
+    </div>
+  );
+}
+
 /** The first thing to do, as its own page words it, and how many more there are. */
 function FirstJob(props: { readonly job: Job; readonly more: number }): JSX.Element {
   const { job, more } = props;
@@ -350,6 +409,25 @@ function toSay(work: Work, now: number) {
   return { first: dueFirst(jobs, now), listed, more: listed - 1 };
 }
 
+/** How last week ended, or its place until that is read. */
+function LastNews(props: {
+  readonly last: LastWeek | null | undefined;
+  readonly week: number | undefined;
+  readonly now: number;
+}): JSX.Element | null {
+  const { last, lastComing } = lastShown(props.last, props.now, props.week);
+  if (lastComing)
+    return (
+      <p class="ola-news" data-wait aria-hidden="true">
+        <span>Last week: won 111.1 to 111.1</span>
+      </p>
+    );
+  if (!last || !(props.now < last.until)) return null;
+  return (
+    <p class="ola-news">Last week: {last.short.charAt(0).toLowerCase() + last.short.slice(1)}</p>
+  );
+}
+
 /** What stands under the league's name, by what is known of its week. */
 function WeekPart(props: {
   readonly week: Exclude<LeagueWeek, { kind: "needs-key" }>;
@@ -363,14 +441,19 @@ function WeekPart(props: {
     return <Quiet>{week.message === ESPN_REOPEN ? LAST_WEEK : week.message}</Quiet>;
   if (week.kind === "problem")
     return <Again onAgain={onAgain}>We couldn&apos;t load this league.</Again>;
-  const { work, missing } = week;
+  const { work, missing, last } = week;
   // The job due first; without any time, the one its own page lists first.
   const { first, listed, more } = toSay(work, props.now);
   return (
     <>
+      <LastNews last={last} week={work.mine?.week} now={props.now} />
       <Match work={work} />
       {listed === 0 && allMarked(work) && <Quiet>{allMarkedText(work.done.length)}</Quiet>}
-      {first !== undefined && listed > 0 && <FirstJob job={first} more={more} />}
+      {work.over ? (
+        <DropFirst over={work.over} more={listed} />
+      ) : (
+        first !== undefined && listed > 0 && <FirstJob job={first} more={more} />
+      )}
       {missing !== null && <Again onAgain={onAgain}>{`Your ${missing} didn't load.`}</Again>}
     </>
   );
@@ -437,6 +520,16 @@ function draftText(league: MyLeague, now: number): string {
   return `Drafts ${dayAndTime(new Date(league.draftAt).toISOString(), now)}`;
 }
 
+/** "scores from Sun 11:22 AM" once games have begun or ended since ESPN was read, "" otherwise:
+ * those scores are not the game's, however new the read is. */
+function behind(lineup: LineupOut | null): string {
+  const live = lineup?.live;
+  // "read" is also a matchup of two weeks, whose scores can be new.
+  if (!live || stageOf(lineup) !== "read" || !(live.unscored || live.ended)) return "";
+  const at = live.asOf === null ? "" : dayAndTime(live.asOf);
+  return at === "" ? "older scores" : `scores from ${at}`;
+}
+
 function LeagueCard(props: {
   readonly league: MyLeague;
   readonly reading: Reading;
@@ -447,9 +540,10 @@ function LeagueCard(props: {
 }): JSX.Element {
   const { league, reading, now } = props;
   const week = reading.weekOf(league);
-  // Said when it matters, as the league's own pages do; what is that old is not live.
-  const read = isOld(league.readAt, now) ? ageText(league.readAt, now) : "";
   const mine = week?.kind === "ok" ? week.work.mine : null;
+  // Said when it matters, as the league's own pages do; what is that old is not live.
+  const stale = behind(mine);
+  const read = stale || (isOld(league.readAt, now) ? ageText(league.readAt, now) : "");
   const live = read === "" && mine !== null && stageOf(mine) === "live";
   return (
     <li class="ots-card ola-card">
@@ -459,7 +553,7 @@ function LeagueCard(props: {
             {league.name}
           </button>
         </h2>
-        <span class="ola-site">
+        <span class="ola-site" data-behind={stale !== ""}>
           {SITE[league.platform]}
           {read !== "" && ` · ${read}`}
           {live && (

@@ -544,3 +544,31 @@ async def test_a_raising_tick_is_logged_with_its_cause(caplog: pytest.LogCapture
     assert failed
     assert failed[0].exc_info is not None
     assert history.days_kept("2027") == 1  # it went on after the failure
+
+
+def test_the_board_can_list_only_the_season_s_rookies(fake_sleeper: FakeSleeperAPI) -> None:
+    rows = _board_rows()
+    for n, row in enumerate(rows):
+        row["player"]["years_exp"] = 0 if n % 10 == 3 else 4
+    serve_projections(fake_sleeper, rows)
+    with _api() as api:
+        everyone = api.get("/api/v1/board", params={"teams": 10}).json()["players"]
+        answer = api.get("/api/v1/board", params={"teams": 10, "pool": "rookies"})
+        assert answer.status_code == 200, answer.text
+        rookies = answer.json()["players"]
+    wanted = {f"sleeper:p{n:03d}" for n in range(120) if n % 10 == 3}
+    assert {p["playerId"] for p in rookies} == wanted
+    # Same values and tiers as on the full board, placed among themselves.
+    full = {p["playerId"]: p for p in everyone}
+    for place, p in enumerate(rookies, start=1):
+        assert p["valueRank"] == place
+        same = full[p["playerId"]]
+        assert (p["value"], p["overallTier"]) == (same["value"], same["overallTier"])
+        assert (p["adp"], p["adpGap"], p["label"]) == (None, None, None)
+
+
+def test_no_rookies_listed_yet_is_an_empty_board(fake_sleeper: FakeSleeperAPI) -> None:
+    serve_projections(fake_sleeper, _board_rows())
+    with _api() as api:
+        body = api.get("/api/v1/board", params={"pool": "rookies"}).json()
+    assert body["players"] == []

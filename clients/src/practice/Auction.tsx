@@ -49,6 +49,32 @@ export function MostField(props: {
   );
 }
 
+/** The player up for bids, and who put him up. */
+function UpNow({ block }: { readonly block: NonNullable<AuctionOut["block"]> }): JSX.Element {
+  return (
+    <div class="otp-up">
+      <Pic
+        player={{
+          playerId: block.playerId,
+          name: block.name,
+          position: block.position,
+          team: block.nflTeam,
+        }}
+        size="m"
+      />
+      <p>
+        <span class="otp-up-label">Up for bids:</span>{" "}
+        <strong class="otp-up-name">{block.name}</strong>{" "}
+        <span>
+          <Position position={block.position} />
+          {block.nflTeam === null ? "" : ` ${block.nflTeam}`}, put up by{" "}
+          {block.nominator ?? "a team"}
+        </span>
+      </p>
+    </div>
+  );
+}
+
 function BidBox(props: {
   readonly api: Client;
   readonly draft: PracticeState;
@@ -65,7 +91,10 @@ function BidBox(props: {
   useEffect(() => setProblem(null), [props.api]);
   const block = auction.block;
   if (block === null) return null;
+  // The buttons stay on while a bid is sent (a second press does nothing), so the keyboard
+  // keeps its place for the next player up.
   const send = async (most: number | null): Promise<void> => {
+    if (busy) return;
     if (most === null) {
       setProblem(`Type a whole number of dollars, at most $${auction.maxBid}, or pass.`);
       return;
@@ -89,36 +118,22 @@ function BidBox(props: {
         // "0" is the Pass button's word: typed in the box it is a slip, so it is told like
         // any other number that can't be a bid.
         const typed = dollars(text, auction.maxBid);
-        if (!busy) void send(typed === 0 ? null : typed);
+        void send(typed === 0 ? null : typed);
       }}
     >
-      <div class="otp-up">
-        <Pic
-          player={{
-            playerId: block.playerId,
-            name: block.name,
-            position: block.position,
-            team: block.nflTeam,
-          }}
-          size="m"
-        />
-        <p>
-          <span class="otp-up-label">Up for bids:</span>{" "}
-          <strong class="otp-up-name">{block.name}</strong>{" "}
-          <span>
-            <Position position={block.position} />
-            {block.nflTeam === null ? "" : ` ${block.nflTeam}`}, put up by{" "}
-            {block.nominator ?? "a team"}
-          </span>
-        </p>
-      </div>
+      <UpNow block={block} />
       <div class="otp-bid">
         <MostField value={text} most={auction.maxBid} onInput={setText} />
         <div class="otp-actions">
-          <button type="submit" disabled={busy} data-busy={busy}>
+          <button type="submit" aria-disabled={busy} data-busy={busy}>
             Bid
           </button>
-          <button type="button" class="otp-secondary" disabled={busy} onClick={() => void send(0)}>
+          <button
+            type="button"
+            class="otp-secondary"
+            aria-disabled={busy}
+            onClick={() => void send(0)}
+          >
             Pass
           </button>
         </div>

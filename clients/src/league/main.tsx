@@ -8,6 +8,8 @@ import { pageLeague } from "./page-league";
 import { pushBrowser } from "./phone-alerts";
 import { browserTabHistory } from "./tab-history";
 import { START_CSS } from "./start.styles";
+import { AROUND_CSS } from "./AroundLeague";
+import { GAME_CSS } from "./GameRows";
 import { LEAGUE_CSS } from "./styles";
 import { tabsCss } from "./tabs";
 import { render } from "../site/mount";
@@ -15,7 +17,8 @@ import { render } from "../site/mount";
 const host = document.getElementById("app");
 if (host !== null) {
   const style = document.createElement("style");
-  style.textContent = DASHBOARD_CSS + STATS_CSS + LEAGUE_CSS + START_CSS + tabsCss();
+  style.textContent =
+    DASHBOARD_CSS + STATS_CSS + LEAGUE_CSS + START_CSS + GAME_CSS + AROUND_CSS + tabsCss();
   // The More pages put their styles here when they load, ahead of the site's menu styles.
   const morePages = document.createElement("style");
   morePages.dataset.morePages = "";

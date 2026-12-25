@@ -8,8 +8,10 @@ import { useContext, useRef, useState } from "preact/hooks";
 
 import type { LineupOut, WaiverAdvice } from "../core/api.gen";
 import type { TextStore } from "../dashboard/remembered";
+import { accountMark } from "../site/account-probe";
 import { Icon } from "../site/Icon";
-import { seenMark, type Platform } from "./load";
+import { seenMark } from "./choice";
+import type { Platform } from "./load";
 import { goalOf, holeMove, lineupMove } from "./move-row";
 import { changeMark, holeMark } from "./this-week";
 import { addMark, dropMark, marksOf, type Shown, type Whose } from "./marked-done";
@@ -22,7 +24,7 @@ export function whoseMarks(at: {
   readonly leagueId: string;
 }): Whose {
   const { storage, token, platform, leagueId } = at;
-  const who = token !== "" ? seenMark(token) : null;
+  const who = token !== "" ? seenMark(token) : accountMark();
   return { storage, who, platform, leagueId };
 }
 

@@ -9,6 +9,8 @@
  */
 import { useEffect, useState } from "preact/hooks";
 
+import { seenMark } from "../league/choice";
+
 export interface AccountProbe {
   /** The server offers Sign in with Google. */
   readonly google: boolean;
@@ -35,11 +37,20 @@ type ProbeFetch = (url: string, init: RequestInit) => Promise<Response>;
 let pending: Promise<AccountProbe | null> | null = null;
 /** The last answer, so that a part of the page drawn later starts from it. */
 let last: AccountProbe | null | undefined;
+/** Whose session it is, as a short mark (never the address itself). */
+let mark: string | null = null;
+
+/** The mark of the Google account signed in here, for what this browser keeps for it
+ * (league/kept.ts); `null` until the server has said, and when nobody is. */
+export function accountMark(): string | null {
+  return mark;
+}
 
 /** Forget the answer so the next ask goes to the server (tests, and after a failure). */
 export function forgetAccountProbe(): void {
   pending = null;
   last = undefined;
+  mark = null;
 }
 
 async function ask(fetchFn: ProbeFetch, timeoutMs: number): Promise<AccountProbe | null> {
@@ -61,6 +72,8 @@ async function ask(fetchFn: ProbeFetch, timeoutMs: number): Promise<AccountProbe
     const body: unknown = await answer.json();
     if (typeof body !== "object" || body === null) return null;
     const record = body as Record<string, unknown>;
+    const whose = record.signedIn === true && typeof record.email === "string";
+    mark = whose ? seenMark(`google:${record.email as string}`) : null;
     return {
       google: record.google === true,
       signedIn: record.signedIn === true,
@@ -122,7 +135,28 @@ export function useAccountProbe(): AccountProbe | null {
  * Path only: no query or hash. Anything else comes back to the app's front page. */
 export function googleStartHref(path: string): string {
   const next = /^\/app\/[A-Za-z0-9/_-]*$/.test(path) ? path : "/app/";
-  return `/auth/google/start?${new URLSearchParams({ next })}`;
+  return startHref(next);
+}
+
+/** The tag of a link like `/app/?from=reddit` (issue #1160), lower case, or `null`. The
+ * report page's `from` is a page of this site, and Practice's `from` beside a `slot` is
+ * a draft: neither is a tag. The server checks it again. */
+export function linkTag(pathname: string, search: string): string | null {
+  const query = new URLSearchParams(search);
+  const [value, ...more] = query.getAll("from");
+  if (value === undefined || more.length > 0 || !/^[A-Za-z0-9-]{1,24}$/.test(value)) return null;
+  if (pathname.startsWith("/app/problem/") || query.has("slot")) return null;
+  const tag = value.toLowerCase();
+  return ["direct", "extension", "other"].includes(tag) ? null : tag;
+}
+
+/** The sign-in address that comes back to `next`, carrying this page's link tag. It is
+ * read from the address each time, so nothing is stored in the browser. */
+export function startHref(next: string): string {
+  const query = new URLSearchParams({ next });
+  const tag = typeof location === "undefined" ? null : linkTag(location.pathname, location.search);
+  if (tag !== null) query.set("from", tag);
+  return `/auth/google/start?${query}`;
 }
 
 /** Where this page is, as `googleStartHref` wants it. */

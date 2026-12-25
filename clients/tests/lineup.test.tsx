@@ -380,6 +380,40 @@ describe("the Lineup tab's words", () => {
     expect(standingText(stale)).toBeNull();
   });
 
+  it("says it on a phone in the tag and under About, not in the card (#1716)", () => {
+    vi.stubGlobal("matchMedia", () => ({
+      matches: false,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    const live = {
+      points: 14,
+      opponentPoints: 9,
+      left: 5,
+      opponentLeft: 5,
+      rough: false,
+      unscored: true,
+      ended: false,
+      known: true,
+      asOf: "2026-12-23T13:10:00Z",
+    };
+    view({ ...LINEUP, live });
+    const card = document.querySelector(".otl-match")!;
+    expect(card.querySelector(".otl-stage [aria-hidden]")?.textContent).toMatch(/^Scores from /);
+    expect(card.textContent).not.toContain("The odds leave out");
+    expect([...card.querySelectorAll("p")].map((p) => p.textContent).join()).not.toContain(
+      "Games have started",
+    );
+    expect(document.body.textContent).toContain("Games have started since ESPN was read (");
+    // Nothing had scored at the read: the same, in words that don't call them scores.
+    cleanup();
+    view({ ...LINEUP, live: { ...live, points: 0, opponentPoints: 0, known: false } });
+    const tag = document.querySelector(".otl-match .otl-stage [aria-hidden]");
+    expect(tag?.textContent).toMatch(/^Last read /);
+    expect(document.body.textContent).toContain("Games have started since ESPN was read (");
+    vi.unstubAllGlobals();
+  });
+
   it("says games ended since the visit, with no margin beside the old scores", () => {
     const ended = {
       points: 31,

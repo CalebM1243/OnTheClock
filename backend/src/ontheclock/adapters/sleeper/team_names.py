@@ -61,3 +61,16 @@ async def read_team_names(client: SleeperClient, league_id: str, rosters: Any) -
     except (NotFoundError, PlatformUnavailableError, UnexpectedPayloadError):
         return {}
     return team_names_of(users, rosters)
+
+
+def rosters_by_owner(rosters: object) -> dict[str, int]:
+    """Each owner's and co-owner's Sleeper user id -> their roster id."""
+    out: dict[str, int] = {}
+    for roster in rosters if isinstance(rosters, list) else []:
+        if not isinstance(roster, dict) or not isinstance(roster.get("roster_id"), int):
+            continue
+        co_owners: Any = roster.get("co_owners")
+        for owner in [roster.get("owner_id"), *(co_owners if isinstance(co_owners, list) else [])]:
+            if isinstance(owner, str):
+                out[owner] = int(roster["roster_id"])
+    return out
