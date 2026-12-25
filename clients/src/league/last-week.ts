@@ -63,7 +63,9 @@ export async function loadLastWeek(asked: Asked, now: () => number): Promise<Las
     token,
     path,
     async (answer) =>
-      answer.status === 200 ? lastWeekOf((await answer.json()) as WeekStory | LastWeekAnswer, now()) : null,
+      answer.status === 200
+        ? lastWeekOf((await answer.json()) as WeekStory | LastWeekAnswer, now())
+        : null,
     LOAD_TIMEOUT_MS,
   );
   return found !== null && "until" in found ? found : null;
