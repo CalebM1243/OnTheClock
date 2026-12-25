@@ -19,6 +19,7 @@ from pydantic import Field
 
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.domain.models import DomainModel
+from ontheclock.dynasty.current_chart import current_chart
 from ontheclock.dynasty.trade_value import (
     EVEN_LEAD,
     MAX_SIDE_ITEMS,
@@ -27,23 +28,16 @@ from ontheclock.dynasty.trade_value import (
     Chart,
     PickAsset,
     TradeFormat,
-    build_chart,
     check_trade,
     load_chart_file,
 )
-from ontheclock.sessions.advice import (
-    ProjectionStore,
-    ProjectionsUnavailableError,
-    current_draft_season,
-)
+from ontheclock.sessions.advice import ProjectionStore, current_draft_season
 
 router = APIRouter(
     prefix="/api/v1/dynasty",
     tags=["dynasty"],
     dependencies=[Depends(require_token), Depends(limit_client)],
 )
-MIN_LISTED = 50
-"""A payload whose dynasty list places fewer players than this is not used."""
 NOT_READY = "the dynasty list can't be read right now; try again in a minute"
 
 
@@ -130,19 +124,10 @@ async def _chart(request: Request, fmt: TradeFormat) -> tuple[Chart, str]:
     store: ProjectionStore | None = getattr(request.app.state, "projections", None)
     if store is None:
         raise HTTPException(503, NOT_READY)
-    curves = load_chart_file().formats[fmt]
-    drafted = current_draft_season()
-    # Every season's payload carries the platform's current list: the draft season's
-    # first, then the one before (not yet projected, or not readable).
-    for season in (drafted, str(int(drafted) - 1)):
-        try:
-            payload = await store.payload(season)
-        except ProjectionsUnavailableError:
-            continue
-        chart = build_chart(payload.rows, fmt, curves)
-        if len(chart.players) >= MIN_LISTED:
-            return chart, season
-    raise HTTPException(503, NOT_READY)
+    found = await current_chart(store, fmt, current_draft_season())
+    if found is None:
+        raise HTTPException(503, NOT_READY)
+    return found
 
 
 @router.get("/trade-values", response_model=DynastyTradeValues)

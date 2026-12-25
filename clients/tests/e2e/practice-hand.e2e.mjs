@@ -206,6 +206,12 @@ async function main() {
         check(desk.server.picks.at(-1) === "1061", "the right player was entered after the undo");
         // The server restarts and forgets the draft.
         const before = [...desk.server.picks];
+        // The browser's copy is saved just after the page shows a pick: a reload in between
+        // is faster than a person, and finds 60 picks.
+        await page.waitForFunction(() => {
+            const kept = globalThis.localStorage.getItem("ontheclock.practice.hand.v1");
+            return kept && JSON.parse(kept).entered.length === 61;
+        });
         desk.server.hasDraft = false;
         await page.reload();
         await page.getByRole("button", { name: "Start again from your 61 picks" }).click();

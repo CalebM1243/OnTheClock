@@ -34,6 +34,7 @@ import {
   type Window,
 } from "./sheet";
 import { SettingsForm } from "./SettingsForm";
+import { PageTitle } from "../site/PageTitle";
 import { PageHeader } from "../site/PageHeader";
 import { KeyForm } from "../site/KeyForm";
 import { LeagueBar, type LeagueBarProps } from "../site/LeagueBar";
@@ -236,48 +237,80 @@ function StepView(props: StepProps): JSX.Element {
     );
   }
   return (
-    <section class="ots-card cs-noprint" aria-labelledby="cs-title">
-      <h2 id="cs-title">Print a backup sheet</h2>
-      <p>
+    <div class="cs-setup cs-noprint">
+      <PageTitle title="Print a backup sheet">
         One page to print and keep next to you in case the screen or the connection fails: tiers per
         position, who should still be there at each of your picks, and in an auction what to pay.
-      </p>
-      <ModeSwitch mode={props.mode} onMode={props.onMode} />
-      {props.mode === "settings" ? (
-        <>
-          <p class="cs-hint">
-            Players are ordered by Sleeper's ADP for the format; an ESPN room's own list can differ.
-          </p>
-          <LeagueBar
-            setup={props.setup}
-            onChange={props.onSetup}
-            storage={props.storage}
-            {...props.bar}
-          />
-          <SettingsForm setup={props.setup} onSetup={props.onSetup} onMake={props.onSettings} />
-        </>
-      ) : (
-        <form
-          class="otl-form"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void props.onFind();
-          }}
-        >
-          <label>
-            Sleeper draft link or ID
-            <input
-              value={props.text}
-              maxLength={200}
-              autocomplete="off"
-              onInput={(e) => props.onText((e.target as HTMLInputElement).value)}
+      </PageTitle>
+      <PaperPreview />
+      <section class="ots-card" aria-label="Make the sheet">
+        <ModeSwitch mode={props.mode} onMode={props.onMode} />
+        {props.mode === "settings" ? (
+          <>
+            <p class="cs-hint">
+              Players are ordered by Sleeper's ADP for the format; an ESPN room's own list can
+              differ.
+            </p>
+            <LeagueBar
+              setup={props.setup}
+              onChange={props.onSetup}
+              storage={props.storage}
+              {...props.bar}
             />
-          </label>
-          <button type="submit">Find the teams</button>
-        </form>
-      )}
-      <Progress {...props} />
-    </section>
+            <SettingsForm setup={props.setup} onSetup={props.onSetup} onMake={props.onSettings} />
+          </>
+        ) : (
+          <form
+            class="otl-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void props.onFind();
+            }}
+          >
+            <label>
+              Sleeper draft link or ID
+              <input
+                value={props.text}
+                maxLength={200}
+                autocomplete="off"
+                onInput={(e) => props.onText((e.target as HTMLInputElement).value)}
+              />
+            </label>
+            <button type="submit">Find the teams</button>
+          </form>
+        )}
+        <Progress {...props} />
+      </section>
+    </div>
+  );
+}
+
+const PREVIEW: readonly (readonly [string, readonly number[]])[] = [
+  ["QB", [62, 48, 70]],
+  ["RB", [80, 58, 72, 50]],
+  ["WR", [70, 84, 52, 64]],
+  ["TE", [56, 44, 66]],
+  ["K", [50, 62]],
+  ["DEF", [60, 46]],
+];
+
+/** What comes out of the printer, drawn small: the page's three columns and pick table. */
+function PaperPreview(): JSX.Element {
+  return (
+    <div class="cs-paper" aria-hidden="true">
+      <b />
+      <div>
+        {PREVIEW.map(([position, lines]) => (
+          <span key={position} class="ot-hue" data-pos={position}>
+            <strong>{position}</strong>
+            {lines.map((width, i) => (
+              <i key={i} style={{ width: `${width}%` }} />
+            ))}
+          </span>
+        ))}
+      </div>
+      <em />
+    </div>
   );
 }
 
@@ -413,7 +446,9 @@ function PositionCard(props: {
 }): JSX.Element {
   return (
     <section class="cs-pos">
-      <h3>{props.group.position}</h3>
+      <h3 class="ot-hue" data-pos={props.group.position}>
+        {props.group.position}
+      </h3>
       {props.group.tiers.map((tier) => (
         <p key={tier.number} class="cs-tier">
           <b>{tier.number}</b>

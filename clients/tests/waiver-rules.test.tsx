@@ -70,6 +70,7 @@ const ADVICE: WaiverAdvice = {
   smallMoves: false,
   wednesdayForecast: false,
   lockHold: "",
+  keepsPlayers: false,
   irReturns: [],
   lookAgain: null,
   guillotine: null,
@@ -117,7 +118,7 @@ describe("position limits and defensive players", () => {
   });
 });
 
-describe("ESPN's locked roster spots", () => {
+describe("locked roster spots", () => {
   it.each([
     ["ir", /injured reserve has to come out/],
     ["drops", /you would drop have games that have started/],
@@ -125,6 +126,15 @@ describe("ESPN's locked roster spots", () => {
     render(<AdviceView advice={{ ...ADVICE, moves: [], lockHold }} now={0} onRefresh={() => {}} />);
     expect(screen.getByText(why).textContent).toContain("Look again on Tuesday.");
     expect(screen.queryByText(/No add beats your roster/)).toBeNull();
+  });
+
+  it.each(["ir", "drops"] as const)("names Sleeper in a Sleeper league (%s)", (lockHold) => {
+    const go = { platform: "sleeper", leagueId: "1" } as const;
+    const advice = { ...ADVICE, moves: [], lockHold };
+    render(<AdviceView advice={advice} now={0} onRefresh={() => {}} go={go} />);
+    const note = screen.getByText(/Look again on Tuesday/).textContent;
+    expect(note).toContain("Sleeper");
+    expect(note).not.toContain("ESPN");
   });
 
   it("says no add is worth it when the locks aren't the reason", () => {

@@ -143,10 +143,17 @@ describe("DraftRelay handing a Sleeper draft to the server", () => {
     timers.advance(1);
     await settle();
     expect(posted()).toBe(beforeBlock + 1);
+    timers.advance(6_000); // past the follow-ups of the block read
+    await settle();
+    const beforeDraft = posted();
+    relay.received(page, { kind: "draftSeen" }); // the feeder reads the draft at once
+    timers.advance(1);
+    await settle();
+    expect(posted()).toBe(beforeDraft + 1);
     relay.disconnected(page);
     timers.advance(60_000);
     await settle();
-    expect(posted()).toBe(beforeBlock + 1);
+    expect(posted()).toBe(beforeDraft + 1);
   });
 
   it("tells the page the server's origin and the feed's state, and again when the feed's state changes", async () => {

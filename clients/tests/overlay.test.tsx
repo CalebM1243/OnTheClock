@@ -726,6 +726,16 @@ describe("Overlay: the player on the block in a Sleeper auction", () => {
     expect(blockSeen()).toBe(3);
   });
 
+  it("tells the worker when the page says the draft it shows changed", async () => {
+    const r = rig();
+    r.storage.data = { slots: { "123": 7 } };
+    await r.start();
+    const port = r.port;
+    r.overlay.draftSeen("999");
+    r.overlay.draftSeen("123");
+    expect(port.said.filter((m) => m.kind === "draftSeen")).toHaveLength(1);
+  });
+
   it("leaves out a late answer about the last draft's block", async () => {
     const answers = new Map<string, (draft: unknown) => void>();
     extraDeps = {

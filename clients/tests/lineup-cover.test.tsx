@@ -70,6 +70,7 @@ function advice(...moves: WaiverMove[]): WaiverAdvice {
     smallMoves: false,
     wednesdayForecast: false,
     lockHold: "",
+    keepsPlayers: false,
     irReturns: [],
     lookAgain: null,
     guillotine: null,

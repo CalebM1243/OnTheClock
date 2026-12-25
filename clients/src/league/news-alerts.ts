@@ -143,8 +143,12 @@ function watchText(
 /** Why a fix only counts from next week: a claim runs later; anyone else has played. */
 function nextWeek(move: WaiverMove): string {
   if (!move.fromNextWeek) return "";
-  const played = move.addable !== "claim" && move.addable !== "no";
-  return `, from next week${played ? ` (${move.add.name}'s game has started)` : ""}`;
+  if (move.addable === "claim" || move.addable === "no") return ", from next week";
+  const why =
+    move.add.projected === 0
+      ? `nothing expected from ${move.add.name} this week`
+      : `${move.add.name}'s game has started`;
+  return `, from next week (${why})`;
 }
 
 /** The first sentence for a player who is ruled out: it follows where he sits in the

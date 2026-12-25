@@ -148,10 +148,10 @@ def get_service_of(app: FastAPI) -> RewindService:
 
 
 def drafts_under_way(app: FastAPI) -> int:
-    """Drafts the server follows now, Sleeper and ESPN (as /healthz counts them)."""
+    """Drafts the server follows now, Sleeper, ESPN and Yahoo (as /healthz counts them)."""
     return sum(
         channels.drafts_under_way()
-        for name in ("live_channels", "espn_channels")
+        for name in ("live_channels", "espn_channels", "yahoo_channels")
         if (channels := getattr(app.state, name, None)) is not None
     )
 

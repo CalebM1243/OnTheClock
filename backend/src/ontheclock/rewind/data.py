@@ -4,8 +4,9 @@
 * ``projections.json``: Sleeper's season projections. Saved the first time a rewind
   needs them and **never replaced**: the rewind must keep using the payload it checked.
 * ``stats.json`` and ``weekly/<season>-wNN.json``: the season's real stats, as a whole
-  and week by week. A finished week's file is kept; the season's file and the weeks of
-  a season still being played are read again after :data:`REFRESH_S`.
+  and week by week. While the season is played, the totals and the last week played are
+  read again after :data:`REFRESH_S`. Once it is over, all of them are read one more
+  time and then kept; ``final.json`` marks that this was done.
 * ``pack/``: what only the crawl corpus knows, uploaded by the operator
   (``ontheclock backtest rewind-pack``, then ``ontheclock admin rewind push``):
   ``adp-book.json``, the season's ADP tables week by week (each draft gets the one from
@@ -50,6 +51,7 @@ LEAK_GAP = 0.15
 """As ``backtest adp-check``: projections that rank a position's season this much
 better than the ADP beside them, in two positions or more, know how it went."""
 ADP_KEY = "adp_ppr"
+FINAL = "final.json"
 PACK = "pack"
 BOOK = "adp-book.json"
 MODEL_FILES = ("archetypes.json", "report.json")
@@ -114,22 +116,27 @@ async def ensure_season(
 ) -> None:
     """Saves what is missing (or stale) of ``season``'s payloads under ``root``.
     ``weeks_played``: regular-season weeks with final stats (up to :data:`WEEKS`);
-    ``finished``: the season is over, so its files never change again."""
+    ``finished``: the season is over, so its stats are read once more and then kept."""
     folder = season_dir(root, season)
     projections = folder / "projections.json"
     if not projections.is_file():
         _write(projections, await source.projections(season))
     stats = folder / "stats.json"
-    if not stats.is_file() or (not finished and not _fresh(stats, now())):
+    final = folder / FINAL
+    # Files saved while the season ran miss its last games and later corrections.
+    settle = finished and not final.is_file()
+    if settle or not stats.is_file() or (not finished and not _fresh(stats, now())):
         _write(stats, await source.stats(season))
     last = min(weeks_played, WEEKS)
     for week in range(1, last + 1):
         path = week_file(root, season, week)
         # A week's stats can still be corrected in the days after it: the last week
         # played is read again until the season is over.
-        if path.is_file() and (finished or week < last or _fresh(path, now())):
+        if path.is_file() and not settle and (finished or week < last or _fresh(path, now())):
             continue
         _write(path, await source.week_stats(season, week))
+    if settle:
+        _write(final, {})  # only after every read worked: a failed one is tried again
 
 
 # -------------------------------------------------------------------- loading

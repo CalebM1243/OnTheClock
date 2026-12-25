@@ -6,6 +6,7 @@
  * sent on the platform.
  */
 import { Stale } from "./Stale";
+import { PicturesFrom } from "./pics";
 import type { JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
@@ -751,6 +752,10 @@ export const tradeTab: LeagueTab = {
   id: "trade",
   label: "Trade analyzer",
   short: "Trades",
-  panel: (props) => <TradePanel {...props} />,
+  panel: (props) => (
+    <PicturesFrom platform={props.platform}>
+      <TradePanel {...props} />
+    </PicturesFrom>
+  ),
   css: ANALYZER_CSS,
 };

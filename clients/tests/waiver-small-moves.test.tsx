@@ -63,6 +63,7 @@ function view(extra: Partial<WaiverAdvice>): void {
     smallMoves: false,
     wednesdayForecast: false,
     lockHold: "",
+    keepsPlayers: false,
     ...extra,
   };
   render(<AdviceView advice={advice} now={0} onRefresh={() => undefined} />);
@@ -76,7 +77,7 @@ describe("smaller waiver moves", () => {
     view({ smallMoves: true, wednesdayForecast: true });
     expect(screen.getByText(forecast)).toBeTruthy();
     expect(screen.getAllByText(/small gain/)).toHaveLength(1);
-    expect(screen.getByText(/\+2\.4 pts/).textContent).toContain("small gain");
+    expect(screen.getByText(/\+2\.4 pts/).parentElement?.textContent).toContain("small gain");
     expect(screen.getByText(unproven)).toBeTruthy();
   });
 
