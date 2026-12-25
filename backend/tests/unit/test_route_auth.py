@@ -114,6 +114,7 @@ SAMPLES = (
     "1",
     "0" * 16,
     "espn-" + "0" * 32,
+    "yahoo-" + "0" * 32,
     "practice-" + "0" * 32,
     "someone",
     "sleeper",

@@ -1206,7 +1206,7 @@ export interface PairOut {
   readonly winsB: number;
 }
 
-export const Platform_VALUES = ["sleeper", "espn"] as const;
+export const Platform_VALUES = ["sleeper", "espn", "yahoo"] as const;
 export type Platform = (typeof Platform_VALUES)[number];
 
 export interface PlayerOdds {
