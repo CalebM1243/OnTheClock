@@ -26,7 +26,7 @@ from ontheclock.inseason.seasons import LeagueKindCode, LeagueSeason
 from ontheclock.luck.compute import Standing, luck_of
 from ontheclock.transactions.draft import DraftCard, grade_draft, picks_of
 from ontheclock.transactions.extras import beside_players, extras_of
-from ontheclock.transactions.grade import grade_season
+from ontheclock.transactions.grade import Move, Report, SeasonData, grade_season
 from ontheclock.transactions.regret import regret_of
 from ontheclock.transactions.report import Card, card_of
 from ontheclock.transactions.season import season_input, sleeper_schedule
@@ -152,6 +152,36 @@ class TransactionService:
         except (NotFoundError, UnexpectedPayloadError, PlatformUnavailableError):
             return None, None  # the report card still works without the draft
 
+    async def _grade(
+        self,
+        data: SeasonData,
+        moves: list[Move],
+        season: LeagueSeason,
+        names: Mapping[str, str],
+        teams: Mapping[str, str],
+    ) -> tuple[Report, DraftCard | None]:
+        """The season's moves and its draft, graded. One league at a time (the reads are
+        not held)."""
+        draft = season.draft
+        async with self._lock:
+            report = await asyncio.to_thread(grade_season, data, moves)
+            if draft is None:
+                return report, None
+            graded = await asyncio.to_thread(
+                grade_draft,
+                data,
+                picks_of(draft),
+                names,
+                auction=draft.type == "auction",
+                out=_knocked_out(season),
+            )
+        if graded is None:
+            return report, None
+        clubs = {p.player: teams[p.player] for p in graded.picks if p.player in teams}
+        dynasty = season.kind is LeagueKindCode.DYNASTY
+        only = season.season if dynasty else None
+        return report, replace(graded, clubs=clubs, only_season=only)
+
     async def _read(self, league_id: str) -> Card:
         league = obj(await self._client.get_raw(f"/league/{league_id}"))
         season = str(league.get("season") or "")
@@ -186,24 +216,7 @@ class TransactionService:
             raise TransactionsNotReadyError(str(exc)) from exc
         if not data.rosters:
             raise TransactionsNotReadyError("no week has been played yet")
-        draft = league_season.draft
-        graded = None
-        async with self._lock:  # one league graded at a time (the reads are not held)
-            report = await asyncio.to_thread(grade_season, data, moves_in)
-            if draft is not None:
-                graded = await asyncio.to_thread(
-                    grade_draft,
-                    data,
-                    picks_of(draft),
-                    names,
-                    auction=draft.type == "auction",
-                    out=_knocked_out(league_season),
-                )
-        if graded is not None:
-            clubs = {p.player: teams[p.player] for p in graded.picks if p.player in teams}
-            dynasty = league_season.kind is LeagueKindCode.DYNASTY
-            only = league_season.season if dynasty else None
-            graded = replace(graded, clubs=clubs, only_season=only)
+        report, graded = await self._grade(data, moves_in, league_season, names, teams)
 
         def about(player: str) -> tuple[str | None, str | None]:
             return positions.get(player), teams.get(player)
