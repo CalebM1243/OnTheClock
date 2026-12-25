@@ -519,10 +519,11 @@ describe("the page of all leagues", () => {
     visit(at, false);
     await vi.advanceTimersByTimeAsync(10_000);
     fireEvent.click(screen.getByRole("button", { name: "Switch league" }));
-    fireEvent.click(screen.getByRole("button", { name: /All your leagues/ }));
-    await vi.advanceTimersByTimeAsync(100);
+    // The menu's choice and the page behind it are loaded when asked for.
+    const all = await vi.waitFor(() => screen.getByRole("button", { name: /All your leagues/ }));
+    fireEvent.click(all);
+    await vi.waitFor(() => expect(names()).toEqual(["One", "Two"]));
     expect(screen.getByRole("heading", { level: 1, name: "Your leagues" })).toBeTruthy();
-    expect(names()).toEqual(["One", "Two"]);
   });
 });
 
