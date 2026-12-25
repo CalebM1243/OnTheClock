@@ -69,6 +69,12 @@ export const DYNASTY_CSS = `
 .otdy-bar { display: inline-block; width: 80px; height: 4px; border-radius: 2px; background: var(--ot-line); overflow: hidden; }
 .otdy-bar i { display: block; height: 100%; background: var(--ot-accent-mark); }
 .otdy-short { display: none; }
+/* Wide enough for a long bar: it fills the row from beside the name to the number. */
+@media (min-width: 700px) {
+  .otdy-valcell { width: 55%; }
+  .otdy-list .otdy-worth { display: flex; align-items: center; gap: var(--ot-space-4); }
+  .otdy-worth .otdy-bar { flex: 1 1 auto; height: 6px; } .otdy-worth strong { order: 1; min-width: 3ch; }
+}
 @media (max-width: 520px) {
   .otdy-list .op-cell, .otdy-list .op-name { white-space: normal; overflow-wrap: anywhere; }
   .otdy-valcell { width: 72px; }

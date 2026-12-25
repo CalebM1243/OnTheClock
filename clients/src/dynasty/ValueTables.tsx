@@ -102,10 +102,12 @@ function PlayerRows(props: {
               />
             </td>
             <td class="otdy-valcell">
-              <strong>{p.value.toFixed(0)}</strong>
-              <span class="otdy-bar" aria-hidden="true">
-                <i style={{ width: `${Math.round((p.value / topValue) * 100)}%` }} />
-              </span>
+              <div class="otdy-worth">
+                <strong>{p.value.toFixed(0)}</strong>
+                <span class="otdy-bar" aria-hidden="true">
+                  <i style={{ width: `${Math.round((p.value / topValue) * 100)}%` }} />
+                </span>
+              </div>
             </td>
           </tr>
         ))}

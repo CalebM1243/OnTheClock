@@ -55,7 +55,7 @@ export const STATS_CSS = `
 /* In a sentence it keeps the lines evenly apart. */
 p > .ots-source { display: inline; margin-top: 0; padding: 5px 0; }
 @media (pointer: coarse) { .ots-source, p > .ots-source { padding: 15px 0; } }
-.ots-two { display: grid; grid-template-columns: 1fr; gap: var(--ot-space-4); }
+.ots-two { display: grid; grid-template-columns: 1fr; gap: var(--ot-space-4); align-items: start; }
 @media (min-width: 900px) { .ots-two { grid-template-columns: 1fr 1fr; } }
 .ots-highlights { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--ot-space-4); }
 .ots-hl-value { display: block; margin-bottom: var(--ot-space-2); font: 700 var(--ot-text-title)/1 var(--ot-font-head); color: var(--ot-text); font-variant-numeric: tabular-nums; }

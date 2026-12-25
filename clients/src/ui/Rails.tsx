@@ -10,7 +10,7 @@ import type { OpponentRow, OpponentsView } from "../core/view";
 import { LikelyChips } from "./words";
 
 /** From these widths there is room for the team, and then for the other teams too. */
-const TEAM_FROM = "(min-width: 1040px) and (min-height: 480px)";
+const TEAM_FROM = "(min-width: 1000px) and (min-height: 480px)";
 const BOTH_FROM = "(min-width: 1280px) and (min-height: 480px)";
 
 export type Rails = "none" | "team" | "both";

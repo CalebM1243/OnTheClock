@@ -8,7 +8,7 @@
  * pages already use for the frame, header and card.
  */
 import { PIECES_CSS } from "./pieces";
-import { SITE_NAV_CSS } from "../ui/SiteNav";
+import { SIDEWAYS, SITE_NAV_CSS } from "../ui/SiteNav";
 import { RESET_CSS, TOKENS_CSS } from "./tokens";
 import { WIDE_CSS } from "./wide";
 
@@ -25,6 +25,11 @@ ${RESET_CSS}
 @media (max-width: 720px) {
   .ots-header .ots-logoline { flex: 1 1 0; min-width: 0; white-space: nowrap; }
   .ots-header { padding-bottom: var(--ot-space-2); }
+}
+/* A phone on its side: the page's head takes as little height as fingers allow. */
+@media ${SIDEWAYS} {
+  .ots-frame { gap: var(--ot-space-2); padding-top: env(safe-area-inset-top, 0px); }
+  .ots-header { min-height: 48px; box-sizing: border-box; padding-bottom: 0; margin-bottom: 0; }
 }
 .ots-pages { display: flex; flex-wrap: wrap; gap: 2px; margin: calc(-1 * var(--ot-space-1)) 0 0; }
 .ots-pages a { display: inline-flex; align-items: center; min-height: var(--ot-control); padding: 0 var(--ot-space-3); border-bottom: 2px solid transparent; color: var(--ot-muted); font-size: var(--ot-text-sm); font-weight: 600; text-decoration: none; white-space: nowrap; }
@@ -219,7 +224,8 @@ const LEAGUE_BAR = `
 @media (max-width: 520px) { .ots-league { padding: 6px var(--ot-space-1) 6px var(--ot-space-3); } .ots-league-line strong { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); } .ots-league-line > div { position: relative; } .ots-league-line button { border-color: transparent; background: none; box-shadow: none; color: var(--ot-link); } }
 .ots-league-note { margin: 0; font-size: var(--ot-text-sm); color: var(--ot-muted); }
 .ots-league-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: var(--ot-space-3); padding-bottom: var(--ot-space-2); }
-.ots-league-form label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; }
+.ots-league-form label { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-weight: 600; }
+:is(#app, .ots-frame) .ots-league-form select { width: 100%; min-width: 0; }
 .ots-league-fill { display: flex; flex-direction: column; gap: var(--ot-space-2); border-top: 1px solid var(--ot-line); padding-top: var(--ot-space-3); }
 .ots-league-fill form { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: var(--ot-space-2); align-items: end; }
 .ots-league-fill label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; }

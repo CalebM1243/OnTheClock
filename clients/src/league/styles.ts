@@ -1,7 +1,8 @@
 /** The League page's shared styles (each tab adds its own, see tabs.ts), over the
  * shared site look (site/base.ts). The keeper and cheat sheet pages reuse the form,
  * table and button rules here. */
-import { WIDE_FROM } from "../site/wide";
+import { TWO_FROM, WIDE_FROM } from "../site/wide";
+import { SIDEWAYS } from "../ui/SiteNav";
 import { PLAYER_PIC_CSS } from "../ui/player-pic.styles";
 import { NEWS_CSS } from "./news.styles";
 import { TEAM_CSS } from "./team.styles";
@@ -69,6 +70,22 @@ export const LEAGUE_CSS = `
 .otl-bar-text p strong { margin-right: var(--ot-space-1); font-weight: 650; color: var(--ot-text); }
 .otl-bar-text p span { display: inline-block; max-width: 100%; color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .otl-bar-line .ot-btn { flex: none; }
+/* A phone on its side: the page's name, the league and "Switch league" on one line. */
+@media ${SIDEWAYS} {
+  /* "Back to More" stands right under the tabs, where "More" leads to the same list. */
+  .ots-frame .otl-stick ~ .otl-back { display: none; }
+  /* "Back to All leagues" keeps its place, at the start of the line. */
+  .otl-bar { flex-flow: row wrap; align-items: center; }
+  .ots-frame .otl-bar > .otl-back { align-self: center; margin-block: 0; }
+  .otl-bar > .otl-bar-line { flex: 1 1 0; min-width: 0; }
+  .otl-bar > .ots-card { flex: 0 0 100%; min-width: 0; }
+  .otl-bar-line { flex-wrap: nowrap; }
+  .otl-bar-text { flex: 1 1 0; flex-flow: row wrap; align-items: baseline; gap: 0 var(--ot-space-3); }
+  .otl-bar-text > h1 { flex: none; white-space: nowrap; }
+  .otl-bar-text > p { flex: 1 1 0; min-width: 0; min-height: 0 !important; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* How old an ESPN read is goes under them: beside them it leaves the name no room. */
+  .otl-bar-text > .otl-old-read { flex: 0 0 100%; }
+}
 .otl-chooser { display: flex; flex-direction: column; gap: var(--ot-space-3); }
 .otl-find { display: grid; grid-template-columns: 1fr auto; gap: var(--ot-space-3); align-items: end; }
 .otl-find label { display: flex; flex-direction: column; gap: var(--ot-space-1); min-width: 0; }
@@ -112,7 +129,7 @@ export const LEAGUE_CSS = `
 .otl-menu-text { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; gap: 2px; }
 .otl-menu-tile { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; width: 40px; height: 40px; border-radius: var(--ot-radius-md); background: var(--ot-inset); color: var(--ot-accent-mark); }
 .otl-menu-go { display: inline-flex; flex: 0 0 auto; color: var(--ot-muted); }
-@media ${WIDE_FROM} {
+@media ${TWO_FROM} {
   .otl-menu.otl-menu { gap: var(--ot-space-6); padding: var(--ot-space-5); }
   .otl-menu ul { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--ot-space-2); margin: 0 calc(-1 * var(--ot-space-3)); }
   .ots-frame .otl-menu button { height: 100%; padding: var(--ot-space-3); border: 0; border-radius: var(--ot-radius-md); }

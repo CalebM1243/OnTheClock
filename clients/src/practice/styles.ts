@@ -106,7 +106,7 @@ export const PRACTICE_CSS = `
 @media (min-width: 861px) {
   .otp-board { height: calc(100dvh - 24px); overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--ot-line) transparent; }
   .otp-board > * { flex-shrink: 0; }
-  .otp-board > .otp-players { flex: 1 1 auto; min-height: 200px; max-height: none; }
+  .otp-board > .otp-players { flex: 1 1 auto; min-height: min(420px, 50dvh); max-height: none; }
 }
 /* With room to spare the team and the latest picks get their own column, on the left. */
 @media (min-width: 1240px) {

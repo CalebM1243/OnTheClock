@@ -130,7 +130,7 @@ section.otl-danger { border: 2px solid var(--ot-bad); }
   /* What follows a name stays together: where it does not fit, it all goes under the name. */
   .otl-row-words .op-meta { flex-shrink: 0; max-width: 100%; }
 }
-@media (min-width: 900px) { .otl-rows { display: grid; grid-template-columns: 1fr 1fr; column-gap: var(--ot-space-8); } }
+@media (min-width: 700px) { .otl-rows { display: grid; grid-template-columns: 1fr 1fr; column-gap: var(--ot-space-8); } }
 .otl-seat-who { min-width: 0; }
 .otl-notes > * { margin: 0 0 var(--ot-space-2); font-size: var(--ot-text-sm); color: var(--ot-muted); }
 .otl-alertlink { background: none; border: 0; padding: 0 var(--ot-space-1); min-height: 44px; flex: none; color: var(--ot-link); font: inherit; font-size: var(--ot-text-sm); text-decoration: underline; cursor: pointer; }

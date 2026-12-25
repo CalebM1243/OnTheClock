@@ -108,6 +108,9 @@ export function sectionOf(page: SitePage | null): SiteSection | null {
   return SITE_PAGES.find((section) => section.pages.some((p) => p.page === page)) ?? null;
 }
 
+/** A phone on its side: little height for anything over the page. */
+export const SIDEWAYS = "(min-width: 641px) and (max-height: 450px)";
+
 /** CSS for the menu; each page adds it to its own styles. */
 export const SITE_NAV_CSS = `
 .ot-sitenav { display: flex; flex-wrap: wrap; gap: 2px; font-size: var(--ot-text-sm); max-width: 100%; }
