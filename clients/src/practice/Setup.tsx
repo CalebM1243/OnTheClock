@@ -2,6 +2,7 @@
 import type { JSX } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 
+import { useAccountProbe } from "../site/account-probe";
 import type { LeagueSetup } from "../site/league-setup";
 import { GetExtension } from "../ui/GetExtension";
 
@@ -282,6 +283,32 @@ function bodyFor(
   return own;
 }
 
+/** Two or three short choices as real radio buttons: one Tab stop for the group, the arrow
+ * keys move and choose, as in any other app. The labels are styled as a segmented control. */
+function RadioChoice<T extends string | boolean>(props: {
+  readonly name: string;
+  readonly label: string;
+  readonly value: T;
+  readonly options: readonly (readonly [T, string])[];
+  readonly onChange: (value: T) => void;
+}): JSX.Element {
+  return (
+    <div class="otp-modes ot-seg" role="radiogroup" aria-label={props.label}>
+      {props.options.map(([value, label]) => (
+        <label key={label} class={props.value === value ? "otp-mode otp-on" : "otp-mode"}>
+          <input
+            type="radio"
+            name={props.name}
+            checked={props.value === value}
+            onChange={() => props.onChange(value)}
+          />
+          {label}
+        </label>
+      ))}
+    </div>
+  );
+}
+
 /** Who makes the other teams' picks: the computer, or the person from the real room. */
 function WhoPicks(props: {
   readonly byHand: boolean;
@@ -289,25 +316,16 @@ function WhoPicks(props: {
 }): JSX.Element {
   return (
     <div class="otp-who">
-      <div class="otp-modes ot-seg" role="radiogroup" aria-label="Who makes the picks">
-        {(
-          [
-            [false, "Computer teams pick"],
-            [true, "I enter every pick"],
-          ] as const
-        ).map(([value, label]) => (
-          <button
-            type="button"
-            key={label}
-            role="radio"
-            aria-checked={props.byHand === value}
-            class={props.byHand === value ? "otp-mode otp-on" : "otp-mode"}
-            onClick={() => props.onChange(value)}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      <RadioChoice
+        name="otp-who"
+        label="Who makes the picks"
+        value={props.byHand}
+        options={[
+          [false, "Computer teams pick"],
+          [true, "I enter every pick"],
+        ]}
+        onChange={props.onChange}
+      />
       {props.byHand ? (
         <p class="otp-note">
           The backup for a draft room the page can't read, or a draft held in person. You type each
@@ -326,25 +344,16 @@ function InLeague(props: {
   readonly onChange: (inLeague: boolean) => void;
 }): JSX.Element {
   return (
-    <div class="otp-modes ot-seg" role="radiogroup" aria-label="Practice with">
-      {(
-        [
-          [true, "This league's managers"],
-          [false, "Your league's settings"],
-        ] as const
-      ).map(([value, label]) => (
-        <button
-          type="button"
-          key={label}
-          role="radio"
-          aria-checked={props.inLeague === value}
-          class={props.inLeague === value ? "otp-mode otp-on" : "otp-mode"}
-          onClick={() => props.onChange(value)}
-        >
-          {label}
-        </button>
-      ))}
-    </div>
+    <RadioChoice
+      name="otp-in-league"
+      label="Practice with"
+      value={props.inLeague}
+      options={[
+        [true, "This league's managers"],
+        [false, "Your league's settings"],
+      ]}
+      onChange={props.onChange}
+    />
   );
 }
 
@@ -499,15 +508,30 @@ export function StartProblem(props: {
 
 const SCORING = { ppr: "PPR", half: "half PPR", std: "standard" } as const;
 
-/** Start, or for a league that can't be copied, what is offered in its place. */
+/** Who the other teams are, under the button. */
+function About(): JSX.Element {
+  return (
+    <p class="otp-about">
+      The other teams draft the way our pick model expects people to. In an auction, they bid the
+      way real rooms pay.
+    </p>
+  );
+}
+
+/** Start, or for a league that can't be copied, what is offered in its place. Signed out
+ * (with Google on) the button says what a press leads to (#1130); the league's settings are
+ * saved in the browser, so they are still there after the sign-in. */
 function StartButton(props: {
-  readonly disabled: boolean;
+  readonly api: Client;
   readonly busy: boolean;
+  readonly disabled: boolean;
   readonly cant: CantCopy | null;
   readonly scoring: PracticeSettings["scoring"];
 }): JSX.Element {
+  const probe = useAccountProbe();
+  const signedOut = probe?.google === true && !probe.signedIn && props.api.token === "";
   const { cant } = props;
-  const words = cant === null ? "Start the practice draft" : `Practice with ${cant.teams} teams`;
+  const start = cant === null ? "Start the practice draft" : `Practice with ${cant.teams} teams`;
   return (
     <>
       {cant === null ? null : (
@@ -516,19 +540,9 @@ function StartButton(props: {
         </p>
       )}
       <button type="submit" disabled={props.disabled}>
-        {props.busy ? "The other teams are drafting…" : words}
+        {props.busy ? "The other teams are drafting…" : signedOut ? "Sign in and start" : start}
       </button>
     </>
-  );
-}
-
-/** Who the other teams are, under the button. */
-function About(): JSX.Element {
-  return (
-    <p class="otp-about">
-      The other teams draft the way our pick model expects people to. In an auction, they bid the
-      way real rooms pay.
-    </p>
   );
 }
 
@@ -611,7 +625,13 @@ export function SetupForm(props: {
       {asking ? (
         <KeptConfirm kept={kept} onYes={() => void start()} onNo={() => setAsking(false)} />
       ) : null}
-      <StartButton disabled={!ready || busy} busy={busy} cant={cant} scoring={settings.scoring} />
+      <StartButton
+        api={props.api}
+        busy={busy}
+        disabled={!ready || busy}
+        cant={cant}
+        scoring={settings.scoring}
+      />
       <About />
     </form>
   );

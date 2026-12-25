@@ -24,7 +24,7 @@ export function MoreList(
     <section class="ots-card otl-menu" aria-labelledby={MORE_TITLE_ID}>
       {moreGroups(guillotine).map((group) => (
         <div key={group.title} class="otl-menu-group">
-          <h3>{group.title}</h3>
+          <h2>{group.title}</h2>
           <ul>
             {group.items.map(({ tab, about, icon }) => (
               <li key={tab.id}>
@@ -51,20 +51,5 @@ export function MoreList(
         </div>
       ))}
     </section>
-  );
-}
-
-/** The way back from a page to the one it was opened from: "‹ More", "‹ All leagues". */
-export function Back(props: { readonly to: string; readonly onBack: () => void }): JSX.Element {
-  return (
-    <button
-      type="button"
-      class="ot-btn otl-back"
-      aria-label={`Back to ${props.to}`}
-      onClick={props.onBack}
-    >
-      <Icon name="chevron-left" />
-      {props.to}
-    </button>
   );
 }

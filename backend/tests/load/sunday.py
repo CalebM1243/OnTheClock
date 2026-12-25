@@ -29,6 +29,15 @@ from tests.espn_replay import load
 SEASON = "2026"
 WEEK = 16
 """The Sunday: week 16 of 2026 (27 December)."""
+BRACKET = [
+    {"r": 1, "m": 1, "t1": 4, "t2": 5, "w": 4, "l": 5},
+    {"r": 1, "m": 2, "t1": 3, "t2": 6, "w": 3, "l": 6},
+    {"r": 2, "m": 3, "t1": 1, "t2": 4, "t2_from": {"w": 1}, "w": None, "l": None},
+    {"r": 2, "m": 4, "t1": 2, "t2": 3, "t2_from": {"w": 2}, "w": None, "l": None},
+    {"r": 3, "m": 5, "t1": None, "t2": None, "t1_from": {"w": 3}, "t2_from": {"w": 4},
+     "w": None, "l": None, "p": 1},
+]  # fmt: skip
+"""Every league's playoffs: week 16 is the semifinals."""
 TEAMS = 12
 LEAGUE_BASE = 1_190_000_000_000_000_000
 USER_BASE = 770_000_000_000
@@ -293,7 +302,8 @@ class Template:
 
 _USER_LEAGUES = re.compile(r"^/user/(\d+)/leagues/nfl/(\d{4})$")
 _LEAGUE = re.compile(
-    r"^/league/(\d+)(?:/(users|rosters|drafts|traded_picks|matchups/\d+|transactions/\d+))?$"
+    r"^/league/(\d+)(?:/(users|rosters|drafts|traded_picks|winners_bracket|matchups/\d+"
+    r"|transactions/\d+))?$"
 )
 _DRAFT = re.compile(r"^/draft/(\d+)(?:/(picks|traded_picks))?$")
 
@@ -426,6 +436,8 @@ class SundaySleeper(FakeSleeper):
             return json.dumps(t.rosters_json(n)).encode()
         if what == "drafts":
             return json.dumps([t.draft_json(n)]).encode()
+        if what == "winners_bracket":
+            return json.dumps(BRACKET).encode()
         if what == "traded_picks":
             return b"[]"
         kind, _, week = what.partition("/")

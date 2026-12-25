@@ -187,6 +187,69 @@ describe("transactions", () => {
     expect(screen.getAllByRole("list", { name: /Net starting/ }).length).toBe(1);
   });
 
+  const show = (card: TransactionCard): void => {
+    const fetch: LeagueFetch = () => Promise.resolve(answer(200, card));
+    render(
+      <Transactions
+        serverUrl="https://example.test"
+        fetch={fetch}
+        token={TOKEN}
+        platform="sleeper"
+        leagueId={LEAGUE}
+        onKey={() => undefined}
+      />,
+    );
+  };
+
+  it("does not list a move that only dropped a player as a pickup", async () => {
+    const [, pickup] = CARD.moves;
+    const [mine] = pickup!.sides;
+    show({ ...CARD, moves: [{ ...pickup!, sides: [{ ...mine!, gets: [], gives: ["Dan"] }] }] });
+    expect(await screen.findByText("No pickups yet.")).toBeTruthy();
+    expect(screen.queryByText("A pickup")).toBeNull();
+    expect(screen.queryByText("Best pickup")).toBeNull();
+  });
+
+  it("says picks and waiver money changed hands and names no winner", async () => {
+    const [trade] = CARD.moves;
+    const [mine, theirs] = trade!.sides;
+    const sides = [mine!, { ...theirs!, gets: [] }];
+    for (const [extra, note, nothing] of [
+      [{ picks: 2 }, "Also traded, but not in the points: 2 draft picks.", "draft picks"],
+      [{ picks: 1 }, "Also traded, but not in the points: 1 draft pick.", "draft picks"],
+      [{ money: true }, "Also traded, but not in the points: waiver money.", "waiver money"],
+      [
+        { picks: 2, money: true },
+        "Also traded, but not in the points: 2 draft picks and waiver money.",
+        "draft picks and waiver money",
+      ],
+    ] as const) {
+      show({ ...CARD, moves: [{ ...trade!, ...extra, sides }] });
+      expect(await screen.findByText(note)).toBeTruthy();
+      expect(screen.getByText(nothing)).toBeTruthy();
+      expect(screen.queryByText("nothing")).toBeNull();
+      expect(screen.queryByText(/won the trade|Even trade|Team 3 won/)).toBeNull();
+      cleanup();
+    }
+  });
+
+  it("says how many trades have no grade", async () => {
+    for (const [ungradedTrades, text] of [
+      [
+        1,
+        "1 more trade was for draft picks or waiver money only, or between three or more teams, so it has no grade.",
+      ],
+      [
+        2,
+        "2 more trades were for draft picks or waiver money only, or between three or more teams, so they have no grade.",
+      ],
+    ] as const) {
+      show({ ...CARD, ungradedTrades });
+      expect(await screen.findByText(text)).toBeTruthy();
+      cleanup();
+    }
+  });
+
   it("says '1 played week' after one week and '2 played weeks' after two", async () => {
     for (const [weeksGraded, text] of [
       [1, /Graded on 1 played week\./],

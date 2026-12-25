@@ -169,6 +169,12 @@ describe("the Auto-subs block", () => {
 });
 
 describe("the Lineup tab's words", () => {
+  it("never calls a best ball team's set lineup the best one", () => {
+    const text = view({ ...QUIET, bestBall: true });
+    expect(text).toContain("Sleeper counts your best lineup by itself");
+    expect(text).not.toContain("already has the most projected points");
+  });
+
   it("says what a doubtful player counts for, beside the number shown", () => {
     const hurt = { ...p("Doubt", 14, "Questionable"), counted: 8.8 };
     const text = view({

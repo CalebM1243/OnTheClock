@@ -23,6 +23,46 @@ const watchdog = setTimeout(() => {
     process.exit(2);
 }, 120_000);
 
+/** A made-up board of two tiers, so that the position buttons are shown. */
+const board = {
+    season: "2027",
+    standsInFor: null,
+    unread: false,
+    source: "madeup",
+    teams: 12,
+    ppr: 1,
+    passTd: 4,
+    superflex: false,
+    listField: "adp_ppr",
+    researchUsed: false,
+    adpDays: 7,
+    historyDays: 8,
+    replacement: {},
+    players: Array.from({ length: 8 }, (_, i) => ({
+        playerId: `sleeper:${i + 1}`,
+        name: `Player ${i + 1}`,
+        position: ["QB", "RB", "WR", "TE"][i % 4],
+        team: "KC",
+        points: 300 - i,
+        value: 120 - i * 3,
+        valueRank: i + 1,
+        overallTier: i < 4 ? 1 : 2,
+        positionTier: 1,
+        adp: i + 1,
+        adpGap: 0,
+        label: null,
+        adpChange: null,
+        injury: null,
+    })),
+};
+/** What the pages' own server calls get back; anything else is an empty answer. */
+function answer(url) {
+    const path = new URL(url).pathname;
+    if (path.endsWith("/stats")) return scoreboard;
+    if (path.endsWith("/board/notes")) return "[]";
+    return path.endsWith("/board") ? JSON.stringify(board) : "{}";
+}
+
 /** The chosen button's background or border differs from every other button's. */
 async function standsOut(page, chosen, others, what) {
     const look = (selector) =>
@@ -77,9 +117,7 @@ async function main() {
                     route.fulfill({
                         status: 200,
                         contentType: "application/json",
-                        body: new URL(route.request().url()).pathname.endsWith("/stats")
-                            ? scoreboard
-                            : "{}",
+                        body: answer(route.request().url()),
                     }),
                 );
                 await page.goto(url);
@@ -96,20 +134,35 @@ async function main() {
             );
             await panel.close();
 
-            const board = await open(at(dashboard, "/board/index.html"));
+            const prep = await open(at(dashboard, "/board/index.html"));
             await standsOut(
-                board,
+                prep,
                 '.otb-views button[aria-pressed="true"]',
                 '.otb-views button[aria-pressed="false"]',
                 `${colorScheme}: segmented control`,
             );
             await standsOut(
-                board,
+                prep,
                 '.ots-pages a[aria-current="page"]',
                 ".ots-pages a:not([aria-current])",
                 `${colorScheme}: page links`,
             );
-            await board.close();
+            await standsOut(
+                prep,
+                'button.otb-chip[aria-pressed="true"]',
+                'button.otb-chip[aria-pressed="false"]',
+                `${colorScheme}: position buttons`,
+            );
+            await prep.close();
+
+            const practice = await open(at(dashboard, "/practice/index.html"));
+            await standsOut(
+                practice,
+                ".ot-seg label:has(input:checked)",
+                ".ot-seg label:has(input:not(:checked))",
+                `${colorScheme}: practice choices`,
+            );
+            await practice.close();
 
             const stats = await open(at(dashboard, "/stats/index.html"));
             await stats.locator(".ots-chart text").first().waitFor();

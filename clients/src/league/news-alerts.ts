@@ -175,6 +175,7 @@ function nextWeek(move: WaiverMove): string {
  * lineup the person set (`undefined`: a server from before it was sent; `null`: not known).
  * With no word on that he is told to sit only if he'd start healthy, else kept on the bench. */
 function sitFirst(alert: WaiverAlert): string {
+  if (alert.bestBall === true) return "He can't score this week.";
   if (alert.inSetLineup === true) return "Bench him.";
   if (alert.inSetLineup === false) return "He's already on your bench.";
   return alert.inLineup ? "Bench him." : "Keep him on the bench.";
@@ -198,27 +199,39 @@ function sitRest(alert: WaiverAlert, hasMoves: boolean, listed: boolean): string
   return `Best pickup: ${move.add.name}${drop}, +${move.gain.toFixed(1)} pts over the next weeks${nextWeek(move)}.${limit && ` ${limit}`}`;
 }
 
+/** A free player rising fast: how many added him, and that he is worth a claim. */
+function claimText(alert: WaiverAlert): string {
+  const adds = alert.adds === null ? "" : ` (${alert.adds.toLocaleString("en-US")} adds today)`;
+  const limit = limitText(alert.overLimit, alert.player);
+  const later = alert.pointsAtStake < 0.05 && alert.weeks <= 1 ? " for later weeks" : "";
+  return `Free in your league and rising fast${adds}: worth a claim${later}.${limit && ` ${limit}`}`;
+}
+
+/** The sentence for a player in doubt. */
+function watchFor(alert: WaiverAlert, benched: boolean): string {
+  if (alert.bestBall === true) return "Sleeper counts your best lineup by itself.";
+  return watchText(alert.inLineup, benched, alert.inSetLineup, alert.inactivesOut);
+}
+
 /** What to do about it, in a sentence. `benched`: the best lineup shown leaves him out.
- * `hasMoves`: the page lists at least one pickup. `listed`: the pickup for him is one. */
+ * `hasMoves`: the page lists at least one pickup. `listed`: the pickup for him is one.
+ * `addsOff`: nobody can be added here, so no pickup is spoken of. */
 export function actionText(
   alert: WaiverAlert,
   benched = false,
   hasMoves = false,
   listed = false,
+  addsOff = false,
 ): string {
   switch (alert.action) {
     case "replace":
     case "sit":
-      return `${sitFirst(alert)} ${sitRest(alert, hasMoves, listed)}`;
+      return addsOff ? sitFirst(alert) : `${sitFirst(alert)} ${sitRest(alert, hasMoves, listed)}`;
     case "watch":
-      return watchText(alert.inLineup, benched, alert.inSetLineup, alert.inactivesOut);
+      return watchFor(alert, benched);
     case "played":
       return "His game has started, so only the weeks after this one count.";
-    case "claim": {
-      const adds = alert.adds === null ? "" : ` (${alert.adds.toLocaleString("en-US")} adds today)`;
-      const limit = limitText(alert.overLimit, alert.player);
-      const later = alert.pointsAtStake < 0.05 && alert.weeks <= 1 ? " for later weeks" : "";
-      return `Free in your league and rising fast${adds}: worth a claim${later}.${limit && ` ${limit}`}`;
-    }
+    case "claim":
+      return claimText(alert);
   }
 }

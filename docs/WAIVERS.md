@@ -1077,13 +1077,17 @@ be told, **check that the player isn't on waivers**
 * **Sleeper.** A player whose game has kicked off since the league's last weekly run
   (`waiver_day_of_week` at 3 AM Eastern; with daily waivers, `daily_waivers_hour`,
   Pacific) is a claim; a player with no game that week (a bye) counts from the week's last
-  kickoff. `disable_adds` allows no adds. So is one dropped less than `waiver_clear_days` days ago,
+  kickoff. So is one dropped less than `waiver_clear_days` days ago,
   from this week's and last week's `/transactions`, unless he was added as a free agent
   under 24 hours before the drop. A chopped guillotine team's players still listed on it
   are unknown. With `daily_waivers`, today's (Pacific) digit of
   `daily_waivers_days` (seven base-4 digits, Monday first; undocumented, worked out from
   516 leagues): 0 free agents, 1 claims all day, 2 locked, 3 claims until the run, then
   free agents. Missing settings, unreadable transactions or no schedule: unknown.
+  **Pickups switched off** (`disable_adds` 1): the answer says `addsOff` and leaves out the
+  moves, the defense, the trending players and any pickup in the news; the news on the team's
+  own players and the roster stay. Waivers says "Your league has pickups switched off". The
+  commissioner can change it any day, so it is read each time and no page says for how long.
 * **ESPN.** ESPN's own `status` for the player: `FREEAGENT` or `WAIVERS`. A
   `waiverProcessDate` that has passed since the read counts as free. A free agent whose
   game has started since the read, and any read from an older extension, is unknown.
