@@ -898,6 +898,25 @@ def _add_odds_data(app: FastAPI, holders: AccountDataHolders) -> None:
     )
 
 
+def _add_prediction_marks(app: FastAPI, holders: AccountDataHolders) -> None:
+    """Who is picking for a team, as the account said it, per draft (in memory)."""
+
+    def marks_count(account_id: int) -> int:
+        service = getattr(app.state, "predictions", None)
+        return 0 if service is None else service.count(account_id)
+
+    def marks_forget(account_id: int) -> int:
+        service = getattr(app.state, "predictions", None)
+        return 0 if service is None else service.forget(account_id)
+
+    holders.register(
+        "autopick-marks",
+        "Which teams you marked as on autopick in drafts (server memory only)",
+        count=marks_count,
+        forget=marks_forget,
+    )
+
+
 def _register_rivalries(app: FastAPI, holders: AccountDataHolders) -> None:
     """The ESPN head-to-head records kept per account (rivalry/store.py)."""
     app.state.espn_rivalries = RivalryStore()
@@ -1049,6 +1068,7 @@ def _add_account_data(app: FastAPI) -> None:
 
     _add_practice_data(app, holders)
     _add_odds_data(app, holders)
+    _add_prediction_marks(app, holders)
 
     holders.register(
         "espn-live-drafts",
