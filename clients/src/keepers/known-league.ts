@@ -1,6 +1,6 @@
 /** The Sleeper league and username this browser already knows, so nobody types them twice. */
 import { loadChoice, validUsername } from "../league/load";
-import { saidAnyway, startsFresh } from "../site/league-kind";
+import { isDynasty, saidAnyway, startsFresh } from "../site/league-kind";
 import { leagueOnLeaguePage, SLEEPER_USER_KEY } from "../site/league-link";
 import type { LeagueSetup } from "../site/league-setup";
 
@@ -47,20 +47,22 @@ export function knownLeague(
   }
 }
 
-/** The league that keeps nobody, when the page should say so instead of asking:
- * Sleeper called it a redraft league and the person has not asked for the page all the same. */
+/** The league with no keepers to choose, when the page should say so instead of asking: Sleeper
+ * called it a redraft league (nobody stays) or a dynasty one (everyone does), and the person
+ * has not asked for the page all the same. */
 export function keepsNobody(
   store: Store & { setItem(k: string, v: string): void },
   setup: LeagueSetup,
-): { readonly id: string; readonly name: string } | null {
+): { readonly id: string; readonly name: string; readonly dynasty: boolean } | null {
   try {
     const source = setup.source.kind === "typed" ? leagueOnLeaguePage(store) : setup.source;
     if (source.kind !== "sleeper") return null;
     const { id } = source;
-    if (!startsFresh(store, id) || saidAnyway(store, id)) return null;
+    const dynasty = isDynasty(store, id);
+    if ((!dynasty && !startsFresh(store, id)) || saidAnyway(store, id)) return null;
     const choice = loadChoice(store);
     const chosen = choice?.leagueId === id ? choice.name : undefined;
-    return { id, name: source.name ?? chosen ?? "Your league" };
+    return { id, name: source.name ?? chosen ?? "Your league", dynasty };
   } catch {
     return null;
   }

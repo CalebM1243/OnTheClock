@@ -53,9 +53,22 @@ describe("Keepers", () => {
     expect(screen.queryByText(FORM)).toBeNull();
   });
 
-  it.each(["keeper", "dynasty"] as const)("shows today's page for a %s league", (kind) => {
+  it("says a dynasty league keeps everyone, and leads to Dynasty values", () => {
     const s = named(SUNDAY);
-    rememberKind(s, ID, kind);
+    rememberKind(s, ID, "dynasty");
+    page(s);
+    expect(screen.getByRole("heading", { name: "Sunday Crew is a dynasty league" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Dynasty values" }).getAttribute("href")).toBe(
+      "/app/dynasty/",
+    );
+    expect(screen.queryByText(FORM)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Work it out anyway" }));
+    expect(screen.getByText(FORM)).toBeTruthy();
+  });
+
+  it("shows today's page for a keeper league", () => {
+    const s = named(SUNDAY);
+    rememberKind(s, ID, "keeper");
     page(s);
     expect(screen.getByText(FORM)).toBeTruthy();
     expect(screen.queryByText(/starts fresh/)).toBeNull();

@@ -145,7 +145,7 @@ export function KeepersApp(props: KeepersAppProps): JSX.Element {
           {...(linked === null ? {} : { note: LINK_NOTE })}
         />
         {fresh !== null ? (
-          <NobodyKept name={fresh.name} onAnyway={() => anyway(fresh.id)} onChoose={onChoose} />
+          <NobodyKept {...fresh} onAnyway={() => anyway(fresh.id)} onChoose={onChoose} />
         ) : (
           <KeeperForm
             {...props}
@@ -237,15 +237,16 @@ function KeeperForm(
   );
 }
 
-/** Instead of the form, for a league where every team starts from nothing. */
+/** Instead of the form, for a league where every team starts from nothing, or keeps everyone. */
 function NobodyKept(props: {
   readonly name: string;
+  readonly dynasty: boolean;
   readonly onAnyway: () => void;
   readonly onChoose: () => void;
 }): JSX.Element {
   return (
     <Empty
-      heading={`${props.name} starts fresh every year`}
+      heading={`${props.name} ${props.dynasty ? "is a dynasty league" : "starts fresh every year"}`}
       headingId="otk-nobody"
       below={
         <button type="button" class="ot-btn" onClick={props.onAnyway}>
@@ -254,7 +255,14 @@ function NobodyKept(props: {
       }
       link={{ label: "Choose another league", onClick: props.onChoose }}
     >
-      There is nobody to keep, so nothing to work out here.
+      {props.dynasty ? (
+        <>
+          Everyone stays on your team, so there are no keepers to choose. See what they are worth on{" "}
+          <a href="/app/dynasty/">Dynasty values</a>.
+        </>
+      ) : (
+        "There is nobody to keep, so nothing to work out here."
+      )}
     </Empty>
   );
 }
