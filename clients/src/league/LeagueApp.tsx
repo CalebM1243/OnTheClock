@@ -33,6 +33,7 @@ import {
 } from "./load";
 import { KeyContext, LockContext } from "./NeedsKey";
 import { StartPage } from "./StartPage";
+import { OFF_SEASON } from "./off-season";
 import { OpponentsGate } from "./OpponentsGate";
 import { BOTH_LABEL, BothContext, bothOver, splitBoth } from "./both";
 import { TabBar } from "./TabBar";
@@ -115,17 +116,20 @@ function useOpenTab(props: LeagueAppProps, linkedTab: string | null) {
   return { view, open, show, pick, both };
 }
 
-/** The name of an open page: a tab's label, or "More" for the list. */
-function tabLabel(view: string): string {
+/** The name of an open page: a tab's label, or "More" for the list. `first` is what the
+ * first tab is called now: "This week" or "Off-season". */
+function tabLabel(view: string, first = FIRST_TAB.label): string {
   if (view === LEAGUES_ID) return LEAGUES_LABEL;
+  if (view === FIRST_TAB.id) return first;
   return view === MORE_ID ? "More" : (TABS.find((tab) => tab.id === view) ?? FIRST_TAB).label;
 }
 
-function ViewTitle({ view }: { readonly view: string }): JSX.Element {
+function ViewTitle(props: { readonly view: string; readonly first: string }): JSX.Element {
+  const { view, first } = props;
   const both = useContext(BothContext)?.shown === true;
   return (
     <PageTitle id={view === MORE_ID ? MORE_TITLE_ID : undefined}>
-      {both ? BOTH_LABEL : tabLabel(view)}
+      {both ? BOTH_LABEL : tabLabel(view, first)}
     </PageTitle>
   );
 }
@@ -133,18 +137,20 @@ function ViewTitle({ view }: { readonly view: string }): JSX.Element {
 /** The page's title (the open tab's name) over the four tab buttons. */
 function Tabs(props: {
   readonly view: string;
+  readonly first: string;
   readonly onPick: (id: string) => void;
 }): JSX.Element {
-  const { view } = props;
-  return <TabBar tabs={MAIN_TABS} view={view} onPick={props.onPick} />;
+  const { view, first } = props;
+  const tabs = MAIN_TABS.map((tab) => (tab === FIRST_TAB ? { ...tab, label: first } : tab));
+  return <TabBar tabs={tabs} view={view} onPick={props.onPick} />;
 }
 
 /** The browser title follows the open page: "Lineup - Handcuff", "More - Handcuff". */
-function useTabTitle(view: string): void {
+function useTabTitle(view: string, first: string): void {
   useEffect(() => {
     if (typeof document === "undefined") return;
-    document.title = `${tabLabel(view)} - Handcuff`;
-  }, [view]);
+    document.title = `${tabLabel(view, first)} - Handcuff`;
+  }, [view, first]);
 }
 
 /** The heading a page opened from More (or by a jump) puts keyboard focus on. */
@@ -203,10 +209,14 @@ function usePageFocus(view: string, frame: { readonly current: HTMLElement | nul
 
 /** The page's title and focus: the frame to put a ref on, and how a page opens from inside
  * the page (More, "‹ More", a jump), which takes focus; the tab buttons keep it. */
-function usePageBehaviour(view: string, open: (id: string) => void) {
+function usePageBehaviour(view: string, open: (id: string) => void, league: string) {
+  // The league (as opened) whose tabs said its season is over: it stays so on every page,
+  // until another league is opened.
+  const [offLeague, setOff] = useState<string | null>(null);
+  const first = offLeague === league ? OFF_SEASON : FIRST_TAB.label;
   const frame = useRef<HTMLDivElement>(null);
   const arm = usePageFocus(view, frame);
-  useTabTitle(view);
+  useTabTitle(view, first);
   const openPage = (id: string): void => {
     if (id !== view) arm(id);
     open(id);
@@ -216,7 +226,7 @@ function usePageBehaviour(view: string, open: (id: string) => void) {
     arm(id);
     open(id);
   };
-  return { frame, openPage, readAgain };
+  return { frame, openPage, readAgain, first, onOffSeason: () => setOff(league) };
 }
 
 /** The access key, kept in the browser as it is set. */
@@ -463,15 +473,15 @@ function LeaguePage(
   const [starting, setStarting] = useState(platform === "sleeper" && choice === null);
   const several = useSeveral(props, token);
   const { view, open, show, pick, both } = useOpenTab(props, startLink?.tab ?? null);
-  const { frame, openPage, readAgain } = usePageBehaviour(view, open);
   const [epoch, setEpoch] = useState(0); // league changes and tapped alerts: tabs read again
+  const page = usePageBehaviour(view, open, `${platform}|${epoch}`);
+  const { frame, openPage, readAgain, first } = page;
   const changed = (): void => {
     reload(); // what is saved now: a different key may have cleared the league
     setSwitching(false);
     setStarting(false);
     setEpoch((n) => n + 1);
   };
-  const onAll = several ? () => openPage(LEAGUES_ID) : undefined;
   useAlertLinks(props, handedOver, show, changed);
   useLeagueName(props, token, choice, setChoice);
 
@@ -481,7 +491,7 @@ function LeaguePage(
     changed();
   };
   const at = { platform, token, onKey: useKey };
-  const ways = { view, onOpen: openPage, onReplace: show };
+  const ways = { view, onOpen: openPage, onReplace: show, onOffSeason: page.onOffSeason };
   const chooser: ChooserProps = {
     ...at,
     serverUrl,
@@ -523,14 +533,14 @@ function LeaguePage(
           <BothContext.Provider value={both}>
             <LeagueBar
               {...chooser}
-              onAll={onAll}
+              onAll={several ? () => openPage(LEAGUES_ID) : undefined}
               open={switching}
               onOpen={setSwitching}
               epoch={epoch}
             >
-              <ViewTitle view={view} />
+              <ViewTitle view={view} first={first} />
             </LeagueBar>
-            <Tabs view={view} onPick={(id) => pick(id, frame.current)} />
+            <Tabs view={view} first={first} onPick={(id) => pick(id, frame.current)} />
             <OpenPage key={epoch} {...props} {...at} {...ways} />
           </BothContext.Provider>
         )}

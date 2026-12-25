@@ -70,11 +70,7 @@ function TradeProblem(props: {
   readonly onRetry: () => void;
 }): JSX.Element {
   if (props.problem.kind === "over") {
-    return (
-      <div class="ots-status otl-stale">
-        <p>{props.problem.message}</p>
-      </div>
-    );
+    return <Stale message={props.problem.message} over />;
   }
   const message =
     props.problem.kind === "needs-key"

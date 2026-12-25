@@ -144,7 +144,7 @@ describe.each([
     const { urls, fetch } = server({ status: "complete", draftId: "9003" });
     open(tab, sleeperStore(), fetch);
     await screen.findByText("This season is over");
-    expect(screen.getByRole("button", { name: "See the season recap" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Go to Off-season" })).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
     expect(asked(urls, "lineup") || asked(urls, "waivers") || asked(urls, "trade")).toBe(false);
   });
@@ -263,7 +263,7 @@ describe("an ESPN league that hasn't drafted", () => {
 describe("the recap button", () => {
   it("opens the recap page", async () => {
     const { fetch } = server({ status: "complete" });
-    open("lineup", sleeperStore(), fetch);
+    open("week", sleeperStore(), fetch);
     fireEvent.click(await screen.findByRole("button", { name: "See the season recap" }));
     await waitFor(() => expect(screen.queryByText("This season is over")).toBeNull());
   });

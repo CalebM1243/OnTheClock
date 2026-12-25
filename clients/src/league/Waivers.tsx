@@ -288,6 +288,7 @@ function Body(props: {
     return (
       <Stale
         message={loaded.message}
+        over={loaded.over}
         onAgain={loaded.over === true || loaded.waiting === true ? undefined : props.onRetry}
       />
     );

@@ -216,6 +216,7 @@ export function Lineup(props: LineupProps): JSX.Element {
     return (
       <Stale
         message={loaded.message}
+        over={loaded.over}
         onAgain={loaded.over === true || loaded.waiting === true ? undefined : again}
       />
     );

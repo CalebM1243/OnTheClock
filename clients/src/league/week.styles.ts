@@ -157,7 +157,6 @@ export const WEEK_CSS = `
 .otl-calm { display: flex; flex-direction: column; align-items: center; gap: var(--ot-space-3); padding: var(--ot-space-5) var(--ot-space-4); text-align: center; }
 .otl-calm h2, .otl-calm p { margin: 0; max-width: 46ch; }
 .otl-calm-mark { display: flex; align-items: center; justify-content: center; width: 56px; height: 56px; border-radius: 50%; background: var(--ot-good-bg); color: var(--ot-good); }
-.otl-calm-mark[data-kind="flag"] { background: var(--ot-accent-bg); color: var(--ot-accent-text); }
 .ots-card .otl-week-nothing { font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; }
 .otl-gone { display: flex; flex-direction: column; gap: var(--ot-space-3); align-items: flex-start; }
 .ots-card .otl-gone-place { margin: 0; font-family: var(--ot-font-head); font-size: var(--ot-text-xl); font-weight: 700; }

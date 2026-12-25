@@ -28,6 +28,8 @@ import {
   type MyLeagues,
 } from "./all-leagues";
 import { isOld } from "./age";
+import { useOrder } from "./card-order";
+import { Finished, forgetFinishes } from "./FinishedLeagues";
 import { chance, RAIN_RETRY_MS } from "./Lineup";
 import { dayAndTime } from "./move-row";
 import { StatusTag } from "../ui/StatusTag";
@@ -64,6 +66,7 @@ const keptLists = new Map<string, MyLeagues>();
 export function forgetWeeks(): void {
   kept.clear();
   keptLists.clear();
+  forgetFinishes();
 }
 
 interface Reading {
@@ -517,36 +520,6 @@ function useMyLeagues(props: AllLeaguesProps): {
   return { mine, again: () => setRound((n) => n + 1) };
 }
 
-/** The order the cards are in: it settles when every league has been looked at, and stays
- * while the person is scrolling or has touched the page. */
-function useOrder(
-  leagues: readonly MyLeague[],
-  first: readonly MyLeague[],
-  reading: Reading,
-): readonly MyLeague[] {
-  const [order, setOrder] = useState<readonly string[] | null>(null);
-  const touched = useRef(false);
-  useEffect(() => {
-    const touch = (): void => {
-      touched.current = true;
-    };
-    const events = ["pointerdown", "keydown", "wheel", "touchmove"] as const;
-    events.forEach((name) => addEventListener(name, touch, { passive: true }));
-    return () => events.forEach((name) => removeEventListener(name, touch));
-  }, []);
-  const settled = !first.some((league) => isWaiting(reading.weekOf(league)));
-  const best = inOrder(leagues, reading.weekOf).map(leagueKey);
-  useEffect(() => {
-    if (settled && !touched.current) setOrder(best);
-  }, [settled, best.join()]);
-  if (order === null) return leagues;
-  const at = new Map(order.map((key, i) => [key, i]));
-  const place = (league: MyLeague): number => at.get(leagueKey(league)) ?? order.length;
-  return [...leagues].sort((a, b) => place(a) - place(b));
-}
-
-const NONE: readonly MyLeague[] = [];
-
 function Cards(props: AllLeaguesProps & { readonly mine: MyLeagues }): JSX.Element {
   const { mine } = props;
   const reading = useWeeks(props, mine.leagues);
@@ -556,8 +529,8 @@ function Cards(props: AllLeaguesProps & { readonly mine: MyLeagues }): JSX.Eleme
     league.over || reading.weekOf(league)?.kind === "over";
   const active = mine.leagues.filter((league) => !over(league));
   const playing = active.filter(canRead);
-  const shown = useOrder(active.length === 0 ? NONE : active, first, reading);
-  const ended = mine.leagues.filter(over);
+  const settled = !first.some((league) => isWaiting(reading.weekOf(league)));
+  const shown = useOrder(active, inOrder(active, reading.weekOf), settled);
   const card = (league: MyLeague): JSX.Element => (
     <LeagueCard
       key={leagueKey(league)}
@@ -576,28 +549,13 @@ function Cards(props: AllLeaguesProps & { readonly mine: MyLeagues }): JSX.Eleme
           {summary(playing, first, reading)}
         </p>
       )}
-      <ul class="ola-list">{shown.map(card)}</ul>
-      {ended.length > 0 && (
-        <details class="otl-more ola-ended">
-          <summary>
-            {ended.length === 1 ? "1 finished league" : `${ended.length} finished leagues`}
-          </summary>
-          <ul class="ola-list">
-            {ended.map((league) => (
-              <li key={leagueKey(league)} class="ots-card ola-card">
-                <div class="ola-head">
-                  <h2>
-                    <button type="button" class="ola-open" onClick={() => props.onOpen(league)}>
-                      {league.name}
-                    </button>
-                  </h2>
-                  <span class="ola-site">{SITE[league.platform]}</span>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
+      {shown.length > 0 && <ul class="ola-list">{shown.map(card)}</ul>}
+      <Finished
+        {...props}
+        ended={mine.leagues.filter(over)}
+        active={active}
+        playing={playing.length > 0}
+      />
     </>
   );
 }

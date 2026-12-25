@@ -1,23 +1,23 @@
 /**
- * Lineup, Waivers and Trades for a league that is not in its season: before its draft a
- * card leads to the draft; after the season it says so. A league in season, or one whose
+ * The first four tabs for a league that is not in its season: before its draft a card leads
+ * to the draft; after the season the first is "Off-season" and the others lead to it. A league in season, or one whose
  * state can't be read, gets the tab as before.
  */
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
-import { Empty } from "../site/Empty";
 import { espnState, loadSleeperState, STATE_TIMEOUT_MS, type LeagueState } from "./draft-state";
 import { ESPN_CHOICE_KEY, loadChoice, loadEspnLeagues, type LeagueFetch } from "./load";
 import { chosenEspnLeague } from "./espn-choice";
 import { Loading } from "./Loading";
 import { BeforeDraftLater } from "./BeforeDraftLater";
+import { ClosedTab } from "./ClosedTab";
+import { OffSeasonContext, SEASON_OVER, type OffSeasonPage } from "./off-season";
+import { OffSeasonLater } from "./OffSeasonLater";
 import type { TabProps } from "./types";
 
 /** The tabs this stands in front of. */
 export const DRAFT_GATED = new Set(["week", "lineup", "waivers", "trade"]);
-
-export const SEASON_OVER = "This season is over";
 
 interface Known {
   readonly league: string;
@@ -96,30 +96,35 @@ function useLeagueState(props: TabProps): Known | null {
   return known !== null && known.league === league ? known : null;
 }
 
-function SeasonOver(props: { readonly onOpen?: ((id: string) => void) | undefined }): JSX.Element {
-  const { onOpen } = props;
-  return (
-    <Empty
-      heading={SEASON_OVER}
-      headingId="otl-draft-title"
-      {...(onOpen === undefined
-        ? {}
-        : { action: { label: "See the season recap", onClick: () => onOpen("recap") } })}
-    >
-      This league's games are all played.
-    </Empty>
-  );
+/** What stands in a tab's place once the season is over: the off-season page on the first
+ * tab, a short word on the others. */
+function offPage(shared: TabProps, tab: string, known: Known | null): OffSeasonPage {
+  if (tab !== "week") {
+    return (message) => <ClosedTab {...shared} message={message} tab={tab} />;
+  }
+  const { storage, platform } = shared;
+  const leagueId =
+    platform === "espn"
+      ? (known?.espnId ?? chosenEspnLeague(storage))
+      : (loadChoice(storage)?.leagueId ?? null);
+  return (message) => <OffSeasonLater {...shared} message={message} leagueId={leagueId} />;
 }
 
-export function DraftGate(props: TabProps & { readonly children: () => JSX.Element }): JSX.Element {
-  const { children, ...shared } = props;
+export function DraftGate(
+  props: TabProps & { readonly tab: string; readonly children: () => JSX.Element },
+): JSX.Element {
+  const { children, tab: id, ...shared } = props;
   const known = useLeagueState(shared);
   // A league this browser chose is read beside its state (#1008), not after it.
   const beside = shared.platform === "espn" && chosenEspnLeague(shared.storage) !== null;
-  if (known === null) return beside ? children() : <Loading>Reading the league…</Loading>;
+  const page = offPage(shared, id, known);
+  const tab = (): JSX.Element => (
+    <OffSeasonContext.Provider value={page}>{children()}</OffSeasonContext.Provider>
+  );
+  if (known === null) return beside ? tab() : <Loading>Reading the league…</Loading>;
   const { state } = known;
-  if (state === null || state.kind === "drafted") return children();
-  if (state.kind === "over") return <SeasonOver onOpen={shared.onOpenTab} />;
+  if (state === null || state.kind === "drafted") return tab();
+  if (state.kind === "over") return page(SEASON_OVER);
   const leagueId =
     shared.platform === "sleeper" ? (loadChoice(shared.storage)?.leagueId ?? null) : null;
   return (

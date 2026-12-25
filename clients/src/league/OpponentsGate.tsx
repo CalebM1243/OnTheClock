@@ -39,7 +39,11 @@ export function OpponentsGate(
     );
   }
   if (tab !== undefined && DRAFT_GATED.has(tab.id)) {
-    return <DraftGate {...shared}>{() => tab.panel(shared)}</DraftGate>;
+    return (
+      <DraftGate {...shared} tab={tab.id}>
+        {() => tab.panel(shared)}
+      </DraftGate>
+    );
   }
   return <>{tab?.panel(shared)}</>;
 }

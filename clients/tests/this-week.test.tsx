@@ -725,9 +725,9 @@ describe("the This week tab before and after the season's work", () => {
   it("points to the recap once the league's season has ended", async () => {
     const over = { status: 409, body: { detail: `${SEASON_OVER_START} after week 17.` } };
     app(fake({ lineup: over, waivers: over }));
-    await screen.findByRole("heading", { name: "That's the season" });
-    fireEvent.click(screen.getByRole("button", { name: "See your season recap" }));
-    expect(screen.queryByRole("heading", { name: "That's the season" })).toBeNull();
+    await screen.findByRole("heading", { name: "This season is over" });
+    fireEvent.click(await screen.findByRole("button", { name: "See the season recap" }));
+    expect(screen.queryByRole("heading", { name: "This season is over" })).toBeNull();
   });
 });
 

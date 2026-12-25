@@ -31,7 +31,6 @@ import { Starters } from "./Starters";
 import { outOf } from "./guillotine-week";
 import { KnockedOut } from "./KnockedOut";
 import { LEAGUE_OVER, nothingToDo, workOut, type Job, type Pickups, type Work } from "./this-week";
-import { SEASON_OVER_START } from "./season-over";
 import type { LeagueTab, TabProps } from "./types";
 import { WEEK_CSS } from "./week.styles";
 import { autoRefreshMs, lookAgainText, LockNote } from "./Waivers";
@@ -189,35 +188,13 @@ function outLine(lineup: LineupOut): string {
   return lineup.noOdds ?? lineup.notes[0] ?? "Your team has no lineup to set this week.";
 }
 
-/** A league whose season has ended: what is still worth opening. */
-function SeasonOver(props: {
-  readonly message: string;
-  readonly onOpen: (id: string) => void;
-}): JSX.Element {
-  return (
-    <section class="ots-card otl-calm" aria-labelledby="otl-over-title">
-      <CalmMark kind="flag" />
-      <h2 id="otl-over-title">That's the season</h2>
-      <p>{props.message}</p>
-      <button
-        type="button"
-        class="ot-btn"
-        data-kind="primary"
-        onClick={() => props.onOpen("recap")}
-      >
-        See your season recap
-      </button>
-    </section>
-  );
-}
-
 /** The small drawing over a page with nothing to do. */
-function CalmMark(props: { readonly kind: "check" | "flag" }): JSX.Element {
+function CalmMark(): JSX.Element {
   return (
-    <span class="otl-calm-mark" data-kind={props.kind} aria-hidden="true">
+    <span class="otl-calm-mark" aria-hidden="true">
       <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor">
         <path
-          d={props.kind === "check" ? "M5 12.5l4.5 4.5L19 7.5" : "M6 21V4h12l-3 4 3 4H6"}
+          d="M5 12.5l4.5 4.5L19 7.5"
           stroke-width="2.4"
           stroke-linecap="round"
           stroke-linejoin="round"
@@ -232,19 +209,17 @@ function blocked(
   lineup: LoadedLineup | null,
   advice: Loaded | null,
   onAgain: () => void,
-  onOpen: (id: string) => void,
 ): JSX.Element | null {
   if (lineup === null && advice === null) return <FirstLoad onAgain={onAgain} />;
   const failed = [lineup, advice].filter((r) => r !== null && r.kind !== "ok") as Failure[];
   const key = failed.find((f) => f.kind === "needs-key");
   if (key?.kind === "needs-key") return <NeedsKey wrongKey={key.wrongKey} />;
   const stale = failed.find((f) => f.kind === "stale");
-  if (stale?.kind === "stale" && stale.message.startsWith(SEASON_OVER_START))
-    return <SeasonOver message={stale.message} onOpen={onOpen} />;
   if (stale?.kind === "stale")
     return (
       <Stale
         message={stale.message}
+        over={stale.over}
         onAgain={stale.over === true || stale.waiting === true ? undefined : onAgain}
       />
     );
@@ -413,7 +388,7 @@ function AboutWeek(props: Parameters<typeof Foot>[0]): JSX.Element {
 
 /** What stands in the whole tab's place, if anything. */
 function insteadOfWeek(props: Parameters<typeof goneCard>[0]) {
-  return blocked(props.lineup, props.advice, props.onAgain, props.onOpen) ?? goneCard(props);
+  return blocked(props.lineup, props.advice, props.onAgain) ?? goneCard(props);
 }
 
 /** A knocked-out team's whole tab: one card, under any notice about the answers' age. */
@@ -486,7 +461,7 @@ export function ThisWeekView(props: {
           <Missing name="waiver moves" loaded={advice} onAgain={props.onAgain} />
           {nothingToDo(w.mine, w.theirs, w.count) && (
             <div class="otl-calm">
-              <CalmMark kind="check" />
+              <CalmMark />
               <p class="otl-week-nothing">Nothing to do right now.</p>
             </div>
           )}

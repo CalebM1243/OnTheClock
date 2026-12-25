@@ -39,10 +39,11 @@ export function countIsOld(store: TextStore, now: number): boolean {
   return kept === null || now - kept.at > COUNT_FOR_MS;
 }
 
-/** Nothing is kept from a list that came back in part. */
+/** The leagues being played; once none is, the finished ones, each with its end to look at.
+ * Nothing is kept from a list that came back in part. */
 export function rememberCount(store: TextStore, mine: Counted, now: number): void {
   if (mine.failed.length > 0 || mine.needsKey !== null) return;
-  const n = mine.leagues.filter((league) => !league.over).length;
+  const n = mine.leagues.filter((league) => !league.over).length || mine.leagues.length;
   try {
     store.setItem(COUNT_KEY, JSON.stringify({ n, at: now }));
   } catch {
