@@ -13,12 +13,15 @@ import { Skeleton } from "./Skeleton";
 
 /** Whether to draw `SignInPage` in place of the page: the server asked for a key, Google
  * sign-in is offered and this browser has neither a session nor a key, or (with no key)
- * the server hasn't said yet, so that the page never shows and then vanishes. */
-export function useSignedOut(token: string, asked: boolean): boolean {
+ * the server hasn't said yet, so that the page never shows and then vanishes. A page that
+ * already has the person's league (`known`) doesn't wait for that answer: on a weak signal
+ * it takes seconds, and this browser is nearly always signed in. */
+export function useSignedOut(token: string, asked: boolean, known = false): boolean {
   const probe = useProbeState();
   if (asked) return true;
   if (token !== "") return false;
-  return probe === undefined || (probe?.google === true && !probe.signedIn);
+  if (probe === undefined) return !known;
+  return probe?.google === true && !probe.signedIn;
 }
 
 /** Drawn where a part of a page learns the server wants a key: tells the page, which then

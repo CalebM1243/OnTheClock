@@ -2,7 +2,7 @@ import { cleanup, render, screen } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { forgetAccountProbe } from "../src/site/account-probe";
-import { type GatedPage, SignInPage } from "../src/site/SignInGate";
+import { type GatedPage, SignInPage, useSignedOut } from "../src/site/SignInGate";
 
 function server(google: boolean, signup?: string): void {
   forgetAccountProbe();
@@ -70,5 +70,20 @@ describe("the sign-in screen (#1304)", () => {
     expect(screen.getByRole("status").textContent).toContain("Loading");
     expect(container.querySelector(".ots-skel")).toBeTruthy();
     expect(container.querySelector(".ots-gate, .otd-setup, a.otd-google")).toBeNull();
+  });
+
+  it("doesn't hold back a page whose league is saved while the server hasn't said", async () => {
+    const Page = (props: { readonly known: boolean }) => (
+      <p>{useSignedOut("", false, props.known) ? "gate" : "page"}</p>
+    );
+    forgetAccountProbe();
+    vi.stubGlobal("fetch", () => new Promise(() => undefined));
+    render(<Page known={false} />);
+    render(<Page known />);
+    expect(screen.getAllByText(/gate|page/).map((p) => p.textContent)).toEqual(["gate", "page"]);
+    cleanup();
+    server(true);
+    render(<Page known />);
+    await screen.findByText("gate");
   });
 });

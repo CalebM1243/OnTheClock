@@ -237,6 +237,12 @@ function rememberedUser(storage: TextStore): {
   };
 }
 
+/** The league this browser last showed is saved, on the site it last used. */
+function hasSavedLeague(storage: TextStore): boolean {
+  if (loadPlatform(storage) === "espn") return storage.getItem(ESPN_CHOICE_KEY) !== null;
+  return loadChoice(storage) !== null;
+}
+
 /** An ESPN league was chosen, or listed for this account, in this browser. */
 function hasEspnLeague(storage: TextStore, token: string): boolean {
   return storage.getItem(ESPN_CHOICE_KEY) !== null || espnLeagueWasKnown(storage, token);
@@ -307,7 +313,7 @@ export function LeagueApp(props: LeagueAppProps): JSX.Element {
   const [locked, setLocked] = useState<boolean | null>(null);
   const [token, useKey] = useRememberedKey(props.storage, () => setLocked(null));
   const start = useStartLink(props); // before the saved league is read, and through a sign-in
-  if (useSignedOut(token, locked !== null)) {
+  if (useSignedOut(token, locked !== null, hasSavedLeague(props.storage))) {
     return <SignInPage page="league" wrongKey={locked === true} onKey={useKey} />;
   }
   return (
