@@ -14,7 +14,15 @@ import {
   type LeagueWeek,
   type MyLeague,
 } from "../src/league/all-leagues";
-import { COUNT_KEY, countIsOld, hasSeveral, rememberCount } from "../src/league/league-count";
+import {
+  COUNT_KEY,
+  countAgain,
+  countIsOld,
+  hasSeveral,
+  myUsername,
+  rememberCount,
+  sawList,
+} from "../src/league/league-count";
 import { forgetWeeks } from "../src/league/AllLeagues";
 import { LeagueApp } from "../src/league/LeagueApp";
 import { RAIN_RETRY_MS } from "../src/league/Lineup";
@@ -523,6 +531,7 @@ describe("what is known of the leagues", () => {
     platform: "sleeper",
     leagueId: name,
     name,
+    teams: null,
     username: "me",
     undrafted: false,
     draftAt: null,
@@ -567,5 +576,132 @@ describe("what is known of the leagues", () => {
     expect(hasSeveral(store)).toBe(false);
     store.setItem(COUNT_KEY, "{broken");
     expect(hasSeveral(store)).toBe(false);
+  });
+});
+
+describe("when a second league is connected", () => {
+  const DAY = 86_400_000;
+  const two = () =>
+    server({ [id(1)]: { site: "sleeper", name: "Office" }, [id(2)]: change("Sunday", SUNDAY) });
+
+  /** A signed-in visit with nothing chosen yet, or with what `before` saved. */
+  function arrive(
+    at: ReturnType<typeof server>,
+    before: (store: Store) => void = () => undefined,
+  ): Store {
+    const store = new Store();
+    store.setItem("ontheclock.dashboard.v1", JSON.stringify({ token: TOKEN }));
+    before(store);
+    render(
+      <LeagueApp serverUrl="https://x.test" storage={store} fetch={at.fetch} now={() => NOW} />,
+    );
+    return store;
+  }
+
+  const counted = (n: number, age: number) => (store: Store) =>
+    store.setItem(COUNT_KEY, JSON.stringify({ n, at: NOW - age }));
+  const chosen = (store: Store): void =>
+    saveChoice(store, { leagueId: id(1), username: "me", name: "Office" });
+  const lists = (at: ReturnType<typeof server>): number =>
+    at.urls.filter((url) => url.endsWith("/api/v1/espn/leagues")).length;
+  const allLink = () => screen.queryByRole("button", { name: /All leagues/ });
+  const yourLeagues = () => screen.queryByRole("heading", { level: 1, name: "Your leagues" });
+
+  async function search(): Promise<void> {
+    fireEvent.input(await screen.findByLabelText("Your Sleeper username"), {
+      target: { value: "me" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Find my leagues" }));
+  }
+
+  it("opens Your leagues for a first connection that finds two, with the link from then on", async () => {
+    const at = two();
+    const store = arrive(at);
+    await search();
+    await waitFor(() => expect(names()).toEqual(["Sunday", "Office"]));
+    expect(yourLeagues()).toBeTruthy();
+    expect(hasSeveral(store)).toBe(true);
+    expect(loadChoice(store)).toBeNull(); // nothing was picked for them
+    fireEvent.click(screen.getByRole("button", { name: "Office" }));
+    await waitFor(() => expect(allLink()).toBeTruthy());
+    expect(loadChoice(store)?.leagueId).toBe(id(1));
+  });
+
+  it("opens the only league as before, with no link", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const at = server({ [id(1)]: { site: "sleeper", name: "Office" } });
+    const store = arrive(at);
+    await search();
+    await vi.waitFor(() => expect(loadChoice(store)?.leagueId).toBe(id(1)));
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(yourLeagues()).toBeNull();
+    expect(allLink()).toBeNull();
+    expect(hasSeveral(store)).toBe(false);
+  });
+
+  it("counts an ESPN league that was read later in the week", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const at = server({
+      [id(1)]: { site: "sleeper", name: "Office" },
+      [espnId(2)]: { site: "espn", name: "Neighbors" },
+    });
+    arrive(at, (store) => {
+      chosen(store);
+      counted(1, DAY)(store);
+    });
+    expect(allLink()).toBeNull();
+    await vi.advanceTimersByTimeAsync(5000);
+    await vi.waitFor(() => expect(allLink()).toBeTruthy());
+  });
+
+  it.each([
+    [0, 1],
+    [3, 0],
+  ])("a count of %i from yesterday is asked again %i times", async (n, asked) => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const at = two();
+    arrive(at, (store) => {
+      chosen(store);
+      counted(n, DAY)(store);
+    });
+    // Only the page itself may ask: a count of three opens on Your leagues, which lists.
+    const before = n > 1 ? 1 : 0;
+    await vi.advanceTimersByTimeAsync(60_000);
+    await vi.waitFor(() => expect(lists(at)).toBe(before + asked));
+  });
+
+  it("asks nothing while there is no league to show", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const at = two();
+    arrive(at);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(at.urls.filter((url) => url.includes("/users/"))).toEqual([]);
+  });
+
+  it("raises the count from a list that came back, and only a full count lowers it", () => {
+    const store = new Store();
+    sawList(store, "sleeper", 1, NOW);
+    expect(hasSeveral(store)).toBe(false);
+    sawList(store, "espn", 1, NOW);
+    expect(hasSeveral(store)).toBe(true);
+    sawList(store, "espn", 0, NOW);
+    expect(hasSeveral(store)).toBe(true);
+    expect(countIsOld(store, NOW)).toBe(false);
+    countAgain(store);
+    expect(countIsOld(store, NOW)).toBe(true);
+    expect(hasSeveral(store)).toBe(true); // the link stays while it is counted again
+    rememberCount(store, { leagues: [], failed: [], needsKey: null }, NOW);
+    expect(hasSeveral(store)).toBe(false);
+  });
+
+  it("lists under the chosen league's name, else the one searched for", () => {
+    const store = new Store();
+    expect(myUsername(store)).toBeNull();
+    store.setItem("ontheclock.league.sleeperUser", "not a name!");
+    expect(myUsername(store)).toBeNull();
+    store.setItem("ontheclock.league.sleeperUser", "typed");
+    expect(myUsername(store)).toBe("typed");
+    chosen(store);
+    expect(myUsername(store)).toBe("me");
   });
 });

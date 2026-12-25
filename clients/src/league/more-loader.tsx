@@ -1,5 +1,6 @@
 /**
- * Loads the pages under More (more-pages.ts), and the page of all leagues, the first time
+ * Loads the pages under More (more-pages.ts), the page of all leagues and the list "Switch
+ * league" opens, the first time
  * one is wanted. A script that
  * doesn't arrive has two causes, told apart by asking for this page again: if that works,
  * the app was updated since it was opened and the old script is gone, so the page reloads
@@ -12,6 +13,7 @@ import { CHECK_INTERNET } from "../site/ask-again";
 import { Problem } from "../site/Problem";
 import { Loading } from "./Loading";
 import type { AllLeaguesProps } from "./AllLeagues";
+import type { ChooserProps } from "./LeagueChooser";
 import type { MoreId } from "./more-meta";
 import type { LeagueTab, TabProps } from "./types";
 
@@ -181,4 +183,15 @@ export const loadAllLeagues = allLeagues.load;
 export function AllLeaguesPage(props: AllLeaguesProps): JSX.Element {
   const it = allLeagues.useIt("your leagues");
   return it.here !== null ? <it.here.AllLeagues {...props} /> : it.wait;
+}
+
+const switcher = part(
+  () => import("./Switcher"),
+  () => "",
+);
+
+/** What "Switch league" opens: every league in one list, and "Add a league". */
+export function SwitcherLater(props: ChooserProps): JSX.Element {
+  const it = switcher.useIt("your leagues");
+  return it.here !== null ? <it.here.Switcher {...props} /> : it.wait;
 }

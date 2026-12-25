@@ -325,6 +325,8 @@ async function switchTo(page, platform) {
     await leagueBarShowsWhole(page);
     await page.getByRole("button", { name: "Switch league" }).click();
     await leagueBarShowsWhole(page);
+    // The sites are behind "Add a league", under the list of the person's leagues.
+    await page.getByRole("button", { name: "Add a league" }).click();
     await page.getByRole("button", { name: platform, exact: true }).click();
 }
 
@@ -535,7 +537,7 @@ function screens() {
                         await leagueBarShowsWhole(page);
                         await page.getByRole("button", { name: shown }).click();
                         await leagueBarShowsWhole(page);
-                        await page.getByText("Use another username").click();
+                        await page.getByRole("button", { name: "Add a league" }).click();
                         await page.getByText("Use a league link instead").click();
                         await page.getByLabel("Sleeper league link or number").fill(LEAGUE);
                         await page.getByLabel("Your Sleeper username").fill("someone");
@@ -587,6 +589,33 @@ function screens() {
                 await page.getByText(said[status]).waitFor();
             },
         });
+    // Every league of both sites in one list (#1472).
+    for (const extremes of [false, true])
+        list.push({
+            name: `league-switch-list${extremes ? "-extremes" : ""}`,
+            path: "/league/",
+            extremes,
+            act: async (page) => {
+                await page.route("**/espn/leagues", (route) =>
+                    json(
+                        route,
+                        ["1754690", "1754691"].map((leagueId, i) => ({
+                            leagueId,
+                            season: 2026,
+                            teams: 10,
+                            readAt: new Date(Date.now() - 9 * i * 24 * 3600 * 1000).toISOString(),
+                            drafted: true,
+                            seasonOver: false,
+                        })),
+                    ),
+                );
+                await page.getByRole("button", { name: "Lineup", exact: true }).click();
+                await page.getByRole("button", { name: "Switch league" }).click();
+                await page.getByRole("list", { name: "Your leagues" }).waitFor();
+                await page.getByRole("button", { name: "Add a league" }).waitFor();
+                await leagueBarShowsWhole(page);
+            },
+        });
     for (const extremes of [false, true])
         list.push({
             name: `league-switch${extremes ? "-extremes" : ""}`,
@@ -596,7 +625,7 @@ function screens() {
                 await page.getByRole("button", { name: "Lineup", exact: true }).click();
                 await page.getByRole("button", { name: "Switch league" }).click();
                 await leagueBarShowsWhole(page);
-                await page.getByText("Use another username").click();
+                await page.getByRole("button", { name: "Add a league" }).click();
                 await page.getByLabel("Your Sleeper username").fill("someone");
                 await page.getByRole("button", { name: "Find my leagues" }).click();
                 await page.getByRole("list", { name: "Your Sleeper leagues" }).waitFor();

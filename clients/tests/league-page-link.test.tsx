@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { addLeague } from "./more-tabs";
 import type { TextStore } from "../src/dashboard/remembered";
 import { LeagueApp } from "../src/league/LeagueApp";
 import {
@@ -76,12 +77,12 @@ describe("the League page and Your league", () => {
     expect(loadChoice(store)?.leagueId).toBe(B);
   });
 
-  it("keeps ESPN picked without a league tapped, across opens", () => {
+  it("keeps ESPN picked without a league tapped, across opens", async () => {
     const store = new Store();
     saveSetup(store, { ...DEFAULT_SETUP, source: { kind: "sleeper", id: A } });
     saveChoice(store, { leagueId: A, username: "me" });
     open(store);
-    fireEvent.click(screen.getByRole("button", { name: "Switch league" }));
+    await addLeague();
     fireEvent.click(screen.getByRole("button", { name: /^ESPN/ }));
     expect(loadPlatform(store)).toBe("espn");
     cleanup();

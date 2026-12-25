@@ -5,7 +5,7 @@
  */
 import { SignInPage, useSignedOut } from "../site/SignInGate";
 import type { JSX } from "preact";
-import { useContext, useEffect, useRef, useState } from "preact/hooks";
+import { useCallback, useContext, useEffect, useRef, useState } from "preact/hooks";
 
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import { Back } from "./Back";
@@ -15,7 +15,16 @@ import type { OpenedLeague } from "./AllLeagues";
 import { GoneLeague } from "./GoneLeague";
 import { useGoneWatch, type GoneWatch } from "./gone-watch";
 import { followLink, type LinkStore } from "./linked";
-import { countIsOld, hasSeveral, LEAGUES_ID, LEAGUES_LABEL, rememberCount } from "./league-count";
+import {
+  countAgain,
+  countIsOld,
+  hasSeveral,
+  LEAGUES_ID,
+  LEAGUES_LABEL,
+  myUsername,
+  rememberCount,
+  sawList,
+} from "./league-count";
 import { LeagueBar, type ChooserProps } from "./LeagueChooser";
 import {
   ESPN_CHOICE_KEY,
@@ -299,31 +308,68 @@ function OpenPage(
   );
 }
 
-/** Whether the person is in two leagues or more. Counted quietly, once a week, a little
- * after the page has opened so its own answers come first. */
-function useSeveral(props: LeagueAppProps, token: string): boolean {
+/** Whether the person is in two leagues or more. Counted quietly once a league is
+ * connected, a little after the page has opened so its own answers come first: at most once
+ * a visit. A list that came back for the chooser raises it without asking. */
+function useSeveral(
+  props: LeagueAppProps,
+  token: string,
+  choosing: boolean,
+  view: string,
+  openPage: (id: string) => void,
+): { readonly several: boolean; readonly onListed: (site: Platform, playing: number) => boolean } {
   const { storage, fetch, serverUrl, now } = props;
-  const [several, setSeveral] = useState(() => hasSeveral(storage));
+  const [, redraw] = useState(0);
+  const counted = useRef(false);
+  const connected = !choosing;
   useEffect(() => {
-    if (!countIsOld(storage, now())) return undefined;
+    if (!connected || counted.current || !countIsOld(storage, now())) return undefined;
     let live = true;
     const timer = setTimeout(() => {
-      const username = loadChoice(storage)?.username ?? null;
+      counted.current = true;
       void loadAllLeagues()
-        .then((module) => module.loadMyLeagues({ fetch, serverUrl, token }, username))
-        .then((mine) => {
-          if (!live) return;
-          rememberCount(storage, mine, now());
-          setSeveral(hasSeveral(storage));
-        })
-        .catch(() => undefined); // counted on another visit
+        .then((code) => code.loadMyLeagues({ fetch, serverUrl, token }, myUsername(storage)))
+        .then(
+          (mine) => {
+            if (!live) return;
+            rememberCount(storage, mine, now());
+            redraw((n) => n + 1);
+          },
+          () => undefined, // Its code didn't arrive: counted on a later visit.
+        );
     }, COUNT_AFTER_MS);
     return () => {
       live = false;
       clearTimeout(timer);
     };
-  }, [storage, fetch, serverUrl, token]);
-  return several;
+  }, [connected, storage, fetch, serverUrl, token]);
+  const saw = (site: Platform, playing: number): boolean => {
+    sawList(storage, site, playing, now());
+    redraw((n) => n + 1);
+    return hasSeveral(storage);
+  };
+  const onListed = useFirstFound(saw, choosing && view !== LEAGUES_ID, () => openPage(LEAGUES_ID));
+  return { several: hasSeveral(storage), onListed };
+}
+
+/** The first connection: with no league chosen yet and two or more found, all of them open
+ * in place of a list to pick from. Once a visit, so Back gets to the pick list. */
+function useFirstFound(
+  saw: (site: Platform, playing: number) => boolean,
+  choosing: boolean,
+  openAll: () => void,
+): (site: Platform, playing: number) => boolean {
+  const done = useRef(false);
+  // A list can come back after later draws: it is judged by the latest one.
+  const latest = useRef({ saw, choosing, openAll });
+  latest.current = { saw, choosing, openAll };
+  return useCallback((site, playing) => {
+    const at = latest.current;
+    if (!at.saw(site, playing) || !at.choosing || done.current) return false;
+    done.current = true;
+    at.openAll();
+    return true;
+  }, []);
 }
 
 const COUNT_AFTER_MS = 4000;
@@ -537,6 +583,25 @@ function TheLeague(props: {
   );
 }
 
+/** What a pick in the chooser saves. */
+function whatPicksDo(
+  storage: TextStore,
+  picked: () => void,
+): Pick<ChooserProps, "onSleeper" | "onEspn"> {
+  return {
+    onSleeper: (next) => {
+      rememberSleeper(storage, next);
+      countAgain(storage);
+      picked();
+    },
+    onEspn: (leagueId) => {
+      rememberEspn(storage, leagueId);
+      countAgain(storage);
+      picked();
+    },
+  };
+}
+
 function LeaguePage(
   given: LeagueAppProps & { readonly start: ReturnType<typeof useStartLink> },
 ): JSX.Element {
@@ -548,7 +613,6 @@ function LeaguePage(
   const { platform, setPlatform, choice, setChoice, reload } = useSavedLeague(storage);
   const [switching, setSwitching] = useState(false);
   const [starting, setStarting] = useState(platform === "sleeper" && choice === null);
-  const several = useSeveral(props, token);
   const { view, open, show, pick, both } = useOpenTab(props, startLink?.tab ?? null);
   const [epoch, setEpoch] = useState(0); // league changes and tapped alerts: tabs read again
   const page = usePageBehaviour(view, open, `${platform}|${epoch}`);
@@ -569,11 +633,14 @@ function LeaguePage(
     changed();
     watch.reset(true);
   };
+  const needsLeague = useNeedsLeague(props, token, platform, choice, starting);
+  const { several, onListed } = useSeveral(props, token, needsLeague, view, openPage);
   const at = { platform, token, storage, onKey: useKey };
   const ways = { view, onOpen: openPage, onReplace: show, onOffSeason: page.onOffSeason };
   const chooser: ChooserProps = {
     ...at,
     serverUrl,
+    onListed,
     fetch: watch.fetch,
     now: props.now,
     choice,
@@ -585,17 +652,9 @@ function LeaguePage(
       if (next === "espn" && hasEspnLeague(storage, token)) setStarting(false);
       setPlatform(next);
     },
-    onSleeper: (next: LeagueChoice): void => {
-      rememberSleeper(storage, next);
-      picked();
-    },
+    ...whatPicksDo(storage, picked),
     ...rememberedUser(storage),
-    onEspn: (leagueId: string): void => {
-      rememberEspn(storage, leagueId);
-      picked();
-    },
   };
-  const needsLeague = useNeedsLeague(props, token, platform, choice, starting);
   return (
     <KeyContext.Provider value={useKey}>
       <div class="ots-frame" ref={frame}>

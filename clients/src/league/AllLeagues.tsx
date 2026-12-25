@@ -49,7 +49,7 @@ import { NeedsKey } from "./NeedsKey";
 import { Pic, PicturesFrom } from "./pics";
 import type { Job, Work } from "./this-week";
 import type { TextStore } from "../dashboard/remembered";
-import { LEAGUES_LABEL, rememberCount } from "./league-count";
+import { LEAGUES_LABEL, myUsername, rememberCount } from "./league-count";
 
 export { ALL_LEAGUES_CSS } from "./all-leagues.styles";
 export { loadMyLeagues } from "./all-leagues";
@@ -496,13 +496,15 @@ function summary(
     : "Nothing to do right now";
 }
 
-/** The list of leagues, read once per visit. */
-function useMyLeagues(props: AllLeaguesProps): {
+/** The list of leagues, read once per visit. The one kept from before shows at once. */
+export function useMyLeagues(
+  props: Pick<AllLeaguesProps, "fetch" | "serverUrl" | "token" | "storage" | "now">,
+): {
   readonly mine: MyLeagues | null;
   readonly again: () => void;
 } {
   const { fetch, serverUrl, token, storage, now } = props;
-  const username = loadChoice(storage)?.username ?? null;
+  const username = myUsername(storage);
   const who = [serverUrl, token, username ?? ""].join(" ");
   const [mine, setMine] = useState<MyLeagues | null>(() => keptLists.get(who) ?? null);
   const [round, setRound] = useState(0);

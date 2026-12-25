@@ -13,6 +13,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import type { EspnLeagueKept, SleeperUserLeague } from "../core/api.gen";
 import type { TextStore } from "../dashboard/remembered";
 import { Back } from "./Back";
+import { SwitcherLater } from "./more-loader";
 import {
   ESPN_CHOICE_KEY,
   leagueIdFromInput,
@@ -48,6 +49,9 @@ export interface ChooserProps {
   readonly choice: LeagueChoice | null;
   readonly onSleeper: (choice: LeagueChoice) => void;
   readonly onEspn: (leagueId: string) => void;
+  /** A site's list of leagues came back, with this many still being played. `true`: the
+   * page of all leagues opens instead, so nothing is to be listed or picked here. */
+  readonly onListed?: (site: Platform, playing: number) => boolean;
   /** The Sleeper username typed before, kept so a trip to sign in doesn't lose it. */
   readonly savedUser?: string | undefined;
   readonly onUserTyped?: (user: string) => void;
@@ -186,6 +190,7 @@ function FindLeagues(
     const mine = ++latest.current;
     void loadUserLeagues(fetch, serverUrl, token, user).then((result) => {
       if (mine !== latest.current) return;
+      if (result.kind === "ok" && opensAll(props, result.leagues, user)) return;
       const only = start && result.kind === "ok" ? onlyOne(result.leagues) : null;
       if (only !== null) pick(only);
       else onFound(result);
@@ -233,6 +238,21 @@ function FindLeagues(
     </>
   );
 }
+
+/** Told how many Sleeper leagues are being played. The name is kept first: the page of all
+ * leagues reads it, with no league chosen yet. */
+function opensAll(
+  props: ChooserProps & { readonly onUser: (user: string) => void },
+  leagues: readonly SleeperUserLeague[],
+  user: string,
+): boolean {
+  if (props.onListed === undefined) return false;
+  props.onUser(user.trim());
+  return props.onListed("sleeper", leagues.filter((l) => l.status !== "complete").length);
+}
+
+const opensAllEspn = (props: ChooserProps, leagues: readonly EspnLeagueKept[]): boolean =>
+  props.onListed?.("espn", leagues.filter((l) => !l.seasonOver).length) === true;
 
 function UserForm(props: {
   readonly user: string;
@@ -484,9 +504,9 @@ function EspnChooser(props: ChooserProps): JSX.Element {
     void loadEspnLeagues(fetch, serverUrl, token).then((result) => {
       if (!live) return;
       rememberEspnLeagues(storage, result, token);
-      const [only] = start && result.kind === "ok" ? result.leagues : [];
-      if (only !== undefined && result.kind === "ok" && result.leagues.length === 1)
-        props.onEspn(only.leagueId);
+      if (result.kind === "ok" && opensAllEspn(props, result.leagues)) return;
+      const [only, second] = start && result.kind === "ok" ? result.leagues : [];
+      if (only !== undefined && second === undefined) props.onEspn(only.leagueId);
       else setLeagues(result);
     });
     return () => {
@@ -555,7 +575,7 @@ function EspnChooser(props: ChooserProps): JSX.Element {
 }
 
 /** A quiet line for an ESPN read more than a week old (kept for weeks before a draft). */
-function OldRead(props: {
+export function OldRead(props: {
   readonly readAt: string;
   readonly now?: (() => number) | undefined;
 }): JSX.Element | null {
@@ -619,6 +639,8 @@ export function LeagueBar(
   useEffect(() => {
     if (platform !== "espn") return undefined;
     let live = true;
+    // Another league was chosen: the one before is not named while this one is read.
+    setEspn((was) => (was?.leagueId === storage.getItem(ESPN_CHOICE_KEY) ? was : null));
     void loadEspnLeagues(fetch, serverUrl, token).then((result) => {
       if (!live || result.kind !== "ok") return;
       const kept = storage.getItem(ESPN_CHOICE_KEY);
@@ -661,9 +683,15 @@ export function LeagueBar(
         </button>
       </div>
       {props.open && (
-        <div id="otl-chooser" class="ots-card">
+        <div
+          id="otl-chooser"
+          class="ots-card"
+          onKeyDown={(event) => {
+            if (event.key === "Escape") props.onOpen(false);
+          }}
+        >
           {props.onAll !== undefined && <AllEntry onOpen={props.onAll} />}
-          <LeagueChooser {...props} />
+          <SwitcherLater {...props} />
         </div>
       )}
     </section>
