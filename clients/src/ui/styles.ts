@@ -63,6 +63,8 @@ export const PANEL_CSS = `
 .otc-clock[data-mode="mine"][data-behind="true"] { background: var(--accent-bg); color: var(--text); animation: none; box-shadow: inset 0 0 0 2px var(--accent-mark); }
 .otc-clock[data-mode="mine"][data-behind="true"] :is(.otc-clock-sub, .otc-clock-time) { color: inherit; }
 .otc-clock:where(:has(.otc-tell)) { position: relative; }
+/* Over: one short line, the report is what counts now. */
+.otc-clock[data-mode="complete"] { min-height: 0; padding: 10px 16px; } .otc-clock[data-mode="complete"] .otc-clock-head { font-size: 15px; }
 .otc-tell { flex-shrink: 0; margin-right: -8px; }
 .otc-tell summary { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 10px; cursor: pointer; list-style: none; color: var(--soft); }
 .otc-tell summary::-webkit-details-marker { display: none; }
@@ -110,7 +112,7 @@ export const PANEL_CSS = `
 .otc-notice[data-kind="info"] { background: var(--raised); color: var(--soft); }
 .otc-btn { height: 36px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--raised); color: var(--text); font-size: 13px; font-weight: 600; flex-shrink: 0; }
 .otc-notice .otc-btn { background: transparent; border-color: currentColor; color: inherit; }
-.otc-btn:hover { border-color: var(--faint); }
+.otc-btn:hover { border-color: var(--faint); } .otc a.otc-btn { color: var(--text); display: inline-flex; align-items: center; text-decoration: none; }
 .otc-btn[data-primary="true"] { background: var(--text); color: var(--bg); border-color: var(--text); }
 
 .otc-tabs { display: flex; gap: 4px; margin: 4px 12px 0; flex-shrink: 0; border-bottom: 1px solid var(--line-soft); }
@@ -476,6 +478,7 @@ button.otc-foot:focus-visible { outline: 2px solid var(--link); outline-offset: 
 .otc-grade[data-tone="b"] { background: var(--wr-bg); color: var(--grade-b); }
 .otc-grade[data-tone="c"] { background: var(--def-bg); color: var(--def); }
 .otc-grade[data-tone="d"] { background: var(--grade-d-bg); color: var(--grade-d); }
+.otc-report-mine .otc-report-share { padding: 0; }
 .otc-report-mine { box-shadow: var(--card-shadow, none); padding: 16px; border-radius: 14px; background: linear-gradient(100deg, var(--accent-bg), var(--raised) 55%); display: flex; flex-direction: column; gap: 16px; }
 .otc-report-mine-top { display: flex; gap: 16px; align-items: center; }
 /* Your grade is the report's one big figure, on a wash of its own color. */
@@ -496,7 +499,8 @@ button.otc-foot:focus-visible { outline: 2px solid var(--link); outline-offset: 
 .otc-report-mine-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .otc-report-mine-name { font-family: var(--ot-font-head, inherit); font-weight: 700; font-size: 24px; line-height: 1.1; overflow-wrap: anywhere; }
 .otc-report-mine-sub { font-size: 13px; color: var(--soft); }
-.otc-report-caveat { margin: 0; padding-top: 12px; border-top: 1px solid var(--line-soft); font-size: 13px; line-height: 1.45; color: var(--soft); }
+.otc-report-caveat { padding-top: 12px; border-top: 1px solid var(--line-soft); font-size: 13px; line-height: 1.45; color: var(--soft); } .otc-report-caveat p { margin: 0 0 8px; }
+.otc-report-how .otc-notes { padding: 4px 0 8px; gap: 8px; color: var(--muted); }
 .otc-report-details { display: flex; flex-direction: column; gap: 12px; }
 .otc-report-team .otc-report-details { padding: 4px 4px 16px; }
 .otc-report-line { margin: 0; font-size: 13px; color: var(--soft); overflow-wrap: anywhere; }
@@ -504,19 +508,22 @@ button.otc-foot:focus-visible { outline: 2px solid var(--link); outline-offset: 
 .otc-odds-grid div { display: flex; flex-direction: column-reverse; justify-content: flex-end; gap: 2px; }
 .otc-odds-grid dt { font-size: 13px; line-height: 1.25; color: var(--muted); }
 .otc-odds-grid dd { margin: 0; font-family: var(--ot-font-head, inherit); font-weight: 700; font-size: 24px; line-height: 1.1; white-space: nowrap; }
-.otc-spots { display: flex; flex-direction: column; gap: 4px; font-size: 15px; }
-.otc-spot b { font-weight: 700; }
-.otc-spot[data-tone="strong"] b { color: var(--good); }
-.otc-spot[data-tone="weak"] b { color: var(--low); }
-.otc-lineup { width: 100%; border-collapse: collapse; font-size: 13px; }
-.otc-lineup th, .otc-lineup td { padding: 8px 4px; text-align: left; border-top: 1px solid var(--line-soft); }
-.otc-lineup th:first-child { padding-left: 0; } .otc-lineup td:last-child, .otc-lineup th:last-child { padding-right: 0; text-align: right; }
-.otc-lineup thead th { border-top: 0; font-size: 13px; font-weight: 600; color: var(--muted); }
-.otc-lineup tbody th { font-weight: 700; overflow-wrap: break-word; }
-.otc-lineup td:nth-child(2) { overflow-wrap: break-word; }
-.otc-lineup td.num { white-space: nowrap; }
-.otc-lineup tr[data-tone="strong"] th { color: var(--good); }
-.otc-lineup tr[data-tone="weak"] th { color: var(--low); }
+.otc-lineup { width: 100%; border-collapse: collapse; font-size: 15px; }
+.otc-lineup th, .otc-lineup td { padding: 6px 0; text-align: left; vertical-align: middle; border-top: 1px solid var(--line-soft); }
+.otc-lineup tbody th { width: 52px; padding-right: 8px; font-size: 12px; overflow-wrap: anywhere; }
+.otc-lineup td.num { padding-left: 10px; text-align: right; white-space: nowrap; }
+.otc-lineup td.num b { display: block; font-weight: 700; }
+.otc-lineup td.num span { font-size: 13px; color: var(--muted); }
+.otc-lineup-who { display: flex; align-items: center; gap: 10px; min-width: 0; } .otc-lineup-who .otc-sheet-hole { flex: none; }
+.otc-lineup-words { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.otc-lineup-name { font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
+.otc-lineup-sub { display: flex; flex-wrap: wrap; gap: 0 8px; font-size: 13px; line-height: 1.3; color: var(--muted); }
+.otc-lineup-sub [data-tone="strong"] { color: var(--good); } .otc-lineup-sub [data-tone="weak"] { color: var(--low); }
+/* On a wide card a name must not sit far from its number. */
+.otc-lineup, .otc-report-picks { max-width: 640px; }
+.otc-report-picks { list-style: none; margin: 0; padding: 0; }
+.otc-report-picks li { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line-soft); font-size: 15px; }
+.otc-report-paid { margin-left: auto; text-wrap: balance; text-align: right; font-size: 13px; color: var(--soft); }
 .otc-report-head { display: flex; justify-content: space-between; align-items: baseline; padding: 0 4px 8px; }
 .otc-report-head > :first-child { font-size: 15px; font-weight: 700; color: var(--soft); }
 .otc-report-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
@@ -527,7 +534,8 @@ button.otc-foot:focus-visible { outline: 2px solid var(--link); outline-offset: 
 .otc-report-rank { font-size: 13px; color: var(--muted); font-weight: 600; text-align: right; }
 .otc-report-name { display: flex; gap: 8px; align-items: center; min-width: 0; overflow-wrap: anywhere; font-weight: 650; }
 .otc-report-stat { font-family: var(--ot-font-head, inherit); font-size: 20px; font-weight: 700; color: var(--text); }
-.otc-report-share { display: flex; gap: 12px; align-items: center; padding: 0 4px; }
+.otc-report-share { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 0 4px; }
+.otc-report-share > .otc-card-share { flex: 1 1 100%; }
 .otc-report-said { font-size: 13px; color: var(--muted); }
 
 /* A short window (a laptop with the browser zoomed to 150-200% is 325-430 px high in
@@ -587,6 +595,7 @@ button.otc-foot:focus-visible { outline: 2px solid var(--link); outline-offset: 
   .otc-head:has(.otc-dot:not([data-tone="live"])) .otc-brand[data-league] { min-width: 0; }
   .otc-icon-btn { flex: none; }
   .otc-tab { font-size: 13px; padding: 0 2px; white-space: nowrap; }
+  .otc-lineup, .otc-report-picks li { font-size: 14px; } .otc-lineup tbody th { width: 46px; padding-right: 4px; } .otc-lineup td.num { padding-left: 6px; font-size: 13px; } .otc-lineup-who { gap: 8px; }
   .otc-best { gap: 8px; }
   .otc-best .op-l { --d: 48px; }
   .otc-best-name { font-size: 20px; }

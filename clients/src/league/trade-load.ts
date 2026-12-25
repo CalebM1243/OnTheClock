@@ -237,10 +237,12 @@ export function looksLikeAnalysis(body: unknown): body is TradeAnalysisOut {
   return Array.isArray(value.sides) && value.sides.length === 2 && typeof value.week === "number";
 }
 
-/** "+12.5" / "-3.0": a points change with its sign. */
+/** "+12.5" / "−3.0": a points change with its sign (a true minus sign, not a hyphen). What
+ * rounds to nothing has no sign. */
 export function signed(value: number): string {
-  const rounded = value.toFixed(1);
-  return value > 0 ? `+${rounded}` : rounded;
+  const rounded = Math.abs(value).toFixed(1);
+  if (Number(rounded) === 0) return rounded;
+  return value > 0 ? `+${rounded}` : `−${rounded}`;
 }
 
 export const OFFERS_SIGNED_IN = "Offers are kept for signed-in accounts only.";

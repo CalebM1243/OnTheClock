@@ -729,6 +729,9 @@ function useRemembered(
   return [remembered, update];
 }
 
+/** Where the draft panel's links lead on the website. */
+const SITE_PAGES = { keepersPage: "keepers/", teamPage: "/app/league/" };
+
 export function App(props: AppProps): JSX.Element {
   const store = useMemo(() => new DraftStore(), []);
   // A draft named in the address, if it is one: nonsense there is as good as nothing.
@@ -801,7 +804,7 @@ export function App(props: AppProps): JSX.Element {
         findingTeam={team.finding}
         notice={team.notice}
         tags={tags}
-        keepersPage="keepers/"
+        {...SITE_PAGES}
         board={liveBoard}
         onGoByHand={openPractice}
         onChooseSlot={(chosen) => chooseSlot(store, now, chosen, team.forget)}

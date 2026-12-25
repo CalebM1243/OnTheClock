@@ -96,6 +96,10 @@ export function useTeamSheet(id: string, myTurn: boolean, hasTeam: boolean): Tea
 /** What the bar says about open starting slots: during the draft they are needs, once
  * it is over they are for the waiver wire. */
 export function footerNeeds(me: MyTeamView): string {
+  if (me.rookie) {
+    const none = me.sheet.summary.startsWith("Your") ? "No picks yet" : "";
+    return me.roster.map((line) => line.name).join(", ") || none;
+  }
   if (me.needs.length === 0) return "Lineup filled";
   if (!me.finished) return `Need ${me.needs.join(", ")}`;
   if (me.bestBall) return `${me.needs.join(", ")} open`; // no waivers to fill it from
@@ -110,7 +114,8 @@ const STRIP_WITH_LETTERS = 10;
  * empty frame. The words above it say the same, so it is hidden from screen readers. */
 function SlotStrip({ me }: { readonly me: MyTeamView }) {
   const { rows, byPosition } = me.sheet;
-  if (byPosition || rows.length === 0) return null;
+  // A rookie draft lists only the picks made, a chip each.
+  if ((byPosition && !me.rookie) || rows.length === 0) return null;
   const letters = rows.length <= STRIP_WITH_LETTERS;
   return (
     <span class="otc-strip" aria-hidden="true">
@@ -247,7 +252,7 @@ export function Roster(props: {
   }
   return (
     <>
-      {roster.byPosition ? (
+      {roster.byPosition && !me.rookie ? (
         <p class="otc-sheet-note">
           {me.needs.length === 0
             ? "Lineup filled."

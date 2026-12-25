@@ -82,7 +82,8 @@ function measure() {
     // Words cut with "…" are meant to be, and those for a screen reader are 1 px wide.
     const out = [...panel.querySelectorAll("*")].filter((element) => {
         const box = element.getBoundingClientRect();
-        return box.width > 1 && box.height > 1 && box.right > edge + 1;
+        const seen = element.closest("thead.otc-sr") === null;
+        return seen && box.width > 1 && box.height > 1 && box.right > edge + 1;
     });
     return {
         // A word wider than its own place pushes nothing out: ask each tab.

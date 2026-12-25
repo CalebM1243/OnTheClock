@@ -45,6 +45,7 @@ import type { LiveMessage, NewsFlag } from "./messages";
 import { reportView, type ReportView } from "./report-view";
 import { aheadOfSleeper, pickIds, planIsPending, type DraftState } from "./state";
 import { unappliedNote } from "./unapplied";
+import { rookieDraft } from "./rookie";
 import { bareId } from "./player-id";
 
 export type Tone = "live" | "busy" | "problem" | "ended";
@@ -477,6 +478,8 @@ export interface MyTeamView {
   readonly finished: boolean;
   /** A best ball league: no lineup to set, no waivers. */
   readonly bestBall: boolean;
+  /** A rookie draft: only the new picks are known, so nothing is said about slots. */
+  readonly rookie: boolean;
   /** The team laid out in the league's slots, for the "My team" sheet. */
   readonly sheet: TeamSheet;
 }
@@ -796,7 +799,8 @@ function myTeam(snapshot: DraftSnapshot, slot: number, managerId: string): MyTea
   const teams = snapshot.context.settings.teams;
   const team = snapshot.teams.find((candidate) => candidate.managerId === managerId);
   const needs: string[] = [];
-  for (const [slotKey, open] of Object.entries(team?.openSlots ?? {})) {
+  const rookie = rookieDraft(snapshot.context);
+  for (const [slotKey, open] of Object.entries(rookie ? {} : (team?.openSlots ?? {}))) {
     if (slotKey === "BN" || open === undefined) continue;
     if (open > 0) needs.push(open === 1 ? slotName(slotKey) : `${open} ${slotName(slotKey)}`);
   }
@@ -812,6 +816,7 @@ function myTeam(snapshot: DraftSnapshot, slot: number, managerId: string): MyTea
     needs,
     finished: snapshot.status === "complete",
     bestBall: snapshot.context.bestBall,
+    rookie,
     sheet: teamSheet(snapshot, team),
   };
 }
@@ -1115,6 +1120,8 @@ export interface ReasonExtras {
   readonly open?: OpenSpots | null;
   /** Nobody's picks were predicted, so no chance is said off the clock. */
   readonly unpredicted?: boolean;
+  /** A rookie draft: no word about starting slots or depth. */
+  readonly rookie?: boolean;
 }
 
 /** QB, RB, WR and TE spots still open late in the draft, which the best pick leaves
@@ -1239,7 +1246,7 @@ export function reasonsFor(
       reasons.push(`${percent(best.pTop)} to be your best option when it comes.`);
     }
   }
-  reasons.push(roleReason(best, openSlots));
+  if (extra.rookie !== true) reasons.push(roleReason(best, openSlots));
   if (extra.open !== undefined && extra.open !== null) reasons.push(openSpotReason(extra.open));
   // A toss-up is said once, in its own badge; "x points ahead" would say the opposite.
   const margin = extra.tossUp === true ? null : marginReason(best, runnerUp, onTheClock, planned);
@@ -2296,7 +2303,10 @@ function cardWords(
     onTheClock && at.fresh && (served.dynasty ?? null) === null
       ? tossUpWith(options, planned)
       : null;
-  if (at.yourTurn) return { tossUp, reasons: [roleReason(first, draft.advice.openSlots)] };
+  const rookie = served.dynasty?.kind === "rookie";
+  if (at.yourTurn) {
+    return { tossUp, reasons: rookie ? [] : [roleReason(first, draft.advice.openSlots)] };
+  }
   const reasons = reasonsFor(
     first,
     options[1],
@@ -2310,6 +2320,7 @@ function cardWords(
       tossUp: tossUp !== null,
       open: at.open,
       unpredicted: served.noOddsBecause !== null,
+      rookie,
     },
   );
   return { tossUp, reasons };
@@ -2850,6 +2861,19 @@ function noOrderYet(snapshot: DraftSnapshot): string {
   return `${platform} hasn't set the draft order yet, so there is no team to choose. Your team list shows up here as soon as it does.`;
 }
 
+/** A rookie draft's advice with no role words: where a pick would sit on the team isn't
+ * known, since only this draft's picks are. */
+function withoutRoles(advice: AdviceView): AdviceView {
+  const bare = (rows: readonly OptionRow[]): OptionRow[] =>
+    rows.map((row) => ({ ...row, role: "" }));
+  return {
+    ...advice,
+    best: advice.best === null ? null : { ...advice.best, role: "" },
+    others: bare(advice.others),
+    listed: bare(advice.listed),
+  };
+}
+
 /** The advice and the odds, or, with no team to choose yet, why there are none. */
 function answers(
   state: DraftState,
@@ -2859,11 +2883,14 @@ function answers(
   nflTeams: ReadonlyMap<string, string>,
   moment: AdviceMoment,
 ): Pick<PanelView, "advice" | "odds"> {
-  const found = answersFor(state, snapshot, managerId, hasTeams, nflTeams, moment);
+  const rookie = rookieDraft(snapshot.context);
+  const said = answersFor(state, snapshot, managerId, hasTeams, nflTeams, moment);
+  const found = rookie ? { ...said, advice: withoutRoles(said.advice) } : said;
   const { status } = found.advice;
   const landed = landedView(state, snapshot, managerId, nflTeams, moment, status);
   if (landed === null) return found;
-  return { ...found, advice: { ...found.advice, landed, connectionLost: cutOff(state) } };
+  const shown = rookie ? { ...landed, role: null } : landed;
+  return { ...found, advice: { ...found.advice, landed: shown, connectionLost: cutOff(state) } };
 }
 
 function answersFor(
@@ -3004,7 +3031,8 @@ function afterOwnDraft<T extends Answers>(
 ): T & Pick<PanelView, "clock" | "yourTeam"> {
   const end = managerId === null ? null : ownDraftEnd(snapshot, managerId);
   if (end === null) return { ...shown, yourTeam: null };
-  const grade = report?.status ?? "waiting";
+  const rookie = rookieDraft(snapshot.context);
+  const grade = rookie ? "none" : (report?.status ?? "waiting");
   // The last pick is in and the grade isn't: "Draft in progress" would be wrong.
   const clock: ClockView | null =
     shown.clock === null || grade !== "waiting" || !allPicksIn(snapshot)
@@ -3022,7 +3050,10 @@ function afterOwnDraft<T extends Answers>(
     ...shown,
     clock,
     advice: { ...noAdvice("none", words), fresh: true, landed },
-    yourTeam: end.kind === "full" && landed === null ? { line: gradeLine(snapshot, grade) } : null,
+    yourTeam:
+      end.kind === "full" && landed === null
+        ? { line: rookie ? "That was your last pick." : gradeLine(snapshot, grade) }
+        : null,
   };
 }
 

@@ -62,6 +62,16 @@ export const ANALYZER_CSS = `
 .otl-verdict strong { font-family: var(--ot-font-head); font-size: var(--ot-text-xl); line-height: 1.15; }
 .otl-verdict .otl-side-words { gap: var(--ot-space-2); }
 .ots-frame .otl-verdict .otl-fig-num { font-size: var(--ot-text-display); }
+.otl-change { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; text-align: right; }
+.otl-change-total { color: var(--ot-muted); font-size: var(--ot-text-sm); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.otl-send { display: flex; flex-direction: column; gap: var(--ot-space-2); padding-top: var(--ot-space-3); border-top: 1px solid var(--ot-line); }
+.ots-card .otl-send h3, .ots-card .otl-send p { margin: 0; }
+.otl-send h3 { font-size: var(--ot-text-md); }
+.otl-send-row { display: flex; flex-direction: column; gap: var(--ot-space-2); }
+.otl-send-row .otl-go { margin: 0; display: flex; flex-direction: column; }
+.otl-send-row .ot-btn { min-height: 48px; justify-content: center; }
+@media (min-width: 700px) { .otl-send-row { flex-direction: row; flex-wrap: wrap; } .otl-send-row .ot-btn { min-width: 200px; } }
+.otl-send textarea { width: 100%; box-sizing: border-box; resize: none; }
 .otl-answer { display: flex; flex-direction: column; gap: var(--ot-space-4); scroll-margin: var(--ot-space-4); }
 .ots-card.otl-answer > h2, .ots-card.otl-answer > p { margin: 0; }
 .ots-card .otl-trade-confidence { color: var(--ot-text-2); font-size: var(--ot-text-sm); line-height: 1.45; }

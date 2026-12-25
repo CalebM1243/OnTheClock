@@ -4,7 +4,8 @@
  * With spots open and no pick left (picks traded away) it says so instead. Both are worked
  * out from the board alone, so an undone pick brings the advice back by itself.
  */
-import type { DraftSnapshot } from "./api.gen";
+import { rookieDraft } from "./rookie";
+import type { DraftSnapshot, TeamState } from "./api.gen";
 
 export type OwnDraftEnd =
   | { readonly kind: "full" }
@@ -46,7 +47,14 @@ export function ownDraftEnd(snapshot: DraftSnapshot, managerId: string): OwnDraf
   const turn = snapshot.turns.find((candidate) => candidate.managerId === managerId);
   const noPick = over || (ordered && turn !== undefined && turn.nextPickNo === null);
   if (!noPick) return null;
-  if (open === 0) return { kind: "full" };
+  return noPickLeft(snapshot, team);
+}
+
+/** How a team with no pick left stands. */
+function noPickLeft(snapshot: DraftSnapshot, team: TeamState): OwnDraftEnd | null {
+  const open = team.rosterSpotsLeft;
+  // A rookie draft never fills a roster: with its picks made, the person is done (#1577).
+  if (open === 0 || rookieDraft(snapshot.context)) return { kind: "full" };
   // A draft the platform has closed says so itself: nothing to add about open spots.
   if (snapshot.status === "complete") return null;
   const fillsTeam = snapshot.context.settings.rounds >= team.entries.length + open;

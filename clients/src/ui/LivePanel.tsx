@@ -59,6 +59,8 @@ export interface LivePanelProps {
   readonly tags?: ReadonlyMap<string, PlayerTag>;
   /** The keeper page's address, for the hint before a keeper league's draft. */
   readonly keepersPage?: string;
+  /** The League page's address, for the way on from the draft report. */
+  readonly teamPage?: string;
   /** The panel is the whole page (the dashboard): a computer's width gets columns. */
   readonly wholePage?: boolean;
   /** The website's live draft (not the panel in a draft room, nor practice): the header
@@ -186,7 +188,7 @@ export function LivePanel(props: LivePanelProps): JSX.Element {
             {...boardProps(props, state)}
             {...(props.initialTab ? { initialTab: props.initialTab } : {})}
             {...(props.initialFinder ? { initialFinder: props.initialFinder } : {})}
-            {...(props.keepersPage ? { keepersPage: props.keepersPage } : {})}
+            {...linkProps(props)}
           />
           {props.below?.(view, state)}
         </>
@@ -208,6 +210,17 @@ function ownPageProps(
   return {
     ...(props.ownPage ? { ownPage: true } : {}),
     ...(league === null ? {} : { leagueName: league }),
+  };
+}
+
+/** The pages the panel links to, on the website. */
+function linkProps(props: Pick<LivePanelProps, "keepersPage" | "teamPage">): {
+  keepersPage?: string;
+  teamPage?: string;
+} {
+  return {
+    ...(props.keepersPage ? { keepersPage: props.keepersPage } : {}),
+    ...(props.teamPage ? { teamPage: props.teamPage } : {}),
   };
 }
 

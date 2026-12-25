@@ -15,7 +15,7 @@ export function YourTeam(props: {
   return (
     <section class="otc-yours" aria-labelledby="otc-yours-title">
       <h2 class="otc-sheet-title" id="otc-yours-title">
-        That's your team
+        {props.me.rookie ? "Your rookies" : "That's your team"}
       </h2>
       {props.line === null ? null : <p class="otc-yours-line">{props.line}</p>}
       <Roster me={props.me} picker={props.picker} clubs />

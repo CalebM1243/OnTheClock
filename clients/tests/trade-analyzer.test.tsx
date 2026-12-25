@@ -10,8 +10,9 @@ import type {
   TradeSideOut,
 } from "../src/core/api.gen";
 import { TradeAnalyzer, deadlineNotice, teamName } from "../src/league/TradeAnalyzer";
-import { confidenceLine, perWeekText, verdictWords } from "../src/league/TradeAnswer";
+import { confidenceLine, verdictWords } from "../src/league/TradeAnswer";
 import type { LeagueFetch } from "../src/league/load";
+import { offerSentence } from "../src/league/TradeSend";
 import {
   analyzeTrade,
   loadTradeIdeas,
@@ -137,15 +138,17 @@ function answer(status: number, body: unknown = {}) {
 describe("trade analyzer data", () => {
   it("formats points and team names", () => {
     expect(signed(3)).toBe("+3.0");
-    expect(signed(-2.25)).toBe("-2.3");
+    expect(signed(-2.25)).toBe("−2.3");
+    expect(signed(-0.04)).toBe("0.0");
+    expect(signed(0.04)).toBe("0.0");
     expect(signed(0)).toBe("0.0");
     expect(teamName(TRADE_LEAGUE.teams[0]!)).toBe("Little Lambs (you) · 6-2");
     expect(confidenceLine(ANALYSIS)).toBe(
-      "Rams is ahead by 75 points on this number, over 6 weeks. In real trades this lopsided, with about as many weeks left and players moving, the side ahead came out ahead 79% of the time.",
+      "Rams is ahead by 75 points on this number, next 6 weeks. In real trades this lopsided, with about as many weeks left and players moving, the side ahead came out ahead 79% of the time.",
     );
     const top = { favoured: "1", gap: 140, rate: 0.55 };
     expect(confidenceLine({ ...ANALYSIS, weeksCounted: 1, confidence: top })).toContain(
-      "Little Lambs is ahead by 140 points on this number, over 1 week. In real trades this lopsided",
+      "Little Lambs is ahead by 140 points on this number, this week. In real trades this lopsided",
     );
     const even = { favoured: "1", gap: 3, rate: 0.549 };
     expect(confidenceLine({ ...ANALYSIS, confidence: even })).toContain("Close to even");
@@ -341,8 +344,9 @@ describe("trade analyzer page", () => {
     });
     // the number is the lineup change alone: no split into parts
     expect(screen.getByText("Worse for you")).toBeTruthy();
-    expect(screen.getByText(/projected points over 6 weeks \(-5\.0 a week\)/)).toBeTruthy();
-    expect(screen.getAllByText("-30.0")).toHaveLength(2);
+    // points a week is the large number, the whole stretch small under it, for both teams
+    expect(screen.getAllByText("−5.0")).toHaveLength(2);
+    expect(screen.getAllByText("−30.0, next 6 weeks")).toHaveLength(2);
     expect(screen.queryByText(/players' points/)).toBeNull();
     expect(screen.getByText("Has to drop Hurt Guy to fit the roster.")).toBeTruthy();
     expect(screen.getByText(/a player who\s+would not start for a team adds nothing/)).toBeTruthy();
@@ -544,13 +548,12 @@ describe("trades worth offering", () => {
       `POST ${SERVER}/api/v1/sleeper/leagues/${LEAGUE}/trade-ideas {"team":"1"}`,
     );
     expect(screen.getByText("+2.5").parentElement?.textContent).toBe("+2.5 a week for you");
-    expect(screen.getByText("For them: -1.2 points a week.")).toBeTruthy();
+    expect(screen.getByText("For them: −1.2 points a week.")).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/helps both|win-win/i);
     fireEvent.click(
       screen.getByRole("button", { name: "Check this trade: Wide One for Other Back" }),
     );
-    const analyze = await screen.findByRole<HTMLButtonElement>("button", { name: "Analyze trade" });
-    await waitFor(() => expect(analyze.disabled).toBe(false));
+    await screen.findByRole("button", { name: "Remove Wide One" });
     openRosters();
     const checked = screen
       .getAllByRole<HTMLInputElement>("checkbox")
@@ -783,7 +786,7 @@ describe("who starts more or less", () => {
       .getAllByRole("listitem")
       .filter((li) => /^Week \d+/.test(li.textContent ?? ""));
     expect(rows.map((li) => li.textContent)).toEqual([
-      "Week 9-10.0",
+      "Week 9−10.0",
       "Week 10+4.5 bye: Other Back",
       "Week 110.0",
     ]);
@@ -1089,14 +1092,13 @@ describe("remembering offers", () => {
     await waitFor(() => expect(calls.some((c) => c.includes('"status":"accepted"'))).toBe(true));
   });
 
-  it("offers the same two buttons for a trade analyzed here", async () => {
+  it("offers 'I offered this' once for a trade analyzed here", async () => {
     const { fetch, calls } = keeping(true);
     show(fetch);
     await findView();
     fireEvent.click(
       await screen.findByRole("button", { name: "Check this trade: Wide One for Other Back" }),
     );
-    fireEvent.click(screen.getByRole("button", { name: "Analyze trade" }));
     await screen.findByText("What this trade changes");
     const buttons = screen.getAllByRole("button", {
       name: /I offered this: Star Back for Other Back/,
@@ -1204,15 +1206,10 @@ describe("checking an offer you received (#946)", () => {
     );
   }
 
-  it("says what the trade does for you in words and per week", () => {
+  it("says what the trade does for you in words", () => {
     expect([12.5, 0.5].map(verdictWords)).toEqual(["Better for you", "Better for you"]);
     expect([-3, -0.5].map(verdictWords)).toEqual(["Worse for you", "Worse for you"]);
     expect([0.49, -0.49].map(verdictWords)).toEqual(["About even for you", "About even for you"]);
-    expect(perWeekText(12.5, 6)).toBe(" (+2.1 a week)");
-    expect(perWeekText(-3, 6)).toBe(" (-0.5 a week)");
-    // one week is the whole number again, and "(0.0 a week)" says nothing
-    expect(perWeekText(0.5, 1)).toBe("");
-    expect(perWeekText(-0.5, 12)).toBe("");
   });
 
   it("words the odds so the gap between the teams is not read as your gain", () => {
@@ -1501,7 +1498,8 @@ describe("opening the tab (#1445)", () => {
     await screen.findByRole("button", { name: "Remove Wide One" });
     expect(screen.getByRole("button", { name: "Remove Other Back" })).toBeTruthy();
     await waitFor(() => expect(searches()).toEqual([]));
-    expect(screen.getByRole("button", { name: "Analyze trade" })).toBeTruthy();
+    await screen.findByText("What this trade changes");
+    expect(screen.queryByRole("button", { name: "Analyze trade" })).toBeNull();
   });
 
   it("after the deadline says so, offers no ideas, and keeps the person's offers", async () => {
@@ -1611,5 +1609,191 @@ describe("Try again on a wait that never ends (#1007)", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("from a trade to an offer (#1471)", () => {
+  const BETTER: TradeAnalysisOut = {
+    ...ANALYSIS,
+    confidence: { favoured: "1", gap: 25, rate: 0.6 },
+    sides: [
+      side({
+        gives: [p("w1", "Wide One", "WR", 80), p("r1", "Star Back", "RB", 120)],
+        gets: [p("r2", "Other Back", "RB", 90)],
+        value: 17.4,
+      }),
+      side({ teamId: "2", label: "Rams", value: -6.2 }),
+    ],
+  };
+
+  /** Ticks one player a side and presses the button. */
+  async function open(
+    opts: {
+      analysis?: TradeAnalysisOut | number;
+      platform?: "sleeper" | "espn";
+      check?: boolean;
+    } = {},
+  ) {
+    const { analysis = BETTER, platform = "sleeper", check = true } = opts;
+    const fetch: LeagueFetch = (url, init) => {
+      if (url.endsWith("/trade-analysis")) {
+        return Promise.resolve(
+          typeof analysis === "number" ? answer(analysis) : answer(200, analysis),
+        );
+      }
+      if (url.includes("/trade-offers")) {
+        return Promise.resolve(
+          init.method === "PUT" ? answer(200) : answer(200, { available: true, offers: [] }),
+        );
+      }
+      return Promise.resolve(answer(200, TRADE_LEAGUE));
+    };
+    render(
+      <TradeAnalyzer
+        serverUrl={SERVER}
+        fetch={fetch}
+        token={TOKEN}
+        platform={platform}
+        leagueId={platform === "espn" ? "123" : LEAGUE}
+        username="me_user"
+      />,
+    );
+    await sidesReady();
+    choose("Star Back", "Other Back");
+    if (!check) return;
+    fireEvent.click(screen.getByRole("button", { name: "Analyze trade" }));
+  }
+
+  const shown = () => screen.findByText("What this trade changes");
+
+  it("keeps the button of a trade put together by hand until it is answered", async () => {
+    await open({ check: false });
+    expect(screen.getByRole("button", { name: "Analyze trade" })).toBeTruthy();
+    expect(screen.queryByText("Send it")).toBeNull();
+  });
+
+  it("keeps the sides and offers the check again when it fails", async () => {
+    await open({ analysis: 500 });
+    await screen.findByRole("alert");
+    const again = screen.getByRole<HTMLButtonElement>("button", { name: "Analyze trade" });
+    expect(again.disabled).toBe(false);
+    expect(screen.getByRole("button", { name: "Remove Star Back" })).toBeTruthy();
+    expect(screen.queryByText("Send it")).toBeNull();
+  });
+
+  it("clears the answer and the row when a player changes", async () => {
+    await open();
+    await shown();
+    fireEvent.click(screen.getByRole("button", { name: "Remove Star Back" }));
+    expect(screen.queryByText("What this trade changes")).toBeNull();
+    expect(screen.queryByText("Send it")).toBeNull();
+  });
+
+  it.each([
+    ["sleeper", "Open Sleeper", `https://sleeper.com/leagues/${LEAGUE}/team`],
+    ["espn", "Open ESPN", "https://fantasy.espn.com/football/team?leagueId=123"],
+  ] as const)("links to the %s league in a new tab", async (platform, name, href) => {
+    await open({ platform });
+    await shown();
+    const link = screen.getByRole<HTMLAnchorElement>("link", { name });
+    expect(link.href).toBe(href);
+    expect(link.target).toBe("_blank");
+    expect(link.dataset.kind).toBe("primary");
+  });
+
+  it("copies one plain sentence", async () => {
+    const writeText = vi.fn(() => Promise.resolve());
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    try {
+      await open();
+      await shown();
+      fireEvent.click(screen.getByRole("button", { name: "Copy the offer" }));
+      await screen.findByRole("button", { name: "Copied" });
+      expect(writeText).toHaveBeenCalledWith(
+        "I'll give you Wide One and Star Back for Other Back.",
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it.each([
+    ["no clipboard", {}],
+    ["a blocked clipboard", { clipboard: { writeText: () => Promise.reject(new Error("no")) } }],
+  ])("shows the sentence, selected, with %s", async (_, nav) => {
+    vi.stubGlobal("navigator", nav);
+    const selected = vi.spyOn(HTMLTextAreaElement.prototype, "select");
+    try {
+      await open();
+      await shown();
+      fireEvent.click(screen.getByRole("button", { name: "Copy the offer" }));
+      const box = await screen.findByRole<HTMLTextAreaElement>("textbox", {
+        name: "The offer, ready to copy",
+      });
+      expect(box.value).toBe("I'll give you Wide One and Star Back for Other Back.");
+      await waitFor(() => expect(selected).toHaveBeenCalled());
+    } finally {
+      selected.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("lists one, two or three names", () => {
+    const you = (...names: string[]) =>
+      offerSentence(
+        side({ gives: names.map((n) => p(n, n, "WR", 1)), gets: [p("x", "X", "RB", 1)] }),
+      );
+    expect(you("A")).toBe("I'll give you A for X.");
+    expect(you("A", "B")).toBe("I'll give you A and B for X.");
+    expect(you("A", "B", "C")).toBe("I'll give you A, B and C for X.");
+  });
+
+  it("makes 'I offered this' the next step only once the person is back", async () => {
+    await open();
+    await shown();
+    const offered = () => screen.getByRole("button", { name: /^I offered this/ });
+    const link = () => screen.getByRole("link", { name: "Open Sleeper" });
+    const see = (state: DocumentVisibilityState) => {
+      vi.spyOn(document, "visibilityState", "get").mockReturnValue(state);
+      void act(() => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+    };
+    try {
+      see("visible");
+      expect(offered().dataset.kind).toBeUndefined();
+      link().addEventListener("click", (e) => e.preventDefault());
+      fireEvent.click(link());
+      see("hidden");
+      expect(offered().dataset.kind).toBeUndefined();
+      see("visible");
+      expect(offered().dataset.kind).toBe("primary");
+      expect(link().dataset.kind).toBeUndefined();
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
+  it("has no amber button for a trade worse for you", async () => {
+    await open({ analysis: ANALYSIS });
+    await shown();
+    expect(screen.getByRole("link", { name: "Open Sleeper" }).dataset.kind).toBeUndefined();
+    expect(document.querySelector('.otl-send [data-kind="primary"]')).toBeNull();
+  });
+
+  it("has no send row for a trade your team gives nothing in", async () => {
+    const others = { ...ANALYSIS, sides: [side({ teamId: "2" }), side({ teamId: "3" })] };
+    await open({ analysis: others });
+    await shown();
+    expect(screen.queryByText("Send it")).toBeNull();
+    expect(screen.queryByRole("link", { name: /^Offer it on/ })).toBeNull();
+  });
+
+  it("puts no hyphen before a number anywhere on the tab", async () => {
+    await open();
+    await shown();
+    expect(screen.getByText("−6.2, next 6 weeks")).toBeTruthy();
+    // a record ("6-2") and a name keep theirs: only a minus written as a hyphen counts
+    expect(document.body.textContent).not.toMatch(/(?<![0-9A-Za-z])-\d/);
   });
 });

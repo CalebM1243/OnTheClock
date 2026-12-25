@@ -547,8 +547,8 @@ function screens() {
                         await page
                             .getByRole("button", { name: "Find a trade", exact: true })
                             .click();
+                        // One tap on an idea answers it.
                         await page.locator(".otl-ideas button").first().click();
-                        await page.getByRole("button", { name: "Analyze trade" }).click();
                         await page.getByRole("heading", { name: shown }).waitFor();
                     } else if (id === "waivers") {
                         // A remembered league is one bar; the chooser opens on request.

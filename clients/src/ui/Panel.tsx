@@ -115,6 +115,9 @@ export interface PanelProps {
   /** The keeper page's address (the dashboard's own); left out, the keeper hint names
    * the page without a link. */
   readonly keepersPage?: string;
+  /** The League page's address, for the way on from the draft report; left out (the
+   * extension, a practice draft): no link. */
+  readonly teamPage?: string;
   /** The panel has a whole page to itself: on a computer's width the person's team, and on
    * a wide one the teams picking before their turn, stay beside the advice. */
   readonly wholePage?: boolean;
@@ -1950,12 +1953,15 @@ function bodyFor(
   view: PanelView,
   tab: TabId,
   needsTeam: boolean,
-  props: Pick<PanelProps, "onChooseSlot" | "onSayPresence" | "findingTeam" | "board">,
+  props: Pick<PanelProps, "onChooseSlot" | "onSayPresence" | "findingTeam" | "teamPage" | "board">,
   finder: FinderCtx,
   onReport: (() => void) | null,
 ): JSX.Element {
   const { onChooseSlot, onSayPresence } = props;
-  if (tab === "report" && view.report !== null) return <ReportTab report={view.report} />;
+  if (tab === "report" && view.report !== null) {
+    const teamPage = view.report.inLeague ? (props.teamPage ?? null) : null;
+    return <ReportTab report={view.report} teamPage={teamPage} />;
+  }
   if (tab === "board" && props.board !== undefined) return props.board.body();
   if (needsTeam) {
     return (
