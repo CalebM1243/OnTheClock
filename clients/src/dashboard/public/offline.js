@@ -1,13 +1,16 @@
-/* global window, location, localStorage, sessionStorage, fetch, DOMParser */
+/* global window, location, localStorage, sessionStorage, fetch, DOMParser, AbortController, setInterval */
 // For offline.html, the screen sw.js shows when a page can't be fetched (#1190). Puts on
 // the saved light or dark choice, and reloads when the phone is back online, when the app
 // comes to the front, or on "Try again": at most once every 10 seconds by itself, and the
-// address with its #part is kept. Before the reload, the page asked for and its scripts are
+// address with its #part is kept. A phone that was online all along (a deploy, a server that
+// was away) gets no such event, so while it shows, the screen also asks every 15 seconds
+// whether the page is there again. Before the reload, the page asked for and its scripts are
 // fetched past the browser's cache: Safari's engine can keep a half-loaded script (#1219).
 (function () {
   var KEY = "otc-offline-reload";
   var APART = 10000;
   var LIMIT = 8000;
+  var ASK = 15000;
   var busy = false;
 
   try {
@@ -71,6 +74,26 @@
     reload();
   }
 
+  /** Is the page there again? Only a real answer reloads; anything else is asked again later. */
+  function ask() {
+    if (busy || document.visibilityState !== "visible") return;
+    var stop = new AbortController();
+    var timer = setTimeout(function () {
+      stop.abort();
+    }, LIMIT);
+    fetch(location.href, { cache: "no-store", credentials: "same-origin", signal: stop.signal })
+      .then(
+        function (answer) {
+          if (answer.ok) retry();
+        },
+        function () {},
+      )
+      .then(function () {
+        clearTimeout(timer);
+      });
+  }
+  setInterval(ask, ASK);
+
   // The title in the app's headline font. Asked for only once the screen is up: in the
   // stylesheet it would hold the page back for as long as a silent server takes. The
   // browser keeps the file for a year, so it is usually there with no network; where it
@@ -99,6 +122,8 @@
     var link = target && target.closest ? target.closest("[data-retry]") : null;
     if (link === null) return;
     event.preventDefault();
+    // A silent server can take 20 seconds to give up on, so the tap is answered at once.
+    link.textContent = "Trying…";
     reload();
   });
 })();

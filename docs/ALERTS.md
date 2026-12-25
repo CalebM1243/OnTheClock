@@ -358,9 +358,9 @@ and checked byte for byte against the RFC 8291 example; `pywebpush` would have a
 The app opened from the home screen registers the worker (`boot-guard.js` loads
 `app-mode.js`); in a browser tab it comes only with **Turn on alerts**. When a page can't
 be fetched (no network, 12 seconds of silence, or a 502, 503 or 504 during a deploy) the
-worker shows `offline.html`, which reloads by itself when the phone is back online. Pages
-are always asked of the network first and are never cached, so a deploy still reaches
-phones at once. Only `offline.html` and `offline.js` are kept.
+worker shows `offline.html`, which reloads by itself when the phone is back online or the
+server answers again (asked every 15 seconds). Pages are always asked of the network first
+and are never cached, so a deploy still reaches phones at once. Only `offline.html` and `offline.js` are kept.
 
 **To switch it off** (the worker is what a broken screen would break): ship `sw.js` without
 its `fetch` listener. The file is served with `no-cache` and is fetched again on each

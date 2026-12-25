@@ -7,7 +7,7 @@
 
 const HOME = "league/";
 // The name carries a hash of the two files (tests/offline.test.ts works it out).
-const CACHE = "otc-offline-45e22da25a6f";
+const CACHE = "otc-offline-2c0eff8f7348";
 const PREFIX = "otc-offline-";
 const SCREEN = "offline.html";
 const FILES = [SCREEN, "offline.js"];

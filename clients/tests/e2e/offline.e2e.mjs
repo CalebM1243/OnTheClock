@@ -178,6 +178,18 @@ try {
         await page.getByRole("link", { name: "Try again" }).click();
         await started(page);
         check(true, "Try again opens the page");
+
+        // A deploy that ends while the phone was online all along: no `online` event comes.
+        const patient = await context.newPage();
+        state.mode = "deploying";
+        await patient.goto(`${base}league/`);
+        await patient.getByRole("heading", { name: "No signal" }).waitFor();
+        state.mode = "up";
+        await patient.waitForFunction(() => document.querySelector("[data-retry]") === null, null, {
+            timeout: 25_000,
+        });
+        await started(patient);
+        check(true, "after a deploy the page opens by itself, with nothing tapped");
         await context.close();
     }
 
