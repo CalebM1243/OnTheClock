@@ -59,8 +59,9 @@ export function AdvisedButton(props: {
   const advised = advisedPlayer(props.view, props.draft, props.boardPicks);
   const shown = advised !== null;
   const pressed = useRef(false);
-  // The pressed button goes away once the pick is made: focus goes to the turn line, not to
-  // the top of the page. Nothing moves focus when the person is somewhere else (the search
+  // The button keeps focus while its pick is sent (a second press does nothing), so after an
+  // error it can be pressed again. Once the pick is made it goes away: focus goes to the
+  // turn line, not to the top of the page. Nothing moves focus when the person is somewhere else (the search
   // box), or when the button comes back for the next turn.
   useEffect(() => {
     if (!shown) return undefined;
@@ -69,6 +70,10 @@ export function AdvisedButton(props: {
       pressed.current = false;
     };
   }, [shown]);
+  // The answer is in and the button is still here: the pick failed, and that press is over.
+  useEffect(() => {
+    if (!props.busy) pressed.current = false;
+  }, [props.busy]);
   if (advised === null) return null;
   const { api, draft } = props;
   const verb = draft.auction === null ? "Draft" : "Put up";
@@ -80,8 +85,9 @@ export function AdvisedButton(props: {
     <div class="otp-advised">
       <button
         type="button"
-        disabled={props.busy}
+        aria-disabled={props.busy}
         onClick={() => {
+          if (props.busy) return;
           pressed.current = true;
           props.onSend(call);
         }}

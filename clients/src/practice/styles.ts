@@ -33,8 +33,8 @@ export const PRACTICE_CSS = `
 .otp-draft { width: 100%; max-width: 1440px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 460px); gap: var(--ot-space-4); padding: max(12px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); box-sizing: border-box; align-items: start; }
 .otp-advised { margin: 0; padding: 8px 12px 0; }
 .otp-advised button { width: 100%; min-height: 52px; border-radius: var(--ot-radius-md); border: 0; background: var(--ot-accent); color: var(--ot-accent-ink); font: inherit; font-size: var(--ot-text-md); font-weight: 700; cursor: pointer; padding: 0 14px; transition: background-color 120ms ease-out; }
-.otp-advised button:hover:not(:disabled) { background: var(--ot-accent-hover); }
-.otp-advised button:disabled { background: var(--ot-raised); color: var(--ot-muted); cursor: default; }
+.otp-advised button:hover:not([aria-disabled="true"]) { background: var(--ot-accent-hover); }
+.otp-advised button[aria-disabled="true"] { background: var(--ot-raised); color: var(--ot-muted); cursor: default; }
 .otp-advised button:focus-visible { outline: 2px solid var(--ot-text); outline-offset: 2px; }
 /* The advice comes first in the page, for the keyboard, and stands on the right. */
 .otp-board { grid-column: 1; grid-row: 1; }

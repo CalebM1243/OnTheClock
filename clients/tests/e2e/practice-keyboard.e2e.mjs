@@ -186,6 +186,23 @@ try {
         }
         await page.close();
     }
+    // A pick the server turns away leaves focus on its button, ready for another try.
+    const { page: failed } = await open(browser, base, SIZES[0][1]);
+    await failed.route("**/pick", async (route) => {
+        await new Promise((done) => setTimeout(done, 400));
+        await json(route, { detail: "not now" }, 500);
+    });
+    await failed.locator(".otp-advised button").focus();
+    await failed.keyboard.press("Enter");
+    await failed.locator(".otp-advised button[aria-disabled='true']").waitFor();
+    await failed.locator(".otd-problem").waitFor();
+    check(
+        await failed
+            .locator(".otp-advised button[aria-disabled='false']")
+            .evaluate((button) => button === document.activeElement),
+        "a pick that fails leaves focus on the recommended button",
+    );
+    await failed.close();
     // Drafting from the list of players switches its buttons off: focus isn't lost with them.
     const { page: list } = await open(browser, base, SIZES[0][1]);
     await list.locator(".otp-players button").first().focus();
