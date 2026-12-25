@@ -94,7 +94,10 @@ function faults({ head, lowHead }) {
 
     if (head && innerHeight < 451) {
         const tabs = document.querySelector(".otl-tabs").getBoundingClientRect();
-        const league = document.querySelector(".otl-bar-text > p").getBoundingClientRect();
+        // A narrow screen names the league on the header's button instead of the line.
+        const league = [".otl-headpick", ".otl-bar-text > p"]
+            .map((name) => document.querySelector(name)?.getBoundingClientRect())
+            .find((box) => box !== undefined && box.width > 0) ?? { width: 0 };
         const back = document.querySelector(".otl-bar > .otl-back");
         if (back !== null && !shown(back)) lines.push("the way back to all leagues is hidden");
         if (league.width < 100) lines.push(`the league's name has ${Math.round(league.width)} px`);

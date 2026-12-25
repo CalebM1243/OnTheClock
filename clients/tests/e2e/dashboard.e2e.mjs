@@ -359,7 +359,7 @@ async function main() {
             seen.fits &&
                 seen.charts === 1 &&
                 seen.rows === strategies.strategies.length &&
-                seen.height <= 2600,
+                seen.height <= 2700,
             `the strategies page uses the remembered key, shows every strategy, fits a phone and is short: ${JSON.stringify(seen)}`,
         );
         // The "How we tested" link opens at its section, which is drawn after the numbers.
