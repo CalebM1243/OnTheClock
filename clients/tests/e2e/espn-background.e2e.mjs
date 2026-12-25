@@ -247,6 +247,15 @@ async function main() {
             "the league is remembered with exactly six facts and the right team",
         );
         await page.close();
+        // The page may still have been reading history when it closed: wait until ESPN has
+        // heard nothing for half a second, or a late page request counts as the worker's.
+        let heard = -1;
+        const quietBy = Date.now() + WAIT;
+        while (heard !== espnRequests.length) {
+            if (Date.now() > quietBy) throw new Error("e2e: ESPN's requests never settled");
+            heard = espnRequests.length;
+            await new Promise((resolve) => setTimeout(resolve, 500));
+        }
 
         // 2. No tab open: ring the alarm after the league has gone stale.
         async function makeStaleAndWake(w) {
