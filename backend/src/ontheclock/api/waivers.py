@@ -1334,14 +1334,9 @@ async def _todays_news(
     """:func:`_from_sleeper`, with the defenders' statuses in a league that starts them: a
     read of their own, one copy for everybody (issue #1692)."""
     found = _from_sleeper(app, snapshot, news, read_at)
-    service = get_espn_news(app)
-    if (
-        news is None
-        or news.players is None
-        or service is None
-        or found.injuries_at is None
-        or not _starts_defenders(snapshot)
-    ):
+    if news is None or news.players is None or found.injuries_at is None:
+        return found
+    if not _starts_defenders(snapshot) or (service := get_espn_news(app)) is None:
         return found
     defenders = await service.defenders(snapshot.season, snapshot.period)
     newer = newer_defenders(snapshot.players, defenders, news.players, read_at)
