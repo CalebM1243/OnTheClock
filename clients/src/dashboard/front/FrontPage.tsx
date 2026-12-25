@@ -444,6 +444,7 @@ export function FrontPage(props: {
           <a href="privacy/">Privacy</a>
           <a href="terms/">Terms</a>
           <a href="privacy/#contact">Contact</a>
+          <a href="problem/?from=front">Report a problem</a>
         </nav>
       </div>
     </div>

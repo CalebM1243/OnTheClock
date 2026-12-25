@@ -238,6 +238,7 @@ describe("the front page", () => {
       ["Privacy", "privacy/"],
       ["Terms", "terms/"],
       ["Contact", "privacy/#contact"],
+      ["Report a problem", "problem/?from=front"],
     ]);
   });
 

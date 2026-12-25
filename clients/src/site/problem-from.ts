@@ -50,6 +50,7 @@ export const PROBLEM_FROM = [
   "extension",
   "extension-settings",
   "problem",
+  "front",
   "other",
 ] as const;
 
@@ -82,6 +83,7 @@ const WORDS: Readonly<Record<string, string>> = {
   extension: "Extension page",
   "extension-settings": "Extension settings",
   problem: "Report a problem",
+  front: "Front page",
   other: "Other page",
 };
 
@@ -109,7 +111,7 @@ export function fromWords(name: ProblemFrom): string {
 
 /** Where "back" leads after sending, for the pages that have somewhere to go back to. */
 export function backPath(from: ProblemFrom): string | null {
-  if (from === "panel") return "/app/";
+  if (from === "panel" || from === "front") return "/app/";
   if (from.startsWith("league")) return "/app/league/";
   if (["panel-espn", "panel-sleeper", "extension-settings", "other", "problem"].includes(from))
     return null;

@@ -53,6 +53,7 @@ PAGES = (
     "extension",
     "extension-settings",
     "problem",
+    "front",
     "other",
 )
 """Where a report was written from."""
@@ -81,6 +82,7 @@ PAGE_LABELS = {
     "extension": "Extension page",
     "extension-settings": "Extension settings",
     "problem": "Report a problem",
+    "front": "Front page",
     "other": "Other page",
 }
 """Words for the page names, for the admin page and the report page's list."""

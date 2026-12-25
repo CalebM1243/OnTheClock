@@ -102,6 +102,8 @@ describe("naming where a page is", () => {
 
   it("leads back only to a page that can be gone back to", () => {
     expect(backPath("panel")).toBe("/app/");
+    expect(backPath("front")).toBe("/app/");
+    expect(fromWords("front")).toBe("Front page");
     expect(backPath("league-lineup")).toBe("/app/league/");
     expect(backPath("stats")).toBe("/app/stats/");
     for (const none of ["panel-espn", "panel-sleeper", "extension-settings", "other"] as const)
