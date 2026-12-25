@@ -82,7 +82,7 @@ export function WhatIf(props: { readonly whatif: WhatIfOut; readonly names?: Nam
           </p>
         </More>
       </section>
-      <section class="ots-card" aria-labelledby="otl-whatif-trades-title">
+      <section class="ots-card otw-switches" aria-labelledby="otl-whatif-trades-title">
         <h2 id="otl-whatif-trades-title">Switch trades on and off</h2>
         <TradeList whatif={whatif} names={names} undone={undone} onToggle={toggle} />
       </section>

@@ -35,7 +35,8 @@ export const PIECES_CSS = `
 .ots-skel-wait .ots-skel-bar, .ots-skel-wait .ots-skel-disc { animation: ots-skel-pulse 1.6s ease-in-out infinite; }
 @keyframes ots-skel-in { to { opacity: 1; } }
 @keyframes ots-skel-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
-@media (prefers-reduced-motion: reduce) { .ots-skel-wait .ots-skel-bar, .ots-skel-wait .ots-skel-disc { animation: none; } }
+/* site/base.ts stops every animation here, so the shapes show at once instead of never. */
+@media (prefers-reduced-motion: reduce) { .ots-skel-wait { opacity: 1; } .ots-skel-wait .ots-skel-bar, .ots-skel-wait .ots-skel-disc { animation: none; } }
 .ots-loading { display: flex; flex-direction: column; gap: var(--ot-space-3); align-items: center; }
 .ots-loading > p { margin: 0; color: var(--ot-muted); text-align: center; }
 .ots-empty { display: flex; flex-direction: column; align-items: center; gap: var(--ot-space-3); text-align: center; padding: var(--ot-space-6) var(--ot-space-4); }

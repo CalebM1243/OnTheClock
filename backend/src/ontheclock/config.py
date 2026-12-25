@@ -344,6 +344,9 @@ class Settings(BaseSettings):
     imports_min_free_mb: int = Field(default=100, ge=0, le=100_000)
     """Nothing new is saved to the shared past drafts with less than this free on the
     disk. A copy of that size is also held back, so deleting still works on a full disk."""
+    front_results: bool = False
+    """Show the replay results (championships, playoffs) on the public front page. Off
+    until they are rerun on the finished 2026 season; the page is complete without them."""
     admin_emails: str = ""
     """Comma-separated emails of the operator. They may always sign in (no allowlist
     entry needed) and only they see the admin page (``/admin``), where the allowlist is

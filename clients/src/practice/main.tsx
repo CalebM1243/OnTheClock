@@ -1,6 +1,7 @@
 /** The practice page: glue between the browser and `PracticeApp`. */
 import { render } from "preact";
 
+import { TAP_CSS } from "../player/Tap";
 import { fetchTags } from "../core/tags";
 import { DASHBOARD_CSS } from "../dashboard/styles";
 import { PicturesFrom } from "../ui/pics";
@@ -11,7 +12,7 @@ import { PRACTICE_CSS } from "./styles";
 const host = document.getElementById("app");
 if (host !== null) {
   const style = document.createElement("style");
-  style.textContent = DASHBOARD_CSS + PANEL_CSS + PRACTICE_CSS;
+  style.textContent = DASHBOARD_CSS + PANEL_CSS + PRACTICE_CSS + TAP_CSS;
   document.head.append(style);
   render(
     <PicturesFrom platform="sleeper">

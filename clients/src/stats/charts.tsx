@@ -23,6 +23,8 @@ export const DEFAULT_WIDTH = 640;
 export const STACK_BELOW = 520;
 const RIGHT_PAD = 64;
 const LEFT_PAD = 22;
+/** Room for the longest row name ("Sleeper 10×15 mock, slot 3"). */
+const LABEL_ROOM = 200;
 
 /** Where things go in a chart of a given width. */
 export interface Geometry {
@@ -38,7 +40,7 @@ export interface Geometry {
 export function geometry(width: number): Geometry {
   const w = Math.max(240, Math.round(width));
   const stacked = w < STACK_BELOW;
-  const plotLeft = stacked ? LEFT_PAD : Math.min(200, Math.round(w * 0.3));
+  const plotLeft = stacked ? LEFT_PAD : LABEL_ROOM;
   return {
     width: w,
     stacked,

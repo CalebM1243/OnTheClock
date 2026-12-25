@@ -147,11 +147,14 @@ export function PlayerCell(props: {
   /** More words for the second line ("40.1 pts"). */
   readonly more?: ComponentChildren;
   readonly children?: ComponentChildren;
+  /** A picture that does something (a button around it), in place of the plain one. */
+  readonly pic?: ComponentChildren;
+  readonly class?: string;
 }): JSX.Element {
   const { player } = props;
   return (
-    <span class="op-cell">
-      <PlayerPic player={player} source={props.source} size={props.size ?? "m"} />
+    <span class={props.class === undefined ? "op-cell" : `op-cell ${props.class}`}>
+      {props.pic ?? <PlayerPic player={player} source={props.source} size={props.size ?? "m"} />}
       <span class="op-words">
         <span class="op-name">
           {player.name}

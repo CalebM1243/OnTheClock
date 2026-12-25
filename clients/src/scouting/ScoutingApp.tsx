@@ -19,6 +19,7 @@ import { EmptyState, PageTitle } from "../site/PageTitle";
 import { PageHeader } from "../site/PageHeader";
 import { GetExtension } from "../ui/GetExtension";
 import { PlayerPic } from "../ui/PlayerPic";
+import { PlayerOpener, Tap, type TapPlayer } from "../player/Tap";
 import { teamWash } from "../ui/team-colors";
 import { SiteFooter } from "../ui/SiteNav";
 
@@ -48,40 +49,42 @@ export function ScoutingApp(props: ScoutingAppProps): JSX.Element {
   }
   return (
     <div class="ots-frame">
-      <PageHeader page={"scouting"} heading={null} />
-      <PageTitle line="How the people in your league draft, and who they may take first.">
-        Scouting
-      </PageTitle>
-      <LeagueBar
-        setup={setup}
-        onChange={setSetup}
-        storage={storage}
-        serverUrl={props.serverUrl}
-        token={token}
-        fetch={props.fetch}
-        note="Scouting reads the league you choose here: its past drafts."
-      />
-      {source.kind === "typed" ? (
-        <section class="ots-card osc-summary" data-plain="rule">
-          <EmptyState>
-            <p>
-              Choose your league above (a Sleeper league link, or an ESPN league the extension read)
-              and its leaguemates' draft habits show here.
-              <GetExtension />
-            </p>
-          </EmptyState>
-        </section>
-      ) : (
-        <Scout
-          {...props}
+      <PlayerOpener platform="sleeper">
+        <PageHeader page={"scouting"} heading={null} />
+        <PageTitle line="How the people in your league draft, and who they may take first.">
+          Scouting
+        </PageTitle>
+        <LeagueBar
+          setup={setup}
+          onChange={setSetup}
+          storage={storage}
+          serverUrl={props.serverUrl}
           token={token}
-          onKey={useKey}
-          onLock={setLocked}
-          platform={source.kind}
-          leagueId={source.id}
+          fetch={props.fetch}
+          note="Scouting reads the league you choose here: its past drafts."
         />
-      )}
-      <SiteFooter />
+        {source.kind === "typed" ? (
+          <section class="ots-card osc-summary" data-plain="rule">
+            <EmptyState>
+              <p>
+                Choose your league above (a Sleeper league link, or an ESPN league the extension
+                read) and its leaguemates' draft habits show here.
+                <GetExtension />
+              </p>
+            </EmptyState>
+          </section>
+        ) : (
+          <Scout
+            {...props}
+            token={token}
+            onKey={useKey}
+            onLock={setLocked}
+            platform={source.kind}
+            leagueId={source.id}
+          />
+        )}
+        <SiteFooter />
+      </PlayerOpener>
     </div>
   );
 }
@@ -228,6 +231,18 @@ export function Report(props: {
   );
 }
 
+/** He, as the player view shows him from this page: only how often he went there. */
+function tapped(player: LikelyPick): TapPlayer {
+  return {
+    ...player,
+    team: player.nflTeam,
+    facts: {
+      tiles: [{ name: "Goes here", value: shareText(player.probability), under: "of test drafts" }],
+      ways: [{ label: "See the tier list", href: "/app/board/" }],
+    },
+  };
+}
+
 /** Round 1 as a draft board: at each pick, who picks and the likeliest player. */
 function FirstRound(props: { readonly report: ScoutingReport }): JSX.Element | null {
   const { report } = props;
@@ -243,11 +258,14 @@ function FirstRound(props: { readonly report: ScoutingReport }): JSX.Element | n
         {spots.map(
           ({ mate, pick, player }) =>
             player !== undefined && (
-              <li key={pick.pickNo} style={{ "--team": teamWash(player.nflTeam) }}>
+              <li key={pick.pickNo} class="ot-taps" style={{ "--team": teamWash(player.nflTeam) }}>
                 <span class="osc-first-pick">
                   <b>{pickLabel(pick, report.teams)}</b> {mate.teamName}
                 </span>
-                <PlayerPic source="sleeper" player={{ ...player, team: player.nflTeam }} />
+                <Tap
+                  player={tapped(player)}
+                  pic={<PlayerPic source="sleeper" player={{ ...player, team: player.nflTeam }} />}
+                />
                 <span class="osc-first-name">
                   {player.name}
                   <small>{shareText(player.probability)}</small>
@@ -349,11 +367,16 @@ function EarlyTable(props: {
               ) : (
                 <div class="osc-likely">
                   {pick.likely.map((player) => (
-                    <div key={player.name} class="osc-lp" title={likelyText(player)}>
-                      <PlayerPic
-                        source="sleeper"
-                        player={{ ...player, team: player.nflTeam }}
-                        size="s"
+                    <div key={player.name} class="osc-lp ot-taps" title={likelyText(player)}>
+                      <Tap
+                        player={tapped(player)}
+                        pic={
+                          <PlayerPic
+                            source="sleeper"
+                            player={{ ...player, team: player.nflTeam }}
+                            size="s"
+                          />
+                        }
                       />
                       <span class="osc-lp-name">
                         {player.name}{" "}

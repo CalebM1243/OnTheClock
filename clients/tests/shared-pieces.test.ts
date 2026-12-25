@@ -92,10 +92,11 @@ describe("the shared pieces", () => {
       [...read(path).matchAll(/font-size:\s*([^;"'}]+)/g)]
         .map((m) => (m[1] ?? "").trim())
         // A picture's initials grow with the picture (--d), not with the text; 16 px is the
-        // smallest an iPhone does not zoom in on (#1222).
+        // smallest an iPhone does not zoom in on (#1222). min(token, vw) is the token until a
+        // person's large text would no longer fit the phone's width.
         .filter(
           (value) =>
-            !/^(var\(--ot-text-[a-z]+\)|max\(16px, 1em\)|inherit|\$\{|calc\(var\(--d\))/.test(
+            !/^(var\(--ot-text-[a-z]+\)|min\(var\(--ot-text-[a-z]+\), [\d.]+vw\)|max\(16px, 1em\)|inherit|\$\{|calc\(var\(--d\))/.test(
               value,
             ),
         )

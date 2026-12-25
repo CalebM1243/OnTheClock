@@ -5,10 +5,12 @@
  */
 import { plainProblem } from "../site/Problem";
 import type { JSX } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 
 import { Icon } from "../site/Icon";
 import { PlayerPic } from "../ui/PlayerPic";
+import { Tap } from "../player/Tap";
+import { tappedDynasty } from "./facts";
 import type { DynastyValuedPlayer, DynastyTradeOut, DynastyTradeValues } from "../core/api.gen";
 import {
   type Checked,
@@ -43,16 +45,22 @@ export function TradeBuilder(props: TradeBuilderProps): JSX.Element {
   const [sides, setSides] = useState<readonly [Side, Side]>([EMPTY, EMPTY]);
   const [checked, setChecked] = useState<Checked | null>(null);
   const [busy, setBusy] = useState(false);
+  // Counted up by every change: an answer about the trade before it is never shown.
+  const version = useRef(0);
 
   const change = (index: 0 | 1, side: Side): void => {
+    version.current += 1;
     setSides(index === 0 ? [side, sides[1]] : [sides[0], side]);
     setChecked(null);
   };
   const check = (): void => {
     setBusy(true);
+    const asked = version.current;
     const choices: [SideChoice, SideChoice] = [choice(sides[0]), choice(sides[1])];
     void checkTrade(props.fetch, props.serverUrl, props.token, props.values.format, choices)
-      .then(setChecked)
+      .then((answer) => {
+        if (version.current === asked) setChecked(answer);
+      })
       .finally(() => setBusy(false));
   };
   const empty = sides.every((s) => s.players.length + s.picks.length === 0);
@@ -91,19 +99,24 @@ function Chosen(props: {
   readonly values: DynastyTradeValues;
   readonly onChange: (side: Side) => void;
 }): JSX.Element {
-  const { side, onChange } = props;
+  const { side, onChange, values } = props;
   return (
     <ul class="otdy-items">
       {side.players.map((player) => (
-        <li key={player.playerId}>
-          <PlayerPic
-            player={{
-              playerId: player.playerId,
-              name: player.name,
-              position: player.position,
-              team: player.team ?? null,
-            }}
-            source="sleeper"
+        <li key={player.playerId} class="ot-taps">
+          <Tap
+            player={tappedDynasty(player, values.players)}
+            pic={
+              <PlayerPic
+                player={{
+                  playerId: player.playerId,
+                  name: player.name,
+                  position: player.position,
+                  team: player.team ?? null,
+                }}
+                source="sleeper"
+              />
+            }
           />
           <span>
             {player.name} <small>{player.position}</small>

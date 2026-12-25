@@ -1474,7 +1474,7 @@ async def _predictions(
     if settings.environment == "production" or settings.deployed_commit:
         app.state.models_status = await _check_models(store, settings.models_dir)
     # The scouting report reads past drafts at the same patient pace, from the same models.
-    app.state.scouting = _scouting_service(settings, reader, store)
+    app.state.scouting = _scouting_service(settings, reader, store, projections)
     return _prediction_service(
         settings,
         reader,
@@ -1597,7 +1597,10 @@ def _imports_for_deletion(
 
 
 def _scouting_service(
-    settings: Settings, reader: SleeperClient, store: ModelStore | None
+    settings: Settings,
+    reader: SleeperClient,
+    store: ModelStore | None,
+    projections: ProjectionStore | None,
 ) -> ScoutingService:
     """Pre-draft scouting reports (docs/SCOUTING.md): past drafts only with the
     exclusion list, as the predictions' history."""
@@ -1609,7 +1612,10 @@ def _scouting_service(
             seasons=settings.history_seasons,
         )
     models = None if store is None else ScoutingModels(store.loaded, store.predictor_for)
-    return ScoutingService(reader, history, models)
+    room_list = None
+    if settings.prediction_room_list and projections is not None:
+        room_list = SleeperRoomList(projections)
+    return ScoutingService(reader, history, models, room_list=room_list)
 
 
 def _history_on(settings: Settings) -> bool:

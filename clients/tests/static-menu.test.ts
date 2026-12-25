@@ -8,6 +8,7 @@ import { resolve } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
+import { FRAME_WIDE } from "../src/site/wide";
 import { SITE_ACCOUNT, SITE_FOOTER, SITE_PAGES } from "../src/ui/SiteNav";
 
 function page(name: string): Document {
@@ -67,5 +68,7 @@ describe.each(["guide", "privacy", "terms"])("the %s page's header frame", (name
     )?.[1];
     expect(app).toBe("1080px");
     expect(html).toMatch(new RegExp(`\\.site-bar,\\s*\\.site-foot \\{\\s*max-width: ${app};`));
+    // And on a computer, where the app's frame grows with the window.
+    expect(html).toContain(`max-width: ${FRAME_WIDE};`);
   });
 });

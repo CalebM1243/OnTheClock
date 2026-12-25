@@ -198,8 +198,8 @@ export const GENEROUS =
 
 function headline(mine: ReportTeamRow | null, teams: number): string | null {
   if (mine === null) return null;
-  const odds = mine.playoffs === null ? "" : ` · ${mine.playoffs} playoff odds`;
-  return `Grade ${mine.grade} · ${ordinal(mine.rank)} of ${teams} in the power ranking${odds}`;
+  // The grade is on its badge and the playoff odds are a figure below: only the rank is new.
+  return `${ordinal(mine.rank)} of ${teams} in the power ranking`;
 }
 
 /** The playoff rounds' lengths in words, or null for one week a round. */

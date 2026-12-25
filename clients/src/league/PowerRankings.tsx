@@ -4,6 +4,7 @@
  * built from its numbers, and its rank week by week.
  */
 import { Problem } from "../site/Problem";
+import { WIDE_FROM } from "../site/wide";
 import { Stale } from "./Stale";
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
@@ -98,7 +99,7 @@ function PowerView(props: { readonly power: Power }): JSX.Element {
       <h2 id="otl-power-title" data-page-heading>
         Power rankings after week {power.week}
       </h2>
-      <ol class="otl-teams">
+      <ol class="otl-teams ots-list2">
         {power.teams.map((team) => (
           <PowerRow key={team.team} team={team} teams={teams} />
         ))}
@@ -241,6 +242,11 @@ export const POWER_CSS = `
   .otl-power-row .otl-team-right { flex-direction: row-reverse; align-items: center; gap: var(--ot-space-5); align-self: center; }
   .otl-power-row .otl-fig { min-width: 80px; }
   .otl-power-line { width: 216px; height: 48px; }
+}
+@media ${WIDE_FROM} {
+  .otl-power-row .otl-team-right { gap: var(--ot-space-3); }
+  .otl-power-row .otl-fig { min-width: 72px; }
+  .otl-power-line { width: 120px; }
 }
 `;
 

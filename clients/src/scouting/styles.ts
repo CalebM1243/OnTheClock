@@ -41,7 +41,7 @@ export const SCOUTING_CSS = `
 .osc-first h2 { margin: 0 0 var(--ot-space-3); font: 700 var(--ot-text-lg)/1.2 var(--ot-font-head); }
 .osc-first ol { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ot-space-2); }
 @media (min-width: 900px) { .osc-first ol { grid-template-columns: repeat(var(--across, 5), minmax(0, 1fr)); } }
-.osc-first li { display: grid; align-content: start; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: center; padding: 10px 12px 12px; border-radius: var(--ot-radius-lg); background: linear-gradient(160deg, color-mix(in srgb, var(--team) 46%, var(--ot-surface)), color-mix(in srgb, var(--team) 10%, var(--ot-surface)) 85%); }
+.osc-first li { display: grid; align-content: start; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: center; padding: 10px 12px 12px; border-radius: var(--ot-radius-lg); background: linear-gradient(160deg, color-mix(in srgb, var(--team) 46%, var(--ot-surface)), color-mix(in srgb, var(--team) 10%, var(--ot-surface)) 85%); box-shadow: var(--ot-card-shadow); }
 .osc-first-pick { grid-column: 1 / -1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--ot-text-xs); color: var(--ot-text-2); } .osc-first-pick b { margin-right: 4px; font: 700 var(--ot-text-md)/1 var(--ot-font-head); color: var(--ot-text); }
 .osc-first-name { font: 700 var(--ot-text-lg)/1.05 var(--ot-font-head); overflow-wrap: anywhere; }
 .osc-first-name small { display: block; margin-top: 4px; font: 500 var(--ot-text-sm)/1 var(--ot-font); color: var(--ot-text-2); font-variant-numeric: tabular-nums; }
