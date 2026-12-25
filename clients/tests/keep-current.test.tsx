@@ -251,9 +251,9 @@ describe("an open Lineup page reads again (#1001)", () => {
     const { fetch } = server();
     open(fetch);
     await time(0);
-    expect(screen.getByText("Projections 0 min old")).toBeTruthy();
+    expect(screen.getByText("About these numbers · updated 0 min ago")).toBeTruthy();
     await time(MIN + 100);
-    expect(screen.getByText("Projections 1 min old")).toBeTruthy();
+    expect(screen.getByText("About these numbers · updated 1 min ago")).toBeTruthy();
   });
 
   it("never lets an answer for the league before a switch land on the new one", async () => {

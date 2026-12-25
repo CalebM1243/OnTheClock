@@ -12,6 +12,7 @@ from pydantic import TypeAdapter, ValidationError
 from ontheclock.adapters.errors import UnexpectedPayloadError
 from ontheclock.adapters.sleeper.mapping import (
     build_context,
+    map_pick,
     map_picks,
     map_roster,
     map_traded_picks,
@@ -799,3 +800,65 @@ def test_a_best_ball_league_is_known_as_one(flag: int | None, expected: bool) ->
         league=SleeperLeague.model_validate(league),
     )
     assert ctx.best_ball is expected
+
+
+# ------------------------------------------------------- two-way players (#1217)
+
+
+def with_db_defender(scenario: str) -> tuple[DraftContext, SleeperPick]:
+    """The scenario's context, and its first pick as Sleeper sends Travis Hunter's:
+    a DB by its own word."""
+    context = context_for(scenario)
+    raw = load_sleeper(scenario, "picks")[0]
+    raw["metadata"]["position"] = "DB"
+    return context, SleeperPick.model_validate(raw)
+
+
+def test_a_two_way_player_is_read_as_the_position_that_fills_a_spot() -> None:
+    context, pick = with_db_defender("league_snake_3rr")
+    mapped = map_pick(pick, context, FIXED_NOW, listed=Position.WR)
+    assert mapped.player.position is Position.WR
+
+
+def test_a_league_with_db_spots_keeps_him_a_db() -> None:
+    context, pick = with_db_defender("league_snake_3rr")
+    slots = context.roster.slots | {RosterSlot.DB: 1}
+    context = context.model_copy(
+        update={"roster": context.roster.model_copy(update={"slots": slots})}
+    )
+    assert map_pick(pick, context, FIXED_NOW, listed=Position.WR).player.position is Position.DB
+
+
+@pytest.mark.parametrize("listed", [None, Position.DB, Position.LB])
+def test_without_a_listing_that_fills_a_spot_the_pick_says(listed: Position | None) -> None:
+    context, pick = with_db_defender("league_snake_3rr")
+    assert map_pick(pick, context, FIXED_NOW, listed=listed).player.position is Position.DB
+
+
+# ----------------------------------------- an auction shorter than the roster (#1278)
+
+FIFTEEN = ["QB", "RB", "RB", "WR", "WR", "TE", "FLEX", "K", "DEF", *["BN"] * 6]
+
+
+@pytest.mark.parametrize(
+    ("kind", "rounds", "size", "bench"),
+    [
+        ("auction", 13, 13, 4),  # the rest are filled from waivers
+        ("auction", 9, 9, 0),
+        ("auction", 17, 17, 8),
+        ("auction", 4, 15, 6),  # fewer rounds than starting spots: as it was
+        ("snake", 13, 15, 6),  # a snake draft counts picks, not spots
+    ],
+)
+def test_an_auction_buys_only_as_many_players_as_it_has_rounds(
+    kind: str, rounds: int, size: int, bench: int
+) -> None:
+    draft = load_sleeper("league_auction", "draft")
+    draft = draft | {"type": kind, "settings": draft["settings"] | {"rounds": rounds}}
+    league = load_sleeper("league_auction", "league") | {"roster_positions": FIFTEEN}
+    context = build_context(
+        SleeperDraft.model_validate(draft), league=SleeperLeague.model_validate(league)
+    )
+    assert context.roster.size == size
+    assert context.roster.starters == 9
+    assert context.roster.slots.get(RosterSlot.BENCH, 0) == bench

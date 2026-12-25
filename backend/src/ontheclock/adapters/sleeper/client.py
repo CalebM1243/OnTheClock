@@ -190,14 +190,18 @@ class SleeperClient:
 
     # --------------------------------------------------------------- endpoints
 
-    async def get_league(self, league_id: str) -> SleeperLeague:
-        return _parse_one(SleeperLeague, await self._get_json(f"/league/{league_id}"), "league")
+    async def get_league(self, league_id: str, *, fresh: bool = False) -> SleeperLeague:
+        data = await self._get_json(f"/league/{league_id}", fresh=fresh)
+        return _parse_one(SleeperLeague, data, "league")
 
-    async def get_league_users(self, league_id: str) -> list[SleeperUser]:
-        return _parse_list(_USERS, await self._get_json(f"/league/{league_id}/users"), "users")
+    async def get_league_users(self, league_id: str, *, fresh: bool = False) -> list[SleeperUser]:
+        data = await self._get_json(f"/league/{league_id}/users", fresh=fresh)
+        return _parse_list(_USERS, data, "users")
 
-    async def get_league_rosters(self, league_id: str) -> list[SleeperRoster]:
-        data = await self._get_json(f"/league/{league_id}/rosters")
+    async def get_league_rosters(
+        self, league_id: str, *, fresh: bool = False
+    ) -> list[SleeperRoster]:
+        data = await self._get_json(f"/league/{league_id}/rosters", fresh=fresh)
         return _parse_list(_ROSTERS, data, "rosters")
 
     async def get_league_drafts(self, league_id: str) -> list[SleeperDraft]:

@@ -10,7 +10,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { chromium } from "playwright-core";
+import { launchBrowser } from "./browser.mjs";
 
 import { standInServer } from "./server.mjs";
 
@@ -87,11 +87,7 @@ async function main() {
     });
     await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
     const serverUrl = `http://127.0.0.1:${server.address().port}`;
-    const executablePath = process.env.OTC_CHROMIUM;
-    const browser = await chromium.launch({
-        headless: true,
-        ...(executablePath ? { executablePath } : {}),
-    });
+    const browser = await launchBrowser();
     try {
         const context = await browser.newContext({
             viewport: { width: 390, height: 844 },
@@ -126,6 +122,14 @@ async function main() {
         page.on("console", (message) => {
             if (message.type() === "error") problems.push(message.text());
         });
+        // The pictures' two servers answer with an empty drawing: nothing leaves the test.
+        await page.route(/^https:\/\/(sleepercdn\.com|a\.espncdn\.com)\//, (route) =>
+            route.fulfill({
+                status: 200,
+                contentType: "image/svg+xml",
+                body: '<svg xmlns="http://www.w3.org/2000/svg"/>',
+            }),
+        );
         const outside = [];
         page.on("request", (request) => {
             if (!request.url().startsWith(serverUrl)) outside.push(request.url());
@@ -330,9 +334,12 @@ async function main() {
         await page.waitForTimeout(100);
         check((await wakeLocks()) === 0, "back at the form, the screen may sleep again");
 
+        // The privacy page names the two picture servers.
+        const pictures = ["https://sleepercdn.com/", "https://a.espncdn.com/"];
+        const strange = outside.filter((url) => !pictures.some((host) => url.startsWith(host)));
         check(
-            outside.length === 0,
-            `it asked nothing of any other site (${outside.join(", ") || "none"})`,
+            strange.length === 0,
+            `it asked nothing of any other site but player pictures (${strange.join(", ") || "none"})`,
         );
         check(problems.length === 0, `no errors in the page (${problems.join("; ") || "none"})`);
     } finally {

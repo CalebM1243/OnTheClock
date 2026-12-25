@@ -87,7 +87,8 @@ person is written to disk: the season files hold only Sleeper's public stats.
 
 Settings: `ONTHECLOCK_REWIND_DIR` (the image sets `/data/rewind` on the volume). A season
 folder holds `projections.json` (saved once, never replaced), `stats.json` and
-`weekly/<season>-wNN.json` (read again daily while the season is played), and `pack/`.
+`weekly/<season>-wNN.json` (read again daily while the season is played, then once more
+when it is over, which `final.json` marks), and `pack/`.
 
 ## Setting a season up
 

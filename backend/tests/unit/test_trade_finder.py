@@ -955,21 +955,21 @@ def _key(idea: finder.Idea) -> tuple[str, tuple[str, ...], tuple[str, ...]]:
     return idea.team_id, idea.gives, idea.gets
 
 
+@pytest.mark.parametrize("part", [0, 1, 2])
 @pytest.mark.parametrize("week", [4, 6, 9])
 def test_choosing_is_the_same_as_before_except_ideas_that_show_nothing(
-    monkeypatch: pytest.MonkeyPatch, week: int
+    monkeypatch: pytest.MonkeyPatch, week: int, part: int
 ) -> None:
     """Old rule: the shown number and the blend were one. Ranking and both cost limits
     by the blend are unchanged, so every old idea that shows a gain is still offered, in
-    the same order."""
+    the same order. In three parts, each a third of the teams: all of them at once passed
+    the 30 s limit on a slow runner (12-24)."""
     league, _ = season_league(week=week)
-    new = {
-        t.team_id: finder.find_trades(league, t.team_id, model=_any_model()) for t in league.teams
-    }
+    teams = league.teams[part::3]
+    assert teams
+    new = {t.team_id: finder.find_trades(league, t.team_id, model=_any_model()) for t in teams}
     monkeypatch.setattr(finder.Idea, "mine_per_week", property(lambda i: i.finder_mine_per_week))
-    old = {
-        t.team_id: finder.find_trades(league, t.team_id, model=_any_model()) for t in league.teams
-    }
+    old = {t.team_id: finder.find_trades(league, t.team_id, model=_any_model()) for t in teams}
     monkeypatch.undo()
     for team, before in old.items():
         kept = [_key(i) for i in before if i.sides[0].value > 0]

@@ -58,7 +58,9 @@ class FedSource(Protocol):
         shown to another."""
         ...
 
-    def accept_feed(self, picks: list[Any], draft: Any | None) -> bool:
+    def accept_feed(
+        self, picks: list[Any], draft: Any | None, traded: list[Any] | None = None
+    ) -> bool:
         """Take what a client read. False if the source can't use it now."""
         ...
 
