@@ -52,6 +52,13 @@ def test_unknown_starters_take_no_more_than_the_defender_seats() -> None:
     assert _regret(data) == (21.0, 21.0, 0.0)
 
 
+def test_an_unknown_running_back_does_not_take_the_defenders_seat() -> None:
+    """The back "r" isn't listed and outscored the linebacker "d": the best is 15 and 2."""
+    seats = (RosterSlot.RB, RosterSlot.LB)
+    data = _season(seats, {"r", "d"}, {"b": 15.0, "r": 10.0, "d": 2.0})
+    assert _regret(data) == (12.0, 17.0, 5.0)
+
+
 def test_a_win_lost_on_the_bench_is_found() -> None:
     data = _season((RosterSlot.RB, RosterSlot.LB), {"a", "d"}, {"a": 5.0, "b": 15.0, "d": 12.0})
     both = replace(

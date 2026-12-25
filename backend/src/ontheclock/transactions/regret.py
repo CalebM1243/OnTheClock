@@ -194,7 +194,8 @@ def _best(
 ) -> tuple[float, frozenset[str]]:
     """The best lineup of ``roster``. In a league that starts individual defenders, a starter
     whose position we don't know is one of them, as far as there are seats for them: he keeps
-    his, with what he scored (issue #1537)."""
+    his, with what he scored (issue #1537). With more of them than seats, some are no defenders:
+    the lowest scores count, so the best is never more than the true one."""
     points = data.points.get(week, {})
     ids = sorted(roster)
     players: list[tuple[Position | None, float]] = [
@@ -204,7 +205,7 @@ def _best(
     chosen = [i for i, _ in seated]
     free = sum(s in IDP_SLOTS for s in data.seats) - sum(s in IDP_SLOTS for _, s in seated)
     unknown = [i for i, p in enumerate(ids) if p in started and p not in data.positions]
-    chosen += sorted(unknown, key=lambda i: -players[i][1])[: max(free, 0)]
+    chosen += sorted(unknown, key=lambda i: players[i][1])[: max(free, 0)]
     return float(sum(players[i][1] for i in chosen)), frozenset(ids[i] for i in chosen)
 
 
