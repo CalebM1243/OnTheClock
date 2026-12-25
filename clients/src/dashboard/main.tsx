@@ -1,4 +1,5 @@
 /** The dashboard page: glue between the browser and `App`. */
+import { TAP_CSS } from "../player/Tap";
 import { render } from "preact";
 
 import { fetchTags } from "../core/tags";
@@ -26,7 +27,7 @@ async function loadAccount(): Promise<Account> {
 const host = document.getElementById("app");
 if (host !== null) {
   const style = document.createElement("style");
-  style.textContent = DASHBOARD_CSS + PANEL_CSS + SITE_NAV_CSS;
+  style.textContent = DASHBOARD_CSS + PANEL_CSS + SITE_NAV_CSS + TAP_CSS;
   document.head.append(style);
   const choice = loadChoice(localStorage);
   render(

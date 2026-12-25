@@ -1,5 +1,7 @@
 /** The practice page's board: who is on the clock, the players left, the picks made. */
 import type { ComponentChildren, JSX } from "preact";
+import { Tap } from "../player/Tap";
+import { tappedPick } from "../player/draft-players";
 import { useEffect, useState } from "preact/hooks";
 
 import { Pic } from "../ui/pics";
@@ -130,21 +132,13 @@ export function Picks(props: {
       <h2>{props.title}</h2>
       <ol>
         {props.picks.map((pick) => (
-          <li key={pick.pickNo} class={pick.isYou ? "otp-me" : ""}>
+          <li key={pick.pickNo} class={pick.isYou ? "otp-me ot-taps" : "ot-taps"}>
             <span class="otp-no" title={`Pick ${pick.pickNo} overall`}>
               {pick.price === null
                 ? `${pick.round}.${String(pick.pickNo - (pick.round - 1) * props.teams).padStart(2, "0")}`
                 : `$${pick.price}`}
             </span>
-            <Pic
-              player={{
-                playerId: pick.playerId ?? "",
-                name: pick.name,
-                position: pick.position,
-                team: pick.nflTeam ?? null,
-              }}
-              size="s"
-            />
+            <Tap player={tappedPick(pick, props.teams)} size="s" />
             <span class="otp-name">
               {pick.name}
               <small>

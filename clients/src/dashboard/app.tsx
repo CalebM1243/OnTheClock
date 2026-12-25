@@ -25,6 +25,7 @@ import { draftIdFromInput } from "../core/sleeper";
 import { DraftStore } from "../core/state";
 import type { ByHandOffer, Refind } from "../core/view";
 import { LivePanel } from "../ui/LivePanel";
+import { DraftPlayers } from "../player/draft-players";
 import { SiteFooter } from "../ui/SiteNav";
 import { GoogleOrKey } from "../site/KeyForm";
 import { PageHeader } from "../site/PageHeader";
@@ -589,26 +590,28 @@ export function App(props: AppProps): JSX.Element {
     );
   }
   return (
-    <LivePanel
-      wholePage
-      theme={siteTheme}
-      store={store}
-      refind={refind}
-      slot={slot}
-      findingTeam={seat.finding}
-      notice={seat.notice}
-      tags={tags}
-      keepersPage="keepers/"
-      onGoByHand={openPractice}
-      onChooseSlot={(chosen) => chooseSlot(store, now, chosen)}
-      onSayPresence={(team, presence) => {
-        const ticket = opened.current;
-        const current = (): boolean => opened.current === ticket;
-        sendPresence(props, store, { draftId, token: remembered.token, current }, team, presence);
-      }}
-      onRetry={() => client?.retry()}
-      onOpenSettings={() => setFollowing(false)}
-    />
+    <DraftPlayers place="rail">
+      <LivePanel
+        wholePage
+        theme={siteTheme}
+        store={store}
+        refind={refind}
+        slot={slot}
+        findingTeam={seat.finding}
+        notice={seat.notice}
+        tags={tags}
+        keepersPage="keepers/"
+        onGoByHand={openPractice}
+        onChooseSlot={(chosen) => chooseSlot(store, now, chosen)}
+        onSayPresence={(team, presence) => {
+          const ticket = opened.current;
+          const current = (): boolean => opened.current === ticket;
+          sendPresence(props, store, { draftId, token: remembered.token, current }, team, presence);
+        }}
+        onRetry={() => client?.retry()}
+        onOpenSettings={() => setFollowing(false)}
+      />
+    </DraftPlayers>
   );
 }
 

@@ -15,6 +15,9 @@ export interface TabHistory {
   /** `onChange` is called with the entry's tab when Back or Forward lands on one;
    * returns how to stop. */
   listen(onChange: (tab: string | null) => void): () => void;
+  /** Something opened over the tab (the player view) takes a history entry of its own, so
+   * Back closes it: `onGone` is called once it is left, by Back or by `back()`. */
+  over?(onGone: () => void): { readonly back: () => void; readonly stop: () => void };
 }
 
 /** The parts of `window` this uses. */
@@ -23,6 +26,7 @@ export interface HistoryPage {
     readonly state: unknown;
     pushState(data: unknown, unused: string, url?: string | null): void;
     replaceState(data: unknown, unused: string, url?: string | null): void;
+    back?(): void;
   };
   addEventListener(type: "popstate", listener: (event: { readonly state: unknown }) => void): void;
   removeEventListener(
@@ -48,6 +52,16 @@ export function browserTabHistory(page: HistoryPage): TabHistory {
       const handler = (event: { readonly state: unknown }): void => onChange(tabOf(event.state));
       page.addEventListener("popstate", handler);
       return () => page.removeEventListener("popstate", handler);
+    },
+    over: (onGone) => {
+      page.history.pushState(page.history.state, "");
+      const stop = (): void => page.removeEventListener("popstate", handler);
+      const handler = (): void => {
+        stop();
+        onGone();
+      };
+      page.addEventListener("popstate", handler);
+      return { back: () => page.history.back?.(), stop };
     },
   };
 }

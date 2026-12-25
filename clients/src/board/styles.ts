@@ -87,7 +87,7 @@ export const BOARD_CSS = `
 .otb-editor-buttons button:disabled { opacity: .6; cursor: wait; }
 .otb-tagpick { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; box-sizing: border-box; padding: 0 12px; border-radius: var(--ot-radius-pill); border: 1px solid var(--ot-line); cursor: pointer; font-size: var(--ot-text-sm); }
 .otb-tagpick { position: relative; }
-.otb-tagpick input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.otb-editor .otb-tagpick input[type="radio"] { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .otb-tagpick::before { content: ""; width: 14px; height: 14px; border-radius: 50%; border: 2px solid currentColor; box-sizing: border-box; }
 .otb-tagpick:has(input:checked)::before { background: currentColor; box-shadow: inset 0 0 0 2px var(--ot-bg); }
 .otb-tagpick.otb-tag-none { color: var(--ot-text-2); }
