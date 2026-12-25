@@ -570,8 +570,12 @@ async def shown_clocks(
 ) -> dict[str, Clock]:
     """The real scores to show, by NFL team. ``read_at``: when the points beside them were
     read (``None``: just now). An ESPN read older than :data:`CLOCK_READ` shows no game
-    still on: its points are from an earlier moment."""
+    still on: its points are from an earlier moment. The game clock is read for the week
+    being played: one whose schedule is here and in which a game has kicked off."""
     if not feature_on(request, GAME_CLOCK):
+        return {}
+    games = await get_game_lines(request).week(season, week)
+    if games is None or not any(game.kickoff <= now for game in games.games.values()):
         return {}
     clocks = await game_clock_of(request.app).week(season, week)
     if read_at is None or now - read_at <= CLOCK_READ:

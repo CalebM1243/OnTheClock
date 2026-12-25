@@ -14,6 +14,7 @@ import pytest
 from ontheclock.api.lineup import CLOCK_READ, shown_clocks
 from ontheclock.api.security import Caller
 from ontheclock.lineups.game_clock import KEEP, Clock, GameClock, parse_clocks
+from ontheclock.waivers.matchup import WeekLines
 from tests.conftest import FakeSleeperAPI
 from tests.unit.test_lineup_api import _api, _matchups, league
 from tests.unit.test_lineup_live import AFTER, THURSDAY, _games, _Lines
@@ -193,6 +194,7 @@ def test_an_older_espn_read_shows_only_finished_games(league: FakeSleeperAPI) ->
     now = AT + timedelta(days=1)
     with _api() as api:
         api.app.state.game_clock = GameClock(two)  # type: ignore[attr-defined]
+        api.app.state.game_lines = _Lines(_games(KC=AT), now)  # type: ignore[attr-defined]
         request: Any = SimpleNamespace(app=api.app, state=SimpleNamespace(caller=Caller("test")))
 
         def clubs(read_at: datetime | None) -> set[str]:
@@ -200,3 +202,20 @@ def test_an_older_espn_read_shows_only_finished_games(league: FakeSleeperAPI) ->
 
         assert clubs(None) == clubs(now - CLOCK_READ) == {"PHI", "TB", "KC", "SF"}
         assert clubs(now - CLOCK_READ - timedelta(seconds=1)) == {"KC", "SF"}
+
+
+def test_the_feed_is_asked_only_for_a_week_being_played() -> None:
+    feed = _Feed()
+    with _api() as api:
+        api.app.state.game_clock = GameClock(feed)  # type: ignore[attr-defined]
+        request: Any = SimpleNamespace(app=api.app, state=SimpleNamespace(caller=Caller("test")))
+
+        def asked(games: WeekLines | None) -> dict[str, Clock]:
+            api.app.state.game_lines = _Lines(games, AT)  # type: ignore[attr-defined,arg-type]
+            return asyncio.run(shown_clocks(request, 2026, 9, None, AT))
+
+        assert asked(None) == {}  # no schedule for it
+        assert asked(_games(KC=AT + timedelta(minutes=1))) == {}  # nothing has kicked off
+        assert feed.calls == 0
+        assert asked(_games(KC=AT))
+        assert feed.calls == 1
