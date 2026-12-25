@@ -246,6 +246,7 @@ export interface CardMoveOut {
   readonly picks?: number;
   readonly sides: readonly CardSideOut[];
   readonly swing: number;
+  readonly unrated?: boolean;
   readonly week: number;
   readonly winner: number | null;
 }
@@ -2040,6 +2041,7 @@ export interface TradePlayerOut {
   readonly position: string | null;
   readonly rosPoints: number;
   readonly team: string | null;
+  readonly unrated?: boolean;
 }
 
 export interface TradeRequest {

@@ -7,6 +7,7 @@ import type { JSX } from "preact";
 import { useEffect, useRef } from "preact/hooks";
 
 import type { StartOut, TradeAnalysisOut, TradeSideOut } from "../core/api.gen";
+import { unratedWords } from "../core/idp";
 import { TeamDisc } from "../site/TeamDisc";
 import { More } from "./More";
 import { Pic } from "./pics";
@@ -49,6 +50,7 @@ export function Result(props: {
       aria-live="polite"
     >
       <h2 id="otl-trade-result">What this trade changes</h2>
+      <Unrated analysis={analysis} />
       <Verdict analysis={analysis} you={you} />
       <p class="otl-trade-confidence">{confidenceLine(analysis, you)}</p>
       <div class="otl-halves">
@@ -109,6 +111,13 @@ export function verdictWords(value: number): string {
 export function perWeekText(value: number, weeksCounted: number): string {
   const each = (Math.abs(value) / Math.max(weeksCounted, 1)).toFixed(1);
   return weeksCounted <= 1 || Number(each) === 0 ? "" : ` (${value > 0 ? "+" : "-"}${each} a week)`;
+}
+
+/** The traded players the number can't count (individual defenders), before the answer. */
+function Unrated(props: { readonly analysis: TradeAnalysisOut }): JSX.Element | null {
+  const found = props.analysis.sides.flatMap((s) => s.gets).filter((p) => p.unrated === true);
+  if (found.length === 0) return null;
+  return <p class="otl-note">{unratedWords(found.map((p) => p.name))}</p>;
 }
 
 /** The answer in one glance, when the person's own team is in the trade. It names what

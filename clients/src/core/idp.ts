@@ -22,5 +22,19 @@ export function defenderSpotsIn(slots: Readonly<Record<string, number | undefine
   return DEFENDER_SLOTS.reduce((sum, slot) => sum + (slots[slot] ?? 0), 0);
 }
 
-/** What a really empty defender spot says on the Lineup pages: no Waivers link, we don't rate them. */
-export const DEFENDER_HOLE = "Pick a defender on Sleeper: we don't rate them.";
+/** What a really empty defender spot says on the Lineup pages, for the league's own site: no
+ * Waivers link. ESPN sends its own numbers for defenders, so there it isn't said that we
+ * don't rate them. */
+const DEFENDER_HOLES = {
+  sleeper: "Pick a defender on Sleeper: we don't rate them.",
+  espn: "Pick a defender on ESPN.",
+} as const;
+
+export const defenderHole = (site: keyof typeof DEFENDER_HOLES | undefined): string =>
+  site === undefined ? "Pick a defender on your league's site." : DEFENDER_HOLES[site];
+
+/** Said before a trade's answer: players we have no numbers for add nothing to it. */
+export function unratedWords(names: readonly string[]): string {
+  const listed = names.join(names.length > 2 ? ", " : " and ");
+  return `We don't rate ${listed}, so ${names.length === 1 ? "he counts" : "they count"} as nothing here.`;
+}

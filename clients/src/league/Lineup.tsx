@@ -49,7 +49,7 @@ import { NO_ONE_THERE, coverTexts } from "./cover";
 import { loadLineup, type LoadedLineup } from "./lineup-load";
 import { WhatChanged, lineupItemHolds, useNews, whatChanged } from "./what-changed";
 import { Freshness, type LiveRead, useLiveRead } from "./keep-current";
-import { DEFENDER_HOLE, DEFENDER_SLOTS } from "../core/idp";
+import { DEFENDER_SLOTS, defenderHole } from "../core/idp";
 import {
   ageText,
   canTryAgain,
@@ -275,6 +275,7 @@ function HoleItem(props: {
   readonly goal: Goal;
   /** What the Waivers tab lists for this spot, "" for none (see `coverTexts`). */
   readonly cover: string;
+  readonly site: Go["platform"] | undefined;
 }): JSX.Element {
   const { hole, cover } = props;
   const pickups = useContext(PickupContext);
@@ -299,7 +300,10 @@ function HoleItem(props: {
     <li class="otl-swap otl-hole">
       <div class="otl-row">
         <MoveRow
-          move={{ ...holeMove(hole, props.goal), notes: [defender ? DEFENDER_HOLE : none] }}
+          move={{
+            ...holeMove(hole, props.goal),
+            notes: [defender ? defenderHole(props.site) : none],
+          }}
         />
       </div>
       {!defender && pickups.again !== undefined && (
@@ -603,7 +607,13 @@ function ToDo(props: { readonly lineup: LineupOut; readonly go?: Go }): JSX.Elem
           )}
           <ul class="otl-swaps">
             {holes.map((hole, i) => (
-              <HoleItem key={`${hole.slot}-${i}`} hole={hole} goal={goal} cover={covers[i] ?? ""} />
+              <HoleItem
+                key={`${hole.slot}-${i}`}
+                hole={hole}
+                goal={goal}
+                cover={covers[i] ?? ""}
+                site={props.go?.platform}
+              />
             ))}
           </ul>
         </section>

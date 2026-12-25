@@ -107,7 +107,9 @@ export function leaderboard(card: TransactionCard): Leaderboard {
   const pickups = sidesOf(card, "pickup")
     .filter((p) => p.side.gets.length > 0)
     .sort((a, b) => b.side.gain - a.side.gain);
-  const trades = card.moves.filter((m) => m.kind === "trade" && !hasExtras(m));
+  const trades = card.moves.filter(
+    (m) => m.kind === "trade" && !hasExtras(m) && m.unrated !== true,
+  );
   const biggest = [...trades].sort((a, b) => Math.abs(b.swing) - Math.abs(a.swing))[0];
   return {
     bestTrader: best && best.trades > 0 ? { team: best.team, points: best.trades } : null,

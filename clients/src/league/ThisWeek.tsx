@@ -460,7 +460,7 @@ export function ThisWeekView(props: {
       : { platform: props.platform, leagueId: props.leagueId };
   const instead = insteadOfWeek(props);
   if (instead !== null) return instead;
-  const w = workOut(lineup, advice);
+  const w = workOut(lineup, advice, props.platform);
   const best = w.mine !== null && w.mine.best.length > 0 ? w.mine : null;
   return (
     <div class="otl-weekpage" data-wide={best !== null}>

@@ -153,7 +153,7 @@ export type LeagueWeek =
 const isBusy = (one: LoadedLineup | Loaded): boolean =>
   one.kind === "problem" && one.message === TOO_MANY;
 
-export function weekFrom(lineup: LoadedLineup, advice: Loaded): LeagueWeek {
+export function weekFrom(lineup: LoadedLineup, advice: Loaded, site?: Platform): LeagueWeek {
   if (isBusy(lineup) || isBusy(advice)) return { kind: "busy" };
   for (const one of [lineup, advice]) {
     if (one.kind === "needs-key") return one;
@@ -164,7 +164,7 @@ export function weekFrom(lineup: LoadedLineup, advice: Loaded): LeagueWeek {
   if (lineup.kind === "problem" && advice.kind === "problem") return lineup;
   return {
     kind: "ok",
-    work: workOut(lineup, advice),
+    work: workOut(lineup, advice, site),
     missing: lineup.kind !== "ok" ? "lineup" : advice.kind !== "ok" ? "waiver moves" : null,
   };
 }
@@ -179,7 +179,7 @@ export async function loadWeek(at: Server, league: MyLeague): Promise<LeagueWeek
       ? loadEspnAdvice(fetch, serverUrl, token, leagueId)
       : loadAdvice(fetch, serverUrl, token, leagueId, username),
   ]);
-  return weekFrom(lineup, advice);
+  return weekFrom(lineup, advice, platform);
 }
 
 /** The first kickoff a lineup change has to be made before (ms), `null` without one. */

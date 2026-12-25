@@ -117,6 +117,10 @@ class CardMoveOut(DomainModel):
         default=False, exclude_if=lambda v: not v, json_schema_extra=OMITTED_WHEN_OFF
     )
     """Waiver money changed hands too."""
+    unrated: bool = Field(
+        default=False, exclude_if=lambda v: not v, json_schema_extra=OMITTED_WHEN_OFF
+    )
+    """Only players we don't rate changed teams (defenders): the trade has no grade."""
 
 
 class CardTeamOut(DomainModel):
@@ -429,6 +433,7 @@ class TransactionCard(DomainModel):
                     winner=m.winner,
                     swing=m.swing,
                     picks=m.picks,
+                    unrated=m.unrated,
                     money=m.money,
                 )
                 for m in card.moves

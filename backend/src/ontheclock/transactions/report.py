@@ -7,10 +7,11 @@ from dataclasses import dataclass, field
 
 from ontheclock.luck.compute import LuckTable
 from ontheclock.transactions.extras import Extras, move_key
-from ontheclock.transactions.grade import MoveGrade, MoveKind, Report, SeasonData, TeamTotal
+from ontheclock.transactions.grade import Move, MoveGrade, MoveKind, Report, SeasonData, TeamTotal
 from ontheclock.transactions.profiles import Profile, profiles_of
 from ontheclock.transactions.regret import RegretCard
 from ontheclock.transactions.whatif import WhatIf
+from ontheclock.waivers.rules import IDP_SLOTS
 
 MAX_NAMES_PER_SIDE = 12
 MAX_TRAIL = 22
@@ -55,6 +56,9 @@ class CardMove:
     """Draft picks that changed hands too (not in the points)."""
     money: bool = False
     """Waiver money changed hands too."""
+    unrated: bool = False
+    """A trade of nobody but players we don't rate, in a league that starts individual
+    defenders: its points say nothing (issue #1538)."""
 
 
 @dataclass(frozen=True)
@@ -93,7 +97,7 @@ def card_of(
     extras = extras or Extras()
     moves = tuple(
         sorted(
-            (_move(grade, names, about, extras) for grade in report.grades),
+            (_move(grade, names, about, extras, data) for grade in report.grades),
             key=lambda m: (-abs(m.swing), m.week),
         )
     )
@@ -116,6 +120,7 @@ def _move(
     names: Mapping[str, str],
     about: Callable[[str], tuple[str | None, str | None]],
     extras: Extras,
+    data: SeasonData | None,
 ) -> CardMove:
     sides = []
     for side, graded in zip(grade.move.sides, grade.sides, strict=True):
@@ -143,7 +148,15 @@ def _move(
         round(grade.swing, 1),
         grade.move.picks,
         move_key(grade.move) in extras.money,
+        data is not None and _only_defenders(grade.move, data),
     )
+
+
+def _only_defenders(move: Move, data: SeasonData) -> bool:
+    if move.kind is not MoveKind.TRADE or IDP_SLOTS.isdisjoint(data.seats):
+        return False
+    moved = {p for side in move.sides for p in (*side.gets, *side.gives)}
+    return bool(moved) and moved.isdisjoint(data.positions)
 
 
 def _players(
