@@ -21,3 +21,7 @@ export function useTwoColumns(from = TWO_COLUMNS): boolean {
   }, [from]);
   return two;
 }
+
+/** One column, on a phone or a tablet held upright: This week and Lineup say things once and
+ * in fewer lines there. On a computer they keep their longer form. */
+export const useShort = (): boolean => !useTwoColumns();

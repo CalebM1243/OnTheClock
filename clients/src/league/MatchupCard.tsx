@@ -454,6 +454,8 @@ export function MatchupCard(props: {
   readonly aside?: ComponentChildren;
   /** The league's site, named once a guillotine week is decided. */
   readonly site?: Site | undefined;
+  /** On Lineup: the same facts in less height, This week being the page about the score. */
+  readonly small?: boolean;
 }): JSX.Element {
   const { lineup, changes } = props;
   const stage = stageOf(lineup);
@@ -465,6 +467,7 @@ export function MatchupCard(props: {
   return (
     <section
       class="ots-card otl-match"
+      data-small={props.small === true ? "true" : undefined}
       data-stage={stage}
       {...litMarks(lineup)}
       {...(props.title === undefined

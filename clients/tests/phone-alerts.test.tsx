@@ -27,7 +27,10 @@ import {
   TEST_SENT,
 } from "../src/league/PhoneAlerts";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 const KEY = "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORc";
 const DEVICE: Device = {
@@ -160,7 +163,11 @@ describe("the phone alerts card", () => {
     ["a phone", true, BLOCKED],
     ["a computer", false, BLOCKED_ON_A_COMPUTER],
   ])("says how to unblock when permission is refused on %s", async (_name, touch, words) => {
-    vi.stubGlobal("matchMedia", () => ({ matches: touch }));
+    vi.stubGlobal("matchMedia", () => ({
+      matches: touch,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
     card(
       server(ON).fetch,
       browser({ subscribe: () => Promise.resolve(null), blocked: () => true }),

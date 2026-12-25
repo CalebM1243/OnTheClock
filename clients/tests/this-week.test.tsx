@@ -958,10 +958,32 @@ describe("the player who can't stay in his spot (issues #1196 and #1385)", () =>
   });
 });
 
+describe("Your starters on a phone", () => {
+  beforeEach(() => {
+    vi.stubGlobal("matchMedia", () => ({
+      matches: false,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("waits for the first kickoff while there are moves to make", async () => {
+    app(ok());
+    await screen.findByText(/Start Fresh Back/);
+    expect(screen.queryByText("Your starters")).toBeNull();
+    cleanup();
+    app(ok({ ...LINEUP, holes: [], changes: [] }));
+    await screen.findByText("Your starters");
+  });
+});
+
 describe("This week on a computer: the pickups beside the lineup moves (issue #1629)", () => {
   beforeEach(() => {
     vi.stubGlobal("matchMedia", (query: string) => ({
-      matches: query === "(min-width: 1200px)",
+      matches: /^\(min-width: (900|1200)px\)$/.test(query),
       addEventListener: () => undefined,
       removeEventListener: () => undefined,
     }));

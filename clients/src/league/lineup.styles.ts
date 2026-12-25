@@ -155,4 +155,22 @@ section.otl-danger { border: 2px solid var(--ot-bad); }
 .otl-watch { display: flex; align-items: center; gap: var(--ot-space-3); min-height: 44px; margin-bottom: var(--ot-space-3); font-weight: 700; }
 .otl-watch input { width: 22px; height: 22px; flex: none; accent-color: var(--ot-accent-mark); }
 .ots-card .otl-alert-actions { display: flex; flex-wrap: wrap; gap: var(--ot-space-3); align-items: center; margin: 0; }
+/* Lineup in one column: one card for all there is to do, and closed lines for the rest. */
+.otl-lineup:has(> .otl-match[data-small="true"]) .otl-swap .otl-compare-fold { margin: -6px 0 -10px 50px; border: 0; }
+.otl-lineup:has(> .otl-match[data-small="true"]) .otl-swap .otl-compare-fold[open] { margin-left: 0; margin-bottom: 0; }
+.otl-subs { margin-top: var(--ot-space-3); padding-top: var(--ot-space-3); border-top: 1px solid var(--ot-line); }
+.otl-subs h3 { margin: 0 0 var(--ot-space-2); color: var(--ot-muted); font-size: var(--ot-text-sm); font-weight: 650; }
+.ots-card .otl-subs p { font-size: var(--ot-text-sm); }
+.ots-frame .ots-card .otl-subs .otl-window { margin: 0; }
+.otl-options > :last-child { margin-bottom: calc(-1 * var(--ot-space-3)); }
+.ots-card.otl-options h2 { margin-bottom: 0; }
+.otl-option + .otl-option { border-top: 1px solid var(--ot-line); }
+.ots-frame .otl-option > summary { display: flex; flex-wrap: wrap; gap: 2px 0; align-items: center; min-height: 56px; padding: var(--ot-space-2) 0; cursor: pointer; }
+.ots-frame .otl-option[open] { padding-bottom: var(--ot-space-4); }
+.otl-option-words { flex: 1 1 8em; min-width: 0; overflow-wrap: anywhere; }
+.ots-frame .otl-option-words > * { display: block; margin: 0; line-height: 1.35; }
+.otl-option-words strong { font-size: var(--ot-text-md); font-weight: 650; }
+.otl-option-worth { flex: none; padding-left: var(--ot-space-3); color: var(--ot-text-2); font-size: var(--ot-text-sm); font-weight: 600; font-variant-numeric: tabular-nums; }
+.ots-frame details.otl-alerts > summary h2 { flex: 1; margin: 0; }
+.otl-alerts-on { color: var(--ot-good); font-weight: 650; }
 `;

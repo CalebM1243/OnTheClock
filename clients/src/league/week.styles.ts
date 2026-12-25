@@ -263,5 +263,26 @@ export const WEEK_CSS = `
   .otl-match .otl-moved { margin-left: 0; }
   .ots-frame .otl-match > .otl-seeboth { grid-area: 3 / 2; justify-self: end; margin: min(var(--ot-control), var(--ot-large)) 0 0; }
 }
-.otl-match[data-title] .otl-vs { display: none; }
+/* A move in one column: his face, then who, when, and who makes way under one another. */
+.otl-brief { display: grid; flex: 1 1 0; grid-template-columns: auto minmax(0, 1fr); align-items: start; min-width: 0; line-height: 1.3; }
+.otl-brief > * { grid-column: 2; }
+.otl-brief > :first-child { grid-area: 1 / 1 / span 5; }
+.otl-brief-top { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--ot-space-2); min-width: 0; }
+.otl-brief-top > .otl-job-right { margin-left: auto; }
+/* With large text the worth goes under the name, which then has the whole line. */
+.otl-brief-words { flex: 1 1 calc(88 * var(--ot-u)); display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.otl-brief-facts { color: var(--ot-text-2); font-size: var(--ot-text-sm); }
+.otl-brief-facts .op-pos { margin-right: 3px; }
+.otl-brief .otl-job-pts { line-height: 1; }
+/* Lineup in one column: the matchup in less height, This week being the page about the score. */
+.otl-match[data-small="true"] .otl-msides { gap: var(--ot-space-4); }
+.otl-match[data-small="true"] .otl-mside { gap: 0 var(--ot-space-2); }
+.otl-match[data-small="true"] .otl-crest { grid-row: 1 / span 2; width: 40px; height: 40px; }
+.otl-match[data-small="true"] .otl-mside:last-child:not(:first-child) .otl-crest { grid-area: 1 / 2 / span 2; }
+.otl-match[data-small="true"] .otl-mside-name { font-size: var(--ot-text-sm); }
+.otl-match[data-small="true"] .otl-mside-pts { grid-column: 2; font-size: var(--ot-text-title); line-height: 1; }
+.otl-match[data-small="true"] .otl-mside:last-child:not(:first-child) .otl-mside-pts { grid-column: 1; }
+.otl-match[data-small="true"][data-stage="before"] .otl-mside-under { display: none; }
+.otl-match[data-small="true"] .otl-vs { display: none; }
+.ots-card.otl-match[data-small="true"] .otl-odds-line strong { font-size: var(--ot-text-lg); }
 `;

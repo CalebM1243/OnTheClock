@@ -56,7 +56,7 @@ export function deadline(players: readonly (LineupPlayerOut | null)[]): string |
 }
 
 /** By when a move must be made, as every tab words it. */
-const beforeText = (at: string): string => `Before ${dayAndTime(at, Date.now())}`;
+export const beforeText = (at: string): string => `Before ${dayAndTime(at, Date.now())}`;
 
 export function swapPlayers(swap: LineupSwapOut): (LineupPlayerOut | null)[] {
   return [swap.start, swap.sit, ...swap.moves.map((move) => move.player)];

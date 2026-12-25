@@ -282,6 +282,11 @@ async function main() {
         check(linked(), "a tapped waiver alert opens that league's Waivers tab");
         await page.getByRole("button", { name: "Lineup", exact: true }).click();
 
+        // Found on for this league, the card is one closed line on a phone; a tap opens it.
+        const line = page.locator("details.otl-alerts > summary");
+        await line.waitFor();
+        check(!(await page.locator(".otl-alerts[open]").count()), "alerts on are one closed line");
+        await line.click();
         await page.getByRole("button", { name: "Turn off" }).click();
         await page.getByRole("button", { name: "Turn on alerts" }).waitFor();
         check(
