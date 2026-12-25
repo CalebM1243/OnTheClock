@@ -21,6 +21,7 @@ from ontheclock.league_copies import (
     COPIES_FILE,
     KEEP_SECONDS,
     MAX_ASKS_WAITING,
+    MAX_LEAGUES,
     MEMORY_PER_PAYLOAD_BYTE,
     RECENT_SECONDS,
     Apply,
@@ -1102,6 +1103,24 @@ def test_a_list_opens_a_saved_league_once(
         assert unpacked == []
         restorer.forget(1)
         assert await _list(restorer, 1, unpacked) == []
+
+    asyncio.run(run())
+
+
+def test_what_a_list_remembers_goes_with_the_read(
+    store: LeagueCopies, memory: Memory, clock: Clock
+) -> None:
+    _on_file(store, range(1, 2), leagues=MAX_LEAGUES)
+    restorer = make(store, memory, clock)
+
+    async def run() -> None:
+        await _list(restorer, 1, [])
+        assert len(restorer._listed[1]) == MAX_LEAGUES
+        # Each new league pushes the oldest out of the file.
+        for number in range(3):
+            store.save(1, f"new{number}", Kind.WAIVERS, b"x" * 100, datetime.now(UTC))
+            await _list(restorer, 1, [])
+            assert len(restorer._listed[1]) == MAX_LEAGUES
 
     asyncio.run(run())
 

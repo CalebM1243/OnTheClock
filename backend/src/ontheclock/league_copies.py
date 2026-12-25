@@ -943,13 +943,15 @@ class Restorer:
         stamps = await asyncio.to_thread(self.store.stamps, account)
         if stamps is None:
             return set()
+        for row in listed.keys() - stamps.keys():
+            del listed[row]  # left the file (an eleventh league pushes the oldest out)
         now, seen = self._wall(), set()
         for row in wanted:
             one = listed.get(row)
             if one is None:
                 continue
             if stamps.get(row) != one.saved:
-                del listed[row]  # replaced or gone
+                del listed[row]  # replaced
                 continue
             seen.add(row)
             # One past its time is not listed, and is not worth unpacking to say so.
