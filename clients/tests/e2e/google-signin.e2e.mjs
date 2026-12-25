@@ -10,7 +10,7 @@
 // (as the backend does) and every request the pages make is answered here.
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { createServer } from "node:http";
-import { extname, join, normalize } from "node:path";
+import { extname, join, posix } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { chromium } from "playwright-core";
@@ -45,7 +45,7 @@ const watchdog = setTimeout(() => {
 function serveApp() {
     const server = createServer((request, response) => {
         const url = new URL(request.url, "http://x");
-        const path = normalize(decodeURIComponent(url.pathname)).replace(/^\/app/, "");
+        const path = posix.normalize(decodeURIComponent(url.pathname)).replace(/^\/app/, "");
         let file = join(folder, path);
         if (!file.startsWith(folder) || !existsSync(file) || !statSync(file).isFile())
             file = join(folder, path.endsWith("/") ? path : "", "index.html");

@@ -2661,7 +2661,7 @@ The League page's tabs, in button order, and the code behind each:
 | What if (standings with and without each trade) | `transactions/whatif.py` | [TRANSACTIONS.md](TRANSACTIONS.md) |
 | Lineup regret (points left on the bench) | `transactions/regret.py` | |
 | Luck (schedule luck) | `luck/` | [LUCK.md](LUCK.md) |
-| Season recap (awards, worked out in the page from the other tabs' data) | `clients/src/league/recap.ts` | |
+| Season recap (awards, worked out in the page from the other tabs' data) | `clients/src/league/recap-text.ts` | |
 | Managers (profiles) | `transactions/profiles.py` | |
 | Playoff odds (week by week) | `playoffodds/`, `api/playoff_odds.py` | [PLAYOFF_ODDS.md](PLAYOFF_ODDS.md) |
 | Draft vs reality (each draft graded on the real season) | `transactions/draft.py`, `api/draft_report.py` | |

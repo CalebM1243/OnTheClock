@@ -16,7 +16,7 @@ import type {
 import { DivergingBars } from "./DivergingBars";
 import { teamLabel, type TeamNames } from "./names";
 import { loadDraftReport, type LoadedDraft } from "./draft-load";
-import type { DraftPickResult } from "./recap";
+import type { DraftPickResult } from "./recap-text";
 import type { LeagueFetch, Platform } from "./load";
 import { Loading } from "./Loading";
 import { NeedsKey } from "./NeedsKey";

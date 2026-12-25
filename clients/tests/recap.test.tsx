@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { TransactionCard } from "../src/core/api.gen";
 import { Recap } from "../src/league/Recap";
-import { buildAwards, recapText } from "../src/league/recap";
+import { buildAwards, recapText } from "../src/league/recap-text";
 
 afterEach(cleanup);
 
