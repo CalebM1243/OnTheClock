@@ -112,6 +112,11 @@ describe("a finished season in facts", () => {
     expect(mySeason(null, card)?.finish).toBeNull();
   });
 
+  it("leaves out Who's left where ESPN no longer answers it", () => {
+    expect(looksBack(null, false, false).map((l) => l.id)).toEqual(["moves", "draft"]);
+    expect(looksBack(null, false).map((l) => l.id)).toContain("who");
+  });
+
   it("lists only the pages it has something for", () => {
     expect(looksBack(null, true).map((l) => l.id)).toEqual(["moves", "draft", "rivalries"]);
     // A guillotine league has no head-to-head games to look back at.

@@ -238,10 +238,11 @@ function movesLook(moves: MySeason["moves"] | undefined): Look {
 }
 
 /** The look-back pages, each with the number it has for your team. A guillotine league
- * has no head-to-head games: who went out when stands in for the pages about them. */
-export function looksBack(mine: MySeason | null, versus: boolean): readonly Look[] {
+ * has no head-to-head games: who went out when stands in for the pages about them.
+ * `whoLeft` is false where that page has nothing to read. */
+export function looksBack(mine: MySeason | null, versus: boolean, whoLeft = true): readonly Look[] {
   return [
-    ...(versus
+    ...(versus || !whoLeft
       ? []
       : [
           {
@@ -276,6 +277,8 @@ export function looksBack(mine: MySeason | null, versus: boolean): readonly Look
 function LookBack(props: {
   readonly answers: Answers;
   readonly guillotine: boolean;
+  /** False for ESPN: the server answers no waivers once its season is over. */
+  readonly whoLeft: boolean;
   readonly onOpen: (id: string) => void;
 }): JSX.Element {
   const { odds, card } = props.answers;
@@ -283,7 +286,7 @@ function LookBack(props: {
     <section class="ots-card otl-menu" aria-labelledby="otl-back-title">
       <h2 id="otl-back-title">Your season in numbers</h2>
       <ul>
-        {looksBack(mySeason(odds, card), !props.guillotine).map((look) => (
+        {looksBack(mySeason(odds, card), !props.guillotine, props.whoLeft).map((look) => (
           <Row
             key={look.id}
             icon={look.icon}
@@ -342,7 +345,12 @@ export function OffSeason(props: OffSeasonProps): JSX.Element {
             (reading ? (
               <Skeleton shape="rows" />
             ) : (
-              <LookBack answers={answers} guillotine={guillotine} onOpen={onOpenTab} />
+              <LookBack
+                answers={answers}
+                guillotine={guillotine}
+                whoLeft={props.platform !== "espn"}
+                onOpen={onOpenTab}
+              />
             ))}
           <UntilKickoff now={props.now()} />
         </div>
