@@ -8,7 +8,8 @@ import { PlayerMeta } from "../ui/PlayerMeta";
 import { ifHePlays, range, shownPoints } from "./counted";
 import { SlotName } from "./slot-name";
 import { stageOf } from "./MatchupCard";
-import { seatStage, seatWhen } from "./seat-game";
+import { type ClockLine, clockLine } from "./clock-line";
+import { satOut, seatStage, seatWhen } from "./seat-game";
 
 /** The players the best lineup starts and the set one doesn't. */
 function toStart(lineup: LineupOut): ReadonlySet<string> {
@@ -51,6 +52,19 @@ function Slot(props: { readonly seat: LineupOut["best"][number] }): JSX.Element 
   );
 }
 
+/** The real game: the score, then the clock, each kept whole when the line wraps. */
+function ClockWords(props: { readonly clock: ClockLine }): JSX.Element {
+  const { score, time, live } = props.clock;
+  return (
+    <>
+      <span class="otl-seat-score">{score}</span>{" "}
+      <span class="otl-seat-when" data-live={live}>
+        {time}
+      </span>
+    </>
+  );
+}
+
 /** Who sits in a slot, and what to know about him. */
 function SeatWho(props: {
   readonly seat: LineupOut["best"][number];
@@ -67,15 +81,26 @@ function SeatWho(props: {
   // An injury tag is about a choice that has passed once his game is on.
   const started = seatStage(player) !== "before";
   const when = seatWhen(player, props.current);
+  const clock = satOut(player)
+    ? null
+    : clockLine(player.team, player.game, seatStage(player), props.current);
   return (
     <span class="otl-seat-who">
       <strong>{player.name}</strong>{" "}
       <PlayerMeta
-        player={{ team: player.team, injury: started ? null : player.injury }}
-        notes={[
-          when !== "" && <span class="otl-seat-when">{when}</span>,
-          started ? null : ifHePlays(player),
-        ]}
+        // The score names his club and theirs, so neither is said twice.
+        player={{
+          team: clock === null ? player.team : null,
+          injury: started ? null : player.injury,
+        }}
+        notes={
+          clock === null
+            ? [
+                when !== "" && <span class="otl-seat-when">{when}</span>,
+                started ? null : ifHePlays(player),
+              ]
+            : [<ClockWords clock={clock} />]
+        }
       />
     </span>
   );

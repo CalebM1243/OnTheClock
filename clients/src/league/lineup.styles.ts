@@ -106,6 +106,8 @@ section.otl-danger { border: 2px solid var(--ot-bad); }
 /* On a line of its own, after an injury tag, it has nothing to be parted from. */
 .op-turn + span > .otl-seat-when { margin-left: 0; }
 .op-turn + span > .otl-seat-when::before { content: none; }
+.otl-seat-when[data-live="true"] { color: var(--ot-good); }
+.otl-seat-score { white-space: nowrap; font-variant-numeric: tabular-nums; }
 @container (min-width: 420px) { .otl-seats { --bar: 72px; } }
 /* No room for it, on a narrow phone or with large text: the figures under his points say the same. */
 @container (max-width: 20em) {

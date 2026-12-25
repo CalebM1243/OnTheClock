@@ -12,6 +12,13 @@ export function seatStage(player: LineupPlayerOut): SeatStage {
   return player.low === player.high ? "done" : "playing";
 }
 
+/** The statuses of a player who sits a game out, as ESPN and Sleeper name them. */
+const SITS = new Set(["Out", "IR", "PUP", "Sus"]);
+
+/** Whether he sat his finished game out. One ruled out only after he scored did play. */
+export const satOut = (player: LineupPlayerOut): boolean =>
+  player.scored === 0 && player.injury !== null && SITS.has(player.injury);
+
 /** What stands after his opponent: "Sun 3:05 PM", then "playing" and "final"; "" when the
  * schedule isn't known. `current` is false while the scores are an older read, which can't
  * say who plays now. */

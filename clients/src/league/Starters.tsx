@@ -13,8 +13,9 @@ import { RISE, useMove } from "../ui/motion";
 import { StatusTag } from "../ui/StatusTag";
 import { shownPoints } from "./counted";
 import { stageOf } from "./MatchupCard";
+import { clockLine } from "./clock-line";
 import { Pic } from "./pics";
-import { seatStage, seatWhen } from "./seat-game";
+import { satOut, seatStage, seatWhen } from "./seat-game";
 
 /** One slot of the set lineup. */
 export interface Starter {
@@ -93,6 +94,22 @@ export interface FaceScore {
   readonly live: boolean;
 }
 
+/** The line under his points. The real game's clock stands in place of "playing", the
+ * whole score being too wide here. */
+function underPoints(
+  player: LineupPlayerOut,
+  current: boolean,
+  when: string,
+): Pick<FaceScore, "when" | "live"> {
+  const stage = seatStage(player);
+  const clock =
+    when === "bye" || when === "started" || satOut(player)
+      ? null
+      : clockLine(player.team, player.game, stage, current);
+  if (clock !== null) return { when: clock.time, live: clock.live };
+  return { when, live: current && stage === "playing" };
+}
+
 /** The same figures the Lineup tab shows for him. `current` as in `startersLine`. */
 export function faceScore(player: LineupPlayerOut, current: boolean): FaceScore {
   const stage = seatStage(player);
@@ -109,8 +126,7 @@ export function faceScore(player: LineupPlayerOut, current: boolean): FaceScore 
     points: out || bye ? null : (player.scored ?? shownPoints(player)),
     scored,
     tag: out ? player.injury : null,
-    when,
-    live: current && stage === "playing",
+    ...underPoints(player, current, when),
   };
 }
 
