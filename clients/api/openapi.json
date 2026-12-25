@@ -13132,6 +13132,14 @@
       ],
       "title": "Newswindow"
      },
+     "notes": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Notes",
+      "type": "array",
+      "x-omitted": true
+     },
      "overRoster": {
       "anyOf": [
        {
@@ -13141,14 +13149,6 @@
         "type": "null"
        }
       ],
-      "x-omitted": true
-     },
-     "notes": {
-      "items": {
-       "type": "string"
-      },
-      "title": "Notes",
-      "type": "array",
       "x-omitted": true
      },
      "played": {
