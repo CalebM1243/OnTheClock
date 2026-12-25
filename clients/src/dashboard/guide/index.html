@@ -4,7 +4,7 @@
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
         <meta name="theme-color" content="#1a1210" media="(prefers-color-scheme: dark)" />
-        <meta name="theme-color" content="#f4f1ea" media="(prefers-color-scheme: light)" />
+        <meta name="theme-color" content="#f5efe3" media="(prefers-color-scheme: light)" />
         <meta name="referrer" content="no-referrer" />
         <title>Handcuff: user guide</title>
         <style>
@@ -13,6 +13,8 @@
                 --ot-bg: #1a1210;
                 --ot-text: #f8f1e6;
                 --ot-raised: #33251f;
+                --ot-btn: var(--ot-raised);
+                --ot-card-shadow: none;
                 --ot-line: #443229;
                 --ot-line-strong: #5e473a;
                 --ot-link: #9cc4ff;
@@ -25,32 +27,42 @@
             @media (prefers-color-scheme: light) {
                 :root:not([data-theme="dark"]) {
                     color-scheme: light;
-                    --ot-bg: #f4f1ea;
-                    --ot-text: #1c1713;
-                    --ot-raised: #efe9dd;
-                    --ot-line: #dcd4c6;
-                    --ot-line-strong: #b9ad9b;
+                    --ot-bg: #f5efe3;
+                    --ot-surface: #fffdf9;
+                    --ot-text: #2a1911;
+                    --ot-raised: #eedfc7;
+                    --ot-btn: var(--ot-surface);
+                    --ot-card-shadow:
+                        0 0 0 1px rgb(94 58 22 / 0.08), 0 1px 2px rgb(94 58 22 / 0.08),
+                        0 10px 24px -12px rgb(94 58 22 / 0.22);
+                    --ot-line: #e8dac5;
+                    --ot-line-strong: #c9b291;
                     --ot-link: #1a55a8;
-                    --ot-muted: #5f5449;
-                    --ot-text-2: #3a322b;
-                    --ot-accent-mark: #a86500;
+                    --ot-muted: #66513f;
+                    --ot-text-2: #443228;
+                    --ot-accent-mark: #ba6c00;
                     --ot-mark-starter: #d98a00;
-                    --ot-mark-backup: #1c1713;
+                    --ot-mark-backup: #2a1911;
                 }
             }
             :root[data-theme="light"] {
                 color-scheme: light;
-                --ot-bg: #f4f1ea;
-                --ot-text: #1c1713;
-                --ot-raised: #efe9dd;
-                --ot-line: #dcd4c6;
-                --ot-line-strong: #b9ad9b;
+                --ot-bg: #f5efe3;
+                --ot-surface: #fffdf9;
+                --ot-text: #2a1911;
+                --ot-raised: #eedfc7;
+                --ot-btn: var(--ot-surface);
+                --ot-card-shadow:
+                    0 0 0 1px rgb(94 58 22 / 0.08), 0 1px 2px rgb(94 58 22 / 0.08),
+                    0 10px 24px -12px rgb(94 58 22 / 0.22);
+                --ot-line: #e8dac5;
+                --ot-line-strong: #c9b291;
                 --ot-link: #1a55a8;
-                --ot-muted: #5f5449;
-                --ot-text-2: #3a322b;
-                --ot-accent-mark: #a86500;
+                --ot-muted: #66513f;
+                --ot-text-2: #443228;
+                --ot-accent-mark: #ba6c00;
                 --ot-mark-starter: #d98a00;
-                --ot-mark-backup: #1c1713;
+                --ot-mark-backup: #2a1911;
             }
             body {
                 margin: 0;
@@ -259,7 +271,7 @@
                     padding: 0 14px;
                     border: 1px solid var(--ot-line-strong);
                     border-radius: 10px;
-                    background: var(--ot-raised);
+                    background: var(--ot-btn);
                     font-weight: 600;
                     cursor: pointer;
                 }
@@ -276,6 +288,13 @@
                 .site-bar,
                 .site-foot {
                     display: none;
+                }
+            }
+            /* A computer: the bar and the footer are as wide as the app's (site/wide.ts). */
+            @media (min-width: 1200px) {
+                .site-bar,
+                .site-foot {
+                    max-width: clamp(1180px, 92vw, 1480px);
                 }
             }
         </style>

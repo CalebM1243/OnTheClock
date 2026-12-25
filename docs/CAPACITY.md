@@ -252,7 +252,9 @@ The count alone never touches a league in use (rounds 2 to 4 are for the size).
   back, saved or read by a running ask are busy (not all of an account's leagues while its
   lock is held), and an ask's 60 seconds start once its restore is done. So many accounts
   opening at once after a restart stay near the size; one read bigger than the whole size
-  goes in alone. The league list (`/espn/leagues`) looks at each league on the file in turn and lets it go at once.
+  goes in alone. The league list (`/espn/leagues`) looks at each league on the file in turn and lets it go at once,
+  and remembers the few fields it shows, so it opens a saved league once. Of one account's asks,
+  at most 20 wait for their turn (not the server's own reads); the next is told to try again (429).
 - **Counted**: an account's latest ten leagues (the stores and the file keep ten; the eleventh
   takes the oldest out of the stores), and a read until its keep time (7 days; `history_over`
   180 days, the practice league 14). History is one upload, kept as `history` or

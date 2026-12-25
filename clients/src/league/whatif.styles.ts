@@ -1,7 +1,11 @@
+import { WIDE_FROM } from "../site/wide";
+
 /** The What if tab's own styles (after the league page's shared ones). */
 export const WHATIF_CSS = `
 .otl-topcard .otl-platforms[aria-label="Trades to count"] { margin-bottom: var(--ot-space-4); }
 .otw-standings > li { min-height: 52px; padding: 6px 0; }
+/* The switches stay beside the standings they change. */
+@media ${WIDE_FROM} { .otl-page > .otw-switches { position: sticky; top: var(--ot-space-4); } }
 .otl-teams > .otw-cut + li { border-top: 2px dashed var(--ot-accent-line); }
 .otw-trade { display: flex; align-items: flex-start; gap: var(--ot-space-3); width: 100%; min-height: 44px; cursor: pointer; }
 .otw-got { color: var(--ot-text-2); font-size: var(--ot-text-sm); overflow-wrap: anywhere; }

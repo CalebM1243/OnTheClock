@@ -28,6 +28,7 @@ import {
   rememberEspnLeagues,
 } from "./load";
 import { Icon } from "../site/Icon";
+import { Back } from "./MoreList";
 import { KeyForm } from "../site/KeyForm";
 import { TeamDisc } from "../site/TeamDisc";
 import { EspnSteps } from "./EspnSteps";
@@ -144,7 +145,7 @@ function SleeperChooser(props: ChooserProps): JSX.Element {
         </p>
       )}
       <PasteLeague
-        open={done?.kind === "problem" || (done?.kind === "ok" && done.leagues.length === 0)}
+        open={done?.kind !== "needs-key" && foundNone(done)}
         user={user}
         known={done?.kind === "ok" ? done.leagues : []}
         onProblem={setProblem}
@@ -197,23 +198,32 @@ function FindLeagues(
     onFound(null);
     setTimeout(() => box.current?.focus(), 0);
   };
+  const form = (
+    <UserForm
+      user={user}
+      box={box}
+      hint={start}
+      busy={found === "loading"}
+      onUser={props.onUser}
+      onSearch={search}
+    />
+  );
+  // Someone switching came for the list: it stands first, the username under a fold.
+  const switching = props.choice !== null;
+  const listed = start && done?.kind === "ok" && done.leagues.length > 0;
   return (
     <>
-      {start && done?.kind === "ok" && done.leagues.length > 0 ? (
-        <FoundFor user={user} onChange={again} />
-      ) : (
-        <UserForm
-          user={user}
-          box={box}
-          hint={start}
-          busy={found === "loading"}
-          onUser={props.onUser}
-          onSearch={search}
-        />
-      )}
+      {listed && <FoundFor user={user} onChange={again} />}
+      {!listed && !switching && form}
       <FoundCount found={done} />
       {found === "loading" && <p class="ots-status">Looking for your leagues…</p>}
       <SearchAnswer {...props} answer={done} onPick={pick} />
+      {!listed && switching && (
+        <details class="otl-more otl-paste" open={foundNone(done) ? true : undefined}>
+          <summary>Use another username</summary>
+          {form}
+        </details>
+      )}
     </>
   );
 }
@@ -547,6 +557,43 @@ function OldRead(props: {
   return text === "" ? null : <span class="otl-old-read">{text}</span>;
 }
 
+const foundNone = (found: LoadedUserLeagues | null): boolean =>
+  found !== null && (found.kind !== "ok" || found.leagues.length === 0);
+
+/** The first way to switch for someone in two leagues or more: all of them on one page. */
+function AllEntry(props: { readonly onOpen: () => void }): JSX.Element {
+  return (
+    <ul class="otl-leagues otl-every">
+      <li>
+        <button type="button" onClick={props.onOpen}>
+          <span class="otl-menu-tile">
+            <Icon name="list-ordered" size={22} />
+          </span>
+          <span class="otl-team-words">
+            <span class="otl-league-name">All your leagues</span>
+            <span class="otl-league-meta">What each one needs this week</span>
+          </span>
+          <Icon name="chevron-right" />
+        </button>
+      </li>
+    </ul>
+  );
+}
+
+/** A league's name for the bar, and the quiet line beside it. */
+type BarWords = readonly [title: string, where: string];
+
+function sleeperWords(choice: LeagueChoice | null): BarWords {
+  const username = choice?.username ?? "";
+  const where = username === "" ? "Sleeper" : `Sleeper · ${username}`;
+  return [choice?.name ?? "Your Sleeper league", where];
+}
+
+function espnWords(espn: EspnLeagueKept | null, names: ReadonlyMap<string, string>): BarWords {
+  if (espn === null) return ["Your ESPN league", "ESPN"];
+  return [names.get(espn.leagueId) ?? espnLeagueLabel(espn), `ESPN · ${espn.season}`];
+}
+
 /** The top of every League page: the page's name, which league is being read, and a way
  * to switch. */
 export function LeagueBar(
@@ -555,6 +602,8 @@ export function LeagueBar(
     readonly onOpen: (open: boolean) => void;
     /** Changes when the league does (ESPN's choice is in `storage`, not in props). */
     readonly epoch: number;
+    /** Opens the page of all leagues; absent for someone in one. */
+    readonly onAll?: (() => void) | undefined;
     /** The page's name. */
     readonly children: ComponentChildren;
   },
@@ -582,21 +631,15 @@ export function LeagueBar(
     wasOpen.current = props.open;
   }, [props.open]);
   const sleeper = platform === "sleeper";
-  const title = sleeper
-    ? (props.choice?.name ?? "Your Sleeper league")
-    : espn === null
-      ? "Your ESPN league"
-      : (names.get(espn.leagueId) ?? espnLeagueLabel(espn));
-  const where = sleeper
-    ? ["Sleeper", props.choice?.username ?? ""]
-    : ["ESPN", espn === null ? "" : `${espn.season}`];
+  const [title, where] = sleeper ? sleeperWords(props.choice) : espnWords(espn, names);
   return (
     <section class="otl-bar" aria-label="League">
+      {props.onAll !== undefined && <Back to="All leagues" onBack={props.onAll} />}
       <div class="otl-bar-line">
         <div class="otl-bar-text">
           {props.children}
           <p>
-            <strong>{title}</strong> <span>{where.filter((part) => part !== "").join(" · ")}</span>
+            <strong>{title}</strong> <span>{where}</span>
           </p>
           {espn !== null && !sleeper && <OldRead readAt={espn.readAt} now={props.now} />}
         </div>
@@ -613,6 +656,7 @@ export function LeagueBar(
       </div>
       {props.open && (
         <div id="otl-chooser" class="ots-card">
+          {props.onAll !== undefined && <AllEntry onOpen={props.onAll} />}
           <LeagueChooser {...props} />
         </div>
       )}

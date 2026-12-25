@@ -117,7 +117,7 @@ describe("reportView", () => {
     expect(view?.status).toBe("ready");
     expect(view?.rows.map((row) => row.rank)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
     expect(view?.mine?.rank).toBe(1);
-    expect(view?.headline).toBe("Grade A · 1st of 12 in the power ranking · 80% playoff odds");
+    expect(view?.headline).toBe("1st of 12 in the power ranking");
     const lines = view?.shareText.split("\n") ?? [];
     expect(lines[0]).toBe("Draft report (Handcuff)");
     expect(lines).toHaveLength(13);
@@ -175,7 +175,7 @@ describe("reportView", () => {
     expect(row?.reach).toBeNull();
     expect(row?.missing).toBe("No projection for X: counted as waiver pickups.");
     const view = reportView(withReport(finished(), auction), team.slot);
-    expect(view?.headline).toBe("Grade A · 1st of 1 in the power ranking");
+    expect(view?.headline).toBe("1st of 1 in the power ranking");
     expect(view?.notes.some((note) => note.startsWith("Assumes"))).toBe(false);
   });
 
@@ -267,9 +267,7 @@ describe("the report tab", () => {
     expect(screen.getByText("The draft is over. Working out the draft report…")).toBeTruthy();
     rerenderWith(withReport());
     const mine = screen.getByRole("region", { name: "Your team" });
-    expect(
-      within(mine).getByText("Grade A · 1st of 12 in the power ranking · 80% playoff odds"),
-    ).toBeTruthy();
+    expect(within(mine).getByText("1st of 12 in the power ranking")).toBeTruthy();
     expect(within(mine).getByRole("table")).toBeTruthy();
     expect(within(mine).getByText(GENEROUS)).toBeTruthy();
     const ranking = screen.getByRole("region", { name: "Power ranking" });

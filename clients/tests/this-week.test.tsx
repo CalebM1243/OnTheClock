@@ -905,3 +905,20 @@ describe("how points look on This week", () => {
     }
   });
 });
+
+describe("the reason behind a job's title", () => {
+  const hole = (player: { name: string } | null, reason: string) =>
+    ({ slot: "QB", player, reason, fix: null }) as unknown as LineupOut["holes"][number];
+  it("does not say the reason a second time behind the title", () => {
+    const status = (reason: string) =>
+      lineupJobs({
+        holes: [hole({ name: "Bo" }, reason)],
+        best: [{}],
+        changes: [],
+      } as unknown as Parameters<typeof lineupJobs>[0])[0]?.status;
+    expect(status("Doubtful")).toBeNull();
+    expect(status("no game or no points projected")).toBeNull();
+    expect(status("Out")).toBe("Out");
+    expect(status("Bye")).toBe("Bye");
+  });
+});

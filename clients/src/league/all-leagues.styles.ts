@@ -1,0 +1,47 @@
+/** The page of all your leagues: one short card a league, so three or four fit a phone. */
+export const ALL_LEAGUES_CSS = `
+.ola { display: flex; flex-direction: column; gap: var(--ot-space-3); min-width: 0; }
+.ots-frame .ola-sum { margin: 0; font-family: var(--ot-font-head); font-size: var(--ot-text-xl); line-height: 1.15; font-weight: 700; color: var(--ot-text); }
+.ola-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+@media (min-width: 900px) { .ola-list { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ot-space-4); } }
+.ots-frame .ola-list > .ola-card { position: relative; display: flex; flex-direction: column; gap: var(--ot-space-2); margin: 0; padding: var(--ot-space-3) var(--ot-space-4); min-width: 0; }
+.ola-head { display: flex; align-items: baseline; gap: var(--ot-space-2); min-height: 22px; }
+.ots-card .ola-head h2 { flex: 0 1 auto; margin: 0; min-width: 0; font-family: var(--ot-font); font-size: var(--ot-text-sm); font-weight: 650; }
+/* The name is the button; its reach is the whole card. */
+.ots-frame .ola-open { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; min-height: 44px; margin: -14px 0; padding: 0; border: 0; background: none; color: var(--ot-text-2); font: inherit; text-align: left; white-space: nowrap; cursor: pointer; }
+.ola-open::after { content: ""; position: absolute; inset: 0; border-radius: var(--ot-radius-lg); }
+.ots-frame .ola-open:focus-visible { outline: none; }
+.ola-open:focus-visible::after { outline: 2px solid var(--ot-focus); outline-offset: 2px; }
+.ola-card:hover .ola-open { text-decoration: underline; text-underline-offset: 3px; }
+.ola-card .ot-btn { position: relative; z-index: 1; }
+.ola-site { flex: none; color: var(--ot-muted); font-size: var(--ot-text-xs); }
+.ola-by { flex: none; display: inline-flex; align-items: center; gap: 5px; margin-left: auto; color: var(--ot-text-2); font-size: var(--ot-text-xs); font-weight: 600; }
+.ola-by[data-set] { color: var(--ot-good); font-weight: 700; }
+.ola-site b { color: var(--ot-good); font-weight: 700; }
+.ola-match, .ola-job { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ot-space-2) var(--ot-space-3); min-width: 0; }
+.ola-job .op-lead { margin: 0; }
+.ola-words { flex: 1 1 7em; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ola-words strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; line-height: 1.25; color: var(--ot-text); }
+/* What to do is read in full, on two lines when one is too short. */
+.ola-job .ola-words strong { white-space: normal; overflow-wrap: anywhere; }
+.ola-line { display: flex; flex-wrap: wrap; gap: 0 5px; }
+.ola-line > span, .ola-detail { max-width: 100%; box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ot-muted); font-size: var(--ot-text-sm); line-height: 1.3; }
+.ola-line > span:first-child { white-space: normal; }
+.ola-detail b { color: var(--ot-bad); font-weight: 600; }
+.ola-score { white-space: nowrap; color: var(--ot-text-2); font-weight: 600; font-variant-numeric: tabular-nums; }
+.ola-chance { flex: none; margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; color: var(--ot-muted); font-size: var(--ot-text-xs); line-height: 1.2; }
+.ola-chance strong { font-family: var(--ot-font-head); font-size: var(--ot-text-title); line-height: 1; color: var(--ot-text); font-variant-numeric: tabular-nums; }
+.ola-bar { position: relative; display: flex; height: 6px; border-radius: var(--ot-radius-pill); background: var(--ot-raised); overflow: hidden; }
+.ola-bar i { display: block; height: 100%; background: var(--ot-accent); }
+.ola-bar i[data-gain] { background: var(--ot-good); }
+.ola-bar[data-half="true"]::after { content: ""; position: absolute; inset: 0 auto 0 calc(50% - 1px); width: 2px; background: var(--ot-surface); }
+@media (forced-colors: active) { .ola-bar { border: 1px solid CanvasText; } .ola-bar i { forced-color-adjust: none; } }
+.ola-worth { flex: none; margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; font-family: var(--ot-font-head); font-size: var(--ot-text-lg); line-height: 1.15; font-weight: 700; font-variant-numeric: tabular-nums; }
+.ola-worth small { color: var(--ot-muted); font-family: var(--ot-font); font-size: var(--ot-text-xs); font-weight: 600; }
+.ots-card .ola-quiet { margin: 0; color: var(--ot-muted); font-size: var(--ot-text-sm); }
+.ola-again { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ot-space-2); color: var(--ot-text-2); font-size: var(--ot-text-sm); }
+.ola-wait { display: flex; flex-direction: row; align-items: flex-start; gap: var(--ot-space-3); min-height: 100px; }
+.ola-check { align-self: flex-start; }
+.ola-other { display: flex; flex-direction: column; align-items: flex-start; gap: var(--ot-space-3); }
+.ola-other > .ots-card { width: 100%; box-sizing: border-box; }
+`;

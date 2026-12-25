@@ -204,7 +204,7 @@ function TradesSection(props: {
       ) : (
         <ShowAll items={trades} what="trades">
           {(shown) => (
-            <ol class="otl-teams otl-trades">
+            <ol class="otl-teams otl-trades ots-list2">
               {shown.map((move, index) => (
                 <TradeItem key={index} move={move} names={card.teamNames} />
               ))}
@@ -240,7 +240,7 @@ function Pickups(props: {
       ) : (
         <ShowAll items={best} what="pickups">
           {(shown) => (
-            <ol class="otl-teams">
+            <ol class="otl-teams ots-list2">
               {shown.map((move, index) => {
                 const side = move.sides[0] as CardMoveOut["sides"][number];
                 return (

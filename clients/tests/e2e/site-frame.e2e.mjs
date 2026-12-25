@@ -64,6 +64,14 @@ async function problemsOf(browser, base, path, [device, settings]) {
         json(route, { google: false, signedIn: false, email: null }),
     );
     await page.route("**/api/**", (route) => json(route, [], 401));
+    // A stranger gets the front page at "/", which has no site menu; this checks the draft
+    // page's frame, so the browser has a saved key, as a returning person's does.
+    await page.addInitScript(() =>
+        globalThis.localStorage.setItem(
+            "ontheclock.dashboard.v1",
+            JSON.stringify({ token: "e2e-token-0123456789", draftId: null, slots: {} }),
+        ),
+    );
     const lines = [];
     try {
         await page.goto(`${base}${path}`);

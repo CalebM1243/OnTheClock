@@ -284,6 +284,32 @@ describe("DynastyApp", () => {
     expect(screen.queryByText(/You give more/)).toBeNull(); // a changed trade drops the old verdict
   });
 
+  it("drops the answer about a trade that was changed while it was being checked", async () => {
+    const at = server(true);
+    let reply = (): void => undefined;
+    const fetch: DynastyFetch = async (url, init) => {
+      if (url.includes(CHECK_PATH)) await new Promise<void>((done) => (reply = done));
+      return at.fetch(url, init);
+    };
+    app(true, fetch);
+    await screen.findByRole("table", { name: "Player values" });
+    fireEvent.click(screen.getByRole("button", { name: "Check a trade" }));
+    for (const name of ["Bijan Robinson", "Josh Allen"]) {
+      if (name === "Bijan Robinson") add("player", "You give");
+      fireEvent.input(search("You give"), { target: { value: name } });
+      fireEvent.click(await screen.findByRole("button", { name: new RegExp(`^${name}`) }));
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Check the trade" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Remove Bijan Robinson" }));
+    reply();
+    const again = await screen.findByRole("button", { name: "Check the trade" });
+    expect(screen.queryByText(/You give more/)).toBeNull();
+    fireEvent.click(again);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Checking…" })).toBeTruthy());
+    reply();
+    await screen.findByText(/You give more/);
+  });
+
   it("reloads for superflex", async () => {
     const { calls, fetch } = server(true);
     app(true, fetch);

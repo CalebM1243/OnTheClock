@@ -19,6 +19,8 @@ ontheclock news ranks --cutoff TIME --out FILE [--source FILE_OR_URL] [--ids FIL
 ontheclock news arms --season 2027 --cutoff TIME --events FILE [FILE ...] --out DIR
                      [--snapshots DIR] [--captures DIR] [--evidence data/news] [--ranks FILE]
     write the 2027 test's forecast files and print the ``news seal`` command for them
+ontheclock news arms --check --season 2027 --cutoff TIME [--snapshots DIR] [--captures DIR]
+    only print the copy of Sleeper's numbers that would be used (exit 1: there is none)
 ontheclock news seal ...                     seal a test's forecasts (see seal_cli)
 ontheclock news leak-check --questions FILE --out DIR --model ID
 ontheclock news leak-check --score DIR --key FILE
@@ -211,8 +213,11 @@ def _add_arms(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> 
     command = commands.add_parser("arms", help="write the 2027 test's forecast files")
     command.add_argument("--season", type=_season, required=True)
     command.add_argument("--cutoff", type=_aware, required=True, help="a time with a zone")
-    command.add_argument("--events", type=Path, nargs="+", required=True, help="events files")
-    command.add_argument("--out", type=Path, required=True, help="where to write the files")
+    command.add_argument(
+        "--check", action="store_true", help="only print the copy that would be used"
+    )
+    command.add_argument("--events", type=Path, nargs="+", help="events files")
+    command.add_argument("--out", type=Path, help="where to write the files")
     command.add_argument("--evidence", type=Path, default=DEFAULT_EVIDENCE)
     command.add_argument("--snapshots", type=Path, help="the folder of `sleeper snapshot`")
     command.add_argument("--captures", type=Path, help="the folder of `admin captures pull`")
@@ -618,7 +623,23 @@ def _score_2027(args: argparse.Namespace) -> int:
     return 0
 
 
+def _arms_check(args: argparse.Namespace) -> int:
+    try:
+        lines = arms.check(args.season, args.cutoff.astimezone(UTC), args.snapshots, args.captures)
+    except (SnapshotError, OSError, ValueError) as error:
+        print(f"failed: {error}", file=sys.stderr)
+        return 1
+    for line in lines:
+        print(line)
+    return 0
+
+
 def _arms(args: argparse.Namespace) -> int:
+    if args.check:
+        return _arms_check(args)
+    if args.events is None or args.out is None:
+        print("failed: --events and --out are needed (or --check)", file=sys.stderr)
+        return 1
     if args.cutoff > _now():
         print("failed: the cutoff has not passed: run this after it", file=sys.stderr)
         return 1

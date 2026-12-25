@@ -7,7 +7,7 @@
  * 12-23; raise one in the same change that adds code on purpose.
  */
 import { readFileSync, readdirSync, statSync } from "node:fs";
-import { resolve, dirname, join, relative } from "node:path";
+import { resolve, dirname, join, relative, basename } from "node:path";
 import { gzipSync } from "node:zlib";
 
 /** Files a page's HTML pulls in before first paint: scripts, preloads and style sheets. */
@@ -53,8 +53,17 @@ export function pageWeights(dist) {
         const seen = new Set();
         const later = [];
         out[page] = weigh([file], seen, later);
-        // What the page fetches only when asked has a budget of its own.
-        if (later.length > 0) out[`${page}+later`] = weigh(later, seen, []);
+        if (page === ".") {
+            // The home page fetches the front page or the draft page, whichever the visit
+            // needs: one weight for each piece (what that visit downloads in all), not their sum.
+            for (const target of new Set(later)) {
+                const name = basename(target).replace(/-[A-Za-z0-9_-]{8}\.js$/, "");
+                out[`${page} +${name}`] = out[page] + weigh([target], new Set(seen), []);
+            }
+        } else if (later.length > 0) {
+            // What the page fetches only when asked has a budget of its own.
+            out[`${page}+later`] = weigh(later, seen, []);
+        }
     }
     return out;
 }

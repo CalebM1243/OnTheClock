@@ -34,13 +34,13 @@ export function Empty(props: {
         <path d="M44 1v70M72 1v70M100 1v70" stroke="var(--ot-line-strong)" stroke-dasharray="3 5" />
         <path
           d="M18 56c14-10 24 0 34-14s14-18 34-20"
-          stroke="var(--ot-accent)"
+          stroke="var(--ot-accent-mark)"
           stroke-width="3"
           stroke-linecap="round"
         />
         <path
           d="m80 14 8 8-9 6"
-          stroke="var(--ot-accent)"
+          stroke="var(--ot-accent-mark)"
           stroke-width="3"
           stroke-linecap="round"
           stroke-linejoin="round"

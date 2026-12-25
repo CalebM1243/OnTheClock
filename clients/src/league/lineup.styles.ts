@@ -9,20 +9,30 @@ export const LINEUP_CSS = `
   .otl-lineup[data-wide="true"] > *, .otl-wv > * { grid-column: 1 / -1; }
   .otl-lineup[data-wide="true"] > .otl-lineup-left, .otl-wv > .otl-wv-left { grid-column: 1; }
   .otl-lineup[data-wide="true"] > .otl-lineup-right, .otl-wv > .otl-wv-right { grid-column: 2; }
-  /* The close calls close up under the left column, however tall the best lineup is. Row 1 is
-     the notice's; without one the columns start there. */
-  .otl-lineup[data-wide="true"] { grid-template-rows: auto auto 1fr; }
-  .otl-lineup[data-wide="true"] > .otl-lineup-left { grid-row: 2; }
-  .otl-lineup[data-wide="true"] > .otl-lineup-right { grid-row: 2 / span 2; }
-  .otl-lineup[data-wide="true"] > .otl-lineup-low { grid-column: 1; grid-row: 3; }
-  .otl-lineup[data-wide="true"] > .otl-notes { grid-row: 4; }
-  .otl-lineup[data-wide="true"] > .otl-lineup-about { grid-row: 5; }
-  .otl-lineup[data-wide="true"] > .otl-whatsnew, .otl-wv > .otl-whatsnew { grid-row: 6; }
-  .otl-lineup[data-wide="true"]:has(> .otl-lineup-left:first-child), .otl-wv:has(> .otl-wv-head:empty) { margin-top: calc(-1 * var(--ot-space-3)); }
+  /* The matchup across the top, then what to change with the close calls under it, beside the
+     best lineup however tall that is. Row 1 is the notice's; without one the matchup starts there. */
+  .otl-lineup[data-wide="true"] { grid-template-rows: auto auto auto 1fr; }
+  .otl-lineup[data-wide="true"] > .otl-match { grid-row: 2; }
+  .otl-lineup[data-wide="true"] > .otl-lineup-left { grid-row: 3; }
+  .otl-lineup[data-wide="true"] > .otl-lineup-right { grid-row: 3 / span 2; }
+  .otl-lineup[data-wide="true"] > .otl-lineup-low { grid-column: 1; grid-row: 4; }
+  .otl-lineup[data-wide="true"] > .otl-notes { grid-row: 5; }
+  .otl-lineup[data-wide="true"] > .otl-lineup-about { grid-row: 6; }
+  .otl-lineup[data-wide="true"] > .otl-whatsnew { grid-row: 7; }
+  .otl-wv > .otl-whatsnew { grid-row: 4; }
+  .otl-lineup[data-wide="true"]:has(> .otl-match:first-child), .otl-wv:has(> .otl-wv-head:empty) { margin-top: calc(-1 * var(--ot-space-3)); }
   .otl-wv > .otl-wv-head { grid-row: 1; }
   .otl-wv > .otl-wv-left { grid-row: 2; }
-  .otl-wv > .otl-wv-right { grid-row: 2; }
-  .otl-wv > .otl-wv-roster { grid-row: 3; }
+  /* The roster closes up under the moves, beside the defense and who is trending. */
+  .otl-wv { grid-template-rows: auto auto 1fr; }
+  .otl-wv > .otl-wv-right { grid-row: 2 / span 2; }
+  .otl-wv > .otl-wv-roster { grid-column: 1; grid-row: 3; }
+}
+/* Room for three: changes, best lineup, close calls. */
+@media (min-width: 1360px) {
+  .otl-lineup[data-wide="true"]:has(> .otl-lineup-low:not(:empty)) { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: none; }
+  .otl-lineup[data-wide="true"] > .otl-lineup-right { grid-row: 3; }
+  .otl-lineup[data-wide="true"] > .otl-lineup-low { grid-column: 3; grid-row: 3; }
 }
 .otl-lineup p.ots-card { margin: 0; }
 .otl-notes:empty { display: none; }
@@ -61,6 +71,7 @@ section.otl-danger { border: 2px solid var(--ot-bad); }
 .otl-range-bar::before { content: ""; position: absolute; top: 0; bottom: 0; left: var(--a); width: calc(var(--b) - var(--a)); border-radius: var(--ot-radius-pill); background: var(--ot-other); }
 .otl-range-bar::after { content: ""; position: absolute; top: -3px; bottom: -3px; left: calc(var(--p) - 1px); width: 3px; border-radius: var(--ot-radius-pill); background: var(--ot-text); }
 @media (min-width: 900px) { .otl-range-bar { width: 96px; } }
+@media (min-width: 1360px) { .otl-lineup[data-wide="true"]:has(> .otl-lineup-low:not(:empty)) .otl-range-bar { width: 56px; } .otl-seat strong { overflow-wrap: anywhere; } }
 @media (max-width: 360px) { .otl-range-bar { width: 48px; } .otl-seat .otl-slot { width: 38px; min-width: 0; } }
 @media (forced-colors: active) { .otl-range-bar { border: 1px solid CanvasText; } .otl-range-bar::before, .otl-range-bar::after { forced-color-adjust: none; } }
 .ots-card.otl-fine { display: flex; align-items: center; gap: var(--ot-space-3); font-weight: 600; }
