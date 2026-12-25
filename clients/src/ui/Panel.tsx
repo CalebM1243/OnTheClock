@@ -13,6 +13,7 @@ import { InjuryTag } from "./InjuryTag";
 import { Pic } from "./pics";
 import type { PicSize } from "./PlayerPic";
 import { TagBadge } from "./tags";
+import { teamWash } from "./team-colors";
 import type { ComponentChildren, HTMLAttributes, JSX } from "preact";
 import { useEffect, useId, useRef, useState } from "preact/hooks";
 
@@ -684,6 +685,46 @@ function Was(props: { readonly name: string | null }): JSX.Element | null {
   );
 }
 
+/** Who the best pick is: his face, his name and what is known of him. */
+function LeadWho(props: {
+  readonly advice: AdviceView;
+  readonly best: NonNullable<AdviceView["best"]>;
+}): JSX.Element {
+  const { advice, best } = props;
+  return (
+    <div class="otc-lead-who">
+      <Pic
+        player={{
+          playerId: best.playerId,
+          name: best.name,
+          position: best.position,
+          team: best.nflTeam,
+        }}
+        size="l"
+      />
+      <div class="otc-best-main">
+        <span class="otc-name-line">
+          <span class="otc-best-name display">
+            {best.name} <TagBadge playerId={best.playerId} />
+          </span>
+          {advice.checking ? <span class="otc-sofar">so far</span> : null}
+          <InjuryTag key={best.playerId} injury={best.injury} />
+        </span>
+        <span class="otc-best-meta num">
+          <Pos position={best.position} />{" "}
+          {[best.nflTeam, `${points(best.projectedPoints)} projected points`]
+            .filter(Boolean)
+            .join(" · ")}
+        </span>
+        {best.dynastyLine === null ? null : (
+          <span class="otc-dynasty-line num">{best.dynastyLine}</span>
+        )}
+        <NewsBadge news={best.news} />
+      </div>
+    </div>
+  );
+}
+
 /** The best-pick card (never moved or changed by the finder). */
 function BestCard(props: {
   readonly advice: AdviceView;
@@ -695,16 +736,16 @@ function BestCard(props: {
   if (best === null) return null;
   return (
     <section
-      class="otc-card"
+      class="otc-card otc-card-lead"
       data-mine={
         mine && !advice.connectionLost && !advice.checking && advice.fresh ? "true" : "false"
       }
       aria-label={advice.title}
+      style={{ "--pick": teamWash(best.nflTeam) }}
     >
       <div class="otc-card-top">
         <span class="otc-label">{advice.title}</span>
         <span class="otc-card-end">
-          <span class="otc-card-role">{best.role}</span>
           <FindToggle
             expanded={finder.expanded}
             onToggle={finder.toggle}
@@ -712,38 +753,14 @@ function BestCard(props: {
           />
         </span>
       </div>
-      <div class="otc-best">
-        <Pic
-          player={{
-            playerId: best.playerId,
-            name: best.name,
-            position: best.position,
-            team: best.nflTeam,
-          }}
-          size="l"
-        />
-        <div class="otc-best-main">
-          <span class="otc-name-line">
-            <span class="otc-best-name display">
-              {best.name} <TagBadge playerId={best.playerId} />
-            </span>
-            {advice.checking ? <span class="otc-sofar">so far</span> : null}
-            <InjuryTag key={best.playerId} injury={best.injury} />
-          </span>
-          <span class="otc-best-meta num">
-            <Pos position={best.position} />{" "}
-            {[best.nflTeam, `${points(best.projectedPoints)} projected points`]
-              .filter(Boolean)
-              .join(" · ")}
-          </span>
-          {best.dynastyLine === null ? null : (
-            <span class="otc-dynasty-line num">{best.dynastyLine}</span>
-          )}
-          <NewsBadge news={best.news} />
-        </div>
-        <div class="otc-best-value">
-          <b class="display num">{signedPoints(best.teamValue, MINUS)}</b>
-          <span>team value</span>
+      <div class="otc-best otc-lead">
+        <LeadWho advice={advice} best={best} />
+        <div class="otc-lead-band">
+          <div class="otc-best-value">
+            <b class="display num">{signedPoints(best.teamValue, MINUS)}</b>
+            <span>team value</span>
+          </div>
+          <span class="otc-card-role">{best.role}</span>
         </div>
       </div>
       {best.tossUp === null ? null : <p class="otc-tossup">{best.tossUp}</p>}

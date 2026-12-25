@@ -1,0 +1,183 @@
+/**
+ * A player's picture that opens his player view (issue: one view, the same on every page).
+ * A page wraps its content in `PlayerOpener`; a row uses `Tap` where it drew `Pic`. The view
+ * itself (PlayerSheet.tsx, its chart, its styles) is one extra script, fetched at the first
+ * tap, so a page that is only read never loads it.
+ */
+import type { ComponentChildren, FunctionComponent, JSX } from "preact";
+import { createContext } from "preact";
+import { useCallback, useContext, useState } from "preact/hooks";
+
+import type { PicPlayer, PicSize } from "../ui/PlayerPic";
+import { Icon } from "../site/Icon";
+import { Pic } from "../ui/pics";
+import type { SheetProps } from "./PlayerSheet";
+
+/** What the row already knows about him: all that the view shows. */
+export interface TapPlayer extends PicPlayer {
+  readonly injury?: string | null;
+  /** His numbers, as the page already holds them: the view asks the server nothing. */
+  readonly facts: Facts;
+}
+
+/** One tile of the view; a number the page doesn't have is left out, not shown empty. */
+export interface Fact {
+  readonly name: string;
+  readonly value: string;
+  readonly under?: string | undefined;
+}
+
+/** A way on from the view: a page to open, or something to do once it is closed. */
+export type Way =
+  | { readonly label: string; readonly href: string }
+  | { readonly label: string; readonly run: () => void };
+
+export interface Facts {
+  readonly tiles: readonly Fact[];
+  readonly ways?: readonly Way[];
+  /** Said when the page has no number for him yet. */
+  readonly note?: string;
+}
+
+/** `from`: the button that was tapped. Safari gives a clicked button no focus, so the view
+ * can't find it by itself to open beside it and to hand the focus back. */
+type Open = (player: TapPlayer, from: HTMLElement) => Promise<void>;
+const OpenPlayer = createContext<Open | null>(null);
+const LeavePlayer = createContext<() => void>(() => undefined);
+
+/** Closes the open view, if any (the draft: your turn has started). */
+export function useLeavePlayer(): () => void {
+  return useContext(LeavePlayer);
+}
+
+/** His picture as a button. Its touch area covers the row that holds it (a parent with
+ * `ot-taps`); other buttons in the row stay above it. Without an opener, only the picture. */
+export function Tap(props: {
+  readonly player: TapPlayer;
+  readonly size?: PicSize;
+  /** Only the picture opens him: the rest of the row does something else. */
+  readonly alone?: boolean;
+  /** The picture the page draws itself (the prep pages say which site it is from). */
+  readonly pic?: JSX.Element;
+}): JSX.Element {
+  const { player, alone = false } = props;
+  const open = useContext(OpenPlayer);
+  const [busy, setBusy] = useState(false);
+  const pic = props.pic ?? (
+    <Pic player={player} {...(props.size === undefined ? {} : { size: props.size })} />
+  );
+  // A row from an older server can lack his id: nothing to ask for.
+  if (open === null || player.playerId === "") return pic;
+  const press = ({ currentTarget }: { readonly currentTarget: HTMLElement }): void => {
+    setBusy(true);
+    void open(player, currentTarget).then(() => setBusy(false));
+  };
+  return (
+    <button
+      type="button"
+      class="ot-tap"
+      data-alone={alone}
+      data-player={player.playerId}
+      aria-haspopup="dialog"
+      aria-busy={busy}
+      aria-label={`${player.name}, player details`}
+      onClick={press}
+    >
+      {pic}
+    </button>
+  );
+}
+
+/** Why the view's script didn't come: the page itself still does, so the app was updated and
+ * the old script is gone; or it doesn't, and the connection is the trouble. */
+async function whyMissing(): Promise<"updated" | "offline"> {
+  try {
+    const answer = await fetch(location.pathname, { cache: "no-store" });
+    return answer.ok ? "updated" : "offline";
+  } catch {
+    return "offline";
+  }
+}
+
+interface Missing {
+  readonly name: string;
+  readonly why: "updated" | "offline";
+}
+
+/** Said at the foot of the page until it is closed or another tap works. */
+function Failed(props: { readonly missing: Missing; readonly onClose: () => void }): JSX.Element {
+  const { name, why } = props.missing;
+  return (
+    <div class="ot-tap-failed" role="alert">
+      <p>
+        {name}'s details didn't load.{" "}
+        {why === "updated"
+          ? "Handcuff was updated since you opened this page."
+          : "Check your internet, then tap the picture again."}
+      </p>
+      {why === "updated" && (
+        <button type="button" class="ot-btn" onClick={() => location.reload()}>
+          Reload
+        </button>
+      )}
+      <button type="button" class="ot-tap-close" aria-label="Close" onClick={props.onClose}>
+        <Icon name="x" />
+      </button>
+    </div>
+  );
+}
+
+export function PlayerOpener(
+  props: Omit<SheetProps, "player" | "from" | "onClose" | "leaving"> & {
+    readonly children: ComponentChildren;
+  },
+): JSX.Element {
+  const { children, ...place } = props;
+  const [Sheet, setSheet] = useState<FunctionComponent<SheetProps> | null>(null);
+  const [tapped, setTapped] = useState<{ player: TapPlayer; from: HTMLElement } | null>(null);
+  const [missing, setMissing] = useState<Missing | null>(null);
+  const [leaving, setLeaving] = useState(false);
+  const open: Open = (player, from) => {
+    setMissing(null);
+    setLeaving(false);
+    return import("./PlayerSheet").then(
+      (module) => {
+        setSheet(() => module.PlayerSheet);
+        setTapped({ player, from });
+      },
+      async () => setMissing({ name: player.name, why: await whyMissing() }),
+    );
+  };
+  const leave = useCallback(() => setLeaving(true), []);
+  return (
+    <OpenPlayer.Provider value={open}>
+      <LeavePlayer.Provider value={leave}>
+        {children}
+        {missing !== null && <Failed missing={missing} onClose={() => setMissing(null)} />}
+        {Sheet !== null && tapped !== null && (
+          <Sheet {...place} {...tapped} leaving={leaving} onClose={() => setTapped(null)} />
+        )}
+      </LeavePlayer.Provider>
+    </OpenPlayer.Provider>
+  );
+}
+
+export const TAP_CSS = `
+.ot-taps { position: relative; }
+:is(#app, .ots-frame) .ot-tap { display: inline-block; flex: none; min-height: 0; margin: -8px; padding: 8px; border: 0; border-radius: var(--ot-radius-md); background: none; color: inherit; line-height: 0; cursor: pointer; }
+/* Pressed, a button shrinks: this one must not, or its wide touch area would shrink with it. */
+:is(#app, .ots-frame) .ot-tap.ot-tap:active:not(:disabled) { transform: none; }
+.ot-tap::after { content: ""; position: absolute; inset: 0; border-radius: var(--ot-radius-md); }
+.ot-tap[data-alone="true"] { position: relative; z-index: 2; }
+:is(#app, .ots-frame) .ot-tap:focus-visible { outline: none; }
+.ot-tap:focus-visible::after { outline: 2px solid var(--ot-focus); outline-offset: 2px; }
+.ot-tap:active .op-disc { filter: brightness(.8); }
+.ot-tap:active::after { background: color-mix(in srgb, var(--ot-text) 9%, transparent); }
+.ot-tap[aria-busy="true"] .op-pic { opacity: .55; }
+.ot-taps :is(a, button:not(.ot-tap), select, input) { position: relative; z-index: 1; }
+@media (hover: hover) { .ot-tap:hover .op-disc { box-shadow: 0 0 0 2px var(--ot-line-strong); } .ot-taps:has(> .ot-tap:hover) strong { text-decoration: underline; text-underline-offset: 3px; } }
+.ot-tap-failed { position: fixed; z-index: 40; left: var(--ot-space-3); right: var(--ot-space-3); bottom: max(var(--ot-space-4), env(safe-area-inset-bottom)); max-width: 420px; margin: 0 auto; padding: var(--ot-space-2) var(--ot-space-2) var(--ot-space-2) var(--ot-space-4); display: flex; align-items: center; gap: var(--ot-space-2); border-radius: var(--ot-radius-md); background: var(--ot-bad-bg); color: var(--ot-text); }
+.ot-tap-failed p { flex: 1; min-width: 0; margin: 0; }
+.ot-tap-close { flex: none; display: grid; place-items: center; width: var(--ot-control); height: var(--ot-control); padding: 0; border: 0; border-radius: 50%; background: none; color: inherit; cursor: pointer; }
+.ot-tap-close svg { width: 20px; height: 20px; }
+`;

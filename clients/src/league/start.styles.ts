@@ -54,7 +54,10 @@ export const START_CSS = `${TEAM_DISC_CSS}
 .otl-espn-look span { flex: 1 1 160px; }
 
 /* Before the draft. */
-.otl-draft-lead h2 { font-size: var(--ot-text-title); line-height: 1.1; margin: 0 0 var(--ot-space-1); }
+/* The countdown is this page's headline moment: larger, in the same amber light as the matchup. */
+.otl-draft-lead.otl-draft-lead { background: radial-gradient(85% 120% at 0 0, color-mix(in srgb, var(--ot-accent) 18%, transparent), transparent 62%), linear-gradient(var(--ot-raised), var(--ot-surface)); }
+.otl-draft-lead h2 { font-size: var(--ot-text-big); line-height: 0.95; text-wrap: balance; margin: 0 0 var(--ot-space-2); }
+@media (min-width: 900px) { .otl-draft-lead h2 { font-size: var(--ot-text-giant); } }
 .ots-card .otl-draft-date { margin: 0 0 var(--ot-space-4); color: var(--ot-text-2); }
 .otl-spot { display: flex; align-items: center; gap: var(--ot-space-3); padding: var(--ot-space-4) 0; border-top: 1px solid var(--ot-line); }
 .otl-spot .ots-team { margin: 4px; }

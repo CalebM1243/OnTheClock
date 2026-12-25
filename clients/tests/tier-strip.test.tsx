@@ -118,7 +118,7 @@ describe("words on a team's color", () => {
     "ARI ATL BAL BUF CAR CHI CIN CLE DAL DEN DET GB HOU IND JAX KC LAC LAR LV MIA MIN NE NO NYG NYJ PHI PIT SEA SF TB TEN WAS";
   it.each([
     ["dark", "#261b17", "#f8f1e6", "#e4d8c8"],
-    ["light", "#ffffff", "#1c1713", "#3a322b"],
+    ["light", "#fffdf9", "#2a1911", "#443228"],
   ])("read at 4.5:1 for every team (%s)", (_, surface, text, text2) => {
     for (const team of TEAMS.split(" ")) {
       const on = (share: number): number[] =>

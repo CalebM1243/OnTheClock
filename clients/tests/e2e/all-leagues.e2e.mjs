@@ -1,0 +1,167 @@
+// The page of all leagues (issue #1348): two Sleeper and two ESPN leagues, one of them a
+// guillotine league and one with nothing to do. Every league's first job here is the first
+// job on that league's own This week, and the page is clean on phones and a laptop in dark
+// and in light.
+//
+//   npm run build:dashboard && node tests/e2e/all-leagues.e2e.mjs
+//
+// Nothing here reaches the internet: every request the pages make is answered here.
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { chromium } from "playwright-core";
+
+import { PHONE, SMALL_PHONE, WAIT, check, pageProblems, serve } from "./audit.mjs";
+import { lineupAdvice, waiverAdvice } from "./league-fixture.mjs";
+
+const LAPTOP = { viewport: { width: 1366, height: 768 } };
+const LONG = "The Extraordinarily Long League Name of Old Friends From School";
+const calm = { ...waiverAdvice(), moves: [], streams: [], irReturns: [], lockHold: "" };
+const fine = { ...lineupAdvice(false, false, true), holes: [], changes: [] };
+
+const LEAGUES = {
+    "1180208371531350016": { site: "sleeper", name: "Office League", lineup: lineupAdvice() },
+    "1180208371531350017": {
+        site: "sleeper",
+        name: "Last One Standing",
+        lineup: lineupAdvice(false, true),
+    },
+    424242: { site: "espn", name: LONG, lineup: lineupAdvice(true) },
+    434343: { site: "espn", name: "Family League", lineup: fine, waivers: calm },
+};
+
+const of = (site) => Object.entries(LEAGUES).filter(([, league]) => league.site === site);
+
+async function answerAll(page) {
+    const json = (route, body, status = 200) =>
+        route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+    await page.route(/sleepercdn\.com|espncdn\.com/, (route) => route.abort());
+    await page.route("**/api/v1/**", (route) => {
+        const { pathname } = new URL(route.request().url());
+        const one = /\/leagues\/(\d+)\/(lineup|waivers)$/.exec(pathname);
+        if (one !== null) {
+            const league = LEAGUES[one[1]];
+            return json(
+                route,
+                one[2] === "lineup" ? league.lineup : (league.waivers ?? waiverAdvice()),
+            );
+        }
+        if (pathname.includes("/sleeper/users/"))
+            return json(
+                route,
+                of("sleeper").map(([leagueId, { name }]) => ({
+                    leagueId,
+                    name,
+                    teams: 12,
+                    guillotine: false,
+                    status: "in_season",
+                })),
+            );
+        if (pathname.endsWith("/practice/espn-leagues"))
+            return json(
+                route,
+                of("espn").map(([leagueId, { name }]) => ({ leagueId, name })),
+            );
+        if (pathname.endsWith("/espn/leagues"))
+            return json(
+                route,
+                of("espn").map(([leagueId]) => ({
+                    leagueId,
+                    season: 2026,
+                    readAt: new Date().toISOString(),
+                    teams: 12,
+                    slots: {},
+                    guillotine: false,
+                    drafted: true,
+                    seasonOver: false,
+                })),
+            );
+        return json(route, { detail: "Not in this test." }, 404);
+    });
+}
+
+const remember = (page) =>
+    page.addInitScript((league) => {
+        const store = globalThis.localStorage;
+        const put = (key, value) => store.setItem(key, JSON.stringify(value));
+        if (store.getItem("ontheclock.league.count.v1") !== null) return;
+        put("ontheclock.dashboard.v1", { token: "k".repeat(24), draftId: null, slots: {} });
+        put("ontheclock.league.v1", { leagueId: league, username: "someone" });
+        put("ontheclock.league.count.v1", { n: 4, at: Date.now() });
+    }, "1180208371531350016");
+
+/** What a card or a row starts with: who to start or add. */
+const title = (text) => (text ?? "").replace(/\s+/g, " ").trim();
+
+const browser = await chromium.launch({ executablePath: process.env.OTC_CHROMIUM });
+const server = await serve(
+    join(fileURLToPath(new URL("../..", import.meta.url)), "dist/dashboard"),
+);
+const url = `http://127.0.0.1:${server.address().port}/league/`;
+const settled = (page) =>
+    page.getByText("3 of 4 leagues need something").waitFor({ timeout: WAIT });
+try {
+    for (const colorScheme of ["dark", "light"])
+        for (const [name, device] of [
+            ["390 px", PHONE],
+            ["320 px", SMALL_PHONE],
+            ["1366 px", LAPTOP],
+        ]) {
+            const context = await browser.newContext({ ...device, colorScheme });
+            const page = await context.newPage();
+            await answerAll(page);
+            await remember(page);
+            await page.goto(url);
+            await settled(page);
+            const found = await pageProblems(page, ".ots-frame", device);
+            if (found.length > 0) console.log(found);
+            check(
+                found.length === 0,
+                `all leagues, ${name}, ${colorScheme}: no layout or a11y problem`,
+            );
+            await context.close();
+        }
+
+    const context = await browser.newContext(PHONE);
+    const page = await context.newPage();
+    await answerAll(page);
+    await remember(page);
+    await page.goto(url);
+    await settled(page);
+    const cards = await page.locator(".ola-card").evaluateAll((all) =>
+        all.map((card) => ({
+            name: card.querySelector("h2")?.textContent,
+            job: card.querySelector(".ola-job strong")?.textContent ?? null,
+        })),
+    );
+    check(cards.length === 4, "all leagues: four cards");
+    check(cards.at(-1).name === "Family League", "all leagues: nothing to do comes last");
+    for (const card of cards) {
+        await page.getByRole("button", { name: card.name, exact: true }).click();
+        await page.getByRole("heading", { level: 1, name: "This week" }).waitFor({ timeout: WAIT });
+        await page.locator(".otl-weekpage h2").first().waitFor({ timeout: WAIT });
+        if (card.job === null) {
+            await page.getByText("Nothing to do right now").first().waitFor({ timeout: WAIT });
+            check(
+                (await page.locator(".otl-job").count()) === 0,
+                `${card.name}: nothing to do there either`,
+            );
+        } else {
+            const first = page.locator(".otl-job").first();
+            await first.waitFor({ timeout: WAIT });
+            const there = title(await first.textContent());
+            check(
+                there.startsWith(title(card.job)),
+                `${card.name}: the same first job on its own page`,
+            );
+        }
+        const focused = await page.evaluate(() => document.activeElement?.tagName);
+        check(focused !== "BODY", `${card.name}: focus is on the page that opened`);
+        await page.getByRole("button", { name: "Back to All leagues" }).click();
+        await settled(page);
+    }
+    await context.close();
+} finally {
+    await browser.close();
+    server.close();
+}

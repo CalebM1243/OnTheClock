@@ -9,6 +9,8 @@ import { useEffect, useRef, useState } from "preact/hooks";
 
 import { Icon } from "../site/Icon";
 import { PlayerPic } from "../ui/PlayerPic";
+import { Tap } from "../player/Tap";
+import { tappedDynasty } from "./facts";
 import type { DynastyValuedPlayer, DynastyTradeOut, DynastyTradeValues } from "../core/api.gen";
 import {
   type Checked,
@@ -97,19 +99,24 @@ function Chosen(props: {
   readonly values: DynastyTradeValues;
   readonly onChange: (side: Side) => void;
 }): JSX.Element {
-  const { side, onChange } = props;
+  const { side, onChange, values } = props;
   return (
     <ul class="otdy-items">
       {side.players.map((player) => (
-        <li key={player.playerId}>
-          <PlayerPic
-            player={{
-              playerId: player.playerId,
-              name: player.name,
-              position: player.position,
-              team: player.team ?? null,
-            }}
-            source="sleeper"
+        <li key={player.playerId} class="ot-taps">
+          <Tap
+            player={tappedDynasty(player, values.players)}
+            pic={
+              <PlayerPic
+                player={{
+                  playerId: player.playerId,
+                  name: player.name,
+                  position: player.position,
+                  team: player.team ?? null,
+                }}
+                source="sleeper"
+              />
+            }
           />
           <span>
             {player.name} <small>{player.position}</small>

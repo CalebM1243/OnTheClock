@@ -333,12 +333,20 @@ async function main() {
         // The strategies page too: one card per strategy and its chart.
         await page.goto(`${serverUrl}/strategies/index.html`);
         await page.getByText("Draft strategies", { exact: true }).waitFor();
+        // The chart (in a closed fold) comes with the numbers: later in WebKit than the title.
+        await page.locator("svg.ots-chart").waitFor({ state: "attached" });
+        const seen = {
+            fits: await fits(page),
+            charts: await page.locator("svg.ots-chart").count(),
+            rows: await page.locator(".otg-row").count(),
+            height: await page.evaluate(() => document.documentElement.scrollHeight),
+        };
         check(
-            (await fits(page)) &&
-                (await page.locator("svg.ots-chart").count()) === 1 &&
-                (await page.locator(".otg-row").count()) === strategies.strategies.length &&
-                (await page.evaluate(() => document.documentElement.scrollHeight)) <= 2600,
-            "the strategies page uses the remembered key, shows every strategy, fits a phone and is short",
+            seen.fits &&
+                seen.charts === 1 &&
+                seen.rows === strategies.strategies.length &&
+                seen.height <= 2600,
+            `the strategies page uses the remembered key, shows every strategy, fits a phone and is short: ${JSON.stringify(seen)}`,
         );
         // The "How we tested" link opens at its section, which is drawn after the numbers.
         await page.goto(`${serverUrl}/stats/index.html#how-we-tested`);

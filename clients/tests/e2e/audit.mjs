@@ -160,14 +160,24 @@ export function targetProblems(page, scope, touch) {
                     `${scope ?? "body"} :is(button, a, select, summary, input)`,
                 ),
             ]
-                // A checkbox or radio inside its label is hit anywhere on the label.
-                .map((element) => [
-                    element,
-                    (element.matches("input[type=checkbox], input[type=radio]")
-                        ? (element.closest("label") ?? element)
-                        : element
-                    ).getBoundingClientRect(),
-                ])
+                // A checkbox or radio inside its label is hit anywhere on the label, and a
+                // player's picture anywhere on the row it opens him from (player/Tap.tsx).
+                .map((element) => {
+                    const over = element.matches("input[type=checkbox], input[type=radio]")
+                        ? element.closest("label")
+                        : element.matches('.ot-tap[data-alone="false"]')
+                          ? element.closest(".ot-taps")
+                          : null;
+                    const own = element.getBoundingClientRect();
+                    const wide = over?.getBoundingClientRect() ?? own;
+                    return [
+                        element,
+                        {
+                            width: Math.max(own.width, wide.width),
+                            height: Math.max(own.height, wide.height),
+                        },
+                    ];
+                })
                 .filter(([, box]) => box.width > 0)
                 .filter(([, box]) => box.width < 24 || box.height < (touch ? 40 : 24))
                 .map(

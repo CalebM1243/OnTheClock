@@ -757,23 +757,22 @@ export function LineupView(props: {
       ? undefined
       : { platform: props.platform, leagueId: props.leagueId };
   const out = lineup.best.length === 0;
-  const busy = lineup.holes.length + lineup.changes.length > 0;
   return (
     <div class="otl-lineup" data-wide={!out}>
       {props.notice}
-      <div class="otl-lineup-left">
-        <Matchup lineup={lineup} now={props.now} aside={props.aside ?? null} />
-        {/* No seats: a knocked-out team, with nothing to set. The matchup says why. */}
-        {!out && <ToDo lineup={lineup} {...(go ? { go } : {})} />}
-      </div>
+      <Matchup lineup={lineup} now={props.now} aside={props.aside ?? null} />
+      {/* No seats: a knocked-out team, with nothing to set. The matchup says why. */}
+      {!out && (
+        <div class="otl-lineup-left">
+          <ToDo lineup={lineup} {...(go ? { go } : {})} />
+        </div>
+      )}
       {!out && (
         <div class="otl-lineup-right">
           <BestLineup lineup={lineup} />
-          {busy && <Lower lineup={lineup} />}
         </div>
       )}
-      {/* With nothing to change, the left column has the room. */}
-      {!out && !busy && (
+      {!out && (
         <div class="otl-lineup-low">
           <Lower lineup={lineup} />
         </div>

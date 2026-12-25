@@ -32,6 +32,7 @@ import {
   type PracticeSettings,
   type PracticeState,
 } from "./load";
+import { DraftPlayers } from "../player/draft-players";
 import { HandBoard } from "./Hand";
 import {
   copyOf,
@@ -499,38 +500,40 @@ function ActiveDraft(a: {
   // a phone). Once per draft: never again on a pick, so the page doesn't move under a finger.
   useEffect(() => window.scrollTo(0, 0), [draft.draftId]);
   return (
-    <div class="otp-draft">
-      {draft.byHand ? (
-        <HandBoard
-          api={api}
-          draft={draft}
-          onNew={a.onDrop}
-          sender={sender}
-          onGone={a.onGone}
-          keyForm={a.keyForm}
-        />
-      ) : (
-        <Board
-          api={api}
-          draft={draft}
-          onChange={a.onChange}
-          onNew={a.onNew}
-          onGone={a.onGone}
-          sender={sender}
-          keyForm={a.keyForm}
-        />
-      )}
-      <div class="otp-advice">
-        <Advice
-          props={a.props}
-          token={a.token}
-          draft={draft}
-          api={api}
-          sender={sender}
-          onGone={a.onGone}
-        />
+    <DraftPlayers place="left">
+      <div class="otp-draft">
+        {draft.byHand ? (
+          <HandBoard
+            api={api}
+            draft={draft}
+            onNew={a.onDrop}
+            sender={sender}
+            onGone={a.onGone}
+            keyForm={a.keyForm}
+          />
+        ) : (
+          <Board
+            api={api}
+            draft={draft}
+            onChange={a.onChange}
+            onNew={a.onNew}
+            onGone={a.onGone}
+            sender={sender}
+            keyForm={a.keyForm}
+          />
+        )}
+        <div class="otp-advice">
+          <Advice
+            props={a.props}
+            token={a.token}
+            draft={draft}
+            api={api}
+            sender={sender}
+            onGone={a.onGone}
+          />
+        </div>
       </div>
-    </div>
+    </DraftPlayers>
   );
 }
 

@@ -61,7 +61,7 @@ async function main() {
                 check(!out, `menu at ${where}: nothing sticks out sideways`);
                 await page.close();
             }
-        // The footer's copy of the switch, above its links, on a computer.
+        // The footer's copy of the switch, beside its links, on a computer.
         const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
         await page.goto(`http://127.0.0.1:${server.address().port}/league/`);
         const foot = await page.evaluate(crowded, {
@@ -69,12 +69,11 @@ async function main() {
             gap: GAP,
         });
         check(foot.length === 0, `footer switch: nothing crowded ${foot.join("; ")}`);
-        const apart = await page.evaluate(
-            () =>
-                document.querySelector(".ot-sitefoot > a").getBoundingClientRect().top -
-                document.querySelector(".ot-theme-foot").getBoundingClientRect().bottom,
-        );
-        check(apart >= GAP, `footer: the switch is ${apart.toFixed(1)} px above the links`);
+        const beside = await page.evaluate(crowded, {
+            selector: ".ot-theme-foot, .ot-sitefoot > a",
+            gap: 0,
+        });
+        check(beside.length === 0, `footer: the switch is clear of the links ${beside.join("; ")}`);
         await page.close();
     } finally {
         await browser.close();

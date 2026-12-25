@@ -19,7 +19,7 @@ function port(name: string): WorkerPort & CapturePortLike {
 
 const NOTICE_ID = "ontheclock-espn-notice";
 const NOTICE_CSS =
-  "all: initial; color-scheme: light dark; position: fixed; right: 16px; bottom: 16px; z-index: 2147483000; max-width: 320px; padding: 10px 12px; border-radius: 10px; background: light-dark(#ffffff, #261b17); color: light-dark(#1c1713, #f8f1e6); border: 1px solid light-dark(#dcd4c6, #443229); font: 13px/1.4 system-ui, sans-serif; display: block;";
+  "all: initial; color-scheme: light dark; position: fixed; right: 16px; bottom: 16px; z-index: 2147483000; max-width: 320px; padding: 10px 12px; border-radius: 10px; background: light-dark(#fffdf9, #261b17); color: light-dark(#2a1911, #f8f1e6); border: 1px solid light-dark(#e8dac5, #443229); font: 13px/1.4 system-ui, sans-serif; display: block;";
 
 /** A small notice for a problem before the panel exists (no league, no server). */
 function showNotice(text: string | null): void {
