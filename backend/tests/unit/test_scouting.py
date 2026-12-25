@@ -333,6 +333,20 @@ def test_at_most_three_seasons_are_read_newest_first() -> None:
     assert _mate(report.leaguemates, "r1").seasons == 3
 
 
+def test_a_draft_that_cant_be_used_is_named_with_why() -> None:
+    auction = corpus_draft("2026", SEATS).model_copy(update={"draft_type": DraftType.AUCTION})
+    short = corpus_draft("2025", SEATS)
+    short = short.model_copy(update={"picks": short.picks[:-1]})
+    good = corpus_draft("2024", SEATS)
+    report = build_report("espn", MATES, [auction, short, good], None)
+    assert [(u.season, u.why) for u in report.unused] == [
+        ("2026", "auction"),
+        ("2025", "incomplete"),
+    ]
+    assert report.seasons_read == ("2024",)
+    assert build_report("espn", MATES, [good], None).unused == ()
+
+
 @pytest.mark.parametrize(
     ("value", "league", "start"),
     [

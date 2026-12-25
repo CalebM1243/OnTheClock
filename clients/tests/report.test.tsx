@@ -7,6 +7,7 @@ import {
   GENEROUS,
   GENEROUS_GUILLOTINE,
   reportView,
+  RUNS_HIGH,
   seasonNote,
   slotLabel,
 } from "../src/core/report-view";
@@ -52,6 +53,66 @@ function show(state: DraftState, slot: number | null = 7) {
         <Panel view={buildView(next, slot, NOW)} onChooseSlot={onChooseSlot} onRetry={onRetry} />,
       ),
   };
+}
+
+/** The draft over, with these men as team 7's whole roster. */
+function onBoard(...names: readonly string[]): DraftState {
+  const [live] = demoMessages(demo());
+  const teams = live.snapshot.teams.map((team) =>
+    team.managerId !== "m7"
+      ? team
+      : {
+          ...team,
+          entries: names.map((name, i) => ({
+            player: {
+              name,
+              nflTeam: "MIA",
+              platformId: `${77 + i}`,
+              playerKey: `sleeper:${77 + i}`,
+              position: "WR" as const,
+            },
+            pickNo: 7 + i,
+            isKeeper: false,
+            auctionAmount: null,
+          })),
+        },
+  );
+  const snapshot = { ...live.snapshot, teams, status: "complete" as const, onTheClock: null };
+  return reduce(demoState(), { kind: "message", message: { ...live, feed: "finished", snapshot } });
+}
+
+/** The report with `name` (or nobody) in team 7's flex spot and as its best value. */
+function playing(name: string | null): ReportMessage {
+  const message = demoDraftReport();
+  const teams = message.report.teams.map((team) =>
+    team.slot !== 7
+      ? team
+      : {
+          ...team,
+          strengths: ["RB1"],
+          weakSpots: ["FLEX"],
+          lineup: team.lineup.map((one) =>
+            one.slot === "FLEX" ? { ...one, playerName: name } : one,
+          ),
+          market: {
+            ...team.market!,
+            bestValue: {
+              ...team.market!.bestValue!,
+              playerName: name ?? "X",
+              pickNo: null,
+              adp: 97,
+            },
+          },
+        },
+  );
+  return { ...message, report: { ...message.report, teams } };
+}
+
+/** The same, for a draft without a league (a mock). */
+function noLeague(state: DraftState): DraftState {
+  const { snapshot } = state.live!;
+  const context = { ...snapshot.context, leagueId: null };
+  return { ...state, live: { ...state.live!, snapshot: { ...snapshot, context } } };
 }
 
 describe("report messages", () => {
@@ -130,7 +191,8 @@ describe("reportView", () => {
     expect(lines[1]).toMatch(
       /^1\. .+: A \(wins 57% of weekly matchups, playoffs 80%, title 18%\)$/,
     );
-    expect(view?.caveat).toBe(GENEROUS);
+    expect(view?.caveat).toBe(RUNS_HIGH);
+    expect(view?.how[0]).toBe(GENEROUS); // the measured numbers, in the fold
     expect(GENEROUS).toMatch(/74-89%.*about 13% of all teams.*62-68%.*51-52%.*in 2025.*in 2026/);
     // No team chosen: no headline or caveat, every row still there.
     expect(reportView(withReport(), null)).toMatchObject({
@@ -138,6 +200,7 @@ describe("reportView", () => {
       headline: null,
       caveat: null,
     });
+    expect(reportView(withReport(), null)?.how).not.toContain(GENEROUS);
   });
 
   it("words slots, market gains and auction prices plainly", () => {
@@ -177,12 +240,24 @@ describe("reportView", () => {
     };
     const row = reportView(withReport(finished(), auction), team.slot)?.mine;
     expect(row?.market).toBe("$12 over the market's prices (9th of 1)");
-    expect(row?.bestValue).toBe("Best value: A Player: $8 paid, about $15 expected");
+    expect(row?.bestValue).toEqual({
+      what: "Best value",
+      player: { playerId: "", name: "A Player", position: "WR", team: null },
+      words: "$8 paid, about $15 expected",
+    });
     expect(row?.reach).toBeNull();
+    const words = (gain: number) => {
+      const market: MarketView = { ...dollars, unit: "picks", gain };
+      const report = { ...message.report, teams: [{ ...team, market }] };
+      return reportView(withReport(finished(), { ...message, report }), team.slot)?.mine?.market;
+    };
+    expect(words(-55)).toBe("55 spots earlier than usual (9th of 1)");
+    expect(words(1.2)).toBe("1 spot later than usual (9th of 1)");
+    expect(words(-0.3)).toBe("as early as usual (9th of 1)");
     expect(row?.missing).toBe("No projection for X: counted as waiver pickups.");
     const view = reportView(withReport(finished(), auction), team.slot);
     expect(view?.headline).toBe("1st of 1 in the power ranking");
-    expect(view?.notes.some((note) => note.startsWith("Assumes"))).toBe(false);
+    expect(view?.how.some((note) => note.startsWith("Assumes"))).toBe(false);
   });
 
   it("says whose season the odds come from, in words", () => {
@@ -217,7 +292,8 @@ describe("reportView", () => {
     // Too few teams for the common playoffs, and none of its own: nothing to say.
     expect(seasonNote({ ...report, playoffTeams: null, leagueSettings: false })).toBeNull();
     const view = reportView(withReport(), 7);
-    expect(view?.notes).toContain(seasonNote(report));
+    expect(view?.how).toContain(seasonNote(report));
+    expect(view?.notes).toEqual([]); // nothing unusual about this one
   });
 
   it("says when division winners take the top seeds", () => {
@@ -252,6 +328,25 @@ describe("reportView", () => {
     }
   });
 
+  it("finds each player on the final board for his picture, position and team", () => {
+    const state = withReport(onBoard("Real Player"), playing("Real Player"));
+    const mine = reportView(state, 7)!.mine!;
+    const him = { playerId: "sleeper:77", name: "Real Player", position: "WR", team: "MIA" };
+    const flex = mine.lineup.find((slot) => slot.label === "Flex")!;
+    expect(flex).toMatchObject({ who: him, spot: null, open: false });
+    expect(mine.bestValue).toEqual({ what: "Best value", player: him, words: "usually 97" });
+    // A slot of one position gives it even for a man the board doesn't have.
+    expect(mine.lineup[0]).toMatchObject({ spot: "QB", who: { playerId: "", position: "QB" } });
+    const bench = mine.lineup.at(-1)!;
+    expect(bench).toMatchObject({ who: null, spot: null, open: false });
+  });
+
+  it("gives no picture where two on the team have the name", () => {
+    const state = withReport(onBoard("Real Player", "Real Player"), playing("Real Player"));
+    const flex = reportView(state, 7)!.mine!.lineup.find((slot) => slot.label === "Flex")!;
+    expect(flex.who).toEqual({ playerId: "", name: "Real Player", position: null, team: null });
+  });
+
   it("says when the projections stand in for a season that has none yet", () => {
     const message = demoDraftReport();
     const served: ServedReport = {
@@ -276,7 +371,12 @@ describe("the report tab", () => {
     const mine = screen.getByRole("region", { name: "Your team" });
     expect(within(mine).getByText("1st of 12 in the power ranking")).toBeTruthy();
     expect(within(mine).getByRole("table")).toBeTruthy();
-    expect(within(mine).getByText(GENEROUS)).toBeTruthy();
+    expect(within(mine).getByText(RUNS_HIGH)).toBeTruthy();
+    const how = within(mine).getByText("How the grades work").closest("details")!;
+    expect(how.open).toBe(false);
+    for (const words of reportView(withReport(), 7)!.how) {
+      expect(within(how).getByText(words)).toBeTruthy();
+    }
     const ranking = screen.getByRole("region", { name: "Power ranking" });
     expect(within(ranking).getAllByRole("listitem")).toHaveLength(12);
   });
@@ -320,6 +420,67 @@ describe("the report tab", () => {
     );
   });
 
+  const rowOf = (name: string): HTMLElement => {
+    const mine = screen.getByRole("region", { name: "Your team" });
+    return within(mine).getByRole("rowheader", { name }).closest("tr")!;
+  };
+
+  it("shows each player with his position and team, and marks the strong and thin spots", () => {
+    show(withReport(onBoard("Real Player"), playing("Real Player")));
+    const flex = rowOf("Flex");
+    expect(within(flex).getByText("Real Player")).toBeTruthy();
+    expect(within(flex).getByText("WR")).toBeTruthy();
+    expect(within(flex).getByText("MIA")).toBeTruthy();
+    expect(within(flex).getByText("Thin")).toBeTruthy();
+    expect(flex.querySelector(".op-pic")).toBeTruthy();
+    expect(within(rowOf("RB1")).getByText("Strong")).toBeTruthy();
+    expect(within(rowOf("RB2")).queryByText(/Strong|Thin/)).toBeNull();
+    const [value] = within(screen.getByRole("region", { name: "Your team" })).getAllByRole(
+      "listitem",
+    );
+    expect(value?.textContent).toBe("Best valueReal Playerusually 97");
+  });
+
+  it("shows a spot nobody fills as an empty place, without a picture", () => {
+    show(withReport(onBoard("Real Player"), playing(null)));
+    const flex = rowOf("Flex");
+    expect(within(flex).getByText("Waiver pickup")).toBeTruthy();
+    expect(flex.querySelector(".otc-sheet-hole")).toBeTruthy();
+    expect(flex.querySelector(".op-pic")).toBeNull();
+  });
+
+  it("leads on to the season only where the page has one and the draft is a league's", () => {
+    const panel = (state: DraftState, teamPage?: string) => {
+      cleanup();
+      const page = teamPage === undefined ? {} : { teamPage };
+      const view = buildView(state, 7, NOW);
+      render(<Panel view={view} onChooseSlot={vi.fn()} onRetry={vi.fn()} {...page} />);
+      return screen.queryByRole("link", { name: "Go to your leagues" });
+    };
+    const league = withReport();
+    const link = panel(league, "/app/league/")!;
+    expect(link.getAttribute("href")).toBe("/app/league/");
+    // Right after the figures, before the lineup.
+    const table = screen.getByRole("table");
+    expect(link.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(panel(league)).toBeNull(); // the extension, a practice draft
+    expect(panel(noLeague(league), "/app/league/")).toBeNull(); // a mock
+  });
+
+  it("still says how the grades work when no team is chosen", () => {
+    show(withReport(), null);
+    expect(screen.getByText("How the grades work").closest("details")!.open).toBe(false);
+    expect(screen.queryByText(RUNS_HIGH)).toBeNull();
+  });
+
+  it("keeps an unusual report's note in view, outside the fold", () => {
+    const message = demoDraftReport();
+    const projections = { ...message.projections, season: "2026", standsInFor: "2027" };
+    show(withReport(finished(), { ...message, projections }));
+    const note = screen.getByText("There are no 2027 projections yet, so this uses 2026's.");
+    expect(note.closest("details")).toBeNull();
+  });
+
   it("shows names as text, whatever they contain", () => {
     const message = demoDraftReport();
     const evil = "<img src=x onerror=alert(1)>";
@@ -346,6 +507,7 @@ describe("a guillotine league's draft report (#1627)", () => {
 
   it("speaks of points and the week, never of playoffs or a regular season", () => {
     const { container } = show(withReport(finished(), chop));
+    for (const fold of container.querySelectorAll("details")) fold.open = true;
     const text = container.textContent;
     expect(text).not.toMatch(notHere);
     expect(text).toContain("Of the league beaten in a week");
@@ -361,9 +523,9 @@ describe("a guillotine league's draft report (#1627)", () => {
     expect(view.guillotine).toBe(true);
     expect(view.shareText).not.toMatch(notHere);
     expect(view.shareText.split("\n")[1]).toMatch(/: A \(beats 57% of the league in a week\)$/);
-    expect(view.notes.join(" ")).not.toMatch(notHere);
-    expect(view.caveat).toBe(GENEROUS_GUILLOTINE);
-    expect(reportView(withReport(finished(), chop), null)!.caveat).toBeNull();
+    expect(view.how.join(" ")).not.toMatch(notHere);
+    expect(view.how[0]).toBe(GENEROUS_GUILLOTINE);
+    expect(reportView(withReport(finished(), chop), null)!.how).not.toContain(GENEROUS_GUILLOTINE);
     expect(view.rows.map((row) => [row.rank, row.grade, row.points])).toEqual(
       before.rows.map((row) => [row.rank, row.grade, row.points]),
     );
@@ -380,10 +542,6 @@ describe("a guillotine league's draft report (#1627)", () => {
     );
     const now = reportView(withReport(), 7);
     expect(view?.guillotine).toBeFalsy();
-    expect([view?.shareText, view?.notes, view?.rows]).toEqual([
-      now?.shareText,
-      now?.notes,
-      now?.rows,
-    ]);
+    expect([view?.shareText, view?.how, view?.rows]).toEqual([now?.shareText, now?.how, now?.rows]);
   });
 });

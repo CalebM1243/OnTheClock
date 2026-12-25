@@ -27,13 +27,13 @@ from ontheclock.inseason.seasons import finite_numbers
 from ontheclock.trades.keeping import keeping
 from ontheclock.trades.league import TradeLeague, TradeTeam
 from ontheclock.trades.tendency import FIRST_WEEK, sleeper_events, tendencies
-from ontheclock.waivers.elimination_sleeper import is_guillotine
+from ontheclock.waivers.elimination_sleeper import league_over
 from ontheclock.waivers.keeping import keeps_players
 from ontheclock.waivers.knowledge import Outlook
 from ontheclock.waivers.live import LivePlayer
 from ontheclock.waivers.matchup import GameLines
 from ontheclock.waivers.replay import NOT_ROSTER, ReplayError, lineup_seats
-from ontheclock.waivers.season_end import LAST_NFL_WEEK, sleeper_over
+from ontheclock.waivers.season_end import LAST_NFL_WEEK
 from ontheclock.waivers.service import (
     MAX_WEEK,
     LeagueNotReadyError,
@@ -55,6 +55,11 @@ class TradeService:
     def __init__(self, waivers: WaiverService, lines: GameLines | None = None) -> None:
         self._waivers = waivers
         self._lines = lines
+
+    @property
+    def waivers(self) -> WaiverService:
+        """The service whose projections the trades are worked out from."""
+        return self._waivers
 
     async def league(
         self, league_id: str, username: str | None, *, owner: bool = False
@@ -79,10 +84,8 @@ class TradeService:
         week = await self._waivers.week_for(
             state, league, rosters, "trades are analyzed in the regular season", lines=self._lines
         )
-        if isinstance(rosters, list) and not is_guillotine(league):
-            settings = finite_numbers(league.get("settings"))
-            if over := sleeper_over(settings, week, len(rosters)):
-                raise LeagueNotReadyError(over)
+        if over := league_over(league, rosters, week):
+            raise LeagueNotReadyError(over)
         user_id = value(who_r)
         players, read_at, outlook, unseated, source = await self._waivers.league_players(
             league, season, week, rosters, lines=self._lines, owner=owner
@@ -96,7 +99,7 @@ class TradeService:
         rows = await self._waivers.season_rows(season, owner=owner)
         adp = adp_of(rows, ppr=scoring.get("rec", 0.0), superflex=superflex)
         tendency = await self._tendency(league_id, league, state, read)
-        read = replace(read, adp=adp, weekly_source=source, tendency=tendency)
+        read = replace(read, adp=adp, weekly_source=source, tendency=tendency, season=int(season))
         keeps = keeps_players(finite_numbers(league.get("settings")))
         return keeping(read) if keeps else read
 

@@ -14,7 +14,7 @@ export function GuillotineSection(props: {
   const money = claims && league.usesFaab;
   return (
     <section class="ots-card" aria-labelledby="otl-guillotine-title">
-      <h2 id="otl-guillotine-title">
+      <h2 id="otl-guillotine-title" data-page-heading>
         {league.over
           ? "The season is over"
           : money && !league.youAreOut

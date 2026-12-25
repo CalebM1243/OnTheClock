@@ -1,20 +1,25 @@
 /** The "More" page: the League pages that are not about this week, in two groups, each
- * with the question it answers. A list in the page, not a pop-up. */
+ * with your own headline where this device has one (more-facts.ts) and else the question
+ * it answers. A list in the page, not a pop-up. */
 import type { JSX } from "preact";
 import { useEffect } from "preact/hooks";
 
 import { Icon } from "../site/Icon";
 import { loadMorePages } from "./more-loader";
 import { usePlay } from "./kind";
+import { splitLine, useLinesNow } from "./more-facts";
 import { moreGroups } from "./tabs";
+import type { TabProps } from "./types";
 
 export const MORE_ID = "more";
 /** The id of the page title while More is open: the list is named by it. */
 export const MORE_TITLE_ID = "otl-more-title";
 
 export function MoreList(
-  props: Parameters<typeof usePlay>[0] & { readonly onPick: (id: string) => void },
+  props: Parameters<typeof usePlay>[0] &
+    Pick<TabProps, "now"> & { readonly onPick: (id: string) => void },
 ): JSX.Element {
+  const lines = useLinesNow(props);
   const play = usePlay(props);
   // Fetched while the person reads the list; a failure is said when a page is opened.
   useEffect(() => {
@@ -26,7 +31,7 @@ export function MoreList(
         <div key={group.title} class="otl-menu-group">
           <h2>{group.title}</h2>
           <ul>
-            {group.items.map(({ tab, about, icon }) => (
+            {group.items.map(({ tab, page, about, icon }) => (
               <li key={tab.id}>
                 <button
                   type="button"
@@ -37,10 +42,12 @@ export function MoreList(
                   <span class="otl-menu-tile">
                     <Icon name={icon} size={22} />
                   </span>
-                  <span class="otl-menu-text">
-                    <strong>{tab.label}</strong>
-                    <span id={`otl-about-${tab.id}`}>{about}</span>
-                  </span>
+                  <MenuWords
+                    id={`otl-about-${tab.id}`}
+                    label={tab.label}
+                    about={about}
+                    line={lines[page]}
+                  />
                   <span class="otl-menu-go">
                     <Icon name="chevron-right" />
                   </span>
@@ -51,5 +58,41 @@ export function MoreList(
         </div>
       ))}
     </section>
+  );
+}
+
+/** A page's name with what it is about or, where this device has it, your own headline:
+ * its figure is the largest thing of the row. */
+function MenuWords(props: {
+  readonly id: string;
+  readonly label: string;
+  readonly about: string;
+  readonly line: string | null | undefined;
+}): JSX.Element {
+  const { id, label, about, line } = props;
+  const parts = line ? splitLine(line) : null;
+  if (parts === null) {
+    return (
+      <span class="otl-menu-text">
+        <strong>{label}</strong>
+        <span id={id} class={line ? "otl-menu-yours" : undefined}>
+          {line ?? about}
+        </span>
+      </span>
+    );
+  }
+  return (
+    <>
+      <span class="otl-menu-text">
+        <strong>{label}</strong>
+        <span id={id} class="otl-sr">
+          {line}
+        </span>
+        {parts.words !== "" && <span aria-hidden="true">{parts.words}</span>}
+      </span>
+      <span class="otl-menu-figure" aria-hidden="true">
+        {parts.figure}
+      </span>
+    </>
   );
 }

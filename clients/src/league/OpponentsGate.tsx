@@ -25,11 +25,19 @@ export function OpponentsGate(
   useEffect(() => {
     if (hidden) onReplaceTab?.(MORE.who.id);
   }, [hidden]);
-  if (hidden) return <MorePage {...shared} page="who" />;
+  // Who's left reads the season's two answers, which a finished league no longer has: then
+  // the page says the season is over instead (issue #1599).
+  if (hidden || tab?.id === MORE.who.id) {
+    return (
+      <DraftGate {...shared} tab={MORE.who.id}>
+        {() => <MorePage {...shared} page="who" />}
+      </DraftGate>
+    );
+  }
   if (gated) {
     return (
       <section class="ots-card">
-        <p>We don&apos;t suggest trades in guillotine leagues yet.</p>
+        <p data-page-heading>We don&apos;t suggest trades in guillotine leagues yet.</p>
         {shared.onOpenTab && (
           <button type="button" class="ot-btn" onClick={() => shared.onOpenTab?.(MORE.moves.id)}>
             {MORE.moves.label}
@@ -39,7 +47,11 @@ export function OpponentsGate(
     );
   }
   if (tab !== undefined && DRAFT_GATED.has(tab.id)) {
-    return <DraftGate {...shared}>{() => tab.panel(shared)}</DraftGate>;
+    return (
+      <DraftGate {...shared} tab={tab.id}>
+        {() => tab.panel(shared)}
+      </DraftGate>
+    );
   }
   return <>{tab?.panel(shared)}</>;
 }

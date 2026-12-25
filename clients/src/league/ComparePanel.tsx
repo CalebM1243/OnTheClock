@@ -27,6 +27,39 @@ function Row(props: {
   );
 }
 
+/** The players side by side, and the closing words where there are any. */
+export function CompareTable(props: { readonly of: Comparison }): JSX.Element {
+  const { players, rows, verdict } = props.of;
+  return (
+    <>
+      <table>
+        <colgroup>
+          <col class="otl-compare-label" />
+          {players.map((p) => (
+            <col key={p.playerId} />
+          ))}
+        </colgroup>
+        <thead>
+          <tr>
+            <td />
+            {players.map((p) => (
+              <th key={p.playerId} scope="col">
+                {p.name}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <Row key={row.label} row={row} players={players} />
+          ))}
+        </tbody>
+      </table>
+      {verdict !== "" && <p>{verdict}</p>}
+    </>
+  );
+}
+
 export function ComparePanel(props: {
   readonly swap: LineupSwapOut;
   readonly options: CompareOptions;
@@ -43,34 +76,7 @@ export function ComparePanel(props: {
         <summary aria-label={`Compare the two: ${names}`}>
           <span>Compare the two</span>
         </summary>
-        {open && (
-          <>
-            <table>
-              <colgroup>
-                <col class="otl-compare-label" />
-                {players.map((p) => (
-                  <col key={p.playerId} />
-                ))}
-              </colgroup>
-              <thead>
-                <tr>
-                  <td />
-                  {players.map((p) => (
-                    <th key={p.playerId} scope="col">
-                      {p.name}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((row) => (
-                  <Row key={row.label} row={row} players={players} />
-                ))}
-              </tbody>
-            </table>
-            {verdict !== "" && <p>{verdict}</p>}
-          </>
-        )}
+        {open && <CompareTable of={{ players, rows, verdict }} />}
       </details>
     </div>
   );

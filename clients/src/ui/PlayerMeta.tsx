@@ -10,6 +10,8 @@ export function PlayerMeta(props: {
     readonly team?: string | null;
     readonly injury?: string | null;
   };
+  /** Under a face: the few-letter status, and no line of its own for what follows. */
+  readonly short?: boolean;
   /** Other short tags, after his status. */
   readonly marks?: ComponentChildren;
   /** His points, and what else to say about him. */
@@ -24,8 +26,9 @@ export function PlayerMeta(props: {
           {position}
         </span>
       )}{" "}
-      {team && <span>{team}</span>} {injury && <StatusTag status={injury} />} {props.marks}
-      {injury && notes.length > 0 && <span class="op-turn" />}
+      {team && <span>{team}</span>} {injury && <StatusTag status={injury} short={props.short} />}{" "}
+      {props.marks}
+      {injury && !props.short && notes.length > 0 && <span class="op-turn" />}
       {notes.map((note, i) => (
         <span key={i}> {note}</span>
       ))}

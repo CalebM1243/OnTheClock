@@ -719,13 +719,13 @@ class Planned:
         self.week = week
         self.client = FakeClient({"settings": settings()})
 
-    async def adds_off(self, league_id: str) -> bool:
-        return False
+    def injuries_known(self, season: str, week: int) -> bool:
+        return True
 
-    async def advice(self, *args: Any, **kwargs: Any) -> Any:
+    async def advice_and_roster_size(self, *args: Any, **kwargs: Any) -> Any:
         from types import SimpleNamespace
 
-        return SimpleNamespace(guillotine=None)
+        return SimpleNamespace(guillotine=None), None
 
 
 def read_week(
@@ -766,7 +766,7 @@ def test_a_league_not_in_season_has_nothing_to_alert_about(
     from ontheclock.waivers.service import LeagueNotReadyError
 
     class Draft(Planned):
-        async def advice(self, *args: Any, **kwargs: Any) -> Any:
+        async def advice_and_roster_size(self, *args: Any, **kwargs: Any) -> Any:
             raise LeagueNotReadyError("before the draft")
 
     made = SleeperWaiverReader(Draft(4), None)  # type: ignore[arg-type]
