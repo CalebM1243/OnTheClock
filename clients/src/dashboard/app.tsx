@@ -755,7 +755,7 @@ function useLookUp(
   }, [serverUrl, given, token, draftId, slot]);
 }
 
-/** Gives the panel its way to ask. */
+/** The live draft's place on the page. Gives the panel its way to ask. */
 function LookUp(at: {
   readonly app: AppProps;
   readonly token: string;
@@ -764,7 +764,12 @@ function LookUp(at: {
   readonly children: JSX.Element;
 }): JSX.Element {
   const look = useLookUp(at.app, at.token, at.draftId, at.slot);
-  return <LookPastContext.Provider value={look}>{at.children}</LookPastContext.Provider>;
+  return (
+    <DraftPlayers place="rail">
+      <h1 class="ot-sr">Live draft</h1>
+      <LookPastContext.Provider value={look}>{at.children}</LookPastContext.Provider>
+    </DraftPlayers>
+  );
 }
 
 export function App(props: AppProps): JSX.Element {
@@ -826,31 +831,28 @@ export function App(props: AppProps): JSX.Element {
     );
   }
   return (
-    <DraftPlayers place="rail">
-      <h1 class="ot-sr">Live draft</h1>
-      <LookUp app={props} token={remembered.token} draftId={draftId} slot={slot}>
-        <LivePanel
-          wholePage
-          theme={siteTheme}
-          store={store}
-          refind={refind}
-          slot={slot}
-          findingTeam={team.finding}
-          notice={team.notice}
-          tags={tags}
-          keepersPage="keepers/"
-          board={liveBoard}
-          onGoByHand={openPractice}
-          onChooseSlot={(chosen) => chooseSlot(store, now, chosen, team.forget)}
-          onSayPresence={(team, presence) => {
-            const to = { draftId, token: remembered.token };
-            sendPresence(props, store, { ...to, current: sameChannel(opened) }, team, presence);
-          }}
-          onRetry={() => client?.retry()}
-          onOpenSettings={leave}
-        />
-      </LookUp>
-    </DraftPlayers>
+    <LookUp app={props} token={remembered.token} draftId={draftId} slot={slot}>
+      <LivePanel
+        wholePage
+        theme={siteTheme}
+        store={store}
+        refind={refind}
+        slot={slot}
+        findingTeam={team.finding}
+        notice={team.notice}
+        tags={tags}
+        keepersPage="keepers/"
+        board={liveBoard}
+        onGoByHand={openPractice}
+        onChooseSlot={(chosen) => chooseSlot(store, now, chosen, team.forget)}
+        onSayPresence={(team, presence) => {
+          const to = { draftId, token: remembered.token };
+          sendPresence(props, store, { ...to, current: sameChannel(opened) }, team, presence);
+        }}
+        onRetry={() => client?.retry()}
+        onOpenSettings={leave}
+      />
+    </LookUp>
   );
 }
 

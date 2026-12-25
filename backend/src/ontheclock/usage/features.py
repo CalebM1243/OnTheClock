@@ -175,6 +175,7 @@ NOT_COUNTED: Mapping[tuple[str, str], str] = {
         "a lookup on the way to a page, or one a page makes by itself",
         "GET /sleeper/drafts/{draft_id}/context",
         "GET /sleeper/drafts/{draft_id}/picks",
+        "GET /sleeper/drafts/{draft_id}/find",
         "GET /sleeper/leagues/{league_id}/draft",
         "GET /sleeper/leagues/{league_id}/format",
         "GET /sleeper/users/{username}/leagues",
