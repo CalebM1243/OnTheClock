@@ -31,16 +31,6 @@ from ontheclock.transactions.season import season_input, sleeper_schedule
 from ontheclock.transactions.whatif import whatif_of
 from ontheclock.waivers.replay import ReplayError
 
-
-def sleeper_photo(player: str) -> str:
-    """Sleeper's headshot for a player ("" for a defense, whose id is a team code)."""
-    return (
-        f"https://sleepercdn.com/content/nfl/players/thumb/{player}.jpg"
-        if player.isdecimal()
-        else ""
-    )
-
-
 MAX_WEEK = 18
 KEEP_SECONDS = 600.0
 """A graded league is kept this long (a read is about 35 Sleeper calls)."""
@@ -75,7 +65,9 @@ class TransactionService:
         self._kept: dict[str, _Kept] = {}
         self._lock = asyncio.Lock()
         self._reading: dict[str, asyncio.Future[Card]] = {}
-        self._names: tuple[Mapping[str, str], Mapping[str, Position]] | None = None
+        self._names: tuple[Mapping[str, str], Mapping[str, Position], Mapping[str, str]] | None = (
+            None
+        )
         self._names_season = ""
         self._drafts: dict[str, DraftCard | None] = {}
 
@@ -163,7 +155,7 @@ class TransactionService:
         except ValueError as exc:
             raise TransactionsNotReadyError(str(exc)) from exc
         team_names = await read_team_names(self._client, league_id, rosters)
-        names, positions = await self._players(season)
+        names, positions, teams = await self._players(season)
         try:
             data, moves_in = await asyncio.to_thread(season_input, league_season, positions)
         except ReplayError as exc:
@@ -190,7 +182,7 @@ class TransactionService:
             len(data.rosters),
             team_names,
             data=data,
-            photo=sleeper_photo,
+            about=lambda p: (positions.get(p), teams.get(p)),
             whatif=whatif,
             luck=luck_of(schedule, _standings(league_season)),
             regret=regret,
@@ -202,11 +194,14 @@ class TransactionService:
             league=league, state=state, monotonic=self._monotonic,
         )  # fmt: skip
 
-    async def _players(self, season: str) -> tuple[Mapping[str, str], Mapping[str, Position]]:
+    async def _players(
+        self, season: str
+    ) -> tuple[Mapping[str, str], Mapping[str, Position], Mapping[str, str]]:
         if self._names is None or self._names_season != season:
             rows = await self._client.get_season_projections(season)
             names: dict[str, str] = {}
             positions: dict[str, Position] = {}
+            teams: dict[str, str] = {}
             for row in rows:
                 player = row.player
                 if player is None:
@@ -216,5 +211,7 @@ class TransactionService:
                 position = normalize_position(player.position)
                 if position is not None:
                     positions[row.player_id] = position
-            self._names, self._names_season = (names, positions), season
+                if player.team:
+                    teams[row.player_id] = player.team
+            self._names, self._names_season = (names, positions, teams), season
         return self._names
