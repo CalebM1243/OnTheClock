@@ -34,6 +34,8 @@ import {
 import { KeyContext, LockContext } from "./NeedsKey";
 import { StartPage } from "./StartPage";
 import { OpponentsGate } from "./OpponentsGate";
+import { OtherDraft } from "./other-draft-gate";
+import type { Props as OtherDraftProps } from "./OtherDraft";
 import { BOTH_LABEL, BothContext, bothOver, splitBoth } from "./both";
 import { TabBar } from "./TabBar";
 import { scrollWhenTall, toTabTop } from "./tab-scroll";
@@ -301,10 +303,11 @@ function useSeveral(props: LeagueAppProps, token: string): boolean {
     const timer = setTimeout(() => {
       const username = loadChoice(storage)?.username ?? null;
       void loadAllLeagues()
-        .then((module) => module.loadMyLeagues({ fetch, serverUrl, token }, username))
-        .then((mine) => {
+        .then(async (module) => {
+          const mine = await module.loadMyLeagues({ fetch, serverUrl, token }, username);
           if (!live) return;
           rememberCount(storage, mine, now());
+          module.keepDrafts(storage, mine, now());
           setSeveral(hasSeveral(storage));
         })
         .catch(() => undefined); // counted on another visit
@@ -452,6 +455,16 @@ function EveryLeague(props: {
   );
 }
 
+/** Over the page: its header, then another league's draft if one is near. */
+function Top(props: OtherDraftProps & { readonly needsLeague: boolean }): JSX.Element {
+  return (
+    <>
+      <PageHeader page="league" heading={null} />
+      {!props.needsLeague && <OtherDraft {...props} />}
+    </>
+  );
+}
+
 function LeaguePage(
   props: LeagueAppProps & { readonly start: ReturnType<typeof useStartLink> },
 ): JSX.Element {
@@ -514,7 +527,7 @@ function LeaguePage(
   return (
     <KeyContext.Provider value={useKey}>
       <div class="ots-frame" ref={frame}>
-        <PageHeader page="league" heading={null} />
+        <Top {...props} {...{ token, view, platform, choice, needsLeague }} />
         {view === LEAGUES_ID ? (
           <EveryLeague chooser={chooser} storage={storage} />
         ) : needsLeague ? (

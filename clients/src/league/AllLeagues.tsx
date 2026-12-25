@@ -46,10 +46,12 @@ import { NeedsKey } from "./NeedsKey";
 import { Pic, PicturesFrom } from "./pics";
 import type { Job, Work } from "./this-week";
 import type { TextStore } from "../dashboard/remembered";
+import { keepDrafts } from "./draft-note";
 import { LEAGUES_LABEL, rememberCount } from "./league-count";
 
 export { ALL_LEAGUES_CSS } from "./all-leagues.styles";
 export { loadMyLeagues } from "./all-leagues";
+export { keepDrafts } from "./draft-note";
 
 interface Kept {
   readonly week: LeagueWeek;
@@ -507,6 +509,7 @@ function useMyLeagues(props: AllLeaguesProps): {
     void loadMyLeagues({ fetch, serverUrl, token }, username).then((found) => {
       if (!live) return;
       rememberCount(storage, found, now());
+      keepDrafts(storage, found, now());
       if (found.failed.length === 0 && found.needsKey === null) keptLists.set(who, found);
       setMine((was) => (JSON.stringify(was) === JSON.stringify(found) ? was : found));
     });

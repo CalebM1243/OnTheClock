@@ -855,6 +855,9 @@ class SleeperUserLeague(DomainModel):
     """``pre_draft``, ``drafting``, ``in_season`` or ``complete``; ``None``: not sent or odd."""
     draft_id: str | None = None
     """The league's draft, when Sleeper names one."""
+    draft_start: int | None = None
+    """When that draft is set to start (Unix epoch milliseconds); ``None``: no date, or
+    the user's drafts couldn't be read."""
 
 
 @router.get(
@@ -883,6 +886,7 @@ async def sleeper_user_leagues(
         raise HTTPException(status_code=502, detail="Unexpected data from Sleeper") from exc
     except PlatformUnavailableError as exc:
         raise HTTPException(status_code=503, detail="Sleeper is unavailable") from exc
+    starts = await _draft_starts(service, user.user_id, str(season))
     return [
         SleeperUserLeague(
             league_id=league.league_id,
@@ -891,10 +895,25 @@ async def sleeper_user_leagues(
             guillotine=league.settings.type == GUILLOTINE_TYPE,
             status=league_status(league.status),
             draft_id=league_draft_id(league.draft_id),
+            draft_start=starts.get(league.draft_id or ""),
         )
         for league in found
         if league.sport in (None, "nfl")
     ][:MAX_LISTED_LEAGUES]
+
+
+async def _draft_starts(service: WaiverService, user_id: str, season: str) -> dict[str, int]:
+    """Start times of the user's drafts this season, by draft id. One extra read, and never
+    a reason to fail the list: an unreadable answer or entry just leaves dates out."""
+    try:
+        drafts = await service.client.get_user_drafts(user_id, season, on_bad_entry=lambda _: None)
+    except (NotFoundError, UnexpectedPayloadError, PlatformUnavailableError):
+        return {}
+    return {
+        d.draft_id: d.start_time
+        for d in drafts
+        if d.start_time is not None and 1_500_000_000_000 < d.start_time < 4_100_000_000_000
+    }
 
 
 # ---------------------------------------------------------------------------- ESPN

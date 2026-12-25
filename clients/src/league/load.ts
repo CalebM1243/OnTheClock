@@ -241,6 +241,16 @@ function seenMark(token: string): string {
   return hash.toString(36);
 }
 
+/** The first league of the list last read in this visit: what a tab shows when none was
+ * chosen. */
+const shownFirst = new WeakMap<object, string>();
+
+/** The ESPN league the tabs are on, `null` until a list has said. */
+export function espnLeagueNow(store: { getItem(key: string): string | null }): string | null {
+  const kept = store.getItem(ESPN_CHOICE_KEY);
+  return kept !== null && kept !== "" ? kept : (shownFirst.get(store) ?? null);
+}
+
 /** Note that ESPN leagues have been listed here for this account (issue #813): an empty
  * list after that means a read expired, which isn't "no ESPN league yet". */
 export function rememberEspnLeagues(
@@ -249,6 +259,7 @@ export function rememberEspnLeagues(
   token: string,
 ): void {
   if (result.kind !== "ok" || result.leagues.length === 0) return;
+  shownFirst.set(store, (result.leagues[0] as { readonly leagueId: string }).leagueId);
   try {
     store.setItem(ESPN_SEEN_KEY, seenMark(token));
   } catch {

@@ -40,6 +40,9 @@ export interface MyLeague {
   /** Its draft is still to come; `draftAt` (ms) when a date is set. */
   readonly undrafted: boolean;
   readonly draftAt: number | null;
+  /** Sleeper: its draft, and whether the site says it is running (OtherDraft.tsx). */
+  readonly draftId?: string | null;
+  readonly onNow?: boolean;
   readonly over: boolean;
   /** ESPN: when the league was last read there. */
   readonly readAt: string | null;
@@ -117,7 +120,9 @@ async function sleeperLeagues(at: Server, username: string | null): Promise<MyLe
     name: l.name,
     username,
     undrafted: l.status === "pre_draft" || l.status === "drafting",
-    draftAt: null, // the list does not say when
+    draftAt: l.draftStart,
+    draftId: l.draftId,
+    onNow: l.status === "drafting",
     over: l.status === "complete",
     readAt: null,
   }));

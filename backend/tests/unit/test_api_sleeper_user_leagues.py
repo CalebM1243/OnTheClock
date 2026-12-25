@@ -53,9 +53,11 @@ def test_lists_this_seasons_leagues(sleeper: FakeSleeperAPI) -> None:
     assert response.status_code == 200, response.text
     assert response.json() == [
         {"leagueId": "1180000000000000001", "name": "Secret league 1", "teams": 12,
-         "guillotine": False, "status": None, "draftId": None},
+         "guillotine": False, "status": None, "draftId": None,
+         "draftStart": None},
         {"leagueId": "1180000000000000002", "name": "Secret league 2", "teams": 10,
-         "guillotine": False, "status": None, "draftId": None},
+         "guillotine": False, "status": None, "draftId": None,
+         "draftStart": None},
     ]  # fmt: skip
 
 
@@ -161,3 +163,37 @@ def test_names_never_reach_the_log(
     with caplog.at_level(logging.DEBUG):
         _get("me_user")
     assert "Secret league" not in caplog.text
+
+
+START = 1_819_580_400_000
+
+
+def _with_drafts(sleeper: FakeSleeperAPI, *drafts: Any) -> Any:
+    sleeper.responses[f"/user/{ME}/leagues/nfl/2026"] = [
+        _league(1, draft_id="9001", status="pre_draft"),
+        _league(2, draft_id="9002", status="pre_draft"),
+    ]
+    sleeper.responses[f"/user/{ME}/drafts/nfl/2026"] = list(drafts)
+    return _get("me_user").json()
+
+
+def test_each_league_says_when_its_draft_starts(sleeper: FakeSleeperAPI) -> None:
+    found = _with_drafts(
+        sleeper,
+        {"draft_id": "9001", "start_time": START},
+        {"draft_id": "9002", "start_time": None},
+        {"draft_id": "9999", "start_time": START},
+    )
+    assert [x["draftStart"] for x in found] == [START, None]
+
+
+@pytest.mark.parametrize("odd", [{"start_time": 5}, {"start_time": "soon"}, {}])
+def test_an_odd_or_missing_date_is_null(sleeper: FakeSleeperAPI, odd: dict[str, Any]) -> None:
+    found = _with_drafts(sleeper, {"draft_id": "9001", **odd}, "not a draft")
+    assert [x["draftStart"] for x in found] == [None, None]
+
+
+def test_the_list_still_comes_when_the_drafts_cannot_be_read(sleeper: FakeSleeperAPI) -> None:
+    sleeper.broken[f"/user/{ME}/drafts/nfl/2026"] = 500
+    found = _with_drafts(sleeper)
+    assert [(x["draftId"], x["draftStart"]) for x in found] == [("9001", None), ("9002", None)]
