@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { LineupOut, LineupPlayerOut, LineupSwapOut } from "../src/core/api.gen";
 import { BriefRow } from "../src/league/BriefRow";
 import { LineupView } from "../src/league/Lineup";
-import type { Move } from "../src/league/move-row";
+import { holeMove, type Move } from "../src/league/move-row";
 
 afterEach(() => {
   cleanup();
@@ -182,5 +182,29 @@ describe("a move in short", () => {
     } as unknown as Move;
     const { container } = render(<BriefRow move={bare} />);
     expect(container.textContent?.trim()).toBe("Fill TE: the spot is empty");
+  });
+
+  const noGame = { slot: "RB", player: lp("Al Quiet"), reason: "no game or no points projected" };
+  const row = (hole: LineupOut["holes"][number]): string =>
+    (render(<BriefRow move={holeMove(hole, "win")} />).container.textContent ?? "").replace(
+      /\s+/g,
+      " ",
+    );
+
+  it("says why a spot needs fixing when no tag does and nobody can cover", () => {
+    const text = row({ ...noGame, fix: null });
+    expect(text).toContain("Fix RB: Al Quiet");
+    expect(text).toContain("no points projected");
+  });
+
+  it("says why beside the one who makes way too", () => {
+    const text = row({ ...noGame, fix: swap("Fresh Back", null, 10.2) });
+    expect(text).toContain("Start Fresh Back");
+    expect(text).toContain("Fix RB: Al Quiet (no points projected)");
+  });
+
+  it("doesn't say the injury twice", () => {
+    const text = row({ slot: "RB", player: lp("Hurt Back", "Out"), reason: "Out", fix: null });
+    expect(text.match(/Out/g)).toHaveLength(1);
   });
 });

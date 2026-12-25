@@ -86,6 +86,8 @@ export interface Side {
   readonly text: string;
   /** What stands beside his team: "13.1 pts". */
   readonly note: string | null;
+  /** Why he can't stay in his spot, where no injury tag says it. The short row shows this. */
+  readonly why?: string | null;
 }
 
 export interface Move {
@@ -175,7 +177,8 @@ function holeSide(hole: LineupHoleOut): Side {
   const { player, slot, reason } = hole;
   if (player === null) return side(`Fill ${slot}: the spot is empty`, null);
   const why = reason === "no game or no points projected" ? "no points projected" : reason;
-  return side(`Fix ${slot}: ${player.name}`, player, why === player.injury ? null : why);
+  const untold = why === player.injury ? null : why;
+  return { ...side(`Fix ${slot}: ${player.name}`, player, untold), why: untold };
 }
 
 /** A spot whose player won't score: the one to start there, or the bare spot when nobody

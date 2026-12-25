@@ -10,11 +10,16 @@ import { beforeText, type Move } from "./move-row";
 import { Pic } from "./pics";
 import { toneClass } from "./PlayerRow";
 
-/** What to know of the one who goes in: his position and tag, the bid, by when. */
+/** What to know of the one the row is about: his position and tag, what is wrong, the bid,
+ * by when. */
 function Facts(props: { readonly move: Move }): JSX.Element | null {
   const { first, tags, before } = props.move;
   const { position = null, injury = null } = first.player ?? {};
-  const words = [...tags.map((tag) => tag.short), before === null ? "" : beforeText(before)]
+  const words = [
+    first.why,
+    ...tags.map((tag) => tag.short),
+    before === null ? "" : beforeText(before),
+  ]
     .filter(Boolean)
     .join(" · ");
   if (!position && !injury && words === "") return null;
@@ -60,7 +65,9 @@ export function BriefRow(props: { readonly move: Move }): JSX.Element {
       </span>{" "}
       {second !== null && (
         <span class="otl-job-detail">
-          {second.text} {second.player?.injury && <StatusTag status={second.player.injury} />}
+          {second.text}
+          {second.why && ` (${second.why})`}{" "}
+          {second.player?.injury && <StatusTag status={second.player.injury} />}
         </span>
       )}{" "}
       {notes.map((note) => (
