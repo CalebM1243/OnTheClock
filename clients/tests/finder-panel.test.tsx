@@ -495,3 +495,28 @@ describe("the finder on a phone", () => {
     expect(screen.queryByRole("button", { name: "Close" })).toBeNull();
   });
 });
+
+describe("the keyboard's place", () => {
+  it("is the Find button once the box it stood in is closed", () => {
+    render(draw(onClock()));
+    const find = screen.getByRole("button", { name: "Find a player" });
+    fireEvent.click(find);
+    expect(document.activeElement).toBe(input());
+    fireEvent.click(find);
+    expect(screen.queryByRole("searchbox")).toBeNull();
+    expect(document.activeElement).toBe(find);
+  });
+
+  it("is the box after Clear by keyboard, and a tap on Clear leaves the box alone", () => {
+    render(draw(onClock()));
+    type("a");
+    const clear = (): HTMLElement => screen.getByRole("button", { name: "Clear" });
+    clear().focus();
+    fireEvent.click(clear(), { detail: 1 });
+    expect(document.activeElement).not.toBe(input());
+    type("a");
+    clear().focus();
+    fireEvent.click(clear(), { detail: 0 });
+    expect(document.activeElement).toBe(input());
+  });
+});

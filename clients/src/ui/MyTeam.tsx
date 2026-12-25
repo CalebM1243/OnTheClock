@@ -16,7 +16,7 @@ import { useBackCloses } from "./back-closes";
 
 /** Whether focus is inside `element`, also when it is in a shadow root (the extension's
  * panel is in a closed one, where `document.activeElement` is only the host). */
-function focusIn(element: HTMLElement): boolean {
+export function focusIn(element: HTMLElement): boolean {
   const root = element.getRootNode() as Document | ShadowRoot;
   const active = root.activeElement;
   return active !== null && element.contains(active);
@@ -56,7 +56,12 @@ export function useTeamSheet(id: string, myTurn: boolean, hasTeam: boolean): Tea
   const footerRef = useRef<HTMLButtonElement | null>(null);
   const sheetRef = useRef<HTMLElement | null>(null);
   const shown = open && hasTeam;
-  useBackCloses(shown, () => setOpen(false));
+  useBackCloses(shown, () => {
+    // As its own button does: a keyboard that stood in the sheet goes back to the bar.
+    const sheet = sheetRef.current;
+    if (sheet !== null && focusIn(sheet)) footerRef.current?.focus();
+    setOpen(false);
+  });
   const players = useContext(TeamPlayersContext);
   useEffect(() => {
     if (myTurn) players?.myTurn();
