@@ -79,13 +79,13 @@ jobs:
       - name: Pick the commit (the newest on main whose checks all passed)
         id: pick
         if: steps.setup.outputs.on == 'true'
-        timeout-minutes: 35
+        timeout-minutes: 65
         env:
           GITHUB_TOKEN: ${{ github.token }}
         # Main may have moved on while this commit's checks ran (merges every few
         # minutes, 12-16): the run then deploys the newest commit on main whose checks
         # all passed, at or after this one, instead of leaving it to a later run that
-        # would do the same and leave production behind. Waits (30 minutes at most) while
+        # would do the same and leave production behind. Waits (an hour at most) while
         # this commit's checks run; fails if one failed. deploy/deploy_target.py.
         # The picker is main's own copy, like this workflow file: a run for a commit
         # merged before the picker existed has none in its checkout.

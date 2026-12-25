@@ -52,6 +52,13 @@ export interface AdviceUnavailableMessage {
   readonly detail: string;
 }
 
+/** Every place for advice on the server is taken: the board works, advice comes when a
+ * place is free (the server asks again itself every 30 s). */
+export interface BusyMessage {
+  readonly type: "busy";
+  readonly detail: string;
+}
+
 /** Once the draft is over: every team graded and the league power-ranked. */
 export type ReportMessage = ServedReport & { readonly type: "report" };
 export interface ReportUnavailableMessage {
@@ -101,6 +108,7 @@ export type ChannelMessage =
   | UnavailableMessage
   | AdviceMessage
   | AdviceUnavailableMessage
+  | BusyMessage
   | ReportMessage
   | ReportUnavailableMessage
   | BlockMessage
@@ -630,6 +638,7 @@ function checkBody(problems: string[], type: string, value: Json): boolean {
       return true;
     case "unavailable":
     case "adviceUnavailable":
+    case "busy":
     case "reportUnavailable":
       need(problems, isText(value.detail), "detail");
       return true;

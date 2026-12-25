@@ -1510,7 +1510,7 @@ what the server made of it.
   of the read, waivers and the Lineup tab answer 409 ("open it on ESPN again") instead of
   showing last week's moves; the trade analyzer still shows the league as read. `ONTHECLOCK_ESPN_INJURY_NEWS=false` turns all of this off.
 * **Kept**: the latest advice per account and league, in memory (at most 10 leagues an
-  account, dropped after 7 days), with what was sent, compressed (40 MB in all, oldest first), to apply newer news to. With a data key (`ONTHECLOCK_DATA_KEY`) and accounts, what
+  account, dropped after 7 days), with what was sent, compressed (40 MB in all, the account holding the most gives up its oldest first), to apply newer news to. With a data key (`ONTHECLOCK_DATA_KEY`) and accounts, what
   the extension sent is also kept sealed beside the accounts file, and the first ask after a
   restart works the advice out again from it; without one a restart forgets it until the
   extension sends again. The same holds for every ESPN league page (trades, report card,
@@ -1576,8 +1576,15 @@ drop or the cut for a player leaving IR. The next best move that needs no locked
 shown instead, or none. A locked player isn't moved to IR either, and while a locked player
 in IR has to come out, no add is offered. When the locks are why there is no move, the tab
 says so instead of saying no add is worth it. An older extension sends no flag, and the schedule decides. The
-flag is still to be checked on a real page (a Sunday in September 2027). Sleeper leagues
-don't change.
+flag is still to be checked on a real page (a Sunday in September 2027).
+
+Sleeper leagues lock the bench only where the league switches on `bench_lock` (230 of 931
+real public 2025 leagues). There a bench player whose game has started is not offered as a
+drop either, nor moved to IR. A claim runs after the games, so from the week's first Sunday
+kickoff until Sleeper's week turns a claim for a player on waivers may still drop him. Where the lock was on, 3 of 1,670 free-agent and
+claim drops in 110 leagues over four weeks hit such a player, against 108 of 1,440 where it
+was off; 28 claims made on Sunday did drop one with the lock on. Whether Sleeper lets a
+locked bench player move to IR isn't known, so he is left where he is.
 
 Measured on 1,353 teams of competitive managers in real 2022 to 2025 Sleeper leagues (the
 part we tune on), replayed with ESPN's standard scoring, lineup, bench, IR and waiver rules.
@@ -1595,6 +1602,25 @@ competitive managers. ESPN's own projections couldn't be used (none exist from b
 stay off in ESPN leagues: they passed on Sleeper leagues, but under ESPN's rules the gain is
 not shown.
 
+## ESPN look-back pages in a new season (issue #1038)
+
+ESPN keeps a league's number from year to year, and a finished season's history is kept
+for 180 days. Playoff odds, Power rankings, Rivalries, Trades and pickups (with What if,
+Luck, Lineup regret, Season recap and Managers) and Draft vs reality all read that kept
+history. Once the person's newest waivers read of the league is of a newer season
+(`api/look_back.py`), last season's history is never shown as this one (nothing is
+deleted). The answer is then:
+
+- no history of the new season and that read is for the league's first week (a guillotine
+  league's own `firstScoringPeriod`): 409 "This page starts once week N has been played."
+  The pages show it as a calm notice, without Try again;
+- no history and any later week: the 404 of before;
+- a history of the new season (once the extension sends one): that history.
+
+Without a waivers read of a newer season the kept history answers as it did. The order of
+the checks is: the new season's 409, then the 410 and the 404. Sleeper's pages say the
+same thing about weeks nobody has played (#1037).
+
 ## After the league's last week (issue #813)
 
 Once the league's last week is behind us the waiver and lineup tabs say so in one
@@ -1610,9 +1636,9 @@ history is still kept, and its Waivers, Lineup and Trade tabs answer with the pl
 keep their copy 180 days once the season is over (7 before), so they still open after
 the season; a visit older than that shows "Your last ESPN visit is more than a week old".
 
-## Guillotine leagues: late-season bids
+## Guillotine leagues: bids
 
-In an ESPN Knockout league with **six or fewer teams still in** and FAAB money, the Waivers
+In an ESPN Knockout league with FAAB money and **two or more teams still in**, the Waivers
 tab's moves come from a plain rule (`waivers/guillotine_bids.py`): add the free player who
 lifts the best lineup most over the weeks left, bid a quarter of the money left if he adds 2
 or more points a week (else $1), and repeat up to three times. Each claim's drop is
@@ -1629,8 +1655,26 @@ these five seasons, so it says nothing about how much another season could diffe
 The 72% was measured on years that include these, so this is not an independent check, and
 ESPN's own projections may already mark some of these players down. Both versions also set
 the last lineup without the discount, so the one without it starts resting stars a manager
-who reads the news would bench: the real gain is smaller. Earlier in the season, and on
-Sleeper, the moves are the usual ones: nothing else is tested.
+who reads the news would bench: the real gain is smaller. On Sleeper, the moves are the
+usual ones: nothing else is tested.
+
+**More than six teams left (#920).** The same rule, but a free player's lift is counted over
+this week and the next three only (never past the league's final week), not over all the
+weeks left; that was not tested early. Up to three claims, a quarter of the money left on
+each who adds 2 or more points a week, else $1. With six or fewer teams left nothing changes
+(a test checks every answer). Against active managers' own bids, early part only, titles per
+100 leagues (95% range): 2023-25 made-up leagues copying real bids, +5.7 [+4.3, +7.2]; 286
+real 2025 Sleeper Chopped leagues replayed, +7.2 [+5.1, +9.2]; if a quarter of the rivals do
+the same, +2.5 [+0.6, +4.2]. Independently rechecked with numbers known on Tuesday only: +9.1
+[+6.9, +11.4] on real leagues. Limits: one season of real bids, Sleeper managers only, ESPN
+managers untested, season luck is not in the ranges (2024 alone +1.9, and -0.8 with 18
+teams); only +2.9 [+1.3, +4.6] without the rule from six teams down; never bid over 40% on
+one player; real managers who bid 15-40% early did not win more (-4 [-9, 0]), so this is
+shown in replays, not yet in real life. Other bid sizes (6% a point up to 40%) looked level
+and are not used. The Waivers tab says so. The early-weeks simulation and its pre-registration
+are not in the repo: they are in the project files folder for the guillotine-early test (results,
+pre-registration and code), with the recheck in the edge-audit results; `guillotine_backtest`
+replays only the six-teams-down half.
 
 ### The test
 
@@ -1740,8 +1784,9 @@ constants were fitted on seasons through 2024 and the test was run once.
 | Weekly expert ranks (Friday) | 41.63 | 43.27 |
 | This forecast | 41.12 | 42.53 |
 
-**It has not been compared with Sleeper's own weekly number**: no dated copy of that
-exists before week 15 of 2026.
+**Compared with Sleeper's own weekly number (#620), the two were level** on 2025 and 2026
+(squared error 41.79 against 41.75), so ours stands in when Sleeper's can't be read and adds
+nothing on top.
 
 **The port.** Run from the downloaded files over 2025 weeks 2-17 (3,597 player-weeks, with
 the game weather the research saw), 98.8% of players come within 0.05 points of the
@@ -1848,3 +1893,83 @@ What a League tab waits for, in order of what it cost on a real 16-team league i
   the pages use. Regular season only, once, never blocks startup or `/healthz`, never
   raises, and is cancelled at shutdown. What the first page still pays is CPU: building
   the stats, the outlook and the lineup search.
+
+## A league that has not drafted (issue #997)
+
+After a week away from the computer (a holiday in August), the phone used to say that no
+ESPN league was ever read. Past drafts and the league's shape don't change before the draft, so:
+
+- The extension sends ESPN's `draftDetail.drafted` with the waivers read and the scouting read
+  (`drafted`, `null` when ESPN doesn't say). One answer decides the League page's "hasn't
+  drafted" card, the kind kept on disk and how long the read lives (`api/waivers._drafted`):
+  ESPN's flag when it is there (a keeper league has players before its draft), else the rule
+  above (no player on any team in week 1; an empty read later says nothing, so a week). The
+  scouting read has only the flag. A read over a week old says "hadn't happened when ESPN was
+  last read".
+- With `drafted: false` the waivers and scouting reads live 45 days
+  (`UNDRAFTED_SECONDS`), kept on disk as the kinds `waivers_pre` and `scouting_pre`
+  (`ontheclock.league_copies`). One place decides each life: `ontheclock.keep_seconds`
+  (`keep_for`). The next read, with `drafted: true`, puts the week back.
+- The League page lists such a league with "Last read on ESPN 9 days ago. Open the league on
+  your computer to refresh it." once the read is over a week old. The advice tabs (Waivers,
+  Lineup, Trades) never answer from a read over a week old that was kept for weeks: 409, "last
+  read before its draft". The scouting report (past drafts) is still shown, with its age.
+- A waivers or scouting read that was kept and has run out leaves a marker without data; the
+  routes then answer **410** ("expired"), not 404 ("never read"): Waivers, Lineup, the trade
+  routes and Scouting alike (`api.waivers.no_espn_read`). The marker lasts a year and
+  goes with the account.
+
+## A league that hasn't drafted (issue #954)
+
+Lineup, Waivers and Trades have nothing to read before a league's draft, so the League page
+asks first where the league is and shows a card instead of the tab (`DraftGate`):
+
+- **Sleeper:** `GET /api/v1/sleeper/leagues/{id}/format` also answers `name`, `status`
+  (`pre_draft`, `drafting`, `in_season`, `complete`, else null), `draftId` (digits only, else
+  null) and, only before or during the draft, `hasPlayers` (any roster lists a player, so a
+  dynasty league's rookie draft keeps its tabs; null when Sleeper can't say). The list at
+  `/sleeper/users/{name}/leagues` carries `status` and `draftId` too. A league that can't be
+  read gets its tabs as before: nothing is guessed.
+- **ESPN:** `/espn/leagues` has `drafted`: true when any team had a player, false only when none
+  did in scoring period 1 (before the season), else null (an empty read in season says nothing).
+  Only `false` shows the card, without a follow link.
+- The state read has a 3 second limit; if it fails or is slow the tab loads as before.
+- Before the draft: "Your draft hasn't happened yet" with "Follow this league's draft"
+  (`/app/?draft=<id>`, left out with no draft id) and "Practice in this league"
+  (`/app/practice/?league=<id>`). While drafting: "Your draft is on now", follow only. After the
+  season (`complete`): "This season is over" and a button to the season recap.
+- A 409 shows the server's own words (season ended, an ESPN read a week behind) with a way to look
+  again; only the server's before-the-season words ("... is for the regular season", "not playing
+  this season") become the calm "Your season starts with week 1. This page opens then.", no button.
+- The Draft page takes a league's link or number: a link to a Sleeper league, or a long number
+  Sleeper knows as a league, follows that league's draft; any other number is a draft as before.
+  A league chosen on the League page that hasn't finished drafting is offered by name above the box.
+- "Update the extension to compare them." is only said for ESPN, and the rising-player alerts
+  suggest no claims to a team with no players.
+- Sleeper's 409 for a league past its season (the NFL postseason, or a later season) now says
+  "this league's season is over" (`not_in_season` in `waivers/service.py`, used by Lineup, Waivers and
+  Trades), shown as "This season is over." and not as "starts with week 1".
+- **Week 1 before Sleeper's calendar turns (#1040).** `week_to_advise` in `waivers/service.py`
+  (which `not_in_season` now wraps) is the one place that picks a Sleeper league's week; Lineup,
+  Waivers, Trades, This week and the alerts all go through `WaiverService.week_for`. When the
+  state says `pre`, its season is the league's, the league's `status` is `in_season` (drafted)
+  and week 1's first kickoff is at most 21 days away (`EARLY_DAYS`), the week is 1. Otherwise
+  nothing changes, undrafted leagues included, and from `regular` on the answer is the state's
+  own week. The first kickoff is the schedule's (`GameLines.week(season, 1)`), else
+  `season_start_date` from Sleeper's `/state/nfl` (a day, taken as the start of that day,
+  Eastern). It is read only for a drafted league in `pre`.
+  **Numbers:** Sleeper's week 1 and week 2 projections must read, and at least half of the
+  league's rostered QB, RB, WR and TE must have points in week 1 (`pts_std` above 0). If not,
+  nothing is advised and nothing is treated as a 0: the page gets its old sentence plus the day,
+  "Your season starts with week 1. The first game is Thursday, September 9.", and with no day
+  anywhere the sentence is the old one. The client (`notReady` in `clients/src/league/load.ts`)
+  shows the dated sentence as it is, calm, no button.
+  **Alerts:** the evening-before-the-run message works for such a league (its slate is week 1,
+  the first run before the opener); the kickoff messages can't fire since no kickoff is near.
+  Week 1's page reads no weekly stats (those are weeks 1 to the week before, none yet), and the
+  stats it ever reads are regular-season rows only, so no preseason game counts in a news alert.
+  If there is no schedule file or copy, the fallback slate (`current` in `api/waivers.py`) also
+  calls the days before the opener week 1 (`opener_near`).
+  **Untested on real data:** no backtest of ours covers these days, so the advice before week 1
+  is untested; the day Sleeper's calendar turns, and whether Sleeper serves week 1 projections
+  in `pre`, are checks in #244. If Sleeper serves none, the pages keep today's sentence.

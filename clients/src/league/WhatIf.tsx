@@ -8,6 +8,7 @@ import { useMemo, useState } from "preact/hooks";
 
 import type { WhatIfOut } from "../core/api.gen";
 import { teamLabel, type TeamNames } from "./names";
+import { plural } from "./plural";
 import {
   hasApproximate,
   MEDIAN_NOTE,
@@ -21,10 +22,6 @@ import {
 type Names = TeamNames;
 
 const label = teamLabel;
-
-function plural(n: number, word: string): string {
-  return `${n} ${word}${n === 1 ? "" : "s"}`;
-}
 
 function swing(value: number): string {
   return value > 0 ? `+${value}` : String(value);

@@ -239,7 +239,7 @@ def test_an_old_extension_is_told_to_update_not_just_to_open(store: PushStore) -
     world.now = SUNDAY - timedelta(minutes=80)
     world.run_to(SUNDAY)
     assert world.bodies == [
-        "Couldn't check your ESPN lineup. Update the OnTheClock extension, "
+        "Couldn't check your ESPN lineup. Update the Handcuff extension, "
         "then open the league on ESPN."
     ]
 

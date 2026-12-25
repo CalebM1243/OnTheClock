@@ -1,5 +1,5 @@
 /**
- * The note on an ESPN league page that says whether OnTheClock read the league, and the
+ * The note on an ESPN league page that says whether Handcuff read the league, and the
  * resend when the person signs in after opening it (issue #952).
  *
  * - `LeagueReader` (espn-league.ts) says how each read ended as a {@link NoteKind}.
@@ -12,9 +12,10 @@
  *
  * Text only, no ids, names or tokens; nothing here talks to ESPN.
  */
+import { SERVER_OFF, SERVER_OFF_RESULT } from "../core/host-answer";
 import { SIGN_IN_FIRST, type KeyValueStore } from "./settings";
 
-export type NoteKind = "sent" | "signin" | "espn" | "not-yours" | "unreachable";
+export type NoteKind = "sent" | "signin" | "espn" | "not-yours" | "unreachable" | "off";
 
 /** What the worker's answer to the waivers send means for the person: null when there is
  * nothing to say (not one of the worker's own answers, a finished season's 409, a 413, 422
@@ -24,6 +25,7 @@ export function classifySend(result: string): NoteKind | null {
   if (!result.startsWith("waivers: ")) return null;
   if (result.startsWith("waivers: sent ")) return "sent";
   if (result.includes(SIGN_IN_FIRST) || /server answered 40[13]$/.test(result)) return "signin";
+  if (result.endsWith(SERVER_OFF_RESULT)) return "off";
   if (result.endsWith("couldn't reach the server") || /server answered 50[234]$/.test(result)) {
     return "unreachable";
   }
@@ -32,7 +34,7 @@ export function classifySend(result: string): NoteKind | null {
 
 /** Only these two can be mended by reading again (the others wait for the person). */
 export function retryable(kind: NoteKind | null): boolean {
-  return kind === "signin" || kind === "unreachable";
+  return kind === "signin" || kind === "unreachable" || kind === "off";
 }
 
 export type NoteAction = "settings" | "league";
@@ -46,17 +48,17 @@ export interface NoteView {
 
 export const NOTE_TEXT: Record<NoteKind, Omit<NoteView, "kind">> = {
   sent: {
-    title: "OnTheClock has this league",
+    title: "Handcuff has this league",
     lines: ["Read just now. It stays up to date while Chrome is open."],
     action: { label: "See this week's lineup", run: "league" },
   },
   signin: {
-    title: "OnTheClock can't read this league yet",
-    lines: ["Sign in to OnTheClock so it can read this league."],
-    action: { label: "Open OnTheClock's settings", run: "settings" },
+    title: "Handcuff can't read this league yet",
+    lines: ["Sign in to Handcuff so it can read this league."],
+    action: { label: "Open Handcuff's settings", run: "settings" },
   },
   espn: {
-    title: "ESPN didn't let OnTheClock in",
+    title: "ESPN didn't let Handcuff in",
     lines: ["Log in to ESPN, then reload this page."],
     action: null,
   },
@@ -66,8 +68,13 @@ export const NOTE_TEXT: Record<NoteKind, Omit<NoteView, "kind">> = {
     action: null,
   },
   unreachable: {
-    title: "OnTheClock couldn't be reached",
-    lines: ["Couldn't reach OnTheClock. It will try again by itself."],
+    title: "Handcuff couldn't be reached",
+    lines: ["Couldn't reach Handcuff. It will try again by itself."],
+    action: null,
+  },
+  off: {
+    title: "Handcuff's server is off",
+    lines: [SERVER_OFF],
     action: null,
   },
 };

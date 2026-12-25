@@ -404,7 +404,7 @@ export class EspnCapture {
     try {
       port = this.deps.connect();
     } catch {
-      this.setProblem("OnTheClock was updated: reload this page.", true);
+      this.setProblem("Handcuff was updated: reload this page.", true);
       return;
     }
     this.port = port;
@@ -433,6 +433,14 @@ export class EspnCapture {
       this.reconnectTimer = null;
       this.openPort();
     }, wait);
+  }
+
+  /** The server says another page of this account leads the draft now, in `feedId`:
+   * the overlay follows it (the worker says the same on its next batch). */
+  adopt(feedId: string, slot: number | null): void {
+    this.feedId = feedId;
+    if (slot !== null && Number.isInteger(slot)) this.slot = slot;
+    this.deps.onChange?.();
   }
 
   private fromWorker(raw: unknown): void {

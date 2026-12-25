@@ -6,7 +6,11 @@ Sleeper has no public push feed for drafts, so this polls:
   diffing by ``pick_no`` to find new picks and commissioner undos;
 * ``GET /draft/<id>`` (+ traded picks) every ``draft_seconds`` (30 s) while drafting, and
   every ``idle_seconds`` (15 s) before the draft starts or while paused, to catch status
-  changes, the draft order being set, and pick trades.
+  changes, the draft order being set, and pick trades;
+* the league, its users and rosters once, and again when the draft starts, when its
+  order or settings change, and every few minutes before the start;
+* while paused, the picks too, every ``idle_seconds``: a draft can be opened during a
+  pause, and a commissioner undoes picks during one.
 
 **Looking sooner when told to.** The Sleeper draft page itself hears each pick the
 moment it is made, and the browser extension says so (it sends no pick, only "look
@@ -35,7 +39,10 @@ the person's own browser, from their own address, and hands them over
 the feed, the draft is re-read only every ``fed_draft_seconds``, and one picks read in
 ``verify_seconds`` checks the feed against Sleeper itself. A feed can only *add* picks
 to the board: a list that disagrees with a pick already on it is dropped and Sleeper is
-asked at once. When the feed goes quiet the source is back to the polling above.
+asked at once. A fed draft or fed traded picks that say something else than Sleeper's
+last answer (the status, the order, the settings, a trade) make the server read Sleeper
+at once: they are a hint, never the board, and are paid from the hint allowance.
+When the feed goes quiet the source is back to the polling above.
 So a fed draft costs about 3 calls a minute (:attr:`PollingConfig.fed_calls_per_minute`);
 the budget only has to carry the drafts nobody is feeding.
 
@@ -61,10 +68,12 @@ import asyncio
 import logging
 import math
 import time
-from collections.abc import AsyncIterator, Awaitable, Callable
+import zlib
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
+from contextlib import suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any, Protocol
 
 from ontheclock.adapters.epoch import from_epoch_ms
 from ontheclock.adapters.errors import (
@@ -74,15 +83,22 @@ from ontheclock.adapters.errors import (
     WatchTimeoutError,
 )
 from ontheclock.adapters.sleeper.client import SleeperClient
-from ontheclock.adapters.sleeper.mapping import build_context, map_block, map_pick
+from ontheclock.adapters.sleeper.mapping import (
+    build_context,
+    fitting_position,
+    map_block,
+    map_pick,
+    map_player,
+)
 from ontheclock.adapters.sleeper.schemas import (
     SleeperDraft,
     SleeperLeague,
     SleeperPick,
     SleeperRoster,
+    SleeperTradedPick,
     SleeperUser,
 )
-from ontheclock.domain.enums import DraftStatus, DraftType
+from ontheclock.domain.enums import DraftStatus, DraftType, Position
 from ontheclock.domain.events import (
     AuctionBlock,
     AuctionBlockChanged,
@@ -99,6 +115,17 @@ from ontheclock.domain.models import DraftContext, DraftPick
 log = logging.getLogger(__name__)
 
 
+if TYPE_CHECKING:
+
+    class _HasPosition(Protocol):
+        @property
+        def position(self) -> Position | None: ...
+
+
+type Listing = Callable[[], Mapping[str, _HasPosition] | None]
+"""Sleeper's player list by player id, or ``None`` while it isn't held."""
+
+
 def _utcnow() -> datetime:
     return datetime.now(UTC)
 
@@ -108,6 +135,11 @@ class PollingConfig:
     picks_seconds: float = 2.0
     draft_seconds: float = 30.0
     idle_seconds: float = 15.0
+    pre_draft_seconds: float = 60.0
+    """Before the draft has started, the draft is read this often (a draft that has not
+    started costs next to nothing and takes no reading place, so it is read rarely; it
+    is picked up within this long of starting). While paused it is read every
+    ``idle_seconds``."""
     nudged_polls_per_minute: float = 20.0
     """Extra picks reads a minute that :meth:`SleeperDraftSource.look_now` may ask for
     (follow-up reads included); in an auction, the picks reads after a sale. 0 turns
@@ -135,6 +167,7 @@ class PollingConfig:
             "picks_seconds",
             "draft_seconds",
             "idle_seconds",
+            "pre_draft_seconds",
             "max_backoff_seconds",
             "fed_fresh_seconds",
             "fed_draft_seconds",
@@ -159,12 +192,12 @@ class PollingConfig:
         ``draft_seconds``, and a picks read per hint. (An auction reads the draft
         instead of the picks every ``picks_seconds``, and the picks at each regular
         refresh and after a sale from the same allowance as the hints: the same sum.)
-        Before the draft starts or while it is paused: the draft and traded picks every
-        ``idle_seconds``, and those two per hint. League data is read once. This takes
-        the dearer of the two."""
+        While it is paused: the draft, traded picks and picks every ``idle_seconds``,
+        and the draft with its traded picks per hint. (Before it starts, the first two
+        only.) League data is read now and then. This takes the dearer of the two."""
         hints = self.nudged_polls_per_minute
         drafting = 60 / self.picks_seconds + 2 * 60 / self.draft_seconds + hints
-        waiting = 2 * 60 / self.idle_seconds + 2 * hints
+        waiting = 3 * 60 / self.idle_seconds + 2 * hints
         return max(drafting, waiting)
 
     @property
@@ -201,6 +234,7 @@ class SleeperDraftSource:
         clock: Callable[[], datetime] = _utcnow,
         monotonic: Callable[[], float] = time.monotonic,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+        players: Listing | None = None,
     ) -> None:
         self._client = client
         self._draft_id = draft_id
@@ -208,10 +242,11 @@ class SleeperDraftSource:
         self._clock = clock
         self._monotonic = monotonic
         self._sleep = sleep
+        self._players = players
         self._league_data: _LeagueData | None = None
         # Live-stream state.
         self._context: DraftContext | None = None
-        self._seen: dict[int, str] = {}  # pick_no -> player_id
+        self._seen: dict[int, _Made] = {}  # pick_no -> who, by which team, for what
         self._unmapped: set[int] = set()  # picks that didn't fit the board when seen
         self._stuck: set[int] = set()  # ... and still don't after the draft was re-read
         self._empty_polls = 0
@@ -220,6 +255,7 @@ class SleeperDraftSource:
         self._synced = asyncio.Event()
         self._polled = False
         """True once this stream has read the picks in full."""
+        self._slowdown = 1.0
         # Hints that a pick was just made (see look_now).
         self._wake = asyncio.Event()
         self._tokens = float(NUDGE_BURST)
@@ -227,6 +263,7 @@ class SleeperDraftSource:
         self._last_tick_at = -math.inf
         self._follow_ups: list[float] = []
         self._hinted = False  # the wake was a hint (look_now), not a feed
+        self._read_asked = False  # the wake is for a read of Sleeper, not only a feed
         self._picks_were_fed = False
         # Auctions (see _tick): the block last sent, and the draft's last_picked as of
         # the last picks read that had every sale (with the reads made since it moved).
@@ -250,6 +287,29 @@ class SleeperDraftSource:
         """Sleeper's time of the latest action at the last check of the fed block; a
         fed draft from before it is not used (see :func:`_moment`)."""
         self._verified_at = -math.inf
+        self._init_change_state()
+
+    def _init_change_state(self) -> None:
+        """What is kept to notice what a commissioner changes mid-draft."""
+        self._sent: dict[int, tuple[Position | None, DraftPick]] = {}
+        """Every pick on the board as last sent, with the position its own data gave."""
+        self._fitted: tuple[object, object] = (None, None)
+        """The player list and roster the positions on the board were last read with."""
+        self._league_stale = False
+        """The kept league data is to be read again (see :meth:`_load_league_data`)."""
+        self._league_read_at = -math.inf
+        self._league_life = LEAGUE_SECONDS + zlib.crc32(self._draft_id.encode()) % LEAGUE_SPREAD
+        """How long before the start the league data is kept: its own for each draft,
+        so drafts that start on the hour don't all read at once."""
+        self._doubted = False
+        """A feed said the draft changed: the next tick reads it (see :meth:`_weigh`)."""
+        self._claim: tuple[object, object] | None = None
+        self._claim_at = -math.inf
+        self._known: tuple[SleeperDraft, frozenset[_Trade] | None] | None = None
+        """Sleeper's last answer about the draft and its traded picks (``None``: a
+        draft of no league, whose trades are not read)."""
+        self._paused_read_at = -math.inf
+        """When a paused draft's picks were last read (see :meth:`_paused_picks_due`)."""
 
     @property
     def draft_id(self) -> str:
@@ -292,8 +352,10 @@ class SleeperDraftSource:
     def _fed_in_use(self) -> bool:
         return not self._shared and self._fed_fresh()
 
-    def accept_feed(self, picks: list[Any], draft: Any | None) -> bool:
-        """Take the picks (and the draft) a client read from Sleeper. Anything that
+    def accept_feed(
+        self, picks: list[Any], draft: Any | None, traded: list[Any] | None = None
+    ) -> bool:
+        """Take the picks (and the draft and traded picks) a client read from Sleeper. Anything that
         isn't what Sleeper sends is refused with :class:`UnexpectedPayloadError`: the
         data is only ever used in the way the source's own reads are, and a feed that
         is wrong is corrected by the next check against Sleeper."""
@@ -302,6 +364,9 @@ class SleeperDraftSource:
         try:
             parsed = [SleeperPick.model_validate(p) for p in picks]
             parsed_draft = None if draft is None else SleeperDraft.model_validate(draft)
+            trades = (
+                None if traded is None else [SleeperTradedPick.model_validate(t) for t in traded]
+            )
         except ValueError as exc:
             raise UnexpectedPayloadError("the fed draft data is not what Sleeper sends") from exc
         if any(p.draft_id != self._draft_id for p in parsed) or (
@@ -318,6 +383,51 @@ class SleeperDraftSource:
             self._fed = _Fed(parsed, before.draft, now, before.draft_at)
         else:
             self._fed = _Fed(parsed, None, now, now)
+        self._weigh(parsed_draft, trades)
+        self._wake.set()
+        return True
+
+    def _weigh(self, draft: SleeperDraft | None, traded: list[SleeperTradedPick] | None) -> None:
+        """A fed draft or traded picks that differ from Sleeper's last answer ask for a
+        read of Sleeper now. Nothing of them is used otherwise. One claim is looked
+        into once in ``draft_seconds``, and each costs two calls of the hint allowance,
+        so a feed that keeps claiming what isn't so costs no more than hints do."""
+        if self._known is None:
+            return
+        known, trades = self._known
+        said_draft = None
+        if draft is not None and _shape(draft) != _shape(known):
+            said_draft = _shape(draft)
+        said_trades = None
+        if traded is not None and trades is not None:
+            claimed = _trades(traded, known.season)
+            if claimed != trades:
+                said_trades = claimed
+        claim = (said_draft, said_trades)
+        if claim == (None, None):
+            return
+        now = self._monotonic()
+        if claim == self._claim and now - self._claim_at < self._config.draft_seconds:
+            return
+        if not self._take_token(2):
+            return  # asked again with the next feed
+        self._claim, self._claim_at = claim, now
+        self._doubted = True
+        self._read_asked = True
+
+    def feed_unreadable(self, viewer: str | None = None) -> bool:
+        """The extension could not read Sleeper. What it fed stays true only until its
+        next good feed, so stop using it now and read Sleeper ourselves, at once, instead
+        of showing "Live" for up to ``fed_fresh_seconds`` over a feed that has stopped.
+        Only acts while a feed is in use, and takes a token of the same budget as a hint,
+        so a client cannot make the server read Sleeper without end. If our read fails
+        too, the regular path degrades the draft after ``degrade_after_failures``."""
+        if viewer is not None and viewer not in self._viewers:
+            return False  # not the one who feeds: another account can't drop their feed
+        if not self._fed_in_use() or not self._take_token():
+            return False
+        self._fed = None
+        self._read_asked = True
         self._wake.set()
         return True
 
@@ -330,8 +440,8 @@ class SleeperDraftSource:
             return None
         if self._monotonic() - self._verified_at >= self._config.verify_seconds:
             return None
-        by_no = {p.pick_no: p.player_id for p in fed.picks}
-        if any(by_no.get(no) != player for no, player in self._seen.items()):
+        by_no = {p.pick_no: _made(p) for p in fed.picks}
+        if any(by_no.get(no) != made for no, made in self._seen.items()):
             self._fed = None
             return None
         return fed.picks
@@ -375,7 +485,7 @@ class SleeperDraftSource:
 
     def _draft_interval(self) -> float:
         if not self._fed_in_use():
-            return self._config.draft_seconds
+            return self._config.draft_seconds * self._slowdown
         if self._is_auction:
             return self._config.verify_seconds  # its block is fed: check it as often
         return self._config.fed_draft_seconds
@@ -432,42 +542,98 @@ class SleeperDraftSource:
         return [self._map(p, context, observed_at) for p in sorted(picks, key=_pick_no)]
 
     def _map(self, pick: SleeperPick, context: DraftContext, observed_at: datetime) -> DraftPick:
+        listing = None if self._players is None else self._players()
+        entry = None if listing is None else listing.get(pick.player_id)
         try:
-            return map_pick(pick, context, observed_at)
+            listed = None if entry is None else entry.position
+            return map_pick(pick, context, observed_at, listed=listed)
         except (ValueError, KeyError) as exc:  # includes pydantic's ValidationError
             raise UnexpectedPayloadError(
                 f"pick {pick.pick_no} does not fit draft {self._draft_id}: {exc}"
             ) from exc
 
     async def _context_for(self, draft: SleeperDraft) -> DraftContext:
-        league_data = traded = None
+        league_data = older = traded = None
         if draft.league_id is not None:
+            older = self._league_data
+            if self._league_outdated(draft):
+                self._league_stale = True
             league_data = await self._load_league_data(draft.league_id)
             traded = await self._client.get_traded_picks(draft.draft_id, fresh=True)
+        self._known = (draft, None if traded is None else _trades(traded, draft.season))
         try:
-            if league_data is None:
-                return build_context(draft)
-            return build_context(
-                draft,
-                league=league_data.league,
-                users=league_data.users,
-                rosters=league_data.rosters,
-                traded_picks=traded or [],
-            )
-        except (ValueError, KeyError) as exc:
+            return self._build(draft, league_data, traded)
+        except (UnexpectedPayloadError, ValueError, KeyError) as exc:
+            if older is not None and older is not league_data:
+                # What the league says now can't be used: a draft never loses its
+                # board for that.
+                log.warning("draft %s: new league settings can't be used (%s)", self.draft_id, exc)
+                self._league_data = older
+                self._league_stale = True  # read again at the next refresh
+                with suppress(UnexpectedPayloadError, ValueError, KeyError):
+                    return self._build(draft, older, traded)
             raise UnexpectedPayloadError(
                 f"draft {self._draft_id} has settings we can't use: {exc}"
             ) from exc
 
+    def _build(
+        self,
+        draft: SleeperDraft,
+        league_data: _LeagueData | None,
+        traded: list[SleeperTradedPick] | None,
+    ) -> DraftContext:
+        if league_data is None:
+            return build_context(draft)
+        return build_context(
+            draft,
+            league=league_data.league,
+            users=league_data.users,
+            rosters=league_data.rosters,
+            traded_picks=traded or [],
+        )
+
+    def _league_outdated(self, draft: SleeperDraft) -> bool:
+        """Whether a commissioner may have changed the league since it was read: the
+        draft has started, its order or settings changed, or it has not started and the
+        copy is a few minutes old."""
+        if self._league_data is None or self._known is None:
+            return False
+        before = self._known[0]
+        if before.status == "pre_draft" and draft.status != "pre_draft":
+            return True
+        if _shape(before)[2:] != _shape(draft)[2:]:  # settings, order, rosters
+            return True
+        age = self._monotonic() - self._league_read_at
+        return draft.status == "pre_draft" and age >= self._league_life
+
     async def _load_league_data(self, league_id: str) -> _LeagueData:
-        # League, users and rosters don't change during a draft; load them once.
-        if self._league_data is None:
+        """League, users and rosters, kept until they may have changed. A read that
+        replaces a kept copy may fail: the old one stands, and the next refresh tries
+        again."""
+        older = self._league_data
+        if older is not None and not self._league_stale:
+            return older
+        if older is not None and (
+            self._monotonic() - self._league_read_at < self._config.draft_seconds
+        ):
+            return older  # still marked stale: a refresh a little later reads it
+        fresh = older is not None
+        if fresh:
+            self._league_read_at = self._monotonic()  # a failed read counts too
+        try:
             league, users, rosters = await asyncio.gather(
-                self._client.get_league(league_id),
-                self._client.get_league_users(league_id),
-                self._client.get_league_rosters(league_id),
+                self._client.get_league(league_id, fresh=fresh),
+                self._client.get_league_users(league_id, fresh=fresh),
+                self._client.get_league_rosters(league_id, fresh=fresh),
             )
-            self._league_data = _LeagueData(league=league, users=users, rosters=rosters)
+        except (PlatformUnavailableError, UnexpectedPayloadError, NotFoundError) as exc:
+            if older is None:
+                raise
+            log.info("draft %s: kept the league as it was (%s)", self._draft_id, exc)
+            return older
+        self._league_data = _LeagueData(league=league, users=users, rosters=rosters)
+        self._league_stale = False
+        self._league_read_at = self._monotonic()
         return self._league_data
 
     # ------------------------------------------------------------- live stream
@@ -503,6 +669,9 @@ class SleeperDraftSource:
         self._block, self._picks_mark, self._picks_tries = None, None, 0
         self._block_said = (None, None)
         self._checked_moment = 0
+        self._doubted, self._claim = False, None
+        self._sent.clear()
+        self._fitted = (None, None)
         self._next_draft_check = self._monotonic() + self._draft_interval()
         yield ContextLoaded(context=context)
 
@@ -516,6 +685,7 @@ class SleeperDraftSource:
             had_stuck_picks = bool(self._stuck)
             self._last_tick_at = self._monotonic()
             self._wake.clear()  # a hint from now on is about a pick this read may miss
+            self._read_asked = False
             try:
                 done = await self._tick()
             except (PlatformUnavailableError, UnexpectedPayloadError) as exc:
@@ -550,8 +720,17 @@ class SleeperDraftSource:
             await self._wait_for_next_read()
 
     async def _wait_for_next_read(self) -> None:
-        if not await self._nap(self._next_wait()):
-            return
+        wait = self._next_wait()
+        due = self._monotonic() + wait
+        while True:
+            if not await self._nap(wait):
+                return
+            if self._read_asked or self._reread or self._feed_worth_a_look():
+                break
+            self._wake.clear()  # the regular read stands
+            wait = due - self._monotonic()
+            if wait <= 0:
+                return
         # Told a pick was just made, or fed: read now.
         gap = self._last_tick_at + NUDGE_MIN_GAP_SECONDS - self._monotonic()
         if gap > 0:
@@ -574,25 +753,41 @@ class SleeperDraftSource:
             return False
         if context.settings.draft_type is DraftType.AUCTION:
             return False
-        if self._wake.is_set():
+        if self._wake.is_set() and self._read_asked:
             self._hinted = True
             return True  # a read is already coming
         if not self._take_token():
             return False
         self._hinted = True
+        self._read_asked = True
         self._wake.set()
         return True
 
-    def _take_token(self) -> bool:
-        rate = self._config.nudged_polls_per_minute / 60
+    def _feed_worth_a_look(self) -> bool:
+        """Whether a feed is looked at now, before the next regular read: when it answers
+        without a call to Sleeper, or, while the draft is not running, when it has picks
+        the board doesn't and the hint allowance pays for the read (the draft, its traded
+        picks and maybe the picks)."""
+        if self._live_context.status is DraftStatus.DRAFTING:
+            if self._fed_picks() is None:
+                return False
+            return not self._is_auction or self._fed_draft() is not None
+        # (Before the start no picks have been checked, so ``_fed_picks`` has none.)
+        fed = self._fed
+        if fed is None or not self._fed_in_use():
+            return False
+        return any(p.pick_no not in self._seen for p in fed.picks) and self._take_token(2)
+
+    def _take_token(self, calls: int = 1) -> bool:
+        rate = self._config.nudged_polls_per_minute / 60 / self._slowdown
         if rate <= 0:
             return False
         now = self._monotonic()
         self._tokens = min(NUDGE_BURST, self._tokens + max(0.0, now - self._tokens_at) * rate)
         self._tokens_at = now
-        if self._tokens < 1:
+        if self._tokens < calls:
             return False
-        self._tokens -= 1
+        self._tokens -= calls
         return True
 
     def _next_wait(self) -> float:
@@ -630,11 +825,22 @@ class SleeperDraftSource:
         events, self._pending = self._pending, []
         return events
 
+    def slow_by(self, factor: float) -> None:
+        """Read this draft ``factor`` times less often, picks, extra reads for hints and
+        the draft itself alike (the server reads more drafts than its call budget pays
+        for)."""
+        self._slowdown = max(1.0, factor)
+
     def _interval(self) -> float:
         if self._live_context.status is DraftStatus.DRAFTING:
-            return self._config.picks_seconds
+            return self._config.picks_seconds * self._slowdown
         # Waiting for the draft to start: a fed draft is looked at half as often.
-        return self._config.idle_seconds * (2 if self._fed_in_use() else 1)
+        base = (
+            self._config.pre_draft_seconds
+            if self._live_context.status is DraftStatus.PRE_DRAFT
+            else self._config.idle_seconds
+        )
+        return base * (2 if self._fed_in_use() else 1)
 
     def _backoff(self, failures: int) -> float:
         base = self._interval()
@@ -651,15 +857,22 @@ class SleeperDraftSource:
         picks only when :meth:`_picks_due` says so."""
         status = self._live_context.status
         reread = self._reread  # set during this tick, it stays set for the next one
+        doubted = self._doubted
         refreshed = (
             reread
+            or doubted
             or status is not DraftStatus.DRAFTING
             or self._monotonic() >= self._next_draft_check
         )
         draft: SleeperDraft | None = None
         if refreshed:
             fed, read_at = self._fed, self._monotonic()
-            draft = await self._refresh_context()
+            self._doubted = False  # a feed during this read asks for another
+            try:
+                draft = await self._refresh_context()
+            except (PlatformUnavailableError, UnexpectedPayloadError):
+                self._doubted = self._doubted or doubted
+                raise
             status = self._live_context.status
             if self._is_auction:
                 self._check_fed_block(draft, fed, read_at)
@@ -668,12 +881,17 @@ class SleeperDraftSource:
         if draft is not None and self._is_auction:
             self._note_block(draft)
 
-        if status is DraftStatus.COMPLETE or (
-            status is DraftStatus.DRAFTING and self._picks_due(draft, refreshed)
+        if (
+            status is DraftStatus.COMPLETE
+            or (status is DraftStatus.DRAFTING and self._picks_due(draft, refreshed))
+            or (status is DraftStatus.PAUSED and self._paused_picks_due())
         ):
             changed = await self._poll_picks()
             if draft is not None and self._is_auction:
                 self._picks_read(draft, changed)
+        self._refit()
+        if status is not DraftStatus.PAUSED:
+            self._paused_read_at = -math.inf  # the next pause reads at once
         if reread:
             self._reread = False
         # An empty answer not yet believed is not the final board: look again.
@@ -698,6 +916,35 @@ class SleeperDraftSource:
         if draft.last_picked == self._picks_mark:
             return False
         return self._fed_picks() is not None or self._take_token()
+
+    def _refit(self) -> None:
+        """The player list has arrived (or changed), or the league's spots have: picks
+        already sent whose position reads differently now are sent again."""
+        listing = None if self._players is None else self._players()
+        roster = self._live_context.roster
+        if listing is None or (listing is self._fitted[0] and roster == self._fitted[1]):
+            return
+        self._fitted = (listing, roster)
+        for pick_no, (own, pick) in self._sent.items():
+            entry = listing.get(pick.player.platform_id)
+            listed = None if entry is None else entry.position
+            position = fitting_position(own, listed, roster)
+            if position is not pick.player.position:
+                player = pick.player.model_copy(update={"position": position})
+                pick = pick.model_copy(update={"player": player})
+                self._sent[pick_no] = (own, pick)
+                self._pending.append(PickMade(pick=pick))
+
+    def _paused_picks_due(self) -> bool:
+        """While paused the picks are read every ``idle_seconds``, however often the
+        stream is woken; fed picks cost nothing and are always looked at."""
+        if self._fed_picks() is not None:
+            return True
+        now = self._monotonic()
+        if now - self._paused_read_at < self._config.idle_seconds:
+            return False
+        self._paused_read_at = now
+        return True
 
     def _picks_read(self, draft: SleeperDraft, changed: bool) -> None:
         """An auction's picks were just read, with ``draft`` read before them. The sale
@@ -752,6 +999,7 @@ class SleeperDraftSource:
         it was wrong (or the commissioner undid them): it is not believed for a while."""
         log.info("draft %s: picks from %d were undone or changed", self._draft_id, from_pick_no)
         self._seen = {k: v for k, v in self._seen.items() if k < from_pick_no}
+        self._sent = {k: v for k, v in self._sent.items() if k < from_pick_no}
         self._pending.append(PicksInvalidated(from_pick_no=from_pick_no))
         if self._fed is not None:
             self._distrust("Sleeper removed a pick that was fed")
@@ -774,8 +1022,8 @@ class SleeperDraftSource:
 
         changed = [
             pick_no
-            for pick_no, player_id in self._seen.items()
-            if pick_no not in current or current[pick_no].player_id != player_id
+            for pick_no, made_as in self._seen.items()
+            if pick_no not in current or _made(current[pick_no]) != made_as
         ]
         if changed:
             self._invalidate(min(changed))
@@ -787,7 +1035,12 @@ class SleeperDraftSource:
         # Only the picks already on the board when the stream starts (someone opening
         # the panel mid-draft) need the platform's time: a pick seen live is seen
         # within one poll of being made.
-        latest = max(current, default=None) if not self._polled else None
+        # A keeper sits on a late pick number but was not the latest pick made.
+        latest = (
+            max((no for no, p in current.items() if not p.is_keeper), default=None)
+            if not self._polled
+            else None
+        )
         stamp: int | None = None
         for pick_no in sorted(current.keys() - self._seen.keys()):
             sleeper_pick = current[pick_no]
@@ -813,7 +1066,8 @@ class SleeperDraftSource:
                 stamp = len(self._pending)
             self._unmapped.discard(pick_no)
             self._stuck.discard(pick_no)
-            self._seen[pick_no] = sleeper_pick.player_id
+            self._seen[pick_no] = _made(sleeper_pick)
+            self._sent[pick_no] = (map_player(sleeper_pick).position, pick)
             self._pending.append(PickMade(pick=pick))
 
         self._polled = True
@@ -821,9 +1075,9 @@ class SleeperDraftSource:
             made = await self._time_of_latest(observed_at)
             event = self._pending[stamp]
             if made is not None and isinstance(event, PickMade):
-                self._pending[stamp] = PickMade(
-                    pick=event.pick.model_copy(update={"picked_at": made})
-                )
+                stamped = event.pick.model_copy(update={"picked_at": made})
+                self._pending[stamp] = PickMade(pick=stamped)
+                self._sent[stamped.pick_no] = (self._sent[stamped.pick_no][0], stamped)
         if newly_held:
             # Most likely our copy of the draft is out of date: re-read it on the next
             # tick. If the same pick still doesn't fit afterwards it is reported once as
@@ -856,6 +1110,10 @@ def _pick_no(pick: SleeperPick) -> int:
     return pick.pick_no
 
 
+LEAGUE_SECONDS = 300.0
+"""Before the start the league is read again this long after it was read, plus up to
+LEAGUE_SPREAD seconds."""
+LEAGUE_SPREAD = 60
 EMPTY_POLLS_TO_BELIEVE = 2
 NUDGE_MIN_GAP_SECONDS = 0.4
 """The least time between two picks reads, however many hints come."""
@@ -868,6 +1126,40 @@ MAX_NUDGED_POLLS_PER_MINUTE = 120.0
 SALE_READS = 2
 """Picks reads an auction spends on one sale the draft told of, at most."""
 _STATUS_RANK = {"drafting": 3, "paused": 3, "pre_draft": 2, "complete": 1}
+
+
+_Trade = tuple[int, int, int]
+
+
+def _trades(traded: list[SleeperTradedPick], season: str) -> frozenset[_Trade]:
+    """The trades of this season's picks that move a pick: round, whose, who has it."""
+    return frozenset(
+        (t.round, t.roster_id, t.owner_id)
+        for t in traded
+        if t.season == season and t.roster_id != t.owner_id
+    )
+
+
+def _shape(draft: SleeperDraft) -> tuple[object, ...]:
+    """What of a draft changes the board: not its metadata, which an auction changes
+    with every bid."""
+    return (
+        draft.type,
+        draft.status,
+        draft.settings.model_dump_json(),
+        tuple(sorted((draft.draft_order or {}).items())),
+        tuple(sorted((draft.slot_to_roster_id or {}).items())),
+    )
+
+
+_Made = tuple[str, int, int | None]
+
+
+def _made(pick: SleeperPick) -> _Made:
+    """What of a pick the board shows: the player, the team and the price. Not who
+    pressed the button, which may arrive late."""
+    team = pick.roster_id if pick.roster_id is not None else pick.draft_slot
+    return pick.player_id, team, pick.metadata.amount
 
 
 def _currency(draft: SleeperDraft) -> tuple[int, str, int]:

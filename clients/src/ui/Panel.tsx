@@ -1,5 +1,5 @@
 /**
- * The OnTheClock panel: one component for the in-page overlay and the dashboard.
+ * The Handcuff panel: one component for the in-page overlay and the dashboard.
  * It renders a `PanelView` and nothing else; all wording and numbers are decided in
  * `core/view.ts`.
  *
@@ -10,6 +10,8 @@
  * in a new tab with no referrer and no access back to this page.
  */
 import { InjuryTag } from "./InjuryTag";
+import { Pic } from "./pics";
+import type { PicSize } from "./PlayerPic";
 import { TagBadge } from "./tags";
 import type { HTMLAttributes, JSX } from "preact";
 import { useEffect, useId, useRef, useState } from "preact/hooks";
@@ -31,6 +33,7 @@ import type {
   DynastyBanner,
   AuctionRow,
   AuctionView,
+  ByHandOffer,
   ClockView,
   FinderBoard,
   ConnectionView,
@@ -56,12 +59,19 @@ export { Logo };
 
 export type TabId = "advice" | "odds" | "opponents" | "report";
 
+/** The colour set the person chose for the panel (none: the device decides). */
+export type PanelTheme = "light" | "dark";
+
 /** The person's word on who makes the picks of the team in `slot`. */
 export type SayPresence = (slot: number, presence: Presence) => void;
 
 export interface PanelProps {
   readonly view: PanelView;
+  /** Light or dark when the person chose one; left out, the panel follows the device. */
+  readonly theme?: PanelTheme | undefined;
   readonly onChooseSlot: (slot: number) => void;
+  /** The page is looking up which team is the person's: the picker says so, and waits. */
+  readonly findingTeam?: boolean;
   /** Left out where there is no server to tell (still pictures): no control is shown. */
   readonly onSayPresence?: SayPresence;
   readonly onRetry: () => void;
@@ -69,6 +79,9 @@ export interface PanelProps {
   readonly onCopyDiagnostics?: () => Promise<boolean>;
   readonly onCollapse?: () => void;
   readonly onOpenSettings?: () => void;
+  /** Where "Go on by hand" leads, offered while the board is behind in a draft that can be
+   * entered by hand. Left out: no button. */
+  readonly onGoByHand?: (offer: ByHandOffer) => void;
   readonly initialTab?: TabId;
   /** A filter already on (stills and tests); left out, the finder starts clear. */
   readonly initialFinder?: FinderState;
@@ -141,9 +154,23 @@ function Player(props: {
   /** Shows the person's own tag on the player, if any (from the prep board). */
   readonly playerId?: string;
   readonly injury?: InjuryView | null;
+  /** His NFL team's letters, for the logo and the color behind his picture. */
+  readonly team?: string | null;
+  readonly size?: PicSize;
 }) {
   return (
     <span class="otc-player">
+      {props.playerId === undefined ? null : (
+        <Pic
+          player={{
+            playerId: props.playerId,
+            name: props.name,
+            position: props.position,
+            team: props.team ?? null,
+          }}
+          size={props.size ?? "m"}
+        />
+      )}
       <Pos position={props.position} />
       <span class="otc-player-text">
         <span class="otc-name-line">
@@ -322,9 +349,11 @@ function PlanCard(props: {
             <span class="otc-plan-who">
               <Player
                 playerId={row.playerId}
+                size="s"
                 injury={row.injury}
                 name={row.name}
                 position={row.position}
+                team={row.nflTeam}
                 sub={[row.nflTeam, row.role].filter(Boolean).join(" · ")}
               />
               {row.dynastyLine === null ? null : (
@@ -540,6 +569,16 @@ function OnBlock({ block }: { readonly block: OnBlockView }) {
         )}
       </div>
       <div class="otc-best">
+        {block.name === null ? null : (
+          <Pic
+            player={{
+              playerId: block.playerId,
+              name: block.name,
+              position: block.position,
+              team: block.nflTeam,
+            }}
+          />
+        )}
         <Pos position={block.position} big />
         <div class="otc-best-main">
           <span class="otc-name-line">
@@ -616,6 +655,16 @@ function Dynasty({ banner }: { readonly banner: DynastyBanner | null }) {
   );
 }
 
+/** Who the first player was a moment ago, when he just changed. */
+function Was(props: { readonly name: string | null }): JSX.Element | null {
+  if (props.name === null) return null;
+  return (
+    <p class="otc-was" role="status">
+      Was {props.name} a moment ago.
+    </p>
+  );
+}
+
 /** The best-pick card (never moved or changed by the finder). */
 function BestCard(props: {
   readonly advice: AdviceView;
@@ -645,6 +694,15 @@ function BestCard(props: {
         </span>
       </div>
       <div class="otc-best">
+        <Pic
+          player={{
+            playerId: best.playerId,
+            name: best.name,
+            position: best.position,
+            team: best.nflTeam,
+          }}
+          size="m"
+        />
         <Pos position={best.position} big />
         <div class="otc-best-main">
           <span class="otc-name-line">
@@ -680,11 +738,7 @@ function BestCard(props: {
       <span class="otc-sr" role="status">
         {spokenBest(advice, mine)}
       </span>
-      {best.changedFrom === null ? null : (
-        <p class="otc-was" role="status">
-          Was {best.changedFrom} a moment ago.
-        </p>
-      )}
+      <Was name={best.changedFrom} />
       <RowFindings findings={best.findings} named />
     </section>
   );
@@ -801,7 +855,7 @@ function GoneList({ hits }: { readonly hits: readonly GoneHit[] }) {
       <ul class="otc-gonelist" aria-label="Already drafted">
         {hits.slice(0, shown).map((hit) => (
           <li key={`${hit.playerId}-${hit.by}`}>
-            <Player name={hit.name} position={hit.position} />
+            <Player name={hit.name} position={hit.position} playerId={hit.playerId} size="s" />
             <span class="otc-gone-by">Gone: {hit.by}</span>
           </li>
         ))}
@@ -887,6 +941,8 @@ function OddsTable(props: {
                 name={row.name}
                 position={row.position}
                 injury={row.injury}
+                team={row.nflTeam}
+                size="s"
                 sub={row.nflTeam}
               />
             </span>
@@ -1089,7 +1145,15 @@ function OpponentsTab({
 function TeamPicker(props: {
   readonly view: PanelView;
   readonly onChooseSlot: (slot: number) => void;
+  readonly finding?: boolean;
 }) {
+  if (props.finding === true) {
+    return (
+      <div class="otc-empty" role="status">
+        <div>Finding your team…</div>
+      </div>
+    );
+  }
   return (
     <div class="otc-empty">
       <div>{props.view.slotProblem ?? "Which team is yours?"}</div>
@@ -1195,8 +1259,9 @@ export function Panel(props: PanelProps): JSX.Element {
   return (
     <section
       class="otc"
+      data-theme={props.theme}
       data-testid="otc-panel"
-      aria-label="OnTheClock"
+      aria-label="Handcuff"
       onKeyDown={sheet.onKeyDown}
     >
       <Header
@@ -1214,6 +1279,7 @@ export function Panel(props: PanelProps): JSX.Element {
         onOpenSettings={props.onOpenSettings}
       />
       <KeeperHint query={view.keepers} page={props.keepersPage} />
+      <ByHandHint offer={view.byHand} onGo={props.onGoByHand} />
 
       {hasTabs ? <Tabs tabs={tabs} tab={tab} onChoose={setTab} ids={ids} /> : null}
 
@@ -1230,7 +1296,7 @@ export function Panel(props: PanelProps): JSX.Element {
           </div>
         ) : null}
         {view.hasBoard ? (
-          bodyFor(view, tab, needsTeam, props.onChooseSlot, props.onSayPresence, finder)
+          bodyFor(view, tab, needsTeam, props, finder)
         ) : (
           <Start
             connection={view.connection}
@@ -1245,7 +1311,13 @@ export function Panel(props: PanelProps): JSX.Element {
         <MySheet
           me={view.me}
           sheet={sheet}
-          picker={<TeamPicker view={view} onChooseSlot={props.onChooseSlot} />}
+          picker={
+            <TeamPicker
+              view={view}
+              onChooseSlot={props.onChooseSlot}
+              finding={props.findingTeam === true}
+            />
+          }
         />
       ) : null}
 
@@ -1274,12 +1346,16 @@ function bodyFor(
   view: PanelView,
   tab: TabId,
   needsTeam: boolean,
-  onChooseSlot: (slot: number) => void,
-  onSayPresence: SayPresence | undefined,
+  props: Pick<PanelProps, "onChooseSlot" | "onSayPresence" | "findingTeam">,
   finder: FinderCtx,
 ): JSX.Element {
+  const { onChooseSlot, onSayPresence } = props;
   if (tab === "report" && view.report !== null) return <ReportTab report={view.report} />;
-  if (needsTeam) return <TeamPicker view={view} onChooseSlot={onChooseSlot} />;
+  if (needsTeam) {
+    return (
+      <TeamPicker view={view} onChooseSlot={onChooseSlot} finding={props.findingTeam === true} />
+    );
+  }
   if (tab === "advice") {
     return (
       <AdviceTab
@@ -1309,7 +1385,7 @@ function Header(props: {
     <header class="otc-head">
       <div class="otc-brand display">
         <Logo />
-        <span>OnTheClock</span>
+        <span>Handcuff</span>
       </div>
       <div class="otc-head-right">
         <span class="otc-status" role="status">
@@ -1365,6 +1441,37 @@ function Header(props: {
   );
 }
 
+/** The board has stayed behind: carry the board the server has to the Practice page, to go on
+ * entering picks by hand there. The live draft keeps running, so nothing is lost if the
+ * feed comes back. */
+function ByHandHint(props: {
+  readonly offer: ByHandOffer | null;
+  readonly onGo: ((offer: ByHandOffer) => void) | undefined;
+}) {
+  const { offer, onGo } = props;
+  const [opened, setOpened] = useState(false);
+  if (offer === null || onGo === undefined) return null;
+  return (
+    <div class="otc-notice" data-kind="info" data-testid="by-hand-offer">
+      <span>
+        {opened
+          ? "Opened in a new tab, which holds the picks you enter. Pressing again makes another copy of the board as it is now."
+          : "Still behind? Go on from this board by entering the picks yourself. It opens in a new tab and this draft keeps running."}
+      </span>
+      <button
+        type="button"
+        class="otc-btn"
+        onClick={() => {
+          setOpened(true);
+          onGo(offer);
+        }}
+      >
+        {opened ? "Open another copy" : "Go on by hand"}
+      </button>
+    </div>
+  );
+}
+
 /** Before a keeper league's draft: where to see which keepers are worth their cost. */
 function KeeperHint(props: { readonly query: string | null; readonly page: string | undefined }) {
   if (props.query === null) return null;
@@ -1373,7 +1480,7 @@ function KeeperHint(props: { readonly query: string | null; readonly page: strin
       <span>
         Keeper league: see which of your players are worth the pick they cost on{" "}
         {props.page === undefined ? (
-          "the OnTheClock dashboard's Keepers page."
+          "the Handcuff dashboard's Keepers page."
         ) : (
           <a href={`${props.page}${props.query}`} target="_blank" rel="noopener noreferrer">
             the Keepers page
@@ -1557,6 +1664,7 @@ function youAreUp(view: PanelView): string | null {
 /** The collapsed panel: a small button that says whose turn it is. */
 export function Pill(props: {
   readonly view: PanelView;
+  readonly theme?: PanelTheme | undefined;
   readonly onExpand: () => void;
 }): JSX.Element {
   const { clock, connection, boardBehind } = props.view;
@@ -1579,9 +1687,10 @@ export function Pill(props: {
     <button
       type="button"
       class="otc-pill"
+      data-theme={props.theme}
       data-mode={trouble === null ? (clock?.mode ?? "") : ""}
       onClick={props.onExpand}
-      aria-label={`OnTheClock: ${text}. Open panel`}
+      aria-label={`Handcuff: ${text}. Open panel`}
     >
       <Logo size={18} />
       <span>{text}</span>

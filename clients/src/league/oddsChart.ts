@@ -10,6 +10,7 @@ import type {
   PlayoffOdds,
 } from "../core/api.gen";
 import { teamLabel, teamLabelFor } from "./names";
+import { plural } from "./plural";
 
 export const CHART = { width: 720, height: 360, left: 44, right: 64, top: 16, bottom: 36 } as const;
 
@@ -91,7 +92,7 @@ export function chartSummary(odds: PlayoffOdds, metric: Metric): string {
   const lead = last[0];
   const what = metric === "title" ? "title" : "playoff";
   return (
-    `Line chart of each team's ${what} chances after each of ${odds.weeks.length} weeks.` +
+    `Line chart of each team's ${what} chances after each of ${plural(odds.weeks.length, "week")}.` +
     (lead ? ` Highest now: ${teamLabel(odds.teamNames, lead.team)} at ${percent(lead.value)}.` : "")
   );
 }

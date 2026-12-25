@@ -58,8 +58,27 @@ class FedSource(Protocol):
         shown to another."""
         ...
 
-    def accept_feed(self, picks: list[Any], draft: Any | None) -> bool:
+    def accept_feed(
+        self, picks: list[Any], draft: Any | None, traded: list[Any] | None = None
+    ) -> bool:
         """Take what a client read. False if the source can't use it now."""
+        ...
+
+    def feed_unreadable(self, viewer: str | None = None) -> bool:
+        """The feeding client (``viewer``, when the caller is known) says it can't read
+        the platform now: stop using what it fed and read the platform now. True if that
+        was done (False when nothing fed was in use, ``viewer`` is not who watches, or
+        the source's allowance of early reads is spent)."""
+        ...
+
+
+@runtime_checkable
+class SlowableSource(Protocol):
+    """A source the server reads the platform for, which can be told to read the picks
+    less often when too many drafts are being read at once."""
+
+    def slow_by(self, factor: float) -> None:
+        """Read the picks ``factor`` times (1 or more) less often than usual."""
         ...
 
 

@@ -14,8 +14,9 @@ export const TRADES_CSS = `${BARS_CSS}
 .otl-chart { width: 100%; max-width: 760px; height: auto; display: block; }
 .otl-avatars { display: inline-flex; }
 .otl-avatars .otl-avatar + .otl-avatar { margin-left: -12px; }
-.otl-avatar { width: 44px; height: 44px; border-radius: 50%; object-fit: cover; object-position: top; background: var(--ot-line); border: 2px solid var(--ot-surface); flex: none; }
-.otl-avatar-text { display: inline-flex; align-items: center; justify-content: center; color: var(--ot-text); font-size: var(--ot-text-sm); font-weight: 700; box-sizing: border-box; }
+.otl-avatar .op-lead { margin-right: 0; }
+.otl-avatar { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 50%; background: var(--ot-surface); flex: none; }
+.otl-avatar-text { background: var(--ot-raised); box-shadow: inset 0 0 0 1px var(--ot-line-strong); display: inline-flex; align-items: center; justify-content: center; color: var(--ot-text); font-size: var(--ot-text-sm); font-weight: 700; box-sizing: border-box; }
 .otl-pickup { grid-template-columns: auto 1fr auto; align-items: center; }
 .otl-pickup-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .otl-trade { grid-template-columns: 1fr; gap: var(--ot-space-3); }

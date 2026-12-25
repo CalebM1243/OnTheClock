@@ -40,7 +40,7 @@ function check(ok, what) {
     console.log(`ok: ${what}`);
 }
 
-const { server, hellos, said } = standInServer(recorded, {
+const { server, hellos, said, dropChannels } = standInServer(recorded, {
     access: { token: TOKEN, account: "tester" },
 });
 
@@ -90,7 +90,7 @@ async function main() {
             await new Promise((resolve) => setTimeout(resolve, 50));
         const welcome = context.pages().find(isSettings);
         check(welcome !== undefined, "a first install opens the settings page");
-        await welcome.getByText("Welcome to OnTheClock").waitFor();
+        await welcome.getByText("Welcome to Handcuff").waitFor();
         await welcome.getByText("Check my setup").waitFor();
         check(true, "a first install opens the settings page with a welcome");
         // The settings page meets the same accessibility rules as the panel (a11y.e2e.mjs).
@@ -115,7 +115,7 @@ async function main() {
         );
         await welcome.close();
 
-        // OnTheClock's own server without Google sign-in: the page asks for an access
+        // Handcuff's own server without Google sign-in: the page asks for an access
         // key instead of offering a sign-in that would only fail.
         await context.route(`${DEFAULT_SERVER}/auth/me`, (route) =>
             route.fulfill({
@@ -157,7 +157,7 @@ async function main() {
         await keyOnly.click("#save-key");
         await keyOnly.getByText("Paste your access key first.").waitFor();
         check(true, "Save key with an empty box asks for the key and saves nothing");
-        // Pasting the key in step 1 saves it for OnTheClock's server and checks it.
+        // Pasting the key in step 1 saves it for Handcuff's server and checks it.
         await keyOnly.fill("#key-quick", TOKEN);
         await keyOnly.click("#save-key");
         await keyOnly.getByText("Ready. Connected as tester.", { exact: false }).waitFor();
@@ -216,7 +216,7 @@ async function main() {
         check((await overlay.count()) === 0, "nothing is added to a page that is not a draft");
 
         // A draft page before anyone signed in: the panel says so, and connects to
-        // nothing (OnTheClock's own server would only refuse).
+        // nothing (Handcuff's own server would only refuse).
         await page.goto("https://sleeper.com/draft/nfl/123");
         await panel.see("Sign in first");
         check(hellos.length === 0, "without settings it connects nowhere");
@@ -232,7 +232,7 @@ async function main() {
         const options = await context.newPage();
         await options.goto(`chrome-extension://${extensionId}/options.html`);
         // A server of one's own and a key are under "Another server, or an access key".
-        // (It opens by itself when OnTheClock's server takes keys only, as above.)
+        // (It opens by itself when Handcuff's server takes keys only, as above.)
         if (!(await options.locator("#advanced").evaluate((d) => d.open)))
             await options.click("#advanced summary");
         await options.fill("#serverUrl", `${serverUrl}/`);
@@ -376,6 +376,106 @@ async function main() {
             said.length === 1 && said[0] === '{"kind":"pickSeen"}',
             `a pick on the page's socket sends the server a bare hint (${JSON.stringify(said)})`,
         );
+
+        // A laptop with the browser zoomed in: 1366 x 650 px at 150%, 175% and 200% is
+        // a window of 911 x 433, 781 x 371 and 683 x 325 CSS px. The panel then scrolls
+        // as one with the clock pinned in one line, and on your turn the best pick's
+        // name and first reason can be scrolled fully into view under it. The same
+        // with the connection lost (a notice above the tabs).
+        function fit() {
+            const root = this.querySelector(".otc");
+            const clock = this.querySelector(".otc-clock");
+            const name = this.querySelector(".otc-best-name");
+            const reason = this.querySelector(".otc-reasons li");
+            const tabs = this.querySelector(".otc-tabs");
+            const foot = this.querySelector(".otc-foot");
+            const top = (element) => Math.round(element.getBoundingClientRect().top);
+            const out = {
+                lostShown: this.textContent.includes("Connection lost"),
+                clockTop: top(clock),
+                tabsTop: top(tabs),
+                nameTop: top(name),
+                footTop: foot === null ? null : top(foot),
+                clockPosition: globalThis.getComputedStyle(clock).position,
+                rootOverflow: globalThis.getComputedStyle(root).overflowY,
+                tall: root.getBoundingClientRect().height,
+            };
+            root.scrollTop = 0;
+            const bottom = root.getBoundingClientRect().bottom;
+            const clockBottom = clock.getBoundingClientRect().bottom;
+            const nameBox = name.getBoundingClientRect();
+            out.nameShownAtRest = nameBox.top >= clockBottom && nameBox.bottom <= bottom;
+            root.scrollTop += nameBox.top - clockBottom - 4;
+            const after = {
+                clock: clock.getBoundingClientRect(),
+                name: name.getBoundingClientRect(),
+                reason: reason.getBoundingClientRect(),
+            };
+            out.bothShown =
+                Math.abs(after.clock.top - root.getBoundingClientRect().top) <= 2 &&
+                parseFloat(globalThis.getComputedStyle(root).scrollPaddingTop) >=
+                    after.clock.height &&
+                after.clock.bottom <= bottom &&
+                after.name.top >= after.clock.bottom &&
+                after.reason.bottom <= bottom;
+            root.scrollTop = 0;
+            return out;
+        }
+        await panel.click('[role="tab"]', { text: "Advice" });
+        await page.setViewportSize({ width: 1366, height: 650 });
+        await page.waitForTimeout(300);
+        const normal = await panel.evaluate(fit);
+        check(
+            normal.clockPosition === "static" && normal.rootOverflow === "hidden",
+            `at 1366 x 650 the panel is laid out as before (${JSON.stringify(normal)})`,
+        );
+        for (const [width, height] of [
+            [911, 433],
+            [781, 371],
+            [683, 325],
+        ]) {
+            await page.setViewportSize({ width, height });
+            await page.waitForTimeout(300);
+            const seen = await panel.evaluate(fit);
+            check(
+                seen.clockPosition === "sticky" && seen.bothShown && !seen.lostShown,
+                `at ${width} x ${height} the best pick and its first reason scroll into view under the clock (${JSON.stringify(seen)})`,
+            );
+            if (width === 683) {
+                check(
+                    seen.nameShownAtRest,
+                    `at ${width} x ${height} the best pick's name is on screen without scrolling`,
+                );
+            }
+        }
+        // "My team" opens at its title, not at the end of the list.
+        await panel.click(".otc-foot");
+        await panel.has(".otc-sheet");
+        await page.waitForTimeout(200);
+        const sheetTop = await panel.evaluate(function () {
+            const root = this.querySelector(".otc").getBoundingClientRect();
+            const clock = this.querySelector(".otc-clock").getBoundingClientRect();
+            const close = this.querySelector(".otc-sheet-head button").getBoundingClientRect();
+            return { shown: close.top >= clock.bottom - 1 && close.bottom <= root.bottom };
+        });
+        check(sheetTop?.shown === true, "the team sheet opens at its title, Close in view");
+        await panel.click(".otc-sheet-head button");
+        await panel.has(".otc-foot");
+        dropChannels();
+        for (const [width, height] of [
+            [911, 433],
+            [781, 371],
+            [683, 325],
+        ]) {
+            await page.setViewportSize({ width, height });
+            await panel.see("Connection lost");
+            await page.waitForTimeout(300);
+            const seen = await panel.evaluate(fit);
+            check(
+                seen.lostShown && seen.clockPosition === "sticky" && seen.bothShown,
+                `at ${width} x ${height} with the connection lost the best pick and its first reason scroll into view under the clock (${JSON.stringify(seen)})`,
+            );
+        }
 
         // Leaving the draft takes the panel away.
         await page.evaluate(() => history.pushState({}, "", "/leagues/1"));

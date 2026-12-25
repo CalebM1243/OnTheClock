@@ -767,6 +767,29 @@
     "title": "AuctionRow",
     "type": "object"
    },
+   "AutoSubOut": {
+    "additionalProperties": false,
+    "properties": {
+     "before": {
+      "format": "date-time",
+      "title": "Before",
+      "type": "string"
+     },
+     "starter": {
+      "$ref": "#/components/schemas/LineupPlayerOut"
+     },
+     "sub": {
+      "$ref": "#/components/schemas/LineupPlayerOut"
+     }
+    },
+    "required": [
+     "starter",
+     "sub",
+     "before"
+    ],
+    "title": "AutoSubOut",
+    "type": "object"
+   },
    "AvailabilityReport": {
     "additionalProperties": false,
     "properties": {
@@ -1456,6 +1479,49 @@
     "title": "CardMoveOut",
     "type": "object"
    },
+   "CardPlayerOut": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "playerId": {
+      "title": "Playerid",
+      "type": "string"
+     },
+     "position": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Position"
+     },
+     "team": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Team"
+     }
+    },
+    "required": [
+     "playerId",
+     "name",
+     "position",
+     "team"
+    ],
+    "title": "CardPlayerOut",
+    "type": "object"
+   },
    "CardSideOut": {
     "additionalProperties": false,
     "properties": {
@@ -1481,11 +1547,11 @@
       "title": "Gets",
       "type": "array"
      },
-     "getsPhotos": {
+     "getsPlayers": {
       "items": {
-       "type": "string"
+       "$ref": "#/components/schemas/CardPlayerOut"
       },
-      "title": "Getsphotos",
+      "title": "Getsplayers",
       "type": "array"
      },
      "gives": {
@@ -1495,11 +1561,11 @@
       "title": "Gives",
       "type": "array"
      },
-     "givesPhotos": {
+     "givesPlayers": {
       "items": {
-       "type": "string"
+       "$ref": "#/components/schemas/CardPlayerOut"
       },
-      "title": "Givesphotos",
+      "title": "Givesplayers",
       "type": "array"
      },
      "team": {
@@ -1531,8 +1597,8 @@
      "gives",
      "gain",
      "weeks",
-     "getsPhotos",
-     "givesPhotos",
+     "getsPlayers",
+     "givesPlayers",
      "firstWeek",
      "trail",
      "trailWeeks"
@@ -3025,9 +3091,34 @@
     "title": "EdgeRow",
     "type": "object"
    },
+   "EndedByHand": {
+    "additionalProperties": false,
+    "properties": {
+     "ended": {
+      "title": "Ended",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "ended"
+    ],
+    "title": "EndedByHand",
+    "type": "object"
+   },
    "EspnLeagueKept": {
     "additionalProperties": false,
     "properties": {
+     "drafted": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Drafted"
+     },
      "guillotine": {
       "default": false,
       "title": "Guillotine",
@@ -3085,9 +3176,47 @@
     "additionalProperties": false,
     "description": "An ESPN league the person's extension sent, to practice in.",
     "properties": {
+     "budget": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Budget"
+     },
+     "draftDate": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Draftdate"
+     },
+     "draftSlot": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Draftslot"
+     },
      "draftType": {
       "title": "Drafttype",
       "type": "string"
+     },
+     "drafted": {
+      "default": false,
+      "title": "Drafted",
+      "type": "boolean"
      },
      "leagueId": {
       "title": "Leagueid",
@@ -3097,9 +3226,66 @@
       "title": "Name",
       "type": "string"
      },
+     "passTd": {
+      "anyOf": [
+       {
+        "enum": [
+         4,
+         6
+        ],
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Passtd"
+     },
+     "readAgeSeconds": {
+      "default": 0,
+      "title": "Readageseconds",
+      "type": "integer"
+     },
+     "scoring": {
+      "anyOf": [
+       {
+        "enum": [
+         "ppr",
+         "half",
+         "std"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Scoring"
+     },
      "season": {
       "title": "Season",
       "type": "integer"
+     },
+     "slots": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "propertyNames": {
+       "$ref": "#/components/schemas/RosterSlot"
+      },
+      "title": "Slots",
+      "type": "object"
+     },
+     "tePremium": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tepremium"
      },
      "teams": {
       "title": "Teams",
@@ -4101,6 +4287,17 @@
       "title": "Budget",
       "type": "integer"
      },
+     "draftDate": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Draftdate"
+     },
      "draftType": {
       "enum": [
        "snake",
@@ -4109,6 +4306,11 @@
       ],
       "title": "Drafttype",
       "type": "string"
+     },
+     "drafted": {
+      "default": false,
+      "title": "Drafted",
+      "type": "boolean"
      },
      "flex": {
       "title": "Flex",
@@ -4138,6 +4340,17 @@
       ],
       "title": "Maxkeepers"
      },
+     "passTd": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Passtd"
+     },
      "reversalRound": {
       "default": 0,
       "title": "Reversalround",
@@ -4162,6 +4375,16 @@
        }
       ],
       "title": "Slot"
+     },
+     "slots": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "propertyNames": {
+       "$ref": "#/components/schemas/RosterSlot"
+      },
+      "title": "Slots",
+      "type": "object"
      },
      "tePremium": {
       "title": "Tepremium",
@@ -4656,6 +4879,14 @@
    "LineupOut": {
     "additionalProperties": false,
     "properties": {
+     "autoSubs": {
+      "items": {
+       "$ref": "#/components/schemas/AutoSubOut"
+      },
+      "title": "Autosubs",
+      "type": "array",
+      "x-omitted": true
+     },
      "best": {
       "items": {
        "$ref": "#/components/schemas/LineupSeatOut"
@@ -4696,7 +4927,8 @@
        {
         "type": "null"
        }
-      ]
+      ],
+      "x-omitted": true
      },
      "noOdds": {
       "anyOf": [
@@ -4794,7 +5026,8 @@
      "rainPending": {
       "default": false,
       "title": "Rainpending",
-      "type": "boolean"
+      "type": "boolean",
+      "x-omitted": true
      },
      "startersKnown": {
       "title": "Startersknown",
@@ -4808,7 +5041,8 @@
        {
         "type": "null"
        }
-      ]
+      ],
+      "x-omitted": true
      },
      "team": {
       "title": "Team",
@@ -4897,12 +5131,14 @@
         "type": "null"
        }
       ],
-      "title": "Kickoff"
+      "title": "Kickoff",
+      "x-omitted": true
      },
      "locked": {
       "default": false,
       "title": "Locked",
-      "type": "boolean"
+      "type": "boolean",
+      "x-omitted": true
      },
      "low": {
       "title": "Low",
@@ -4934,7 +5170,8 @@
      "rain": {
       "default": false,
       "title": "Rain",
-      "type": "boolean"
+      "type": "boolean",
+      "x-omitted": true
      },
      "scored": {
       "anyOf": [
@@ -4945,7 +5182,8 @@
         "type": "null"
        }
       ],
-      "title": "Scored"
+      "title": "Scored",
+      "x-omitted": true
      },
      "team": {
       "anyOf": [
@@ -6332,7 +6570,8 @@
    "Platform": {
     "enum": [
      "sleeper",
-     "espn"
+     "espn",
+     "yahoo"
     ],
     "title": "Platform",
     "type": "string"
@@ -9235,9 +9474,64 @@
    "SleeperLeagueFormat": {
     "additionalProperties": false,
     "properties": {
+     "draftId": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Draftid"
+     },
+     "draftSlot": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Draftslot"
+     },
      "guillotine": {
       "title": "Guillotine",
       "type": "boolean"
+     },
+     "hasPlayers": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Hasplayers"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     },
+     "status": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Status"
      }
     },
     "required": [
@@ -9249,6 +9543,17 @@
    "SleeperUserLeague": {
     "additionalProperties": false,
     "properties": {
+     "draftId": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Draftid"
+     },
      "guillotine": {
       "title": "Guillotine",
       "type": "boolean"
@@ -9260,6 +9565,17 @@
      "name": {
       "title": "Name",
       "type": "string"
+     },
+     "status": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Status"
      },
      "teams": {
       "anyOf": [
@@ -11617,7 +11933,7 @@
   }
  },
  "info": {
-  "title": "OnTheClock",
+  "title": "Handcuff",
   "version": "0.1.0"
  },
  "openapi": "3.1.0",
@@ -12327,6 +12643,9 @@
      },
      "404": {
       "description": "No such feed, or it has ended: start a new one."
+     },
+     "409": {
+      "description": "A newer page of the same account leads this draft: the body is `{\"movedTo\": <feed id>}`; follow that feed, don't start another."
      },
      "413": {
       "description": "The body is too large."
@@ -13645,6 +13964,28 @@
     ]
    }
   },
+  "/api/v1/practice/by-hand": {
+   "delete": {
+    "description": "Ends this client's drafts entered by hand, so a practice draft can start (the\nperson confirmed: it can't be undone).",
+    "operationId": "practice_end_by_hand_api_v1_practice_by_hand_delete",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EndedByHand"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Practice End By Hand",
+    "tags": [
+     "practice"
+    ]
+   }
+  },
   "/api/v1/practice/espn-leagues": {
    "get": {
     "description": "The ESPN leagues this person's extension sent from league pages, most recent\nfirst (kept in memory for two weeks).",
@@ -13666,6 +14007,28 @@
      }
     },
     "summary": "Espn Practice Leagues",
+    "tags": [
+     "practice"
+    ]
+   }
+  },
+  "/api/v1/practice/from-draft": {
+   "post": {
+    "description": "Go on by hand from a draft being followed (the live feed died): a new by-hand\ndraft with its settings, teams and picks so far. The followed draft keeps running.",
+    "operationId": "practice_from_draft_api_v1_practice_from_draft_post",
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PracticeState"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Practice From Draft",
     "tags": [
      "practice"
     ]
@@ -14049,6 +14412,32 @@
     "summary": "Practice Undo",
     "tags": [
      "practice"
+    ]
+   }
+  },
+  "/api/v1/rewind": {
+   "get": {
+    "description": "The seasons a draft can be rewound in right now; empty until the owner has put a\nseason's files on the server.",
+    "operationId": "rewind_seasons_api_v1_rewind_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "type": "string"
+         },
+         "title": "Response Rewind Seasons Api V1 Rewind Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Rewind Seasons",
+    "tags": [
+     "rewind"
     ]
    }
   },
@@ -14943,7 +15332,7 @@
   },
   "/api/v1/sleeper/leagues/{league_id}/format": {
    "get": {
-    "description": "What kind of league this is, for the League page's tabs.",
+    "description": "What kind of league this is, for the League page's tabs. With ``user``, also that\nuser's draft seat (``draftSlot``), so the draft panel can skip \"Which team is yours?\".",
     "operationId": "sleeper_league_format_api_v1_sleeper_leagues__league_id__format_get",
     "parameters": [
      {
@@ -14954,6 +15343,25 @@
        "pattern": "^\\d{1,25}$",
        "title": "League Id",
        "type": "string"
+      }
+     },
+     {
+      "description": "Sleeper username, to find your seat in the league's draft",
+      "in": "query",
+      "name": "user",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "pattern": "^[A-Za-z0-9_]{1,40}$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Sleeper username, to find your seat in the league's draft",
+       "title": "User"
       }
      }
     ],
@@ -15599,6 +16007,294 @@
     ]
    }
   },
+  "/api/v1/yahoo/feeds": {
+   "post": {
+    "description": "Start following a Yahoo draft for the extension in its draft room.",
+    "operationId": "start_feed_api_v1_yahoo_feeds_post",
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/FeedStarted"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "413": {
+      "description": "The body is too large."
+     },
+     "422": {
+      "description": "The league can't be read or followed; the detail says why."
+     },
+     "503": {
+      "description": "The server is following as many drafts as it allows."
+     }
+    },
+    "summary": "Start Feed",
+    "tags": [
+     "yahoo"
+    ]
+   }
+  },
+  "/api/v1/yahoo/feeds/mine": {
+   "get": {
+    "description": "The Yahoo drafts this account's extension is following now. Read from memory:\nit costs no call to Yahoo or Sleeper.",
+    "operationId": "my_feeds_api_v1_yahoo_feeds_mine_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MyFeeds"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "My Feeds",
+    "tags": [
+     "yahoo"
+    ]
+   }
+  },
+  "/api/v1/yahoo/feeds/{feed_id}/frames": {
+   "post": {
+    "description": "The draft room's frames, in the order they arrived, from the extension that\nstarted the feed.",
+    "operationId": "push_frames_api_v1_yahoo_feeds__feed_id__frames_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "feed_id",
+      "required": true,
+      "schema": {
+       "pattern": "^yahoo-[0-9a-f]{32}$",
+       "title": "Feed Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/FramesApplied"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "403": {
+      "description": "Wrong write key."
+     },
+     "404": {
+      "description": "No such feed, or it has ended: start a new one."
+     },
+     "413": {
+      "description": "The body is too large."
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     },
+     "429": {
+      "description": "Too many batches for this feed; `Retry-After` says when."
+     }
+    },
+    "summary": "Push Frames",
+    "tags": [
+     "yahoo"
+    ]
+   }
+  },
+  "/api/v1/yahoo/feeds/{feed_id}/goodbye": {
+   "post": {
+    "description": "The extension's word that the draft tab's connection to it closed. The board is\nmarked stale if no batch follows within a few seconds; the feed does not end.",
+    "operationId": "say_goodbye_api_v1_yahoo_feeds__feed_id__goodbye_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "feed_id",
+      "required": true,
+      "schema": {
+       "pattern": "^yahoo-[0-9a-f]{32}$",
+       "title": "Feed Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "403": {
+      "description": "Wrong write key."
+     },
+     "404": {
+      "description": "No such feed, or it has ended."
+     },
+     "413": {
+      "description": "The body is too large."
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Say Goodbye",
+    "tags": [
+     "yahoo"
+    ]
+   }
+  },
+  "/api/v1/yahoo/feeds/{feed_id}/live": {
+   "get": {
+    "description": "The board of a followed Yahoo draft (the same body as Sleeper's ``/live``).",
+    "operationId": "live_feed_api_v1_yahoo_feeds__feed_id__live_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "feed_id",
+      "required": true,
+      "schema": {
+       "pattern": "^yahoo-[0-9a-f]{32}$",
+       "title": "Feed Id",
+       "type": "string"
+      }
+     },
+     {
+      "description": "The `snapshot.version` the client already has.",
+      "in": "query",
+      "name": "since",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "minimum": 0,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "The `snapshot.version` the client already has.",
+       "title": "Since"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LiveDraft"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "204": {
+      "description": "Nothing has changed since version `since`."
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Live Feed",
+    "tags": [
+     "yahoo"
+    ]
+   }
+  },
+  "/api/v1/yahoo/feeds/{feed_id}/presence": {
+   "put": {
+    "description": "Who is making a team's picks in a followed Yahoo draft, as the user sees it (the\nsame as Sleeper's ``/presence``).",
+    "operationId": "feed_presence_api_v1_yahoo_feeds__feed_id__presence_put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "feed_id",
+      "required": true,
+      "schema": {
+       "pattern": "^yahoo-[0-9a-f]{32}$",
+       "title": "Feed Id",
+       "type": "string"
+      }
+     },
+     {
+      "description": "The column of the team the word is about.",
+      "in": "query",
+      "name": "slot",
+      "required": true,
+      "schema": {
+       "description": "The column of the team the word is about.",
+       "maximum": 64,
+       "minimum": 1,
+       "title": "Slot",
+       "type": "integer"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SayPresence"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SaidPresence"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Feed Presence",
+    "tags": [
+     "yahoo"
+    ]
+   }
+  },
   "/api/v1/{platform}/leagues/{league_id}/trade-offers": {
    "get": {
     "description": "What the person marked in this league, newest first.",
@@ -15800,22 +16496,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": {
-          "anyOf": [
-           {
-            "type": "string"
-           },
-           {
-            "type": "integer"
-           },
-           {
-            "items": {
-             "type": "string"
-            },
-            "type": "array"
-           }
-          ]
-         },
+         "additionalProperties": true,
          "title": "Response Healthz Healthz Get",
          "type": "object"
         }

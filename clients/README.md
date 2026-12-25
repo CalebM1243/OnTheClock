@@ -1,6 +1,6 @@
-# OnTheClock clients
+# Handcuff clients
 
-The browser extension that puts the OnTheClock panel on a Sleeper or ESPN draft page, and
+The browser extension that puts the Handcuff panel on a Sleeper or ESPN draft page, and
 the dashboard: the same panel as a web page, for a phone, beside the site's other pages
 (the League page, practice drafts, the keeper calculator and more; see "The other
 pages"). TypeScript, [Preact](https://preactjs.com), Vite, Vitest.
@@ -78,7 +78,7 @@ address and nothing else from the page.
 
 **Giving it to someone.** `npm run package:extension` makes
 `dist/ontheclock-extension-<version>.zip`: the publishing build (no self-reload, fewest
-permissions) in a folder `OnTheClock-<version>/`, plus `HOW-TO-INSTALL.txt` with the steps
+permissions) in a folder `Handcuff-<version>/`, plus `HOW-TO-INSTALL.txt` with the steps
 in plain words (`scripts/install-steps.mjs`). The same sources always make the same bytes,
 and CI checks that. Raise `version` in both `package.json` and `src/extension/manifest.json`
 (a test holds them equal) before sending a new zip. The manifest's `key` keeps the
@@ -129,7 +129,9 @@ src/dashboard/       the dashboard page: a form (draft link, token), then the pa
 src/demo/            the demo page and the made-up draft (also the tests' fixture)
 tests/               Vitest; tests/fixtures/channel-recorded.json is what the backend really sent
 tests/e2e/           the built extension, and the built dashboard on a phone-sized screen,
-                     in Chromium against a stand-in server
+                     in Chromium against a stand-in server. A new browser check needs only its
+                     `tests/e2e/<name>.e2e.mjs` file: `scripts/run-e2e.mjs` finds it by itself
+                     (a file meant to be run by hand only belongs outside `tests/e2e/`)
 ```
 
 Things that are deliberate:
@@ -178,6 +180,7 @@ response shape changes in `backend/`:
 cd backend
 uv run python ../clients/scripts/dump_openapi.py ../clients/api/openapi.json
 uv run python ../clients/scripts/record_channel.py ../clients/tests/fixtures/channel-recorded.json
+uv run python ../clients/scripts/record_lineup.py ../clients/tests/fixtures/lineup-recorded.json
 cd ../clients
 npm run gen:api
 npm run typecheck && npm test
@@ -186,7 +189,12 @@ npm run typecheck && npm test
 CI does the same on every pull request that touches `backend/` or `clients/` and fails
 if `api/openapi.json` or `src/core/api.gen.ts` is out of date, so a changed shape shows
 up as a type error here instead of as a broken panel during a draft. It also records
-the channel afresh and runs the contract tests on that recording.
+the channel and the Lineup route afresh and runs the contract tests on those recordings.
+
+A field the server leaves out of an answer (`exclude_if`) must be marked
+`json_schema_extra={"x-omitted": True}`; a backend test fails if one is not. The generated
+type is then optional and never null (`survive?: LineupSurviveOut`), so a test can't
+spell out `survive: null` for a key the server never sends (#1061).
 
 ## The dashboard
 

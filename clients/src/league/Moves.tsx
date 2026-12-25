@@ -2,10 +2,12 @@
  * the league chosen on the Waivers tab (Sleeper) or the ESPN league the extension sent. */
 import type { JSX } from "preact";
 
+import { GetExtension } from "../ui/GetExtension";
 import { DraftVsReality } from "./DraftVsReality";
 import { EXPIRED_VISIT, espnLeagueWasKnown, loadChoice, type Failure, type Platform } from "./load";
 import { PROFILES_CSS } from "./profiles.styles";
 import { RECAP_CSS } from "./recap.styles";
+import { PicturesFrom } from "./pics";
 import { Transactions } from "./Transactions";
 import { TRADES_CSS } from "./trades.styles";
 import type { LeagueTab, TabProps } from "./types";
@@ -67,13 +69,18 @@ export function NoLeague(props: {
   }
   return (
     <p class="ots-status">
-      {props.platform === "sleeper"
-        ? "Choose your league above."
-        : props.storage !== undefined &&
-            props.token !== undefined &&
-            espnLeagueWasKnown(props.storage, props.token)
-          ? EXPIRED_VISIT
-          : "No ESPN league yet: open your league on ESPN with the extension."}
+      {props.platform === "sleeper" ? (
+        "Choose your league above."
+      ) : props.storage !== undefined &&
+        props.token !== undefined &&
+        espnLeagueWasKnown(props.storage, props.token) ? (
+        EXPIRED_VISIT
+      ) : (
+        <>
+          No ESPN league yet: open your league on ESPN with the extension.
+          <GetExtension />
+        </>
+      )}
     </p>
   );
 }
@@ -100,7 +107,11 @@ export function MovesPanel(
   }
   const shared = { serverUrl, fetch, token, platform, leagueId, onKey: props.onKey };
   if (props.as === "draft") return <DraftVsReality {...shared} />;
-  return <Transactions {...shared} as={props.as} />;
+  return (
+    <PicturesFrom platform={platform}>
+      <Transactions {...shared} as={props.as} />
+    </PicturesFrom>
+  );
 }
 
 export const movesTab: LeagueTab = {

@@ -3,17 +3,59 @@
     <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-        <meta name="theme-color" content="#0f1318" />
+        <meta name="theme-color" content="#1a1210" media="(prefers-color-scheme: dark)" />
+        <meta name="theme-color" content="#f4f1ea" media="(prefers-color-scheme: light)" />
         <meta name="referrer" content="no-referrer" />
-        <title>OnTheClock: user guide</title>
+        <title>Handcuff: user guide</title>
         <style>
             :root {
                 color-scheme: dark;
+                --ot-bg: #1a1210;
+                --ot-text: #f8f1e6;
+                --ot-raised: #33251f;
+                --ot-line: #443229;
+                --ot-line-strong: #5e473a;
+                --ot-link: #9cc4ff;
+                --ot-muted: #c0ae9b;
+                --ot-text-2: #e4d8c8;
+                --ot-accent-mark: #ffb224;
+                --ot-mark-starter: #ffb224;
+                --ot-mark-backup: #f6f1e6;
+            }
+            @media (prefers-color-scheme: light) {
+                :root:not([data-theme="dark"]) {
+                    color-scheme: light;
+                    --ot-bg: #f4f1ea;
+                    --ot-text: #1c1713;
+                    --ot-raised: #efe9dd;
+                    --ot-line: #dcd4c6;
+                    --ot-line-strong: #b9ad9b;
+                    --ot-link: #1a55a8;
+                    --ot-muted: #5f5449;
+                    --ot-text-2: #3a322b;
+                    --ot-accent-mark: #a86500;
+                    --ot-mark-starter: #d98a00;
+                    --ot-mark-backup: #1c1713;
+                }
+            }
+            :root[data-theme="light"] {
+                color-scheme: light;
+                --ot-bg: #f4f1ea;
+                --ot-text: #1c1713;
+                --ot-raised: #efe9dd;
+                --ot-line: #dcd4c6;
+                --ot-line-strong: #b9ad9b;
+                --ot-link: #1a55a8;
+                --ot-muted: #5f5449;
+                --ot-text-2: #3a322b;
+                --ot-accent-mark: #a86500;
+                --ot-mark-starter: #d98a00;
+                --ot-mark-backup: #1c1713;
             }
             body {
                 margin: 0;
-                background: #0f1318;
-                color: #e8edf2;
+                background: var(--ot-bg);
+                color: var(--ot-text);
                 font:
                     16px/1.6 system-ui,
                     -apple-system,
@@ -22,6 +64,7 @@
                     sans-serif;
             }
             main {
+                overflow-wrap: anywhere;
                 max-width: 44rem;
                 margin: 0 auto;
                 padding: 2rem 1.25rem 4rem;
@@ -33,30 +76,31 @@
             h2 {
                 font-size: 1.15rem;
                 margin-top: 2rem;
-                color: #ffb224;
+                color: var(--ot-text);
             }
             a {
-                color: #ffcf70;
+                color: var(--ot-link);
             }
             li {
                 margin-bottom: 0.4rem;
             }
             .updated,
             figcaption {
-                color: #b6c2cf;
+                color: var(--ot-muted);
             }
             figure {
                 margin: 1.25rem 0;
             }
             figure img {
                 display: block;
+                box-sizing: border-box;
                 max-width: 100%;
                 height: auto;
                 border-radius: 12px;
-                border: 1px solid #2a323d;
+                border: 1px solid var(--ot-line);
             }
             figure.panel img {
-                max-width: 22rem;
+                max-width: min(100%, 22rem);
             }
             figcaption {
                 font-size: 0.9rem;
@@ -72,86 +116,151 @@
                 margin-bottom: 0;
             }
             a:focus-visible {
-                outline: 2px solid #8ab8ff;
+                outline: 2px solid var(--ot-link);
                 outline-offset: 2px;
             }
             nav ol {
                 padding-left: 1.25rem;
             }
 
-            .site-bar {
-                max-width: 44rem;
+            .site-bar,
+            .site-foot {
+                max-width: 1080px;
                 margin: 0 auto;
-                padding: 0.75rem 1.25rem 0;
+                box-sizing: border-box;
+                font-size: 14px;
+            }
+            .site-bar {
+                padding: 0 20px;
+                margin-top: 36px;
+            }
+            .site-line {
                 display: flex;
                 flex-wrap: wrap;
                 align-items: center;
-                gap: 0.25rem 1rem;
-                border-bottom: 1px solid #2a323c;
+                justify-content: space-between;
+                gap: 8px 16px;
+                padding-bottom: 12px;
+                border-bottom: 1px solid var(--ot-line);
             }
             .site-bar .site-name {
                 display: inline-flex;
                 align-items: center;
-                min-height: 44px;
-                font-weight: 700;
-                color: #e8edf2;
-                text-decoration: none;
+                gap: 10px;
                 padding: 0;
+                min-height: 40px;
+                font-size: 20px;
+                font-weight: 700;
+                letter-spacing: -0.01em;
+                color: var(--ot-text);
+                text-decoration: none;
             }
-            .site-bar nav a,
+            .site-name svg {
+                color: var(--ot-accent-mark);
+            }
+            .site-name b {
+                font-weight: inherit;
+            }
+            .site-name span {
+                color: var(--ot-muted);
+                font-weight: 500;
+            }
+            .site-name span::before {
+                content: "/";
+                margin-right: 10px;
+                color: var(--ot-line-strong);
+            }
+            .site-row {
+                display: flex;
+                gap: 2px;
+            }
+            .site-bar nav a {
+                display: inline-flex;
+                align-items: center;
+                min-height: 40px;
+                padding: 0 10px;
+                border-radius: 8px;
+                color: var(--ot-text-2);
+                font-weight: 500;
+                text-decoration: none;
+            }
+            .site-bar nav a:hover {
+                color: var(--ot-text);
+                background: var(--ot-raised);
+            }
+            .site-bar nav a[aria-current="page"] {
+                color: var(--ot-text);
+                background: var(--ot-raised);
+                font-weight: 650;
+                box-shadow: inset 0 -2px 0 var(--ot-accent-mark);
+            }
+            .site-foot {
+                padding: 12px 20px 32px;
+                display: flex;
+                flex-wrap: wrap;
+                justify-content: center;
+                gap: 2px 4px;
+                border-top: 1px solid var(--ot-line);
+            }
             .site-foot a {
                 display: inline-flex;
                 align-items: center;
                 min-height: 44px;
-                padding: 0 0.6rem;
-                color: #b6c2cf;
+                padding: 0 12px;
+                color: var(--ot-muted);
                 text-decoration: none;
             }
-            .site-bar a:hover,
             .site-foot a:hover {
-                color: #e8edf2;
-            }
-            .site-bar a[aria-current="page"] {
-                color: #e8edf2;
-                font-weight: 650;
+                color: var(--ot-text);
             }
             .site-fold {
                 display: none;
-                flex: 1 1 0;
-                min-width: 0;
             }
-            .site-fold summary {
-                display: flex;
-                width: fit-content;
-                margin-left: auto;
-                align-items: center;
-                min-height: 44px;
-                padding: 0 0.9rem;
-                border: 1px solid #3a4552;
-                border-radius: 10px;
-                background: #1d242d;
-                cursor: pointer;
+            @media (max-width: 559px) {
+                .site-bar {
+                    padding: 0 12px;
+                    margin-top: 12px;
+                }
             }
-            .site-fold nav {
-                display: flex;
-                flex-direction: column;
-                width: 100%;
-            }
-            .site-foot {
-                max-width: 44rem;
-                margin: 0 auto;
-                padding: 0 1.25rem 2rem;
-                display: flex;
-                flex-wrap: wrap;
-                justify-content: center;
-                border-top: 1px solid #2a323c;
+            @media (max-width: 374px) {
+                .site-name b,
+                .site-name span::before {
+                    display: none;
+                }
             }
             @media (max-width: 720px) {
+                .site-line {
+                    padding-bottom: 8px;
+                }
                 .site-row {
                     display: none;
                 }
                 .site-fold {
                     display: block;
+                }
+                .site-fold[open] {
+                    flex: 1 1 100%;
+                }
+                .site-fold summary {
+                    display: flex;
+                    width: fit-content;
+                    margin-left: auto;
+                    align-items: center;
+                    min-height: 44px;
+                    box-sizing: border-box;
+                    padding: 0 14px;
+                    border: 1px solid var(--ot-line-strong);
+                    border-radius: 10px;
+                    background: var(--ot-raised);
+                    font-weight: 600;
+                    cursor: pointer;
+                }
+                .site-fold nav {
+                    display: flex;
+                    flex-direction: column;
+                }
+                .site-fold nav a {
+                    min-height: 44px;
                 }
             }
             @media print {
@@ -164,30 +273,95 @@
     </head>
     <body>
         <header class="site-bar">
-            <a class="site-name" href="/app/">OnTheClock</a>
-            <nav class="site-row" aria-label="OnTheClock pages">
-                <a href="/app/league/">League</a>
-                <a href="/app/">Draft</a>
-                <a href="/app/board/">Prep</a>
-                <a href="/app/stats/">Results</a>
-                <a href="/app/guide/" aria-current="page">Guide</a>
-            </nav>
-            <details class="site-fold">
-                <summary>Menu</summary>
-                <nav aria-label="OnTheClock pages">
+            <div class="site-line">
+                <a class="site-name" href="/app/"
+                    ><svg
+                        width="24"
+                        height="24"
+                        viewBox="12 12 72 72"
+                        fill="none"
+                        aria-hidden="true"
+                        focusable="false"
+                    >
+                        <mask
+                            id="otg-a"
+                            maskUnits="userSpaceOnUse"
+                            x="0"
+                            y="0"
+                            width="96"
+                            height="96"
+                        >
+                            <rect width="96" height="96" fill="white" />
+                            <path d="M24 48Q48 21 72 48Q48 75 24 48Z" fill="black" />
+                        </mask>
+                        <g mask="url(#otg-a)">
+                            <rect
+                                x="17"
+                                y="16"
+                                width="17"
+                                height="64"
+                                rx="8.5"
+                                fill="var(--ot-mark-starter, #ffb224)"
+                            />
+                            <rect
+                                x="62"
+                                y="16"
+                                width="17"
+                                height="64"
+                                rx="8.5"
+                                fill="var(--ot-mark-backup, #f6f1e6)"
+                            />
+                        </g>
+                        <mask
+                            id="otg-b"
+                            maskUnits="userSpaceOnUse"
+                            x="0"
+                            y="0"
+                            width="96"
+                            height="96"
+                        >
+                            <path d="M29.5 48Q48 26 66.5 48Q48 70 29.5 48Z" fill="white" />
+                            <path
+                                d="M41 48H55M44 44v8M52 44v8"
+                                stroke="black"
+                                stroke-width="2.6"
+                                stroke-linecap="round"
+                            />
+                        </mask>
+                        <rect
+                            x="24"
+                            y="30"
+                            width="48"
+                            height="36"
+                            fill="var(--ot-mark-starter, #ffb224)"
+                            mask="url(#otg-b)"
+                        /></svg
+                    ><b>Handcuff</b> <span>guide</span></a
+                >
+                <nav class="site-row" aria-label="Handcuff pages">
                     <a href="/app/league/">League</a>
                     <a href="/app/">Draft</a>
                     <a href="/app/board/">Prep</a>
                     <a href="/app/stats/">Results</a>
                     <a href="/app/guide/" aria-current="page">Guide</a>
                 </nav>
-            </details>
+                <details class="site-fold">
+                    <summary>Menu</summary>
+                    <nav aria-label="Handcuff pages">
+                        <a href="/app/league/">League</a>
+                        <a href="/app/">Draft</a>
+                        <a href="/app/board/">Prep</a>
+                        <a href="/app/stats/">Results</a>
+                        <a href="/app/guide/" aria-current="page">Guide</a>
+                    </nav>
+                </details>
+            </div>
         </header>
         <main>
-            <h1>OnTheClock user guide</h1>
+            <h1>Handcuff user guide</h1>
             <p class="updated">Last updated December 23, 2026.</p>
             <p>
-                OnTheClock helps you draft in fantasy football on Sleeper and ESPN. While you draft,
+                Handcuff helps you draft in fantasy football on Sleeper and ESPN. While you draft,
                 it guesses who the other managers will take before your next turn, and tells you who
                 to take now. Before the draft you can practice, value your keepers and print a
                 backup sheet; during the season the League page looks back at your league's moves.
@@ -210,23 +384,25 @@
 
             <h2 id="install">1. Install it</h2>
             <p>
-                OnTheClock is an extension for Google Chrome (Edge, Brave and other Chrome-based
-                browsers work too) on a computer. You get it as a zip file from the person who
-                invited you.
+                Handcuff is an extension for Google Chrome (Edge, Brave and other Chrome-based
+                browsers work too) on a computer. Download it as a zip file from
+                <a href="/app/extension/">the extension page</a> (on a phone, that page lets you
+                send the link to your computer). It is only needed for ESPN leagues and ESPN draft
+                rooms.
             </p>
             <ol>
                 <li>
-                    Unzip it, and keep the <strong>OnTheClock-…</strong> folder somewhere it will
-                    stay, such as Documents. Chrome runs the extension from that folder.
+                    Download and unzip it, and keep the <strong>Handcuff-…</strong> folder somewhere
+                    it will stay, such as Documents. Chrome runs the extension from that folder.
                 </li>
                 <li>In Chrome, go to <strong>chrome://extensions</strong>.</li>
                 <li>Switch on <strong>Developer mode</strong> (top right).</li>
                 <li>
-                    Click <strong>Load unpacked</strong> and choose the OnTheClock folder (the one
+                    Click <strong>Load unpacked</strong> and choose the Handcuff folder (the one
                     with manifest.json in it).
                 </li>
                 <li>
-                    Optional: pin OnTheClock from the puzzle piece next to the address bar, so its
+                    Optional: pin Handcuff from the puzzle piece next to the address bar, so its
                     button is always there.
                 </li>
             </ol>
@@ -239,17 +415,20 @@
             <p>
                 New features in the draft panel need the new extension. When you get a new zip,
                 unzip it, replace the old folder's contents with the new folder's, then on
-                chrome://extensions click the round reload arrow on OnTheClock, and reload any open
+                chrome://extensions click the round reload arrow on Handcuff, and reload any open
                 draft page. You stay signed in. The web pages (League, Practice, Keepers and the
-                rest) update by themselves.
+                rest) update by themselves. A copy installed this way is not updated by Chrome: a
+                day after a newer one is ready, its toolbar button shows a <strong>!</strong> and
+                its settings page says to download the new zip from
+                <a href="/app/extension/">the extension page</a>.
             </p>
 
             <h2 id="sign-in">2. Sign in and check your setup</h2>
             <p>
-                Right after you install it, OnTheClock opens its settings page. You can open it
-                again any time from its button in the toolbar. In the season, your ESPN league page
-                works as well as a draft room: open it and a note in the corner says whether
-                OnTheClock read the league.
+                Right after you install it, Handcuff opens its settings page. You can open it again
+                any time from its button in the toolbar. In the season, your ESPN league page works
+                as well as a draft room: open it and a note in the corner says whether Handcuff read
+                the league.
             </p>
             <figure>
                 <img
@@ -285,7 +464,7 @@
             <h2 id="draft">3. In the draft room</h2>
             <p>
                 Open your draft room as you normally would. The panel appears on the right side of
-                the page by itself. Mock drafts work too, and are the best way to try OnTheClock
+                the page by itself. Mock drafts work too, and are the best way to try Handcuff
                 before your real draft.
             </p>
             <ul>
@@ -371,7 +550,11 @@
                 </li>
                 <li>
                     <strong>Best pick now</strong> is the player who adds the most to your team if
-                    you take him now, with the reasons in plain words.
+                    you take him now, with the reasons in plain words. When the players just behind
+                    him are too close to tell apart (within 3 points a season for the check of the
+                    whole draft, 1 point for a quick answer), the card says
+                    <strong>Toss-up with</strong> and their names: any of them is a good pick, so
+                    choose on what you know that the numbers don't.
                 </li>
                 <li>
                     <strong>Team value</strong> is how much the pick adds to your team's season, in
@@ -415,7 +598,7 @@
                 The teams that pick before your next turn: what they have drafted, who is likely on
                 autopick, and the likeliest picks of the team on the clock. If you know a manager is
                 away (or there in person), press <strong>On autopick</strong> or
-                <strong>Here</strong> on their row; <strong>Auto</strong> lets OnTheClock judge from
+                <strong>Here</strong> on their row; <strong>Auto</strong> lets Handcuff judge from
                 their picks. In a league with past drafts, each manager's habits from those drafts
                 show under their name.
             </p>
@@ -459,14 +642,14 @@
 
             <h2 id="phone">5. On a phone</h2>
             <p>
-                For a Sleeper draft on a phone, open OnTheClock on the web, sign in (or enter your
+                For a Sleeper draft on a phone, open Handcuff on the web, sign in (or enter your
                 access key), and paste the draft's link. Both boxes need to be filled before
                 <strong>Follow the draft</strong> remembers your key. You get the same panel, full
                 screen.
             </p>
             <p>
                 For an ESPN draft, join the draft room on your computer with the extension on, then
-                open OnTheClock on the web on your phone, signed in to the same account (or with the
+                open Handcuff on the web on your phone, signed in to the same account (or with the
                 same access key). <strong>Your ESPN draft is live. Follow it</strong> appears above
                 the Sleeper box: tap your league. If you reload the draft room, the phone finds the
                 draft again by itself. The computer must stay open in the draft room: the phone gets
@@ -476,7 +659,7 @@
                 If your draft doesn't appear, press <strong>Look again</strong>. If the phone stops
                 getting picks, reload the page and tap your league again.
             </p>
-            <p><a href="/app/">Open OnTheClock on the web</a></p>
+            <p><a href="/app/">Open Handcuff on the web</a></p>
             <figure class="panel">
                 <img
                     loading="lazy"
@@ -494,17 +677,34 @@
                 The menu at the top has five links: League, Draft, Prep, Results and Guide. Prep and
                 Results are groups: each page in them is still its own page, and a row of links
                 under the header moves between them. A footer has the rest (Dynasty trades, your
-                account, privacy and terms). Pages that use your account ask you to sign in, or for
-                your access key, the first time.
+                account, privacy and terms). Pages that use your account show a
+                <strong>Sign in with Google</strong> button (use the Google account you were invited
+                with), with "Use an access key instead" under it, and bring you back to the same
+                page after. A browser sign-in ends after 30 days unused, so you may see it again
+                later.
             </p>
             <h3>Prep</h3>
+            <p>
+                Board, Practice, Keepers, Scouting and Sheet share one
+                <strong>Your league</strong> box at the top, so you set the league once. Press
+                <strong>Change</strong> to edit it, or open <strong>Fill in from a league</strong>:
+                <strong>Use ESPN league…</strong> for a league the extension has read (it also fills
+                in your draft spot from ESPN's draft order), or a Sleeper league's link or username.
+                If the box says a league's settings were not read, press
+                <strong>Fill in from this league</strong>. Where your draft spot isn't known, the
+                Sheet says it is made for pick 1.
+            </p>
             <ul>
                 <li>
                     <a href="/app/board/">Prep board</a>: before the draft, every player in value
                     tiers for your scoring and league size, the players the room takes much earlier
                     or later than our value (sleepers and overvalued), whose ADP has moved in the
                     last week, and your own tags and notes, which show as badges in the draft panel.
-                    It asks for settings only, never a league link.
+                    The <strong>My notes</strong> tab can
+                    <strong>Save my notes to a file</strong> and
+                    <strong>Load notes from a file</strong>, so they survive if the server's copy is
+                    ever lost. Under <strong>Your league</strong>, a <strong>Get ready</strong>
+                    list shows what is done and what is left before your draft.
                 </li>
                 <li>
                     <a href="/app/practice/">Practice</a>: draft a whole league, snake or auction,
@@ -585,19 +785,27 @@
                 every tab then uses that league, and its name stays on top. To change it, press
                 <strong>Switch league</strong>. For ESPN, open your league on ESPN (your team or the
                 league home) in Chrome with the extension signed in; it sends the league to
-                OnTheClock, and a note in the corner of the ESPN page says so. If you open the
-                league before signing in to the extension, the note says to sign in, and the league
-                is sent as soon as you do. The OnTheClock toolbar button on a league page says when
-                the league was last read. Unless it says otherwise, every number is
+                Handcuff, and a note in the corner of the ESPN page says so. If you open the league
+                before signing in to the extension, the note says to sign in, and the league is sent
+                as soon as you do. The Handcuff toolbar button on a league page says when the league
+                was last read. Unless it says otherwise, every number is
                 <strong>starting-lineup points</strong>: what a team's best lineup scored, with an
                 open spot filled by a typical waiver pickup.
             </p>
             <p>
-                The buttons under the league name are <strong>Lineup</strong>,
-                <strong>Waivers</strong>, <strong>Trades</strong> (the trade analyzer) and
-                <strong>More</strong>. More opens a list of the other pages in two groups, the race
-                for the title and looking back, each with a line on what it answers; pick one and
-                press <strong>‹ More</strong> to go back to the list. The page opens on Lineup.
+                The buttons under the league name are <strong>This week</strong>,
+                <strong>Lineup</strong>, <strong>Waivers</strong>, <strong>Trades</strong> (the
+                trade analyzer) and <strong>More</strong>. More opens a list of the other pages in
+                two groups, the race for the title and looking back, each with a line on what it
+                answers; pick one and press <strong>‹ More</strong> to go back to the list. The page
+                opens on This week.
+            </p>
+            <p>
+                Before a league's draft, or once its season is over, the This week, Lineup, Waivers
+                and Trades buttons show a card instead. Before the draft it is
+                <strong>Your draft hasn't happened yet</strong>, with
+                <strong>Follow this league's draft</strong> (Sleeper) and
+                <strong>Practice in this league</strong>. The tabs start working with week 1.
             </p>
             <p>
                 An ESPN league's rosters and projections are from the last time you opened it on
@@ -621,6 +829,15 @@
                     for you.
                 </li>
                 <li>
+                    <strong>This week</strong>: everything to do now on one screen, from the Lineup
+                    and Waivers pages: lineup fixes and changes first, then up to three pickups and
+                    a defense to stream, each with its points and, for lineup changes, the kickoff
+                    to beat. It adds no advice of its own: each row opens the page it came from. A
+                    pickup that would drop a player a lineup change starts is left off, and the page
+                    says to see Waivers. Under the list, the Lineup and the Waivers there is a link
+                    to your league's team page on ESPN or Sleeper, where you make the change.
+                </li>
+                <li>
                     <strong>Lineup</strong>: your chance to beat this week's opponent, any empty or
                     injured starter, and the changes to make. A riskier or safer player is suggested
                     only when that really raises your chance. Once games start it counts the real
@@ -628,7 +845,10 @@
                     are estimates, and it never changes your lineup. At a game with rain forecast,
                     quarterbacks, receivers and tight ends count for 10% less (running backs 5%),
                     and a note on the tab says so. It only tips a close call; rain at an indoor game
-                    or a roof that is closed changes nothing.
+                    or a roof that is closed changes nothing. In a Sleeper league with auto-subs on,
+                    an <strong>Auto-subs</strong> card names whom to put in for a Questionable
+                    starter, so he goes in by himself if the starter is ruled out. You set it in
+                    Sleeper's phone app: Handcuff can't see which subs you have already named.
                 </li>
                 <li>
                     <strong>Trades and pickups</strong>: every trade and pickup, graded by replaying
@@ -645,8 +865,8 @@
                 </li>
                 <li>
                     <strong>Luck</strong>: a team's real wins minus the wins its scores earned,
-                    where each week a team's score is played against every other team's (all-play).
-                    Positive means the schedule handed it wins its scores didn't earn.
+                    where each week a team's score is played against every other team's. Positive
+                    means the schedule handed it wins its scores didn't earn.
                 </li>
                 <li>
                     <strong>Season recap</strong>: awards such as best and worst trade, best pickup,
@@ -674,8 +894,9 @@
                     draft slots returned across the league; an average draft is a B.
                 </li>
                 <li>
-                    <strong>Power rankings</strong>: teams ranked by all-play (how many of the other
-                    teams each would have beaten each week), with recent weeks counting more.
+                    <strong>Power rankings</strong>: teams ranked by their record against everyone
+                    (how many of the other teams each would have beaten each week), with recent
+                    weeks counting more.
                 </li>
                 <li>
                     <strong>Trade analyzer</strong>: pick the players each team would give and see
@@ -688,15 +909,15 @@
 
             <h3 id="guillotine">Guillotine leagues</h3>
             <p>
-                OnTheClock recognizes an ESPN guillotine (Knockout) league. What if, Luck,
-                Rivalries, Playoff odds, Power rankings and Trade analyzer need head-to-head games,
-                so they say they don't apply. The waiver moves do not yet allow for teams being
-                eliminated, so don't rely on their bids in this format.
+                Handcuff recognizes an ESPN guillotine (Knockout) league. What if, Luck, Rivalries,
+                Playoff odds, Power rankings and Trade analyzer need head-to-head games, so they say
+                they don't apply. The waiver moves do not yet allow for teams being eliminated, so
+                don't rely on their bids in this format.
             </p>
 
             <h2 id="alerts">8. Phone alerts</h2>
             <p>
-                OnTheClock can send a message to your phone shortly before a kickoff, only when your
+                Handcuff can send a message to your phone shortly before a kickoff, only when your
                 lineup needs a change: a starter who is out or on a bye, or a swap worth a point or
                 more. The one other message says a league couldn't be read and its lineup wasn't
                 checked, so silence means nothing needed doing. It works for Sleeper and ESPN
@@ -710,7 +931,8 @@
                 <li>
                     iPhone or iPad only: Apple only allows alerts from an app on your Home Screen.
                     The <strong>Phone alerts</strong> card shows the steps: Share, Add to Home
-                    Screen, then open OnTheClock from there and sign in again.
+                    Screen, then open Handcuff from there. It opens on the League page: press
+                    <strong>Sign in with Google</strong> there and you come back to the same page.
                 </li>
                 <li>
                     Press <strong>Turn on alerts</strong>. That one tap also switches on
@@ -794,7 +1016,7 @@
             <h2 id="trouble">10. If something is wrong</h2>
             <ul>
                 <li>
-                    <strong>No panel on the page.</strong> Click OnTheClock's toolbar button on that
+                    <strong>No panel on the page.</strong> Click Handcuff's toolbar button on that
                     page. The settings page says whether you're in a draft room and, if not, where
                     to find it. Then click Check my setup and reload the draft page.
                 </li>
@@ -808,7 +1030,7 @@
                     tries again by itself; check your internet connection, or press Try again.
                 </li>
                 <li>
-                    <strong>"Reload needed".</strong> OnTheClock was updated. Reload the draft page.
+                    <strong>"Reload needed".</strong> Handcuff was updated. Reload the draft page.
                 </li>
                 <li>
                     <strong>"Not found".</strong> Check you are on the draft's own page, or that the
@@ -823,7 +1045,11 @@
                     Enter takes first; <strong>Undo</strong> takes the last pick back). The panel on
                     that page gives its advice on the board you make. Your picks are also kept in
                     this browser, so if the server restarts the page offers to start again from
-                    them. Snake drafts only.
+                    them. Snake drafts only. If the panel says <strong>Behind</strong> for 20
+                    seconds, tap <strong>Go on by hand</strong> instead: it opens Practice in a new
+                    tab with the board the server already has, so you don't type the earlier picks,
+                    and the live draft keeps running. The picks you enter there are not kept in this
+                    browser: after a server restart, tap <strong>Go on by hand</strong> again.
                 </li>
                 <li>
                     <strong>The server is down on draft night.</strong> The panel reconnects by
@@ -844,7 +1070,7 @@
             </p>
             <h2 id="your-data">Your data</h2>
             <p>
-                OnTheClock only reads your draft and league pages, and never your Sleeper or ESPN
+                Handcuff only reads your draft and league pages, and never your Sleeper or ESPN
                 password. The <a href="/app/privacy/">privacy policy</a> says what it keeps and why,
                 and the <a href="/app/terms/">terms of use</a> cover the rest. To see what is kept
                 for your account, or to delete all of it, open
@@ -852,7 +1078,7 @@
                 <strong>Remove</strong> on it at chrome://extensions.
             </p>
         </main>
-        <footer class="site-foot" aria-label="More OnTheClock pages">
+        <footer class="site-foot" aria-label="More Handcuff pages">
             <a href="/app/dynasty/">Dynasty trades</a>
             <a href="/app/account/">Account</a>
             <a href="/app/privacy/">Privacy</a>

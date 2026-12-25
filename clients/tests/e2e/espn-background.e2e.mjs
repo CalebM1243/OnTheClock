@@ -4,7 +4,7 @@
 //   npm run build:extension && node tests/e2e/espn-background.e2e.mjs
 //
 // A stand-in for lm-api-reads.fantasy.espn.com (HTTPS, a throwaway certificate, reached
-// through --host-resolver-rules) and a stand-in for OnTheClock's server. The test opens
+// through --host-resolver-rules) and a stand-in for Handcuff's server. The test opens
 // a league page, closes the tab, rings the worker's alarm and checks that the server gets
 // a fresh snapshot, and that the worker's own request to ESPN carried the login cookie
 // (Chrome adds it because of the host permission). The same again after the extension
@@ -148,7 +148,7 @@ async function main() {
     );
     await new Promise((resolve) => espn.listen(0, "127.0.0.1", resolve));
 
-    // The stand-in OnTheClock server: takes the posts and says yes.
+    // The stand-in Handcuff server: takes the posts and says yes.
     const posts = [];
     const ours = httpServer((request, response) => {
         const chunks = [];

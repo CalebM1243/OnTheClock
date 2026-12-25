@@ -186,9 +186,7 @@ function p(name: string, extra: Partial<LineupPlayerOut> = {}): LineupPlayerOut 
     high: 18,
     locked: false,
     rain: false,
-    scored: null,
     counted: null,
-    kickoff: null,
     ...extra,
   };
 }
@@ -222,8 +220,6 @@ const BASE: LineupOut = {
   closeCalls: [],
   best: [{ slot: "WR", player: p("Starter") }],
   projectionsAt: "2026-12-15T12:00:00Z",
-  survive: null,
-  live: null,
   rainPending: false,
 };
 
@@ -363,11 +359,11 @@ function moveText(addable: WaiverMove["addable"]): string {
 
 describe("why a move's points come later", () => {
   it("blames a started game only when the player could be added", () => {
-    expect(moveText("now")).toContain("from next week (Cal Pickup's game has started)");
-    expect(moveText("unknown")).toContain("from next week (Cal Pickup's game has started)");
+    expect(moveText("now")).toContain("From next week (Cal Pickup's game has started)");
+    expect(moveText("unknown")).toContain("From next week (Cal Pickup's game has started)");
     for (const locked of ["claim", "no"] as const) {
       const text = moveText(locked);
-      expect(text).toContain(" · from next week");
+      expect(text).toContain("From next week");
       expect(text).not.toContain("game has started");
     }
   });

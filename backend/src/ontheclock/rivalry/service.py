@@ -31,6 +31,8 @@ class LeagueRivalries:
     """The person's own team, when the platform told us (ESPN's page does)."""
     team_names: Mapping[int, str] = field(default_factory=dict)
     """Team number -> the name its manager gave it; teams without one show as "Team N"."""
+    latest_season: int = 0
+    """The newest season with a game played (ESPN only; 0: not known)."""
 
 
 @dataclass(frozen=True)

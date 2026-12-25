@@ -1,0 +1,558 @@
+/**
+ * The "This week" tab: everything to do now on one screen, built from the two answers the
+ * Lineup and Waivers tabs already read (this-week.ts). Each part shows as soon as it
+ * arrives; if one fails the other still shows and the page says which is missing. Nothing
+ * here is new advice, and each row opens the tab it came from.
+ */
+import { GoLink, type Go } from "./GoLink";
+import type { ComponentChildren, JSX } from "preact";
+import { useEffect, useState } from "preact/hooks";
+
+import type { LineupOut, WaiverAdvice } from "../core/api.gen";
+import { BestLineupTable } from "./BestLineup";
+import { PicturesFrom } from "./pics";
+import { Half, PlayerRow } from "./PlayerRow";
+import { MatchupCard } from "./MatchupCard";
+import { RAIN_RETRY_MS, ReadAt } from "./Lineup";
+import { loadLineup, type LoadedLineup } from "./lineup-load";
+import { Loading } from "./Loading";
+import { Freshness, useLiveRead, type Fresh, type LiveRead } from "./keep-current";
+import { isOld } from "./age";
+import { ageText, loadAdvice, loadChoice, loadEspnAdvice, type Failure, type Loaded } from "./load";
+import { NoLeague, useChosenLeague } from "./Moves";
+import { NeedsKey } from "./NeedsKey";
+import { Sure } from "./Sure";
+import { About } from "../site/About";
+import { Stale } from "./Stale";
+import {
+  changeCount,
+  irJobs,
+  LEAGUE_OVER,
+  lineupJobs,
+  nothingToDo,
+  pickupJobs,
+  type Job,
+  type Pickups,
+} from "./this-week";
+import { SEASON_OVER_START } from "./season-over";
+import type { LeagueTab, TabProps } from "./types";
+import { WEEK_CSS } from "./week.styles";
+import { autoRefreshMs, lookAgainText, LockNote } from "./Waivers";
+
+/** Both answers, each as it arrives (null while it is on the way), each kept current the
+ * way the Lineup and Waivers tabs are: read again when the phone wakes and every few minutes. */
+function useAnswers(props: TabProps, leagueId: string) {
+  const { serverUrl, fetch, token, platform, storage, now } = props;
+  const username = platform === "sleeper" ? (loadChoice(storage)?.username ?? null) : null;
+  const key = [serverUrl, token, platform, leagueId, username ?? ""].join("\u0000");
+  const lineup = useLiveRead<LoadedLineup>({
+    key,
+    read: () => loadLineup(fetch, serverUrl, token, platform, leagueId, username),
+    now,
+    replaces: (answer) => answer.kind !== "problem",
+  });
+  const advice = useLiveRead<Loaded>({
+    key,
+    read: (refresh) =>
+      platform === "espn" || username === null
+        ? loadEspnAdvice(fetch, serverUrl, token, leagueId)
+        : loadAdvice(fetch, serverUrl, token, leagueId, username, undefined, refresh),
+    now,
+    pace: (shown) => (shown.kind === "ok" ? autoRefreshMs(shown.advice) : null),
+  });
+  useRainRetry(lineup);
+  const again = (): void => {
+    lineup.refresh();
+    advice.refresh();
+  };
+  return { lineup, advice, again };
+}
+
+/** The rain forecast was still being read: ask once more, by itself, in a few seconds,
+ * as the Lineup tab does, so a row here does not differ from its tab. */
+function useRainRetry(read: LiveRead<LoadedLineup>): void {
+  const { loaded, ask } = read;
+  const pending = loaded?.kind === "ok" && loaded.lineup.rainPending;
+  const [asked, setAsked] = useState(false);
+  useEffect(() => {
+    if (!pending || asked) return undefined;
+    let live = true;
+    const timer = setTimeout(() => {
+      // "skipped": another read was under way; its answer carries the rain too.
+      void ask().then((result) => {
+        if (live && result !== "skipped") setAsked(true);
+      });
+    }, RAIN_RETRY_MS);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [pending, asked, ask, loaded]);
+}
+
+/** A lineup change or a pickup; the whole row opens the tab it came from. */
+function JobRow(props: { readonly job: Job; readonly onOpen: (id: string) => void }): JSX.Element {
+  const { job } = props;
+  const alone = job.points === null;
+  const status = job.status === null ? null : <span class="otl-job-status"> {job.status}</span>;
+  const words = (text: string, mine: boolean): JSX.Element => (
+    <>
+      {text}
+      {mine && status}
+    </>
+  );
+  return (
+    <li>
+      <button type="button" class="otl-job" onClick={() => props.onOpen(job.from)}>
+        <PlayerRow
+          first={
+            <Half
+              player={job.who?.player ?? null}
+              points={job.who?.points ?? null}
+              text={words(job.title, alone)}
+            />
+          }
+          second={
+            job.detail === null ? null : (
+              <Half
+                player={job.other?.player ?? null}
+                points={job.other?.points ?? null}
+                text={words(job.detail, !alone)}
+                out
+              />
+            )
+          }
+          by={[[job.moves, job.by].filter((part) => part !== null).join(" · ")]}
+          points={job.points}
+          span={job.span}
+        />
+      </button>
+    </li>
+  );
+}
+
+/** Grey shapes of what is coming, about its size, so the page does not jump when it lands. */
+function Shapes(props: { readonly rows: number }): JSX.Element {
+  return (
+    <div class="otl-shapes" aria-hidden="true">
+      {Array.from({ length: props.rows }, (_, i) => (
+        <div key={i} class="otl-shape-row">
+          <i class="otl-shape-face" />
+          <i class="otl-shape-words" />
+          <i class="otl-shape-num" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Nothing has arrived yet: the matchup and the jobs as shapes, and the sentence below. */
+function FirstLoad(props: { readonly onAgain: () => void }): JSX.Element {
+  return (
+    <div class="otl-weekpage">
+      <div class="ots-card otl-match otl-shapes" aria-hidden="true">
+        <div class="otl-msides">
+          {["you", "them"].map((side) => (
+            <div key={side} class="otl-mside" data-you={side === "you"}>
+              <i class="otl-shape-face" />
+              <i class="otl-shape-num" />
+            </div>
+          ))}
+        </div>
+        <i class="otl-shape-bar" />
+      </div>
+      <section class="ots-card otl-week">
+        <Shapes rows={3} />
+        <Loading onAgain={props.onAgain}>Reading your lineup and waiver moves…</Loading>
+      </section>
+    </div>
+  );
+}
+
+/** A part still on the way, or one that could not be read: the other part still shows. */
+function Missing(props: {
+  readonly name: string;
+  readonly loaded: Loaded | LoadedLineup | null;
+  readonly onAgain: () => void;
+}): JSX.Element | null {
+  const { loaded } = props;
+  if (loaded === null) {
+    return (
+      <>
+        <Shapes rows={2} />
+        <Loading>{`Reading your ${props.name}…`}</Loading>
+      </>
+    );
+  }
+  if (loaded.kind === "ok") return null;
+  const why = loaded.kind === "problem" ? loaded.message : "";
+  return (
+    <div class="ots-status otl-missing">
+      <p role="alert">{`The ${props.name} part is missing. ${why}`.trim()}</p>
+      <button type="button" class="ot-btn" onClick={props.onAgain}>
+        Try again
+      </button>
+    </div>
+  );
+}
+
+/** A knocked-out team has no seats: its own line says why, not an empty list. */
+function outLine(lineup: LineupOut): string {
+  return lineup.noOdds ?? lineup.notes[0] ?? "Your team has no lineup to set this week.";
+}
+
+/** A league whose season has ended: what is still worth opening. */
+function SeasonOver(props: {
+  readonly message: string;
+  readonly onOpen: (id: string) => void;
+}): JSX.Element {
+  return (
+    <section class="ots-card otl-calm" aria-labelledby="otl-over-title">
+      <CalmMark kind="flag" />
+      <h2 id="otl-over-title">That's the season</h2>
+      <p>{props.message}</p>
+      <button
+        type="button"
+        class="ot-btn"
+        data-kind="primary"
+        onClick={() => props.onOpen("recap")}
+      >
+        See your season recap
+      </button>
+    </section>
+  );
+}
+
+/** The small drawing over a page with nothing to do. */
+function CalmMark(props: { readonly kind: "check" | "flag" }): JSX.Element {
+  return (
+    <span class="otl-calm-mark" data-kind={props.kind} aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor">
+        <path
+          d={props.kind === "check" ? "M5 12.5l4.5 4.5L19 7.5" : "M6 21V4h12l-3 4 3 4H6"}
+          stroke-width="2.4"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </svg>
+    </span>
+  );
+}
+
+/** What replaces the whole tab: a key to enter, an old ESPN read, or a finished season. */
+function blocked(
+  lineup: LoadedLineup | null,
+  advice: Loaded | null,
+  onAgain: () => void,
+  onOpen: (id: string) => void,
+): JSX.Element | null {
+  if (lineup === null && advice === null) return <FirstLoad onAgain={onAgain} />;
+  const failed = [lineup, advice].filter((r) => r !== null && r.kind !== "ok") as Failure[];
+  const key = failed.find((f) => f.kind === "needs-key");
+  if (key?.kind === "needs-key") return <NeedsKey wrongKey={key.wrongKey} />;
+  const stale = failed.find((f) => f.kind === "stale");
+  if (stale?.kind === "stale" && stale.message.startsWith(SEASON_OVER_START))
+    return <SeasonOver message={stale.message} onOpen={onOpen} />;
+  if (stale?.kind === "stale")
+    return (
+      <Stale
+        message={stale.message}
+        onAgain={stale.over === true || stale.waiting === true ? undefined : onAgain}
+      />
+    );
+  return null;
+}
+
+/** What goes with the pickup rows: the refresh reminder, the ones left out, the rest. */
+function PickupNotes(props: {
+  readonly picked: Pickups;
+  readonly onOpen: (id: string) => void;
+}): JSX.Element {
+  const { picked } = props;
+  return (
+    <>
+      {picked.leftOut > 0 && (
+        <p class="otl-note">
+          See Waivers for{" "}
+          {picked.leftOut === 1 ? "one more pickup" : `${picked.leftOut} more pickups`}.
+        </p>
+      )}
+      {picked.more > 0 && (
+        <button type="button" class="ot-btn" onClick={() => props.onOpen("waivers")}>
+          All pickups
+        </button>
+      )}
+    </>
+  );
+}
+
+/** The title of the jobs, and the reason a knocked-out team has nothing to do. */
+function Head(props: {
+  readonly week: number | undefined;
+  readonly mine: LineupOut | null;
+}): JSX.Element {
+  const { mine } = props;
+  return (
+    <>
+      <h2 id="otl-week-title">
+        {props.week === undefined ? "This week" : `Do now, week ${props.week}`}
+      </h2>
+      {mine !== null && mine.best.length === 0 && <p class="otl-note">{outLine(mine)}</p>}
+    </>
+  );
+}
+
+/** The rows under one small heading, left out when it is the only group. */
+function Group(props: {
+  readonly name: string | null;
+  readonly jobs: readonly Job[];
+  readonly onOpen: (id: string) => void;
+  readonly children?: ComponentChildren;
+}): JSX.Element {
+  return (
+    <>
+      {props.name !== null && <h3 class="otl-group">{props.name}</h3>}
+      <ul class="otl-jobs">
+        {props.jobs.map((job) => (
+          <JobRow key={job.key} job={job} onOpen={props.onOpen} />
+        ))}
+      </ul>
+      {props.children}
+    </>
+  );
+}
+
+/** Who must leave injured reserve (first, so it needs no name), the lineup jobs, then the
+ * pickups, each under its name. */
+function Rows(props: {
+  readonly w: Work;
+  readonly go?: Go;
+  readonly onOpen: (id: string) => void;
+}): JSX.Element {
+  const { w, onOpen } = props;
+  const pickups = w.picked?.pickups ?? [];
+  const groups = [
+    { name: null, jobs: w.ir },
+    { name: "Your lineup", jobs: w.jobs },
+    { name: "Pickups", jobs: pickups },
+  ].filter((group) => group.jobs.length > 0);
+  // The one link to the site stands under what it is for: the lineup, else the last group.
+  const linked = groups.find((group) => group.jobs === w.jobs) ?? groups[groups.length - 1];
+  return (
+    <>
+      {groups.map((group) => (
+        <Group
+          key={group.name ?? "first"}
+          name={groups.length > 1 ? group.name : null}
+          jobs={group.jobs}
+          onOpen={onOpen}
+        >
+          {group === linked && <GoLink go={props.go} what="lineup" />}
+        </Group>
+      ))}
+      {w.picked !== null && <PickupNotes picked={w.picked} onOpen={onOpen} />}
+    </>
+  );
+}
+
+/** The next time to look, what to know first, and the fold that explains the rest. */
+function Foot(props: {
+  readonly mine: LineupOut | null;
+  readonly theirs: WaiverAdvice | null;
+  readonly platform: TabProps["platform"];
+  readonly now: number;
+  /** A pickup is listed above. */
+  readonly pickups: boolean;
+}): JSX.Element {
+  const { mine, theirs } = props;
+  const again = theirs?.lookAgain ?? null;
+  return (
+    <div class="otl-foot">
+      {again !== null && <p class="otl-window">{lookAgainText(again)}</p>}
+      {mine?.notes.map((note) => (
+        <p key={note} class="otl-note">
+          {note}
+        </p>
+      ))}
+      {theirs !== null && <LockNote hold={theirs.lockHold} platform={props.platform} />}
+      {theirs?.guillotine?.over === true && <p class="otl-note">{LEAGUE_OVER}</p>}
+      <AboutWeek {...props} />
+    </div>
+  );
+}
+
+/** How old the numbers are, how sure we are, and the rest that explains the tab. */
+function AboutWeek(props: Parameters<typeof Foot>[0]): JSX.Element {
+  const { mine, theirs } = props;
+  const lateBid =
+    theirs === null ? null : theirs.moves.some((move) => typeof move.weeksLeft === "number");
+  return (
+    <About age={ageText((mine ?? theirs)?.projectionsAt ?? null, props.now)}>
+      <Sure lineup={mine} lateBid={lateBid} platform={props.platform} />
+      {mine !== null && <ReadAt lineup={mine} platform={props.platform} />}
+      {theirs?.lookAgain && <p>Late news often changes this: look again then.</p>}
+      {props.pickups && <p>Refresh after you make a pickup: your lineup may change.</p>}
+    </About>
+  );
+}
+
+const weekOf = (mine: LineupOut | null, theirs: WaiverAdvice | null): number | undefined =>
+  (mine ?? theirs)?.week;
+
+/** What the two answers come to, so far. */
+function workOut(lineup: LoadedLineup | null, advice: Loaded | null) {
+  const mine = lineup?.kind === "ok" ? lineup.lineup : null;
+  const theirs = advice?.kind === "ok" ? advice.advice : null;
+  const jobs = mine === null ? [] : lineupJobs(mine, theirs);
+  const ir = theirs === null ? [] : irJobs(theirs);
+  // A pickup is checked against the lineup changes, so it waits for the lineup's answer.
+  const picked = theirs !== null && lineup !== null ? pickupJobs(theirs, mine) : null;
+  return {
+    mine,
+    theirs,
+    picked,
+    changes: mine === null ? 0 : changeCount(mine),
+    ir,
+    jobs,
+    count: ir.length + jobs.length + (picked?.pickups.length ?? 0),
+    week: weekOf(mine, theirs),
+    waiting: theirs !== null && lineup === null,
+  };
+}
+
+type Work = ReturnType<typeof workOut>;
+
+export function ThisWeekView(props: {
+  readonly lineup: LoadedLineup | null;
+  readonly advice: Loaded | null;
+  readonly platform: TabProps["platform"];
+  /** What to say when an answer on screen may be older than it looks (`Freshness`). */
+  readonly notice?: JSX.Element;
+  /** The league's id, for the link to where the changes are made. */
+  readonly leagueId?: string;
+  readonly onOpen: (id: string) => void;
+  readonly onAgain: () => void;
+  readonly now: number;
+}): JSX.Element {
+  const { lineup, advice } = props;
+  const go =
+    props.leagueId === undefined
+      ? undefined
+      : { platform: props.platform, leagueId: props.leagueId };
+  const instead = blocked(lineup, advice, props.onAgain, props.onOpen);
+  if (instead !== null) return instead;
+  const w = workOut(lineup, advice);
+  const best = w.mine !== null && w.mine.best.length > 0 ? w.mine : null;
+  return (
+    <div class="otl-weekpage" data-wide={best !== null}>
+      {w.mine !== null && (
+        <MatchupCard
+          lineup={w.mine}
+          changes={w.changes}
+          aside={
+            isOld(w.mine.projectionsAt, props.now) ? (
+              <span class="otl-note">Projections {ageText(w.mine.projectionsAt, props.now)}</span>
+            ) : null
+          }
+        />
+      )}
+      <div class="otl-weekmain">
+        <section class="ots-card otl-week" aria-labelledby="otl-week-title">
+          <Head week={w.week} mine={w.mine} />
+          {props.notice}
+          <Rows w={w} onOpen={props.onOpen} {...(go ? { go } : {})} />
+          {w.waiting && <Loading>Checking pickups against your lineup…</Loading>}
+          <Missing name="lineup" loaded={lineup} onAgain={props.onAgain} />
+          <Missing name="waiver moves" loaded={advice} onAgain={props.onAgain} />
+          {nothingToDo(w.mine, w.theirs, w.count) && (
+            <div class="otl-calm">
+              <CalmMark kind="check" />
+              <p class="otl-week-nothing">Nothing to do right now.</p>
+            </div>
+          )}
+          <Foot
+            mine={w.mine}
+            theirs={w.theirs}
+            platform={props.platform}
+            now={props.now}
+            pickups={(w.picked?.pickups.length ?? 0) > 0}
+          />
+        </section>
+      </div>
+      {best !== null && (
+        <section class="ots-card otl-weekbest" aria-labelledby="otl-weekbest-title">
+          <h2 id="otl-weekbest-title">Best lineup</h2>
+          <BestLineupTable lineup={best} />
+        </section>
+      )}
+    </div>
+  );
+}
+
+function ThisWeekPanel(props: TabProps): JSX.Element {
+  const leagueId = useChosenLeague(props);
+  if (typeof leagueId !== "string") {
+    return (
+      <NoLeague
+        leagueId={leagueId}
+        platform={props.platform}
+        storage={props.storage}
+        token={props.token}
+      />
+    );
+  }
+  return <WeekLoaded {...props} leagueId={leagueId} />;
+}
+
+/** One "checking" line while either answer is being read again (with the older time), and a
+ * failure notice for each answer that could not be had, since those name different things. */
+function Notices(props: { readonly lineup: Fresh; readonly advice: Fresh }): JSX.Element {
+  const { lineup, advice } = props;
+  const times = [lineup.arrivedAt, advice.arrivedAt].filter((t): t is number => t !== null);
+  const checking = {
+    arrivedAt: times.length === 0 ? null : Math.min(...times),
+    checking: lineup.checking || advice.checking,
+    failed: false,
+    refresh: lineup.refresh,
+  };
+  return (
+    <>
+      <Freshness read={checking} what="" />
+      <Freshness
+        read={{ ...lineup, checking: false, failed: lineup.failed && !lineup.checking }}
+        what="a newer lineup"
+      />
+      <Freshness
+        read={{ ...advice, checking: false, failed: advice.failed && !advice.checking }}
+        what="newer moves"
+      />
+    </>
+  );
+}
+
+function WeekLoaded(props: TabProps & { readonly leagueId: string }): JSX.Element {
+  const { lineup, advice, again } = useAnswers(props, props.leagueId);
+  return (
+    <ThisWeekView
+      lineup={lineup.loaded}
+      advice={advice.loaded}
+      notice={<Notices lineup={lineup} advice={advice} />}
+      platform={props.platform}
+      leagueId={props.leagueId}
+      onOpen={props.onOpenTab ?? (() => undefined)}
+      onAgain={again}
+      now={props.now()}
+    />
+  );
+}
+
+export const thisWeekTab: LeagueTab = {
+  id: "week",
+  label: "This week",
+  css: WEEK_CSS,
+  panel: (props) => (
+    <PicturesFrom platform={props.platform}>
+      <ThisWeekPanel {...props} />
+    </PicturesFrom>
+  ),
+};

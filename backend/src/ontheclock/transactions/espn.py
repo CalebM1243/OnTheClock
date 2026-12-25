@@ -8,6 +8,7 @@ names: teams are numbers, players are ESPN's public ids and names.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
@@ -104,6 +105,17 @@ class HistoryPairing(ExtensionModel):
     away: Annotated[int, Field(ge=0, le=1000)]
 
 
+class HistoryBracketGame(ExtensionModel):
+    """One game of the league's winners bracket (never a consolation game)."""
+
+    week: Annotated[int, Field(ge=1, le=MAX_WEEKS)]
+    """ESPN's matchup period."""
+    home: Annotated[int, Field(ge=0, le=1000)]
+    away: Annotated[int, Field(ge=0, le=1000)] | None = None
+    """Absent: a bye."""
+    winner: Literal["HOME", "AWAY", "UNDECIDED"] = "UNDECIDED"
+
+
 class HistoryGame(HistoryPairing):
     home_score: Points
     away_score: Points
@@ -131,6 +143,16 @@ class EspnHistorySnapshot(ExtensionModel):
     )
     """Who plays whom in regular weeks not finished yet, no scores (absent from older
     extensions: the playoff odds draw those opponents at random)."""
+    bracket: Annotated[list[HistoryBracketGame], Field(max_length=MAX_TEAMS * 4)] = Field(
+        default_factory=list
+    )
+    """The winners bracket as ESPN plays it, so far (absent from older extensions: the
+    bracket is rebuilt from the seeds)."""
+    playoff_reseed: bool | None = None
+    playoff_round_weeks: Annotated[list[Annotated[int, Field(ge=1, le=4)]], Field(max_length=8)] = (
+        Field(default_factory=list)
+    )
+    """Scoring weeks in each playoff matchup period, first round first."""
     regular_weeks: Annotated[int, Field(ge=1, le=MAX_WEEKS)] | None = None
     playoff_teams: Annotated[int, Field(ge=1, le=MAX_TEAMS)] | None = None
     teams: Annotated[list[HistoryTeam], Field(max_length=MAX_TEAMS)] = Field(default_factory=list)
@@ -175,13 +197,14 @@ def kept_for_the_winter(snapshot: EspnHistorySnapshot, read_at: datetime) -> boo
     return season_is_over(snapshot, read_at)
 
 
-def espn_photo(player: str) -> str:
-    """ESPN's headshot for a player ("" for a defense, whose ids are negative)."""
-    return (
-        f"https://a.espncdn.com/i/headshots/nfl/players/full/{player}.png"
-        if player.isdecimal()
-        else ""
-    )
+def espn_about(snapshot: EspnHistorySnapshot) -> Callable[[str], tuple[str | None, str | None]]:
+    """Each player's position for the card. ESPN's history has no NFL team."""
+    positions = {
+        str(p.id): POSITIONS[p.default_position_id]
+        for p in snapshot.players
+        if p.default_position_id in POSITIONS
+    }
+    return lambda player: (positions.get(player), None)
 
 
 def team_names(snapshot: EspnHistorySnapshot) -> dict[int, str]:

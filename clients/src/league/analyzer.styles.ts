@@ -2,43 +2,53 @@
 export const ANALYZER_CSS = `
 .otl-trade-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
 @media (max-width: 640px) { .otl-trade-cols { grid-template-columns: minmax(0, 1fr); } }
-.otl-trade-team { margin: 0; padding: 12px; border: 1px solid var(--ot-line); border-radius: 12px; background: var(--ot-inset); min-width: 0; }
+.otl-trade-team { margin: 0; padding: 12px; border: 1px solid var(--ot-line); border-radius: var(--ot-radius-lg); background: var(--ot-inset); min-width: 0; }
 .otl-trade-team legend { padding: 0 6px; font-weight: 700; color: var(--ot-text); }
 .otl-trade-players { list-style: none; margin: 10px 0 0; padding: 0; max-height: 420px; overflow-y: auto; }
-.otl-trade-players label { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; min-height: 44px; padding: 4px 6px; border-radius: 8px; cursor: pointer; }
+.otl-trade-players label { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; min-height: 44px; padding: 4px 6px; border-radius: var(--ot-radius-md); cursor: pointer; }
 .otl-trade-players label:hover { background: var(--ot-raised); }
-.otl-trade-players input { width: 20px; height: 20px; accent-color: var(--ot-accent); }
+.otl-trade-players input { width: 20px; height: 20px; accent-color: var(--ot-accent-mark); }
 .otl-trade-players input:focus-visible { outline: 2px solid var(--ot-link); outline-offset: 2px; }
 .otl-trade-name { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; }
-.otl-trade-meta { color: var(--ot-muted); font-size: 13px; font-weight: 400; }
+.otl-trade-meta { color: var(--ot-muted); font-size: var(--ot-text-sm); font-weight: 400; }
 .otl-trade-pts { font-variant-numeric: tabular-nums; color: var(--ot-text-2); }
-.otl-analyze { margin-top: 14px; min-height: 44px; padding: 0 20px; border-radius: 10px; border: 0; background: var(--ot-accent); color: var(--ot-accent-ink); font: inherit; font-weight: 700; cursor: pointer; }
-.otl-find-offers { display: inline-flex; align-items: center; box-sizing: border-box; line-height: 1.2; margin: 0 0 6px 36px; min-height: 44px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--ot-accent); background: transparent; color: var(--ot-link); font: inherit; font-weight: 600; cursor: pointer; }
+.otl-analyze { margin-top: 14px; min-height: 44px; padding: 0 20px; border-radius: var(--ot-radius-md); border: 0; background: var(--ot-accent); color: var(--ot-accent-ink); font: inherit; font-weight: 700; cursor: pointer; }
+.otl-find-offers { display: inline-flex; align-items: center; box-sizing: border-box; line-height: 1.2; margin: 0 0 6px 36px; min-height: 44px; padding: 0 14px; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-accent-mark); background: transparent; color: var(--ot-link); font: inherit; font-weight: 600; cursor: pointer; }
 .otl-find-offers[aria-pressed="true"] { background: var(--ot-raised); }
 .otl-find-offers:focus-visible { outline: 2px solid var(--ot-link); outline-offset: 2px; }
 .otl-analyze:disabled { background: var(--ot-raised); color: var(--ot-muted); cursor: not-allowed; }
 .otl-analyze:focus-visible { outline: 2px solid var(--ot-link); outline-offset: 2px; }
 .otl-mark { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
-.otl-small { min-height: 44px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--ot-line); background: var(--ot-raised); color: inherit; font: inherit; cursor: pointer; }
+.otl-small { min-height: 44px; padding: 0 14px; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-line); background: var(--ot-raised); color: inherit; font: inherit; cursor: pointer; }
 .otl-small:focus-visible { outline: 2px solid var(--ot-link); outline-offset: 2px; }
 .otl-offers { margin-top: 18px; }
 .otl-ideas { list-style: none; margin: 12px 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
-.otl-trade-side { padding: 14px; border-radius: 12px; background: var(--ot-inset); border: 1px solid var(--ot-line); min-width: 0; overflow-wrap: anywhere; }
-.otl-trade-side h3 { margin: 0 0 8px; font-size: 17px; }
+.otl-trade-side { padding: 14px; border-radius: var(--ot-radius-lg); background: var(--ot-inset); border: 1px solid var(--ot-line); min-width: 0; overflow-wrap: anywhere; }
+.otl-trade-side h3 { margin: 0 0 8px; font-size: var(--ot-text-md); }
 .ots-card .otl-trade-side p { margin: 0 0 8px; }
-.ots-card .otl-trade-delta { font-size: 26px; font-weight: 800; font-variant-numeric: tabular-nums; }
-.otl-trade-side h4 { margin: 12px 0 4px; font-size: 14px; }
+.ots-card .otl-trade-delta { font-size: var(--ot-text-xl); font-weight: 800; font-variant-numeric: tabular-nums; }
+.otl-trade-side h4 { margin: 12px 0 4px; font-size: var(--ot-text-sm); }
 .otl-starts { margin: 0; padding-left: 18px; }
 .otl-weeks { list-style: none; margin: 0; padding: 0; }
 .otl-weeks li { border-bottom: 1px solid var(--ot-raised); padding: 3px 0; display: grid; grid-template-columns: 64px 1fr 52px; gap: 8px; align-items: center; min-height: 24px; font-variant-numeric: tabular-nums; }
-.otl-weeks .otl-wk-bye { grid-column: 2 / 4; color: var(--ot-muted); font-size: 13px; }
-.otl-week-bar { display: block; height: 10px; border-radius: 5px; background: var(--ot-raised); overflow: hidden; }
+.otl-weeks .otl-wk-bye { grid-column: 2 / 4; color: var(--ot-muted); font-size: var(--ot-text-sm); }
+.otl-week-bar { display: block; height: 10px; border-radius: var(--ot-radius-sm); background: var(--ot-raised); overflow: hidden; }
 .otl-week-up, .otl-week-down { display: block; height: 100%; }
 .otl-week-up { background: var(--ot-good); }
 .otl-week-down { background: var(--ot-bad); }
 .otl-wk-n { text-align: right; }
+.otl-check { margin: 0 0 12px; }
+.otl-picked { margin: 0 0 6px; font-size: var(--ot-text-sm); overflow-wrap: anywhere; }
+@media (max-width: 640px) {
+  .otl-trade-players { max-height: none; overflow: visible; }
+  .otl-trade-players li:not(.otl-ticked) .otl-find-offers { display: none; }
+  .otl-analyze-bar.otl-picking { position: sticky; bottom: 0; z-index: 2; margin: 14px calc(-1 * var(--ot-space-4)) calc(-1 * var(--ot-space-4)); padding: 10px var(--ot-space-4); background: var(--ot-surface); border-top: 1px solid var(--ot-line); border-radius: 0 0 var(--ot-radius-lg) var(--ot-radius-lg); }
+  .otl-trade-players li { scroll-margin-bottom: 140px; }
+  .otl-analyze-bar .otl-analyze { margin-top: 0; width: 100%; }
+}
+@media (min-width: 641px) { .otl-picked { display: none; } }
 .otl-tend { font-weight: 600; }
 .otl-up { color: var(--ot-good); }
 .otl-down { color: var(--ot-bad); }
-.ots-card .otl-trade-confidence { margin: 0 0 14px; padding: 10px 12px; border-radius: 10px; background: var(--ot-raised); color: var(--ot-text); font-size: 15px; }
+.ots-card .otl-trade-confidence { margin: 0 0 14px; padding: 10px 12px; border-radius: var(--ot-radius-md); background: var(--ot-raised); color: var(--ot-text); font-size: var(--ot-text-base); }
 `;

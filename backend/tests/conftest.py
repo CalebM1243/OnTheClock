@@ -18,7 +18,11 @@ from ontheclock import privacy
 from ontheclock.adapters.sleeper.client import DEFAULT_BASE_URL, SleeperClient
 from ontheclock.prediction import forget
 from ontheclock.waivers.matchup import GameLines, LinesError
+from tests import offline
 from tests.heavy_first import HEAVY_FILES, shard_of
+
+# From import, not a fixture: a server's background read can start after its test ended.
+offline.no_outside_connections()
 
 FIXTURES = Path(__file__).parent / "fixtures"
 SLEEPER_FIXTURES = FIXTURES / "sleeper"
@@ -294,6 +298,14 @@ def no_warm_up(monkeypatch: pytest.MonkeyPatch) -> None:
     (``league_warm_up``), which tests counting Sleeper's calls don't expect. Tests of the
     warm-up switch it on."""
     monkeypatch.setenv("ONTHECLOCK_LEAGUE_WARM_UP", "false")
+
+
+@pytest.fixture(autouse=True)
+def no_shared_sleeper_reads(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Tests change what the fake Sleeper says between two requests and expect the next
+    page to see it; the server keeps answers for up to 20 s. The sharing has its own
+    tests (``test_sleeper_shared.py``, ``test_api_waivers.py``), which switch it on."""
+    monkeypatch.setenv("ONTHECLOCK_SLEEPER_SHARE_READS", "false")
 
 
 @pytest.fixture(autouse=True)

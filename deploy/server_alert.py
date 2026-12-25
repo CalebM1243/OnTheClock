@@ -93,6 +93,9 @@ def problems_in(body: dict[str, Any] | None) -> list[str]:
     if body is None:
         return [
             "Down: the server did not answer /healthz (three tries over two minutes). "
+            "If this is not a deploy, first look in Railway whether the plan or trial has "
+            "ended; after choosing a plan, run Actions > deploy > Run workflow "
+            "(docs/MONITORING.md). "
             "On draft night your PC can take over: docs/DRAFT_DAY.md."
         ]
     found: list[str] = []
@@ -124,10 +127,68 @@ def problems_in(body: dict[str, Any] | None) -> list[str]:
             "No accounts: the accounts file holds no account, so every key is refused "
             "(docs/DEPLOY.md, 'If something goes wrong')."
         )
+    found.extend(_signup_alerts(body))
+    found.extend(_store_alerts(body))
     alerts = body.get("alerts")
     if isinstance(alerts, list):
         for alert in alerts:
             found.append(ALERTS.get(str(alert), f"Alert: {str(alert)[:40]}."))
+    return found
+
+
+_STORE_NAMES = {
+    "leagueCopies": "Saved ESPN league pages",
+    "espnUploads": "ESPN uploads kept in memory",
+    "espnNumbers": "ESPN's dated numbers",
+    "sharedDrafts": "Shared past drafts",
+}
+LOW_DISK_MB = 200
+"""Free space under which the server alerts: the stores stop saving at 100 MB."""
+
+
+def _store_alerts(body: dict[str, Any]) -> list[str]:
+    """A store holding 80% or more of its total (docs/CAPACITY.md)."""
+    found: list[str] = []
+    free = body.get("diskFreeMb")
+    if isinstance(free, int) and not isinstance(free, bool) and free < LOW_DISK_MB:
+        found.append(
+            f"Disk nearly full: {free} MB free (below {LOW_DISK_MB}). Saving stops at 100 MB "
+            "(docs/CAPACITY.md, 'Saved ESPN data')."
+        )
+    use = body.get("storeUse")
+    if not isinstance(use, dict):
+        return found
+    for key, name in _STORE_NAMES.items():
+        entry = use.get(key)
+        share = entry.get("share") if isinstance(entry, dict) else None
+        if isinstance(share, (int, float)) and not isinstance(share, bool) and share >= 0.8:
+            found.append(
+                f"{name} are {share:.0%} full. Raise its total or the volume "
+                "(docs/CAPACITY.md, 'Saved ESPN data')."
+            )
+    return found
+
+
+def _signup_alerts(body: dict[str, Any]) -> list[str]:
+    """Open sign-up near or at its caps (docs/MONITORING.md). Only while it is open."""
+    if body.get("signup") not in ("open", "full"):
+        return []
+    found: list[str] = []
+    count, maximum = body.get("accountCount"), body.get("accountMax")
+    if isinstance(count, int) and isinstance(maximum, int) and maximum > 0:
+        if count >= maximum:
+            found.append(
+                f"Accounts full: {count} of {maximum}. New people are told it is full "
+                "(docs/DEPLOY.md, 'Opening sign-up')."
+            )
+        elif count * 5 >= maximum * 4:
+            found.append(
+                f"Accounts at 80%: {count} of {maximum}. Raise the cap or close sign-up "
+                "(docs/DEPLOY.md, 'Opening sign-up')."
+            )
+    today, day_max = body.get("newToday"), body.get("newTodayMax")
+    if isinstance(today, int) and isinstance(day_max, int) and day_max > 0 and today >= day_max:
+        found.append(f"Day cap reached: {today} new accounts today (cap {day_max}).")
     return found
 
 

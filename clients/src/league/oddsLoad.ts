@@ -1,6 +1,7 @@
 /** Fetching a league's weekly playoff odds (`GET /api/v1/{platform}/leagues/{id}/playoff-odds`).
  * Sleeper: read by the server. ESPN: worked out from the extension's last read. */
 import type { PlayoffOdds } from "../core/api.gen";
+import { noPlayoffsSentence, startsSentence } from "./season-over";
 import {
   failure,
   LOAD_TIMEOUT_MS,
@@ -16,9 +17,7 @@ export type LoadedOdds = { readonly kind: "ok"; readonly odds: PlayoffOdds } | F
 export const ESPN_ODDS_404 =
   "No playoff odds for this ESPN league yet. The extension sends the league's schedule " +
   "with its season history: open any page of the league on ESPN while signed in, give it " +
-  "a minute, then press Try again. A server restart forgets the odds until then. If you " +
-  "built the extension yourself, it needs a build that reads the schedule (the what-if " +
-  "standings update): run npm run build:extension.";
+  "a minute, then press Try again. A server restart forgets the odds until then.";
 
 const UNEXPECTED = "The server's answer wasn't what this page expects.";
 
@@ -59,6 +58,11 @@ export function loadPlayoffOdds(
     path,
     async (answer, sent) => {
       if (answer.status === 409) {
+        const said: unknown = await answer.json().catch(() => null);
+        const none = noPlayoffsSentence(said);
+        if (none !== null) return { kind: "stale", message: none };
+        const starts = startsSentence(said);
+        if (starts !== null) return { kind: "stale", message: starts, waiting: true };
         return {
           kind: "problem",
           message: "No regular-season week of this league has been played yet.",

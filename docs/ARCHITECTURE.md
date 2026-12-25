@@ -183,7 +183,11 @@ minute per IP, which with the default budget (600 a minute, 70% of it for live d
 means 7 drafts followed at once *that the server reads itself*. A draft the extension feeds (it reads
 Sleeper in the person's browser and posts the picks, `POST /sleeper/drafts/<id>/feed`) costs the
 server about 1.4 calls a minute and doesn't count toward the 7 (unless a second person watches
-the same draft: fed data is shown only to the one who fed it); see docs/CAPACITY.md. League, users and rosters load once per draft. Failures
+the same draft: fed data is shown only to the one who fed it); see docs/CAPACITY.md. The extension
+also sends the draft and its traded picks every 30 s, and at once when the draft page hears the draft
+changed; where they differ from what the server has, the server reads Sleeper (from the hint
+allowance). While a draft is paused its picks are read every 15 s, for undone and edited picks.
+League, users and rosters load once per draft. Failures
 back off exponentially (capped at 60 s); two failed polls in a row emit `SourceDegraded` so the UI can
 warn that data is stale.
 

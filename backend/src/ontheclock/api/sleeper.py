@@ -13,7 +13,7 @@ from datetime import UTC, datetime
 from typing import Annotated, Any, Literal, Self
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response
-from pydantic import Field, ValidationError
+from pydantic import Field, ValidationError, model_validator
 
 from ontheclock.adapters.errors import (
     AdapterError,
@@ -150,9 +150,11 @@ async def draft_context(draft_id: SleeperIdPath, client: Client) -> DraftContext
 
 
 @router.get("/drafts/{draft_id}/picks", response_model=list[DraftPick])
-async def draft_picks(draft_id: SleeperIdPath, client: Client) -> list[DraftPick]:
+async def draft_picks(request: Request, draft_id: SleeperIdPath, client: Client) -> list[DraftPick]:
+    held = getattr(request.app.state, "sleeper_players", None)
     try:
-        source = SleeperDraftSource(client, draft_id)
+        players = None if held is None else held.positions
+        source = SleeperDraftSource(client, draft_id, players=players)
         return await source.fetch_picks(await source.load_context())
     except _ADAPTER_ERRORS as exc:
         raise _to_http(exc) from exc
@@ -251,12 +253,26 @@ MAX_FEED_BYTES = 1_000_000
 
 class DraftFeed(DomainModel):
     """What the extension read from Sleeper's API in the person's own browser: the
-    answers of ``/draft/<id>/picks`` and, optionally, ``/draft/<id>``. Used like the
+    answers of ``/draft/<id>/picks`` and, optionally, ``/draft/<id>`` and
+    ``/draft/<id>/traded_picks``. Used like the
     server's own reads, checked the same way, and checked against Sleeper itself (see
     :mod:`ontheclock.adapters.sleeper.source`)."""
 
-    picks: list[dict[str, Any]] = Field(max_length=1000)
+    picks: list[dict[str, Any]] = Field(default_factory=list, max_length=1000)
     draft: dict[str, Any] | None = None
+    traded_picks: list[dict[str, Any]] | None = Field(default=None, max_length=1000)
+    unreadable: bool = False
+    """The extension could not read Sleeper: no picks, only this (see
+    :meth:`SleeperDraftSource.feed_unreadable`)."""
+
+    @model_validator(mode="after")
+    def _picks_or_unreadable(self) -> DraftFeed:
+        if self.unreadable:
+            if self.picks or self.draft is not None or self.traded_picks is not None:
+                raise ValueError("an unreadable notice carries no picks")
+        elif "picks" not in self.model_fields_set:
+            raise ValueError("picks are required")
+        return self
 
 
 class FeedTaken(DomainModel):
@@ -291,8 +307,16 @@ async def feed_draft(request: Request, draft_id: SleeperIdPath, hub: Hub) -> Fee
         feed = DraftFeed.model_validate_json(bytes(body))
     except ValidationError as exc:
         raise HTTPException(status_code=422, detail="unreadable request") from exc
-    allowance: DraftAllowance | None = getattr(request.app.state, "draft_allowance", None)
     caller = getattr(request.state, "caller", None)
+    if feed.unreadable:
+        # Only about a draft that is already followed: it opens nothing and takes no
+        # place, and only the account that feeds it can drop what it fed.
+        existing = hub.get(draft_id)
+        if existing is None:
+            return FeedTaken(taken=False)
+        viewer = caller.key if isinstance(caller, Caller) else None
+        return FeedTaken(taken=existing.feed_unreadable(viewer))
+    allowance: DraftAllowance | None = getattr(request.app.state, "draft_allowance", None)
     held: tuple[DraftAllowance, Caller] | None = None
     if allowance is not None and isinstance(caller, Caller):
         if not allowance.has(caller, draft_id):
@@ -301,10 +325,12 @@ async def feed_draft(request: Request, draft_id: SleeperIdPath, hub: Hub) -> Fee
         if refused is not None:
             raise HTTPException(status_code=429, detail=refused, headers={"Retry-After": "60"})
     try:
-        session = await hub.open(draft_id, fed=True)
+        session = await hub.open(
+            draft_id, fed=True, owner=caller.key if isinstance(caller, Caller) else None
+        )
         if isinstance(caller, Caller):
             session.watched_by(caller.key)  # before the feed: it may make the draft shared
-        return FeedTaken(taken=session.feed(feed.picks, feed.draft))
+        return FeedTaken(taken=session.feed(feed.picks, feed.draft, feed.traded_picks))
     except (UnexpectedPayloadError, AdapterError) as exc:
         if held is not None:
             held[0].forget(held[1], draft_id)

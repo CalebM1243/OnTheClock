@@ -327,6 +327,61 @@ def espn_snapshot(team: int = 3, **league: object) -> dict[str, Any]:
     return {"season": 2026, "teamId": team, "league": espn_league(**league)}  # type: ignore[arg-type]
 
 
+def _with_date(date: object) -> dict[str, Any]:
+    snapshot = espn_snapshot()
+    snapshot["league"]["settings"]["draftSettings"]["date"] = date
+    return snapshot
+
+
+def test_the_espn_leagues_list_has_the_draft_date_and_how_old_the_read_is(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    moved = 1_787_000_000_000  # a date in 2026, in epoch milliseconds
+    with practice_api(tmp_path) as api:
+        api.post("/api/v1/espn/leagues/424242/practice", json=_with_date(moved))
+        (listed,) = api.get(f"{PRACTICE}/espn-leagues").json()
+        assert listed["draftDate"] == moved
+        assert 0 <= listed["readAgeSeconds"] < 60
+        # A date ESPN left at 0, in the past of any league, or far off is "no date set".
+        for odd in (0, 5, 99_999_999_999_999):
+            api.post("/api/v1/espn/leagues/424242/practice", json=_with_date(odd))
+            (listed,) = api.get(f"{PRACTICE}/espn-leagues").json()
+            assert listed["draftDate"] is None
+        # The fixture's own league has a date (the one ESPN set for the draft).
+        api.post("/api/v1/espn/leagues/424242/practice", json=espn_snapshot())
+        (listed,) = api.get(f"{PRACTICE}/espn-leagues").json()
+        assert listed["draftDate"] == 1_819_324_800_000
+
+
+def test_the_espn_leagues_list_says_whether_the_draft_has_started(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    with practice_api(tmp_path) as api:
+        for detail, expected in (
+            ({}, False),
+            ({"drafted": False, "inProgress": True}, True),
+            ({"drafted": True, "inProgress": False}, True),
+        ):
+            snapshot = espn_snapshot()
+            snapshot["league"]["draftDetail"] = detail
+            api.post("/api/v1/espn/leagues/424242/practice", json=snapshot)
+            (listed,) = api.get(f"{PRACTICE}/espn-leagues").json()
+            assert listed["drafted"] is expected
+
+
+def test_the_read_age_counts_from_when_the_league_was_sent() -> None:
+    from ontheclock.practice.espn import EspnPracticeLeagues, EspnPracticeSnapshot
+
+    clock = [1000.0]
+    kept = EspnPracticeLeagues(monotonic=lambda: clock[0])
+    snapshot = EspnPracticeSnapshot.model_validate(espn_snapshot())
+    league = kept.put("caller", "424242", snapshot)
+    clock[0] += 90.0
+    assert kept.age(league) == 90.0
+    clock[0] -= 500.0  # a clock that goes back never gives a negative age
+    assert kept.age(league) == 0.0
+
+
 def test_an_espn_league_sent_by_the_extension_can_be_practiced(
     fake_sleeper: FakeSleeperAPI, tmp_path: Path
 ) -> None:
@@ -343,6 +398,16 @@ def test_an_espn_league_sent_by_the_extension_can_be_practiced(
         assert listed["teams"] == 10
         assert listed["draftType"] == "snake"
         assert listed["yourTeam"]
+        # What the prep pages take from the same read: the real spot, never a made-up one.
+        assert listed["draftSlot"] == 6
+        assert (listed["scoring"], listed["passTd"], listed["tePremium"]) == ("ppr", 4, 0.0)
+        assert listed["slots"]["QB"] == 1
+        assert listed["budget"] is None
+        sent_again = api.post(
+            "/api/v1/espn/leagues/424242/practice", json=espn_snapshot(pick_order=[])
+        )
+        assert sent_again.json()["draftSlot"] is None
+        api.post("/api/v1/espn/leagues/424242/practice", json=espn_snapshot())
         started = api.post(PRACTICE, json={"espnLeague": "424242"})
         assert started.status_code == 201, started.text
         state = started.json()

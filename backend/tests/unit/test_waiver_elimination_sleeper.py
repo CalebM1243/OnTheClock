@@ -280,7 +280,7 @@ def test_a_chopped_teams_players_are_free(live: FakeSleeperAPI) -> None:
     with _api() as api:
         body = _advice(api, "me_user")
         form = api.get(f"/api/v1/sleeper/leagues/{LEAGUE}/format")
-    assert form.json() == {"guillotine": True}
+    assert form.json()["guillotine"] is True
     assert body["moves"][0]["add"]["playerId"] == "chopped"
     assert body["budgetLeft"] == 700
     card = body["guillotine"]
@@ -352,7 +352,11 @@ def test_unreadable_team_names_do_not_fail_the_page(live: FakeSleeperAPI) -> Non
     assert [t["name"] for t in body["guillotine"]["teams"]] == ["Team 1", "Team 2"]
 
 
-def test_team_names_are_read_once_a_day(live: FakeSleeperAPI) -> None:
+def test_team_names_are_read_once_a_day(
+    live: FakeSleeperAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The day's keep is the shared Sleeper reader's (adapters/sleeper/shared.py)."""
+    monkeypatch.setenv("ONTHECLOCK_SLEEPER_SHARE_READS", "true")
     with _api() as api:
         _advice(api, "me_user")
         _advice(api, "me_user")
@@ -365,7 +369,7 @@ def test_an_ordinary_league_has_no_card(live: FakeSleeperAPI) -> None:
         body = _advice(api, "me_user")
         form = api.get(f"/api/v1/sleeper/leagues/{LEAGUE}/format")
     assert body["guillotine"] is None
-    assert form.json() == {"guillotine": False}
+    assert form.json()["guillotine"] is False
 
 
 def _lineup(api: TestClient, user: str) -> dict[str, Any]:
@@ -484,3 +488,62 @@ async def test_the_crawl_skips_it_by_default(
     assert [s.kind for s in found] == [LeagueKindCode.REDRAFT]
     assert all(t.eliminated_week is None for t in found[0].rosters)
     assert "eliminated_week" not in found[0].model_dump_json(exclude_defaults=True)
+
+
+@pytest.mark.parametrize(
+    ("sent", "name", "status", "draft_id"),
+    [
+        ({"status": "pre_draft", "draft_id": "555", "name": " Mine "}, "Mine", "pre_draft", "555"),
+        ({"status": "drafting", "draft_id": "556"}, None, "drafting", "556"),
+        (
+            {"status": "in_season", "draft_id": "557", "name": "x" * 300},
+            "x" * 100,
+            "in_season",
+            "557",
+        ),
+        ({"status": "complete"}, None, "complete", None),
+        ({"status": 4, "draft_id": ["a"], "name": 12}, None, None, None),
+        ({"status": "who knows", "draft_id": "12ab", "name": "  "}, None, None, None),
+    ],
+)
+def test_the_format_says_the_leagues_state_and_draft(
+    live: FakeSleeperAPI, sent: dict[str, Any], name: str | None, status: str | None,
+    draft_id: str | None,
+) -> None:  # fmt: skip
+    live.responses[f"/league/{LEAGUE}"] = {**_league(type=0), **sent}
+    with _api() as api:
+        form = api.get(f"/api/v1/sleeper/leagues/{LEAGUE}/format")
+    assert form.status_code == 200, form.text
+    assert form.json() == {
+        "guillotine": False, "name": name, "status": status, "draftId": draft_id,
+        "hasPlayers": True if status in ("pre_draft", "drafting") else None,
+        "draftSlot": None,
+    }  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("rosters", "has"),
+    [
+        ([{"roster_id": 1, "players": None}, {"roster_id": 2, "players": []}], False),
+        ([{"roster_id": 1, "players": None}, {"roster_id": 2, "players": ["4046"]}], True),
+        ({"odd": 1}, None),
+    ],
+)
+@pytest.mark.parametrize("status", ["pre_draft", "drafting"])
+def test_before_the_draft_the_format_says_whether_any_team_has_players(
+    live: FakeSleeperAPI, status: str, rosters: Any, has: bool | None
+) -> None:
+    live.responses[f"/league/{LEAGUE}"] = {**_league(type=2), "status": status}
+    live.responses[f"/league/{LEAGUE}/rosters"] = rosters
+    with _api() as api:
+        form = api.get(f"/api/v1/sleeper/leagues/{LEAGUE}/format").json()
+    assert form["hasPlayers"] is has
+
+
+def test_when_the_rosters_cannot_be_read_the_format_still_answers(live: FakeSleeperAPI) -> None:
+    live.responses[f"/league/{LEAGUE}"] = {**_league(type=0), "status": "pre_draft"}
+    live.broken[f"/league/{LEAGUE}/rosters"] = 500
+    with _api() as api:
+        form = api.get(f"/api/v1/sleeper/leagues/{LEAGUE}/format")
+    assert form.status_code == 200
+    assert form.json()["hasPlayers"] is None

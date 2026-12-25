@@ -4,7 +4,7 @@ import { useEffect, useState } from "preact/hooks";
 
 import type { WaiverAdvice, WaiverAlert, WaiverPlayer } from "../core/api.gen";
 import type { TextStore } from "../dashboard/remembered";
-import { More } from "./More";
+import { Pic } from "./pics";
 import {
   actionText,
   cleared,
@@ -22,13 +22,18 @@ export interface SeenStore {
   readonly key: string;
 }
 
+/** What the alerts' points and actions rest on, for the tab's fold. */
+export const ALERTS_HOW =
+  "Points are the best lineup your roster can field each week left in your league's regular season (this week alone in the playoffs), with the player as he is now against the same roster with him healthy. Injury news is the status your league's site (Sleeper or ESPN) gives the player; role changes show only as a rising add count, which only Sleeper sends. The suggested actions are not yet scored against real managers: past injury news isn't kept anywhere, so the 2027 season will score them.";
+
 export function AlertsSection(props: {
   readonly advice: WaiverAdvice;
   readonly seen?: SeenStore | undefined;
   readonly now: number;
   readonly label: (player: WaiverPlayer) => string;
+  readonly onOpenTab?: ((id: string) => void) | undefined;
 }): JSX.Element {
-  const { label } = props;
+  const { label, onOpenTab } = props;
   const { advice, seen } = props;
   // The baseline is what was seen before this page opened, so an alert stays "new"
   // through auto-refreshes until the next visit.
@@ -64,27 +69,21 @@ export function AlertsSection(props: {
               label={label}
               benched={!advice.starters.includes(alert.player.playerId)}
               hasMoves={advice.moves.length > 0}
+              onOpenTab={onOpenTab}
             />
           ))}
           {back.map((p) => (
             <li key={p.playerId} class="otl-move otl-alert otl-alert-back">
-              <strong>{label(p)}</strong>
+              <strong>
+                <Pic player={p} />
+                {label(p)}
+              </strong>
               <span class="otl-tag otl-tag-new">New</span>
               <span class="otl-why">No longer on the injury report: back to a full week.</span>
             </li>
           ))}
         </ul>
       )}
-      <More label="How these are worked out">
-        <p class="otl-note">
-          Points are the best lineup your roster can field each week left in your league's regular
-          season (this week alone in the playoffs), with the player as he is now against the same
-          roster with him healthy. Injury news is the status your league's site (Sleeper or ESPN)
-          gives the player; role changes show only as a rising add count, which only Sleeper sends.
-          The suggested actions are not yet scored against real managers: past injury news isn't
-          kept anywhere, so the 2027 season will score them.
-        </p>
-      </More>
     </section>
   );
 }
@@ -95,30 +94,68 @@ function AlertItem(props: {
   readonly label: (player: WaiverPlayer) => string;
   readonly benched: boolean;
   readonly hasMoves: boolean;
+  readonly onOpenTab?: ((id: string) => void) | undefined;
 }) {
-  const { alert, fresh, label, benched, hasMoves } = props;
+  const { alert, fresh, label, benched, hasMoves, onOpenTab } = props;
   const status = alert.kind === "rising" ? "Rising" : (alert.player.injury ?? "");
   return (
     <li class={`otl-move otl-alert otl-alert-${alert.kind}`}>
       <strong>
+        <Pic player={alert.player} />
         {label(alert.player)} <span class="otl-tag">{status}</span>
         {fresh && <span class="otl-tag otl-tag-new">New</span>}
       </strong>
-      <span class="otl-gain">{stakeText(alert)}</span>
-      <span class="otl-why">{actionText(alert, label, benched, hasMoves)}</span>
+      <span class="otl-gain" data-none={alert.pointsAtStake < 0.05}>
+        {onLineupTab(alert) && alert.pointsAtStake < 0.05 ? "In your lineup" : stakeText(alert)}
+      </span>
+      <span class="otl-why">
+        {onLineupTab(alert) ? (
+          <LineupLink onOpenTab={onOpenTab} />
+        ) : (
+          actionText(alert, label, benched, hasMoves)
+        )}
+      </span>
     </li>
   );
 }
 
+/** Whether all there is to say about him is on the Lineup tab: he is in the lineup the
+ * person set, and the best one leaves him out. */
+function onLineupTab(alert: WaiverAlert): boolean {
+  return (
+    alert.action === "watch" &&
+    // Sent by a newer server: a best ball league has nothing to decide.
+    (alert as { readonly bestBall?: boolean }).bestBall !== true &&
+    !alert.inLineup &&
+    alert.inSetLineup === true
+  );
+}
+
+function LineupLink(props: { readonly onOpenTab: ((id: string) => void) | undefined }) {
+  const { onOpenTab } = props;
+  if (onOpenTab === undefined) return <>Decide on the Lineup tab</>;
+  return (
+    <button type="button" class="otl-textlink" onClick={() => onOpenTab("lineup")}>
+      Decide on the Lineup tab
+    </button>
+  );
+}
+
 export const ALERTS_CSS = `
-.otl-new-count { margin-left: 8px; padding: 2px 8px; border-radius: 999px; background: var(--ot-bad-bg); color: var(--ot-bad); font-size: 13px; font-weight: 700; vertical-align: middle; }
+.ots-frame .ots-card .otl-window { color: var(--ot-muted); }
+.ots-card .otl-heading-tags { float: right; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--ot-space-1); margin: 2px 0 var(--ot-space-1) var(--ot-space-2); }
+.ots-card .otl-heading-tags:empty { display: none; }
+.ots-card .otl-heading-tags .otl-tag { margin-left: 0; }
+.ots-frame .otl-textlink { min-height: var(--ot-control); padding: 0; border: 0; background: none; color: var(--ot-link); font: inherit; text-decoration: underline; cursor: pointer; }
+.otl-new-count { margin-left: 8px; padding: 2px 8px; border-radius: var(--ot-radius-pill); background: var(--ot-bad-bg); color: var(--ot-bad); font-size: var(--ot-text-sm); font-weight: 700; vertical-align: middle; }
 .otl-alert-injury { border-left: 4px solid var(--ot-bad); }
 .otl-alert-rising { border-left: 4px solid var(--ot-good); }
 .otl-alert-back { border-left: 4px solid var(--ot-link); }
 .otl-alert-rising .otl-gain { color: var(--ot-good); }
 .otl-alert-injury .otl-gain { color: var(--ot-bad); }
+.otl-alert .otl-gain[data-none="true"] { color: var(--ot-muted); font-weight: 600; }
 /* Side by side on a phone, a long verdict squeezes the player name onto three lines. */
 @media (max-width: 480px) { .otl-alert .otl-gain { grid-column: 1 / -1; text-align: left; } }
-.otl-tag { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 6px; background: var(--ot-raised); color: var(--ot-text-2); font-size: 12px; font-weight: 600; vertical-align: middle; }
+.otl-tag { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: var(--ot-radius-sm); background: var(--ot-raised); color: var(--ot-text-2); font-size: var(--ot-text-xs); font-weight: 600; vertical-align: middle; }
 .otl-tag-new { background: var(--ot-accent); color: var(--ot-accent-ink); }
 `;

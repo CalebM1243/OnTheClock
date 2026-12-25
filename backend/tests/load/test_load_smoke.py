@@ -26,6 +26,8 @@ async def test_the_load_test_runs_one_draft_of_each_kind() -> None:
         models=None,
         server_log=None,
         sleeper_budget=600,
+        sunday=0,
+        max_advised=0,
         out=None,
     )
     result = await run(args)
@@ -38,3 +40,24 @@ async def test_the_load_test_runs_one_draft_of_each_kind() -> None:
         assert seen["picks"] == 3, kind
         assert (seen["noBoard"], seen["noAdvice"], seen["problems"]) == (0, 0, 0), seen
         assert seen["advice"]["max"] is not None, kind
+
+
+@pytest.mark.chaos
+@pytest.mark.timeout(240)  # a server to start, four accounts, one alert check
+async def test_the_sunday_load_test_runs_four_accounts() -> None:
+    args = argparse.Namespace(
+        sunday=4,
+        window=5.0,
+        alert_wait=40.0,
+        cpus="",
+        advice_workers=1,
+        max_advised=0,
+        server_log=None,
+    )
+    result = await run(args)
+    assert result["setupProblems"] == [], result["setupProblems"]
+    assert (result["pageRequests"], result["refused"]) == (8, 0), result["refusalNotes"]
+    assert result["unknownPaths"] == {}, result["unknownPaths"]
+    assert result["sleeperCallsPerAccount"]["mean"] > 5
+    assert result["alertsSent"] >= 2, result  # both accounts with alerts on were told
+    assert result["alertAccountsReached"] == 2

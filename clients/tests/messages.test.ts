@@ -83,6 +83,8 @@ describe("parseMessage", () => {
     expect(parseMessage('{"type":"unavailable","detail":"an auction"}').ok).toBe(true);
     expect(parseMessage('{"type":"adviceUnavailable","detail":"no projections"}').ok).toBe(true);
     expect(parseMessage('{"type":"unavailable"}').ok).toBe(false);
+    expect(parseMessage('{"type":"busy","detail":"Busy right now"}').ok).toBe(true);
+    expect(parseMessage('{"type":"busy"}').ok).toBe(false);
   });
 
   it.each([

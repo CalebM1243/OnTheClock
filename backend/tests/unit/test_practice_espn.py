@@ -6,16 +6,17 @@ import random
 
 import pytest
 
-from ontheclock.domain.enums import DraftType, Platform
+from ontheclock.domain.enums import DraftType, Platform, RosterSlot
 from ontheclock.practice.espn import (
     KEEP_SECONDS,
     MAX_LEAGUES_PER_CALLER,
     EspnPracticeLeagues,
     EspnPracticeSnapshot,
+    espn_facts,
     espn_practice_context,
 )
 from ontheclock.practice.league import YOU, LeagueNotUsableError, PracticeSettings
-from tests.espn_helpers import PICK_ORDER, TEAM_IDS, espn_league
+from tests.espn_helpers import PICK_ORDER, PPR_SCORING, TEAM_IDS, espn_league
 
 
 def snapshot(team: int = 3, **league: object) -> EspnPracticeSnapshot:
@@ -138,3 +139,51 @@ def test_settings_name_one_league_at_a_time() -> None:
     with pytest.raises(ValueError, match="one league"):
         PracticeSettings(sleeper_league="1", espn_league="2", team="1")
     assert PracticeSettings(espn_league="424242", slot=None).espn_league == "424242"
+
+
+def scored(stat_id: int, points: float) -> list[dict[str, object]]:
+    return [{**i, "points": points} if i["statId"] == stat_id else i for i in PPR_SCORING]
+
+
+def test_the_facts_are_the_persons_spot_scoring_and_lineup() -> None:
+    facts = espn_facts(kept(team=3))
+    assert facts.draft_slot == PICK_ORDER.index(3) + 1
+    assert (facts.scoring, facts.pass_td, facts.te_premium) == ("ppr", 4, 0.0)
+    assert facts.slots[RosterSlot.QB] == 1
+    assert facts.slots[RosterSlot.BENCH] == 7
+    assert facts.budget is None
+
+
+@pytest.mark.parametrize(
+    ("points", "label"), [(0.0, "std"), (0.5, "half"), (1.0, "ppr"), (0.75, None), (2.0, None)]
+)
+def test_scoring_is_named_only_when_it_is_exactly_one_of_the_three(
+    points: float, label: str | None
+) -> None:
+    assert espn_facts(kept(scoring=scored(53, points))).scoring == label
+
+
+@pytest.mark.parametrize(("points", "known"), [(4.0, 4), (6.0, 6), (5.0, None)])
+def test_a_passing_touchdown_is_four_or_six_or_not_known(points: float, known: int | None) -> None:
+    assert espn_facts(kept(scoring=scored(4, points))).pass_td == known
+
+
+@pytest.mark.parametrize("order", [[], PICK_ORDER[:-1], [*PICK_ORDER[:-1], PICK_ORDER[0]]])
+def test_a_partial_or_repeated_order_is_not_a_draft_spot(order: list[int]) -> None:
+    assert espn_facts(kept(pick_order=order)).draft_slot is None
+
+
+def test_an_auction_has_a_budget_and_no_spot() -> None:
+    facts = espn_facts(kept(draft_type="AUCTION"))
+    assert (facts.draft_slot, facts.budget) == (None, 200)
+
+
+def test_a_league_that_drafts_in_person_still_has_its_spot() -> None:
+    assert espn_facts(kept(draft_type="OFFLINE")).draft_slot == PICK_ORDER.index(3) + 1
+
+
+def test_a_league_that_cant_be_read_has_no_facts() -> None:
+    facts = espn_facts(kept(lineup={}))
+    assert facts.draft_slot is None
+    assert facts.scoring is None
+    assert facts.slots == {}

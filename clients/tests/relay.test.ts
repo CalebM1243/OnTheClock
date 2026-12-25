@@ -136,10 +136,24 @@ describe("DraftRelay handing a Sleeper draft to the server", () => {
     timers.advance(1);
     await settle();
     expect(posted()).toBe(3);
+    timers.advance(1_500); // clear of the second's follow-ups' end
+    await settle();
+    const beforeBlock = posted();
+    relay.received(page, { kind: "blockSeen" }); // the feeder reads at once
+    timers.advance(1);
+    await settle();
+    expect(posted()).toBe(beforeBlock + 1);
+    timers.advance(6_000); // past the follow-ups of the block read
+    await settle();
+    const beforeDraft = posted();
+    relay.received(page, { kind: "draftSeen" }); // the feeder reads the draft at once
+    timers.advance(1);
+    await settle();
+    expect(posted()).toBe(beforeDraft + 1);
     relay.disconnected(page);
     timers.advance(60_000);
     await settle();
-    expect(posted()).toBe(3);
+    expect(posted()).toBe(beforeDraft + 1);
   });
 
   it("tells the page the server's origin and the feed's state, and again when the feed's state changes", async () => {
@@ -462,6 +476,22 @@ describe("DraftRelay", () => {
     expect(clients.map((client) => client.options.draftId)).toEqual(["456"]);
   });
 
+  it("opens the Practice page for the draft asked about, and for nothing the page makes up", () => {
+    const openPractice = vi.fn();
+    const relay = new DraftRelay({
+      loadSettings: () => Promise.resolve({ serverUrl: "https://example.test", token: "t" }),
+      openSettings: () => undefined,
+      openPractice,
+    });
+    const page = new Page();
+    relay.connected(page);
+    relay.received(page, { kind: "openPractice", draftId: "1180000000000000990", slot: 3 });
+    expect(openPractice).toHaveBeenCalledWith("1180000000000000990", 3);
+    relay.received(page, { kind: "openPractice", draftId: "https://evil.example/", slot: 3 });
+    relay.received(page, { kind: "openPractice", draftId: "123", slot: 99 });
+    expect(openPractice).toHaveBeenCalledOnce();
+  });
+
   it("retries, opens the settings and ignores pings and nonsense", async () => {
     const { relay, clients, openSettings, state } = rig({ serverUrl: "", token: "" });
     const page = new Page();
@@ -481,6 +511,8 @@ describe("DraftRelay", () => {
     relay.received(page, { kind: "ping" });
     relay.received(page, { kind: "pickSeen" });
     expect(clients[0]!.hints).toBe(1); // passed on to the channel, which paces it
+    relay.received(page, { kind: "blockSeen" });
+    expect(clients[0]!.hints).toBe(1); // not to the channel: the server takes no hints in an auction
     relay.received(page, { kind: "online" });
     expect(clients[0]!.onlines).toBe(1); // the network is back: the channel tries now
     relay.received(page, { kind: "offline" });

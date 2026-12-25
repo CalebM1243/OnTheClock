@@ -17,6 +17,8 @@ import {
   checkServerUrl,
   DEFAULT_SERVER_URL,
   loadPanelMemory,
+  parsePanelTheme,
+  rememberTheme,
   loadServerSettings,
   rememberCollapsed,
   rememberSlot,
@@ -62,7 +64,7 @@ describe("checkServerUrl", () => {
 });
 
 describe("the privacy link", () => {
-  it("points at the notice of the server in use, or OnTheClock's own", () => {
+  it("points at the notice of the server in use, or Handcuff's own", () => {
     expect(privacyHref(DEFAULT_SERVER_URL)).toBe(`${DEFAULT_SERVER_URL}/app/privacy/`);
     expect(privacyHref("https://mine.example/base/")).toBe(
       "https://mine.example/base/app/privacy/",
@@ -74,7 +76,7 @@ describe("the privacy link", () => {
 });
 
 describe("where the extension connects", () => {
-  it("needs a sign-in for OnTheClock's own server, but not for a server of one's own", () => {
+  it("needs a sign-in for Handcuff's own server, but not for a server of one's own", () => {
     expect(serverFor({ serverUrl: DEFAULT_SERVER_URL, token: "" })).toEqual({
       ok: false,
       problem: SIGN_IN_FIRST,
@@ -113,7 +115,11 @@ describe("what is remembered", () => {
 
   it("remembers a team per draft, the newest fifty, and ignores what is not a team", async () => {
     const storage = new FakeStorage();
-    expect(await loadPanelMemory(storage)).toEqual({ slots: {}, collapsed: false });
+    expect(await loadPanelMemory(storage)).toEqual({
+      slots: {},
+      collapsed: false,
+      theme: "device",
+    });
     for (let i = 1; i <= 55; i += 1) await rememberSlot(storage, String(1000 + i), (i % 12) + 1);
     await rememberSlot(storage, "1010", 5);
     await rememberCollapsed(storage, true);
@@ -138,9 +144,27 @@ describe("what is remembered", () => {
     expect(await loadPanelMemory(storage)).toEqual({
       slots: { "12": 3, [`espn-${"0a".repeat(16)}`]: 4 },
       collapsed: false,
+      theme: "device",
     });
     storage.data = { slots: "nope" };
     expect((await loadPanelMemory(storage)).slots).toEqual({});
+  });
+
+  it("remembers the panel's colours: light, dark, or the device's; anything else is the device's", async () => {
+    const storage = new FakeStorage();
+    expect((await loadPanelMemory(storage)).theme).toBe("device");
+    await rememberTheme(storage, "dark");
+    expect(storage.data.theme).toBe("dark");
+    expect((await loadPanelMemory(storage)).theme).toBe("dark");
+    await rememberTheme(storage, "light");
+    expect((await loadPanelMemory(storage)).theme).toBe("light");
+    await rememberTheme(storage, "device");
+    expect((await loadPanelMemory(storage)).theme).toBe("device");
+    for (const odd of ["blue", "", 7, null, { theme: "dark" }]) {
+      storage.data = { theme: odd };
+      expect((await loadPanelMemory(storage)).theme).toBe("device");
+    }
+    expect(parsePanelTheme("LIGHT")).toBe("device");
   });
 });
 
@@ -156,8 +180,34 @@ describe("messages from a page", () => {
       draftId: "123",
       slot: null,
     });
-    for (const kind of ["retry", "openSettings", "ping", "pickSeen"])
+    for (const kind of ["retry", "openSettings", "ping", "pickSeen", "blockSeen", "draftSeen"])
       expect(readToWorker({ kind })).toEqual({ kind });
+  });
+
+  it("reads a request to go on by hand only for a followable draft and a real team", () => {
+    const feed = `espn-${"ab12".repeat(8)}`;
+    expect(readToWorker({ kind: "openPractice", draftId: "1180000000000000990", slot: 3 })).toEqual(
+      {
+        kind: "openPractice",
+        draftId: "1180000000000000990",
+        slot: 3,
+      },
+    );
+    expect(readToWorker({ kind: "openPractice", draftId: feed, slot: 12, extra: 1 })).toEqual({
+      kind: "openPractice",
+      draftId: feed,
+      slot: 12,
+    });
+    for (const bad of [
+      { draftId: "../x", slot: 1 },
+      { draftId: feed, slot: 0 },
+      { draftId: feed, slot: 65 },
+      { draftId: feed, slot: "3" },
+      { draftId: 7, slot: 3 },
+      { slot: 3 },
+    ]) {
+      expect(readToWorker({ kind: "openPractice", ...bad })).toBeNull();
+    }
   });
 
   it.each([
@@ -203,7 +253,7 @@ describe("the settings page", () => {
     });
   });
 
-  it("uses OnTheClock's own server when no address is given", async () => {
+  it("uses Handcuff's own server when no address is given", async () => {
     const d = deps();
     expect(await save(d, "  ", "")).toMatchObject({ kind: "good" });
     expect(d.requestOrigin).toHaveBeenCalledWith(`${DEFAULT_SERVER_URL}/*`);
@@ -247,7 +297,7 @@ describe("the settings page", () => {
       ),
     ).toEqual({
       kind: "bad",
-      text: "The server is having trouble (error 502). Try again in a few minutes.",
+      text: "Handcuff's server is switched off or restarting. Your league is fine. Try again in a few minutes.",
     });
     expect(
       (
@@ -357,6 +407,9 @@ describe("signing in with Google", () => {
 
   it.each([
     [{ error: "not_invited" }, /not on the invite list/],
+    [{ error: "full" }, /full right now and not taking new people/],
+    [{ error: "full_today" }, /full right now\. Try again tomorrow/],
+    [{ error: "made_today" }, /account was deleted today/],
     [{ error: "disabled" }, /turned off/],
     [{ error: "cancelled" }, /cancelled/],
     [{ error: "something" }, /did not finish/],

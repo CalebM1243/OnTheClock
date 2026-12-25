@@ -31,7 +31,13 @@ What is kept, and what is not:
   :mod:`ontheclock.privacy`) are stored as unknown managers, and nothing is kept when
   that list can't be read.
 * Bounded: at most :data:`MAX_LEAGUES` leagues per account and
-  :data:`MAX_SEASONS_PER_LEAGUE` seasons per league.
+  :data:`MAX_SEASONS_PER_LEAGUE` seasons per league; a draft of at most
+  :data:`MAX_TEAMS` teams, :data:`MAX_ROUNDS` rounds and :data:`MAX_PICKS` picks; at most
+  ``max_account_bytes`` stored for an account and ``max_total_bytes`` in all
+  (``imports_account_mb``, ``imports_total_mb``); nothing new with less than
+  ``min_free_bytes`` free on the disk. A save that makes a season smaller is always
+  allowed. A reserve file the size of one account's share is kept beside the store and
+  given back when a delete finds the disk full, so deleting works then too.
 
 The operator exports the drafts (``GET /api/v1/admin/imports``) as corpus lines. They
 are **not** in any training run yet: ESPN rooms draft from ESPN's ranking, which the
@@ -47,18 +53,28 @@ production the server keeps no imports without both (:func:`ontheclock.main`). R
 written before a key was set are sealed when the store next opens with one. The
 account, league and season columns stay plain keyed hashes, so deleting by them works
 without the key.
+
+**After a rollback** a draft saved by a newer version may hold a field this one doesn't
+know (#1295). Opening the store only checks that the key opens each draft, so the server
+starts; the export skips such a draft and leaves it in the file, and its league is still
+listed so its owner can delete it.
 """
 
 from __future__ import annotations
 
+import contextlib
+import json
 import logging
+import shutil
 import sqlite3
 import threading
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+
+from pydantic import ValidationError
 
 from ontheclock.damaged import verify
 from ontheclock.prediction.corpus import CorpusDraft, UserHasher
@@ -69,6 +85,13 @@ log = logging.getLogger(__name__)
 
 MAX_LEAGUES = 50
 MAX_SEASONS_PER_LEAGUE = 10
+MAX_TEAMS = 32
+MAX_ROUNDS = 60
+MAX_PICKS = 2000
+ACCOUNT_BYTES = 10_000_000
+TOTAL_BYTES = 100_000_000
+MIN_FREE_BYTES = 100_000_000
+RESERVE_EXTRA_BYTES = 2_000_000
 SCHEMA_VERSION = 1
 BUSY_TIMEOUT_MS = 5000
 SALT_ENV = "ONTHECLOCK_IMPORT_SALT"
@@ -96,7 +119,8 @@ CREATE INDEX IF NOT EXISTS imports_by_account ON imports (account, league);
 
 
 class ImportLimitError(ValueError):
-    """The account holds as many imported leagues as it may."""
+    """A size or count limit of the shared past drafts: the message is plain, for the
+    person who sent them."""
 
 
 class ImportsClosedError(RuntimeError):
@@ -124,6 +148,9 @@ class ImportStore:
         salt: bytes | None = None,
         key: DataKey | None = None,
         deletion_only: bool = False,
+        max_account_bytes: int = ACCOUNT_BYTES,
+        max_total_bytes: int = TOTAL_BYTES,
+        min_free_bytes: int = MIN_FREE_BYTES,
     ) -> None:
         """``salt``: the hashing secret (else ``ONTHECLOCK_IMPORT_SALT``, else a file
         beside the store). ``key``: seal what is stored (and seal what an earlier run
@@ -131,6 +158,10 @@ class ImportStore:
         store holds sealed drafts that ``key`` can't open (or there is no key)."""
         self.path = path
         self._key = key
+        self.max_account_bytes = max_account_bytes
+        self.max_total_bytes = max_total_bytes
+        self.min_free_bytes = min_free_bytes
+        self.reserve_path = path.with_name(path.name + ".reserve")
         self.readable = not deletion_only
         """False: opened only so deletions still work (see :meth:`for_deletion`)."""
         self._hasher: UserHasher | None
@@ -162,17 +193,33 @@ class ImportStore:
             self.expire()
             if self.readable:
                 self._check_and_seal()
+            self._hold_reserve()
         except BaseException:
             self._db.close()
             raise
 
     @classmethod
-    def for_deletion(cls, path: Path, *, salt: bytes | None = None) -> ImportStore:
+    def for_deletion(
+        cls,
+        path: Path,
+        *,
+        salt: bytes | None = None,
+        max_account_bytes: int = ACCOUNT_BYTES,
+        max_total_bytes: int = TOTAL_BYTES,
+        min_free_bytes: int = MIN_FREE_BYTES,
+    ) -> ImportStore:
         """The store opened only to delete: an account's drafts and an owner's league
         work by their plain hash columns, and a league by its id too when the ``salt`` is
         known. Nothing can be added or read. For when the key or salt is missing or
         can't open what is stored: deleting must work even then (security review)."""
-        return cls(path, salt=salt, deletion_only=True)
+        return cls(
+            path,
+            salt=salt,
+            deletion_only=True,
+            max_account_bytes=max_account_bytes,
+            max_total_bytes=max_total_bytes,
+            min_free_bytes=min_free_bytes,
+        )
 
     def _require_readable(self) -> None:
         if not self.readable:
@@ -195,9 +242,107 @@ class ImportStore:
             try:
                 yield self._db
             except BaseException:
-                self._db.execute("ROLLBACK")
+                if self._db.in_transaction:  # SQLite may have rolled back already
+                    self._db.execute("ROLLBACK")
                 raise
             self._db.execute("COMMIT")
+
+    # ---------------------------------------------------------- disk and reserve
+
+    @property
+    def reserve_bytes(self) -> int:
+        return self.max_account_bytes + RESERVE_EXTRA_BYTES
+
+    def free_bytes(self) -> int:
+        return shutil.disk_usage(self.path.parent).free
+
+    def _hold_reserve(self) -> None:
+        """Keep a file of real bytes beside the store while the disk has room for it
+        and the floor. A delete that finds the disk full gives it back
+        (:meth:`_deleting`). Best effort: never fails the store."""
+        try:
+            if (
+                self.reserve_path.exists()
+                and self.reserve_path.stat().st_size >= self.reserve_bytes
+            ):
+                return  # a larger one (a smaller share than before) is left as it is
+            if self.free_bytes() < self.min_free_bytes + self.reserve_bytes:
+                return
+            temporary = self.reserve_path.with_name(self.reserve_path.name + ".part")
+            with temporary.open("wb") as handle:
+                handle.write(b"\0" * self.reserve_bytes)
+                handle.flush()
+            temporary.replace(self.reserve_path)
+        except OSError as exc:
+            log.warning("imports: no reserve kept (%s)", type(exc).__name__)
+            with contextlib.suppress(OSError):  # a half-written file would take the space
+                self.reserve_path.with_name(self.reserve_path.name + ".part").unlink(
+                    missing_ok=True
+                )
+
+    def _release_reserve(self) -> bool:
+        try:
+            self.reserve_path.unlink()
+        except OSError:
+            return False
+        log.warning("imports: the disk was full, the reserve was given back to delete")
+        return True
+
+    def _deleting(self, operation: Callable[[], int]) -> int:
+        """Run a delete; on a full disk give the reserve back and run it once more."""
+        try:
+            return operation()
+        except sqlite3.OperationalError as exc:
+            if "full" in str(exc).lower() and self._release_reserve():
+                return operation()
+            raise
+
+    def used_bytes(self) -> int:
+        """What the stored drafts hold now, in all."""
+        with self._lock:
+            row = self._db.execute("SELECT COALESCE(SUM(LENGTH(draft)), 0) FROM imports")
+            return int(row.fetchone()[0])
+
+    @staticmethod
+    def _check_size(draft: CorpusDraft) -> None:
+        if draft.teams > MAX_TEAMS or draft.rounds > MAX_ROUNDS or len(draft.picks) > MAX_PICKS:
+            raise ImportLimitError(
+                f"A saved draft may have at most {MAX_TEAMS} teams, {MAX_ROUNDS} rounds "
+                f"and {MAX_PICKS:,} picks."
+            )
+
+    def _check_room(
+        self,
+        db: sqlite3.Connection,
+        account: str,
+        league: str,
+        rows: list[tuple[str, str, str, str]],
+    ) -> None:
+        """Whether these sealed rows fit: only a save that makes the stored data bigger is
+        checked against the account's share, the total and the free disk."""
+        seasons = [season for _, _, season, _ in rows]
+        marks = ",".join("?" * len(seasons))
+        old = db.execute(
+            "SELECT COALESCE(SUM(LENGTH(draft)), 0) FROM imports "  # noqa: S608
+            f"WHERE account = ? AND league = ? AND season IN ({marks})",
+            (account, league, *seasons),
+        ).fetchone()[0]
+        grow = sum(len(row[3]) for row in rows) - old
+        if grow <= 0:
+            return
+        mine = db.execute(
+            "SELECT COALESCE(SUM(LENGTH(draft)), 0) FROM imports WHERE account = ?", (account,)
+        ).fetchone()[0]
+        everyone = db.execute("SELECT COALESCE(SUM(LENGTH(draft)), 0) FROM imports").fetchone()[0]
+        if mine + grow > self.max_account_bytes:
+            raise ImportLimitError(
+                f"An account may keep at most {self.max_account_bytes // 1_000_000} MB of "
+                "shared drafts."
+            )
+        if everyone + grow > self.max_total_bytes:
+            raise ImportLimitError("This server has no room for more shared drafts just now.")
+        if self.free_bytes() < self.min_free_bytes + grow:
+            raise ImportLimitError("This server has too little disk space to save drafts just now.")
 
     # ----------------------------------------------------------------- sealing
 
@@ -205,30 +350,41 @@ class ImportStore:
     def _context(account: str, league: str, season: str) -> str:
         return f"imports\n{account}\n{league}\n{season}"
 
-    def _seal(self, account: str, league: str, season: str, draft: CorpusDraft) -> str:
-        text = draft.model_dump_json()
+    def _seal(self, account: str, league: str, season: str, text: str) -> str:
         if self._key is None:
             return text
         return self._key.seal(text, self._context(account, league, season))
 
-    def _draft(self, account: str, league: str, season: str, stored: str) -> CorpusDraft:
-        if is_sealed(stored):
-            if self._key is None:
-                raise SealError("imported drafts are sealed and no data key is set")
-            stored = self._key.open(stored, self._context(account, league, season))
-        return CorpusDraft.model_validate_json(stored)
+    def _open(self, account: str, league: str, season: str, stored: str) -> str:
+        """The stored draft's JSON. Raises :class:`SealError` if the key can't open it."""
+        if not is_sealed(stored):
+            return stored
+        if self._key is None:
+            raise SealError("imported drafts are sealed and no data key is set")
+        return self._key.open(stored, self._context(account, league, season))
+
+    def _platform(self, account: str, league: str, season: str, stored: str) -> str:
+        """Read from the plain JSON, so a league saved by a newer version is still listed."""
+        try:
+            found = json.loads(self._open(account, league, season, stored))["platform"]
+        except (ValueError, KeyError, TypeError, RecursionError) as exc:
+            if isinstance(exc, SealError):
+                raise
+            return ""
+        return found if isinstance(found, str) else ""
 
     def _check_and_seal(self) -> None:
         """At open: every sealed draft must open with this key (a wrong or missing key
         is found now, not at the first read), and with a key, drafts stored without
-        one are sealed. A migration's batch is tiny (at most 50 leagues x 10 seasons
-        per account)."""
+        one are sealed. Nothing else is checked: a draft this version can't read must
+        not stop the start (#1295). A migration's batch is tiny (at most 50 leagues x
+        10 seasons per account)."""
         rows = self._db.execute("SELECT id, account, league, season, draft FROM imports").fetchall()
         plain = []
         for row_id, account, league, season, stored in rows:
-            draft = self._draft(account, league, season, stored)  # raises if it can't
+            text = self._open(account, league, season, stored)  # raises if it can't
             if self._key is not None and not is_sealed(stored):
-                plain.append((self._seal(account, league, season, draft), row_id))
+                plain.append((self._seal(account, league, season, text), row_id))
         if plain:
             with self._writing() as db:
                 db.executemany("UPDATE imports SET draft = ? WHERE id = ?", plain)
@@ -295,12 +451,15 @@ class ImportStore:
         self.expire()
         league = self.league_of(platform, league_id)
         newest = sorted(drafts, key=lambda d: d.season, reverse=True)[:MAX_SEASONS_PER_LEAGUE]
+        for draft in newest:
+            self._check_size(draft)
         rows = [
             (account, league, d.season, self._anonymous(platform, league_id, d, excluded))
             for d in newest
         ]
         if not rows:
             return 0
+        self._hold_reserve()
         now = datetime.now(UTC).isoformat()
         with self._writing() as db:
             leagues = {
@@ -313,11 +472,16 @@ class ImportStore:
                 return 0
             if league not in leagues and len(leagues) >= MAX_LEAGUES:
                 raise ImportLimitError(f"an account may keep {MAX_LEAGUES} imported leagues")
+            sealed = [
+                (a, lg, season, self._seal(a, lg, season, d.model_dump_json()))
+                for a, lg, season, d in rows
+            ]
+            self._check_room(db, account, league, sealed)
             db.executemany(
                 "INSERT INTO imports (account, league, season, draft, added_at) "
                 "VALUES (?, ?, ?, ?, ?) ON CONFLICT (account, league, season) "
                 "DO UPDATE SET draft = excluded.draft, added_at = excluded.added_at",
-                [(a, lg, season, self._seal(a, lg, season, d), now) for a, lg, season, d in rows],
+                [(a, lg, season, text, now) for a, lg, season, text in sealed],
             )
             # Oldest seasons past the cap go.
             db.execute(
@@ -333,12 +497,16 @@ class ImportStore:
         many. Works on a store opened only to delete too (it needs neither key nor salt).
         Runs when the store opens and before each add, list and export."""
         cutoff = (now or datetime.now(UTC)) - RETENTION
-        with self._writing() as db:
-            # added_at is always datetime.now(UTC).isoformat(): ISO text in one zone
-            # sorts like the times it names.
-            gone = db.execute(
-                "DELETE FROM imports WHERE added_at < ?", (cutoff.isoformat(),)
-            ).rowcount
+
+        def delete() -> int:
+            with self._writing() as db:
+                # added_at is always datetime.now(UTC).isoformat(): ISO text in one zone
+                # sorts like the times it names.
+                return db.execute(
+                    "DELETE FROM imports WHERE added_at < ?", (cutoff.isoformat(),)
+                ).rowcount
+
+        gone = self._deleting(delete)
         if gone:
             log.info("deleted %d imported drafts older than the retention limit", gone)
             self._erase_log()
@@ -346,23 +514,34 @@ class ImportStore:
 
     def delete(self, account: str, league: str) -> int:
         """Forget one imported league of ``account``; returns the drafts deleted."""
-        with self._writing() as db:
-            gone = db.execute(
-                "DELETE FROM imports WHERE account = ? AND league = ?", (account, league)
-            ).rowcount
+
+        def delete() -> int:
+            with self._writing() as db:
+                return db.execute(
+                    "DELETE FROM imports WHERE account = ? AND league = ?", (account, league)
+                ).rowcount
+
+        gone = self._deleting(delete)
         self._erase_log()
         return gone
 
     def delete_account(self, account: str) -> int:
-        with self._writing() as db:
-            gone = db.execute("DELETE FROM imports WHERE account = ?", (account,)).rowcount
+        def delete() -> int:
+            with self._writing() as db:
+                return db.execute("DELETE FROM imports WHERE account = ?", (account,)).rowcount
+
+        gone = self._deleting(delete)
         self._erase_log()
         return gone
 
     def delete_league(self, league: str) -> int:
         """Forget a league for every account (the operator, asked by a league member)."""
-        with self._writing() as db:
-            gone = db.execute("DELETE FROM imports WHERE league = ?", (league,)).rowcount
+
+        def delete() -> int:
+            with self._writing() as db:
+                return db.execute("DELETE FROM imports WHERE league = ?", (league,)).rowcount
+
+        gone = self._deleting(delete)
         self._erase_log()
         return gone
 
@@ -399,7 +578,7 @@ class ImportStore:
             known = out.get(league)
             added_at = datetime.fromisoformat(added)
             if known is None:
-                platform = self._draft(account, league, season, draft).platform
+                platform = self._platform(account, league, season, draft)
                 out[league] = ImportedLeague(league, platform, (season,), added_at)
             else:
                 out[league] = ImportedLeague(
@@ -409,7 +588,8 @@ class ImportStore:
 
     def export(self) -> Iterator[CorpusDraft]:
         """Every imported draft once (a league imported by several accounts gives each
-        season once), in corpus format."""
+        season once), in corpus format. One this version can't read is left out, and
+        stays in the file."""
         self._require_readable()
         self.expire()
         with self._lock:
@@ -417,8 +597,16 @@ class ImportStore:
                 "SELECT account, league, season, draft FROM imports WHERE id IN ("
                 "SELECT MAX(id) FROM imports GROUP BY league, season) ORDER BY league, season"
             ).fetchall()
-        for account, league, season, draft in rows:
-            yield self._draft(account, league, season, draft)
+        unread = 0
+        for account, league, season, stored in rows:
+            try:
+                draft = CorpusDraft.model_validate_json(self._open(account, league, season, stored))
+            except ValidationError:
+                unread += 1
+                continue
+            yield draft
+        if unread:  # a count only: never whose
+            log.warning("imports: %d stored drafts can't be read by this version", unread)
 
     def count(self, account: str) -> int:
         """Drafts kept for ``account`` (one per league and season)."""

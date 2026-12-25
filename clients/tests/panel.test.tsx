@@ -252,8 +252,11 @@ describe("Panel", () => {
   });
 
   it("dims advice that is for an earlier board", () => {
-    const [live] = demoMessages(demo({ picksMade: 31 }));
-    const { container } = show(reduce(demoState(), { kind: "message", message: live }));
+    // A newer board (same pick on the clock, one version on) than the advice is for.
+    const [live] = demoMessages(demo({ picksMade: 30 }));
+    const newer = structuredClone(live);
+    (newer.snapshot as { version: number }).version += 1;
+    const { container } = show(reduce(demoState(), { kind: "message", message: newer }));
     expect(container.querySelector(".otc-body")?.getAttribute("data-stale")).toBe("true");
   });
 
@@ -432,7 +435,7 @@ describe("Pill", () => {
     const onExpand = vi.fn();
     render(<Pill view={buildView(demoState(), 7, NOW)} onExpand={onExpand} />);
     fireEvent.click(
-      screen.getByRole("button", { name: "OnTheClock: You're up: Trey McBride. Open panel" }),
+      screen.getByRole("button", { name: "Handcuff: You're up: Trey McBride. Open panel" }),
     );
     expect(onExpand).toHaveBeenCalled();
     cleanup();
@@ -678,7 +681,7 @@ describe("Panel: keyboard and screen readers", () => {
     expect(screen.getByRole("tabpanel").getAttribute("tabindex")).toBe("0");
     expect(screen.getByRole("timer").getAttribute("aria-label")).toBe("About 52 seconds left");
     // The panel is one named region, not a second banner on the draft page.
-    expect(screen.getByRole("region", { name: "OnTheClock" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Handcuff" })).toBeTruthy();
   });
 });
 

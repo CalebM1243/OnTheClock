@@ -108,6 +108,7 @@ from ontheclock.adapters.sleeper.projections import (
     season_baselines,
     standard_points,
 )
+from ontheclock.adapters.yahoo.players import is_unnamed as is_unnamed_yahoo
 from ontheclock.domain.enums import DraftType, DynastyDraftKind, Platform, PlayerPool, Position
 from ontheclock.domain.models import DomainModel, DraftContext, PlayerRef, ScoringSettings
 from ontheclock.dynasty import live as dynasty_live
@@ -129,6 +130,7 @@ from ontheclock.sessions.findings import FindingsSource, Researched, ResearchUse
 from ontheclock.sessions.hub import DraftSession
 from ontheclock.sessions.kept import KeptCopies
 from ontheclock.sessions.news import NewsChecks
+from ontheclock.sessions.places import AdvicePlaces
 from ontheclock.sessions.planning import Planning, PlanRequest
 from ontheclock.sessions.predictions import PlanningBasis, PredictionService
 from ontheclock.sessions.tasks import looked_at, stop_tasks
@@ -145,6 +147,10 @@ class AdviceNotSetUpError(AdviceUnavailableError):
 
 class ProjectionsUnavailableError(Exception):
     """The projections could not be read and none are held. Ask again later."""
+
+
+class AdviceFullError(Exception):
+    """Every place for advice is taken (:mod:`.places`): this draft is asked to wait."""
 
 
 class AdviceBusyError(Exception):
@@ -830,8 +836,12 @@ def check_advisable(context: DraftContext) -> None:
         # An ESPN league's scoring is translated into Sleeper's stat keys by the
         # adapter; without any, the projections would be scored as standard.
         raise AdviceUnavailableError("this ESPN league's scoring could not be read")
-    if context.platform not in (Platform.SLEEPER, Platform.ESPN):
-        raise AdviceUnavailableError("there are projections for Sleeper and ESPN drafts only")
+    if context.platform is Platform.YAHOO and not context.scoring.raw:
+        raise AdviceUnavailableError("this Yahoo league's scoring could not be read")
+    if context.platform not in (Platform.SLEEPER, Platform.ESPN, Platform.YAHOO):
+        raise AdviceUnavailableError(
+            "there are projections for Sleeper, ESPN and Yahoo drafts only"
+        )
 
 
 UNIDENTIFIED = (
@@ -840,10 +850,20 @@ UNIDENTIFIED = (
 )
 
 
+UNIDENTIFIED_YAHOO = (
+    "Yahoo's player list didn't load, so it isn't known who has been drafted. No "
+    "suggestions until it does: reload the draft room, and pick from Yahoo's own list."
+)
+
+
 def _check_identified(engine: DraftEngine) -> None:
     """No suggestions while more than one drafted player in ten is only a number (see
     :func:`~ontheclock.adapters.espn.players.is_unnamed`): most would be gone already."""
     picks = engine.picks
+    if engine.context.platform is Platform.YAHOO:
+        if sum(is_unnamed_yahoo(pick.player) for pick in picks) * 10 > len(picks):
+            raise AdviceUnavailableError(UNIDENTIFIED_YAHOO)
+        return
     if sum(is_unnamed(pick.player) for pick in picks) * 10 > len(picks):
         raise AdviceUnavailableError(UNIDENTIFIED)
 
@@ -871,8 +891,11 @@ class AdviceService:
         news: NewsChecks | None = None,
         planner_seconds: float = 0.0,
         experts: ExpertMix | None = None,
+        places: AdvicePlaces | None = None,
     ) -> None:
         """``projections=None``: advice is not set up; every request says so.
+        ``places``: how many drafts may be advised on the live channel at once (none
+        without it: no limit).
         ``espn_places``: ESPN's own ranking for an ESPN draft, which prices its auction
         (see :func:`auction_list`); the ESPN feeds are made after this service, so it
         can be set later (``service.espn_places``).
@@ -890,6 +913,7 @@ class AdviceService:
         ``planner_seconds``: how long the whole-draft planner may take to reorder the
         advice for a pick on the clock (:mod:`.planning`); 0: no planner."""
         self.planning = Planning(planner_seconds)
+        self.places = places if places is not None else AdvicePlaces(0)
         self.news = news
         self.experts = experts
         """Expert ranks to mix into what a draft is advised on (none without it)."""

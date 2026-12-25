@@ -269,6 +269,12 @@ describe("loading playoff odds", () => {
       kind: "problem",
       message: "No regular-season week of this league has been played yet.",
     });
+    expect(
+      await at(409, { detail: "This league has no playoffs, so there are no playoff odds." }),
+    ).toEqual({
+      kind: "stale",
+      message: "This league has no playoffs, so there are no playoff odds.",
+    });
     expect((await at(404)).kind).toBe("problem");
     expect((await at(401)).kind).toBe("needs-key");
     expect(await at(200, { nope: 1 })).toEqual({
@@ -507,7 +513,10 @@ describe("the league page's playoff odds tab", () => {
     savePlatform(store, "espn");
     app(store, () => Promise.resolve(answer(200, [])));
     openTab("Playoff odds");
-    await screen.findByText("No ESPN league yet: open your league on ESPN with the extension.");
+    await screen.findByText(/No ESPN league yet: open your league on ESPN with the extension\./);
+    expect(screen.getByRole("link", { name: "Get the extension" }).getAttribute("href")).toBe(
+      "/app/extension/",
+    );
   });
 
   it("says the visit is old when a league was known before", async () => {
@@ -517,7 +526,7 @@ describe("the league page's playoff odds tab", () => {
     markSeen(store, TOKEN);
     app(store, () => Promise.resolve(answer(200, [])));
     openTab("Playoff odds");
-    await screen.findByText(/Your last ESPN visit is more than a week old/);
+    await screen.findByText(/The last ESPN read has expired/);
   });
 });
 

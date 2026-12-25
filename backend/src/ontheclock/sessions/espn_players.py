@@ -20,13 +20,14 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
-from ontheclock.adapters.espn.players import SleeperIndex
+from ontheclock.adapters.espn.players import SleeperIndex, SleeperPlayer
 from ontheclock.adapters.espn.source import EspnFeeds
+from ontheclock.adapters.live_feed import FeedRegistry
 from ontheclock.sessions.kept import KeptCopies
 from ontheclock.sessions.tasks import looked_at, stop_tasks
 
@@ -107,6 +108,12 @@ class SleeperPlayerList:
             self._reading.add_done_callback(looked_at)
         return self._index
 
+    def positions(self) -> Mapping[str, SleeperPlayer] | None:
+        """The players by Sleeper id as held now (each knows the position he fills),
+        for reading drafted players' positions."""
+        index = self.index_now()
+        return None if index is None else index.players
+
     @property
     def can_arrive(self) -> bool:
         """Whether a read could still bring a list."""
@@ -169,6 +176,16 @@ class SleeperPlayerList:
             await asyncio.gather(self._saving, return_exceptions=True)
 
 
+class _Feeds:
+    """Several platforms' feed registries, asked as one."""
+
+    def __init__(self, registries: Sequence[FeedRegistry[Any]]) -> None:
+        self._registries = registries
+
+    def without_player_list(self) -> list[Any]:
+        return [feed for registry in self._registries for feed in registry.without_player_list()]
+
+
 class FeedMatcher:
     """Gets Sleeper's player list to the ESPN feeds that started without it.
 
@@ -184,10 +201,12 @@ class FeedMatcher:
         *,
         rematched: Callable[[str], None] | None = None,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+        also: Sequence[FeedRegistry[Any]] = (),
     ) -> None:
-        """``rematched``: told the id of each feed that was matched again."""
+        """``rematched``: told the id of each feed that was matched again. ``also``:
+        other platforms' feeds (Yahoo's), matched on the same list."""
         self._players = players
-        self._feeds = feeds
+        self._feeds = _Feeds((feeds, *also))
         self._rematched = rematched
         self._sleep = sleep
         self._task: asyncio.Task[None] | None = None
@@ -217,7 +236,7 @@ class FeedMatcher:
                 if self._rematched is not None:
                     self._rematched(feed.feed_id)
             except Exception:  # one odd draft must not keep the others unmatched
-                log.exception("ESPN feed %s: its players could not be matched again", feed.feed_id)
+                log.exception("feed %s: its players could not be matched again", feed.feed_id)
                 feed.players.use(index)
 
     async def close(self) -> None:

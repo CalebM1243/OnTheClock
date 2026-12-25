@@ -13,11 +13,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: clients-${{ github.ref }}
+  group: clients-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
   # A newer push replaces a pull request's run. On main nothing is cancelled: the deploy
   # follows only a completed backend run and waits for every check on the commit, so a
   # merge cancelling the run before it left main undeployed (12-16, five merges in a row).
-  # A main run waits for the one under way; GitHub keeps only the newest waiting.
+  # On main every commit is its own group: a merge used to wait for the whole run of the
+  # merge before it (up to 13 minutes, 12-24), and the deploy takes the newest that passed.
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 defaults:
@@ -92,13 +93,13 @@ jobs:
           first=$(sha256sum "$zip" | cut -d' ' -f1)
           unzip -tq "$zip"
           unzip -l "$zip" | grep -q 'HOW-TO-INSTALL.txt' || { echo "no install steps"; exit 1; }
-          unzip -l "$zip" | grep -Eq 'OnTheClock-[0-9.]+/manifest.json' || { echo "no manifest"; exit 1; }
+          unzip -l "$zip" | grep -Eq 'Handcuff-[0-9.]+/manifest.json' || { echo "no manifest"; exit 1; }
           if unzip -l "$zip" | grep -q 'dev-build.txt'; then echo "a development build was packaged"; exit 1; fi
           npm run package:extension
           test "$first" = "$(sha256sum "$zip" | cut -d' ' -f1)" || { echo "the zip changed between builds"; exit 1; }
 
   # Three parts side by side (npm run test:e2e:<part>; tests/e2e-parts.test.ts checks that
-  # every browser check file is in one): the accessibility pass and the League pages took
+  # every browser check file is in one, and scripts/run-e2e.mjs finds the files): the accessibility pass and the League pages took
   # about 2 minutes each of one 5.8 minute run, which had outgrown its 4 and then its
   # 6 minute limit (12-23). Each part builds on its own, which takes seconds.
   e2e:
@@ -191,3 +192,8 @@ jobs:
         run: |
           (cd ../backend && uv run python ../clients/scripts/record_channel.py "$RUNNER_TEMP/channel.json")
           OTC_RECORDED_CHANNEL="$RUNNER_TEMP/channel.json" npx vitest run tests/contract.test.ts
+      - name: What the backend's Lineup route sends today still fits
+        timeout-minutes: 3
+        run: |
+          (cd ../backend && uv run python ../clients/scripts/record_lineup.py "$RUNNER_TEMP/lineup.json")
+          OTC_RECORDED_LINEUP="$RUNNER_TEMP/lineup.json" npx vitest run tests/lineup-recorded.test.tsx

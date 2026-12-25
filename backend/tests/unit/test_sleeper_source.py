@@ -27,6 +27,7 @@ from ontheclock.adapters.errors import (
 from ontheclock.adapters.sleeper import PollingConfig, SleeperClient, SleeperDraftSource
 from ontheclock.adapters.sleeper.client import FRESH_PARAM
 from ontheclock.domain import DraftStatus
+from ontheclock.domain.enums import RosterSlot
 from ontheclock.domain.events import (
     ContextLoaded,
     DraftEvent,
@@ -36,6 +37,8 @@ from ontheclock.domain.events import (
     SourceRecovered,
     StatusChanged,
 )
+from ontheclock.domain.models import DraftContext
+from ontheclock.engine import DraftEngine
 from tests.conftest import FIXED_NOW, FakeSleeperAPI, load_sleeper
 
 SCENARIO = "league_snake_3rr"
@@ -54,6 +57,7 @@ class Driver:
         self.fake = fake
         self.now = 0.0
         self.sleeps: list[float] = []
+        self.limit = 3600.0
         self._schedule: list[tuple[float, Change]] = []
 
     def at(self, seconds: float, *changes: Change) -> None:
@@ -69,7 +73,7 @@ class Driver:
         self.now += seconds
         while self._schedule and self._schedule[0][0] <= self.now:
             self._schedule.pop(0)[1](self.fake)
-        if self.now > 3600:  # pragma: no cover - guard against a hung test
+        if self.now > self.limit:  # pragma: no cover - guard against a hung test
             raise AssertionError("polling loop did not finish")
 
     def source(
@@ -78,7 +82,15 @@ class Driver:
         return SleeperDraftSource(
             client,
             draft_id,
-            config=PollingConfig(picks_seconds=3, draft_seconds=30, idle_seconds=15, **config),
+            config=PollingConfig(
+                **{
+                    "picks_seconds": 3,
+                    "draft_seconds": 30,
+                    "idle_seconds": 15,
+                    "pre_draft_seconds": 15,  # (the default, 60, has its own test)
+                    **config,
+                }
+            ),
             clock=lambda: FIXED_NOW,
             monotonic=self.monotonic,
             sleep=self.sleep,
@@ -230,6 +242,72 @@ async def test_undo_invalidates_and_resends(
     assert last_11.player.platform_id == "9999"
 
 
+async def test_a_draft_that_has_not_started_is_read_once_a_minute_and_then_at_the_pace(
+    driver: Driver, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
+) -> None:
+    driver.fake.responses[DRAFT] = driver.fake.responses[DRAFT] | {
+        "status": "pre_draft",
+        "draft_order": None,
+        "slot_to_roster_id": None,
+    }
+    driver.fake.responses[PICKS] = []
+    driver.at(130, set_status("drafting"))
+    driver.at(140, set_picks(all_picks[:2]))
+    driver.at(150, set_status("complete"))
+    events = await collect(driver.source(sleeper_client, pre_draft_seconds=60))
+    assert driver.sleeps[:2] == [60, 60]  # not every 15 s before the start
+    assert max(driver.sleeps[:3]) <= 60
+    assert picks_made(events)[:2] == [1, 2]  # and it is picked up once it starts
+
+
+async def test_a_source_told_to_slow_down_reads_the_picks_that_much_less_often(
+    driver: Driver, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
+) -> None:
+    driver.fake.responses[PICKS] = all_picks[:2]
+    driver.at(40, set_picks(all_picks[:3]))
+    driver.at(50, set_status("complete"))
+    source = driver.source(sleeper_client)
+    source.slow_by(4.0)
+    await collect(source)
+    assert driver.sleeps[0] == 12  # 3 s, four times less often
+    assert min(driver.sleeps[:3]) >= 12
+
+
+async def test_a_source_is_never_told_to_read_faster_than_usual(
+    driver: Driver, sleeper_client: SleeperClient
+) -> None:
+    source = driver.source(sleeper_client)
+    source.slow_by(0.25)
+    assert source._slowdown == 1.0
+
+
+async def test_thirty_drafts_slowed_to_the_share_stay_inside_the_live_calls_a_minute(
+    driver: Driver, sleeper_client: SleeperClient
+) -> None:
+    """Worst case: every pick read, every hint allowed and the draft read as often as
+    allowed, for 30 drafts the server reads while its share is 7 and 420 calls a minute."""
+    config = PollingConfig()  # the defaults: picks 2 s, draft 30 s, 20 hinted reads a minute
+    factor = 30 / 7
+    calls = 0.0
+    for draft in range(30):
+        source = driver.source(
+            sleeper_client,
+            draft_id=f"d{draft}",
+            picks_seconds=config.picks_seconds,
+            draft_seconds=config.draft_seconds,
+            nudged_polls_per_minute=config.nudged_polls_per_minute,
+        )
+        source.slow_by(factor)
+        hints = 0
+        source._tokens = 0.0
+        for _ in range(600):  # ten minutes, a hint every second
+            driver.now += 1
+            hints += source._take_token()
+        calls += 60 / (config.picks_seconds * factor) + hints / 10 + 60 / source._draft_interval()
+    assert source._draft_interval() == pytest.approx(config.draft_seconds * factor)
+    assert calls < 420
+
+
 async def test_waits_quietly_before_the_draft_starts(
     driver: Driver, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
 ) -> None:
@@ -264,7 +342,7 @@ async def test_waits_quietly_before_the_draft_starts(
     assert picks_made(events) == [1, 2]
 
 
-async def test_paused_draft_stops_pick_polling(
+async def test_a_paused_draft_reads_the_picks_at_the_idle_pace(
     driver: Driver, sleeper_client: SleeperClient
 ) -> None:
     driver.at(10, set_status("paused"))
@@ -279,10 +357,80 @@ async def test_paused_draft_stops_pick_polling(
     ]
     assert driver.sleeps.count(15) == 2  # paused at t=30, 45; drafting again at t=60
     calls = [c for c in driver.fake.calls if c in (DRAFT, PICKS)]
-    # After the load and the one read for the latest pick's time: t=30 sees "paused",
-    # so no pick polls at t=30 or t=45; t=60 sees "drafting" again.
-    assert calls[:4] == [DRAFT, PICKS, DRAFT, PICKS]
-    assert calls[calls.index(DRAFT, 3) :][:4] == [DRAFT, DRAFT, DRAFT, PICKS]
+    # t=30 sees "paused": the draft and the picks then, and again at t=45.
+    # t=30 sees "paused" (draft, picks), t=45 the same, t=60 the draft says drafting.
+    pattern = [DRAFT, PICKS, DRAFT, PICKS, DRAFT, PICKS]
+    assert any(calls[i : i + 6] == pattern for i in range(3, len(calls)))
+
+
+async def test_a_draft_opened_while_paused_has_every_pick_before_it_is_synced(
+    driver: Driver, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
+) -> None:
+    driver.fake.responses[PICKS] = all_picks[:10]
+    set_status("paused")(driver.fake)
+    driver.at(20, set_status("complete"))
+    source = driver.source(sleeper_client)
+    made: list[int] = []
+    async for event in source.events():
+        if isinstance(event, PickMade):
+            assert not source.synced
+            made.append(event.pick.pick_no)
+    assert made[:10] == list(range(1, 11))
+
+
+async def test_picks_undone_while_paused_leave_the_board(
+    driver: Driver, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
+) -> None:
+    driver.fake.responses[PICKS] = all_picks[:10]
+    driver.at(10, set_status("paused"))
+    driver.at(40, set_picks(all_picks[:7]))
+    driver.at(90, set_status("complete"))
+    removed: list[tuple[float, int]] = []
+    async for event in driver.source(sleeper_client).events():
+        if isinstance(event, PicksInvalidated):
+            removed.append((driver.now, event.from_pick_no))
+    assert removed[0][1] == 8
+    assert removed[0][0] <= 40 + 15
+
+
+async def test_an_auction_opened_while_paused_has_every_sale(
+    fake_sleeper: FakeSleeperAPI, sleeper_client: SleeperClient
+) -> None:
+    fake_sleeper.load_scenario("league_auction")
+    draft_id = load_sleeper("league_auction", "draft")["draft_id"]
+    path = f"/draft/{draft_id}"
+    fake_sleeper.responses[path] = fake_sleeper.responses[path] | {"status": "paused"}
+    sales = load_sleeper("league_auction", "picks")
+    driver = Driver(fake_sleeper)
+    driver.at(
+        20, lambda f: f.responses.__setitem__(path, f.responses[path] | {"status": "complete"})
+    )
+    events: list[DraftEvent] = []
+    async for event in driver.source(sleeper_client, draft_id).events():
+        if driver.now == 0:
+            events.append(event)
+    context = events[0]
+    assert isinstance(context, ContextLoaded)
+    engine = DraftEngine(context.context)
+    engine.apply_all(events[1:])
+    assert engine.snapshot().picks_made == len(sales)
+    spent = sum(int(p["metadata"]["amount"]) for p in sales)
+    budget = context.context.settings.auction_budget
+    assert budget is not None
+    left = sum(team.budget_left or 0 for team in engine.snapshot().teams)
+    assert left == budget * context.context.settings.teams - spent
+
+
+async def test_a_keeper_is_not_given_the_time_of_the_latest_pick(
+    driver: Driver, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
+) -> None:
+    keeper = all_picks[29] | {"is_keeper": True}
+    driver.fake.responses[PICKS] = [*all_picks[:10], keeper]
+    set_last_picked(epoch_ms(-60))(driver.fake)
+    driver.at(5, set_status("complete"))
+    times = picked_at(await collect(driver.source(sleeper_client)))
+    assert times[10] == FIXED_NOW - timedelta(seconds=60)
+    assert times[30] is None
 
 
 async def test_trade_during_draft_reloads_context(
@@ -461,10 +609,10 @@ def test_what_following_one_draft_costs() -> None:
     assert PollingConfig().calls_per_minute == pytest.approx(54)
     no_hints = PollingConfig(picks_seconds=1, draft_seconds=60, nudged_polls_per_minute=0)
     assert no_hints.calls_per_minute == pytest.approx(62)
-    # A slow picks cadence: waiting for the draft to start is then the dearer state,
-    # and a hint there reads the draft and its traded picks.
+    # A slow picks cadence: waiting is then the dearer state (a paused draft reads the
+    # draft, its traded picks and its picks), and a hint there reads the first two.
     slow = PollingConfig(picks_seconds=60, draft_seconds=600, idle_seconds=10)
-    assert slow.calls_per_minute == pytest.approx(12 + 40)
+    assert slow.calls_per_minute == pytest.approx(18 + 40)
 
 
 # ------------------------------------------------------------- termination
@@ -1168,3 +1316,246 @@ def test_the_hint_budget_is_bounded() -> None:
         PollingConfig(nudged_polls_per_minute=-1)
     with pytest.raises(ValueError, match="nudged_polls_per_minute"):
         PollingConfig(nudged_polls_per_minute=10_000)
+
+
+# ------------------------------------------- league settings and changed picks (#1214)
+
+LEAGUE_ID = "1180000000000000001"
+LEAGUE = f"/league/{LEAGUE_ID}"
+ROSTERS = f"{LEAGUE}/rosters"
+USERS = f"{LEAGUE}/users"
+
+
+def contexts(events: list[DraftEvent]) -> list[DraftContext]:
+    return [e.context for e in events if isinstance(e, ContextLoaded)]
+
+
+def late_changes(fake: FakeSleeperAPI) -> None:
+    """A commissioner's late edits: scoring, lineup spots, a manager and a keeper."""
+    league = fake.responses[LEAGUE]
+    fake.responses[LEAGUE] = league | {
+        "scoring_settings": league["scoring_settings"] | {"rec": 0.0},
+        "roster_positions": ["QB", "QB", *league["roster_positions"][2:]],
+    }
+    users = fake.responses[USERS]
+    fake.responses[USERS] = [users[0] | {"display_name": "New Manager"}, *users[1:]]
+    rosters = fake.responses[ROSTERS]
+    fake.responses[ROSTERS] = [rosters[0] | {"keepers": ["5020"]}, *rosters[1:]]
+
+
+def pre_draft(driver: Driver) -> None:
+    set_status("pre_draft")(driver.fake)
+    driver.fake.responses[PICKS] = []
+
+
+async def test_late_league_changes_arrive_when_the_draft_starts(
+    driver: Driver, sleeper_client: SleeperClient
+) -> None:
+    pre_draft(driver)
+    driver.at(20, late_changes)
+    driver.at(40, set_status("drafting"))
+    driver.at(70, set_status("complete"))
+    events = await collect(driver.source(sleeper_client))
+
+    first, last = contexts(events)[0], contexts(events)[-1]
+    assert first.scoring.points_per_reception == 1.0
+    assert last.scoring.points_per_reception == 0.0
+    assert last.roster.slots[RosterSlot.QB] == 2
+    assert "5020" in [k.player_platform_id for k in last.keepers]
+    owner = driver.fake.responses[ROSTERS][0]
+    assert last.manager(str(owner["roster_id"])).display_name == "New Manager"
+
+
+async def test_a_failed_league_read_at_the_start_keeps_the_old_copy_and_tries_again(
+    driver: Driver, sleeper_client: SleeperClient
+) -> None:
+    pre_draft(driver)
+    good = driver.fake.responses[LEAGUE]
+    changed: list[Any] = []
+
+    def break_it(fake: FakeSleeperAPI) -> None:
+        late_changes(fake)
+        changed.append(fake.responses[LEAGUE])
+        fake.responses[LEAGUE] = "not a league"
+
+    def mend_it(fake: FakeSleeperAPI) -> None:
+        fake.responses[LEAGUE] = changed[0]
+
+    driver.at(20, break_it)
+    driver.at(30, set_status("drafting"))
+    driver.at(100, mend_it)
+    driver.at(160, set_status("complete"))
+    events = await collect(driver.source(sleeper_client))
+
+    assert not [e for e in events if isinstance(e, SourceDegraded)]
+    status = next(e.current for e in events if isinstance(e, StatusChanged))
+    assert status is DraftStatus.DRAFTING
+    assert good["scoring_settings"]["rec"] == 1.0
+    assert contexts(events)[-1].scoring.points_per_reception == 0.0
+
+
+async def test_league_data_is_read_again_every_few_minutes_before_the_start_only(
+    driver: Driver, sleeper_client: SleeperClient
+) -> None:
+    pre_draft(driver)
+    driver.limit = 8000
+    driver.at(3600, late_changes)
+    reads: list[int] = []
+    driver.at(7200, lambda f: reads.append(f.calls.count(LEAGUE)))
+    driver.at(7210, set_status("complete"))
+    events = await collect(driver.source(sleeper_client))
+
+    assert 15 <= reads[0] < 30
+    assert contexts(events)[-1].scoring.points_per_reception == 0.0
+
+
+async def test_a_changed_draft_order_reads_the_league_again(
+    driver: Driver, sleeper_client: SleeperClient
+) -> None:
+    def reorder(fake: FakeSleeperAPI) -> None:
+        late_changes(fake)
+        order = fake.responses[DRAFT]["draft_order"]
+        (a, x), (b, y) = list(order.items())[:2]
+        fake.responses[DRAFT] = fake.responses[DRAFT] | {"draft_order": order | {a: y, b: x}}
+
+    driver.at(5, reorder)
+    driver.at(70, set_status("complete"))
+    events = await collect(driver.source(sleeper_client))
+    assert contexts(events)[-1].scoring.points_per_reception == 0.0
+
+
+@pytest.mark.parametrize("league_answers", [True, False])
+async def test_the_league_is_read_no_more_than_once_in_a_while(
+    fake_sleeper: FakeSleeperAPI, sleeper_client: SleeperClient, league_answers: bool
+) -> None:
+    fake_sleeper.load_scenario(SCENARIO)
+    driver = Wakeable(fake_sleeper)
+    source = driver.source(sleeper_client)
+
+    def change(fake: FakeSleeperAPI) -> None:
+        settings = fake.responses[DRAFT]["settings"]
+        fake.responses[DRAFT] = fake.responses[DRAFT] | {
+            "status": "paused",  # read at every wake, not only every draft_seconds
+            "settings": settings | {"pick_timer": settings["pick_timer"] + 1},
+        }
+        if not league_answers:
+            fake.responses[LEAGUE] = "not a league"
+        source.look_now()
+
+    for at in range(5, 125):
+        driver.at(at, change)
+    reads: list[int] = []
+    driver.at(5, lambda f: reads.append(f.calls.count(LEAGUE)))
+    driver.at(125, lambda f: reads.append(f.calls.count(LEAGUE)))
+    driver.at(130, set_status("complete"))
+    await collect(source)
+    assert reads[1] - reads[0] <= 5  # two minutes, one read in 30 s
+
+
+def edit_pick(pick_no: int, **changes: Any) -> Change:
+    def apply(fake: FakeSleeperAPI) -> None:
+        picks = copy.deepcopy(fake.responses[PICKS])
+        picks[pick_no - 1] |= changes
+        fake.responses[PICKS] = picks
+
+    return apply
+
+
+async def test_a_pick_moved_to_another_team_is_sent_again(
+    driver: Driver, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
+) -> None:
+    driver.fake.responses[PICKS] = all_picks[:10]
+    moved_to = next(
+        p["roster_id"] for p in all_picks[:10] if p["roster_id"] != all_picks[3]["roster_id"]
+    )
+    driver.at(5, edit_pick(4, roster_id=moved_to))
+    driver.at(70, set_status("complete"))
+    events = await collect(driver.source(sleeper_client))
+
+    assert [e.from_pick_no for e in events if isinstance(e, PicksInvalidated)] == [4]
+    last = [e.pick for e in events if isinstance(e, PickMade) and e.pick.pick_no == 4][-1]
+    assert last.manager.platform_id == str(moved_to)
+
+
+async def test_an_auction_sale_given_to_another_team_at_another_price(
+    fake_sleeper: FakeSleeperAPI, sleeper_client: SleeperClient
+) -> None:
+    fake_sleeper.load_scenario("league_auction")
+    draft_id = load_sleeper("league_auction", "draft")["draft_id"]
+    path = f"/draft/{draft_id}"
+    sales = load_sleeper("league_auction", "picks")[:8]
+    fake_sleeper.responses[f"{path}/picks"] = sales
+    fake_sleeper.responses[path] = fake_sleeper.responses[path] | {"status": "drafting"}
+    driver = Driver(fake_sleeper)
+    edited = copy.deepcopy(sales)
+    edited[3]["roster_id"] = 5
+    edited[3]["metadata"]["amount"] = "17"
+    driver.at(5, lambda f: f.responses.__setitem__(f"{path}/picks", edited))
+    driver.at(
+        70, lambda f: f.responses.__setitem__(path, f.responses[path] | {"status": "complete"})
+    )
+    events = await collect(driver.source(sleeper_client, draft_id))
+
+    assert [e.from_pick_no for e in events if isinstance(e, PicksInvalidated)] == [4]
+    last = [e.pick for e in events if isinstance(e, PickMade) and e.pick.pick_no == 4][-1]
+    assert (last.manager.platform_id, last.auction_amount) == ("5", 17)
+
+
+class Wakeable(Driver):
+    """Time passes a second at a time, so a wake in the middle of a wait is heard."""
+
+    async def sleep(self, seconds: float) -> None:
+        end = self.now + seconds
+        while self.now < end:
+            self.now = min(self.now + 1.0, end)
+            while self._schedule and self._schedule[0][0] <= self.now:
+                self._schedule.pop(0)[1](self.fake)
+            for _ in range(3):
+                await asyncio.sleep(0)
+
+
+async def test_a_paused_stream_woken_often_reads_the_picks_at_the_idle_pace(
+    fake_sleeper: FakeSleeperAPI, sleeper_client: SleeperClient
+) -> None:
+    fake_sleeper.load_scenario(SCENARIO)
+    driver = Wakeable(fake_sleeper)
+    source = driver.source(sleeper_client)
+    driver.at(5, set_status("paused"))
+
+    def wake(_fake: FakeSleeperAPI) -> None:
+        source.look_now()
+
+    for at in range(40, 100):
+        driver.at(at, wake)
+    reads: list[int] = []
+    # (The pause is seen at the regular read, by t=35.)
+    driver.at(40, lambda f: reads.append(f.calls.count(PICKS)))
+    driver.at(100, lambda f: reads.append(f.calls.count(PICKS)))
+    driver.at(110, set_status("complete"))
+    await collect(source)
+    assert reads[1] - reads[0] <= 5  # a minute of 15 s turns
+
+
+async def test_league_settings_that_cannot_be_used_leave_the_old_ones_and_are_read_again(
+    driver: Driver, sleeper_client: SleeperClient
+) -> None:
+    pre_draft(driver)
+    good = driver.fake.responses[LEAGUE]
+
+    def spoil(fake: FakeSleeperAPI) -> None:
+        fake.responses[LEAGUE] = good | {"roster_positions": ["QB"] * 500}
+
+    def mend(fake: FakeSleeperAPI) -> None:
+        fake.responses[LEAGUE] = good | {
+            "scoring_settings": good["scoring_settings"] | {"rec": 0.0}
+        }
+
+    driver.at(20, spoil)
+    driver.at(30, set_status("drafting"))
+    driver.at(100, mend)
+    driver.at(170, set_status("complete"))
+    events = await collect(driver.source(sleeper_client))
+
+    assert not [e for e in events if isinstance(e, SourceDegraded)]
+    assert any(isinstance(e, StatusChanged) for e in events)
+    assert contexts(events)[-1].scoring.points_per_reception == 0.0
