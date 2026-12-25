@@ -13,6 +13,7 @@ import { endSession } from "../site/sign-out";
 import { PANEL_CSS } from "../ui/styles";
 import { SITE_NAV_CSS } from "../ui/SiteNav";
 import { App, type Account } from "./app";
+import { DraftLink, strangersDraft } from "./draft-link";
 import { noteSignedIn } from "./front/stranger";
 import { DASHBOARD_CSS } from "./styles";
 import { watchedFetch } from "./watched-fetch";
@@ -45,7 +46,7 @@ export function bootApp(host: HTMLElement): void {
   style.textContent = DASHBOARD_CSS + PANEL_CSS + SITE_NAV_CSS + TAP_CSS;
   document.head.append(style);
   const choice = loadChoice(localStorage);
-  render(
+  const page = (
     <PicturesFrom platform="sleeper">
       <App
         serverUrl={location.origin}
@@ -75,7 +76,19 @@ export function bootApp(host: HTMLElement): void {
           )
         }
       />
-    </PicturesFrom>,
+    </PicturesFrom>
+  );
+  const address = new URL(location.href);
+  const shared = strangersDraft(localStorage, address);
+  if (shared !== null) history.replaceState(null, "", address);
+  render(
+    shared === null ? (
+      page
+    ) : (
+      <DraftLink store={localStorage} draftId={shared}>
+        {page}
+      </DraftLink>
+    ),
     host,
   );
 }

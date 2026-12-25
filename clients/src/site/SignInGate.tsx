@@ -35,6 +35,11 @@ export function Locked(props: {
 }
 
 const WORDS = {
+  panel: [
+    "Live draft",
+    "Sign in to follow this draft",
+    "You'll come back to this draft once you're signed in.",
+  ],
   league: ["League", "Sign in to see your league", "Works with Sleeper and ESPN leagues."],
   board: [
     "Tier list",

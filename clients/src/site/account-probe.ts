@@ -118,14 +118,22 @@ export function useAccountProbe(): AccountProbe | null {
   return useProbeState() ?? null;
 }
 
-/** The server's sign-in address, coming back to `path` (a page under /app/) after.
- * Path only: no query or hash. Anything else comes back to the app's front page. */
+const NEXT = /^\/app\/[A-Za-z0-9/_-]*(\?draft=(\d{1,25}|(espn|practice)-[0-9a-f]{32}))?$/;
+
+/** The server's sign-in address, coming back to `path` (a page under /app/) after. No
+ * hash, and no query but a followed draft's (`?draft=`, a shared link). Anything else
+ * comes back to the app's front page. */
 export function googleStartHref(path: string): string {
-  const next = /^\/app\/[A-Za-z0-9/_-]*$/.test(path) ? path : "/app/";
+  const next = NEXT.test(path) ? path : "/app/";
   return `/auth/google/start?${new URLSearchParams({ next })}`;
 }
 
 /** Where this page is, as `googleStartHref` wants it. */
 export function currentPath(): string {
-  return typeof location === "undefined" ? "/app/" : location.pathname;
+  if (typeof location === "undefined") return "/app/";
+  const { pathname, search } = location;
+  // A followed draft lives at the draft page only.
+  if (pathname !== "/app/") return pathname;
+  const kept = `${pathname}?draft=${new URLSearchParams(search).get("draft")}`;
+  return NEXT.test(kept) ? kept : pathname;
 }
