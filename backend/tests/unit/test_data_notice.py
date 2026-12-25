@@ -45,6 +45,7 @@ SAID_IN_NOTICE: dict[str, tuple[str, ...]] = {
     "phone-alerts": ("phone alerts", "push address"),
     "practice-drafts": ("A practice draft started from an ESPN league page",),
     "practice-espn-leagues": ("up to 14 days",),
+    "saved-league": ("the server keeps the league you follow on the League page",),
     "trade-offers": ("Trade ideas you mark as offered",),
     "yahoo-live-drafts": ("In a Yahoo draft room it sends", "while the draft is followed"),
     "usage-days": (

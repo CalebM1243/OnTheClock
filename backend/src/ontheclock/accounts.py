@@ -145,6 +145,10 @@ CREATE TABLE IF NOT EXISTS signup_days (
     day TEXT PRIMARY KEY,
     made INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS saved_leagues (
+    account_id INTEGER PRIMARY KEY,
+    choice TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS account_features (
     account_id INTEGER NOT NULL,
     feature TEXT NOT NULL,
@@ -352,6 +356,10 @@ class UnreadableDropped:
 
 def _email_context(account_id: int) -> str:
     return f"accounts:{account_id}:email"
+
+
+def _league_context(account_id: int) -> str:
+    return f"account-league:{account_id}"
 
 
 def _google_context(account_id: int) -> str:
@@ -584,6 +592,14 @@ class AccountStore:
                             f"UPDATE accounts SET {column} = ? WHERE id = ?",  # noqa: S608
                             (self._seal(value, context), id_),
                         )
+            for id_, choice in db.execute(
+                "SELECT account_id, choice FROM saved_leagues"
+            ).fetchall():
+                if not is_sealed(choice):
+                    db.execute(
+                        "UPDATE saved_leagues SET choice = ? WHERE account_id = ?",
+                        (self._seal(choice, _league_context(id_)), id_),
+                    )
             for rowid, email in db.execute("SELECT rowid, email FROM allowed_emails").fetchall():
                 if not is_sealed(email):
                     db.execute(
@@ -878,6 +894,55 @@ class AccountStore:
         if not on:
             self._erase_log()
 
+    def saved_league(self, account_id: int) -> str | None:
+        """The league choice kept for this account (:mod:`ontheclock.saved_league`), or
+        ``None``: nothing kept, or sealed with a key this server doesn't have."""
+        with self._lock:
+            row = self._db.execute(
+                "SELECT choice FROM saved_leagues WHERE account_id = ?", (account_id,)
+            ).fetchone()
+        if row is None:
+            return None
+        stored: str = row[0]
+        if not is_sealed(stored):
+            return stored
+        if self._key is None:
+            return None
+        try:
+            return self._key.open(stored, _league_context(account_id))
+        except SealError:
+            return None
+
+    def save_league(self, account_id: int, choice: str) -> None:
+        """Keep ``choice`` (sealed with a data key) for an account that still exists.
+
+        Nothing held in memory changes, so the accounts aren't read again as after
+        :meth:`_writing`, and a choice already kept isn't written again: a person may
+        pick a league as often as they like, however many accounts there are."""
+        if self.saved_league(account_id) == choice:
+            return
+        sealed = self._seal(choice, _league_context(account_id))
+        with self._lock:  # one statement, so it is whole or not at all
+            self._db.execute(
+                "INSERT OR REPLACE INTO saved_leagues (account_id, choice) "
+                "SELECT id, ? FROM accounts WHERE id = ?",
+                (sealed, account_id),
+            )
+
+    def forget_saved_league(self, account_id: int) -> int:
+        with self._writing() as db:
+            gone = db.execute(
+                "DELETE FROM saved_leagues WHERE account_id = ?", (account_id,)
+            ).rowcount
+        if gone:
+            self._erase_log()
+        return gone
+
+    def league_accounts(self) -> list[tuple[int]]:
+        """The accounts that have a league kept (numbers only)."""
+        with self._lock:
+            return self._db.execute("SELECT account_id FROM saved_leagues").fetchall()
+
     def delete(self, name: str) -> None:
         """The operator deletes an account. An invite-list entry the owner wrote stays
         (that is theirs to change); one the open door wrote goes with the account, since
@@ -889,6 +954,7 @@ class AccountStore:
                 self._drop_open_door_entry(db, account.email)
             db.execute("DELETE FROM sessions WHERE account_id = ?", (account_id,))
             db.execute("DELETE FROM account_features WHERE account_id = ?", (account_id,))
+            db.execute("DELETE FROM saved_leagues WHERE account_id = ?", (account_id,))
             db.execute("DELETE FROM accounts WHERE id = ?", (account_id,))
         self._erase_log()
 
@@ -908,6 +974,7 @@ class AccountStore:
             if rowid is not None:
                 db.execute("DELETE FROM allowed_emails WHERE rowid = ?", (rowid,))
             db.execute("DELETE FROM account_features WHERE account_id = ?", (account_id,))
+            db.execute("DELETE FROM saved_leagues WHERE account_id = ?", (account_id,))
             db.execute("DELETE FROM accounts WHERE id = ?", (account_id,))
         self._erase_log()
         return DeletedAccount(sessions=sessions, invite_removed=rowid is not None)

@@ -57,9 +57,9 @@ LARGER: tuple[tuple[str, int], ...] = (
 _MAX_LENGTH_DIGITS = 18
 
 
-SMALL: tuple[tuple[str, int], ...] = (("/mcp", 12 * 1024),)
-"""Path prefixes allowed less than the rest: Claude's connector sends a few hundred bytes
-(and checks its own token), so more than this is not one."""
+SMALL: tuple[tuple[str, int], ...] = (("/api/v1/account/league", 1024), ("/mcp", 12 * 1024))
+"""Path prefixes allowed less than the rest: a followed league is three short fields, and
+Claude's connector sends a few hundred bytes (and checks its own token)."""
 
 
 def limit_for(path: str) -> int:

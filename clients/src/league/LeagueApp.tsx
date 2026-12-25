@@ -17,6 +17,7 @@ import {
   rememberSleeper,
 } from "../site/league-link";
 import type { OpenedLeague } from "./AllLeagues";
+import { useAccountLeague } from "./account-league";
 import { countIsOld, hasSeveral, LEAGUES_ID, LEAGUES_LABEL, rememberCount } from "./league-count";
 import { LeagueBar, type ChooserProps } from "./LeagueChooser";
 import {
@@ -31,6 +32,7 @@ import {
   type LeagueChoice,
   type Platform,
 } from "./load";
+import { Loading } from "./Loading";
 import { KeyContext, LockContext } from "./NeedsKey";
 import { StartPage } from "./StartPage";
 import { OpponentsGate } from "./OpponentsGate";
@@ -422,6 +424,16 @@ export function LeagueApp(props: LeagueAppProps): JSX.Element {
   );
 }
 
+/** In the tabs' place until a league is chosen: a wait for the account's own, then the start
+ * page. */
+function NoLeagueYet(props: {
+  readonly waiting: boolean;
+  readonly chooser: ChooserProps;
+}): JSX.Element {
+  if (props.waiting) return <Loading>Looking for your league…</Loading>;
+  return <StartPage {...props.chooser} />;
+}
+
 /** The page of all leagues. A tap on one, or one picked in the chooser there, makes it the
  * chosen league and opens its own This week. */
 function EveryLeague(props: {
@@ -473,6 +485,7 @@ function LeaguePage(
   };
   const onAll = several ? () => openPage(LEAGUES_ID) : undefined;
   useAlertLinks(props, handedOver, show, changed);
+  const account = useAccountLeague(props, token, changed);
   useLeagueName(props, token, choice, setChoice);
 
   /** Another league: the open page reads it, and focus follows; all leagues gives way. */
@@ -495,14 +508,17 @@ function LeaguePage(
       // read expired.
       if (next === "espn" && hasEspnLeague(storage, token)) setStarting(false);
       setPlatform(next);
+      account.picked();
     },
     onSleeper: (next: LeagueChoice): void => {
       rememberSleeper(storage, next);
+      account.picked();
       picked();
     },
     ...rememberedUser(storage),
     onEspn: (leagueId: string): void => {
       rememberEspn(storage, leagueId);
+      account.picked();
       picked();
     },
   };
@@ -518,7 +534,7 @@ function LeaguePage(
         {view === LEAGUES_ID ? (
           <EveryLeague chooser={chooser} storage={storage} />
         ) : needsLeague ? (
-          <StartPage {...chooser} />
+          <NoLeagueYet waiting={account.waiting} chooser={chooser} />
         ) : (
           <BothContext.Provider value={both}>
             <LeagueBar

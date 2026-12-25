@@ -135,6 +135,7 @@ from ontheclock.prediction.corpus import CorpusDraft
 from ontheclock.recommend.plan_process import planning_in_a_process
 from ontheclock.rewind.service import RewindService
 from ontheclock.rivalry.store import RivalryStore
+from ontheclock.saved_league import SavedLeagues
 from ontheclock.scouting.service import Models as ScoutingModels
 from ontheclock.scouting.service import ScoutingService
 from ontheclock.scouting.store import ReportStore
@@ -721,6 +722,28 @@ def _push_subject(settings: Settings) -> str:
 def _add_phone_and_connector_holders(app: FastAPI, holders: AccountDataHolders) -> None:
     _add_alerts_holder(app, holders)
     connector.add_holder(app, holders)
+    _add_saved_league_holder(app, holders)
+
+
+def _add_saved_league_holder(app: FastAPI, holders: AccountDataHolders) -> None:
+    def held() -> SavedLeagues | None:
+        accounts: AccountStore | None = app.state.accounts
+        return None if accounts is None else SavedLeagues(accounts)
+
+    def count(account_id: int) -> int:
+        store = held()
+        return 0 if store is None else store.count(account_id)
+
+    def forget(account_id: int) -> int:
+        store = held()
+        return 0 if store is None else store.forget(account_id)
+
+    holders.register(
+        "saved-league",
+        "The league you follow, so your other devices know it",
+        count=count,
+        forget=forget,
+    )
 
 
 def _add_alerts_holder(app: FastAPI, holders: AccountDataHolders) -> None:
