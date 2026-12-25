@@ -98,6 +98,24 @@ class Caller:
     still works (see :meth:`Gate.still_valid`). Never the key itself."""
 
 
+CONNECTOR_SCOPE_KEY = "ontheclock.connector.grant"
+"""The ASGI scope key through which the connector's tools call this app as an account
+(:mod:`ontheclock.connector.inproc`). A scope is built by the web server or by our own
+code, never from anything a client sends (a header, query or body cannot set a key
+of it), and only a :class:`ConnectorGrant` instance counts."""
+
+
+class ConnectorGrant:
+    """Who a call made from inside this process is for. Only
+    :mod:`ontheclock.connector.inproc` makes one, for a request that has already been
+    checked (token, account, route list)."""
+
+    __slots__ = ("caller",)
+
+    def __init__(self, caller: Caller) -> None:
+        self.caller = caller
+
+
 def is_owner(request: Request) -> bool:
     """Whether the caller is the server's operator: the shared token (or a local server
     with no keys), or an account signed in with one of the admin emails."""
@@ -233,6 +251,10 @@ def require_token(request: Request) -> None:
     """FastAPI dependency: let in only a caller with a right key (see :class:`Gate`),
     or the session cookie of a signed-in browser (:func:`cookie_session`). Records who
     it is for the per-client limits."""
+    grant = request.scope.get(CONNECTOR_SCOPE_KEY)
+    if isinstance(grant, ConnectorGrant):
+        request.state.caller = grant.caller
+        return
     gate: Gate = request.app.state.gate
     verdict = gate.check(bearer(request) or cookie_session(request), _address(request))
     if not isinstance(verdict, Caller):

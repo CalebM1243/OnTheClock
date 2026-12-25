@@ -342,6 +342,11 @@ class Settings(BaseSettings):
     """Comma-separated emails of the operator. They may always sign in (no allowlist
     entry needed) and only they see the admin page (``/admin``), where the allowlist is
     kept."""
+    connector: str = "owner"
+    """The Claude connector (``/mcp``, docs/CONNECTOR.md): ``owner`` (the default) lets
+    the operator's own account connect Claude to it, and works only with Sign in with
+    Google, a public address and an admin email; ``off`` is the kill switch. Anything
+    else stops the server from starting."""
     extension_ids: str = PINNED_EXTENSION_ID
     """Comma-separated ids of the browser extensions sign-in may hand a session to."""
 
@@ -458,6 +463,14 @@ class Settings(BaseSettings):
         if isinstance(value, str) and not value.strip():
             return None
         return value
+
+    @field_validator("connector", mode="before")
+    @classmethod
+    def _connector_mode(cls, value: object) -> object:
+        text = str(value).strip().lower() if value is not None else ""
+        if text not in ("off", "owner"):
+            raise ValueError("ONTHECLOCK_CONNECTOR must be 'off' or 'owner'")
+        return text
 
     @field_validator("google_client_id", "public_url", mode="before")
     @classmethod

@@ -65,7 +65,12 @@ EXTENSION_REDIRECT = re.compile(r"^https://([a-p]{32})\.chromiumapp\.org/[A-Za-z
 PKCE_CHALLENGE = re.compile(r"^[A-Za-z0-9_-]{43}$")
 PKCE_VERIFIER = re.compile(r"^[A-Za-z0-9._~-]{43,128}$")
 CLIENT_STATE = re.compile(r"^[A-Za-z0-9_-]{16,128}$")
-NEXT_PATH = re.compile(r"^/(app|admin)(/[A-Za-z0-9/_.?=&%-]{0,400})?$")
+NEXT_PATH = re.compile(
+    r"^(?:/(?:app|admin)(?:/[A-Za-z0-9/_.?=&%-]{0,400})?"
+    r"|/oauth/continue\?request=[A-Za-z0-9_-]{43})$"
+)
+"""Where a browser may go after signing in: the dashboard, the admin page, and (only)
+the connector's consent step with a request id of ours."""
 DEFAULT_NEXT = "/app/"
 
 
@@ -120,7 +125,7 @@ def pkce_challenge(verifier: str) -> str:
 def safe_next(path: str | None) -> str:
     """Where a browser may be sent after signing in: a page of this server's
     dashboard or admin page, never another site."""
-    if path and NEXT_PATH.match(path) and "//" not in path:
+    if path and NEXT_PATH.fullmatch(path) and "//" not in path:
         return path
     return DEFAULT_NEXT
 
