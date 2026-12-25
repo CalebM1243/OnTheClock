@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { espnKeeping } from "../src/board/espn-keeping";
+import { espnKeeping } from "../src/board/keeping-read";
 import { EspnFill } from "../src/keepers/EspnFill";
 import { keeperCount } from "../src/core/espn-waivers";
 import type { EspnLeagueKept } from "../src/core/api.gen";

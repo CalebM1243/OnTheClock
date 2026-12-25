@@ -17,7 +17,6 @@ import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/rem
 import {
   TOO_MANY,
   loadBoard,
-  loadKeeping,
   loadNotes,
   saveNote,
   type BoardFetch,
@@ -37,7 +36,7 @@ import {
   type NoteActions,
 } from "./views";
 import { KEEPERS_UNSET } from "../league/keeping";
-import { espnKeeping, type Kept } from "./espn-keeping";
+import type { Kept } from "./keeping-read";
 import { PageHeader } from "../site/PageHeader";
 import { Loading } from "../league/Loading";
 import { KeyForm } from "../site/KeyForm";
@@ -49,7 +48,7 @@ import {
   sheetSettings,
   type LeagueSetup,
 } from "../site/league-setup";
-import { rememberKind, sourceIsDynasty } from "../site/league-kind";
+import { sourceIsDynasty } from "../site/league-kind";
 import { loadSetupWithLeague } from "../site/league-link";
 import { PlayerOpener } from "../player/Tap";
 import { SiteFooter } from "../ui/SiteNav";
@@ -146,15 +145,14 @@ function useKeeping(props: BoardAppProps, token: string, setup: LeagueSetup): Ke
     const tell = (keeping: Kept | null): void => {
       if (live) setFound({ key, keeping });
     };
-    if (site === "espn") {
-      void espnKeeping(fetch, serverUrl, token, id).then(tell);
-    } else {
-      void loadKeeping(fetch, serverUrl, token, id).then((got) => {
-        if (!live || got.kind !== "ok") return;
-        if (got.value.kind !== null) rememberKind(storage, id, got.value.kind);
-        tell(got.value.keeping);
-      });
-    }
+    // Loaded apart: the page stays in its size.
+    void import("./keeping-read")
+      .then((code) =>
+        site === "espn"
+          ? code.espnKeeping(fetch, serverUrl, token, id)
+          : code.sleeperKeeping(fetch, serverUrl, token, id, storage, () => live),
+      )
+      .then(tell, () => tell(null));
     return () => {
       live = false;
     };
