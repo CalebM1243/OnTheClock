@@ -8,7 +8,7 @@ export const START_CSS = `${TEAM_DISC_CSS}
 .otl-start h2:focus { outline: none; }
 .otl-start .otl-chooser { gap: var(--ot-space-4); }
 /* The two sites: one card each, saying what it takes. The chosen one wears the amber ring. */
-.otl-sites { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ot-space-3); }
+.otl-sites { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 7em), 1fr)); gap: var(--ot-space-3); }
 .ots-frame .otl-sites button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-height: 76px; padding: var(--ot-space-3) var(--ot-space-4); border: 0; border-radius: var(--ot-radius-md); background: var(--ot-btn); color: var(--ot-text); text-align: left; white-space: normal; box-shadow: inset 0 0 0 1px var(--ot-line-strong); transition: box-shadow 120ms, background-color 120ms; }
 .otl-sites strong { font-family: var(--ot-font-head); font-size: var(--ot-text-lg); line-height: 1.2; font-weight: 700; }
 .otl-sites span { color: var(--ot-muted); font-size: var(--ot-text-sm); line-height: 1.35; }
@@ -26,6 +26,11 @@ export const START_CSS = `${TEAM_DISC_CSS}
 .otl-found { display: flex; align-items: center; justify-content: space-between; gap: var(--ot-space-3); margin: 0; color: var(--ot-text-2); }
 .ots-card .otl-start-none { margin: var(--ot-space-3) 0 calc(-1 * var(--ot-space-2)); padding-top: var(--ot-space-2); border-top: 1px solid var(--ot-line); color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .otl-start-none a { display: inline-flex; align-items: center; min-height: var(--ot-control); }
+.otl-needs-chrome > * { margin: 0; } .otl-needs-chrome { display: flex; flex-direction: column; align-items: flex-start; gap: var(--ot-space-3); }
+.otl-needs-chrome .ot-btn { min-height: 48px; font-size: var(--ot-text-base); }
+.otl-start .otl-where p { margin: 0; color: var(--ot-text-2); font-size: var(--ot-text-sm); }
+.otl-start-none p { margin: 0; } .otl-start-none .otl-start-without { display: flex; flex-wrap: wrap; column-gap: var(--ot-space-5); }
+.otl-start .otl-where { margin-top: calc(-1 * var(--ot-space-3)); }
 .otl-start .otd-setup { margin: 0; padding: 0; max-width: none; }
 .otl-gives { padding: var(--ot-space-3) var(--ot-space-4); }
 .otl-gives h2 { margin: 0 0 var(--ot-space-3); }

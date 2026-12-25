@@ -109,7 +109,7 @@ describe("keyboard focus on the League page", () => {
     expect(heading.getAttribute("tabindex")).toBe("-1");
     expect(scroll).toHaveBeenCalledWith(0, 0);
     heading.remove();
-    press("Back to More");
+    press("Back to More from Playoff odds");
     await waitFor(() => expect(document.activeElement?.textContent).toBe("More"));
   });
 

@@ -9,7 +9,12 @@ import pytest
 
 from ontheclock.adapters.errors import NotFoundError
 from ontheclock.adapters.sleeper.client import SleeperClient
-from ontheclock.adapters.sleeper.schemas import SleeperDraft, SleeperLeague, SleeperPick
+from ontheclock.adapters.sleeper.schemas import (
+    SleeperDraft,
+    SleeperLeague,
+    SleeperPick,
+    SleeperTradedPick,
+)
 from ontheclock.domain.enums import RosterSlot
 from ontheclock.recommend.keeper_league import (
     NotYourLeagueError,
@@ -17,6 +22,7 @@ from ontheclock.recommend.keeper_league import (
     format_of,
     lineup_of,
     pass_td_of,
+    picks_of_roster,
     read_league,
     scoring_of,
     slots_of,
@@ -213,3 +219,82 @@ async def test_read_league_says_whether_a_draft_has_started(
     fake_sleeper.responses["/user/tacotuesday"] = {"user_id": ME, "username": "tacotuesday"}
     read = await read_league(sleeper_client, LEAGUE_ID, "tacotuesday")
     assert read.format.drafted is drafted
+
+
+def _rookie_league(**settings: Any) -> SleeperLeague:
+    raw = load_sleeper(SCENARIO, "league")
+    return SleeperLeague.model_validate(
+        {**raw, "settings": {**raw["settings"], "type": 2, **settings}}
+    )
+
+
+def _coming(rounds: int, **over: Any) -> SleeperDraft:
+    raw = load_sleeper(SCENARIO, "draft")
+    return SleeperDraft.model_validate(
+        {
+            **raw,
+            "status": "pre_draft",
+            "type": "linear",
+            "settings": {**raw["settings"], "rounds": rounds, "reversal_round": 0},
+            "slot_to_roster_id": {str(n): n for n in range(1, 13)},
+            **over,
+        }
+    )
+
+
+def test_a_dynasty_league_s_short_coming_draft_is_a_rookie_draft() -> None:
+    fmt = format_of(_rookie_league(), _coming(4), ME)
+    assert (fmt.rookie_draft, fmt.draft_rounds, fmt.draft_type) == (True, 4, "linear")
+
+
+@pytest.mark.parametrize(
+    ("league", "rounds"),
+    [
+        (_rookie_league(), 22),  # the startup draft
+        (_rookie_league(type=1), 4),  # a keeper league with a short draft
+        (_rookie_league(type=0), 4),
+    ],
+)
+def test_other_drafts_are_not_rookie_drafts(league: SleeperLeague, rounds: int) -> None:
+    fmt = format_of(league, _coming(rounds), ME)
+    assert (fmt.rookie_draft, fmt.draft_rounds) == (False, None)
+    assert "rookieDraft" not in fmt.model_dump(by_alias=True)
+
+
+def test_a_room_that_offers_rookies_only_is_a_rookie_draft() -> None:
+    raw = _coming(4).model_dump()
+    raw["settings"]["player_type"] = 1
+    fmt = format_of(_rookie_league(type=0), SleeperDraft.model_validate(raw), ME)
+    assert fmt.rookie_draft
+
+
+def test_the_picks_count_the_traded_ones() -> None:
+    draft = _coming(3)
+    traded = [
+        SleeperTradedPick(season=draft.season, round=2, roster_id=4, owner_id=1),
+        SleeperTradedPick(season=draft.season, round=3, roster_id=9, owner_id=4),
+        SleeperTradedPick(season="2099", round=1, roster_id=4, owner_id=2),  # another year
+    ]
+    assert picks_of_roster(draft, traded, 4) == (4, 28, 33)
+    snake = _coming(3, type="snake")
+    assert picks_of_roster(snake, [], 4) == (4, 21, 28)
+    assert picks_of_roster(_coming(3, slot_to_roster_id=None), traded, 4) == ()
+    # Before the order is set Sleeper still puts roster 4 in column 4.
+    assert picks_of_roster(_coming(3, draft_order=None), traded, 4) == ()
+    assert picks_of_roster(_coming(3, type="auction"), traded, 4) == ()
+
+
+async def test_read_league_gives_a_rookie_draft_your_picks(
+    fake_sleeper: FakeSleeperAPI, sleeper_client: SleeperClient
+) -> None:
+    _setup(fake_sleeper, ["5002"])
+    league = _rookie_league().model_dump(mode="json")
+    fake_sleeper.responses[f"/league/{LEAGUE_ID}"] = league
+    draft = _coming(4).model_dump(mode="json")
+    fake_sleeper.responses[f"/league/{LEAGUE_ID}/drafts"] = [draft]
+    fake_sleeper.responses[f"/draft/{draft['draft_id']}/traded_picks"] = [
+        {"season": draft["season"], "round": 1, "roster_id": 2, "owner_id": 3}
+    ]
+    read = await read_league(sleeper_client, LEAGUE_ID, "tacotuesday")
+    assert read.format.rookie_draft
+    assert read.format.my_picks == (2, 3, 15, 27, 39)  # roster 3's own, and one bought

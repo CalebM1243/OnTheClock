@@ -49,12 +49,13 @@ import { BOTH_LABEL, BothContext, bothOver, splitBoth } from "./both";
 import { TabBar } from "./TabBar";
 import { scrollWhenTall, toTabTop } from "./tab-scroll";
 import type { TabProps } from "./types";
-import { AllLeaguesPage, loadAllLeagues } from "./more-loader";
+import { AllLeaguesPage, forgetAllLeagues, loadAllLeagues } from "./more-loader";
 import { MORE_ID, MORE_TITLE_ID, MoreList } from "./MoreList";
 import { FIRST_TAB, MAIN_TABS, TABS, isMoreTab } from "./tabs";
 import type { LeagueAppProps } from "./types";
 import { PageHeader } from "../site/PageHeader";
 import { PageTitle } from "../site/PageTitle";
+import type { ProblemFrom } from "../site/problem-from";
 import { SiteFooter } from "../ui/SiteNav";
 
 export type { LeagueAppProps } from "./types";
@@ -276,7 +277,7 @@ function OpenPage(
   if (view === MORE_ID) return <MoreList {...shared} onPick={onOpen} />;
   return (
     <>
-      {isMoreTab(view) && <Back to="More" onBack={() => onOpen(MORE_ID)} />}
+      {isMoreTab(view) && <Back to="More" title={tabLabel(view)} onBack={() => onOpen(MORE_ID)} />}
       <OpponentsGate
         {...shared}
         onOpenTab={onOpen}
@@ -434,6 +435,8 @@ function useAlertLinks(
       const link = parseDeepLink(hash);
       if (link === null) return;
       if (handedOver(hash)) return void show(link.tab); // acted on before the first draw
+      // "Your leagues" asked for by an alert: what was read a while ago isn't shown again.
+      if (link.tab === LEAGUES_ID) forgetAllLeagues();
       followLink(storage, link);
       show(link.tab);
       changed();
@@ -643,7 +646,7 @@ function LeaguePage(
         <ReadyLine view={view} name={tabLabel(view, first)} frame={frame} />
         <PageHeader page="league" heading={null} />
         {view === LEAGUES_ID ? (
-          <EveryLeague chooser={chooser} storage={storage} />
+          <EveryLeague key={epoch} chooser={chooser} storage={storage} />
         ) : needsLeague && watch.gone === null ? (
           <StartPage {...chooser} />
         ) : (
@@ -658,7 +661,7 @@ function LeaguePage(
             </Gone>
           </TheLeague>
         )}
-        <SiteFooter />
+        <SiteFooter from={`league-${view}` as ProblemFrom} />
       </div>
     </KeyContext.Provider>
   );

@@ -2,13 +2,13 @@
 import type { JSX } from "preact";
 
 import type { LineupOut, LineupPlayerOut } from "../core/api.gen";
-import { DEFENDER_SLOTS } from "../core/idp";
 import { Pic } from "./pics";
 import { PlayerMeta } from "../ui/PlayerMeta";
 import { ifHePlays, range, shownPoints } from "./counted";
 import { SlotName } from "./slot-name";
 import { stageOf } from "./MatchupCard";
-import { seatStage, seatWhen } from "./seat-game";
+import { type ClockLine, clockLine } from "./clock-line";
+import { notRated, ratedSeats, satOut, seatStage, seatWhen } from "./seat-game";
 
 /** The players the best lineup starts and the set one doesn't. */
 function toStart(lineup: LineupOut): ReadonlySet<string> {
@@ -58,8 +58,9 @@ function Scale({ most }: { readonly most: number }): JSX.Element {
   );
 }
 
-/** His likely scores are worth a bar: his game is still to come. */
-const isAhead = (player: LineupPlayerOut): boolean => seatStage(player) === "before";
+/** His likely scores are worth a bar: we rate him, and his game is still to come. */
+const isAhead = (player: LineupPlayerOut): boolean =>
+  player.unrated !== true && seatStage(player) === "before";
 
 /** The slot, with his position under it where it doesn't say it (FLEX). */
 function Slot(props: { readonly seat: LineupOut["best"][number] }): JSX.Element {
@@ -75,6 +76,19 @@ function Slot(props: { readonly seat: LineupOut["best"][number] }): JSX.Element 
         </span>
       )}
     </span>
+  );
+}
+
+/** The real game: the score, then the clock, each kept whole when the line wraps. */
+function ClockWords(props: { readonly clock: ClockLine }): JSX.Element {
+  const { score, time, live } = props.clock;
+  return (
+    <>
+      <span class="otl-seat-score">{score}</span>{" "}
+      <span class="otl-seat-when" data-live={live}>
+        {time}
+      </span>
+    </>
   );
 }
 
@@ -96,15 +110,26 @@ function SeatWho(props: {
   // An injury tag is about a choice that has passed once his game is on.
   const started = seatStage(player) !== "before";
   const when = seatWhen(player, props.current);
+  const clock = satOut(player)
+    ? null
+    : clockLine(player.team, player.game, seatStage(player), props.current);
   return (
     <span class="otl-seat-who">
       <strong>{player.name}</strong>{" "}
       <PlayerMeta
-        player={{ team: player.team, injury: started ? null : player.injury }}
-        notes={[
-          when !== "" && <span class="otl-seat-when">{when}</span>,
-          started ? null : ifHePlays(player),
-        ]}
+        // The score names his club and theirs, so neither is said twice.
+        player={{
+          team: clock === null ? player.team : null,
+          injury: started ? null : player.injury,
+        }}
+        notes={
+          clock === null
+            ? [
+                when !== "" && <span class="otl-seat-when">{when}</span>,
+                started ? null : ifHePlays(player),
+              ]
+            : [<ClockWords clock={clock} />]
+        }
       />
       {isAhead(player) && <Bar player={player} most={props.most} at="line" />}
     </span>
@@ -118,14 +143,16 @@ function Points(props: {
   readonly benched: boolean;
 }): JSX.Element {
   const { player, benched } = props;
-  const stage = seatStage(player);
+  if (notRated(player)) return <span class="otl-seat-under">not rated</span>;
+  // An unrated player's points stand alone: nothing is expected of him.
+  const stage = player.unrated === true ? "done" : seatStage(player);
   return (
     <>
       {(player.scored ?? shownPoints(player)).toFixed(1)}
       {stage === "playing" && (
         <span class="otl-seat-under"> proj {player.projected.toFixed(1)}</span>
       )}
-      {stage === "before" && benched && <span class="otl-seat-under otl-benched"> benched</span>}
+      {stage === "before" && benched && <span class="otl-seat-under otl-benched"> on bench</span>}
       {stage === "before" && !benched && (
         <span class="otl-seat-under" aria-hidden="true">
           {range(player)}
@@ -139,9 +166,9 @@ export function BestLineupTable(props: { readonly lineup: LineupOut }): JSX.Elem
   const { lineup } = props;
   const benched = toStart(lineup);
   const current = stageOf(lineup) !== "read";
-  // A defender seat has no row: we don't rate defenders, so there is no name or number for it.
+  // An unrated defender has a row for his name and points; an empty defender seat has none.
   const seats = lineup.best.filter(
-    (seat) => (seat.player?.position ?? null) !== null || !DEFENDER_SLOTS.includes(seat.slot),
+    (seat) => seat.player?.unrated === true || ratedSeats([seat]).length > 0,
   );
   // The likely scores are for games still to come: with all of them on or over, no column.
   const ranged = seats.some(({ player }) => player !== null && isAhead(player));
@@ -172,11 +199,13 @@ export function BestLineupTable(props: { readonly lineup: LineupOut }): JSX.Elem
             </td>
             {ranged && (
               <td class="num otl-range">
-                {seat.player !== null && isAhead(seat.player) && (
+                {seat.player !== null && isAhead(seat.player) ? (
                   <>
                     <Bar player={seat.player} most={most} at="column" />
                     <span class="ot-sr">{range(seat.player)}</span>
                   </>
+                ) : (
+                  seat.player?.unrated === true && "–"
                 )}
               </td>
             )}

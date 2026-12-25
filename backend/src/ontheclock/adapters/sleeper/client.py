@@ -391,6 +391,23 @@ class SleeperClient:
             fresh=True,
         )
 
+    async def get_week_defenders(self, season: str, week: int) -> list[SleeperStatRow]:
+        """The weekly payload's rows for defensive players: a read of its own, for their
+        names, clubs and injury status (:mod:`ontheclock.waivers.defenders`)."""
+        if not _SEASON.fullmatch(season):
+            raise ValueError(f"not a season: {season!r}")
+        if not 1 <= week <= 18:
+            raise ValueError(f"not a regular-season week: {week!r}")
+        asked = "&".join(f"position[]={position}" for position in ("DL", "LB", "DB"))
+        raw = await self._get_json(
+            f"/projections/nfl/{season}/{week}?season_type=regular&{asked}",
+            base_url=self._weekly_projections_url,
+            max_bytes=MAX_PROJECTION_BYTES,
+            off_loop=True,
+            fresh=True,
+        )
+        return await _stat_rows(raw)
+
     async def get_week_projections(
         self, season: str, week: int, positions: Sequence[str] = SEASON_POSITIONS
     ) -> list[SleeperStatRow]:

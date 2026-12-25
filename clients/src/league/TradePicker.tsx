@@ -184,10 +184,14 @@ function Chosen(
               player={{ ...p, injury: status(p, team?.reserve?.includes(p.playerId) === true) }}
             />
           </span>
-          <span class="otl-fig">
-            <span class="otl-fig-num">{p.rosPoints.toFixed(0)}</span>{" "}
-            <span class="otl-fig-under">pts</span>
-          </span>
+          {p.unrated === true ? (
+            <span class="otl-fig-under">not rated</span>
+          ) : (
+            <span class="otl-fig">
+              <span class="otl-fig-num">{p.rosPoints.toFixed(0)}</span>{" "}
+              <span class="otl-fig-under">pts</span>
+            </span>
+          )}
           <button
             type="button"
             class="otl-remove"
@@ -413,7 +417,7 @@ function Tile(props: {
         <PlayerMeta
           short
           player={{ position: p.position, injury: status(p, props.reserve) }}
-          notes={[p.rosPoints.toFixed(0)]}
+          notes={[p.unrated === true ? "not rated" : p.rosPoints.toFixed(0)]}
         />
         {props.team === undefined ? null : <small dir="auto"> {props.team}</small>}
       </label>

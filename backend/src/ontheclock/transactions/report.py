@@ -2,16 +2,17 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field, replace
 
 from ontheclock.luck.compute import LuckTable
 from ontheclock.story.facts import StoryBook
 from ontheclock.transactions.extras import Extras, move_key
-from ontheclock.transactions.grade import MoveGrade, MoveKind, Report, SeasonData, TeamTotal
+from ontheclock.transactions.grade import Move, MoveGrade, MoveKind, Report, SeasonData, TeamTotal
 from ontheclock.transactions.profiles import Profile, profiles_of
 from ontheclock.transactions.regret import RegretCard
 from ontheclock.transactions.whatif import WhatIf
+from ontheclock.waivers.rules import IDP_SLOTS
 
 MAX_NAMES_PER_SIDE = 12
 MAX_TRAIL = 22
@@ -56,6 +57,12 @@ class CardMove:
     """Draft picks that changed hands too (not in the points)."""
     money: bool = False
     """Waiver money changed hands too."""
+    unrated: bool = False
+    """A trade of nobody but players we don't rate, in a league that starts individual
+    defenders: its points say nothing (issue #1538)."""
+    left_out: tuple[str, ...] = ()
+    """The players we don't rate in a trade that also moved players we do: half of it
+    isn't counted, so it has no winner and adds to no total (issue #1657)."""
 
 
 @dataclass(frozen=True)
@@ -78,6 +85,10 @@ class Card:
     """The facts of every finished week (:mod:`ontheclock.story.facts`)."""
     ungraded_trades: int = 0
     """Completed trades with no grade (picks or money only, or three teams or more)."""
+    owners: Mapping[str, int] = field(default_factory=dict)
+    """Sleeper user id (owner or co-owner) -> roster id; empty for an ESPN league."""
+    long_matchups: Mapping[int, tuple[int, int]] = field(default_factory=dict)
+    """Sleeper: each week of a two-week matchup, with both its weeks."""
 
 
 def card_of(
@@ -97,14 +108,20 @@ def card_of(
     extras = extras or Extras()
     moves = tuple(
         sorted(
-            (_move(grade, names, about, extras) for grade in report.grades),
+            (_move(grade, names, about, extras, data) for grade in report.grades),
             key=lambda m: (-abs(m.swing), m.week),
         )
     )
-    profiles = () if data is None else profiles_of(data, report.grades, names, regret)
+    grades, teams = report.grades, report.teams
+    profiles: tuple[Profile, ...] = ()
+    if data is not None:
+        half = [g for g in grades if _half_rated(g.move, data)]
+        grades = tuple(_uncounted(g) if g in half else g for g in grades)
+        teams = _totals_without(teams, half)
+        profiles = profiles_of(data, grades, names, regret)
     return Card(
         moves,
-        report.teams,
+        teams,
         weeks_graded,
         dict(team_names or {}),
         profiles,
@@ -121,6 +138,7 @@ def _move(
     names: Mapping[str, str],
     about: Callable[[str], tuple[str | None, str | None]],
     extras: Extras,
+    data: SeasonData | None,
 ) -> CardMove:
     sides = []
     for side, graded in zip(grade.move.sides, grade.sides, strict=True):
@@ -140,7 +158,7 @@ def _move(
                 graded.trail_weeks[:MAX_TRAIL],
             )
         )
-    return CardMove(
+    move = CardMove(
         grade.move.kind,
         grade.move.week,
         tuple(sides),
@@ -149,6 +167,60 @@ def _move(
         grade.move.picks,
         move_key(grade.move) in extras.money,
     )
+    return move if data is None else _say_unrated(move, grade.move, names, data)
+
+
+def _say_unrated(
+    shown: CardMove, move: Move, names: Mapping[str, str], data: SeasonData
+) -> CardMove:
+    unrated = _unrated(move, data)
+    if not unrated:
+        return shown
+    if not _half_rated(move, data):
+        return replace(shown, unrated=True)
+    left_out = sorted(names.get(p, "Unknown player") for p in unrated)
+    return replace(shown, winner=None, swing=0.0, left_out=tuple(left_out))
+
+
+def _moved(move: Move) -> set[str]:
+    return {p for side in move.sides for p in (*side.gets, *side.gives)}
+
+
+def _unrated(move: Move, data: SeasonData) -> set[str]:
+    """The players of a trade we don't rate, in a league that starts individual
+    defenders."""
+    if move.kind is not MoveKind.TRADE or IDP_SLOTS.isdisjoint(data.seats):
+        return set()
+    return _moved(move) - data.positions.keys()
+
+
+def _half_rated(move: Move, data: SeasonData) -> bool:
+    """A trade with players we rate and players we don't."""
+    unrated = _unrated(move, data)
+    return bool(unrated) and unrated != _moved(move)
+
+
+def counted_trades(moves: Sequence[Move], data: SeasonData) -> list[Move]:
+    """The season's moves without the half-rated trades: What if can't replay them."""
+    return [m for m in moves if not _half_rated(m, data)]
+
+
+def _uncounted(grade: MoveGrade) -> MoveGrade:
+    return replace(grade, sides=tuple(replace(s, gain=0.0) for s in grade.sides))
+
+
+def _totals_without(
+    teams: tuple[TeamTotal, ...], half: Sequence[MoveGrade]
+) -> tuple[TeamTotal, ...]:
+    """The team totals less what the half-rated trades added to them."""
+    if not half:
+        return teams
+    added: dict[int, float] = {}
+    for grade in half:
+        for side in grade.sides:
+            added[side.team] = added.get(side.team, 0.0) + side.gain
+    left = [replace(t, trades=t.trades - added.get(t.team, 0.0)) for t in teams]
+    return tuple(sorted(left, key=lambda t: (-t.total, t.team)))
 
 
 def _players(

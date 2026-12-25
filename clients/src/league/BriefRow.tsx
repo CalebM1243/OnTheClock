@@ -10,14 +10,17 @@ import { beforeText, type Move } from "./move-row";
 import { Pic } from "./pics";
 import { toneClass } from "./PlayerRow";
 
-/** What to know of the one who goes in: his position and tag, the bid, by when. */
+/** What to know of the one the row is about: his position and tag, what is wrong, the bid,
+ * by when. */
 function Facts(props: { readonly move: Move }): JSX.Element | null {
   const { first, tags, before } = props.move;
   const { position = null, injury = null } = first.player ?? {};
-  const words = [...tags.map((tag) => tag.short), before === null ? "" : beforeText(before)]
-    .filter(Boolean)
-    .join(" · ");
-  if (!position && !injury && words === "") return null;
+  const words = [
+    first.why,
+    ...tags.map((tag) => tag.short),
+    before === null ? "" : beforeText(before),
+  ].filter(Boolean);
+  if (!position && !injury && words.length === 0) return null;
   return (
     <span class="otl-brief-facts">
       {position && (
@@ -25,7 +28,14 @@ function Facts(props: { readonly move: Move }): JSX.Element | null {
           {position}
         </span>
       )}{" "}
-      {injury && <StatusTag status={injury} beside={first.text} />} {words}
+      {injury && <StatusTag status={injury} beside={first.text} />}{" "}
+      {/* A line breaks between two facts, not inside one ("Runs Wed 2:00" over "AM"). */}
+      {words.map((word, i) => (
+        <span key={word}>
+          {i > 0 && " · "}
+          <span class="otl-brief-fact">{word}</span>
+        </span>
+      ))}
     </span>
   );
 }
@@ -60,7 +70,8 @@ export function BriefRow(props: { readonly move: Move }): JSX.Element {
       </span>{" "}
       {second !== null && (
         <span class="otl-job-detail">
-          {second.text}{" "}
+          {second.text}
+          {second.why && ` (${second.why})`}{" "}
           {second.player?.injury && (
             <StatusTag status={second.player.injury} beside={second.text} />
           )}

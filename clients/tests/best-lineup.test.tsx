@@ -114,7 +114,7 @@ describe("a row of the best lineup", () => {
 
   it("says who is on your bench now, in place of the range", () => {
     const changes = [{ start: BEFORE, sit: null, moves: [] }];
-    expect(row(BEFORE, { changes })[2]).toBe("13.1 benched");
+    expect(row(BEFORE, { changes })[2]).toBe("13.1 on bench");
   });
 
   it("puts his position under a slot that doesn't say it", () => {
@@ -122,7 +122,7 @@ describe("a row of the best lineup", () => {
     expect(row(BEFORE, { best })[0]).toMatch(/^FLEX TE Good One/);
   });
 
-  it("has no range column once every game is over", () => {
+  it("has a range column only while a game is still to come", () => {
     const best = [{ slot: "TE", player: DONE }];
     row(DONE, { best, live: { ...LIVE, left: 0, opponentLeft: 0 } });
     const heads = [...document.querySelectorAll("th")].map((th) => th.textContent);
