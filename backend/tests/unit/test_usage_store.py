@@ -233,8 +233,14 @@ def test_days_of_an_account_deleted_while_an_earlier_version_ran_go_at_a_start(
     # The server went back to a version without this file, and account 1 was deleted.
     again = UsageStore(path, counting=counting, now=clock)
     again.flush(lambda account: account != 1)
+    assert path.with_name(path.name + "-wal").stat().st_size == 0  # no older copy of the row
     assert rows(path, "SELECT account_id FROM marks") == [(2,)]
-    assert totals(path, clock().astimezone(CENTRAL).date().isoformat())["active"] == 2
+    assert totals(path, "2027-09-01")["active"] == 2
+
+    # Not only at a start: the next day's upkeep looks again.
+    clock.central(2027, 9, 2, 12, 0)
+    again.flush(lambda _: False)
+    assert rows(path, "SELECT account_id FROM marks") == []
     again.close()
 
 
