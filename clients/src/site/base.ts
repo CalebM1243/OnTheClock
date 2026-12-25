@@ -47,6 +47,8 @@ ${RESET_CSS}
 .ots-card[data-plain="rule"] { background: transparent; border: 0; border-bottom: 1px solid var(--ot-line); border-radius: 0; padding: var(--ot-space-3) 0 var(--ot-space-4); }
 /* A warning keeps its red edge: the line carries meaning. */
 .ots-card[data-tone="danger"] { border: 2px solid var(--ot-bad); }
+/* This week's and Lineup's matchup card on a phone: the first jobs must still fit the screen. */
+@media (max-width: 520px) { .ots-card.otl-match { padding-top: var(--ot-space-2); padding-bottom: var(--ot-space-2); } }
 .ots-card :where(h2) { margin: 0 0 var(--ot-space-3); font-size: var(--ot-text-md); font-weight: 650; }
 .ots-card :where(h3) { margin: 0 0 var(--ot-space-2); font-size: var(--ot-text-md); font-weight: 650; }
 .ots-card :where(h4) { margin: var(--ot-space-4) 0 var(--ot-space-1); font-size: var(--ot-text-sm); font-weight: 600; color: var(--ot-text-2); }
@@ -71,6 +73,10 @@ ${RESET_CSS}
 /* A card that is itself a fold: closed, it is one tap row. */
 @media (pointer: coarse) { :where(.ots-frame) :where(summary) { min-height: var(--ot-control); box-sizing: border-box; padding: 12px 0; line-height: 1.5; } }
 .ots-frame details.ots-card { padding-top: 0; padding-bottom: 0; }
+/* The one fold of explanations: a line above it, no fill of its own (never a card in a card). */
+.ots-about { margin-top: var(--ot-space-3); border-top: 1px solid var(--ot-line); font-size: var(--ot-text-sm); color: var(--ot-muted); }
+.ots-frame .ots-about > summary { display: flex; align-items: center; min-height: var(--ot-control); padding: 0; line-height: 1.4; color: var(--ot-muted); }
+.ots-frame .ots-about p { margin: 0 0 var(--ot-space-3); color: var(--ot-muted); font-size: var(--ot-text-sm); font-weight: 400; }
 .ots-frame details.ots-card > summary { display: flex; gap: 0 var(--ot-space-1); align-items: center; min-height: 48px; padding: 0; line-height: 1.4; }
 .ots-frame details.ots-card[open] { padding-bottom: var(--ot-space-4); }
 /* A closed fold that ends a card: its tap row is mostly air, so it sits in the card's own padding. */
@@ -158,16 +164,17 @@ const BITS = `
 /** A page's own title and one line, its empty state and its loading rows (PageTitle.tsx). */
 const TITLE_CSS = `
 .ots-title { display: flex; flex-direction: column; gap: 2px; margin-top: var(--ot-space-2); }
-.ots-title h2 { margin: 0; font: 700 32px/1.1 var(--ot-font-head); color: var(--ot-text); letter-spacing: 0; }
+.ots-title h2 { margin: 0; font: 700 var(--ot-text-title)/1.1 var(--ot-font-head); color: var(--ot-text); letter-spacing: 0; }
 .ots-title p { margin: 0; color: var(--ot-text-2); font-size: var(--ot-text-base); max-width: 62ch; }
 .ots-empty { display: flex; flex-direction: column; align-items: center; gap: var(--ot-space-4); padding: var(--ot-space-6) var(--ot-space-4); text-align: center; }
 .ots-empty p { margin: 0; max-width: 34ch; color: var(--ot-text-2); }
-.ots-empty a { display: inline-block; padding: 4px 0; }
+.ots-empty a { display: inline-flex; align-items: center; min-height: 44px; }
 .ots-empty-art { display: grid; gap: 8px; width: min(240px, 100%); }
 .ots-empty-art i { height: 36px; border-radius: var(--ot-radius-md); border: 1.5px dashed var(--ot-line-strong); background: radial-gradient(circle at 20px 50%, var(--ot-line-strong) 9px, transparent 9.5px), linear-gradient(var(--ot-line-strong), var(--ot-line-strong)) 40px 50% / 46% 6px no-repeat; }
 .ots-empty-art i:nth-child(2) { opacity: .7; } .ots-empty-art i:nth-child(3) { opacity: .4; }
 .ots-skel { display: grid; gap: var(--ot-space-2); } .ots-skel i { height: 64px; border-radius: var(--ot-radius-md); background: var(--ot-surface); }
 @media (prefers-reduced-motion: no-preference) { .ots-skel i { animation: ots-wait 1.4s ease-in-out infinite alternate; } .ots-skel i:nth-child(even) { animation-delay: .2s; } }
+.ots-loading { margin-top: var(--ot-space-4); } .ots-loading p { margin: var(--ot-space-3) 0 0; color: var(--ot-muted); font-size: var(--ot-text-sm); }
 @keyframes ots-wait { from { opacity: .45; } }
 `;
 

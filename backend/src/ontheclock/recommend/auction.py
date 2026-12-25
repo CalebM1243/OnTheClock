@@ -1,7 +1,8 @@
 """Advice for an auction draft: what each player still unsold is worth to one team, what
 the room is likely to pay for him, and the most to bid.
 
-**The room's prices.** Every team still has to fill each open roster spot, at $1 a
+**The room's prices.** A team with a full roster can buy no one, so its leftover money
+counts nowhere. Every team still has to fill each open roster spot, at $1 a
 player at least, so only the money above that is spent on value: a team's spare
 money, its budget left minus $1 for every spot it still has open. Rooms spend it by
 draft position: a player's share falls off as
@@ -26,6 +27,10 @@ many teams still need the position, once the money left is counted. The players 
 put up are still chosen at the usual prices: in simulated auctions that ran hot,
 choosing them at the heated prices left the team holding more spare kickers and tight
 ends nobody bid on.
+
+**Position limits.** Where the league's draft room holds teams to a limit on a position
+(as :func:`~ontheclock.recommend.limits.room_left` reads it) and the team is at it, a
+player of that position is worth nothing to it and is not put up; he is still priced.
 
 **Worth to a team, and the most to bid.** A player is worth what the team can pay for
 him and still end with as good a roster as if it passed: worked out from a plan for the
@@ -68,6 +73,7 @@ from ontheclock.engine import DraftEngine
 from ontheclock.engine.lineup import fill_lineup
 from ontheclock.engine.state import MIN_AUCTION_BID, TeamState
 from ontheclock.recommend.auction_plan import plan_bids
+from ontheclock.recommend.limits import room_left
 from ontheclock.recommend.taken import found_by_name, gone_keys
 from ontheclock.recommend.team import Asset, TeamModel, TeamSettings
 from ontheclock.valuation.combine import CombineSettings
@@ -180,7 +186,8 @@ class AuctionAdvice(DomainModel):
     """The most any other team can bid: no player goes for more unless this team
     bids it."""
     room_money: int
-    """The room's spare money: the budgets left, less $1 for every open spot."""
+    """The room's spare money: the budgets left of the teams with a spot open, less $1
+    for every open spot."""
     dollars_per_point: float = Field(ge=0)
     """The other teams' price of a point over replacement (see the module docstring)."""
     my_dollars_per_point: float = Field(ge=0)
@@ -297,8 +304,9 @@ def spend_down_rate(money: int, spots: int, gains: Iterable[float]) -> float:
 
 
 def spare(team: TeamState) -> int:
-    """A team's money above $1 for each open spot (0 if it has no budget known)."""
-    if team.budget_left is None:
+    """A team's money above $1 for each open spot: 0 if it has no budget known, or no
+    spot open (what a full team has left can buy nothing)."""
+    if team.budget_left is None or team.roster_spots_left <= 0:
         return 0
     return max(0, team.budget_left - MIN_AUCTION_BID * team.roster_spots_left)
 
@@ -332,9 +340,9 @@ class _Room:
         self.spots: dict[str, int] = {}
 
     def spare(self) -> int:
-        """All teams' money above $1 for each of their open spots."""
+        """The money above $1 a spot of every team with a spot open."""
         unseen = max(0, self.teams - len(self.left))
-        seen = sum(max(0, self.left[t] - self.spots[t]) for t in self.left)
+        seen = sum(max(0, self.left[t] - self.spots[t]) for t in self.left if self.spots[t] > 0)
         return seen + unseen * max(0, self.budget - self.size * MIN_AUCTION_BID)
 
     def ceiling(self) -> int:
@@ -439,6 +447,9 @@ def advise_auction_team(
     usual = {key: round(price) for key, price in priced(1.0).items()}
     spots = len(mine) + me.roster_spots_left
     starts_only = _starts_only(roster, mine, me)
+    limits = roster.position_limits if roster is not None else {}
+    room = room_left(teams, me, limits, None)
+    closed = {position for position, left in room.items() if left <= 0}
     valued: list[AuctionOption] = []
     if me.roster_spots_left > 0:
         base = model.strength(mine, spots)
@@ -449,7 +460,9 @@ def advise_auction_team(
         ]
         # Money left at the end buys nothing: spend it on the best players left.
         usable = (
-            gain for _, position, gain in gains if starts_only is None or starts_only(position)
+            gain
+            for _, position, gain in gains
+            if position not in closed and (starts_only is None or starts_only(position))
         )
         bids = None
         if roster is not None:
@@ -457,7 +470,7 @@ def advise_auction_team(
                 model,
                 levels,
                 mine,
-                [asset for asset, _, _ in gains],
+                [asset for asset, position, _ in gains if position not in closed],
                 prices,
                 roster=roster,
                 spots=me.roster_spots_left,
@@ -475,6 +488,8 @@ def advise_auction_team(
                 # The slot has to be filled, at $1 at least, whatever a later sale
                 # might bring; nobody else is of any use.
                 worth = max(worth, MIN_AUCTION_BID) if starts_only(position) else 0
+            if position in closed:
+                worth = 0
             valued.append(
                 AuctionOption(
                     player_id=asset.player_id,
@@ -492,7 +507,14 @@ def advise_auction_team(
     # Stuck with him, the team has spent a roster spot on him that the best player the
     # room leaves at $1 could have filled, so only a player who adds at least as much
     # is put up.
-    spot = max((o.gain for o in valued if usual[o.player_id] <= MIN_AUCTION_BID), default=0.0)
+    spot = max(
+        (
+            o.gain
+            for o in valued
+            if usual[o.player_id] <= MIN_AUCTION_BID and o.position not in closed
+        ),
+        default=0.0,
+    )
     drains = sorted(
         (
             o

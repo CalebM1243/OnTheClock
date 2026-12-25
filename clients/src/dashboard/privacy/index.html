@@ -423,6 +423,13 @@
                     account that started it.
                 </li>
                 <li>
+                    In a Yahoo draft room it sends the league's draft settings, its teams' names and
+                    Yahoo's player list (never a manager's name or Yahoo account), then the room's
+                    picks as they happen. The server keeps them in memory only while the draft is
+                    followed (at most 12 hours, or half an hour after the draft tab closes), for the
+                    account that started it.
+                </li>
+                <li>
                     A practice draft started from an ESPN league page sends the league's settings
                     and its teams' names, which the server keeps for up to 14 days so the practice
                     draft can use them, for the person's account only, and deletes with the account.
@@ -600,8 +607,8 @@
                     address and account id, and nothing else.
                 </li>
                 <li>
-                    Player pictures and team logos on the site's pages are loaded by your browser
-                    straight from ESPN's and Sleeper's image servers (a.espncdn.com,
+                    Player pictures and team logos, on every page that lists players, are loaded by
+                    your browser straight from ESPN's and Sleeper's image servers (a.espncdn.com,
                     sleepercdn.com). Those servers see your IP address and which players' pictures
                     are shown; no page address is sent with them.
                 </li>

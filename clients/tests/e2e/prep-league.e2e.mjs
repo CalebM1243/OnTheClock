@@ -8,7 +8,7 @@
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { chromium } from "playwright-core";
+import { launchBrowser } from "./browser.mjs";
 
 import { DESKTOP, PHONE, WAIT, check, serve } from "./audit.mjs";
 
@@ -63,7 +63,7 @@ async function open(browser, base, device, notes = []) {
     return { context, page, asked };
 }
 
-const browser = await chromium.launch({ executablePath: process.env.OTC_CHROMIUM });
+const browser = await launchBrowser();
 const server = await serve(join(root, "dist/dashboard"));
 const base = `http://127.0.0.1:${server.address().port}`;
 try {

@@ -141,6 +141,11 @@ It is the one place where a client writes into draft state that other people fol
   (`distrust_seconds`). A different auction block is a lie when Sleeper's
   `last_action_at` says nothing happened since, or the fed draft claims a later action
   than Sleeper knows of.
+* **The fed draft and traded picks** are never the board. When they differ from
+  Sleeper's last answer (status, order, settings or a trade), the server reads Sleeper
+  itself at once. One claim is looked into once in 30 s, and each read is paid from the
+  draft's hint allowance (two calls a claim), so a feed that keeps claiming what isn't
+  so costs no more than hints do. The list of traded picks is held to 1,000.
 * **What it costs.** A draft two people watch takes about 54 Sleeper calls a minute
   instead of about 1.4 (docs/CAPACITY.md). Anyone with a key can cause that for a draft
   they know the id of, within their account's draft allowance.
@@ -207,7 +212,7 @@ tool PRs (300-333).
   draft.
 * **Logs.** No new log line carries a league id, team, owner or account; validation
   errors name fields, never values.
-* **Pictures.** Player headshots and team logos on the site's pages load from `a.espncdn.com` and
+* **Pictures.** Player pictures and team logos, on every page that lists players, load from `a.espncdn.com` and
   `sleepercdn.com` only (the dashboard CSP's `img-src`), with no referrer; the privacy
   notice says so. Addresses are built on the server or the page from player ids and checked
   to be plain numbers. `ONTHECLOCK_PLAYER_PICTURES=off` drops both hosts from `img-src`: no

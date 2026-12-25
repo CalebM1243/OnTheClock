@@ -38,6 +38,7 @@ REMOVERS = ("forget", "delete_account", "end_client")
 # class -> the holder (account_data name) that forgets it.
 HOLDERS: dict[str, str] = {
     "ontheclock.adapters.espn.source.EspnFeeds": "espn-live-drafts",
+    "ontheclock.adapters.yahoo.source.YahooFeeds": "yahoo-live-drafts",
     "ontheclock.alerts_push.store.PushStore": "phone-alerts",
     "ontheclock.board.notes.NoteStore": "board-notes",
     "ontheclock.imports.ImportStore": "league-imports",

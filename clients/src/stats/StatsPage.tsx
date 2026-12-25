@@ -17,6 +17,7 @@ import type {
   Seasons,
   Speed,
 } from "../core/api.gen";
+import { PageTitle } from "../site/PageTitle";
 import { IntervalChart, Legend, PairedBars, Sized, type IntervalRow } from "./charts";
 import { headToHead, pooledEdge, seasonList } from "./pooled";
 
@@ -83,6 +84,19 @@ function Fold(props: {
   );
 }
 
+/** A hundred seats, the ones the advice did better in filled: the share as a picture. The
+ * words beside it say the number. */
+function SeatGrid(props: { readonly share: number }): JSX.Element {
+  const better = Math.round(props.share * 100);
+  return (
+    <span class="ots-seats" aria-hidden="true">
+      {Array.from({ length: 100 }, (_, i) => (
+        <i key={i} class={i < better ? "ots-seat-on" : undefined} />
+      ))}
+    </span>
+  );
+}
+
 function Hero(props: {
   readonly edge: Edge;
   readonly seasons: Seasons | null;
@@ -93,45 +107,55 @@ function Hero(props: {
   const head = headToHead(props.seasons);
   return (
     <section class="ots-hero" aria-labelledby="ots-hero-title">
-      <p class="ots-kicker">
-        Draft advice vs the real managers, {seasonList(pooled.seasons)}
-        {many ? " together" : ""}
-      </p>
-      <h2 id="ots-hero-title">
-        <span class="ots-big">{signed(pooled.value)}</span>
-        <span class="ots-big-unit">points per 17 weeks on average, likely between</span>
-        <span class="ots-big">
-          {signed(pooled.low)} and {signed(pooled.high)}
-        </span>
-      </h2>
-      <p class="ots-sub ots-who">
-        The real manager is whoever drafted that seat, of any skill. We have not shown that the
-        draft advice beats the most active managers.
-      </p>
-      <p class="ots-sub">
-        {many
-          ? "All measured seasons pooled, each scaled to 17 weeks; no single season is the headline. "
-          : ""}
-        {count(pooled.drafts)} real Sleeper drafts, {count(pooled.seats)} seats. The range is for
-        the average: one season alone could end below zero, because every draft of a season shares
-        the same player results.
-      </p>
+      <div class="ots-hero-main">
+        <div>
+          <p class="ots-kicker">
+            Draft advice vs the real managers, {seasonList(pooled.seasons)}
+            {many ? " together" : ""}
+          </p>
+          <h3 id="ots-hero-title">
+            <span class="ots-big">{signed(pooled.value)}</span>
+            <span class="ots-big-unit">points per 17 weeks on average, likely between</span>
+            <span class="ots-big">
+              {signed(pooled.low)} and {signed(pooled.high)}
+            </span>
+          </h3>
+          <p class="ots-sub ots-who">
+            The real manager is whoever drafted that seat, of any skill. We have not shown that the
+            draft advice beats the most active managers.
+          </p>
+          <p class="ots-sub">
+            {many
+              ? "All measured seasons pooled, each scaled to 17 weeks; no single season is the headline. "
+              : ""}
+            {count(pooled.drafts)} real Sleeper drafts, {count(pooled.seats)} seats. The range is
+            for the average: one season alone could end below zero, because every draft of a season
+            shares the same player results.
+          </p>
+        </div>
+        <div class="ots-share">
+          <SeatGrid share={pooled.betterSeat} />
+          <Tile value={pct(pooled.betterSeat)} label="of seats did better with the advice" />
+        </div>
+      </div>
       <div class="ots-tiles">
-        <Tile value={pct(pooled.betterSeat)} label="of seats did better with the advice" />
         <Tile
           value={`${pct(pooled.firstPlaceAdvice, 1)} vs ${pct(pooled.firstPlaceManager, 1)}`}
           label="finished first: advice vs the real manager"
+          pair={[pooled.firstPlaceAdvice, pooled.firstPlaceManager]}
         />
         {head !== null && (
           <Tile
             value={`${pct(head.titleLift)} more`}
             label={`championships in replays: ${pct(head.titles.advice, 1)} vs ${pct(head.titles.manager, 1)} for the real manager`}
+            pair={[head.titles.advice, head.titles.manager]}
           />
         )}
         {head !== null && (
           <Tile
             value={`${pct(head.playoffs.advice)} vs ${pct(head.playoffs.manager)}`}
             label="made the playoffs: advice vs the real manager"
+            pair={[head.playoffs.advice, head.playoffs.manager]}
           />
         )}
         {props.edge.rows.map((row) => (
@@ -152,10 +176,23 @@ function Hero(props: {
   );
 }
 
-function Tile(props: { readonly value: string; readonly label: string }): JSX.Element {
+/** One number with its words; `pair` draws the advice's share over the real manager's. */
+function Tile(props: {
+  readonly value: string;
+  readonly label: string;
+  readonly pair?: readonly [number, number];
+}): JSX.Element {
+  const most = Math.max(...(props.pair ?? [1]), 0.001);
   return (
     <div class="ots-tile">
       <strong>{props.value}</strong>
+      {props.pair !== undefined && (
+        <span class="ots-pair" aria-hidden="true">
+          {props.pair.map((share, i) => (
+            <i key={i} style={{ width: `${(share / most) * 100}%` }} />
+          ))}
+        </span>
+      )}
       <span>{props.label}</span>
     </div>
   );
@@ -721,9 +758,14 @@ function HowWeTested(props: { readonly board: Scoreboard }): JSX.Element {
 export function StatsPage({ board }: { readonly board: Scoreboard }): JSX.Element {
   return (
     <div class="ots-page">
+      <PageTitle title="How it did">
+        What the advice would have done in past drafts, and how that was measured.
+      </PageTitle>
       <Hero edge={board.edge} seasons={board.seasons} />
-      <EdgeSection edge={board.edge} />
-      {board.seasons !== null && <SeasonsSection seasons={board.seasons} />}
+      <div class="ots-two">
+        <EdgeSection edge={board.edge} />
+        {board.seasons !== null && <SeasonsSection seasons={board.seasons} />}
+      </div>
       {board.auction !== null && <AuctionSection auction={board.auction} />}
       <div class="ots-two">
         <PredictionSection prediction={board.prediction} />

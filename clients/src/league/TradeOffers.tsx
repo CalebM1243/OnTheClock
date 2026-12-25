@@ -12,6 +12,7 @@ import type { JSX } from "preact";
 import { useCallback, useState } from "preact/hooks";
 
 import type { OfferOut, OffersOut, Status } from "../core/api.gen";
+import { Pic } from "./pics";
 import type { LeagueFetch, Platform } from "./load";
 import { markTradeOffer, signed, undoTradeOffer } from "./trade-load";
 
@@ -120,6 +121,18 @@ function names(players: OfferOut["gives"]): string {
   return players.length === 0 ? "nothing" : players.map((p) => p.name).join(" and ");
 }
 
+/** Each player's small picture and name, "nothing" when the side is empty. */
+function Side(props: { readonly players: OfferOut["gives"] }): JSX.Element {
+  return (
+    <strong>
+      {props.players.map((p) => (
+        <Pic key={p.playerId} player={p} size="s" />
+      ))}
+      {names(props.players)}
+    </strong>
+  );
+}
+
 function entryOf(o: OfferOut): MarkEntry {
   return {
     teamId: o.teamId,
@@ -167,7 +180,7 @@ export function OffersPanel(props: {
         {offers.offers.map((o) => (
           <li key={o.id} class="otl-trade-side">
             <p>
-              <strong>{names(o.gives)}</strong> to {o.label} for <strong>{names(o.gets)}</strong>
+              <Side players={o.gives} /> to {o.label} for <Side players={o.gets} />
             </p>
             <p class="otl-trade-meta">
               Week {o.week}. Planned: {signed(o.yourWeekly)} points a week for you,{" "}

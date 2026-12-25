@@ -46,7 +46,12 @@ export function SettingsForm(props: {
           </small>
         </legend>
         {SHEET_SLOTS.map(([slot, label]) => (
-          <label key={slot}>
+          <label
+            key={slot}
+            class="ot-hue"
+            data-pos={slot}
+            data-none={(slots[slot] ?? 0) === 0 || undefined}
+          >
             {label}
             <input
               type="number"

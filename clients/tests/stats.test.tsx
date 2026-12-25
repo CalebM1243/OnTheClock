@@ -371,9 +371,9 @@ describe("the headline is every season together", () => {
     render(<StatsApp serverUrl="https://x.test" storage={new Store()} fetch={fetch} />);
     await screen.findByText("Who the other managers take");
     const hero = document.querySelector(".ots-hero")!;
-    expect(hero.querySelector("h2")?.textContent).toContain(`+40`);
-    expect(hero.querySelector("h2")?.textContent).not.toContain("+100");
-    expect(hero.querySelector("h2")?.textContent).toContain(
+    expect(hero.querySelector("h3")?.textContent).toContain(`+40`);
+    expect(hero.querySelector("h3")?.textContent).not.toContain("+100");
+    expect(hero.querySelector("h3")?.textContent).toContain(
       `${signed(pooled.low)} and ${signed(pooled.high)}`,
     );
     expect(hero.querySelector(".ots-kicker")?.textContent).toContain("2025 and 2026 together");
@@ -392,7 +392,7 @@ describe("the headline is every season together", () => {
       );
       await screen.findByText("Who the other managers take");
     })();
-    expect(document.querySelectorAll(".ots-hero h2 .ots-big").length).toBe(2);
+    expect(document.querySelectorAll(".ots-hero h3 .ots-big").length).toBe(2);
   });
 });
 
