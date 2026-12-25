@@ -145,7 +145,7 @@ def test_the_saturday_message_goes_from_8_to_8_30(clock: str, due: bool) -> None
 
 
 def test_the_saturday_message_is_never_sent_on_another_day() -> None:
-    """Sunday night at 8:15 with a Monday game ahead must not say "Lineup for Sunday"."""
+    """Sunday night at 8:15 with a Monday game ahead must not say "Fix your Sunday lineup"."""
     games = slate(BUF=at(MON, "20:15"))
     assert saturday_look(games, at(SUN, "20:15")) is None
     friday = slate(BUF=at(SAT, "13:00"))

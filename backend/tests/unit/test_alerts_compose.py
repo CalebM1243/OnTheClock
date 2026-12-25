@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 from ontheclock.alerts_push.espn import read_note
-from ontheclock.alerts_push.loop import MAX_LINES, _compose, _Due
+from ontheclock.alerts_push.loop import MAX_LINES, _compose, _Due, _urgent_first
 from ontheclock.alerts_push.store import League, Told
 
 OUT = "Player O is out. Start Player B (+3.9)."
@@ -30,13 +30,13 @@ def leagues(blocks: list[list[str]]) -> tuple[list[_Due], dict[tuple[str, str], 
 
 def compose(blocks: list[list[str]]) -> list[str]:
     due, names = leagues(blocks)
-    return _compose(due, names, MORE)
+    return _compose(_urgent_first(due), names, MORE)
 
 
-def test_what_fits_is_the_message_as_it_was() -> None:
+def test_what_fits_is_said_whole_the_most_urgent_league_first() -> None:
     out = compose([[SWAP], [OUT, STUCK], [BIG]])
     assert out == [
-        "League 0:", SWAP, "League 1:", OUT, STUCK, "League 2:", BIG,
+        "League 1:", OUT, STUCK, "League 2:", BIG, "League 0:", SWAP,
     ]  # fmt: skip
 
 
@@ -87,7 +87,7 @@ def test_an_espn_league_that_is_shown_keeps_its_age_line() -> None:
 def test_the_message_fits_the_push_limit_with_ten_long_names() -> None:
     due, names = leagues([[OUT, SWAP, STUCK] for _ in range(10)])
     long = {k: "N" * 40 + str(i) for i, k in enumerate(names)}
-    out = _compose(due, long, MORE)
+    out = _compose(_urgent_first(due), long, MORE)
     assert len(out) <= MAX_LINES
     assert len("\n".join(out).encode()) < 4000
     assert not out[-1].endswith(":")

@@ -7,3 +7,7 @@ AGE_LINE = "As of ESPN at "
 NOBODY_TO_FILL = "No one on your bench can fill in"
 THEN_START = " Start "
 """Between what is wrong with a starter and who covers him."""
+PICKUP = ". Add free agent "
+"""Between "nobody on the bench" and the free player who can fill the spot."""
+NOT_READ = ("Couldn't check ", "Open your league ")
+"""How a line starts when it holds nothing to do, only that a league wasn't read."""

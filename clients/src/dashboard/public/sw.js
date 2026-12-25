@@ -47,7 +47,10 @@ self.addEventListener("push", (event) => {
 async function open(url) {
   const league = new URL(HOME, self.registration.scope).href;
   const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-  const shown = windows.find((client) => client.url.startsWith(league));
+  // A League page can only show League links: a draft reminder's gets a window of its own.
+  const shown = url.startsWith(league)
+    ? windows.find((client) => client.url.startsWith(league))
+    : undefined;
   if (shown === undefined) {
     await self.clients.openWindow(url);
     return;

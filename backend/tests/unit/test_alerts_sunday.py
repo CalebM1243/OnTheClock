@@ -224,7 +224,7 @@ def test_apart_from_the_lineup_alert_and_its_limit(store: PushStore) -> None:
     world.reads["1"] = Read(week(a_out(), ["A"]))
     world.run_to(EARLY)
     assert [s["title"] for s in world.sent] == [
-        "Kickoff at 1:00 PM ET @65",
+        "Fix your lineup by 1:00 PM ET @65",
         "Waivers before kickoff",
     ]
 
@@ -470,7 +470,7 @@ def test_a_lineup_alert_for_the_same_kickoff_stops_no_waiver_alert(store: PushSt
     world.reads["1"] = Read(week(a_out(), ["A"]))
     world.run_to(EARLY)
     assert "Waivers before kickoff" in [s["title"] for s in world.sent]
-    assert world.sent[0]["title"].startswith("Kickoff at")
+    assert world.sent[0]["title"].startswith("Fix your lineup by")
 
 
 def test_more_than_fits_points_to_the_tab(store: PushStore) -> None:

@@ -28,13 +28,14 @@ answer. For what locks at that kickoff:
 * open changes, with the man to start or to sit playing then, worth 1 point or more
   together (from 45 minutes before, when the inactive lists are out).
 
-"Kickoff at 1:00 PM: Player A is out. Start Player B (+8.4)." The title names the
+"Fix your lineup by 1:00 PM: Player A is out. Start Player B (+8.4)." ("Check your lineup
+by 1:00 PM" when nothing it names can be changed.) The title names the
 kickoff time, never the minutes left: the push service holds a message for a phone with
 no signal until kickoff, so a count of minutes would be wrong when it arrives late. The
 time is in the time zone kept with the league's alert settings (the first league's, when
 leagues share a message); with none, or an unknown one, it is Eastern with "ET" ("1:00 PM
 ET"). A tap opens that league's
-Lineup tab. All leagues due at the same moment share one notification. The same alert is
+Lineup tab, or its Waivers tab when the only thing to do is add a free agent. All leagues due at the same moment share one notification. The same alert is
 not sent twice, even across a restart; a second one for a kickoff only when another
 starter is out, never a third. A swap that spans two nearby kickoffs (a 4:05 and a
 4:25 PM game) is named once, not again for the second kickoff. A starter who is out is
@@ -58,12 +59,14 @@ league, so a league that can't be read is still named. With none known it is "Sl
 league" or "ESPN league", and equal names get their place in the list ("ESPN league 2").
 A name is other people's text: line breaks and control characters are removed and it is
 cut at 40 characters. It is never logged. Equal lines are merged only inside one league.
+The leagues always come most important first (a league goes by its most important line),
+since a locked phone shows only the first few lines, and a tap opens the league named
+first. The order: a starter who is out with a cover, a spot a free agent can fill, swaps by
+gain, largest first, then waiver moves, then "couldn't check" and "open your league", and
+"No one on your bench can fill in" last. Leagues that matter equally keep their order.
 The 12-line limit counts the name lines, and the list never ends on a name. When all the
-lines fit, that is the message. When they don't, the leagues come most important first (a
-league goes by its most important line) and each is cut to its most important lines before
-any league is left out: a starter who is out with a cover first, then swaps by gain,
-largest first, then the rest ("couldn't check", "open your league"), and "No one on your
-bench can fill in" last. An ESPN league that is shown keeps its "As of your ESPN visit"
+lines fit, that is the message. When they don't, each league is cut to its most important
+lines before any league is left out. An ESPN league that is shown keeps its "As of your ESPN visit"
 line. The last line names the leagues left out, "Also check: Alpha, Beta, Gamma and 2 more."
 (after "More in your lineup." when lines were cut as well). This holds for lineup alerts,
 the reminder, the Saturday and Sunday messages, and the late looks, through one helper.
@@ -87,7 +90,7 @@ Someone who sets the lineup once and follows every alert keeps 97% of what looki
 every kickoff adds (+0.63 [+0.37, +0.91] points a week on 2022-2025 Sleeper leagues), but
 every alert missed costs about 5 points, and a quarter missed leaves +0.07 [-0.22, +0.37].
 So **one reminder** is sent for a kickoff, at the first check from 25 to 10 minutes
-before it, when all of these hold ("Reminder, kickoff at 1:00 PM"):
+before it, when all of these hold ("Reminder: lineup by 1:00 PM"):
 
 * the last message for this kickoff was sent at least 15 minutes ago (a first alert at
   20 minutes gets none);
@@ -118,8 +121,8 @@ all day misses the reminder too.
 Kickoff alerts come 80 to 10 minutes before a game, when many people are busy. By Saturday
 evening the final injury reports for Sunday are out, and one message then settles most of
 the lineup in a quiet moment. Once a week, at the first check from 8:00 to 8:30 PM Eastern
-on Saturday, if the NFL week has a game on Sunday that hasn't started: "Lineup for
-Sunday", with every open change on the Lineup tab whatever its kickoff (a starter who is
+on Saturday, if the NFL week has a game on Sunday that hasn't started: "Fix your
+Sunday lineup", with every open change on the Lineup tab whatever its kickoff (a starter who is
 out with a cover, and the swaps worth 1 point or more together), in the Lineup tab's own
 words. Players whose game has started are locked, as on the tab. A Questionable starter
 counts at 0.63 until the inactive lists are out, and a player at an open-air game with rain
@@ -156,8 +159,8 @@ is -0.43 a week.
 
 ## A spot nobody on the bench can fill (issue #943)
 
-The kickoff alert's line for such a spot ends "No one on your bench can fill in: Cam Ward is
-free." when the Waivers tab lists a free player for it: the next move, in its order, whose
+The kickoff alert's line for such a spot ends "No one on your bench can fill in. Add free
+agent Cam Ward." when the Waivers tab lists a free player for it: the next move, in its order, whose
 position fits the slot, who counts above 0 this week (`counted` when set, else `projected`:
 not a player who is out or on a bye), who can be added now (a claim, a player who can't be
 added today or can't be told is skipped and the search goes on), whose own game is still ahead
@@ -173,7 +176,7 @@ send; after that, and when a read fails, the line is today's.
 A spot that is empty in the set lineup with nobody on the bench to fill it has no kickoff
 of its own, so it is told at the first Sunday kickoff (the one the Saturday message and the waiver alert go by, not Thursday night's), once (the `empty:{slot}` key), and
 only when a free player can be named by the rule above: "Your RB spot is empty. No one on
-your bench can fill in: Cam Ward is free." When none can (none fits, claim only, his game
+your bench can fill in. Add free agent Cam Ward." When none can (none fits, claim only, his game
 started, the read failed or ran out of time) the alert says nothing for it, and there is no
 Waivers read at any other kickoff. A spot a bench player can fill is told at his kickoff as
 before. Sleeper and ESPN, waiver messages on or off.
@@ -411,11 +414,13 @@ zone.
 turns it off.
 
 * **The evening before**, a day ahead of the draft's own clock time (7 PM instead when
-  that falls between 9 PM and 9 AM): "Your draft is tomorrow at 7:00 PM: Alpha. You pick
-  4th." For ESPN one more line says to have the extension ready on a computer.
-* **An hour before**: "Your draft starts at 7:00 PM: Alpha." A Sleeper draft's tap opens
-  it on the Draft page.
-* **A moved draft** says "Moved to Sat 6:00 PM" once something was already said, then
+  that falls between 9 PM and 9 AM): "Draft Saturday at 7:00 PM", then "Alpha. You pick
+  4th." It names the day, never "tomorrow", which is wrong when it is read the next morning.
+* **An hour before**: "Your draft starts at 7:00 PM", then the same line. A Sleeper draft's
+  tap opens it on the Draft page. For ESPN both say to use a computer with the extension.
+* **Several drafts at once** share a message ("2 drafts coming up"), with the day and time
+  on each league's line.
+* **A moved draft** says "Draft moved to Sat 6:00 PM" once something was already said, then
   reminds for the new time. A cancelled or finished draft says nothing.
 * **Where the date comes from**: the daily look (Sleeper: your leagues that haven't
   drafted; ESPN: the league pages the extension sent). The draft is read again when a

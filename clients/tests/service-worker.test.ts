@@ -105,6 +105,14 @@ describe("the service worker", () => {
     expect(open.openWindow).not.toHaveBeenCalled();
   });
 
+  it("opens a window of its own for a link the League page can't show", async () => {
+    const shown = { url: `${SCOPE}league/`, postMessage: vi.fn(), focus: vi.fn() };
+    const open = worker([shown]);
+    await open.fire("notificationclick", tap(`${SCOPE}?draft=91`));
+    expect(open.openWindow).toHaveBeenCalledWith(`${SCOPE}?draft=91`);
+    expect(shown.postMessage).not.toHaveBeenCalled();
+  });
+
   it("answers no request, so nothing is ever served from a cache", () => {
     expect(worker().handlers.has("fetch")).toBe(false);
   });

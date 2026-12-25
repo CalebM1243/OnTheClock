@@ -24,7 +24,7 @@ from datetime import datetime, timedelta
 from ontheclock.alerts_push.cover import cover_for
 from ontheclock.alerts_push.store import Told
 from ontheclock.alerts_push.sunday import EARLIEST_KICKOFF
-from ontheclock.alerts_push.words import NOBODY_TO_FILL, THEN_START
+from ontheclock.alerts_push.words import NOBODY_TO_FILL, PICKUP, THEN_START
 from ontheclock.api.waivers import WaiverAdvice, WaiverMove
 from ontheclock.lineups.advice import Advice, Hole, Swap
 from ontheclock.lineups.league import LineupWeek
@@ -116,7 +116,7 @@ class _Week:
         if move is None:
             return f"{line}.", False
         self._named.add(move.add.player_id)
-        return f"{line}: {move.add.name} is free.", True
+        return f"{line}{PICKUP}{move.add.name}.", True
 
     def _plays_after(self, move: WaiverMove) -> bool:
         """His own game is still ahead of ``now`` (not asked when no clock is given)."""
@@ -326,7 +326,7 @@ def _remind_due(told: Told, kickoff: datetime, minutes: float) -> bool:
     return age >= REMIND_AFTER_MINUTES - 1e-9
 
 
-SATURDAY_TITLE = "Lineup for Sunday"
+SATURDAY_TITLE = "Fix your Sunday lineup"
 
 
 def saturday_lines(
