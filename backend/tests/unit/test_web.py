@@ -104,6 +104,7 @@ def test_the_dashboard_policy_is_what_the_clients_expect() -> None:
         "img-src 'self' data: https://a.espncdn.com https://sleepercdn.com",
         "style-src 'unsafe-inline'",
         "font-src 'self'",
+        "media-src 'self'",  # the front page's clip
         "frame-ancestors 'none'",
         "base-uri 'none'",
     ):

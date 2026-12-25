@@ -339,10 +339,9 @@ describe("the Lineup tab's words", () => {
     const best = [{ slot: "RB", player: played }];
     const text = view({ ...LINEUP, live, best });
     expect(text).toMatch(/LiveLittle Lambs14\.2.*Rams38\.2/);
-    expect(text).toContain("Players still to finish: 1 of yours, 2 of theirs.");
+    expect(text).toContain("1 of yours and 2 of theirs left.");
     expect(text).toContain("these odds are rough");
     expect(text).toContain("You trail by 24.0 with 1 of your players left.");
-    expect(text).toContain("locked, 14.2 so far");
     expect(text).toContain("final");
   });
 
@@ -362,7 +361,7 @@ describe("the Lineup tab's words", () => {
     expect(text).toContain("Games have started since ESPN was read (");
     expect(text).toContain("so their scores aren't counted. Open the league on ESPN");
     expect(text).not.toContain("So far");
-    expect(text).toContain("Players still to finish: 5 of yours, 5 of theirs.");
+    expect(text).toContain("5 of yours and 5 of theirs left.");
     expect(text).toContain("The odds leave out games that began after ESPN was read.");
     expect(standingText(stale)).toBeNull();
   });

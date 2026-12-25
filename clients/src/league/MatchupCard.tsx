@@ -121,6 +121,18 @@ export function resultText(lineup: LineupOut): string | null {
   return `You ${margin > 0 ? "won" : "lost"} by ${by}.`;
 }
 
+/** Who still has some of his game to play: "8 of yours and 8 of theirs left"; "" when nobody
+ * has, or before games start. */
+export function leftLine(lineup: LineupOut): string {
+  const { live } = lineup;
+  if (!live || (live.left === 0 && !live.opponentLeft)) return "";
+  const yours = `${live.left} of yours`;
+  if (live.opponentLeft === null) return `${yours} left.`;
+  if (live.opponentLeft === 0) return `They are done. ${yours} left.`;
+  if (live.left === 0) return `You are done. ${live.opponentLeft} of theirs left.`;
+  return `${yours} and ${live.opponentLeft} of theirs left.`;
+}
+
 const STAGE_WORDS: Readonly<Record<Stage, string | null>> = {
   before: null,
   live: "Live",
@@ -239,6 +251,7 @@ export function MatchupCard(props: {
   const stage = stageOf(lineup);
   const words = STAGE_WORDS[stage];
   const gap = stage === "final" ? "" : gapLine(lineup);
+  const left = leftLine(lineup);
   return (
     <section
       class="ots-card otl-match"
@@ -265,6 +278,7 @@ export function MatchupCard(props: {
       <Sides lineup={lineup} stage={stage} />
       <Verdict lineup={lineup} changes={changes} />
       {stage !== "final" && <ChanceBar bar={barChances(lineup)} />}
+      {left !== "" && <p class="otl-note otl-left">{left}</p>}
       {gap !== "" && <p class="otl-note">{gap}</p>}
       {props.scope !== undefined && props.scope !== "" && <p class="otl-note">{props.scope}</p>}
       {props.children}

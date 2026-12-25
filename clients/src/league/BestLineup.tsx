@@ -1,5 +1,4 @@
-/** The best lineup as a table: one row a seat, with the likely scores. Shared by the Lineup
- * tab and, on a wide screen, This week. */
+/** The best lineup as a table: one row a seat, with the likely scores (the Lineup tab). */
 import type { JSX } from "preact";
 
 import type { LineupOut, LineupPlayerOut } from "../core/api.gen";
@@ -7,6 +6,8 @@ import { DEFENDER_SLOTS } from "../core/idp";
 import { Pic } from "./pics";
 import { PlayerMeta } from "../ui/PlayerMeta";
 import { ifHePlays, range, shownPoints } from "./counted";
+import { stageOf } from "./MatchupCard";
+import { seatStage, seatWhen } from "./seat-game";
 
 /** The players the best lineup starts and the set one doesn't. */
 function toStart(lineup: LineupOut): ReadonlySet<string> {
@@ -15,22 +16,36 @@ function toStart(lineup: LineupOut): ReadonlySet<string> {
 }
 
 /** The likely scores as a bar on one scale for the whole lineup, with a mark at the points
- * counted, over the same scores in figures. */
+ * counted. The figures stand under his points (`Points`). */
 function Range(props: { readonly player: LineupPlayerOut; readonly most: number }): JSX.Element {
   const { player, most } = props;
-  const text = range(player);
   const at = (points: number): string =>
     `${(Math.min(1, Math.max(0, points / most)) * 100).toFixed(1)}%`;
   return (
     <span class="otl-range">
-      {text !== "final" && (
-        <span
-          class="otl-range-bar"
-          aria-hidden="true"
-          style={{ "--a": at(player.low), "--b": at(player.high), "--p": at(shownPoints(player)) }}
-        />
+      <span
+        class="otl-range-bar"
+        aria-hidden="true"
+        style={{ "--a": at(player.low), "--b": at(player.high), "--p": at(shownPoints(player)) }}
+      />
+      <span class="ot-sr">{range(player)}</span>
+    </span>
+  );
+}
+
+/** The slot, with his position under it where it doesn't say it (FLEX). */
+function Slot(props: { readonly seat: LineupOut["best"][number] }): JSX.Element {
+  const { player, slot } = props.seat;
+  const position = player === null || player.position === slot ? null : player.position;
+  return (
+    <span class="otl-slot">
+      {slot.replace("_", " ")}
+      {position !== null && (
+        <span class="op-pos" data-pos={position}>
+          {" "}
+          {position}
+        </span>
       )}
-      <span>{text}</span>
     </span>
   );
 }
@@ -38,40 +53,63 @@ function Range(props: { readonly player: LineupPlayerOut; readonly most: number 
 /** Who sits in a slot, and what to know about him. */
 function SeatWho(props: {
   readonly seat: LineupOut["best"][number];
-  readonly benched: ReadonlySet<string>;
+  /** False while the scores are an older read. */
+  readonly current: boolean;
 }): JSX.Element {
-  const { player, slot } = props.seat;
+  const { player } = props.seat;
   if (player === null)
     return (
       <span class="otl-seat-who">
         <strong>No one to start</strong>
       </span>
     );
+  // An injury tag is about a choice that has passed once his game is on.
+  const started = seatStage(player) !== "before";
+  const when = seatWhen(player, props.current);
   return (
     <span class="otl-seat-who">
-      <strong>{player.name}</strong>
-      {player.locked && (
-        <span class="otl-locked">
-          {typeof player.scored === "number"
-            ? ` locked, ${player.scored.toFixed(1)} so far`
-            : " locked"}
-        </span>
-      )}{" "}
-      {/* His position only where the slot doesn't say it (FLEX). */}
+      <strong>{player.name}</strong>{" "}
       <PlayerMeta
-        player={player.position === slot ? { ...player, position: null } : player}
+        player={{ team: player.team, injury: started ? null : player.injury }}
         notes={[
-          ifHePlays(player),
-          props.benched.has(player.playerId) && <span class="otl-benched">benched</span>,
+          when !== "" && <span class="otl-seat-when">{when}</span>,
+          started ? null : ifHePlays(player),
         ]}
       />
     </span>
   );
 }
 
+/** His real points once his game is on, over the final score they point to; before it, what
+ * he counts for, over his likely scores. */
+function Points(props: {
+  readonly player: LineupPlayerOut;
+  readonly benched: boolean;
+}): JSX.Element {
+  const { player, benched } = props;
+  const stage = seatStage(player);
+  return (
+    <>
+      {(player.scored ?? shownPoints(player)).toFixed(1)}
+      {stage === "playing" && (
+        <span class="otl-seat-under"> proj {player.projected.toFixed(1)}</span>
+      )}
+      {stage === "before" && benched && <span class="otl-seat-under otl-benched"> benched</span>}
+      {stage === "before" && !benched && (
+        <span class="otl-seat-under" aria-hidden="true">
+          {range(player)}
+        </span>
+      )}
+    </>
+  );
+}
+
 export function BestLineupTable(props: { readonly lineup: LineupOut }): JSX.Element {
   const { lineup } = props;
   const benched = toStart(lineup);
+  const current = stageOf(lineup) !== "read";
+  // With every game over there is nothing left to show in that column.
+  const ranged = lineup.best.some(({ player }) => player === null || seatStage(player) !== "done");
   const most = Math.max(1, ...lineup.best.map((seat) => seat.player?.high ?? 0));
   return (
     <table class="otl-table otl-seats">
@@ -79,7 +117,7 @@ export function BestLineupTable(props: { readonly lineup: LineupOut }): JSX.Elem
       <thead>
         <tr>
           <th scope="col">Slot and player</th>
-          <th scope="col">Range</th>
+          {ranged && <th scope="col">Range</th>}
           <th scope="col">Pts</th>
         </tr>
       </thead>
@@ -91,16 +129,25 @@ export function BestLineupTable(props: { readonly lineup: LineupOut }): JSX.Elem
             <tr key={`${seat.slot}-${i}`}>
               <td>
                 <span class="otl-seat">
-                  <span class="otl-slot">{seat.slot.replace("_", " ")}</span>{" "}
-                  {seat.player !== null && <Pic player={seat.player} />}
-                  <SeatWho seat={seat} benched={benched} />
+                  <Slot seat={seat} /> {seat.player !== null && <Pic player={seat.player} />}
+                  <SeatWho seat={seat} current={current} />
                 </span>
               </td>
-              <td class="num">
-                {seat.player === null ? "–" : <Range player={seat.player} most={most} />}
-              </td>
+              {ranged && (
+                <td class="num">
+                  {seat.player === null
+                    ? "–"
+                    : seatStage(seat.player) !== "done" && (
+                        <Range player={seat.player} most={most} />
+                      )}
+                </td>
+              )}
               <td class="num otl-seat-pts">
-                {seat.player === null ? "–" : shownPoints(seat.player).toFixed(1)}
+                {seat.player === null ? (
+                  "–"
+                ) : (
+                  <Points player={seat.player} benched={benched.has(seat.player.playerId)} />
+                )}
               </td>
             </tr>
           ))}
