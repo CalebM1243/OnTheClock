@@ -15,18 +15,22 @@ export interface Known {
  * go stale. Then add the moment that proves the fix (see README.md). */
 export const KNOWN: readonly Known[] = [
   {
-    issue: 1315,
-    moment: "after the final",
-    path: "/app/",
-    pattern: /Get ready:/,
-    says: "the Draft page still counts down to a draft that is over",
-  },
-  {
     issue: 1313,
     moment: "next August",
     path: "/app/league/",
     pattern: /This season is over(?![\s\S]*(this year|new season))/i,
     says: "nothing leads to this year's league",
+  },
+];
+
+/** Faults that were fixed: the run fails if one comes back. */
+export const FIXED: readonly Known[] = [
+  {
+    issue: 1315,
+    moment: "after the final",
+    path: "/app/",
+    pattern: /Get ready:/,
+    says: "the Draft page still counts down to a draft that is over",
   },
 ];
 
@@ -65,4 +69,8 @@ export function checkKnown(known: Known, text: string): { still?: string; fault?
   if (known.pattern.test(text))
     return { still: `${known.moment} (#${known.issue}): ${known.says}` };
   return { fault: `#${known.issue} looks fixed ("${known.says}"): remove its line from KNOWN` };
+}
+
+export function checkFixed(fixed: Known, text: string): string | undefined {
+  return fixed.pattern.test(text) ? `#${fixed.issue} is back: ${fixed.says}` : undefined;
 }
