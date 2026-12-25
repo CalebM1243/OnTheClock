@@ -105,6 +105,7 @@ from fastapi import APIRouter, Path, WebSocket
 from pydantic import Field, ValidationError
 
 from ontheclock.adapters.errors import AdapterError, NotFoundError
+from ontheclock.api.draft_clock import DraftClocks, Pause, without_no_limit
 from ontheclock.api.security import (
     Caller,
     ClientRateLimit,
@@ -365,8 +366,10 @@ class LiveChannels:
         moved_to: MovedTo | None = None,
         is_owner: Callable[[Caller], bool] | None = None,
         monotonic: Callable[[], float] = time.monotonic,
+        clocks: DraftClocks | None = None,
     ) -> None:
-        """``advice=None``: a client that asks for advice is told there is none
+        """``clocks``: reads a slow Sleeper draft's nightly pause (none is told without it).
+        ``advice=None``: a client that asks for advice is told there is none
         (``reports=None``: the same for the draft report).
         ``drafts``: how many drafts one account may follow (no limit without it).
         ``still_valid``: asked about an account's connection every ``tick_seconds``;
@@ -389,6 +392,7 @@ class LiveChannels:
         self.drafts = drafts
         self.still_valid = still_valid
         self.monotonic = monotonic
+        self.clocks = clocks
         self._by_client: Counter[str] = Counter()
         self._by_account: Counter[str] = Counter()
         self._closing = asyncio.Event()
@@ -589,17 +593,21 @@ class LiveChannels:
         with contextlib.suppress(Exception):
             await asyncio.wait_for(socket.close(code, _reason(reason)), self.limits.send_seconds)
 
-    def live_frame(self, session: DraftSession, engine: DraftEngine) -> tuple[object, str]:
+    def live_frame(
+        self, session: DraftSession, engine: DraftEngine, pause: Pause | None = None
+    ) -> tuple[object, str]:
         """The board as a message, and a key that changes when it does."""
         feed = feed_state(session)
         error = None if session.error is None else str(session.error)
-        key = (engine.version, feed, error)
+        key = (engine.version, feed, error, pause)
         cached = self._frames.get(session)
         if cached is None or cached[0] != key:
             message = LiveMessage(
                 feed=feed,
                 feed_error=error,
-                snapshot=engine.snapshot(),
+                snapshot=without_no_limit(engine.snapshot()),
+                pause_start_minute=None if pause is None else pause[0],
+                pause_end_minute=None if pause is None else pause[1],
                 beat_seconds=self.limits.beat_seconds,
             )
             cached = (key, message.model_dump_json())
@@ -851,7 +859,9 @@ class _Connection:
         session = self.session
         session.touch(self.client)  # a connected client is a reason to keep following the draft
         engine = session.engine
-        key, frame = channels.live_frame(session, engine)
+        clocks = channels.clocks
+        pause = None if clocks is None else await clocks.pause(engine.snapshot())
+        key, frame = channels.live_frame(session, engine, pause)
         if (session, key) != self.sent_live:
             await self.send(sent_now(frame))
             self.sent_live = (session, key)
@@ -1213,6 +1223,7 @@ def channels_for(
     drafts: DraftAllowance | None = None,
     may_read: Callable[[Caller, str], bool] | None = None,
     moved_to: MovedTo | None = None,
+    clocks: DraftClocks | None = None,
 ) -> LiveChannels:
     """The channels of an app with this gate (its keys are the channel's)."""
     return LiveChannels(
@@ -1227,4 +1238,5 @@ def channels_for(
         may_read=may_read,
         moved_to=moved_to,
         is_owner=lambda caller: gate.features.on_for_caller(caller, EXPERT_MIX),
+        clocks=clocks,
     )

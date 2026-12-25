@@ -22,6 +22,7 @@ from ontheclock.adapters.errors import (
     UnexpectedPayloadError,
 )
 from ontheclock.adapters.sleeper import SleeperClient, SleeperDraftSource
+from ontheclock.api.draft_clock import DraftClocks, without_no_limit
 from ontheclock.api.security import (
     Caller,
     DraftAllowance,
@@ -184,6 +185,11 @@ class LiveDraft(DomainModel):
     feed_error: str | None = None
     """Why the feed stopped, for ``stopped``."""
     snapshot: DraftSnapshot
+    pause_start_minute: int | None = None
+    """Sleeper's nightly pause of a slow draft, in minutes after midnight UTC: the pick
+    clock stands still from here to ``pauseEndMinute`` (which may be the next day). Both
+    ``None`` when there is no pause."""
+    pause_end_minute: int | None = None
 
 
 class AuctionBlockNow(DomainModel):
@@ -216,7 +222,7 @@ class AuctionBlockNow(DomainModel):
 def feed_state(session: DraftSession) -> Literal["following", "finished", "stopped"]:
     if not session.ended:
         return "following"
-    return "finished" if session.error is None else "stopped"
+    return "stopped" if session.stopped_short else "finished"
 
 
 @router.get(
@@ -241,10 +247,15 @@ async def live_draft(
     feed = feed_state(session)
     if since == engine.version and feed == "following":
         return Response(status_code=204)
+    snapshot = engine.snapshot()
+    clocks: DraftClocks | None = getattr(request.app.state, "draft_clocks", None)
+    pause = None if clocks is None else await clocks.pause(snapshot)
     return LiveDraft(
         feed=feed,
         feed_error=None if session.error is None else str(session.error),
-        snapshot=engine.snapshot(),
+        snapshot=without_no_limit(snapshot),
+        pause_start_minute=None if pause is None else pause[0],
+        pause_end_minute=None if pause is None else pause[1],
     )
 
 

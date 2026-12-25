@@ -1274,3 +1274,21 @@ async def test_a_key_that_stops_working_ends_its_connection() -> None:
         await room.quiet()
     finally:
         await room.close()
+
+
+async def test_a_feed_let_go_in_the_middle_of_a_draft_is_picked_up_again() -> None:
+    # A feed that ends without an error used to be told as "the draft is over" (#1580).
+    room = Room(retry_seconds=0.02)
+    try:
+        socket = room.connect({})
+        await socket.until(lambda: socket.of("live"))
+        first = room.world.source("d1")
+        first.finish()
+        await socket.until(lambda: socket.of("live")[-1]["feed"] == "stopped")
+        await room.world.advance(1.0)
+        await socket.until(lambda: socket.of("live")[-1]["feed"] == "following")
+        assert room.world.made == 2
+        assert "finished" not in [message["feed"] for message in socket.of("live")]
+        assert socket.closed is None
+    finally:
+        await room.close()

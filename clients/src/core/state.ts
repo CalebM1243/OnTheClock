@@ -318,7 +318,17 @@ function clockHeard(
   return sleeperLag === state.sleeperLag ? state : { ...state, sleeperLag };
 }
 
+/** The board with the draft's nightly pause on it, where the clock is worked out. */
+function withNightPause(message: LiveMessage): LiveMessage {
+  const startMinute = message.pauseStartMinute ?? null;
+  const endMinute = message.pauseEndMinute ?? null;
+  if (startMinute === null || endMinute === null) return message;
+  const pause = { startMinute, endMinute };
+  return { ...message, snapshot: { ...message.snapshot, pause } as LiveMessage["snapshot"] };
+}
+
 function liveHeard(state: DraftState, message: LiveMessage): DraftState {
+  message = withNightPause(message);
   const before = state.live?.snapshot;
   const after = message.snapshot;
   // When the server starts a new feed for the draft its versions start again

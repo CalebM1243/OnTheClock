@@ -213,6 +213,13 @@ class SleeperClient:
         data = await self._get_json(f"/draft/{draft_id}", fresh=fresh)
         return _parse_one(SleeperDraft, data, "draft")
 
+    async def get_draft_settings(self, draft_id: str) -> dict[str, Any]:
+        """The draft's ``settings`` as Sleeper sends them, for what :class:`SleeperDraft`
+        leaves out (:mod:`ontheclock.api.draft_clock`)."""
+        data = await self._get_json(f"/draft/{draft_id}")
+        settings = data.get("settings") if isinstance(data, dict) else None
+        return settings if isinstance(settings, dict) else {}
+
     async def get_draft_picks(self, draft_id: str, *, fresh: bool = False) -> list[SleeperPick]:
         data = await self._get_json(f"/draft/{draft_id}/picks", fresh=fresh)
         return _parse_list(_PICKS, data, "picks")

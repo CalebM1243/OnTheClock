@@ -674,6 +674,8 @@ export function demoMessages(
       feedError: null,
       takesHints: true,
       beatSeconds: 5,
+      pauseStartMinute: null,
+      pauseEndMinute: null,
       snapshot: demoSnapshot(options),
     },
     { type: "availability", report: demoReport(options) },

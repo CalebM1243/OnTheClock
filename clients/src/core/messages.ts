@@ -594,6 +594,8 @@ function checkNews(problems: string[], value: Json): void {
   flags.forEach((flag, index) => checkNewsFlag(problems, flag, `flags[${index}]`));
 }
 
+const isMinute = (value: unknown) => value === null || (isCount(value) && value < 1440);
+
 function checkLive(problems: string[], value: Json): void {
   need(
     problems,
@@ -608,6 +610,8 @@ function checkLive(problems: string[], value: Json): void {
   );
   need(problems, isMissingOr(value.beatSeconds, isNumber), "beatSeconds");
   need(problems, isMissingOr(value.sentAt, isTime), "sentAt");
+  need(problems, isMissingOr(value.pauseStartMinute, isMinute), "pauseStartMinute");
+  need(problems, isMissingOr(value.pauseEndMinute, isMinute), "pauseEndMinute");
   checkSnapshot(problems, value.snapshot);
 }
 

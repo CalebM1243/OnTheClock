@@ -85,6 +85,7 @@ from ontheclock.api import (
     yahoo,
 )
 from ontheclock.api.channel import ChannelLimits, LiveChannels, channels_for
+from ontheclock.api.draft_clock import DraftClocks
 from ontheclock.api.lineup import hrrr_of
 from ontheclock.api.restore import release_league, restore_read
 from ontheclock.api.security import (
@@ -394,6 +395,7 @@ def create_app(
             app.state.sleeper_background_limiter = background
             app.state.draft_hub = hub
             app.state.predictions = predictions
+            app.state.draft_clocks = DraftClocks(client)
             channels = channels_for(
                 hub,
                 predictions,
@@ -402,6 +404,7 @@ def create_app(
                 advice=advice,
                 reports=reports,
                 drafts=app.state.draft_allowance,
+                clocks=app.state.draft_clocks,
             )
             app.state.live_channels = channels
             # ESPN drafts: fed by the extension in the draft room, so they cost no

@@ -5663,6 +5663,28 @@
       ],
       "title": "Feederror"
      },
+     "pauseEndMinute": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Pauseendminute"
+     },
+     "pauseStartMinute": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Pausestartminute"
+     },
      "snapshot": {
       "$ref": "#/components/schemas/DraftSnapshot"
      }
