@@ -363,6 +363,51 @@ const strategiesOpen = {
         await page.waitForTimeout(150);
     },
 };
+/** A made cheat sheet: white paper on a dark page too, with no draft spot set, so the menu
+ * that asks for one is on it. */
+const SHEET = JSON.parse(readFileSync(join(root, "tests/fixtures/sheet-12x16.json"), "utf8"));
+const sheetShown = {
+    prepare: async (page) => {
+        await page.route("**/api/v1/sheet", (route) =>
+            route.fulfill(
+                json({
+                    snapshot: {
+                        version: 1,
+                        picksMade: 0,
+                        context: {
+                            season: "2027",
+                            settings: {
+                                teams: SHEET.teams,
+                                rounds: 16,
+                                draftType: "snake",
+                                reversalRound: 0,
+                            },
+                            slotToManagerId: Object.fromEntries(
+                                Array.from({ length: SHEET.teams }, (_, i) => [i + 1, `m${i + 1}`]),
+                            ),
+                            tradedPicks: [],
+                            managers: [],
+                            roster: {
+                                slots: { QB: 1, RB: 2, WR: 2, TE: 1, FLEX: 1, K: 1, DEF: 1 },
+                                positionLimits: {},
+                            },
+                        },
+                    },
+                    advice: { advice: { auction: null, advice: { options: [] } }, projections: {} },
+                    availability: SHEET.availability,
+                    noOddsBecause: null,
+                    board: SHEET.board,
+                }),
+            ),
+        );
+    },
+    act: async (page) => {
+        await page.getByRole("button", { name: "Make my sheet" }).click();
+        await page.getByText("Choose your spot").waitFor();
+        // The row under the pointer is read too: it must keep the paper's color.
+        await page.locator(".cs-windows tbody tr").first().hover();
+    },
+};
 /** The dynasty trade page with its chart and a checked trade. */
 const DYNASTY_VALUES = {
     format: "1qb",
@@ -960,6 +1005,18 @@ async function main(colorScheme) {
                     problems.push(`dashboard ${path} menu open ${name}: ${line}`);
                 screens += 1;
             }
+        // A made cheat sheet, its own colors on the page's.
+        for (const [name, device] of [
+            ["desktop", DESKTOP],
+            ["tablet", { ...PHONE, viewport: { width: 820, height: 1180 } }],
+            ["phone", PHONE],
+        ]) {
+            const url = `http://127.0.0.1:${dashboard.address().port}/cheatsheet/`;
+            const { prepare, act } = sheetShown;
+            for (const line of await audit(browser, url, device, null, prepare, act))
+                problems.push(`dashboard /cheatsheet/ made ${name}: ${line}`);
+            screens += 1;
+        }
         // The waiver page with a league's moves, roster and trending players on it.
         for (const [name, device] of [
             ["desktop", DESKTOP],
