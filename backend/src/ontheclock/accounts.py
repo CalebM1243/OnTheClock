@@ -151,6 +151,23 @@ CREATE TABLE IF NOT EXISTS account_features (
     added_at TEXT NOT NULL,
     PRIMARY KEY (account_id, feature)
 );
+CREATE TABLE IF NOT EXISTS open_accounts (
+    account_id INTEGER PRIMARY KEY
+);
+CREATE TABLE IF NOT EXISTS account_deliveries (
+    account_id INTEGER PRIMARY KEY,
+    at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS unused_watch (
+    account_id INTEGER PRIMARY KEY,
+    checks INTEGER NOT NULL,
+    warned INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS unused_state (
+    one INTEGER PRIMARY KEY CHECK (one = 1),
+    since TEXT NOT NULL,
+    last_run TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS accounts (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL UNIQUE COLLATE NOCASE,
@@ -223,6 +240,18 @@ class SignupStats:
 
 class AccountNotFoundError(AccountError):
     pass
+
+
+class CannotJudgeError(AccountError):
+    """The store can't tell which accounts may be removed as unused, so none may."""
+
+
+def _aware(text: str | None) -> datetime | None:
+    """A stored time; raises for one without a time zone (it can't be compared)."""
+    moment = _time(text)
+    if moment is not None and moment.tzinfo is None:
+        raise ValueError("a stored time has no time zone")
+    return moment
 
 
 @dataclass(frozen=True)
@@ -888,9 +917,19 @@ class AccountStore:
             if account is not None and account.email is not None:
                 self._drop_open_door_entry(db, account.email)
             db.execute("DELETE FROM sessions WHERE account_id = ?", (account_id,))
-            db.execute("DELETE FROM account_features WHERE account_id = ?", (account_id,))
-            db.execute("DELETE FROM accounts WHERE id = ?", (account_id,))
+            self._drop_account_rows(db, account_id)
         self._erase_log()
+
+    def _drop_account_rows(self, db: sqlite3.Connection, account_id: int) -> None:
+        """The account and every row of this file that is about it, but for sessions."""
+        for table in (
+            "account_features",
+            "open_accounts",
+            "account_deliveries",
+            "unused_watch",
+        ):
+            db.execute(f"DELETE FROM {table} WHERE account_id = ?", (account_id,))  # noqa: S608
+        db.execute("DELETE FROM accounts WHERE id = ?", (account_id,))
 
     def delete_own(self, account_id: int) -> DeletedAccount:
         """A person deletes their own account: its sessions, the account (name, key
@@ -901,22 +940,188 @@ class AccountStore:
             account = self._by_id.get(account_id)
             if account is None:
                 raise AccountNotFoundError("that account no longer exists")
-            sessions = db.execute(
-                "DELETE FROM sessions WHERE account_id = ?", (account_id,)
-            ).rowcount
-            rowid = self._allowed_rows.get(account.email) if account.email else None
-            if rowid is not None:
-                db.execute("DELETE FROM allowed_emails WHERE rowid = ?", (rowid,))
-            db.execute("DELETE FROM account_features WHERE account_id = ?", (account_id,))
-            db.execute("DELETE FROM accounts WHERE id = ?", (account_id,))
+            deleted = self._delete_own_rows(db, account)
         self._erase_log()
+        return deleted
+
+    def _delete_own_rows(self, db: sqlite3.Connection, account: Account) -> DeletedAccount:
+        sessions = db.execute("DELETE FROM sessions WHERE account_id = ?", (account.id,)).rowcount
+        rowid = self._allowed_rows.get(account.email) if account.email else None
+        if rowid is not None:
+            db.execute("DELETE FROM allowed_emails WHERE rowid = ?", (rowid,))
+        self._drop_account_rows(db, account.id)
         return DeletedAccount(sessions=sessions, invite_removed=rowid is not None)
+
+    # ----------------------------------------------------------- unused accounts
+    # What ontheclock.unused_accounts needs. An account may be removed as unused only
+    # if this file *shows* it was made by the open sign-up and nothing since made it
+    # someone's invitee, the operator's or a chosen account. Anything unsure keeps it.
+
+    def now(self) -> datetime:
+        return self._now()
+
+    def note_use(self, account_id: int) -> None:
+        """The account is in use (a signed-in page asking who it is, which doesn't go
+        through :meth:`authenticate`)."""
+        with self._lock:
+            self._reload()
+            account = self._by_id.get(account_id)
+            if account is not None and not account.disabled:
+                self._seen(account)
+
+    def note_delivery(self, account_id: int) -> None:
+        """A phone alert reached the account: someone who only follows alerts is using
+        the app. Kept apart from ``last_seen_at``, which counts visits."""
+        with self._lock:
+            self._best_effort(
+                "INSERT OR REPLACE INTO account_deliveries (account_id, at) "
+                "SELECT id, ? FROM accounts WHERE id = ?",
+                (_text(self._now()), account_id),
+            )
+
+    def _require_judgeable(self) -> None:
+        if self.unreadable:
+            raise CannotJudgeError("sign-in data can't be opened, so nobody can be told apart")
+        if not self.always_allowed:
+            raise CannotJudgeError("no operator email is set (ONTHECLOCK_ADMIN_EMAILS)")
+
+    def _removable(self, account: Account) -> bool:
+        email = account.email
+        if (
+            email is None
+            or account.disabled
+            or account.key_hint != GOOGLE_KEY_HINT
+            or account.id not in self._google_ids
+            or email in self.always_allowed
+        ):
+            return False
+        entry = self._allowed.get(email)
+        if entry is None or not entry.open_door:
+            return False
+        made_open = self._db.execute(
+            "SELECT 1 FROM open_accounts WHERE account_id = ?", (account.id,)
+        ).fetchone()
+        ticked = self._db.execute(
+            "SELECT 1 FROM account_features WHERE account_id = ?", (account.id,)
+        ).fetchone()
+        return made_open is not None and ticked is None
+
+    def _last_used(self, account: Account, since: datetime) -> datetime | None:
+        """The newest sign of use, or ``None`` if a time kept for it can't be read. An
+        account never noted as seen counts from ``since``, the day the watch began."""
+        moments = [account.created_at, account.last_seen_at or since]
+        try:
+            for row in self._db.execute(
+                "SELECT at FROM account_deliveries WHERE account_id = ?", (account.id,)
+            ):
+                delivered = _aware(row[0])
+                if delivered is not None:
+                    moments.append(delivered)
+        except (TypeError, ValueError):
+            return None
+        for session in self._sessions.values():
+            if session.account_id == account.id:
+                moments += [session.created_at, session.renewed_at]
+        if any(moment.tzinfo is None for moment in moments):
+            return None
+        return max(moments)
+
+    def removable_accounts(self, since: datetime) -> list[tuple[Account, datetime]]:
+        """Every account that could ever be removed as unused, with when it was last
+        used. Raises :class:`CannotJudgeError`."""
+        with self._lock:
+            self._reload()
+            self._require_judgeable()
+            found = []
+            for account in sorted(self._by_id.values(), key=lambda a: a.id):
+                if self._removable(account):
+                    used = self._last_used(account, since)
+                    if used is not None:
+                        found.append((account, used))
+            return found
+
+    def newest_use(self) -> datetime | None:
+        """The newest visit any account has: a clock behind it is wrong."""
+        with self._lock:
+            self._reload()
+            seen = [a.last_seen_at for a in self._by_id.values() if a.last_seen_at is not None]
+            return max((s for s in seen if s.tzinfo is not None), default=None)
+
+    def unused_state(self) -> tuple[datetime, datetime] | None:
+        """``(since, last_run)`` of the watch on unused accounts, or ``None``."""
+        with self._lock:
+            row = self._db.execute("SELECT since, last_run FROM unused_state").fetchone()
+        if row is None:
+            return None
+        try:
+            since, last_run = _aware(row[0]), _aware(row[1])
+        except (TypeError, ValueError) as exc:
+            raise CannotJudgeError("the watch's times can't be read") from exc
+        if since is None or last_run is None:
+            raise CannotJudgeError("the watch's times are missing")
+        return since, last_run
+
+    def unused_watch(self) -> dict[int, tuple[int, bool]]:
+        """Account id -> (daily checks it has been found near removal, notice sent)."""
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT account_id, checks, warned FROM unused_watch"
+            ).fetchall()
+        if any(not isinstance(checks, int) or checks < 0 for _, checks, _ in rows):
+            raise CannotJudgeError("the watch's counts can't be read")
+        return {id_: (checks, bool(warned)) for id_, checks, warned in rows}
+
+    def save_unused_watch(
+        self, since: datetime, last_run: datetime, watch: dict[int, tuple[int, bool]]
+    ) -> None:
+        """Replace what the watch keeps."""
+        with self._writing() as db:
+            db.execute(
+                "INSERT OR REPLACE INTO unused_state (one, since, last_run) VALUES (1, ?, ?)",
+                (_text(since), _text(last_run)),
+            )
+            db.execute("DELETE FROM unused_watch")
+            db.executemany(
+                "INSERT INTO unused_watch (account_id, checks, warned) "
+                "SELECT id, ?, ? FROM accounts WHERE id = ?",
+                [(checks, int(warned), id_) for id_, (checks, warned) in watch.items()],
+            )
+
+    def still_unused(self, account_id: int, since: datetime, before: datetime) -> bool:
+        """Whether the account may be removed and nothing used it after ``before``."""
+        with self._lock:
+            self._reload()
+            return self._still_unused(account_id, since, before) is not None
+
+    def _still_unused(self, account_id: int, since: datetime, before: datetime) -> Account | None:
+        self._require_judgeable()
+        account = self._by_id.get(account_id)
+        if account is None or not self._removable(account):
+            return None
+        used = self._last_used(account, since)
+        return account if used is not None and used <= before else None
+
+    def delete_unused(self, account_id: int, since: datetime, before: datetime) -> bool:
+        """Delete the account as :meth:`delete_own` does, only if :meth:`still_unused`
+        says so inside the same transaction. Whether it was deleted."""
+        with self._writing() as db:
+            account = self._still_unused(account_id, since, before)
+            if account is None:
+                return False
+            self._delete_own_rows(db, account)
+        self._erase_log()
+        return True
 
     # ------------------------------------------------------------ Google sign-in
 
     def _may_sign_in(self, email: str) -> bool:
         email = email.lower()
         return email in self.always_allowed or email in self._allowed
+
+    def _invited(self, email: str) -> bool:
+        """The operator's own email, or one the owner put on the list."""
+        entry = self._allowed.get(email)
+        return email in self.always_allowed or (entry is not None and not entry.open_door)
 
     def may_sign_in(self, email: str) -> bool:
         """Whether this (verified) email may sign in: it is on the allowlist or is one
@@ -1055,6 +1260,12 @@ class AccountStore:
             made_by_open_door = by_open_door and existing is None
             if old_email is not None and old_email != email:
                 self._drop_open_door_entry(db, old_email)  # they moved to another address
+            if made_by_open_door:
+                db.execute("INSERT OR IGNORE INTO open_accounts VALUES (?)", (account_id,))
+            elif self._invited(email):
+                # The owner asked for this person: never to be removed as unused, even
+                # after a later change of address.
+                db.execute("DELETE FROM open_accounts WHERE account_id = ?", (account_id,))
             disabled = db.execute(
                 "SELECT disabled_at FROM accounts WHERE id = ?", (account_id,)
             ).fetchone()
@@ -1101,6 +1312,9 @@ class AccountStore:
         with self._writing() as db:
             self._require_readable()
             entry = self._allowed.get(email)
+            holder = self._id_by_email.get(email)
+            if holder is not None:
+                db.execute("DELETE FROM open_accounts WHERE account_id = ?", (holder,))
             if entry is not None and entry.open_door:
                 # The owner invites someone the open door let in: now it is theirs.
                 db.execute(

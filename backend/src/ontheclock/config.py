@@ -324,6 +324,10 @@ class Settings(BaseSettings):
     """Accounts after which an open sign-up says the server is full."""
     new_accounts_per_day: int = Field(default=50, ge=1, le=MAX_ACCOUNTS_LIMIT)
     """New accounts an open sign-up makes per UTC day."""
+    forget_after_days: int = Field(default=0, ge=0, le=3650)
+    """Remove accounts the open sign-up made that nothing has used for this many days
+    (:mod:`ontheclock.unused_accounts`, docs/DEPLOY.md). 0, the default: never. At least
+    200; 400 is suggested, so that someone who plays every season is never removed."""
     league_copies_total_mb: int | None = Field(default=None, ge=1, le=100_000)
     """The most the saved ESPN league pages (``espn_leagues.sqlite3``) hold in all, in MB.
     Not set: 50, or 20 on a volume of 1 GB or less (:attr:`small_volume`). One account
@@ -510,6 +514,13 @@ class Settings(BaseSettings):
         if text not in ("off", "owner"):
             raise ValueError("ONTHECLOCK_CONNECTOR must be 'off' or 'owner'")
         return text
+
+    @field_validator("forget_after_days")
+    @classmethod
+    def _long_enough_to_forget(cls, value: int) -> int:
+        if value and value < 200:
+            raise ValueError("ONTHECLOCK_FORGET_AFTER_DAYS must be 0 (never) or at least 200")
+        return value
 
     @field_validator("features", mode="before")
     @classmethod

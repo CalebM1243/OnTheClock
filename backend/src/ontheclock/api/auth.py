@@ -39,11 +39,13 @@ from fastapi import APIRouter, HTTPException, Query, Request, Response
 from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import Field
 
+from ontheclock import unused_accounts
 from ontheclock.accounts import (
     SESSION_MAX,
     Account,
     AccountError,
     AccountStore,
+    CannotJudgeError,
     SignInRefusedError,
     looks_like_session,
 )
@@ -360,6 +362,8 @@ def me(request: Request) -> Me:
     if account is None:
         return Me(signed_in=False, google=google, signup=signup, front_results=results)
     admins: frozenset[str] = request.app.state.settings.admin_email_set
+    if store is not None:
+        store.note_use(account.id)  # an open page is use (ontheclock.unused_accounts)
     features: Features = request.app.state.features
     return Me(
         signed_in=True,
@@ -419,7 +423,14 @@ def admin_page(
     if isinstance(checked, Response):
         return checked
     store, token = checked
-    return _admin_html(store, form_token(token), note, page, request.app.state.features)
+    return _admin_html(
+        store,
+        form_token(token),
+        note,
+        page,
+        request.app.state.features,
+        forget_after_days=request.app.state.settings.forget_after_days,
+    )
 
 
 def _admin_html(
@@ -428,6 +439,8 @@ def _admin_html(
     note: str | None,
     page_number: int = 0,
     features: Features | None = None,
+    *,
+    forget_after_days: int = 0,
 ) -> HTMLResponse:
     def form(action: str, label: str, fields: dict[str, str], *, quiet: bool = True) -> str:
         hidden = "".join(
@@ -510,6 +523,7 @@ def _admin_html(
 {stats.accounts} of {stats.max_accounts} places used (invited people skip the cap);
 {stats.new_today} of {stats.new_per_day} new today (UTC); {stats.seen_7_days} seen in the
 last 7 days. To change these, see docs/DEPLOY.md, "Opening sign-up".</p>
+<p>{_unused_line(store, forget_after_days)}</p>
 <table><thead><tr><th>Name</th><th>Email</th><th>Last seen</th><th>Signed in</th>
 <th>{"Features" if chosen else ""}</th><th></th>
 </tr></thead>
@@ -517,6 +531,21 @@ last 7 days. To change these, see docs/DEPLOY.md, "Opening sign-up".</p>
 {_pager(page_number, pages)}
 <p><a href="/app/">Back to the draft page</a></p>"""
     return page("Admin", body)
+
+
+def _unused_line(store: AccountStore, days: int) -> str:
+    """Numbers only: how many accounts the removal of unused ones would take."""
+    rule = (
+        f"Unused accounts are removed after {days} days."
+        if days
+        else "Removing unused accounts is off."
+    )
+    asked = days or unused_accounts.SUGGESTED_DAYS
+    try:
+        count = str(unused_accounts.would_be_removed(store, asked))
+    except CannotJudgeError:
+        count = "can't tell (see the server's log)"
+    return f"{rule} Would be removed in the next 30 days at {asked} days: {count}."
 
 
 def _pager(page: int, pages: int) -> str:

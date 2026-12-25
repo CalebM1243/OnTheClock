@@ -439,7 +439,10 @@ class AlertLoop:
         finder: Finder | None = None,
         evening_readers: dict[str, EveningReader] | None = None,
         drafts: DraftTick | None = None,
+        delivered: Callable[[int], None] | None = None,
     ) -> None:
+        self.delivered = delivered
+        """Told the account each time a notification of this loop reaches a phone."""
         """``active``: whether the account may still use the server. ``late_readers``: the
         reads for the late Sunday and Monday looks (Sleeper only). ``reminders``: the one
         reminder for a change not made (Sleeper, and ESPN reads of the last 20 minutes,
@@ -1041,6 +1044,8 @@ class AlertLoop:
             outcomes.append(outcome)
             if outcome is Delivery.GONE:
                 await asyncio.to_thread(self.store.remove, account, device.endpoint)
+        if Delivery.SENT in outcomes and self.delivered is not None:
+            await asyncio.to_thread(self.delivered, account)
         if outcomes and Delivery.SENT not in outcomes and Delivery.FAILED in outcomes:
             # Nothing got through: leave it due, so the next check tries again.
             for item in due:

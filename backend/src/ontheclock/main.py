@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import json
 import logging
 import secrets
 import shutil
@@ -20,7 +21,7 @@ from typing import Any, TypedDict
 import httpx
 from fastapi import FastAPI, Request
 
-from ontheclock import __version__
+from ontheclock import __version__, unused_accounts
 from ontheclock.account_data import AccountDataHolders, caller_key
 from ontheclock.accounts import AccountStore
 from ontheclock.adapters.espn import rankers as espn_rankers
@@ -47,7 +48,7 @@ from ontheclock.alerts_push import loop as alert_loop
 from ontheclock.alerts_push.all_leagues import AppFinder
 from ontheclock.alerts_push.draft_day import AppDraftFinder, DraftReminders
 from ontheclock.alerts_push.store import PUSH_FILE, PushStore, opened_push_store
-from ontheclock.alerts_push.webpush import Sender
+from ontheclock.alerts_push.webpush import Delivery, Sender
 from ontheclock.api import (
     access,
     account,
@@ -350,6 +351,7 @@ def create_app(
                     _handcuffs_kept(app),
                     _alert_loop(app),
                     earlier_assets.keeping(settings.dashboard_dir, settings.earlier_assets_dir),
+                    _forgetting_unused(app, settings),
                 ):
                     yield
             finally:
@@ -519,6 +521,7 @@ def create_app(
             settings,
             handcuffs_api.page_fill(app.state.handcuffs),
             settings.earlier_assets_dir,
+            forget_after_days=settings.forget_after_days,
         )
 
     _add_healthz(app, settings)
@@ -660,6 +663,7 @@ def _alert_loop(app: FastAPI) -> contextlib.AbstractAsyncContextManager[None]:
             rain=hrrr_of(app),
             finder=finder,
             drafts=reminders,
+            delivered=_delivered(app),
         )
     )
 
@@ -674,6 +678,68 @@ def _espn_pages(app: FastAPI) -> Callable[[int], Awaitable[list[tuple[KeptLeague
             return [(k, leagues.age(k)) for k in leagues.leagues(caller_key(account_id))]
 
     return pages
+
+
+def _delivered(app: FastAPI) -> Callable[[int], None]:
+    def note(account_id: int) -> None:
+        accounts: AccountStore | None = app.state.accounts
+        if accounts is not None:
+            accounts.note_delivery(account_id)
+
+    return note
+
+
+@contextlib.asynccontextmanager
+async def _forgetting_unused(app: FastAPI, settings: Settings) -> AsyncIterator[None]:
+    """Removes unused accounts once a day, in a quiet hour
+    (:mod:`ontheclock.unused_accounts`). Off unless ``ONTHECLOCK_FORGET_AFTER_DAYS``."""
+    app.state.unused_accounts = None
+    if not settings.forget_after_days or app.state.accounts is None:
+        yield
+        return
+
+    async def loop() -> None:
+        while True:
+            accounts: AccountStore | None = app.state.accounts
+            if accounts is not None and accounts.now().hour == unused_accounts.QUIET_HOUR_UTC:
+                outcome = await unused_accounts.check(
+                    accounts,
+                    getattr(app.state, "account_data", None),
+                    settings.forget_after_days,
+                    notify=_unused_notice(app),
+                    healthy=_data_status(app, settings) == "ok",
+                )
+                if outcome.status != "waiting":
+                    app.state.unused_accounts = outcome.status
+            await asyncio.sleep(unused_accounts.LOOK_EVERY_SECONDS)
+
+    task = asyncio.create_task(loop(), name="unused-accounts")
+    try:
+        yield
+    finally:
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
+
+
+def _unused_notice(app: FastAPI) -> unused_accounts.Notify:
+    """The one message before removal, to each phone with alerts on. Not noted as a
+    delivery: it must not count as use."""
+
+    async def notify(account_id: int) -> bool:
+        ready: alerts.Alerts | None = getattr(app.state, "alerts", None)
+        if ready is None:
+            return False
+        payload = json.dumps(unused_accounts.NOTICE).encode()
+        reached = False
+        for device in await asyncio.to_thread(ready.store.devices, account_id):
+            outcome = await ready.sender.send(device, payload, ttl=7 * 24 * 3600)
+            reached = reached or outcome is Delivery.SENT
+            if outcome is Delivery.GONE:
+                await asyncio.to_thread(ready.store.remove, account_id, device.endpoint)
+        return reached
+
+    return notify
 
 
 @contextlib.asynccontextmanager
@@ -1285,6 +1351,7 @@ def _add_healthz(app: FastAPI, settings: Settings) -> None:
             # Numbers for the owner's alert (accounts near the cap, the day's cap
             # reached): counts only, and only for readers of the details.
             **_signup_health(request.app),
+            **_unused_health(request.app),
             **_disk_health(settings),
             # How full the ESPN stores are against their totals (docs/CAPACITY.md).
             # The uploads are read here, on the event loop that changes them; the two
@@ -1396,6 +1463,12 @@ def _signup_health(app: FastAPI) -> dict[str, str | int]:
         "newToday": stats.new_today,
         "newTodayMax": stats.new_per_day,
     }
+
+
+def _unused_health(app: FastAPI) -> dict[str, str]:
+    """Only when the last daily check for unused accounts refused to act."""
+    status = getattr(app.state, "unused_accounts", None)
+    return {"unusedAccounts": "stopped"} if status in unused_accounts.TROUBLE else {}
 
 
 def _outside_reads(app: FastAPI, settings: Settings) -> dict[str, str]:

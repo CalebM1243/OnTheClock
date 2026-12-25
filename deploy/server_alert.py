@@ -122,6 +122,12 @@ def problems_in(body: dict[str, Any] | None) -> list[str]:
             "(or a store is off because its file can't be opened); the server started "
             "without it (docs/DEPLOY.md, 'If something goes wrong')."
         )
+    if body.get("unusedAccounts") == "stopped":
+        found.append(
+            "Unused accounts: the daily check removed nobody because something looked "
+            "wrong (the server's clock, its data or too many due at once). See the log "
+            "(docs/DEPLOY.md, 'Unused accounts')."
+        )
     if body.get("accounts") == "none":
         found.append(
             "No accounts: the accounts file holds no account, so every key is refused "

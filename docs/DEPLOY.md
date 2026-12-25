@@ -731,6 +731,22 @@ server's own pages; the extension gets a one-use code at its own
 session. The database keeps only hashes of sessions, like keys. Details:
 `backend/src/ontheclock/signin.py` and `api/auth.py`.
 
+### Unused accounts
+
+`ONTHECLOCK_FORGET_AFTER_DAYS` is **off** (not set, or 0). Leave it off until sign-up has
+been open a while and you decide to switch it on. 400 is suggested; less than 200 is
+refused. Look at `/admin` first: it says how many accounts would go in the next 30 days.
+
+On, the server checks once a day at about 3 AM Central and removes, as "Delete your
+account" does, at most 20 accounts the open sign-up made that nothing has used for that
+long (a visit, a signed-in page or extension, or a delivered phone alert). Never removed:
+your accounts, invited people, accounts you made by hand, turned off or ticked a feature
+for, and accounts made before this was deployed. An account is checked on 30 separate
+days before it goes (its phone alerts get one notice), and the count starts again if the
+clock jumps or the checks were interrupted. If more than a tenth of all accounts are due
+at once, or your email or the data key is missing, nothing is removed and `/healthz` says
+`unusedAccounts: stopped`. The privacy notice and terms say so only while it is on.
+
 ## If something goes wrong
 
 * **502 from the domain while the deploy is healthy**: the domain's target port is
