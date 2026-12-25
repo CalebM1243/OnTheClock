@@ -124,9 +124,9 @@ function useDynastyLeague(
     if (id === null || kindKnown(storage, id)) return undefined;
     let live = true;
     void loadKind(serverOf(props, token), id).then((kind) => {
-      if (kind === null) return;
+      if (kind === null || !live) return;
       rememberKind(storage, id, kind);
-      if (live) setTold(id);
+      setTold(id);
     });
     return () => {
       live = false;
