@@ -268,10 +268,10 @@ describe("the count in the team line", () => {
       ),
     ).summary;
 
-  it("says how many players are over the limit, never 17 of 15", () => {
+  it("says how many players are too many, never 17 of 15", () => {
     expect(line(14)).toBe("My team: 14 of 15");
     expect(line(15)).toBe("My team: 15 of 15");
-    expect(line(17)).toBe("My team: 17 players, 2 over the limit");
+    expect(line(17)).toBe("My team: 17 (2 too many)");
   });
 
   it("counts an auction's rounds when there are fewer than the roster has spots", () => {

@@ -31,7 +31,7 @@ export interface SheetRow {
 }
 
 export interface TeamSheet {
-  /** "My team: 5 of 15", or "My team: 17 players, 2 over the limit". */
+  /** "My team: 5 of 15", or "My team: 17 (2 too many)". */
   readonly summary: string;
   /** The starting slots in the league's order (laid out by slot), or every player by
    * position (the fallback). */
@@ -215,7 +215,7 @@ export function teamSize(context: DraftContext): number {
 /** "My team: 5 of 15"; traded picks can leave a team with more players than spots. */
 function summaryOf(players: number, size: number): string {
   return players > size
-    ? `My team: ${players} players, ${players - size} over the limit`
+    ? `My team: ${players} (${players - size} too many)`
     : `My team: ${players} of ${size}`;
 }
 
