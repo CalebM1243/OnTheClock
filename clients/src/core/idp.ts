@@ -24,3 +24,17 @@ export function defenderSpotsIn(slots: Readonly<Record<string, number | undefine
 
 /** What a really empty defender spot says on the Lineup pages: no Waivers link, we don't rate them. */
 export const DEFENDER_HOLE = "Pick a defender on Sleeper: we don't rate them.";
+
+/** The open defender spots, as a sentence asks for them: "a DB and an IDP", "2 LBs".
+ * Null with none open. */
+export function defenderNeeds(
+  openSlots: Readonly<Record<string, number | undefined>>,
+): string | null {
+  const needs = DEFENDER_SLOTS.flatMap((slot) => {
+    const open = openSlots[slot] ?? 0;
+    const name = slot === "IDP_FLEX" ? "IDP" : slot;
+    if (open > 1) return [`${open} ${name}s`];
+    return open === 1 ? [`${name === "DB" || name === "DL" ? "a" : "an"} ${name}`] : [];
+  });
+  return needs.length === 0 ? null : needs.join(needs.length > 2 ? ", " : " and ");
+}

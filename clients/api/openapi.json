@@ -558,6 +558,29 @@
     "title": "AuctionBlockNow",
     "type": "object"
    },
+   "AuctionFoundRows": {
+    "additionalProperties": false,
+    "description": "Players of an auction's sheet found by name, those past its list included.",
+    "properties": {
+     "engineVersion": {
+      "title": "Engineversion",
+      "type": "integer"
+     },
+     "rows": {
+      "items": {
+       "$ref": "#/components/schemas/AuctionOption"
+      },
+      "title": "Rows",
+      "type": "array"
+     }
+    },
+    "required": [
+     "engineVersion",
+     "rows"
+    ],
+    "title": "AuctionFoundRows",
+    "type": "object"
+   },
    "AuctionOption": {
     "additionalProperties": false,
     "properties": {
@@ -15500,6 +15523,82 @@
      }
     },
     "summary": "Feed Draft",
+    "tags": [
+     "sleeper"
+    ]
+   }
+  },
+  "/api/v1/sleeper/drafts/{draft_id}/find": {
+   "get": {
+    "description": "In an auction: up to eight players still for sale whose name holds ``name``, from\nthe whole of the team's sheet. ``/advice`` and the live channel send only its first\nplayers. Nothing is worked out that ``/advice`` would not.",
+    "operationId": "auction_sheet_rows_api_v1_sleeper_drafts__draft_id__find_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "draft_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "Draft Id",
+       "type": "string"
+      }
+     },
+     {
+      "description": "The team's column on the board.",
+      "in": "query",
+      "name": "slot",
+      "required": true,
+      "schema": {
+       "description": "The team's column on the board.",
+       "maximum": 64,
+       "minimum": 1,
+       "title": "Slot",
+       "type": "integer"
+      }
+     },
+     {
+      "description": "Part of a name.",
+      "in": "query",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "description": "Part of a name.",
+       "maxLength": 60,
+       "minLength": 3,
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AuctionFoundRows"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "409": {
+      "description": "There is no auction advice for this draft."
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     },
+     "503": {
+      "description": "Advice is not set up or not ready yet."
+     }
+    },
+    "summary": "Auction Sheet Rows",
     "tags": [
      "sleeper"
     ]
