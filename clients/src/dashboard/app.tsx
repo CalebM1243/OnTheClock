@@ -10,6 +10,9 @@
  * draft, the team per draft) is kept in this browser's local storage, on this
  * device only.
  */
+import { findPast, type LookPast } from "../core/find-past";
+import type { TagsFetch } from "../core/tags";
+import { LookPastContext } from "../ui/FurtherDown";
 import { useSiteTheme } from "../ui/useSiteTheme";
 import { type PlayerTag } from "../core/tags";
 import { useTags } from "./useTags";
@@ -728,6 +731,40 @@ function useRemembered(
   return [remembered, update];
 }
 
+/** How the panel asks the server for a name past an auction sheet's first players. An
+ * ESPN draft has no such read. */
+function useLookUp(
+  props: AppProps,
+  token: string,
+  draftId: string | null,
+  slot: number | null,
+): LookPast | undefined {
+  const { serverUrl, fetch: given } = props;
+  return useMemo(() => {
+    const checked = checkServerUrl(serverUrl);
+    if (!checked.ok || draftId === null || slot === null || ESPN_FEED_ID.test(draftId))
+      return undefined;
+    // Same origin only: a signed-in page's cookie goes with it, nowhere else.
+    // The page's own fetch, which a GET suits as well as the PUT it is typed for.
+    const get = (given ?? fetch) as unknown as TagsFetch;
+    const ask: TagsFetch = (url, init) =>
+      get(url, { ...init, credentials: "same-origin" } as typeof init);
+    return (name) => findPast(ask, checked.url, token, draftId, slot, name);
+  }, [serverUrl, given, token, draftId, slot]);
+}
+
+/** Gives the panel its way to ask. */
+function LookUp(at: {
+  readonly app: AppProps;
+  readonly token: string;
+  readonly draftId: string;
+  readonly slot: number | null;
+  readonly children: JSX.Element;
+}): JSX.Element {
+  const look = useLookUp(at.app, at.token, at.draftId, at.slot);
+  return <LookPastContext.Provider value={look}>{at.children}</LookPastContext.Provider>;
+}
+
 export function App(props: AppProps): JSX.Element {
   const store = useMemo(() => new DraftStore(), []);
   // A draft named in the address, if it is one: nonsense there is as good as nothing.
@@ -789,25 +826,27 @@ export function App(props: AppProps): JSX.Element {
   return (
     <DraftPlayers place="rail">
       <h1 class="ot-sr">Live draft</h1>
-      <LivePanel
-        wholePage
-        theme={siteTheme}
-        store={store}
-        refind={refind}
-        slot={slot}
-        findingTeam={team.finding}
-        notice={team.notice}
-        tags={tags}
-        keepersPage="keepers/"
-        onGoByHand={openPractice}
-        onChooseSlot={(chosen) => chooseSlot(store, now, chosen, team.forget)}
-        onSayPresence={(team, presence) => {
-          const to = { draftId, token: remembered.token };
-          sendPresence(props, store, { ...to, current: sameChannel(opened) }, team, presence);
-        }}
-        onRetry={() => client?.retry()}
-        onOpenSettings={leave}
-      />
+      <LookUp app={props} token={remembered.token} draftId={draftId} slot={slot}>
+        <LivePanel
+          wholePage
+          theme={siteTheme}
+          store={store}
+          refind={refind}
+          slot={slot}
+          findingTeam={team.finding}
+          notice={team.notice}
+          tags={tags}
+          keepersPage="keepers/"
+          onGoByHand={openPractice}
+          onChooseSlot={(chosen) => chooseSlot(store, now, chosen, team.forget)}
+          onSayPresence={(team, presence) => {
+            const to = { draftId, token: remembered.token };
+            sendPresence(props, store, { ...to, current: sameChannel(opened) }, team, presence);
+          }}
+          onRetry={() => client?.retry()}
+          onOpenSettings={leave}
+        />
+      </LookUp>
     </DraftPlayers>
   );
 }

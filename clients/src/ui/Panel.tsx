@@ -9,6 +9,7 @@
  * passed it as a plain http(s) address; the person sees its host name, and it opens
  * in a new tab with no referrer and no access back to this page.
  */
+import { useLookPast, type Past } from "./FurtherDown";
 import { InjuryTag } from "./InjuryTag";
 import { Pic } from "./pics";
 import type { PicSize } from "./PlayerPic";
@@ -28,7 +29,7 @@ import {
   type GoneHit,
 } from "../core/finder";
 import type { InjuryView } from "../core/injury";
-import { DIAGNOSTICS_AFTER_SECONDS, IF_GONE } from "../core/view";
+import { DIAGNOSTICS_AFTER_SECONDS, IF_GONE, auctionRow } from "../core/view";
 import type {
   AdviceView,
   DynastyBanner,
@@ -481,12 +482,68 @@ function AuctionFound(props: { readonly sheet: AuctionView; readonly finder: Fin
   const { sheet, finder } = props;
   if (!isFinding(finder.state)) return <AuctionRows rows={sheet.rows} />;
   const found = find(finder.state, sheet.rows, [], finder.board.taken, (row) => row.playerId);
+  return <AuctionSearched sheet={sheet} state={finder.state} found={found} />;
+}
+
+/** A shorter list than this holds every player the sheet has a value for. */
+const LIST_IS_CUT_FROM = 25;
+
+function AuctionSearched(props: {
+  readonly sheet: AuctionView;
+  readonly state: FinderState;
+  readonly found: {
+    readonly rows: readonly AuctionRow[];
+    readonly gone: readonly GoneHit[];
+    readonly none: boolean;
+  };
+}) {
+  const { sheet, state, found } = props;
+  const cut = sheet.rows.length >= LIST_IS_CUT_FROM;
+  const version = sheet.rows.map((row) => `${row.playerId}:${row.bidUpTo}:${row.price}`).join();
+  const past = useLookPast(state.query, version, cut && found.none);
   return (
     <>
       <AuctionRows rows={found.rows} />
       <GoneList hits={found.gone} />
-      <NoMatch found={found.none} state={finder.state} />
+      {past === null ? (
+        <NoMatch found={found.none} state={state} />
+      ) : (
+        <FurtherDown past={past} state={state} listed={sheet.rows.length} />
+      )}
     </>
+  );
+}
+
+function FurtherDown(props: {
+  readonly past: Past;
+  readonly state: FinderState;
+  readonly listed: number;
+}) {
+  const { past, state } = props;
+  const rows =
+    past.kind === "found"
+      ? past.rows
+          .filter((option) => state.position === null || option.position === state.position)
+          .map((option) => auctionRow(option, new Map(), () => null))
+      : [];
+  if (rows.length > 0) {
+    return (
+      <>
+        <p class="otc-found-note">Further down the sheet</p>
+        <AuctionRows rows={rows} />
+      </>
+    );
+  }
+  const words = {
+    cannot: `Not among the ${props.listed} players listed here.`,
+    looking: "Looking…",
+    failed: "Couldn't look past the first players. Try again.",
+    found: noMatchText(state),
+  }[past.kind];
+  return (
+    <p class="otc-found-note" role="status">
+      {words}
+    </p>
   );
 }
 
@@ -553,6 +610,7 @@ function PutUp(props: { readonly row: AuctionRow; readonly children: ComponentCh
 function Nominate(props: {
   readonly rows: readonly AuctionRow[];
   readonly putUp: readonly AuctionRow[];
+  readonly words: string | null;
 }) {
   if (props.rows.length > 0) {
     return (
@@ -568,7 +626,13 @@ function Nominate(props: {
       </section>
     );
   }
-  if (props.putUp.length === 0) return null;
+  if (props.putUp.length === 0) {
+    return props.words === null ? null : (
+      <section class="otc-nominate" aria-label="Players to nominate">
+        <span class="otc-label">{props.words}</span>
+      </section>
+    );
+  }
   // Nothing drains the others (they are short of money): put up a player you want.
   return (
     <section class="otc-nominate" aria-label="Players to nominate">
@@ -617,11 +681,15 @@ function OnBlock({ block }: { readonly block: OnBlockView }) {
         )}
         <div class="otc-best-main">
           <span class="otc-name-line">
-            <span class="otc-best-name display">{block.name ?? "Not on your sheet"}</span>
+            <span class="otc-best-name display">{block.name ?? block.stranger}</span>
             <InjuryTag key={block.playerId} injury={block.injury} />
           </span>
           <span class="otc-best-meta num">
-            <Pos position={block.position} />{" "}
+            {block.name === null ? null : (
+              <>
+                <Pos position={block.position} />{" "}
+              </>
+            )}
             {[block.nflTeam, `High bid ${block.bidLine}`].filter(Boolean).join(" · ")}
           </span>
         </div>
@@ -662,7 +730,9 @@ function AuctionSheet(props: {
         </div>
         {sheet.heat === null ? null : <p class="otc-heat">{sheet.heat}</p>}
       </section>
-      {sheet.nominateFirst ? <Nominate rows={sheet.nominate} putUp={sheet.putUp} /> : null}
+      {sheet.nominateFirst ? (
+        <Nominate rows={sheet.nominate} putUp={sheet.putUp} words={sheet.putUpWords} />
+      ) : null}
       <Finder
         state={finder.state}
         onChange={finder.set}
@@ -670,7 +740,9 @@ function AuctionSheet(props: {
         what="the auction list"
       />
       <AuctionFound sheet={sheet} finder={finder} />
-      {sheet.nominateFirst ? null : <Nominate rows={sheet.nominate} putUp={sheet.putUp} />}
+      {sheet.nominateFirst ? null : (
+        <Nominate rows={sheet.nominate} putUp={sheet.putUp} words={sheet.putUpWords} />
+      )}
       <Notes notes={props.notes} />
     </div>
   );

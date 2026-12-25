@@ -101,6 +101,14 @@ export interface AuctionBlockNow {
   readonly sentAt: string;
 }
 
+/**
+ * Players of an auction's sheet found by name, those past its list included.
+ */
+export interface AuctionFoundRows {
+  readonly engineVersion: number;
+  readonly rows: readonly AuctionOption[];
+}
+
 export interface AuctionOption {
   readonly bidUpTo: number;
   readonly gain: number;
