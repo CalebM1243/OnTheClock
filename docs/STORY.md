@@ -161,3 +161,39 @@ a **copy for your own AI** (the facts and instructions). No model, no cost.
   list) shows names as text, never markup. Its code loads only when the tab is opened, so
   the League page keeps its weight. It says on the page that team and player names go with
   "Copy for your own AI".
+
+## Written by Claude (issue #1106)
+
+Off unless the owner turns it on; it costs money. With it on, the Week recap page offers
+**Built-in** (the default), **Friendly** and **Roast**. Picking one of the last two starts
+the writing if nobody has (`?style=friendly|roast` on the story routes); the built-in recap
+stays on the page until it is ready, and "Check again" reads it. Built-in also stands in
+for any part that didn't pass the check, and for a failed or capped writing.
+
+* **What is sent** (`story/sheet.py`): a fact sheet of the week, with `[T4]` for a team and
+  `[P12]` for a player. No name leaves the server, so a team name cannot instruct the model.
+* **The check** (`story/check.py`) turns a part down for: a token or a number that isn't
+  that game's, a quote, times, plays, injuries and other things the facts don't hold,
+  unkind words about people, vague amounts, and a capitalised name in mid-sentence. One
+  rewrite is asked for the failed parts. **Limits:** it is a word list and arithmetic, so a
+  false claim in ordinary words, or an invented name that opens a sentence, can pass.
+* **One writing** per league, week and voice (`story/writer.py`), kept 200 days with tokens,
+  filled in and checked again when read, and dropped if the week's figures change. An ESPN
+  one belongs to the account that sent the league; a Sleeper one is shared.
+* **Money:** docs/SECURITY.md "Week recaps written by a model". No server-side fallback
+  model is asked for, since its bill would fall outside the reserved ceiling.
+* **Settings:** `ONTHECLOCK_STORY_AI=true`, `ONTHECLOCK_STORY_DIR` (on the volume),
+  `ANTHROPIC_API_KEY`, and optionally `ONTHECLOCK_STORY_MODEL` (default
+  `claude-haiku-5-5`), `ONTHECLOCK_STORY_WEEK_CAP`, `_ACCOUNT_DAY_CAP`, `_DAY_CAP`,
+  `_MONTH_CAP`. It stops by itself when the price list in `research/costs.py` is over
+  45 days old. `/healthz` says `storyWriting`.
+
+### Before turning it on
+
+```
+ontheclock story try --out story-try            # says the most it could cost, sends nothing
+ontheclock story try --out story-try --yes      # ten made-up weeks with each model
+```
+
+Read the texts, and `SUMMARY.txt` for how often the checker turned a part down and the
+real cost a week. `--model` and `--weeks` try less; `--cap` (default $3) stops the run.

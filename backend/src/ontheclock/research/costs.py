@@ -181,6 +181,9 @@ LIST_PRICES = PriceList(
             ),
             "claude-sonnet-5-5": ModelPrice(input=Decimal("2"), output=Decimal("10")),
             "claude-opus-5-5": ModelPrice(input=Decimal("4"), output=Decimal("20")),
+            # For the week recap (docs/STORY.md); read 2026-12-24.
+            "claude-sonnet-5-6": ModelPrice(input=Decimal("2"), output=Decimal("10")),
+            "claude-opus-5-6": ModelPrice(input=Decimal("4"), output=Decimal("20")),
         }
     ),
     search=Decimal("0.01"),

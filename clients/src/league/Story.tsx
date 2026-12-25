@@ -26,6 +26,8 @@ import { Figure, TeamRow, toneOf } from "./TeamRow";
 import { ShareWeek } from "../share/ShareWeek";
 import type { TextStore } from "../dashboard/remembered";
 import { loadStory, type LoadedStory } from "./story-load";
+import { useVoice, type Asked } from "./story-written";
+import { useVoice, type Asked } from "./story-written";
 
 export interface StoryProps {
   readonly serverUrl: string;
@@ -78,20 +80,16 @@ export function Story(props: StoryProps): JSX.Element {
         loaded={loaded}
         platform={platform}
         keep={props.storage && { storage: props.storage, leagueId }}
+        asked={{ serverUrl, fetch, token, platform, leagueId, storage: props.storage }}
         onRetry={() => setAttempt((n) => n + 1)}
       />
     </div>
   );
 }
 
-/** Where a team picked for the share card is remembered. */
-interface Keep {
-  readonly storage: TextStore;
-  readonly leagueId: string;
-}
-
 function StoryBody(props: {
   readonly keep: Keep | undefined;
+  readonly asked: Asked;
   readonly loaded: LoadedStory | null;
   readonly platform: Platform;
   readonly onRetry: () => void;
@@ -106,7 +104,7 @@ function StoryBody(props: {
   }
   return (
     <PicturesFrom platform={props.platform}>
-      <StoryView story={loaded.story} keep={props.keep} />
+      <StoryView story={loaded.story} keep={props.keep} asked={props.asked} />
     </PicturesFrom>
   );
 }
@@ -150,12 +148,15 @@ const listedAs = (story: WeekStory, team: { team: number; name: string }): strin
   team.team === story.mine ? `${team.name}${YOU}` : team.name;
 
 function StoryView({
-  story,
+  story: built,
   keep,
+  asked,
 }: {
   readonly story: WeekStory;
   readonly keep: Keep | undefined;
+  readonly asked: Asked;
 }): JSX.Element {
+  const { story, choice } = useVoice(built, asked);
   const [lead, ...rest] = ownFirst(story);
   const ranked = story.table.some((t) => t.rank !== null);
   // Two columns where there is room: the games, then what they add up to; under both, what
@@ -173,6 +174,7 @@ function StoryView({
                 <span class="otl-tag">Playoff week</span>
               </p>
             )}
+            {choice}
             {lead === undefined ? (
               <NoGames story={story} />
             ) : (

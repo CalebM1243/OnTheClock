@@ -539,6 +539,12 @@ a minute, 3 live drafts followed at once, 6 open live connections, and its own s
 the simulation and advice queues. The whole server follows at most 15 drafts at once
 (Sleeper's rate limit is per server).
 
+## Week recaps written by a model (off)
+
+Costs money. To turn it on: first run `ontheclock story try` (docs/STORY.md "Before turning
+it on"), then set `ONTHECLOCK_STORY_AI=true`, `ONTHECLOCK_STORY_DIR` to a folder on the
+volume and `ANTHROPIC_API_KEY`, and restart. Unset `ONTHECLOCK_STORY_AI` to turn it off.
+
 ## Feature switches (turn a feature on for you, chosen accounts or everyone)
 
 A finished feature that is not public yet is a *listed feature* (`backend/src/ontheclock/

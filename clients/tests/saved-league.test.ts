@@ -97,6 +97,8 @@ const KEPT = [
 KEPT.push("ontheclock.share.leave-out.v1");
 /** Whether this device buzzes or sounds on a turn is about the device, not a league (#1346). */
 KEPT.push("ontheclock.turnsignal.v1");
+/** Which voice the week recap is read in: about the page, not a league (#1106). */
+KEPT.push("ontheclock.recap-voice");
 
 function sources(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {

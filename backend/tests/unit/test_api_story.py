@@ -2,11 +2,18 @@
 
 from __future__ import annotations
 
+import json
+import time
+from pathlib import Path
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 
+from ontheclock.research.costs import LIST_PRICES
+from ontheclock.research.live import LiveBudget, LiveSettings
+from ontheclock.story.writer import StoryWriter
+from tests.anthropic_fake import FakeApi, message
 from tests.conftest import FakeSleeperAPI
 from tests.unit.test_api_transactions import LEAGUE, _api, _history, league  # noqa: F401
 
@@ -188,3 +195,65 @@ def test_a_sleeper_guillotine_story_reads_the_marks_from_the_rosters(
         assert [t["team"] for t in story["knockedOut"]] == [2]
         assert story["champion"]["team"] == 1
         assert story["recap"]["lead"].startswith("Last one standing: ")
+
+
+OURS = {"Sec-Fetch-Site": "same-origin"}
+"""What a browser sends from one of the server's own pages."""
+
+
+def _with_writer(api: TestClient, folder: Path, answers: int) -> FakeApi:
+    def answer(body: dict[str, Any]) -> dict[str, Any]:
+        parts = {"headline": "A week", "games": [], "watch": "", "chat": "That was a week."}
+        return message(json.dumps(parts))
+
+    fake = FakeApi(*[answer] * answers)
+    model = "claude-haiku-5-5"
+    budget = LiveBudget(LiveSettings(model=model), spend_file=folder / "spend.json")
+    api.app.state.story_writer = StoryWriter(  # type: ignore[attr-defined]
+        fake.sdk(), budget, LIST_PRICES, folder, model=model
+    )
+    return fake
+
+
+def test_claudes_version_is_offered_only_when_on_and_written_when_asked(
+    league: FakeSleeperAPI,  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    league.responses["/state/nfl"] = {"season": "2026", "season_type": "regular", "week": 3}
+    with _api() as api:
+        assert api.get(ROUTE).json()["written"] is None
+        assert api.get(ROUTE, params={"style": "roast"}, headers=OURS).json()["written"] is None
+        fake = _with_writer(api, tmp_path, 2)
+        assert api.get(ROUTE).json()["written"]["state"] == "none"
+        assert fake.sent == []  # reading the page starts nothing
+        first = api.get(ROUTE, params={"style": "roast"}, headers=OURS).json()["written"]
+        assert (first["state"], first["style"]) == ("writing", "roast")
+        for _ in range(200):
+            found = api.get(ROUTE, params={"style": "roast"}, headers=OURS).json()["written"]
+            if found["state"] != "writing":
+                break
+            time.sleep(0.01)
+        assert (found["state"], found["headline"]) == ("ready", "A week")
+        assert len(fake.sent) == 2  # the games were missing: asked once more
+        assert api.get(ROUTE, params={"style": "rude"}).status_code == 422
+
+
+def test_the_espn_story_writes_too(tmp_path: Path) -> None:
+    url = "/api/v1/espn/leagues/555/story"
+    with _api() as api:
+        api.post("/api/v1/espn/leagues/555/transactions", json=_history())
+        _with_writer(api, tmp_path, 1)
+        found = api.get(url, params={"style": "friendly"}, headers=OURS).json()["written"]
+        assert found["state"] == "writing"
+
+
+def test_a_link_on_another_site_starts_no_writing(tmp_path: Path) -> None:
+    url = "/api/v1/espn/leagues/555/story"
+    with _api() as api:
+        api.post("/api/v1/espn/leagues/555/transactions", json=_history())
+        fake = _with_writer(api, tmp_path, 1)
+        for headers in ({"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "navigate"}, {}):
+            found = api.get(url, params={"style": "roast"}, headers=headers).json()["written"]
+            assert found["state"] == "none"
+        assert fake.counts == []
+

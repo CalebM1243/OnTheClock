@@ -359,6 +359,23 @@ sets per draft, `PRESENCE_PER_ACCOUNT = 8` drafts per account, both in
 `sessions/predictions.py`), so changing either is a deliberate edit. `test_marks_per_account.py` covers two accounts on one Sleeper
 draft and on one ESPN league.
 
+## Week recaps written by a model (money)
+
+When the owner turns them on (`ONTHECLOCK_STORY_AI`, docs/STORY.md "Written by Claude"),
+anyone signed in with a league can start a writing by opening its recap and picking a
+voice.
+
+* **What bounds it.** One writing per league, week and voice, whoever asks. Per league week
+  $0.50, per account $1 a day, $3 a day and $20 a month for the server (UTC), each
+  request's ceiling reserved before it is sent; an unknown cost is charged in full; no
+  retries by the SDK; two writings at once on the server. The spend survives restarts.
+* **What's left.** Many accounts, or many public Sleeper league ids, can use the day's
+  and then the month's money, after which everyone gets the built-in recap. Money stays
+  within the caps. Also set a spend limit on the key itself in the Claude Console.
+* **What a team name can do.** No team or player name is sent, so a name can't instruct
+  the model. A reply is checked part by part before it is shown, and names are filled in
+  by the server as text.
+
 ## Live news checks between picks (money)
 
 When the owner turns them on (`ONTHECLOCK_LIVE_NEWS`, docs/ARCHITECTURE.md "Live news

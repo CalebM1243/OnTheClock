@@ -168,6 +168,7 @@ from ontheclock.sessions.predictions import (
 from ontheclock.sessions.report import ReportService
 from ontheclock.sessions.room_list import EspnRoomList, RoomLists, SleeperRoomList, YahooRoomList
 from ontheclock.signin import SignIn
+from ontheclock.story.writer import writer_from_settings
 from ontheclock.trades.offers import OFFERS_FILE, OfferStore
 from ontheclock.trades.store import TradeLeagueStore, get_trade_store_of
 from ontheclock.transactions.store import CardStore
@@ -338,6 +339,7 @@ def create_app(
                     _probing(app, settings),
                     _alert_loop(app),
                     earlier_assets.keeping(settings.dashboard_dir, settings.earlier_assets_dir),
+                    _closing_story(app),
                 ):
                     yield
             finally:
@@ -955,6 +957,31 @@ def _add_prediction_marks(app: FastAPI, holders: AccountDataHolders) -> None:
     )
 
 
+def _register_story(app: FastAPI, holders: AccountDataHolders) -> None:
+    """Claude's week recaps (story/writer.py): the texts of ESPN leagues are one
+    account's own."""
+    writer = app.state.story_writer = writer_from_settings(app.state.settings)
+
+    def count(account_id: int) -> int:
+        return 0 if writer is None else writer.kept_for(caller_key(account_id))
+
+    def forget(account_id: int) -> int:
+        return 0 if writer is None else writer.forget(caller_key(account_id))
+
+    holders.register("week-recaps", "Written week recaps of ESPN leagues", count=count,
+                     forget=forget)  # fmt: skip
+
+
+@asynccontextmanager
+async def _closing_story(app: FastAPI) -> AsyncIterator[None]:
+    try:
+        yield
+    finally:
+        writer = getattr(app.state, "story_writer", None)
+        if writer is not None:
+            await writer.close()
+
+
 def _register_rivalries(app: FastAPI, holders: AccountDataHolders) -> None:
     """The ESPN head-to-head records kept per account (rivalry/store.py)."""
     app.state.espn_rivalries = RivalryStore()
@@ -1059,6 +1086,7 @@ def _add_account_data(app: FastAPI) -> None:
     too. A new per-account store registers here (:mod:`ontheclock.account_data`)."""
     holders = AccountDataHolders()
     settings: Settings = app.state.settings
+    _register_story(app, holders)
     app.state.espn_waivers = EspnWaiverStore(
         max_upload_bytes=settings.espn_uploads_total_mb * 1_000_000
     )
@@ -1249,6 +1277,8 @@ def _add_healthz(app: FastAPI, settings: Settings) -> None:
             "history": "on" if _history_on(settings) else "off",
             # Live news checks between picks (#307): "on" only while they may spend.
             "liveNews": _live_news(request.app),
+            # Claude's week recaps (docs/STORY.md): "on" only while they may spend.
+            "storyWriting": _story_writing(request.app),
             **captured,
             **_monitor_health(request.app),
             # The weekly files (#859): off, ok, or late when the last full refresh is
@@ -1403,6 +1433,11 @@ def _outside_reads(app: FastAPI, settings: Settings) -> dict[str, str]:
 def _weekly_files(app: FastAPI) -> str:
     stand_in: StandIn | None = getattr(app.state, "stand_in", None)
     return "off" if stand_in is None else stand_in.health()
+
+
+def _story_writing(app: FastAPI) -> str:
+    writer = getattr(app.state, "story_writer", None)
+    return "on" if writer is not None and writer.on else "off"
 
 
 def _live_news(app: FastAPI) -> str:
