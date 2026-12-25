@@ -9,6 +9,8 @@ import { useLayoutEffect, useRef } from "preact/hooks";
 
 const QUICK = { duration: 200, easing: "ease-out" } as const;
 
+/** New words in a place that stays: they rise into it. */
+export const RISE: Keyframe[] = [{ opacity: 0.35, transform: "translateY(5px)" }, {}];
 /** Something that was put in its place: it settles. */
 export const SETTLE: Keyframe[] = [{ opacity: 0.4, transform: "scale(0.8)" }, {}];
 
@@ -30,5 +32,12 @@ export function useMove<T extends Element>(
     was.current = value;
     if (frames !== null) move(element.current, frames);
   }, [value]);
+  return element;
+}
+
+/** Plays `frames` once, as the element arrives. */
+export function useArrive<T extends Element>(frames: Keyframe[]): RefObject<T | null> {
+  const element = useRef<T>(null);
+  useLayoutEffect(() => move(element.current, frames), []);
   return element;
 }

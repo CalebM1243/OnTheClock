@@ -3,7 +3,7 @@
 import { cleanup, render } from "@testing-library/preact";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { SETTLE, useMove } from "../src/ui/motion";
+import { RISE, SETTLE, useArrive, useMove } from "../src/ui/motion";
 
 let moved: { readonly what: string; readonly ms: number }[] = [];
 
@@ -40,8 +40,17 @@ it("has nothing to say for a change that is not worth a look", () => {
 });
 
 it("lays nothing out again", () => {
-  const touched = SETTLE.flatMap((frame) => Object.keys(frame));
-  expect(touched.sort()).toEqual(["opacity", "transform"]);
+  const touched = [...RISE, ...SETTLE].flatMap((frame) => Object.keys(frame));
+  expect([...new Set(touched)].sort()).toEqual(["opacity", "transform"]);
+});
+
+it("moves once as a thing arrives, where it is asked for", () => {
+  const Card = ({ words }: { words: string }) => (
+    <p ref={useArrive<HTMLParagraphElement>(SETTLE)}>{words}</p>
+  );
+  const { rerender } = render(<Card words="Hall" />);
+  rerender(<Card words="Nabers" />);
+  expect(moved.map((one) => one.what)).toEqual(["Hall"]);
 });
 
 it("is off for a device that asks for less motion", () => {

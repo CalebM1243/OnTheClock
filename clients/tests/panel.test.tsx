@@ -252,11 +252,13 @@ describe("Panel", () => {
   });
 
   it("dims advice that is for an earlier board", () => {
-    // A newer board (same pick on the clock, one version on) than the advice is for.
-    const [live] = demoMessages(demo({ picksMade: 30 }));
+    // A newer board (one version on, another team picking) than the advice is for.
+    const [live] = demoMessages(demo({ picksMade: 29 }));
     const newer = structuredClone(live);
     (newer.snapshot as { version: number }).version += 1;
-    const { container } = show(reduce(demoState(), { kind: "message", message: newer }));
+    const { container } = show(
+      reduce(demoState({ picksMade: 29 }), { kind: "message", message: newer }),
+    );
     expect(container.querySelector(".otc-body")?.getAttribute("data-stale")).toBe("true");
   });
 
@@ -350,7 +352,7 @@ describe("Panel", () => {
   });
 
   it("says it is updating while the advice is from before the latest pick", () => {
-    const state = demoState();
+    const state = demoState({ picksMade: 29 });
     show(state);
     expect(screen.queryByText("Updating for the latest pick…")).toBeNull();
     const live = structuredClone(state.live!) as any;

@@ -14,8 +14,17 @@ import { Pic } from "./pics";
 import type { PicSize } from "./PlayerPic";
 import { TagBadge } from "./tags";
 import { teamWash } from "./team-colors";
+import { createContext } from "preact";
 import type { ComponentChildren, HTMLAttributes, JSX } from "preact";
-import { useEffect, useId, useRef, useState } from "preact/hooks";
+import {
+  useContext,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "preact/hooks";
 
 import type { Presence } from "../core/api.gen";
 import { clockText, percent, points, signedPoints } from "../core/format";
@@ -28,17 +37,19 @@ import {
   type GoneHit,
 } from "../core/finder";
 import type { InjuryView } from "../core/injury";
-import { DIAGNOSTICS_AFTER_SECONDS, IF_GONE } from "../core/view";
+import { DIAGNOSTICS_AFTER_SECONDS, IF_GONE, agoWords } from "../core/view";
 import type {
   AdviceView,
   DynastyBanner,
   AuctionRow,
   AuctionView,
+  BestPick,
   ByHandOffer,
   ClockView,
   FinderBoard,
   ConnectionView,
   FindingView,
+  LandedView,
   NewsView,
   OddsRow,
   OddsView,
@@ -56,6 +67,7 @@ import { FindToggle, Finder } from "./Finder";
 import { MySheet, TeamFooter, TeamRail, useTeamSheet } from "./MyTeam";
 import { TurnRail, beforeYou, useRails, type Rails } from "./Rails";
 import { ReportTab } from "./ReportTab";
+import { RISE, SETTLE, useArrive, useMove } from "./motion";
 
 export { Logo };
 
@@ -409,6 +421,8 @@ function OptionRows(props: {
   readonly rows: readonly OptionRow[];
   readonly label: string | null;
   readonly title?: string | undefined;
+  /** On the person's turn, where a phone has no room for a second line of headings. */
+  readonly turn?: boolean;
 }) {
   const [shown, more] = useShown(props.rows.length);
   if (props.rows.length === 0) return null;
@@ -420,6 +434,7 @@ function OptionRows(props: {
         data-cols={label === null ? "options-plain" : "options"}
         role="table"
         aria-label={props.title ?? "Other options"}
+        data-turn={props.turn === true ? "true" : "false"}
       >
         <div class="otc-row-head otc-label" role="row">
           <span role="columnheader">
@@ -429,7 +444,14 @@ function OptionRows(props: {
           <span role="columnheader" class="otc-right">
             vs best
           </span>
-          {label === null ? null : <span role="columnheader">{label}</span>}
+          {label === null ? null : (
+            <span role="columnheader">
+              <span class="otc-head-full">{label}</span>
+              <span class="otc-head-short" aria-hidden="true">
+                Lasts
+              </span>
+            </span>
+          )}
         </div>
         {props.rows.slice(0, shown).map((row) => (
           <div class="otc-row" role="row" key={row.playerId}>
@@ -700,49 +722,202 @@ function Dynasty({ banner }: { readonly banner: DynastyBanner | null }) {
   );
 }
 
-/** Who the first player was a moment ago, when he just changed. */
-function Was(props: { readonly name: string | null }): JSX.Element | null {
-  if (props.name === null) return null;
-  return <p class="otc-was">Was {props.name} a moment ago.</p>;
+/** How long a name must have been on the screen for its going to be worth saying, and
+ * how long it is then said (ms). */
+export const SEEN_MS = 1000;
+export const SAID_MS = 5000;
+
+/** The first player on the card a moment ago, when the answer for this pick settles on
+ * another one and the earlier one was on the screen long enough to be read. What the card
+ * drew is what counts, so an unfinished answer is included; a player since taken is not. */
+function useWas(
+  turn: string | null,
+  best: BestPick,
+  settled: boolean,
+  taken: ReadonlySet<string>,
+): string | null {
+  const [was, setWas] = useState<string | null>(null);
+  const seen = useRef<{
+    turn: string;
+    id: string;
+    name: string;
+    since: number;
+    /** The last other player who was up long enough to be read. */
+    read: { id: string; name: string } | null;
+  } | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  useEffect(() => {
+    const now = Date.now();
+    let card = seen.current;
+    if (turn === null || card === null || card.turn !== turn) {
+      clearTimeout(timer.current);
+      setWas(null);
+      card = turn === null ? null : { ...shownNow(best), turn, since: now, read: null };
+      seen.current = card;
+      return;
+    }
+    if (card.id !== best.playerId) {
+      if (now - card.since >= SEEN_MS) card.read = { id: card.id, name: card.name };
+      Object.assign(card, shownNow(best), { since: now });
+      // What was said about an earlier change is not true of this one.
+      clearTimeout(timer.current);
+      setWas(null);
+    }
+    const read = card.read;
+    if (!settled || read === null) return;
+    card.read = null;
+    if (read.id === best.playerId || taken.has(read.id)) return;
+    setWas(read.name);
+    timer.current = setTimeout(() => setWas(null), SAID_MS);
+  }, [turn, best.playerId, settled]);
+  return was;
 }
 
-/** Who the best pick is: his face, his name and what is known of him. */
-function LeadWho(props: {
-  readonly advice: AdviceView;
-  readonly best: NonNullable<AdviceView["best"]>;
+const shownNow = (best: BestPick) => ({ id: best.playerId, name: best.name });
+
+/** Whether the person has opened the longer reasons: kept for as long as the panel is. */
+const ReasonsOpen = createContext<readonly [boolean, () => void]>([false, () => {}]);
+
+/** The card's reasons. On a phone, on the person's turn, they keep to two lines and the
+ * research is put away (see the styles); "Why" opens the rest. `more`: there is research. */
+function Reasons(props: {
+  readonly reasons: readonly string[];
+  readonly more: boolean;
 }): JSX.Element {
-  const { advice, best } = props;
+  const [open, setOpen] = useContext(ReasonsOpen);
+  const list = useRef<HTMLUListElement>(null);
+  const [cut, setCut] = useState(false);
+  useLayoutEffect(() => {
+    const element = list.current;
+    if (element !== null && !open) setCut(element.scrollHeight > element.clientHeight + 1);
+  });
+  // The button goes when pressed: the keyboard's place moves to what it opened.
+  const openUp = (): void => {
+    setOpen();
+    list.current?.focus({ preventScroll: true });
+  };
   return (
-    <div class="otc-lead-who">
-      <Pic
-        player={{
-          playerId: best.playerId,
-          name: best.name,
-          position: best.position,
-          team: best.nflTeam,
-        }}
-        size="l"
-      />
-      <div class="otc-best-main">
-        <span class="otc-name-line">
-          <span class="otc-best-name display">
-            {best.name} <TagBadge playerId={best.playerId} />
-          </span>
-          {advice.checking ? <span class="otc-sofar">so far</span> : null}
-          <InjuryTag key={best.playerId} injury={best.injury} />
-        </span>
-        <span class="otc-best-meta num">
-          <Pos position={best.position} />{" "}
-          {[best.nflTeam, `${points(best.projectedPoints)} projected points`]
-            .filter(Boolean)
-            .join(" · ")}
-        </span>
-        {best.dynastyLine === null ? null : (
-          <span class="otc-dynasty-line num">{best.dynastyLine}</span>
-        )}
-        <NewsBadge news={best.news} />
-      </div>
+    <div class="otc-reasons-row" data-open={open ? "true" : "false"}>
+      <ul class="otc-reasons" ref={list} tabIndex={-1}>
+        {props.reasons.map((reason) => (
+          <li key={reason}>
+            <span>{reason}</span>
+          </li>
+        ))}
+      </ul>
+      {(cut || (props.more && isNarrowScreen())) && !open ? (
+        <button type="button" class="otc-reasons-why" onClick={openUp}>
+          Why
+        </button>
+      ) : null}
     </div>
+  );
+}
+
+/** The player just drafted, in the lead card's place until the next plan is ready. */
+function LandedCard(props: {
+  readonly landed: LandedView;
+  readonly lost: boolean;
+  readonly onReport: (() => void) | null;
+}): JSX.Element {
+  const { landed } = props;
+  const arrived = useArrive<HTMLDivElement>(SETTLE);
+  return (
+    <section
+      class="otc-card otc-card-lead otc-landed"
+      data-mine="false"
+      aria-label="You drafted"
+      style={{ "--pick": teamWash(landed.nflTeam) }}
+    >
+      <div class="otc-card-top">
+        <span class="otc-label">You drafted</span>
+      </div>
+      <div class="otc-best otc-lead" ref={arrived}>
+        <div class="otc-lead-who">
+          <Pic
+            player={{
+              playerId: landed.playerId,
+              name: landed.name,
+              position: landed.position,
+              team: landed.nflTeam,
+            }}
+            size="l"
+          />
+          <div class="otc-best-main">
+            <span class="otc-best-name display">{landed.name}</span>
+            <span class="otc-best-meta num">
+              <Pos position={landed.position} /> {landed.nflTeam}
+            </span>
+          </div>
+        </div>
+        <div class="otc-lead-band">
+          <div class="otc-best-value">
+            <b class="display num">{landed.pick}</b>
+            <span>{landed.overall}</span>
+          </div>
+          {landed.role === null ? null : <span class="otc-card-role">{landed.role}</span>}
+        </div>
+      </div>
+      <p class="otc-landed-next" aria-hidden="true">
+        {landed.next === null
+          ? "That was your last pick."
+          : props.lost
+            ? `Your next pick is ${landed.next}.`
+            : `Planning your next pick, ${landed.next}…`}
+      </p>
+      {props.onReport === null ? null : (
+        <button type="button" class="otc-btn" onClick={props.onReport}>
+          See your draft report
+        </button>
+      )}
+    </section>
+  );
+}
+
+/** Who the card is about and what they add: the name (a size smaller, "so far" beside it,
+ * while the answer is unfinished) and the big number. */
+function LeadPick({ best, working }: { readonly best: BestPick; readonly working: boolean }) {
+  return (
+    <>
+      <div class="otc-lead-who">
+        <Pic
+          player={{
+            playerId: best.playerId,
+            name: best.name,
+            position: best.position,
+            team: best.nflTeam,
+          }}
+          size="l"
+        />
+        <div class="otc-best-main">
+          <span class="otc-name-line">
+            <span class="otc-best-name display">
+              {best.name} <TagBadge playerId={best.playerId} />
+            </span>
+            {working ? <span class="otc-sofar">so far</span> : null}
+            <InjuryTag key={best.playerId} injury={best.injury} />
+          </span>
+          <span class="otc-best-meta num">
+            <Pos position={best.position} />{" "}
+            {[best.nflTeam, `${points(best.projectedPoints)} projected points`]
+              .filter(Boolean)
+              .join(" · ")}
+          </span>
+          {best.dynastyLine === null ? null : (
+            <span class="otc-dynasty-line num">{best.dynastyLine}</span>
+          )}
+          <NewsBadge news={best.news} />
+        </div>
+      </div>
+      <div class="otc-lead-band">
+        <div class="otc-best-value">
+          <b class="display num">{signedPoints(best.teamValue, MINUS)}</b>
+          <span>team value</span>
+        </div>
+        <span class="otc-card-role">{best.role}</span>
+      </div>
+    </>
   );
 }
 
@@ -753,15 +928,25 @@ function BestCard(props: {
   readonly finder: FinderCtx;
 }) {
   const { advice, mine, finder } = props;
-  const best = advice.best;
-  if (best === null) return null;
+  const best = advice.best as BestPick;
+  const working = advice.pending === "working";
+  // The name comes to full size with the card's own movement: that is "this is it".
+  const lead = useMove<HTMLDivElement>(working ? "working" : best.playerId, working ? null : RISE);
+  // The connection lost, or an earlier board once the pick is over, settles nothing.
+  const settled = !working && !advice.connectionLost;
+  const was = useWas(advice.turn, best, settled, finder.board.takenIds);
+  const final = advice.fresh && !advice.checking;
   return (
     <section
       class="otc-card otc-card-lead"
       data-mine={
-        mine && !advice.connectionLost && !advice.checking && advice.fresh ? "true" : "false"
+        mine && !advice.connectionLost && (final || advice.pending === "soFar") ? "true" : "false"
       }
+      data-turn={mine ? "true" : "false"}
+      data-working={working ? "true" : "false"}
+      data-was={was === null ? "false" : "true"}
       aria-label={advice.title}
+      aria-busy={working}
       style={{ "--pick": teamWash(best.nflTeam) }}
     >
       <div class="otc-card-top">
@@ -774,35 +959,69 @@ function BestCard(props: {
           />
         </span>
       </div>
-      <div class="otc-best otc-lead">
-        <LeadWho advice={advice} best={best} />
-        <div class="otc-lead-band">
-          <div class="otc-best-value">
-            <b class="display num">{signedPoints(best.teamValue, MINUS)}</b>
-            <span>team value</span>
-          </div>
-          <span class="otc-card-role">{best.role}</span>
-        </div>
+      <div class="otc-best otc-lead" ref={lead}>
+        <LeadPick best={best} working={working} />
       </div>
       {best.tossUp === null ? null : <p class="otc-tossup">{best.tossUp}</p>}
-      <ul class="otc-reasons">
-        {best.reasons.map((reason) => (
-          <li key={reason}>
-            <span>{reason}</span>
-          </li>
-        ))}
-      </ul>
-      <Was name={best.changedFrom} />
+      <Reasons reasons={best.reasons} more={mine && best.findings.length > 0} />
+      {was === null ? null : <p class="otc-was">Was {was} a moment ago.</p>}
       <RowFindings findings={best.findings} named />
     </section>
   );
 }
 
-function AdviceTab(props: {
+function AdviceTab(props: Parameters<typeof AdviceList>[0]) {
+  const { advice } = props;
+  if (advice.landed === null) return <AdviceList {...props} />;
+  return (
+    <div class="otc-fade">
+      <LandedCard landed={advice.landed} lost={advice.connectionLost} onReport={props.onReport} />
+      <Notes notes={advice.notes} />
+    </div>
+  );
+}
+
+/** The options after the card or the plan. */
+function OtherOptions({ advice, mine }: { readonly advice: AdviceView; readonly mine: boolean }) {
+  const plan = advice.plan;
+  return (
+    <OptionRows
+      rows={advice.others}
+      label={advice.oddsLabel}
+      title={plan === null ? undefined : plan.afterLabel}
+      turn={mine && plan === null}
+    />
+  );
+}
+
+/** The box that searches the options. */
+function AdviceFinder({
+  advice,
+  finder,
+}: {
+  readonly advice: AdviceView;
+  readonly finder: FinderCtx;
+}) {
+  return (
+    <Finder
+      id={ADVICE_FINDER_ID}
+      state={finder.state}
+      onChange={finder.set}
+      positions={positionsIn(advice.listed)}
+      what="the options"
+      focusOnOpen={finder.focusNow}
+      onFocusChange={finder.hasCursor}
+    />
+  );
+}
+
+function AdviceList(props: {
   readonly advice: AdviceView;
   readonly mine: boolean;
   readonly odds: OddsView;
   readonly finder: FinderCtx;
+  /** Opens the report tab, once there is one. */
+  readonly onReport: (() => void) | null;
 }) {
   const { advice, mine, finder } = props;
   if (advice.status === "ready" && advice.auction !== null) {
@@ -832,25 +1051,11 @@ function AdviceTab(props: {
       ) : (
         <PlanCard advice={advice} plan={plan} finder={finder} />
       )}
-      {finder.expanded ? (
-        <Finder
-          id={ADVICE_FINDER_ID}
-          state={finder.state}
-          onChange={finder.set}
-          positions={positionsIn(advice.listed)}
-          what="the options"
-          focusOnOpen={finder.focusNow}
-          onFocusChange={finder.hasCursor}
-        />
-      ) : null}
+      {finder.expanded ? <AdviceFinder advice={advice} finder={finder} /> : null}
       {isFinding(finder.state) ? (
         <AdviceFound advice={advice} odds={props.odds} finder={finder} />
       ) : (
-        <OptionRows
-          rows={advice.others}
-          label={advice.oddsLabel}
-          title={plan === null ? undefined : plan.afterLabel}
-        />
+        <OtherOptions advice={advice} mine={mine} />
       )}
       <Notes notes={advice.notes} />
     </div>
@@ -1252,6 +1457,11 @@ function useTab(view: PanelView, initial: TabId | undefined): [TabId, (tab: TabI
   return [chosen, setTab];
 }
 
+/** A phone-width screen. */
+function isNarrowScreen(): boolean {
+  return typeof matchMedia === "function" && matchMedia("(max-width: 600px)").matches;
+}
+
 /** The finder's state, kept here (not in a tab) so it survives the advice changing under
  * it and a change of tab, and cleared when a new pick puts the person on the clock: an
  * old filter must not hide the advice. It stays while other teams pick. */
@@ -1296,8 +1506,12 @@ function panelParts(view: PanelView, chosen: TabId, hasBoardTab: boolean) {
   const tab = tabs.some((item) => item.id === chosen) ? chosen : "advice";
   const needsTeam = view.hasBoard && view.me === null && view.teams.length > 0;
   const hasTabs = view.hasBoard && (!needsTeam || view.report !== null || hasBoardTab);
-  const stale = (tab === "advice" && !view.advice.fresh) || (tab === "odds" && !view.odds.fresh);
-  return { tabs, tab, needsTeam, hasTabs, stale };
+  const behind = !view.advice.fresh && view.advice.landed === null;
+  const stale = (tab === "advice" && behind) || (tab === "odds" && !view.odds.fresh);
+  // The card says it for itself while it works out the person's pick: the line is then
+  // kept for when the card has been scrolled away.
+  const quiet = tab === "advice" && view.advice.pending !== null;
+  return { tabs, tab, needsTeam, hasTabs, stale, quiet };
 }
 
 /** The columns beside the advice, of those there is room for: they need a board and a team
@@ -1324,49 +1538,61 @@ export function Panel(props: PanelProps): JSX.Element {
     />
   );
   const open = sheet.open && rails === "none";
+  const [why, setWhy] = useState(false);
+  const reasons = useMemo(() => [why, () => setWhy(true)] as const, [why]);
 
   return (
-    <section
-      class="otc"
-      data-theme={props.theme}
-      data-rails={rails}
-      data-testid="otc-panel"
-      aria-label="Handcuff"
-      onKeyDown={sheet.onKeyDown}
-    >
-      <Header
-        connection={view.connection}
-        onOpenSettings={props.onOpenSettings}
-        onCollapse={props.onCollapse}
-      />
-
-      {view.clock ? <Clock clock={view.clock} behind={view.connection.tone === "problem"} /> : null}
-
-      <div class="otc-main">
-        <Taken board={props.board} view={view} onOpen={() => setTab("board")} />
-        <Notices
-          view={view}
-          onRetry={props.onRetry}
-          onCopy={props.onCopyDiagnostics}
+    <ReasonsOpen.Provider value={reasons}>
+      <section
+        class="otc"
+        data-theme={props.theme}
+        data-rails={rails}
+        data-testid="otc-panel"
+        aria-label="Handcuff"
+        onKeyDown={sheet.onKeyDown}
+      >
+        <Header
+          connection={view.connection}
           onOpenSettings={props.onOpenSettings}
+          onCollapse={props.onCollapse}
         />
-        <KeeperHint query={view.keepers} page={props.keepersPage} />
-        <ByHandHint offer={view.byHand} onGo={props.onGoByHand} />
 
-        {hasTabs ? <Tabs tabs={tabs} tab={tab} onChoose={setTab} ids={ids} /> : null}
+        {view.clock ? (
+          <Clock clock={view.clock} behind={view.connection.tone === "problem"} />
+        ) : null}
+        <div class="otc-main">
+          <Taken board={props.board} view={view} onOpen={() => setTab("board")} />
+          <Notices
+            view={view}
+            onRetry={props.onRetry}
+            onCopy={props.onCopyDiagnostics}
+            onOpenSettings={props.onOpenSettings}
+          />
+          <KeeperHint query={view.keepers} page={props.keepersPage} />
+          <ByHandHint offer={view.byHand} onGo={props.onGoByHand} />
 
-        <Body panel={props} parts={parts} ids={ids} finder={finder} hidden={open} />
+          {hasTabs ? <Tabs tabs={tabs} tab={tab} onChoose={setTab} ids={ids} /> : null}
 
-        {view.me !== null && open ? <MySheet me={view.me} sheet={sheet} picker={picker} /> : null}
-      </div>
+          <Body
+            panel={props}
+            parts={parts}
+            ids={ids}
+            finder={finder}
+            hidden={open}
+            onReport={() => setTab("report")}
+          />
 
-      {view.me === null ? null : rails === "none" ? (
-        <TeamFooter me={view.me} sheet={sheet} />
-      ) : (
-        <TeamRail me={view.me} picker={picker} />
-      )}
-      {rails === "both" ? <TurnRail opponents={view.opponents} /> : null}
-    </section>
+          {view.me !== null && open ? <MySheet me={view.me} sheet={sheet} picker={picker} /> : null}
+        </div>
+
+        {view.me === null ? null : rails === "none" ? (
+          <TeamFooter me={view.me} sheet={sheet} />
+        ) : (
+          <TeamRail me={view.me} picker={picker} />
+        )}
+        {rails === "both" ? <TurnRail opponents={view.opponents} /> : null}
+      </section>
+    </ReasonsOpen.Provider>
   );
 }
 
@@ -1401,6 +1627,7 @@ function Body(props: {
   readonly ids: string;
   readonly finder: FinderCtx;
   readonly hidden: boolean;
+  readonly onReport: () => void;
 }): JSX.Element {
   const { panel, parts, ids, finder } = props;
   const { view } = panel;
@@ -1411,17 +1638,18 @@ function Body(props: {
       {...bodyRole(ids, hasTabs ? tab : null)}
       data-stale={String(stale)}
       hidden={props.hidden}
+      onScroll={markScrolled}
     >
       {stale ? (
         // It lies over the top of the list and takes no room in it: a pick must not push
         // the advice down and up again under the reader's eyes (or finger).
-        <div class="otc-updating" role="status">
+        <div class="otc-updating" role="status" data-quiet={String(parts.quiet)}>
           <span class="otc-spinner" data-size="small" aria-hidden="true" />
           Updating for the latest pick…
         </div>
       ) : null}
       {view.hasBoard ? (
-        bodyFor(view, tab, needsTeam, panel, finder)
+        bodyFor(view, tab, needsTeam, panel, finder, view.report === null ? null : props.onReport)
       ) : (
         <Start
           connection={view.connection}
@@ -1432,6 +1660,12 @@ function Body(props: {
       )}
     </div>
   );
+}
+
+/** Set straight on the element: a scroll needn't draw the panel again. */
+function markScrolled(event: Event): void {
+  const body = event.currentTarget as HTMLElement;
+  body.dataset["scrolled"] = String(body.scrollTop > 40);
 }
 
 /** The body's part on the page: the panel of the chosen tab (`tab`), or with no tabs a
@@ -1456,6 +1690,7 @@ function bodyFor(
   needsTeam: boolean,
   props: Pick<PanelProps, "onChooseSlot" | "onSayPresence" | "findingTeam" | "board">,
   finder: FinderCtx,
+  onReport: (() => void) | null,
 ): JSX.Element {
   const { onChooseSlot, onSayPresence } = props;
   if (tab === "report" && view.report !== null) return <ReportTab report={view.report} />;
@@ -1472,6 +1707,7 @@ function bodyFor(
         mine={view.clock?.mode === "mine"}
         odds={view.odds}
         finder={finder}
+        onReport={onReport}
       />
     );
   }
@@ -1601,6 +1837,57 @@ function KeeperHint(props: { readonly query: string | null; readonly page: strin
   );
 }
 
+function LostWords({ connection }: { readonly connection: ConnectionView }) {
+  if (connection.alert === undefined) {
+    return <span class="otc-notice-words">{connection.detail}</span>;
+  }
+  // The alert's words stay the same, so a screen reader says them once; the count
+  // changes every second and is not read out.
+  return (
+    <span class="otc-notice-words">
+      <span role="alert">{connection.alert}</span>{" "}
+      <span aria-live="off">{connection.counting}</span>
+    </span>
+  );
+}
+
+/** The connection's trouble, over the board that is kept showing. */
+function LostNotice(props: Parameters<typeof Notices>[0]) {
+  const { connection, clock } = props.view;
+  // Shorter words take their place on a phone, on the person's own turn.
+  const turn = clock?.mode === "mine" && connection.lostFor !== undefined;
+  return (
+    <div
+      class="otc-notice"
+      role={connection.alert === undefined ? "alert" : undefined}
+      data-stacked="true"
+      data-turn={turn && (connection.lostFor ?? 0) >= 1 ? "true" : "false"}
+    >
+      {turn ? (
+        <span class="otc-notice-short" aria-hidden="true">
+          Connection lost {agoWords(connection.lostFor ?? 0)}. Check the draft room before you pick.
+        </span>
+      ) : null}
+      <LostWords connection={connection} />
+      {connection.canRetry ? (
+        <button type="button" class="otc-btn" onClick={props.onRetry}>
+          {connection.retryLabel ?? "Try again"}
+        </button>
+      ) : null}
+      {connection.settingsLabel !== undefined && props.onOpenSettings ? (
+        <button type="button" class="otc-btn" onClick={props.onOpenSettings}>
+          {connection.settingsLabel}
+        </button>
+      ) : null}
+      {(connection.lostFor ?? 0) >= DIAGNOSTICS_AFTER_SECONDS ? (
+        <div class="otc-notice-extra">
+          <CopyDiagnostics onCopy={props.onCopy} />
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 /** The connection's trouble (once there is a board to keep showing), then the notices
  * that belong to no tab. */
 function Notices(props: {
@@ -1612,39 +1899,7 @@ function Notices(props: {
   const { connection, hasBoard, notices } = props.view;
   return (
     <>
-      {connection.detail !== null && hasBoard ? (
-        <div
-          class="otc-notice"
-          role={connection.alert === undefined ? "alert" : undefined}
-          data-stacked="true"
-        >
-          {connection.alert !== undefined ? (
-            // The alert's words stay the same, so a screen reader says them once; the
-            // count changes every second and is not read out.
-            <span>
-              <span role="alert">{connection.alert}</span>{" "}
-              <span aria-live="off">{connection.counting}</span>
-            </span>
-          ) : (
-            <span>{connection.detail}</span>
-          )}
-          {connection.canRetry ? (
-            <button type="button" class="otc-btn" onClick={props.onRetry}>
-              {connection.retryLabel ?? "Try again"}
-            </button>
-          ) : null}
-          {connection.settingsLabel !== undefined && props.onOpenSettings ? (
-            <button type="button" class="otc-btn" onClick={props.onOpenSettings}>
-              {connection.settingsLabel}
-            </button>
-          ) : null}
-          {(connection.lostFor ?? 0) >= DIAGNOSTICS_AFTER_SECONDS ? (
-            <div class="otc-notice-extra">
-              <CopyDiagnostics onCopy={props.onCopy} />
-            </div>
-          ) : null}
-        </div>
-      ) : null}
+      {connection.detail !== null && hasBoard ? <LostNotice {...props} /> : null}
       {notices.map((notice) => (
         <div class="otc-notice" data-kind="info" key={notice}>
           <span>{notice}</span>

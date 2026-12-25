@@ -18,7 +18,6 @@ import { demoMessages, demoNews } from "../src/demo/scenario";
 import { demo, demoState } from "./helpers";
 
 type Live = Extract<ChannelMessage, { type: "live" }>;
-type Advice = Extract<ChannelMessage, { type: "advice" }>;
 type Availability = Extract<ChannelMessage, { type: "availability" }>;
 
 const pick = <T extends ChannelMessage["type"]>(made: number, type: T, version?: number) =>
@@ -48,7 +47,6 @@ describe("a board from another feed or another draft", () => {
       advice: null,
       said: null,
       saidAt: null,
-      firstShown: null,
       gone: null,
     });
     expect(Object.keys(again.news)).toEqual(Object.keys(state.news));
@@ -128,53 +126,6 @@ describe("a report that could not be made", () => {
     expect(say(state, served).noDraftReport).toBe("late");
     const withReport = { ...state, draftReport: {} as DraftState["draftReport"] };
     expect(say(withReport as DraftState, served).noDraftReport).toBeNull();
-  });
-});
-
-describe("the first choice shown on the clock", () => {
-  const onClock = (made: number, edit: (m: Advice) => void = () => undefined): Advice => {
-    const message = pick(made, "advice");
-    edit(message);
-    return message;
-  };
-
-  it("is kept for the same pick, replaced by another pick, and left alone off the clock", () => {
-    // 10 teams, the person is 7th: 6 picks made means pick 7 is theirs.
-    const first = say(demoState({ picksMade: 6 }), onClock(6));
-    expect(first.firstShown).toMatchObject({ pickNo: 7 });
-    const name = first.firstShown?.playerId;
-    const changed = onClock(6, (m) => {
-      const options = m.advice.advice.options;
-      (m.advice.advice as { options: unknown }).options = [
-        options[1],
-        options[0],
-        ...options.slice(2),
-      ];
-    });
-    expect(say(first, changed).firstShown?.playerId).toBe(name); // same pick: not replaced
-    // The person's next turn (pick 31) is another pick on the clock.
-    const next = say(first, onClock(30));
-    expect(next.firstShown).toMatchObject({ pickNo: 31 });
-    // Advice that is not for the clock (between turns) changes nothing.
-    const between = pick(10, "advice");
-    expect(between.advice.onTheClock).toBe(false);
-    expect(say(first, between).firstShown).toBe(first.firstShown);
-    // No options at all: nothing.
-    const empty = onClock(6, (m) => {
-      (m.advice.advice as { options: unknown }).options = [];
-    });
-    expect(say(say(EMPTY_STATE, pick(6, "live")), empty).firstShown).toBeNull();
-  });
-
-  it("is not taken from the answer given while the whole-draft check still runs", () => {
-    const pending = onClock(6, (m) => {
-      (m as { planPending?: boolean }).planPending = true;
-    });
-    expect(say(say(EMPTY_STATE, pick(6, "live")), pending).firstShown).toBeNull();
-    const settled = onClock(6, (m) => {
-      (m as { planPending?: boolean }).planPending = false;
-    });
-    expect(say(say(EMPTY_STATE, pick(6, "live")), settled).firstShown).not.toBeNull();
   });
 });
 

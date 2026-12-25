@@ -1289,7 +1289,8 @@ async function main(colorScheme) {
             await page.goto(
                 `http://127.0.0.1:${demo.address().port}/index.html?state=stale&tab=advice&frozen=1`,
             );
-            await page.locator(".otc-updating").waitFor();
+            // On your own turn the card says it, and the line shows once that is scrolled away.
+            await page.locator(".otc-updating").waitFor({ state: "attached" });
             const seen = await page.evaluate(async () => {
                 const body = document.querySelector(".otc-body");
                 const scrolls = body.scrollHeight > body.clientHeight + 100;
