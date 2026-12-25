@@ -9,7 +9,6 @@ import { ordinal } from "../core/ordinal";
 import { scoringWords } from "../site/league-setup";
 import { PRACTICE_ID } from "./hand-copy";
 import type { PracticeSettings, PracticeState } from "./load";
-import { isCount } from "../core/guards";
 
 export const PAST_KEY = "ontheclock.practice.past.v1";
 const LAST_KEY = "ontheclock.practice.last.v1";
@@ -75,6 +74,7 @@ export const freshLast = (
 ): LastDraft => ({ draftId, settings, helped: 0, choices: [], alone });
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
+const isCount = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 0;
 const isText = (v: unknown): v is string => typeof v === "string";
 const isShare = (v: unknown): v is number => typeof v === "number" && v >= 0 && v <= 1;
 const textOrNull = (v: unknown): string | null => (typeof v === "string" ? v : null);
