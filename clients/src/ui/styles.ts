@@ -92,6 +92,9 @@ export const PANEL_CSS = `
 .otc-empty { margin: auto; max-width: 320px; text-align: center; color: var(--soft); font-size: 15px; line-height: 1.45; display: flex; flex-direction: column; gap: 16px; align-items: center; padding: 24px 0; overflow-wrap: anywhere; }
 .otc-empty-mark { width: 56px; height: 56px; border-radius: 14px; background: var(--raised); color: var(--muted); display: flex; align-items: center; justify-content: center; }
 .otc-empty-text::first-letter { text-transform: uppercase; }
+.otc-broken { margin: 12px; padding: 24px 16px; border-radius: 14px; background: var(--raised); display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; font-size: 13px; color: var(--soft); }
+.otc-broken p { margin: 0; }
+.otc-broken-title { font-size: 15px; font-weight: 700; color: var(--text); }
 .otc-empty-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
 .otc-updating { position: sticky; top: 0; z-index: 3; align-self: center; height: 32px; margin: -4px 0 -40px; padding: 0 14px 0 10px; border-radius: 999px; background: var(--text); color: var(--bg); box-shadow: 0 4px 16px var(--shadow); display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; white-space: nowrap; flex-shrink: 0; }
 .otc-updating .otc-spinner { border-color: var(--faint); border-top-color: var(--bg); }

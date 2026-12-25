@@ -1,5 +1,4 @@
 /** The waiver page: glue between the browser and `LeagueApp`. */
-import { render } from "preact";
 
 import { DASHBOARD_CSS } from "../dashboard/styles";
 import { STATS_CSS } from "../stats/styles";
@@ -12,6 +11,7 @@ import { browserTabHistory } from "./tab-history";
 import { START_CSS } from "./start.styles";
 import { LEAGUE_CSS } from "./styles";
 import { tabsCss } from "./tabs";
+import { mountPage } from "../site/Guard";
 
 const host = document.getElementById("app");
 if (host !== null) {
@@ -25,7 +25,8 @@ if (host !== null) {
   document.head.append(style, morePages, nav);
   const links = pageLinks(window, navigator.serviceWorker);
   const push = pushBrowser(window);
-  render(
+  mountPage(
+    host,
     <LeagueApp
       serverUrl={location.origin}
       storage={pageLeague(localStorage)}
@@ -36,6 +37,5 @@ if (host !== null) {
       push={push}
       tabHistory={browserTabHistory(window)}
     />,
-    host,
   );
 }

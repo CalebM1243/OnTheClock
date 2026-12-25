@@ -7,6 +7,10 @@
 * ``signups``: new accounts per day and where they signed up.
 * ``turned_away``: refused sign-ins per day and reason.
 
+* ``page_errors``: pages that broke (#1345), as a number a day for each page, error
+  type, place in our own scripts, build and device. No account or address. Kept
+  :data:`BROKEN_DAYS` days, at most :data:`BROKEN_PER_DAY` different rows a day.
+
 A day is a Central time day. Marks go into memory and :meth:`UsageStore.flush` writes them
 in one transaction, so a request never waits for the disk. Nothing here fails its caller
 over the disk, except :meth:`UsageStore.forget` and :meth:`UsageStore.count`: deleting an
@@ -21,7 +25,7 @@ import threading
 from collections import Counter
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -37,6 +41,8 @@ USAGE_FILE = "usage.sqlite3"
 CENTRAL = ZoneInfo("America/Chicago")
 MARK_DAYS = 35
 TOTAL_DAYS = 800
+BROKEN_DAYS = 90
+BROKEN_PER_DAY = 200
 TAGS_PER_DAY = 20
 """Different link tags counted in one day; more are ``other``."""
 ACTIVE, ACTIVE_7, ACTIVE_30 = "active", "active_7", "active_30"
@@ -80,7 +86,24 @@ CREATE TABLE IF NOT EXISTS turned_away (
     times INTEGER NOT NULL,
     PRIMARY KEY (day, reason)
 );
+CREATE TABLE IF NOT EXISTS page_errors (
+    day TEXT NOT NULL,
+    page TEXT NOT NULL,
+    type TEXT NOT NULL,
+    place TEXT NOT NULL,
+    build TEXT NOT NULL,
+    device TEXT NOT NULL,
+    times INTEGER NOT NULL,
+    PRIMARY KEY (day, page, type, place, build, device)
+);
 """
+
+_BROKE = (
+    "INSERT INTO page_errors (day, page, type, place, build, device, times) "
+    "VALUES (?, ?, ?, ?, ?, ?, ?) "
+    "ON CONFLICT (day, page, type, place, build, device) DO UPDATE SET "
+    "times = times + excluded.times"
+)
 
 
 @dataclass(frozen=True)
@@ -91,6 +114,18 @@ class Kept:
     totals: list[tuple[str, str, int]]
     signups: list[tuple[str, str, int]]
     refused: list[tuple[str, str, int]]
+    broke: list[tuple[str, str, str, str, str, str, int]] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class BrokenPage:
+    """What a broken page's report is counted under: nothing about a person."""
+
+    page: str
+    type: str
+    place: str
+    build: str
+    device: str
 
 
 @dataclass(frozen=True)
@@ -130,6 +165,7 @@ class UsageStore:
         self._disk = threading.Lock()
         self._marks: dict[tuple[str, int], int] = {}
         self._refused: Counter[tuple[str, str]] = Counter()
+        self._broke: Counter[tuple[str, BrokenPage]] = Counter()
         self._upkept: date | None = None
         self._warned = False
         self._closed = False
@@ -175,6 +211,16 @@ class UsageStore:
             return
         with self._memory:
             self._refused[(self.today().isoformat(), reason)] += 1
+
+    def page_broke(self, broken: BrokenPage) -> None:
+        """A page broke. Memory only; past a day's room for different rows, a new one
+        is dropped."""
+        if not self.counting:
+            return
+        key = (self.today().isoformat(), broken)
+        with self._memory:
+            if key in self._broke or len(self._broke) < BROKEN_PER_DAY:
+                self._broke[key] += 1
 
     def signed_up(self, source: str) -> None:
         """A new account was made. Written at once (rare, and not to be lost); off the
@@ -275,7 +321,7 @@ class UsageStore:
     def due(self) -> bool:
         """Whether :meth:`flush` has something to do: marks to write, or a day's upkeep."""
         with self._memory:
-            return bool(self._marks or self._refused) or self._upkept != self.today()
+            return bool(self._marks or self._refused or self._broke) or self._upkept != self.today()
 
     def flush(self, exists: Callable[[int], bool]) -> None:
         """Write what memory holds in one transaction, work out the totals of the days it
@@ -288,12 +334,17 @@ class UsageStore:
             with self._memory:
                 marks, self._marks = self._marks, {}
                 refused, self._refused = self._refused, Counter()
+                broke, self._broke = self._broke, Counter()
             today = self.today()
             try:
                 self._write(marks, refused, today, exists)
+                self._write_broken(broke, today)
+                broke = Counter()
             except (sqlite3.Error, OSError) as exc:
                 self._warn(exc)
                 self._keep_for_later(marks, refused, today)
+                with self._memory:
+                    self._broke.update(broke)
                 return
             self._upkept = today
             self.writes += 1
@@ -335,6 +386,34 @@ class UsageStore:
         db.execute("COMMIT")
         if dropped:
             erase_log(db)
+
+    def _write_broken(self, broke: Counter[tuple[str, BrokenPage]], today: date) -> None:
+        """The broken pages, which name nobody, in a transaction of their own, so a fault
+        here leaves the marks written."""
+        db = self._db
+        db.execute("BEGIN IMMEDIATE")
+        try:
+            for (day, broken), times in broke.items():
+                row = (day, broken.page, broken.type, broken.place, broken.build, broken.device)
+                if self._room_for_broken(row):
+                    db.execute(_BROKE, (*row, times))
+            oldest = (today - timedelta(days=BROKEN_DAYS - 1)).isoformat()
+            db.execute("DELETE FROM page_errors WHERE day < ?", (oldest,))
+        except BaseException:
+            db.execute("ROLLBACK")
+            raise
+        db.execute("COMMIT")
+
+    def _room_for_broken(self, row: tuple[str, ...]) -> bool:
+        found = self._db.execute(
+            "SELECT 1 FROM page_errors WHERE day = ? AND page = ? AND type = ? "
+            "AND place = ? AND build = ? AND device = ?",
+            row,
+        ).fetchone()
+        if found is not None:
+            return True
+        count = self._db.execute("SELECT COUNT(*) FROM page_errors WHERE day = ?", row[:1])
+        return int(count.fetchone()[0]) < BROKEN_PER_DAY
 
     def _gap(self, today: date) -> set[date]:
         """Past days with no totals yet (nobody came, or the server was off), as far back
@@ -398,6 +477,9 @@ class UsageStore:
                 totals=self._db.execute("SELECT day, feature, people FROM totals").fetchall(),
                 signups=self._db.execute("SELECT day, source, made FROM signups").fetchall(),
                 refused=self._db.execute("SELECT day, reason, times FROM turned_away").fetchall(),
+                broke=self._db.execute(
+                    "SELECT day, page, type, place, build, device, times FROM page_errors"
+                ).fetchall(),
             )
 
     # ------------------------------------------------------------- one account

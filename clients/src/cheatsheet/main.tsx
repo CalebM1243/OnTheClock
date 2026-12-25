@@ -1,5 +1,4 @@
 /** The cheat sheet page: glue between the browser and `CheatSheetApp`. */
-import { render } from "preact";
 
 import { fetchTags } from "../core/tags";
 import { DASHBOARD_CSS } from "../dashboard/styles";
@@ -7,13 +6,15 @@ import { STATS_CSS } from "../stats/styles";
 import { SITE_NAV_CSS } from "../ui/SiteNav";
 import { CheatSheetApp } from "./CheatSheetApp";
 import { CHEATSHEET_CSS } from "./styles";
+import { mountPage } from "../site/Guard";
 
 const host = document.getElementById("app");
 if (host !== null) {
   const style = document.createElement("style");
   style.textContent = DASHBOARD_CSS + STATS_CSS + CHEATSHEET_CSS + SITE_NAV_CSS;
   document.head.append(style);
-  render(
+  mountPage(
+    host,
     <CheatSheetApp
       serverUrl={location.origin}
       storage={localStorage}
@@ -26,6 +27,5 @@ if (host !== null) {
         )
       }
     />,
-    host,
   );
 }

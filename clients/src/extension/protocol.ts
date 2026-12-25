@@ -6,6 +6,7 @@
  * passes on only what the panel shows. Nothing the content script handles holds the
  * token.
  */
+import { readPageError, type PageError } from "../core/reports";
 import type { Presence } from "../core/api.gen";
 import type { ChannelStatus } from "../core/channel";
 import type { WorkerFacts } from "../core/diagnostics";
@@ -25,6 +26,8 @@ export type ToWorker =
   /** Opens the Practice page in a new tab, going on by hand from the draft being
    * followed (its Sleeper draft id or ESPN feed id) for the team in `slot`. */
   | { readonly kind: "openPractice"; readonly draftId: string; readonly slot: number }
+  /** The panel broke (#1345): the worker tells the server, adding the extension's version. */
+  | { readonly kind: "pageError"; readonly report: PageError }
   /** Keeps the worker awake while a draft page is open; needs no answer. */
   | { readonly kind: "ping" }
   /** The page has just heard a pick: the server may read the picks now. */
@@ -80,9 +83,16 @@ export function readToWorker(value: unknown): ToWorker | null {
       return { kind: "offline" };
     case "presence":
       return readPresence(message);
+    case "pageError":
+      return readReport(message);
     default:
       return null;
   }
+}
+
+function readReport(message: Record<string, unknown>): ToWorker | null {
+  const report = readPageError(message.report);
+  return report === null ? null : { kind: "pageError", report };
 }
 
 function isSlot(value: unknown): value is number {

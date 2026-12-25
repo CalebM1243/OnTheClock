@@ -193,6 +193,29 @@ def test_signed_out_reports_leave_room_for_signed_in_ones(
     assert sorted(r.text for r in store.page(1)) == ["b", "c", "mine"]
 
 
+def test_a_full_address_list_turns_new_addresses_away_until_one_is_forgotten() -> None:
+    now = [100.0]
+    limit = AddressLimit(most=2, clock=lambda: now[0])
+    assert limit.take("a")
+    assert limit.take("b")
+    assert not limit.take("c")
+    assert limit.take("a")  # an address already on the list keeps its own allowance
+    now[0] += 3600
+    assert limit.take("c")
+
+
+def test_a_full_address_list_is_walked_at_most_once_a_minute() -> None:
+    now = [0.0]
+    limit = AddressLimit(most=1, clock=lambda: now[0])
+    assert limit.take("a")
+    now[0] = 3570.0
+    assert not limit.take("b")  # walks: "a" is not old yet
+    now[0] = 3601.0
+    assert not limit.take("b")  # "a" is old now, but the walk was under a minute ago
+    now[0] = 3630.0
+    assert limit.take("b")
+
+
 def test_a_full_store_drops_handled_reports_first_and_never_an_open_one(
     store: ProblemStore, monkeypatch: pytest.MonkeyPatch
 ) -> None:

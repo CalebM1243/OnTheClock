@@ -45,6 +45,7 @@ import type { LeagueAppProps } from "./types";
 import { PageHeader } from "../site/PageHeader";
 import { PageTitle } from "../site/PageTitle";
 import type { ProblemFrom } from "../site/problem-from";
+import { Guard } from "../site/Guard";
 import { SiteFooter } from "../ui/SiteNav";
 
 export type { LeagueAppProps } from "./types";
@@ -277,16 +278,26 @@ function OpenPage(
   },
 ): JSX.Element {
   const { view, onOpen, onReplace, ...shared } = props;
-  if (view === MORE_ID) return <MoreList {...shared} onPick={onOpen} />;
+  // A tab that breaks leaves the title and the tab buttons working; another tab starts afresh.
+  const from = `league-${view}` as ProblemFrom;
+  if (view === MORE_ID) {
+    return (
+      <Guard key={view} from={from}>
+        <MoreList {...shared} onPick={onOpen} />
+      </Guard>
+    );
+  }
   return (
     <>
       {isMoreTab(view) && <Back to="More" onBack={() => onOpen(MORE_ID)} />}
-      <OpponentsGate
-        {...shared}
-        onOpenTab={onOpen}
-        onReplaceTab={onReplace}
-        tab={TABS.find((tab) => tab.id === view) ?? FIRST_TAB}
-      />
+      <Guard key={view} from={from}>
+        <OpponentsGate
+          {...shared}
+          onOpenTab={onOpen}
+          onReplaceTab={onReplace}
+          tab={TABS.find((tab) => tab.id === view) ?? FIRST_TAB}
+        />
+      </Guard>
     </>
   );
 }

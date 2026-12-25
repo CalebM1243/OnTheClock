@@ -22,6 +22,7 @@ from ontheclock.accounts import AccountStore
 from ontheclock.alerts_push.webpush import Delivery
 from ontheclock.api.auth import _admin, _admin_form, _message_page, form_token, page
 from ontheclock.api.usage import owners
+from ontheclock.problems.names import page_label
 from ontheclock.usage import telling
 from ontheclock.usage.features import Feature
 from ontheclock.usage.report import (
@@ -169,6 +170,22 @@ def _pairs(title: str, pairs: list[tuple[str, int]], none: str) -> str:
 NO_PHONE = "No phone is turned on yet. Open the League page on your phone and press Turn on alerts."
 
 
+def _broken(rows: list[tuple[str, str, str, str, str, int]]) -> str:
+    body = "".join(
+        f"<tr><td>{html.escape(page_label(page))}</td><td>{html.escape(kind)}<br>"
+        f"<code>{html.escape(place)}</code><br>{html.escape(build)}, {html.escape(device)}</td>"
+        f'<td class="n">{times}</td></tr>'
+        for page, kind, place, build, device, times in rows
+    )
+    table = (
+        '<table><thead><tr><th>Page</th><th>Error and place</th><th class="n">Times</th>'
+        f"</tr></thead><tbody>{body}</tbody></table>"
+        if body
+        else "<p>None reported.</p>"
+    )
+    return f"<h2>Pages that broke, last 7 days</h2>{table}"
+
+
 def switch(on: bool, phones: int | None, csrf: str, note: str | None) -> str:
     """The sign-up message's switch and state in words. ``phones``: the operator's phones
     turned on; ``None``: phone alerts are off on this server."""
@@ -221,6 +238,7 @@ def render(numbers: UsageNumbers, *, places: str, phones: str, extra: str = "") 
         + f"<p>{places}</p><p>{phones}</p>"
         + extra
         + _parts(numbers.parts)
+        + _broken(numbers.broke)
         + f"<p>{platforms}</p>"
         + _pairs(
             "Where new people came from",

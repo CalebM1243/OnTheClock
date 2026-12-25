@@ -1,17 +1,18 @@
 /** The report page: glue between the browser and `ProblemApp`. */
-import { render } from "preact";
 
 import { DASHBOARD_CSS } from "../dashboard/styles";
 import { STATS_CSS } from "../stats/styles";
 import { ProblemApp } from "./ProblemApp";
 import { PROBLEM_CSS } from "./styles";
+import { mountPage } from "../site/Guard";
 
 const host = document.getElementById("app");
 if (host !== null) {
   const style = document.createElement("style");
   style.textContent = DASHBOARD_CSS + STATS_CSS + PROBLEM_CSS;
   document.head.append(style);
-  render(
+  mountPage(
+    host,
     <ProblemApp
       serverUrl={location.origin}
       storage={localStorage}
@@ -19,6 +20,5 @@ if (host !== null) {
       search={location.search}
       userAgent={navigator.userAgent}
     />,
-    host,
   );
 }

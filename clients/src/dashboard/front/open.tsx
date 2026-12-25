@@ -1,6 +1,5 @@
 /** Puts the front page into `host`. A signed-in person, or one who gives a key, goes on to
  * the draft page, and the front page's styles go. */
-import { render } from "preact";
 
 import { RESET_CSS, TOKENS_CSS } from "../../site/tokens";
 import { loadRemembered, saveRemembered } from "../remembered";
@@ -23,6 +22,7 @@ function failed(): HTMLElement {
   box.append(link);
   return box;
 }
+import { mountPage } from "../../site/Guard";
 
 export function openFront(host: HTMLElement): void {
   const style = document.createElement("style");
@@ -39,7 +39,8 @@ export function openFront(host: HTMLElement): void {
     style.remove();
     piece.bootApp(host);
   };
-  render(
+  mountPage(
+    host,
     <Front
       picture="front-panel.jpg"
       onSignedIn={() => {
@@ -51,6 +52,5 @@ export function openFront(host: HTMLElement): void {
         void toApp();
       }}
     />,
-    host,
   );
 }

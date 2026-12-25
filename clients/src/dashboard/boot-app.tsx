@@ -1,7 +1,6 @@
 /** The draft page itself: glue between the browser and `App`. It is loaded only for
  * someone who is not a stranger (see main.tsx), so a stranger never downloads the
  * live-draft code. */
-import { render } from "preact";
 
 import { TAP_CSS } from "../player/Tap";
 import { fetchTags } from "../core/tags";
@@ -15,6 +14,7 @@ import { App, type Account } from "./app";
 import { noteSignedIn } from "./front/stranger";
 import { DASHBOARD_CSS } from "./styles";
 import { watchedFetch } from "./watched-fetch";
+import { mountPage } from "../site/Guard";
 
 /** Who is signed in. The session is an HttpOnly cookie: this page never sees it. */
 async function loadAccount(): Promise<Account> {
@@ -41,7 +41,8 @@ export function bootApp(host: HTMLElement): void {
   style.textContent = DASHBOARD_CSS + PANEL_CSS + SITE_NAV_CSS + TAP_CSS;
   document.head.append(style);
   const choice = loadChoice(localStorage);
-  render(
+  mountPage(
+    host,
     <PicturesFrom platform="sleeper">
       <App
         serverUrl={location.origin}
@@ -71,6 +72,5 @@ export function bootApp(host: HTMLElement): void {
         }
       />
     </PicturesFrom>,
-    host,
   );
 }

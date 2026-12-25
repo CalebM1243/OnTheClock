@@ -1,0 +1,71 @@
+/**
+ * A page or a part of it that breaks says so, offers Reload and tells the owner (#1345),
+ * instead of showing old content as if it were current, or nothing.
+ */
+import { render, type ComponentChild, type ComponentChildren, type JSX } from "preact";
+
+import { reportCrash, setOutbox, watchStrays } from "../core/reports";
+import { webOutbox } from "../core/web-outbox";
+import { Boundary } from "../ui/Boundary";
+import { Mark, ALERT } from "./Problem";
+import { fromForPath, problemPath } from "./problem-path";
+import type { ProblemFrom } from "./problem-from";
+
+export const BROKEN_TITLE = "This part stopped working";
+export const BROKEN_WORDS = "Reload the page. If it happens again, tell us.";
+
+function Broken(props: { readonly from: ProblemFrom; readonly reload: () => void }): JSX.Element {
+  return (
+    <div class="ots-problem ots-broken" role="alert">
+      <Mark d={ALERT} size={40} />
+      <h2 class="ots-problem-title">{BROKEN_TITLE}</h2>
+      <p>{BROKEN_WORDS}</p>
+      <button type="button" class="ot-btn" data-kind="primary" onClick={props.reload}>
+        Reload
+      </button>
+      <a href={problemPath(props.from)}>Report a problem</a>
+    </div>
+  );
+}
+
+/** If the block itself can't be drawn: plain words and a link, which draws nothing that
+ * could fail again. */
+const PLAIN = (): JSX.Element => (
+  <p role="alert">
+    {BROKEN_TITLE}. <a href="">Reload the page</a>
+  </p>
+);
+
+export function Guard(props: {
+  readonly children?: ComponentChildren;
+  /** The name reported; left out, the page's folder. */
+  readonly from?: ProblemFrom | undefined;
+  /** For tests: what Reload does. */
+  readonly reload?: (() => void) | undefined;
+}): JSX.Element {
+  const from = (): ProblemFrom => props.from ?? (fromForPath(location.pathname) as ProblemFrom);
+  const reload = props.reload ?? (() => location.reload());
+  return (
+    <Boundary
+      onError={(error) => reportCrash(error, from())}
+      fallback={() => (
+        <Boundary fallback={PLAIN}>
+          <Broken from={from()} reload={reload} />
+        </Boundary>
+      )}
+    >
+      {props.children}
+    </Boundary>
+  );
+}
+
+let stopWatching: (() => void) | undefined;
+
+/** Draw a page's app with the guard around it, and start telling the owner of faults. */
+export function mountPage(host: HTMLElement, page: ComponentChild): void {
+  setOutbox(webOutbox());
+  // The front page gives way to the app in the same window: listen once.
+  stopWatching?.();
+  stopWatching = watchStrays(window);
+  render(<Guard>{page}</Guard>, host);
+}

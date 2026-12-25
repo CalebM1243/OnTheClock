@@ -11,9 +11,9 @@ export { NO_CONNECTION, OUR_SIDE };
  * reports a fault doesn't carry the whole set. */
 const OFFLINE =
   "M12 20h.01M8.5 16.429a5 5 0 0 1 7 0M5 12.859a10 10 0 0 1 5.17-2.69M19 12.859a10 10 0 0 0-2.007-1.523M2 8.82a15 15 0 0 1 4.177-2.643M22 8.82a15 15 0 0 0-11.288-3.764M2 2l20 20";
-const ALERT = "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 8v4M12 16h.01";
+export const ALERT = "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 8v4M12 16h.01";
 
-function Mark(props: { readonly d: string; readonly size: number }): JSX.Element {
+export function Mark(props: { readonly d: string; readonly size: number }): JSX.Element {
   return (
     <svg
       class="ots-icon"

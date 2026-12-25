@@ -92,6 +92,8 @@ const KEPT = [
   "ontheclock.theme.v1",
   "ontheclock.front.signedin.v1",
 ];
+/** How many broken-page reports left this browser today (#1345): a date and a count. */
+KEPT.push("ontheclock.pageErrors.v1");
 
 function sources(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {

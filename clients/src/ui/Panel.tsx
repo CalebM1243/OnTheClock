@@ -56,6 +56,7 @@ import { FindToggle, Finder } from "./Finder";
 import { MySheet, TeamFooter, TeamRail, useTeamSheet } from "./MyTeam";
 import { TurnRail, beforeYou, useRails, type Rails } from "./Rails";
 import { ReportTab } from "./ReportTab";
+import { PanelGuard } from "./PanelGuard";
 
 export { Logo };
 
@@ -1381,7 +1382,11 @@ function Body(props: {
         </div>
       ) : null}
       {view.hasBoard ? (
-        bodyFor(view, tab, needsTeam, panel, finder)
+        // A tab that breaks leaves the tabs, the clock and the picks working, and another
+        // tab starts afresh.
+        <PanelGuard key={tab} words="This part stopped working">
+          <TabBody view={view} tab={tab} needsTeam={needsTeam} panel={panel} finder={finder} />
+        </PanelGuard>
       ) : (
         <Start
           connection={view.connection}
@@ -1407,9 +1412,18 @@ function bodyRole(ids: string, tab: TabId | null): HTMLAttributes<HTMLDivElement
       };
 }
 
-/** What the panel's body shows once there is a board: the team picker, or a tab.
- * (A plain call, not a component: the tab's own component is the body's first child,
- * so switching tabs starts the new one afresh, as it always has.) */
+/** The tab as a component, so that the guard around it catches what drawing it throws. */
+function TabBody(props: {
+  readonly view: PanelView;
+  readonly tab: TabId;
+  readonly needsTeam: boolean;
+  readonly panel: PanelProps;
+  readonly finder: FinderCtx;
+}): JSX.Element {
+  return bodyFor(props.view, props.tab, props.needsTeam, props.panel, props.finder);
+}
+
+/** What the panel's body shows once there is a board: the team picker, or a tab. */
 function bodyFor(
   view: PanelView,
   tab: TabId,

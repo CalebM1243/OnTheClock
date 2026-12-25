@@ -22,6 +22,7 @@ if (window.top === window) {
     href: () => location.href,
     connect,
     build: chrome.runtime.getManifest().version,
+    reports: { base: chrome.runtime.getURL(""), site: "sleeper" },
     // Not `local`: that holds the token and is closed to content scripts.
     storage: chrome.storage.sync,
     setInterval: (callback, ms) => setInterval(callback, ms),

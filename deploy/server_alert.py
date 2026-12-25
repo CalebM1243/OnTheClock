@@ -52,6 +52,10 @@ ALERTS = {
         "Slow advice: in the last hour, one advice in ten or more took over 8 seconds "
         "from being asked for to being ready."
     ),
+    "pages": (
+        "Pages that broke: browsers reported five or more in the last hour. "
+        "The usage page (/admin/usage) says which."
+    ),
 }
 
 

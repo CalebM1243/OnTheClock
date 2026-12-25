@@ -1,11 +1,11 @@
 /** The extension page: glue between the browser and `GetExtensionApp`. */
-import { render } from "preact";
 
 import { DASHBOARD_CSS } from "../dashboard/styles";
 import { STATS_CSS } from "../stats/styles";
 import { GetExtensionApp } from "./GetExtensionApp";
 import { isPhone } from "./load";
 import { GETEXT_CSS } from "./styles";
+import { mountPage } from "../site/Guard";
 
 const host = document.getElementById("app");
 if (host !== null) {
@@ -20,7 +20,8 @@ if (host !== null) {
     typeof navigator.clipboard?.writeText === "function"
       ? (text: string) => navigator.clipboard.writeText(text)
       : undefined;
-  render(
+  mountPage(
+    host,
     <GetExtensionApp
       origin={location.origin}
       phone={isPhone(navigator.userAgent, matchMedia("(pointer: coarse)").matches)}
@@ -28,6 +29,5 @@ if (host !== null) {
       share={share}
       copy={copy}
     />,
-    host,
   );
 }
