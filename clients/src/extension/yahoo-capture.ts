@@ -176,7 +176,7 @@ export class YahooCapture {
     const wait = Math.max(0, this.blockedUntil - this.now()) + 1_000;
     this.retryTimer = this.deps.setTimeout(() => {
       this.retryTimer = null;
-      if (this.feedId === null && this.league === null) void this.readAll(room);
+      if (this.feedId === null) void this.readAll(room);
     }, wait);
   }
 
@@ -197,6 +197,7 @@ export class YahooCapture {
     if (cutLeague !== null) this.league = cutLeague;
     if (this.players === null) this.players = playersForServer(rawPlayers);
     if (this.league === null || this.players === null) {
+      if (this.now() < this.blockedUntil) this.retryWhenUnblocked(room);
       if (this.now() >= this.blockedUntil && this.problem === null) {
         this.problem = {
           detail: "Handcuff could not read this league from Yahoo, so it is not following it.",

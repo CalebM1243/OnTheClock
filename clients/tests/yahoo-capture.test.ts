@@ -63,6 +63,7 @@ class Rig {
   readonly port = new Port();
   readonly reads: string[] = [];
   status = 200;
+  statusFor: ((url: string) => number) | null = null;
   clock = 0;
   readonly capture: YahooCapture;
 
@@ -72,7 +73,7 @@ class Rig {
       window: this.win,
       fetch: (url) => {
         this.reads.push(url);
-        const status = this.status;
+        const status = this.statusFor?.(url) ?? this.status;
         const body = url.includes("/players/") ? PLAYERS : LEAGUE;
         return Promise.resolve({ ok: status === 200, status, json: () => Promise.resolve(body) });
       },
@@ -168,6 +169,23 @@ describe("YahooCapture", () => {
     rig.timers.advance(10 * BLOCKED_MS);
     await settle();
     expect(rig.reads.length).toBe(3);
+  });
+
+  it("tries once more when the 999 comes on the players read", async () => {
+    const rig = new Rig();
+    rig.statusFor = (url) => (url.includes("/players/") ? 999 : 200);
+    await rig.open();
+    expect(rig.reads).toHaveLength(2);
+    expect(rig.port.said.some((m) => m.kind === "espnStart")).toBe(false);
+    rig.statusFor = null;
+    rig.clock = BLOCKED_MS + 2_000;
+    rig.timers.advance(BLOCKED_MS + 2_000);
+    await settle();
+    expect(rig.port.said.some((m) => m.kind === "espnStart")).toBe(true);
+    const count = rig.reads.length;
+    rig.timers.advance(10 * BLOCKED_MS);
+    await settle();
+    expect(rig.reads.length).toBe(count);
   });
 
   it("does not retry a second time when the retry is blocked again", async () => {
