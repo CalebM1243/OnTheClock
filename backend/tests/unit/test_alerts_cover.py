@@ -512,3 +512,33 @@ def test_after_both_alerts_a_late_out_nobody_can_replace_is_looked_up_twice(
     world.run_to(EARLY)
     assert len(world.sent) == 2
     assert len(world.waivers_asked) == before + 2
+
+
+def test_a_second_late_out_is_looked_up_after_the_first_used_the_reads(store: PushStore) -> None:
+    world = Sunday(store, slate(BUF=EARLY, MIA=EARLY), EARLY - timedelta(minutes=80))
+    squad = [
+        player("A", "BUF", 12.0, "Out"),
+        player("B", "MIA", 8.4),
+        player("C", "BUF", 11.0),
+        player("D", "MIA", 7.0),
+        player("E", "BUF", 10.0),
+        player("G", "BUF", 9.0),
+    ]
+    world.watch("1", Read(week(list(squad), ["A", "C", "E", "G"])))
+    world.waivers["1"] = WaiverRead(tab(Add.CLAIM))
+    world.run_to(world.now)
+    squad[2] = replace(squad[2], injury="Out")
+    world.reads["1"] = Read(week(list(squad), ["A", "C", "E", "G"]))
+    world.run_to(world.now)
+    assert len(world.sent) == 2
+    squad[4] = replace(squad[4], injury="Out")  # nobody for him
+    world.reads["1"] = Read(week(list(squad), ["A", "C", "E", "G"]))
+    world.run_to(EARLY - timedelta(minutes=40))
+    before = len(world.waivers_asked)
+    squad[5] = replace(squad[5], injury="Out")  # and now a free player
+    world.reads["1"] = Read(week(list(squad), ["A", "C", "E", "G"]))
+    world.waivers["1"] = _answer([_mv("One", team="BUF"), _mv("Two", team="BUF")])
+    world.run_to(EARLY)
+    assert len(world.waivers_asked) == before + 1
+    assert len(world.sent) == 3
+    assert "is free" in world.bodies[2]
