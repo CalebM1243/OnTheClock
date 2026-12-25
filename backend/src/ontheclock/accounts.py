@@ -141,6 +141,10 @@ CREATE TABLE IF NOT EXISTS file_id (
     one INTEGER PRIMARY KEY CHECK (one = 1),
     id TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS not_given (
+    above INTEGER PRIMARY KEY,
+    up_to INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS signup_days (
     day TEXT PRIMARY KEY,
     made INTEGER NOT NULL
@@ -383,6 +387,15 @@ def _email_context(account_id: int) -> str:
     return f"accounts:{account_id}:email"
 
 
+_ACCOUNT_TABLES = (
+    "account_features",
+    "open_accounts",
+    "account_deliveries",
+    "unused_watch",
+)
+"""This file's tables with a row per account, but for the sessions."""
+
+
 def _google_context(account_id: int) -> str:
     return f"accounts:{account_id}:google"
 
@@ -487,13 +500,18 @@ class AccountStore:
         self._db.execute("COMMIT")
 
     def _start_numbers_at(self, floor: int) -> None:
-        """Make the next new account's number higher than ``floor`` (never lowers it)."""
+        """Make the next new account's number higher than ``floor`` (never lowers it).
+        The numbers passed over are noted: another accounts file gave them out, so this
+        one can't say that their accounts were deleted (:meth:`gone`)."""
         if floor <= 0:
             return
         self._db.execute("BEGIN IMMEDIATE")
         try:
             held = self._db.execute("SELECT seq FROM sqlite_sequence WHERE name='accounts'")
             row = held.fetchone()
+            top = 0 if row is None else row[0]
+            if top < floor:
+                self._db.execute("INSERT OR REPLACE INTO not_given VALUES (?, ?)", (top, floor))
             if row is None:
                 self._db.execute(
                     "INSERT INTO sqlite_sequence (name, seq) VALUES ('accounts', ?)", (floor,)
@@ -922,14 +940,42 @@ class AccountStore:
 
     def _drop_account_rows(self, db: sqlite3.Connection, account_id: int) -> None:
         """The account and every row of this file that is about it, but for sessions."""
-        for table in (
-            "account_features",
-            "open_accounts",
-            "account_deliveries",
-            "unused_watch",
-        ):
+        for table in _ACCOUNT_TABLES:
             db.execute(f"DELETE FROM {table} WHERE account_id = ?", (account_id,))  # noqa: S608
         db.execute("DELETE FROM accounts WHERE id = ?", (account_id,))
+
+    def gone(self, held: set[int]) -> list[int]:
+        """Of ``held`` and the numbers in this file's own tables, those this file gave out
+        to an account that no longer exists. None at all from a file with no account."""
+        with self._lock:
+            issued = self._db.execute(
+                "SELECT seq FROM sqlite_sequence WHERE name = 'accounts'"
+            ).fetchone()
+            living = {row[0] for row in self._db.execute("SELECT id FROM accounts")}
+            own = {
+                row[0]
+                for table in _ACCOUNT_TABLES
+                for row in self._db.execute(f"SELECT account_id FROM {table}")  # noqa: S608
+            }
+            others = self._db.execute("SELECT above, up_to FROM not_given").fetchall()
+        if issued is None or not living:
+            return []
+        return sorted(
+            n
+            for n in held | own
+            if 0 < n <= issued[0]
+            and n not in living
+            and not any(above < n <= up_to for above, up_to in others)
+        )
+
+    def drop_gone(self, account_id: int) -> None:
+        """This file's rows about an account that no longer exists."""
+        with self._writing() as db:
+            if db.execute("SELECT 1 FROM accounts WHERE id = ?", (account_id,)).fetchone():
+                return
+            db.execute("DELETE FROM sessions WHERE account_id = ?", (account_id,))
+            self._drop_account_rows(db, account_id)
+        self._erase_log()
 
     def delete_own(self, account_id: int) -> DeletedAccount:
         """A person deletes their own account: its sessions, the account (name, key

@@ -114,6 +114,7 @@ from ontheclock.damaged import (
 from ontheclock.domain.enums import Platform
 from ontheclock.domain.models import DraftContext
 from ontheclock.features import EXPERT_MIX, STAND_IN, Features
+from ontheclock.gone_accounts import forget_gone
 from ontheclock.imports import IMPORTS_FILE, ImportStore
 from ontheclock.inseason import service as captures
 from ontheclock.inseason.copied import CopyMarker
@@ -353,6 +354,7 @@ def create_app(
                     earlier_assets.keeping(settings.dashboard_dir, settings.earlier_assets_dir),
                     _forgetting_unused(app, settings),
                 ):
+                    _forget_gone(app, settings, accounts)
                     yield
             finally:
                 app.state.accounts = app.state.gate.accounts = None
@@ -687,6 +689,17 @@ def _delivered(app: FastAPI) -> Callable[[int], None]:
             accounts.note_delivery(account_id)
 
     return note
+
+
+def _forget_gone(app: FastAPI, settings: Settings, accounts: AccountStore | None) -> None:
+    """:mod:`ontheclock.gone_accounts`, once everything that keeps data is open."""
+    holders: AccountDataHolders | None = getattr(app.state, "account_data", None)
+    if accounts is None or holders is None or settings.accounts_db is None:
+        return
+    try:
+        forget_gone(accounts, holders, settings.accounts_db)
+    except Exception:  # never stops the server
+        logging.getLogger(__name__).exception("deleted accounts' data wasn't looked over")
 
 
 @contextlib.asynccontextmanager

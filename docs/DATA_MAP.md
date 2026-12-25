@@ -20,6 +20,9 @@ Columns: **Deleted with the account** means `DELETE /api/v1/account` (and the op
 
 ## On the server's disk (Railway volume `/data`)
 
+When the server starts it also removes anything still kept for an account that has been
+deleted (after going back to an older version and forward again, say).
+
 | Data | Sent by | File | Kept for | Encrypted | Deleted with the account | Notice |
 |---|---|---|---|---|---|---|
 | Account: name (the operator's choice, or the email's part before the @ with Google sign-in), SHA-256 of the key, key hint, created, last seen, disabled | operator or Google sign-in | `accounts.sqlite3` | until deleted | name plain; key never stored | yes | "If you use it" |
