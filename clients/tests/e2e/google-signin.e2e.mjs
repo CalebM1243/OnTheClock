@@ -55,7 +55,17 @@ function serveApp() {
             file = join(folder, path.endsWith("/") ? path : "", "index.html");
         if (!existsSync(file)) file = join(folder, "index.html");
         response.setHeader("content-type", TYPES[extname(file)] ?? "application/octet-stream");
-        response.end(readFileSync(file));
+        // With the stats closed, as here, the server takes a drawn page's drawing out.
+        const body = readFileSync(file);
+        response.end(
+            extname(file) === ".html"
+                ? body
+                      .toString("utf8")
+                      .replace(/<!--drawn-->.*?<!--\/drawn-->/gs, (part) =>
+                          part.includes("<main") ? '<main id="app"></main>' : "",
+                      )
+                : body,
+        );
     });
     return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(server)));
 }

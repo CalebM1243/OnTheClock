@@ -3816,6 +3816,69 @@
     "title": "HTTPValidationError",
     "type": "object"
    },
+   "HandcuffTeam": {
+    "additionalProperties": false,
+    "properties": {
+     "backup": {
+      "title": "Backup",
+      "type": "string"
+     },
+     "logo": {
+      "title": "Logo",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "starter": {
+      "title": "Starter",
+      "type": "string"
+     },
+     "team": {
+      "title": "Team",
+      "type": "string"
+     }
+    },
+    "required": [
+     "team",
+     "name",
+     "logo",
+     "starter",
+     "backup"
+    ],
+    "title": "HandcuffTeam",
+    "type": "object"
+   },
+   "Handcuffs": {
+    "additionalProperties": false,
+    "properties": {
+     "line": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Line"
+     },
+     "teams": {
+      "items": {
+       "$ref": "#/components/schemas/HandcuffTeam"
+      },
+      "title": "Teams",
+      "type": "array"
+     }
+    },
+    "required": [
+     "line",
+     "teams"
+    ],
+    "title": "Handcuffs",
+    "type": "object"
+   },
    "Highlight": {
     "additionalProperties": false,
     "properties": {
@@ -15367,6 +15430,28 @@
     "summary": "Espn Waivers From Snapshot",
     "tags": [
      "waivers"
+    ]
+   }
+  },
+  "/api/v1/handcuffs": {
+   "get": {
+    "description": "The list as last read.",
+    "operationId": "handcuffs_api_v1_handcuffs_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Handcuffs"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Handcuffs",
+    "tags": [
+     "handcuffs"
     ]
    }
   },

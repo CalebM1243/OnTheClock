@@ -358,7 +358,7 @@ async function main() {
         );
         // The strategies page too: one card per strategy and its chart.
         await page.goto(`${serverUrl}/strategies/index.html`);
-        await page.getByText("Draft strategies", { exact: true }).waitFor();
+        await page.getByText("Which draft strategies work?", { exact: true }).waitFor();
         // The chart (in a closed fold) comes with the numbers: later in WebKit than the title.
         await page.locator("svg.ots-chart").waitFor({ state: "attached" });
         const seen = {
