@@ -127,11 +127,12 @@ class Settings(BaseSettings):
     on (75/25 by position; :mod:`ontheclock.valuation.blend` has what that measured).
     Read daily from DynastyProcess' public files; ranks over 14 days old are not used.
     Waivers, trades and the saved copies keep Sleeper's numbers. ``off`` (default): no
-    one. ``owner``: only the operator (``is_owner``: the shared token, or an account
-    signed in with an admin email); everyone else gets Sleeper's numbers and no
-    ``expertRanks``. ``all``: everyone. The ranks are for personal, non-commercial use
-    only, so a server open to sign-up must not use ``all`` (it refuses to start,
-    :attr:`consensus_problem`). ``true`` and ``false`` still mean ``all`` and ``off``
+    one. ``owner``: only the operator (``feature_on(request, EXPERT_MIX)``: the shared
+    token, or an account signed in with an admin email); everyone else gets Sleeper's
+    numbers and no ``expertRanks``. ``all``: the same for the mix itself (the ranks are
+    for personal, non-commercial use only, so the server never gives them to another
+    account), and a server open to sign-up refuses to start with it
+    (:attr:`consensus_problem`). ``true`` and ``false`` still mean ``all`` and ``off``
     (issue #1111)."""
     advice_consensus_weight: float = Field(default=0.25, ge=0, le=1)
     """The ranks' share of the mix."""

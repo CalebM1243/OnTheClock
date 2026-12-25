@@ -329,6 +329,19 @@ describe("the front page", () => {
     );
   });
 
+  it("without Google, says it is invite only and its access key link opens the box and focuses the field", () => {
+    page(probe("invite", { google: false }));
+    expect(document.body.textContent).not.toContain("isn't offered");
+    expect(document.body.textContent).toContain("Handcuff is invite only for now.");
+    const box = screen.getByText("I have an access key").closest("details")!;
+    box.open = false;
+    box.scrollIntoView = vi.fn();
+    fireEvent.click(screen.getAllByRole("link", { name: "Use an access key" })[0]!);
+    expect(box.open).toBe(true);
+    expect(box.scrollIntoView).toHaveBeenCalled();
+    expect(document.activeElement).toBe(box.querySelector("input"));
+  });
+
   it("shows the sign-in button at once, before the server has answered", () => {
     page(null);
     expect(screen.getAllByRole("link", { name: /Sign in with Google/ }).length).toBeGreaterThan(0);

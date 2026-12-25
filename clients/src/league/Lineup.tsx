@@ -19,17 +19,27 @@ import type {
   LineupOut,
   LineupPlayerOut,
   LineupSurviveOut,
-  LineupSwapOut,
   WaiverAdvice,
 } from "../core/api.gen";
-import { BestLineupTable, range } from "./BestLineup";
+import { BestLineupTable } from "./BestLineup";
 import { MatchupCard } from "./MatchupCard";
 import { Sure } from "./Sure";
 import { Pic, PicturesFrom } from "./pics";
-import { Half, PlayerRow } from "./PlayerRow";
-import { Counted, RainNote, shownPoints } from "./counted";
+import { RainNote } from "./counted";
+import {
+  dayAndTime,
+  deadline,
+  goalOf,
+  holeMove,
+  lineupMove,
+  MoveRow,
+  swapPlayers,
+  type Goal,
+} from "./move-row";
+import { StatusTag } from "../ui/StatusTag";
+import { ComparePanel } from "./ComparePanel";
 import { LINEUP_CSS } from "./lineup.styles";
-import { coverTexts } from "./cover";
+import { NO_ONE_THERE, coverTexts } from "./cover";
 import { loadLineup, type LoadedLineup } from "./lineup-load";
 import { WhatChanged, lineupItemHolds, useNews, whatChanged } from "./what-changed";
 import { Freshness, useLiveRead } from "./keep-current";
@@ -218,112 +228,6 @@ export function chance(value: number): string {
   return `${Math.round(value * 100)}%`;
 }
 
-type Goal = "win" | "survival";
-
-/** A change in the chance to win (or survive), in percentage points: "win chance +4%". */
-export function chanceChange(value: number, goal: Goal = "win"): string {
-  const percent = value * 100;
-  if (Math.abs(percent) < 0.05) return `${goal} chance unchanged`;
-  const digits = Math.abs(percent) < 1 ? 1 : 0;
-  return `${goal} chance ${percent > 0 ? "+" : "−"}${Math.abs(percent).toFixed(digits)}%`;
-}
-
-function pointsChange(value: number): string {
-  return `${value >= 0 ? "+" : "−"}${Math.abs(value).toFixed(1)} pts`;
-}
-
-/** A change as a row with faces: who goes in, who comes out, what it adds, and until when. */
-function Swap(props: {
-  readonly swap: LineupSwapOut;
-  readonly goal: Goal;
-  readonly ranges?: boolean;
-  /** The spot this fills, in place of the player to sit. */
-  readonly hole?: { readonly text: string; readonly player: LineupPlayerOut | null };
-  /** Say until when it can be done. */
-  readonly timed?: boolean;
-}): JSX.Element {
-  const { swap, goal, hole } = props;
-  const about = (player: LineupPlayerOut): string => {
-    const points = `${shownPoints(player).toFixed(1)} pts`;
-    if (props.ranges !== true) return points;
-    return `${points}, ${range(player) === "final" ? "final" : `usually ${range(player)}`}`;
-  };
-  const half = (verb: string, player: LineupPlayerOut, out: boolean): JSX.Element => (
-    <Half
-      player={player}
-      points={about(player)}
-      text={
-        <>
-          {verb} {player.name}
-          <Counted player={player} />
-        </>
-      }
-      out={out}
-    />
-  );
-  const start = swap.start === null ? null : half("Start", swap.start, false);
-  const second =
-    hole !== undefined ? (
-      <Half player={hole.player} text={hole.text} out />
-    ) : swap.sit !== null ? (
-      half("Sit", swap.sit, start !== null)
-    ) : null;
-  const at = props.timed === true ? deadline([hole?.player ?? null, ...swapPlayers(swap)]) : null;
-  return (
-    <PlayerRow
-      first={start ?? second ?? <></>}
-      second={start === null ? null : second}
-      by={[
-        ...swap.moves.map((move) => `Move ${move.player.name} to ${move.slot.replace("_", " ")}`),
-        at === null ? (
-          ""
-        ) : (
-          <span class="otl-by-when">
-            <Icon name="clock" size={14} /> Do this before {dayAndTime(at, Date.now())}.
-          </span>
-        ),
-      ]}
-      points={pointsChange(swap.pointsChange)}
-      span={swap.oddsChange === null ? null : chanceChange(swap.oddsChange, goal)}
-    />
-  );
-}
-
-const FAR_AHEAD_MS = 6 * 24 * 60 * 60 * 1000;
-
-/** "Sun 12:00 PM" in the reader's time zone, "" when unreadable. With `now`, a time more
- * than 6 days ahead names its date too ("Sun, Sep 12, 12:00 PM"): a bare weekday that far
- * off would read as the nearer one. */
-export function dayAndTime(at: string, now?: number): string {
-  const when = new Date(at);
-  if (Number.isNaN(when.getTime())) return "";
-  const time = when.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
-  if (now !== undefined && when.getTime() - now > FAR_AHEAD_MS) {
-    const date = when.toLocaleDateString("en-US", {
-      weekday: "short",
-      month: "short",
-      day: "numeric",
-    });
-    return `${date}, ${time}`;
-  }
-  const day = when.toLocaleDateString("en-US", { weekday: "short" });
-  return `${day} ${time}`;
-}
-
-/** The first kickoff that locks one of these players, so the change must be made by then. */
-export function deadline(players: readonly (LineupPlayerOut | null)[]): string | null {
-  let first: string | null = null;
-  for (const at of players.map((p) => p?.kickoff)) {
-    if (typeof at !== "string" || dayAndTime(at) === "") continue;
-    if (first === null || Date.parse(at) < Date.parse(first)) first = at;
-  }
-  return first;
-}
-
-export function swapPlayers(swap: LineupSwapOut): (LineupPlayerOut | null)[] {
-  return [swap.start, swap.sit, ...swap.moves.map((move) => move.player)];
-}
-
 /** Every player the tab shows, to see whether any is counted for less because of rain. */
 export function shownPlayers(lineup: LineupOut): (LineupPlayerOut | null)[] {
   const swaps = [
@@ -347,46 +251,39 @@ function HoleItem(props: {
 }): JSX.Element {
   const { hole, cover } = props;
   const pickups = useContext(PickupContext);
-  const what =
-    hole.player === null
-      ? `${hole.slot} is empty`
-      : `${hole.slot}: ${hole.player.name} (${hole.reason})`;
-  const defender = DEFENDER_SLOTS.includes(hole.slot);
   if (hole.fix !== null) {
     return (
       <li class="otl-swap otl-row otl-hole">
-        <Swap swap={hole.fix} goal={props.goal} hole={{ text: what, player: hole.player }} timed />
+        <MoveRow move={holeMove(hole, props.goal)} />
       </li>
     );
   }
+  const defender = DEFENDER_SLOTS.includes(hole.slot);
+  const looked =
+    pickups.status === "looking"
+      ? " Looking on waivers…"
+      : pickups.status === "idle"
+        ? ""
+        : cover === ""
+          ? " Couldn't check for free players."
+          : " Couldn't check again, so he may be gone.";
+  const none = `${NO_ONE_THERE}${cover === "" ? "" : ` ${cover}`}${looked}`;
   return (
     <li class="otl-swap otl-hole">
       <div class="otl-row">
-        <PlayerRow first={<Half player={hole.player} text={what} />} />
+        <MoveRow
+          move={{ ...holeMove(hole, props.goal), notes: [defender ? DEFENDER_HOLE : none] }}
+        />
       </div>
-      {defender ? (
-        <p class="otl-effect">{DEFENDER_HOLE}</p>
-      ) : (
-        <>
-          <p class="otl-effect">
-            No one on your bench to start there.{cover !== "" && ` ${cover}`}
-            {pickups.status === "looking" && " Looking for a free player…"}
-            {pickups.status === "failed" &&
-              (cover !== ""
-                ? " Couldn't check again, so he may be gone."
-                : " Couldn't check for free players.")}
-          </p>
-          {pickups.again !== undefined && (
-            <button type="button" class="ot-btn" onClick={pickups.again}>
-              Try again
-            </button>
-          )}
-          {pickups.open !== undefined && (
-            <button type="button" class="ot-btn" data-wrap="true" onClick={pickups.open}>
-              See the pickup on Waivers
-            </button>
-          )}
-        </>
+      {!defender && pickups.again !== undefined && (
+        <button type="button" class="ot-btn" onClick={pickups.again}>
+          Try again
+        </button>
+      )}
+      {!defender && pickups.open !== undefined && (
+        <button type="button" class="ot-btn" data-wrap="true" onClick={pickups.open}>
+          See the pickup on Waivers
+        </button>
       )}
     </li>
   );
@@ -553,10 +450,6 @@ function AboutLineup(props: {
   );
 }
 
-function goalOf(lineup: LineupOut): Goal {
-  return lineup.survive ? "survival" : "win";
-}
-
 function SurvivalNotes(props: {
   readonly lineup: LineupOut;
   readonly survive: LineupSurviveOut;
@@ -634,8 +527,10 @@ function ToDo(props: { readonly lineup: LineupOut; readonly go?: Go }): JSX.Elem
           </h2>
           <ul class="otl-swaps">
             {changes.map((swap) => (
-              <li key={`${swap.start?.playerId}-${swap.sit?.playerId}`} class="otl-swap otl-row">
-                <Swap swap={swap} goal={goal} timed />
+              <li key={`${swap.start?.playerId}-${swap.sit?.playerId}`} class="otl-swap">
+                <ComparePanel swap={swap} options={{ close: false, time: dayAndTime }}>
+                  <MoveRow move={lineupMove(swap, goal)} />
+                </ComparePanel>
               </li>
             ))}
           </ul>
@@ -676,7 +571,8 @@ function AutoSubs(props: { readonly lineup: LineupOut }): JSX.Element | null {
               <Pic player={pair.sub} />
               <span>
                 Name <strong>{pair.sub.name}</strong> for <strong>{pair.starter.name}</strong>{" "}
-                (Questionable). If he's ruled out, {pair.sub.name} goes in by himself.
+                <StatusTag status="Questionable" />. If he's ruled out, {pair.sub.name} goes in by
+                himself.
               </span>
             </p>
           </li>
@@ -684,7 +580,7 @@ function AutoSubs(props: { readonly lineup: LineupOut }): JSX.Element | null {
       </ul>
       <p class="otl-window">
         Set this in Sleeper's phone app{first === null ? "" : ` before ${dayAndTime(first)}`}. We
-        can't see which subs you've already named.
+        can't see subs you've already named.
       </p>
     </section>
   );
@@ -729,7 +625,7 @@ function Risk(props: { readonly lineup: LineupOut }): JSX.Element | null {
       </p>
       <div class="otl-lone">
         <div class="otl-swap otl-row">
-          <Swap swap={upside.swap} goal={goal} ranges />
+          <MoveRow move={lineupMove(upside.swap, goal, true)} />
         </div>
       </div>
     </section>
@@ -834,13 +730,15 @@ function Lower(props: { readonly lineup: LineupOut }): JSX.Element {
           <h2 id="otl-lineup-close">Close calls</h2>
           <p class="otl-note">
             {lineup.closeCalls.some((swap) => swap.pointsChange >= 0.05)
-              ? "Swaps that would add very little, or cost you the least."
-              : "The swaps into the best lineup that would cost you the least."}
+              ? "Swaps that add very little, or cost the least."
+              : "Swaps that cost the least."}
           </p>
           <ul class="otl-swaps">
             {lineup.closeCalls.map((swap) => (
-              <li key={`${swap.start?.playerId}-${swap.sit?.playerId}`} class="otl-swap otl-row">
-                <Swap swap={swap} goal={goalOf(lineup)} ranges />
+              <li key={`${swap.start?.playerId}-${swap.sit?.playerId}`} class="otl-swap">
+                <ComparePanel swap={swap} options={{ close: true, time: dayAndTime }}>
+                  <MoveRow move={lineupMove(swap, goalOf(lineup), true)} />
+                </ComparePanel>
               </li>
             ))}
           </ul>

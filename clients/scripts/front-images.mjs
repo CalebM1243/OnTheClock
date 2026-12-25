@@ -5,7 +5,8 @@
 //     npm run build:demo && npm run build:dashboard && npm run front:images
 //
 // While the front page has a clip (front-draft.mp4), front-panel.jpg is that clip's first
-// frame: a new panel picture would jump when the clip starts, so this leaves it alone.
+// frame: a new panel picture would jump when the clip starts, so this leaves it alone
+// and draws the share picture from it.
 //
 // Needs Chromium (OTC_CHROMIUM names a binary). Never run in CI: the pictures are checked in.
 // The share picture is our own drawing: the mark, words and the panel, no league, no player photos.
@@ -187,8 +188,10 @@ async function main() {
         await demo.goto(`${base}/index.html?state=mine&tab=advice&frozen=1`);
         await demo.locator("#overlay [data-testid=otc-panel]").waitFor();
         await demo.waitForTimeout(300);
-        const panel = await demo.screenshot({ clip: PANEL_CLIP, type: "jpeg", quality: 84 });
+        let panel = await demo.screenshot({ clip: PANEL_CLIP, type: "jpeg", quality: 84 });
         if (clipOwnsPanel(out)) {
+            // The share picture shows the same card the page's picture (the clip's first frame) does.
+            panel = readFileSync(join(out, "front-panel.jpg"));
             console.log("kept front-panel.jpg: it is the first frame of front-draft.mp4");
         } else {
             writeFileSync(join(out, "front-panel.jpg"), panel);
