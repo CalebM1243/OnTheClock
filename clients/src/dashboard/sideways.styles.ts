@@ -7,7 +7,7 @@ import { PANEL_CSS } from "../ui/styles";
  * extension's panel is narrow. */
 const PANEL = ":is(#app > .otc, #app .otp-advice > .otc)";
 /** An answer with a card and a list to put beside it. */
-const TWO = ".otc-fade:has(> :is(.otc-card, .otc-nominate) ~ .otc-table)";
+const TWO = ".otc-fade:has(> :is(.otc-card, .otc-nominate) ~ :is(.otc-table, .otc-finder))";
 /** What stands on the left: the best pick or the plan; in an auction who is up for bids,
  * else whom to put up on the person's turn to do so, else the money. */
 const PUT_UP = "> .otc-nominate ~ .otc-money-card";

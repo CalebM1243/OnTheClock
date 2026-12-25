@@ -183,6 +183,21 @@ async function scrolls(page, what) {
     check(moved[0] === 0 && moved[1] > 50, `${what}: the options scroll by ${moved[1]}, he stays`);
 }
 
+/** A search that fits none of the options leaves its box beside the card, under the cursor. */
+async function finds(page, what) {
+    await page.locator(".otc-body").evaluate((body) => (body.scrollTop = 0));
+    await page.getByRole("button", { name: "Find a player" }).click();
+    const box = page.locator(".otc-find-input");
+    const before = await box.boundingBox();
+    await box.fill("zzz");
+    await page.locator(".otc-table").waitFor({ state: "detached" });
+    const after = await box.boundingBox();
+    check(
+        after.x === before.x && after.y === before.y,
+        `${what}: nobody found, and the search box stays`,
+    );
+}
+
 /** "New draft" asks first, whole on the screen, and "Stay" puts the line back. */
 async function asks(page, size) {
     const before = await page.locator(".otp-head").boundingBox();
@@ -229,7 +244,10 @@ try {
             const page = await live(messages, { width, height });
             // An auction's rows say more, on two lines.
             await look(page, `${size}, ${name}`, name === "auction" ? 2 : 3);
-            if (name === "your turn") await scrolls(page, size);
+            if (name === "your turn") {
+                await scrolls(page, size);
+                await finds(page, size);
+            }
             await page.context().close();
         }
         const page = await practice({ width, height });
