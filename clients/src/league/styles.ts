@@ -69,10 +69,12 @@ export const LEAGUE_CSS = `
 .otl-find label { display: flex; flex-direction: column; gap: var(--ot-space-1); min-width: 0; }
 @media (max-width: 480px) { .otl-find { grid-template-columns: 1fr; } }
 .otl-chooser .ots-status { padding: var(--ot-space-3) 0; }
-.otl-paste .otl-find { padding-top: var(--ot-space-1); }
+.otl-paste + .otl-paste { margin-top: calc(-1 * var(--ot-space-3)); }
+.otl-paste .otl-find { padding: var(--ot-space-1) 0 var(--ot-space-2); }
 .otl-leagues { list-style: none; margin: 0; padding: 0; }
 .otl-leagues > li + li { border-top: 1px solid var(--ot-line); }
 .ots-frame .otl-leagues button { display: flex; align-items: center; gap: var(--ot-space-3); width: 100%; min-height: 60px; padding: 10px 0; border: 0; border-radius: var(--ot-radius-sm); background: none; color: var(--ot-text); font: inherit; text-align: left; white-space: normal; cursor: pointer; }
+.otl-every { margin-bottom: var(--ot-space-3); border-bottom: 1px solid var(--ot-line); }
 .ots-frame .otl-leagues button:hover .otl-league-name { text-decoration: underline; }
 .ots-frame .otl-leagues button .ots-icon { flex: none; color: var(--ot-muted); }
 .ots-frame .otl-leagues button[aria-pressed="true"] .ots-team { box-shadow: 0 0 0 2px var(--ot-surface), 0 0 0 4px var(--ot-accent-mark); }

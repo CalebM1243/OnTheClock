@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { LineupOut, LineupPlayerOut } from "../src/core/api.gen";
 import { Lineup } from "../src/league/Lineup";
+import { COUNT_KEY } from "../src/league/league-count";
 import { LeagueApp } from "../src/league/LeagueApp";
 import { clockText } from "../src/league/keep-current";
 import type { LeagueFetch } from "../src/league/load";
@@ -324,6 +325,7 @@ describe("the Waivers tab keeps current too (#1001)", () => {
       setItem: (k: string, v: string) => void store.set(k, v),
     };
     storage.setItem("ontheclock.dashboard.v1", JSON.stringify({ token: TOKEN }));
+    storage.setItem(COUNT_KEY, JSON.stringify({ n: 1, at: Date.now() })); // counted already
     storage.setItem(
       "ontheclock.league.v1",
       JSON.stringify({ leagueId: LEAGUE, username: "me", name: "Test league" }),

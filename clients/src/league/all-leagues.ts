@@ -1,0 +1,223 @@
+/**
+ * Every league of the person at once (issue #1348): which leagues they are in, what one
+ * league needs this week, and the order they are shown in. Each league is asked what its
+ * own This week page asks, and its jobs come from the same functions (this-week.ts), so a
+ * card here never says something else than the league's own page. No browser globals here.
+ */
+import type { LineupOut, WaiverAdvice } from "../core/api.gen";
+import { deadline, swapPlayers } from "./Lineup";
+import { loadLineup, type LoadedLineup } from "./lineup-load";
+import {
+  loadAdvice,
+  loadEspnAdvice,
+  loadEspnLeagues,
+  loadUserLeagues,
+  LOAD_TIMEOUT_MS,
+  request,
+  TOO_MANY,
+  type Failure,
+  type LeagueFetch,
+  type Loaded,
+  type Platform,
+} from "./load";
+import { nothingToDo, workOut, type Work } from "./this-week";
+
+/** At most this many leagues are read by themselves; the rest wait for a tap. */
+export const MAX_READ = 10;
+/** An answer this new is shown again without asking. */
+export const KEEP_MS = 5 * 60_000;
+/** How long to leave the server alone after "too many tries". */
+export const BUSY_MS = 60_000;
+
+/** One league of the person, before anything of its week is read. */
+export interface MyLeague {
+  readonly platform: Platform;
+  readonly leagueId: string;
+  readonly name: string;
+  /** Sleeper: whose team it is. */
+  readonly username: string | null;
+  /** Its draft is still to come; `draftAt` (ms) when a date is set. */
+  readonly undrafted: boolean;
+  readonly draftAt: number | null;
+  readonly over: boolean;
+  /** ESPN: when the league was last read there. */
+  readonly readAt: string | null;
+}
+
+export const leagueKey = (league: MyLeague): string => `${league.platform}:${league.leagueId}`;
+
+export interface MyLeagues {
+  readonly leagues: readonly MyLeague[];
+  /** The sites whose list couldn't be read. */
+  readonly failed: readonly Platform[];
+  readonly needsKey: Extract<Failure, { kind: "needs-key" }> | null;
+}
+
+interface Server {
+  readonly fetch: LeagueFetch;
+  readonly serverUrl: string;
+  readonly token: string;
+}
+
+interface EspnMore {
+  readonly name: string | null;
+  readonly draftAt: number | null;
+}
+
+/** Name and draft date from the copy kept for practice drafts, by league. */
+async function espnMore(at: Server): Promise<ReadonlyMap<string, EspnMore>> {
+  const found = await request<unknown>(
+    at.fetch,
+    at.serverUrl,
+    at.token,
+    "/api/v1/practice/espn-leagues",
+    async (answer) => (answer.status === 200 ? answer.json() : []),
+    LOAD_TIMEOUT_MS,
+  );
+  const more = new Map<string, EspnMore>();
+  for (const one of Array.isArray(found) ? found : []) {
+    const { leagueId, name, draftDate } = (one ?? {}) as Record<string, unknown>;
+    if (typeof leagueId !== "string") continue;
+    const said = typeof name === "string" ? name.trim() : "";
+    more.set(leagueId, {
+      name: said === "" || said === `ESPN league ${leagueId}` ? null : said,
+      draftAt: typeof draftDate === "number" ? draftDate : null,
+    });
+  }
+  return more;
+}
+
+async function espnLeagues(at: Server): Promise<MyLeagues> {
+  const kept = await loadEspnLeagues(at.fetch, at.serverUrl, at.token);
+  if (kept.kind === "needs-key") return { leagues: [], failed: [], needsKey: kept };
+  if (kept.kind !== "ok") return { leagues: [], failed: ["espn"], needsKey: null };
+  const more = kept.leagues.length > 0 ? await espnMore(at) : new Map<string, EspnMore>();
+  const leagues = kept.leagues.map((l) => ({
+    platform: "espn" as const,
+    leagueId: l.leagueId,
+    name: more.get(l.leagueId)?.name ?? `ESPN league ${l.leagueId}`,
+    username: null,
+    undrafted: l.drafted === false,
+    draftAt: more.get(l.leagueId)?.draftAt ?? null,
+    over: l.seasonOver,
+    readAt: l.readAt,
+  }));
+  return { leagues, failed: [], needsKey: null };
+}
+
+async function sleeperLeagues(at: Server, username: string | null): Promise<MyLeagues> {
+  if (username === null || username === "") return { leagues: [], failed: [], needsKey: null };
+  const found = await loadUserLeagues(at.fetch, at.serverUrl, at.token, username);
+  if (found.kind === "needs-key") return { leagues: [], failed: [], needsKey: found };
+  if (found.kind !== "ok") return { leagues: [], failed: ["sleeper"], needsKey: null };
+  const leagues = found.leagues.map((l) => ({
+    platform: "sleeper" as const,
+    leagueId: l.leagueId,
+    name: l.name,
+    username,
+    undrafted: l.status === "pre_draft" || l.status === "drafting",
+    draftAt: null, // the list does not say when
+    over: l.status === "complete",
+    readAt: null,
+  }));
+  return { leagues, failed: [], needsKey: null };
+}
+
+/** Both sites' lists. One that fails leaves the other's leagues in place. Never throws. */
+export async function loadMyLeagues(at: Server, username: string | null): Promise<MyLeagues> {
+  const [sleeper, espn] = await Promise.all([sleeperLeagues(at, username), espnLeagues(at)]);
+  return {
+    leagues: [...sleeper.leagues, ...espn.leagues],
+    failed: [...sleeper.failed, ...espn.failed],
+    needsKey: sleeper.needsKey ?? espn.needsKey,
+  };
+}
+
+/** What a league's two answers come to. */
+export type LeagueWeek =
+  | {
+      readonly kind: "ok";
+      readonly work: Work;
+      /** The part that didn't load, if one is missing. */
+      readonly missing: "lineup" | "waiver moves" | null;
+    }
+  /** Nothing to act on: last week's ESPN read, or a season that hasn't begun. */
+  | { readonly kind: "quiet"; readonly message: string }
+  | { readonly kind: "over" }
+  /** Too many tries: asked again by itself in a minute. */
+  | { readonly kind: "busy" }
+  | { readonly kind: "needs-key"; readonly wrongKey: boolean }
+  | { readonly kind: "problem"; readonly message: string };
+
+const isBusy = (one: LoadedLineup | Loaded): boolean =>
+  one.kind === "problem" && one.message === TOO_MANY;
+
+export function weekFrom(lineup: LoadedLineup, advice: Loaded): LeagueWeek {
+  if (isBusy(lineup) || isBusy(advice)) return { kind: "busy" };
+  for (const one of [lineup, advice]) {
+    if (one.kind === "needs-key") return one;
+    if (one.kind === "stale") {
+      return one.over === true ? { kind: "over" } : { kind: "quiet", message: one.message };
+    }
+  }
+  if (lineup.kind === "problem" && advice.kind === "problem") return lineup;
+  return {
+    kind: "ok",
+    work: workOut(lineup, advice),
+    missing: lineup.kind !== "ok" ? "lineup" : advice.kind !== "ok" ? "waiver moves" : null,
+  };
+}
+
+/** One league's week, asked as its own This week page asks. Never throws. */
+export async function loadWeek(at: Server, league: MyLeague): Promise<LeagueWeek> {
+  const { fetch, serverUrl, token } = at;
+  const { platform, leagueId, username } = league;
+  const [lineup, advice] = await Promise.all([
+    loadLineup(fetch, serverUrl, token, platform, leagueId, username),
+    platform === "espn" || username === null
+      ? loadEspnAdvice(fetch, serverUrl, token, leagueId)
+      : loadAdvice(fetch, serverUrl, token, leagueId, username),
+  ]);
+  return weekFrom(lineup, advice);
+}
+
+/** The first kickoff a lineup change has to be made before (ms), `null` without one. */
+export function firstLock(lineup: LineupOut | null): number | null {
+  if (lineup === null) return null;
+  const players = [
+    ...lineup.holes.flatMap((h) => [h.player, ...(h.fix === null ? [] : swapPlayers(h.fix))]),
+    ...lineup.changes.flatMap(swapPlayers),
+  ];
+  const at = deadline(players);
+  return at === null ? null : Date.parse(at);
+}
+
+/** Leagues with something to do first, the one that locks first on top; then the ones not
+ * known yet or unreadable, the ones that are set, and those that haven't drafted. */
+function place(league: MyLeague, week: LeagueWeek | null): readonly [number, number] {
+  if (league.undrafted) return [3, league.draftAt ?? Infinity];
+  if (week?.kind !== "ok") return [1, 0];
+  const { work } = week;
+  if (work.count > 0) return [0, firstLock(work.mine) ?? Infinity];
+  return [allSet(work) ? 2 : 1, 0];
+}
+
+export function inOrder(
+  leagues: readonly MyLeague[],
+  weekOf: (league: MyLeague) => LeagueWeek | null,
+): readonly MyLeague[] {
+  return leagues
+    .map((league, i) => ({ league, i, at: place(league, weekOf(league)) }))
+    .sort((a, b) => a.at[0] - b.at[0] || compare(a.at[1], b.at[1]) || a.i - b.i)
+    .map((one) => one.league);
+}
+
+/** Infinity - Infinity is not a number, so times are compared, not subtracted. */
+const compare = (a: number, b: number): number => (a === b ? 0 : a < b ? -1 : 1);
+
+/** "All set" is said only where the league's own page says "Nothing to do right now". */
+export const allSet = (work: {
+  readonly mine: LineupOut | null;
+  readonly theirs: WaiverAdvice | null;
+  readonly count: number;
+}): boolean => nothingToDo(work.mine, work.theirs, work.count);

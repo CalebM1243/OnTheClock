@@ -25,16 +25,7 @@ import { NeedsKey } from "./NeedsKey";
 import { Sure } from "./Sure";
 import { About } from "../site/About";
 import { Stale } from "./Stale";
-import {
-  changeCount,
-  irJobs,
-  LEAGUE_OVER,
-  lineupJobs,
-  nothingToDo,
-  pickupJobs,
-  type Job,
-  type Pickups,
-} from "./this-week";
+import { LEAGUE_OVER, nothingToDo, workOut, type Job, type Pickups, type Work } from "./this-week";
 import { SEASON_OVER_START } from "./season-over";
 import type { LeagueTab, TabProps } from "./types";
 import { WEEK_CSS } from "./week.styles";
@@ -399,32 +390,6 @@ function AboutWeek(props: Parameters<typeof Foot>[0]): JSX.Element {
     </About>
   );
 }
-
-const weekOf = (mine: LineupOut | null, theirs: WaiverAdvice | null): number | undefined =>
-  (mine ?? theirs)?.week;
-
-/** What the two answers come to, so far. */
-function workOut(lineup: LoadedLineup | null, advice: Loaded | null) {
-  const mine = lineup?.kind === "ok" ? lineup.lineup : null;
-  const theirs = advice?.kind === "ok" ? advice.advice : null;
-  const jobs = mine === null ? [] : lineupJobs(mine, theirs);
-  const ir = theirs === null ? [] : irJobs(theirs);
-  // A pickup is checked against the lineup changes, so it waits for the lineup's answer.
-  const picked = theirs !== null && lineup !== null ? pickupJobs(theirs, mine) : null;
-  return {
-    mine,
-    theirs,
-    picked,
-    changes: mine === null ? 0 : changeCount(mine),
-    ir,
-    jobs,
-    count: ir.length + jobs.length + (picked?.pickups.length ?? 0),
-    week: weekOf(mine, theirs),
-    waiting: theirs !== null && lineup === null,
-  };
-}
-
-type Work = ReturnType<typeof workOut>;
 
 export function ThisWeekView(props: {
   readonly lineup: LoadedLineup | null;

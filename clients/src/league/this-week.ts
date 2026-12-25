@@ -18,6 +18,8 @@ import type {
   WaiverMove,
   WaiverStream,
 } from "../core/api.gen";
+import type { LoadedLineup } from "./lineup-load";
+import type { Loaded } from "./load";
 import type { PicPlayer } from "../ui/PlayerPic";
 import { shownPoints } from "./counted";
 import { dayAndTime, deadline, swapPlayers } from "./Lineup";
@@ -391,3 +393,29 @@ export function nothingToDo(
   const quiet = lineup.best.length > 0 && lineup.startersKnown;
   return quiet && advice.lockHold === "" && advice.guillotine?.over !== true;
 }
+
+const weekOf = (mine: LineupOut | null, theirs: WaiverAdvice | null): number | undefined =>
+  (mine ?? theirs)?.week;
+
+/** What the two answers come to, so far. */
+export function workOut(lineup: LoadedLineup | null, advice: Loaded | null) {
+  const mine = lineup?.kind === "ok" ? lineup.lineup : null;
+  const theirs = advice?.kind === "ok" ? advice.advice : null;
+  const jobs = mine === null ? [] : lineupJobs(mine, theirs);
+  const ir = theirs === null ? [] : irJobs(theirs);
+  // A pickup is checked against the lineup changes, so it waits for the lineup's answer.
+  const picked = theirs !== null && lineup !== null ? pickupJobs(theirs, mine) : null;
+  return {
+    mine,
+    theirs,
+    picked,
+    changes: mine === null ? 0 : changeCount(mine),
+    ir,
+    jobs,
+    count: ir.length + jobs.length + (picked?.pickups.length ?? 0),
+    week: weekOf(mine, theirs),
+    waiting: theirs !== null && lineup === null,
+  };
+}
+
+export type Work = ReturnType<typeof workOut>;
