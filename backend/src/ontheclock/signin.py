@@ -174,7 +174,7 @@ class SignIn:
     # ------------------------------------------------------------------ starting
 
     def start_web(
-        self, next_path: str | None, tag: str | None = None, address: str = ""
+        self, next_path: str | None, address: str = "", tag: str | None = None
     ) -> tuple[str, str]:
         """A browser sign-in: Google's address to send it to, and the value of the
         flow cookie to set on it."""
