@@ -15,11 +15,13 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fastapi.responses import StreamingResponse
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
 from ontheclock.accounts import AccountStore
 from ontheclock.adapters.espn.history import EspnPastSeason, past_season_draft
+from ontheclock.api.admin import export_imports
 from ontheclock.api.imports import keep_history
 from ontheclock.api.share import NOT_SAVED
 from ontheclock.config import Settings
@@ -981,3 +983,15 @@ def test_a_draft_from_a_newer_version_does_not_stop_the_server(tmp_path: Path) -
         health = api.get("/healthz").json()
     assert health["status"] == "ok"
     assert health["data"] == "ok"  # not moved aside as damaged
+
+
+def test_the_export_is_sent_in_pieces(store: ImportStore) -> None:
+    store.add("1", "espn", LEAGUE, [draft("2025"), draft("2026")])
+    answer = export_imports(store)
+    assert isinstance(answer, StreamingResponse)  # not one body holding every draft
+
+    async def pieces() -> list[str]:
+        return [str(piece) async for piece in answer.body_iterator]
+
+    sent = asyncio.run(pieces())
+    assert [CorpusDraft.model_validate_json(line).season for line in sent] == ["2025", "2026"]
