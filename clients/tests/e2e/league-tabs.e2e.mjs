@@ -168,8 +168,10 @@ async function slowAnswers(browser, base, anchoring) {
     await tab(page, "Lineup");
     const lineup = await rests();
     check(near(lineup, top), `${how}: so does Lineup after two quick taps (${lineup})`);
+    // The tap in between opens nothing when the next one comes before its page is drawn.
     await page.goBack();
-    await page.goBack();
+    const between = await page.evaluate(() => history.state["ontheclock-league-tab"]);
+    if (between !== "waivers") await page.goBack();
     const back = await rests();
     check(near(back, 900), `${how}: Back returns to the place left (${back}, want 900)`);
     await page.context().close();
