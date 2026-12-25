@@ -34,6 +34,13 @@ export const RECAP_CSS = `
   .otr-grid > .otr-award + .otr-award { border-top: 1px solid var(--ot-line); }
   .otr-grid > .otr-award .otr-winner { font-family: var(--ot-font); font-size: var(--ot-text-md); font-weight: 650; line-height: 1.25; }
 }
+.otr-recap { container-type: inline-size; }
+@container (max-width: 30em) { .otr-grid.otr-grid { grid-template-columns: minmax(0, 1fr); } }
+/* Large text: the number under the winner, or both are cut in the middle of words. */
+@container (max-width: 17em) {
+  .otr-award.otr-award:has(> .ots-team) { grid-template-columns: auto minmax(0, 1fr); }
+  .otr-award.otr-award > .ots-team ~ .otl-fig { grid-area: 3 / 2; text-align: left; }
+}
 .otr-recap .otl-note { color: var(--ot-muted); font-size: var(--ot-text-sm); margin: 0; }
 .otr-share { display: flex; align-items: center; gap: var(--ot-space-3); color: var(--ot-muted); font-size: var(--ot-text-sm); }
 `;

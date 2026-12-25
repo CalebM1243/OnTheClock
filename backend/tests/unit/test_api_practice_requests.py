@@ -116,6 +116,11 @@ def test_each_refusal_has_its_status(error: Exception, status: int, retry: str |
     assert (answer.headers or {}).get("Retry-After") == retry
 
 
+def test_a_size_the_models_lack_is_said_in_the_persons_words() -> None:
+    error = PredictionUnavailableError("drafts with 17 teams are not predicted yet (...)")
+    assert _refused(error).detail == "Practice takes leagues of 8 to 16 teams."
+
+
 def test_sleeper_failing_is_a_503() -> None:
     answer = _refused(PlatformUnavailableError("down"))
     assert answer.status_code == 503

@@ -43,8 +43,8 @@ describe("a playoff game once it is decided", () => {
     const card = container.querySelector(".otl-match");
     return {
       title: card?.hasAttribute("data-title"),
-      words: container.querySelector(".otl-odds-line")?.textContent,
-      lead: container.querySelector(".otl-odds-line strong")?.textContent,
+      words: container.querySelector(".otl-odds-said")?.textContent,
+      lead: container.querySelector(".otl-odds-said strong")?.textContent,
     };
   };
 

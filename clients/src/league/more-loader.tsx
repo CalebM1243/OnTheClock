@@ -13,7 +13,8 @@ import { CHECK_INTERNET } from "../site/ask-again";
 import { Problem } from "../site/Problem";
 import { Loading } from "./Loading";
 import type { AllLeaguesProps } from "./AllLeagues";
-import type { ChooserProps } from "./LeagueChooser";
+import type { LeagueSheetProps } from "./LeagueSheet";
+import { MoreHome } from "./more-home";
 import type { MoreId } from "./more-meta";
 import type { LeagueTab, TabProps } from "./types";
 
@@ -138,7 +139,7 @@ function part<T>(bring: () => Promise<T>, cssOf: (loaded: T) => string) {
       );
     return { here: null, wait };
   };
-  return { load, useIt };
+  return { load, useIt, ifLoaded: (): T | null => here };
 }
 
 const more = part<Pages>(
@@ -161,6 +162,7 @@ const WHAT: Record<MoreId, string> = {
   whatif: "the what if page",
   regret: "lineup regret",
   recap: "the season recap",
+  story: "the week recap",
   managers: "the managers page",
   draft: "draft vs reality",
 };
@@ -170,7 +172,8 @@ export function MorePage(props: TabProps & { readonly page: MoreId }): JSX.Eleme
   const { page, ...shared } = props;
   const it = more.useIt(WHAT[page]);
   // Called, not mounted: pages that share a component keep its state between them.
-  return it.here !== null ? it.here[page].panel(shared) : it.wait;
+  if (it.here === null) return it.wait;
+  return <MoreHome.Provider value={shared}>{it.here[page].panel(shared)}</MoreHome.Provider>;
 }
 
 const allLeagues = part(
@@ -179,19 +182,28 @@ const allLeagues = part(
 );
 export const loadAllLeagues = allLeagues.load;
 
+/** Read everything again. Where the page of all leagues never loaded, nothing is kept. */
+export const forgetAllLeagues = (): void => allLeagues.ifLoaded()?.forgetWeeks();
+
 /** The page of all leagues, for someone in two or more. */
 export function AllLeaguesPage(props: AllLeaguesProps): JSX.Element {
   const it = allLeagues.useIt("your leagues");
   return it.here !== null ? <it.here.AllLeagues {...props} /> : it.wait;
 }
 
-const switcher = part(
-  () => import("./Switcher"),
-  () => "",
+const sheet = part(
+  () => import("./LeagueSheet"),
+  () => "", // in the list itself
 );
+export const loadLeagueSheet = sheet.load;
 
-/** What "Switch league" opens: every league in one list, and "Add a league". */
-export function SwitcherLater(props: ChooserProps): JSX.Element {
-  const it = switcher.useIt("your leagues");
-  return it.here !== null ? <it.here.Switcher {...props} /> : it.wait;
+/** What "Switch league" opens over the page: every league in one list, and "Add a league". */
+export function LeagueSheetLater(props: LeagueSheetProps): JSX.Element {
+  const it = sheet.useIt("your leagues");
+  if (it.here !== null) return <it.here.LeagueSheet {...props} />;
+  return (
+    <div id="otl-chooser" class="ots-card">
+      {it.wait}
+    </div>
+  );
 }

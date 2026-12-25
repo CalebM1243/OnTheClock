@@ -3,7 +3,7 @@
 import type { JSX } from "preact";
 
 import { DraftVsReality } from "./DraftVsReality";
-import { loadChoice, type Platform } from "./load";
+import { usernameFor, type Platform } from "./load";
 import { MORE } from "./more-meta";
 import { NoLeague, useChosenLeague } from "./Moves";
 import { PicturesFrom } from "./pics";
@@ -34,17 +34,14 @@ export function MovesPanel(
       />
     );
   }
-  const shared = { serverUrl, fetch, token, platform, leagueId, onKey: props.onKey };
+  const username = platform === "sleeper" ? usernameFor(props.storage, leagueId) : undefined;
+  const shared = { serverUrl, fetch, token, platform, leagueId, onKey: props.onKey, username };
   return (
     <PicturesFrom platform={platform}>
       {props.as === "draft" ? (
         <DraftVsReality {...shared} />
       ) : (
-        <Transactions
-          {...shared}
-          as={props.as}
-          username={platform === "sleeper" ? loadChoice(props.storage)?.username : undefined}
-        />
+        <Transactions {...shared} as={props.as} />
       )}
     </PicturesFrom>
   );

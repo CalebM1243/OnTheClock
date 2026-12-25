@@ -110,7 +110,9 @@ describe("every saved key", () => {
   it("is either cleared with the league or kept on purpose", () => {
     const used = new Set<string>();
     for (const file of sources("src")) {
-      for (const hit of readFileSync(file, "utf8").matchAll(/"(ontheclock\.[A-Za-z.-]+\.v\d+)"/g)) {
+      for (const hit of readFileSync(file, "utf8").matchAll(
+        /"(ontheclock\.(?:[A-Za-z.-]+\.v\d+|league\.sleeperUser))"/g,
+      )) {
         used.add(hit[1] ?? "");
       }
     }

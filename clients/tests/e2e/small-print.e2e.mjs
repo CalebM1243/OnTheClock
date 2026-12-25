@@ -104,6 +104,8 @@ async function main() {
         await page.reload();
         for (const [tab, limit] of LIMITS) {
             await page.getByRole("button", { name: tab, exact: true }).first().click();
+            // The tab answers the tap before its page is drawn: not the last tab's fold.
+            await page.locator("h1").filter({ hasText: tab }).waitFor();
             await page.locator(".ots-about").first().waitFor();
             // Count the page as it stays, not while it still looks for a pickup or the alerts.
             await page.waitForLoadState("networkidle");

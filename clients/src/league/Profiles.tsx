@@ -305,33 +305,35 @@ function ManagerTable(props: ProfilesProps): JSX.Element {
   );
   return (
     <>
-      <table class="otl-table otl-mgr">
-        <thead>
-          <tr>
-            {head("team", "Team", false)}
-            {columns.map((column) => head(column.id, column.head, column.folded))}
-            {regrets && (
-              <th scope="col" data-folded="">
-                Biggest drop regret
+      <div class="otl-scroll">
+        <table class="otl-table otl-mgr">
+          <thead>
+            <tr>
+              {head("team", "Team", false)}
+              {columns.map((column) => head(column.id, column.head, column.folded))}
+              {regrets && (
+                <th scope="col" data-folded="">
+                  Biggest drop regret
+                </th>
+              )}
+              <th scope="col" data-phone="">
+                <span class="otl-sr">More</span>
               </th>
-            )}
-            <th scope="col" data-phone="">
-              <span class="otl-sr">More</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {sorted(props, sort).map((profile) => (
-            <Manager
-              key={profile.team}
-              profile={profile}
-              name={props.label(profile.team)}
-              columns={columns}
-              regrets={regrets}
-            />
-          ))}
-        </tbody>
-      </table>
+            </tr>
+          </thead>
+          <tbody>
+            {sorted(props, sort).map((profile) => (
+              <Manager
+                key={profile.team}
+                profile={profile}
+                name={props.label(profile.team)}
+                columns={columns}
+                regrets={regrets}
+              />
+            ))}
+          </tbody>
+        </table>
+      </div>
       {bare.length > 0 && <p class="otl-note">{bare.map((c) => c.none).join(" ")}</p>}
     </>
   );

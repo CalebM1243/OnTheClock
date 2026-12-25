@@ -4,12 +4,13 @@
  * nothing. It gives no advice of its own. Loaded with `import()` by Tap.tsx, never by a page.
  */
 import type { JSX } from "preact";
-import { useEffect, useLayoutEffect, useRef } from "preact/hooks";
+import { useEffect, useRef } from "preact/hooks";
 
 import { injuryView } from "../core/injury";
 import type { Platform } from "../league/load";
 import { browserTabHistory, type TabHistory } from "../league/tab-history";
 import { Icon } from "../site/Icon";
+import { showDialog, type Slide, useOverPage, useSlide } from "../site/over-page";
 import { PlayerPic } from "../ui/PlayerPic";
 import { teamWash } from "../ui/team-colors";
 import { SHEET_CSS } from "./styles";
@@ -55,93 +56,27 @@ function keepInWindow(dialog: HTMLElement | null): void {
   dialog.style.setProperty("top", `${Math.round(top)}px`);
 }
 
-/** The sheet as a real dialog: focus goes in and comes back, Escape closes it, the page
- * behind stays still, and the phone's Back button closes it rather than the page. `close`
- * takes what to do once it is gone. */
+/** Where the sheet stands, and how it opens and closes (site/over-page.ts). */
 function useSheet(props: SheetProps) {
-  const { onClose } = props;
   // These pages keep no tab history; Back still closes the view.
   const own = useRef<TabHistory | undefined>(undefined);
   own.current ??= browserTabHistory(window);
-  const tabHistory = own.current;
-  const box = useRef<HTMLDialogElement>(null);
-  const after = useRef<(() => void) | null>(null);
-  const back = useRef<(() => void) | null>(null);
-  useLayoutEffect(() => {
-    // Below the site's menu, or on the draft page below the clock, which stays in view.
-    const above = props.place === "rail" ? ".otc-clock" : ".ots-header";
-    const menu = document.querySelector(above)?.getBoundingClientRect().bottom ?? 0;
-    box.current?.style.setProperty("--otv-top", `${Math.max(0, Math.round(menu))}px`);
-    const { from } = props;
-    const dialog = box.current;
-    if (dialog?.showModal) dialog.showModal();
-    else dialog?.setAttribute("open", "");
-    // Once it is open: only then does it have a width.
-    if (props.place === "left") besideRow(dialog, from);
-    keepInWindow(dialog);
-    return () => {
-      dialog?.close?.();
-      from.focus({ preventScroll: true });
-    };
-  }, []);
-  const gone = (): void => {
-    const next = after.current;
-    onClose();
-    next?.();
-  };
-  const latest = useRef(gone);
-  latest.current = gone;
-  // Before the first paint, so there is no moment in which Back would leave the page.
-  useLayoutEffect(() => {
-    const over = tabHistory?.over?.(() => latest.current());
-    back.current = over?.back ?? null;
-    return over?.stop;
-  }, [tabHistory]);
-  const close = (next?: () => void): void => {
-    if (after.current !== null) return; // already on its way out
-    after.current = next ?? (() => undefined);
-    if (back.current === null) gone();
-    else back.current();
-  };
-  return { box, close };
-}
-
-interface Slide {
-  readonly onPointerDown: (event: PointerEvent) => void;
-  readonly onPointerMove: (event: PointerEvent) => void;
-  readonly onPointerUp: () => void;
-  readonly onPointerCancel: () => void;
-}
-
-/** How far down the phone's sheet is pulled before letting go closes it. */
-const FAR_ENOUGH = 80;
-
-/** Pulling the sheet's head down on a phone slides it away; let go early, it stays. */
-function useSlide(box: { readonly current: HTMLDialogElement | null }, onAway: () => void): Slide {
-  const from = useRef<number | null>(null);
-  const by = useRef(0);
-  const move = (px: number): void => {
-    by.current = px;
-    box.current?.style.setProperty("transform", px === 0 ? "" : `translateY(${px}px)`);
-  };
-  const drop = (): void => {
-    from.current = null;
-    move(0);
-  };
-  return {
-    onPointerDown: (event) => {
-      if (event.pointerType !== "touch" || globalThis.innerWidth >= 700) return;
-      from.current = event.clientY;
+  return useOverPage({
+    tabHistory: own.current,
+    from: props.from,
+    onClose: props.onClose,
+    show: (dialog) => {
+      // Shown first, then measured: the other way round the whole page is laid out twice
+      // before the sheet can move (30 ms and more on a phone). Nothing is painted between.
+      showDialog(dialog);
+      // Below the site's menu, or on the draft page below the clock, which stays in view.
+      const above = props.place === "rail" ? ".otc-clock" : ".ots-header";
+      const menu = document.querySelector(above)?.getBoundingClientRect().bottom ?? 0;
+      dialog?.style.setProperty("--otv-top", `${Math.max(0, Math.round(menu))}px`);
+      if (props.place === "left") besideRow(dialog, props.from);
+      keepInWindow(dialog);
     },
-    onPointerMove: (event) => {
-      if (from.current !== null) move(Math.max(0, event.clientY - from.current));
-    },
-    onPointerUp: () => {
-      if (by.current > FAR_ENOUGH) onAway();
-      else drop();
-    },
-    onPointerCancel: drop,
-  };
+  });
 }
 
 function Injury({ status }: { readonly status: string | null }): JSX.Element | null {

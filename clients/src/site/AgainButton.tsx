@@ -44,6 +44,12 @@ function heading(around: readonly Element[]): HTMLElement | null {
   return null;
 }
 
+/** For a button that goes away with its box: the keyboard goes on from the page's heading. */
+export function focusHeading(): void {
+  const found = heading([document.body]);
+  if (found !== null) put(found);
+}
+
 let stop: (() => void) | null = null;
 
 function keep(what: string, around: readonly Element[]): void {

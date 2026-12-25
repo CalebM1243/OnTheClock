@@ -6,13 +6,17 @@ position or points here, so no advice does either."""
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any
+from typing import Any, cast
 
 from fastapi import FastAPI
 from pydantic import BaseModel
 
 from ontheclock.adapters.espn.players import SleeperPlayer
 from ontheclock.sessions.espn_players import SleeperPlayerList
+from ontheclock.waivers.defenders import Defender
+
+UNKNOWN_PLAYER = "A player we don't know yet"
+"""Shown for a player neither the projections nor the list can name, never his number."""
 
 
 def listed_players(app: FastAPI) -> Mapping[str, SleeperPlayer]:
@@ -21,10 +25,15 @@ def listed_players(app: FastAPI) -> Mapping[str, SleeperPlayer]:
     return (None if held is None else held.positions()) or {}
 
 
+DEFENDER = "Defender"
+"""What a defender is called until (or unless) Sleeper's list has his name."""
+
+
 def with_names[T](answer: T, listed: Mapping[str, SleeperPlayer]) -> T:
     """``answer`` with a name and club for every player in it who carries his id for a
-    name; the same object when there is none."""
-    return answer if not listed else _named(answer, listed)
+    name (:data:`UNKNOWN_PLAYER` for a number nobody knows); the same object when there is
+    none."""
+    return cast(T, _named(answer, listed))
 
 
 def _named(value: Any, listed: Mapping[str, SleeperPlayer]) -> Any:
@@ -35,12 +44,41 @@ def _named(value: Any, listed: Mapping[str, SleeperPlayer]) -> Any:
         return value
     changed: dict[str, Any] = {}
     player_id = getattr(value, "player_id", None)
-    if isinstance(player_id, str) and getattr(value, "name", None) == player_id:
+    name = getattr(value, "name", None)
+    if isinstance(player_id, str) and name in (player_id, DEFENDER):
         player = listed.get(player_id)
         if player is not None and player.name:
             changed = {"name": player.name, "team": player.team}
+        elif name == player_id and player_id.isdecimal():
+            changed = {"name": UNKNOWN_PLAYER}
     for field in type(value).model_fields:
         old = getattr(value, field)
         if (new := _named(old, listed)) is not old:
+            changed[field] = new
+    return value.model_copy(update=changed) if changed else value
+
+
+def with_defenders[T](answer: T, defenders: Mapping[str, Defender]) -> T:
+    """``answer`` with the position and club of every defender in it who has no position
+    (we don't rate him); the same object when there is none."""
+    return answer if not defenders else _placed(answer, defenders)
+
+
+def _placed(value: Any, defenders: Mapping[str, Defender]) -> Any:
+    if isinstance(value, list):
+        placed = [_placed(v, defenders) for v in value]
+        return placed if any(a is not b for a, b in zip(placed, value, strict=True)) else value
+    if not isinstance(value, BaseModel):
+        return value
+    changed: dict[str, Any] = {}
+    player_id = getattr(value, "player_id", None)
+    known = defenders.get(player_id) if isinstance(player_id, str) else None
+    if known is not None and getattr(value, "position", "") is None:
+        changed = {"position": known.position, "team": known.team, "injury": known.injury}
+        if getattr(value, "name", None) in (player_id, DEFENDER):
+            changed["name"] = known.name
+    for field in type(value).model_fields:
+        old = getattr(value, field)
+        if (new := _placed(old, defenders)) is not old:
             changed[field] = new
     return value.model_copy(update=changed) if changed else value

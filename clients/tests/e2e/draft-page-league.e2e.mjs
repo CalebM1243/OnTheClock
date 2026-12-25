@@ -91,11 +91,17 @@ async function ownLeague(browser, base, saved) {
     await page.locator(".otd-setup").waitFor({ timeout: WAIT });
     return { context, page };
 }
+/** The button's own color: read after its fade, which starts from amber when a league arrives. */
 const background = (page, selector) =>
     page
         .locator(selector)
         .first()
-        .evaluate((e) => globalThis.getComputedStyle(e).backgroundColor);
+        .evaluate(async (e) => {
+            const style = globalThis.getComputedStyle(e);
+            void style.backgroundColor; // brings the page's styles up to date, so a due fade starts
+            await Promise.allSettled(e.getAnimations().map((fade) => fade.finished));
+            return style.backgroundColor;
+        });
 
 const browser = await chromium.launch({ executablePath: process.env.OTC_CHROMIUM });
 const server = await serve(join(root, "dist/dashboard"));
@@ -169,6 +175,12 @@ try {
         "ontheclock.league.v1": choice,
     });
     await own.page.locator(".otd-follow-league").waitFor({ timeout: WAIT });
+    // The Follow button fades from amber to plain when the link box's button appears.
+    await own.page.evaluate(async () => {
+        const submit = globalThis.document.querySelector("button[type=submit]");
+        void globalThis.getComputedStyle(submit).backgroundColor; // starts the fade, if due
+        await Promise.all(submit.getAnimations().map((fade) => fade.finished));
+    });
     const amber = await background(own.page, ".otd-follow-league");
     const plain = await background(own.page, "button[type=submit]");
     check(amber !== plain, "saved key and a league: the link box's button is not amber", plain);
