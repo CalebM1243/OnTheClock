@@ -34,6 +34,7 @@ import { DraftBox, FollowLeague, submitDraft, type ReadLeague } from "./league-d
 import { browserReadFeeds, useRefind, type DraftShape } from "./espn-refind";
 import { loadRemembered, saveRemembered, type Remembered, type TextStore } from "./remembered";
 import { signOutHere } from "../site/sign-out";
+import { noteSignedIn, wasSignedIn } from "../site/signed-in-note";
 import { keepScreenOn } from "./wakelock";
 
 export { loadRemembered, saveRemembered, type Remembered, type TextStore };
@@ -144,15 +145,21 @@ function TokenField(props: {
   );
 }
 
-/** Who this page follows drafts as: signed in, a way to sign in, or a key field. */
+/** Who this page follows drafts as: signed in, a way to sign in, or a key field. Until the
+ * server has said, neither is offered unless a key is kept here (#1498). */
 function Who(props: {
-  readonly account: Account | null;
+  readonly account: Account | null | undefined;
+  /** A place to keep for the sign-in button while the answer is out. */
+  readonly hold: boolean;
   readonly draftId: string | null;
   readonly token: string;
   readonly onToken: (token: string) => void;
   readonly onSignOut: () => void;
 }): JSX.Element {
   const { account } = props;
+  if (account === undefined && props.token === "") {
+    return props.hold ? <div class="otd-who-wait" aria-hidden="true" /> : <></>;
+  }
   if (account?.signedIn === true) {
     return (
       <p class="otd-who">
@@ -188,7 +195,7 @@ function Setup(props: {
   readonly readFeeds: ReadFeeds | undefined;
   readonly onFollowEspn: (found: EspnDraft, token: string) => void;
   readonly remembered: Remembered;
-  readonly account: Account | null;
+  readonly account: Account | null | undefined;
   readonly onGo: (draftId: string, token: string) => void;
   readonly onSignOut: () => void;
   readonly storage: TextStore;
@@ -242,6 +249,7 @@ function Setup(props: {
         <DraftBox value={draft} onInput={setDraft} />
         <Who
           account={props.account}
+          hold={!wasSignedIn(props.storage)}
           draftId={draftIdFromInput(draft)}
           token={token}
           onToken={setToken}
@@ -338,35 +346,49 @@ function run(client: ClientLike, store: DraftStore): () => void {
   };
 }
 
-/** Who is signed in: null until the server says (or for good, if it can't). */
+/** The page waits this long for the server to say who is signed in. */
+const WHO_MS = 4_000;
+
+/** Who is signed in: `undefined` while the server is being asked, null when it can't or
+ * won't say (the key field is the way in then). */
 function useAccount(
   loadAccount: AppProps["loadAccount"],
-): [Account | null, (change: (was: Account | null) => Account | null) => void] {
-  const [account, setAccount] = useState<Account | null>(null);
+  store: TextStore,
+): [Account | null | undefined, (change: AccountChange) => void] {
+  const [account, setAccount] = useState<Account | null | undefined>(
+    loadAccount === undefined ? null : undefined,
+  );
   useEffect(() => {
     if (loadAccount === undefined) return undefined;
     let live = true;
-    loadAccount().then(
-      (found) => {
-        if (live) setAccount(found);
-      },
-      () => undefined, // the server can't say: the key field stays
-    );
+    const unsaid = (): void => {
+      if (live) setAccount((was) => was ?? null);
+    };
+    const late = setTimeout(unsaid, WHO_MS);
+    loadAccount().then((found) => {
+      if (!live) return;
+      noteSignedIn(store, found.signedIn);
+      setAccount(found);
+    }, unsaid);
     return () => {
       live = false;
+      clearTimeout(late);
     };
-  }, [loadAccount]);
+  }, [loadAccount, store]);
   return [account, setAccount];
 }
+
+type AccountChange = (was: Account | null | undefined) => Account | null | undefined;
 
 /** End the session at the server, then show the page signed out (whatever it said). */
 async function signOutThen(
   signOut: AppProps["signOut"],
   store: TextStore,
-  setAccount: (change: (was: Account | null) => Account | null) => void,
+  setAccount: (change: AccountChange) => void,
 ): Promise<void> {
   await signOutHere(store, async () => signOut?.());
-  setAccount((was) => (was === null ? null : { ...was, signedIn: false, email: null }));
+  noteSignedIn(store, false);
+  setAccount((was) => (was ? { ...was, signedIn: false, email: null } : was));
 }
 
 /** What is remembered once the draft is followed under the id `to`, as the team in
@@ -541,7 +563,7 @@ export function App(props: AppProps): JSX.Element {
   // was sent should just work. Otherwise the person presses the button.
   const [following, setFollowing] = useState(named !== null);
   const [client, setClient] = useState<ClientLike | null>(null);
-  const [account, setAccount] = useAccount(props.loadAccount);
+  const [account, setAccount] = useAccount(props.loadAccount, props.storage);
   // Counts channels opened, so an answer about an earlier draft or team is dropped.
   const opened = useRef(0);
   const draftId = remembered.draftId;
