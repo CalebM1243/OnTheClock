@@ -537,6 +537,29 @@ def test_values_are_as_known_now_and_an_unmatched_player_takes_the_larger_number
     assert value.outlook("new1", 12, 9) == pytest.approx(later * 9)
 
 
+def _named_teams() -> dict[str, Any]:
+    teams = [{**t, "name": f"Club {t['id']}"} for t in REAL["teams"]]
+    return _snapshot(teams=teams)
+
+
+def test_ideas_and_the_trades_tab_give_a_team_the_same_name(sleeper: FakeSleeperAPI) -> None:
+    """Ideas are worked out from a copy of the read that keeps no names."""
+    with _api() as api:
+        answer = _ask(api, _named_teams())
+        assert answer.status_code == 200, answer.text
+        ideas = answer.json()["ideas"]
+        assert ideas
+        assert [i["label"] for i in ideas] == [f"Club {i['teamId']}" for i in ideas]
+        teams = api.get(f"{ROUTE}/trade-league").json()["teams"]
+        assert {i["teamId"]: i["label"] for i in ideas}.items() <= {
+            t["teamId"]: t["label"] for t in teams
+        }.items()
+    with _api() as api:
+        plain = _ask(api, _snapshot()).json()["ideas"]
+    # Only the names differ: the same trades, points and drops.
+    assert [i | {"label": ""} for i in ideas] == [i | {"label": ""} for i in plain]
+
+
 def test_two_espn_players_on_one_sleeper_player_and_who_is_projected() -> None:
     raw = _snapshot()
     snapshot = EspnWaiverSnapshot.model_validate(raw)

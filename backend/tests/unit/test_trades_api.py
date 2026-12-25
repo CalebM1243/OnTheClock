@@ -698,6 +698,28 @@ def test_a_player_the_league_no_longer_lists_keeps_the_name_saved_with_the_mark(
     assert by_id["gone2"].name == "gone2"  # nothing saved: the id, as before
 
 
+@pytest.mark.parametrize(
+    ("team", "saved", "shown"),
+    [
+        ("2", "Team 2", "Now"),  # marked while ideas still came without names
+        ("2", "", "Now"),
+        ("2", "Then", "Then"),  # as it was named when it was marked
+        ("2", "Team 3", "Team 3"),  # a name someone gave the team
+        ("9", "Team 9", "Team 9"),  # no longer in the league
+    ],
+)
+def test_an_offer_marked_without_the_teams_name_goes_by_the_leagues(
+    team: str, saved: str, shown: str
+) -> None:
+    from ontheclock.trades.offers import Offer, Status
+
+    league = make_league()
+    named = tuple(replace(t, label="Now") if t.team_id == "2" else t for t in league.teams)
+    offer = Offer("i" * 64, team, saved, ("r1",), ("r2",), 9, 1.0, -1.0, Status.OFFERED, AT)
+    [out] = trades_api.offers_out(replace(league, teams=named), [offer])
+    assert out.label == shown
+
+
 def test_the_names_saved_come_from_the_league_not_the_request(
     league: FakeSleeperAPI, tmp_path: Path
 ) -> None:
