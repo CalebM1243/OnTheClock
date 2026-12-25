@@ -29,7 +29,7 @@ import {
   type GoneHit,
 } from "../core/finder";
 import type { InjuryView } from "../core/injury";
-import { DIAGNOSTICS_AFTER_SECONDS, IF_GONE, auctionRow } from "../core/view";
+import { DIAGNOSTICS_AFTER_SECONDS, IF_GONE, pastRow } from "../core/view";
 import type {
   AdviceView,
   DynastyBanner,
@@ -508,7 +508,7 @@ function AuctionSearched(props: {
       {past === null ? (
         <NoMatch found={found.none} state={state} />
       ) : (
-        <FurtherDown past={past} state={state} listed={sheet.rows.length} />
+        <FurtherDown past={past} state={state} sheet={sheet} />
       )}
     </>
   );
@@ -517,14 +517,14 @@ function AuctionSearched(props: {
 function FurtherDown(props: {
   readonly past: Past;
   readonly state: FinderState;
-  readonly listed: number;
+  readonly sheet: AuctionView;
 }) {
   const { past, state } = props;
   const rows =
     past.kind === "found"
       ? past.rows
           .filter((option) => state.position === null || option.position === state.position)
-          .map((option) => auctionRow(option, new Map(), () => null))
+          .map((option) => pastRow(props.sheet.injured, option))
       : [];
   if (rows.length > 0) {
     return (
@@ -535,7 +535,7 @@ function FurtherDown(props: {
     );
   }
   const words = {
-    cannot: `Not among the ${props.listed} players listed here.`,
+    cannot: `Not among the ${props.sheet.rows.length} players listed here.`,
     looking: "Looking…",
     failed: "Couldn't look past the first players. Try again.",
     found: noMatchText(state),

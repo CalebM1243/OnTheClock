@@ -52,6 +52,22 @@ describe("the auction's finder past the first players", () => {
     expect(screen.getByText("Jalen Deep")).toBeTruthy();
   });
 
+  it("tags a hurt player found there", async () => {
+    const base = auctionState({ options: listed });
+    const advice = structuredClone(base.advice!) as any;
+    advice.injuries = { ...advice.injuries, "sleeper:z9": "Out" };
+    const view = buildView({ ...base, advice }, 7, NOW);
+    render(
+      <LookPastContext.Provider value={() => Promise.resolve([deep])}>
+        <Panel view={view} onChooseSlot={vi.fn()} onRetry={vi.fn()} />
+      </LookPastContext.Provider>,
+    );
+    type("deep");
+    await wait();
+    const row = screen.getByText("Jalen Deep").closest('[role="row"]')!;
+    expect(row.textContent).toMatch(/Out|O\b/);
+  });
+
   it("doesn't ask for two letters, or for a name the list holds", async () => {
     const look = vi.fn<LookPast>(() => Promise.resolve([]));
     render(panel(look));

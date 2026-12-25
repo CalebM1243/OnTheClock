@@ -229,6 +229,9 @@ export interface AuctionView {
   /** "This room pays about 25% over usual prices…" when its sales so far have run
    * well over or under the usual prices (the likely prices count it); else null. */
   readonly heat: string | null;
+  /** A row the server found past the list, with the status and club the list's rows get. */
+  /** For the rows found past the list: who carries a status tag. */
+  readonly injured: ReadonlyMap<string, InjuryView>;
   /** Most worth to the team first. */
   readonly rows: readonly AuctionRow[];
   /** Players to put up: the room will pay more for them than they are worth here. */
@@ -1378,7 +1381,7 @@ function optionTeam(option: Option, nflTeams: ReadonlyMap<string, string>): stri
   return option.nflTeam ?? nflTeams.get(option.playerId) ?? null;
 }
 
-export function auctionRow(
+function auctionRow(
   option: AuctionOption,
   nflTeams: ReadonlyMap<string, string>,
   injury: InjuryLookup,
@@ -1654,6 +1657,25 @@ function auctionItemsDropped(served: ServedAdvice): number {
   return typeof n === "number" && n > 0 ? n : 0;
 }
 
+/** A row the server found past the list, with its player's status tag. */
+export function pastRow(
+  injured: ReadonlyMap<string, InjuryView>,
+  option: AuctionOption,
+): AuctionRow {
+  return auctionRow(option, new Map(), () => injured.get(option.playerId) ?? null);
+}
+
+/** The status tag of everyone the advice has one for, listed or not. */
+function injuredPlayers(served: ServedAdvice): ReadonlyMap<string, InjuryView> {
+  const injury = injuryLookup(served);
+  return new Map(
+    Object.keys(served.injuries ?? {}).flatMap((id) => {
+      const view = injury(id);
+      return view === null ? [] : [[id, view] as const];
+    }),
+  );
+}
+
 /** An auction's advice: the person's budget, and each player's worth, likely price
  * and the most to bid. */
 function auctionView(
@@ -1709,6 +1731,7 @@ function auctionView(
       othersMaxBid: Number.isFinite(sheet.othersMaxBid) ? sheet.othersMaxBid : null,
       heat: heatLine(sheet.roomHeat),
       rows: rows.map(row),
+      injured: injuredPlayers(served),
       ...nominations(withoutTaken(sheet.nominate, fresh, taken).map(row), rows, row),
       nominateFirst: moment.myTurn,
       putUpWords: defenderNomination(
