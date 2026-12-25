@@ -407,6 +407,16 @@ export interface DraftPick {
   readonly roundPick: number;
 }
 
+export interface DraftReadingOut {
+  readonly at: string;
+  readonly picks: number;
+}
+
+export interface DraftReadingsOut {
+  readonly espn: DraftReadingOut | null;
+  readonly sleeper: DraftReadingOut | null;
+}
+
 export interface DraftReport {
   readonly divisions: number;
   readonly draftId: string;
@@ -862,12 +872,6 @@ export interface LastSaleOut {
   readonly yourBid: number | null;
 }
 
-export interface LeagueChoice {
-  readonly leagueId: string;
-  readonly platform: "sleeper" | "espn";
-  readonly username: string | null;
-}
-
 /**
  * What This week says of the week before, without the rest of its story.
  */
@@ -875,6 +879,12 @@ export interface LastWeekAnswer {
   readonly gotThrough: StoryGotThroughOut | null;
   readonly lastWeek: StoryLastWeekOut | null;
   readonly week: number | null;
+}
+
+export interface LeagueChoice {
+  readonly leagueId: string;
+  readonly platform: "sleeper" | "espn";
+  readonly username: string | null;
 }
 
 /**
@@ -2470,8 +2480,8 @@ export interface WaiverAdvice {
   readonly lookAgain: string | null;
   readonly moves: readonly WaiverMove[];
   readonly newsWindow: string | null;
-  readonly overRoster?: OverRosterOut;
   readonly notes?: readonly string[];
+  readonly overRoster?: OverRosterOut;
   readonly played: readonly string[];
   readonly projectionsAt: string | null;
   readonly refreshSeconds: number | null;

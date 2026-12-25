@@ -71,6 +71,10 @@ const league = (over) => ({
 });
 
 const state = { read: [league({})] };
+/** When the server says a draft room was last read on this account (#1358). */
+const NEVER = { espn: null, sleeper: null };
+const readOn = (at) => ({ espn: { at, picks: 24 }, sleeper: null });
+state.room = NEVER;
 async function visit(browser, base, device, today, store) {
     const context = await browser.newContext({
         ...device,
@@ -83,6 +87,7 @@ async function visit(browser, base, device, today, store) {
         const url = route.request().url();
         if (url.includes("/board/notes")) return route.fulfill({ json: [] });
         if (url.includes("/board?")) return route.fulfill({ json: BOARD });
+        if (url.endsWith("/account/draft-reading")) return route.fulfill({ json: state.room });
         if (url.endsWith("/practice/espn-leagues")) return route.fulfill({ json: state.read });
         return route.fulfill({ json: [] });
     });
@@ -126,6 +131,7 @@ try {
         ["1366 px", LAPTOP],
     ]) {
         state.read = [league({})];
+        state.room = NEVER;
         // First visit, 11 August: nothing printed, no practice.
         const first = await visit(browser, base, device, "2027-08-11T15:00:00Z");
         const row = await strip(first.page);
@@ -151,6 +157,11 @@ try {
             /No finished practice draft yet from pick 5/.test(said) &&
                 /Cheat sheet not printed yet/.test(said),
             `${name}: practice and the sheet are to do`,
+            said,
+        );
+        check(
+            /No ESPN draft room read on your account yet/.test(said),
+            `${name}: no draft room read yet is to do`,
             said,
         );
         check(
@@ -188,6 +199,7 @@ try {
         const done = { ...store, "ontheclock.ready.v1": JSON.stringify(ready) };
 
         // The day before, 26 August: everything done, the list is one line.
+        state.room = readOn("2027-08-24T15:00:00Z");
         const day = await visit(browser, base, device, "2027-08-26T15:00:00Z", done);
         await day.page.getByRole("button", { name: /All set/ }).waitFor({ timeout: WAIT });
         check(!(await isOpen(day.page)), `${name}: the list is closed when all is done`);

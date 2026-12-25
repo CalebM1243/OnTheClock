@@ -143,6 +143,12 @@ export function standInServer(recorded, options = {}) {
             response.end(JSON.stringify(options.me ?? { signedIn: false, google: false }));
             return;
         }
+        if (path === "/api/v1/account/draft-reading") {
+            // The "Get ready" line on the Draft page (issue #1358): no draft room read yet.
+            response.writeHead(200, { "content-type": "application/json" });
+            response.end(JSON.stringify({ espn: null, sleeper: null }));
+            return;
+        }
         if (path === "/api/v1/board/notes") {
             // The person's prep-board notes (api/board.py): one tag, for the panel's badge.
             response.writeHead(200, { "content-type": "application/json" });

@@ -26,6 +26,10 @@ SAID_IN_NOTICE: dict[str, tuple[str, ...]] = {
     "autopick-marks": ("you mark a team in a draft as on autopick", "nobody else's"),
     "board-notes": ("Notes and tags you put on players on the prep board",),
     "draft-rewinds": ("When you rewind one of your past drafts",),
+    "draft-reading": (
+        "the server notes when the extension last read a draft room",
+        "It is deleted after 400 days and with your account",
+    ),
     "claude-connector": ("the server keeps a list of the apps connected to the account",),
     "espn-league-copies": ("So that a server restart does not empty your League page",),
     "espn-lineups": ("lineup tab also keeps each team's starters and who plays whom this week",),

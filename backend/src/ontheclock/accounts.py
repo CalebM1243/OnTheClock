@@ -149,6 +149,13 @@ CREATE TABLE IF NOT EXISTS saved_leagues (
     account_id INTEGER PRIMARY KEY,
     choice TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS draft_readings (
+    account_id INTEGER NOT NULL,
+    platform TEXT NOT NULL,
+    at TEXT NOT NULL,
+    picks INTEGER NOT NULL,
+    PRIMARY KEY (account_id, platform)
+);
 CREATE TABLE IF NOT EXISTS account_features (
     account_id INTEGER NOT NULL,
     feature TEXT NOT NULL,
@@ -946,6 +953,45 @@ class AccountStore:
             self._erase_log()
         return gone
 
+    def save_draft_reading(
+        self, account_id: int, platform: str, at: datetime, picks: int, *, oldest: datetime
+    ) -> None:
+        """Keep the newest reading of a draft room for an account that still exists
+        (:mod:`ontheclock.draft_readings`), and drop every reading from before
+        ``oldest``. Nothing held in memory changes."""
+        with self._lock:
+            self._db.execute("DELETE FROM draft_readings WHERE at < ?", (_text(oldest),))
+            self._db.execute(
+                "INSERT OR REPLACE INTO draft_readings (account_id, platform, at, picks) "
+                "SELECT id, ?, ?, ? FROM accounts WHERE id = ?",
+                (platform, _text(at), picks, account_id),
+            )
+
+    def prune_draft_readings(self, oldest: datetime) -> int:
+        """Delete every account's readings from before ``oldest``."""
+        with self._writing() as db:
+            gone = db.execute("DELETE FROM draft_readings WHERE at < ?", (_text(oldest),)).rowcount
+        if gone:
+            self._erase_log()
+        return gone
+
+    def draft_readings(self, account_id: int) -> list[tuple[str, str, int]]:
+        """``(platform, at, picks)`` for each platform read for this account."""
+        with self._lock:
+            return self._db.execute(
+                "SELECT platform, at, picks FROM draft_readings WHERE account_id = ?",
+                (account_id,),
+            ).fetchall()
+
+    def forget_draft_readings(self, account_id: int) -> int:
+        with self._writing() as db:
+            gone = db.execute(
+                "DELETE FROM draft_readings WHERE account_id = ?", (account_id,)
+            ).rowcount
+        if gone:
+            self._erase_log()
+        return gone
+
     def delete(self, name: str) -> None:
         """The operator deletes an account. An invite-list entry the owner wrote stays
         (that is theirs to change); one the open door wrote goes with the account, since
@@ -958,6 +1004,7 @@ class AccountStore:
             db.execute("DELETE FROM sessions WHERE account_id = ?", (account_id,))
             db.execute("DELETE FROM account_features WHERE account_id = ?", (account_id,))
             db.execute("DELETE FROM saved_leagues WHERE account_id = ?", (account_id,))
+            db.execute("DELETE FROM draft_readings WHERE account_id = ?", (account_id,))
             db.execute("DELETE FROM accounts WHERE id = ?", (account_id,))
         self._erase_log()
 
@@ -978,6 +1025,7 @@ class AccountStore:
                 db.execute("DELETE FROM allowed_emails WHERE rowid = ?", (rowid,))
             db.execute("DELETE FROM account_features WHERE account_id = ?", (account_id,))
             db.execute("DELETE FROM saved_leagues WHERE account_id = ?", (account_id,))
+            db.execute("DELETE FROM draft_readings WHERE account_id = ?", (account_id,))
             db.execute("DELETE FROM accounts WHERE id = ?", (account_id,))
         self._erase_log()
         return DeletedAccount(sessions=sessions, invite_removed=rowid is not None)

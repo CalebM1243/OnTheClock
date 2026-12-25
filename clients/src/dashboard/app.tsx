@@ -36,6 +36,7 @@ import { DraftPlayers } from "../player/draft-players";
 import { SiteFooter } from "../ui/SiteNav";
 import { GoogleOrKey } from "../site/KeyForm";
 import { PageHeader } from "../site/PageHeader";
+import type { Readings } from "../site/draft-reading";
 import { startHref } from "../site/account-probe";
 import { GetReadyLineLater } from "../site/GetReadyLine";
 import { EspnDrafts, type EspnDraft, type ReadFeeds } from "./espn-drafts";
@@ -109,6 +110,8 @@ export interface AppProps {
   /** For reading a followed Sleeper draft here and handing it to the server
    * (page-feed.ts). Without it the server reads Sleeper itself. */
   readonly sleeperFeed?: PageFeedDeps;
+  /** Asks when draft rooms were last read on this account, for the "Get ready" line. */
+  readonly loadReadings?: (token: string) => Promise<Readings | undefined>;
   /** Reads the person's prep-board tags (badges in the panel); without it, none. */
   readonly loadTags?: (token: string) => Promise<readonly PlayerTag[] | null>;
 }
@@ -347,6 +350,7 @@ function Setup(props: {
   readonly readLeague: ReadLeague | undefined;
   readonly leagueId: string | null;
   readonly storage: TextStore;
+  readonly loadReadings: AppProps["loadReadings"];
   /** A league's number the person pasted before signing in. */
   readonly pasted?: string | null;
 }): JSX.Element {
@@ -356,6 +360,8 @@ function Setup(props: {
   const [reading, setReading] = useState(false);
   const signedIn = props.account?.signedIn === true;
   const sent = signedIn ? "" : token.trim();
+  // The key to ask our server with ("" for a sign-in), or null while there is no way in.
+  const way = signedIn || (sent !== "" && sent.length <= 512) ? sent : null;
   const league = useLeagueKind(props.storage);
   // A Sleeper league's own draft comes first: the ESPN note goes under the link box.
   const espn = <EspnDraftsFor setup={props} token={token} signedIn={signedIn} league={league} />;
@@ -386,14 +392,14 @@ function Setup(props: {
         }}
       >
         <p>Follow a draft from this device: who to take, and who will still be there.</p>
-        <GetReadyLineLater storage={props.storage} />
+        <GetReadyLineLater storage={props.storage} load={props.loadReadings} token={way} />
         <Place at="top" away={league?.platform === "sleeper"}>
           {espn}
         </Place>
         <FollowLeague
           leagueId={props.leagueId}
           token={sent}
-          ready={signedIn || (sent !== "" && sent.length <= 512)}
+          ready={way !== null}
           read={props.readLeague}
           onFollow={(draftId) => props.onGo(draftId, sent)}
         />
@@ -905,6 +911,7 @@ export function App(props: AppProps): JSX.Element {
         account={account}
         onSignOut={signOut}
         readLeague={props.readLeague}
+        loadReadings={props.loadReadings}
         leagueId={props.leagueId ?? null}
         pasted={pastedNumber(props.pasteFromAddress)}
         onGo={(nextDraft, token) => {

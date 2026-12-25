@@ -19,6 +19,7 @@ import { loadChoice, type LeagueFetch } from "../league/load";
 import { useLeagueForm } from "./league-form-later";
 import { useComeBack } from "./come-back";
 import { namedLeague } from "./named-league";
+import { useDraftReadings } from "./draft-reading";
 import { leftOf, readyFor, ReadyItems, ReadyTag } from "./GetReady";
 import { rememberRead } from "./last-read";
 import { loadReady, rememberFacts, setupItems, type Fix, type Item } from "./ready";
@@ -411,7 +412,11 @@ function useTodo(props: LeagueBarProps, offer: Offer | null, looked: number) {
   // A sheet printed or a practice finished on another page shows when the person is back.
   const back = useComeBack();
   const ready = useMemo(() => loadReady(storage), [storage, setup, looked, back]);
-  const list = readyFor({ setup, ready });
+  // Asked only for a chosen league: a typed one has no list to put the answer in.
+  const { fetch, serverUrl, token } = props;
+  const chosen = setup.source.kind !== "typed";
+  const readings = useDraftReadings(fetch, serverUrl, token, chosen);
+  const list = readyFor({ setup, ready, readings });
   // After the draft (or for typed settings) only what the settings themselves lack is left.
   const items: readonly Item[] =
     list?.items ?? setupItems(setup).filter((item) => item.mark === "todo");

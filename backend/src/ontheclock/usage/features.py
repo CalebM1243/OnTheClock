@@ -193,6 +193,7 @@ NOT_COUNTED: Mapping[tuple[str, str], str] = {
         "the account and its settings",
         "GET /access",
         "GET /account",
+        "GET /account/draft-reading",
         "DELETE /account",
         "GET /account/league",
         "PUT /account/league",

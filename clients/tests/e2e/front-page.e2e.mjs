@@ -425,14 +425,11 @@ async function main() {
         });
         linked.setDefaultTimeout(WAIT);
         run = await open(invited, linked, "/?draft=123456789");
-        await run.page
-            .getByText(/Connecting|Waiting|Opening|draft/i)
-            .first()
-            .waitFor();
+        await run.page.getByRole("heading", { name: "Sign in to follow this draft" }).waitFor();
         check(
             (await run.page.getByRole("heading", { name: /help you win your league/ }).count()) ===
                 0 && (await run.page.title()) === "Handcuff",
-            "a link to a draft opens the draft page",
+            "a link to a draft asks a signed-out visitor to sign in (#1382)",
         );
         check(
             run.requests.some((url) => DRAFT_CODE.test(url)),
