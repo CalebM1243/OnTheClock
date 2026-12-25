@@ -4,8 +4,9 @@
  * is ready when a button is tapped (browsers only share straight from a tap).
  */
 import type { ComponentChildren, JSX } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 
+import { browserTabHistory } from "../league/tab-history";
 import { HEIGHT, loadFonts, WIDTH, type Card } from "./canvas";
 import { canShareFile, downloadFile, shareFile } from "./hand-over";
 import { SHARE_STYLES } from "./styles";
@@ -114,16 +115,29 @@ function Buttons(props: { readonly made: Picture }): JSX.Element {
   );
 }
 
-/** A real dialog: focus moves in and Escape closes it. The button that opened it takes the
- * focus back (ShareButton.tsx). */
-function useDialog(): { readonly current: HTMLDialogElement | null } {
+/** A real dialog: focus moves in, Escape closes it, and so does the phone's Back button,
+ * which would otherwise leave the page under it. The button that opened it takes the focus
+ * back (ShareButton.tsx). */
+function useDialog(onClose: () => void) {
   const box = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
+  const back = useRef<(() => void) | undefined>(undefined);
+  const latest = useRef(onClose);
+  latest.current = onClose;
+  // Before the first paint, so there is no moment in which Back would leave the page.
+  useLayoutEffect(() => {
     const dialog = box.current;
     if (dialog?.showModal) dialog.showModal();
     else dialog?.setAttribute("open", "");
+    const over = browserTabHistory(window).over?.(() => latest.current());
+    back.current = over?.back;
+    return over?.stop;
   }, []);
-  return box;
+  const close = (): void => {
+    const leave = back.current;
+    back.current = undefined; // a second press has nothing left to close
+    leave?.();
+  };
+  return { box, close };
 }
 
 export function ShareSheet(props: {
@@ -131,7 +145,7 @@ export function ShareSheet(props: {
   readonly onClose: () => void;
   readonly children?: ComponentChildren;
 }): JSX.Element {
-  const box = useDialog();
+  const { box, close } = useDialog(props.onClose);
   const made = usePicture(props.card);
   return (
     <dialog
@@ -140,16 +154,16 @@ export function ShareSheet(props: {
       aria-labelledby="ots-cardshare-title"
       onCancel={(e) => {
         e.preventDefault();
-        props.onClose();
+        close();
       }}
       onKeyDown={(e) => {
-        if (e.key === "Escape") props.onClose();
+        if (e.key === "Escape") close();
       }}
     >
       <style>{SHARE_STYLES}</style>
       <div class="ots-cardshare-head">
         <h2 id="ots-cardshare-title">Share this card</h2>
-        <button type="button" class="ot-btn" onClick={props.onClose}>
+        <button type="button" class="ot-btn" onClick={close}>
           Close
         </button>
       </div>

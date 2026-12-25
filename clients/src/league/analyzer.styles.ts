@@ -43,7 +43,7 @@ export const ANALYZER_CSS = `
 .otl-tile-pick input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; scroll-margin: 16px 0 140px; z-index: 2; }
 .otl-tile-pick:focus-within:has(:focus-visible) { outline: 2px solid var(--ot-focus); outline-offset: 1px; }
 .otl-tile-pick .op-lead { margin: 0; } .otl-tile-pick .op-pic { --d: 48px; }
-.otl-tile-pick strong { font-size: var(--ot-text-xs); font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
+.otl-tile-pick strong { margin-inline: calc(-1 * var(--ot-space-1)); font-size: var(--ot-text-xs); font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
 .otl-tile-pick .op-meta { justify-content: center; gap: 0 var(--ot-space-1); font-size: var(--ot-text-xs); font-variant-numeric: tabular-nums; }
 .otl-tile-pick[data-chosen] { background: var(--ot-accent-bg); box-shadow: inset 0 0 0 2px var(--ot-accent-mark); }
 .otl-tile-pick[data-chosen]::after { content: ""; position: absolute; top: 8px; right: 8px; width: 20px; height: 20px; border-radius: 50%; background: conic-gradient(var(--ot-accent) 0 0); clip-path: circle(); }

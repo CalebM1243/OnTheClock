@@ -143,10 +143,10 @@ export const WEEK_CSS = `
 .otl-half-out .op-pic { --d: 28px; margin: 0 6px; filter: saturate(.35); opacity: .8; }
 .otl-half-out .op-logo { display: none; }
 .otl-half-out .otl-half-words { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 0 7px; }
-.otl-job-tags { box-sizing: border-box; flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: var(--ot-space-1); padding-left: 50px; }
+.otl-job-tags { box-sizing: border-box; flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: var(--ot-space-1); padding-left: 50px; }
 .otl-tag { display: inline-block; padding: 1px 7px; border: 0; border-radius: var(--ot-radius-sm); background: var(--ot-raised); color: var(--ot-text-2); font: inherit; font-size: var(--ot-text-xs); font-weight: 600; line-height: 1.5; white-space: nowrap; }
 .ots-frame .otl-job .otl-tag-tap { position: relative; z-index: 2; }
-.otl-tag-tap { margin: -12px 0; padding: 12px 0; border: 0; background: none; font: inherit; cursor: pointer; }
+.otl-tag-tap { display: flex; margin: -12px 0; padding: 12px 0; border: 0; background: none; font: inherit; cursor: pointer; }
 .otl-job-bys { box-sizing: border-box; flex: 1 0 100%; display: flex; flex-direction: column; gap: 2px; padding-left: 50px; }
 .otl-jobs { container-type: inline-size; }
 @container (min-width: 480px) {
@@ -186,6 +186,8 @@ export const WEEK_CSS = `
 .otl-starters[data-scores="true"] .otl-faces { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); row-gap: var(--ot-space-2); }
 .otl-starters[data-scores="true"] .otl-faces li { flex-direction: column; justify-content: flex-start; width: auto; height: auto; }
 .otl-starters[data-scores="true"] .op-pic, .otl-starters[data-scores="true"] .otl-nobody { --d: 44px; }
+/* The words stand in the middle under his face, clear of the ring around a change. */
+.otl-starters[data-scores="true"] .op-lead { margin: 0 0 4px; }
 .otl-starters[data-scores="true"] .op-logo { right: -4px; width: 18px; height: 18px; }
 .otl-face-score { display: flex; flex-direction: column; align-items: center; max-width: 100%; text-align: center; line-height: 1.2; }
 .otl-face-pts { font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; font-variant-numeric: tabular-nums; }
