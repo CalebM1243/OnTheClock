@@ -32,6 +32,19 @@ export const SAVED_LEAGUE_KEYS: readonly string[] = [
   TAB_LEAGUE_KEY,
 ];
 
+/** Changes each time a person is forgotten here (signing out, another key, a deleted account),
+ * so a window that slept through it can tell. It says nothing about anyone. */
+export const FORGOTTEN_KEY = "ontheclock.forgotten.v1";
+
+/** Which forgetting was the last here; a page compares it with the one it opened after. */
+export function lastForgotten(store: Pick<TextStore, "getItem">): string {
+  try {
+    return store.getItem(FORGOTTEN_KEY) ?? "";
+  } catch {
+    return ""; // blocked: nothing is kept, so nothing is forgotten
+  }
+}
+
 /** Forget that note in this tab. Never throws. */
 export function dropTabLeague(): void {
   try {
@@ -46,6 +59,11 @@ type Clearable = TextStore & { removeItem?(key: string): void };
 /** Forget the saved league. Never throws (blocked storage has nothing to forget). */
 export function clearSavedLeague(store: TextStore): void {
   dropTabLeague();
+  try {
+    store.setItem(FORGOTTEN_KEY, String(Number(lastForgotten(store)) + 1));
+  } catch {
+    // Blocked or full storage: the other windows go by the key and the sign-in note.
+  }
   const target = store as Clearable;
   for (const key of SAVED_LEAGUE_KEYS) {
     try {

@@ -9,7 +9,7 @@
  */
 import type { TextStore } from "../dashboard/remembered";
 import { SETUP_KEY } from "../site/league-setup";
-import { TAB_LEAGUE_KEY } from "../site/saved-league";
+import { lastForgotten, TAB_LEAGUE_KEY } from "../site/saved-league";
 import {
   ESPN_CHOICE_KEY,
   loadChoice,
@@ -120,9 +120,12 @@ export function tabLeague(page: Window, store: PageStore, reloaded: () => boolea
     // Blocked: a reload opens the saved league.
   }
   const mine = pageLeague(store, before);
+  const opened = lastForgotten(store);
   page.addEventListener("pagehide", () => {
     try {
-      keepForReload(mine, store, page.sessionStorage);
+      // Someone signed out since: this page's league was theirs.
+      if (lastForgotten(store) !== opened) page.sessionStorage.removeItem(TAB_LEAGUE_KEY);
+      else keepForReload(mine, store, page.sessionStorage);
     } catch {
       // Blocked or full: the same.
     }

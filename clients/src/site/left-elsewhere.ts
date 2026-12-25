@@ -5,6 +5,7 @@
  * it does for anyone signed out.
  */
 import { loadRemembered, REMEMBERED_KEY } from "../dashboard/remembered";
+import { dropTabLeague, FORGOTTEN_KEY, lastForgotten } from "./saved-league";
 import { SIGNED_IN_NOTE, wasSignedIn } from "./signed-in-note";
 
 interface Reads {
@@ -26,18 +27,28 @@ const whoIn = (store: Reads): Who => ({
 const left = (before: Who, now: Who): boolean =>
   (before.key !== "" && now.key !== before.key) || (before.signedIn && !now.signedIn);
 
-const KEYS: readonly (string | null)[] = [REMEMBERED_KEY, SIGNED_IN_NOTE, null];
+const KEYS: readonly (string | null)[] = [REMEMBERED_KEY, SIGNED_IN_NOTE, FORGOTTEN_KEY, null];
 
 /** Calls `reload` when the person leaves in another window. Returns what stops it. */
 export function watchLeaving(page: Window, store: Reads, reload: () => void): () => void {
+  const opened = lastForgotten(store);
+  const again = (): void => {
+    dropTabLeague(); // a note from an earlier League page in this tab was theirs too
+    reload();
+  };
   // Another window's change says what was there before; ours is never told to us.
   const changed = (event: StorageEvent): void => {
     if (!KEYS.includes(event.key)) return;
     const before: Reads = {
       getItem: (key) => (key === event.key ? event.oldValue : store.getItem(key)),
     };
+    // As it was right after that change: someone else may have signed in since.
+    const after: Reads = {
+      getItem: (key) => (key === event.key ? event.newValue : store.getItem(key)),
+    };
     const cleared = event.key === null; // everything went at once
-    if (cleared || left(whoIn(before), whoIn(store))) reload();
+    const forgotten = lastForgotten(store) !== opened;
+    if (cleared || forgotten || left(whoIn(before), whoIn(after))) again();
   };
   // A page the browser put to sleep is told nothing: compare when it is woken.
   let asleep: Who | null = null;
@@ -45,7 +56,8 @@ export function watchLeaving(page: Window, store: Reads, reload: () => void): ()
     asleep = whoIn(store);
   };
   const wakes = (event: PageTransitionEvent): void => {
-    if (event.persisted && asleep !== null && left(asleep, whoIn(store))) reload();
+    if (!event.persisted || asleep === null) return;
+    if (lastForgotten(store) !== opened || left(asleep, whoIn(store))) again();
   };
   page.addEventListener("storage", changed);
   page.addEventListener("pagehide", sleeps);

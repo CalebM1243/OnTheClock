@@ -1,11 +1,14 @@
 {
+  ". +boot-app": 1750,
   "account+later": 980,
+  "board": 2280,
   "cheatsheet+later": 980,
-  "keepers": 1820,
-  "league+later": 1080,
-  "league": 2350,
+  "dynasty": 2200,
+  "keepers": 1910,
+  "league+later": 1070,
+  "league": 2460,
   "rewind+later": 980,
-  "scouting": 2200,
+  "scouting": 2290,
   "stats+later": 980,
   "strategies+later": 980
 }

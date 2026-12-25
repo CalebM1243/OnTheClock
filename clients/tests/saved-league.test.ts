@@ -91,6 +91,8 @@ const KEPT = [
   "ontheclock.practice.hand.v1",
   "ontheclock.theme.v1",
   "ontheclock.front.signedin.v1",
+  // How many times a person was forgotten here: other windows compare it.
+  "ontheclock.forgotten.v1",
 ];
 
 function sources(dir: string): string[] {

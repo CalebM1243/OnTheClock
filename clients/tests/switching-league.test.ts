@@ -7,7 +7,7 @@ import type { LeagueFetch } from "../src/league/load";
 import { rememberEspn, rememberPlatform, rememberSleeper } from "../src/site/league-link";
 import { loadSetup, SETUP_KEY } from "../src/site/league-setup";
 import { loadReady } from "../src/site/ready";
-import { clearSavedLeague } from "../src/site/saved-league";
+import { clearSavedLeague, FORGOTTEN_KEY } from "../src/site/saved-league";
 
 const SERVER = "https://x.test";
 const FIRST = "1180208371531350016";
@@ -106,7 +106,7 @@ describe("a draft day that is read slowly", () => {
     clearSavedLeague(storage);
     server.answer();
     await reading;
-    expect([...storage.data.keys()]).toEqual([]);
+    expect([...storage.data.keys()]).toEqual([FORGOTTEN_KEY]); // a count, nothing about anyone
   });
 
   it("still fills in Your league when it stayed the chosen one", async () => {
