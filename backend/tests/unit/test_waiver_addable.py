@@ -472,6 +472,50 @@ def test_the_sleeper_page_says_when_a_claim_runs(
         assert all("claimRuns" not in m for m in moves)
 
 
+def test_a_claims_time_and_the_shown_numbers_ask_sleeper_nothing_more(
+    league: FakeSleeperAPI,  # noqa: F811
+) -> None:
+    """With a claim in the list and ESPN's week held, the league is not read again."""
+    settings = league.responses[f"/league/{LEAGUE}"]["settings"]
+    settings |= {"waiver_day_of_week": 2, "waiver_clear_days": 2}
+    for week in (14, 15):
+        league.responses[f"/league/{LEAGUE}/transactions/{week}"] = []
+
+    class Lines:
+        def now(self) -> datetime:
+            return at("2026-12-15", "10:00")
+
+        async def byes(self, season: int) -> None:
+            return None
+
+        async def week(self, season: int, week: int) -> WeekLines | None:
+            return lines(KC=at("2026-12-20" if week == 15 else "2026-12-13", "13:00"))
+
+    class Held:
+        def held(self, *args: Any) -> bool:
+            return True
+
+        async def apply(self, players: Any, *args: Any, **more: Any) -> Any:
+            return players
+
+        async def warm(self, *args: Any, **more: Any) -> None:
+            return None
+
+    def reads(api: TestClient) -> int:
+        before = len(league.router.calls)
+        moves = api.get(ROUTE, params={"user": "me_user"}).json()["moves"]
+        assert any("claimRuns" in m for m in moves)
+        made = list(league.router.calls)[before:]
+        return sum(c.request.url.path.endswith(f"/league/{LEAGUE}") for c in made)
+
+    with _api() as api:
+        api.app.state.game_lines = Lines()  # type: ignore[attr-defined]
+        reads(api)  # what is kept after a first visit is kept
+        without = reads(api)
+        api.app.state.waivers._average = Held()  # type: ignore[attr-defined]
+        assert reads(api) == without == 2  # the advice and "pickups off", as before
+
+
 def test_the_espn_page_says_when_a_claim_runs() -> None:
     def player(pid: int, points: float, **more: Any) -> dict[str, Any]:
         return {"id": pid, "fullName": f"P{pid}", "defaultPositionId": 2, "proTeamId": 2,

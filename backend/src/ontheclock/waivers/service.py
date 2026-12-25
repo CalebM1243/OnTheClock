@@ -335,6 +335,7 @@ class WaiverService:
         self._trending_failed: float | None = None
         self._moves_kept: OrderedDict[tuple[str, int], tuple[list[object], float]] = OrderedDict()
         self._best_ball_kept: OrderedDict[str, bool] = OrderedDict()
+        self._league_read: OrderedDict[str, dict[str, Any]] = OrderedDict()
         self._weekly = WeeklyStatsStore(client, monotonic=monotonic) if in_season_form else None
         self._weekly_failed: float | None = None
         if wednesday is not None and self._weekly is not None:
@@ -542,7 +543,7 @@ class WaiverService:
         if average is None or season is None or not average.held(str(season), week):
             return {}
         try:
-            league = obj(await self._client.get_raw(f"/league/{league_id}"))
+            league = await self._last_read(league_id)
             numbers = await self._numbers(str(season), week, owner=owner)
             if numbers.stand_in is not None:
                 return {}
@@ -550,7 +551,14 @@ class WaiverService:
             table = league_scoring(
                 scoring.get("rec", 0.0), scoring.get("bonus_rec_te", 0.0), table=scoring
             )
-            players = await self._players_of(numbers, str(season), week, table)
+            # Off the event loop: every player's numbers, again.
+            players = await asyncio.to_thread(
+                live_players,
+                numbers.this_week.rows,
+                None if numbers.next_week is None else numbers.next_week.rows,
+                numbers.season.rows,
+                table,
+            )
             players = await average.apply(
                 players, numbers.this_week.rows, str(season), week, table, held_only=True
             )
@@ -559,6 +567,19 @@ class WaiverService:
             _log.warning("the averaged numbers can't be shown (%s)", type(exc).__name__)
             return {}
         return {key: player for key, player in players.items() if player.averaged}
+
+    def _remember_league(self, league_id: str, league: dict[str, Any]) -> dict[str, Any]:
+        self._league_read[league_id] = league
+        self._league_read.move_to_end(league_id)
+        while len(self._league_read) > BEST_BALL_KEPT:
+            self._league_read.popitem(last=False)
+        return league
+
+    async def _last_read(self, league_id: str) -> dict[str, Any]:
+        """The league as :meth:`advice` last read it, for what is added to its answer
+        without asking Sleeper again; read now when it never was."""
+        kept = self._league_read.get(league_id)
+        return obj(await self._client.get_raw(f"/league/{league_id}")) if kept is None else kept
 
     async def season_rows(self, season: str, *, owner: bool = False) -> list[SleeperStatRow]:
         """The season projections (the copy kept for advice). ``owner``: as for
@@ -623,7 +644,8 @@ class WaiverService:
             client.get_user(username),
             self._trending_adds(),
         )
-        league, rosters, state = obj(value(league_r)), value(rosters_r), obj(value(state_r))
+        league = self._remember_league(league_id, obj(value(league_r)))
+        rosters, state = value(rosters_r), obj(value(state_r))
         season, week = str(league.get("season") or ""), state.get("week")
         week = await self.week_for(
             state, league, rosters, "waiver advice is for the regular season", lines=lines
@@ -1191,7 +1213,7 @@ class WaiverService:
         numbers = range(max(1, advice.week - 1), advice.week + 1)
         games = [await lines.week(advice.season, n) for n in numbers]
         try:
-            league = obj(await self._client.get_raw(f"/league/{league_id}"))
+            league = await self._last_read(league_id)
             moves = [await self._transactions(league_id, n) for n in numbers]
         except AdapterError:
             return {}
