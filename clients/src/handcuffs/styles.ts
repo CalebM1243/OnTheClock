@@ -10,11 +10,13 @@ export const HANDCUFFS_CSS = `
 .oth-figure b { font: 700 var(--ot-text-xl)/1.1 var(--ot-font-head); color: var(--ot-text); font-variant-numeric: tabular-nums; }
 .oth-figure span, .oth-small, .oth-date, .oth-team, .oth-backup { color: var(--ot-muted); font-size: var(--ot-text-sm); }
 @media (min-width: 760px) { .oth-figures { column-gap: 48px; } .oth-figures .oth-figure { flex: 0 1 auto; } }
-.oth-jump { display: inline-flex; align-items: center; align-self: flex-start; min-height: 44px; }
-@media (min-width: 760px) { .oth-lead .oth-jump { display: none; } }
-.oth-find { min-height: 48px; }
-.oth-find input { display: block; width: 100%; margin: 0; }
+.oth-find { min-height: 72px; }
+.oth-find label { display: block; }
+.oth-find label > span { display: block; margin-bottom: var(--ot-space-1); line-height: 20px; }
+:is(#app, .ots-frame) .oth-find input[type="search"] { display: block; width: 100%; margin: 0; }
 .oth-list { list-style: none; margin: 0; padding: 0; }
+.ots-card.oth-hits { margin: var(--ot-space-3) 0 0; padding: 0 var(--ot-space-4); }
+.oth-nomatch { margin: var(--ot-space-3) 0 0; }
 .oth-row { display: flex; align-items: center; gap: var(--ot-space-3); min-height: 60px; padding: var(--ot-space-2) 0; border-top: 1px solid var(--ot-line); }
 .oth-row:first-child { border-top: 0; }
 .oth-list .op-disc:not(.op-disc-logo) { background: var(--ot-raised); color: var(--ot-text); }

@@ -118,22 +118,22 @@ try {
         };
         await shot("", true);
         await shot("-top", false);
-        const box = page.getByRole("searchbox", { name: "Find a running back or team" });
-        if (width < 700) {
-            await page.getByRole("link", { name: "See every team's backup" }).click();
-            const top = (await box.boundingBox()).y;
-            check(top > 0 && top < height, `${at}: one tap brings the list into view`, top);
-        }
+        const box = page.getByRole("searchbox", { name: "Find your running back" });
+        const place = await box.boundingBox();
+        check(place.y + place.height < height, `${at}: the box is on the first screen`, place);
         await box.fill("jose nunez");
         await page.getByRole("status").filter({ hasText: "1 team" }).waitFor();
-        check((await page.locator(".oth-row").count()) === 1, `${at}: the box finds him`);
-        await box.scrollIntoViewIfNeeded();
+        const hit = await page.locator(".oth-hits .oth-row").boundingBox();
+        check(hit.y + hit.height < height, `${at}: he shows right there`, hit);
+        const found = await axeProblems(page, "#app");
+        check(found.length === 0, `${at}: still accessible with a result`, found);
         await shot("-found", false);
         await box.fill("zzz");
         await page.locator(".oth-nomatch").waitFor();
         await shot("-none", false);
         await box.fill("");
-        check((await page.locator(".oth-row").count()) === 32, `${at}: cleared, all 32 are back`);
+        check((await page.locator(".oth-hits").count()) === 0, `${at}: cleared, no result left`);
+        check((await page.locator(".oth-row").count()) === 32, `${at}: the full list is whole`);
         check(errors.length === 0, `${at}: no errors in the page`, errors);
         await context.close();
     }

@@ -18,7 +18,6 @@ import {
   NO_MATCH,
   SAY_COUNT_MS,
   teamsFound,
-  TO_LIST,
 } from "../src/handcuffs/HandcuffsPage";
 import { loadList, looksLikeList } from "../src/handcuffs/load";
 
@@ -132,13 +131,14 @@ describe("finding your running back", () => {
     expect(found("zzz")).toEqual([]);
   });
 
-  it("filters the rows as typed, says so, and brings them back when cleared", () => {
+  it("shows what is found under the box, says so, and leaves the full list whole", () => {
     vi.useFakeTimers();
     try {
       const { container } = render(<HandcuffsPage list={{ line: null, teams: TEAMS }} />);
       void act(() => {});
       const box = screen.getByRole("searchbox", { name: FIND });
-      const rows = (): number => container.querySelectorAll(".oth-row").length;
+      const hits = (): number => container.querySelectorAll(".oth-hits .oth-row").length;
+      const all = (): number => container.querySelectorAll(".oth-card .oth-list .oth-row").length;
       const said = (): string => screen.getByRole("status").textContent;
       const type = (value: string): void => {
         fireEvent.input(box, { target: { value } });
@@ -146,27 +146,28 @@ describe("finding your running back", () => {
       type("z");
       type("zz");
       expect(said()).toBe("");
-      expect(rows()).toBe(0);
+      expect(hits()).toBe(0);
       expect(container.querySelector(".oth-nomatch")?.textContent).toBe(NO_MATCH);
       void act(() => void vi.advanceTimersByTime(SAY_COUNT_MS));
       expect(said()).toBe(NO_MATCH);
       type("cole");
+      expect(hits()).toBe(1);
+      expect(all()).toBe(2);
       void act(() => void vi.advanceTimersByTime(SAY_COUNT_MS));
       expect(said()).toBe("1 team");
       type("");
-      expect(rows()).toBe(2);
+      expect(hits()).toBe(0);
+      expect(said()).toBe("");
       expect(container.querySelector(".oth-nomatch")).toBeNull();
     } finally {
       vi.useRealTimers();
     }
   });
 
-  it("is one tap from the top, and has no box without scripts", async () => {
+  it("stands above the answer, and has no box without scripts", async () => {
     const drawn = await drawing("/handcuffs/index.html");
     expect(drawn.html).not.toContain('type="search"');
-    expect(drawn.html).toContain('class="oth-find"');
-    const { container } = render(<HandcuffsPage list={null} />);
-    const link = screen.getByRole("link", { name: TO_LIST });
-    expect(container.querySelector(link.getAttribute("href") ?? "none")).toBeTruthy();
+    expect(drawn.html.indexOf('class="oth-find"')).toBeGreaterThan(-1);
+    expect(drawn.html.indexOf('class="oth-find"')).toBeLessThan(drawn.html.indexOf(ANSWER));
   });
 });

@@ -17,9 +17,8 @@ import { SiteFooter } from "../ui/SiteNav";
 export const HEADING = "Should you handcuff your running back?";
 export const ANSWER = "Usually not in the draft";
 export const NO_LIST = "The team list isn't ready yet. Try again in a few minutes.";
-export const FIND = "Find a running back or team";
+export const FIND = "Find your running back";
 export const NO_MATCH = "No starter or backup by that name.";
-export const TO_LIST = "See every team's backup";
 /** How long the box must hold still before the number of matches is said. */
 export const SAY_COUNT_MS = 700;
 
@@ -54,9 +53,6 @@ function Figure(props: { readonly value: string; readonly words: string }): JSX.
 function Answer(): JSX.Element {
   return (
     <section class="ots-card oth-lead" aria-labelledby="oth-answer">
-      <a class="oth-jump" href="#oth-every">
-        {TO_LIST}
-      </a>
       <h2 id="oth-answer">{ANSWER}</h2>
       <div class="oth-figures">
         <Figure value="−13.2" words="points in 2025 (range −17.0 to −9.6)" />
@@ -123,53 +119,69 @@ export function teamsFound(teams: readonly HandcuffTeam[], query: string): reado
   );
 }
 
-/** The search box and the list under it. The box appears once the script runs: without
- * scripts it could do nothing. Its room is kept from the start, so nothing moves. */
-function EveryTeam({ list }: { readonly list: Handcuffs | null }): JSX.Element {
-  const teams = list?.teams ?? [];
+/** The search box under the title, with what it finds right below it (design review of
+ * #1459). The box appears once the script runs: without scripts it could do nothing, and
+ * the full list is at the end of the page. Its room is kept, so nothing moves. */
+function Find({ teams }: { readonly teams: readonly HandcuffTeam[] }): JSX.Element {
   const [ready, setReady] = useState(false);
   const [query, setQuery] = useState<string | null>(null);
   const [said, setSaid] = useState("");
-  const shown = teamsFound(teams, query ?? "");
+  const typed = searchForm(query ?? "") !== "";
+  const hits = typed ? teamsFound(teams, query ?? "") : [];
   useEffect(() => setReady(true), []);
   useEffect(() => {
-    // Nothing is said until the person has typed.
-    if (query === null) return undefined;
+    // Nothing is said until the person has typed, and nothing for an emptied box.
     setSaid("");
-    const count = shown.length === 1 ? "1 team" : `${shown.length} teams`;
-    const timer = setTimeout(() => setSaid(shown.length === 0 ? NO_MATCH : count), SAY_COUNT_MS);
+    if (!typed) return undefined;
+    const count = hits.length === 1 ? "1 team" : `${hits.length} teams`;
+    const timer = setTimeout(() => setSaid(hits.length === 0 ? NO_MATCH : count), SAY_COUNT_MS);
     return () => clearTimeout(timer);
   }, [query]);
   return (
-    <section class="ots-card oth-card" aria-labelledby="oth-every">
-      <h2 id="oth-every">Every team's backup</h2>
-      <p class="oth-date">{list?.line ?? ""}</p>
-      <div class="oth-find">
-        {ready ? (
+    <div class="oth-find">
+      {ready && teams.length > 0 ? (
+        <label>
+          <span>{FIND}</span>
           <input
             type="search"
             autoComplete="off"
             autoCapitalize="off"
             spellcheck={false}
             maxLength={60}
-            placeholder={FIND}
-            aria-label={FIND}
+            placeholder="Player or team"
             value={query ?? ""}
             onInput={(e) => setQuery(e.currentTarget.value)}
           />
-        ) : null}
-        <span class="ot-sr" role="status">
-          {said}
-        </span>
-      </div>
+        </label>
+      ) : null}
+      <span class="ot-sr" role="status">
+        {said}
+      </span>
+      {hits.length > 0 ? (
+        <ul class="ots-card oth-list oth-hits">
+          {hits.map((team) => (
+            <TeamRow key={team.team} team={team} />
+          ))}
+        </ul>
+      ) : null}
+      {typed && hits.length === 0 ? <p class="oth-nomatch">{NO_MATCH}</p> : null}
+    </div>
+  );
+}
+
+function EveryTeam({ list }: { readonly list: Handcuffs | null }): JSX.Element {
+  const teams = list?.teams ?? [];
+  return (
+    <section class="ots-card oth-card" aria-labelledby="oth-every">
+      <h2 id="oth-every">Every team's backup</h2>
+      <p class="oth-date">{list?.line ?? ""}</p>
       <ul class="oth-list">
         {teams.length === 0 ? (
           <li class="oth-none">{NO_LIST}</li>
         ) : (
-          shown.map((team) => <TeamRow key={team.team} team={team} />)
+          teams.map((team) => <TeamRow key={team.team} team={team} />)
         )}
       </ul>
-      {teams.length > 0 && shown.length === 0 ? <p class="oth-nomatch">{NO_MATCH}</p> : null}
     </section>
   );
 }
@@ -183,6 +195,7 @@ export function HandcuffsPage({ list }: { readonly list: Handcuffs | null }): JS
         line="A handcuff is the backup behind your starting running back. Tested on real drafts and real results."
       />
       <div class="ots-page">
+        <Find teams={list?.teams ?? []} />
         <Answer />
         <HowOften />
         <PickedUpLate />
