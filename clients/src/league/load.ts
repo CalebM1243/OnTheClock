@@ -197,7 +197,7 @@ export function loadEspnAdvice(
 export type LoadedUserLeagues =
   { readonly kind: "ok"; readonly leagues: readonly SleeperUserLeague[] } | Failure;
 
-export const NO_SLEEPER_USER = "No Sleeper user by that name. Check the username.";
+export const NO_SLEEPER_USER = "No Sleeper user by that name. Your team's name won't work here.";
 export const SLEEPER_DOWN =
   "Sleeper isn't answering right now. Paste your league's link below, or try again in a minute.";
 

@@ -23,6 +23,7 @@ import {
   loadEspnNames,
   loadUserLeagues,
   oldReadText,
+  NO_SLEEPER_USER,
   validUsername,
   type LeagueChoice,
   type LeagueFetch,
@@ -35,6 +36,8 @@ import { Icon } from "../site/Icon";
 import { KeyForm } from "../site/KeyForm";
 import { TeamDisc } from "../site/TeamDisc";
 import { EspnSteps } from "./EspnSteps";
+import { NoLeagueYet, NotNow } from "./StartFoot";
+import { usernameProblem } from "../core/username";
 import { noLeaguesYet, otherPlatform, whatWasPasted, type Problem } from "./pasted";
 import type { TabHistory } from "./tab-history";
 import { GetExtension } from "../ui/GetExtension";
@@ -154,6 +157,7 @@ function SleeperChooser(props: ChooserProps): JSX.Element {
           )}
         </p>
       )}
+      {problem?.where === true && <WhereIsIt />}
       <PasteLeague
         open={done?.kind !== "needs-key" && foundNone(done)}
         user={user}
@@ -162,6 +166,19 @@ function SleeperChooser(props: ChooserProps): JSX.Element {
         onSleeper={props.onSleeper}
       />
     </>
+  );
+}
+
+/** Under an answer that says the name is wrong: where the right one is, a tap away. */
+function WhereIsIt(): JSX.Element {
+  return (
+    <details class="otl-more otl-where">
+      <summary>Where do I find it?</summary>
+      <p>
+        In the Sleeper app, tap your profile icon at the bottom left. Your username is in the
+        settings there.
+      </p>
+    </details>
   );
 }
 
@@ -181,12 +198,9 @@ function FindLeagues(
   const pick = (league: SleeperUserLeague): void =>
     props.onSleeper({ leagueId: league.leagueId, username: user.trim(), name: league.name });
   const search = (): void => {
-    if (!validUsername(user)) {
-      props.onProblem({
-        message: user.includes("@")
-          ? "That's an email, not a username."
-          : "Enter your Sleeper username.",
-      });
+    const wrong = usernameProblem(user);
+    if (wrong !== null) {
+      props.onProblem(wrong);
       return;
     }
     props.onProblem(null);
@@ -323,9 +337,12 @@ function SearchAnswer(
       return <NeedsSignIn wrongKey={answer.wrongKey} token={props.token} onKey={props.onKey} />;
     case "problem":
       return (
-        <p class="otd-problem" role="alert">
-          {answer.message}
-        </p>
+        <>
+          <p class="otd-problem" role="alert">
+            {answer.message}
+          </p>
+          {answer.message === NO_SLEEPER_USER && <WhereIsIt />}
+        </>
       );
     case "ok":
       return (
@@ -512,62 +529,19 @@ const LookingFor = (props: { readonly site: string }): JSX.Element => (
   </p>
 );
 
-function EspnChooser(props: ChooserProps): JSX.Element {
-  const { serverUrl, fetch, token, storage, start = false } = props;
-  const [leagues, setLeagues] = useState<LoadedLeagues | null>(null);
-  const [attempt, setAttempt] = useState(0);
-  const names = useEspnNames(props, leagues?.kind === "ok" && leagues.leagues.length > 0);
-  useEffect(() => {
-    let live = true;
-    // Looking again leaves the start page's steps where they are.
-    setLeagues((was) => (start && was?.kind === "ok" ? was : null));
-    void loadEspnLeagues(fetch, serverUrl, token).then((result) => {
-      if (!live) return;
-      rememberEspnLeagues(storage, result, token);
-      if (result.kind === "ok" && opensAllEspn(props, result.leagues)) return;
-      const [only, second] = start && result.kind === "ok" ? result.leagues : [];
-      if (only !== undefined && second === undefined) props.onEspn(only.leagueId);
-      else setLeagues(result);
-    });
-    return () => {
-      live = false;
-    };
-  }, [fetch, serverUrl, token, attempt]);
-  if (leagues === null) return <LookingFor site="ESPN" />;
-  if (leagues.kind === "needs-key")
-    return <KeyForm wrongKey={leagues.wrongKey} onKey={props.onKey} />;
-  if (leagues.kind === "problem" || leagues.kind === "stale") {
-    return (
-      <>
-        <p class="otd-problem" role="alert">
-          {leagues.message}
-        </p>
-        <AgainButton what="ESPN leagues" onClick={() => setAttempt((n) => n + 1)} />
-      </>
-    );
-  }
-  if (leagues.leagues.length === 0 && start) {
-    return <EspnSteps onLook={() => setAttempt((n) => n + 1)} />;
-  }
-  if (leagues.leagues.length === 0) {
-    return (
-      <>
-        <p class="ots-status">
-          No ESPN league yet: open your league on ESPN in a browser where the Handcuff extension is
-          signed in.
-          <GetExtension />
-        </p>
-        <button type="button" class="ot-btn" onClick={() => setAttempt((n) => n + 1)}>
-          Look again
-        </button>
-      </>
-    );
-  }
+/** The ESPN leagues the extension sent, each a tap. */
+function EspnList(
+  props: ChooserProps & {
+    readonly leagues: readonly EspnLeagueKept[];
+    readonly names: ReturnType<typeof useEspnNames>;
+  },
+): JSX.Element {
+  const { storage, names, start = false } = props;
   const kept = storage.getItem(ESPN_CHOICE_KEY);
-  const shown = leagues.leagues.find((l) => l.leagueId === kept) ?? leagues.leagues[0];
+  const shown = props.leagues.find((l) => l.leagueId === kept) ?? props.leagues[0];
   return (
     <ul class="otl-leagues" aria-label="Your ESPN leagues">
-      {leagues.leagues.map((league, index) => (
+      {props.leagues.map((league, index) => (
         <li key={league.leagueId}>
           <button
             type="button"
@@ -589,6 +563,83 @@ function EspnChooser(props: ChooserProps): JSX.Element {
         </li>
       ))}
     </ul>
+  );
+}
+
+function EspnChooser(props: ChooserProps): JSX.Element {
+  const { serverUrl, fetch, token, storage, start = false } = props;
+  const [leagues, setLeagues] = useState<LoadedLeagues | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const names = useEspnNames(props, leagues?.kind === "ok" && leagues.leagues.length > 0);
+  useEffect(() => {
+    let live = true;
+    // Looking again leaves the start page's steps where they are.
+    setLeagues((was) => (start && was?.kind === "ok" ? was : null));
+    void loadEspnLeagues(fetch, serverUrl, token).then((result) => {
+      if (!live) return;
+      rememberEspnLeagues(storage, result, token);
+      if (result.kind === "ok" && opensAllEspn(props, result.leagues)) return;
+      const [only, second] = start && result.kind === "ok" ? result.leagues : [];
+      if (only !== undefined && second === undefined) props.onEspn(only.leagueId);
+      else setLeagues(result);
+    });
+    return () => {
+      live = false;
+    };
+  }, [fetch, serverUrl, token, attempt]);
+  const foot = start ? <NoLeagueYet /> : null;
+  if (leagues === null)
+    return (
+      <>
+        <LookingFor site="ESPN" />
+        {foot}
+      </>
+    );
+  if (leagues.kind === "needs-key")
+    return (
+      <>
+        <KeyForm wrongKey={leagues.wrongKey} onKey={props.onKey} />
+        {foot}
+      </>
+    );
+  if (leagues.kind === "problem" || leagues.kind === "stale") {
+    return (
+      <>
+        <p class="otd-problem" role="alert">
+          {leagues.message}
+        </p>
+        <AgainButton what="ESPN leagues" onClick={() => setAttempt((n) => n + 1)} />
+        {foot}
+      </>
+    );
+  }
+  if (leagues.leagues.length === 0 && start) {
+    return (
+      <>
+        <EspnSteps onLook={() => setAttempt((n) => n + 1)} />
+        <NotNow />
+      </>
+    );
+  }
+  if (leagues.leagues.length === 0) {
+    return (
+      <>
+        <p class="ots-status">
+          No ESPN league yet: open your league on ESPN in a browser where the Handcuff extension is
+          signed in.
+          <GetExtension />
+        </p>
+        <button type="button" class="ot-btn" onClick={() => setAttempt((n) => n + 1)}>
+          Look again
+        </button>
+      </>
+    );
+  }
+  return (
+    <>
+      <EspnList {...props} leagues={leagues.leagues} names={names} />
+      {foot}
+    </>
   );
 }
 

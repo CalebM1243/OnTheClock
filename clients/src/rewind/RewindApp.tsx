@@ -6,6 +6,7 @@
 import { SignInPage, useSignedOut } from "../site/SignInGate";
 import { Problem } from "../site/Problem";
 import type { JSX } from "preact";
+import { usernameProblem } from "../core/username";
 import { useEffect, useState } from "preact/hooks";
 
 import type {
@@ -183,8 +184,9 @@ function UserForm(props: {
       class="otl-form otw-form"
       onSubmit={(event) => {
         event.preventDefault();
-        if (!validUsername(value)) {
-          setProblem("Enter your Sleeper username.");
+        const wrong = usernameProblem(value);
+        if (wrong !== null) {
+          setProblem(wrong.message);
           return;
         }
         setProblem("");
@@ -199,7 +201,10 @@ function UserForm(props: {
           spellcheck={false}
           maxLength={40}
           value={value}
-          onInput={(event) => setValue((event.target as HTMLInputElement).value)}
+          // People write their name as "@name"; Sleeper's names have no "@".
+          onInput={(event) =>
+            setValue((event.target as HTMLInputElement).value.replace(/^\s*@/, ""))
+          }
         />
       </label>
       <button type="submit" class="ot-btn" data-kind="primary">
