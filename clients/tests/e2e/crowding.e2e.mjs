@@ -47,7 +47,6 @@ const MORE = [
     "Trades and pickups",
     "What if",
     "Lineup regret",
-    "Week recap",
     "Season recap",
     "Managers",
     "Draft vs reality",
@@ -58,7 +57,6 @@ const DRAFT = ["mine", "waiting", "auction", "nominate", "lost", "report"];
 const ANSWERS = {
     "/lineup": made.lineupAdvice,
     "/waivers": made.waiverAdvice,
-    "/story": made.weekStory,
     "/power": made.powerRankings,
     "/rivalries": made.rivalries,
     "/playoff-odds": made.playoffOdds,

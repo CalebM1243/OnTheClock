@@ -8,7 +8,7 @@ export const STATS_CSS = `
 .ots-hero h2 .ots-big { white-space: nowrap; } .ots-hero h2 small { font: 500 var(--ot-text-lg)/1 var(--ot-font); color: var(--ot-text-2); }
 .ots-big-unit { font-size: var(--ot-text-lg); color: var(--ot-text-2); font-weight: 500; }
 .ots-sub { margin: 0 0 var(--ot-space-2); color: var(--ot-text-2); font-size: var(--ot-text-sm); max-width: 62ch; }
-.ots-sub a { display: inline-block; padding: 10px 0; margin: -10px 0; }
+.ots-sub a { display: inline-block; padding: 11px 0; margin: -11px 0; }
 .ots-share { display: flex; align-items: center; gap: var(--ot-space-4); }
 .ots-share .ots-tile { padding: 0; background: none; } .ots-share .ots-tile strong { font-size: var(--ot-text-display); }
 .ots-seats { flex: none; display: grid; grid-template-columns: repeat(10, 9px); gap: 4px; } .ots-seats i { height: 9px; border-radius: 2px; background: var(--ot-line-strong); } .ots-seats .ots-seat-on { background: var(--ot-series-1); }
@@ -49,9 +49,9 @@ export const STATS_CSS = `
 .ots-frame table { margin-top: var(--ot-space-2); display: block; overflow-x: auto; }
 .ots-frame th, .ots-frame td { white-space: nowrap; }
 .ots-source { display: inline-block; padding: 3px 0; margin-top: 6px; font-size: var(--ot-text-sm); overflow-wrap: anywhere; }
-@media (pointer: coarse) { .ots-source { padding: 12px 0; } }
 /* In a sentence it keeps the lines evenly apart. */
-p > .ots-source { display: inline; margin-top: 0; }
+p > .ots-source { display: inline; margin-top: 0; padding: 5px 0; }
+@media (pointer: coarse) { .ots-source, p > .ots-source { padding: 12px 0; } }
 .ots-two { display: grid; grid-template-columns: 1fr; gap: var(--ot-space-4); }
 @media (min-width: 900px) { .ots-two { grid-template-columns: 1fr 1fr; } }
 .ots-highlights { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--ot-space-4); }

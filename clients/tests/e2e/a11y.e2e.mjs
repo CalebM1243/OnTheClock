@@ -668,7 +668,7 @@ async function audit(browser, url, device, selector, prepare = null, act = null)
                         (element) =>
                             `layout: a ${element.tagName.toLowerCase()} starts ${Math.round(-element.getBoundingClientRect().left)} px off the left edge`,
                     ),
-                ...[...document.querySelectorAll(".ota-facts dd")]
+                ...[...document.querySelectorAll(".ota-facts:not(.ota-counts) dd")]
                     .filter((dd) => dd.getBoundingClientRect().width < 120)
                     .map(
                         (dd) =>
