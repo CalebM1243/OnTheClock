@@ -74,8 +74,8 @@ RULES: dict[str, tuple[str, str | None]] = {
     ),
     # pytest without chaos and replay. It reads the extension's manifest (the sign-in
     # id), the privacy page (it must name all that is kept per account), the deploy
-    # scripts (line endings) and the table of name-search cases the panel's finder
-    # shares with the server.
+    # scripts (line endings), the table of name-search cases the panel's finder
+    # shares with the server, and the site's colors (the missing page copies them).
     "backend-tests": (
         _under("clients", ".railway"),
         re.escape("clients/src/extension/manifest.json")
@@ -84,7 +84,9 @@ RULES: dict[str, tuple[str, str | None]] = {
         + "|"
         + re.escape("clients/tests/fixtures/name-search-cases.json")
         + "|"
-        + re.escape("clients/src/site/theme-init.js"),
+        + re.escape("clients/src/site/theme-init.js")
+        + "|"
+        + re.escape("clients/src/site/tokens.ts"),
     ),
     # The real drafts in backend/tests, through the Python server and nothing else.
     "replay": (_under("clients", "deploy", ".railway") + r"|\.dockerignore", None),
