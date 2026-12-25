@@ -37,13 +37,14 @@ import asyncio
 from datetime import datetime
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response
 from pydantic import Field
 
 from ontheclock.account_data import AccountDataHolders
 from ontheclock.accounts import GOOGLE_KEY_HINT, Account, AccountNotFoundError, AccountStore
 from ontheclock.api.security import Caller, limit_client, require_token
 from ontheclock.domain.models import DomainModel
+from ontheclock.draft_readings import DraftReadings, Pace, Platform
 from ontheclock.signin import SESSION_COOKIE
 
 router = APIRouter(
@@ -164,3 +165,45 @@ async def delete_account(request: Request, body: DeleteRequest, response: Respon
             for name, count in forgotten.counts.items()
         ],
     )
+
+
+def note_draft_reading(
+    request: Request,
+    background: BackgroundTasks,
+    platform: Platform,
+    draft_id: str,
+    picks: int,
+    *,
+    complete: bool,
+) -> None:
+    """Keep that this account's browser read a draft room (issue #1358), after the answer
+    has gone out and off the event loop: picks never wait for it, or fail with it."""
+    caller = getattr(request.state, "caller", None)
+    store: AccountStore | None = getattr(request.app.state, "accounts", None)
+    if not isinstance(caller, Caller) or caller.account is None or store is None:
+        return
+    pace: Pace | None = getattr(request.app.state, "draft_reading_pace", None)
+    if pace is None:
+        pace = request.app.state.draft_reading_pace = Pace()
+    if pace.due(caller.account.id, platform, draft_id, complete=complete):
+        background.add_task(DraftReadings(store).save, caller.account.id, platform, picks)
+
+
+class DraftReadingOut(DomainModel):
+    at: datetime
+    picks: int
+
+
+class DraftReadingsOut(DomainModel):
+    espn: DraftReadingOut | None = None
+    sleeper: DraftReadingOut | None = None
+
+
+@router.get("/account/draft-reading", response_model=DraftReadingsOut)
+async def draft_reading(request: Request, response: Response) -> DraftReadingsOut:
+    """When this account's browser last read a draft room on each platform."""
+    store, account = await _own_account(request)
+    response.headers["Cache-Control"] = "no-store"
+    found = await asyncio.to_thread(DraftReadings(store).get, account.id)
+    out = {name: DraftReadingOut(at=at, picks=picks) for name, (at, picks) in found.items()}
+    return DraftReadingsOut.model_validate(out)

@@ -111,6 +111,7 @@ from ontheclock.damaged import (
 )
 from ontheclock.domain.enums import Platform
 from ontheclock.domain.models import DraftContext
+from ontheclock.draft_readings import DraftReadings
 from ontheclock.features import EXPERT_MIX, STAND_IN, Features
 from ontheclock.imports import IMPORTS_FILE, ImportStore
 from ontheclock.inseason import service as captures
@@ -711,6 +712,28 @@ def _push_subject(settings: Settings) -> str:
 def _add_phone_and_connector_holders(app: FastAPI, holders: AccountDataHolders) -> None:
     _add_alerts_holder(app, holders)
     connector.add_holder(app, holders)
+    _add_draft_readings_holder(app, holders)
+
+
+def _add_draft_readings_holder(app: FastAPI, holders: AccountDataHolders) -> None:
+    def held() -> DraftReadings | None:
+        accounts: AccountStore | None = app.state.accounts
+        return None if accounts is None else DraftReadings(accounts)
+
+    def count(account_id: int) -> int:
+        store = held()
+        return 0 if store is None else store.count(account_id)
+
+    def forget(account_id: int) -> int:
+        store = held()
+        return 0 if store is None else store.forget(account_id)
+
+    holders.register(
+        "draft-reading",
+        "When your browser last read a draft room, and how many picks",
+        count=count,
+        forget=forget,
+    )
 
 
 def _add_alerts_holder(app: FastAPI, holders: AccountDataHolders) -> None:
