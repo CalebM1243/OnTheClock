@@ -370,7 +370,7 @@ function WeekPart(props: {
     <>
       <Match work={work} />
       {listed === 0 && allMarked(work) && <Quiet>{allMarkedText(work.done.length)}</Quiet>}
-      {first !== undefined && <FirstJob job={first} more={more} />}
+      {first !== undefined && listed > 0 && <FirstJob job={first} more={more} />}
       {missing !== null && <Again onAgain={onAgain}>{`Your ${missing} didn't load.`}</Again>}
     </>
   );
@@ -391,7 +391,7 @@ function Waiting(): JSX.Element {
 
 /** By when the card's job has to be done (ms), `null` without a time. */
 function byWhen(work: Work, now: number): number | null {
-  const job = dueFirst(jobsOf(work), now);
+  const job = work.count === 0 ? undefined : dueFirst(jobsOf(work), now);
   const due = job === undefined ? Infinity : dueOf(job, now);
   return due === Infinity ? null : due;
 }

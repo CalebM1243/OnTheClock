@@ -453,25 +453,31 @@ export const startsOneDefense = (lineup: LineupOut | null): boolean =>
 
 export const ONE_DEFENSE = "You need only one of these two defenses.";
 
-/** Where a listed move adds a defense and the defense for this week is another one, and the
- * league starts one: a note on the second, and the two count as one change. Which is advised,
- * their order, points and bids stay as they are. */
+/** Where a move adds a defense and the defense for this week is another one, and the league
+ * starts one: a note on the second, and the two count as one change. With one of them marked
+ * done (`withoutDone` comes first), the other keeps the note and counts no more. Which is
+ * advised, their order, points and bids stay as they are. */
 export function oneDefense(work: Work): Work {
   if (!startsOneDefense(work.mine)) return work;
-  const rows = [...work.jobs, ...(work.picked?.pickups ?? [])].filter(
+  const rows = [...work.jobs, ...(work.picked?.pickups ?? []), ...work.done].filter(
     (job) => job.defense === true && job.later !== true,
   );
   const [first, ...rest] = rows;
   const second = rest.find((job) => job.first.player?.playerId !== first?.first.player?.playerId);
   if (first === undefined || second === undefined) return work;
+  const marked = [first, second].filter((job) => work.done.includes(job));
+  if (marked.length === 2) return work;
+  const other = marked[0] === second ? first : second;
   const noted = (jobs: readonly Job[]): readonly Job[] =>
-    jobs.map((job) => (job === second ? { ...job, notes: [...job.notes, ONE_DEFENSE] } : job));
+    jobs.map((job) => (job === other ? { ...job, notes: [...job.notes, ONE_DEFENSE] } : job));
   const { picked } = work;
   return {
     ...work,
     jobs: noted(work.jobs),
     picked: picked === null ? null : { ...picked, pickups: noted(picked.pickups) },
     todo: work.todo - 1,
+    // What is left of the pair asks for nothing once the other is done.
+    count: work.count - marked.length,
     twin: true,
   };
 }

@@ -831,11 +831,13 @@ function StreamSection({ advice }: { readonly advice: WaiverAdvice }) {
   const streams = advice.streams.filter(
     (stream) => marks === null || !isMarked(marks, streamJob(stream)),
   );
+  // Every defense listed is marked done: it stands with the done moves, and no card here.
+  if (streams.length === 0 && advice.streams.length > 0) return null;
   return (
     <section class="ots-card" aria-labelledby="otl-stream-title">
       <h2 id="otl-stream-title">Defense to stream in week {advice.week}</h2>
       {streams.length === 0 ? (
-        advice.streams.length === 0 && <p>{NO_STREAM}</p>
+        <p>{NO_STREAM}</p>
       ) : (
         <ul class="otl-jobs">
           {streams.map((stream) => (

@@ -3,7 +3,7 @@
  * (issue #1717): where the button is, what counts after it, when a mark ends by itself, and
  * the words that replace "Nothing to do".
  */
-import { cleanup, fireEvent, render, screen } from "@testing-library/preact";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import type {
@@ -375,6 +375,17 @@ const both = () => advice({ moves: [steelers()], streams: [patriots], linesAt: R
 const sleeperWork = (mine: LineupOut, theirs: WaiverAdvice) =>
   oneDefense(workOut({ kind: "ok", lineup: mine }, { kind: "ok", advice: theirs }));
 
+describe("after a tap", () => {
+  it("puts the focus on the job's Undo, and after Undo on its Done", async () => {
+    week("sleeper", lineup(), advice({ moves: [claim("Wan")] }));
+    fireEvent.click(done("Claim Wan") as HTMLElement);
+    const undo = screen.getByRole("button", { name: "Undo: Claim Wan" });
+    await waitFor(() => expect(document.activeElement).toBe(undo));
+    fireEvent.click(undo);
+    await waitFor(() => expect(document.activeElement).toBe(done("Claim Wan")));
+  });
+});
+
 describe("two defenses for one spot", () => {
   it("notes the second and counts the two as one change", () => {
     const got = sleeperWork(lineup(), both());
@@ -395,5 +406,15 @@ describe("two defenses for one spot", () => {
     const same = { ...patriots, add: wp("Pittsburgh Steelers", "DEF") };
     const theirs = advice({ moves: [steelers()], streams: [same], linesAt: READ });
     expect(sleeperWork(lineup(), theirs).twin).toBe(false);
+  });
+
+  it.each([0, 1])("with one marked done, keeps the note on the other (%i)", (which) => {
+    const all = workOut({ kind: "ok", lineup: lineup() }, { kind: "ok", advice: both() });
+    const rows = all.picked?.pickups ?? [];
+    const got = oneDefense(withoutDone(all, (job) => job.key === rows[which]?.key));
+    expect(got.picked?.pickups.map((job) => job.notes.includes(NOTE))).toEqual([true]);
+    expect([got.todo, got.count, got.twin]).toEqual([0, 0, true]);
+    const none = oneDefense(withoutDone(all, () => true));
+    expect([none.todo, none.count, none.twin]).toEqual([0, 0, false]);
   });
 });

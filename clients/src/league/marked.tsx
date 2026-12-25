@@ -4,7 +4,7 @@
  * `MarksContext` there is nothing to mark and nothing is drawn.
  */
 import { createContext, type ComponentChildren, type JSX } from "preact";
-import { useContext, useState } from "preact/hooks";
+import { useContext, useRef, useState } from "preact/hooks";
 
 import type { LineupOut, WaiverAdvice } from "../core/api.gen";
 import type { TextStore } from "../dashboard/remembered";
@@ -31,6 +31,8 @@ export interface Marks {
   readonly done: ReadonlySet<string>;
   readonly mark: (key: string, runs: number | null) => void;
   readonly undo: (key: string) => void;
+  /** The button to focus once it is drawn: the one that stands where the tapped one stood. */
+  readonly next: { current: string | null };
 }
 
 export const MarksContext = createContext<Marks | null>(null);
@@ -38,16 +40,20 @@ export const MarksContext = createContext<Marks | null>(null);
 /** The marks of the league shown, `null` until its week is known. */
 export function useMarks(whose: Whose | null, shown: Shown | null): Marks | null {
   const [, draw] = useState(0);
+  const next = useRef<string | null>(null);
   if (whose === null || shown === null) return null;
   const again = (): void => draw((n) => n + 1);
   return {
     platform: whose.platform,
     done: marksOf(whose, shown),
+    next,
     mark: (key, runs) => {
+      next.current = `undo ${key}`;
       addMark(whose, shown, key, runs);
       again();
     },
     undo: (key) => {
+      next.current = `done ${key}`;
       dropMark(whose, key);
       again();
     },
@@ -109,6 +115,15 @@ export function MarkNote(props: {
   return any ? <p>{MARK_NOTE}</p> : null;
 }
 
+/** A ref that takes the focus for the button the last tap asked for. */
+const focusIf =
+  (marks: Marks, id: string) =>
+  (button: HTMLButtonElement | null): void => {
+    if (button === null || marks.next.current !== id) return;
+    marks.next.current = null;
+    button.focus();
+  };
+
 export function DoneButton(props: {
   /** Which job, `undefined` for one that can't be marked. */
   readonly mark: string | undefined;
@@ -127,6 +142,7 @@ export function DoneButton(props: {
     <div class="otl-donebar">
       <button
         type="button"
+        ref={focusIf(marks, `done ${mark}`)}
         class="ot-btn otl-done"
         aria-label={`Done: ${props.what}`}
         onClick={() => marks.mark(mark, runs)}
@@ -187,6 +203,7 @@ export function DoneLines(props: { readonly jobs: readonly MarkedJob[] }): JSX.E
           <span>{job.what}: you marked this done</span>{" "}
           <button
             type="button"
+            ref={focusIf(marks, `undo ${job.mark}`)}
             class="ot-btn otl-undo"
             aria-label={`Undo: ${job.what}`}
             onClick={() => marks.undo(job.mark)}
