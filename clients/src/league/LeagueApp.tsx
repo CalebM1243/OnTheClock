@@ -339,15 +339,15 @@ function rememberedUser(storage: TextStore): {
 }
 
 /** A league picked in the chooser: kept in this browser, then `picked`. */
-function leaguePicks(storage: TextStore, picked: () => void) {
+function leaguePicks(storage: TextStore, picked: (byItself: boolean) => void) {
   return {
     onSleeper: (next: LeagueChoice): void => {
       rememberSleeper(storage, next);
-      picked();
+      picked(false);
     },
-    onEspn: (leagueId: string): void => {
+    onEspn: (leagueId: string, byItself?: boolean): void => {
       rememberEspn(storage, leagueId);
-      picked();
+      picked(byItself === true);
     },
   };
 }
@@ -516,16 +516,16 @@ function LeaguePage(
     fetch,
     now: props.now,
     choice,
-    onPlatform: (next: Platform): void => {
+    onPlatform: (next: Platform, byItself?: boolean): void => {
       rememberPlatform(storage, next);
       // An ESPN league was chosen or listed here before: the tab shows it, or says that its
       // read expired.
       if (next === "espn" && hasEspnLeague(storage, token)) setStarting(false);
       setPlatform(next);
-      account.picked();
+      if (byItself !== true) account.picked();
     },
-    ...leaguePicks(storage, () => {
-      account.picked();
+    ...leaguePicks(storage, (byItself) => {
+      if (!byItself) account.picked();
       picked();
     }),
     ...rememberedUser(storage),

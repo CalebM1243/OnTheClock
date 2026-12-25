@@ -413,6 +413,7 @@ class AccountStore:
                 )
             self._db.executescript(_SCHEMA)
             self._migrate()
+            self._drop_leagues_left_behind()
             self._start_numbers_at(first_number)
             self.file_id = self._read_file_id()
             """A random id of this accounts file, made once. A lost or moved-aside file
@@ -464,6 +465,13 @@ class AccountStore:
             self._db.execute("ROLLBACK")
             raise
         self._db.execute("COMMIT")
+
+    def _drop_leagues_left_behind(self) -> None:
+        """A server from before the followed league doesn't know its table, so an account
+        deleted there left its row behind. It goes when the file is next opened."""
+        self._db.execute(
+            "DELETE FROM saved_leagues WHERE account_id NOT IN (SELECT id FROM accounts)"
+        )
 
     def _start_numbers_at(self, floor: int) -> None:
         """Make the next new account's number higher than ``floor`` (never lowers it)."""
@@ -937,11 +945,6 @@ class AccountStore:
         if gone:
             self._erase_log()
         return gone
-
-    def league_accounts(self) -> list[tuple[int]]:
-        """The accounts that have a league kept (numbers only)."""
-        with self._lock:
-            return self._db.execute("SELECT account_id FROM saved_leagues").fetchall()
 
     def delete(self, name: str) -> None:
         """The operator deletes an account. An invite-list entry the owner wrote stays

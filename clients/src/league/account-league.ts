@@ -96,7 +96,8 @@ function pickHere(store: TextStore, league: SavedLeague): void {
 export interface AccountLeague {
   /** Asking the account: don't show "Choose your league" yet. */
   readonly waiting: boolean;
-  /** Call after a league is picked on this page. */
+  /** Call after the person taps a league or a site on this page, never after the page chose
+   * by itself. */
   readonly picked: () => void;
 }
 
@@ -142,9 +143,9 @@ export function useAccountLeague(
     };
   }, [token, fetch, serverUrl, storage]);
   const picked = (): void => {
-    chose.current = true;
     const mine = deviceLeague(storage);
-    if (mine === null) return;
+    if (mine === null) return; // a site with no league chosen there is no pick
+    chose.current = true;
     void signedIn().then((yes) => {
       if (yes) void sendAccountLeague(fetch, serverUrl, mine);
     });

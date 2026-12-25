@@ -139,6 +139,17 @@ describe("a device with a league", () => {
     );
   });
 
+  it("does not count a site with no league chosen there as a pick", async () => {
+    vi.useFakeTimers();
+    const api = server(THEIRS);
+    const { store, pick } = page(api);
+    store.setItem("ontheclock.league.platform.v1", "espn");
+    pick(); // before the account's answer is read
+    await vi.advanceTimersByTimeAsync(10);
+    expect(deviceLeague(store)).toEqual(THEIRS);
+    expect(api.calls.map((c) => c.method)).toEqual(["GET"]);
+  });
+
   it("sends what is picked here", async () => {
     const api = server(THEIRS);
     const { store, pick } = page(api, storage(mine));

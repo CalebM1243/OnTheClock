@@ -43,11 +43,12 @@ export interface ChooserProps {
   readonly token: string;
   readonly onKey: (key: string) => void;
   readonly platform: Platform;
-  readonly onPlatform: (platform: Platform) => void;
+  /** `byItself`: the page switched or chose on its own, not at a tap. */
+  readonly onPlatform: (platform: Platform, byItself?: boolean) => void;
   /** The Sleeper league in use, if any. */
   readonly choice: LeagueChoice | null;
   readonly onSleeper: (choice: LeagueChoice) => void;
-  readonly onEspn: (leagueId: string) => void;
+  readonly onEspn: (leagueId: string, byItself?: boolean) => void;
   /** The Sleeper username typed before, kept so a trip to sign in doesn't lose it. */
   readonly savedUser?: string | undefined;
   readonly onUserTyped?: (user: string) => void;
@@ -486,7 +487,7 @@ function EspnChooser(props: ChooserProps): JSX.Element {
       rememberEspnLeagues(storage, result, token);
       const [only] = start && result.kind === "ok" ? result.leagues : [];
       if (only !== undefined && result.kind === "ok" && result.leagues.length === 1)
-        props.onEspn(only.leagueId);
+        props.onEspn(only.leagueId, true);
       else setLeagues(result);
     });
     return () => {

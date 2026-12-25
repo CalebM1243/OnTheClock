@@ -134,7 +134,21 @@ def test_the_account_page_lists_it_and_deleting_the_account_removes_it(
     )
     assert deleted.status_code == 200
     store: AccountStore = app.state.accounts
-    assert [row[0] for row in store.league_accounts()] == [store.get("sam").id]
+    assert _league_rows(store) == [store.get("sam").id]
+
+
+def _league_rows(store: AccountStore) -> list[int]:
+    return [row[0] for row in store._db.execute("SELECT account_id FROM saved_leagues")]
+
+
+def test_a_row_an_older_server_left_behind_goes_at_the_next_start(path: Path) -> None:
+    with AccountStore(path) as store:
+        gone, stays = store.create("jake")[0], store.create("sam")[0]
+        store.save_league(gone.id, "made up")
+        store.save_league(stays.id, "made up too")
+        store._db.execute("DELETE FROM accounts WHERE id = ?", (gone.id,))  # as the old delete
+    with AccountStore(path) as store:
+        assert _league_rows(store) == [stays.id]
 
 
 @pytest.mark.parametrize("how", ["delete", "delete_own"])
@@ -147,9 +161,9 @@ def test_every_way_of_deleting_an_account_drops_the_row(path: Path, how: str) ->
         else:
             store.delete_own(account.id)
         assert store.saved_league(account.id) is None
-        assert store.league_accounts() == []
+        assert _league_rows(store) == []
         store.save_league(account.id, "late")  # a request that was let in before the delete
-        assert store.league_accounts() == []
+        assert _league_rows(store) == []
 
 
 def test_a_row_written_without_a_data_key_is_sealed_once_there_is_one(path: Path) -> None:
