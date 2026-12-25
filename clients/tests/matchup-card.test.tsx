@@ -247,3 +247,10 @@ describe("a gap in their lineup", () => {
     screen.getByText("80% if rivals fill their gaps.");
   });
 });
+
+describe("before the first kickoff", () => {
+  it("says once that the numbers are projections", () => {
+    render(<MatchupCard lineup={BASE} changes={0} />);
+    expect(document.querySelector(".otl-match-proj")?.textContent).toContain("projected");
+  });
+});
