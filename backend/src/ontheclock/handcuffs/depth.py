@@ -31,7 +31,7 @@ class Chart:
 
 
 def _number(text: str | None) -> int | None:
-    return int(text) if text is not None and text.strip().isdigit() else None
+    return int(text) if text is not None and text.strip().isdecimal() else None
 
 
 def _running_back(row: Mapping[str, str]) -> tuple[str, str, int, str, str] | None:
