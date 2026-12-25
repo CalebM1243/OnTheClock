@@ -323,10 +323,6 @@ function Scoreboard(props: { readonly live: LineupLiveOut }): JSX.Element {
           aren't counted. Open the league on ESPN on your computer to see them.
         </p>
       )}
-      <p class="otl-note">
-        Players still to finish: {live.left} of yours
-        {live.opponentLeft !== null && `, ${live.opponentLeft} of theirs`}.
-      </p>
     </>
   );
 }

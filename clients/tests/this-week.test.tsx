@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -414,11 +417,12 @@ describe.each([["sleeper"], ["espn"]] as const)("the This week tab on %s", (plat
     expect(folds[0]?.querySelectorAll(".otl-sure")).toHaveLength(2);
   });
 
-  it("shows the matchup above the jobs and the best lineup beside them", async () => {
+  it("shows the matchup above the jobs and your starters beside them, not the lineup table", async () => {
     app(ok(), platform);
     await screen.findByRole("heading", { name: "Do now, week 16" });
     expect(document.querySelector(".otl-match")?.textContent).toContain("Rams");
-    expect(document.querySelector(".otl-weekbest .otl-table")).not.toBeNull();
+    expect(document.querySelector(".otl-starters .otl-faces")).not.toBeNull();
+    expect(document.querySelector(".otl-weekpage table")).toBeNull();
     const match = document.querySelector(".otl-match") as Node;
     expect(match.compareDocumentPosition(document.querySelector(".otl-week") as Node)).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
@@ -564,6 +568,18 @@ describe("the This week tab keeps the caution the other tabs give", () => {
     app(ok({ ...LINEUP, notes: ["Check the weather."] }), "espn");
     await screen.findByText(/Your ESPN lineup as read \w{3} \d{1,2}:\d{2} (AM|PM)\./);
     expect(screen.getByText("Check the weather.")).toBeTruthy();
+  });
+
+  it("keeps where the numbers come from in the fold, as the server words it", async () => {
+    const source = readFileSync(
+      join(import.meta.dirname, "../../backend/src/ontheclock/api/lineup.py"),
+      "utf8",
+    );
+    const note = /^AVERAGED_NOTE = "(.+)"$/m.exec(source)?.[1] ?? "";
+    app(ok({ ...LINEUP, notes: [note, "Check the weather."] }));
+    const said = await screen.findByText(note);
+    expect(said.closest("details")).not.toBeNull();
+    expect(screen.getByText("Check the weather.").closest("details")).toBeNull();
   });
 
   it("asks once more for the rain forecast, as the Lineup tab does", async () => {
