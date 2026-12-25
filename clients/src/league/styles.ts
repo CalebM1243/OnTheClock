@@ -118,6 +118,7 @@ export const LEAGUE_CSS = `
 .otl-draft-links { display: flex; flex-wrap: wrap; gap: 0.75rem; }
 .otl-stale p { color: var(--ot-text-2); }
 .ots-status.otl-stale button { border: 1px solid var(--ot-line-strong); background: var(--ot-btn); box-shadow: var(--ot-btn-shadow); color: var(--ot-text); font-size: var(--ot-text-sm); font-weight: 600; }
+.otl-none { gap: var(--ot-space-2); } .otl-none p { margin: 0; max-width: 52ch; } .otl-none a { white-space: nowrap; } @media (pointer: coarse) { .otl-none a { display: inline-block; padding: 12px 0; margin: -12px 0; } }
 .ots-card .otl-note { color: var(--ot-muted); font-size: var(--ot-text-sm); margin: var(--ot-space-3) 0 0; }
 .otl-tabs button { flex: 1 1 auto; padding: 0 var(--ot-space-1); }
 @media ${WIDE_FROM} { .otl-tabs button { flex: none; padding: 0 var(--ot-space-5); } }

@@ -8,7 +8,7 @@
  * League names are other people's text: shown as text only, never as HTML.
  */
 import { AgainButton } from "../site/AgainButton";
-import type { ComponentChildren, JSX } from "preact";
+import { Fragment, type ComponentChildren, type JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
 import type { EspnLeagueKept, SleeperUserLeague } from "../core/api.gen";
@@ -327,6 +327,7 @@ function SearchAnswer(
       return (
         <LeagueList
           user={props.user}
+          now={(props.now ?? Date.now)()}
           leagues={answer.leagues}
           current={props.choice?.leagueId ?? null}
           onPick={props.onPick}
@@ -441,18 +442,33 @@ function PasteLeague(props: {
   );
 }
 
+/** Why the list is empty at this time of year, and where to go meanwhile. */
+function NoLeagues(props: { readonly user: string; readonly now: number }): JSX.Element {
+  const { message, links } = noLeaguesYet(props.user, props.now);
+  return (
+    <div class="ots-status otl-none">
+      <p>{message}</p>
+      <p>
+        {links.map((link, index) => (
+          <Fragment key={link.href}>
+            {index > 0 && <span aria-hidden="true"> · </span>}
+            <a href={link.href}>{link.label}</a>
+          </Fragment>
+        ))}
+      </p>
+    </div>
+  );
+}
+
 function LeagueList(props: {
   readonly user: string;
+  readonly now: number;
   readonly leagues: readonly SleeperUserLeague[];
   readonly current: string | null;
   readonly onPick: (league: SleeperUserLeague) => void;
 }): JSX.Element {
   if (props.leagues.length === 0) {
-    return (
-      <p class="ots-status">
-        {noLeaguesYet(props.user).message} <a href="/app/practice/">Go to Practice</a>
-      </p>
-    );
+    return <NoLeagues user={props.user} now={props.now} />;
   }
   const now = props.leagues.filter((league) => !league.lastSeason);
   const last = props.leagues.filter((league) => league.lastSeason);
