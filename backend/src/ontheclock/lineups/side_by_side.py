@@ -8,12 +8,12 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Literal
 
-from ontheclock.lineups.advice import _Roster, _set_lineup
+from ontheclock.lineups.advice import _best_set, _Roster, _set_lineup, scored_best
 from ontheclock.lineups.league import EMPTY, MAX_PLAYERS_SHOWN, LineupTeam, LineupWeek
 
-Shown = Literal["set", "assumed"]
-"""``set``: the lineup the team has set. ``assumed``: the set one wasn't sent, so this is the
-best."""
+Shown = Literal["set", "best", "assumed"]
+"""``set``: the lineup the team has set. ``best``: a best ball league, where the platform
+counts the best one by itself. ``assumed``: the set one wasn't sent, so this is the best."""
 
 
 @dataclass(frozen=True)
@@ -44,15 +44,21 @@ def side_by_side(week: LineupWeek) -> SideBySide | None:
     that is out."""
     if week.out or week.knockout is not None or week.opponent is None:
         return None
+    best_ball, played = week.best_ball, week
+    if best_ball:
+        week = _best_set(week)
+    if week.opponent is None:  # _best_set keeps the opponent
+        return None
     roster = _Roster(week)
     return SideBySide(
         tuple(s.value for s in week.seats),
-        _side(roster, week.mine),
-        _side(roster, week.opponent),
+        _side(roster, week.mine, played if best_ball else None),
+        _side(roster, week.opponent, played if best_ball else None),
     )
 
 
-def _side(roster: _Roster, team: LineupTeam) -> Side:
+def _side(roster: _Roster, team: LineupTeam, best_ball: LineupWeek | None) -> Side:
+    """``best_ball``: the week as read, in a best ball league."""
     active = sorted(dict.fromkeys(team.active))[:MAX_PLAYERS_SHOWN]
     by_seat: Sequence[str | None]
     if team.starters is None:
@@ -62,17 +68,21 @@ def _side(roster: _Roster, team: LineupTeam) -> Side:
         current, placed, _ = _set_lineup(roster, team, team.starters)
         by_seat = [None if p == EMPTY else p for p in placed]
     live = roster.week.live
-    counted = live is not None and live.scores and bool(live.started)
+    counted = live is not None and live.scores and bool(live.started or live.share)
     starting = {*current, *by_seat}
     return Side(
         team=team,
-        shown="assumed" if team.starters is None else "set",
+        shown="best" if best_ball is not None else "assumed" if team.starters is None else "set",
         seats=tuple(by_seat),
         bench=tuple(
             sorted((p for p in active if p not in starting), key=lambda p: (-_worth(roster, p), p))
         ),
         projected=roster.spread(current).mean,
-        scored=sum(roster.banked(p) for p in current) if counted else None,
+        scored=None
+        if not counted
+        else sum(roster.banked(p) for p in current)
+        if best_ball is None
+        else scored_best(best_ball, team),
     )
 
 
