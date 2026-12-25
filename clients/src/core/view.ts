@@ -979,6 +979,8 @@ export interface ReasonExtras {
   /** Starting spots still open that the best pick does not fill, when it is worth
    * saying so (see `openSpots`); null or left out otherwise. */
   readonly open?: OpenSpots | null;
+  /** Nobody's picks were predicted, so no chance is said off the clock. */
+  readonly unpredicted?: boolean;
 }
 
 /** QB, RB, WR and TE spots still open late in the draft, which the best pick leaves
@@ -1095,7 +1097,8 @@ export function reasonsFor(
   const reasons: string[] = [];
   if (onTheClock) {
     if (best.stays !== null) reasons.push(staysReason(best.stays, runnerUp, followingLabel, extra));
-  } else {
+  } else if (extra.unpredicted !== true) {
+    // With nothing predicted every `pHere` is 1, which is no chance at all (#1576).
     const at = pickLabelText === null ? "your pick" : `your pick (${pickLabelText})`;
     reasons.push(`${percent(best.pHere)} to be there at ${at}.`);
     if (best.pTop !== null) {
@@ -1349,7 +1352,8 @@ function expertRanksNote(ranks: ExpertRanksUsed): string {
 }
 
 /** The heading of the odds column: the chance to last to the following pick when on
- * the clock (if there are odds), else the chance to be there at the person's pick. */
+ * the clock (if there are odds), else the chance to be there at the person's pick (if
+ * the picks before it were predicted). */
 function oddsLabelFor(
   onTheClock: boolean,
   hasOdds: boolean,
@@ -1360,6 +1364,7 @@ function oddsLabelFor(
     if (!hasOdds) return null;
     return following === null ? "There next pick" : `There at ${following}`;
   }
+  if (!hasOdds) return null;
   return mine === null ? "There at your pick" : `There at ${mine}`;
 }
 
@@ -2006,15 +2011,24 @@ function listParts(
   return { others: found.rest, listed: rows, plan: found.plan, gone, goneName };
 }
 
+/** Whether there are chances to show: something was predicted, and on the clock some
+ * option has one for the following pick. Off the clock `stays` can be missing (the last
+ * pick) while `pHere` still stands. */
+function oddsToShow(served: ServedAdvice, options: readonly Option[]): boolean {
+  if (served.noOddsBecause !== null) return false;
+  return !served.advice.onTheClock || options.some((option) => option.stays !== null);
+}
+
 /** Which chance the list shows: none for odds worked out for an earlier board; on the
- * clock the chance to last to the following pick, else to be there at the person's. */
+ * clock the chance to last to the following pick, else to be there at the person's.
+ * None either when nothing was predicted: `pHere` is then 1 for everyone (#1576). */
 function chanceFor(
   yourTurn: boolean,
   onTheClock: boolean,
   hasOdds: boolean,
 ): (option: Option) => number | null {
-  if (yourTurn) return () => null;
-  if (onTheClock) return (option) => (hasOdds ? option.stays : null);
+  if (yourTurn || !hasOdds) return () => null;
+  if (onTheClock) return (option) => option.stays;
   return (option) => option.pHere;
 }
 
@@ -2086,7 +2100,12 @@ function cardWords(
     at.mine,
     draft.advice.openSlots,
     planned,
-    { rest: options.slice(1, 5), tossUp: tossUp !== null, open: at.open },
+    {
+      rest: options.slice(1, 5),
+      tossUp: tossUp !== null,
+      open: at.open,
+      unpredicted: served.noOddsBecause !== null,
+    },
   );
   return { tossUp, reasons };
 }
@@ -2133,7 +2152,7 @@ function snakeAdvice(
   const onTheClock = draft.onTheClock;
   const mine = draft.pickNo === null ? null : pickLabel(draft.pickNo, teams);
   const following = draft.followingPickNo === null ? null : pickLabel(draft.followingPickNo, teams);
-  const hasOdds = served.noOddsBecause === null && options.some((option) => option.stays !== null);
+  const hasOdds = oddsToShow(served, options);
   const notes = adviceNotes(served);
   const first = options[0];
   if (first === undefined) return noOptionsLeft(draft, notes);

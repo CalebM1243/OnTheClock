@@ -167,6 +167,10 @@ left, taken as 195 minutes from kickoff, and the page calls the odds rough.
 * A change that would add projected points and lower the chance is not suggested. A late
   swap needs the same 0.5-point gain as before kickoff.
 * Without the schedule the answer is the one from before the games, and the page says so.
+* Best ball: nobody is locked, and the points so far are those of the best lineup of
+  what has been scored, bench players included, for both teams. It isn't "Final" while
+  anyone on either roster still has to play. There are no lineup alerts, not even
+  "couldn't check".
 * Before the first kickoff nothing above applies.
 
 ## Data

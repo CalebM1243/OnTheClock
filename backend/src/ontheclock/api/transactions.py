@@ -26,6 +26,7 @@ from ontheclock.adapters.errors import (
     UnexpectedPayloadError,
 )
 from ontheclock.api.espn import _body, _parse
+from ontheclock.api.listed import listed_players
 from ontheclock.api.look_back import history_is_current
 from ontheclock.api.playoff_odds import espn_report_and_inputs, keep_espn_odds
 from ontheclock.api.powerrank import get_store_of as get_power_store_of
@@ -469,8 +470,9 @@ class TransactionCard(DomainModel):
 def get_service(request: Request) -> TransactionService:
     service: TransactionService | None = getattr(request.app.state, "transactions", None)
     if service is None:
-        service = TransactionService(request.app.state.sleeper_client)
-        request.app.state.transactions = service
+        app = request.app
+        service = TransactionService(app.state.sleeper_client, listed=lambda: listed_players(app))
+        app.state.transactions = service
     return service
 
 
