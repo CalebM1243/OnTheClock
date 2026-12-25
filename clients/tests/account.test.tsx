@@ -269,6 +269,9 @@ describe("the page", () => {
     expect(screen.getByText("Google")).toBeTruthy();
     expect(screen.getByText("Dec 1, 2026")).toBeTruthy();
     expect(screen.getByText("2 browsers and extensions")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "connected apps page" }).getAttribute("href")).toBe(
+      "/oauth/connections",
+    );
     expect(screen.getByText("ESPN leagues read for waiver advice")).toBeTruthy();
   });
 

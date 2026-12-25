@@ -438,6 +438,12 @@
                     account that started it.
                 </li>
                 <li>
+                    When you mark a team in a draft as on autopick or as there, the server keeps
+                    which teams you marked, by team number and draft, in its memory until it
+                    restarts (for at most eight drafts). It changes only your own odds and advice,
+                    nobody else's, and deleting your account removes it.
+                </li>
+                <li>
                     In a Yahoo draft room it sends the league's draft settings, its teams' names and
                     Yahoo's player list (never a manager's name or Yahoo account), then the room's
                     picks as they happen. The server keeps them in memory only while the draft is
@@ -448,6 +454,14 @@
                     A practice draft started from an ESPN league page sends the league's settings
                     and its teams' names, which the server keeps for up to 14 days so the practice
                     draft can use them, for the person's account only, and deletes with the account.
+                </li>
+                <li>
+                    If the server's owner connects Claude to it, the server keeps a list of the apps
+                    connected to the account (the app's name, when it connected and when it was last
+                    used) and a hash of each sign-in token, never the token itself, and a Sleeper
+                    username if the owner typed one on the connect page, encrypted. The account page
+                    lists the connected apps and can disconnect each; deleting the account deletes
+                    all of it.
                 </li>
                 <li>
                     The trade analyzer uses the same read of your league, plus each team's record

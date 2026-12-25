@@ -54,7 +54,7 @@ def test_the_draft_season_turns_over_on_the_first_of_october() -> None:
 async def test_each_refusal_has_its_status(
     monkeypatch: pytest.MonkeyPatch, error: Exception, status: int, retry: str | None
 ) -> None:
-    async def make_sheet(*_args: Any) -> Any:
+    async def make_sheet(*_args: Any, **_kwargs: Any) -> Any:
         raise error
 
     monkeypatch.setattr(sheet_api, "make_sheet", make_sheet)

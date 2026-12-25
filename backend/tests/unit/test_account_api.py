@@ -85,7 +85,9 @@ def test_the_server_registers_every_per_account_store(app: FastAPI) -> None:
     holders = app.state.account_data
     assert isinstance(holders, AccountDataHolders)
     assert holders.names == (
+        "autopick-marks",
         "board-notes",
+        "claude-connector",
         "draft-rewinds",
         "espn-league-copies",
         "espn-lineups",
@@ -122,7 +124,15 @@ def test_an_account_sees_what_is_kept_about_it(
     assert body["email"] is None
     assert body["sessions"] == []
     assert body["kept"] == [
+        {
+            "what": "Which teams you marked as on autopick in drafts (server memory only)",
+            "count": 0,
+        },
         {"what": "Your notes and tags on players (prep board)", "count": 0},
+        {
+            "what": "Apps connected to your account (Claude), and your saved Sleeper username",
+            "count": 0,
+        },
         {"what": "Past drafts you rewound against the advice", "count": 0},
         {"what": "Your last ESPN league page reads, encrypted (kept up to two weeks)", "count": 0},
         {"what": "ESPN leagues read for lineup advice", "count": 0},

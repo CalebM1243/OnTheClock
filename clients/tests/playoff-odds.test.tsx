@@ -275,6 +275,12 @@ describe("loading playoff odds", () => {
       kind: "stale",
       message: "This league has no playoffs, so there are no playoff odds.",
     });
+    const said = "Playoff odds are not worked out for leagues with two-week matchups.";
+    expect(await at(409, { detail: said })).toEqual({
+      kind: "stale",
+      message: said,
+      waiting: true,
+    });
     expect((await at(404)).kind).toBe("problem");
     expect((await at(401)).kind).toBe("needs-key");
     expect(await at(200, { nope: 1 })).toEqual({

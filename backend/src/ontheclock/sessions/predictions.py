@@ -26,6 +26,14 @@ people asking about the same pick must not start a room full of simulations. So:
 * reports are kept for at most ``max_drafts`` drafts, the least recently asked about
   dropped first.
 
+**Marks are the account's own.** What a user says about who is picking for a team
+("autopick", "present") changes only that account's odds and advice. Words are kept per
+account and draft; reports are kept per team *and set of words*, so accounts that said
+nothing, or the same, share one simulation. At most :data:`MAX_WORD_SETS` different
+non-empty sets are simulated per draft at once; a further one waits and sees the shared
+odds, flagged ``marks_waiting``. The operator's shared token and a server without
+accounts have no account: they share one set of words, as before.
+
 **Past drafts.** With a :data:`~ontheclock.sessions.history.HistorySource`, the first
 report for a draft also starts reading its managers' past drafts, once, in the
 background, one draft at a time, for at most ``history_timeout_seconds`` (a draft that
@@ -293,6 +301,18 @@ def _seed(draft_id: str, manager_id: str, version: int) -> int:
     return int.from_bytes(digest[:8], "big")
 
 
+Words = tuple[tuple[str, str], ...]
+"""One account's marks on a draft: (manager id, presence) sorted by manager. ``()`` is
+no marks at all: the shared run that everyone who said nothing uses."""
+ReportKey = tuple[str, Words]
+"""A report is kept per team and per set of words."""
+MAX_WORD_SETS = 4
+"""Different non-empty sets of words simulated for one draft at once. Each is a
+simulation of its own, so an account can't make the server run one per viewer."""
+ACCOUNT_PREFIX = "account:"
+"""What a per-account client key starts with (:func:`~ontheclock.account_data.caller_key`)."""
+PRESENCE_PER_ACCOUNT = 8
+"""Drafts one account's words are kept for (its least recently changed go first)."""
 PRESENCE_DRAFTS_KEPT = 4
 """What users said about managers is kept for this many times ``max_drafts`` drafts
 (the least recently changed go first): a few words per draft, and a feed dropped as
@@ -319,11 +339,17 @@ class _Job:
 @dataclass
 class _Draft:
     session: DraftSession
-    reports: dict[str, AvailabilityReport] = field(default_factory=dict)
-    earlier: dict[str, AvailabilityReport] = field(default_factory=dict)
+    reports: dict[ReportKey, AvailabilityReport] = field(default_factory=dict)
+    earlier: dict[ReportKey, AvailabilityReport] = field(default_factory=dict)
     """Reports from before the last change of ``priors``: not served as the report for
     any board, but still good as a recent one (see :meth:`PredictionService.recent`)."""
-    running: dict[str, _Job] = field(default_factory=dict)
+    running: dict[ReportKey, _Job] = field(default_factory=dict)
+    waiting_marks: dict[ReportKey, tuple[AvailabilityReport, AvailabilityReport]] = field(
+        default_factory=dict
+    )
+    """For an account whose words wait for a place (see :data:`MAX_WORD_SETS`): the
+    shared report it was given and the same flagged ``marks_waiting``, made once so
+    that asking again hands back the same object."""
     refused: tuple[int, str] | None = None
     """The engine version at which the draft could not be predicted, and why."""
     priors: Mapping[str, Array] = field(default_factory=dict)
@@ -354,6 +380,7 @@ class PlanningBasis:
     predictor_for: PredictorFactory
     priors: Mapping[str, Array]
     presence: Mapping[str, Presence]
+    """The asking account's own marks."""
     room_list: Mapping[str, float] | None
     memo: RebuildMemo
     generation: int
@@ -389,7 +416,9 @@ class PredictionService:
         self._jobs: set[_Job] = set()
         self._reading_turn = asyncio.Semaphore(1)
         self._by_client: Counter[str] = Counter()
-        self._presence: OrderedDict[str, dict[str, Presence]] = OrderedDict()
+        self._presence: OrderedDict[tuple[str, str], dict[str, Presence]] = OrderedDict()
+        """Words by (viewer, what :meth:`_said_for` gives); the viewer is ``""`` for
+        anyone without an account."""
         self._closed = False
         self.simulations = 0
         """How many simulations have been started (for tests and logs)."""
@@ -561,24 +590,46 @@ class PredictionService:
             return f"{context.platform.value}:{context.league_id}:{context.season}"
         return session.draft_id
 
-    def presence(self, session: DraftSession) -> Mapping[str, Presence]:
-        """What has been said about the managers of this session's draft (those left to
-        the model are not listed)."""
-        return dict(self._presence.get(self._said_for(session), {}))
+    @staticmethod
+    def _viewer(client: str | None) -> str:
+        """Whose words ``client`` (the key per-client limits count against) may see and
+        set: its own for an account, the one shared set for anyone else (the operator's
+        token, a server with no accounts)."""
+        return client if client is not None and client.startswith(ACCOUNT_PREFIX) else ""
+
+    @staticmethod
+    def _as_words(said: Mapping[str, Presence]) -> Words:
+        return tuple(sorted((manager, presence.value) for manager, presence in said.items()))
+
+    def presence(self, session: DraftSession, client: str | None = None) -> Mapping[str, Presence]:
+        """What ``client``'s account has said about the managers of this session's draft
+        (those left to the model are not listed). Nobody else's words show here."""
+        return dict(self._presence.get((self._viewer(client), self._said_for(session)), {}))
+
+    def words(self, session: DraftSession, client: str | None = None) -> Words:
+        """``client``'s marks on this draft as the key reports and advice are kept by."""
+        return self._as_words(self.presence(session, client))
 
     def set_presence(
-        self, session: DraftSession, manager_id: str, presence: Presence
+        self,
+        session: DraftSession,
+        manager_id: str,
+        presence: Presence,
+        client: str | None = None,
     ) -> Mapping[str, Presence]:
         """Say who is picking for ``manager_id`` (``AUTO`` takes the word back), for
-        everyone watching this draft. Reports worked out before are outdated and a
-        simulation still running is stopped. Kept by the draft (see :meth:`_said_for`),
-        so it outlives a restart of the draft's feed. Returns what now holds for the
-        draft; raises ``KeyError`` for a manager not in it."""
+        ``client``'s account only: it changes that account's odds and advice, nobody
+        else's. Kept by the account and the draft (see :meth:`_said_for`), so it
+        outlives a restart of the draft's feed. Returns what now holds for the account
+        and draft; raises ``KeyError`` for a manager not in it."""
         if manager_id not in session.engine.context.slot_to_manager_id.values():
             raise KeyError(f"no manager {manager_id!r} in draft {session.draft_id}")
-        key = self._said_for(session)
+        viewer = self._viewer(client)
+        said_for = self._said_for(session)
+        key = (viewer, said_for)
         said = dict(self._presence.get(key, {}))
         before = said.get(manager_id, Presence.AUTO)
+        old_words = self._as_words(said)
         if presence is Presence.AUTO:
             said.pop(manager_id, None)
         else:
@@ -586,30 +637,92 @@ class PredictionService:
         if said:
             self._presence[key] = said
             self._presence.move_to_end(key)
-            while len(self._presence) > self.limits.max_drafts * PRESENCE_DRAFTS_KEPT:
-                self._presence.popitem(last=False)
+            self._trim_presence(viewer)
         else:
             self._presence.pop(key, None)
         if before is not presence:
-            # Every feed of the draft that is being predicted (an ESPN draft can have
-            # one per person watching it).
+            held = self._held_words(said_for)
             for draft in self._drafts.values():
-                if self._said_for(draft.session) == key:
-                    for job in draft.running.values():
-                        job.stop.set()  # its answer would be for the old word
-                    self._outdate(draft)
+                if self._said_for(draft.session) != said_for:
+                    continue
+                self._moved(draft, viewer, old_words, self._as_words(said), held)
         return dict(said)
 
-    def is_current(self, session: DraftSession, report: AvailabilityReport) -> bool:
-        """Whether ``report`` is the one kept for the board as it is now: worked out at
-        this version of the board and from what is known now (the past drafts read, the
-        words said). A report :meth:`recent` gives can fail either way."""
+    def _trim_presence(self, viewer: str) -> None:
+        """Words are kept for a bounded number of drafts, and one account can't push
+        out another's: its own oldest go first, then the oldest of all."""
+        if viewer:
+            mine = [key for key in self._presence if key[0] == viewer]
+            for old in mine[: max(0, len(mine) - PRESENCE_PER_ACCOUNT)]:
+                del self._presence[old]
+        while len(self._presence) > self.limits.max_drafts * PRESENCE_DRAFTS_KEPT:
+            self._presence.popitem(last=False)
+
+    def _held_words(self, said_for: str) -> set[Words]:
+        """The sets of words some account holds for this draft right now (``()`` is
+        always held: whoever said nothing)."""
+        held: set[Words] = {()}
+        for (_viewer, kept_for), said in self._presence.items():
+            if kept_for == said_for:
+                held.add(self._as_words(said))
+        return held
+
+    @staticmethod
+    def _moved(draft: _Draft, viewer: str, old: Words, new: Words, held: set[Words]) -> None:
+        """One account's words on this draft changed from ``old`` to ``new``. Reports
+        and simulations of ``old`` are let go if nobody holds it any more (for the one
+        set of a server without accounts, which is also the set of everyone who has said
+        nothing, always). The account's report for ``old`` stays as a recent one for
+        ``new`` (its odds are for the right picks, and advice uses it while the report
+        for ``new`` is worked out). Reports of other sets of words are untouched:
+        nothing they were made from changed."""
+        gone = {old} if (old and old not in held) or (not old and not viewer) else set()
+        for key, job in draft.running.items():
+            if key[1] in gone:
+                job.stop.set()  # its answer would be for words nobody holds
+        if new:  # never for the shared set: those are the odds nobody marked
+            for manager_id, words in {*draft.reports, *draft.earlier}:
+                last = draft.reports.get((manager_id, old)) or draft.earlier.get((manager_id, old))
+                have = (manager_id, new) in draft.reports or (manager_id, new) in draft.earlier
+                if words == old and last is not None and not have:
+                    draft.earlier[(manager_id, new)] = last
+        for kept in (draft.reports, draft.earlier):
+            for key in [k for k in kept if k[1] in gone]:
+                del kept[key]
+        draft.waiting_marks = {k: v for k, v in draft.waiting_marks.items() if k[1] not in gone}
+        draft.session.notify()  # whoever is watching the draft can ask for the new one
+
+    def forget(self, account_id: int) -> int:
+        """Drop the marks the account made, when it is deleted. How many drafts' marks."""
+        viewer = f"{ACCOUNT_PREFIX}{account_id}"
+        mine = [key for key in self._presence if key[0] == viewer]
+        for key in mine:
+            said = self._presence.pop(key)
+            old = self._as_words(said)
+            held = self._held_words(key[1])
+            for draft in self._drafts.values():
+                if self._said_for(draft.session) == key[1]:
+                    self._moved(draft, viewer, old, (), held)
+        return len(mine)
+
+    def count(self, account_id: int) -> int:
+        """How many drafts the account has marks kept for."""
+        viewer = f"{ACCOUNT_PREFIX}{account_id}"
+        return sum(1 for key in self._presence if key[0] == viewer)
+
+    def is_current(
+        self, session: DraftSession, report: AvailabilityReport, client: str | None = None
+    ) -> bool:
+        """Whether ``report`` is the one kept for the board as it is now for ``client``:
+        worked out at this version of the board and from what is known now (the past
+        drafts read, the words ``client``'s account said). A report :meth:`recent` gives
+        can fail either way."""
         draft = self._drafts.get(session.draft_id)
         return (
             draft is not None
             and draft.session is session
             and report.engine_version == session.engine.version
-            and any(kept is report for kept in draft.reports.values())
+            and draft.reports.get((report.manager_id, self.words(session, client))) is report
         )
 
     # ------------------------------------------- for drafts the server plays itself
@@ -658,21 +771,26 @@ class PredictionService:
         """Simulations running or waiting for a worker."""
         return len(self._jobs)
 
-    def planning_basis(self, session: DraftSession) -> PlanningBasis | None:
-        """For the whole-draft planner; ``None`` if this draft has no predictions."""
+    def planning_basis(
+        self, session: DraftSession, client: str | None = None
+    ) -> PlanningBasis | None:
+        """For the whole-draft planner, with ``client``'s own marks; ``None`` if this
+        draft has no predictions."""
         draft = self._drafts.get(session.draft_id)
         if self._predictor_for is None or draft is None or draft.session is not session:
             return None
         return PlanningBasis(
             self._predictor_for,
             draft.priors,
-            self.presence(session),
+            self.presence(session, client),
             draft.room_list,
             draft.memo,
             draft.generation,
         )
 
-    def recent(self, session: DraftSession, manager_id: str) -> AvailabilityReport | None:
+    def recent(
+        self, session: DraftSession, manager_id: str, client: str | None = None
+    ) -> AvailabilityReport | None:
         """The last report worked out for ``manager_id`` in this session's draft, as
         long as it is still about the team's next two picks: the board may have moved
         on since, by any number of other teams' picks, but not past one of the team's
@@ -680,13 +798,16 @@ class PredictionService:
 
         This is what advice uses while the report for the board as it is now is
         being worked out: its odds are for the right picks, from a board a few picks
-        old, and the players taken since are no longer offered anyway."""
+        old, and the players taken since are no longer offered anyway. ``client``'s own
+        marks decide which report: when none is made for them yet, the one for the marks
+        they had before stands in."""
         if self._predictor_for is None:
             return None
         draft = self._drafts.get(session.draft_id)
         if draft is None or draft.session is not session:
             return None
-        report = draft.reports.get(manager_id) or draft.earlier.get(manager_id)
+        key = (manager_id, self.words(session, client))
+        report = draft.reports.get(key) or draft.earlier.get(key)
         if report is None or report.engine_version > session.engine.version:
             return None
         mine = _next_two(session.engine, manager_id)
@@ -697,12 +818,19 @@ class PredictionService:
     # ----------------------------------------------------------------- reports
 
     async def availability(
-        self, session: DraftSession, manager_id: str, *, client: str | None = None
+        self,
+        session: DraftSession,
+        manager_id: str,
+        *,
+        client: str | None = None,
+        _words: Words | None = None,
     ) -> AvailabilityReport:
         """The report for ``manager_id`` in the session's draft as it stands now.
 
-        ``client`` says who is asking (the API passes the client's address), for the
-        limit on simulations per client; ``None`` is not limited.
+        ``client`` says who is asking (the API passes the caller's key), for the limit
+        on simulations per client (``None`` is not limited) and, for an account, whose
+        marks on the draft the odds are worked out from. Accounts with no marks, or the
+        same, share one simulation.
 
         Raises :class:`PredictionUnavailableError` (this draft can't be predicted, with
         the reason), :class:`PredictionBusyError` (not ready in time, or the queue is
@@ -722,12 +850,16 @@ class PredictionService:
         draft = self._draft(session)
         if self._history is not None and draft.history is None:
             draft.history = no_history(engine.context, "past drafts are still being read")
-        kept = draft.reports.get(manager_id)
+        words = self.words(session, client) if _words is None else _words
+        key = (manager_id, words)
+        kept = draft.reports.get(key)
         if kept is not None and kept.engine_version == engine.version:
             return kept
         if draft.refused is not None and draft.refused[0] == engine.version:
             raise PredictionUnavailableError(draft.refused[1])
-        job = draft.running.get(manager_id)
+        if words and key not in draft.running and self._sets_running(draft, words) >= MAX_WORD_SETS:
+            return await self._waiting_for_a_place(session, manager_id, client)
+        job = draft.running.get(key)
         if (
             job is not None
             and job.version is not None
@@ -745,7 +877,7 @@ class PredictionService:
         if job is None or job.task.done() or job.task.cancelling():
             # (Listed but over, or being dropped: it has not been cleared away yet. Its
             # result, if it had one, would have been found above.)
-            job = self._start(draft, manager_id, client, predictor_for)
+            job = self._start(draft, key, client, predictor_for)
         job.waiting += 1
         try:
             # Shielded: one impatient request must not cancel what others wait for.
@@ -772,8 +904,36 @@ class PredictionService:
                 # in the queue instead of simulating for no one.
                 job.task.cancel()
 
+    @staticmethod
+    def _sets_running(draft: _Draft, words: Words) -> int:
+        """Different non-empty sets of words being simulated for the draft, ``words``
+        itself not counted."""
+        return len(
+            {
+                k[1]
+                for k, job in draft.running.items()
+                if k[1] and k[1] != words and not job.task.done()
+            }
+        )
+
+    async def _waiting_for_a_place(
+        self, session: DraftSession, manager_id: str, client: str | None
+    ) -> AvailabilityReport:
+        """The account's own set of words has no place yet (see :data:`MAX_WORD_SETS`):
+        it sees the shared odds, flagged ``marks_waiting``, until one is free. The
+        flagged copy is made once per shared report, so asking again is cheap and the
+        channel sees no change."""
+        shared = await self.availability(session, manager_id, client=client, _words=())
+        draft = self._draft(session)
+        key = (manager_id, self.words(session, client))
+        held = draft.waiting_marks.get(key)
+        if held is None or held[0] is not shared:
+            held = (shared, shared.model_copy(update={"marks_waiting": True}))
+            draft.waiting_marks[key] = held
+        return held[1]
+
     def _start(
-        self, draft: _Draft, manager_id: str, client: str | None, predictor_for: PredictorFactory
+        self, draft: _Draft, key: ReportKey, client: str | None, predictor_for: PredictorFactory
     ) -> _Job:
         if len(self._jobs) >= self.limits.capacity:
             raise PredictionBusyError(
@@ -785,19 +945,23 @@ class PredictionService:
             )
         job = _Job(client)
         job.task = asyncio.create_task(
-            self._simulate(draft, manager_id, job, predictor_for),
+            self._simulate(draft, key, job, predictor_for),
             name=f"prediction-{draft.session.draft_id}",
         )
-        draft.running[manager_id] = job
+        draft.running[key] = job
         self._jobs.add(job)
         if client is not None:
             self._by_client[client] += 1
-        job.task.add_done_callback(lambda _done: self._finished(draft, manager_id, job))
+        job.task.add_done_callback(lambda _done: self._finished(draft, key, job))
         return job
 
-    def _finished(self, draft: _Draft, manager_id: str, job: _Job) -> None:
-        if draft.running.get(manager_id) is job:
-            del draft.running[manager_id]
+    def _finished(self, draft: _Draft, key: ReportKey, job: _Job) -> None:
+        if draft.running.get(key) is job:
+            del draft.running[key]
+            if draft.waiting_marks and key[1]:
+                # A place for another account's marks is free: those waiting ask again.
+                draft.waiting_marks.clear()
+                draft.session.notify()
         self._jobs.discard(job)
         if job.client is not None:
             self._by_client[job.client] -= 1
@@ -814,8 +978,9 @@ class PredictionService:
             )
 
     async def _simulate(
-        self, draft: _Draft, manager_id: str, job: _Job, predictor_for: PredictorFactory
+        self, draft: _Draft, key: ReportKey, job: _Job, predictor_for: PredictorFactory
     ) -> AvailabilityReport:
+        manager_id, words = key
         await self._listed(draft)
         await self._free.acquire()
         loop = asyncio.get_running_loop()
@@ -832,7 +997,8 @@ class PredictionService:
             engine = draft.session.engine.copy()
             job.version = engine.version
             generation, priors, history = draft.generation, draft.priors, draft.history
-            said, room_list = self.presence(draft.session), draft.room_list
+            said = {manager: Presence(value) for manager, value in words}
+            room_list = draft.room_list
             started = time.monotonic()
             work = self._pool.submit(
                 self._work,
@@ -869,11 +1035,13 @@ class PredictionService:
             report.next_pick_no,
             time.monotonic() - started,
         )
-        kept = draft.reports.get(manager_id)
-        if draft.generation == generation and (
-            kept is None or kept.engine_version <= report.engine_version
+        kept = draft.reports.get(key)
+        if (
+            draft.generation == generation
+            and (kept is None or kept.engine_version <= report.engine_version)
+            and (not words or words in self._held_words(self._said_for(draft.session)))
         ):
-            draft.reports[manager_id] = report
+            draft.reports[key] = report
         self._read_history(draft)
         return report
 

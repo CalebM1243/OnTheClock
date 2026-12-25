@@ -39,7 +39,20 @@ PUBLIC: dict[tuple[str, str], str] = {
     ("GET", "/auth/me"): "says whether this browser is signed in (no data otherwise)",
     ("POST", "/auth/signout"): "ends this browser's own session",
     ("GET", "/admin"): "redirects to sign-in; the page needs an operator session",
+    # The Claude connector's OAuth steps (#1145): each checks what it is sent itself.
+    ("GET", "/.well-known/oauth-protected-resource"): "public discovery document",
+    ("GET", "/.well-known/oauth-protected-resource/mcp"): "public discovery document",
+    ("GET", "/.well-known/oauth-authorization-server"): "public discovery document",
+    ("GET", "/oauth/authorize"): "checks the request, then sends the person to sign in",
+    ("GET", "/oauth/continue"): "signs the person in with Google first; its page needs a session",
+    ("POST", "/oauth/consent"): "needs a session, this site's origin and a form token",
+    ("POST", "/oauth/token"): "trades a one-use code or refresh token; PKCE-checked",
+    ("POST", "/oauth/revoke"): "ends a connection only for the token it is sent",
+    ("GET", "/oauth/connections"): "needs a browser session (answers 401 without one)",
+    ("POST", "/oauth/disconnect"): "needs a browser session, this site's origin and a token",
 }
+# Not an API route (the MCP app answers it itself): it must refuse a caller with no token.
+MCP_PATH = "/mcp"
 REFUSED = {401, 403}
 # A websocket must close with 4401 (wrong key) before it sends anything.
 WEBSOCKET_CLOSED = {4401}
@@ -67,6 +80,7 @@ def every_feature(tmp_path: Path) -> Settings:
         google_client_id="client-id",
         google_client_secret=SecretStr("client-secret"),
         public_url="https://example.test",
+        admin_emails="boss@example.com",
         client_ip_header="X-Real-IP",
         data_key=SecretStr("k" * 44),
         import_salt=SecretStr("ab" * 20),
@@ -99,7 +113,7 @@ def every_route(app: FastAPI) -> list[tuple[str, BaseRoute]]:
         if isinstance(route, APIRoute | APIWebSocketRoute):
             found.append((path, route))
         elif not (
-            (path in DEV_DOCS and isinstance(route, Route))
+            (path in (DEV_DOCS | {MCP_PATH}) and isinstance(route, Route))
             or (path in STATIC_MOUNTS and isinstance(route, Mount))
         ):
             unchecked.append(f"{path} ({type(route).__name__})")
@@ -149,17 +163,15 @@ def server(tmp_path: Path) -> Iterator[tuple[FastAPI, TestClient]]:
         yield app, client
 
 
-def test_every_http_route_refuses_a_caller_without_a_key(
-    server: tuple[FastAPI, TestClient],
-) -> None:
-    app, client = server
-    open_routes: list[str] = []
+def open_routes(app: FastAPI, client: TestClient, extra: dict[str, str]) -> list[str]:
+    """Routes that answer a caller sending ``extra`` headers (and no real key)."""
+    open_ones: list[str] = []
     asked: set[tuple[str, str]] = set()
     for number, (path, route) in enumerate(every_route(app)):
         if not isinstance(route, APIRoute):
             continue
         # Its own address each time, so the wrong-key limit (429) never answers instead.
-        headers = {"X-Real-IP": f"10.9.{number // 250}.{number % 250 + 1}"}
+        headers = {"X-Real-IP": f"10.9.{number // 250}.{number % 250 + 1}", **extra}
         for method in sorted(set(route.methods or ()) - {"HEAD"}):
             asked.add((method, path))
             if (method, path) in PUBLIC:
@@ -168,10 +180,44 @@ def test_every_http_route_refuses_a_caller_without_a_key(
                 method, concrete(path, route), json={}, headers=headers, follow_redirects=False
             )
             if answer.status_code not in REFUSED:
-                open_routes.append(f"{method} {path} -> {answer.status_code}")
-    assert open_routes == [], "routes that answer without a key: " + "; ".join(open_routes)
+                open_ones.append(f"{method} {path} -> {answer.status_code}")
     # Every public entry is still a route (a stale entry would hide a renamed one).
     assert set(PUBLIC) <= asked, f"no longer routes: {sorted(set(PUBLIC) - asked)}"
+    return open_ones
+
+
+def test_every_http_route_refuses_a_caller_without_a_key(
+    server: tuple[FastAPI, TestClient],
+) -> None:
+    app, client = server
+    open_ones = open_routes(app, client, {})
+    assert open_ones == [], "routes that answer without a key: " + "; ".join(open_ones)
+
+
+@pytest.mark.parametrize("prefix", ["otm_", "otmr_"])
+def test_every_route_refuses_a_connector_shaped_token(
+    server: tuple[FastAPI, TestClient], prefix: str
+) -> None:
+    """The connector's tokens (#1145) open ``/mcp`` only: sent to any other route, even
+    well formed, they are just a wrong key."""
+    app, client = server
+    open_ones = open_routes(app, client, {"Authorization": f"Bearer {prefix}{'A' * 43}"})
+    assert open_ones == [], "routes that answer a connector token: " + "; ".join(open_ones)
+
+
+def test_the_mcp_endpoint_refuses_a_caller_without_a_token(
+    server: tuple[FastAPI, TestClient],
+) -> None:
+    app, client = server
+    assert any(getattr(route, "path", None) == MCP_PATH for route in app.routes)
+    for headers in (
+        {},
+        {"Authorization": "Bearer s3cret-token"},  # the shared API token
+        {"Authorization": "Bearer otm_" + "A" * 43},
+    ):
+        answer = client.post(MCP_PATH, json={}, headers={**headers, "X-Real-IP": "10.8.0.1"})
+        assert answer.status_code == 401
+        assert "resource_metadata" in answer.headers["www-authenticate"]
 
 
 def test_every_websocket_closes_on_a_caller_without_a_key(

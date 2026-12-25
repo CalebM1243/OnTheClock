@@ -55,6 +55,7 @@ from ontheclock.api.security import (
     same_origin,
 )
 from ontheclock.domain.models import DomainModel
+from ontheclock.features import Features
 from ontheclock.signin import (
     FLOW_COOKIE,
     FLOW_SECONDS,
@@ -331,6 +332,9 @@ class Me(DomainModel):
     signup: Literal["invite", "open", "full"] = "invite"
     """``invite``: only invited people may sign up; ``open``: anyone may; ``full``: open,
     but at a cap right now. Pages word themselves by it."""
+    features: list[str] = Field(default_factory=list)
+    """The switchable features that are on for this person, sorted; none when signed out.
+    A page uses it only to show or hide things: the server checks every feature itself."""
     front_results: bool = False
     """Whether the public front page may show the replay results (a server setting, off by
     default)."""
@@ -356,8 +360,10 @@ def me(request: Request) -> Me:
     if account is None:
         return Me(signed_in=False, google=google, signup=signup, front_results=results)
     admins: frozenset[str] = request.app.state.settings.admin_email_set
+    features: Features = request.app.state.features
     return Me(
         signed_in=True,
+        features=features.names_on(account),
         email=account.email,
         name=account.name,
         admin=account.email in admins,
@@ -413,11 +419,15 @@ def admin_page(
     if isinstance(checked, Response):
         return checked
     store, token = checked
-    return _admin_html(store, form_token(token), note, page)
+    return _admin_html(store, form_token(token), note, page, request.app.state.features)
 
 
 def _admin_html(
-    store: AccountStore, csrf: str, note: str | None, page_number: int = 0
+    store: AccountStore,
+    csrf: str,
+    note: str | None,
+    page_number: int = 0,
+    features: Features | None = None,
 ) -> HTMLResponse:
     def form(action: str, label: str, fields: dict[str, str], *, quiet: bool = True) -> str:
         hidden = "".join(
@@ -441,6 +451,12 @@ def _admin_html(
         )
         or '<tr><td colspan="2">Nobody yet. Your own email is always allowed.</td></tr>'
     )
+    chosen = (
+        []
+        if features is None
+        else [name for name in sorted(features.catalog) if features.level(name) == "chosen"]
+    )
+    ticked = store.features_of([account.id for account in shown]) if chosen else {}
     rows = []
     for account in shown:
         sessions = len(store.sessions_of(account.id))
@@ -453,10 +469,23 @@ def _admin_html(
         signout_form = (
             form("/admin/signout", "Sign out", {"name": account.name}) if sessions else ""
         )
+        marks = " ".join(
+            form(
+                "/admin/feature",
+                f"{name}: {'on' if name in ticked.get(account.id, ()) else 'off'}",
+                {
+                    "name": account.name,
+                    "feature": name,
+                    "on": "0" if name in ticked.get(account.id, ()) else "1",
+                },
+            )
+            for name in chosen
+        )
         rows.append(
             f"<tr><td>{html.escape(account.name)}</td>"
             f"<td>{html.escape(account.email or 'key only')}</td>"
-            f"<td>{seen}</td><td>{sessions}</td><td>{signout_form} {toggle}</td></tr>"
+            f"<td>{seen}</td><td>{sessions}</td><td>{marks}</td>"
+            f"<td>{signout_form} {toggle}</td></tr>"
         )
     open_note = (
         "<strong>Sign-up is open</strong>: people let in by the open door are not listed here, "
@@ -481,9 +510,10 @@ def _admin_html(
 {stats.accounts} of {stats.max_accounts} places used (invited people skip the cap);
 {stats.new_today} of {stats.new_per_day} new today (UTC); {stats.seen_7_days} seen in the
 last 7 days. To change these, see docs/DEPLOY.md, "Opening sign-up".</p>
-<table><thead><tr><th>Name</th><th>Email</th><th>Last seen</th><th>Signed in</th><th></th>
+<table><thead><tr><th>Name</th><th>Email</th><th>Last seen</th><th>Signed in</th>
+<th>{"Features" if chosen else ""}</th><th></th>
 </tr></thead>
-<tbody>{"".join(rows) or '<tr><td colspan="5">No accounts yet.</td></tr>'}</tbody></table>
+<tbody>{"".join(rows) or '<tr><td colspan="6">No accounts yet.</td></tr>'}</tbody></table>
 {_pager(page_number, pages)}
 <p><a href="/app/">Back to the draft page</a></p>"""
     return page("Admin", body)
@@ -567,6 +597,30 @@ async def admin_signout(request: Request) -> Response:
     except AccountError as exc:
         return _back(str(exc), fields)
     return _back(f"Signed out of {ended} place(s).", fields)
+
+
+@router.post("/admin/feature")
+async def admin_feature(request: Request) -> Response:
+    """Tick or untick a feature for one account. Only a feature whose level is ``chosen``
+    can be ticked: the page offers nothing else, and a hand-made post gets the same
+    answer."""
+    checked = await _admin_form(request)
+    if isinstance(checked, Response):
+        return checked
+    store, fields = checked
+    features: Features = request.app.state.features
+    feature = fields.get("feature", "")
+    if feature not in features.catalog or features.level(feature) != "chosen":
+        return _back("That feature can't be given to chosen accounts.", fields)
+    if fields.get("on") not in ("0", "1"):
+        return _back("Say whether to turn it on or off.", fields)
+    on = fields["on"] == "1"
+    try:
+        await asyncio.to_thread(store.set_feature, fields.get("name", ""), feature, on)
+    except AccountError as exc:
+        return _back(str(exc), fields)
+    name = fields.get("name", "").strip()
+    return _back(f"{feature} turned {'on' if on else 'off'} for {name}.", fields)
 
 
 @router.post("/admin/disable")

@@ -175,7 +175,9 @@ function sitRest(
           ? `, moving ${label(move.toIr)} to IR`
           : "";
     const limit = limitText(move.overLimit, move.add);
-    return `Best pickup: claim ${label(move.add)}${drop} (+${move.gain.toFixed(1)} pts over the next weeks${nextWeek(move)}).${limit && ` ${limit}`}`;
+    // The same word as the pickup's own row: "claim" only when he can't simply be added.
+    const verb = move.addable === "claim" ? "claim" : "add";
+    return `Best pickup: ${verb} ${label(move.add)}${drop} (+${move.gain.toFixed(1)} pts over the next weeks${nextWeek(move)}).${limit && ` ${limit}`}`;
   }
   return hasMoves ? "See the pickups below." : "No free agent is worth a claim right now.";
 }
