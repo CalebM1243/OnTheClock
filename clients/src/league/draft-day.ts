@@ -106,10 +106,25 @@ export function aroundPick(board: BoardOut, slot: number | null): readonly Board
     .slice(0, SHOWN);
 }
 
+/** Which season the list's numbers are from, when another one's stand in; else `null`. */
+export function standInWords(board: BoardOut): string | null {
+  if (!board.standsInFor) return null;
+  const why = board.unread ? "couldn't be read" : "are out";
+  const until = board.unread ? "because" : "until";
+  return `By ${board.season ?? "last season's"} projections, ${until} ${board.standsInFor}'s ${why}.`;
+}
+
+export interface AroundList {
+  readonly players: readonly BoardPlayer[];
+  readonly standIn: string | null;
+}
+
 export async function loadAroundPick(
   ask: Pick<DraftDayAsk, "fetch" | "serverUrl" | "token">,
   setup: LeagueSetup,
-): Promise<readonly BoardPlayer[]> {
+): Promise<AroundList> {
   const board = await loadBoard(ask.fetch, ask.serverUrl, ask.token, boardFormat(setup));
-  return board.kind === "ok" ? aroundPick(board.value, setup.auction ? null : setup.slot) : [];
+  if (board.kind !== "ok") return { players: [], standIn: null };
+  const players = aroundPick(board.value, setup.auction ? null : setup.slot);
+  return { players, standIn: standInWords(board.value) };
 }
