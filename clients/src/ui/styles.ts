@@ -407,7 +407,7 @@ button.otc-foot:focus-visible { outline: 2px solid var(--link); outline-offset: 
 /* Each tag as wide as its letters need (SFLX is the widest), sharing what is left; too
    narrow for one row (a 320 px phone): two rows, never cut letters. */
 .otc-strip:not(:has(i:empty)) { flex-wrap: wrap; }
-.otc-strip i:not(:empty) { flex: 1 1 auto; min-width: 27px; padding: 0 2px; }
+.otc-strip i:not(:empty) { flex: 1 1 auto; min-width: 27px; max-width: 52px; padding: 0 2px; }
 .otc-strip i[data-pos="QB"] { background: var(--qb-bg); color: var(--qb); }
 .otc-strip i[data-pos="RB"] { background: var(--rb-bg); color: var(--rb); }
 .otc-strip i[data-pos="WR"] { background: var(--wr-bg); color: var(--wr); }

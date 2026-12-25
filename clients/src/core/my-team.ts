@@ -195,8 +195,10 @@ function quarterbacksUp(filled: Filled, entries: readonly RosterEntry[]): Filled
     .filter(isQb)
     .sort((a, b) => cost(b) - cost(a) || entries.indexOf(a) - entries.indexOf(b));
   for (const [at, held] of flex.entries()) {
-    const comes = isQb(held) ? undefined : waiting.shift();
-    if (comes === undefined) continue;
+    const comes = waiting[0];
+    // A quarterback already there keeps the spot unless this one cost more.
+    if (comes === undefined || (isQb(held) && cost(comes) <= cost(held))) continue;
+    waiting.shift();
     flex[at] = comes;
     rest[rest.indexOf(comes)] = held;
   }
