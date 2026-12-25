@@ -15845,51 +15845,63 @@
  "teams": [
   {
    "id": 1,
-   "name": "Team 1"
+   "name": "Team 1",
+   "division": 0
   },
   {
    "id": 2,
-   "name": "Team 2"
+   "name": "Team 2",
+   "division": 0
   },
   {
    "id": 3,
-   "name": "Team 3"
+   "name": "Team 3",
+   "division": 0
   },
   {
    "id": 4,
-   "name": "Team 4"
+   "name": "Team 4",
+   "division": 0
   },
   {
    "id": 5,
-   "name": "Team 5"
+   "name": "Team 5",
+   "division": 0
   },
   {
    "id": 6,
-   "name": "Team 6"
+   "name": "Team 6",
+   "division": 0
   },
   {
    "id": 7,
-   "name": "Team 7"
+   "name": "Team 7",
+   "division": 0
   },
   {
    "id": 8,
-   "name": "Team 8"
+   "name": "Team 8",
+   "division": 0
   },
   {
    "id": 9,
-   "name": "Team 9"
+   "name": "Team 9",
+   "division": 0
   },
   {
    "id": 10,
-   "name": "Team 10"
+   "name": "Team 10",
+   "division": 0
   },
   {
    "id": 11,
-   "name": "Team 11"
+   "name": "Team 11",
+   "division": 0
   },
   {
    "id": 12,
-   "name": "Team 12"
+   "name": "Team 12",
+   "division": 0
   }
  ],
  "leagueName": "Test League",

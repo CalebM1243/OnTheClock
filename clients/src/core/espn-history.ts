@@ -30,6 +30,7 @@ export const IR_SLOT = 21;
 export const MAX_MOVES = 800;
 export const MAX_WEEKS = 22;
 const MAX_BRACKET_GAMES = 128; // the server's limit
+const MAX_DIVISION_ID = 63; // the server's limit
 const MAX_GAMES = 352; // 22 weeks of 16 games (the server's limit)
 
 export interface HistoryTeamWeek {
@@ -60,7 +61,7 @@ export interface HistorySnapshot {
   readonly moves: HistoryMove[];
   readonly players: { id: number; fullName: string; defaultPositionId: number }[];
   /** Team names as ESPN shows them (kept in the browser; the server keeps them a week at most, sealed if on disk). */
-  readonly teams: { id: number; name: string }[];
+  readonly teams: { id: number; name: string; division?: number }[];
   /** ESPN's `draftSettings.keeperCount`: how many players a team keeps. */
   readonly keeperCount?: number;
   /** The league's own name and the person's own team (never a manager's name or account):
@@ -81,6 +82,8 @@ export interface HistorySnapshot {
   /** Scoring weeks in each playoff matchup period, first round first. */
   readonly playoffRoundWeeks?: number[];
   readonly regularWeeks?: number;
+  /** Each week the top half of the scoring gets one more win. */
+  readonly medianGame?: true;
   readonly playoffTeams?: number;
   /** The league's last scoring week as ESPN names it (absent: not said). */
   readonly finalScoringPeriod?: number;
@@ -642,6 +645,28 @@ function ownPart(league: unknown, teamId?: number): { leagueName?: string; teamI
   };
 }
 
+/** Whether the league gives the week's top half an extra win. */
+function bonusWins(league: unknown): { medianGame?: true } {
+  const scoring = recordOf(recordOf(recordOf(league).settings).scoringSettings);
+  return scoring.scoringEnhancementType === "WIN_BONUS_TOP_HALF" ? { medianGame: true } : {};
+}
+
+/** The teams' names, each with its division when ESPN gives it one. */
+function teamsWithDivisions(league: unknown): { id: number; name: string; division?: number }[] {
+  const divisions = new Map<number, number>();
+  for (const raw of list(recordOf(league).teams)) {
+    const id = intOrNull(recordOf(raw).id);
+    const division = intOrNull(recordOf(raw).divisionId);
+    if (id !== null && division !== null && division >= 0 && division <= MAX_DIVISION_ID) {
+      divisions.set(id, division);
+    }
+  }
+  return teamNames(league).map((team) => {
+    const division = divisions.get(team.id);
+    return division === undefined ? team : { ...team, division };
+  });
+}
+
 export function historySnapshot(
   season: number,
   league: unknown,
@@ -680,9 +705,10 @@ export function historySnapshot(
       ...(games.length > 0 ? { games: games.slice(0, MAX_GAMES) } : {}),
       ...schedulePart(pairings, bracket, finished, split.regularWeeks),
       ...split,
+      ...bonusWins(league),
       ...lastWeekPart(recordOf(league)),
       ...keeperCount(recordOf(recordOf(league).settings)),
-      teams: teamNames(league),
+      teams: teamsWithDivisions(league),
       ...ownPart(league, ownTeamId),
       ...(draft !== undefined && draft.picks.length > 0
         ? { draft: draft.picks, draftAuction: draft.auction }
