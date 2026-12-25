@@ -20,7 +20,7 @@ from typing import Any, TypedDict
 import httpx
 from fastapi import FastAPI, Request
 
-from ontheclock import __version__
+from ontheclock import __version__, outside, outside_ask, watched
 from ontheclock.account_data import AccountDataHolders, caller_key
 from ontheclock.accounts import AccountStore
 from ontheclock.adapters.espn import rankers as espn_rankers
@@ -87,6 +87,7 @@ from ontheclock.api import (
     transactions,
     usage,
     waivers,
+    watching,
     web,
     yahoo,
 )
@@ -234,6 +235,13 @@ async def _handcuffs_kept(app: FastAPI) -> AsyncIterator[None]:
 
 
 @asynccontextmanager
+async def _messages_to_the_owner(app: FastAPI) -> AsyncIterator[None]:
+    """The owner's phone messages: sign-ups, and that nobody checks the server."""
+    async with usage.telling_the_owner(app), watching.watching_the_watcher(app):
+        yield
+
+
+@asynccontextmanager
 async def _probing(app: FastAPI, settings: Settings) -> AsyncIterator[None]:
     """Soon after a start, try once the two outside reads that fail without a sign
     (NOAA's rain forecast, one small field; ESPN's projections for Sleeper lineups, in
@@ -255,12 +263,22 @@ async def _probing(app: FastAPI, settings: Settings) -> AsyncIterator[None]:
         except Exception as exc:  # an extra
             log.info("the start-up check of outside reads stopped (%s)", type(exc).__name__)
 
+    asking = asyncio.create_task(
+        outside_ask.keep_asking(
+            app.state.outside,
+            lambda: getattr(app.state, "sleeper_client", None),
+            after=PROBE_DELAY_SECONDS,
+        ),
+        name="outside-ask",
+    )
     task = asyncio.create_task(probe(), name="outside-reads-probe")
     try:
-        yield
+        with outside.listening(app.state.outside):
+            yield
     finally:
-        task.cancel()
-        await asyncio.gather(task, return_exceptions=True)
+        for running in (task, asking):
+            running.cancel()
+        await asyncio.gather(task, asking, return_exceptions=True)
 
 
 def _page_limits(limiter: RateLimiter, background: RateLimiter, drafts: list[DraftHub]) -> Limiter:
@@ -353,7 +371,7 @@ def create_app(
                 async with (
                     usage.counting(app, settings),
                     _phone_alerts(app, settings),
-                    usage.telling_the_owner(app),
+                    _messages_to_the_owner(app),
                     connector.running(app, settings),
                     serving(app),
                     _warming(app, settings),
@@ -1326,6 +1344,13 @@ def _add_healthz(app: FastAPI, settings: Settings) -> None:
     # "present", "missing" or "unreadable" once a deployed server has read its models
     # at startup; None: not read yet (/healthz then looks for the files).
     app.state.models_status = None
+    app.state.outside = outside.Outside(
+        None if settings.accounts_db is None else settings.accounts_db.parent
+    )
+    app.state.watched = watched.Watched(
+        None if settings.accounts_db is None else settings.accounts_db.parent,
+        settings.deployed_commit or "unknown",
+    )
 
     @app.get("/healthz", tags=["ops"])
     async def healthz(request: Request) -> dict[str, Any]:
@@ -1336,6 +1361,7 @@ def _add_healthz(app: FastAPI, settings: Settings) -> None:
         # In a thread: it reads the whole record of captures, about a second late in the
         # season, which must not hold up every other page (#1298).
         captured = await asyncio.to_thread(_captures_health, request.app)
+        watcher = await _watched_health(request)
         return {
             # Drafts under way that someone follows: an automatic deploy waits for none
             # (deploy/ci-deploy.sh), as a restart would cut them off mid-draft. A count
@@ -1364,6 +1390,9 @@ def _add_healthz(app: FastAPI, settings: Settings) -> None:
             # can't be opened, and whether any account exists (#860). No names or counts.
             "data": _data_status(request.app, settings),
             "accounts": _accounts_status(request.app),
+            # Since when this server runs, how often this commit started today, and
+            # whether memory has stayed nearly full (#1665).
+            **watcher,
             # Numbers for the owner's alert (accounts near the cap, the day's cap
             # reached): counts only, and only for readers of the details.
             **_signup_health(request.app),
@@ -1387,7 +1416,23 @@ def _add_healthz(app: FastAPI, settings: Settings) -> None:
             # Whether the server's own outside reads last worked (off, ok, failed, or
             # not tried yet) and when they last did. They fail without a sign otherwise.
             **_outside_reads(request.app, settings),
+            # The same and more, for the alerts: each site we depend on (#1663).
+            "outside": request.app.state.outside.shown(),
         }
+
+
+async def _watched_health(request: Request) -> dict[str, str | int]:
+    keeper: watched.Watched = request.app.state.watched
+    memory = memory_mb()
+    if request.headers.get("user-agent") == watched.AGENT:
+        await asyncio.to_thread(keeper.checked, memory)
+    out: dict[str, str | int] = {
+        "startedAt": keeper.started_at.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "startsToday": keeper.starts_today(),
+    }
+    if keeper.memory_high:
+        out["memory"] = "high"
+    return out
 
 
 def _data_status(app: FastAPI, settings: Settings) -> str:

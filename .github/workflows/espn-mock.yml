@@ -159,6 +159,9 @@ jobs:
       - name: "Mark: the live mock draft passed"
         if: steps.live.outputs.result == 'ok'
         run: echo "passed"
+      - name: "Mark: the live mock draft was skipped"
+        if: steps.live.outputs.result == 'skipped'
+        run: echo "skipped"
       - name: Open, update or close the alert issue
         if: always() && steps.live.outputs.result != ''
         timeout-minutes: 3
