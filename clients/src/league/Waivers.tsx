@@ -437,6 +437,7 @@ function MovesNote(props: { readonly advice: WaiverAdvice }): JSX.Element {
   const { moves, smallMoves, hasDefenders } = props.advice;
   // Missing from an answer saved or served before the field existed.
   const late = moves.some((move) => typeof move.weeksLeft === "number");
+  const span = props.advice.lastWeek === true ? "for this week" : "over the next few weeks";
   return (
     <>
       <Sure lineup={null} lateBid={late} platform={undefined} />
@@ -444,8 +445,8 @@ function MovesNote(props: { readonly advice: WaiverAdvice }): JSX.Element {
         {late
           ? "Moves come from projected points over the weeks left (only the next four while more than six teams are in), and each one assumes you win those above it. A bid is a quarter of the money you'd have left for a player who adds 2 or more points a week, else $1."
           : smallMoves
-            ? "Moves come from projected points over the next few weeks. Small gains are listed too. These moves have not been shown to beat the most active managers' own."
-            : "Moves come from projected points over the next few weeks. They are still being tested against real managers' waiver moves."}
+            ? `Moves come from projected points ${span}. Small gains are listed too. These moves have not been shown to beat the most active managers' own.`
+            : `Moves come from projected points ${span}. They are still being tested against real managers' waiver moves.`}
       </p>
       <p>
         This page never makes a claim for you. Check the news before you claim: a role can change

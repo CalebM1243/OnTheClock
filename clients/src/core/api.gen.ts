@@ -920,6 +920,7 @@ export interface LineupOut {
   readonly opponent: string | null;
   readonly opponentId?: string;
   readonly opponentPoints: number | null;
+  readonly playoffs?: LineupPlayoffsOut;
   readonly pointsBest: number;
   readonly pointsSet: number;
   readonly projectionsAt: string | null;
@@ -947,6 +948,12 @@ export interface LineupPlayerOut {
   readonly rain?: boolean;
   readonly scored?: number;
   readonly team: string | null;
+}
+
+export interface LineupPlayoffsOut {
+  readonly lastWeek: boolean;
+  readonly round: string;
+  readonly state: "in" | "bye" | "out";
 }
 
 export interface LineupRiskOut {
@@ -2063,6 +2070,7 @@ export interface WaiverAdvice {
   readonly injuriesAt: string | null;
   readonly irReturns: readonly WaiverIrReturn[];
   readonly keepsPlayers: boolean;
+  readonly lastWeek?: boolean;
   readonly linesAt: string | null;
   readonly lockHold: "" | "ir" | "drops";
   readonly lookAgain: string | null;

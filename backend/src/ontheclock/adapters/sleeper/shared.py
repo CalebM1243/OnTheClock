@@ -40,6 +40,8 @@ LEAGUE_SECONDS = 20.0
 """League, rosters, matchups, transactions, a user's league list: long enough for Lineup
 then Waivers, or two people in one league, to share one read; short enough that an alert
 just before kickoff never goes by a roster older than this."""
+BRACKET_SECONDS = 600.0
+"""A league's playoff bracket: it changes once a week, when a round's games are final."""
 UNKNOWN_LEAGUES = 20
 UNKNOWN_WINDOW_SECONDS = 600.0
 """An account that asks for this many league numbers Sleeper doesn't know within this
@@ -69,6 +71,7 @@ RULES: tuple[Rule, ...] = (
     Rule(re.compile(r"/league/\d+/rosters"), LEAGUE_SECONDS, "rosters"),
     Rule(re.compile(r"/league/\d+/matchups/\d{1,2}"), LEAGUE_SECONDS, "matchups"),
     Rule(re.compile(r"/league/\d+/transactions/\d{1,2}"), LEAGUE_SECONDS, "transactions"),
+    Rule(re.compile(r"/league/\d+/winners_bracket"), BRACKET_SECONDS, "bracket"),
 )
 
 _FRESH: ContextVar[bool] = ContextVar("ontheclock_sleeper_read_fresh", default=False)

@@ -117,6 +117,7 @@ from ontheclock.inseason.store import CaptureStore
 from ontheclock.league_copies import COPIES_FILE, Kind, Restorer, opened_copies
 from ontheclock.lineups.espn import LineupStore, get_lineup_store_of
 from ontheclock.lineups.league import LineupWeek
+from ontheclock.lineups.playoffs import with_espn_playoffs
 from ontheclock.lineups.sleeper import LineupService
 from ontheclock.log_privacy import redact_server_logs
 from ontheclock.model_upload import ModelSwapper
@@ -627,14 +628,18 @@ def _alert_loop(app: FastAPI) -> contextlib.AbstractAsyncContextManager[None]:
 
 @contextlib.asynccontextmanager
 async def _reading(
-    app: FastAPI, restorer: Restorer | None, account_id: int, league_id: str | None
+    app: FastAPI,
+    restorer: Restorer | None,
+    account_id: int,
+    league_id: str | None,
+    kind: Kind = Kind.WAIVERS,
 ) -> AsyncIterator[None]:
     """A phone alert's read of saved ESPN leagues: brought back as the server's own read,
     and kept until the read is done."""
     if restorer is None:
         yield
         return
-    async with restorer.reading(app, account_id, league_id, (Kind.WAIVERS,), background=True):
+    async with restorer.reading(app, account_id, league_id, (kind,), background=True):
         yield
 
 
@@ -653,7 +658,13 @@ def _espn_alert_reader(app: FastAPI) -> espn_alerts.EspnReader:
     ) -> tuple[LineupWeek, datetime | None]:
         return await waivers.espn_alert_week(app, snapshot, read_at, told)
 
-    return espn_alerts.EspnReader(kept, news, week_of)
+    async def label(account_id: int, league_id: str, week: LineupWeek) -> LineupWeek:
+        restorer: Restorer | None = app.state.league_restorer
+        async with _reading(app, restorer, account_id, league_id, Kind.HISTORY):
+            store = playoff_odds.get_odds_store_of(app)
+            return with_espn_playoffs(week, store.get(caller_key(account_id), league_id))
+
+    return espn_alerts.EspnReader(kept, news, week_of, label=label)
 
 
 def _espn_waiver_reader(app: FastAPI) -> espn_alerts.EspnWaiverReader:

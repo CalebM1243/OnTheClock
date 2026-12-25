@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
+from typing import Literal
 
 from ontheclock.domain.enums import RosterSlot
 from ontheclock.waivers.live import LivePlayer
@@ -64,6 +65,16 @@ class Live:
 
 
 @dataclass(frozen=True)
+class Playoffs:
+    round: str
+    """``quarterfinals``, ``semifinals``, ``final`` or ``round N``."""
+    state: Literal["in", "bye", "out"]
+    """``out``: knocked out, or never made the bracket."""
+    last_week: bool
+    """The league's final is this week: nothing comes after it."""
+
+
+@dataclass(frozen=True)
 class LineupWeek:
     week: int
     seats: tuple[RosterSlot, ...]
@@ -101,3 +112,5 @@ class LineupWeek:
     rain_in: Mapping[str, str] = field(default_factory=dict)
     """NFL team -> the city of its game where rain is forecast and the rain rule counts
     its players for less (:mod:`ontheclock.lineups.rain`); empty when it doesn't."""
+    playoffs: Playoffs | None = None
+    """From the first playoff week: the round, a bye or out (``lineups/playoffs.py``)."""

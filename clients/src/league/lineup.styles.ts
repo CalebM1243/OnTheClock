@@ -1,5 +1,6 @@
 /** The Lineup tab's own styles (after the league page's shared ones). */
 export const LINEUP_CSS = `
+.otl-anyway { margin: var(--ot-space-2) 0 0; font-size: var(--ot-text-lg); }
 .otl-lineup, .otl-wv, .otl-lineup-left, .otl-lineup-right, .otl-lineup-low { display: flex; flex-direction: column; gap: var(--ot-space-3); min-width: 0; }
 .otl-wv-left, .otl-wv-right { display: flex; flex-direction: column; gap: var(--ot-space-3); min-width: 0; }
 .otl-wv-head { display: flex; flex-direction: column; gap: var(--ot-space-3); }
