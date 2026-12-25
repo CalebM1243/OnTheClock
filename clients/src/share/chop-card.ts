@@ -16,7 +16,7 @@ import {
   type Card,
   type Ctx,
 } from "./canvas";
-import { initials } from "./week-card";
+import { teamLetters } from "../site/TeamDisc";
 
 export interface ChopData {
   readonly week: string;
@@ -67,7 +67,7 @@ function disc(x: Ctx, name: string, y: number, ring: string): void {
     x.arc(MIDDLE, y, r, 0, 2 * Math.PI);
     x.fill();
   }
-  put(x, initials(name), 90, MIDDLE, y + 32, COLOR.text, { align: "center" });
+  put(x, teamLetters(name), 90, MIDDLE, y + 32, COLOR.text, { align: "center" });
 }
 
 export function drawChop(x: Ctx, data: ChopData): void {
@@ -94,7 +94,6 @@ export function chopCard(data: ChopData): Card {
   return {
     alt: `${APP_NAME} week card. ${data.week}. ${data.lead}`,
     fileName: "handcuff-week.png",
-    kind: data.champion ? "week-win" : "week-loss",
     draw: (x) => drawChop(x, data),
   };
 }

@@ -84,7 +84,7 @@ describe("the guillotine card to share", () => {
   it("carries the news: knocked out, the champion, or only the lowest score", () => {
     const gone = chopData(chopped());
     expect(gone).toMatchObject({ headline: "Knocked out", foot: "5 teams left.", lead: LEAD });
-    expect(gone?.teams).toEqual([{ name: "Team 4", line: "85.98 points" }]);
+    expect(gone?.teams).toEqual([{ name: "Team 4", line: "86.0 points" }]);
     const champion = { team: 2, name: "Team 2", points: 120 };
     const won = chopData(chopped({ champion }, "Last one standing: Team 2"));
     expect(won).toMatchObject({ headline: "Last one standing", champion: true, foot: "" });

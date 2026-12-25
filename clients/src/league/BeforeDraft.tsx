@@ -10,7 +10,6 @@ import { practiceHref } from "../site/practice-link";
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
-import type { BoardPlayer } from "../core/api.gen";
 import { ordinal } from "../core/format";
 import { Empty } from "../site/Empty";
 import { Icon, type IconName } from "../site/Icon";
