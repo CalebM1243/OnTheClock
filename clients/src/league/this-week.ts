@@ -3,7 +3,8 @@
  * (the lineup and the waiver advice). No new advice and no server call: this only orders
  * and words what those two tabs say, and leaves out what would undo a lineup change.
  *
- * Order: lineup holes, then lineup changes, then at most 3 waiver moves, then the defense
+ * Order: players to take out of IR (below the lineup when a change there is due first),
+ * lineup holes, then lineup changes, then at most 3 waiver moves, then the defense
  * to stream. Within a group the server's order is kept. A hole only a listed pickup can fill
  * is one job with it: the pickup's row stands in the hole's place.
  */
@@ -20,12 +21,14 @@ import type { LoadedLineup } from "./lineup-load";
 import { outcomeOf } from "./guillotine-week";
 import type { Loaded } from "./load";
 import {
+  deadline,
   goalOf,
   holeMove,
   lineupMove,
   pickupMove,
   streamMove,
   type Goal,
+  swapPlayers,
   type Move,
   type Side,
 } from "./move-row";
@@ -42,6 +45,9 @@ export interface Job extends Move {
   readonly later?: boolean;
   /** The empty lineup spot this pickup is for ("QB"): one row for both. */
   readonly fills?: string;
+  /** By when it has to be done (ms): the kickoff a lineup change locks at, or a free
+   * pickup's own kickoff. Left out where no such time is known. */
+  readonly due?: number;
 }
 
 /** The waiver rows, and what was left off them. */
@@ -53,6 +59,48 @@ export interface Pickups {
   readonly more: number;
 }
 
+/** `{ due }` from a time as the server sends it; nothing where there is none. */
+function dueAt(at: string | null | undefined): { readonly due?: number } {
+  const ms = typeof at === "string" ? Date.parse(at) : NaN;
+  return Number.isNaN(ms) ? {} : { due: ms };
+}
+
+/** When a job is due, `Infinity` without a time or once it has passed. */
+export const dueOf = (job: Job, now: number): number =>
+  job.due !== undefined && job.due > now ? job.due : Infinity;
+
+/** The job that is due first. Ties, and jobs without a time, keep the order given. */
+export function dueFirst(jobs: readonly Job[], now: number): Job | undefined {
+  return jobs.reduce<Job | undefined>(
+    (first, job) => (first === undefined || dueOf(job, now) < dueOf(first, now) ? job : first),
+    undefined,
+  );
+}
+
+/** When each team in the lineup answer kicks off: how a free player's kickoff is known. */
+function kickoffs(lineup: LineupOut | null): ReadonlyMap<string, string> {
+  const found = new Map<string, string>();
+  if (lineup === null) return found;
+  const players = [
+    ...lineup.best.map((seat) => seat.player),
+    ...[...lineup.changes, ...lineup.holes.flatMap((h) => h.fix ?? [])].flatMap(swapPlayers),
+    ...lineup.holes.map((hole) => hole.player),
+  ];
+  for (const p of players) {
+    if (p?.team && typeof p.kickoff === "string") found.set(p.team, p.kickoff);
+  }
+  return found;
+}
+
+/** A player who can be added now is due at his kickoff, when the points are for this week.
+ * Anyone else has no time here: when a claim runs isn't sent. */
+function pickupDue(
+  how: WaiverMove["addable"] | undefined,
+  kickoff: string | undefined,
+): { readonly due?: number } {
+  return how === "now" ? dueAt(kickoff) : {};
+}
+
 function holeJob(hole: LineupHoleOut, i: number, cover: string, goal: Goal): Job {
   const move = holeMove(hole, goal);
   const none = DEFENDER_SLOTS.includes(hole.slot)
@@ -60,17 +108,23 @@ function holeJob(hole: LineupHoleOut, i: number, cover: string, goal: Goal): Job
     : `${NO_ONE_THERE}${cover === "" ? "" : ` ${cover}`}`;
   return {
     ...move,
+    // Also where nobody on the bench can fill it: the spot still locks at his kickoff.
+    ...dueAt(move.before ?? deadline([hole.player])),
     notes: hole.fix === null ? [none] : move.notes,
     key: `hole-${hole.slot}-${i}`,
     from: "lineup",
   };
 }
 
-const changeJob = (swap: LineupSwapOut, goal: Goal): Job => ({
-  ...lineupMove(swap, goal),
-  key: `change-${swap.start?.playerId}-${swap.sit?.playerId}`,
-  from: "lineup",
-});
+function changeJob(swap: LineupSwapOut, goal: Goal): Job {
+  const move = lineupMove(swap, goal);
+  return {
+    ...move,
+    ...dueAt(move.before),
+    key: `change-${swap.start?.playerId}-${swap.sit?.playerId}`,
+    from: "lineup",
+  };
+}
 
 /** Every player a lineup change starts or moves: a pickup must not drop one of them. */
 function keptByLineup(lineup: LineupOut): Set<string> {
@@ -172,6 +226,8 @@ export function pickupJobs(
   const streams = advice.linesAt ? advice.streams : [];
   const stream = streams.find((s) => !clashes(s.drop));
   if (streams.length > 0 && stream === undefined) leftOut += 1;
+  const starts = kickoffs(lineup);
+  const startOf = (team: string | null): string | undefined => starts.get(team ?? "");
   return {
     pickups: [
       ...listed.map((move) => ({
@@ -179,6 +235,7 @@ export function pickupJobs(
         key: `add-${move.add.playerId}`,
         from: "waivers" as const,
         later: move.addable === "no",
+        ...pickupDue(move.addable, move.fromNextWeek ? undefined : startOf(move.add.team)),
       })),
       ...(stream === undefined
         ? []
@@ -188,6 +245,8 @@ export function pickupJobs(
               key: `stream-${stream.add.playerId}`,
               from: "waivers" as const,
               later: stream.addable === "no",
+              // A stream is for this week by what it is.
+              ...pickupDue(stream.addable, startOf(stream.add.team)),
             },
           ]),
     ],
@@ -246,8 +305,13 @@ export function joinPickups(
     const spot = seatName(hole.slot);
     const then =
       move.addable === "claim" ? " once the claim goes through." : ". Start him after you add him.";
+    // One row for both is due at the earlier of the two; a claim is not due at the kickoff
+    // of the spot it fills.
+    const hurry = move.addable === "claim" ? Infinity : (rows[i]?.due ?? Infinity);
+    const due = Math.min(job.due ?? Infinity, hurry);
     rows[i] = {
       ...job,
+      ...(due === Infinity ? {} : { due }),
       fills: spot,
       notes: [`Fills your ${spot} spot${then}`, ...job.notes],
     };
@@ -279,6 +343,7 @@ export function workOut(lineup: LoadedLineup | null, advice: Loaded | null) {
   const all = theirs !== null && lineup !== null && !lost ? pickupJobs(theirs, mine) : null;
   const changes = mine === null ? 0 : changeCount(mine);
   const { jobs, picked } = rowsOf(mine, theirs, all);
+  const held = heldUp(ir, jobs, picked);
   return {
     mine,
     theirs,
@@ -287,12 +352,28 @@ export function workOut(lineup: LoadedLineup | null, advice: Loaded | null) {
     adds: all !== null && all.pickups.length > 0,
     changes,
     todo: doable(ir, jobs, changes, all),
-    ir,
+    ir: held,
     jobs,
     count: ir.length + jobs.length + (picked?.pickups.length ?? 0),
     week: weekOf(mine, theirs),
     waiting: theirs !== null && lineup === null,
   };
+}
+
+/** Taking a player out of IR is due when the first pickup it holds up is. */
+function heldUp(ir: readonly Job[], jobs: readonly Job[], picked: Pickups | null): readonly Job[] {
+  const rows = [...jobs, ...(picked?.pickups ?? [])];
+  const due = Math.min(...rows.filter((j) => j.from === "waivers").map((j) => j.due ?? Infinity));
+  return due === Infinity ? ir : ir.map((job) => ({ ...job, due }));
+}
+
+/** Whether a lineup change is due before the players to take out of IR: then the lineup
+ * stands first on the page. */
+export function lineupFirst(ir: readonly Job[], jobs: readonly Job[], now: number): boolean {
+  // A spot a pickup fills stands with the lineup too, so every row there counts.
+  const lineup = dueFirst(jobs, now);
+  if (ir.length === 0 || lineup === undefined) return false;
+  return dueOf(lineup, now) < dueOf(ir[0] as Job, now);
 }
 
 /** The lineup's rows and the pickups under them. */

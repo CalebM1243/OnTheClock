@@ -32,7 +32,15 @@ import { Stale } from "./Stale";
 import { Starters } from "./Starters";
 import { outOf } from "./guillotine-week";
 import { KnockedOut } from "./KnockedOut";
-import { LEAGUE_OVER, nothingToDo, workOut, type Job, type Pickups, type Work } from "./this-week";
+import {
+  LEAGUE_OVER,
+  lineupFirst,
+  nothingToDo,
+  workOut,
+  type Job,
+  type Pickups,
+  type Work,
+} from "./this-week";
 import type { LeagueTab, TabProps } from "./types";
 import { WEEK_CSS } from "./week.styles";
 import { autoRefreshMs, lookAgainText, LockNote } from "./Waivers";
@@ -305,27 +313,35 @@ function Group(props: {
   );
 }
 
-/** Who must leave injured reserve (first, so it needs no name), the lineup jobs, then the
- * pickups, each under its name. */
+/** Who must leave injured reserve, the lineup jobs, then the pickups, each under its name.
+ * The first group needs none; a lineup change due before the IR move goes above it. */
 function Rows(props: {
   readonly w: Work;
+  readonly now: number;
   readonly go?: Go;
   readonly onOpen: (id: string) => void;
 }): JSX.Element {
   const { w, onOpen } = props;
   const pickups = w.picked?.pickups ?? [];
-  const groups = [
-    { name: null, jobs: w.ir },
-    { name: onBye(w.mine) ? BYE_HEADING : "Your lineup", jobs: w.jobs },
-    { name: "Pickups", jobs: pickups },
-  ].filter((group) => group.jobs.length > 0);
+  const ir = { name: "Injured reserve", jobs: w.ir };
+  const lineup = { name: onBye(w.mine) ? BYE_HEADING : "Your lineup", jobs: w.jobs };
+  const top = lineupFirst(w.ir, w.jobs, props.now) ? [lineup, ir] : [ir, lineup];
+  const groups = [...top, { name: "Pickups", jobs: pickups }].filter(
+    (group) => group.jobs.length > 0,
+  );
   const changes = w.todo;
   return (
     <>
       {groups.map((group) => (
         <Group
-          key={group.name ?? "first"}
-          name={groups.length > 1 || group.name === BYE_HEADING ? group.name : null}
+          key={group.name}
+          // The players to take out of IR need no name while they stand first.
+          name={
+            (groups.length > 1 || group.name === BYE_HEADING) &&
+            !(group === groups[0] && group.jobs === w.ir)
+              ? group.name
+              : null
+          }
           jobs={group.jobs}
           onOpen={onOpen}
         />
@@ -463,7 +479,7 @@ function Jobs(
       >
         <Head week={w.week} mine={w.mine} hidden={flat} />
         {props.notice}
-        <Rows w={w} onOpen={props.onOpen} {...(go ? { go } : {})} />
+        <Rows w={w} now={props.now} onOpen={props.onOpen} {...(go ? { go } : {})} />
         {w.waiting && <Loading>Checking pickups against your lineup…</Loading>}
         <Missing name="lineup" loaded={lineup} onAgain={props.onAgain} />
         <Missing name="waiver moves" loaded={advice} onAgain={props.onAgain} />
