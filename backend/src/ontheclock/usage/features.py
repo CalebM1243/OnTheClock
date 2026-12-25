@@ -207,11 +207,6 @@ NOT_COUNTED: Mapping[tuple[str, str], str] = {
         "POST /alerts/test",
     ),
     **_not(
-        "the try without an account: its totals are issue #1188",
-        "GET /try",
-        "GET /try/{pack}/{path}",
-    ),
-    **_not(
         "about the app, not a part of it",
         "GET /stats",
         "GET /strategies",

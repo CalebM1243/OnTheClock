@@ -903,6 +903,7 @@ class PracticeDrafts:
         self._monotonic = monotonic
         self._on_end = on_end
         self._seed = seed
+        self._replaying = asyncio.Lock()
         self._drafts: dict[str, HeldDraft] = {}
         self.espn_leagues = EspnPracticeLeagues(monotonic)
         """The ESPN leagues people's extensions sent (memory only)."""
@@ -1111,7 +1112,8 @@ class PracticeDrafts:
         me = context.manager(manager_id(slot))
         rng = np.random.default_rng(seed)
         draft = await self._snake(context, me, owner, client, rng)
-        await draft.replay(picks)
+        async with self._replaying:  # one at a time: each is a quarter second of work
+            await draft.replay(picks)
         await self._hold(draft, client, by_hand=False)
         log.info("practice draft %s went on from %d picks", draft_id, len(picks))
         return draft

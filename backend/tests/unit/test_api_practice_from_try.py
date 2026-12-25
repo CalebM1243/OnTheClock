@@ -3,12 +3,16 @@ without an account. The picks come from the server's pack."""
 
 from __future__ import annotations
 
+import asyncio
+from collections.abc import Sequence
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 
+from ontheclock.practice.drafts import PracticeDraft
 from ontheclock.trydraft.answers import answers_of
 from ontheclock.trydraft.build import LEAGUE
 from ontheclock.trydraft.keeper import PackKeeper
@@ -112,3 +116,25 @@ def test_switched_off_there_is_nothing(tmp_path: Path, features: str) -> None:
     with practice_api(tmp_path, features=features) as client:
         with_pack(client, tmp_path, ("1",))
         assert client.post(FROM, json={"pack": ID, "path": "0000"}).status_code == 404
+
+
+def test_one_tried_draft_is_replayed_at_a_time(
+    api: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with_pack(api, tmp_path, taken(api))
+    real, running, most = PracticeDraft.replay, 0, 0
+
+    async def slow(self: PracticeDraft, player_ids: Sequence[str]) -> None:
+        nonlocal running, most
+        running += 1
+        most = max(most, running)
+        await asyncio.sleep(0.2)
+        await real(self, player_ids)
+        running -= 1
+
+    monkeypatch.setattr(PracticeDraft, "replay", slow)
+    path = ENDING_PATHS[0]
+    with ThreadPoolExecutor(2) as pool:
+        both = [pool.submit(api.post, FROM, json={"pack": ID, "path": path}) for _ in range(2)]
+    assert [one.result().status_code for one in both] == [201, 201]
+    assert most == 1
