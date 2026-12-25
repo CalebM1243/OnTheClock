@@ -261,7 +261,7 @@ async function layoutWorks(browser, base) {
                 await page.reload();
                 await openTab(page, label);
                 await page
-                    .locator(tab === "lineup" ? ".otl-lineup" : ".otl-wv")
+                    .locator(tab === "lineup" ? ".otl-lineup[data-wide]" : ".otl-wv")
                     .first()
                     .waitFor();
                 const info = await page.evaluate((which) => {
