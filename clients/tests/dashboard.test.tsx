@@ -305,7 +305,7 @@ describe("the dashboard", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
     expect(last().retried).toBe(1);
 
-    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    fireEvent.click(screen.getByRole("button", { name: "Your drafts" }));
     await screen.findByRole("button", { name: "Follow the draft" });
     expect(last().stopped).toBe(1);
     // The form comes back filled in.
@@ -445,7 +445,7 @@ describe("the dashboard", () => {
       show();
       await follow("123");
       await waitFor(() => expect(held.size).toBe(1));
-      fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+      fireEvent.click(screen.getByRole("button", { name: "Your drafts" }));
       await screen.findByRole("button", { name: "Follow the draft" });
       expect(held.size).toBe(0);
     } finally {

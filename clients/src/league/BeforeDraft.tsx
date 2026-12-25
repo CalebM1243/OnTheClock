@@ -341,13 +341,15 @@ export function BeforeDraft(props: BeforeDraftProps): JSX.Element {
   const read = useDraftDay(props);
   if (read.waiting) {
     return (
-      <div class="ots-loading" data-loading>
+      <div class="ots-loading">
         <span class="ots-skel" aria-hidden="true">
           <i />
           <i />
           <i />
         </span>
-        <p role="status">Reading your draft…</p>
+        <p role="status" data-loading tabIndex={-1}>
+          Reading your draft…
+        </p>
       </div>
     );
   }

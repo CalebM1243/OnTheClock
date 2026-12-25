@@ -283,13 +283,11 @@ describe("finding the team", () => {
     expect(await screen.findByRole("button", { name: "Switch league" })).toBeTruthy();
   });
 
-  it("asks when there are several, or when the only one is over", async () => {
+  it("shows them all when there are several, and asks when the only one is over", async () => {
     const store = app([listed("pre_draft"), listed("in_season", "1180208371531350017")]);
     find();
-    await screen.findByRole("list", { name: "Your Sleeper leagues" });
+    await screen.findByRole("heading", { level: 1, name: "Your leagues" });
     expect(loadChoice(store)).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Not you?" }));
-    expect(screen.getByLabelText("Your Sleeper username")).toBeTruthy();
     cleanup();
     const over = app([listed("complete")]);
     find();

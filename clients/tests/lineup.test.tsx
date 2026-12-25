@@ -229,7 +229,21 @@ describe("the Lineup tab's words", () => {
   it("shows changes in the chance in points of percent", () => {
     expect(chanceChange(0.04)).toBe("win chance +4%");
     expect(chanceChange(-0.005)).toBe("win chance −0.5%");
-    expect(chanceChange(0.0001)).toBe("win chance unchanged");
+    // Under half a point says nothing about the choice (issue #1530).
+    expect(chanceChange(0.0001)).toBe("this week");
+  });
+
+  it.each([
+    [0.001, "this week"],
+    [-0.001, "this week"],
+    [0.003, "this week"],
+    [-0.0049, "this week"],
+    [0.005, "win chance +0.5%"],
+    [-0.005, "win chance −0.5%"],
+    [0.007, "win chance +0.7%"],
+    [-0.01, "win chance −1%"],
+  ])("says %f as %s", (change, words) => {
+    expect(chanceChange(change)).toBe(words);
   });
 
   it("writes a range below zero with a word, so the signs don't run together", () => {
@@ -338,7 +352,7 @@ describe("the Lineup tab's words", () => {
     };
     const best = [{ slot: "RB", player: played }];
     const text = view({ ...LINEUP, live, best });
-    expect(text).toMatch(/LiveLittle Lambs14\.2.*Rams38\.2/);
+    expect(text).toMatch(/Behind by 24\.0Little Lambs14\.2.*Rams38\.2/);
     expect(text).toContain("1 of yours and 2 of theirs left.");
     expect(text).toContain("these odds are rough");
     expect(text).toContain("You trail by 24.0 with 1 of your players left.");

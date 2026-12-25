@@ -144,7 +144,7 @@ async function open(browser, base, screen) {
             return route.fulfill({ json: screen.leagues });
         const end = Object.keys(ANSWERS).find((one) => pathname.endsWith(one));
         return end === undefined
-            ? route.fulfill({ status: 404, json: { detail: "Not in this test." } })
+            ? route.fulfill({ status: 503, json: { detail: "Not in this test." } })
             : route.fulfill({ json: ANSWERS[end]() });
     });
     const page = await context.newPage();

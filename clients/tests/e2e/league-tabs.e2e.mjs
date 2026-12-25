@@ -49,7 +49,7 @@ async function open(browser, base, width, scheme, wait = 0) {
         if (path.startsWith("/api/v1/sleeper/users/"))
             return json(route, [{ leagueId: LEAGUE, name: "Office League", teams: 12 }]);
         if (path.endsWith("/waivers")) return json(route, waiverAdvice());
-        return route.fulfill({ status: 404, contentType: "application/json", body: "{}" });
+        return route.fulfill({ status: 503, contentType: "application/json", body: "{}" });
     });
     await page.addInitScript((league) => {
         const store = globalThis.localStorage;
@@ -70,8 +70,14 @@ async function open(browser, base, width, scheme, wait = 0) {
 const rowTop = (page) =>
     page.locator(".otl-stick").evaluate((el) => Math.round(el.getBoundingClientRect().top));
 const scrollY = (page) => page.evaluate(() => Math.round(globalThis.scrollY));
-const tab = (page, name) =>
-    page.locator(".ot-tabbar").getByRole("button", { name, exact: true }).click();
+/** A press where the tab stands. In WebKit `click()` first scrolls the page by the stuck
+ * row's height, which no finger does. */
+async function tab(page, name) {
+    const button = page.locator(".ot-tabbar").getByRole("button", { name, exact: true });
+    await button.waitFor();
+    const { x, y, width, height } = await button.boundingBox();
+    await page.mouse.click(x + width / 2, y + height / 2);
+}
 /** The named tab's answer is on the screen: its page is as tall as it will be. */
 async function settled(page) {
     await page.waitForFunction(() => !document.querySelector(".ots-frame .ots-skel"));

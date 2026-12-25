@@ -3,10 +3,12 @@ import { PANEL_CSS } from "../ui/styles";
 
 /** The live draft on a phone held sideways (#1513): the league, the clock and My team share one
  * row, and under the tabs the best pick stands beside the other options, which scroll while he
- * stays. The other tabs keep the whole width. For the draft page and a practice draft; the
+ * stays. The other tabs keep the whole width. An auction's box stays wide enough to read,
+ * with the position buttons under it (#1572). For the draft page and a practice draft; the
  * extension's panel is narrow. */
 const PANEL = ":is(#app > .otc, #app .otp-advice > .otc)";
-/** An answer with a card and a list to put beside it. */
+/** An answer with a card and a list to put beside it. The search box counts as its list, so
+ * the columns stay when nothing is found (#1572). */
 const TWO = ".otc-fade:has(> :is(.otc-card, .otc-nominate) ~ :is(.otc-table, .otc-finder))";
 /** What stands on the left: the best pick or the plan; in an auction who is up for bids,
  * else whom to put up on the person's turn to do so, else the money. */
@@ -35,8 +37,8 @@ export const PAGE_PANEL_CSS = `${PANEL_CSS}
   ${PANEL} .otc-tab { height: 40px; }
   ${PANEL} > .otc-main > :is(.otc-body, .otc-sheet) { grid-row: body; min-height: 0; overflow-y: auto; }
   ${PANEL} .otc-body > .otp-grid-box { flex: 1 1 auto; min-height: 0; max-height: none; }
-  ${PANEL} .otc-sheet-rows { display: block; columns: 2; column-gap: 24px; }
-  ${PANEL} .otc-sheet-row { break-inside: avoid; }
+  ${PANEL} .otc-sheet-rows { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; }
+  ${PANEL} .otc-sheet-row:nth-child(2) { border-top: 0; }
   ${PANEL} .otc-body { container-type: size; padding-block: 8px; }
   ${PANEL} ${TWO} { display: grid; grid-template-columns: minmax(0, 45fr) minmax(0, 55fr); gap: 0 12px; align-items: start; }
   ${PANEL} ${TWO} > * { grid-column: 2; }
@@ -48,6 +50,10 @@ export const PAGE_PANEL_CSS = `${PANEL_CSS}
   ${PANEL} .otc-finder-top { flex: 1 1 auto; min-width: 0; max-width: 410px; }
   ${PANEL} .otc-find-pos { flex-wrap: nowrap; align-items: center; }
   ${PANEL} .otc-find-btn { min-width: 40px; padding: 0 8px; }
+  ${PANEL} .otc-money-card ~ .otc-finder { flex-wrap: wrap; }
+  ${PANEL} .otc-money-card ~ .otc-finder .otc-finder-top { flex: 1 0 200px; }
+  ${PANEL} .otc-money-card ~ .otc-finder .otc-find-btn { min-width: 40px; padding: 0 8px; }
+  ${PANEL} .otc-fade[data-open] .otc-finder ~ .otc-nominate { display: none; }
   ${PANEL} ${TWO} .otc-row { min-height: 0; padding-block: 7px; }
   ${PANEL} ${TWO} .otc-row-head { padding-bottom: 4px; white-space: nowrap; }
   ${PANEL} ${TWO} .otc-table[data-cols="options"] :is(.otc-row, .otc-row-head) { grid-template-columns: 16px minmax(0, 1fr) 52px 52px; }

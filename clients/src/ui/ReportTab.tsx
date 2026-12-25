@@ -3,11 +3,13 @@
  * then the league's power ranking, each team opening to its lineup slot by slot and
  * the market's view of its picks. Everything is text from `core/report-view.ts`.
  */
-import type { JSX } from "preact";
+import type { ComponentChildren, JSX } from "preact";
 import { useState } from "preact/hooks";
 
-import type { ReportSlotRow, ReportTeamRow, ReportView } from "../core/report-view";
+import type { ReportPick, ReportSlotRow, ReportTeamRow, ReportView } from "../core/report-view";
 import { Empty, Notes } from "./common";
+import { Pic } from "./pics";
+import { Pos } from "./words";
 
 function Grade({ row, big }: { readonly row: ReportTeamRow; readonly big?: boolean }) {
   return (
@@ -15,24 +17,6 @@ function Grade({ row, big }: { readonly row: ReportTeamRow; readonly big?: boole
       <span class="otc-sr">Grade </span>
       {row.grade}
     </span>
-  );
-}
-
-function Spots({ row }: { readonly row: ReportTeamRow }) {
-  if (row.strengths.length === 0 && row.weakSpots.length === 0) return null;
-  return (
-    <div class="otc-spots">
-      {row.strengths.length > 0 ? (
-        <span class="otc-spot" data-tone="strong">
-          <b>Strong:</b> {row.strengths.join(", ")}
-        </span>
-      ) : null}
-      {row.weakSpots.length > 0 ? (
-        <span class="otc-spot" data-tone="weak">
-          <b>Thin:</b> {row.weakSpots.join(", ")}
-        </span>
-      ) : null}
-    </div>
   );
 }
 
@@ -63,6 +47,45 @@ function Odds({ row }: { readonly row: ReportTeamRow }) {
   );
 }
 
+/** The longest slot name may go on two lines, between its two words. */
+function breakable(label: string): JSX.Element {
+  const [before, after] = label.split("SUPERFLEX");
+  if (before === undefined || after === undefined) return <>{label}</>;
+  return (
+    <>
+      {before}SUPER
+      <wbr />
+      FLEX{after}
+    </>
+  );
+}
+
+const TONES = { strong: "Strong", weak: "Thin" } as const;
+
+/** Who fills a spot, as in My team: his picture, name, position and team. */
+function Who({ slot }: { readonly slot: ReportSlotRow }) {
+  const { who, tone } = slot;
+  return (
+    <span class="otc-lineup-who">
+      {who !== null ? (
+        <Pic player={who} size="s" />
+      ) : slot.open ? (
+        <span class="otc-sheet-hole" aria-hidden="true" />
+      ) : null}
+      <span class="otc-lineup-words">
+        <span class="otc-lineup-name">{slot.player}</span>
+        {who === null && tone === null ? null : (
+          <span class="otc-lineup-sub">
+            {who === null || slot.spot !== null ? null : <Pos position={who.position} />}
+            {who === null || who.team === null ? null : <span>{who.team}</span>}
+            {tone === null ? null : <b data-tone={tone}>{TONES[tone]}</b>}
+          </span>
+        )}
+      </span>
+    </span>
+  );
+}
+
 function LineupTable({
   lineup,
   name,
@@ -73,24 +96,24 @@ function LineupTable({
   return (
     <table class="otc-lineup">
       <caption class="otc-sr">{`${name}: lineup slot by slot against the league`}</caption>
-      <thead>
+      <thead class="otc-sr">
         <tr>
           <th scope="col">Slot</th>
           <th scope="col">Player</th>
-          <th scope="col">Points</th>
-          <th scope="col">League</th>
+          <th scope="col">Projected points, and place in the league</th>
         </tr>
       </thead>
       <tbody>
         {lineup.map((slot) => (
-          <tr key={slot.key} data-tone={slot.tone ?? undefined}>
-            <th scope="row">{slot.label}</th>
-            <td>{slot.player}</td>
-            <td class="num">{slot.points}</td>
+          <tr key={slot.key}>
+            <th scope="row" class="otc-pos" data-pos={slot.spot ?? ""}>
+              {breakable(slot.label)}
+            </th>
+            <td>
+              <Who slot={slot} />
+            </td>
             <td class="num">
-              {slot.rank}
-              {slot.tone === "strong" ? <span class="otc-sr"> (a strength)</span> : null}
-              {slot.tone === "weak" ? <span class="otc-sr"> (a weak spot)</span> : null}
+              <b>{slot.points}</b> <span>{slot.rank}</span>
             </td>
           </tr>
         ))}
@@ -99,42 +122,96 @@ function LineupTable({
   );
 }
 
-function Details({ row }: { readonly row: ReportTeamRow }) {
+/** The best value, or the biggest reach. */
+function MarketRow({ pick }: { readonly pick: ReportPick }) {
+  return (
+    <li>
+      <Pic player={pick.player} size="s" />
+      <span class="otc-lineup-words">
+        <span class="otc-lineup-sub">{pick.what}</span>
+        <span class="otc-lineup-name">{pick.player.name}</span>
+      </span>
+      <span class="otc-report-paid num">{pick.words}</span>
+    </li>
+  );
+}
+
+function Details(props: {
+  readonly row: ReportTeamRow;
+  /** Drawn right after the four figures. */
+  readonly actions?: ComponentChildren;
+}) {
+  const { row } = props;
+  const picks = [row.bestValue, row.reach].filter((pick) => pick !== null);
   return (
     <div class="otc-report-details">
       <Odds row={row} />
+      {props.actions}
       <p class="otc-report-line">
         Projected {row.points} points in the regular season (80% of seasons: {row.pointsRange}).
       </p>
-      <Spots row={row} />
       <LineupTable lineup={row.lineup} name={row.name} />
-      {row.market !== null ? <p class="otc-report-line">Market: {row.market}.</p> : null}
-      {row.bestValue !== null ? <p class="otc-report-line">{row.bestValue}</p> : null}
-      {row.reach !== null ? <p class="otc-report-line">{row.reach}</p> : null}
+      {row.market !== null ? (
+        <p class="otc-report-line">All picks together: {row.market}.</p>
+      ) : null}
+      {picks.length === 0 ? null : (
+        <ul class="otc-report-picks">
+          {picks.map((pick) => (
+            <MarketRow pick={pick} key={pick.what} />
+          ))}
+        </ul>
+      )}
       {row.missing !== null ? <p class="otc-report-line">{row.missing}</p> : null}
+    </div>
+  );
+}
+
+/** Everything about how the grades are made and how far to trust them. */
+function How({ how }: { readonly how: readonly string[] }) {
+  return (
+    <details class="otc-why otc-report-how">
+      <summary>How the grades work</summary>
+      <Notes notes={how} />
+    </details>
+  );
+}
+
+/** What a practice draft calls the person's team: said once, not beside "Your team". */
+const YOU = "You";
+
+/** On from a finished draft to the season. */
+function SeeTeam({ teamPage }: { readonly teamPage: string | null }) {
+  return teamPage === null ? null : (
+    <div class="otc-report-share">
+      <a class="otc-btn" href={teamPage}>
+        See your team
+      </a>
     </div>
   );
 }
 
 function MyTeam(props: {
   readonly row: ReportTeamRow;
-  readonly headline: string;
-  readonly caveat: string | null;
+  readonly report: ReportView;
+  readonly teamPage: string | null;
 }) {
-  const { row, headline, caveat } = props;
+  const { row, report } = props;
   return (
     <section class="otc-report-mine" aria-label="Your team">
       <div class="otc-report-mine-top">
         <Grade row={row} big />
         <div class="otc-report-mine-text">
-          <span class="otc-label">Your team</span>
-          <span class="otc-report-mine-name">{row.name}</span>
-          <span class="otc-report-mine-sub">{headline}</span>
+          {row.name === YOU ? null : <span class="otc-label">Your team</span>}
+          <span class="otc-report-mine-name">{row.name === YOU ? "Your team" : row.name}</span>
+          <span class="otc-report-mine-sub">{report.headline}</span>
         </div>
       </div>
-      <Details row={row} />
+      <Details row={row} actions={<SeeTeam teamPage={props.teamPage} />} />
       {/* After the numbers: what to make of them, once they have been read. */}
-      {caveat === null ? null : <p class="otc-report-caveat">{caveat}</p>}
+      <div class="otc-report-caveat">
+        <p>{report.caveat}</p>
+        <How how={report.how} />
+      </div>
     </section>
   );
 }
@@ -196,15 +273,20 @@ function CopyButton({ text }: { readonly text: string }) {
   );
 }
 
-export function ReportTab({ report }: { readonly report: ReportView }): JSX.Element {
+export function ReportTab(props: {
+  readonly report: ReportView;
+  /** The league's page, for a draft that belongs to one; left out, no way there. */
+  readonly teamPage?: string | null;
+}): JSX.Element {
+  const { report } = props;
   if (report.status !== "ready") {
     return <Empty busy={report.status === "waiting"}>{report.message}</Empty>;
   }
   const hasPlayoffs = report.rows.some((row) => row.playoffs !== null);
   return (
     <div class="otc-fade">
-      {report.mine !== null && report.headline !== null ? (
-        <MyTeam row={report.mine} headline={report.headline} caveat={report.caveat} />
+      {report.mine !== null ? (
+        <MyTeam row={report.mine} report={report} teamPage={props.teamPage ?? null} />
       ) : null}
       <section aria-label="Power ranking">
         <div class="otc-report-head">
@@ -219,6 +301,7 @@ export function ReportTab({ report }: { readonly report: ReportView }): JSX.Elem
       </section>
       <CopyButton text={report.shareText} />
       <Notes notes={report.notes} />
+      {report.mine === null ? <How how={report.how} /> : null}
     </div>
   );
 }

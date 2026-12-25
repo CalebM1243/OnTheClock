@@ -42,6 +42,12 @@ export function teamSeries(card: TransactionCard): Series[] {
       addSide(row, side);
     }
   }
+  // The moves' points come rounded, so a line can end a tenth off the total the page
+  // lists for the team: it ends on that total.
+  for (const { team, total } of card.teams) {
+    const row = totals.get(team) ?? [];
+    if (Math.abs((row[weeks - 1] ?? Infinity) - total) < 1) row[weeks - 1] = total;
+  }
   return [...totals].map(([team, values]) => ({ team, values }));
 }
 

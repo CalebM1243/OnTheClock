@@ -14,6 +14,26 @@ export const RECAP_CSS = `
 .otr-award.otl-leadcard .otr-winner { font-size: var(--ot-text-xl); }
 .otr-award.otl-leadcard .otl-fig-num { font-size: var(--ot-text-title); }
 @media (max-width: 520px) { .otr-award.otl-leadcard .otl-fig-num { font-size: var(--ot-text-xl); } .otr-award.otl-leadcard .otr-winner { font-size: var(--ot-text-lg); } }
+/* On a phone what was traded takes the card's whole width, under the winner and the number. */
+@media (max-width: 520px) {
+  .otr-award:has(> .ots-team) { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 2px var(--ot-space-3); }
+  .otr-award:has(> .ots-team) .otl-team-words { display: contents; }
+  .otr-award > .ots-team { grid-area: 1 / 1 / 3 / 2; }
+  .otr-award > .ots-team ~ .otl-team-words > .otl-kicker { grid-area: 1 / 2; align-self: end; }
+  .otr-award > .ots-team ~ .otl-team-words > .otr-winner { grid-area: 2 / 2; align-self: start; }
+  .otr-award > .ots-team ~ .otl-fig { grid-area: 1 / 3 / 3 / 4; }
+  .otr-award > .ots-team ~ .otl-team-words > .otl-team-sub { grid-column: 1 / -1; margin-top: var(--ot-space-1); }
+}
+.ots-card.otr-yours h3 { margin: 0; font-size: var(--ot-text-xl); }
+.otr-yours .otl-teams { margin-top: var(--ot-space-4); }
+@media (min-width: 700px) { .otr-yours .otl-teams { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); column-gap: var(--ot-space-6); } .otr-yours .otl-teams > li { border-top: 1px solid var(--ot-line); padding: 10px 0; } }
+/* On a phone everyone's awards are the rows of one card. */
+@media (max-width: 699px) {
+  .otr-grid { gap: 0; padding: 0 var(--ot-space-4); border-radius: var(--ot-radius-lg); background: var(--ot-surface); box-shadow: var(--ot-card-shadow); }
+  .ots-frame .otr-grid > .otr-award { margin: 0; padding: var(--ot-space-3) 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+  .otr-grid > .otr-award + .otr-award { border-top: 1px solid var(--ot-line); }
+  .otr-grid > .otr-award .otr-winner { font-family: var(--ot-font); font-size: var(--ot-text-md); font-weight: 650; line-height: 1.25; }
+}
 .otr-recap .otl-note { color: var(--ot-muted); font-size: var(--ot-text-sm); margin: 0; }
 .otr-share { display: flex; align-items: center; gap: var(--ot-space-3); color: var(--ot-muted); font-size: var(--ot-text-sm); }
 `;

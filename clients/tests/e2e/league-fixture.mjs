@@ -611,6 +611,17 @@ export function playoffOddsInPlayoffs(extremes = false) {
     };
 }
 
+/** The same league with its title won: yours went out in the semifinals. */
+export function playoffOddsOver(extremes = false) {
+    const base = playoffOddsInPlayoffs(extremes);
+    const ends = { 9: ["champion", null], 2: ["out", "final"], 4: ["out", "semifinals"] };
+    const teams = base.bracket.teams.map((row) => {
+        const [state, outRound] = ends[row.team] ?? ["out", row.outRound];
+        return { ...row, title: state === "champion" ? 1 : 0, state, outRound, opponent: null };
+    });
+    return { ...base, bracket: { ...base.bracket, round: "done", week: null, teams } };
+}
+
 /** Head-to-head records of every pair of teams, with the names managers gave the teams
  * (very long ones in the extremes league, and an emoji one). */
 export function rivalries(extremes = false) {

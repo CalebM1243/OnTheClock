@@ -392,7 +392,7 @@ async function main() {
         await page.locator(".otc-clock-head", { hasText: "You're on the clock" }).waitFor();
 
         // The settings button goes back to the form.
-        await page.getByRole("button", { name: "Settings" }).tap();
+        await page.getByRole("button", { name: "Your drafts" }).tap();
         await go.waitFor();
         check(true, "the settings button goes back to the form");
         await page.waitForTimeout(100);

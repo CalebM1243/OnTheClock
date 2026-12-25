@@ -4,11 +4,12 @@
  * and words what those two tabs say, and leaves out what would undo a lineup change.
  *
  * Order: lineup holes, then lineup changes, then at most 3 waiver moves, then the defense
- * to stream. Within a group the server's order is kept.
+ * to stream. Within a group the server's order is kept. A hole only a listed pickup can fill
+ * is one job with it: the pickup's row stands in the hole's place.
  */
 import { DEFENDER_SLOTS, defenderHole, unratedSpot } from "../core/idp";
 import type { Platform } from "./load";
-import { NO_ONE_THERE, coverTexts } from "./cover";
+import { NO_ONE_THERE, coverMoves, coverTexts, seatName } from "./cover";
 import type {
   LineupHoleOut,
   LineupOut,
@@ -38,6 +39,10 @@ export interface Job extends Move {
   readonly key: string;
   /** The tab it came from: tapping the row opens it. */
   readonly from: "lineup" | "waivers";
+  /** Nothing can be done about it yet: he can't be added today. */
+  readonly later?: boolean;
+  /** The empty lineup spot this pickup is for ("QB"): one row for both. */
+  readonly fills?: string;
 }
 
 /** The waiver rows, and what was left off them. */
@@ -184,6 +189,7 @@ export function pickupJobs(
         ...pickupMove(move, advice, now),
         key: `add-${move.add.playerId}`,
         from: "waivers" as const,
+        later: move.addable === "no",
       })),
       ...(stream === undefined
         ? []
@@ -192,6 +198,7 @@ export function pickupJobs(
               ...streamMove(stream),
               key: `stream-${stream.add.playerId}`,
               from: "waivers" as const,
+              later: stream.addable === "no",
             },
           ]),
     ],
@@ -228,26 +235,88 @@ const weekOf = (mine: LineupOut | null, theirs: WaiverAdvice | null): number | u
 const hadLowest = (mine: LineupOut | null): boolean =>
   mine?.survive ? outcomeOf(mine.survive) === "lowest" : false;
 
+/** Each hole only a listed pickup can fill, and that pickup, as one job in the hole's place:
+ * the pickup's own row with the spot it fills. `coverMoves` says who fits, so Lineup names the
+ * same player. A pickup that has to wait for another one stays where it is, below that one. */
+export function joinPickups(
+  jobs: readonly Job[],
+  picked: Pickups,
+  lineup: LineupOut,
+  advice: WaiverAdvice,
+): { readonly jobs: readonly Job[]; readonly picked: Pickups } {
+  if (jobs.length === 0) return { jobs, picked };
+  const rows = [...jobs];
+  const moved = new Set<string>();
+  coverMoves(lineup.holes, advice).forEach((move, i) => {
+    const job = picked.pickups.find((row) => row.key === `add-${move?.add.playerId}`);
+    const hole = lineup.holes[i];
+    if (move === null || job === undefined || hole === undefined) return;
+    if (DEFENDER_SLOTS.includes(hole.slot)) return;
+    const after = (move as { readonly after?: WaiverMove["after"] }).after ?? [];
+    if (!after.every((player) => moved.has(`add-${player.playerId}`))) return;
+    const spot = seatName(hole.slot);
+    const then =
+      move.addable === "claim" ? " once the claim goes through." : ". Start him after you add him.";
+    rows[i] = {
+      ...job,
+      fills: spot,
+      notes: [`Fills your ${spot} spot${then}`, ...job.notes],
+    };
+    moved.add(job.key);
+  });
+  const pickups = picked.pickups.filter((row) => !moved.has(row.key));
+  return { jobs: rows, picked: { ...picked, pickups } };
+}
+
+/** How many of the listed jobs can be done: a spot nobody can fill is no change by itself,
+ * and neither is a pickup who can't be added today. */
+function doable(
+  ir: readonly Job[],
+  jobs: readonly Job[],
+  changes: number,
+  picked: Pickups | null,
+): number {
+  const adds = (picked?.pickups ?? []).filter((job) => job.later !== true).length;
+  return ir.length + (jobs.length === 0 ? 0 : changes) + adds;
+}
+
 /** What the two answers come to, so far. */
 export function workOut(lineup: LoadedLineup | null, advice: Loaded | null, site?: Platform) {
   const mine = lineup?.kind === "ok" ? lineup.lineup : null;
   const theirs = advice?.kind === "ok" ? advice.advice : null;
-  const jobs = mine === null ? [] : lineupJobs(mine, theirs, site);
   const lost = hadLowest(mine);
   const ir = theirs === null || lost ? [] : irJobs(theirs);
   // A pickup is checked against the lineup changes, so it waits for the lineup's answer.
-  const picked = theirs !== null && lineup !== null && !lost ? pickupJobs(theirs, mine) : null;
+  const all = theirs !== null && lineup !== null && !lost ? pickupJobs(theirs, mine) : null;
+  const changes = mine === null ? 0 : changeCount(mine);
+  const { jobs, picked } = rowsOf(mine, theirs, all, site);
   return {
     mine,
     theirs,
     picked,
-    changes: mine === null ? 0 : changeCount(mine),
+    /** A pickup is listed, under its own heading or for an empty spot. */
+    adds: all !== null && all.pickups.length > 0,
+    changes,
+    todo: doable(ir, jobs, changes, all),
     ir,
     jobs,
     count: ir.length + jobs.length + (picked?.pickups.length ?? 0),
     week: weekOf(mine, theirs),
     waiting: theirs !== null && lineup === null,
   };
+}
+
+/** The lineup's rows and the pickups under them. */
+function rowsOf(
+  mine: LineupOut | null,
+  theirs: WaiverAdvice | null,
+  picked: Pickups | null,
+  site: Platform | undefined,
+): { readonly jobs: readonly Job[]; readonly picked: Pickups | null } {
+  if (mine === null) return { jobs: [], picked };
+  const jobs = lineupJobs(mine, theirs, site);
+  if (picked === null || theirs === null) return { jobs, picked };
+  return joinPickups(jobs, picked, mine, theirs);
 }
 
 export type Work = ReturnType<typeof workOut>;

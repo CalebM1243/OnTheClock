@@ -16,6 +16,7 @@ import { TeamDisc } from "../site/TeamDisc";
 import { Loading } from "./Loading";
 import { GameRows } from "./GameRows";
 import { Figure, TeamRow, toneOf } from "./TeamRow";
+import { ShareRivalry } from "../share/ShareButton";
 import { NeedsKey } from "./NeedsKey";
 
 export interface RivalriesProps {
@@ -90,6 +91,7 @@ function RivalryView(props: {
         </h2>
         <TeamPick data={data} mine={mine} onChoose={choose} />
         <Highlights nemesis={nemesis} victim={victim} names={data.teamNames} />
+        {mine !== null && <ShareRivalry data={data} team={mine} rows={rows} storage={storage} />}
       </section>
       <section
         class={mine === null ? "ots-card otl-wide" : "ots-card"}

@@ -5,6 +5,7 @@
  * survive the week instead, and every living team's risk. The odds are estimates from
  * projections, and nothing here ever changes a lineup on the platform.
  */
+import { AgainButton } from "../site/AgainButton";
 import { Problem } from "../site/Problem";
 import { Icon } from "../site/Icon";
 import { GoLink, type Go } from "./GoLink";
@@ -64,6 +65,7 @@ import {
 } from "./load";
 import { NoLeague, useChosenLeague } from "./Moves";
 import { isOld } from "./age";
+import { ChanceContext } from "./chance-seen";
 import { PhoneAlerts } from "./PhoneAlerts";
 import type { LeagueTab, TabProps } from "./types";
 import { Loading } from "./Loading";
@@ -79,7 +81,7 @@ export interface LineupProps {
   /** Show the small "Phone alerts" link in the heading (the card is below). */
   readonly alertsLink?: boolean;
   /** Called once the lineup has arrived or failed (the page below it waits for that). */
-  readonly onSettled?: ((knockedOut: boolean) => void) | undefined;
+  readonly onSettled?: ((knockedOut: boolean, failed: boolean) => void) | undefined;
   readonly serverUrl: string;
   readonly fetch: LeagueFetch;
   readonly token: string;
@@ -210,15 +212,17 @@ export function Lineup(props: LineupProps): JSX.Element {
   const asked = useRainAgain(read, props.rainRetryMs);
   const settled = loaded !== null;
   const gone = isGone(loaded);
+  const failed = loaded?.kind === "problem";
   useEffect(() => {
-    if (settled) props.onSettled?.(gone);
-  }, [settled, gone]);
+    if (settled) props.onSettled?.(gone, failed);
+  }, [settled, gone, failed]);
   if (loaded === null) return <Loading onAgain={read.restart}>Working out your lineup…</Loading>;
   if (loaded.kind === "needs-key") return <NeedsKey wrongKey={loaded.wrongKey} />;
   if (loaded.kind === "stale")
     return (
       <Stale
         message={loaded.message}
+        over={loaded.over}
         onAgain={loaded.over === true || loaded.waiting === true ? undefined : again}
       />
     );
@@ -279,6 +283,8 @@ function HoleItem(props: {
   /** What the Waivers tab lists for this spot, "" for none (see `coverTexts`). */
   readonly cover: string;
   readonly site: Go["platform"] | undefined;
+  /** The first spot nobody on the bench fits: only it has the way to Waivers, one for all. */
+  readonly first: boolean;
 }): JSX.Element {
   const { hole, cover } = props;
   const pickups = useContext(PickupContext);
@@ -315,12 +321,10 @@ function HoleItem(props: {
           }}
         />
       </div>
-      {!defender && pickups.again !== undefined && (
-        <button type="button" class="ot-btn" onClick={pickups.again}>
-          Try again
-        </button>
+      {props.first && pickups.again !== undefined && (
+        <AgainButton what="free players" onClick={pickups.again} />
       )}
-      {!defender && pickups.open !== undefined && (
+      {props.first && pickups.open !== undefined && (
         <button type="button" class="ot-btn" data-wrap="true" onClick={pickups.open}>
           See the pickup on Waivers
         </button>
@@ -414,8 +418,10 @@ function Matchup(props: {
 }): JSX.Element {
   const { lineup, now } = props;
   const changes = lineup.changes.length + lineup.holes.filter((hole) => hole.fix !== null).length;
+  const covers = coverTexts(lineup.holes, useContext(PickupContext).advice);
   return (
     <MatchupCard
+      pickup={covers.some((text) => text !== "")}
       lineup={lineup}
       changes={changes}
       title={`Week ${lineup.week} lineup`}
@@ -606,6 +612,9 @@ interface ToDoProps {
 function HoleRows(props: ToDoProps): JSX.Element {
   const { holes } = props.lineup;
   const covers = coverTexts(holes, useContext(PickupContext).advice);
+  const firstStuck = holes.findIndex(
+    (hole) => hole.fix === null && !unratedSpot(hole.slot, props.go?.platform),
+  );
   return (
     <>
       {holes.map((hole, i) => (
@@ -614,6 +623,7 @@ function HoleRows(props: ToDoProps): JSX.Element {
           hole={hole}
           goal={goalOf(props.lineup)}
           cover={covers[i] ?? ""}
+          first={i === firstStuck}
           site={props.go?.platform}
         />
       ))}
@@ -665,28 +675,16 @@ function RowsCard(props: {
 
 /** Nothing to change, where that is known. */
 function Fine(props: ToDoProps): JSX.Element | null {
-  const { startersKnown, holes, changes, fine, bestBall } = props.lineup;
+  const { startersKnown, holes, changes } = props.lineup;
   if (!startersKnown || holes.length > 0 || changes.length > 0) return null;
-  return (
-    <p class="ots-card otl-fine">
-      <span class="otl-fine-mark" aria-hidden="true">
-        <Icon name="check" />
-      </span>
-      <span>
-        {bestBall
-          ? "Best ball: Sleeper counts your best lineup by itself, so there is nothing to set."
-          : fine
-            ? "Your lineup is fine. Changing it would add too few points to matter; see Close calls."
-            : "Your set lineup already has the most projected points."}
-      </span>
-    </p>
-  );
+  return <NothingToChange lineup={props.lineup} />;
 }
 
 function ToDo(props: ToDoProps): JSX.Element {
   const { lineup, go } = props;
   const holes = lineup.holes.length > 0;
   const changes = lineup.changes.length > 0;
+  const subs = hasAutoSubs(lineup);
   const holeRows = <HoleRows {...props} />;
   const changeRows = <ChangeRows {...props} />;
   // In one column all there is to do stands in one card, in the same order, with one button.
@@ -705,7 +703,7 @@ function ToDo(props: ToDoProps): JSX.Element {
           }
         >
           <AutoSubs lineup={lineup} within />
-          <GoLink go={go} what="lineup" />
+          <GoLink go={go} />
         </RowsCard>
         <Fine {...props} />
       </>
@@ -716,14 +714,38 @@ function ToDo(props: ToDoProps): JSX.Element {
       {holes && <RowsCard lineup={lineup} title="Fix first" holes rows={holeRows} />}
       {changes && (
         <RowsCard lineup={lineup} title="Changes to make" holes={false} rows={changeRows}>
-          <GoLink go={go} what="lineup" />
+          {!subs && <GoLink go={go} />}
         </RowsCard>
       )}
-      {holes && !changes && <GoLink go={go} what="lineup" />}
       <Fine {...props} />
       <AutoSubs lineup={lineup} />
+      {/* Under the changes when they are the last to do, else after what is. */}
+      {(subs || (holes && !changes)) && <GoLink go={go} />}
     </>
   );
+}
+
+function NothingToChange({ lineup }: { readonly lineup: LineupOut }): JSX.Element {
+  return (
+    <p class="ots-card otl-fine">
+      <span class="otl-fine-mark" aria-hidden="true">
+        <Icon name="check" />
+      </span>
+      <span>
+        {lineup.bestBall
+          ? "Best ball: Sleeper counts your best lineup by itself, so there is nothing to set."
+          : lineup.fine
+            ? "Your lineup is fine. Changing it would add too few points to matter; see Close calls."
+            : "Your set lineup already has the most projected points."}
+      </span>
+    </p>
+  );
+}
+
+/** Whether someone is to be named as an auto-sub: the list is missing when nobody is. */
+function hasAutoSubs(lineup: LineupOut): boolean {
+  const named: readonly AutoSubOut[] | undefined = lineup.autoSubs;
+  return named !== undefined && named.length > 0;
 }
 
 /** Sleeper leagues with auto-subs on: whom to name for a Questionable starter. The server
@@ -1056,8 +1078,10 @@ function Lower(props: { readonly lineup: LineupOut; readonly short: boolean }): 
 function LineupPanel(props: TabProps): JSX.Element {
   const leagueId = useChosenLeague(props);
   const both = useContext(BothContext);
-  // A knocked-out team is offered no alerts about a lineup it no longer has.
-  const [knockedOut, setKnockedOut] = useState(false);
+  // The alerts card is drawn once the lineup is in: before that it would be the only thing on
+  // the page, and jump down (#1204). A knocked-out team is offered no alerts about a lineup
+  // it no longer has, and a lineup that didn't load is one failure, not two (#1551).
+  const [alertsFit, setAlertsFit] = useState(false);
   if (typeof leagueId !== "string") {
     return (
       <NoLeague
@@ -1071,33 +1095,35 @@ function LineupPanel(props: TabProps): JSX.Element {
   const { serverUrl, fetch, token, platform, storage, now, push } = props;
   const username = platform === "sleeper" ? (loadChoice(storage)?.username ?? null) : null;
   return (
-    <div class="otl-lineup">
-      <Lineup
-        serverUrl={serverUrl}
-        fetch={fetch}
-        token={token}
-        platform={platform}
-        leagueId={leagueId}
-        username={username}
-        now={now}
-        onOpenTab={props.onOpenTab}
-        onSettled={setKnockedOut}
-        {...(push ? { alertsLink: true } : {})}
-      />
-      {push && !knockedOut && (
-        <div class="otl-under" hidden={both?.shown === true}>
-          <PhoneAlerts
-            serverUrl={serverUrl}
-            fetch={fetch}
-            token={token}
-            browser={push}
-            platform={platform}
-            leagueId={leagueId}
-            username={username}
-          />
-        </div>
-      )}
-    </div>
+    <ChanceContext.Provider value={{ storage, platform, leagueId, username }}>
+      <div class="otl-lineup">
+        <Lineup
+          serverUrl={serverUrl}
+          fetch={fetch}
+          token={token}
+          platform={platform}
+          leagueId={leagueId}
+          username={username}
+          now={now}
+          onOpenTab={props.onOpenTab}
+          onSettled={(gone, failed) => setAlertsFit(!gone && !failed)}
+          {...(push ? { alertsLink: true } : {})}
+        />
+        {push && alertsFit && (
+          <div class="otl-under" hidden={both?.shown === true}>
+            <PhoneAlerts
+              serverUrl={serverUrl}
+              fetch={fetch}
+              token={token}
+              browser={push}
+              platform={platform}
+              leagueId={leagueId}
+              username={username}
+            />
+          </div>
+        )}
+      </div>
+    </ChanceContext.Provider>
   );
 }
 

@@ -15,6 +15,9 @@ import type { JSX } from "preact";
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 
 import { SERVER_OFF } from "../core/host-answer";
+import { AgainButton } from "../site/AgainButton";
+import { siteWhy } from "../site/problem-words";
+import { announceReady } from "./announce";
 
 /** An answer this old (or older) is read again when the page wakes. */
 export const STALE_AFTER_MS = 2 * 60_000;
@@ -36,6 +39,8 @@ export interface Fresh {
   readonly failed: boolean;
   /** The last failed read met the host's own answer: the server is switched off. */
   readonly off?: boolean;
+  /** The site the last failed read couldn't reach, in words. */
+  readonly why?: string | undefined;
   readonly refresh: () => void;
 }
 
@@ -61,6 +66,12 @@ export interface LiveReadOptions<R> {
 }
 
 type Mode = "first" | "quiet" | "loud" | "manual";
+
+/** Only a tap on Refresh speaks; the page's own re-reads are quiet. */
+function sayRefreshed(before: unknown, answer: { readonly kind: string }): void {
+  if (before === null || answer.kind !== "ok") return;
+  announceReady(JSON.stringify(before) === JSON.stringify(answer) ? "Up to date" : "Updated", true);
+}
 
 function hidden(): boolean {
   return typeof document !== "undefined" && document.visibilityState === "hidden";
@@ -142,7 +153,10 @@ function useRereads<R extends { readonly kind: string }>(plan: {
 }
 
 const EMPTY = { loaded: null, arrivedAt: null };
-const CLEAR = { failures: 0, off: false };
+const CLEAR: { failures: number; off: boolean; why?: string | undefined } = {
+  failures: 0,
+  off: false,
+};
 
 /** What a tap does: ask again, or (`restart`) give up on the read under way and ask anew. */
 function useTaps(it: {
@@ -202,14 +216,17 @@ export function useLiveRead<R extends { readonly kind: string }>(
     setChecking(false);
     // A good answer on screen is replaced only by a real answer, never by a lost read.
     if (shown.current?.kind === "ok" && !(o.replaces ?? notFailure)(answer)) {
-      const off = (answer as { message?: unknown }).message === SERVER_OFF;
-      setTrouble((t) => ({ failures: t.failures + 1, off }));
+      const { message } = answer as { message?: unknown };
+      const [off, why] = [message === SERVER_OFF, siteWhy(message)];
+      setTrouble((t) => ({ failures: t.failures + 1, off, why }));
       return "failed";
     }
+    const before = shown.current;
     shown.current = answer;
     arrived.current = o.now();
     setView({ loaded: answer, arrivedAt: arrived.current });
     setTrouble(CLEAR);
+    if (mode === "manual") sayRefreshed(before, answer);
     return "done";
   }, []);
 
@@ -250,6 +267,7 @@ export function useLiveRead<R extends { readonly kind: string }>(
     checking,
     failed: failures > 0 && loaded?.kind === "ok",
     off: failures > 0 && trouble.off,
+    why: trouble.why,
     refresh,
     ask: quiet,
     restart,
@@ -267,12 +285,12 @@ export function Freshness(props: {
   /** What could not be had: "a newer lineup" or "newer moves". */
   readonly what: string;
 }): JSX.Element | null {
-  const { arrivedAt, checking, failed, refresh, off } = props.read;
+  const { arrivedAt, checking, failed, refresh, off, why } = props.read;
   if (arrivedAt === null || (!checking && !failed)) return null;
   const from = clockText(arrivedAt);
   if (checking) {
     return (
-      <p class="otl-note otl-freshness" role="status">
+      <p class="otl-note otl-freshness" role="status" data-checking>
         Checking for newer news. This is from {from}.
       </p>
     );
@@ -280,13 +298,10 @@ export function Freshness(props: {
   return (
     <div class="otl-note otl-freshness" role="alert">
       <p>
-        {off === true
-          ? `${SERVER_OFF} This one is from ${from}.`
-          : `Couldn't get ${props.what}. This one is from ${from}.`}
+        {off === true ? SERVER_OFF : (why ?? `Couldn't get ${props.what}.`)} This one is from {from}
+        .
       </p>
-      <button type="button" class="ot-btn" onClick={refresh}>
-        Try again
-      </button>
+      <AgainButton what={props.what} onClick={refresh} />
     </div>
   );
 }

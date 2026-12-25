@@ -13,6 +13,8 @@ const QUICK = { duration: 200, easing: "ease-out" } as const;
 export const RISE: Keyframe[] = [{ opacity: 0.35, transform: "translateY(5px)" }, {}];
 /** Something that was put in its place: it settles. */
 export const SETTLE: Keyframe[] = [{ opacity: 0.4, transform: "scale(0.8)" }, {}];
+/** One beat, for a number that wants a look: a new price. */
+export const BEAT: Keyframe[] = [{ transform: "scale(1.08)" }, {}];
 
 function move(element: Element | null, frames: Keyframe[]): void {
   // `animate` is missing where the tests run, and `matchMedia` where a page is prepared.

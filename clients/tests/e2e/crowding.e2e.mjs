@@ -96,7 +96,7 @@ async function phone(browser, settings) {
         const { pathname } = new URL(route.request().url());
         const end = Object.keys(ANSWERS).find((one) => pathname.endsWith(one));
         return end === undefined
-            ? json(route, { detail: "Not in this test." }, 404)
+            ? json(route, { detail: "Not in this test." }, 503)
             : json(route, ANSWERS[end]());
     });
     return context;

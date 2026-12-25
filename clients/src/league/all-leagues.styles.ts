@@ -1,7 +1,7 @@
 /** The page of all your leagues: one short card a league, so three or four fit a phone. */
 export const ALL_LEAGUES_CSS = `
 .ola { display: flex; flex-direction: column; gap: var(--ot-space-3); min-width: 0; }
-.ots-frame .ola-sum { margin: 0; font-family: var(--ot-font-head); font-size: var(--ot-text-xl); line-height: 1.15; font-weight: 700; color: var(--ot-text); }
+.ots-frame .ola-sum { margin: 0; text-wrap: balance; font-family: var(--ot-font-head); font-size: var(--ot-text-xl); line-height: 1.15; font-weight: 700; color: var(--ot-text); }
 .ola-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 @media (min-width: 900px) { .ola-list { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ot-space-4); } }
 .ots-frame .ola-list > .ola-card { position: relative; display: flex; flex-direction: column; gap: var(--ot-space-2); margin: 0; padding: var(--ot-space-3) var(--ot-space-4); min-width: 0; }
@@ -20,6 +20,10 @@ export const ALL_LEAGUES_CSS = `
 /* The longer note wraps before the league's name is cut. */
 .ots-card .ola-head [data-behind="true"] { flex: 0 99999 auto; min-width: 9.5em; text-wrap: balance; }
 .ola-site b { color: var(--ot-good); font-weight: 700; }
+/* How a finished league ended: its room is kept while it is read. */
+.ola-end { min-height: 40px; }
+.ola-end .ola-words strong, .ola-end .ola-line > span { white-space: normal; overflow-wrap: anywhere; }
+.ola-end > .ots-icon { flex: none; color: var(--ot-accent-text); }
 .ola-match, .ola-job { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ot-space-2) var(--ot-space-3); min-width: 0; }
 .ola-job .op-lead { margin: 0; }
 .ola-words { flex: 1 1 7em; min-width: 0; display: flex; flex-direction: column; gap: 2px; }

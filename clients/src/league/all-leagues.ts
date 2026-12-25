@@ -37,6 +37,8 @@ export interface MyLeague {
   readonly platform: Platform;
   readonly leagueId: string;
   readonly name: string;
+  /** How many teams play in it, where the site says. */
+  readonly teams: number | null;
   /** Sleeper: whose team it is. */
   readonly username: string | null;
   /** Its draft is still to come; `draftAt` (ms) when a date is set. */
@@ -99,6 +101,7 @@ async function espnLeagues(at: Server): Promise<MyLeagues> {
     platform: "espn" as const,
     leagueId: l.leagueId,
     name: more.get(l.leagueId)?.name ?? `ESPN league ${l.leagueId}`,
+    teams: l.teams ?? null,
     username: null,
     undrafted: l.drafted === false,
     draftAt: more.get(l.leagueId)?.draftAt ?? null,
@@ -117,6 +120,7 @@ async function sleeperLeagues(at: Server, username: string | null): Promise<MyLe
     platform: "sleeper" as const,
     leagueId: l.leagueId,
     name: l.name,
+    teams: l.teams,
     username,
     undrafted: l.status === "pre_draft" || l.status === "drafting",
     draftAt: null, // the list does not say when

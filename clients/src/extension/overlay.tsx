@@ -26,7 +26,8 @@ import { draftIdFromUrl } from "../core/sleeper";
 import { DraftStore } from "../core/state";
 import { LivePanel } from "../ui/LivePanel";
 import { PANEL_CSS } from "../ui/styles";
-import { DOCK_STYLE_ID, dockWidth, dockedHostCss, pageCss, type DockSpec } from "./dock";
+import { DOCK_STYLE_ID, dockPlace, dockedHostCss, pageCss, type DockSpec } from "./dock";
+import { ROOM_CSS } from "./room.styles";
 import type { ToPage, ToWorker } from "./protocol";
 import {
   forgetSlot,
@@ -90,6 +91,8 @@ export interface OverlayDeps {
   /** Make room on the page for the open panel instead of floating over it (ESPN:
    * its offer controls and pick list sit under the panel otherwise). */
   readonly dock?: DockSpec;
+  /** The panel is about to be drawn (the page's own scripts fetch its heading font). */
+  readonly onMount?: () => void;
   /** The extension's version, for the diagnostics text. */
   readonly build?: string;
   /** Puts text on the clipboard; true when it worked. Default: the page's clipboard. */
@@ -323,6 +326,7 @@ export class Overlay {
     this.unsettled = chosen;
     this.ownColumn = null;
     this.collapsed = collapsed;
+    this.deps.onMount?.();
     const host = this.deps.document.createElement("div");
     host.id = HOST_ID;
     this.host = host;
@@ -374,7 +378,7 @@ export class Overlay {
     this.layout();
     render(
       <>
-        <style>{PANEL_CSS}</style>
+        <style>{PANEL_CSS + ROOM_CSS}</style>
         <LookPastContext.Provider value={this.lookPast()}>
           <LivePanel
             store={this.store}
@@ -401,16 +405,16 @@ export class Overlay {
   /** Place the panel: folded in the corner, docked beside the page, or floating. */
   private layout(): void {
     if (this.host === null) return;
-    const width =
+    const place =
       this.deps.dock === undefined || this.collapsed
         ? null
-        : dockWidth(this.deps.document.defaultView?.innerWidth ?? Number.NaN, this.deps.dock);
-    if (width === null) {
+        : dockPlace(this.deps.document.defaultView?.innerWidth ?? Number.NaN, this.deps.dock);
+    if (place === null) {
       this.undock();
       this.host.style.cssText = this.collapsed ? HOST_CSS_FOLDED : HOST_CSS_OPEN;
       return;
     }
-    this.host.style.cssText = dockedHostCss(width);
+    this.host.style.cssText = dockedHostCss(place);
     const doc = this.deps.document;
     let style = doc.getElementById(DOCK_STYLE_ID);
     if (style === null) {
@@ -418,7 +422,7 @@ export class Overlay {
       style.id = DOCK_STYLE_ID;
       (doc.head ?? doc.documentElement).append(style);
     }
-    const css = pageCss(width);
+    const css = pageCss(place);
     if (style.textContent !== css) style.textContent = css;
   }
 

@@ -52,7 +52,9 @@ export function Empty(props: {
           stroke-linecap="round"
         />
       </svg>
-      <h2 id={id}>{props.heading}</h2>
+      <h2 id={id} data-page-heading>
+        {props.heading}
+      </h2>
       <p>{props.children}</p>
       {action !== undefined &&
         (action.href !== undefined ? (

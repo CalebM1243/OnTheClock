@@ -592,7 +592,7 @@ const bothShown = {
             const { pathname } = new URL(route.request().url());
             if (pathname.endsWith("/lineup/matchup")) return route.fulfill({ json: bothLineups() });
             if (pathname.endsWith("/lineup")) return route.fulfill({ json: lineupAdvice() });
-            return route.fulfill({ status: 404, json: {} });
+            return route.fulfill({ status: 503, json: {} });
         }),
     act: async (page) => {
         await page.evaluate(() => {

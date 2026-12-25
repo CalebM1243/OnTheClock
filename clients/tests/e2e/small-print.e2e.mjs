@@ -47,7 +47,7 @@ async function answer(page) {
         // As the server says it. A 404 put "Couldn't check your alerts." on Lineup or not,
         // by how fast it came, so the count of its words changed from run to run.
         if (path === "/api/v1/alerts") return json(route, { available: false });
-        return json(route, { detail: "Not in this test." }, 404);
+        return json(route, { detail: "Not in this test." }, 503);
     });
 }
 
