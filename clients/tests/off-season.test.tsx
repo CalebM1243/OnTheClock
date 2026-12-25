@@ -95,6 +95,23 @@ describe("a finished season in facts", () => {
     expect(mySeason(null, CARD)).toBeNull();
   });
 
+  it("places you in the standings of a league without playoffs (#1409)", () => {
+    const rows = [
+      { team: 3, wins: 8, losses: 6, ties: 0, luck: 0, pointsFor: 1500 },
+      { team: 5, wins: 9, losses: 5, ties: 0, luck: 0, pointsFor: 1400 },
+      { team: 10, wins: 8, losses: 6, ties: 0, luck: 0, pointsFor: 1400 },
+    ];
+    const card = {
+      ...CARD,
+      mine: 3,
+      teamNames: {},
+      luck: { teams: rows },
+    } as unknown as TransactionCard;
+    expect(mySeason(null, card, true)?.finish).toBe("Finished 2nd of 3");
+    // Odds that only failed to load claim no place.
+    expect(mySeason(null, card)?.finish).toBeNull();
+  });
+
   it("lists only the pages it has something for", () => {
     expect(looksBack(null, true).map((l) => l.id)).toEqual(["moves", "draft", "rivalries"]);
     // A guillotine league has no head-to-head games to look back at.

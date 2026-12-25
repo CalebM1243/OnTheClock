@@ -47,6 +47,9 @@ export interface MyLeague {
   readonly over: boolean;
   /** ESPN: when the league was last read there. */
   readonly readAt: string | null;
+  /** Sleeper: a league of last season that hasn't been renewed. */
+  readonly lastSeason?: boolean;
+  readonly season?: string | null;
   /** ESPN: the season of a finished league. */
   readonly ended?: number | undefined;
 }
@@ -136,6 +139,8 @@ async function sleeperLeagues(at: Server, username: string | null): Promise<MyLe
     undrafted: !l.lastSeason && (l.status === "pre_draft" || l.status === "drafting"),
     draftAt: null, // the list does not say when
     renewedFrom: l.previousLeagueId ?? null,
+    lastSeason: l.lastSeason,
+    season: l.season,
     // Last season's is finished, whatever Sleeper left its status at.
     over: l.lastSeason || l.status === "complete",
     readAt: null,
