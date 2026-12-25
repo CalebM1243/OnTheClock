@@ -37,7 +37,7 @@ describe("oldReadText", () => {
 
 describe("what a 410 means", () => {
   it("is an expired read, not a missing one", () => {
-    expect(failure(410, TOKEN, "never read")).toEqual({ kind: "problem", message: ESPN_EXPIRED });
+    expect(failure(410, TOKEN, "never read")).toEqual({ kind: "stale", message: ESPN_EXPIRED });
     expect(failure(404, TOKEN, "never read")).toEqual({ kind: "problem", message: "never read" });
     expect(ESPN_EXPIRED).toContain("expired");
   });

@@ -197,7 +197,7 @@ describe("alert wording", () => {
     const { inSetLineup: _sent, ...old } = bench;
     expect(actionText(old as WaiverAlert)).toMatch(/no change/);
     expect(actionText({ ...OUT_ALERT, action: "played", replacement: null, started: true })).toBe(
-      "His game has started, so only the weeks after this one count.",
+      "His team's game has started, so only the weeks after this one count.",
     );
     const ruledOut = { ...OUT_ALERT, action: "sit" as const, inLineup: false, replacement: null };
     expect(actionText({ ...ruledOut, inSetLineup: true })).toBe(

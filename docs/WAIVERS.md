@@ -969,7 +969,8 @@ how old the projections are (with a Refresh button). It is read-only: it never m
 a claim. The moves are not yet shown to beat real managers: a one-line "How sure" under the
 moves says "not proven to beat competitive managers" (the late guillotine bid rule says it was
 tested on made-up leagues), with the longer explanation folded under "How these are worked
-out". A week-old ESPN read (409) is plain text with a quiet "Look again" button, not an error.
+out". An ESPN league a week behind (409) or no longer kept (410) shows `EspnAgain.tsx`: open
+the league on ESPN on a computer, or send the link there from a phone. Never an error.
 
 **Who is looked at.** The best four free players at each position by their points this
 week, plus, separately, the best four of those with nothing this week: those whose game has

@@ -16,6 +16,7 @@ import type { TradeIdeaOut, TradeLeagueOut, TradeTeamOut } from "../core/api.gen
 import { ANALYZER_CSS } from "./analyzer.styles";
 import { loadChoice, weeklySourceText, type LeagueFetch, type Platform } from "./load";
 import type { Go } from "./GoLink";
+import { espnOldOf } from "./EspnAgain";
 import { NoLeague, useChosenLeague } from "./Moves";
 import { More } from "./More";
 import { Result } from "./TradeAnswer";
@@ -61,13 +62,20 @@ export function TradeAnalyzer(props: TradeAnalyzerProps): JSX.Element {
     );
   }
   if (loaded.kind !== "ok") {
-    return <TradeProblem problem={loaded} onRetry={() => setAttempt((n) => n + 1)} />;
+    return (
+      <TradeProblem
+        problem={loaded}
+        leagueId={props.leagueId}
+        onRetry={() => setAttempt((n) => n + 1)}
+      />
+    );
   }
   return <TradeBuilder {...props} league={loaded.league} />;
 }
 
 function TradeProblem(props: {
   readonly problem: Exclude<LoadedTradeLeague, { kind: "ok" }>;
+  readonly leagueId: string;
   readonly onRetry: () => void;
 }): JSX.Element {
   if (props.problem.kind === "over") {
@@ -79,6 +87,9 @@ function TradeProblem(props: {
       : props.problem.message;
   if (props.problem.kind === "problem" && props.problem.waiting === true) {
     return <Stale message={message} />;
+  }
+  if (espnOldOf(message) !== null) {
+    return <Stale message={message} leagueId={props.leagueId} onAgain={props.onRetry} />;
   }
   return <Problem page what="your league's teams" message={message} onRetry={props.onRetry} />;
 }

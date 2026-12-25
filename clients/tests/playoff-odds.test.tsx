@@ -541,7 +541,7 @@ describe("the league page's playoff odds tab", () => {
     markSeen(store, TOKEN);
     app(store, () => Promise.resolve(answer(200, [])));
     await openTab("Playoff odds");
-    await screen.findByText(/The last ESPN read has expired/);
+    await screen.findByRole("heading", { name: "It's been over a week" });
   });
 });
 

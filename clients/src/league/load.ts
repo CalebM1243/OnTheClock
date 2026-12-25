@@ -473,7 +473,7 @@ export function failure(status: number, token: string, notFound: string): Failur
     case 404:
       return { kind: "problem", message: notFound };
     case 410:
-      return { kind: "problem", message: ESPN_EXPIRED };
+      return { kind: "stale", message: ESPN_EXPIRED };
     case 409:
       return { kind: "problem", message: notReady(null).message };
     case 429:

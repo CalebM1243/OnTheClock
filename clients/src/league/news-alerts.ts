@@ -294,7 +294,7 @@ export function actionText(
     case "watch":
       return watchFor(alert, benched);
     case "played":
-      return "His game has started, so only the weeks after this one count.";
+      return "His team's game has started, so only the weeks after this one count.";
     case "claim":
       return claimText(alert);
   }

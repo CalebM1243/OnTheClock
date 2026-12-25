@@ -7,17 +7,18 @@
 import type { JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
-import { EXTENSION_PAGE, isPhone, shareLink } from "../getext/load";
+import { EXTENSION_PAGE, isPhone, shareLink, type ShareDeps } from "../getext/load";
 
 /** Coming back to the page asks again, but not more often than this. */
 const LOOK_EVERY_MS = 5_000;
 
-function onPhone(): boolean {
+export function onPhone(): boolean {
   if (typeof navigator === "undefined" || typeof matchMedia !== "function") return false;
   return isPhone(navigator.userAgent, matchMedia("(pointer: coarse)").matches);
 }
 
-function useLookOnReturn(onLook: () => void): void {
+/** Asks again when the person comes back to the page. */
+export function useLookOnReturn(onLook: () => void): void {
   const look = useRef(onLook);
   look.current = onLook;
   useEffect(() => {
@@ -66,16 +67,22 @@ function Steps(props: { readonly phone: boolean }): JSX.Element {
   );
 }
 
+/** This browser's own ways to pass a link on. */
+export function sharing(): Pick<ShareDeps, "share" | "copy"> {
+  return {
+    share:
+      typeof navigator.share === "function"
+        ? (data: { title: string; url: string }) => navigator.share(data)
+        : undefined,
+    copy:
+      typeof navigator.clipboard?.writeText === "function"
+        ? (text: string) => navigator.clipboard.writeText(text)
+        : undefined,
+  };
+}
+
 function SendToComputer(): JSX.Element {
   const [said, setSaid] = useState("");
-  const share =
-    typeof navigator.share === "function"
-      ? (data: { title: string; url: string }) => navigator.share(data)
-      : undefined;
-  const copy =
-    typeof navigator.clipboard?.writeText === "function"
-      ? (text: string) => navigator.clipboard.writeText(text)
-      : undefined;
   return (
     <>
       <p class="otl-start-say">
@@ -86,7 +93,9 @@ function SendToComputer(): JSX.Element {
         class="ot-btn"
         data-kind="primary"
         onClick={() => {
-          void shareLink({ url: `${location.origin}${EXTENSION_PAGE}`, share, copy }).then(setSaid);
+          void shareLink({ url: `${location.origin}${EXTENSION_PAGE}`, ...sharing() }).then(
+            setSaid,
+          );
         }}
       >
         Send the link to my computer

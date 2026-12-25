@@ -17,7 +17,7 @@ import type { TextStore } from "../src/dashboard/remembered";
 import { AdviceView } from "../src/league/Waivers";
 import { LineupView } from "../src/league/Lineup";
 import { LeagueApp } from "../src/league/LeagueApp";
-import { ESPN_CHOICE_KEY, ESPN_REOPEN, saveChoice, type LeagueFetch } from "../src/league/load";
+import { ESPN_CHOICE_KEY, saveChoice, type LeagueFetch } from "../src/league/load";
 import { SEASON_OVER_START } from "../src/league/season-over";
 import { openTab } from "./more-tabs";
 import { MoveRow } from "../src/league/move-row";
@@ -645,7 +645,7 @@ describe("the This week tab when a part cannot be read", () => {
 
   it("says an old ESPN read is old, with a way to look again", async () => {
     app(fake({ lineup: { status: 409 }, waivers: { status: 409 } }), "espn");
-    await screen.findByText(ESPN_REOPEN);
+    await screen.findByRole("heading", { name: "A new week has started" });
     expect(screen.getByRole("button", { name: "Look again" })).toBeTruthy();
     expect(screen.queryByText("Nothing to do right now.")).toBeNull();
   });

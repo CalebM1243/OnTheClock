@@ -8,7 +8,7 @@ import { PlayerMeta } from "../ui/PlayerMeta";
 import { ifHePlays, range, shownPoints } from "./counted";
 import { SlotName } from "./slot-name";
 import { stageOf } from "./MatchupCard";
-import { seatStage, seatWhen } from "./seat-game";
+import { satOut, seatStage, seatWhen } from "./seat-game";
 
 /** The players the best lineup starts and the set one doesn't. */
 function toStart(lineup: LineupOut): ReadonlySet<string> {
@@ -66,7 +66,7 @@ function SeatWho(props: {
     );
   // An injury tag is about a choice that has passed once his game is on.
   const started = seatStage(player) !== "before";
-  const when = seatWhen(player, props.current);
+  const when = satOut(player) ? "didn't play" : seatWhen(player, props.current);
   return (
     <span class="otl-seat-who">
       <strong>{player.name}</strong>{" "}
