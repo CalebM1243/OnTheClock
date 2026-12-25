@@ -63,6 +63,7 @@ from ontheclock.api import (
     channel,
     draft_report,
     dynasty,
+    earlier_assets,
     espn,
     imports,
     keepers,
@@ -336,6 +337,7 @@ def create_app(
                     _warming(app, settings),
                     _probing(app, settings),
                     _alert_loop(app),
+                    earlier_assets.keeping(settings.dashboard_dir, settings.earlier_assets_dir),
                 ):
                     yield
             finally:
@@ -493,7 +495,7 @@ def create_app(
     stats.add_routes(app)
     _include_admin(app, settings)
     if settings.dashboard_dir is not None:
-        web.mount_dashboard(app, settings.dashboard_dir)
+        web.mount_dashboard(app, settings.dashboard_dir, settings.earlier_assets_dir)
 
     _add_healthz(app, settings)
 
