@@ -78,6 +78,8 @@ def _time(game: Mapping[str, object]) -> str | None:
         return None
     if number == 5:
         return f"OT {left}"
+    if quarter and not quarter.isdecimal():
+        return None  # a word not seen on a live day, such as one for overtime
     return f"Q{number} {left}" if 1 <= number <= 4 else None
 
 

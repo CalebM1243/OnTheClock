@@ -78,6 +78,7 @@ def test_a_finished_game_has_its_score_and_no_time() -> None:
         {"away_score": -1},
         {"quarter_num": None},
         {"quarter_num": 9},
+        {"quarter": "OT", "quarter_num": 4},  # overtime said another way: no time, not Q4
         {"time_remaining": None},
         {"time_remaining": "soon"},
         {"time_remaining": "99:00"},
