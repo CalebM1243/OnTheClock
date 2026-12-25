@@ -28,6 +28,8 @@ import {
   type PracticePlayer,
   type PracticeState,
 } from "./load";
+import { bareId } from "../core/player-id";
+import type { DraftSnapshot } from "../core/api.gen";
 import { HEADING_ID, TURN_ID, usePlaceKept } from "./place";
 
 const POSITIONS = ["QB", "RB", "WR", "TE", "K", "DEF"] as const;
@@ -501,8 +503,16 @@ function PlayersLeft(props: {
   readonly draft: PracticeState;
   readonly list: ReturnType<typeof useList>;
   readonly busy: boolean;
+  /** "Finish for me" is on: the list is not read again until it stops, so whoever the
+   * panel's board (`snapshot`) has as taken since is left out here. */
+  readonly still: boolean;
+  readonly snapshot: DraftSnapshot | null;
 }): JSX.Element {
   const { draft, list } = props;
+  const taken = new Set(
+    props.still ? (props.snapshot?.picks ?? []).map((p) => bareId(p.player.platformId)) : [],
+  );
+  const players = list.players.filter((p) => !taken.has(bareId(p.playerId)));
   const { auction } = draft;
   const canPick = auction === null ? draft.yourTurn : auction.phase === "nominate";
   return (
@@ -511,13 +521,17 @@ function PlayersLeft(props: {
         <PutUpFirst most={list.most} maxBid={auction.maxBid} onMost={list.setMost} />
       ) : null}
       <Filters {...list.filters} />
-      <PlayerList
-        players={list.players}
-        canPick={canPick && !props.busy}
-        action={auction === null ? "Draft" : "Put up"}
-        teams={auction === null ? draft.teams : undefined}
-        onPick={list.pick}
-      />
+      {props.still && players.length === 0 ? (
+        <p class="otp-empty">The players left show here again after you press Stop.</p>
+      ) : (
+        <PlayerList
+          players={players}
+          canPick={canPick && !props.busy}
+          action={auction === null ? "Draft" : "Put up"}
+          teams={auction === null ? draft.teams : undefined}
+          onPick={list.pick}
+        />
+      )}
     </>
   );
 }
@@ -595,7 +609,13 @@ export function Board(props: {
       {whole || draft.complete ? (
         <DraftBoard draft={draft} snapshot={session.told.snapshot} />
       ) : (
-        <PlayersLeft draft={draft} list={list} busy={props.sender.busy || auto.on} />
+        <PlayersLeft
+          draft={draft}
+          list={list}
+          busy={props.sender.busy || auto.on}
+          still={auto.on}
+          snapshot={session.told.snapshot}
+        />
       )}
       <PicksSoFar draft={draft} latest={!draft.complete} />
       <SetupNotes draft={draft} />

@@ -78,6 +78,7 @@ AVAILABLE_MAX = 300
 BUDGET_TOO_SMALL = (
     "This league's budget is less than $1 for each roster spot, so its auction can't be practiced."
 )
+NO_STYLES = "We found no past drafts to learn from, so the other teams pick like average managers."
 TOO_MANY_PICKS = (
     "There aren't enough players for a draft this long. Use fewer teams or bench spots."
 )
@@ -1193,7 +1194,9 @@ class PracticeDrafts:
         priors: Mapping[str, np.ndarray] = {}
         if context.league_id is not None:
             priors, note = await self._predictions.starting_styles(context)
-            notes.append(note)
+            if not priors:
+                log.info("practice draft %s: %s", context.draft_id, note)
+            notes.append(note if priors else NO_STYLES)
         else:
             notes.append("The computer teams pick like average managers.")
         # The person's own seat is not a computer seat. A ``Starts`` stays one, so that

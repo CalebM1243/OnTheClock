@@ -18,6 +18,7 @@ from ontheclock.domain.models import PlayerRef
 from ontheclock.practice.drafts import (
     AVAILABLE_MAX,
     MAX_OWN_UNDOS,
+    NO_STYLES,
     NothingToUndoError,
     PlayerUnavailableError,
     PracticeDraft,
@@ -384,7 +385,7 @@ async def test_a_league_is_practiced_in_its_board_order_with_its_names(
     assert names[6] == "Team 6"  # roster 12, nobody's: named by its board column
     assert names[1] == teams["9"]
     assert all(r.team == names[r.pick_no] for r in view.recent)
-    assert "past drafts are not used on this server" in view.notes
+    assert NO_STYLES in view.notes
 
 
 @pytest.mark.parametrize(("spot", "named"), [(2, None), (6, "Team 9")])

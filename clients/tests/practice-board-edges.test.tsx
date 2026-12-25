@@ -436,6 +436,38 @@ describe("the toolbar", () => {
     expect(screen.queryByText(/players sold/)).toBeNull();
   });
 
+  it("leaves out whoever was taken while the draft is finished for you", async () => {
+    const first = PLAYERS[0];
+    if (first === undefined) throw new Error("no players");
+    const picks = (ids: readonly string[]) =>
+      ({ picks: ids.map((platformId) => ({ player: { platformId } })) }) as unknown as NonNullable<
+        Session["told"]["snapshot"]
+      >;
+    const { api } = server();
+    const at = (on: boolean, ids: readonly string[]) => (
+      <Page
+        api={api}
+        start={state()}
+        session={session(
+          { on, mode: on ? "finish" : null },
+          { told: { snapshot: picks(ids), report: null, noReport: false, bid: null, top: null } },
+        )}
+      />
+    );
+    cleanup();
+    const { rerender } = render(at(false, []));
+    await screen.findByText(first.name);
+    rerender(at(true, [`sleeper:${first.playerId}`]));
+    expect(screen.queryByText(first.name)).toBeNull();
+    rerender(
+      at(
+        true,
+        PLAYERS.map((p) => p.playerId),
+      ),
+    );
+    expect(screen.getByText(/show here again after you press Stop/)).toBeDefined();
+  });
+
   it("says how far an auction is while it is finished, without announcing every sale", () => {
     const draft = inAuction({}, { picksMade: 43, totalPicks: 128 });
     shown(draft, { on: true, mode: "finish" });
