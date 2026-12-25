@@ -1,6 +1,7 @@
 /** The pages under More come as one extra script (issue #1072): what shows while it is on
  * its way, and when it doesn't arrive. */
 import { cleanup, fireEvent, render, screen } from "@testing-library/preact";
+import { render as draw } from "preact";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { TabProps } from "../src/league/types";
@@ -49,6 +50,18 @@ describe("MorePage", () => {
     expect(screen.getByRole("status").textContent).toContain("Opening this page");
     await screen.findByText("The luck page");
     expect(document.querySelector("style[data-more-pages]")?.textContent).toBe(".x{}");
+  });
+
+  it("shows the page when its script came between the first draw and the page's own ask", async () => {
+    const { MorePage, loadMorePages } = await loader(() => true);
+    const early = loadMorePages(); // as the list under More does
+    const box = document.body.appendChild(document.createElement("div"));
+    // Drawn as the app draws it: the page's own ask runs a moment later, after the script.
+    draw(<MorePage {...PROPS} page="luck" />, box);
+    await early;
+    await screen.findByText("The luck page");
+    draw(null, box);
+    box.remove();
   });
 
   it("reloads by itself once when the script is gone but the site answers", async () => {

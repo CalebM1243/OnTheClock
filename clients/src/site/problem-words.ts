@@ -1,6 +1,8 @@
 /** The sentences shown when something didn't load: ours, never the server's own trouble. */
+import { UNREACHABLE } from "../core/words";
+
 export const OUR_SIDE = "Something went wrong on our side. Try again in a minute.";
-export const NO_CONNECTION = "Check your connection and try again.";
+export const NO_CONNECTION = UNREACHABLE;
 
 /** Words that show the text was not written for the person reading it. */
 const INTERNAL = /internal server error|traceback|\.json\b|\.py\b|[\\/][\w.-]+[\\/]/i;

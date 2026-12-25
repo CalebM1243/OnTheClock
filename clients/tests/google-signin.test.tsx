@@ -238,7 +238,7 @@ describe("the League page, set to ESPN, signed out", () => {
   it("says why when the server fails, instead of 'No ESPN league yet'", async () => {
     serverSays(me(true, true));
     signedOutLeague("lineup", 503);
-    await screen.findByText(/went wrong on our side.*503/);
+    await screen.findByText(/went wrong on our side/);
     expect(screen.queryByText(/No ESPN league yet/)).toBeNull();
   });
 });
@@ -342,7 +342,7 @@ describe("the league bar on the Keepers and Scouting pages", () => {
       target: { value: "me_1" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Fill in from Sleeper" }));
-    await screen.findByText(/This server wants an access key/);
+    await screen.findByText(/You need an access key here/);
   }
 
   /** Both reads have answered: the note's one button is on the page. */
@@ -422,7 +422,7 @@ describe("the ESPN list in the league bar after a key is put in", () => {
     wantsKey = false;
     view.rerender(bar("k"));
     await screen.findByRole("button", { name: /Use ESPN league 111/ });
-    expect(screen.queryByText(/wants an access key/)).toBeNull();
+    expect(screen.queryByText(/You need an access key here/)).toBeNull();
     expect(screen.queryByRole("link", { name: "Sign in with Google" })).toBeNull();
   });
 });

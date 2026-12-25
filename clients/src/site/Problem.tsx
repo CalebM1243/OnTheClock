@@ -39,13 +39,9 @@ export function plainProblem(message: string): {
   readonly code: string | null;
   readonly offline: boolean;
 } {
-  const status = /^The server answered (\d{3})\b/.exec(message);
+  const status = /^Something went wrong on our side\..*\((\d{3})\)$/.exec(message);
   if (status !== null) return { sentence: OUR_SIDE, code: `Error ${status[1]}`, offline: false };
-  if (message.startsWith("Couldn't reach the server"))
-    return { sentence: NO_CONNECTION, code: null, offline: true };
-  if (message.startsWith("The server's answer")) {
-    return { sentence: OUR_SIDE, code: null, offline: false };
-  }
+  if (message === NO_CONNECTION) return { sentence: NO_CONNECTION, code: null, offline: true };
   return { sentence: message, code: null, offline: false };
 }
 

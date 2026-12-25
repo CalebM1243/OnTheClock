@@ -106,7 +106,10 @@ export function MorePage(props: TabProps & { readonly page: MoreId }): JSX.Eleme
   const [trouble, setTrouble] = useState<Trouble | null>(null);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
-    if (pages !== null) return undefined;
+    if (pages !== null) {
+      setArrived(true); // it came between the first draw and now: draw again
+      return undefined;
+    }
     let live = true;
     setTrouble(null);
     void loadMorePages().then(

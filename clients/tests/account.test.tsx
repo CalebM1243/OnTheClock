@@ -515,7 +515,7 @@ describe("the page's cards", () => {
     expect(shown).toEqual(["Notes", "Failed"]);
     expect(outer?.textContent).toContain("couldn't be counted just now");
     await waitFor(() =>
-      expect(document.body.textContent).toContain("not available on this server"),
+      expect(document.body.textContent).toContain("not available here"),
     );
   });
 

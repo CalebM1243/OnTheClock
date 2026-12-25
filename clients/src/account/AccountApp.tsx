@@ -267,7 +267,7 @@ function phoneAlertsText(alerts: LoadedAlerts | null): string {
   if (alerts.kind !== "ok") return "couldn't be checked just now";
   if (alerts.devices > 0)
     return `on for ${alerts.devices} ${alerts.devices === 1 ? "phone" : "phones"}`;
-  return alerts.available ? "off" : "not available on this server";
+  return alerts.available ? "off" : "not available here";
 }
 
 /** Where this account is signed in and what else it can be used on. */
