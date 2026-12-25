@@ -136,6 +136,27 @@ function answer(status: number, body: unknown = {}) {
 }
 
 describe("trade analyzer data", () => {
+  it("says first what is missing in the numbers", async () => {
+    const note = "Injury news isn't available right now. Check the players before you trade.";
+    const fetch = vi.fn<LeagueFetch>(() =>
+      Promise.resolve({
+        status: 200,
+        json: () => Promise.resolve({ ...TRADE_LEAGUE, notes: [note] }),
+      }),
+    );
+    render(
+      <TradeAnalyzer
+        serverUrl={SERVER}
+        fetch={fetch}
+        token={TOKEN}
+        platform="espn"
+        leagueId="123"
+        username=""
+      />,
+    );
+    expect(await screen.findByText(note)).toBeTruthy();
+  });
+
   it("formats points and team names", () => {
     expect(signed(3)).toBe("+3.0");
     expect(signed(-2.25)).toBe("−2.3");

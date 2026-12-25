@@ -56,6 +56,11 @@ class TradeService:
         self._waivers = waivers
         self._lines = lines
 
+    @property
+    def waivers(self) -> WaiverService:
+        """The service whose projections the trades are worked out from."""
+        return self._waivers
+
     async def league(
         self, league_id: str, username: str | None, *, owner: bool = False
     ) -> TradeLeague:
@@ -96,7 +101,7 @@ class TradeService:
         rows = await self._waivers.season_rows(season, owner=owner)
         adp = adp_of(rows, ppr=scoring.get("rec", 0.0), superflex=superflex)
         tendency = await self._tendency(league_id, league, state, read)
-        read = replace(read, adp=adp, weekly_source=source, tendency=tendency)
+        read = replace(read, adp=adp, weekly_source=source, tendency=tendency, season=int(season))
         keeps = keeps_players(finite_numbers(league.get("settings")))
         return keeping(read) if keeps else read
 

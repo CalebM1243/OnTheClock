@@ -12408,6 +12408,14 @@
       "title": "Maxplayers",
       "type": "integer"
      },
+     "notes": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Notes",
+      "type": "array",
+      "x-omitted": true
+     },
      "projectionsAt": {
       "anyOf": [
        {
@@ -13133,6 +13141,14 @@
         "type": "null"
        }
       ],
+      "x-omitted": true
+     },
+     "notes": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Notes",
+      "type": "array",
       "x-omitted": true
      },
      "played": {

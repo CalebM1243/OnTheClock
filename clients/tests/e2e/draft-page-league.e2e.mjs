@@ -175,6 +175,12 @@ try {
         "ontheclock.league.v1": choice,
     });
     await own.page.locator(".otd-follow-league").waitFor({ timeout: WAIT });
+    // The Follow button fades from amber to plain when the link box's button appears.
+    await own.page.evaluate(async () => {
+        const submit = globalThis.document.querySelector("button[type=submit]");
+        void globalThis.getComputedStyle(submit).backgroundColor; // starts the fade, if due
+        await Promise.all(submit.getAnimations().map((fade) => fade.finished));
+    });
     const amber = await background(own.page, ".otd-follow-league");
     const plain = await background(own.page, "button[type=submit]");
     check(amber !== plain, "saved key and a league: the link box's button is not amber", plain);

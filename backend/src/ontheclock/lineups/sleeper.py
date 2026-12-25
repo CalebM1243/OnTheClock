@@ -9,8 +9,13 @@ from dataclasses import replace
 from datetime import datetime
 from typing import Any
 
-from ontheclock.adapters.errors import NotFoundError, UnexpectedPayloadError
+from ontheclock.adapters.errors import (
+    NotFoundError,
+    PlatformUnavailableError,
+    UnexpectedPayloadError,
+)
 from ontheclock.adapters.sleeper.seasons import obj
+from ontheclock.adapters.sleeper.whole import check_lineups
 from ontheclock.inseason.seasons import finite_numbers
 from ontheclock.lineups.around import sleeper_games
 from ontheclock.lineups.espn import GUILLOTINE, KNOCKED_OUT, LONG_MATCHUP
@@ -39,10 +44,18 @@ class LineupService:
         self._brackets: Brackets | None = None
 
     async def week(
-        self, league_id: str, username: str, *, owner: bool = False, drops: bool = True
+        self,
+        league_id: str,
+        username: str,
+        *,
+        owner: bool = False,
+        drops: bool = True,
+        game_day: bool = False,
     ) -> LineupWeek:
-        """``drops``: for a team over its roster limit, also work out whom to drop (a
-        second read); without it only how many."""
+        """The person's week. ``drops``: for a team over its roster limit, also work out whom
+        to drop (a second read); without it only how many. ``game_day``: for the alerts, a
+        league in which nobody has a lineup is an answer with something missing, not a league
+        of empty lineups."""
         client = self._waivers.client
         # Side by side; their errors are raised in the order the reads used to run.
         league_r, rosters_r, users_r, state_r, who_r = await settled(
@@ -68,12 +81,17 @@ class LineupService:
             client.get_raw(f"/league/{league_id}/matchups/{week}"),
             self._waivers.league_players(league, season, week, rosters, owner=owner, average=True),
         )
-        matchups = value(matchups_r)
+        try:
+            matchups = value(matchups_r)
+        except NotFoundError as exc:  # its league was just read: Sleeper's trouble
+            raise PlatformUnavailableError(str(exc)) from exc
         players, read_at, _, _, source = value(players_r)
         made = sleeper_week(
             league=league, rosters=rosters, users=users, matchups=matchups, week=week,
             players=players, projections_at=read_at, user_id=user_id,
         )  # fmt: skip
+        if game_day:
+            check_lineups(league, rosters, matchups, len(made.seats))
         return replace(
             made,
             weekly_source=source,
@@ -106,6 +124,11 @@ class LineupService:
         return await self._waivers.over_roster(
             league_id, username, league, mine, owner=owner, names=drops
         )
+
+    @property
+    def waivers(self) -> WaiverService:
+        """The service whose projections these lineups are made from."""
+        return self._waivers
 
     async def _playoffs(
         self, league_id: str, league: Mapping[str, Any], rosters: Any, made: LineupWeek

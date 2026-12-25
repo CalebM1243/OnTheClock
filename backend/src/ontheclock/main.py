@@ -41,6 +41,7 @@ from ontheclock.adapters.read_status import NOT_TRIED
 from ontheclock.adapters.sleeper import SharedSleeperClient, SleeperClient, SleeperDraftSource
 from ontheclock.adapters.sleeper.client import redacting_logs
 from ontheclock.adapters.sleeper.source import PollingConfig
+from ontheclock.adapters.sleeper.whole import SeasonSleeperClient
 from ontheclock.adapters.yahoo.source import YahooFeed, YahooFeeds
 from ontheclock.alerts_push import espn as espn_alerts
 from ontheclock.alerts_push import loop as alert_loop
@@ -382,7 +383,7 @@ def create_app(
 
         async with (
             _sleeper_client(settings, limiter) as live,
-            _sleeper_client(settings, pages, shared=settings.sleeper_share_reads) as client,
+            _sleeper_client(settings, pages, _pages_client(settings)) as client,
             _sleeper_client(settings, LimiterChain(patient, background, limiter)) as reader,
             # In-season captures of Sleeper for waiver backtests (docs/CAPTURES.md),
             # at the back of the queue like the history reads.
@@ -1952,11 +1953,18 @@ def _model_store(settings: Settings) -> ModelStore | None:
     return ModelStore(settings.models_dir, runs=settings.prediction_runs)
 
 
-def _sleeper_client(settings: Settings, limit: Limiter, *, shared: bool = False) -> SleeperClient:
-    """A Sleeper client that waits its turn at ``limit``. ``shared``: the season pages'
-    and alerts' client, which keeps repeated answers for a short time
+def _pages_client(settings: Settings) -> type[SleeperClient]:
+    return SharedSleeperClient if settings.sleeper_share_reads else SeasonSleeperClient
+
+
+def _sleeper_client(
+    settings: Settings, limit: Limiter, kind: type[SleeperClient] = SleeperClient
+) -> SleeperClient:
+    """A Sleeper client that waits its turn at ``limit``. ``kind``: the season
+    pages' and alerts' client takes only whole answers
+    (:mod:`ontheclock.adapters.sleeper.whole`) and keeps repeated ones for a short time
     (:mod:`ontheclock.adapters.sleeper.shared`); the others read straight."""
-    return (SharedSleeperClient if shared else SleeperClient)(
+    return kind(
         base_url=settings.sleeper_base_url,
         projections_url=settings.sleeper_projections_url,
         timeout_seconds=settings.sleeper_timeout_seconds,
