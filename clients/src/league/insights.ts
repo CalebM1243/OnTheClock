@@ -97,17 +97,16 @@ export interface Leaderboard {
 }
 
 export function leaderboard(card: TransactionCard): Leaderboard {
-  // Picks and money are not in the points, so those trades say nothing about who won.
-  const extras = sidesOf(card, "trade").filter(({ move }) => hasExtras(move));
-  const traders = card.teams
-    .filter((t) => t.moves > 0)
-    .map((t) => ({
-      team: t.team,
-      trades: extras
-        .filter(({ side }) => side.team === t.team)
-        .reduce((left, { side }) => left - side.gain, t.trades),
-    }));
-  const byTrades = [...traders].sort((a, b) => b.trades - a.trades);
+  const traders = card.teams.filter((t) => t.moves > 0);
+  // A trade with picks or money in it has no winner, so it names no best or worst trader.
+  const net = new Map<number, number>();
+  for (const move of card.moves) {
+    if (move.kind !== "trade" || hasExtras(move)) continue;
+    for (const side of move.sides) net.set(side.team, (net.get(side.team) ?? 0) + side.gain);
+  }
+  const byTrades = traders
+    .map((t) => ({ team: t.team, trades: Math.round((net.get(t.team) ?? 0) * 10) / 10 }))
+    .sort((a, b) => b.trades - a.trades);
   const best = byTrades[0];
   const worst = byTrades[byTrades.length - 1];
   const pickups = sidesOf(card, "pickup")
