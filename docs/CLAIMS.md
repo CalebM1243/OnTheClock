@@ -95,6 +95,18 @@ ads: "built for dynasty and keeper leagues" (#1289), "playoff odds for every ESP
 says "Sleeper leagues" until #1288 is merged. `public-claims.test.ts` bans the first three
 phrasings.
 
+## Three promises on the front page
+
+Not results, so they need no test numbers, but each must stay true. A change that breaks
+one changes the front page (`clients/src/dashboard/front/FrontPage.tsx`) and this table in
+the same pull request.
+
+| The page says | Kept by |
+| --- | --- |
+| "Free. No ads, no betting offers, no card." | Nothing in the app shows an ad or an offer or asks for payment details. The privacy page says nothing is used for advertising or given to advertisers; the terms say it is free of charge and not a betting service. |
+| "If the connection drops, it reconnects by itself." | The page's channel (`clients/src/core/channel.ts`) and the extension's panel (`clients/src/extension/overlay.tsx`) keep trying through an outage, for at least 30 minutes, and then offer a button. The page doesn't mention going on by hand: `byHandOffer` in `clients/src/core/view.ts` leaves out auctions and drafts with keepers, so that is explained in the guide. |
+| "A phone alert before kickoff, only when something needs a change. One switch covers up to ten leagues." | "Alert me for all my leagues" (`backend/src/ontheclock/alerts_push/all_leagues.py`), Sleeper and ESPN together, at most `MAX_LEAGUES` in `alerts_push/store.py`. So never say "every league". When alerts are sent: [ALERTS.md](ALERTS.md). |
+
 ## Numbers on public pages
 
 | Number | Where | Row |

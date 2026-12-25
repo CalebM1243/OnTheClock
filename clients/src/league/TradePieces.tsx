@@ -6,6 +6,7 @@ import type { TradePlayerOut } from "../core/api.gen";
 import { Icon } from "../site/Icon";
 import type { PicSize } from "../ui/PlayerPic";
 import { Pic } from "./pics";
+import { PlayerMeta } from "../ui/PlayerMeta";
 
 /** The team's number in its league: both sites number teams from 1. */
 export function teamNumber(teamId: string): number {
@@ -15,26 +16,6 @@ export function teamNumber(teamId: string): number {
 
 export function names(players: readonly TradePlayerOut[], joiner = " and "): string {
   return players.length === 0 ? "nothing" : players.map((p) => p.name).join(joiner);
-}
-
-/** Position, team and what he is out with, under or beside a name. */
-export function Meta(props: {
-  readonly player: TradePlayerOut;
-  readonly reserve?: boolean;
-}): JSX.Element {
-  const { player: p } = props;
-  return (
-    <span class="op-meta">
-      {p.position !== null && (
-        <span class="op-pos" data-pos={p.position}>
-          {p.position}
-        </span>
-      )}{" "}
-      {p.team !== null && <span>{p.team}</span>}{" "}
-      {props.reserve === true && p.injury !== "IR" && <span class="otl-hurt">IR</span>}{" "}
-      {p.injury !== null && <span class="otl-hurt">{p.injury}</span>}
-    </span>
-  );
 }
 
 /** Faces with names under one another. */
@@ -49,7 +30,7 @@ export function Faces(props: {
         <li key={p.playerId}>
           <Pic player={p} size={props.size ?? "m"} />
           <span class="otl-tface-words">
-            <strong>{p.name}</strong> <Meta player={p} />
+            <strong>{p.name}</strong> <PlayerMeta player={p} />
           </span>
         </li>
       ))}

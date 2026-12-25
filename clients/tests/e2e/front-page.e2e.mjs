@@ -105,6 +105,10 @@ async function main() {
                 (await within(page, button, 667)),
             "at 390 x 667 the sentence and the sign-in button are visible without scrolling",
         );
+        check(
+            await within(page, page.getByText(/^Free\. No ads, no betting offers, no card\./), 667),
+            "so is the line that it is free, with no ads, betting offers or card",
+        );
         const picture = page.getByRole("img", { name: /The Handcuff panel in a draft/ });
         await picture.waitFor();
         const pictureBox = await picture.boundingBox();
@@ -130,7 +134,7 @@ async function main() {
         check(
             (await page.getByText("Works with Sleeper and ESPN").count()) === 1 &&
                 (await page.getByText(/never picks for you/).count()) === 1 &&
-                (await page.getByText("It is free.").count()) === 1 &&
+                (await page.getByText(/No ads, no betting offers, no card/).count()) === 1 &&
                 (await page.getByText(/isn't made by Sleeper, ESPN or the NFL/).count()) === 1,
             "it says it works with Sleeper and ESPN, only reads, is free and is not theirs",
         );
@@ -187,7 +191,7 @@ async function main() {
             .getByRole("link", { name: "Sign in with Google", exact: true })
             .first()
             .waitFor();
-        await run.page.getByText("Free. No invite needed.").first().waitFor();
+        await run.page.getByText("No invite needed.").first().waitFor();
         check(true, "open sign-up: the button and a free, no-invite line");
         check(
             (await run.page
@@ -197,6 +201,88 @@ async function main() {
             "the button starts Google sign-in and comes back to the app",
         );
         await phone2.close();
+
+        // The words don't jump when the server's answer arrives late: before it, the button
+        // is plain and nothing is said about invites; after it, nothing has moved.
+        const slow = await browser.newContext({
+            viewport: { width: 390, height: 844 },
+            isMobile: true,
+            hasTouch: true,
+        });
+        slow.setDefaultTimeout(WAIT);
+        await slow.route("**/auth/me", async (route) => {
+            await new Promise((done) => setTimeout(done, 1200));
+            await route.continue();
+        });
+        run = await open({ signedIn: false, google: true, signup: "open" }, slow);
+        const late = run.page.getByRole("link", { name: "Sign in with Google" }).first();
+        await late.waitFor();
+        const before = await late.boundingBox();
+        const below = run.page.locator(".otf-picture");
+        const picBefore = await below.boundingBox();
+        check(
+            !/invite/i.test(await run.page.locator("body").innerText()),
+            "before the server answers, no word about invites",
+        );
+        await run.page.getByText("No invite needed.").first().waitFor();
+        const after = await late.boundingBox();
+        const picAfter = await below.boundingBox();
+        check(
+            before !== null &&
+                after !== null &&
+                before.y === after.y &&
+                before.height === after.height &&
+                picBefore?.y === picAfter?.y,
+            `nothing moved when the answer came (button ${before?.y} -> ${after?.y}, picture ${picBefore?.y} -> ${picAfter?.y})`,
+        );
+        await slow.close();
+
+        // A laptop: the picture ends above the results band, and nothing covers it.
+        for (const width of [1440, 1366, 1280, 1024, 1000, 920]) {
+            const wide = await browser.newContext({ viewport: { width, height: 900 } });
+            wide.setDefaultTimeout(WAIT);
+            run = await open(
+                { signedIn: false, google: true, signup: "open", frontResults: true },
+                wide,
+            );
+            await run.page.getByRole("heading", { level: 1 }).waitFor();
+            await run.page.waitForLoadState("networkidle");
+            const picture2 = await run.page.locator(".otf-picture").boundingBox();
+            const band = await run.page.locator(".otf-result").boundingBox();
+            check(
+                picture2 !== null && band !== null && picture2.y + picture2.height <= band.y,
+                `at ${width} px the picture ends (${Math.round((picture2?.y ?? 0) + (picture2?.height ?? 0))}) above the results band (${Math.round(band?.y ?? 0)})`,
+            );
+            // With the results on, the results card and the cards section are as wide as the
+            // page's content, and nothing scrolls sideways.
+            const measured = await run.page.evaluate(() => {
+                const page = document.querySelector(".otf");
+                const style = page ? globalThis.getComputedStyle(page) : null;
+                const inner =
+                    page && style
+                        ? page.getBoundingClientRect().width -
+                          parseFloat(style.paddingLeft) -
+                          parseFloat(style.paddingRight)
+                        : 0;
+                const widthOf = (selector) =>
+                    document.querySelector(selector)?.getBoundingClientRect().width ?? 0;
+                return {
+                    inner,
+                    result: widthOf(".otf-result"),
+                    covers: widthOf(".otf-covers"),
+                    scroll: document.documentElement.scrollWidth,
+                    view: document.documentElement.clientWidth,
+                };
+            });
+            check(
+                measured.inner > 0 &&
+                    measured.result >= measured.inner - 2 &&
+                    measured.covers >= measured.inner - 2 &&
+                    measured.scroll <= measured.view,
+                `at ${width} px the results card (${Math.round(measured.result)}) and the cards section (${Math.round(measured.covers)}) are as wide as the content (${Math.round(measured.inner)}), and the page does not scroll sideways (${measured.scroll} in ${measured.view})`,
+            );
+            await wide.close();
+        }
         const phone3 = await browser.newContext({
             viewport: { width: 390, height: 844 },
             isMobile: true,

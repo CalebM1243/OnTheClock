@@ -43,6 +43,12 @@ RULES: dict[str, tuple[str, str | None]] = {
         + "|"
         + re.escape("backend/src/ontheclock/api/web.py")
         + "|"
+        # The front page's promises test reads the phone-alert league limit.
+        + re.escape("backend/src/ontheclock/alerts_push/store.py")
+        + "|"
+        # This week's test reads the words of a lineup note from the server.
+        + re.escape("backend/src/ontheclock/api/lineup.py")
+        + "|"
         + re.escape("backend/src/ontheclock/practice/league.py"),
     ),
     # The same files, for the job that runs both in a real browser.

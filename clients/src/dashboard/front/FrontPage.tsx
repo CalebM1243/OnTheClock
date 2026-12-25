@@ -6,29 +6,11 @@
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
-import {
-  googleStartHref,
-  probeAccount,
-  type AccountProbe,
-  type Signup,
-} from "../../site/account-probe";
+import { googleStartHref, probeAccount, type AccountProbe } from "../../site/account-probe";
+import { Clip } from "./Clip";
+import { signInWords } from "./sign-in-words";
 
-/** The words that change with who may sign up. */
-export function signInWords(signup: Signup): { readonly button: string; readonly note: string } {
-  if (signup === "open") {
-    return { button: "Sign in with Google", note: "Free. No invite needed." };
-  }
-  if (signup === "full") {
-    return {
-      button: "Sign in with Google (full for new people)",
-      note: "Free, but full for new people right now. If you already have an account, sign in.",
-    };
-  }
-  return {
-    button: "Sign in with Google (invite only)",
-    note: "Free, and invite only for now. Use the Google account you were invited with.",
-  };
-}
+export { signInWords };
 
 /** A phone: a touch screen, where an ESPN league needs the extension on a computer first. */
 export function onPhone(): boolean {
@@ -52,8 +34,8 @@ export function Mark(props: { readonly size: number }): JSX.Element {
         <path d="M24 48Q48 21 72 48Q48 75 24 48Z" fill="black" />
       </mask>
       <g mask="url(#otf-mask-posts)">
-        <rect x="17" y="16" width="17" height="64" rx="8.5" fill="var(--ot-accent)" />
-        <rect x="62" y="16" width="17" height="64" rx="8.5" fill="var(--ot-text)" />
+        <rect class="otf-post-a" x="17" y="16" width="17" height="64" rx="8.5" />
+        <rect class="otf-post-b" x="62" y="16" width="17" height="64" rx="8.5" />
       </g>
       <mask id="otf-mask-ball" maskUnits="userSpaceOnUse" x="0" y="0" width="96" height="96">
         <path d="M29.5 48Q48 26 66.5 48Q48 70 29.5 48Z" fill="white" />
@@ -64,17 +46,22 @@ export function Mark(props: { readonly size: number }): JSX.Element {
           stroke-linecap="round"
         />
       </mask>
-      <rect
-        x="24"
-        y="30"
-        width="48"
-        height="36"
-        fill="var(--ot-accent)"
-        mask="url(#otf-mask-ball)"
-      />
+      <rect class="otf-post-a" x="24" y="30" width="48" height="36" mask="url(#otf-mask-ball)" />
     </svg>
   );
 }
+
+/** The page's first words. The build also puts these, the results and the cards in plain HTML
+ * for visitors without scripts (scripts/search-head-plugin.mjs). */
+export const HEADLINE = "Built to help you win your league.";
+export const LEDE =
+  "Live draft help is the specialty. Then your lineup, waivers and trades, all season.";
+export const WORKS_WITH = "Works with Sleeper and ESPN";
+/** Kept by no ad code and no payment anywhere, and by the Privacy and Terms pages
+ * (docs/CLAIMS.md, "Three promises on the front page"). */
+export const FREE = "Free. No ads, no betting offers, no card.";
+export const LIMITS =
+  "Not covered yet: Yahoo leagues, and defensive players (IDP), which it doesn't rate.";
 
 /** The results the page shows, in the owner's words (12-24; wording rules in docs/CLAIMS.md).
  * Replays of past seasons, not what users got; the page says so beside the numbers and the
@@ -87,7 +74,7 @@ export const RESULT = {
   },
   playoffs: {
     title: "More trips to the playoffs",
-    with: { value: "63%", label: "with Handcuff's picks" },
+    ours: { value: "63%", label: "with Handcuff's picks" },
     without: { value: "53%", label: "with the manager's own" },
   },
   qualifier: "In replays of 1,200 real drafts, before any trades or pickups.",
@@ -142,7 +129,7 @@ export const COVERS: readonly {
   {
     icon: "clock",
     title: "Live drafts",
-    text: "Who to take now, and who will probably still be there at your next pick. Snake and auction drafts, with superflex, tight end premium and unusual scoring. This is our specialty.",
+    text: "Who to take now, and who will probably still be there at your next pick. Snake and auction drafts, with superflex, tight end premium and unusual scoring. If the connection drops, it reconnects by itself.",
   },
   {
     icon: "board",
@@ -152,7 +139,7 @@ export const COVERS: readonly {
   {
     icon: "lineup",
     title: "Lineups, every week",
-    text: "Your odds for the week, any starter who is out or on a bye, the swaps worth making, and a phone alert before kickoff only when something needs a change.",
+    text: "Your odds for the week, any starter who is out or on a bye, and the swaps worth making. A phone alert before kickoff, only when something needs a change. One switch covers up to ten leagues.",
     number: LINEUP_NUMBER,
   },
   {
@@ -233,8 +220,8 @@ function Result(): JSX.Element {
         <p class="otf-result-title">{playoffs.title}</p>
         <div class="otf-result-numbers">
           <p>
-            <strong class="otf-big otf-big-yes">{playoffs.with.value}</strong>
-            <span>{playoffs.with.label}</span>
+            <strong class="otf-big otf-big-yes">{playoffs.ours.value}</strong>
+            <span>{playoffs.ours.label}</span>
           </p>
           <p>
             <strong class="otf-big">{playoffs.without.value}</strong>
@@ -267,9 +254,7 @@ function Covers(): JSX.Element {
           </li>
         ))}
       </ul>
-      <p class="otf-limits">
-        Not covered yet: Yahoo leagues, and defensive players (IDP), which it doesn't rate.
-      </p>
+      <p class="otf-limits">{LIMITS}</p>
     </section>
   );
 }
@@ -288,16 +273,21 @@ export function jumpToKeyBox(event: Event): void {
 function SignIn(props: {
   readonly googleOffered: boolean;
   readonly words: ReturnType<typeof signInWords>;
+  /** At the top of the page: says what it costs and what it never shows. */
+  readonly free?: boolean;
 }): JSX.Element {
   if (!props.googleOffered) {
     return (
-      <p class="otf-note">
-        Handcuff is invite only for now.{" "}
-        <a href="#access-key" onClick={jumpToKeyBox}>
-          Use an access key
-        </a>
-        .
-      </p>
+      <>
+        {props.free === true ? <p class="otf-free">{FREE}</p> : null}
+        <p class="otf-note">
+          Handcuff is invite only for now.{" "}
+          <a href="#access-key" onClick={jumpToKeyBox}>
+            Use an access key
+          </a>
+          .
+        </p>
+      </>
     );
   }
   return (
@@ -305,7 +295,14 @@ function SignIn(props: {
       <a class="otf-primary" href={googleStartHref("/app/")}>
         {props.words.button}
       </a>
-      <p class="otf-note">{props.words.note}</p>
+      {props.free === true ? (
+        <p class="otf-free">
+          {FREE}
+          <small> {props.words.underFree}</small>
+        </p>
+      ) : (
+        <p class="otf-note">{props.words.note}</p>
+      )}
     </>
   );
 }
@@ -320,32 +317,30 @@ export function FrontPage(props: {
 }): JSX.Element {
   const { account } = props;
   const googleOffered = account === null || account.google;
-  const words = signInWords(account?.signup ?? "invite");
+  const words = signInWords(account === null ? null : account.signup);
   return (
     <div class="otf">
       <div class="otf-intro">
         <p class="otf-brand">
           <Mark size={36} /> Handcuff
         </p>
-        <h1>Built to help you win your league.</h1>
-        <p class="otf-lede">
-          Live draft help is the specialty. Then your lineup, waivers and trades, all season.
-        </p>
-        <p class="otf-works">Works with Sleeper and ESPN</p>
-        <SignIn googleOffered={googleOffered} words={words} />
+        <h1>{HEADLINE}</h1>
+        <p class="otf-lede">{LEDE}</p>
+        <p class="otf-works">{WORKS_WITH}</p>
+        <SignIn googleOffered={googleOffered} words={words} free />
       </div>
-      <img
-        class="otf-picture"
-        src={props.picture}
-        width={390}
-        height={556}
+      <Clip
+        still={props.picture}
+        clip="front-draft.mp4"
         alt="The Handcuff panel in a draft: the top pick for your team with its reasons, and the other options with each one's chance of still being there at your next pick."
       />
       {account?.frontResults === true ? <Result /> : null}
       <div class="otf-actions">
-        <a class="otf-secondary" href="extension/">
-          Get the Chrome extension
-        </a>
+        {props.phone ? null : (
+          <a class="otf-secondary otf-chrome" href="extension/">
+            Get the Chrome extension
+          </a>
+        )}
         <a
           class="otf-secondary"
           href={googleOffered ? googleStartHref("/app/practice/") : "practice/"}
@@ -357,8 +352,9 @@ export function FrontPage(props: {
       <Covers />
       {props.phone ? (
         <p class="otf-phone">
-          On a phone: a Sleeper draft works right here. An ESPN league needs the Chrome extension on
-          a computer once, and your phone can follow along after that.
+          On a phone: a Sleeper draft works right here. An ESPN league needs the{" "}
+          <a href="extension/">Chrome extension</a> on a computer once, and your phone can follow
+          along after that.
         </p>
       ) : null}
       <div class="otf-again">
@@ -368,7 +364,6 @@ export function FrontPage(props: {
       <div class="otf-foot">
         <ul class="otf-facts">
           <li>It only reads your league. It never picks for you.</li>
-          <li>It is free.</li>
           <li>It isn't made by Sleeper, ESPN or the NFL.</li>
         </ul>
         <nav class="otf-links" aria-label="More about Handcuff">
@@ -418,10 +413,12 @@ export const FRONT_CSS = `
 .otf { width: 100%; max-width: 440px; margin: 0 auto; padding: 20px 22px 40px; box-sizing: border-box; display: flex; flex-direction: column; gap: 14px; }
 .otf p, .otf ul { margin: 0; }
 .otf-intro { display: flex; flex-direction: column; gap: 14px; order: 1; }
-.otf-picture { order: 2; } .otf-result { order: 3; } .otf-actions { order: 4; } .otf-covers { order: 5; } .otf-phone { order: 6; } .otf-again { order: 7; } .otf-foot { order: 8; }
-.otf-brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: var(--ot-text-lg); color: var(--ot-accent-text); letter-spacing: -0.01em; }
+.otf-shot { order: 2; } .otf-result { order: 3; } .otf-actions { order: 4; } .otf-covers { order: 5; } .otf-phone { order: 6; } .otf-again { order: 7; } .otf-foot { order: 8; }
+/* Amber light from the top corner, the headline in the app's own type, the 69% the one big figure. */
+body:has(.otf) { background: radial-gradient(90% 520px at 0 0, color-mix(in srgb, var(--ot-accent) 14%, transparent), transparent 70%) no-repeat, var(--ot-bg); }
+.otf-brand { display: flex; align-items: center; gap: 10px; font: 700 var(--ot-text-xl)/1 var(--ot-font-head); color: var(--ot-text); }
 .otf-mark { flex: none; }
-.otf h1 { margin: 0; font-size: var(--ot-text-title); line-height: 1.15; letter-spacing: -0.02em; }
+.otf h1 { margin: 0; font: 700 var(--ot-text-big)/0.95 var(--ot-font-head); text-wrap: balance; }
 .otf-lede { color: var(--ot-text-2); font-size: var(--ot-text-md); }
 .otf-works { color: var(--ot-muted); font-size: var(--ot-text-sm); font-weight: 600; }
 .otf-primary, .otf-secondary { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 50px; border-radius: var(--ot-radius-md); font: inherit; font-weight: 700; text-decoration: none; text-align: center; box-sizing: border-box; padding: 6px 14px; cursor: pointer; }
@@ -431,33 +428,41 @@ export const FRONT_CSS = `
 .otf-note { color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .otf-failed { margin: 0 0 12px; padding: 12px 14px; border: 1px solid var(--ot-line-strong); border-radius: var(--ot-radius-md); background: var(--ot-surface); }
 .otf-failed a { color: var(--ot-accent-text); font-weight: 700; display: inline-block; min-height: 32px; }
-.otf-picture { width: 100%; height: auto; max-width: 390px; align-self: center; border-radius: var(--ot-radius-lg); border: 1px solid var(--ot-line); background: var(--ot-surface); margin-top: 6px; }
-.otf-result { border: 1px solid var(--ot-line); border-radius: var(--ot-radius-lg); background: var(--ot-surface); padding: 16px; display: flex; flex-direction: column; gap: 14px; }
-.otf-result-lead { display: flex; align-items: center; gap: 14px; }
-.otf-huge { font-size: var(--ot-text-hero); line-height: 1; font-weight: 800; letter-spacing: -0.04em; color: var(--ot-accent-text); }
-.otf-result-lead span { display: flex; flex-direction: column; }
-.otf-result-lead b { font-size: var(--ot-text-lg); color: var(--ot-text); }
+.otf-post-a { fill: var(--ot-accent-mark); } .otf-post-b { fill: var(--ot-text); }
+.otf .otf-free { margin-top: -4px; min-height: calc(1.5 * (var(--ot-text-base) + var(--ot-text-sm))); } .otf-free { color: var(--ot-text); font-size: var(--ot-text-base); }
+.otf-free small { display: block; color: var(--ot-muted); font-size: var(--ot-text-sm); }
+.otf-shot { position: relative; width: 100%; max-width: 390px; align-self: center; margin-top: 6px; }
+.otf-clip { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: var(--ot-radius-lg); opacity: 0; } .otf-clip[data-started="true"] { opacity: 1; }
+.otf-clip-stop { position: absolute; right: 8px; bottom: 8px; width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 50%; background: rgba(20, 14, 12, 0.78); color: rgb(248, 241, 230); cursor: pointer; }
+.otf-picture { display: block; width: 100%; height: auto; border-radius: var(--ot-radius-lg); box-shadow: 0 0 0 1px var(--ot-line), 0 40px 70px -30px rgba(0, 0, 0, 0.6); background: var(--ot-surface); }
+.otf-result { border-radius: var(--ot-radius-lg); background: linear-gradient(var(--ot-raised), var(--ot-surface)); padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+.otf-result-lead { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
+.otf-huge { font-size: var(--ot-text-giant); line-height: 0.85; font-family: var(--ot-font-head); font-weight: 700; color: var(--ot-accent-text); }
+.otf-result-lead span { display: flex; flex-direction: column; flex: 1 1 0; }
+.otf-result-lead b { line-height: 1; text-wrap: balance; font-family: var(--ot-font-head); font-size: var(--ot-text-xl); color: var(--ot-text); }
 .otf-result-lead small { font-size: var(--ot-text-base); color: var(--ot-text-2); }
 .otf-result-playoffs { border-top: 1px solid var(--ot-line); padding-top: 12px; display: flex; flex-direction: column; gap: 8px; }
 .otf-result-title { color: var(--ot-text-2); font-size: var(--ot-text-base); font-weight: 700; }
-.otf-result-numbers { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.otf-result-numbers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .otf-result-numbers p { display: flex; flex-direction: column; gap: 2px; }
-.otf-result-numbers span { color: var(--ot-muted); font-size: var(--ot-text-sm); }
-.otf-big { font-size: var(--ot-text-display); line-height: 1; font-weight: 800; letter-spacing: -0.03em; color: var(--ot-muted); }
+.otf-result-numbers span { overflow-wrap: anywhere; color: var(--ot-muted); font-size: var(--ot-text-sm); }
+.otf-big { font: 700 var(--ot-text-display)/1 var(--ot-font-head); color: var(--ot-muted); }
 .otf-big-yes { color: var(--ot-accent-text); }
 .otf-result-print { color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .otf-result-print a { display: inline-flex; align-items: center; min-height: 32px; }
+/* The page as built, before it knows it is on a phone, has the button too. */
+@media (pointer: coarse) { .otf-chrome { display: none; } .otf-phone a { padding: 13px 0; } }
 @media (pointer: coarse) { .otf-result-print a { min-height: 44px; } }
 .otf-card-number { margin-top: 8px !important; grid-column: 1 / -1; color: var(--ot-text); font-weight: 700; font-size: var(--ot-text-base); }
 .otf-card-number small { display: block; color: var(--ot-muted); font-weight: 400; font-size: var(--ot-text-sm); }
 .otf-actions { display: flex; flex-direction: column; gap: 10px; }
-.otf-covers h2 { margin: 6px 0 10px; font-size: var(--ot-text-lg); letter-spacing: -0.01em; }
+.otf-covers h2 { margin: 8px 0 12px; font: 700 var(--ot-text-title)/1 var(--ot-font-head); }
 .otf-covers ul { padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; }
-.otf-covers li { background: var(--ot-surface); border: 1px solid var(--ot-line); border-radius: var(--ot-radius-lg); padding: 14px 16px; color: var(--ot-text-2); font-size: var(--ot-text-base); display: grid; grid-template-columns: 28px 1fr; column-gap: 12px; row-gap: 2px; }
-.otf-icon { grid-row: 1 / span 2; color: var(--ot-accent); margin-top: 2px; }
+.otf-covers li { background: var(--ot-surface); border-radius: var(--ot-radius-lg); padding: 14px 16px; color: var(--ot-text-2); font-size: var(--ot-text-base); display: grid; grid-template-columns: 28px 1fr; column-gap: 12px; row-gap: 2px; }
+.otf-icon { grid-row: 1 / span 2; color: var(--ot-accent-mark); margin-top: 2px; }
 .otf-covers strong { color: var(--ot-text); font-size: var(--ot-text-base); }
 .otf-limits { margin-top: 12px !important; color: var(--ot-muted); font-size: var(--ot-text-sm); }
-.otf-phone { color: var(--ot-text-2); font-size: var(--ot-text-base); border-left: 3px solid var(--ot-accent); padding-left: 12px; }
+.otf-phone { color: var(--ot-text-2); font-size: var(--ot-text-base); }
 .otf-again { display: flex; flex-direction: column; gap: 14px; }
 .otf-key summary { cursor: pointer; color: var(--ot-text-2); min-height: 44px; display: flex; align-items: center; }
 .otf-key form { display: flex; flex-direction: column; gap: 12px; padding: 4px 0 8px; }
@@ -470,15 +475,18 @@ export const FRONT_CSS = `
 .otf-links { display: flex; flex-wrap: wrap; gap: 4px 6px; }
 .otf-links a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 10px 0 0; font-size: var(--ot-text-base); }
 @media (min-width: 900px) {
-  .otf { max-width: 1040px; display: grid; grid-template-columns: 1fr 390px; column-gap: 64px; row-gap: 28px; grid-template-rows: auto 1fr; align-content: start; padding: 64px 32px 56px; }
+  .otf { max-width: 1120px; display: grid; grid-template-columns: 1fr 390px; column-gap: 72px; row-gap: 28px; grid-template-rows: auto 1fr; align-content: start; align-self: flex-start; padding: 64px 32px 56px; }
   .otf > * { order: 0; }
   .otf-intro { grid-column: 1; grid-row: 1; }
-  .otf-picture { grid-column: 2; grid-row: 1 / span 2; margin-top: 0; align-self: start; }
-  .otf-actions { grid-column: 1; grid-row: 2; flex-direction: row; align-self: start; }
+  .otf h1 { font-size: var(--ot-text-giant); }
+  .otf-lede { font-size: var(--ot-text-lg); max-width: 520px; }
+  .otf-intro { gap: 16px; }
+  .otf-shot { grid-column: 2; grid-row: 1 / span 2; margin-top: 0; align-self: start; }
+  .otf-actions { grid-column: 1; grid-row: 2; flex-direction: row; align-self: start; margin-top: -12px; }
   .otf-actions > a { flex: 1; }
   .otf-result, .otf-covers, .otf-phone, .otf-again, .otf-foot { grid-column: 1 / -1; }
   .otf-result { padding: 28px 32px 20px; display: grid; grid-template-columns: auto auto; justify-content: start; column-gap: 72px; row-gap: 12px; align-items: center; }
-  .otf-result-lead b { font-size: var(--ot-text-xl); }
+  .otf-result-lead b { font-size: var(--ot-text-display); }
   .otf-result-playoffs { border-top: 0; padding-top: 0; border-left: 1px solid var(--ot-line); padding-left: 56px; }
   .otf-result-numbers { column-gap: 40px; }
   .otf-result-print { grid-column: 1 / -1; border-top: 1px solid var(--ot-line); padding-top: 8px; }
