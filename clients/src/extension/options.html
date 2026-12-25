@@ -5,7 +5,24 @@
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <title>Settings · Handcuff</title>
         <style>
+            /* The app's headline font, and the few letters of Google's button (its own font). */
+            @font-face {
+                font-family: "Barlow Condensed";
+                font-weight: 600;
+                src: url("fonts/barlow-condensed-600-v1.woff2") format("woff2");
+            }
+            @font-face {
+                font-family: "Barlow Condensed";
+                font-weight: 700;
+                src: url("fonts/barlow-condensed-700-v1.woff2") format("woff2");
+            }
+            @font-face {
+                font-family: "Google Sans Signin";
+                font-weight: 500;
+                src: url("fonts/google-sans-500-signin-v1.woff2") format("woff2");
+            }
             :root {
+                --ot-font-head: "Barlow Condensed", "Arial Narrow", system-ui, sans-serif;
                 color-scheme: dark;
                 --ot-bg: #1a1210;
                 --ot-text: #f8f1e6;
@@ -21,6 +38,12 @@
                 --ot-bad: #ff9484;
                 --ot-warn: #ffcb52;
                 --ot-text-2: #e4d8c8;
+                --ot-accent-bg: #3a2710;
+                --ot-line-strong: #5e473a;
+                --ot-raised: #33251f;
+                --ot-btn: var(--ot-raised);
+                --ot-btn-shadow: none;
+                --ot-card-shadow: none;
             }
             @media (prefers-color-scheme: light) {
                 :root:not([data-theme="dark"]) {
@@ -39,6 +62,13 @@
                     --ot-bad: #ad231b;
                     --ot-warn: #784600;
                     --ot-text-2: #443228;
+                    --ot-accent-bg: #ffe7b8;
+                    --ot-line-strong: #c9b291;
+                    --ot-btn: var(--ot-surface);
+                    --ot-btn-shadow: 0 1px 2px rgb(94 58 22 / 0.14);
+                    --ot-card-shadow:
+                        0 0 0 1px rgb(94 58 22 / 0.08), 0 1px 2px rgb(94 58 22 / 0.08),
+                        0 10px 24px -12px rgb(94 58 22 / 0.22);
                 }
             }
             :root[data-theme="light"] {
@@ -57,6 +87,13 @@
                 --ot-bad: #ad231b;
                 --ot-warn: #784600;
                 --ot-text-2: #443228;
+                --ot-accent-bg: #ffe7b8;
+                --ot-line-strong: #c9b291;
+                --ot-btn: var(--ot-surface);
+                --ot-btn-shadow: 0 1px 2px rgb(94 58 22 / 0.14);
+                --ot-card-shadow:
+                    0 0 0 1px rgb(94 58 22 / 0.08), 0 1px 2px rgb(94 58 22 / 0.08),
+                    0 10px 24px -12px rgb(94 58 22 / 0.22);
             }
             html {
                 background: var(--ot-bg);
@@ -74,6 +111,11 @@
                 padding: 24px 16px 48px;
             }
             h1,
+            h2,
+            .lead {
+                font-family: var(--ot-font-head);
+            }
+            h1,
             h2 {
                 margin: 0;
                 font-weight: 700;
@@ -83,7 +125,7 @@
                 display: flex;
                 gap: 10px;
                 align-items: center;
-                font-size: 20px;
+                font-size: 28px;
             }
             h1 svg {
                 width: 32px;
@@ -92,7 +134,7 @@
             }
             .lead {
                 margin: 20px 0 16px;
-                font-size: 32px;
+                font-size: 36px;
                 font-weight: 700;
                 line-height: 1.1;
                 color: var(--ot-text);
@@ -101,7 +143,8 @@
                 display: flex;
                 align-items: center;
                 gap: 12px;
-                font-size: 20px;
+                font-size: 22px;
+                text-wrap: balance;
             }
             p {
                 margin: 0;
@@ -124,6 +167,7 @@
                 padding: 16px;
                 border-radius: 14px;
                 background: var(--ot-surface);
+                box-shadow: var(--ot-card-shadow);
             }
             details#advanced {
                 display: block;
@@ -131,6 +175,7 @@
             }
             section.links {
                 background: none;
+                box-shadow: none;
                 padding: 0 16px;
             }
             @media (min-width: 860px) {
@@ -152,7 +197,7 @@
                 width: 40px;
                 height: 40px;
                 border-radius: 50%;
-                background: color-mix(in srgb, #ffb224 18%, var(--ot-surface));
+                background: var(--ot-accent-bg);
                 color: var(--ot-warn);
             }
             form {
@@ -196,8 +241,9 @@
                 min-height: 44px;
                 padding: 0 18px;
                 border-radius: 10px;
-                border: 1px solid var(--ot-line);
-                background: var(--ot-inset);
+                border: 1px solid var(--ot-line-strong);
+                background: var(--ot-btn);
+                box-shadow: var(--ot-btn-shadow);
                 color: var(--ot-text);
                 font: inherit;
                 font-weight: 600;
@@ -206,9 +252,32 @@
             button:hover {
                 border-color: var(--ot-muted);
             }
-            /* The one next step: signing in, by whichever way this server offers. */
+            /* Google's own button, as on the website (ui/GoogleButton.tsx says whose rules it
+               follows): the same in light and dark, and not ours to restyle. */
+            #signin {
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                gap: 12px;
+                min-height: 48px;
+                padding: 0 14px;
+                border: 1px solid #747775;
+                background: #fff;
+                box-shadow: none;
+                color: #1f1f1f;
+                font:
+                    500 17px/1.43 "Google Sans Signin",
+                    Roboto,
+                    Arial,
+                    sans-serif;
+            }
+            #signin svg {
+                flex: none;
+                width: 24px;
+                height: 24px;
+            }
+            /* The one next step: agreeing, or a key on a server that takes one instead. */
             #agree-button,
-            #signin,
             #save-key {
                 background: #ffb224;
                 border-color: #ffb224;
@@ -261,7 +330,7 @@
                 gap: 6px;
             }
             #hint {
-                background: color-mix(in srgb, #ffb224 14%, var(--ot-surface));
+                background: linear-gradient(100deg, var(--ot-accent-bg), var(--ot-surface) 85%);
             }
             #attention {
                 border: 2px solid var(--ot-bad);
@@ -550,7 +619,27 @@
                         </p>
                         <p id="signed-in" hidden>Signed in as <strong id="email"></strong>.</p>
                         <div class="row">
-                            <button type="button" id="signin">Sign in with Google</button>
+                            <button type="button" id="signin">
+                                <svg viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+                                    <path
+                                        fill="#EA4335"
+                                        d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"
+                                    />
+                                    <path
+                                        fill="#4285F4"
+                                        d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"
+                                    />
+                                    <path
+                                        fill="#FBBC05"
+                                        d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"
+                                    />
+                                    <path
+                                        fill="#34A853"
+                                        d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"
+                                    />
+                                </svg>
+                                Sign in with Google
+                            </button>
                             <button type="button" id="signout" hidden>Sign out</button>
                             <button type="button" id="withdraw">Withdraw agreement</button>
                         </div>

@@ -108,6 +108,9 @@ for (const size of ICON_SIZES)
 mkdirSync(`${out}/fonts`, { recursive: true });
 for (const file of ["OFL.txt", "barlow-condensed-600-v1.woff2", "barlow-condensed-700-v1.woff2"])
     copyFileSync(`${source}/../dashboard/public/fonts/${file}`, `${out}/fonts/${file}`);
+// The settings page's Google button, in Google's font as their rules ask.
+for (const file of ["OFL-google-sans.txt", "google-sans-500-signin-v1.woff2"])
+    copyFileSync(`${source}/fonts/${file}`, `${out}/fonts/${file}`);
 const page = readFileSync(`${source}/options.html`, "utf8");
 if (!page.includes('src="./options.ts"'))
     throw new Error("options.html no longer loads ./options.ts");
