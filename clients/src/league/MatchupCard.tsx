@@ -159,6 +159,8 @@ function Side(props: {
   readonly team?: string | undefined;
 }): JSX.Element {
   const { name, points, under } = props;
+  // Your own side reads "You", with the circle of the team's name, as on Your leagues.
+  const shown = props.you === true ? ownName(name) : name;
   return (
     <div class="otl-mside" data-you={props.you === true}>
       <span
@@ -167,7 +169,7 @@ function Side(props: {
         style={props.team ? { background: teamFill(Number(props.team)), color: "#fff" } : undefined}
         aria-hidden="true"
       />
-      <span class="otl-mside-name">{name}</span>
+      <span class="otl-mside-name">{shown}</span>
       {points !== null && <span class="otl-mside-pts">{points.toFixed(1)}</span>}
       {points !== null && under !== null && <span class="otl-mside-under">{under}</span>}
     </div>
@@ -191,7 +193,7 @@ function Sides(props: { readonly lineup: LineupOut; readonly stage: Stage }): JS
   return (
     <div class="otl-msides">
       <Side
-        name={ownName(lineup.team)}
+        name={lineup.team}
         points={side(live?.points, lineup.pointsSet)}
         under={under(lineup.pointsSet)}
         team={lineup.teamId}
