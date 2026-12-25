@@ -278,7 +278,7 @@ def test_the_server_hands_scouting_the_sleeper_rooms_list(
         api_requests_per_minute=100_000,
         models_dir=models_dir,
         advice_projections="sleeper",
-        advice_consensus=False,
+        advice_consensus="off",
         profile_exclusions_file=tmp_path / "exclusions",
         profile_salt_file=tmp_path / "salt",
     )
