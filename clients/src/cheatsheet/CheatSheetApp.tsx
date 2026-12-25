@@ -82,6 +82,8 @@ interface Made {
   readonly for?: { readonly key: string; readonly printed: Printed };
   /** The sheet is for a rookie draft: rookies only, its rounds and the person's picks. */
   readonly rookie?: RookieDraft;
+  /** The league's starting spots for defenders, which the sheet has no rounds for. */
+  readonly defenders?: number;
 }
 
 type Step =
@@ -248,6 +250,7 @@ function madeFrom(
   const spotNotKnown = setup.slot === 0 && !setup.auction && rookie === undefined;
   const base = {
     ...(rookie === undefined ? {} : { rookie }),
+    ...(rookie === undefined && setup.defenders > 0 ? { defenders: setup.defenders } : {}),
     sheet,
     slot: settings.slot,
     spotNotKnown,
@@ -750,18 +753,28 @@ export function sheetTitle(made: Made): string {
 const moneyWords = (auction: { readonly budgetLeft: number; readonly maxBid: number }): string =>
   `, $${auction.budgetLeft} to spend, no bid above $${auction.maxBid}`;
 
-/** The draft in one line. */
+/** The draft in one line, and what the sheet leaves to the reader: both printed. */
 function SheetFacts({ made }: { readonly made: Made }): JSX.Element {
   const { snapshot, advice: served } = made.sheet;
   const { teams, rounds, draftType } = snapshot.context.settings;
   const auction = served.advice.auction;
-  const { rookie } = made;
+  const { rookie, defenders = 0 } = made;
+  const all = (rookie?.rounds ?? rounds) + defenders;
   return (
-    <p>
-      {teams} teams, {rookie?.rounds ?? rounds} rounds,{" "}
-      {rookie === undefined ? draftType : "rookies only"}
-      {auction !== null && moneyWords(auction)}
-    </p>
+    <>
+      <p>
+        {teams} teams, {all} rounds
+        {defenders > 0 && `: ${rounds} here, ${defenders} for your defenders`},{" "}
+        {rookie === undefined ? draftType : "rookies only"}
+        {auction !== null && moneyWords(auction)}
+      </p>
+      {defenders > 0 && (
+        <p>
+          Pick your {defenders === 1 ? "defender" : `${defenders} defenders`} yourself. Others start
+          taking them in the middle rounds, so players last longer than this sheet says.
+        </p>
+      )}
+    </>
   );
 }
 
