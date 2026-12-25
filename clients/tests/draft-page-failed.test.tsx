@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { App, type Account, type AppProps } from "../src/dashboard/app";
 import type { TextStore } from "../src/dashboard/remembered";
-import { loadSleeperState } from "../src/league/draft-state";
+import { watchedFetch } from "../src/dashboard/watched-fetch";
 import { SIGNED_IN_NOTE } from "../src/site/signed-in-note";
 
 afterEach(() => {
@@ -76,24 +76,20 @@ describe("the Draft page that can't read", () => {
 });
 
 describe("what counts as a failed read", () => {
-  const said = async (status: number): Promise<number> => {
+  const said = async (answer: () => Promise<Response>): Promise<number> => {
+    vi.stubGlobal("fetch", answer);
     let failures = 0;
-    await loadSleeperState(
-      () => Promise.resolve(new Response("{}", { status })),
-      "https://draft.example",
-      "",
-      LEAGUE,
-      1000,
-      null,
-      () => failures++,
-    );
+    await watchedFetch(() => failures++)("/x").catch(() => undefined);
+    vi.unstubAllGlobals();
     return failures;
   };
+  const status = (code: number) => () => Promise.resolve(new Response("{}", { status: code }));
 
-  it("is too many tries or a 5xx, not a league that isn't there or no sign-in", async () => {
-    expect(await said(500)).toBe(1);
-    expect(await said(429)).toBe(1);
-    expect(await said(404)).toBe(0);
-    expect(await said(401)).toBe(0);
+  it("is no answer, too many tries or a 5xx, not a missing league or no sign-in", async () => {
+    expect(await said(() => Promise.reject(new Error("offline")))).toBe(1);
+    expect(await said(status(500))).toBe(1);
+    expect(await said(status(429))).toBe(1);
+    expect(await said(status(404))).toBe(0);
+    expect(await said(status(401))).toBe(0);
   });
 });

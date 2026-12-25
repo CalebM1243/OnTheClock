@@ -14,6 +14,7 @@ import { SITE_NAV_CSS } from "../ui/SiteNav";
 import { App, type Account } from "./app";
 import { noteSignedIn } from "./front/stranger";
 import { DASHBOARD_CSS } from "./styles";
+import { watchedFetch } from "./watched-fetch";
 
 /** Who is signed in. The session is an HttpOnly cookie: this page never sees it. */
 async function loadAccount(): Promise<Account> {
@@ -50,13 +51,12 @@ export function bootApp(host: HTMLElement): void {
         leagueUser={choice?.username ?? null}
         readLeague={(leagueId, token, user, onFail) =>
           loadSleeperState(
-            (url, init) => fetch(url, init),
+            watchedFetch(onFail),
             location.origin,
             token,
             leagueId,
             10_000,
             user ?? null,
-            onFail,
           )
         }
         loadAccount={loadAccount}

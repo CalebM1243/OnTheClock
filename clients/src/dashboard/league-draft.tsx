@@ -76,7 +76,7 @@ export function Unread(): JSX.Element {
   return (
     <p role="alert">
       We couldn&apos;t load your draft.{" "}
-      <button type="button" class="ot-btn" onClick={() => location.reload()}>
+      <button type="button" class="ot-btn" data-kind="quiet" onClick={() => location.reload()}>
         Try again
       </button>
     </p>
