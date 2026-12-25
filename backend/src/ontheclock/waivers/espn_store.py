@@ -54,6 +54,8 @@ class LeagueShape:
     (an empty read in season is never taken for "not drafted")."""
     name: str | None = None
     """The league's own name; ``None`` when the read had none."""
+    pictures: tuple[tuple[int, str], ...] = ()
+    """Each team's own picture by team number, where ESPN hosts it."""
 
 
 @dataclass(frozen=True)

@@ -4,10 +4,16 @@
  * team's number in the league, so it is the same on every page and no two of a league's
  * first 14 teams share one. Your own team wears an amber ring.
  *
+ * The picture the team's manager chose covers the letters once it has loaded (issue #1454);
+ * one that is slow, blocked or gone leaves the letters. Nothing moves either way.
+ *
  * Decoration beside the name: hidden from screen readers, and never the only sign. The
  * letters are drawn by the style sheet from `data-letters`, so they stay out of copied text.
  */
 import type { JSX } from "preact";
+import { useContext, useState } from "preact/hooks";
+
+import { TeamPictures } from "./team-pictures";
 
 /** Fills that carry white letters (4.5:1 or more, see the test), in an order that keeps
  * neighbors apart. No plain red or green: those mean a loss and a gain. */
@@ -56,6 +62,24 @@ export function teamLetters(label: string): string {
   return (first + last).toUpperCase();
 }
 
+/** The picture over the letters, unseen until it has loaded. */
+function Picture(props: { readonly src: string }): JSX.Element | null {
+  const [state, setState] = useState<"loading" | "shown" | "failed">("loading");
+  if (state === "failed") return null;
+  return (
+    <img
+      src={props.src}
+      alt=""
+      loading="lazy"
+      decoding="async"
+      referrerPolicy="no-referrer"
+      data-shown={state === "shown" ? "" : undefined}
+      onLoad={() => setState("shown")}
+      onError={() => setState("failed")}
+    />
+  );
+}
+
 export function TeamDisc(props: {
   /** The team's number in its league. */
   readonly team: number;
@@ -63,7 +87,11 @@ export function TeamDisc(props: {
   readonly mine?: boolean | undefined;
   /** s 28 px (dense tables), m 40 px (lists), l 64 px (the team that leads a page). */
   readonly size?: "s" | "m" | "l";
+  /** The number isn't this league's team (a league, or a draft spot): letters only. */
+  readonly plain?: boolean;
 }): JSX.Element {
+  const pictures = useContext(TeamPictures);
+  const src = props.plain === true ? undefined : pictures.get(props.team);
   return (
     <span
       class={`ots-team ots-team-${props.size ?? "m"}`}
@@ -71,13 +99,18 @@ export function TeamDisc(props: {
       data-letters={teamLetters(props.name)}
       data-mine={props.mine === true ? "" : undefined}
       aria-hidden="true"
-    />
+    >
+      {src === undefined ? null : <Picture key={src} src={src} />}
+    </span>
   );
 }
 
 export const TEAM_DISC_CSS = `
 .ots-team { --d: 40px; display: inline-flex; align-items: center; justify-content: center; flex: none; box-sizing: border-box; width: var(--d); height: var(--d); border-radius: 50%; background: linear-gradient(160deg, color-mix(in srgb, var(--fill), #fff 8%), var(--fill) 60%); color: #fff; font-family: var(--ot-font-head); font-size: calc(var(--d) * .42); font-weight: 700; line-height: 1; vertical-align: middle; }
+.ots-team { position: relative; }
 .ots-team::after { content: attr(data-letters); }
+.ots-team img { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; border-radius: 50%; object-fit: cover; background: var(--fill); opacity: 0; }
+.ots-team img[data-shown] { opacity: 1; }
 .ots-team-s { --d: 28px; } .ots-team-l { --d: 64px; }
 .ots-team[data-mine] { box-shadow: 0 0 0 2px var(--ot-surface), 0 0 0 4px var(--ot-accent-mark); }
 @media (forced-colors: active) { .ots-team { border: 1px solid CanvasText; } }

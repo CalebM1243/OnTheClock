@@ -434,7 +434,7 @@ function LeagueList(props: {
             aria-pressed={league.leagueId === props.current}
             onClick={() => props.onPick(league)}
           >
-            <TeamDisc team={index + 1} name={league.name} />
+            <TeamDisc team={index + 1} name={league.name} plain />
             <span class="otl-team-words">
               <span class="otl-league-name">{league.name}</span>
               <span class="otl-league-meta">{teamsText(league)}</span>
@@ -478,12 +478,29 @@ function useEspnNames(
   return names;
 }
 
-/** The steps to a first league, or the last one alone for someone who has had one here. */
-function FirstSteps(props: {
+/** No ESPN league: on the start page the steps to a first one, or the last step alone for
+ * someone who has had one here. */
+function NoneYet(props: {
+  readonly start: boolean;
   readonly storage: TextStore;
   readonly onLook: () => void;
 }): JSX.Element {
-  return <EspnSteps returning={keptEspnLeagues(props.storage).length > 0} onLook={props.onLook} />;
+  if (props.start) {
+    const returning = keptEspnLeagues(props.storage).length > 0;
+    return <EspnSteps returning={returning} onLook={props.onLook} />;
+  }
+  return (
+    <>
+      <p class="ots-status">
+        No ESPN league yet: open your league on ESPN in a browser where the Handcuff extension is
+        signed in.
+        <GetExtension />
+      </p>
+      <button type="button" class="ot-btn" onClick={props.onLook}>
+        Look again
+      </button>
+    </>
+  );
 }
 
 function EspnChooser(props: ChooserProps): JSX.Element {
@@ -524,22 +541,9 @@ function EspnChooser(props: ChooserProps): JSX.Element {
       </>
     );
   }
-  if (leagues.leagues.length === 0 && start) {
-    return <FirstSteps storage={storage} onLook={() => setAttempt((n) => n + 1)} />;
-  }
   if (leagues.leagues.length === 0) {
-    return (
-      <>
-        <p class="ots-status">
-          No ESPN league yet: open your league on ESPN in a browser where the Handcuff extension is
-          signed in.
-          <GetExtension />
-        </p>
-        <button type="button" class="ot-btn" onClick={() => setAttempt((n) => n + 1)}>
-          Look again
-        </button>
-      </>
-    );
+    const again = () => setAttempt((n) => n + 1);
+    return <NoneYet start={start} storage={storage} onLook={again} />;
   }
   const kept = storage.getItem(ESPN_CHOICE_KEY);
   const shown = leagues.leagues.find((l) => l.leagueId === kept) ?? leagues.leagues[0];
@@ -552,7 +556,7 @@ function EspnChooser(props: ChooserProps): JSX.Element {
             aria-pressed={!start && league.leagueId === shown?.leagueId}
             onClick={() => props.onEspn(league.leagueId)}
           >
-            <TeamDisc team={index + 1} name={nameFor(league.leagueId) ?? "League"} />
+            <TeamDisc team={index + 1} name={nameFor(league.leagueId) ?? "League"} plain />
             <span class="otl-team-words">
               <span class="otl-league-name">
                 {espnLeagueLabel(league, nameFor(league.leagueId))}

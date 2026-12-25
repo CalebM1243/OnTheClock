@@ -44,6 +44,7 @@ const kept = (id: string, over: Record<string, unknown> = {}) => ({
   guillotine: false,
   drafted: true,
   seasonOver: false,
+  pictures: {},
   ...over,
 });
 

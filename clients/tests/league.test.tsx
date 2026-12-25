@@ -414,7 +414,9 @@ describe("LeagueApp", () => {
     await waitFor(() => screen.getByText(/wasn't found/));
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     // The league's state is asked once (the draft gate); the advice is asked twice.
-    await waitFor(() => expect(calls.filter((c) => !c.url.endsWith("/format")).length).toBe(2));
+    await waitFor(() =>
+      expect(calls.filter((c) => !/\/(format|pictures)$/.test(c.url)).length).toBe(2),
+    );
   });
 });
 
@@ -619,7 +621,8 @@ describe("news windows", () => {
     const urls: string[] = [];
     let status = 200;
     const fetch: LeagueFetch = (url) => {
-      if (!url.endsWith("/format")) urls.push(url); // the draft gate's own read isn't counted
+      // The draft gate's own read and the team pictures aren't counted.
+      if (!/\/(format|pictures)$/.test(url)) urls.push(url);
       return Promise.resolve(answer(status, WINDOW));
     };
     render(
@@ -652,7 +655,8 @@ describe("news windows", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const urls: string[] = [];
     const fetch: LeagueFetch = (url) => {
-      if (!url.endsWith("/format")) urls.push(url); // the draft gate's own read isn't counted
+      // The draft gate's own read and the team pictures aren't counted.
+      if (!/\/(format|pictures)$/.test(url)) urls.push(url);
       return Promise.resolve(answer(200, ADVICE));
     };
     render(

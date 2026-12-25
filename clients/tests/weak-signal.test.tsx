@@ -71,7 +71,8 @@ describe("Try again on a wait that never ends (#1007)", () => {
   it("Sleeper Waivers: the button comes at 15 seconds and sends one more plain request", async () => {
     const urls: string[] = [];
     open("sleeper", (url) => {
-      urls.push(url);
+      // The circles' pictures are not the page's wait.
+      if (!url.endsWith("/pictures")) urls.push(url);
       return hangs();
     });
     await time(0);

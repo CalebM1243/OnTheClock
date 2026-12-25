@@ -262,7 +262,7 @@ function Match(props: { readonly work: Work }): JSX.Element | null {
   return (
     <>
       <div class="ola-match">
-        <TeamDisc team={Number(lineup.teamId ?? 1)} name={lineup.team} mine />
+        <TeamDisc team={Number(lineup.teamId ?? 1)} name={lineup.team} mine plain />
         <span class="ola-words">
           <strong>{lineup.team}</strong>
           <MatchLine lineup={lineup} />

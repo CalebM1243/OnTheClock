@@ -25,6 +25,7 @@ from pydantic.config import JsonDict
 from ontheclock.account_data import forget_if_deleted
 from ontheclock.accounts import Account
 from ontheclock.adapters.errors import (
+    AdapterError,
     NotFoundError,
     PlatformUnavailableError,
     UnexpectedPayloadError,
@@ -62,6 +63,7 @@ from ontheclock.sessions.advice import AdviceService, ProjectionStore, current_d
 from ontheclock.sessions.espn_players import SleeperPlayerList
 from ontheclock.sessions.kept import KeptCopies
 from ontheclock.sessions.sheet import SHEET_SLOTS
+from ontheclock.team_pictures import sleeper_pictures
 from ontheclock.trades.espn import espn_trade_league
 from ontheclock.trades.store import get_trade_store_of
 from ontheclock.waivers.addable import Add, add_now_first, look_again
@@ -807,6 +809,34 @@ async def sleeper_league_format(
     )
 
 
+class SleeperTeamPictures(DomainModel):
+    pictures: dict[str, str] = Field(default_factory=dict)
+    """Each team's own picture by roster number: a Sleeper picture id or ``uploads/<file>``
+    (:mod:`ontheclock.team_pictures`). Empty when there is none or pictures are off."""
+
+
+@router.get(
+    "/sleeper/leagues/{league_id}/pictures",
+    response_model=SleeperTeamPictures,
+    dependencies=[Depends(league_place)],
+)
+async def sleeper_team_pictures(
+    request: Request,
+    league_id: Annotated[str, Path(pattern=r"^\d{1,25}$")],
+    service: Annotated[WaiverService, Depends(get_waivers)],
+) -> SleeperTeamPictures:
+    """The league's team pictures, for the circles beside team names. A read that fails
+    gives none: the circles keep their letters."""
+    if not request.app.state.settings.player_pictures:
+        return SleeperTeamPictures()
+    try:
+        rosters = await service.client.get_raw(f"/league/{league_id}/rosters")
+        users = await service.league_users(league_id)
+    except AdapterError:
+        return SleeperTeamPictures()
+    return SleeperTeamPictures(pictures=dict(sleeper_pictures(rosters, users)))
+
+
 async def _draft_slot(
     request: Request, service: WaiverService, username: str, draft_id: str
 ) -> int | None:
@@ -917,6 +947,9 @@ class EspnLeagueKept(DomainModel):
     settings; slots we don't draft for (IR, defensive players) are left out."""
     guillotine: bool = False
     """A Knockout (guillotine) league: no head-to-head games."""
+    pictures: dict[str, str] = Field(default_factory=dict)
+    """Each team's own picture by team number: an address on ESPN's picture servers
+    (:mod:`ontheclock.team_pictures`). Empty when pictures are switched off."""
     drafted: bool | None = None
     """Whether the league has drafted: ``False`` when no team had a player at the last
     read, ``None`` when that read can't say (an older one)."""
@@ -933,6 +966,7 @@ class EspnLeagueKept(DomainModel):
             season=kept.season,
             read_at=kept.read_at,
             teams=None if shape is None else shape.teams,
+            pictures={} if shape is None else {str(team): url for team, url in shape.pictures},
             slots={} if shape is None else sheet_slots(shape),
             guillotine=shape is not None and shape.guillotine,
             drafted=None if shape is None else shape.drafted,
@@ -1138,6 +1172,7 @@ def _keep_waivers(
         guillotine=is_guillotine(snapshot),
         drafted=_drafted(snapshot),
         name=_league_name(upload),
+        pictures=tuple((t.id, t.logo) for t in snapshot.teams if t.logo is not None),
     )
     view = guillotine_view(snapshot)
     get_espn_store_of(app).put(
@@ -1470,13 +1505,19 @@ async def espn_leagues_kept(
     """The ESPN leagues the extension sent for this person, most recent first, then those
     whose season is over and only the look-back history is kept (issue #813)."""
     caller = _caller_key(request)
-    kept = [(k.at, EspnLeagueKept.of(k)) for k in store.leagues(caller)]
+    shown: bool = request.app.state.settings.player_pictures
+
+    def listed_as(one: Kept) -> EspnLeagueKept:
+        league = EspnLeagueKept.of(one)
+        return league if shown else league.model_copy(update={"pictures": {}})
+
+    kept = [(k.at, listed_as(k)) for k in store.leagues(caller)]
     # The leagues only on the file are looked at one at a time and let go of again: a list
     # needs a few fields, so only those are kept, never the unpacked league.
 
     def look(league_id: str) -> tuple[float, EspnLeagueKept] | None:
         one = store.get(caller, league_id)
-        return None if one is None else (one.at, EspnLeagueKept.of(one))
+        return None if one is None else (one.at, listed_as(one))
 
     for at, seen in await restore_each(request, Kind.WAIVERS, look, exact=False):
         if all(listed.league_id != seen.league_id for _, listed in kept):

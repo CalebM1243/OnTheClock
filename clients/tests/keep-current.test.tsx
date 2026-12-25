@@ -345,7 +345,8 @@ describe("the Waivers tab keeps current too (#1001)", () => {
     let calls = 0;
     let down = false;
     const fetch: LeagueFetch = (url) => {
-      // The draft gate's own state read is not a Waivers read.
+      // The draft gate's own state read is not a Waivers read, nor are the team pictures.
+      if (url.endsWith("/pictures")) return Promise.resolve(answer(200, { pictures: {} }));
       if (url.includes("/format")) return Promise.resolve(answer(200, { status: "in_season" }));
       calls += 1;
       return down ? Promise.reject(new Error("offline")) : Promise.resolve(answer(200, ADVICE));

@@ -104,7 +104,7 @@ function MySpot(props: { readonly setup: LeagueSetup; readonly name: string }): 
   const kind = describeSetup({ ...setup, slot: 0 });
   return (
     <div class="otl-spot">
-      <TeamDisc team={spot || 1} name={name} mine size="l" />
+      <TeamDisc team={spot || 1} name={name} mine size="l" plain />
       <span class="otl-team-words">
         <strong class="otl-spot-name">{name}</strong>
         <span class="otl-league-meta">{kind}</span>

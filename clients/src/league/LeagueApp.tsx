@@ -3,6 +3,7 @@
  * league"), the tab buttons, then the chosen tab's panel. The tabs themselves are listed
  * in tabs.ts. The open tab is kept in the browser's history (tab-history.ts).
  */
+import { LeaguePictures } from "./team-pictures";
 import { SignInPage, useSignedOut } from "../site/SignInGate";
 import type { JSX } from "preact";
 import { useContext, useEffect, useRef, useState } from "preact/hooks";
@@ -506,36 +507,36 @@ function LeaguePage(
       picked();
     },
   };
-  // A league has to be chosen before any tab has anything to read: the start page takes the
-  // tabs' place. It stays while the person moves between its two sites, until a league is
-  // chosen.
+  // Until a league is chosen the start page takes the tabs' place, while the person moves
+  // between its two sites.
   const noEspn = useNoEspnLeague(props, token, platform);
   const needsLeague = platform === "sleeper" ? choice === null : starting || noEspn;
+  const bar = { onAll, open: switching, onOpen: setSwitching, epoch };
   return (
     <KeyContext.Provider value={useKey}>
-      <div class="ots-frame" ref={frame}>
-        <PageHeader page="league" heading={null} />
-        {view === LEAGUES_ID ? (
-          <EveryLeague chooser={chooser} storage={storage} />
-        ) : needsLeague ? (
-          <StartPage {...chooser} />
-        ) : (
-          <BothContext.Provider value={both}>
-            <LeagueBar
-              {...chooser}
-              onAll={onAll}
-              open={switching}
-              onOpen={setSwitching}
-              epoch={epoch}
-            >
-              <ViewTitle view={view} />
-            </LeagueBar>
-            <Tabs view={view} onPick={(id) => pick(id, frame.current)} />
-            <OpenPage key={epoch} {...props} {...at} {...ways} />
-          </BothContext.Provider>
-        )}
-        <SiteFooter />
-      </div>
+      <LeaguePictures
+        {...props}
+        {...{ token, platform, epoch }}
+        leagueId={choice?.leagueId ?? null}
+      >
+        <div class="ots-frame" ref={frame}>
+          <PageHeader page="league" heading={null} />
+          {view === LEAGUES_ID ? (
+            <EveryLeague chooser={chooser} storage={storage} />
+          ) : needsLeague ? (
+            <StartPage {...chooser} />
+          ) : (
+            <BothContext.Provider value={both}>
+              <LeagueBar {...chooser} {...bar}>
+                <ViewTitle view={view} />
+              </LeagueBar>
+              <Tabs view={view} onPick={(id) => pick(id, frame.current)} />
+              <OpenPage key={epoch} {...props} {...at} {...ways} />
+            </BothContext.Provider>
+          )}
+          <SiteFooter />
+        </div>
+      </LeaguePictures>
     </KeyContext.Provider>
   );
 }
