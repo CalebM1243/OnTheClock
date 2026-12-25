@@ -34,6 +34,7 @@ from ontheclock.adapters.espn.projections import EspnProjections
 from ontheclock.adapters.sleeper import reading_fresh
 from ontheclock.adapters.sleeper.seasons import GUILLOTINE_TYPE, obj
 from ontheclock.api.espn import _body, _parse
+from ontheclock.api.listed import listed_players, with_names
 from ontheclock.api.security import Caller, limit_client, require_token
 from ontheclock.api.turns import TooManyWaiting, places_of, turns_of
 from ontheclock.config import Settings
@@ -723,7 +724,8 @@ async def league_waivers(
         out = await streamed(advice, lines, advice.guillotine)
         if advice.guillotine is None and await service.is_best_ball(league_id):
             out = out.as_best_ball()
-        return out.without_adds() if await service.adds_off(league_id) else out
+        out = out.without_adds() if await service.adds_off(league_id) else out
+        return with_names(out, listed_players(request.app))
     except NotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except LeagueNotReadyError as exc:
