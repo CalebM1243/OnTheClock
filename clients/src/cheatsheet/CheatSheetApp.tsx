@@ -580,7 +580,7 @@ function Cell(props: {
     <td>
       {turn.map((w) => (
         <div key={w.pickNo}>
-          <b>{pickName(w)}:</b> <Names rows={w[list]} tags={tags} />
+          <b>{pickName(w)}:</b> {w[list].length === 0 ? "–" : <Names rows={w[list]} tags={tags} />}
         </div>
       ))}
     </td>

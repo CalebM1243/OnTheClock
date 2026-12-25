@@ -1563,6 +1563,16 @@ describe("the picks table", () => {
     expect(lines).toEqual(["2.12: p24, p25", "3.01: p24"]);
   });
 
+  it("marks a pick with nobody to name beside one that has somebody", () => {
+    const turn = table(
+      1,
+      twelve(),
+      turnReport(() => 0),
+    )[1] as Element;
+    const lines = [...(turn.querySelector("td") as Element).children].map((e) => e.textContent);
+    expect(lines.at(-1)).toBe("3.01: –");
+  });
+
   it("has no From column, and leaves an empty cell empty", () => {
     const rowsShown = table(6);
     const heads = [...document.querySelectorAll(".cs-windows thead th")].map((e) => e.textContent);

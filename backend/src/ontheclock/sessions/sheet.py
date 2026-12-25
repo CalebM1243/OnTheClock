@@ -160,6 +160,8 @@ class SheetSettings(DomainModel):
             usual.add("budget")
         if self.pass_td == 4:
             usual.add("pass_td")
+        if self.pool == "all":
+            usual.add("pool")
         text = self.model_dump_json(exclude=usual) + season
         return SHEET_DRAFT_PREFIX + hashlib.sha256(text.encode()).hexdigest()[:24]
 

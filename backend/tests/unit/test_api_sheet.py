@@ -64,6 +64,10 @@ def test_settings_make_a_draft_with_no_league_and_the_same_id_for_any_slot() -> 
     assert context.draft_id.startswith(SHEET_DRAFT_PREFIX)
     assert context.draft_id == sheet_context(other, "2027").draft_id
     assert context.draft_id != sheet_context(one, "2028").draft_id
+    # The id a sheet had before rookie lists: it seeds the predictions, so it stays.
+    assert SheetSettings(teams=12, slot=1).draft_id("2027") == "sheet-38c0106e2c0494d99a9c77ad"
+    rookies = one.model_copy(update={"pool": "rookies"})
+    assert context.draft_id != sheet_context(rookies, "2027").draft_id
     assert context.league_id is None  # nothing to look past drafts up by
     assert context.settings.teams == 10
     assert context.platform.value == "espn"

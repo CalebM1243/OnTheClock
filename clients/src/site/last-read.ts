@@ -9,6 +9,8 @@ import { cleanSetup, DEFAULT_SETUP, type LeagueSetup } from "./league-setup";
 export const LAST_READ_KEY = "ontheclock.read.v1";
 /** A read older than this is made again when a prep page opens. */
 export const STALE_MS = 24 * 60 * 60 * 1000;
+/** While the draft has no order, a prep page asks again after this long. */
+export const NO_ORDER_MS = 5 * 60 * 1000;
 const MAX_KEPT = 10;
 
 const FIELDS = [
@@ -77,7 +79,8 @@ function write(store: TextStore, key: string, read: LastRead): void {
 }
 
 /** Whether a prep page opening now should read the saved league again: its last read is
- * more than a day old, or was made before the draft order was set. Never after the draft.
+ * more than a day old, or was made some minutes ago, before the draft order was set. Never
+ * after the draft.
  * `facts`: what a read of the league said of its draft, when one was ever made. */
 export function wantsRead(
   store: TextStore,
@@ -88,14 +91,15 @@ export function wantsRead(
   const key = readKey(setup.source);
   if (key === null || !setup.settingsRead || facts?.drafted === true) return false;
   const last = lastRead(store, key);
-  // Read before reads were kept: only a spot nobody knows is worth one.
-  if (last === null) return facts !== undefined && !setup.auction && setup.slot === 0;
+  // Read before reads were kept: once, for what was not read then (a rookie draft's picks).
+  if (last === null) return facts !== undefined;
   if (last.drafted) return false;
-  return now - last.at > STALE_MS || (last.gave.auction !== true && last.gave.slot === 0);
+  const noOrder = last.gave.auction !== true && last.gave.slot === 0;
+  return now - last.at > (noOrder ? NO_ORDER_MS : STALE_MS);
 }
 
 /** Every slot in one order, so two lineups compare by what they hold. */
-function words(value: unknown): string {
+export function words(value: unknown): string {
   if (typeof value !== "object" || value === null) return JSON.stringify(value ?? false);
   return JSON.stringify(
     Object.entries(value)

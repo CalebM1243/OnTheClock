@@ -4,7 +4,7 @@ import { useEffect, useRef } from "preact/hooks";
 import type { LeagueFormat } from "../core/api.gen";
 import { readLeague, type KeepersFetch } from "../keepers/load";
 import type { TextStore } from "../dashboard/remembered";
-import { newsOf, readKey, rememberRead, wantsRead } from "./last-read";
+import { newsOf, readKey, rememberRead, wantsRead, words } from "./last-read";
 import { knownUser, USERNAME, type LeagueBarProps, type PartProps } from "./LeagueBar";
 import { setupFromSleeper, type LeagueSetup } from "./league-setup";
 import { loadReady, rememberFacts } from "./ready";
@@ -35,14 +35,16 @@ function takeNews(props: PartProps, patch: Partial<LeagueSetup>, league: LeagueF
     drafted: league.drafted,
   });
   props.onFacts();
-  // The league's real size and kind are never the person's: taken without a word.
+  // The league's real size and kind, and the picks of its rookie draft, are never the
+  // person's: taken without a word.
   const { leagueTeams, formatName } = patch;
-  const more = {
+  const more: Partial<LeagueSetup> = {
+    rookie: patch.rookie,
     ...(leagueTeams === undefined ? {} : { leagueTeams }),
     ...(formatName === undefined ? {} : { formatName }),
   };
   const moved = Object.entries(more).some(
-    ([key, value]) => props.setup[key as keyof typeof more] !== value,
+    ([key, value]) => words(props.setup[key as keyof LeagueSetup]) !== words(value),
   );
   const said = Object.keys(news).length > 0;
   if (moved || said) props.set({ ...news, ...more });

@@ -298,7 +298,10 @@ def picks_of_roster(
     draft: SleeperDraft, traded: Sequence[SleeperTradedPick], roster_id: int
 ) -> tuple[int, ...]:
     """The overall numbers of the picks ``roster_id`` holds in ``draft``. Empty while
-    Sleeper hasn't set who drafts from which spot."""
+    Sleeper hasn't set who drafts from which spot: it then still puts every roster in a
+    column (the first in column 1), which is nobody's pick yet."""
+    if not draft.draft_order:
+        return ()
     spots = {
         spot: owner for spot, owner in (draft.slot_to_roster_id or {}).items() if owner is not None
     }

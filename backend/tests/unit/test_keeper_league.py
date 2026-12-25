@@ -279,6 +279,8 @@ def test_the_picks_count_the_traded_ones() -> None:
     snake = _coming(3, type="snake")
     assert picks_of_roster(snake, [], 4) == (4, 21, 28)
     assert picks_of_roster(_coming(3, slot_to_roster_id=None), traded, 4) == ()
+    # Before the order is set Sleeper still puts roster 4 in column 4.
+    assert picks_of_roster(_coming(3, draft_order=None), traded, 4) == ()
     assert picks_of_roster(_coming(3, type="auction"), traded, 4) == ()
 
 
