@@ -338,6 +338,20 @@ function rememberedUser(storage: TextStore): {
   };
 }
 
+/** A league picked in the chooser: kept in this browser, then `picked`. */
+function leaguePicks(storage: TextStore, picked: () => void) {
+  return {
+    onSleeper: (next: LeagueChoice): void => {
+      rememberSleeper(storage, next);
+      picked();
+    },
+    onEspn: (leagueId: string): void => {
+      rememberEspn(storage, leagueId);
+      picked();
+    },
+  };
+}
+
 /** The league this browser last showed is saved, on the site it last used. */
 function hasSavedLeague(storage: TextStore): boolean {
   if (loadPlatform(storage) === "espn") return storage.getItem(ESPN_CHOICE_KEY) !== null;
@@ -510,17 +524,11 @@ function LeaguePage(
       setPlatform(next);
       account.picked();
     },
-    onSleeper: (next: LeagueChoice): void => {
-      rememberSleeper(storage, next);
+    ...leaguePicks(storage, () => {
       account.picked();
       picked();
-    },
+    }),
     ...rememberedUser(storage),
-    onEspn: (leagueId: string): void => {
-      rememberEspn(storage, leagueId);
-      account.picked();
-      picked();
-    },
   };
   // A league has to be chosen before any tab has anything to read: the start page takes the
   // tabs' place. It stays while the person moves between its two sites, until a league is

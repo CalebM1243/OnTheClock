@@ -50,6 +50,8 @@ const server = createServer((request, response) => {
     }
     if (path.startsWith("/api/")) {
         if (path.includes("lineup")) return json(lineupAdvice());
+        // A league read that 404s means the league is gone (#1549): these are only missing here.
+        if (path.includes("/leagues/")) return json({ detail: "Down" }, 503);
         return json({ detail: "Not found" }, 404);
     }
     let file = join(dashboard, normalize(path.slice("/app".length)));
@@ -87,17 +89,18 @@ async function device(width, height) {
 
 try {
     const laptop = await device(1366, 800);
-    await laptop.getByLabel("Or paste a league link").fill("123456789012");
     await laptop.getByLabel("Your Sleeper username").fill("someone");
+    await laptop.getByText("Use a league link instead").click();
+    await laptop.getByLabel("Sleeper league link or number").fill("123456789012");
     await laptop.getByRole("button", { name: "Use this league" }).click();
-    await laptop.locator("section.otl-week").waitFor();
+    await laptop.locator("section.otl-week").first().waitFor();
     for (let tries = 0; kept.platform === null && tries < 50; tries++) {
         await laptop.waitForTimeout(100);
     }
     check(kept.leagueId === "123456789012", "the laptop's choice is kept with the account");
 
     const phone = await device(390, 844);
-    await phone.locator("section.otl-week").waitFor();
+    await phone.locator("section.otl-week").first().waitFor();
     check(
         (await phone.getByLabel("Your Sleeper username").count()) === 0,
         "the empty phone opens on that league without asking",
