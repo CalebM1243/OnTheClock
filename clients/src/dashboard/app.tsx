@@ -53,6 +53,7 @@ import { whoKey } from "./draft-record-store";
 import { EspnStart } from "./EspnStart";
 import { OtherDraftFold } from "./Lobby";
 import type { LoadDay } from "./lobby-read";
+import { NoFade } from "../site/NoFade";
 import { browserReadFeeds, useRefind, type DraftShape } from "./espn-refind";
 import { pageFeed, type PageFeed, type PageFeedDeps } from "./page-feed";
 import {
@@ -1000,6 +1001,7 @@ function LookUp(at: {
   const look = useLookUp(at.app, at.token, at.draftId, at.slot);
   return (
     <DraftPlayers place="rail">
+      <NoFade />
       <h1 class="ot-sr">Live draft</h1>
       <LookPastContext.Provider value={look}>{at.children}</LookPastContext.Provider>
     </DraftPlayers>

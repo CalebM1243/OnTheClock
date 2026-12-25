@@ -10,6 +10,7 @@ import { firstScreenPlugin } from "./scripts/first-screen-plugin.mjs";
 import { staticPagesPlugin } from "./scripts/static-pages-plugin.mjs";
 import { cssCommentsPlugin } from "./scripts/css-comments-plugin.mjs";
 import { fontsPlugin } from "./scripts/fonts-plugin.mjs";
+import { pageFadePlugin } from "./scripts/page-fade-plugin.mjs";
 import { themeInitPlugin } from "./scripts/theme-init-plugin.mjs";
 import { drawnPagePlugin } from "./scripts/drawn-page-plugin.mjs";
 import { searchHeadPlugin } from "./scripts/search-head-plugin.mjs";
@@ -53,6 +54,7 @@ export default defineConfig({
     earlyStartPlugin(),
     fontsPlugin(),
     searchHeadPlugin(),
+    pageFadePlugin(),
   ],
   build: {
     outDir: "../../dist/dashboard",

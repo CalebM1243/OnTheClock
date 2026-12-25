@@ -171,6 +171,7 @@ describe("theme-init.js", () => {
   });
 
   it("is small", () => {
-    expect(script.length).toBeLessThan(850);
+    // Room for leaving drafts out of the page fade, which only a script here can do (#1503).
+    expect(script.length).toBeLessThan(1020);
   });
 });
