@@ -962,6 +962,7 @@ def test_no_calendar_read_in_season_is_late_and_out_of_season_is_off() -> None:
     assert (
         judge([], datetime(2027, 10, 1, tzinfo=UTC)).note == "Sleeper's NFL calendar not read ever"
     )
+    assert judge([], datetime(2027, 1, 10, 20, tzinfo=UTC)).status == "late"  # week 18's Sunday
     assert judge([], datetime(2027, 3, 1, tzinfo=UTC)).status == "off"
     old = [capture("state", "nfl", WEEK3, "2027 regular 3")]
     assert judge(old, WEEK3 + timedelta(hours=37)).status == "late"

@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import type { DraftPick, DraftSnapshot, KeeperPlanOut, LeagueReadOut } from "../src/core/api.gen";
 import { buildView, keeperQuery } from "../src/core/view";
@@ -38,6 +38,10 @@ import {
 } from "../src/site/league-setup";
 import { Panel } from "../src/ui/Panel";
 import { demo, demoState, NOW } from "./helpers";
+import { loadLeagueForm } from "../src/site/league-form-later";
+
+// What "Change" opens is a script of its own: here before the page is drawn.
+beforeAll(async () => void (await loadLeagueForm()));
 
 afterEach(cleanup);
 
@@ -442,9 +446,11 @@ describe("the page", () => {
 });
 
 const READ: LeagueReadOut = {
+  leagueName: "Porch League",
   league: {
     teams: 10, lineup: "sf", scoring: "half", bench: 7, flex: 2, tePremium: 0.5, kicker: false,
-    draftType: "snake", reversalRound: 3, slot: 4, budget: 200, maxKeepers: 2, slots: {}, passTd: null, draftDate: null, drafted: false, formatName: "",
+    draftType: "snake", reversalRound: 3, slot: 4, budget: 200, maxKeepers: 2, slots: {}, passTd: null, draftDate: null, drafted: false,
+    scoringLeftOut: [], catchPoints: null, leagueTeams: null, leagueBudget: null, formatName: "",
   },
   players: [
     { playerId: "1", name: "Ann Back", position: "RB", team: "KC", points: 250, round: 5, price: null, drafted: true },

@@ -32,15 +32,30 @@ export function startsSentence(json: unknown): string | null {
   return plainSentence(json, STARTS_START);
 }
 
+/** A 409's JSON that only says nothing has been played yet. Server: the look-back pages'
+ * services and `api/story.py`. */
+const NOTHING_PLAYED =
+  /^no (regular-season )?(week|game)( of this league)? has (been played|finished) yet\.?$/i;
+
+/** What to say when a look-back page's 409 only means its league hasn't got going: the
+ * "starts once week N" sentence, or `none` for a plain "nothing played yet". Any other 409:
+ * `null`. */
+export function beforeWeekOne(json: unknown, none: string): string | null {
+  const starts = startsSentence(json);
+  if (starts !== null) return starts;
+  const detail = (json as { detail?: unknown } | null)?.detail;
+  return typeof detail === "string" && NOTHING_PLAYED.test(detail) ? none : null;
+}
+
 /** The no-playoffs sentence in a 409's JSON, or `null` for any other answer. */
 export function noPlayoffsSentence(json: unknown): string | null {
   return plainSentence(json, NO_PLAYOFFS_START);
 }
 
-/** A 409 that is nothing to retry yet: the page starts later, or (issue #1293, start of
- * `TWO_WEEK_ODDS` in `api/playoff_odds.py`) the league has two-week matchups. */
-export function waitingSentence(json: unknown): string | null {
-  return startsSentence(json) ?? plainSentence(json, "Playoff odds are not");
+/** The sentence for a league with two-week matchups, which has no playoff odds (issue #1293,
+ * start of `TWO_WEEK_ODDS` in `api/playoff_odds.py`), or `null`. */
+export function twoWeekOddsSentence(json: unknown): string | null {
+  return plainSentence(json, "Playoff odds are not");
 }
 
 /** An ESPN league whose matchups last two weeks has no Week recap (start of

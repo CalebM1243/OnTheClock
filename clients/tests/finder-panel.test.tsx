@@ -199,7 +199,9 @@ describe("the box on the page", () => {
 
   it("asks a phone for no zoom: the font is at least 16 px", async () => {
     const { PANEL_CSS } = await import("../src/ui/styles");
-    const rule = /\.otc-find-input \{[^}]*font-size: (\d+)px/.exec(PANEL_CSS);
+    const rule = /\.otc-find-input \{[^}]*font-size: calc\((\d+) \* var\(--otc-u\)\)/.exec(
+      PANEL_CSS,
+    );
     expect(Number(rule?.[1])).toBeGreaterThanOrEqual(16);
   });
 

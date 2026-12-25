@@ -2,8 +2,9 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
 import type { JSX } from "preact";
 import { useState } from "preact/hooks";
-import { afterEach, describe, expect, it } from "vitest";
+import { beforeAll, afterEach, describe, expect, it } from "vitest";
 
+import type { LeagueFormat } from "../src/core/api.gen";
 import { BoardApp } from "../src/board/BoardApp";
 import { CheatSheetApp } from "../src/cheatsheet/CheatSheetApp";
 import { formatFromSetup } from "../src/keepers/load";
@@ -17,14 +18,20 @@ import {
   SETUP_KEY,
   boardFormat,
   describeSetup,
+  describeShort,
   lineupOf,
   cleanSetup,
   loadSetup,
   setupFromSleeper,
+  sleeperFillNote,
   saveSetup,
   sheetSettings,
   type LeagueSetup,
 } from "../src/site/league-setup";
+import { loadLeagueForm } from "../src/site/league-form-later";
+
+// What "Change" opens is a script of its own: here before the page is drawn.
+beforeAll(async () => void (await loadLeagueForm()));
 
 afterEach(cleanup);
 
@@ -145,7 +152,13 @@ describe("the saved setup", () => {
       slot: 3,
       slots: { QB: 1, RB: 2, WR: 2, TE: 1, SUPER_FLEX: 1, K: 1, BN: 6 },
     };
-    expect(boardFormat(setup)).toEqual({ scoring: "half", superflex: true, teams: 10, passTd: 6 });
+    expect(boardFormat(setup)).toEqual({
+      scoring: "half",
+      superflex: true,
+      teams: 10,
+      passTd: 6,
+      slots: setup.slots,
+    });
     expect(sheetSettings(setup)).toMatchObject({
       teams: 10,
       scoring: "half",
@@ -201,6 +214,50 @@ describe("the Your league bar", () => {
       "Draft type",
     ])
       expect(screen.getByLabelText(name)).toBeTruthy();
+  });
+
+  it("names the league, never by its number", () => {
+    const id = "1180000000000000001";
+    const row = (source: LeagueSetup["source"], saved: Record<string, string> = {}): string => {
+      cleanup();
+      bar({ source, settingsRead: true, formatRead: true }, undefined, saved);
+      return document.querySelector(".ots-league-line strong")?.textContent ?? "";
+    };
+    const long = "The Extraordinarily Long League Name Of Doom, Gloom And 2027";
+    expect(row({ kind: "typed" })).toBe("Settings");
+    expect(row({ kind: "sleeper", id, name: "Porch League" })).toBe("Porch League");
+    expect(row({ kind: "sleeper", id })).toBe("Sleeper league");
+    expect(row({ kind: "espn", id: "11111111" })).toBe("ESPN league");
+    expect(row({ kind: "espn", id: "11111111", name: long })).toBe(long);
+    // The League page knew the name when the league was chosen there.
+    const choice = JSON.stringify({ leagueId: id, username: "me", name: "Lakeside League" });
+    expect(row({ kind: "sleeper", id }, { "ontheclock.league.v1": choice })).toBe(
+      "Lakeside League",
+    );
+    expect(document.querySelector(".ots-league-line")?.textContent).not.toMatch(/\d{6}/);
+  });
+
+  it("shortens the settings for a phone to what isn't usual", () => {
+    expect(describeShort({ ...DEFAULT_SETUP, teams: 12, slot: 3 })).toBe("12 teams · PPR · pick 3");
+    expect(describeShort({ ...DEFAULT_SETUP, teams: 12, scoringChecked: false })).toBe(
+      "12 teams · check scoring",
+    );
+    expect(describeShort({ ...DEFAULT_SETUP, teams: 12, auction: true })).toBe(
+      "12 teams · PPR · auction",
+    );
+    expect(describeShort({ ...DEFAULT_SETUP, settingsRead: false })).toBe("Settings not read yet");
+  });
+
+  it("still says what the settings lack once the draft is over", () => {
+    const source = { kind: "espn", id: "111" } as const;
+    const facts = { "espn:111": { dateMs: null, readAt: null, drafted: true } };
+    bar({ source, scoringChecked: false, slot: 4 }, undefined, {
+      "ontheclock.ready.v1": JSON.stringify({ facts }),
+    });
+    fireEvent.click(screen.getByRole("button", { name: "1 to do" }));
+    expect(screen.queryByText("Get ready")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Check it" }));
+    expect(document.activeElement).toBe(screen.getByRole("combobox", { name: /Scoring/ }));
   });
 
   it("saves each change where every page finds it", () => {
@@ -331,7 +388,12 @@ describe("the Your league bar", () => {
         slot: 17,
         budget: 200,
         reversalRound: 0,
+        formatName: "",
         maxKeepers: 2,
+        scoringLeftOut: [],
+        catchPoints: null,
+        leagueTeams: null,
+        leagueBudget: null,
         slots: {},
         passTd: 4,
       },
@@ -371,12 +433,17 @@ describe("the Your league bar", () => {
         budget: 200,
         reversalRound: 0,
         maxKeepers: 2,
+        scoringLeftOut: [],
+        catchPoints: null,
+        leagueTeams: null,
+        leagueBudget: null,
         slots: {},
         passTd: 4,
       },
       players: [],
       costSeason: null,
       roundsEarlier: 0,
+      leagueName: " Porch League ",
     };
     const asked: string[] = [];
     const fetch = ((url: string) => {
@@ -393,7 +460,11 @@ describe("the Your league bar", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Fill in from Sleeper" }));
     await waitFor(() =>
-      expect(now().source).toEqual({ kind: "sleeper", id: "1180000000000000001" }),
+      expect(now().source).toEqual({
+        kind: "sleeper",
+        id: "1180000000000000001",
+        name: "Porch League",
+      }),
     );
     expect(now()).toMatchObject({ teams: 10, scoring: "half", tePremium: 0.5, slot: 4 });
     expect(lineupOf(now().slots)).toBe("sf");
@@ -414,6 +485,10 @@ describe("the Your league bar", () => {
     budget: 200,
     reversalRound: 0,
     maxKeepers: 2,
+    scoringLeftOut: [],
+    catchPoints: null,
+    leagueTeams: null,
+    leagueBudget: null,
     slots: { QB: 1, RB: 2, WR: 3, TE: 1, FLEX: 1, WRRB_FLEX: 1, BN: 6 },
     passTd: 6,
   };
@@ -526,6 +601,10 @@ describe("the Your league bar", () => {
         budget: 200,
         reversalRound: 0,
         maxKeepers: 2,
+        scoringLeftOut: [],
+        catchPoints: null,
+        leagueTeams: null,
+        leagueBudget: null,
         slots: {},
         passTd: 4,
       },
@@ -563,6 +642,10 @@ describe("the Your league bar", () => {
         budget: 200,
         reversalRound: 0,
         maxKeepers: 2,
+        scoringLeftOut: [],
+        catchPoints: null,
+        leagueTeams: null,
+        leagueBudget: null,
         slots: {},
         passTd: 4,
       },
@@ -575,8 +658,10 @@ describe("the Your league bar", () => {
       ((url: string) => ok(url.includes("/espn/leagues") ? [] : read)) as never,
     );
     expect(screen.getByText(/settings: check these/)).toBeTruthy();
+    expect(screen.queryByText(/settings were not read/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Change" }));
     expect(screen.getByText(/settings were not read/)).toBeTruthy();
-    // No username is known yet: the form opens to ask for it.
+    // No username is known yet: the form asks for it.
     fireEvent.click(screen.getByRole("button", { name: "Fill in from this league" }));
     await screen.findByText(/Type your Sleeper username below/);
     store.setItem("ontheclock.keepers.sleeperUser.v1", "someone");
@@ -590,7 +675,7 @@ describe("the Your league bar", () => {
     const read = {
       league: {
         teams: 10, lineup: "1qb", scoring: "ppr", bench: 6, flex: 1, tePremium: 0, kicker: true,
-        draftType: "snake", slot: null, budget: 200, reversalRound: 0, maxKeepers: 2,
+        draftType: "snake", slot: null, budget: 200, reversalRound: 0, maxKeepers: 2, scoringLeftOut: [],
       },
       players: [], costSeason: null, roundsEarlier: 0,
     }; // prettier-ignore
@@ -617,7 +702,7 @@ describe("the Your league bar", () => {
   const READ_12 = {
     league: {
       teams: 12, lineup: "1qb", scoring: "ppr", bench: 6, flex: 1, tePremium: 0, kicker: true,
-      draftType: "snake", slot: null, budget: 200, reversalRound: 0, maxKeepers: 2,
+      draftType: "snake", slot: null, budget: 200, reversalRound: 0, maxKeepers: 2, scoringLeftOut: [],
     },
     players: [], costSeason: null, roundsEarlier: 0,
   }; // prettier-ignore
@@ -638,27 +723,7 @@ describe("the Your league bar", () => {
     expect(asked.some((u) => u.includes("/keepers/sleeper/1180000000000000001?user=me"))).toBe(
       true,
     );
-    expect(screen.getByText(/12 teams · PPR/)).toBeTruthy();
-  });
-
-  it("calls a Sleeper league by its name, never by its number", () => {
-    const shown = (name?: string): string => {
-      const store = new Memory();
-      rememberSleeper(store, {
-        leagueId: "1180000000000000001",
-        username: "me",
-        ...(name === undefined ? {} : { name }),
-      });
-      const fetch = (() => ok([])) as never;
-      const page = render(
-        <BoardApp serverUrl="https://otc.example" storage={store} fetch={fetch} />,
-      );
-      const text = document.querySelector(".ots-league-line")?.textContent ?? "";
-      page.unmount();
-      return text;
-    };
-    expect(shown("Sunday Crew")).toContain(" · Sunday Crew");
-    expect(shown()).toMatch(/ · Sleeper leagueChange$/);
+    expect(screen.getByText(/^12 teams · PPR · 1 QB/)).toBeTruthy();
   });
 
   it("keeps what is typed while the automatic read is still running", async () => {
@@ -752,6 +817,10 @@ describe("the Your league bar", () => {
       { source: { kind: "sleeper", id: "1180000000000000001" }, settingsRead: false },
       ((url: string) => ok(url.includes("/keepers/sleeper/") ? READ_12 : [])) as never,
     );
+    // The to-do list leads to the way to fill it in.
+    fireEvent.click(screen.getByRole("button", { name: /to do$/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Fill them in" }));
+    expect(document.activeElement?.textContent).toBe("Fill in from this league");
     fireEvent.click(screen.getByRole("button", { name: "Fill in from this league" }));
     await screen.findByText(/Type your Sleeper username below/);
     // The form's link box already holds the league.
@@ -781,6 +850,7 @@ describe("the Your league bar", () => {
     const { now } = bar({ source: { kind: "espn", id: "123456" }, settingsRead: false }, ((
       url: string,
     ) => ok(url.includes("/espn/leagues") ? espn : {})) as never);
+    fireEvent.click(screen.getByRole("button", { name: "Change" }));
     fireEvent.click(screen.getByRole("button", { name: "Fill in from this league" }));
     await waitFor(() => expect(now().settingsRead).toBe(true));
     expect(now().teams).toBe(8);
@@ -856,7 +926,8 @@ describe("a Sleeper league's lineup read over a saved setup", () => {
     teams: 12, lineup: "1qb", scoring: "ppr", bench: 6, flex: 2, tePremium: 0, kicker: false,
     draftType: "snake", slot: null, budget: 200, reversalRound: 0, maxKeepers: 2,
     slots: { QB: 1, RB: 2, WR: 3, TE: 1, FLEX: 1, WRRB_FLEX: 1, BN: 6 }, passTd: 6,
-    draftDate: null, drafted: false, formatName: "",
+    draftDate: null, drafted: false,
+    scoringLeftOut: [], catchPoints: null, leagueTeams: null, leagueBudget: null, formatName: "",
   } as const; // prettier-ignore
   const body = (league: unknown) => ({ league, players: [], costSeason: null, roundsEarlier: 0 });
   const old: LeagueSetup = {
@@ -1002,5 +1073,65 @@ describe("a Sleeper league's lineup read over a saved setup", () => {
     const deep = { ...L, bench: 30, slots: { ...L.slots, BN: 30 } };
     const got = cleanSetup({ ...DEFAULT_SETUP, ...setupFromSleeper(deep, "1") });
     expect(got.slots.BN).toBe(30);
+  });
+});
+
+describe("what the prep pages don't count of a Sleeper league", () => {
+  const PLAIN: LeagueFormat = {
+    teams: 12, lineup: "1qb", scoring: "std", bench: 6, flex: 1, tePremium: 0, kicker: true,
+    draftType: "snake", slot: 3, budget: 200, reversalRound: 0, maxKeepers: null,
+    slots: { QB: 1, RB: 2, WR: 2, TE: 1, FLEX: 1, K: 1, BN: 6 }, passTd: 4,
+    draftDate: null, drafted: false,
+    scoringLeftOut: [], catchPoints: null, leagueTeams: null, leagueBudget: null, formatName: "",
+  }; // prettier-ignore
+  const said = (change: Partial<LeagueFormat>): string =>
+    sleeperFillNote({ ...PLAIN, ...change }).replace("Filled in from your Sleeper league.", "");
+
+  it("adds nothing for a league the pages hold", () => {
+    expect(said({})).toBe("");
+    expect(said({ scoring: "ppr" })).toBe("");
+  });
+
+  it("adds nothing when the server is older than the page and names no rules", () => {
+    const { scoringLeftOut, ...older } = PLAIN;
+    expect(scoringLeftOut).toEqual([]);
+    expect(sleeperFillNote(older as LeagueFormat)).toBe("Filled in from your Sleeper league.");
+  });
+
+  it("names the other rules and the scoring used instead", () => {
+    expect(said({ scoringLeftOut: ["first_downs", "carries"] }).trim()).toBe(
+      "Your league also scores first downs and carries. These pages count standard scoring, so its players will be ranked a little differently. Your live draft uses your league's own scoring.",
+    );
+    expect(said({ scoringLeftOut: ["yardage_bonuses", "quarterback"] })).toContain(
+      "yardage bonuses and quarterback completions, attempts or sacks.",
+    );
+  });
+
+  it("says what a catch pays, or that only some catches differ", () => {
+    const odd = { scoring: "half", scoringLeftOut: ["receptions"] } as const;
+    expect(said({ ...odd, catchPoints: 0.25 }).trim()).toBe(
+      "Your league pays 0.25 a catch. These pages use half PPR scoring. Your live draft uses your league's own scoring.",
+    );
+    expect(said(odd)).toContain("Your league pays some catches differently.");
+    expect(
+      said({ ...odd, catchPoints: 0.25, scoringLeftOut: ["receptions", "first_downs"] }),
+    ).toContain("It also scores first downs, which these pages don't count.");
+  });
+
+  it("names an auction budget above $1000, only in an auction", () => {
+    const rich = { budget: 1000, leagueBudget: 1500 };
+    expect(said({ ...rich, draftType: "auction" })).toContain("budget is $1500");
+    expect(said(rich)).toBe("");
+  });
+
+  it("calls a linear draft linear until the draft type is picked again", () => {
+    const linear = cleanSetup({
+      ...DEFAULT_SETUP,
+      ...setupFromSleeper({ ...PLAIN, draftType: "linear" }, "1"),
+    });
+    expect(describeSetup(linear)).toContain("· linear · pick 3");
+    const store = new Memory();
+    store.data = { [SETUP_KEY]: JSON.stringify(linear) };
+    expect(describeSetup(loadSetup(store))).toContain("linear");
   });
 });

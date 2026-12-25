@@ -14,8 +14,18 @@ export function teamLabel(names: TeamNames, team: number): string {
 
 /** As :func:`teamLabel`, with " (you)" on the person's own team (when the page knows it). */
 export function teamLabelFor(names: TeamNames, team: number, mine: number | null): string {
-  return `${teamLabel(names, team)}${team === mine ? " (you)" : ""}`;
+  const name = teamLabel(names, team);
+  return team === mine && !name.endsWith(YOU) ? `${name}${YOU}` : name;
 }
+
+/** The names with " (you)" on the person's own team: every page that shows a name from
+ * them then marks it (its disc takes the amber ring by the same words, issue #1316). */
+export function markMine(names: TeamNames, mine: number | null | undefined): TeamNames {
+  if (mine === null || mine === undefined) return names;
+  return { ...names, [String(mine)]: `${teamLabel(names, mine)}${YOU}` };
+}
+
+export const YOU = " (you)";
 
 /** The person's own side of a matchup: "You" when the team has no name of its own, since
  * "Team 3" says nothing about whose it is. */

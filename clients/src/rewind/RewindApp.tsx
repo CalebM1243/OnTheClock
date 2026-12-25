@@ -6,6 +6,7 @@
 import { SignInPage, useSignedOut } from "../site/SignInGate";
 import { Problem } from "../site/Problem";
 import type { JSX } from "preact";
+import { usernameProblem } from "../core/username";
 import { useEffect, useState } from "preact/hooks";
 
 import type {
@@ -35,7 +36,6 @@ import { Empty } from "../site/Empty";
 import { PageHeader } from "../site/PageHeader";
 import { Loading } from "../league/Loading";
 import { KeyForm } from "../site/KeyForm";
-import { PageTitle } from "../site/PageTitle";
 import { PlayerCell } from "../ui/PlayerPic";
 import { SiteFooter } from "../ui/SiteNav";
 
@@ -87,8 +87,11 @@ export function RewindApp(props: RewindAppProps): JSX.Element {
   }
   return (
     <div class="ots-frame">
-      <PageHeader page="rewind" heading={null} />
-      <Intro />
+      <PageHeader
+        page="rewind"
+        heading="Your past draft"
+        line="Replay one of your drafts with Handcuff picking for you."
+      />
       {seasons === null && <Loading shape="card">Checking which seasons are ready…</Loading>}
       {chosen === null && <Start seasons={seasons} user={user} onChoose={choose} />}
       {!none && user !== "" && chosen === null && (
@@ -111,14 +114,6 @@ export function RewindApp(props: RewindAppProps): JSX.Element {
       )}
       <SiteFooter />
     </div>
-  );
-}
-
-function Intro(): JSX.Element {
-  return (
-    <PageTitle line="Replay one of your past drafts with Handcuff in your seat. Everyone else keeps their real picks, the advice knows only what was known on draft day, and both teams are scored on how the season really went.">
-      Your past draft
-    </PageTitle>
   );
 }
 
@@ -183,8 +178,9 @@ function UserForm(props: {
       class="otl-form otw-form"
       onSubmit={(event) => {
         event.preventDefault();
-        if (!validUsername(value)) {
-          setProblem("Enter your Sleeper username.");
+        const wrong = usernameProblem(value);
+        if (wrong !== null) {
+          setProblem(wrong.message);
           return;
         }
         setProblem("");
@@ -199,7 +195,10 @@ function UserForm(props: {
           spellcheck={false}
           maxLength={40}
           value={value}
-          onInput={(event) => setValue((event.target as HTMLInputElement).value)}
+          // People write their name as "@name"; Sleeper's names have no "@".
+          onInput={(event) =>
+            setValue((event.target as HTMLInputElement).value.replace(/^\s*@/, ""))
+          }
         />
       </label>
       <button type="submit" class="ot-btn" data-kind="primary">

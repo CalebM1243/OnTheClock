@@ -6,6 +6,7 @@ import {
   cleanSetup,
   DEFAULT_SETUP,
   describeSetup,
+  describeShort,
   type LeagueSetup,
 } from "../src/site/league-setup";
 
@@ -19,8 +20,10 @@ const GUILLOTINE: LeagueSetup = {
 
 describe("the settings line", () => {
   it("shows the league's own size and its kind", () => {
-    expect(describeSetup(GUILLOTINE)).toMatch(/^17 teams · guillotine · /);
-    expect(describeSetup({ ...GUILLOTINE, formatName: "" })).not.toContain("guillotine");
+    expect(describeSetup(GUILLOTINE)).toBe("17 teams · guillotine · PPR · 1 QB · snake");
+    // The kind stays before the scoring in the short line, and the lineup is dropped.
+    expect(describeShort(GUILLOTINE)).toBe("17 teams · guillotine · PPR");
+    expect(describeSetup({ ...GUILLOTINE, formatName: "" })).toBe("17 teams · PPR · 1 QB · snake");
   });
 
   it("goes by the pages' size once that was changed", () => {

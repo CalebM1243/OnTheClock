@@ -29,7 +29,7 @@ writeFileSync(join(site, "index.html"), "");
 
 const boardPlayer = (n) => ({
     playerId: `${n}`,
-    name: `Player Number${n}`,
+    name: ["Amon-Ra St. Brown", "Player Number", "Jo Li"][n % 3] + n,
     position: ["QB", "RB", "WR", "TE"][n % 4],
     team: "KC",
     points: 300 - n,
@@ -37,10 +37,10 @@ const boardPlayer = (n) => ({
     valueRank: n,
     overallTier: Math.ceil(n / 4),
     positionTier: 1,
-    adp: n,
+    adp: n + (n % 3) * 9, // "1.02", "2.10": as wide as they get
     adpGap: 0,
     label: null,
-    adpChange: 3,
+    adpChange: null,
     injury: null,
 });
 const BOARD = {
@@ -89,6 +89,22 @@ const PAGES = [
         name: "tier-list",
         path: "board/",
         tap: ".otb-row .ot-tap",
+        // The same facts take the same room (#1433): no row of a tier is higher than another.
+        async act(page) {
+            await page.locator(".otb-row").first().waitFor();
+            const uneven = await page.evaluate(() =>
+                [...document.querySelectorAll(".otb-rows")]
+                    .map((tier) => [
+                        ...new Set(
+                            [...tier.querySelectorAll(".otb-row")]
+                                .filter((row) => row.querySelector(".otb-badge") === null)
+                                .map((row) => Math.round(row.getBoundingClientRect().height)),
+                        ),
+                    ])
+                    .filter((heights) => heights.length > 1),
+            );
+            check(uneven.length === 0, `tier list: rows of one height ${JSON.stringify(uneven)}`);
+        },
         routes: {
             "**/api/v1/board?**": json(BOARD),
             "**/api/v1/board/notes": json([]),
@@ -177,7 +193,11 @@ async function tour(browser, base, spec, device, settings, scheme) {
         await tap.click();
         await sheet.locator("h2").waitFor();
         await page.keyboard.press("Escape");
+        if ((await page.locator("dialog.otv[data-leaving]").count()) === 0)
+            problems.push("the view is gone at once, without leaving");
+        await page.keyboard.press("Escape"); // a second close has nothing left to do
         await sheet.waitFor({ state: "detached" });
+        if (!page.url().includes(spec.path)) problems.push("closing twice left the page");
         if (asked.length > 0) problems.push(`the view asked the server: ${asked[0]}`);
     } catch (error) {
         problems.push(error.message.split("\n")[0]);

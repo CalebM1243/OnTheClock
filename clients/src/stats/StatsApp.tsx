@@ -13,7 +13,7 @@ import { StatsPage } from "./StatsPage";
 import { PageHeader } from "../site/PageHeader";
 import { Loading } from "../league/Loading";
 import { useRewindLinked } from "../rewind/ready";
-import { KeyForm } from "../site/KeyForm";
+import { SignInPage } from "../site/SignInGate";
 import { SiteFooter } from "../ui/SiteNav";
 
 export interface StatsAppProps {
@@ -46,6 +46,9 @@ export function StatsApp(props: StatsAppProps): JSX.Element {
     setAttempt((n) => n + 1);
   };
 
+  if (loaded?.kind === "needs-key")
+    return <SignInPage page="stats" current="stats" wrongKey={loaded.wrongKey} onKey={useKey} />;
+
   return (
     <div class="ots-frame">
       <PageHeader
@@ -53,7 +56,7 @@ export function StatsApp(props: StatsAppProps): JSX.Element {
         line="What the advice would have done in past drafts, and how that was measured."
         hide={rewindLinked ? [] : ["rewind"]}
       />
-      <Body loaded={loaded} onKey={useKey} onRetry={() => setAttempt((n) => n + 1)} />
+      <Body loaded={loaded} onRetry={() => setAttempt((n) => n + 1)} />
       <SiteFooter />
     </div>
   );
@@ -61,13 +64,11 @@ export function StatsApp(props: StatsAppProps): JSX.Element {
 
 function Body(props: {
   readonly loaded: Loaded | null;
-  readonly onKey: (key: string) => void;
   readonly onRetry: () => void;
 }): JSX.Element {
   const { loaded } = props;
   if (loaded === null) return <Loading>Loading the numbers…</Loading>;
   if (loaded.kind === "ok") return <StatsPage board={loaded.board} />;
-  if (loaded.kind === "needs-key")
-    return <KeyForm wrongKey={loaded.wrongKey} onKey={props.onKey} />;
+  if (loaded.kind === "needs-key") return <></>; // the whole page is the sign-in screen
   return <Problem page what="the results" message={loaded.message} onRetry={props.onRetry} />;
 }

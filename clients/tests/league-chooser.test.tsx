@@ -1,5 +1,5 @@
-import { openTab, startOn } from "./more-tabs";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/preact";
+import { addLeague, backable, openTab, startOn } from "./more-tabs";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { TextStore } from "../src/dashboard/remembered";
@@ -54,16 +54,35 @@ function server(listing: () => ReturnType<typeof answer> = () => answer(200, LIS
   return { urls, fetch };
 }
 
+let history = backable();
+
 function view(store: Store, fetch: LeagueFetch, extra: Record<string, unknown> = {}) {
+  history = backable();
   return render(
-    <LeagueApp serverUrl="https://x.test" storage={store} fetch={fetch} now={() => 0} {...extra} />,
+    <LeagueApp
+      serverUrl="https://x.test"
+      storage={store}
+      fetch={fetch}
+      now={() => 0}
+      tabHistory={history}
+      {...extra}
+    />,
   );
+}
+
+/** A first search that finds two leagues or more opens "Your leagues": Back from it, and the
+ * same search lists them to pick from. */
+async function pickList() {
+  await screen.findByRole("heading", { level: 1, name: "Your leagues" });
+  await act(() => history.back("this-week"));
+  fireEvent.click(await screen.findByRole("button", { name: "Find my leagues" }));
+  return screen.findByRole("list", { name: "Your Sleeper leagues" });
 }
 
 async function findLeagues(user = "me") {
   fireEvent.input(screen.getByLabelText("Your Sleeper username"), { target: { value: user } });
   fireEvent.click(screen.getByRole("button", { name: "Find my leagues" }));
-  return screen.findByRole("list", { name: "Your Sleeper leagues" });
+  return pickList();
 }
 
 describe("the paste box", () => {
@@ -232,14 +251,24 @@ describe("choosing a league on the League page", () => {
     view(store, fetch, { tabHistory: startOn("waivers") });
     await waitFor(() => expect(urls.some((u) => u.includes(`/leagues/${ONE}/waivers`))).toBe(true));
     fireEvent.click(screen.getByRole("button", { name: "Switch league" }));
-    await findLeagues();
+    await screen.findByRole("list", { name: "Your leagues" });
     fireEvent.click(screen.getByRole("button", { name: /Chopped/ }));
     await waitFor(() => expect(urls.some((u) => u.includes(`/leagues/${TWO}/waivers`))).toBe(true));
-    // The chooser closed, and focus went back to the button that opened it.
+    // The chooser closed, and focus follows the page that reads the new league (#1204):
+    // its loading line, then its heading, or its error. Never the page body.
     expect(screen.queryByLabelText("Your Sleeper username")).toBeNull();
     await waitFor(() =>
-      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Switch league" })),
+      expect(
+        document.activeElement?.matches("[data-loading], [data-page-heading], [role='alert']"),
+      ).toBe(true),
     );
+  });
+
+  it("the phone's league button says which league it is, then what it does", async () => {
+    const store = new Store();
+    saveChoice(store, { leagueId: ONE, username: "me", name: "Office League" });
+    view(store, server().fetch);
+    await screen.findByRole("button", { name: "Office League. Choose another league" });
   });
 
   it("fills in the name of a league saved without one", async () => {
@@ -344,11 +373,10 @@ describe("review fixes", () => {
     const { urls, fetch } = server();
     view(named(), fetch);
     fireEvent.click(screen.getByRole("button", { name: "Switch league" }));
-    const list = await screen.findByRole("list", { name: "Your Sleeper leagues" });
+    const list = await screen.findByRole("list", { name: "Your leagues" });
     expect(urls.filter((u) => u.includes("/users/me/leagues")).length).toBeGreaterThan(0);
     const marked = (label: RegExp): string | null =>
-      screen.getByRole("button", { name: label }).getAttribute("aria-pressed");
-    expect(list).toBeTruthy();
+      within(list).getByRole("button", { name: label }).getAttribute("aria-pressed");
     expect(marked(/Office League/)).toBe("true");
     expect(marked(/Chopped/)).toBe("false");
   });
@@ -392,7 +420,7 @@ describe("review fixes", () => {
     const field = await screen.findByLabelText("Access key");
     fireEvent.input(field, { target: { value: TOKEN } });
     fireEvent.submit(field.closest("form")!);
-    expect(await screen.findByRole("list", { name: "Your Sleeper leagues" })).toBeTruthy();
+    expect(await pickList()).toBeTruthy();
   });
 
   it("shows the list of the username last searched, not a slower earlier answer", async () => {
@@ -430,7 +458,7 @@ describe("review fixes", () => {
     };
     view(store, fetch);
     // Switch to another league by pasting its link while the name is still being read.
-    fireEvent.click(screen.getByRole("button", { name: "Switch league" }));
+    await addLeague();
     fireEvent.input(screen.getByLabelText("Sleeper league link or number"), {
       target: { value: TWO },
     });

@@ -9,6 +9,8 @@
  */
 import type { JSX } from "preact";
 
+import { YOU } from "../league/names";
+
 /** Fills that carry white letters (4.5:1 or more, see the test), in an order that keeps
  * neighbors apart. No plain red or green: those mean a loss and a gain. */
 export const TEAM_FILLS = [
@@ -64,12 +66,14 @@ export function TeamDisc(props: {
   /** s 28 px (dense tables), m 40 px (lists), l 64 px (the team that leads a page). */
   readonly size?: "s" | "m" | "l";
 }): JSX.Element {
+  // A name marked as the person's own gets the ring without being told.
+  const mine = props.mine ?? props.name.endsWith(YOU);
   return (
     <span
       class={`ots-team ots-team-${props.size ?? "m"}`}
       style={{ "--fill": teamFill(props.team) }}
-      data-letters={teamLetters(props.name)}
-      data-mine={props.mine === true ? "" : undefined}
+      data-letters={teamLetters(mine ? props.name.replace(YOU, "") : props.name)}
+      data-mine={mine ? "" : undefined}
       aria-hidden="true"
     />
   );

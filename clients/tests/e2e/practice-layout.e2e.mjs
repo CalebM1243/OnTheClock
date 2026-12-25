@@ -137,7 +137,9 @@ try {
                 const box = await page.locator(".otp-advised button").boundingBox();
                 await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
                 await page.waitForFunction(
-                    () => document.querySelector(".otp-advised button")?.disabled,
+                    () =>
+                        document.querySelector('.otp-advised button[aria-disabled="true"]') !==
+                        null,
                 );
                 const seen = await buttonOnTop(page);
                 check(

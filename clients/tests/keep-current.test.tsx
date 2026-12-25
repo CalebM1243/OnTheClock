@@ -135,11 +135,11 @@ afterEach(() => {
 });
 
 describe("an open Lineup page reads again (#1001)", () => {
-  it("after an hour asleep, asks once by itself and puts the starter ruled out under Do now", async () => {
+  it("after an hour asleep, asks once by itself and puts the starter ruled out under Fix first", async () => {
     const { state, fetch } = server();
     open(fetch);
     await time(0);
-    expect(screen.queryByText("Do now")).toBeNull();
+    expect(screen.queryByText("Fix first")).toBeNull();
     expect(state.urls.filter((u) => u.includes("/lineup"))).toHaveLength(1);
 
     visibility("hidden");
@@ -149,7 +149,7 @@ describe("an open Lineup page reads again (#1001)", () => {
     visibility("visible");
     await time(0);
     expect(state.urls.filter((u) => u.includes("/lineup"))).toHaveLength(2);
-    expect(screen.getByText("Do now")).toBeTruthy();
+    expect(screen.getByText("Fix first")).toBeTruthy();
     expect(screen.getByText(/Devin Singletary/)).toBeTruthy();
   });
 
@@ -166,13 +166,13 @@ describe("an open Lineup page reads again (#1001)", () => {
     const warning = screen.getByRole("alert").textContent ?? "";
     expect(warning).toContain("Couldn't get a newer lineup.");
     expect(warning).toContain(clockText(START));
-    expect(screen.queryByText("Do now")).toBeNull(); // old lineup still on screen
+    expect(screen.queryByText("Fix first")).toBeNull(); // old lineup still on screen
     expect(screen.getByRole("heading", { name: "Week 16 lineup" })).toBeTruthy();
     await time(5_000); // second try, refused too
     expect(screen.getByRole("alert")).toBeTruthy();
     await time(15_000); // third try, answered
     expect(screen.queryByRole("alert")).toBeNull();
-    expect(screen.getByText("Do now")).toBeTruthy();
+    expect(screen.getByText("Fix first")).toBeTruthy();
   });
 
   it("keeps the lineup when Refresh finds the server unreachable", async () => {
@@ -206,7 +206,7 @@ describe("an open Lineup page reads again (#1001)", () => {
     await act(() => release(answer(200, RULED_OUT)));
     await time(0);
     expect(document.querySelector(".otl-freshness")).toBeNull();
-    expect(screen.getByText("Do now")).toBeTruthy();
+    expect(screen.getByText("Fix first")).toBeTruthy();
   });
 
   it("sends nothing after 30 seconds away, and nothing while hidden for an hour", async () => {
@@ -248,13 +248,39 @@ describe("an open Lineup page reads again (#1001)", () => {
     expect(state.urls.filter((u) => u.includes("/lineup"))).toHaveLength(2);
   });
 
+  const about = (): string => document.querySelector(".ots-about summary")?.textContent ?? "";
+
   it("counts the age up each minute", async () => {
     const { fetch } = server();
     open(fetch);
     await time(0);
-    expect(screen.getByText("About these numbers · updated just now")).toBeTruthy();
+    expect(about()).toBe("About these numbers · updated just now");
     await time(MIN + 100);
-    expect(screen.getByText("About these numbers · updated 1 min ago")).toBeTruthy();
+    expect(about()).toBe("About these numbers · updated 1 min ago");
+  });
+
+  it("says beside Refresh that it is checking, then for a minute that it has", async () => {
+    let release: (a: ReturnType<typeof answer>) => void = () => undefined;
+    let calls = 0;
+    const fetch: LeagueFetch = (url) => {
+      if (url.includes("/waivers")) return Promise.resolve(answer(404));
+      calls += 1;
+      if (calls === 1) return Promise.resolve(answer(200, BASE));
+      return new Promise((resolve) => (release = resolve));
+    };
+    open(fetch);
+    await time(0);
+    const refresh = screen.getByRole("button", { name: "Refresh" });
+    fireEvent.click(refresh);
+    await time(0);
+    expect(about()).toBe("About these numbers · checking for news");
+    expect(refresh.getAttribute("data-busy")).toBe("true");
+    await act(() => release(answer(200, BASE)));
+    await time(0);
+    expect(about()).toBe("About these numbers · checked just now");
+    expect(refresh.getAttribute("data-busy")).toBe("false");
+    await time(MIN + 100);
+    expect(about()).toMatch(/^About these numbers · updated \d+ min ago$/);
   });
 
   it("never lets an answer for the league before a switch land on the new one", async () => {
@@ -347,6 +373,8 @@ describe("the Waivers tab keeps current too (#1001)", () => {
     const fetch: LeagueFetch = (url) => {
       // The draft gate's own state read is not a Waivers read.
       if (url.includes("/format")) return Promise.resolve(answer(200, { status: "in_season" }));
+      // Nor are the lists of leagues, counted quietly after a while.
+      if (!url.includes("/waivers")) return Promise.resolve(answer(404, {}));
       calls += 1;
       return down ? Promise.reject(new Error("offline")) : Promise.resolve(answer(200, ADVICE));
     };

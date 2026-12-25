@@ -309,3 +309,21 @@ def test_the_real_sleeper_reader_passes_the_leagues_name() -> None:
 
     service.client.get_raw = named_league  # type: ignore[method-assign]
     assert _lineup(service).league_name == "The Name"
+
+
+def test_a_tap_on_two_leagues_opens_your_leagues(store: PushStore) -> None:  # noqa: F811
+    world = world_of(store)
+    world.watch("1", named("Alpha"))
+    world.watch("2", named("Beta"))
+    world.run_to(SUNDAY)
+    assert world.sent
+    assert all(s["url"] == "/app/league/#leagues" for s in world.sent)
+
+
+def test_of_two_leagues_the_one_with_nothing_to_do_does_not_count(store: PushStore) -> None:  # noqa: F811
+    world = world_of(store)
+    world.watch("1", named("Alpha"))
+    world.watch("2", named("Beta", fine()))
+    world.run_to(SUNDAY)
+    assert world.sent
+    assert all(s["url"] == "/app/league/#lineup/sleeper/1/someone" for s in world.sent)

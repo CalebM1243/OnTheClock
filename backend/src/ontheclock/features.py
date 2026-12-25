@@ -54,6 +54,7 @@ class Feature:
 
 STAND_IN: Final = "stand_in"
 EXPERT_MIX: Final = "expert_mix"
+GAME_CLOCK: Final = "game_clock"
 
 FEATURES: Final[dict[str, Feature]] = {
     feature.name: feature
@@ -73,6 +74,12 @@ FEATURES: Final[dict[str, Feature]] = {
             "through; ``off`` here stops the mix for everyone, whatever that says.",
             widest="owner",
             default="owner",
+        ),
+        Feature(
+            GAME_CLOCK,
+            "The real score and game clock beside players whose game is on (#1501).",
+            widest="all",
+            default="all",
         ),
     )
 }

@@ -229,7 +229,21 @@ describe("the Lineup tab's words", () => {
   it("shows changes in the chance in points of percent", () => {
     expect(chanceChange(0.04)).toBe("win chance +4%");
     expect(chanceChange(-0.005)).toBe("win chance −0.5%");
-    expect(chanceChange(0.0001)).toBe("win chance unchanged");
+    // Under half a point says nothing about the choice (issue #1530).
+    expect(chanceChange(0.0001)).toBe("this week");
+  });
+
+  it.each([
+    [0.001, "this week"],
+    [-0.001, "this week"],
+    [0.003, "this week"],
+    [-0.0049, "this week"],
+    [0.005, "win chance +0.5%"],
+    [-0.005, "win chance −0.5%"],
+    [0.007, "win chance +0.7%"],
+    [-0.01, "win chance −1%"],
+  ])("says %f as %s", (change, words) => {
+    expect(chanceChange(change)).toBe(words);
   });
 
   it("writes a range below zero with a word, so the signs don't run together", () => {
@@ -243,7 +257,7 @@ describe("the Lineup tab's words", () => {
     const text = view(LINEUP);
     const order = [
       "31% to win this week. 42% once you make the 2 lineup changes.",
-      "Do now",
+      "Fix first",
       "Fix RB: Hurt Back",
       "Fill K: the spot is empty",
       "No one on your bench",
@@ -265,7 +279,7 @@ describe("the Lineup tab's words", () => {
     const text = view(QUIET);
     expect(text).toContain("your best chance to win.");
     expect(text).toContain("already has the most projected points");
-    expect(text).not.toContain("Do now");
+    expect(text).not.toContain("Fix first");
     expect(text).not.toContain("once you make");
   });
 
@@ -290,7 +304,7 @@ describe("the Lineup tab's words", () => {
     const upside = { ...LINEUP.upside!, kind: "safer" as const };
     const text = view({ ...LINEUP, upside, oddsIfTheyFix: 0.28 });
     expect(text).toContain("Play it safer");
-    expect(text).toContain("28% if they fill their gap.");
+    expect(text).toContain("28% if both lineups are fixed.");
   });
 
   it("says changes stand alone only when there are several and one moves somebody", () => {
@@ -338,7 +352,7 @@ describe("the Lineup tab's words", () => {
     };
     const best = [{ slot: "RB", player: played }];
     const text = view({ ...LINEUP, live, best });
-    expect(text).toMatch(/LiveLittle Lambs14\.2.*Rams38\.2/);
+    expect(text).toMatch(/Behind by 24\.0Little Lambs14\.2.*Rams38\.2/);
     expect(text).toContain("1 of yours and 2 of theirs left.");
     expect(text).toContain("these odds are rough");
     expect(text).toContain("You trail by 24.0 with 1 of your players left.");
@@ -364,6 +378,40 @@ describe("the Lineup tab's words", () => {
     expect(text).toContain("5 of yours and 5 of theirs left.");
     expect(text).toContain("The odds leave out games that began after ESPN was read.");
     expect(standingText(stale)).toBeNull();
+  });
+
+  it("says it on a phone in the tag and under About, not in the card (#1716)", () => {
+    vi.stubGlobal("matchMedia", () => ({
+      matches: false,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    const live = {
+      points: 14,
+      opponentPoints: 9,
+      left: 5,
+      opponentLeft: 5,
+      rough: false,
+      unscored: true,
+      ended: false,
+      known: true,
+      asOf: "2026-12-23T13:10:00Z",
+    };
+    view({ ...LINEUP, live });
+    const card = document.querySelector(".otl-match")!;
+    expect(card.querySelector(".otl-stage [aria-hidden]")?.textContent).toMatch(/^Scores from /);
+    expect(card.textContent).not.toContain("The odds leave out");
+    expect([...card.querySelectorAll("p")].map((p) => p.textContent).join()).not.toContain(
+      "Games have started",
+    );
+    expect(document.body.textContent).toContain("Games have started since ESPN was read (");
+    // Nothing had scored at the read: the same, in words that don't call them scores.
+    cleanup();
+    view({ ...LINEUP, live: { ...live, points: 0, opponentPoints: 0, known: false } });
+    const tag = document.querySelector(".otl-match .otl-stage [aria-hidden]");
+    expect(tag?.textContent).toMatch(/^Last read /);
+    expect(document.body.textContent).toContain("Games have started since ESPN was read (");
+    vi.unstubAllGlobals();
   });
 
   it("says games ended since the visit, with no margin beside the old scores", () => {
@@ -489,7 +537,7 @@ describe("a guillotine league", () => {
     const text = view(SURVIVING);
     const order = [
       "93% to survive this week. 97% once you make the 2 lineup changes.",
-      "Do now",
+      "Fix first",
       "can end your season",
       "survival chance +8%",
       "Changes to make",
@@ -520,7 +568,7 @@ describe("a guillotine league", () => {
 
   it("adds what happens if rivals fill their gaps", () => {
     const survive = { ...SURVIVING.survive!, chanceIfTheyFix: 0.9 };
-    expect(view({ ...SURVIVING, survive })).toContain("90% if rivals fill their gaps.");
+    expect(view({ ...SURVIVING, survive })).toContain("90% if every lineup is fixed.");
     cleanup();
     expect(view({ ...SURVIVING, survive, holes: [], changes: [] })).toContain(
       "90% if rivals fill their gaps.",
