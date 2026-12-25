@@ -321,6 +321,52 @@
     "title": "AllOut",
     "type": "object"
    },
+   "AroundOut": {
+    "additionalProperties": false,
+    "description": "The league's games this week, once the first NFL game has kicked off.",
+    "properties": {
+     "asOf": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Asof"
+     },
+     "games": {
+      "items": {
+       "$ref": "#/components/schemas/LeagueGameOut"
+      },
+      "title": "Games",
+      "type": "array"
+     },
+     "idle": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Idle",
+      "type": "array"
+     },
+     "ranked": {
+      "items": {
+       "$ref": "#/components/schemas/TeamScoreOut"
+      },
+      "title": "Ranked",
+      "type": "array"
+     }
+    },
+    "required": [
+     "games",
+     "ranked",
+     "idle"
+    ],
+    "title": "AroundOut",
+    "type": "object"
+   },
    "Auction": {
     "additionalProperties": false,
     "properties": {
@@ -4535,6 +4581,23 @@
     "title": "LeagueFormat",
     "type": "object"
    },
+   "LeagueGameOut": {
+    "additionalProperties": false,
+    "properties": {
+     "first": {
+      "$ref": "#/components/schemas/TeamScoreOut"
+     },
+     "second": {
+      "$ref": "#/components/schemas/TeamScoreOut"
+     }
+    },
+    "required": [
+     "first",
+     "second"
+    ],
+    "title": "LeagueGameOut",
+    "type": "object"
+   },
    "LeagueIn": {
     "additionalProperties": false,
     "properties": {
@@ -5028,6 +5091,17 @@
    "LineupOut": {
     "additionalProperties": false,
     "properties": {
+     "around": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/AroundOut"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "x-omitted": true
+     },
      "autoSubs": {
       "items": {
        "$ref": "#/components/schemas/AutoSubOut"
@@ -10429,6 +10503,49 @@
     "title": "TeamReport",
     "type": "object"
    },
+   "TeamScoreOut": {
+    "additionalProperties": false,
+    "properties": {
+     "left": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Left"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "points": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Points"
+     },
+     "teamId": {
+      "title": "Teamid",
+      "type": "string"
+     }
+    },
+    "required": [
+     "teamId",
+     "name",
+     "points",
+     "left"
+    ],
+    "title": "TeamScoreOut",
+    "type": "object"
+   },
    "TeamState": {
     "additionalProperties": false,
     "properties": {
@@ -11762,6 +11879,19 @@
       ],
       "title": "Bid"
      },
+     "claimRuns": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Claimruns",
+      "x-omitted": true
+     },
      "drop": {
       "anyOf": [
        {
@@ -11887,6 +12017,17 @@
       "title": "Projected",
       "type": "number"
      },
+     "shown": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/WaiverShown"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "x-omitted": true
+     },
      "statusChanged": {
       "default": false,
       "title": "Statuschanged",
@@ -11928,6 +12069,32 @@
     "title": "WaiverPlayer",
     "type": "object"
    },
+   "WaiverShown": {
+    "additionalProperties": false,
+    "description": "This week's number as the Lineup tab shows it: ``projected`` and ``counted`` as\non :class:`WaiverPlayer`.",
+    "properties": {
+     "counted": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Counted"
+     },
+     "projected": {
+      "title": "Projected",
+      "type": "number"
+     }
+    },
+    "required": [
+     "projected"
+    ],
+    "title": "WaiverShown",
+    "type": "object"
+   },
    "WaiverStream": {
     "additionalProperties": false,
     "description": "A defense worth swapping in for this week only, by the betting line.",
@@ -11966,6 +12133,19 @@
        }
       ],
       "title": "Bid"
+     },
+     "claimRuns": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Claimruns",
+      "x-omitted": true
      },
      "current": {
       "anyOf": [

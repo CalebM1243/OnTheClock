@@ -11,6 +11,7 @@ from datetime import datetime
 from fastapi import FastAPI
 
 from ontheclock.adapters.espn.mapping import LINEUP_SLOTS
+from ontheclock.lineups.around import espn_games
 from ontheclock.lineups.league import EMPTY, Knockout, LineupTeam, LineupWeek
 from ontheclock.trades.store import CallerLeagues
 from ontheclock.waivers.elimination import elimination_state, is_guillotine
@@ -70,6 +71,11 @@ def keep_espn_week(
         week = espn_week(snapshot, read_at, statuses, byes, games, sleeper)
     except ValueError:
         return
+    alive = None
+    if is_guillotine(snapshot):
+        state = elimination_state(snapshot)
+        alive = frozenset(() if state is None else (str(t.team_id) for t in state.alive))
+    week = replace(week, around=espn_games(snapshot, read_at, alive=alive))
     get_lineup_store_of(app).put(caller, league_id, week, age=age)
 
 

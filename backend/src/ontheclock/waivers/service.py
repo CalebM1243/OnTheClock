@@ -34,7 +34,13 @@ from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.domain.models import ScoringSettings
 from ontheclock.inseason.seasons import finite_numbers
 from ontheclock.sessions.tasks import looked_at
-from ontheclock.waivers.addable import Add, add_now_first, sleeper_addable, sunday_played
+from ontheclock.waivers.addable import (
+    Add,
+    add_now_first,
+    sleeper_addable,
+    sleeper_claim_runs,
+    sunday_played,
+)
 from ontheclock.waivers.elimination_sleeper import (
     SleeperElimination,
     elimination_state,
@@ -518,6 +524,41 @@ class WaiverService:
             if p not in players and pl.position is not None
         }
         return players, numbers.read_at, outlook, unseated, numbers.source
+
+    async def shown_numbers(
+        self,
+        league_id: str,
+        season: int | None,
+        week: int,
+        *,
+        lines: GameLines | None = None,
+        owner: bool = False,
+    ) -> dict[str, LivePlayer]:
+        """The players whose number this week the Lineup tab shows as the average, as it
+        shows them, for pages that print it beside advice made from Sleeper's alone
+        (issue #1470). For display only. Empty when the average is off or ESPN's week
+        isn't already held. Never raises."""
+        average = self._average
+        if average is None or season is None or not average.held(str(season), week):
+            return {}
+        try:
+            league = obj(await self._client.get_raw(f"/league/{league_id}"))
+            numbers = await self._numbers(str(season), week, owner=owner)
+            if numbers.stand_in is not None:
+                return {}
+            scoring = finite_numbers(league.get("scoring_settings"))
+            table = league_scoring(
+                scoring.get("rec", 0.0), scoring.get("bonus_rec_te", 0.0), table=scoring
+            )
+            players = await self._players_of(numbers, str(season), week, table)
+            players = await average.apply(
+                players, numbers.this_week.rows, str(season), week, table, held_only=True
+            )
+            players = await self._doubted(players, numbers, str(season), week, lines)
+        except (AdapterError, ValueError) as exc:  # an extra: Sleeper's number stays
+            _log.warning("the averaged numbers can't be shown (%s)", type(exc).__name__)
+            return {}
+        return {key: player for key, player in players.items() if player.averaged}
 
     async def season_rows(self, season: str, *, owner: bool = False) -> list[SleeperStatRow]:
         """The season projections (the copy kept for advice). ``owner``: as for
@@ -1135,6 +1176,31 @@ class WaiverService:
         listed = {p for r in rosters if isinstance(r, dict) for p in _players(r)}
         states.update({p: Add.UNKNOWN for p in states.keys() & listed})
         return states, add_now_first(now, this), sunday_played(now, this)
+
+    async def claim_runs(
+        self, league_id: str, advice: LiveAdvice, lines: GameLines
+    ) -> dict[str, datetime]:
+        """When a claim for each player ``advice`` suggests runs, where that is sure
+        (:func:`~ontheclock.waivers.addable.sleeper_claim_runs`). It only adds a time to
+        the page, so an unreadable extra leaves it out."""
+        pool = advice.stream_pool
+        named = [m.add for m in advice.moves] + ([] if pool is None else list(pool.free))
+        teams = {p.player_id: p.team for p in named if advice.addable.get(p.player_id) == Add.CLAIM}
+        if not teams or advice.season is None:
+            return {}
+        numbers = range(max(1, advice.week - 1), advice.week + 1)
+        games = [await lines.week(advice.season, n) for n in numbers]
+        try:
+            league = obj(await self._client.get_raw(f"/league/{league_id}"))
+            moves = [await self._transactions(league_id, n) for n in numbers]
+        except AdapterError:
+            return {}
+        settings = finite_numbers(league.get("settings"))
+        weeks = [w for w in games if w is not None]
+        if len(weeks) < len(games) or any(m is None for m in moves):
+            return {}
+        transactions = [move for found in moves if found is not None for move in found]
+        return sleeper_claim_runs(teams, settings, transactions, weeks, lines.now())
 
     async def _transactions(self, league_id: str, week: int) -> list[object] | None:
         key = (league_id, week)
