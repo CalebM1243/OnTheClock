@@ -168,6 +168,14 @@ describe("the Waivers tab", () => {
     expect(text()).not.toMatch(/all season/i);
   });
 
+  it("says a defender is not rated, never 0.0", () => {
+    const linebacker = { ...HURT, playerId: "9001", name: "Andrew Backer", projected: 0 };
+    waivers({ ...OFF, alerts: [], roster: [{ ...linebacker, position: "LB", unrated: true }] });
+    expect(text()).toContain("Andrew Backer");
+    expect(text()).toContain("not rated");
+    expect(text()).not.toContain("0.0");
+  });
+
   it("says only that there is no injury news on a quiet week", () => {
     waivers({ ...OFF, alerts: [] });
     expect(text()).toContain("No injury news on your roster.");

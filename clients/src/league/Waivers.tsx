@@ -745,7 +745,11 @@ function RosterSection(props: { readonly advice: WaiverAdvice }): JSX.Element {
                 ]}
               />
             </span>{" "}
-            <Figure>{shownPoints(player).toFixed(1)}</Figure>
+            {player.unrated === true ? (
+              <span class="otl-team-sub">not rated</span>
+            ) : (
+              <Figure>{shownPoints(player).toFixed(1)}</Figure>
+            )}
           </li>
         ))}
       </ul>

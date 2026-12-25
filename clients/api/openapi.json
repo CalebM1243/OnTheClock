@@ -13654,6 +13654,12 @@
       ],
       "title": "Team"
      },
+     "unrated": {
+      "default": false,
+      "title": "Unrated",
+      "type": "boolean",
+      "x-omitted": true
+     },
      "updatedAt": {
       "anyOf": [
        {

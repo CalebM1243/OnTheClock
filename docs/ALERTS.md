@@ -334,6 +334,9 @@ Monday, after the last game of week 11." A tap opens the league's **Trades** tab
   keeper leagues get it.
 * A Sleeper league is read at most once in three hours, and only in the days the message could
   be due; an ESPN league once a day and when its message comes due.
+* **A few leagues at a time.** A check asks Sleeper for about ten leagues (a twelfth of the
+  leagues if that is more) and the next goes on from there, so a restart doesn't hold up the
+  pages people open that minute. A message can come up to an hour after noon.
 
 The code is `backend/src/ontheclock/alerts_push/deadline_day.py`.
 

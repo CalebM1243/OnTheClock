@@ -35,7 +35,7 @@ from ontheclock.adapters.espn.projections import EspnProjections
 from ontheclock.adapters.sleeper import reading_fresh
 from ontheclock.adapters.sleeper.seasons import GUILLOTINE_TYPE, obj
 from ontheclock.api.espn import _body, _parse
-from ontheclock.api.listed import listed_players, with_names
+from ontheclock.api.listed import listed_players, with_defenders, with_names
 from ontheclock.api.over_roster import OverRosterOut, over_roster_out
 from ontheclock.api.security import Caller, limit_client, require_token
 from ontheclock.api.turns import TooManyWaiting, places_of, turns_of
@@ -149,6 +149,9 @@ class WaiverPlayer(DomainModel):
     )
     """Sleeper: the numbers to print for this week, where the Lineup tab's average of
     Sleeper's and ESPN's differs from ``projected``. Advice never uses them."""
+    unrated: bool = Field(default=False, exclude_if=lambda v: not v, json_schema_extra=OMITTED)
+    """Your roster, a league that starts individual defenders: a player we have no numbers
+    for; ``projected`` is 0 and means nothing."""
 
 
 AddState = Literal["now", "claim", "no", "unknown"]
@@ -789,6 +792,14 @@ async def league_place(request: Request) -> AsyncIterator[None]:
         yield
 
 
+def _unrated_roster(out: WaiverAdvice) -> WaiverAdvice:
+    """``out`` with each rostered player we have no position, and so no numbers, for marked."""
+    roster = [
+        p if p.position is not None else p.model_copy(update={"unrated": True}) for p in out.roster
+    ]
+    return out.model_copy(update={"roster": roster})
+
+
 @router.get(
     "/sleeper/leagues/{league_id}/waivers",
     response_model=WaiverAdvice,
@@ -826,6 +837,9 @@ async def league_waivers(
         out = out.without_adds() if await service.adds_off(league_id) else out
         if notes := news_notes(service, advice.season, advice.week):
             out = out.model_copy(update={"notes": notes})
+        if out.has_defenders and advice.season is not None:
+            out = _unrated_roster(out)
+            out = with_defenders(out, await service.defenders(str(advice.season), advice.week))
         return with_names(out, listed_players(request.app))
     except NotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc

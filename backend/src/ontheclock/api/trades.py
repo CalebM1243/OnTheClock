@@ -39,7 +39,7 @@ from ontheclock.adapters.errors import (
     PlatformUnavailableError,
     UnexpectedPayloadError,
 )
-from ontheclock.api.listed import listed_players, with_names
+from ontheclock.api.listed import listed_players, with_defenders, with_names
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.turns import places_of
 from ontheclock.api.waivers import (
@@ -423,6 +423,7 @@ async def sleeper_trade_league(
     out = await asyncio.to_thread(league_out, league)
     if notes := news_notes(service.waivers, league.season, league.week):
         out = out.model_copy(update={"notes": _for_a_trade(notes)})
+    out = await _with_defender_places(request, league, out)
     return with_names(out, listed_players(request.app))
 
 
@@ -439,7 +440,16 @@ async def sleeper_trade_analysis(
 ) -> TradeAnalysisOut:
     league = await _sleeper_league(service, league_id, None, owner=feature_on(request, STAND_IN))
     out = await _analyze(request.app, league, body)
+    out = await _with_defender_places(request, league, out)
     return with_names(out, listed_players(request.app))
+
+
+async def _with_defender_places[T](request: Request, league: TradeLeague, out: T) -> T:
+    """Sleeper says where each defender plays, in a league that starts some."""
+    if IDP_SLOTS.isdisjoint(league.seats):
+        return out
+    found = await get_waivers(request).defenders(str(league.season), league.week)
+    return with_defenders(out, found)
 
 
 # ----------------------------------------------------------------- trade ideas

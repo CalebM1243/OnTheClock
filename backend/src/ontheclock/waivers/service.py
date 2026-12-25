@@ -49,6 +49,7 @@ from ontheclock.waivers.addable import (
     sunday_played,
 )
 from ontheclock.waivers.advice_inputs import AdviceInputs
+from ontheclock.waivers.defenders import Defender, defenders_in
 from ontheclock.waivers.elimination_sleeper import (
     SleeperElimination,
     elimination_state,
@@ -133,6 +134,9 @@ holding an answer up for (the client alone can retry for half a minute)."""
 TRENDING_RETRY_SECONDS = 5 * 60.0
 """After a failed read, how long requests go without asking Sleeper again."""
 WEEKLY_READ_SECONDS = 8.0
+DEFENDER_RETRY_SECONDS = 60.0
+"""After a failed read of the defenders, how long until it is tried again: the pages that
+ask for them don't each wait for a source that isn't answering."""
 """The longest an answer waits for this season's weekly stats, all weeks together. Weeks
 read before the time ran out are kept, so a slow first read finishes over later asks."""
 WEEKLY_RETRY_SECONDS = 60.0
@@ -357,6 +361,9 @@ class WaiverService:
         """The Wednesday forecast (#723), for the owner's account only."""
         self._monotonic = monotonic
         self._clock = clock
+        self._defenders: dict[tuple[str, int], tuple[float, dict[str, Defender]]] = {}
+        self._defenders_failed = float("-inf")
+        self._defender_lock = asyncio.Lock()
         self._kept: dict[tuple[str, int], _Kept] = {}
         self._locks: dict[tuple[str, int], asyncio.Lock] = {}
         self._not_whole: dict[tuple[str, int], tuple[float, str]] = {}
@@ -637,6 +644,34 @@ class WaiverService:
             return held
         saved = await stand_in.kept_season_rows(season)
         return None if saved is None else _Kept(saved, self._clock(), self._monotonic())
+
+    async def defenders(self, season: str, week: int) -> Mapping[str, Defender]:
+        """This week's defensive players by id, one copy for everybody, read again as often
+        as the projections are. Empty when it can't be read: the pages are then as they
+        are without it."""
+        if not season.isdecimal():
+            return {}
+        async with self._defender_lock:
+            kept = self._defenders.get((season, week))
+            kickoffs = await self._week_times(self._lines, int(season), week)
+            max_age = refresh_seconds(news_window(self._clock(), kickoffs=kickoffs))
+            if kept is not None and self._monotonic() - kept[0] < max_age:
+                return kept[1]
+            if self._monotonic() - self._defenders_failed < DEFENDER_RETRY_SECONDS:
+                return {} if kept is None else kept[1]
+            try:
+                rows = await asyncio.wait_for(
+                    self._client.get_week_defenders(season, week), WEEKLY_READ_SECONDS
+                )
+            except (AdapterError, ValueError, TimeoutError) as exc:
+                _log.warning("the defenders can't be read (%s)", type(exc).__name__)
+                self._defenders_failed = self._monotonic()
+                if kept is not None and self._monotonic() - kept[0] < STALE_FALLBACK_SECONDS:
+                    return kept[1]
+                return {}
+            found = defenders_in(rows)
+            self._defenders[(season, week)] = (self._monotonic(), found)
+            return found
 
     async def _week_times(
         self, lines: GameLines | None, season: int, week: int

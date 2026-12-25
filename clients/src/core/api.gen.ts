@@ -2533,6 +2533,7 @@ export interface WaiverPlayer {
   readonly shown?: WaiverShown;
   readonly statusChanged: boolean;
   readonly team: string | null;
+  readonly unrated?: boolean;
   readonly updatedAt: string | null;
 }
 

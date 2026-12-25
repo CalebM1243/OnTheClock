@@ -50,7 +50,7 @@ import {
   type Remembered,
   type TextStore,
 } from "./remembered";
-import { signOutHere } from "../site/sign-out";
+import { signOutHere, STILL_SIGNED_IN } from "../site/sign-out";
 import { SIGNED_IN_NOTE } from "../site/signed-in-note";
 import { liveBoard } from "./live-board";
 import { keepScreenOn } from "./wakelock";
@@ -74,6 +74,8 @@ export interface Account {
   readonly google: boolean;
   readonly signedIn: boolean;
   readonly email: string | null;
+  /** A sign-out the server never heard: the session is still open. */
+  readonly stillIn?: boolean;
 }
 
 export interface AppProps {
@@ -215,6 +217,12 @@ function Who(props: {
         <button type="button" class="otd-link" onClick={props.onSignOut}>
           Sign out
         </button>
+        {account.stillIn && (
+          <span class="otd-problem" role="alert">
+            {" "}
+            {STILL_SIGNED_IN}
+          </span>
+        )}
       </p>
     );
   }
@@ -524,14 +532,36 @@ function useAccount(
 
 type AccountChange = (was: Account | null | undefined) => Account | null | undefined;
 
-/** End the session at the server, then show the page signed out (whatever it said). */
+/** End the session at the server, then show the page signed out. A session the server
+ * never ended stays shown, with why, so it can be tried again. */
 async function signOutThen(
   signOut: AppProps["signOut"],
   store: TextStore,
   setAccount: (change: AccountChange) => void,
 ): Promise<void> {
-  await signOutHere(store, async () => signOut?.());
-  setAccount((was) => (was ? { ...was, signedIn: false, email: null } : was));
+  const ended = await signOutHere(store, async () => signOut?.());
+  setAccount((was) => {
+    if (!was) return was;
+    return ended ? { ...was, signedIn: false, email: null } : { ...was, stillIn: true };
+  });
+}
+
+/** Signing out of this page. `left` counts it: the form starts empty again, with nothing
+ * of the person who left (their key and drafts are in this page's memory too). */
+function useSignOut(
+  props: AppProps,
+  setAccount: Parameters<typeof signOutThen>[2],
+  setRemembered: (next: Remembered) => void,
+): { readonly left: number; readonly signOut: () => void } {
+  const [left, setLeft] = useState(0);
+  const signOut = (): void => {
+    void signOutThen(props.signOut, props.storage, setAccount).then(() => {
+      // Read back without saving: what was cleared stays cleared.
+      setRemembered(loadRemembered(props.storage));
+      setLeft((n) => n + 1);
+    });
+  };
+  return { left, signOut };
 }
 
 /** What is remembered once the draft is followed under the id `to`, as the team in
@@ -735,7 +765,7 @@ export function openPractice(offer: ByHandOffer): void {
 function useRemembered(
   store: TextStore,
   named: string | null,
-): [Remembered, (next: Remembered) => void] {
+): [Remembered, (next: Remembered) => void, (next: Remembered) => void] {
   const [remembered, setRemembered] = useState(() => {
     const loaded = loadRemembered(store);
     return named === null ? loaded : { ...loaded, draftId: named };
@@ -744,7 +774,7 @@ function useRemembered(
     setRemembered(next);
     saveRemembered(store, next, remembered);
   };
-  return [remembered, update];
+  return [remembered, update, setRemembered];
 }
 
 /** How the panel asks the server for a name past an auction sheet's first players. An
@@ -795,12 +825,13 @@ const useNamed = (address: AppProps["draftFromAddress"]) =>
 export function App(props: AppProps): JSX.Element {
   const store = useMemo(() => new DraftStore(), []);
   const named = useNamed(props.draftFromAddress);
-  const [remembered, update] = useRemembered(props.storage, named);
+  const [remembered, update, setRemembered] = useRemembered(props.storage, named);
   // Only a draft named in the address is followed by itself: a sent link should just work.
   const [following, setFollowing] = useState(named !== null);
   const [client, setClient] = useState<ClientLike | null>(null);
   const [account, setAccount] = useAccount(props.loadAccount);
   const opened = useRef(0); // channels opened: a late answer about an earlier one is dropped
+  const { left, signOut } = useSignOut(props, setAccount, setRemembered);
   const draftId = remembered.draftId;
   const slot = draftId === null ? null : (remembered.slots[draftId] ?? null);
   const tags = useTags(props.loadTags, following ? remembered.token : null);
@@ -825,6 +856,7 @@ export function App(props: AppProps): JSX.Element {
   if (!following || draftId === null) {
     return (
       <Setup
+        key={left}
         serverUrl={props.serverUrl}
         storage={props.storage}
         readFeeds={props.readFeeds}
@@ -835,7 +867,7 @@ export function App(props: AppProps): JSX.Element {
         }}
         remembered={remembered}
         account={account}
-        onSignOut={() => void signOutThen(props.signOut, props.storage, setAccount)}
+        onSignOut={signOut}
         readLeague={props.readLeague}
         leagueId={props.leagueId ?? null}
         pasted={pastedNumber(props.pasteFromAddress)}
