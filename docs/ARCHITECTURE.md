@@ -178,6 +178,11 @@ far the computer's clock runs ahead (the smallest of the last five, which counts
 least), and a fast or slow PC clock neither hides the card early nor skews the count.
 The phone does the same with the server's `sentAt` in place of `last_action_at`.
 
+**Waiting for the start.** A draft that has not started is read once a minute. From 5
+minutes before its start time until 60 minutes after it, the draft alone is read every 5
+seconds, so the start is noticed at once; the traded picks and league stay at once a minute.
+A draft with no start time, or one days past it, stays at once a minute.
+
 All told, at most about 54 calls a minute per draft against Sleeper's limit of 1,000 a
 minute per IP, which with the default budget (600 a minute, 70% of it for live drafts)
 means 7 drafts followed at once *that the server reads itself*. A draft the extension feeds (it reads

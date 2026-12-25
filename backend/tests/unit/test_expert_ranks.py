@@ -369,7 +369,7 @@ async def test_switched_off_the_rows_and_payload_are_the_stores_own() -> None:
 
 async def test_switched_on_a_draft_is_advised_on_the_mix() -> None:
     advice = await mixed_service(rankings(ORDER))
-    inputs = await advice.inputs(Followed().session)
+    inputs = await advice.inputs(Followed().session, owner=True)
     assert points(inputs.payload.rows) == pytest.approx(MIXED)
     used = inputs.payload.expert_ranks
     assert used is not None
@@ -377,7 +377,7 @@ async def test_switched_on_a_draft_is_advised_on_the_mix() -> None:
     assert used.scraped == SCRAPED
     assert used.weight == 0.25
     # The same rows and ranks are one payload, with a stamp the raw one does not have.
-    again = await advice.inputs(Followed().session)
+    again = await advice.inputs(Followed().session, owner=True)
     assert again.payload.stamp == inputs.payload.stamp
     raw = await inputs.store.payload("2027")
     assert raw.stamp != inputs.payload.stamp
@@ -390,7 +390,7 @@ async def test_switched_on_a_draft_is_advised_on_the_mix() -> None:
 async def test_the_saved_copy_is_sleepers_own(tmp_path: Any) -> None:
     kept = KeptCopies(tmp_path)
     advice = await mixed_service(rankings(ORDER), kept=kept)
-    await advice.inputs(Followed().session)
+    await advice.inputs(Followed().session, owner=True)
     await advice.close()  # waits for the copy being written
     saved = kept.load_projections("2027")
     assert saved is not None
@@ -416,7 +416,7 @@ async def test_without_current_ranks_it_is_sleeper_alone_and_says_why(
         else STAT_ROWS.validate_python([row(f"k{n}", "K", 100.0 - n) for n in range(12)])
     )
     advice = await mixed_service(answer, today=today, sleeper=Sleeper(rows))
-    payload = (await advice.inputs(Followed().session)).payload
+    payload = (await advice.inputs(Followed().session, owner=True)).payload
     assert payload.rows == tuple(rows)
     used = payload.expert_ranks
     assert used is not None
@@ -428,7 +428,7 @@ async def test_without_current_ranks_it_is_sleeper_alone_and_says_why(
 async def test_ranks_just_old_enough_are_used() -> None:
     today = date.fromordinal(SCRAPED.toordinal() + MAX_AGE_DAYS)
     advice = await mixed_service(rankings(ORDER), today=today)
-    used = (await advice.inputs(Followed().session)).payload.expert_ranks
+    used = (await advice.inputs(Followed().session, owner=True)).payload.expert_ranks
     assert used is not None
     assert used.used
     await advice.close()
@@ -440,7 +440,7 @@ async def test_last_seasons_projections_standing_in_are_not_mixed() -> None:
             return [] if season == "2027" else self.rows
 
     advice = await mixed_service(rankings(ORDER), sleeper=NotOut())
-    payload = (await advice.inputs(Followed().session)).payload
+    payload = (await advice.inputs(Followed().session, owner=True)).payload
     assert payload.season == "2026"
     assert points(payload.rows) == RAW
     used = payload.expert_ranks
@@ -452,12 +452,12 @@ async def test_last_seasons_projections_standing_in_are_not_mixed() -> None:
 async def test_advice_does_not_wait_for_the_ranks() -> None:
     gate = asyncio.Event()
     advice = service(ExpertMix(source([gate])))
-    before = (await asyncio.wait_for(advice.inputs(Followed().session), 5)).payload
+    before = (await asyncio.wait_for(advice.inputs(Followed().session, owner=True), 5)).payload
     assert points(before.rows) == RAW
     gate.set()
     assert advice.experts is not None
     await advice.experts.source.settled()
-    after = (await advice.inputs(Followed().session)).payload
+    after = (await advice.inputs(Followed().session, owner=True)).payload
     assert points(after.rows) == pytest.approx(MIXED)
     assert after.stamp != before.stamp
     await advice.close()
@@ -491,7 +491,7 @@ async def test_the_served_advice_is_on_the_mix_and_says_so_only_when_switched_on
         )
         followed = Followed()
         followed.engine = DraftEngine(followed.engine.context)
-        answer = await advice.advice(followed.session, "m1")
+        answer = await advice.advice(followed.session, "m1", owner=True)
         await advice.close()
         return answer.model_dump(mode="json")
 

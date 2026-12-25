@@ -53,6 +53,7 @@ class Feature:
 
 
 STAND_IN: Final = "stand_in"
+EXPERT_MIX: Final = "expert_mix"
 
 FEATURES: Final[dict[str, Feature]] = {
     feature.name: feature
@@ -64,10 +65,18 @@ FEATURES: Final[dict[str, Feature]] = {
             widest="owner",
             default="owner",
         ),
+        Feature(
+            EXPERT_MIX,
+            "FantasyPros' expert ranks mixed into draft advice (#1111). They are for personal "
+            "use only: never past the owner (the server never mixes them in for another "
+            "account). ONTHECLOCK_ADVICE_CONSENSUS must also let it "
+            "through; ``off`` here stops the mix for everyone, whatever that says.",
+            widest="owner",
+            default="owner",
+        ),
     )
 }
-"""Every feature that can be switched. (#1111's expert-rank mix joins it, widest ``owner``,
-when it is wired to the switch.) Delete an entry, and the code that asks for it,
+"""Every feature that can be switched. Delete an entry, and the code that asks for it,
 once the feature is public for good (or gone): an unlisted name in the setting then stops
 the server from starting, so a stale setting is noticed."""
 

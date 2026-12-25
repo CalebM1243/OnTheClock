@@ -100,7 +100,7 @@ async function run(browser, serverUrl, hellos, device, label, seat) {
     await page.getByTestId("otc-panel").waitFor();
     if (seat !== null) {
         await page
-            .getByText("You're on the clock")
+            .locator(".otc-clock-head", { hasText: "You're on the clock" })
             .waitFor()
             .catch(async (e) => {
                 console.log(
