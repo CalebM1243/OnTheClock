@@ -506,8 +506,7 @@ class ImportStore:
             if league not in leagues and len(leagues) >= MAX_LEAGUES:
                 raise ImportLimitError(f"an account may keep {MAX_LEAGUES} imported leagues")
             sealed = [
-                (a, lg, season, self._seal(a, lg, season, _pack(d)))
-                for a, lg, season, d in rows
+                (a, lg, season, self._seal(a, lg, season, _pack(d))) for a, lg, season, d in rows
             ]
             self._check_room(db, account, league, sealed)
             db.executemany(
