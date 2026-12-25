@@ -1,8 +1,6 @@
 /** The draft page itself: glue between the browser and `App`. It is loaded only for
  * someone who is not a stranger (see main.tsx), so a stranger never downloads the
  * live-draft code. */
-import { render } from "preact";
-
 import { TAP_CSS } from "../player/Tap";
 import { fetchTags } from "../core/tags";
 import { loadSleeperLeague } from "../league/draft-state";
@@ -14,7 +12,7 @@ import { SITE_NAV_CSS } from "../ui/SiteNav";
 import { App, type Account } from "./app";
 import { noteSignedIn } from "./front/stranger";
 import { DASHBOARD_CSS } from "./styles";
-import { watchedFetch } from "./watched-fetch";
+import { render } from "../site/mount";
 
 /** Who is signed in. The session is an HttpOnly cookie: this page never sees it. */
 async function loadAccount(): Promise<Account> {

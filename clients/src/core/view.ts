@@ -2480,8 +2480,9 @@ function snakeAdvice(
     hasOdds,
     following,
     mine,
+    // Nothing is said about slots in a rookie draft.
     open:
-      checking || !fresh || !onTheClock
+      checking || !fresh || !onTheClock || rookieDraft(snapshot.context)
         ? null
         : openSpotsFor(
             snapshot,

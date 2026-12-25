@@ -7,6 +7,7 @@
  * always wins over them without `!important`. Class names keep the `ots-` prefix the
  * pages already use for the frame, header and card.
  */
+import { BRAND_CSS } from "./Brand";
 import { PIECES_CSS } from "./pieces";
 import { SIDEWAYS, SITE_NAV_CSS } from "../ui/SiteNav";
 import { RESET_CSS, TOKENS_CSS } from "./tokens";
@@ -19,10 +20,8 @@ ${RESET_CSS}
 #app:has(> .ots-frame) { display: block; height: auto; }
 .ots-frame { width: 100%; min-width: 0; max-width: 1080px; margin: 0 auto; padding: var(--ot-space-5) var(--ot-space-5) var(--ot-space-8); box-sizing: border-box; display: flex; flex-direction: column; gap: var(--ot-space-4); }
 .ots-header { display: flex; align-items: center; justify-content: space-between; gap: var(--ot-space-2) var(--ot-space-4); flex-wrap: wrap; padding-bottom: var(--ot-space-3); margin-bottom: var(--ot-space-1); border-bottom: 1px solid var(--ot-line); }
-.ots-header .ots-logoline { margin: 0; font-size: var(--ot-text-lg); font-weight: 700; display: flex; align-items: center; gap: 10px; letter-spacing: -0.01em; }
-.ots-header .ots-logoline svg { color: var(--ot-accent-text); flex: none; }
-.ots-header .ots-logoline .ots-brand { font-weight: inherit; }
-@media (max-width: 720px) {
+.ots-header .ots-logoline { margin: 0; display: flex; align-items: center; }
+${BRAND_CSS}@media (max-width: 720px) {
   .ots-header .ots-logoline { flex: 1 1 0; min-width: 0; white-space: nowrap; }
   .ots-header { padding-bottom: var(--ot-space-2); }
 }
@@ -70,7 +69,6 @@ ${RESET_CSS}
 .ots-card :where(p) { margin: 0 0 var(--ot-space-3); }
 .ots-card :where(p:last-child) { margin-bottom: 0; }
 .ots-meaning { margin: 0 0 var(--ot-space-3); color: var(--ot-muted); font-size: var(--ot-text-sm); max-width: 75ch; }
-.ots-kicker { margin: 0; color: var(--ot-accent-text); font-weight: 700; font-size: var(--ot-text-xs); letter-spacing: .08em; text-transform: uppercase; }
 .ots-footer { color: var(--ot-faint); font-size: var(--ot-text-sm); margin-top: var(--ot-space-2); }
 .ots-status { text-align: center; color: var(--ot-muted); padding: var(--ot-space-8) 0; display: flex; flex-direction: column; align-items: center; gap: var(--ot-space-3); }
 

@@ -888,7 +888,7 @@ describe("offers for one player", () => {
       Promise.resolve(answer(200, url.endsWith("/trade-ideas") ? IDEAS : league));
     show(fetch);
     await sidesReady();
-    choose("Kicker One", "Their Defense");
+    choose("Kicker One", "Defense");
     await findView();
     await screen.findByText(/can't tell whether yours will be accepted/);
     expect(screen.queryByRole("button", { name: /Find (offers|a trade) for him/ })).toBeNull();

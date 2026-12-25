@@ -36,14 +36,16 @@ export const ANALYZER_CSS = `
 .otl-roster .otl-fig-under, .otl-roster p { margin: 0; }
 .otl-trade-players { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: var(--ot-space-1); }
 .otl-trade-players li { min-width: 0; }
-@media (min-width: 900px) { .otl-trade-players { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); } }
-.otl-tile-pick { position: relative; display: flex; flex-direction: column; align-items: center; gap: var(--ot-space-1); height: 100%; box-sizing: border-box; padding: var(--ot-space-2) var(--ot-space-1); border-radius: var(--ot-radius-md); text-align: center; cursor: pointer; }
+/* A laptop has room for tiles that hold the longest last names. */
+@media (min-width: 700px) { .otl-trade-players { grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); } }
+.otl-tile-pick { position: relative; display: flex; flex-direction: column; align-items: center; gap: var(--ot-space-1); height: 100%; box-sizing: border-box; padding: var(--ot-space-2) 2px; border-radius: var(--ot-radius-md); text-align: center; cursor: pointer; }
 .otl-tile-pick:hover { background: var(--ot-raised); }
 /* The whole tile is the checkbox: it lies over the face and the words, unseen. */
 .otl-tile-pick input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; scroll-margin: 16px 0 140px; z-index: 2; }
 .otl-tile-pick:focus-within:has(:focus-visible) { outline: 2px solid var(--ot-focus); outline-offset: 1px; }
 .otl-tile-pick .op-lead { margin: 0; } .otl-tile-pick .op-pic { --d: 48px; }
-.otl-tile-pick strong { font-size: var(--ot-text-xs); font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
+.otl-tile-pick strong { font-size: var(--ot-text-xs); font-weight: 600; line-height: 1.25; max-width: 100%; overflow-wrap: normal; }
+.otl-tile-pick strong[data-long] { font-size: min(var(--ot-text-xs), 2.8vw); letter-spacing: -0.01em; }
 .otl-tile-pick .op-meta { justify-content: center; gap: 0 var(--ot-space-1); font-size: var(--ot-text-xs); font-variant-numeric: tabular-nums; }
 .otl-tile-pick[data-chosen] { background: var(--ot-accent-bg); box-shadow: inset 0 0 0 2px var(--ot-accent-mark); }
 .otl-tile-pick[data-chosen]::after { content: ""; position: absolute; top: 8px; right: 8px; width: 20px; height: 20px; border-radius: 50%; background: conic-gradient(var(--ot-accent) 0 0); clip-path: circle(); }

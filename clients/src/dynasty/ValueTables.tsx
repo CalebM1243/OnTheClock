@@ -132,7 +132,7 @@ function PlayerTable(props: {
     <section class="ots-card" aria-label="Player values">
       <div class="otdy-filters">
         <label>
-          Find
+          Find a player
           <input
             type="search"
             value={text}

@@ -33,7 +33,9 @@ import { Starters } from "./Starters";
 import { outOf } from "./guillotine-week";
 import { KnockedOut } from "./KnockedOut";
 import { LEAGUE_OVER, nothingToDo, workOut, type Job, type Pickups, type Work } from "./this-week";
+import { useTwoColumns } from "./two-columns";
 import type { LeagueTab, TabProps } from "./types";
+import { WIDE_FROM } from "../site/wide";
 import { WEEK_CSS } from "./week.styles";
 import { autoRefreshMs, lookAgainText, LockNote } from "./Waivers";
 
@@ -309,11 +311,13 @@ function Group(props: {
  * pickups, each under its name. */
 function Rows(props: {
   readonly w: Work;
+  /** The pickups stand in a card of their own beside this one. */
+  readonly beside: boolean;
   readonly go?: Go;
   readonly onOpen: (id: string) => void;
 }): JSX.Element {
-  const { w, onOpen } = props;
-  const pickups = w.picked?.pickups ?? [];
+  const { w, beside, onOpen } = props;
+  const pickups = beside ? [] : (w.picked?.pickups ?? []);
   const groups = [
     { name: null, jobs: w.ir },
     { name: onBye(w.mine) ? BYE_HEADING : "Your lineup", jobs: w.jobs },
@@ -331,8 +335,30 @@ function Rows(props: {
         />
       ))}
       {(w.jobs.length > 0 || changes > 0) && <GoLink go={props.go} changes={changes} />}
-      {w.picked !== null && <PickupNotes picked={w.picked} onOpen={onOpen} />}
+      {w.picked !== null && !beside && <PickupNotes picked={w.picked} onOpen={onOpen} />}
     </>
+  );
+}
+
+/** On a wide screen, the pickups beside the lineup moves; shapes until they are in. */
+function PickupsCard(props: {
+  readonly picked: Pickups | null;
+  readonly onOpen: (id: string) => void;
+  readonly onAgain: () => void;
+}): JSX.Element {
+  const { picked, onOpen } = props;
+  return (
+    <section class="ots-card otl-week" aria-labelledby="otl-pickups-title">
+      <h2 id="otl-pickups-title">Pickups</h2>
+      {picked === null ? (
+        <Missing name="waiver moves" loaded={null} onAgain={props.onAgain} />
+      ) : (
+        <>
+          <Group name={null} jobs={picked.pickups} onOpen={onOpen} />
+          <PickupNotes picked={picked} onOpen={onOpen} />
+        </>
+      )}
+    </section>
   );
 }
 
@@ -450,7 +476,11 @@ function Underfoot(props: ViewProps): JSX.Element | null {
 /** What there is to do. With nothing, and starters to show, it is one flat row, so their
  * points are on the first screen; the foot then stands under them. */
 function Jobs(
-  props: ViewProps & { readonly go: Go | undefined; readonly withStarters: boolean },
+  props: ViewProps & {
+    readonly go: Go | undefined;
+    readonly withStarters: boolean;
+    readonly beside: boolean;
+  },
 ): JSX.Element {
   const { w, go, lineup, advice } = props;
   const nothing = isQuiet(w);
@@ -463,10 +493,12 @@ function Jobs(
       >
         <Head week={w.week} mine={w.mine} hidden={flat} />
         {props.notice}
-        <Rows w={w} onOpen={props.onOpen} {...(go ? { go } : {})} />
+        <Rows w={w} beside={props.beside} onOpen={props.onOpen} {...(go ? { go } : {})} />
         {w.waiting && <Loading>Checking pickups against your lineup…</Loading>}
         <Missing name="lineup" loaded={lineup} onAgain={props.onAgain} />
-        <Missing name="waiver moves" loaded={advice} onAgain={props.onAgain} />
+        {!(props.beside && advice === null) && (
+          <Missing name="waiver moves" loaded={advice} onAgain={props.onAgain} />
+        )}
         {nothing && (
           <div class="otl-calm">
             <CalmMark />
@@ -475,6 +507,28 @@ function Jobs(
         )}
         {!flat && <WeekFoot {...props} />}
       </section>
+    </div>
+  );
+}
+
+/** Whether the pickups go beside the lineup moves on a wide screen: when there are both. While
+ * the pickups are on their way their place is kept and the starters under it wait, so nothing
+ * on the screen moves when they land. */
+function pickupsBeside(w: Work, waits: boolean): boolean {
+  return w.jobs.length > 0 && (waits || (w.picked?.pickups.length ?? 0) > 0);
+}
+
+/** Beside what there is to do: the pickups, when they go there, then the starters. */
+function Side(
+  props: ViewProps & { readonly best: LineupOut; readonly beside: boolean },
+): JSX.Element {
+  const { w, best, beside, onOpen } = props;
+  return (
+    <div class="otl-weekside">
+      {beside && <PickupsCard picked={w.picked} onOpen={onOpen} onAgain={props.onAgain} />}
+      {!(beside && props.advice === null) && (
+        <Starters lineup={best} onOpen={() => onOpen("lineup")} />
+      )}
     </div>
   );
 }
@@ -496,10 +550,12 @@ export function ThisWeekView(props: {
     props.leagueId === undefined
       ? undefined
       : { platform: props.platform, leagueId: props.leagueId };
+  const wide = useTwoColumns(WIDE_FROM);
   const instead = insteadOfWeek(props);
   if (instead !== null) return instead;
   const w = workOut(lineup, advice);
   const best = w.mine !== null && w.mine.best.length > 0 ? w.mine : null;
+  const beside = wide && best !== null && pickupsBeside(w, advice === null);
   return (
     <div class="otl-weekpage" data-wide={best !== null}>
       {w.mine !== null && (
@@ -515,8 +571,8 @@ export function ThisWeekView(props: {
           site={props.platform}
         />
       )}
-      <Jobs {...props} w={w} go={go} withStarters={best !== null} />
-      {best !== null && <Starters lineup={best} onOpen={() => props.onOpen("lineup")} />}
+      <Jobs {...props} w={w} go={go} withStarters={best !== null} beside={beside} />
+      {best !== null && <Side {...props} w={w} best={best} beside={beside} />}
       {best !== null && <Underfoot {...props} w={w} />}
     </div>
   );

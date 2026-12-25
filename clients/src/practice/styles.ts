@@ -11,6 +11,8 @@ export const PRACTICE_CSS = `
 .otp-setup-wrap { width: 100%; max-width: 560px; }
 .otp-setup-wrap > .ots-title { margin-bottom: var(--ot-space-4); }
 .otp-setup { max-width: 560px; }
+/* A tablet held upright: one column, as wide as the page. */
+@media (min-width: 700px) { .otp-setup-wrap, .otp-setup-wrap .otp-setup { max-width: none; } }
 .otp-setup-wrap > .otd-setup { padding: var(--ot-space-4) 0 0; }
 .otp-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 .otp-grid > * { min-width: 0; }

@@ -196,9 +196,10 @@ function Fitted({ full, tight }: { readonly full: string; readonly tight: string
 }
 
 /** A player's team and role in as few words as say it: "KC · Starts" at his own position,
- * "LAC · FLEX" at another, "NYG · Bench". "Could start" (a spot is still open for him) fits
- * only alone; his picture has the team's logo. */
+ * "LAC · FLEX" at another, "NYG · Bench", and the team alone with no role (a rookie draft).
+ * "Could start" (a spot is still open for him) fits only alone; his picture has the team's logo. */
 export function tightSub(team: string | null, role: string, position: string | null): string {
+  if (role === "") return team ?? "";
   const starts = /^Starts(?: at (.+))?$/.exec(role);
   const slot = starts?.[1] === position ? undefined : starts?.[1];
   if (role.startsWith("Could start")) return "Could start";

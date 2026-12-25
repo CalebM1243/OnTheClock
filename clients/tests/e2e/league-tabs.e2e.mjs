@@ -169,6 +169,28 @@ async function slowAnswers(browser, base, anchoring) {
     await page.context().close();
 }
 
+/** Another page and back, or a reload: the page starts again, short, and its answers come late. */
+async function comeBack(browser, base) {
+    const page = await open(browser, base, 390, "dark", 400);
+    await tab(page, "Waivers");
+    await settled(page);
+    for (const how of ["Back from another page", "a reload"]) {
+        await page.evaluate(() => globalThis.scrollTo(0, 900));
+        if (how === "a reload") await page.reload();
+        else {
+            await page.goto(`${base}/privacy/`);
+            await page.goBack();
+        }
+        await page.locator(".ot-tabbar").waitFor();
+        await page.waitForTimeout(1200);
+        await settled(page);
+        const title = await page.locator("h1").first().innerText();
+        const at = await scrollY(page);
+        check(title === "Waivers" && Math.abs(at - 900) <= 2, `${how}: ${title} at ${at}`);
+    }
+    await page.context().close();
+}
+
 async function laptop(browser, base, scheme) {
     const page = await open(browser, base, 1366, scheme);
     await tab(page, "Waivers");
@@ -190,6 +212,7 @@ try {
         await phone(browser, base, scheme);
         await laptop(browser, base, scheme);
     }
+    await comeBack(browser, base);
     for (const anchoring of [true, false]) await slowAnswers(browser, base, anchoring);
 } finally {
     clearTimeout(watchdog);

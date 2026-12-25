@@ -1,11 +1,10 @@
 /** The strategies page: glue between the browser and `StrategiesApp`. */
-import { render } from "preact";
-
 import { DASHBOARD_CSS } from "../dashboard/styles";
 import { STATS_CSS } from "../stats/styles";
 import { SITE_NAV_CSS } from "../ui/SiteNav";
 import { StrategiesApp } from "./StrategiesApp";
 import { STRATEGIES_CSS } from "./styles";
+import { render } from "../site/mount";
 
 const host = document.getElementById("app");
 if (host !== null) {

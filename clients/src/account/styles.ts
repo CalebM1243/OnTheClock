@@ -2,12 +2,13 @@ import { TWO_FROM } from "../site/wide";
 
 /** The account page's own styles, over the shared site look and the stats page's. */
 export const ACCOUNT_CSS = `
-/* The frame is as wide as every other page's (#1308); reading text stays narrow. */
-.ots-frame > :not(.ots-header, .ot-sitefoot) { max-width: 760px; }
 /* Two columns, each card as tall as what it holds: the person's own things on the left, what
    is kept and deleting it on the right. Not CSS columns: Safari carries the last card's margin
    and shadow over to the top of the second one. */
 @media ${TWO_FROM} {
+  /* The frame is as wide as every other page's (#1308); reading text stays narrow. In one
+     column (a tablet held upright) the cards are as wide as the page. */
+  .ots-frame > :not(.ots-header, .ot-sitefoot) { max-width: 760px; }
   .ots-frame > .ots-cards2.ots-cards2 { display: flow-root; max-width: 1180px; }
   .ots-cards2 > * { margin-bottom: var(--ot-space-4); }
   .ots-cards2 > :not(.ota-slot ~ *) { float: left; clear: left; width: calc(50% - var(--ot-space-2)); }

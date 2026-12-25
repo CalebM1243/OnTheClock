@@ -54,7 +54,10 @@ export const BOARD_CSS = `
 .otb-strip-tier:hover .otb-strip-n { color: var(--ot-text); } .otb-strip-tier:hover { background: var(--ot-surface); }
 .otb-loading .ots-skel { margin-top: var(--ot-space-4); }
 @media (min-width: 521px) { .otb-filters { position: sticky; top: 0; z-index: 2; padding: 8px 0; background: var(--ot-bg); align-items: center; } .otb-search-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); } }
-@media (min-width: 900px) { .otb-rows, .otb-loading .ots-skel { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } .otb-strip-bars { height: 110px; } }
+@media (min-width: 760px) { .otb-rows, .otb-loading .ots-skel { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* Two to a row on an upright tablet: a narrower figure, so the name keeps the room. */
+@media (min-width: 760px) and (max-width: 899.98px) { .otb-row { grid-template-columns: 24px auto minmax(0, 1fr) 58px 44px; gap: 0 8px; padding-right: 0; } }
+@media (min-width: 900px) { .otb-rows, .otb-loading .ots-skel { gap: 10px; } .otb-strip-bars { height: 110px; } }
 @media (min-width: 1600px) { .otb-rows, .otb-loading .ots-skel { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (prefers-reduced-motion: no-preference) {
   .otb-strip-bars i { animation: otb-grow .5s cubic-bezier(.2,.7,.2,1) backwards; }

@@ -251,6 +251,22 @@ function Roster(
   );
 }
 
+/** A name under a face: a defense by its club ("Commanders"), and never broken inside a
+ * word: one too long for the tile is set a step smaller. */
+export function FaceName(props: {
+  readonly player: { readonly name: string; readonly position: string | null };
+}): JSX.Element {
+  const { name, position } = props.player;
+  const club =
+    name
+      .replace(/ D\/ST$/, "")
+      .split(" ")
+      .pop() ?? name;
+  const shown = position === "DEF" ? club : name;
+  const long = shown.split(/[ -]/).some((word) => word.length > 9);
+  return <strong data-long={long ? "" : undefined}>{shown}</strong>;
+}
+
 /** One player of the roster: the whole tile is the checkbox. */
 function Tile(props: {
   readonly player: TradePlayerOut;
@@ -270,8 +286,9 @@ function Tile(props: {
           onChange={() => props.onToggle(p.playerId)}
         />
         <Pic player={p} />
-        <strong>{p.name}</strong>{" "}
+        <FaceName player={p} />{" "}
         <PlayerMeta
+          short
           player={{ position: p.position, injury: status(p, props.reserve) }}
           notes={[p.rosPoints.toFixed(0)]}
         />

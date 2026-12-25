@@ -16,20 +16,22 @@ afterEach(cleanup);
 const WORDS = /Starts at|Fills your|backup|Your (QB|RB|WR|TE)\d|Need |from waivers|power ranking/;
 
 /** The demo draft as a dynasty league's four-round rookie draft. `traded`: column 1's
- * later picks that went to seat 7. */
-function rookieState(picksMade: number, traded: readonly number[] = []): DraftState {
+ * later picks that went to seat 7. `small`: a roster with little room left, and a best pick who
+ * would not start. */
+function rookieState(picksMade: number, traded: readonly number[] = [], small = false): DraftState {
   const over = picksMade === 48;
   let state = reduce(EMPTY_STATE, { kind: "status", status: { phase: "open" } });
   for (const message of demoMessages(demo({ picksMade }))) {
     let copy = structuredClone(message) as any;
     if (copy.type === "advice") copy = demoDynasty(copy, "rookie");
-    if (copy.type === "advice") copy.type = "advice";
+    if (small && copy.type === "advice") copy.advice.advice.options[0].role = "bench";
     const context = copy.snapshot?.context;
     if (context !== undefined) {
       if (over) Object.assign(copy.snapshot, { status: "complete", onTheClock: null });
       context.leagueKind = "dynasty";
       context.settings.rounds = 4;
       context.settings.playerPool = "rookies";
+      if (small) context.roster.slots.BN = 1;
       context.tradedPicks = traded.map((round) => ({
         round,
         originalManagerId: context.slotToManagerId["1"],
@@ -70,6 +72,10 @@ describe("a rookie draft", () => {
 
   it("says nothing about slots on the clock either", () => {
     expect(panel(rookieState(30)).textContent).not.toMatch(WORDS);
+    cleanup();
+    const small = panel(rookieState(30, [], true)).textContent;
+    expect(small).toContain("on the clock");
+    expect(small).not.toMatch(/still open|Bench/);
   });
 
   it("ends with the rookies taken and no grade or report", () => {

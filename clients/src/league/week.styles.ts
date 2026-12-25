@@ -3,9 +3,10 @@ import { WIDE_FROM } from "../site/wide";
 /** The styles of the This week tab: the matchup card, the job rows, the sureness fold, the
  * loading shapes and, from 900 px wide, the two columns. */
 export const WEEK_CSS = `
-.otl-weekpage, .otl-weekmain { display: flex; flex-direction: column; gap: var(--ot-space-3); min-width: 0; }
+.otl-weekpage, .otl-weekmain, .otl-weekside { display: flex; flex-direction: column; gap: var(--ot-space-3); min-width: 0; }
 .otl-weekpage h2, .otl-calm h2 { font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; }
 @media (min-width: 900px) {
+  .otl-weekside { gap: var(--ot-space-4); }
   .otl-weekpage[data-wide="true"] { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--ot-space-4); align-items: start; }
   .otl-weekpage[data-wide="true"] > :is(.otl-underfoot, .otl-match) { grid-column: 1 / -1; }
 }
@@ -194,7 +195,8 @@ export const WEEK_CSS = `
 .otl-face-when[data-live="true"] { color: var(--ot-good); }
 @media (min-width: 900px) {
   .otl-weekpage[data-wide="true"] > .otl-weekmain { align-self: stretch; }
-  .otl-weekpage[data-wide="true"] > .otl-starters { box-sizing: border-box; min-height: min(100%, 360px); }
+  .otl-weekside:has(> .otl-starters:first-child) { height: 100%; }
+  .otl-weekside > .otl-starters { box-sizing: border-box; min-height: min(100%, 360px); }
   .otl-weekmain > .otl-week { flex: 1 0 auto; }
   /* The card is as tall as the jobs beside it, up to a height that keeps the faces, bigger here
      and in the middle of it, near the top of a long week. */
@@ -235,6 +237,10 @@ export const WEEK_CSS = `
 @keyframes otl-shapes { 0%, 100% { opacity: .6; } 50% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .otl-shapes i { animation: none; } }
 @media ${WIDE_FROM} {
+  /* The faces in one row where all fit at 58 px each, else in two even ones: the list is
+     then as wide as half of them, at 64. */
+  .otl-starters[data-scores="false"] .otl-faces { align-self: center; width: 100%; max-width: max(var(--half) * 64px, (100% - var(--all) * 58px) * 9999); }
+  .otl-starters[data-scores="false"] .otl-faces li { width: min(64px, max(100% / var(--all), (var(--all) * 58px - 100%) * 9999)); }
   /* The two teams and the bar stay close together; the chance is the card's big figure. */
   .otl-match.otl-match { display: grid; grid-template-columns: minmax(0, 760px) minmax(0, 1fr); column-gap: var(--ot-space-8); align-items: center; }
   .otl-match > * { grid-column: 1 / -1; }

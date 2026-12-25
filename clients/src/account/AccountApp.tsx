@@ -10,7 +10,7 @@ import { SignInPage, useSignedOut } from "../site/SignInGate";
 import { plainProblem } from "../site/Problem";
 import { Problem } from "../site/Problem";
 import { Fragment, type JSX } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 
 import type { AccountDataOut, DeletedOut, ImportedLeagueOut, KeptOut } from "../core/api.gen";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
@@ -490,9 +490,15 @@ function DeleteSection(props: {
 
 function Deleted(props: { readonly result: DeletedOut }): JSX.Element {
   const { result } = props;
+  // The button that was pressed is gone, and a live region born with its words is often
+  // not read out: the keyboard and a screen reader are taken to the heading instead.
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => heading.current?.focus(), []);
   return (
-    <section class="ots-card" aria-labelledby="ota-done" role="status">
-      <h2 id="ota-done">Your account is deleted</h2>
+    <section class="ots-card" aria-labelledby="ota-done">
+      <h2 id="ota-done" ref={heading} tabIndex={-1}>
+        Your account is deleted
+      </h2>
       <ul class="ots-notes">
         <li>Your account, its name, email and key fingerprint are gone.</li>
         <li>

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type {
   LineupOut,
@@ -955,5 +955,53 @@ describe("the player who can't stay in his spot (issues #1196 and #1385)", () =>
       text: "Fix QB: Cy",
       note: "no points projected",
     });
+  });
+});
+
+describe("This week on a computer: the pickups beside the lineup moves (issue #1629)", () => {
+  beforeEach(() => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query === "(min-width: 1200px)",
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+  const headings = (): (string | null)[] =>
+    [...document.querySelectorAll(".otl-weekpage h2")].map((one) => one.textContent).slice(-3);
+  const listed = (card: string): number =>
+    document.querySelectorAll(`[aria-labelledby="${card}"] .otl-job`).length;
+
+  it("reads lineup, pickups, starters, with the count and the button once, by the lineup", async () => {
+    app(ok());
+    await screen.findByText("Your starters");
+    expect(headings()).toEqual(["Do now, week 16", "Pickups", "Your starters"]);
+    expect(listed("otl-week-title")).toBe(2);
+    expect(listed("otl-pickups-title")).toBeGreaterThan(0);
+    expect(screen.getAllByRole("link", { name: "Open Sleeper" })).toHaveLength(1);
+    const main = document.querySelector(".otl-weekmain");
+    expect(main?.textContent).toMatch(/\d changes to make/);
+  });
+
+  it("keeps the pickups' place while they are on their way, and the starters wait", async () => {
+    const wait = new Promise<void>(() => undefined);
+    app(
+      fake({ lineup: { status: 200, body: LINEUP }, waivers: { status: 200, body: ADVICE, wait } }),
+    );
+    await screen.findByText("Pickups");
+    expect(screen.getByText("Reading your waiver moves…")).toBeTruthy();
+    expect(screen.queryByText("Your starters")).toBeNull();
+  });
+
+  it("is one list with only one kind of move", async () => {
+    app(ok({ ...LINEUP, holes: [], changes: [] }));
+    await screen.findByText("Your starters");
+    expect(headings()).not.toContain("Pickups");
+    cleanup();
+    app(ok(LINEUP, { ...ADVICE, moves: [], streams: [] }));
+    await screen.findByText("Your starters");
+    expect(headings()).not.toContain("Pickups");
   });
 });
