@@ -3,6 +3,7 @@ import type { JSX, Ref } from "preact";
 
 import { percent } from "../core/format";
 import { googleStartHref, type AccountProbe } from "../site/account-probe";
+import { BrowserFirst } from "../ui/BrowserFirst";
 import { PlayerCell } from "../ui/PlayerPic";
 import type { Ending } from "./data";
 import { signInWords } from "../dashboard/front/sign-in-words";
@@ -63,15 +64,16 @@ function Actions(props: {
   const { account } = props;
   const practice = practiceAfterTry(props.place);
   // `tried=1` lets a new account be counted as one that came from a tried draft.
-  const signIn =
-    account !== null && account.google && !account.signedIn
-      ? `${googleStartHref(practice)}&tried=1`
-      : practice;
+  const toGoogle = account !== null && account.google && !account.signedIn;
+  const signIn = toGoogle ? `${googleStartHref(practice)}&tried=1` : practice;
+  const finish = (
+    <a class="ot-btn" data-kind="primary" data-wrap="true" href={signIn}>
+      {account?.signedIn === true ? "Finish this draft" : "Sign in and finish this draft"}
+    </a>
+  );
   return (
     <div class="try-actions">
-      <a class="ot-btn" data-kind="primary" data-wrap="true" href={signIn}>
-        {account?.signedIn === true ? "Finish this draft" : "Sign in and finish this draft"}
-      </a>
+      {toGoogle ? <BrowserFirst href={signIn}>{finish}</BrowserFirst> : finish}
       <p class="try-line">
         Rounds 5 to 15, any player you like.{" "}
         {account?.signedIn === false && signInWords(account.signup).note}
