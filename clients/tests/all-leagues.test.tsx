@@ -423,6 +423,64 @@ describe("the page of all leagues", () => {
     expect(said("Old")).toContain("10 days old");
   });
 
+  const live = (more: object) => ({
+    asOf: "2026-12-24T17:22:00Z",
+    ended: false,
+    known: true,
+    left: 3,
+    opponentLeft: 2,
+    opponentPoints: 18.5,
+    points: 38.9,
+    rough: false,
+    unscored: false,
+    ...more,
+  });
+  const playing = (site: League["site"], more: object, over: Partial<LineupOut> = {}): League => ({
+    site,
+    name: "Game",
+    lineup: () => [200, lineup("Game", null, { live: live(more), ...over })],
+  });
+  const STALE = /scores from \w{3} \d+:22 [AP]M/;
+
+  it.each([
+    ["games began since the read", { unscored: true }],
+    ["games ended since the read", { ended: true }],
+  ])("says when an ESPN card's scores are from once %s", async (_when, more) => {
+    visit(server({ [espnId(1)]: playing("espn", more), [id(2)]: change("Two", SUNDAY) }));
+    await waitFor(() => expect(said("Game")).toMatch(STALE));
+    expect(said("Game")).not.toContain("Live");
+    screen.getByText(STALE, { exact: false });
+  });
+
+  it("says older scores when the read has no time", async () => {
+    const at = playing("espn", { unscored: true, asOf: null });
+    visit(server({ [espnId(1)]: at, [id(2)]: change("Two", SUNDAY) }));
+    await waitFor(() => expect(said("Game")).toContain("ESPN · older scores"));
+  });
+
+  it("says it once, not the read's age too, when the read is over a day old", async () => {
+    const at = {
+      ...playing("espn", { unscored: true }),
+      listed: { readAt: "2026-12-22T12:00:00Z" },
+    };
+    visit(server({ [espnId(1)]: at, [id(2)]: change("Two", SUNDAY) }));
+    await waitFor(() => expect(said("Game")).toMatch(STALE));
+    expect(said("Game")).not.toContain("days old");
+  });
+
+  it.each([
+    ["live", "espn", {}, {}, "Live"],
+    ["before kickoff", "espn", { known: false }, {}, ""],
+    ["a two-week matchup", "sleeper", { left: 0, opponentLeft: 0 }, { noOdds: "Two weeks." }, ""],
+    ["a Sleeper league", "sleeper", {}, {}, "Live"],
+  ] as const)("says no age of the scores: %s", async (_what, site, more, over, word) => {
+    const n = site === "espn" ? espnId(1) : id(1);
+    visit(server({ [n]: playing(site, more, over), [id(2)]: change("Two", SUNDAY) }));
+    await waitFor(() => expect(sum()).toMatch(/need|set|Nothing/));
+    expect(said("Game")).toContain(word);
+    expect(said("Game")).not.toMatch(/scores/);
+  });
+
   it("waits a minute when there were too many tries, then goes on by itself", async () => {
     vi.useFakeTimers();
     let full = true;
