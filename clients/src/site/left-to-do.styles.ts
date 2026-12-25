@@ -1,0 +1,26 @@
+/** The "left to do" rows, brought by the list itself (LeftToDo), so the League page before a
+ * draft shows them as the Draft page does. The Draft page's own styles (lobby.styles) have the
+ * row rules too, for the other drafts listed there: keep the two alike. A draft order nobody
+ * has set is said once: the list's note stands in for the card's line. */
+export const LEFT_CSS = `
+.otd-left-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--ot-space-3); }
+.ots-card .otd-left-head h2, .otd-others h2 { margin: 0; font-size: var(--ot-text-lg); }
+.otd-left-head a { display: inline-flex; align-items: center; min-height: var(--ot-control); margin: -10px 0; font-size: var(--ot-text-sm); font-weight: 600; }
+.otd-rows { list-style: none; margin: var(--ot-space-1) 0 calc(-1 * var(--ot-space-2)); padding: 0; }
+.otd-rows li { position: relative; display: flex; align-items: center; gap: var(--ot-space-3); min-height: 52px; padding: var(--ot-space-1) 0; box-sizing: border-box; color: var(--ot-text); font-size: var(--ot-text-base); line-height: 1.35; }
+.otd-rows li + li { border-top: 1px solid var(--ot-line); }
+.otd-rows li > .ots-icon { flex: none; color: var(--ot-muted); }
+.otd-rows li > .otd-mark { color: var(--ot-muted); } .otd-rows li[data-mark="warn"] > .otd-mark { color: var(--ot-warn); } .otd-rows li[data-mark="done"] > .otd-mark { color: var(--ot-good); }
+.otd-mark { flex: none; display: inline-flex; }
+.otd-rows a, .otd-setup .otd-rows button { flex: 1 1 0; min-width: 0; height: auto; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--ot-text); font: inherit; font-weight: 600; text-align: left; text-decoration: none; overflow-wrap: anywhere; }
+.otd-rows a, .otd-setup .otd-rows button { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; min-height: var(--ot-control); }
+.otd-rows li:has(small) { padding: var(--ot-space-2) 0; }
+.otd-rows small { display: block; line-height: 1.35; color: var(--ot-muted); font-weight: 400; margin-top: 2px; font-size: var(--ot-text-sm); }
+.otd-rows a::after, .otd-rows button::after { content: ""; position: absolute; inset: 0; border-radius: var(--ot-radius-sm); }
+.otd-rows li:hover a, .otd-rows li:hover button { text-decoration: underline; }
+.otd-rows :is(a, button):focus-visible { outline: none; }
+.otd-rows li[data-mark="note"] { min-height: 0; } .otd-rows li > small { margin: 0; }
+.otd-rows :is(a, button):focus-visible::after { outline: 2px solid var(--ot-focus); outline-offset: 2px; }
+.otd-also { display: flex; flex-direction: column; }
+:is(.otd-lobby, .otl-predraft):has(li[data-mark="note"]) :is(.otd-spot[data-unset], .otl-unset) { display: none; }
+`;

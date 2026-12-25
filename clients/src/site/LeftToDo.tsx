@@ -1,0 +1,200 @@
+/**
+ * What is left before the draft, as rows on the Draft page: the first few things from the
+ * "Get ready" list, each leading to where it is done, and the way to the whole list. It loads
+ * after the page is up (LeftToDoLater), so the page a person lands on is no heavier for it.
+ */
+import type { JSX } from "preact";
+import { useEffect, useState } from "preact/hooks";
+
+import type { TextStore } from "../dashboard/remembered";
+import { useComeBack, type Readings } from "./draft-reading";
+import { readyFor } from "./GetReady";
+import { Icon, type IconName } from "./Icon";
+import { loadSetup } from "./league-setup";
+import { LEFT_CSS } from "./left-to-do.styles";
+import { isOpen, leagueKey, loadReady, type Item } from "./ready";
+
+/** For a page that loads this part by itself and has no other use for the reading. */
+export { readDraftReadings } from "./draft-reading";
+
+const MOST = 3;
+const BOARD = "/app/board/";
+const MARKS = { done: "check", todo: "circle", warn: "triangle-alert" } as const;
+
+export interface LeftToDoProps {
+  readonly storage: TextStore;
+  /** The league the page is about (`sleeper:123`). */
+  readonly league: string;
+  /** Asks when draft rooms were last read on this account; without it that is left out. */
+  readonly read?: (() => Promise<Readings | undefined>) | undefined;
+  /** Makes `league` the one the Board shows, then opens the Board. */
+  readonly onBoard: () => void;
+  /** Rows under the list that have nothing to tick: a way somewhere, or one thing to know. */
+  readonly also?: readonly Also[] | undefined;
+  /** A row above the list: what comes before anything in it (a keeper league's keepers). */
+  readonly first?: Also;
+  /** The time now (epoch ms); tests pass their own. */
+  readonly now?: number | undefined;
+}
+
+export interface Also {
+  readonly icon: IconName;
+  readonly name: string;
+  readonly text: string;
+  readonly href?: string;
+}
+
+/** What to do about an item, for its row: the Board's list says how things stand ("No finished
+ * practice draft yet") beside a button; here the row is the button. */
+function taskOf(item: Item): string {
+  if (item.link?.href === "/app/practice/") return "Practice this draft";
+  if (item.link?.href === "/app/cheatsheet/") {
+    return item.mark === "warn" ? "Print your cheat sheet again" : "Print your cheat sheet";
+  }
+  if (item.link !== undefined) return "Test the draft room in a mock draft";
+  if (item.fix?.at === "scoring") return "Check your league's scoring";
+  return item.fix === undefined ? "Open this league on ESPN" : "Read your league again";
+}
+
+/** The Board's own words, where they say more than the row does. */
+const saysMore = (item: Item): boolean =>
+  item.mark === "warn" || item.link?.href.startsWith("/app/guide/") === true || !item.link;
+
+function Row(props: { readonly item: Item }): JSX.Element {
+  const { item } = props;
+  const { mark, text, link } = item;
+  if (mark === "done" || mark === "note") {
+    return (
+      <li data-mark={mark}>
+        {mark === "done" ? (
+          <span class="otd-mark">
+            <Icon name={MARKS.done} size={18} />
+          </span>
+        ) : null}
+        {mark === "done" ? text : <small>{text}</small>}
+      </li>
+    );
+  }
+  return (
+    <li data-mark={mark}>
+      <span class="otd-mark">
+        <Icon name={MARKS[mark]} size={18} />
+      </span>
+      <a href={link?.href ?? BOARD}>
+        {taskOf(item)}
+        {saysMore(item) ? <small>{text}</small> : null}
+      </a>
+      <Icon name="chevron-right" />
+    </li>
+  );
+}
+
+function AlsoRow(props: { readonly row: Also }): JSX.Element {
+  const { row } = props;
+  const words = (
+    <>
+      {row.name}
+      <small id={`otd-also-${row.icon}`}>{row.text}</small>
+    </>
+  );
+  return (
+    <li data-also>
+      <span class="otd-mark">
+        <Icon name={row.icon} size={18} />
+      </span>
+      {row.href === undefined ? (
+        <span class="otd-also">{words}</span>
+      ) : (
+        <>
+          <a href={row.href} aria-label={row.name} aria-describedby={`otd-also-${row.icon}`}>
+            {words}
+          </a>
+          <Icon name="chevron-right" />
+        </>
+      )}
+    </li>
+  );
+}
+
+export function LeftToDo(props: LeftToDoProps): JSX.Element | null {
+  const { storage, league, read, also = [] } = props;
+  const [readings, setReadings] = useState<Readings | undefined>(undefined);
+  // Marks made on another page, and a draft room read meanwhile, show on coming back.
+  const back = useComeBack();
+  useEffect(() => {
+    let live = true;
+    read?.().then(
+      (found) => {
+        if (live) setReadings(found);
+      },
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [league, back]);
+  const setup = loadSetup(storage);
+  const mine = leagueKey(setup.source) === league;
+  const ready = mine
+    ? readyFor({
+        setup,
+        ready: loadReady(storage),
+        readings,
+        ...(props.now === undefined ? {} : { now: props.now }),
+      })
+    : null;
+  const above = props.first === undefined ? null : <AlsoRow row={props.first} />;
+  const under = also.map((row) => <AlsoRow key={row.name} row={row} />);
+  // The Board is on another league, or nothing was read of this one: a count would be a guess.
+  if (ready === null || !ready.checked) {
+    return (
+      <section class="ots-card otd-left" aria-labelledby="otd-left-title">
+        <style>{LEFT_CSS}</style>
+        <div class="otd-left-head">
+          <h2 id="otd-left-title">Before draft night</h2>
+        </div>
+        <ul class="otd-rows">
+          {above}
+          <li>
+            <a
+              href={BOARD}
+              onClick={(event) => {
+                event.preventDefault();
+                props.onBoard();
+              }}
+            >
+              Get ready for this draft
+            </a>
+            <Icon name="chevron-right" />
+          </li>
+          {under}
+        </ul>
+      </section>
+    );
+  }
+  const open = ready.items.filter(isOpen);
+  const count = open.length;
+  const rows: readonly Item[] =
+    count === 0 ? [{ mark: "done", text: "You're all set for draft night" }] : open.slice(0, MOST);
+  const notes = ready.items.filter((item) => item.mark === "note");
+  return (
+    <section class="ots-card otd-left" aria-labelledby="otd-left-title">
+      <style>{LEFT_CSS}</style>
+      <div class="otd-left-head">
+        <h2 id="otd-left-title">
+          {count === 0
+            ? "Before draft night"
+            : `${count} ${count === 1 ? "thing" : "things"} left to do`}
+        </h2>
+        <a href={BOARD}>The whole list</a>
+      </div>
+      <ul class="otd-rows">
+        {above}
+        {[...rows, ...notes].map((item) => (
+          <Row key={item.text} item={item} />
+        ))}
+        {under}
+      </ul>
+    </section>
+  );
+}
