@@ -43,6 +43,7 @@ from ontheclock.signin import (
     GOOGLE_AUTH_URL,
     GOOGLE_TOKEN_URL,
     MAX_PENDING,
+    PENDING_PER_ADDRESS,
     SESSION_COOKIE,
     SignIn,
     SignInError,
@@ -605,6 +606,55 @@ def test_pending_sign_ins_are_bounded(signin: SignIn) -> None:
     for _ in range(MAX_PENDING + 50):
         signin.start_web(None)
     assert len(signin) == MAX_PENDING
+
+
+def test_sign_ins_are_counted_by_place(signin: SignIn, google: FakeGoogle) -> None:
+    url, binding = signin.start_web(None, "198.51.100.7")
+    for _ in range(PENDING_PER_ADDRESS * 3):
+        signin.start_web(None, "203.0.113.9")
+    assert len(signin) == PENDING_PER_ADDRESS + 1
+    assert signin.take_flow(google.authorize(url)[0], binding) is not None
+
+
+def test_a_place_keeps_its_newest_sign_ins_only(signin: SignIn, google: FakeGoogle) -> None:
+    first = signin.start_web(None, "203.0.113.9")
+    for _ in range(PENDING_PER_ADDRESS):
+        signin.start_web(None, "203.0.113.9")
+    assert len(signin) == PENDING_PER_ADDRESS
+    with pytest.raises(SignInError, match="expired"):
+        signin.take_flow(google.authorize(first[0])[0], first[1])
+
+
+def test_a_place_may_start_up_to_its_limit(signin: SignIn) -> None:
+    for _ in range(PENDING_PER_ADDRESS - 1):
+        signin.start_web(None, "192.0.2.50")
+    assert len(signin) == PENDING_PER_ADDRESS - 1
+
+
+def test_the_total_limit_is_kept_by_place(
+    signin: SignIn, google: FakeGoogle, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from ontheclock import signin as module
+
+    monkeypatch.setattr(module, "MAX_PENDING", 30)
+    monkeypatch.setattr(module, "PENDING_PER_ADDRESS", 20)
+    person = signin.start_web(None, "198.51.100.1")
+    for n in range(20):
+        signin.start_web(None, f"203.0.113.{n}")
+    for _ in range(20):
+        signin.start_web(None, "203.0.113.200")
+    assert len(signin) <= 30
+    state, _ = google.authorize(person[0])
+    assert signin.take_flow(state, person[1]) is not None
+
+
+def test_finished_sign_ins_free_their_place(signin: SignIn, google: FakeGoogle) -> None:
+    for _ in range(PENDING_PER_ADDRESS):
+        url, binding = signin.start_web(None, "192.0.2.77")
+        signin.take_flow(google.authorize(url)[0], binding)
+    assert len(signin) == 0
+    url, binding = signin.start_web(None, "192.0.2.77")
+    assert signin.take_flow(google.authorize(url)[0], binding) is not None
 
 
 # --------------------------------------------------------------- through the API

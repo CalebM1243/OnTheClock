@@ -49,6 +49,9 @@ def weeks_from_sleeper(
             if not isinstance(row, dict):
                 continue
             roster, points = row.get("roster_id"), row.get("points")
+            # A team with nobody on it (emptied by hand) did not play: its zero is no score.
+            if not points and "players" in row and not row["players"]:
+                continue
             if isinstance(roster, int) and isinstance(points, int | float):
                 scores[roster] = float(points)
         weekly[week] = scores

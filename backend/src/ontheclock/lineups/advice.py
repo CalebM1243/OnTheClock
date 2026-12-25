@@ -130,6 +130,9 @@ class Scoreboard:
     """Some counted score is real (a game began before the read)."""
     as_of: datetime | None = None
     """With ``unscored``: when the scores were read."""
+    left_ids: tuple[str, ...] = ()
+    """The players ``left`` counts, in lineup order."""
+    opponent_left_ids: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -340,6 +343,25 @@ def _set_lineup(
         if p == EMPTY or (roster.points(p) == 0.0 and not _unrated(roster.week, seats[i].value, p))
     ]
     return starters, by_seat, holes
+
+
+def set_seats(week: LineupWeek) -> list[tuple[str, str | None]] | None:
+    """Who I have set in each seat (``None``: nobody), read and not advised. ``None`` when
+    there is no set lineup to show: it wasn't sent, my team is out, or it is best ball.
+    Seats of one name are alike and platforms order them differently, so the higher
+    projection stands first."""
+    if week.out or week.best_ball or week.mine.starters is None:
+        return None
+    full = _Roster(week)
+    _, held, _ = _set_lineup(full, week.mine, week.mine.starters)
+    for name in set(week.seats):
+        same = [i for i, seat in enumerate(week.seats) if seat == name]
+        ranked = sorted((held[i] for i in same), key=lambda p: (p == EMPTY, -full.points(p), p))
+        for i, p in zip(same, ranked, strict=True):
+            held[i] = p
+    return [
+        (seat.value, None if p == EMPTY else p) for seat, p in zip(week.seats, held, strict=True)
+    ]
 
 
 def _unrated(week: LineupWeek, slot: str, player: str) -> bool:
@@ -796,20 +818,28 @@ def _best_ball_board(week: LineupWeek, board: Scoreboard) -> Scoreboard:
     if live is None:  # there is a scoreboard only once games have started
         return board
 
-    def left(team: LineupTeam, expected: int) -> int:
-        return expected or sum(p in live.pending for p in set(team.active) if roster.left(p).mean)
+    def left(team: LineupTeam, expected: tuple[str, ...]) -> tuple[str, ...]:
+        return expected or tuple(
+            p for p in sorted(set(team.active)) if p in live.pending and roster.left(p).mean
+        )
 
     teams = [week.mine, *([] if week.opponent is None else [week.opponent])]
     active = {p for t in teams for p in t.active}
     other = week.opponent
+    mine = left(week.mine, board.left_ids)
+    theirs = (
+        None
+        if other is None or board.opponent_left is None
+        else left(other, board.opponent_left_ids)
+    )
     return replace(
         board,
         points=scored_best(week, week.mine),
         opponent_points=None if other is None else scored_best(week, other),
-        left=left(week.mine, board.left),
-        opponent_left=None
-        if other is None or board.opponent_left is None
-        else left(other, board.opponent_left),
+        left=len(mine),
+        left_ids=mine,
+        opponent_left=None if theirs is None else len(theirs),
+        opponent_left_ids=theirs or (),
         rough=any(0.0 < live.share.get(p, 1.0) < 1.0 for p in active),
         known=any(p in live.share for p in active),
     )
@@ -939,15 +969,19 @@ def _scoreboard(
     if live is None or not live.scores or not (live.started or live.share):
         return None
 
-    def left(lineup: Sequence[str]) -> int:
-        return sum(full.left(p).mean > 0.0 and p not in live.finished for p in lineup)
+    def left(lineup: Sequence[str]) -> tuple[str, ...]:
+        return tuple(p for p in lineup if full.left(p).mean > 0.0 and p not in live.finished)
 
+    mine_left = left(mine)
+    theirs_left = () if theirs is None else left(theirs)
     both = [*mine, *(theirs or ())]
     return Scoreboard(
         points=sum(full.banked(p) for p in mine),
         opponent_points=None if theirs is None else sum(full.banked(p) for p in theirs),
-        left=left(mine),
-        opponent_left=None if theirs is None else left(theirs),
+        left=len(mine_left),
+        left_ids=mine_left,
+        opponent_left=None if theirs is None else len(theirs_left),
+        opponent_left_ids=theirs_left,
         rough=any(0.0 < live.share.get(p, 1.0) < 1.0 for p in both),
         unscored=bool(live.unscored),
         ended=bool(live.ended),

@@ -735,6 +735,41 @@ async def test_advice_that_stays_on_older_odds_is_asked_again_only_once() -> Non
         await room.close()
 
 
+async def test_a_finished_answer_stands_while_the_same_board_is_checked_again() -> None:
+    """New odds for a board start its advice again with a quick answer. That one may name
+    another player for a second, so it is not sent over a finished one."""
+    room = Room(limits=QUICK)
+    try:
+        served = await real_advice(0)
+
+        def answer(pending: bool) -> ServedAdvice:
+            return served.model_copy(update={"plan_pending": pending})
+
+        adviser = Adviser(*(answer(p) for p in (True, False, True, True, False))).into(room)
+        socket = room.connect(HELLO)
+        await socket.until(lambda: len(socket.of("advice")) == 3)
+        assert [m["planPending"] for m in socket.of("advice")] == [True, False, False]
+        assert len(adviser.calls) >= 5
+    finally:
+        await room.close()
+
+
+async def test_a_new_board_gets_its_quick_answer_at_once() -> None:
+    room = Room(limits=QUICK)
+    try:
+        first, second = await real_advice(0), await real_advice(1)
+        quick = second.model_copy(update={"plan_pending": True})
+        Adviser(first.model_copy(update={"plan_pending": False}), quick).into(room)
+        socket = room.connect(HELLO)
+        await socket.until(lambda: len(socket.of("advice")) == 1)
+        source = room.world.source("d1")
+        source.send(source.pick(1))
+        await socket.until(lambda: len(socket.of("advice")) == 2)
+        assert socket.of("advice")[1]["planPending"] is True
+    finally:
+        await room.close()
+
+
 async def test_projections_that_cannot_be_read_are_asked_for_again(advised: Advised) -> None:
     advised.sleeper.error = PlatformUnavailableError("Sleeper is not answering")
     socket = advised.connect(HELLO)

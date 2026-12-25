@@ -14,9 +14,7 @@ numbers come from the same projections and ADP lists as the draft advice.
 
 from __future__ import annotations
 
-import asyncio
-from collections.abc import AsyncIterator, Sequence
-from contextlib import asynccontextmanager
+from collections.abc import Sequence
 from typing import Annotated, Literal, Self
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
@@ -30,7 +28,8 @@ from ontheclock.adapters.errors import (
 from ontheclock.adapters.sleeper.client import SleeperClient
 from ontheclock.adapters.sleeper.projections import listed_places
 from ontheclock.api.security import limit_client, require_token
-from ontheclock.api.waivers import league_place
+from ontheclock.api.turns import TooManyWaiting, Turns
+from ontheclock.api.waivers import _caller_key, league_place
 from ontheclock.domain.enums import DraftType, RosterSlot
 from ontheclock.domain.models import DomainModel
 from ontheclock.recommend.keeper_league import (
@@ -73,8 +72,6 @@ router = APIRouter(
 )
 MAX_FOUND = 12
 MIN_SEARCH = 2
-SLOT_WAIT = 5.0
-"""Seconds a request waits for one of the two calculation slots before a 503."""
 MAX_READ = MAX_CANDIDATES * 2
 """The most of a league roster's players the league read sends back."""
 SleeperIdPath = Annotated[str, Path(pattern=r"^[0-9]{1,24}$")]
@@ -166,31 +163,15 @@ def get_advice(request: Request) -> AdviceService:
     return service
 
 
-def _semaphore(request: Request) -> asyncio.Semaphore:
-    slot: asyncio.Semaphore | None = getattr(request.app.state, "keeper_slot", None)
-    if slot is None:
-        slot = asyncio.Semaphore(2)
-        request.app.state.keeper_slot = slot
-    return slot
+KEEPER_WAITING = 3
+"""Calculations one account may have running or waiting."""
 
 
-@asynccontextmanager
-async def _slot(request: Request) -> AsyncIterator[None]:
-    """One of the two calculation slots, or a 503 after :data:`SLOT_WAIT` seconds so a
-    burst of requests can't pile up waiting forever."""
-    semaphore = _semaphore(request)
-    try:
-        await asyncio.wait_for(semaphore.acquire(), timeout=SLOT_WAIT)
-    except TimeoutError as exc:
-        raise HTTPException(
-            status_code=503,
-            detail="the keeper calculator is busy; try again in a moment",
-            headers={"Retry-After": "2"},
-        ) from exc
-    try:
-        yield
-    finally:
-        semaphore.release()
+def _turns(request: Request) -> Turns:
+    turns: Turns | None = getattr(request.app.state, "keeper_turns", None)
+    if turns is None:
+        turns = request.app.state.keeper_turns = Turns(at_once=2, per_account=KEEPER_WAITING)
+    return turns
 
 
 async def _inputs(advice: AdviceService) -> Inputs:
@@ -230,10 +211,23 @@ async def keeper_plan(
     # Candidates arrive as Sleeper ids; baselines are keyed by player key.
     candidates = [c.model_copy(update={"player_id": _key(c.player_id)}) for c in body.candidates]
     try:
-        async with _slot(request):
-            plan = await asyncio.to_thread(
-                _run, format_, league, candidates, board.baselines, places, findings, settings
-            )
+        plan = await _turns(request).run(
+            _caller_key(request),
+            _run,
+            format_,
+            league,
+            candidates,
+            board.baselines,
+            places,
+            findings,
+            settings,
+        )
+    except TooManyWaiting:
+        raise HTTPException(
+            status_code=429,
+            detail="You have several keeper calculations going already. Try again in a moment.",
+            headers={"Retry-After": "5"},
+        ) from None
     except KeeperError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return KeeperPlanOut(

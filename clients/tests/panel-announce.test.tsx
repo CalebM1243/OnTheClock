@@ -113,7 +113,8 @@ describe("the message line", () => {
       advice: {
         ...view.advice,
         goneName: "Drake Maye",
-        plan: { rows: [{ name: "Trey McBride" }] } as unknown as PanelView["advice"]["plan"],
+        listed: [{ name: "Trey McBride" }] as unknown as PanelView["advice"]["listed"],
+        plan: { rows: [] } as unknown as PanelView["advice"]["plan"],
       },
     });
     expect(said).toMatch(/Drake Maye is gone\. Best pick now: Trey McBride$/);
