@@ -199,6 +199,14 @@ function sitRest(alert: WaiverAlert, hasMoves: boolean, listed: boolean): string
   return `Best pickup: ${move.add.name}${drop}, +${move.gain.toFixed(1)} pts over the next weeks${nextWeek(move)}.${limit && ` ${limit}`}`;
 }
 
+/** A free player rising fast: how many added him, and that he is worth a claim. */
+function claimText(alert: WaiverAlert): string {
+  const adds = alert.adds === null ? "" : ` (${alert.adds.toLocaleString("en-US")} adds today)`;
+  const limit = limitText(alert.overLimit, alert.player);
+  const later = alert.pointsAtStake < 0.05 && alert.weeks <= 1 ? " for later weeks" : "";
+  return `Free in your league and rising fast${adds}: worth a claim${later}.${limit && ` ${limit}`}`;
+}
+
 /** What to do about it, in a sentence. `benched`: the best lineup shown leaves him out.
  * `hasMoves`: the page lists at least one pickup. `listed`: the pickup for him is one.
  * `addsOff`: nobody can be added here, so no pickup is spoken of. */
@@ -218,11 +226,7 @@ export function actionText(
       return watchText(alert.inLineup, benched, alert.inSetLineup, alert.inactivesOut);
     case "played":
       return "His game has started, so only the weeks after this one count.";
-    case "claim": {
-      const adds = alert.adds === null ? "" : ` (${alert.adds.toLocaleString("en-US")} adds today)`;
-      const limit = limitText(alert.overLimit, alert.player);
-      const later = alert.pointsAtStake < 0.05 && alert.weeks <= 1 ? " for later weeks" : "";
-      return `Free in your league and rising fast${adds}: worth a claim${later}.${limit && ` ${limit}`}`;
-    }
+    case "claim":
+      return claimText(alert);
   }
 }
