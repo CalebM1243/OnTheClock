@@ -7,8 +7,11 @@
  */
 import { teamFill, teamLetters } from "../site/TeamDisc";
 import type { ComponentChildren, JSX } from "preact";
+import { useContext } from "preact/hooks";
 
 import type { LineupOut } from "../core/api.gen";
+import { Icon } from "../site/Icon";
+import { BothContext, hasBoth } from "./both";
 import { aimWords, isSettled, standingLine, type Site } from "./guillotine-week";
 import { chance } from "./Lineup";
 
@@ -239,6 +242,18 @@ function wonMark(lineup: LineupOut): { "data-won"?: boolean } {
   return { "data-won": result.startsWith("You won") };
 }
 
+/** The way to both lineups. Its touch area is the whole card. */
+function SeeBoth(props: { readonly lineup: LineupOut }): JSX.Element | null {
+  const both = useContext(BothContext);
+  if (both === null || both.shown || !hasBoth(props.lineup)) return null;
+  return (
+    <button type="button" class="otl-seeboth" data-both-lineups onClick={both.open}>
+      See both lineups
+      <Icon name="chevron-right" />
+    </button>
+  );
+}
+
 export function MatchupCard(props: {
   readonly lineup: LineupOut;
   readonly changes: number;
@@ -290,6 +305,7 @@ export function MatchupCard(props: {
       {gap !== "" && <p class="otl-note">{gap}</p>}
       {props.scope !== undefined && props.scope !== "" && <p class="otl-note">{props.scope}</p>}
       {props.children}
+      <SeeBoth lineup={lineup} />
     </section>
   );
 }

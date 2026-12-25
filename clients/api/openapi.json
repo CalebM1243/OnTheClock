@@ -6054,6 +6054,131 @@
     "title": "MarketView",
     "type": "object"
    },
+   "MatchupOut": {
+    "additionalProperties": false,
+    "description": "Both lineups of this week's matchup, slot by slot.",
+    "properties": {
+     "current": {
+      "title": "Current",
+      "type": "boolean"
+     },
+     "mine": {
+      "$ref": "#/components/schemas/MatchupSideOut"
+     },
+     "seats": {
+      "items": {
+       "$ref": "#/components/schemas/MatchupSeatOut"
+      },
+      "title": "Seats",
+      "type": "array"
+     },
+     "theirs": {
+      "$ref": "#/components/schemas/MatchupSideOut"
+     },
+     "week": {
+      "title": "Week",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "week",
+     "mine",
+     "theirs",
+     "seats",
+     "current"
+    ],
+    "title": "MatchupOut",
+    "type": "object"
+   },
+   "MatchupSeatOut": {
+    "additionalProperties": false,
+    "properties": {
+     "mine": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/LineupPlayerOut"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "slot": {
+      "title": "Slot",
+      "type": "string"
+     },
+     "theirs": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/LineupPlayerOut"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "slot",
+     "mine",
+     "theirs"
+    ],
+    "title": "MatchupSeatOut",
+    "type": "object"
+   },
+   "MatchupSideOut": {
+    "additionalProperties": false,
+    "properties": {
+     "bench": {
+      "items": {
+       "$ref": "#/components/schemas/LineupPlayerOut"
+      },
+      "title": "Bench",
+      "type": "array"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "projected": {
+      "title": "Projected",
+      "type": "number"
+     },
+     "scored": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Scored"
+     },
+     "shown": {
+      "enum": [
+       "set",
+       "assumed"
+      ],
+      "title": "Shown",
+      "type": "string"
+     },
+     "teamId": {
+      "title": "Teamid",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "teamId",
+     "shown",
+     "projected",
+     "scored",
+     "bench"
+    ],
+    "title": "MatchupSideOut",
+    "type": "object"
+   },
    "MyFeed": {
     "additionalProperties": false,
     "description": "One open ESPN draft of the caller's, for another of their devices.",
@@ -13164,6 +13289,49 @@
     ]
    }
   },
+  "/api/v1/espn/leagues/{league_id}/lineup/matchup": {
+   "get": {
+    "operationId": "espn_matchup_api_v1_espn_leagues__league_id__lineup_matchup_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MatchupOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Espn Matchup",
+    "tags": [
+     "lineup"
+    ]
+   }
+  },
   "/api/v1/espn/leagues/{league_id}/playoff-odds": {
    "get": {
     "operationId": "espn_playoff_odds_api_v1_espn_leagues__league_id__playoff_odds_get",
@@ -15644,6 +15812,59 @@
      }
     },
     "summary": "Sleeper Lineup",
+    "tags": [
+     "lineup"
+    ]
+   }
+  },
+  "/api/v1/sleeper/leagues/{league_id}/lineup/matchup": {
+   "get": {
+    "operationId": "sleeper_matchup_api_v1_sleeper_leagues__league_id__lineup_matchup_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "user",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_]{1,40}$",
+       "title": "User",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MatchupOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sleeper Matchup",
     "tags": [
      "lineup"
     ]

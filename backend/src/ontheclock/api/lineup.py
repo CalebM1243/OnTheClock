@@ -4,13 +4,17 @@ a lineup.
 * ``GET /api/v1/sleeper/leagues/{league_id}/lineup?user=``: a live Sleeper league.
 * ``GET /api/v1/espn/leagues/{league_id}/lineup``: the ESPN league the extension last
   sent.
+* ``GET .../lineup/matchup`` for both: my set lineup and the opponent's, slot by slot. It
+  shows the week the lineup already read and adds no number and no advice of its own.
 """
 
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from datetime import datetime
+from functools import partial
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
@@ -43,6 +47,7 @@ from ontheclock.lineups.league import LineupWeek
 from ontheclock.lineups.live import live_week
 from ontheclock.lineups.odds import Spread, player_spread, spread_range
 from ontheclock.lineups.rain import PLACES, rained
+from ontheclock.lineups.side_by_side import Side, side_by_side
 from ontheclock.lineups.sleeper import LineupService
 from ontheclock.lineups.subs import auto_subs
 from ontheclock.waivers.matchup import GameLines
@@ -256,46 +261,51 @@ class LineupOut(DomainModel):
     in a few seconds."""
 
 
+def player_out(
+    week: LineupWeek, player_id: str | None, kickoffs: Mapping[str, datetime] | None = None
+) -> LineupPlayerOut | None:
+    if player_id is None:
+        return None
+    known = week.players.get(player_id)
+    if known is None:
+        return LineupPlayerOut(
+            player_id=player_id, name=player_id, position=None, team=None,
+            injury=None, projected=0.0, low=0.0, high=0.0,
+        )  # fmt: skip
+    points = 0.0 if known.chance == 0.0 else max(known.this_week, 0.0)
+    spread = player_spread(known.position, points)
+    live, scored = week.live, None
+    if live is not None and (share := live.share.get(player_id)) is not None:
+        scored = live.points.get(player_id, 0.0)
+        spread = Spread(spread.mean * share, spread.variance * share)
+        points = spread.mean
+    low, high = spread_range(known.position, spread)
+    if scored is not None:
+        points, low, high = points + scored, low + scored, high + scored
+    elif known.plays < 0.9:  # more than 1 week in 10 he doesn't play
+        low = 0.0
+    return LineupPlayerOut(
+        player_id=player_id,
+        name=known.name,
+        position=None if known.position is None else known.position.value,
+        team=known.team,
+        injury=known.injury,
+        projected=round(points, 1),
+        low=round(low, 1),
+        high=round(high, 1),
+        counted=None if scored is not None else counted_if_less(known),
+        rain=known.rain and scored is None,
+        locked=live is not None and player_id in live.started,
+        scored=None if scored is None else round(scored, 2),
+        kickoff=None if known.team is None else (kickoffs or {}).get(known.team),
+    )
+
+
 def lineup_out(week: LineupWeek, kickoffs: Mapping[str, datetime] | None = None) -> LineupOut:
     """``kickoffs``: the games still to start, by NFL team."""
     advice: Advice = advise(week)
 
-    def player(player_id: str | None) -> LineupPlayerOut | None:
-        if player_id is None:
-            return None
-        known = week.players.get(player_id)
-        if known is None:
-            return LineupPlayerOut(
-                player_id=player_id, name=player_id, position=None, team=None,
-                injury=None, projected=0.0, low=0.0, high=0.0,
-            )  # fmt: skip
-        points = 0.0 if known.chance == 0.0 else max(known.this_week, 0.0)
-        spread = player_spread(known.position, points)
-        live, scored = week.live, None
-        if live is not None and (share := live.share.get(player_id)) is not None:
-            scored = live.points.get(player_id, 0.0)
-            spread = Spread(spread.mean * share, spread.variance * share)
-            points = spread.mean
-        low, high = spread_range(known.position, spread)
-        if scored is not None:
-            points, low, high = points + scored, low + scored, high + scored
-        elif known.plays < 0.9:  # more than 1 week in 10 he doesn't play
-            low = 0.0
-        return LineupPlayerOut(
-            player_id=player_id,
-            name=known.name,
-            position=None if known.position is None else known.position.value,
-            team=known.team,
-            injury=known.injury,
-            projected=round(points, 1),
-            low=round(low, 1),
-            high=round(high, 1),
-            counted=None if scored is not None else counted_if_less(known),
-            rain=known.rain and scored is None,
-            locked=live is not None and player_id in live.started,
-            scored=None if scored is None else round(scored, 2),
-            kickoff=None if known.team is None else (kickoffs or {}).get(known.team),
-        )
+    player = partial(player_out, week, kickoffs=kickoffs)
 
     def odds(value: float | None) -> float | None:
         return None if value is None else round(value, 4)
@@ -405,6 +415,73 @@ def lineup_out(week: LineupWeek, kickoffs: Mapping[str, datetime] | None = None)
     )
 
 
+class MatchupSideOut(DomainModel):
+    name: str
+    team_id: str
+    shown: Literal["set", "assumed"]
+    """``set``: the lineup the team has set. ``assumed``: the set one wasn't sent, so this is
+    the best."""
+    projected: float
+    scored: float | None
+    """Points so far; ``None`` before the first kickoff, or without scores."""
+    bench: list[LineupPlayerOut]
+
+
+class MatchupSeatOut(DomainModel):
+    slot: str
+    mine: LineupPlayerOut | None
+    theirs: LineupPlayerOut | None
+
+
+class MatchupOut(DomainModel):
+    """Both lineups of this week's matchup, slot by slot."""
+
+    week: int
+    mine: MatchupSideOut
+    theirs: MatchupSideOut
+    seats: list[MatchupSeatOut]
+    current: bool
+    """The scores are as of now, not of an older ESPN read."""
+
+
+NO_MATCHUP = "There is no opponent to compare lineups with this week."
+
+
+def matchup_out(
+    week: LineupWeek,
+    kickoffs: Mapping[str, datetime] | None = None,
+) -> MatchupOut | None:
+    """``kickoffs`` as in :func:`lineup_out`; ``None`` without an opponent."""
+    sides = side_by_side(week)
+    if sides is None:
+        return None
+    player = partial(player_out, week, kickoffs=kickoffs)
+
+    def side(s: Side) -> MatchupSideOut:
+        return MatchupSideOut(
+            name=s.team.label,
+            team_id=s.team.team_id,
+            shown=s.shown,
+            projected=round(s.projected, 1),
+            scored=None if s.scored is None else round(s.scored, 2),
+            bench=[p for i in s.bench if (p := player(i)) is not None],
+        )
+
+    live = week.live
+    return MatchupOut(
+        week=week.week,
+        mine=side(sides.mine),
+        theirs=side(sides.theirs),
+        seats=[
+            MatchupSeatOut(slot=slot, mine=player(mine), theirs=player(theirs))
+            for slot, mine, theirs in zip(
+                sides.slots, sides.mine.seats, sides.theirs.seats, strict=True
+            )
+        ],
+        current=live is None or not (live.unscored or live.ended),
+    )
+
+
 def hrrr_of(app: FastAPI) -> Hrrr | None:
     """The shared forecast read; ``None`` when the rain rule is switched off (``rain``)."""
     if not getattr(getattr(app.state, "settings", None), "rain", True):
@@ -435,20 +512,47 @@ async def _rested(out: LineupOut, week: LineupWeek, lines: GameLines) -> LineupO
     return out.model_copy(update={"notes": [*out.notes, *settled_notes(clubs, teams)]})
 
 
-async def _answer(request: Request, week: LineupWeek) -> LineupOut:
-    app = request.app
+@dataclass(frozen=True)
+class _Now:
+    """A league's week with what this week's games say at this moment."""
+
+    week: LineupWeek
+    lines: GameLines
+    ahead: Mapping[str, datetime]
+    """The games still to start, by NFL team."""
+
+
+async def _now(request: Request, week: LineupWeek) -> _Now:
     lines = get_game_lines(request)
     games, now = await lines.week(week.season, week.week), lines.now()
     week = live_week(week, games, now)
-    week = await rained(week, games, hrrr_of(app), now)
-    ahead = {} if games is None else {t: g.kickoff for t, g in games.games.items()}
-    ahead = {t: kickoff for t, kickoff in ahead.items() if kickoff > now}
+    week = await rained(week, games, hrrr_of(request.app), now)
+    kickoffs = {} if games is None else {t: g.kickoff for t, g in games.games.items()}
+    ahead = {t: kickoff for t, kickoff in kickoffs.items() if kickoff > now}
+    return _Now(week, lines, ahead)
+
+
+async def _worked_out[T](app: FastAPI, work: Callable[[], T]) -> T:
+    """``work`` in a thread, a few at once and never for longer than the advice may take."""
     async with _slot(app):
         try:
-            out = await asyncio.wait_for(asyncio.to_thread(lineup_out, week, ahead), ADVICE_SECONDS)
+            return await asyncio.wait_for(asyncio.to_thread(work), ADVICE_SECONDS)
         except TimeoutError as exc:
             raise HTTPException(status_code=503, detail="The advice took too long") from exc
-    return await _rested(out, week, lines)
+
+
+async def _answer(request: Request, week: LineupWeek) -> LineupOut:
+    now = await _now(request, week)
+    out = await _worked_out(request.app, partial(lineup_out, now.week, now.ahead))
+    return await _rested(out, now.week, now.lines)
+
+
+async def _matchup(request: Request, week: LineupWeek) -> MatchupOut:
+    now = await _now(request, week)
+    out = await _worked_out(request.app, partial(matchup_out, now.week, now.ahead))
+    if out is None:
+        raise HTTPException(status_code=409, detail=NO_MATCHUP)
+    return out
 
 
 def get_lineups(request: Request) -> LineupService:
@@ -457,6 +561,32 @@ def get_lineups(request: Request) -> LineupService:
         service = LineupService(get_waivers(request))
         request.app.state.lineups = service
     return service
+
+
+async def _sleeper_week(
+    request: Request, league_id: str, user: str, service: LineupService
+) -> LineupWeek:
+    try:
+        return await asyncio.wait_for(
+            service.week(league_id, user, owner=feature_on(request, STAND_IN)), ADVICE_SECONDS
+        )
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except LeagueNotReadyError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except UnexpectedPayloadError as exc:
+        raise HTTPException(status_code=502, detail="Unexpected data from Sleeper") from exc
+    except (PlatformUnavailableError, TimeoutError) as exc:
+        raise HTTPException(status_code=503, detail="Sleeper is unavailable") from exc
+
+
+async def _espn_week(request: Request, league_id: str) -> LineupWeek:
+    """The caller's own read of the league; nobody else's is looked at."""
+    await current_league(request, league_id)  # today's injury news, or 409
+    week = get_lineup_store_of(request.app).get(_caller_key(request), league_id)
+    if week is None:
+        raise await no_espn_read(request, league_id)
+    return week
 
 
 @router.get(
@@ -470,19 +600,21 @@ async def sleeper_lineup(
     user: SleeperUser,
     service: Annotated[LineupService, Depends(get_lineups)],
 ) -> LineupOut:
-    try:
-        week = await asyncio.wait_for(
-            service.week(league_id, user, owner=feature_on(request, STAND_IN)), ADVICE_SECONDS
-        )
-    except NotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except LeagueNotReadyError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
-    except UnexpectedPayloadError as exc:
-        raise HTTPException(status_code=502, detail="Unexpected data from Sleeper") from exc
-    except (PlatformUnavailableError, TimeoutError) as exc:
-        raise HTTPException(status_code=503, detail="Sleeper is unavailable") from exc
-    return await _answer(request, week)
+    return await _answer(request, await _sleeper_week(request, league_id, user, service))
+
+
+@router.get(
+    "/sleeper/leagues/{league_id}/lineup/matchup",
+    response_model=MatchupOut,
+    dependencies=[Depends(league_place)],
+)
+async def sleeper_matchup(
+    request: Request,
+    league_id: SleeperId,
+    user: SleeperUser,
+    service: Annotated[LineupService, Depends(get_lineups)],
+) -> MatchupOut:
+    return await _matchup(request, await _sleeper_week(request, league_id, user, service))
 
 
 @router.get(
@@ -491,8 +623,13 @@ async def sleeper_lineup(
     dependencies=[restored(Kind.WAIVERS)],
 )
 async def espn_lineup(request: Request, league_id: EspnId) -> LineupOut:
-    await current_league(request, league_id)  # today's injury news, or 409
-    week = get_lineup_store_of(request.app).get(_caller_key(request), league_id)
-    if week is None:
-        raise await no_espn_read(request, league_id)
-    return await _answer(request, week)
+    return await _answer(request, await _espn_week(request, league_id))
+
+
+@router.get(
+    "/espn/leagues/{league_id}/lineup/matchup",
+    response_model=MatchupOut,
+    dependencies=[restored(Kind.WAIVERS)],
+)
+async def espn_matchup(request: Request, league_id: EspnId) -> MatchupOut:
+    return await _matchup(request, await _espn_week(request, league_id))

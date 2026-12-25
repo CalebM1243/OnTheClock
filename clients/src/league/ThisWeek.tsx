@@ -14,6 +14,7 @@ import type { LineupOut, WaiverAdvice } from "../core/api.gen";
 import { PicturesFrom } from "./pics";
 import { MoveRow } from "./move-row";
 import { MatchupCard } from "./MatchupCard";
+import { WithBoth } from "./WithBoth";
 import { RAIN_RETRY_MS, ReadAt } from "./Lineup";
 import { loadLineup, type LoadedLineup } from "./lineup-load";
 import { Loading } from "./Loading";
@@ -539,17 +540,27 @@ function Notices(props: { readonly lineup: Fresh; readonly advice: Fresh }): JSX
 
 function WeekLoaded(props: TabProps & { readonly leagueId: string }): JSX.Element {
   const { lineup, advice, again } = useAnswers(props, props.leagueId);
+  const { serverUrl, fetch, token, platform, storage, leagueId } = props;
+  const mine = lineup.loaded?.kind === "ok" ? lineup.loaded.lineup : null;
   return (
-    <ThisWeekView
-      lineup={lineup.loaded}
-      advice={advice.loaded}
-      notice={<Notices lineup={lineup} advice={advice} />}
-      platform={props.platform}
-      leagueId={props.leagueId}
-      onOpen={props.onOpenTab ?? (() => undefined)}
-      onAgain={again}
-      now={props.now()}
-    />
+    <WithBoth
+      {...{ serverUrl, fetch, token, platform, leagueId }}
+      username={platform === "sleeper" ? (loadChoice(storage)?.username ?? null) : null}
+      lineup={mine}
+      tab="This week"
+      onOpenTab={props.onOpenTab}
+    >
+      <ThisWeekView
+        lineup={lineup.loaded}
+        advice={advice.loaded}
+        notice={<Notices lineup={lineup} advice={advice} />}
+        platform={platform}
+        leagueId={leagueId}
+        onOpen={props.onOpenTab ?? (() => undefined)}
+        onAgain={again}
+        now={props.now()}
+      />
+    </WithBoth>
   );
 }
 

@@ -1111,6 +1111,32 @@ export interface MarketView {
 }
 
 /**
+ * Both lineups of this week's matchup, slot by slot.
+ */
+export interface MatchupOut {
+  readonly current: boolean;
+  readonly mine: MatchupSideOut;
+  readonly seats: readonly MatchupSeatOut[];
+  readonly theirs: MatchupSideOut;
+  readonly week: number;
+}
+
+export interface MatchupSeatOut {
+  readonly mine: LineupPlayerOut | null;
+  readonly slot: string;
+  readonly theirs: LineupPlayerOut | null;
+}
+
+export interface MatchupSideOut {
+  readonly bench: readonly LineupPlayerOut[];
+  readonly name: string;
+  readonly projected: number;
+  readonly scored: number | null;
+  readonly shown: "set" | "assumed";
+  readonly teamId: string;
+}
+
+/**
  * One open ESPN draft of the caller's, for another of their devices.
  */
 export interface MyFeed {

@@ -23,7 +23,9 @@ import type {
   WaiverAdvice,
 } from "../core/api.gen";
 import { BestLineupTable } from "./BestLineup";
+import { BothContext } from "./both";
 import { MatchupCard } from "./MatchupCard";
+import { WithBoth } from "./WithBoth";
 import { hasStandings, isSettled } from "./guillotine-week";
 import { TeamDisc } from "../site/TeamDisc";
 import { Sure } from "./Sure";
@@ -45,7 +47,7 @@ import { LINEUP_CSS } from "./lineup.styles";
 import { NO_ONE_THERE, coverTexts } from "./cover";
 import { loadLineup, type LoadedLineup } from "./lineup-load";
 import { WhatChanged, lineupItemHolds, useNews, whatChanged } from "./what-changed";
-import { Freshness, useLiveRead } from "./keep-current";
+import { Freshness, type LiveRead, useLiveRead } from "./keep-current";
 import { DEFENDER_HOLE, DEFENDER_SLOTS } from "../core/idp";
 import {
   ageText,
@@ -159,24 +161,10 @@ function usePickups(props: LineupProps, loaded: LoadedLineup | null): Pickups {
   };
 }
 
-export function Lineup(props: LineupProps): JSX.Element {
-  const { serverUrl, fetch, token, platform, leagueId, username, now } = props;
-  const read = useLiveRead<LoadedLineup>({
-    key: [serverUrl, token, platform, leagueId, username ?? ""].join("\u0000"),
-    read: () => loadLineup(fetch, serverUrl, token, platform, leagueId, username),
-    now,
-    // A "not in season" answer is a state (stale), not a lost read.
-    replaces: (answer) => answer.kind !== "problem",
-  });
-  const { loaded, ask, refresh: again } = read;
-  const news = useNews(
-    loaded?.kind === "ok" ? loaded.lineup : null,
-    read.arrivedAt,
-    whatChanged,
-    lineupItemHolds,
-  );
-  const pickups = usePickups(props, loaded);
-  // The rain forecast was still being read: ask once more, by itself, in a few seconds.
+/** The rain forecast was still being read: ask once more, by itself, in a few seconds.
+ * Returns whether that ask is behind us. */
+function useRainAgain(read: LiveRead<LoadedLineup>, retryMs: number | undefined): boolean {
+  const { loaded, ask } = read;
   const [asked, setAsked] = useState(false);
   const pending = loaded?.kind === "ok" && loaded.lineup.rainPending;
   useEffect(() => {
@@ -189,12 +177,33 @@ export function Lineup(props: LineupProps): JSX.Element {
         // "skipped": another read was already under way; its answer carries the rain too.
         if (live && result !== "skipped") setAsked(true);
       });
-    }, props.rainRetryMs ?? RAIN_RETRY_MS);
+    }, retryMs ?? RAIN_RETRY_MS);
     return () => {
       live = false;
       clearTimeout(timer);
     };
-  }, [pending, asked, props.rainRetryMs, ask, loaded]);
+  }, [pending, asked, retryMs, ask, loaded]);
+  return asked;
+}
+
+export function Lineup(props: LineupProps): JSX.Element {
+  const { serverUrl, fetch, token, platform, leagueId, username, now } = props;
+  const read = useLiveRead<LoadedLineup>({
+    key: [serverUrl, token, platform, leagueId, username ?? ""].join("\u0000"),
+    read: () => loadLineup(fetch, serverUrl, token, platform, leagueId, username),
+    now,
+    // A "not in season" answer is a state (stale), not a lost read.
+    replaces: (answer) => answer.kind !== "problem",
+  });
+  const { loaded, refresh: again } = read;
+  const news = useNews(
+    loaded?.kind === "ok" ? loaded.lineup : null,
+    read.arrivedAt,
+    whatChanged,
+    lineupItemHolds,
+  );
+  const pickups = usePickups(props, loaded);
+  const asked = useRainAgain(read, props.rainRetryMs);
   const settled = loaded !== null;
   const gone = isGone(loaded);
   useEffect(() => {
@@ -216,18 +225,24 @@ export function Lineup(props: LineupProps): JSX.Element {
   const open = onOpenTab === undefined ? undefined : (): void => onOpenTab("waivers");
   return (
     <PickupContext.Provider value={{ ...pickups, open }}>
-      <LineupView
+      <WithBoth
+        {...{ serverUrl, fetch, token, platform, leagueId, username, onOpenTab }}
         lineup={loaded.lineup}
-        onOpenTab={onOpenTab}
-        platform={platform}
-        now={now()}
-        leagueId={leagueId}
-        onRefresh={again}
-        rainAsked={asked}
-        {...(props.alertsLink === true ? { aside: <AlertsLink /> } : {})}
-        notice={<Freshness read={read} what="a newer lineup" />}
-        news={<WhatChanged news={news.news} now={now()} onDismiss={news.dismiss} />}
-      />
+        tab="Lineup"
+      >
+        <LineupView
+          lineup={loaded.lineup}
+          onOpenTab={onOpenTab}
+          platform={platform}
+          now={now()}
+          leagueId={leagueId}
+          onRefresh={again}
+          rainAsked={asked}
+          {...(props.alertsLink === true ? { aside: <AlertsLink /> } : {})}
+          notice={<Freshness read={read} what="a newer lineup" />}
+          news={<WhatChanged news={news.news} now={now()} onDismiss={news.dismiss} />}
+        />
+      </WithBoth>
     </PickupContext.Provider>
   );
 }
@@ -864,6 +879,7 @@ function Lower(props: { readonly lineup: LineupOut }): JSX.Element {
 
 function LineupPanel(props: TabProps): JSX.Element {
   const leagueId = useChosenLeague(props);
+  const both = useContext(BothContext);
   // A knocked-out team is offered no alerts about a lineup it no longer has.
   const [knockedOut, setKnockedOut] = useState(false);
   if (typeof leagueId !== "string") {
@@ -893,15 +909,17 @@ function LineupPanel(props: TabProps): JSX.Element {
         {...(push ? { alertsLink: true } : {})}
       />
       {push && !knockedOut && (
-        <PhoneAlerts
-          serverUrl={serverUrl}
-          fetch={fetch}
-          token={token}
-          browser={push}
-          platform={platform}
-          leagueId={leagueId}
-          username={username}
-        />
+        <div class="otl-under" hidden={both?.shown === true}>
+          <PhoneAlerts
+            serverUrl={serverUrl}
+            fetch={fetch}
+            token={token}
+            browser={push}
+            platform={platform}
+            leagueId={leagueId}
+            username={username}
+          />
+        </div>
       )}
     </div>
   );

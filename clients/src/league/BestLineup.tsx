@@ -5,6 +5,7 @@ import type { LineupOut, LineupPlayerOut } from "../core/api.gen";
 import { Pic } from "./pics";
 import { PlayerMeta } from "../ui/PlayerMeta";
 import { ifHePlays, range, shownPoints } from "./counted";
+import { SlotName } from "./slot-name";
 import { stageOf } from "./MatchupCard";
 import { seatStage, seatWhen } from "./seat-game";
 
@@ -38,7 +39,7 @@ function Slot(props: { readonly seat: LineupOut["best"][number] }): JSX.Element 
   const position = player === null || player.position === slot ? null : player.position;
   return (
     <span class="otl-slot">
-      {slot.replace("_", " ")}
+      <SlotName slot={slot} />
       {position !== null && (
         <span class="op-pos" data-pos={position}>
           {" "}

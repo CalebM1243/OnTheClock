@@ -56,6 +56,7 @@ const DRAFT = ["mine", "waiting", "auction", "nominate", "lost", "report"];
 
 const ANSWERS = {
     "/lineup": made.lineupAdvice,
+    "/lineup/matchup": made.bothLineups,
     "/waivers": made.waiverAdvice,
     "/power": made.powerRankings,
     "/rivalries": made.rivalries,
@@ -140,6 +141,11 @@ const press = (names) => async (page) => {
 const screens = [
     ...PAGES.map((path) => ({ name: path, url: `${address(site)}${path}` })),
     ...TABS.map((tab) => ({ name: tab, url: `${address(site)}/league/`, act: press([tab]) })),
+    {
+        name: "Both lineups",
+        url: `${address(site)}/league/`,
+        act: press(["Lineup", "See both lineups"]),
+    },
     ...MORE.map((name) => ({
         name,
         url: `${address(site)}/league/`,

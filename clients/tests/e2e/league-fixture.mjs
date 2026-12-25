@@ -795,6 +795,39 @@ export function tradeAnalysis(extremes = false) {
     };
 }
 
+/** Both lineups of the week, from the same made-up team as `lineupAdvice`. */
+export function bothLineups(extremes = false) {
+    const { best } = lineupAdvice(extremes);
+    const other = (player, i) => ({
+        ...player,
+        playerId: `Rival ${i}`,
+        name: player.name.replace("Player", "Rival"),
+        projected: 9 + i,
+        injury: i % 2 === 1 ? "Questionable" : player.injury,
+        kickoff: "2026-12-20T18:00:00Z",
+    });
+    const men = best.flatMap(({ player }) => (player === null ? [] : [player]));
+    const side = (name, teamId, bench) => ({
+        name,
+        teamId,
+        shown: "set",
+        projected: 96.4,
+        scored: extremes ? 61.4 : null,
+        bench,
+    });
+    return {
+        week: 9,
+        current: true,
+        mine: side("Your team", "1", men.slice(0, 5)),
+        theirs: side("Gridiron Gurus", "2", men.slice(0, 3).map(other)),
+        seats: best.map(({ slot, player }, i) => ({
+            slot,
+            mine: player,
+            theirs: other(player ?? men[0], i),
+        })),
+    };
+}
+
 /** The Lineup tab: a hole, a change, an upside swap and close calls (made-up players).
  * `extremes`: very long names, certain odds, and nothing to change. */
 export function lineupAdvice(extremes = false, guillotine = false, fine = false) {

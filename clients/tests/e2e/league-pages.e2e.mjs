@@ -23,6 +23,7 @@ import {
     draftReport,
     keeperLeague,
     keeperPlan,
+    bothLineups,
     guillotineLeague,
     lineupAdvice,
     playoffOdds,
@@ -112,6 +113,7 @@ async function answerAll(page, extremes, guillotine = false, fine = false, state
                     knockedOut: { week: 8 },
                 });
             }
+            if (path.endsWith("/lineup/matchup")) return json(route, bothLineups(extremes));
             if (path.endsWith("/power")) return json(route, powerRankings(extremes));
             if (path.endsWith("/rivalries")) return json(route, rivalries(extremes));
             if (path.endsWith("/playoff-odds")) return json(route, playoffOdds(extremes));
@@ -797,6 +799,18 @@ function screens() {
             act: async (page) => {
                 await page.getByRole("button", { name: "Lineup", exact: true }).click();
                 await page.getByText("Your lineup is fine").waitFor();
+            },
+        });
+    for (const extremes of [false, true])
+        list.push({
+            name: `league-both-lineups${extremes ? "-extremes" : ""}`,
+            path: "/league/",
+            extremes,
+            act: async (page) => {
+                await page.getByRole("button", { name: "Lineup", exact: true }).click();
+                await page.getByRole("button", { name: "See both lineups" }).click();
+                await page.getByRole("table", { name: "Starters" }).waitFor();
+                await page.getByText("Both benches").click();
             },
         });
     for (const extremes of [false, true])
