@@ -88,7 +88,7 @@ def _likely_to_sit(players: Mapping[str, LivePlayer], settled: frozenset[str]) -
     )
 
 
-def _lineup_total(view: SeatView, roster: Sequence[str], week: int) -> float:
+def lineup_total(view: SeatView, roster: Sequence[str], week: int) -> float:
     worth = {p: view.knowledge.outlook(p, week, view.week) for p in roster}
     return sum(worth[p] for p in best_lineup(view.seats, roster, view.positions, worth))
 
@@ -108,7 +108,7 @@ def drop_for(view: SeatView, roster: Sequence[str]) -> str | None:
 
     def cost(player: str) -> tuple[float, float, str]:
         others = [p for p in roster if p != player]
-        return (-sum(_lineup_total(view, others, w) for w in weeks), total[player], player)
+        return (-sum(lineup_total(view, others, w) for w in weeks), total[player], player)
 
     return min(lowest, key=cost)
 
@@ -151,7 +151,7 @@ def safe_drop(
 
     def cost(player: str) -> tuple[float, float, str]:
         others = [p for p in sure if p != player] + [add]
-        return (-sum(_lineup_total(view, others, w) for w in weeks), total[player], player)
+        return (-sum(lineup_total(view, others, w) for w in weeks), total[player], player)
 
     return min(lowest, key=cost, default=None)
 
@@ -167,10 +167,10 @@ def best_adds(view: SeatView, count: int) -> list[tuple[float, str]]:
             seen[position] = seen.get(position, 0) + 1
             pool.append(player)
     roster = sorted(view.roster)
-    base = sum(_lineup_total(view, roster, w) for w in view.remaining)
+    base = sum(lineup_total(view, roster, w) for w in view.remaining)
     out = []
     for player in pool:
-        lift = sum(_lineup_total(view, [*roster, player], w) for w in view.remaining) - base
+        lift = sum(lineup_total(view, [*roster, player], w) for w in view.remaining) - base
         if lift > 0:
             out.append((lift / len(view.remaining), player))
     return sorted(out, key=lambda x: (-x[0], x[1]))[:count]
@@ -235,6 +235,41 @@ def guillotine_bids(
     ``returns``: who has to come out of IR first, and who goes for each of them;
     ``frozen``: players who may not be dropped now.
     """
+    setup = guillotine_setup(
+        snapshot, state, started, statuses, byes, games, read_at, sleeper, settled, returns, frozen
+    )
+    if setup is None:
+        return None
+    players, view = setup
+    weeks = len(view.remaining)
+    return tuple(
+        LiveMove(
+            add=players[c.add],
+            drop=players.get(c.drop) if c.drop else None,
+            gain=c.gain * weeks,
+            bid=c.bid,
+            weeks_left=weeks,
+            from_next_week=c.add in started,
+        )
+        for c in simple_claims(view)
+    )
+
+
+def guillotine_setup(
+    snapshot: EspnWaiverSnapshot,
+    state: EliminationState,
+    started: frozenset[str] = frozenset(),
+    statuses: Mapping[int, SleeperStatus] | None = None,
+    byes: Mapping[str, int] | None = None,
+    games: WeekLines | None = None,
+    read_at: datetime | None = None,
+    sleeper: Mapping[int, float] | None = None,
+    settled: frozenset[str] = frozenset(),
+    returns: Sequence[IrReturn] = (),
+    frozen: frozenset[str] = frozenset(),
+) -> tuple[dict[str, LivePlayer], SeatView] | None:
+    """The players and the view over the weeks the rule counts, which :func:`guillotine_bids`
+    claims on (the same arguments); ``None`` when the rule has nothing to say."""
     mine = next((t for t in state.alive if t.team_id == snapshot.team_id), None)
     if (
         mine is None
@@ -269,15 +304,4 @@ def guillotine_bids(
         frozen=frozen,
     )
     view = horizon(view, len(state.alive))
-    weeks = len(view.remaining)
-    return tuple(
-        LiveMove(
-            add=players[c.add],
-            drop=players.get(c.drop) if c.drop else None,
-            gain=c.gain * weeks,
-            bid=c.bid,
-            weeks_left=weeks,
-            from_next_week=c.add in started,
-        )
-        for c in simple_claims(view)
-    )
+    return players, view

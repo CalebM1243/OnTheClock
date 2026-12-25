@@ -84,6 +84,11 @@ def _reads(api: TestClient) -> list[str]:
         and "get" in methods
         # Past drafts kept with consent: already on disk (test_league_imports.py).
         and not path.endswith("/share")
+        # Questions about named players (swap, player): worked out from the waivers read
+        # (test_api_swap_espn.py), and they need a name to ask about.
+        and not any(
+            p.get("required") and p["in"] == "query" for p in methods["get"].get("parameters", [])
+        )
     ]
     assert len(found) >= 9
     return [*sorted(found), "/api/v1/practice/espn-leagues"]

@@ -283,7 +283,7 @@ async def test_signing_in_and_calling_my_leagues_with_the_official_client(
             names = [tool.name for tool in listed.tools]
             assert names == [
                 "my_leagues", "lineup_advice", "waiver_advice", "league_rosters", "check_trade",
-                "season_outlook", "opponents", "recent_moves",
+                "season_outlook", "opponents", "recent_moves", "compare_swap", "player_outlook",
             ]  # fmt: skip
             tool = listed.tools[0]
             assert tool.annotations is not None

@@ -1213,6 +1213,20 @@ export interface PairOut {
 export const Platform_VALUES = ["sleeper", "espn", "yahoo"] as const;
 export type Platform = (typeof Platform_VALUES)[number];
 
+export interface PlayerAnswer {
+  readonly addable: "now" | "claim" | "no" | "unknown" | null;
+  readonly inReserve: boolean;
+  readonly laterWeeksSource: string;
+  readonly notes: readonly string[];
+  readonly owner: string | null;
+  readonly player: WaiverPlayer;
+  readonly projectionsAt: string | null;
+  readonly status: "yours" | "free" | "taken";
+  readonly thisWeekSource: string;
+  readonly week: number;
+  readonly weeks: readonly WeekPoints[];
+}
+
 export interface PlayerOdds {
   readonly adp: number;
   readonly name: string;
@@ -1869,6 +1883,32 @@ export interface Strategy {
   readonly withOdds: readonly SeasonResult[];
 }
 
+export interface SwapAnswer {
+  readonly add: WaiverPlayer;
+  readonly addable: "now" | "claim" | "no" | "unknown" | null;
+  readonly allowed: boolean;
+  readonly basis: "helper" | "guillotine";
+  readonly bestDrop: WaiverPlayer | null;
+  readonly bestDropGain: number | null;
+  readonly clearsFloor: boolean | null;
+  readonly drop: WaiverPlayer | null;
+  readonly dropChosen: boolean;
+  readonly floor: number | null;
+  readonly free: boolean;
+  readonly gain: number | null;
+  readonly gainThisWeek: number | null;
+  readonly laterWeeksSource: string;
+  readonly notes: readonly string[];
+  readonly overLimit: number | null;
+  readonly owner: string | null;
+  readonly projectionsAt: string | null;
+  readonly reasons: readonly string[];
+  readonly thisWeekSource: string;
+  readonly toIr: WaiverPlayer | null;
+  readonly week: number;
+  readonly weeks: number;
+}
+
 export interface TeamPresence {
   readonly presence: Presence;
   readonly slot: number;
@@ -2176,6 +2216,11 @@ export interface WatchedOut {
 export interface WeekOut {
   readonly bye: readonly string[];
   readonly change: number;
+  readonly week: number;
+}
+
+export interface WeekPoints {
+  readonly points: number;
   readonly week: number;
 }
 

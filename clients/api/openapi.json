@@ -6604,6 +6604,108 @@
     "title": "Platform",
     "type": "string"
    },
+   "PlayerAnswer": {
+    "additionalProperties": false,
+    "properties": {
+     "addable": {
+      "anyOf": [
+       {
+        "enum": [
+         "now",
+         "claim",
+         "no",
+         "unknown"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Addable"
+     },
+     "inReserve": {
+      "title": "Inreserve",
+      "type": "boolean"
+     },
+     "laterWeeksSource": {
+      "title": "Laterweekssource",
+      "type": "string"
+     },
+     "notes": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Notes",
+      "type": "array"
+     },
+     "owner": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Owner"
+     },
+     "player": {
+      "$ref": "#/components/schemas/WaiverPlayer"
+     },
+     "projectionsAt": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Projectionsat"
+     },
+     "status": {
+      "enum": [
+       "yours",
+       "free",
+       "taken"
+      ],
+      "title": "Status",
+      "type": "string"
+     },
+     "thisWeekSource": {
+      "title": "Thisweeksource",
+      "type": "string"
+     },
+     "week": {
+      "title": "Week",
+      "type": "integer"
+     },
+     "weeks": {
+      "items": {
+       "$ref": "#/components/schemas/WeekPoints"
+      },
+      "title": "Weeks",
+      "type": "array"
+     }
+    },
+    "required": [
+     "week",
+     "player",
+     "status",
+     "inReserve",
+     "owner",
+     "addable",
+     "weeks",
+     "thisWeekSource",
+     "laterWeeksSource",
+     "notes",
+     "projectionsAt"
+    ],
+    "title": "PlayerAnswer",
+    "type": "object"
+   },
    "PlayerOdds": {
     "additionalProperties": false,
     "properties": {
@@ -9898,6 +10000,227 @@
     "title": "Strategy",
     "type": "object"
    },
+   "SwapAnswer": {
+    "additionalProperties": false,
+    "properties": {
+     "add": {
+      "$ref": "#/components/schemas/WaiverPlayer"
+     },
+     "addable": {
+      "anyOf": [
+       {
+        "enum": [
+         "now",
+         "claim",
+         "no",
+         "unknown"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Addable"
+     },
+     "allowed": {
+      "title": "Allowed",
+      "type": "boolean"
+     },
+     "basis": {
+      "enum": [
+       "helper",
+       "guillotine"
+      ],
+      "title": "Basis",
+      "type": "string"
+     },
+     "bestDrop": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/WaiverPlayer"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "bestDropGain": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Bestdropgain"
+     },
+     "clearsFloor": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Clearsfloor"
+     },
+     "drop": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/WaiverPlayer"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "dropChosen": {
+      "title": "Dropchosen",
+      "type": "boolean"
+     },
+     "floor": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Floor"
+     },
+     "free": {
+      "title": "Free",
+      "type": "boolean"
+     },
+     "gain": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Gain"
+     },
+     "gainThisWeek": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Gainthisweek"
+     },
+     "laterWeeksSource": {
+      "title": "Laterweekssource",
+      "type": "string"
+     },
+     "notes": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Notes",
+      "type": "array"
+     },
+     "overLimit": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Overlimit"
+     },
+     "owner": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Owner"
+     },
+     "projectionsAt": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Projectionsat"
+     },
+     "reasons": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Reasons",
+      "type": "array"
+     },
+     "thisWeekSource": {
+      "title": "Thisweeksource",
+      "type": "string"
+     },
+     "toIr": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/WaiverPlayer"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "week": {
+      "title": "Week",
+      "type": "integer"
+     },
+     "weeks": {
+      "title": "Weeks",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "week",
+     "weeks",
+     "basis",
+     "allowed",
+     "reasons",
+     "notes",
+     "add",
+     "drop",
+     "dropChosen",
+     "free",
+     "owner",
+     "addable",
+     "gain",
+     "gainThisWeek",
+     "floor",
+     "clearsFloor",
+     "bestDrop",
+     "bestDropGain",
+     "toIr",
+     "overLimit",
+     "thisWeekSource",
+     "laterWeeksSource",
+     "projectionsAt"
+    ],
+    "title": "SwapAnswer",
+    "type": "object"
+   },
    "TeamPresence": {
     "additionalProperties": false,
     "properties": {
@@ -11734,6 +12057,25 @@
     "title": "WeekOut",
     "type": "object"
    },
+   "WeekPoints": {
+    "additionalProperties": false,
+    "properties": {
+     "points": {
+      "title": "Points",
+      "type": "number"
+     },
+     "week": {
+      "title": "Week",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "week",
+     "points"
+    ],
+    "title": "WeekPoints",
+    "type": "object"
+   },
    "WhatIfByeOut": {
     "additionalProperties": false,
     "properties": {
@@ -13021,6 +13363,61 @@
     ]
    }
   },
+  "/api/v1/espn/leagues/{league_id}/player": {
+   "get": {
+    "description": "As :func:`sleeper_player`, for a league the extension read on ESPN.",
+    "operationId": "espn_player_api_v1_espn_leagues__league_id__player_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "maxLength": 80,
+       "minLength": 1,
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PlayerAnswer"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Espn Player",
+    "tags": [
+     "waivers"
+    ]
+   }
+  },
   "/api/v1/espn/leagues/{league_id}/playoff-odds": {
    "get": {
     "operationId": "espn_playoff_odds_api_v1_espn_leagues__league_id__playoff_odds_get",
@@ -13456,6 +13853,79 @@
     "summary": "Share League",
     "tags": [
      "imports"
+    ]
+   }
+  },
+  "/api/v1/espn/leagues/{league_id}/swap": {
+   "get": {
+    "description": "As :func:`sleeper_swap`, for a league the extension read on ESPN.",
+    "operationId": "espn_swap_api_v1_espn_leagues__league_id__swap_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "add",
+      "required": true,
+      "schema": {
+       "maxLength": 80,
+       "minLength": 1,
+       "title": "Add",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "drop",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 80,
+         "minLength": 1,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Drop"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SwapAnswer"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Espn Swap",
+    "tags": [
+     "waivers"
     ]
    }
   },
@@ -15506,6 +15976,73 @@
     ]
    }
   },
+  "/api/v1/sleeper/leagues/{league_id}/player": {
+   "get": {
+    "description": "One player's status in this league and his expected points, as the pages show them.",
+    "operationId": "sleeper_player_api_v1_sleeper_leagues__league_id__player_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "description": "Sleeper username",
+      "in": "query",
+      "name": "user",
+      "required": true,
+      "schema": {
+       "description": "Sleeper username",
+       "pattern": "^[A-Za-z0-9_]{1,40}$",
+       "title": "User",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "maxLength": 80,
+       "minLength": 1,
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PlayerAnswer"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sleeper Player",
+    "tags": [
+     "waivers"
+    ]
+   }
+  },
   "/api/v1/sleeper/leagues/{league_id}/playoff-odds": {
    "get": {
     "operationId": "sleeper_playoff_odds_api_v1_sleeper_leagues__league_id__playoff_odds_get",
@@ -15694,6 +16231,91 @@
     "summary": "Sleeper Scouting",
     "tags": [
      "scouting"
+    ]
+   }
+  },
+  "/api/v1/sleeper/leagues/{league_id}/swap": {
+   "get": {
+    "description": "What adding ``add`` (and dropping ``drop``) is worth to this team, priced as the\nWaivers page prices a move, and whether the league allows it. ``drop`` left out: the\npage's own drop when the roster is full.",
+    "operationId": "sleeper_swap_api_v1_sleeper_leagues__league_id__swap_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "description": "Sleeper username",
+      "in": "query",
+      "name": "user",
+      "required": true,
+      "schema": {
+       "description": "Sleeper username",
+       "pattern": "^[A-Za-z0-9_]{1,40}$",
+       "title": "User",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "add",
+      "required": true,
+      "schema": {
+       "maxLength": 80,
+       "minLength": 1,
+       "title": "Add",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "drop",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 80,
+         "minLength": 1,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Drop"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SwapAnswer"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sleeper Swap",
+    "tags": [
+     "waivers"
     ]
    }
   },

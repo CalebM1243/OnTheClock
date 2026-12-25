@@ -11,12 +11,14 @@ from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from datetime import datetime
 from functools import partial
+from typing import Any
 
 from ontheclock.waivers.espn import (
     EspnSnapshotTeam,
     EspnWaiverSnapshot,
     SleeperStatus,
     espn_advice,
+    espn_inputs,
     kickoffs,
     locked_players,
 )
@@ -128,6 +130,46 @@ def elimination_state(snapshot: EspnWaiverSnapshot) -> EliminationState | None:
     return EliminationState(week=week, final_week=max(week, final), alive=tuple(alive), out=out)
 
 
+def league_view(
+    snapshot: EspnWaiverSnapshot,
+) -> tuple[EliminationState | None, EspnWaiverSnapshot, EspnWaiverSnapshot]:
+    """``(who is out, the snapshot the bids are worked out on, the one the usual advice
+    is)``. Not an elimination league: ``None`` and the snapshot twice. Otherwise the
+    person's money is unknown where ESPN sent no counter for the team, and a knocked out
+    team's players are free even where ESPN still lists them on it."""
+    state = elimination_state(snapshot)
+    if state is None:
+        return None, snapshot, snapshot
+    if any(t.id == snapshot.team_id and t.faab_spent is None for t in snapshot.teams):
+        # ESPN sent no counter for my team: unknown money, so no bids from the whole budget.
+        snapshot = snapshot.model_copy(update={"faab_budget": None})
+    teams = [
+        t.model_copy(update={"players": [], "reserve": []}) if t.id in state.out else t
+        for t in snapshot.teams
+    ]
+    changed: dict[str, object] = {"teams": teams}
+    if snapshot.team_id in state.out:
+        changed["lineup"] = None  # his old starters are no longer his
+    return state, snapshot, snapshot.model_copy(update=changed)
+
+
+def league_inputs(
+    snapshot: EspnWaiverSnapshot,
+    read_at: datetime,
+    games: WeekLines | None = None,
+    now: datetime | None = None,
+    statuses: Mapping[int, SleeperStatus] | None = None,
+    corrected: Mapping[str, float] | None = None,
+    byes: Mapping[str, int] | None = None,
+    sleeper: Mapping[int, float] | None = None,
+) -> tuple[dict[str, Any], EliminationState | None, EspnWaiverSnapshot]:
+    """The arguments :func:`league_advice` advises on, who is out (``None``: not an
+    elimination league), and the snapshot the bids are worked out on (:func:`league_view`)."""
+    state, billed, shown = league_view(snapshot)
+    inputs = espn_inputs(shown, read_at, games, now, statuses, corrected, byes, sleeper)
+    return inputs, state, billed
+
+
 def league_advice(
     snapshot: EspnWaiverSnapshot,
     read_at: datetime,
@@ -143,31 +185,10 @@ def league_advice(
     team's players are free even where ESPN still lists them on it, and a person whose
     own team is out has no lineup, move or bid. ``settled``: see
     :func:`~ontheclock.waivers.guillotine_bids.guillotine_bids`."""
-    state = elimination_state(snapshot)
+    state, snapshot, shown = league_view(snapshot)
+    advice = espn_advice(shown, read_at, games, now, statuses, corrected, byes, sleeper=sleeper)
     if state is None:
-        return espn_advice(
-            snapshot, read_at, games, now, statuses, corrected, byes, sleeper=sleeper
-        )
-    if any(t.id == snapshot.team_id and t.faab_spent is None for t in snapshot.teams):
-        # ESPN sent no counter for my team: unknown money, so no bids from the whole budget.
-        snapshot = snapshot.model_copy(update={"faab_budget": None})
-    teams = [
-        t.model_copy(update={"players": [], "reserve": []}) if t.id in state.out else t
-        for t in snapshot.teams
-    ]
-    changed: dict[str, object] = {"teams": teams}
-    if snapshot.team_id in state.out:
-        changed["lineup"] = None  # his old starters are no longer his
-    advice = espn_advice(
-        snapshot.model_copy(update=changed),
-        read_at,
-        games,
-        now,
-        statuses,
-        corrected,
-        byes,
-        sleeper=sleeper,
-    )
+        return advice
     if snapshot.team_id not in state.out:
         if advice.lock_hold == "ir":
             return advice  # nobody can be added, so there is nothing to bid on
