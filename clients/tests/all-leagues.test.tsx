@@ -25,6 +25,7 @@ import {
 } from "../src/league/league-count";
 import { forgetWeeks } from "../src/league/AllLeagues";
 import { LeagueApp } from "../src/league/LeagueApp";
+import { loadLeagueSheet } from "../src/league/more-loader";
 import { RAIN_RETRY_MS } from "../src/league/Lineup";
 import { ESPN_REOPEN, loadChoice, saveChoice, TOO_MANY } from "../src/league/load";
 
@@ -514,6 +515,7 @@ describe("the page of all leagues", () => {
   });
 
   it("is the first way to switch from two leagues on", async () => {
+    await loadLeagueSheet(); // its script loads in real time, which the fake clock doesn't wait for
     vi.useFakeTimers();
     const at = server({ [id(80)]: change("One", SUNDAY), [id(2)]: change("Two", SUNDAY) });
     visit(at, false);
