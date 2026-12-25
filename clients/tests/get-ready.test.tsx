@@ -586,19 +586,19 @@ describe("proof that a draft room was read (#1358)", () => {
   it("is left to do on ESPN when none was read, or only long ago", () => {
     const never = roomOf({ ...complete(espn), room: null });
     expect(never?.mark).toBe("todo");
-    expect(never?.text).toBe("No ESPN draft room read on this computer yet.");
+    expect(never?.text).toBe("No ESPN draft room read on your account yet.");
     expect(never?.link?.href).toBe("/app/guide/#draft");
     expect(readyList(input({ ...complete(espn), room: null })).done).toBe(false);
     const old = roomOf({ room: { at: NOW - 90 * DAY, picks: 24 } });
     expect(old?.mark).toBe("todo");
-    expect(old?.text).toMatch(/^This computer last read an ESPN draft room 90 days ago\./);
+    expect(old?.text).toMatch(/^Your computer last read an ESPN draft room 90 days ago\./);
   });
 
   it("is optional on Sleeper: listed, but not counted as left to do", () => {
     const list = readyList(input({ ...complete(sleeper), room: null }));
     const item = list.items.find((i) => /draft room/.test(i.text));
     expect(item?.optional).toBe(true);
-    expect(item?.text).toMatch(/^Optional: No Sleeper draft room read on this computer yet\.$/);
+    expect(item?.text).toMatch(/^Optional: No Sleeper draft room read on your account yet\.$/);
     expect(leftOf(list.items)).toBe(leftOf(readyList(input(complete(sleeper))).items));
     expect(list.done).toBe(readyList(input(complete(sleeper))).done);
   });

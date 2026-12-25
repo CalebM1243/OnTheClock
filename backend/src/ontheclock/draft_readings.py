@@ -1,13 +1,16 @@
 """When an account's browser last read a real draft room, and how many picks it read
 (issue #1358). The "Get ready" list shows it, so a connection that doesn't work is found
 before draft night. One row per account and platform in the accounts file: a time and a
-count, no league, draft or name. Kept 400 days, gone with the account."""
+count, no league, draft or name. Kept 400 days, gone with the account: old ones are
+deleted when the server starts and once a day."""
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from typing import Literal
 
@@ -20,6 +23,7 @@ KEPT = timedelta(days=400)
 EVERY_SECONDS = 60.0
 """A draft under way is written at most this often."""
 _PRUNE_AT = 1000
+PRUNE_SECONDS = 24 * 60 * 60.0
 
 
 class DraftReadings:
@@ -51,11 +55,40 @@ class DraftReadings:
                 found[platform] = (when, picks)
         return found
 
+    def prune(self) -> None:
+        """Never raises: the next day tries again."""
+        try:
+            self._accounts.prune_draft_readings(self._now() - KEPT)
+        except Exception as exc:
+            log.warning("old draft readings were not deleted (%s)", type(exc).__name__)
+
     def count(self, account_id: int) -> int:
         return len(self._accounts.draft_readings(account_id))
 
     def forget(self, account_id: int) -> int:
         return self._accounts.forget_draft_readings(account_id)
+
+
+@asynccontextmanager
+async def pruning(accounts: AccountStore | None) -> AsyncIterator[None]:
+    """Delete readings past :data:`KEPT` now and then once a day, so that the privacy
+    notice holds through the months nobody drafts."""
+    if accounts is None:
+        yield
+        return
+    readings = DraftReadings(accounts)
+
+    async def daily() -> None:
+        while True:
+            await asyncio.to_thread(readings.prune)
+            await asyncio.sleep(PRUNE_SECONDS)
+
+    task = asyncio.create_task(daily(), name="draft-readings-prune")
+    try:
+        yield
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
 
 
 class Pace:

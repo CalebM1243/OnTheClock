@@ -3,6 +3,7 @@ in, read by that account only, gone with the account. Made-up leagues."""
 
 from __future__ import annotations
 
+import time
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -163,3 +164,25 @@ def test_a_complete_draft_is_written_at_once() -> None:
     assert not pace.due(1, "espn", "espn-a", complete=True)
     assert pace.due(2, "espn", "espn-a")
     assert pace.due(1, "espn", "espn-b")
+
+
+def test_old_readings_go_when_the_server_starts_with_nobody_drafting(
+    path: Path, keys: dict[str, str]
+) -> None:
+    now = datetime.now(UTC)
+    with AccountStore(path) as store:
+        jake, sam = (store.authenticate(keys[name]) for name in ("jake", "sam"))
+        assert jake is not None
+        assert sam is not None
+        for account, age in ((jake, timedelta(days=401)), (sam, timedelta(days=399))):
+            store.save_draft_reading(account.id, "espn", now - age, 12, oldest=now - age)
+    with (
+        TestClient(create_app(Settings(environment="test", accounts_db=path))),
+        AccountStore(path) as store,
+    ):
+        for _ in range(200):
+            if not store.draft_readings(jake.id):
+                break
+            time.sleep(0.01)
+        assert store.draft_readings(jake.id) == []
+        assert len(store.draft_readings(sam.id)) == 1

@@ -160,7 +160,7 @@ try {
             said,
         );
         check(
-            /No ESPN draft room read on this computer yet/.test(said),
+            /No ESPN draft room read on your account yet/.test(said),
             `${name}: no draft room read yet is to do`,
             said,
         );

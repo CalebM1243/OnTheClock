@@ -451,8 +451,8 @@ function roomItem(input: ReadyInput, room: Reading | null): Item {
   }
   const found =
     room === null
-      ? `No ${who} draft room read on this computer yet.`
-      : `This computer last read ${a} draft room ${ago(room.at, now, timeZone)}.`;
+      ? `No ${who} draft room read on your account yet.`
+      : `Your computer last read ${a} draft room ${ago(room.at, now, timeZone)}.`;
   return who === "ESPN"
     ? { mark: "todo", text: found, link: ROOM_HELP }
     : { mark: "todo", optional: true, text: `Optional: ${found}`, link: ROOM_HELP };

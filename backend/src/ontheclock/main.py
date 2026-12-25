@@ -111,7 +111,7 @@ from ontheclock.damaged import (
 )
 from ontheclock.domain.enums import Platform
 from ontheclock.domain.models import DraftContext
-from ontheclock.draft_readings import DraftReadings
+from ontheclock.draft_readings import DraftReadings, pruning
 from ontheclock.features import EXPERT_MIX, STAND_IN, Features
 from ontheclock.imports import IMPORTS_FILE, ImportStore
 from ontheclock.inseason import service as captures
@@ -337,6 +337,7 @@ def create_app(
                     _warming(app, settings),
                     _probing(app, settings),
                     _alert_loop(app),
+                    pruning(accounts),
                     earlier_assets.keeping(settings.dashboard_dir, settings.earlier_assets_dir),
                 ):
                     yield

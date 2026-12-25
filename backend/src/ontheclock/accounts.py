@@ -899,6 +899,14 @@ class AccountStore:
                 (platform, _text(at), picks, account_id),
             )
 
+    def prune_draft_readings(self, oldest: datetime) -> int:
+        """Delete every account's readings from before ``oldest``."""
+        with self._writing() as db:
+            gone = db.execute("DELETE FROM draft_readings WHERE at < ?", (_text(oldest),)).rowcount
+        if gone:
+            self._erase_log()
+        return gone
+
     def draft_readings(self, account_id: int) -> list[tuple[str, str, int]]:
         """``(platform, at, picks)`` for each platform read for this account."""
         with self._lock:
