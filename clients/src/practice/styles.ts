@@ -29,6 +29,7 @@ export const PRACTICE_CSS = `
 /* A tablet held upright: one column, as wide as the page. */
 @media (min-width: 700px) { .otp-setup-wrap, .otp-setup-wrap .otp-setup { max-width: none; } }
 .otp-setup-wrap > .otd-setup { padding: var(--ot-space-4) 0 0; }
+.ots-drafts-only { margin-top: var(--ot-space-2); }
 .otp-setup select { height: 48px; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-field); background: var(--ot-surface); color: var(--ot-text); padding: 0 12px; font: inherit; }
 /* The label above, like the team's; beside it in a league, on a phone too. */
 .otp-setup .otp-pick-spot { width: max(184px, 10 * var(--ot-text-base)); max-width: 100%; } :is(#app, .ots-frame) .otp-setup .otp-pick-spot select { width: 100%; min-width: 0; text-overflow: ellipsis; }

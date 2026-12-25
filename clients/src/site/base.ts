@@ -231,6 +231,12 @@ const LEAGUE_BAR = `
 .ots-league-form label[data-check="true"] select { border-color: var(--ot-accent-mark); }
 .ots-league-form label[data-check="true"]::after { content: "Check this"; font-size: var(--ot-text-xs); color: var(--ot-accent-text); }
 .ots-league-note { margin: 0; font-size: var(--ot-text-sm); color: var(--ot-muted); }
+.ots-drafts-only { margin: 0 var(--ot-space-3); font-size: var(--ot-text-sm); color: var(--ot-muted); }
+.ots-drafts-only strong { color: var(--ot-text); }
+.ots-drafts-only a { display: inline-block; padding: 5px 0; margin: -5px 0; color: var(--ot-link); text-decoration: underline; }
+@media (pointer: coarse) { .ots-drafts-only a { padding: 13px 0; margin: -8px 0; } }
+@media (max-width: 520px) { .ots-card .ots-drafts-only { margin-left: 0; margin-right: 0; } }
+@media print { .ots-drafts-only { display: none; } }
 .ots-league-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: var(--ot-space-3); padding-bottom: var(--ot-space-2); }
 .ots-league-form label { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-weight: 600; }
 :is(#app, .ots-frame) .ots-league-form select { width: 100%; min-width: 0; }

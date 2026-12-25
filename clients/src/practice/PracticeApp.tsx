@@ -42,6 +42,7 @@ import { DraftLater } from "./PanelLater";
 import { useSender } from "./sender";
 import { KeyForm } from "../site/KeyForm";
 import { loadSetupWithLeague, sleeperUserOf } from "../site/league-link";
+import { DraftsOnly } from "../site/DraftsOnly";
 import { LeagueBar } from "../site/LeagueBar";
 import { SetupForm, StartProblem } from "./Setup";
 import type { SpotOffer } from "./Spot";
@@ -569,6 +570,7 @@ function SetupScreen(props: {
               fetch={props.props.fetch}
               needSpot={needSpot}
             />
+            <DraftsOnly setup={setup} storage={props.props.storage} />
             <SetupForm
               api={props.api}
               onNeedSpot={() => setNeedSpot((n) => n + 1)}

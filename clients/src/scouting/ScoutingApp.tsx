@@ -14,6 +14,7 @@ import { ordinal } from "../core/ordinal";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import { ageText, type LeagueFetch } from "../league/load";
 import { Loading } from "../league/Loading";
+import { DraftsOnly } from "../site/DraftsOnly";
 import { LeagueBar } from "../site/LeagueBar";
 import { loadSetupWithLeague } from "../site/league-link";
 import { practiceHref } from "../site/practice-link";
@@ -69,6 +70,7 @@ export function ScoutingApp(props: ScoutingAppProps): JSX.Element {
           fetch={props.fetch}
           choose={choose}
         />
+        <DraftsOnly setup={setup} storage={storage} />
         {source.kind === "typed" ? (
           <section class="ots-card osc-summary" data-plain="rule">
             <EmptyState>

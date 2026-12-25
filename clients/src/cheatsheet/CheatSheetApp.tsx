@@ -45,6 +45,7 @@ import { NO_ROOKIES } from "../core/no-rookies";
 import { PageHeader } from "../site/PageHeader";
 import { KeyForm } from "../site/KeyForm";
 import { About } from "../site/About";
+import { DraftsOnly } from "../site/DraftsOnly";
 import { LeagueBar, type LeagueBarProps } from "../site/LeagueBar";
 import { namedLeague } from "../site/named-league";
 import {
@@ -359,6 +360,7 @@ function SheetSource(props: StepProps): JSX.Element {
       <>
         {!chosen && modes}
         {bar}
+        <DraftsOnly setup={setup} storage={props.storage} />
         <SettingsForm
           setup={setup}
           onSetup={props.onSetup}
