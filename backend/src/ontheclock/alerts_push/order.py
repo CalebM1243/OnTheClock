@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Collection
 
+from ontheclock.alerts_push.names import player_name
 from ontheclock.api.waivers import WaiverMove
 
 
@@ -18,9 +19,9 @@ def only_after(move: WaiverMove) -> str:
     stands on its own or an older answer without the field."""
     if not move.after:
         return ""
-    text = f"Only after you get {_names([p.name for p in move.after])}"
+    text = f"Only after you get {_names([player_name(p) for p in move.after])}"
     if move.drop_starts and move.drop is not None:
-        return f"{text}: until then you need {move.drop.name}."
+        return f"{text}: until then you need {player_name(move.drop)}."
     return f"{text}."
 
 

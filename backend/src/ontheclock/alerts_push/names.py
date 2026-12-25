@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import unicodedata
+from typing import Protocol
 
 JOINER = "\u200d"
 """Joins the parts of one emoji (a family, a flag); kept, though it is a control-like mark."""
@@ -24,6 +25,18 @@ A_PLAYER = "a player we don't know yet"
 """Who a player is called whose name nobody sent, never by his number."""
 
 
-def player_name(name: str) -> str:
-    """``name``, or :data:`A_PLAYER` when the read gave his number for a name."""
-    return A_PLAYER if name.lstrip("-").isdecimal() else name
+class Named(Protocol):
+    @property
+    def name(self) -> str: ...
+    @property
+    def position(self) -> str | None: ...
+
+
+def player_name(player: Named) -> str:
+    """A player as the app writes him: a team defense is "Patriots D/ST". :data:`A_PLAYER`
+    when the read gave his number for a name."""
+    if player.name.lstrip("-").isdecimal() and player.position != "DEF":
+        return A_PLAYER
+    if player.position != "DEF" or player.name.endswith("D/ST"):
+        return player.name
+    return f"{player.name.split()[-1]} D/ST"

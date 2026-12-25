@@ -123,7 +123,7 @@ class _Week:
         if move is None:
             return f"{line}.", False
         self._named.add(move.add.player_id)
-        return f"{line}{PICKUP}{move.add.name}.", True
+        return f"{line}{PICKUP}{player_name(move.add)}.", True
 
     def _plays_after(self, move: WaiverMove) -> bool:
         """His own game is still ahead of ``now`` (not asked when no clock is given)."""
@@ -134,7 +134,7 @@ class _Week:
 
     def name(self, player_id: str) -> str:
         known = self.week.players.get(player_id)
-        return A_PLAYER if known is None else player_name(known.name)
+        return A_PLAYER if known is None else player_name(known)
 
     def kickoff(self, player_id: str | None) -> datetime | None:
         known = None if player_id is None else self.week.players.get(player_id)

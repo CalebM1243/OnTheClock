@@ -8,6 +8,7 @@ from __future__ import annotations
 import copy
 import json
 from collections.abc import Callable, Iterator
+from dataclasses import replace
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
@@ -30,6 +31,7 @@ from ontheclock.waivers.espn_store import (
     REFUSED_SECONDS,
     EspnWaiverStore,
 )
+from tests.unit.test_alerts_loop import player
 
 FILE = Path(__file__).parent.parent / "fixtures/espn/league/snapshots/waivers.json"
 WHOLE: dict[str, Any] = json.loads(FILE.read_text(encoding="utf-8"))
@@ -247,8 +249,9 @@ def test_odd_leagues_are_taken(change: Break, today: date) -> None:
 
 
 def test_a_player_known_only_by_his_number_has_no_name_in_an_alert() -> None:
-    assert player_name("Player 4362628") == "Player 4362628"
-    assert player_name("4362628") == A_PLAYER
+    known = player("4362628", "BUF", 12.0)
+    assert player_name(known) == "Player 4362628"
+    assert player_name(replace(known, name="4362628")) == A_PLAYER
 
 
 def test_refused_reads_are_kept_per_account_and_for_a_day() -> None:
