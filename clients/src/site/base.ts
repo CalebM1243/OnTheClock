@@ -61,7 +61,8 @@ html, body { margin: 0; min-height: 100%; background: var(--ot-bg); color: var(-
 .ots-card[data-tone="danger"] { border: 2px solid var(--ot-bad); }
 /* This week's and Lineup's matchup card on a phone: the first jobs must still fit the screen. */
 @media (max-width: 520px) { .ots-card.otl-match { padding-top: var(--ot-space-2); padding-bottom: var(--ot-space-2); } }
-@media (max-width: 379px) { .ots-card.otl-weekmain { padding-top: var(--ot-space-2); } }
+@media (max-width: 520px) { .ots-card.otl-weekmain { padding-top: var(--ot-space-2); } }
+@media (max-width: 379px) { .ots-card.otl-match { padding-top: var(--ot-space-1); padding-bottom: var(--ot-space-1); } }
 .ots-card :where(h2) { margin: 0 0 var(--ot-space-3); font-size: var(--ot-text-lg); font-weight: 700; }
 /* The headline font: the name, headings and the big numbers. Body text stays the device's
    own. Numbers keep equal widths. */
