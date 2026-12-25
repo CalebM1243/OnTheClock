@@ -121,7 +121,7 @@ const focusIf =
   (button: HTMLButtonElement | null): void => {
     if (button === null || marks.next.current !== id) return;
     marks.next.current = null;
-    button.focus();
+    button.focus({ preventScroll: true });
   };
 
 export function DoneButton(props: {
