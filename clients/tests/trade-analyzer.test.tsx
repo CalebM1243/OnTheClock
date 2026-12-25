@@ -365,9 +365,9 @@ describe("trade analyzer page", () => {
     });
     // the number is the lineup change alone: no split into parts
     expect(screen.getByText("Worse for you")).toBeTruthy();
-    // points a week is the large number, the whole stretch small under it, for both teams
-    expect(screen.getAllByText("−5.0")).toHaveLength(2);
-    expect(screen.getAllByText("−30.0, next 6 weeks")).toHaveLength(2);
+    // points a week large, the whole stretch small under it; your own stand in the answer only
+    expect(screen.getAllByText("−5.0")).toHaveLength(1);
+    expect(screen.getAllByText("−30.0, next 6 weeks")).toHaveLength(1);
     expect(screen.queryByText(/players' points/)).toBeNull();
     expect(screen.getByText("Has to drop Hurt Guy to fit the roster.")).toBeTruthy();
     expect(screen.getByText(/a player who\s+would not start for a team adds nothing/)).toBeTruthy();
@@ -1799,7 +1799,7 @@ describe("from a trade to an offer (#1471)", () => {
   it("keeps the button of a trade put together by hand until it is answered", async () => {
     await open({ check: false });
     expect(screen.getByRole("button", { name: "Analyze trade" })).toBeTruthy();
-    expect(screen.queryByText("Send it")).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Next" })).toBeNull();
   });
 
   it("keeps the sides and offers the check again when it fails", async () => {
@@ -1808,7 +1808,7 @@ describe("from a trade to an offer (#1471)", () => {
     const again = screen.getByRole<HTMLButtonElement>("button", { name: "Analyze trade" });
     expect(again.disabled).toBe(false);
     expect(screen.getByRole("button", { name: "Remove Star Back" })).toBeTruthy();
-    expect(screen.queryByText("Send it")).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Next" })).toBeNull();
   });
 
   it("clears the answer and the row when a player changes", async () => {
@@ -1816,7 +1816,7 @@ describe("from a trade to an offer (#1471)", () => {
     await shown();
     fireEvent.click(screen.getByRole("button", { name: "Remove Star Back" }));
     expect(screen.queryByText("What this trade changes")).toBeNull();
-    expect(screen.queryByText("Send it")).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Next" })).toBeNull();
   });
 
   it.each([
@@ -1911,11 +1911,43 @@ describe("from a trade to an offer (#1471)", () => {
     expect(document.querySelector('.otl-send [data-kind="primary"]')).toBeNull();
   });
 
+  it.each([
+    ["sleeper", "Sleeper"],
+    ["espn", "ESPN"],
+  ] as const)("says where an offer you were sent is answered (%s)", async (platform, site) => {
+    await open({ platform });
+    await shown();
+    expect(screen.getByRole("heading", { name: "Next" })).toBeTruthy();
+    expect(screen.getByText(`Is it their offer? Answer it in ${site}.`)).toBeTruthy();
+  });
+
+  it.each([
+    ["better", 17.4],
+    ["worse", -17.4],
+    ["about even", 0.2],
+  ])("says your own numbers once when the trade is %s for you", async (_, value) => {
+    const [you, them] = BETTER.sides;
+    await open({ analysis: { ...BETTER, sides: [{ ...you!, value }, them!] } });
+    await shown();
+    const [mine, theirs] = document.querySelectorAll(".otl-trade-side");
+    expect(mine!.querySelector(".otl-change")).toBeNull();
+    expect(mine!.textContent).toContain("You get");
+    expect(theirs!.querySelector(".otl-change")).toBeTruthy();
+    expect(document.querySelectorAll(".otl-verdict .otl-change")).toHaveLength(1);
+  });
+
+  it("keeps both teams' numbers for a trade between two others", async () => {
+    const others = { ...ANALYSIS, sides: [side({ teamId: "2" }), side({ teamId: "3" })] };
+    await open({ analysis: others });
+    await shown();
+    expect(document.querySelectorAll(".otl-half-team .otl-change")).toHaveLength(2);
+  });
+
   it("has no send row for a trade your team gives nothing in", async () => {
     const others = { ...ANALYSIS, sides: [side({ teamId: "2" }), side({ teamId: "3" })] };
     await open({ analysis: others });
     await shown();
-    expect(screen.queryByText("Send it")).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Next" })).toBeNull();
     expect(screen.queryByRole("link", { name: /^Offer it on/ })).toBeNull();
   });
 

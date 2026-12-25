@@ -228,7 +228,8 @@ function SideView(props: {
       <div class="otl-half-team">
         <TeamDisc team={teamNumber(side.teamId)} name={side.label} mine={props.you} />
         <h3>{props.you ? `${side.label} (you)` : side.label}</h3>
-        {without === null && <Change total={side.value} weeks={props.weeksCounted} />}
+        {/* The person's own numbers stand once, in the answer above. */}
+        {without === null && !props.you && <Change total={side.value} weeks={props.weeksCounted} />}
       </div>
       {without !== null && without !== "" && (
         <div class="otl-without">
