@@ -16,6 +16,7 @@ import { fileURLToPath } from "node:url";
 
 import { chromium } from "playwright-core";
 
+import { bothLineups, lineupAdvice } from "./league-fixture.mjs";
 import { SILHOUETTE, TRADES_CARD } from "./trades-fixture.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
@@ -362,6 +363,51 @@ const strategiesOpen = {
         await page.waitForTimeout(150);
     },
 };
+/** A made cheat sheet: white paper on a dark page too, with no draft spot set, so the menu
+ * that asks for one is on it. */
+const SHEET = JSON.parse(readFileSync(join(root, "tests/fixtures/sheet-12x16.json"), "utf8"));
+const sheetShown = {
+    prepare: async (page) => {
+        await page.route("**/api/v1/sheet", (route) =>
+            route.fulfill(
+                json({
+                    snapshot: {
+                        version: 1,
+                        picksMade: 0,
+                        context: {
+                            season: "2027",
+                            settings: {
+                                teams: SHEET.teams,
+                                rounds: 16,
+                                draftType: "snake",
+                                reversalRound: 0,
+                            },
+                            slotToManagerId: Object.fromEntries(
+                                Array.from({ length: SHEET.teams }, (_, i) => [i + 1, `m${i + 1}`]),
+                            ),
+                            tradedPicks: [],
+                            managers: [],
+                            roster: {
+                                slots: { QB: 1, RB: 2, WR: 2, TE: 1, FLEX: 1, K: 1, DEF: 1 },
+                                positionLimits: {},
+                            },
+                        },
+                    },
+                    advice: { advice: { auction: null, advice: { options: [] } }, projections: {} },
+                    availability: SHEET.availability,
+                    noOddsBecause: null,
+                    board: SHEET.board,
+                }),
+            ),
+        );
+    },
+    act: async (page) => {
+        await page.getByRole("button", { name: "Make my sheet" }).click();
+        await page.getByText("Choose your spot").waitFor();
+        // The row under the pointer is read too: it must keep the paper's color.
+        await page.locator(".cs-windows tbody tr").first().hover();
+    },
+};
 /** The dynasty trade page with its chart and a checked trade. */
 const DYNASTY_VALUES = {
     format: "1qb",
@@ -536,6 +582,38 @@ const rivalriesShown = {
         await page.reload();
         await openTab(page, "Rivalries");
         await page.getByRole("heading", { name: "Biggest blowouts" }).waitFor();
+    },
+};
+
+/** Both lineups of a matchup side by side, the benches open. */
+const bothShown = {
+    prepare: (page) =>
+        page.route("**/api/v1/sleeper/leagues/**", (route) => {
+            const { pathname } = new URL(route.request().url());
+            if (pathname.endsWith("/lineup/matchup")) return route.fulfill({ json: bothLineups() });
+            if (pathname.endsWith("/lineup")) return route.fulfill({ json: lineupAdvice() });
+            return route.fulfill({ status: 404, json: {} });
+        }),
+    act: async (page) => {
+        await page.evaluate(() => {
+            globalThis.localStorage.setItem(
+                "ontheclock.dashboard.v1",
+                JSON.stringify({ token: "k".repeat(24), draftId: null, slots: {} }),
+            );
+            globalThis.localStorage.setItem(
+                "ontheclock.league.v1",
+                JSON.stringify({ leagueId: "1180208371531350016", username: "someone" }),
+            );
+        });
+        await page.reload();
+        await page.getByRole("button", { name: "Lineup", exact: true }).click();
+        await page.getByRole("button", { name: "See both lineups" }).click();
+        await page.getByRole("table", { name: "Starters" }).waitFor();
+        await page.getByText("Both benches").click();
+        // The fold fades in; half faded, its small text has too little contrast.
+        await page
+            .locator("details[open] .otvs-table")
+            .evaluate((table) => Promise.all(table.getAnimations().map((a) => a.finished)));
     },
 };
 
@@ -927,6 +1005,18 @@ async function main(colorScheme) {
                     problems.push(`dashboard ${path} menu open ${name}: ${line}`);
                 screens += 1;
             }
+        // A made cheat sheet, its own colors on the page's.
+        for (const [name, device] of [
+            ["desktop", DESKTOP],
+            ["tablet", { ...PHONE, viewport: { width: 820, height: 1180 } }],
+            ["phone", PHONE],
+        ]) {
+            const url = `http://127.0.0.1:${dashboard.address().port}/cheatsheet/`;
+            const { prepare, act } = sheetShown;
+            for (const line of await audit(browser, url, device, null, prepare, act))
+                problems.push(`dashboard /cheatsheet/ made ${name}: ${line}`);
+            screens += 1;
+        }
         // The waiver page with a league's moves, roster and trending players on it.
         for (const [name, device] of [
             ["desktop", DESKTOP],
@@ -1030,6 +1120,17 @@ async function main(colorScheme) {
             const { prepare, act } = rivalriesShown;
             for (const line of await audit(browser, url, device, null, prepare, act))
                 problems.push(`dashboard /league/ rivalries ${name}: ${line}`);
+            screens += 1;
+        }
+        // Both lineups of the week, side by side.
+        for (const [name, device] of [
+            ["desktop", DESKTOP],
+            ["phone", PHONE],
+        ]) {
+            const url = `http://127.0.0.1:${dashboard.address().port}/league/`;
+            const { prepare, act } = bothShown;
+            for (const line of await audit(browser, url, device, null, prepare, act))
+                problems.push(`dashboard /league/ both lineups ${name}: ${line}`);
             screens += 1;
         }
         // The prep board: tiers (note editor open), sleepers, movers and notes.

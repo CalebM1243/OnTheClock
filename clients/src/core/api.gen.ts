@@ -242,6 +242,8 @@ export interface BracketTeamOut {
 
 export interface CardMoveOut {
   readonly kind: "trade" | "waiver" | "free_agent";
+  readonly money?: boolean;
+  readonly picks?: number;
   readonly sides: readonly CardSideOut[];
   readonly swing: number;
   readonly week: number;
@@ -938,6 +940,7 @@ export interface LineupMoveOut {
 export interface LineupOut {
   readonly autoSubs?: readonly AutoSubOut[];
   readonly best: readonly LineupSeatOut[];
+  readonly bestBall?: boolean;
   readonly changes: readonly LineupSwapOut[];
   readonly closeCalls: readonly LineupSwapOut[];
   readonly fine: boolean;
@@ -1127,6 +1130,32 @@ export interface MarketView {
   readonly gain: number;
   readonly leagueRank: number;
   readonly unit: "picks" | "dollars";
+}
+
+/**
+ * Both lineups of this week's matchup, slot by slot.
+ */
+export interface MatchupOut {
+  readonly current: boolean;
+  readonly mine: MatchupSideOut;
+  readonly seats: readonly MatchupSeatOut[];
+  readonly theirs: MatchupSideOut;
+  readonly week: number;
+}
+
+export interface MatchupSeatOut {
+  readonly mine: LineupPlayerOut | null;
+  readonly slot: string;
+  readonly theirs: LineupPlayerOut | null;
+}
+
+export interface MatchupSideOut {
+  readonly bench: readonly LineupPlayerOut[];
+  readonly name: string;
+  readonly projected: number;
+  readonly scored: number | null;
+  readonly shown: "set" | "best" | "assumed";
+  readonly teamId: string;
 }
 
 /**
@@ -1458,6 +1487,7 @@ export interface RegretBlunderOut {
  * Each team's real starting lineup against its best lineup in hindsight.
  */
 export interface RegretOut {
+  readonly bestBall?: boolean;
   readonly blunders: readonly RegretBlunderOut[];
   readonly opponentsKnown: boolean;
   readonly teams: readonly RegretTeamOut[];
@@ -2063,6 +2093,7 @@ export interface TransactionCard {
   readonly regret: RegretOut | null;
   readonly teamNames: Readonly<Partial<Record<string, string>>>;
   readonly teams: readonly CardTeamOut[];
+  readonly ungradedTrades?: number;
   readonly weeksGraded: number;
   readonly whatif: WhatIfOut | null;
 }
@@ -2102,6 +2133,7 @@ export type Verdict = (typeof Verdict_VALUES)[number];
 export interface WaiverAdvice {
   readonly addsOff?: boolean;
   readonly alerts: readonly WaiverAlert[];
+  readonly bestBall?: boolean;
   readonly budgetLeft: number | null;
   readonly guillotine: Guillotine | null;
   readonly hasDefenders: boolean;
@@ -2136,6 +2168,7 @@ export interface WaiverAdvice {
 export interface WaiverAlert {
   readonly action: "sit" | "replace" | "watch" | "claim" | "played";
   readonly adds: number | null;
+  readonly bestBall?: boolean;
   readonly inLineup: boolean;
   readonly inSetLineup: boolean | null;
   readonly inactivesOut: boolean;

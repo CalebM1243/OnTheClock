@@ -37,6 +37,7 @@ from ontheclock.trades.store import (
 )
 from ontheclock.waivers.espn import EspnWaiverSnapshot
 from tests.conftest import FakeSleeperAPI
+from tests.espn_helpers import read_player_list, whole_list
 from tests.trade_helpers import make_league
 from tests.unit.test_waiver_espn import LEAGUE as ESPN_LEAGUE
 from tests.unit.test_waiver_espn import _snapshot
@@ -697,6 +698,28 @@ def test_a_player_the_league_no_longer_lists_keeps_the_name_saved_with_the_mark(
     assert by_id["gone2"].name == "gone2"  # nothing saved: the id, as before
 
 
+@pytest.mark.parametrize(
+    ("team", "saved", "shown"),
+    [
+        ("2", "Team 2", "Now"),  # marked while ideas still came without names
+        ("2", "", "Now"),
+        ("2", "Then", "Then"),  # as it was named when it was marked
+        ("2", "Team 3", "Team 3"),  # a name someone gave the team
+        ("9", "Team 9", "Team 9"),  # no longer in the league
+    ],
+)
+def test_an_offer_marked_without_the_teams_name_goes_by_the_leagues(
+    team: str, saved: str, shown: str
+) -> None:
+    from ontheclock.trades.offers import Offer, Status
+
+    league = make_league()
+    named = tuple(replace(t, label="Now") if t.team_id == "2" else t for t in league.teams)
+    offer = Offer("i" * 64, team, saved, ("r1",), ("r2",), 9, 1.0, -1.0, Status.OFFERED, AT)
+    [out] = trades_api.offers_out(replace(league, teams=named), [offer])
+    assert out.label == shown
+
+
 def test_the_names_saved_come_from_the_league_not_the_request(
     league: FakeSleeperAPI, tmp_path: Path
 ) -> None:
@@ -813,3 +836,20 @@ def test_a_named_player_reaches_the_finder_and_is_kept_apart_from_the_usual_idea
         api.post(f"{ROUTE}/trade-ideas", json={"team": "1", "give": "r1"})
         api.post(f"{ROUTE}/trade-ideas", json={"team": "1"})  # kept
     assert asked == [(None, None), ("r2", None), (None, "r1")]
+
+
+def test_a_defender_is_shown_by_name(league: FakeSleeperAPI) -> None:
+    league.responses["/players/nfl"] = whole_list({
+        "4148": {"player_id": "4148", "first_name": "Bobby", "last_name": "Backer",
+                 "position": "LB", "team": "WAS", "active": True},
+    })  # fmt: skip
+    league.responses[f"/league/{LEAGUE}/rosters"] = [
+        _roster(1, ME, ["q1", "r1", "w1", "4148"], 6),
+        _roster(2, "2", ["q2", "r2", "w2"], 5),
+    ]
+    with _api() as api:
+        read_player_list(api)
+        teams = api.get(f"{ROUTE}/trade-league", params={"user": "me_user"}).json()["teams"]
+    backer = next(p for t in teams for p in t["players"] if p["playerId"] == "4148")
+    assert (backer["name"], backer["team"]) == ("Bobby Backer", "WAS")
+    assert (backer["position"], backer["rosPoints"]) == (None, 0)

@@ -385,6 +385,18 @@ async function playoffsProblems(page, device, extremes) {
     return out;
 }
 
+/** On a laptop with nothing to change, the line that says so runs across and the best lineup
+ * starts at the left edge under it: no column left empty. */
+async function calmLineup(page, settings) {
+    if (settings.viewport.width < 900) return [];
+    const [line, best] = await Promise.all(
+        [".otl-fine", ".otl-lineup-right"].map((at) => page.locator(at).boundingBox()),
+    );
+    return Math.abs(line.x - best.x) < 2 && best.y > line.y && line.width > best.width
+        ? []
+        : ["the best lineup doesn't start under the line that says the lineup is fine"];
+}
+
 /** The screens: a page, what to do on it, and what shows it has its data. */
 function screens() {
     const list = [];
@@ -702,6 +714,19 @@ function screens() {
             act: async (page) => {
                 await page.getByRole("button", { name: "Lineup", exact: true }).click();
                 await page.getByText("Your lineup is fine").waitFor();
+            },
+            verify: extremes ? undefined : calmLineup,
+        });
+    for (const extremes of [false, true])
+        list.push({
+            name: `league-both-lineups${extremes ? "-extremes" : ""}`,
+            path: "/league/",
+            extremes,
+            act: async (page) => {
+                await page.getByRole("button", { name: "Lineup", exact: true }).click();
+                await page.getByRole("button", { name: "See both lineups" }).click();
+                await page.getByRole("table", { name: "Starters" }).waitFor();
+                await page.getByText("Both benches").click();
             },
         });
     for (const extremes of [false, true])

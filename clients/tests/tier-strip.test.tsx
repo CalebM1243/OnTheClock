@@ -86,6 +86,16 @@ describe("the value chart", () => {
   });
 });
 
+describe("a tier's heading", () => {
+  it("is read with a pause between its name, its size and the gap", () => {
+    const { container } = render(
+      <TiersView board={board([player(1, 1), player(2, 1), player(50, 2)])} notes={notes} />,
+    );
+    const head = container.querySelector(`#${tierHeadId(1)}`);
+    expect(head?.textContent).toMatch(/^Tier 1, 2 players, /);
+  });
+});
+
 describe("the first tier", () => {
   it("gets large cards only when it has three players or fewer", () => {
     const top = (n: number): boolean => {

@@ -1,0 +1,299 @@
+/**
+ * Both lineups of this week's matchup side by side (issue #1427): the matchup card, one row a
+ * slot with yours left and theirs right, and the benches in a fold. It shows what is set and
+ * what each player scores; it gives no advice, which is the Lineup tab's. Loaded with
+ * `import()` by WithBoth.tsx.
+ */
+import type { JSX } from "preact";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+
+import type { LineupOut, LineupPlayerOut, MatchupOut, MatchupSideOut } from "../core/api.gen";
+import { shortName } from "../core/short-name";
+import { Problem } from "../site/Problem";
+import { StatusTag } from "../ui/StatusTag";
+import { Back } from "./Back";
+import { BOTH_LABEL } from "./both";
+import { loadBoth, type LoadedBoth } from "./both-load";
+import { BOTH_CSS } from "./both.styles";
+import { shownPoints } from "./counted";
+import { Loading } from "./Loading";
+import { MatchupCard } from "./MatchupCard";
+import { More } from "./More";
+import { NeedsKey } from "./NeedsKey";
+import { Pic } from "./pics";
+import { SlotName } from "./slot-name";
+import { seatStage, seatWhen } from "./seat-game";
+import type { WithBothProps } from "./WithBoth";
+
+export type VersusProps = Omit<WithBothProps, "children" | "lineup"> & {
+  readonly lineup: LineupOut;
+  readonly onBack: () => void;
+};
+
+/** The figure in his row: his points once his game is on, else what he is projected. */
+const figure = (player: LineupPlayerOut): number => player.scored ?? shownPoints(player);
+
+/** Whether `player` has the lower figure of his row. A score and a projection aren't
+ * compared: a man who has just kicked off would always look the worse one. */
+export function isLower(player: LineupPlayerOut | null, other: LineupPlayerOut | null): boolean {
+  if (player === null || other === null) return false;
+  if ((typeof player.scored === "number") !== (typeof other.scored === "number")) return false;
+  // As printed: 12.04 and 12.0 look the same, so neither is the lower.
+  return Number(figure(player).toFixed(1)) < Number(figure(other).toFixed(1));
+}
+
+/** Said beside a projection, so that it isn't read as a score. On a phone the dot goes where
+ * nothing follows. */
+function Guess(props: { readonly dotOnPhone: boolean }): JSX.Element {
+  return (
+    <>
+      <span>proj</span>
+      <span class={`otvs-club${props.dotOnPhone ? "" : " otvs-more"}`} aria-hidden="true">
+        {" · "}
+      </span>
+    </>
+  );
+}
+
+/** One player: his picture at the outer edge, his name, his points and his game. */
+function Man(props: {
+  readonly player: LineupPlayerOut | null;
+  readonly other: LineupPlayerOut | null;
+  readonly slot: string;
+  readonly current: boolean;
+}): JSX.Element {
+  const { player, slot } = props;
+  if (player === null) {
+    return (
+      <span class="otvs-man" data-empty>
+        <span class="otvs-name">Empty</span>
+      </span>
+    );
+  }
+  const stage = seatStage(player);
+  const when = seatWhen(player, props.current);
+  // A slot that names his position needs no tag for it.
+  const position = player.position === slot ? null : player.position;
+  return (
+    <span class="otvs-man" data-lower={isLower(player, props.other)}>
+      <Pic player={player} />
+      <strong class="otvs-name">
+        <span class="otvs-short" aria-hidden="true">
+          {shortName(player.name, player.position)}
+        </span>
+        <span class="otvs-full">{player.name}</span>{" "}
+        {stage === "before" && player.injury && <StatusTag status={player.injury} />}
+      </strong>
+      <span class="otvs-line">
+        <span class="otvs-pts">{figure(player).toFixed(1)}</span>{" "}
+        <span class="otvs-meta">
+          {position !== null && (
+            <span class="op-pos" data-pos={position}>
+              {position}
+            </span>
+          )}{" "}
+          {typeof player.scored !== "number" && <Guess dotOnPhone={stage !== "before"} />}
+          {player.team && <span class="otvs-more otvs-club">{player.team} </span>}
+          {stage === "playing" ? (
+            <span>proj {player.projected.toFixed(1)}</span>
+          ) : (
+            when !== "" && <span class={stage === "before" ? "otvs-more" : undefined}>{when}</span>
+          )}
+        </span>
+      </span>
+    </span>
+  );
+}
+
+interface Row {
+  readonly slot: string;
+  readonly mine: LineupPlayerOut | null;
+  readonly theirs: LineupPlayerOut | null;
+}
+
+function Rows(props: {
+  readonly caption: string;
+  readonly heads: readonly [string, string];
+  readonly rows: readonly Row[];
+  readonly current: boolean;
+  /** A bench row has nobody on one side when that bench is shorter: nothing is missing. */
+  readonly bench?: boolean;
+}): JSX.Element {
+  const { rows, heads, current, bench = false } = props;
+  const man = (player: LineupPlayerOut | null, other: LineupPlayerOut | null, slot: string) =>
+    bench && player === null ? null : (
+      <Man player={player} other={bench ? null : other} slot={slot} current={current} />
+    );
+  return (
+    <table class="otvs-table">
+      <caption class="ot-sr">{props.caption}</caption>
+      <thead>
+        <tr>
+          <th scope="col">{heads[0]}</th>
+          <th scope="col">
+            <span class="ot-sr">Slot</span>
+          </th>
+          <th scope="col">{heads[1]}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map(({ slot, mine, theirs }, i) => (
+          <tr key={`${slot}-${i}`}>
+            <td>{man(mine, theirs, slot)}</td>
+            <th scope="row" class="otvs-slot">
+              <SlotName slot={slot} />
+            </th>
+            <td>{man(theirs, mine, slot)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+const kind = (side: MatchupSideOut): string => (side.shown === "set" ? "set" : "best");
+
+/** What to know about whose lineup is shown: never a word on whom to start. */
+function Said(props: {
+  readonly both: MatchupOut;
+  readonly lineup: LineupOut;
+  readonly onLineup: (() => void) | undefined;
+}): JSX.Element {
+  const { both, lineup, onLineup } = props;
+  const differs = both.mine.shown === "set" && lineup.changes.length + lineup.holes.length > 0;
+  const unknown = [both.mine, both.theirs].filter((side) => side.shown === "assumed");
+  return (
+    <>
+      {unknown.map((side) => (
+        <p key={side.teamId} class="otl-note">
+          {side === both.mine ? "Your" : "Their"} set lineup isn't known here, so this is{" "}
+          {side === both.mine ? "your" : "their"} best one.
+        </p>
+      ))}
+      {differs && (
+        <p class="otl-note">
+          Your set lineup isn't your best one.{" "}
+          {onLineup && (
+            <button type="button" class="otvs-link" onClick={onLineup}>
+              See your best lineup
+            </button>
+          )}
+        </p>
+      )}
+    </>
+  );
+}
+
+/** The benches paired row by row, the longer one running on. */
+export function benchRows(both: MatchupOut): readonly Row[] {
+  const [mine, theirs] = [both.mine.bench, both.theirs.bench];
+  return Array.from({ length: Math.max(mine.length, theirs.length) }, (_, i) => ({
+    slot: "BN",
+    mine: mine[i] ?? null,
+    theirs: theirs[i] ?? null,
+  }));
+}
+
+function Lineups(props: {
+  readonly both: MatchupOut;
+  readonly lineup: LineupOut;
+  readonly onLineup: (() => void) | undefined;
+}): JSX.Element {
+  const { both } = props;
+  const heads = [`Your ${kind(both.mine)} lineup`, `Their ${kind(both.theirs)} lineup`] as const;
+  const bench = benchRows(both);
+  return (
+    <section class="ots-card otvs-card" aria-label="Both lineups, slot by slot">
+      <Said {...props} />
+      <Rows caption="Starters" heads={heads} rows={both.seats} current={both.current} />
+      {bench.length > 0 && (
+        <More label="Both benches">
+          <Rows
+            caption="Benches"
+            heads={["Your bench", "Their bench"]}
+            rows={bench}
+            current={both.current}
+            bench
+          />
+        </More>
+      )}
+    </section>
+  );
+}
+
+/** Both lineups, read again each time the tab under them has a newer answer, so the rows and
+ * the card over them are of one moment. The last good answer stays until then. */
+function useBoth(props: VersusProps) {
+  const { serverUrl, fetch, token, platform, leagueId, username, lineup } = props;
+  const [good, setGood] = useState<MatchupOut | null>(null);
+  const [failed, setFailed] = useState<Exclude<LoadedBoth, { readonly kind: "ok" }> | null>(null);
+  const [tries, setTries] = useState(0);
+  useEffect(() => {
+    let live = true;
+    void loadBoth(fetch, serverUrl, token, platform, leagueId, username).then((answer) => {
+      if (!live) return;
+      setFailed(answer.kind === "ok" ? null : answer);
+      if (answer.kind === "ok") setGood(answer.both);
+    });
+    return () => {
+      live = false;
+    };
+  }, [serverUrl, fetch, token, platform, leagueId, username, lineup, tries]);
+  return {
+    good,
+    failed,
+    again: (): void => {
+      setFailed(null);
+      setTries((n) => n + 1);
+    },
+  };
+}
+
+function Body(props: VersusProps): JSX.Element {
+  const { good, failed, again } = useBoth(props);
+  const { onOpenTab, lineup } = props;
+  if (failed?.kind === "needs-key") return <NeedsKey wrongKey={failed.wrongKey} />;
+  if (good === null) {
+    if (failed !== null)
+      return <Problem what="both lineups" message={failed.message} onRetry={again} />;
+    return <Loading>Reading both lineups…</Loading>;
+  }
+  return (
+    <>
+      {failed !== null && (
+        <p class="otl-note" role="status">
+          Couldn't read the newest lineups, so these may be a little old.
+        </p>
+      )}
+      <Lineups
+        both={good}
+        lineup={lineup}
+        onLineup={onOpenTab && ((): void => onOpenTab("lineup"))}
+      />
+    </>
+  );
+}
+
+export function Versus(props: VersusProps): JSX.Element {
+  const { lineup } = props;
+  const top = useRef<HTMLDivElement>(null);
+  // A new page: it starts at its top, with focus on the way back.
+  useLayoutEffect(() => {
+    globalThis.scrollTo?.(0, 0);
+    top.current?.querySelector("button")?.focus({ preventScroll: true });
+    const was = document.title;
+    document.title = `${BOTH_LABEL} - Handcuff`;
+    return () => {
+      document.title = was;
+    };
+  }, []);
+  const changes = lineup.changes.length + lineup.holes.filter((hole) => hole.fix !== null).length;
+  return (
+    <div ref={top} class="otvs-page" role="group" aria-label={BOTH_LABEL}>
+      <style>{BOTH_CSS}</style>
+      <Back to={props.tab} onBack={props.onBack} />
+      <MatchupCard lineup={lineup} changes={changes} />
+      <Body {...props} />
+    </div>
+  );
+}
