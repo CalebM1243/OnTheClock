@@ -21,9 +21,10 @@ Keeper picks sit outside the curve and the totals (their slot is not a real choi
 their slots returned (issue #1579). The curve is fitted to what picks returned for
 each share of the season, so a short stay doesn't pull it down.
 
-**Not rated.** A player without one of the six lineup positions (an individual defender,
-or one the platform's list doesn't know) has no value to grade: he is listed, and left
-out of the curve, the totals, the best and worst picks and the lists (issue #1596).
+**Not rated.** A player known to play another position than the six we rate (an
+individual defender) has no value to grade: he is listed, and left out of the curve, the
+totals, the best and worst picks and the lists (issue #1596). A player whose position
+nobody gives (on ESPN, one cut before week 1) is a pick that returned nothing.
 
 Grades are relative to the league (the same shape as the report card): the spread of
 the teams' totals, so an average draft is a B.
@@ -82,7 +83,7 @@ class PickGrade:
     value: float
     expected: float
     unrated: bool = False
-    """He has none of the six lineup positions: no value, and in none of the grades."""
+    """He plays another position than the six we rate: in none of the grades."""
 
     @property
     def over(self) -> float:
@@ -141,9 +142,11 @@ def grade_draft(
     *,
     auction: bool = False,
     out: Mapping[int, int] | None = None,
+    others: Container[str] = (),
 ) -> DraftCard | None:
     """``None`` when nothing can be graded (no picks, or no week played). ``out``: in a
-    guillotine league, team -> the week it was knocked out."""
+    guillotine league, team -> the week it was knocked out. ``others``: players known to
+    play a position we don't rate that ``data`` doesn't name."""
     # The expected-value curve is drawn at every slot up to the last pick: a pick number
     # past any real draft (bad platform data) would draw millions of slots.
     kept = {p.pick_no: p for p in picks if 1 <= p.pick_no <= MAX_PICKS}
@@ -151,7 +154,15 @@ def grade_draft(
     weeks = data.weeks
     if not picks or not weeks:
         return None
-    rated = {p.pick_no for p in picks if data.positions.get(p.player) in VALUED}
+    rated = {
+        p.pick_no
+        for p in picks
+        if (
+            data.positions[p.player] in VALUED
+            if p.player in data.positions
+            else p.player not in others
+        )
+    }
     classes: dict[int, frozenset[str]] = {}
     for team in sorted({p.team for p in picks}):
         classes[team] = frozenset(p.player for p in picks if p.team == team and p.pick_no in rated)

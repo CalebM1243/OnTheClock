@@ -8,7 +8,9 @@ from typing import Any
 import pytest
 
 from ontheclock.adapters.errors import NotFoundError, UnexpectedPayloadError
+from ontheclock.adapters.espn.players import SleeperPlayer
 from ontheclock.api.transactions import TransactionCard
+from ontheclock.domain.enums import Position
 from ontheclock.transactions.report import Card
 from ontheclock.transactions.service import TransactionService, TransactionsNotReadyError
 
@@ -417,3 +419,19 @@ def test_a_cornerback_who_also_plays_receiver_counts_as_a_receiver() -> None:
     # What if: without the trade his team loses his points.
     assert card.whatif is not None
     assert any(effect != 0 for cell in card.whatif.cells for effect in cell.effects)
+
+
+def test_a_defender_only_the_player_list_knows_is_not_rated() -> None:
+    """The season's projections hold no defender; a player nobody lists still counts."""
+
+    class Without(_Client):
+        async def get_season_projections(self, season: str) -> list[_Row]:
+            return [_Row(p) for p in POINTS if p not in ("star", "bad1")]
+
+    listed = {"star": SleeperPlayer("star", "Line Backer", Position.LB, "KC")}
+    client = Without(_with_draft(_league(), "snake"))
+    service = TransactionService(client, listed=lambda: listed)  # type: ignore[arg-type]
+    asyncio.run(service.report(LEAGUE))
+    draft = asyncio.run(service.draft(LEAGUE))
+    assert draft is not None
+    assert {p.player: p.unrated for p in draft.picks} == {"bad1": False, "star": True}

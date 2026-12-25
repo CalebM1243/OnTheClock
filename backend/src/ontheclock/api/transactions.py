@@ -50,6 +50,7 @@ from ontheclock.transactions.espn import (
     espn_draft_picks,
     espn_input,
     espn_matchup_weeks,
+    espn_other_positions,
     espn_schedule,
     kept_for_the_winter,
     last_week_in,
@@ -653,6 +654,7 @@ async def _grade(snapshot: EspnHistorySnapshot, read_at: datetime) -> _Graded:
         espn_draft_picks(snapshot),
         espn_draft_names(snapshot, names),
         auction=snapshot.draft_auction,
+        others=espn_other_positions(snapshot),
     )
     card = card_of(
         report,

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
 from ontheclock.domain.enums import Position, RosterSlot
@@ -454,8 +456,8 @@ def test_no_knockout_changes_no_number() -> None:
 
 
 def _with_defenders() -> tuple[SeasonData, list[DraftPick]]:
-    """The two-team league again, with a defender or an unknown player before, between and
-    after its picks. The defenders score; the seats could take one."""
+    """The two-team league again, with defenders after its picks, and one more player whom
+    only ``others`` names. The defenders score; the seats could take one."""
     base = _data()
     positions = {**base.positions, "back": Position.LB, "corner": Position.DB}
     points = {w: {**p, "back": 30.0, "corner": 9.0} for w, p in base.points.items()}
@@ -468,7 +470,7 @@ def _with_defenders() -> tuple[SeasonData, list[DraftPick]]:
         DraftPick(3, 2, 2, "bad1", 9),
         DraftPick(4, 2, 1, "bad2", 5),
         DraftPick(5, 3, 1, "back", 35),
-        DraftPick(6, 3, 2, "nobody", 1),
+        DraftPick(6, 3, 2, "punter", 1),
         DraftPick(7, 4, 2, "corner", 1),
     ]
     return data, picks
@@ -478,7 +480,7 @@ def _with_defenders() -> tuple[SeasonData, list[DraftPick]]:
 def test_defenders_are_listed_and_change_no_other_number(auction: bool) -> None:
     """Issue #1596: every other number is the one of the same draft without them."""
     data, picks = _with_defenders()
-    card = grade_draft(data, picks, NAMES, auction=auction)
+    card = grade_draft(data, picks, NAMES, auction=auction, others={"punter"})
     plain = grade_draft(data, picks[:4], NAMES, auction=auction)
     assert card is not None
     assert plain is not None
@@ -513,7 +515,20 @@ def test_a_team_that_drafted_only_defenders_has_no_grade() -> None:
 
 def test_a_draft_of_defenders_only_grades_nobody() -> None:
     data, picks = _with_defenders()
-    card = grade_draft(data, picks[4:], NAMES)
+    card = grade_draft(data, picks[4:], NAMES, others={"punter"})
     assert card is not None
     assert {t.grade for t in card.team_drafts} == {""}
     assert (card.steals, card.busts, card.round_bests) == ((), (), ())
+
+
+def test_a_player_whose_position_nobody_gives_is_a_pick_that_returned_nothing() -> None:
+    """On ESPN the history says nothing of a player cut before week 1: a real bust."""
+    picks = [DraftPick(1, 1, 1, "cut"), *(replace(p, pick_no=p.pick_no + 1) for p in _picks())]
+    card = grade_draft(_data(), picks, NAMES)
+    assert card is not None
+    cut = card.picks[0]
+    assert (cut.unrated, cut.value) == (False, 0.0)
+    assert cut.expected > 0
+    assert cut in card.busts
+    mine = next(t for t in card.team_drafts if t.team == 1)
+    assert mine.worst == cut

@@ -32,6 +32,7 @@ from ontheclock.transactions.report import Card, card_of
 from ontheclock.transactions.season import season_input, sleeper_schedule
 from ontheclock.transactions.whatif import whatif_of
 from ontheclock.waivers.replay import ReplayError
+from ontheclock.waivers.rules import VALUED
 
 MAX_WEEK = 18
 KEEP_SECONDS = 600.0
@@ -152,6 +153,15 @@ class TransactionService:
         except (NotFoundError, UnexpectedPayloadError, PlatformUnavailableError):
             return None, None  # the report card still works without the draft
 
+    def _defenders(self) -> frozenset[str]:
+        """The players the player list gives a position we don't rate: the season's
+        projections, where the other positions come from, leave them out."""
+        return frozenset(
+            p
+            for p, x in self._listed().items()
+            if x.position is not None and x.position not in VALUED
+        )
+
     async def _grade(
         self,
         data: SeasonData,
@@ -174,6 +184,7 @@ class TransactionService:
                 names,
                 auction=draft.type == "auction",
                 out=_knocked_out(season),
+                others=self._defenders(),
             )
         if graded is None:
             return report, None

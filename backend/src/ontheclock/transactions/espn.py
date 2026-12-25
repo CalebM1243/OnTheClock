@@ -310,6 +310,12 @@ def espn_draft_names(snapshot: EspnHistorySnapshot, names: dict[str, str]) -> di
     return {**{str(p.player): NEVER_ROSTERED for p in snapshot.draft}, **names}
 
 
+def espn_other_positions(snapshot: EspnHistorySnapshot) -> frozenset[str]:
+    """The players ESPN lists at a position we have no name for (a punter). One it doesn't
+    list at all, cut before week 1, is not among them."""
+    return frozenset(str(p.id) for p in snapshot.players if p.default_position_id not in POSITIONS)
+
+
 def espn_draft_picks(snapshot: EspnHistorySnapshot) -> list[DraftPick]:
     return [
         DraftPick(p.pick, p.round, p.team, str(p.player), p.amount, p.keeper)

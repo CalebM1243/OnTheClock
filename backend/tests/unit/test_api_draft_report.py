@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from typing import Any
 
+from ontheclock.adapters.espn.players import SleeperPlayer
+from ontheclock.domain.enums import Position
 from tests.conftest import FakeSleeperAPI
 from tests.unit.test_api_transactions import LEAGUE, _api, _history, league  # noqa: F401
 
@@ -140,7 +143,10 @@ def test_a_player_we_do_not_rate_is_marked_and_the_rest_say_nothing(
 ) -> None:
     _add_draft(league)
     league.responses[f"/draft/{DRAFT}/picks"].append(_pick(5, 3, 2, "linebacker"))
+    listed = {"linebacker": SleeperPlayer("linebacker", "Line Backer", Position.LB, "KC")}
     with _api() as api:
+        held = SimpleNamespace(positions=lambda: listed)
+        api.app.state.sleeper_players = held  # type: ignore[attr-defined]
         body = api.get(ROUTE).json()
     assert [p.get("unrated") for p in body["picks"]] == [None, None, None, None, True]
     assert "linebacker" not in {p["playerId"] for p in body["steals"] + body["busts"]}
