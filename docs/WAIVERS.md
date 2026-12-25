@@ -1074,6 +1074,11 @@ be added (`waivers/addable.py`). Each move, defense swap and trending player say
 be told, **check that the player isn't on waivers**
 (the page names the added player).
 
+A claim also says when it runs (`claimRuns`; the row reads "Runs Wed 2:00 AM") where that is sure:
+on ESPN the player's own `waiverProcessDate`; on Sleeper the league's next weekly run, for a player
+his team's game put on waivers. It is left out with daily waivers, and for one dropped so lately
+that he is still held back at that run.
+
 * **Sleeper.** A player whose game has kicked off since the league's last weekly run
   (`waiver_day_of_week` at 3 AM Eastern; with daily waivers, `daily_waivers_hour`,
   Pacific) is a claim; a player with no game that week (a bye) counts from the week's last

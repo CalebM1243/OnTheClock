@@ -119,7 +119,7 @@ def test_one_alert_at_eleven_central(store: PushStore) -> None:
     [sent] = world.sent
     assert sent["title"] == "Waivers before kickoff"
     assert sent["body"].startswith(LINE)
-    assert sent["body"].endswith("over the next weeks).")
+    assert sent["body"].endswith("over the next 4 weeks).")
     assert sent["url"] == "/app/league/#waivers/sleeper/1/someone"
     assert world.ttls == [65 * 60]
     assert world.waivers_asked == ["1"]  # once a week

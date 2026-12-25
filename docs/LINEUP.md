@@ -178,6 +178,23 @@ left, taken as 195 minutes from kickoff, and the page calls the odds rough.
   "couldn't check".
 * Before the first kickoff nothing above applies.
 
+## Around the league
+
+Once the week's first NFL game has kicked off, the lineup answer carries `around`: every
+game of the league with both teams' names, points and starters left to play (issue #1428).
+This week shows it in a closed card under the jobs, my game first (`AroundLeague.tsx`).
+
+* It is part of the lineup answer, not a route of its own: it is built from the matchups the
+  lineup already reads (`lineups/around.py`), so it costs no request and is exactly as old.
+* Team names only, "Team N" for a team without one, never an account name.
+* Sleeper pairs teams by `matchup_id`; a team alone (a bye, an odd number of teams) is named
+  under "No game this week". A score the commissioner set by hand counts.
+* ESPN: from the extension's last read, with its age. The extension sends the week's pairs
+  (`games`); an older one doesn't, and then the other teams are listed by score. A read from
+  before the first kickoff shows nothing.
+* Guillotine leagues: the teams still in, by score.
+* Players left is left out for a team with a starter whose game isn't known (a defender).
+
 ## Data
 
 * Sleeper: the league, its rosters, users and this week's matchups, with the projections

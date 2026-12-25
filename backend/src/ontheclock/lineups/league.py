@@ -43,6 +43,30 @@ class Knockout:
 
 
 @dataclass(frozen=True)
+class WeekTeam:
+    """One team of the league this week, whoever it plays."""
+
+    team_id: str
+    name: str
+    points: float | None
+    """Its score so far."""
+    starters: tuple[str, ...] | None
+
+
+@dataclass(frozen=True)
+class WeekGames:
+    """The league's games this week (:mod:`ontheclock.lineups.around`)."""
+
+    games: tuple[tuple[WeekTeam, WeekTeam], ...] = ()
+    ranked: tuple[WeekTeam, ...] = ()
+    """Teams with a score but no known opponent."""
+    idle: tuple[WeekTeam, ...] = ()
+    """Teams without a game this week."""
+    read_at: datetime | None = None
+    """When the scores were read; ``None``: just now."""
+
+
+@dataclass(frozen=True)
 class Live:
     """What the games played so far say (``lineups/live.py``)."""
 
@@ -125,3 +149,5 @@ class LineupWeek:
     its players for less (:mod:`ontheclock.lineups.rain`); empty when it doesn't."""
     playoffs: Playoffs | None = None
     """From the first playoff week: the round, a bye or out (``lineups/playoffs.py``)."""
+    around: WeekGames | None = None
+    """Every team's score this week, for "Around the league"."""
