@@ -485,15 +485,15 @@ function NoneYet(props: {
   readonly storage: TextStore;
   readonly onLook: () => void;
 }): JSX.Element {
+  const returning = keptEspnLeagues(props.storage).length > 0;
   if (props.start) {
-    const returning = keptEspnLeagues(props.storage).length > 0;
     return <EspnSteps returning={returning} onLook={props.onLook} />;
   }
   return (
     <>
       <p class="ots-status">
-        No ESPN league yet: open your league on ESPN in a browser where the Handcuff extension is
-        signed in.
+        {returning ? "The last ESPN read has expired" : "No ESPN league yet"}: open your league on
+        ESPN in a browser where the Handcuff extension is signed in.
         <GetExtension />
       </p>
       <button type="button" class="ot-btn" onClick={props.onLook}>

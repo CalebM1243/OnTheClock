@@ -7,6 +7,8 @@
 import type { ComponentChildren, JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
+import { keptEspnLeague } from "../site/espn-names";
+
 import type { LineupOut } from "../core/api.gen";
 import { Icon } from "../site/Icon";
 import { PageTitle } from "../site/PageTitle";
@@ -633,7 +635,9 @@ function Other(props: { readonly chooser: ChooserProps }): JSX.Element {
 function lastUsed(storage: TextStore): OpenedLeague | null {
   if (loadPlatform(storage) === "espn") {
     const leagueId = storage.getItem(ESPN_CHOICE_KEY);
-    return leagueId === null ? null : { platform: "espn", leagueId, name: "", username: null };
+    if (leagueId === null) return null;
+    const name = keptEspnLeague(storage, leagueId)?.name ?? "";
+    return { platform: "espn", leagueId, name, username: null };
   }
   const choice = loadChoice(storage);
   return choice === null

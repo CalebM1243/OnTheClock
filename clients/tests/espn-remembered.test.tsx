@@ -5,7 +5,9 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import type { EspnLeagueKept } from "../src/core/api.gen";
 import type { TextStore } from "../src/dashboard/remembered";
+import { loadMyLeagues } from "../src/league/all-leagues";
 import { EspnSteps } from "../src/league/EspnSteps";
+import { LeagueChooser } from "../src/league/LeagueChooser";
 import { rememberEspnLeagues } from "../src/league/load";
 import {
   ESPN_NAMES_KEY,
@@ -167,5 +169,52 @@ describe("before the draft", () => {
       );
       cleanup();
     }
+  });
+});
+
+describe("after the read is dropped", () => {
+  const none = (): Promise<{ status: number; json: () => Promise<unknown> }> =>
+    Promise.resolve({ status: 200, json: () => Promise.resolve([]) });
+  const chooser = (store: Store) =>
+    render(
+      <LeagueChooser
+        serverUrl="https://draft.example"
+        storage={store}
+        fetch={none}
+        token="t"
+        onKey={() => undefined}
+        platform="espn"
+        onPlatform={() => undefined}
+        choice={null}
+        onSleeper={() => undefined}
+        onEspn={() => undefined}
+      />,
+    );
+
+  it("does not tell someone with a league here that they have none yet", async () => {
+    const store = new Store();
+    listed(store, league());
+    chooser(store);
+    await waitFor(() => screen.getByText(/The last ESPN read has expired: open your league/));
+    expect(screen.queryByText(/No ESPN league yet/)).toBeNull();
+  });
+
+  it("still says so to someone who never had one", async () => {
+    chooser(new Store());
+    await waitFor(() => screen.getByText(/No ESPN league yet/));
+  });
+
+  it("names a league the practice copy no longer has", async () => {
+    const at = {
+      serverUrl: "https://draft.example",
+      token: "t",
+      fetch: (url: string) =>
+        Promise.resolve({
+          status: 200,
+          json: () => Promise.resolve(url.endsWith("/api/v1/espn/leagues") ? [league()] : []),
+        }),
+    };
+    const mine = await loadMyLeagues(at, null);
+    expect(mine.leagues.map((l) => l.name)).toEqual(["Neighborhood League"]);
   });
 });
