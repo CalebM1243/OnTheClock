@@ -44,11 +44,12 @@ def _named(value: Any, listed: Mapping[str, SleeperPlayer]) -> Any:
         return value
     changed: dict[str, Any] = {}
     player_id = getattr(value, "player_id", None)
-    if isinstance(player_id, str) and getattr(value, "name", None) in (player_id, DEFENDER):
+    name = getattr(value, "name", None)
+    if isinstance(player_id, str) and name in (player_id, DEFENDER):
         player = listed.get(player_id)
         if player is not None and player.name:
             changed = {"name": player.name, "team": player.team}
-        elif player_id.isdecimal():
+        elif name == player_id and player_id.isdecimal():
             changed = {"name": UNKNOWN_PLAYER}
     for field in type(value).model_fields:
         old = getattr(value, field)

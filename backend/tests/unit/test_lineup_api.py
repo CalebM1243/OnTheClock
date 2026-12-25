@@ -16,6 +16,7 @@ from ontheclock.adapters.sleeper.client import (
     DEFAULT_WEEKLY_PROJECTIONS_URL,
 )
 from ontheclock.api.lineup import lineup_out
+from ontheclock.api.listed import with_names
 from ontheclock.config import Settings
 from ontheclock.lineups.advice import advise
 from ontheclock.lineups.espn import (
@@ -415,10 +416,11 @@ def test_the_lineup_and_trade_tabs_call_a_finished_sleeper_league_over(
 def test_espn_answers_are_not_named_from_sleepers_list(monkeypatch: pytest.MonkeyPatch) -> None:
     """``with_names`` matches Sleeper's ids, which ESPN's overlap."""
 
-    def never(answer: object, listed: object) -> object:
-        raise AssertionError("an ESPN answer was named by Sleeper's ids")
+    def by_nobody(answer: object, listed: object) -> object:
+        assert not listed, "an ESPN answer was named by Sleeper's ids"
+        return with_names(answer, {})
 
-    monkeypatch.setattr("ontheclock.api.lineup.with_names", never)
+    monkeypatch.setattr("ontheclock.api.lineup.with_names", by_nobody)
     route = f"/api/v1/espn/leagues/{ESPN_LEAGUE}"
     with _api() as api:
         assert api.post(f"{route}/waivers", content=json.dumps(_espn())).status_code == 200
