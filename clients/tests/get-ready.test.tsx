@@ -390,7 +390,8 @@ describe("on the Prep board", () => {
   it("takes the date from the ESPN read and keeps it for the next visit, even signed out", async () => {
     const store = new Memory();
     saveSetup(store, { ...espn, slot: 10 });
-    app(store, server(401, [practiceRead()]));
+    // Read just now: an hour ago is "yesterday" in the first hour after midnight.
+    app(store, server(401, [practiceRead({ readAgeSeconds: 0 })]));
     await waitFor(() => expect(screen.getByText(/Your draft: /)).toBeTruthy());
     expect(screen.getByText(/League read from ESPN today/)).toBeTruthy();
     expect(loadReady(store).facts["espn:111"]?.dateMs).toBeGreaterThan(Date.now());

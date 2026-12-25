@@ -81,7 +81,25 @@ export function stageOf(lineup: LineupOut): Stage {
   const { live } = lineup;
   if (live === undefined || live === null || !live.known) return "before";
   if (live.unscored || live.ended) return "read";
-  return lineup.opponent !== null && live.left === 0 && live.opponentLeft === 0 ? "final" : "live";
+  if (lineup.opponent === null || live.left !== 0 || live.opponentLeft !== 0) return "live";
+  // A matchup that has an opponent but no odds lasts two weeks, and these are one week's
+  // scores: nobody has won yet.
+  return lineup.noOdds === null ? "final" : "read";
+}
+
+/** The chance shown counts their empty spot as staying empty, so say what filling it does;
+ * "" when nobody has a gap. */
+export function gapLine(lineup: LineupOut): string {
+  const { survive } = lineup;
+  if (survive) {
+    return survive.teamsLeft < 2 || survive.chanceIfTheyFix === null
+      ? ""
+      : `${opening(survive.chanceIfTheyFix)} if rivals fill their gaps.`;
+  }
+  if (lineup.oddsSet === null || lineup.oddsBest === null || lineup.oddsIfTheyFix === null) {
+    return "";
+  }
+  return `${opening(lineup.oddsIfTheyFix)} if they fill their gap.`;
 }
 
 /** "You won by 5.8." once nobody is left to play; null before, or without their score. */
@@ -197,6 +215,7 @@ export function MatchupCard(props: {
   const { lineup, changes } = props;
   const stage = stageOf(lineup);
   const words = STAGE_WORDS[stage];
+  const gap = stage === "final" ? "" : gapLine(lineup);
   return (
     <section
       class="ots-card otl-match"
@@ -217,6 +236,7 @@ export function MatchupCard(props: {
       <Sides lineup={lineup} stage={stage} />
       {stage !== "final" && <ChanceBar bar={barChances(lineup)} />}
       <Verdict lineup={lineup} changes={changes} />
+      {gap !== "" && <p class="otl-note">{gap}</p>}
       {props.scope !== undefined && props.scope !== "" && <p class="otl-note">{props.scope}</p>}
       {props.children}
     </section>

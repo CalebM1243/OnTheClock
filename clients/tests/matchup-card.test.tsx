@@ -163,6 +163,10 @@ describe("the matchup card", () => {
     // An older ESPN read may miss the end of a game: no result from it.
     expect(resultText({ ...BASE, live: { ...live, ended: true } })).toBeNull();
     expect(stageOf({ ...BASE, live: { ...live, opponentLeft: 1 } })).toBe("live");
+    // A two-week matchup: the first week's scores decide nothing.
+    const long = { ...BASE, live, noOdds: "This matchup lasts two weeks.", oddsSet: null };
+    expect(stageOf(long)).toBe("read");
+    expect(resultText(long)).toBeNull();
   });
 
   it("writes 0%, 100%, ties and sure things without a false certainty", () => {
@@ -228,5 +232,18 @@ describe("a near-certain chance", () => {
     );
     const { container } = render(<MatchupCard lineup={lineup} changes={2} />);
     expect(container.querySelector(".otl-odds-line strong")?.textContent).toBe("Under 1%");
+  });
+});
+
+describe("a gap in their lineup", () => {
+  it("is said under the chance, which it leaves too high", () => {
+    card({ ...BASE, oddsIfTheyFix: 0.38 });
+    screen.getByText("38% if they fill their gap.");
+  });
+
+  it("covers a guillotine league's teams", () => {
+    const survive = { teamsLeft: 9, chanceSet: 0.9, chanceBest: 0.9, chanceIfTheyFix: 0.8 };
+    card({ ...BASE, survive } as LineupOut);
+    screen.getByText("80% if rivals fill their gaps.");
   });
 });

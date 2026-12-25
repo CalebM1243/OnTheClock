@@ -54,6 +54,8 @@ html, body { margin: 0; min-height: 100%; background: var(--ot-bg); color: var(-
 .ots-card[data-plain="rule"] { background: transparent; border: 0; border-bottom: 1px solid var(--ot-line); border-radius: 0; padding: var(--ot-space-3) 0 var(--ot-space-4); }
 /* A warning keeps its red edge: the line carries meaning. */
 .ots-card[data-tone="danger"] { border: 2px solid var(--ot-bad); }
+/* This week's and Lineup's matchup card on a phone: the first jobs must still fit the screen. */
+@media (max-width: 520px) { .ots-card.otl-match { padding-top: var(--ot-space-2); padding-bottom: var(--ot-space-2); } }
 .ots-card :where(h2) { margin: 0 0 var(--ot-space-3); font-size: var(--ot-text-md); font-weight: 650; }
 .ots-card :where(h3) { margin: 0 0 var(--ot-space-2); font-size: var(--ot-text-md); font-weight: 650; }
 .ots-card :where(h4) { margin: var(--ot-space-4) 0 var(--ot-space-1); font-size: var(--ot-text-sm); font-weight: 600; color: var(--ot-text-2); }

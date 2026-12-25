@@ -279,7 +279,7 @@ describe("the Lineup tab's words", () => {
     const text = view({ ...QUIET, fine: true, closeCalls: [small], oddsIfTheyFix: 0.5 });
     expect(text).toContain("Your lineup is fine");
     expect(text).toContain("Swaps that would add very little, or cost you the least.");
-    expect(text).toContain("your chance with the best lineup below is 50%");
+    expect(text).toContain("50% if they fill their gap.");
     expect(text).not.toContain("already has the most projected points");
     expect(text).not.toContain("is also your best chance");
     expect(text).not.toContain("Changes to make");
@@ -289,7 +289,7 @@ describe("the Lineup tab's words", () => {
     const upside = { ...LINEUP.upside!, kind: "safer" as const };
     const text = view({ ...LINEUP, upside, oddsIfTheyFix: 0.28 });
     expect(text).toContain("Play it safer");
-    expect(text).toContain("If they fill it, your chance with these changes is 28%");
+    expect(text).toContain("28% if they fill their gap.");
   });
 
   it("says changes stand alone only when there are several and one moves somebody", () => {
@@ -495,10 +495,10 @@ describe("a guillotine league", () => {
 
   it("adds what happens if rivals fill their gaps", () => {
     const survive = { ...SURVIVING.survive!, chanceIfTheyFix: 0.9 };
-    expect(view({ ...SURVIVING, survive })).toContain("chance with these changes is 90%");
+    expect(view({ ...SURVIVING, survive })).toContain("90% if rivals fill their gaps.");
     cleanup();
     expect(view({ ...SURVIVING, survive, holes: [], changes: [] })).toContain(
-      "chance with the best lineup below is 90%",
+      "90% if rivals fill their gaps.",
     );
   });
 

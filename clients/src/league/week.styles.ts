@@ -35,6 +35,16 @@ export const WEEK_CSS = `
   .otl-crest, .otl-mside:last-child:not(:first-child) .otl-crest { grid-row: 2 / 4; width: 44px; height: 44px; border-width: 2px; font-size: var(--ot-text-md); }
   .otl-mside > .otl-mside-name.otl-mside-name { grid-column: 1 / -1; margin-bottom: 2px; }
   .otl-mside-pts { font-size: var(--ot-text-title); }
+  /* The matchup, the jobs and the amber button fit one screen: tighter rows, and no
+     "projected" under numbers the sentence below explains. */
+  .otl-weekpage, .otl-weekmain { gap: var(--ot-space-2); }
+  .otl-weekpage .otl-mside-under { display: none; }
+  .ots-frame .otl-weekmain .otl-job { gap: 4px var(--ot-space-3); padding: 6px 0; }
+  .ots-frame .otl-weekmain .otl-jobs > li:first-child > .otl-job { padding-top: 0; }
+  .otl-weekmain .otl-job-main { gap: var(--ot-space-1); }
+  .otl-weekmain .otl-half-words { gap: 0; }
+  .ots-card .otl-group { margin-top: 0; }
+  .ots-card.otl-match { gap: var(--ot-space-1); }
 }
 @media (max-width: 379px) { .otl-match .otl-vs { display: none; } }
 @media (max-width: 339px) { .otl-mside-pts { font-size: var(--ot-text-xl); } }
