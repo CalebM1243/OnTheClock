@@ -236,7 +236,8 @@ def render(numbers: UsageNumbers, *, places: str, phones: str, extra: str = "") 
         )
         + '<p class="foot">You aren\'t counted.<br>Days are Central time.<br>'
         "Opening the Guide or another page without signing in isn't counted.<br>"
-        "Reads the extension makes by itself aren't counted.</p>"
+        "Reads the extension makes by itself aren't counted.<br>"
+        "Lineup also counts This week and Your leagues, which read the lineup by themselves.</p>"
     )
 
 
