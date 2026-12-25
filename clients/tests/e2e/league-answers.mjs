@@ -34,7 +34,7 @@ export const json = (route, body, status = 200) =>
     route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
 
 /** A user's leagues; the extremes are a 100-character name without a space and an emoji one. */
-const userLeagues = (extremes) => [
+export const userLeagues = (extremes) => [
     {
         leagueId: LEAGUE,
         name: extremes ? "W".repeat(100) : "Office League",

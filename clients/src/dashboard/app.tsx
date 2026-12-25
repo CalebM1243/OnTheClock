@@ -732,13 +732,13 @@ function useRemembered(
 /** Where the draft panel's links lead on the website. */
 const SITE_PAGES = { keepersPage: "keepers/", teamPage: "/app/league/" };
 
+/** The draft named in the address, if it is one: nonsense there is as good as nothing. */
+const useNamed = (address: AppProps["draftFromAddress"]) =>
+  useMemo(() => (address ? followed(address.trim()) : null), [address]);
+
 export function App(props: AppProps): JSX.Element {
   const store = useMemo(() => new DraftStore(), []);
-  // A draft named in the address, if it is one: nonsense there is as good as nothing.
-  const named = useMemo(
-    () => (props.draftFromAddress ? followed(props.draftFromAddress.trim()) : null),
-    [props.draftFromAddress],
-  );
+  const named = useNamed(props.draftFromAddress);
   const [remembered, update] = useRemembered(props.storage, named);
   // Only a draft named in the address is followed by itself: a sent link should just work.
   const [following, setFollowing] = useState(named !== null);

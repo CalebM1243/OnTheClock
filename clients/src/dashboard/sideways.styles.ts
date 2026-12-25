@@ -9,8 +9,7 @@ import { PANEL_CSS } from "../ui/styles";
 const PANEL = ":is(#app > .otc, #app .otp-advice > .otc)";
 /** An answer with a card and a list to put beside it. The search box counts as its list, so
  * the columns stay when nothing is found (#1572). */
-const TWO =
-  ".otc-fade:has(> :is(.otc-card, .otc-nominate, .otc-money-card) ~ :is(.otc-table, .otc-finder))";
+const TWO = ".otc-fade:has(> :is(.otc-card, .otc-nominate) ~ :is(.otc-table, .otc-finder))";
 /** What stands on the left: the best pick or the plan; in an auction who is up for bids,
  * else whom to put up on the person's turn to do so, else the money. */
 const PUT_UP = "> .otc-nominate ~ .otc-money-card";

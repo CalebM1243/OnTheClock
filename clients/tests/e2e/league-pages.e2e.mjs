@@ -29,7 +29,7 @@ import {
     tradeIdeasWithOffers,
     tradeLeague,
 } from "./league-fixture.mjs";
-import { LEAGUE, answerAll, json, remember } from "./league-answers.mjs";
+import { LEAGUE, answerAll, json, remember, userLeagues } from "./league-answers.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const SHOTS = process.env.OTC_SHOTS ?? null;

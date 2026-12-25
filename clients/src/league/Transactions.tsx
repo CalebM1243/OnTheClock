@@ -155,21 +155,23 @@ function CardView(props: { readonly card: TransactionCard }): JSX.Element {
     (m) => m.kind !== "trade" && (m.sides[0]?.gets.length ?? 0) > 0,
   );
   const best = [...pickups].sort((a, b) => b.swing - a.swing);
-  if (trades.length + pickups.length === 0) {
+  const ungraded = card.ungradedTrades ?? 0;
+  if (trades.length + pickups.length + ungraded === 0) {
     return (
       <Empty heading="Nothing to grade yet">
         This page grades your league's trades and pickups. It opens with the first one.
       </Empty>
     );
   }
+  const noTrades = trades.length + ungraded === 0;
   return (
     <div class="otl-page">
       <Highlights card={card} />
-      {trades.length > 0 && <TradesSection card={card} trades={trades} />}
+      {!noTrades && <TradesSection card={card} trades={trades} />}
       <Pickups moves={best} names={names} />
       <Graphs card={card} />
       <TeamsTable card={card} />
-      {trades.length === 0 && <p class="otl-note">No trades to grade yet.</p>}
+      {noTrades && <p class="otl-note">No trades to grade yet.</p>}
       <More label="How to read this">
         <p class="otl-note">
           Every number is <strong>starting-lineup points</strong>. For each move we replay your

@@ -71,7 +71,12 @@ describe("what a playoff week is (#1317)", () => {
       fromNextWeek: false,
       addable: "now",
     };
-    const advice = { moves: [move], streams: [], lastWeek: true } as unknown as WaiverAdvice;
+    const advice = {
+      moves: [move],
+      alerts: [],
+      streams: [],
+      lastWeek: true,
+    } as unknown as WaiverAdvice;
     expect(pickupJobs(advice, null).pickups[0]?.span).toBe("this week");
   });
 });

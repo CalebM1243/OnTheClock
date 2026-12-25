@@ -2442,14 +2442,6 @@ function landedView(
   };
 }
 
-/** Whether there are chances to show: something was predicted, and on the clock some
- * option has one for the following pick. Off the clock `stays` can be missing (the last
- * pick) while `pHere` still stands. */
-function oddsToShow(served: ServedAdvice, options: readonly Option[]): boolean {
-  if (served.noOddsBecause !== null) return false;
-  return !served.advice.onTheClock || options.some((option) => option.stays !== null);
-}
-
 function snakeAdvice(
   state: DraftState,
   snapshot: DraftSnapshot,
