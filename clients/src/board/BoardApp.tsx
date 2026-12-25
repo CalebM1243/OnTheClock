@@ -89,6 +89,21 @@ function useAwaiting(setup: LeagueSetup, storage: TextStore): [boolean, () => vo
   return [waiting, () => setSettled(true)];
 }
 
+/** The board as it is shown: before a rookie draft, numbered for the rookies alone. */
+function useListed(
+  board: Result<BoardOut> | null,
+  rookies: boolean,
+  slots: LeagueSetup["slots"],
+): Result<BoardOut> | null {
+  return useMemo(
+    () =>
+      rookies && board?.kind === "ok"
+        ? { ...board, value: rookieBoard(board.value, slots) }
+        : board,
+    [board, rookies, slots],
+  );
+}
+
 /** What the board is made from. */
 function useFormat(setup: LeagueSetup, rookies: boolean): Format {
   const wanted: Format = { ...boardFormat(setup), ...(rookies ? { pool: "rookies" } : {}) };
@@ -216,13 +231,7 @@ export function BoardApp(props: BoardAppProps): JSX.Element {
     setSetup(loadSetupWithLeague(storage));
     setToken(key);
   };
-  const listed = useMemo(
-    () =>
-      rookies && board?.kind === "ok"
-        ? { ...board, value: rookieBoard(board.value, setup.slots) }
-        : board,
-    [board, rookies, setup.slots],
-  );
+  const listed = useListed(board, rookies, setup.slots);
   const signedOut = useSignedOut(token, board?.kind === "needs-key");
   if (signedOut) {
     const wrong = board?.kind === "needs-key" && board.wrongKey;
