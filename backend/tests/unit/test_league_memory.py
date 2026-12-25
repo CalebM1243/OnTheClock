@@ -19,6 +19,9 @@ from ontheclock.accounts import AccountStore
 from ontheclock.league_copies import (
     BACKGROUND_GRACE_SECONDS,
     COPIES_FILE,
+    KEEP_SECONDS,
+    MAX_ASKS_WAITING,
+    MAX_LEAGUES,
     MEMORY_PER_PAYLOAD_BYTE,
     RECENT_SECONDS,
     Apply,
@@ -26,6 +29,7 @@ from ontheclock.league_copies import (
     Kind,
     LeagueCopies,
     Restorer,
+    _Look,
 )
 from ontheclock.sealing import DataKey
 from tests.unit.test_league_copies import (
@@ -1044,7 +1048,9 @@ def test_a_list_looks_at_each_league_in_turn_and_lets_it_go(
         def visit(league: str) -> None:
             seen.append((league, len(memory.held)))
 
-        await restorer.restore(FastAPI(), 1, None, (Kind.WAIVERS,), exact=True, each=visit)
+        await restorer.restore(
+            FastAPI(), 1, None, (Kind.WAIVERS,), exact=True, each=_Look(visit, [])
+        )
         assert restorer._inflight == 0
         assert not memory.held
         assert restorer.in_memory() == 0
@@ -1055,6 +1061,130 @@ def test_a_list_looks_at_each_league_in_turn_and_lets_it_go(
     asyncio.run(run())
     assert sorted(league for league, _ in seen) == [f"l{n}" for n in range(6)]
     assert {count for _, count in seen} == {1}
+
+
+async def _list(restorer: Restorer, account: int, unpacked: list[str]) -> list[object]:
+    """What a list sees; ``unpacked`` collects the leagues it had to open."""
+
+    def visit(league: str) -> str:
+        unpacked.append(league)
+        return f"facts of {league}"
+
+    look = _Look(visit, [])
+    await restorer.restore(FastAPI(), account, None, (Kind.WAIVERS,), exact=True, each=look)
+    return sorted(look.found, key=str)
+
+
+def test_a_list_opens_a_saved_league_once(
+    store: LeagueCopies, memory: Memory, clock: Clock
+) -> None:
+    _on_file(store, range(1, 2), leagues=3)
+    restorer = make(store, memory, clock)
+    unpacked: list[str] = []
+    facts = [f"facts of l{n}" for n in range(3)]
+
+    async def run() -> None:
+        assert await _list(restorer, 1, unpacked) == facts
+        assert sorted(unpacked) == ["l0", "l1", "l2"]
+        unpacked.clear()
+        assert await _list(restorer, 1, unpacked) == facts
+        assert unpacked == []
+        # A page brings one back and it is let go again: still remembered.
+        await ask(restorer, 1, "l1")
+        assert ("account:1", "l1") in memory.held
+        # Saved again since (another process, or after it was let go): opened again.
+        store.save(1, "l2", Kind.WAIVERS, b"y" * 100, datetime.now(UTC))
+        assert await _list(restorer, 1, unpacked) == [facts[0], facts[2]]
+        assert unpacked == ["l2"]
+        unpacked.clear()
+        # Gone from the file: no longer listed.
+        store.drop(1, "l0", Kind.WAIVERS)
+        assert await _list(restorer, 1, unpacked) == [facts[2]]
+        assert unpacked == []
+        restorer.forget(1)
+        assert await _list(restorer, 1, unpacked) == []
+
+    asyncio.run(run())
+
+
+def test_what_a_list_remembers_goes_with_the_read(
+    store: LeagueCopies, memory: Memory, clock: Clock
+) -> None:
+    _on_file(store, range(1, 2), leagues=MAX_LEAGUES)
+    restorer = make(store, memory, clock)
+
+    async def run() -> None:
+        await _list(restorer, 1, [])
+        assert len(restorer._listed[1]) == MAX_LEAGUES
+        # Each new league pushes the oldest out of the file.
+        for number in range(3):
+            store.save(1, f"new{number}", Kind.WAIVERS, b"x" * 100, datetime.now(UTC))
+            await _list(restorer, 1, [])
+            # What was pushed out is forgotten (the new one was never only on the file).
+            assert len(restorer._listed[1]) == MAX_LEAGUES - number - 1
+
+    asyncio.run(run())
+
+
+def test_a_remembered_league_past_its_time_is_not_listed(
+    store: LeagueCopies, memory: Memory, clock: Clock
+) -> None:
+    _on_file(store, range(1, 2))
+    later = [0.0]
+    restorer = Restorer(
+        store,
+        memory.work,
+        release=memory.release,
+        clock=clock,
+        wall=lambda: NOW.timestamp() + later[0],
+    )
+
+    async def run() -> None:
+        assert await _list(restorer, 1, []) == ["facts of l0"]
+        later[0] = KEEP_SECONDS[Kind.WAIVERS]
+        unpacked: list[str] = []
+        assert await _list(restorer, 1, unpacked) == []
+
+    asyncio.run(run())
+
+
+def test_only_so_many_of_an_accounts_asks_wait_for_their_turn(
+    store: LeagueCopies, clock: Clock
+) -> None:
+    _on_file(store, range(1, 3))
+    gate = asyncio.Event()
+
+    async def slow(_: object, caller: str, copy: Copy, __: float) -> Apply:
+        await gate.wait()
+        return lambda: None
+
+    restorer = Restorer(store, slow, clock=clock)
+
+    async def run() -> None:
+        first = asyncio.create_task(ask(restorer, 1, None))
+        await asyncio.sleep(0)  # the first takes the account's turn
+        assert restorer._locks[1].locked()
+        waiting = [asyncio.create_task(ask(restorer, 1, None)) for _ in range(MAX_ASKS_WAITING)]
+        await asyncio.sleep(0)
+        with pytest.raises(HTTPException) as refused:
+            await ask(restorer, 1, None)
+        assert refused.value.status_code == 429
+        # The server's own reads are not counted or refused, nor are other accounts.
+        own = asyncio.create_task(ask(restorer, 1, None, background=True))
+        other = asyncio.create_task(ask(restorer, 2, None))
+        await asyncio.sleep(0)
+        assert not own.done()
+        assert not other.done()
+        waiting.pop().cancel()  # a page that went away gives up its place
+        await asyncio.sleep(0)
+        again = asyncio.create_task(ask(restorer, 1, None))
+        await asyncio.sleep(0)
+        assert not again.done()
+        gate.set()
+        await asyncio.wait_for(asyncio.gather(first, own, other, again, *waiting), 5)
+        assert restorer._queued == {}
+
+    asyncio.run(run())
 
 
 def _cut_off_ask(restorer: Restorer, account: int, league: str | None, wait: float) -> Any:

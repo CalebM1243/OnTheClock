@@ -1405,12 +1405,13 @@ async def espn_leagues_kept(
     # The leagues only on the file are looked at one at a time and let go of again: a list
     # needs a few fields, so only those are kept, never the unpacked league.
 
-    def look(league_id: str) -> None:
+    def look(league_id: str) -> tuple[float, EspnLeagueKept] | None:
         one = store.get(caller, league_id)
-        if one is not None and all(listed.league_id != league_id for _, listed in kept):
-            kept.append((one.at, EspnLeagueKept.of(one)))
+        return None if one is None else (one.at, EspnLeagueKept.of(one))
 
-    await restore_each(request, Kind.WAIVERS, look, exact=False)
+    for at, seen in await restore_each(request, Kind.WAIVERS, look, exact=False):
+        if all(listed.league_id != seen.league_id for _, listed in kept):
+            kept.append((at, seen))
     kept.sort(key=lambda pair: pair[0], reverse=True)
     found = [one for _, one in kept]
     # After a restart the finished leagues' history copies are still on disk, whether or not
@@ -1421,12 +1422,13 @@ async def espn_leagues_kept(
         for league_id, kept_weeks in store_of_weeks.finished(caller)
     ]
 
-    def look_back(league_id: str) -> None:
+    def look_back(league_id: str) -> tuple[datetime, str, int] | None:
         kept_weeks = store_of_weeks.get(caller, league_id)
-        if kept_weeks is not None and kept_weeks.keep > KEEP_SECONDS:
-            finished.append((kept_weeks.read_at, league_id, kept_weeks.season))
+        if kept_weeks is None or kept_weeks.keep <= KEEP_SECONDS:
+            return None
+        return kept_weeks.read_at, league_id, kept_weeks.season
 
-    await restore_each(request, Kind.HISTORY_OVER, look_back)
+    finished += await restore_each(request, Kind.HISTORY_OVER, look_back)
     listed = {k.league_id for k in found}
     finished.sort(key=lambda row: row[0], reverse=True)
     found += [
