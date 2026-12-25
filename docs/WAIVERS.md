@@ -286,7 +286,10 @@ was decided (a player who missed his last game is taken to return step by step).
 Claims the best pair worth at least 6 points (less in the league's last three weeks,
 see "The floor near the season's end"), then the next on the new roster (two at most a
 week). FAAB bid: $1 per point gained per $100 of the league's full budget (so $12 for a 12-point
-move in a $100 league and $120 in a $1,000 league), at most half the budget left.
+move in a $100 league and $120 in a $1,000 league), at most half the budget left. Where a Sleeper
+league sets a minimum bid (`waiver_bid_min`), no claim, defense swaps included, is under
+it, the bids shown together stay within the money left, and with less than the minimum
+left only players who can be added now are offered.
 
 Scaling by the budget is a units fix, **not a proven points gain**. Share of contested
 claims won, 2025 tune part, waiver floor 4, injury-report news:
@@ -915,6 +918,17 @@ position, if that move still adds the helper's floor. If none does, the move is
 shown with "Your league allows N at QB. Check that this fits." It is a warning, not a
 block: teams in Sleeper's data did sometimes go over (issue 540). ESPN limits aren't read.
 
+## Leagues that keep players (issue #1289)
+
+A move is worth what it adds this season, so a young star who is out for the year looks like
+the best drop. In a Sleeper keeper or dynasty league (`settings.type` 1 or 2) the players
+worth keeping are never the drop: the first of the dynasty trade values
+(`docs/DYNASTY_TRADES.md`), as many as the teams have starting spots together (dynasty) or
+keepers (`max_keepers`, 3 when missing), from the superflex list where a second quarterback
+can start. He may still go to injured reserve. When the chart can't be read within a few
+seconds the advice comes without this. The answer says `keepsPlayers` (the trade
+analyzer's too). ESPN leagues aren't covered yet.
+
 ## A pickup that only makes sense after another (issue #941)
 
 The helper values each move on the roster the ones above it leave. The Waivers tab and the
@@ -938,10 +952,13 @@ order, points and bids do not change, and the check adds about 1% to the answer'
 
 ## The waiver page
 
-`/app/league/` on the dashboard (works on a phone): type your Sleeper username and pick
-your league from the list (`GET /api/v1/sleeper/users/{username}/leagues`: this season's
+`/app/league/` on the dashboard (works on a phone), where signing in on the front page leads.
+With no league yet it is "Find your team": Sleeper asks for the username and lists the leagues
+(the only one opens by itself, unless its season is over; several are picked from), ESPN shows
+the three steps that send a league (on a phone, a button that sends the link to a computer),
+and a league the extension already sent opens without asking. The username's list comes from `GET /api/v1/sleeper/users/{username}/leagues` (this season's
 leagues by Sleeper's `league_season`, at most 50, names cut to 100 characters and never
-logged), or paste a league link or ID. The page remembers the league (and its name) and the
+logged); a league link or number works too, under "Use a league link instead". The page remembers the league (and its name) and the
 username in this browser, shows the league's name above the tabs on every tab with
 "Switch league", and uses the dashboard's access key (a tab that needs one shows the key
 form itself). The open tab is kept in the browser's history: Back goes to the previous tab
@@ -953,6 +970,15 @@ a claim. The moves are not yet shown to beat real managers: a one-line "How sure
 moves says "not proven to beat competitive managers" (the late guillotine bid rule says it was
 tested on made-up leagues), with the longer explanation folded under "How these are worked
 out". A week-old ESPN read (409) is plain text with a quiet "Look again" button, not an error.
+
+**Who is looked at.** The best four free players at each position by their points this
+week, plus, separately, the best four of those with nothing this week: those whose game has
+started (by their points this week before it) and those who can play but whose team is off (its
+bye in the schedule; where the schedule wasn't read, a team nobody is expected to score for).
+A healthy player with 0 while his team plays, or one without a team, isn't one of them. One
+of these is looked at only if he is worth more over this week and the next three than the
+fourth best at his position with points this week. Both count from next week, and the page
+and the evening alert say so.
 
 **Which weeks count.** A move is worth what it adds over this week and the next three,
 but never a week after the league's **final** fantasy week, playoffs included
@@ -1510,7 +1536,7 @@ what the server made of it.
   of the read, waivers and the Lineup tab answer 409 ("open it on ESPN again") instead of
   showing last week's moves; the trade analyzer still shows the league as read. `ONTHECLOCK_ESPN_INJURY_NEWS=false` turns all of this off.
 * **Kept**: the latest advice per account and league, in memory (at most 10 leagues an
-  account, dropped after 7 days), with what was sent, compressed (40 MB in all, oldest first), to apply newer news to. With a data key (`ONTHECLOCK_DATA_KEY`) and accounts, what
+  account, dropped after 7 days), with what was sent, compressed (40 MB in all, the account holding the most gives up its oldest first), to apply newer news to. With a data key (`ONTHECLOCK_DATA_KEY`) and accounts, what
   the extension sent is also kept sealed beside the accounts file, and the first ask after a
   restart works the advice out again from it; without one a restart forgets it until the
   extension sends again. The same holds for every ESPN league page (trades, report card,
@@ -1576,8 +1602,15 @@ drop or the cut for a player leaving IR. The next best move that needs no locked
 shown instead, or none. A locked player isn't moved to IR either, and while a locked player
 in IR has to come out, no add is offered. When the locks are why there is no move, the tab
 says so instead of saying no add is worth it. An older extension sends no flag, and the schedule decides. The
-flag is still to be checked on a real page (a Sunday in September 2027). Sleeper leagues
-don't change.
+flag is still to be checked on a real page (a Sunday in September 2027).
+
+Sleeper leagues lock the bench only where the league switches on `bench_lock` (230 of 931
+real public 2025 leagues). There a bench player whose game has started is not offered as a
+drop either, nor moved to IR. A claim runs after the games, so from the week's first Sunday
+kickoff until Sleeper's week turns a claim for a player on waivers may still drop him. Where the lock was on, 3 of 1,670 free-agent and
+claim drops in 110 leagues over four weeks hit such a player, against 108 of 1,440 where it
+was off; 28 claims made on Sunday did drop one with the lock on. Whether Sleeper lets a
+locked bench player move to IR isn't known, so he is left where he is.
 
 Measured on 1,353 teams of competitive managers in real 2022 to 2025 Sleeper leagues (the
 part we tune on), replayed with ESPN's standard scoring, lineup, bench, IR and waiver rules.
@@ -1927,9 +1960,13 @@ asks first where the league is and shows a card instead of the tab (`DraftGate`)
   did in scoring period 1 (before the season), else null (an empty read in season says nothing).
   Only `false` shows the card, without a follow link.
 - The state read has a 3 second limit; if it fails or is slow the tab loads as before.
-- Before the draft: "Your draft hasn't happened yet" with "Follow this league's draft"
-  (`/app/?draft=<id>`, left out with no draft id) and "Practice in this league"
-  (`/app/practice/?league=<id>`). While drafting: "Your draft is on now", follow only. After the
+- Before the draft (`league/BeforeDraft.tsx`, its own chunk): "Your draft is in 13 days" with the
+  date, the person's pick, who usually goes around it, "Practice in this league"
+  (`/app/practice/?league=<id>`) and "Follow this league's draft" (`/app/?draft=<id>`, left out
+  with no draft id; the one amber button on the day). It reads the league's settings once and keeps
+  them as "Your league", so the Board, Practice and the cheat sheet open filled in. When they
+  can't be read within 3 seconds: "Your draft hasn't happened yet", with the same links. While
+  drafting: "Your draft is on now", follow only. After the
   season (`complete`): "This season is over" and a button to the season recap.
 - A 409 shows the server's own words (season ended, an ESPN read a week behind) with a way to look
   again; only the server's before-the-season words ("... is for the regular season", "not playing

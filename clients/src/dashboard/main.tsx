@@ -4,6 +4,8 @@ import { render } from "preact";
 import { fetchTags } from "../core/tags";
 import { loadSleeperState } from "../league/draft-state";
 import { loadChoice } from "../league/load";
+import { PicturesFrom } from "../ui/pics";
+import { endSession } from "../site/sign-out";
 import { PANEL_CSS } from "../ui/styles";
 import { SITE_NAV_CSS } from "../ui/SiteNav";
 import { App, type Account } from "./app";
@@ -21,10 +23,6 @@ async function loadAccount(): Promise<Account> {
   };
 }
 
-async function signOut(): Promise<void> {
-  await fetch("/auth/signout", { method: "POST", credentials: "same-origin" });
-}
-
 const host = document.getElementById("app");
 if (host !== null) {
   const style = document.createElement("style");
@@ -32,32 +30,34 @@ if (host !== null) {
   document.head.append(style);
   const choice = loadChoice(localStorage);
   render(
-    <App
-      serverUrl={location.origin}
-      storage={localStorage}
-      draftFromAddress={new URLSearchParams(location.search).get("draft")}
-      leagueId={choice?.leagueId ?? null}
-      leagueUser={choice?.username ?? null}
-      readLeague={(leagueId, token, user) =>
-        loadSleeperState(
-          (url, init) => fetch(url, init),
-          location.origin,
-          token,
-          leagueId,
-          10_000,
-          user ?? null,
-        )
-      }
-      loadAccount={loadAccount}
-      signOut={signOut}
-      loadTags={(token) =>
-        fetchTags(
-          (url, init) => fetch(url, { ...init, credentials: "same-origin", cache: "no-store" }),
-          location.origin,
-          token,
-        )
-      }
-    />,
+    <PicturesFrom platform="sleeper">
+      <App
+        serverUrl={location.origin}
+        storage={localStorage}
+        draftFromAddress={new URLSearchParams(location.search).get("draft")}
+        leagueId={choice?.leagueId ?? null}
+        leagueUser={choice?.username ?? null}
+        readLeague={(leagueId, token, user) =>
+          loadSleeperState(
+            (url, init) => fetch(url, init),
+            location.origin,
+            token,
+            leagueId,
+            10_000,
+            user ?? null,
+          )
+        }
+        loadAccount={loadAccount}
+        signOut={endSession}
+        loadTags={(token) =>
+          fetchTags(
+            (url, init) => fetch(url, { ...init, credentials: "same-origin", cache: "no-store" }),
+            location.origin,
+            token,
+          )
+        }
+      />
+    </PicturesFrom>,
     host,
   );
 }

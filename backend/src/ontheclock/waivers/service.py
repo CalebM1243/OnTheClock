@@ -34,7 +34,7 @@ from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.domain.models import ScoringSettings
 from ontheclock.inseason.seasons import finite_numbers
 from ontheclock.sessions.tasks import looked_at
-from ontheclock.waivers.addable import Add, add_now_first, sleeper_addable
+from ontheclock.waivers.addable import Add, add_now_first, sleeper_addable, sunday_played
 from ontheclock.waivers.elimination_sleeper import (
     SleeperElimination,
     elimination_state,
@@ -43,6 +43,7 @@ from ontheclock.waivers.elimination_sleeper import (
 )
 from ontheclock.waivers.helper import Helper
 from ontheclock.waivers.ir_slots import ir_allowed
+from ontheclock.waivers.keeping import ReadChart, keeping, keeps_players, kept_players
 from ontheclock.waivers.knowledge import Estimate, Knowledge, News
 from ontheclock.waivers.live import (
     MAX_SEATS,
@@ -69,7 +70,12 @@ from ontheclock.waivers.matchup import EASTERN, GameLines, WeekLines, started_pl
 from ontheclock.waivers.news import CALM_SECONDS, NewsWindow, news_window, refresh_seconds
 from ontheclock.waivers.replay import NOT_ROSTER, ReplayError, lineup_seats
 from ontheclock.waivers.rules import position_limits
-from ontheclock.waivers.season_end import final_week, sleeper_over, sleeper_season
+from ontheclock.waivers.season_end import (
+    LAST_NFL_WEEK,
+    final_week,
+    sleeper_over,
+    sleeper_season,
+)
 from ontheclock.waivers.sleeper_average import SleeperAverage
 from ontheclock.waivers.small_moves import WednesdayOutlook, Window, week_window
 from ontheclock.waivers.stand_in import (
@@ -113,9 +119,6 @@ NFL_STATE_SECONDS = 5 * 60.0
 MAX_WEEK = 18
 TRANSACTIONS_TTL_SECONDS = 60.0
 TRANSACTIONS_KEPT = 32
-USERS_TTL_SECONDS = 24 * 3600.0
-"""Team names (for the guillotine card) don't change within a week, so a day is fine."""
-USERS_KEPT = 200
 _log = logging.getLogger(__name__)
 _SEASON = re.compile(r"\d{4}")
 
@@ -302,12 +305,14 @@ class WaiverService:
         wednesday: WednesdayStore | None = None,
         lines: GameLines | None = None,
         average: SleeperAverage | None = None,
+        dynasty_chart: ReadChart | None = None,
     ) -> None:
         """``lines``: the schedule, for the kickoffs that end a Questionable player's
         doubt where a page passes none. ``average``: ESPN's number, for the pages that
         ask for the average (:meth:`league_players`); ``None``: Sleeper's alone."""
         self._client = client
         self._average = average
+        self._dynasty_chart = dynasty_chart
         self._lines = lines
         self._stand_in = stand_in
         self._wednesday = wednesday
@@ -319,7 +324,6 @@ class WaiverService:
         self._trending: tuple[Trending, float] | None = None
         self._trending_lock = asyncio.Lock()
         self._trending_failed: float | None = None
-        self._users: OrderedDict[str, tuple[object, float]] = OrderedDict()
         self._moves_kept: OrderedDict[tuple[str, int], tuple[list[object], float]] = OrderedDict()
         self._weekly = WeeklyStatsStore(client, monotonic=monotonic) if in_season_form else None
         self._weekly_failed: float | None = None
@@ -479,7 +483,8 @@ class WaiverService:
         Questionable mark-down; the Lineup tab and the kickoff alert ask for it, and only
         when the average is switched on. A stand-in forecast is left as it is."""
         # Inactives are out 90 minutes before kickoff: the Lineup tab can't wait long.
-        max_age = refresh_seconds(news_window(self._clock()))
+        kickoffs = await self._week_times(lines or self._lines, int(season), week)
+        max_age = refresh_seconds(news_window(self._clock(), kickoffs=kickoffs))
         numbers = await self._numbers(season, week, owner=owner, max_age=max_age)
         season_rows = numbers.season
         scoring = finite_numbers(league.get("scoring_settings"))
@@ -532,15 +537,21 @@ class WaiverService:
         saved = await stand_in.kept_season_rows(season)
         return None if saved is None else _Kept(saved, self._clock(), self._monotonic())
 
+    async def _week_times(
+        self, lines: GameLines | None, season: int, week: int
+    ) -> list[datetime] | None:
+        """The week's kickoffs, or ``None`` when there is no schedule."""
+        games = None if lines is None else await lines.week(season, week)
+        return None if games is None else [g.kickoff for g in games.games.values()]
+
     async def _news_window(
         self, settings: Mapping[str, Any], lines: GameLines | None, season: int, week: int
     ) -> NewsWindow | None:
         """The league's news window now; a game day needs a kickoff of this week near."""
         run_day = settings.get("waiver_day_of_week")
-        games = None if lines is None else await lines.week(season, week)
         return news_window(
             self._clock(),
-            kickoffs=None if games is None else [g.kickoff for g in games.games.values()],
+            kickoffs=await self._week_times(lines, season, week),
             run_day=None if run_day is None else int(run_day),
             daily=bool(settings.get("daily_waivers")),
         )
@@ -612,7 +623,7 @@ class WaiverService:
         roster = _active(team)
         started, locked = await self._kickoffs(lines, int(season), week, players, team, lineup)
         # Off the event loop: the lineup search takes a fair part of a second in big leagues.
-        regular, _, playoffs = sleeper_season(settings, len(rosters))
+        regular, _, playoffs = season_weeks(settings, len(rosters))
         last_week, season_end = last_regular_week(settings), final_week(regular, playoffs)
         chop: SleeperElimination | None = None
         if is_guillotine(league):
@@ -628,10 +639,12 @@ class WaiverService:
         helper, forecast = await self._small_moves(
             season, week, players, outlook, numbers, table, lines, asked=owner and chop is None
         )
-        addable, sunday = await self._addable(
+        addable, sunday, played_sunday = await self._addable(
             lines, league_id, int(season), week, players, rostered, rosters, settings
         )
         # Off the event loop: the lineup search takes a fair part of a second in big leagues.
+        bench_locked = _bench_locked(settings, roster, started, locked)
+        keep = await self._kept_for_later(settings, len(rosters), lineup)
         advice = await asyncio.to_thread(
             advise,
             week=week,
@@ -656,14 +669,20 @@ class WaiverService:
             open_ir=open_ir,
             started=started,
             locked=locked,
+            bench_locked=bench_locked,
+            keep=keep or frozenset(),
+            min_bid=_min_bid(settings),
             addable=addable,
             add_now_first=sunday,
+            claims_after=played_sunday,
             leave_out=leave_out,
             set_lineup=frozenset(str(p) for p in _list(team.get("starters")) if str(p) != "0")
             or None,
         )
         if chop is not None:
             advice = await self._chopped(advice, chop, league_id, league, rosters, team)
+        if keep is not None:
+            advice = keeping(advice)
         return replace(
             advice,
             news_window=None if window is None else window.value,
@@ -672,6 +691,15 @@ class WaiverService:
             small_moves=helper is not None,
             wednesday_forecast=forecast is not None,
         )
+
+    async def _kept_for_later(
+        self, settings: Mapping[str, float], teams: int, lineup: Sequence[str]
+    ) -> frozenset[str] | None:
+        """The players worth keeping in a league that keeps its players, else ``None``."""
+        if not keeps_players(settings):
+            return None
+        seats = lineup_seats(lineup)
+        return await kept_players(self._dynasty_chart, settings, teams=teams, seats=seats)
 
     async def _chopped(
         self,
@@ -706,20 +734,12 @@ class WaiverService:
         )
 
     async def _league_users(self, league_id: str) -> object:
-        """The league's members, kept a day; ``None`` (not kept) when unreadable: only
-        the team names come from it, never worth failing the page for."""
-        kept = self._users.get(league_id)
-        if kept is not None and self._monotonic() - kept[1] < USERS_TTL_SECONDS:
-            return kept[0]
+        """The league's members (the client keeps them a day); ``None`` when unreadable:
+        only the team names come from it, never worth failing the page for."""
         try:
-            users: object = await self._client.get_raw(f"/league/{league_id}/users")
+            return await self._client.get_raw(f"/league/{league_id}/users")
         except AdapterError:
             return None
-        self._users[league_id] = (users, self._monotonic())
-        self._users.move_to_end(league_id)
-        while len(self._users) > USERS_KEPT:
-            self._users.popitem(last=False)
-        return users
 
     async def _small_moves(
         self,
@@ -1055,11 +1075,11 @@ class WaiverService:
         rostered: frozenset[str],
         rosters: Sequence[Any],
         settings: Mapping[str, float],
-    ) -> tuple[dict[str, Add], bool]:
+    ) -> tuple[dict[str, Add], bool, bool]:
         """Who of the free players can be added now, and whether those come first (a
         Sunday before the games). Never raises for an unreadable extra."""
         if lines is None:
-            return {}, False
+            return {}, False, False
         this = await lines.week(season, week)
         last = await lines.week(season, week - 1) if week > 1 else None
         weeks: list[WeekLines] | None = None
@@ -1081,7 +1101,7 @@ class WaiverService:
         # A chopped team's players still listed on it can't be added by anyone.
         listed = {p for r in rosters if isinstance(r, dict) for p in _players(r)}
         states.update({p: Add.UNKNOWN for p in states.keys() & listed})
-        return states, add_now_first(now, this)
+        return states, add_now_first(now, this), sunday_played(now, this)
 
     async def _transactions(self, league_id: str, week: int) -> list[object] | None:
         key = (league_id, week)
@@ -1181,6 +1201,19 @@ def _active(roster: Mapping[str, Any]) -> list[str]:
     return [p for p in _players(roster) if p not in away]
 
 
+def _bench_locked(
+    settings: Mapping[str, float],
+    roster: Sequence[str],
+    started: frozenset[str],
+    locked: Mapping[str, RosterSlot] | None,
+) -> frozenset[str]:
+    """The bench players Sleeper won't let the team drop: with ``bench_lock`` on, anyone
+    whose game has started (a locked starter is kept by ``locked``)."""
+    if settings.get("bench_lock") != 1:
+        return frozenset()
+    return (started & frozenset(roster)) - frozenset(locked or {})
+
+
 def _injured_reserve(
     team: Mapping[str, Any], settings: Mapping[str, float], players: Mapping[str, LivePlayer]
 ) -> tuple[list[str], list[str], int]:
@@ -1224,10 +1257,22 @@ def _team_of(rosters: Sequence[Any], user_id: str) -> Mapping[str, Any]:
     raise NotFoundError("that user has no team in this league")
 
 
+def season_weeks(settings: Mapping[str, float], teams: int) -> tuple[int, int, int]:
+    """:func:`~ontheclock.waivers.season_end.sleeper_season`, knowing that Sleeper's
+    ``playoff_week_start`` 0 is a league without playoffs: every NFL week counts."""
+    if settings.get("playoff_week_start") == 0:
+        _, playoff_teams, _ = sleeper_season(settings, teams)
+        return LAST_NFL_WEEK, playoff_teams, 0
+    return sleeper_season(settings, teams)
+
+
 def last_regular_week(settings: Mapping[str, float]) -> int | None:
     """The league's last regular-season week: ``playoff_week_start`` less one (as the
-    backtest's replay reads it); ``None`` when missing or not a week."""
+    backtest's replay reads it), the last NFL week for 0 (no playoffs); ``None`` when
+    missing or not a week."""
     start = settings.get("playoff_week_start")
+    if start == 0:
+        return LAST_NFL_WEEK
     if start is None or start != int(start) or not 2 <= start <= MAX_WEEK + 1:
         return None
     return int(start) - 1
@@ -1238,6 +1283,14 @@ def _budget_total(settings: Mapping[str, float]) -> int | None:
     if settings.get("waiver_type") != 2:
         return None
     return int(settings.get("waiver_budget", 0))
+
+
+def _min_bid(settings: Mapping[str, float]) -> int:
+    """``waiver_bid_min``, the smallest bid a FAAB league takes; 0 without one."""
+    least = settings.get("waiver_bid_min", 0)
+    if settings.get("waiver_type") != 2 or least != int(least) or least < 0:
+        return 0
+    return int(least)
 
 
 def _budget_left(settings: Mapping[str, float], team: Mapping[str, Any]) -> int | None:

@@ -68,10 +68,10 @@ describe("loadScouting", () => {
     const down = await loadScouting(answering(503, {}), SERVER, "k", LEAGUE);
     expect(down.kind).toBe("problem");
     const odd = await loadScouting(answering(200, { leaguemates: "no" }), SERVER, "k", LEAGUE);
-    expect(odd.kind === "problem" && odd.message).toMatch(/doesn't understand/);
+    expect(odd.kind === "problem" && odd.message).toMatch(/went wrong/);
     const thrown = vi.fn(() => Promise.reject(new Error("offline")));
     const gone = await loadScouting(thrown, SERVER, "k", LEAGUE);
-    expect(gone.kind === "problem" && gone.message).toMatch(/Couldn't reach/);
+    expect(gone.kind === "problem" && gone.message).toMatch(/We can't connect/);
   });
 
   it("gives up after the timeout", async () => {
@@ -155,7 +155,8 @@ describe("ScoutingApp", () => {
     const fetchFn = answering(200, REPORT);
     render(<ScoutingApp serverUrl={SERVER} storage={memory()} fetch={fetchFn} />);
     expect(screen.getByText(/Choose your league above/)).toBeTruthy();
-    expect(fetchFn).not.toHaveBeenCalled();
+    // Only the bar looks at the kept ESPN leagues: nothing is scouted.
+    expect(fetchFn.mock.calls.some((call) => String(call[0]).includes("scouting"))).toBe(false);
   });
 
   it("asks for a key and retries with it", async () => {
@@ -273,7 +274,7 @@ describe("ESPN leagues", () => {
     );
     expect(down).toEqual({
       kind: "problem",
-      message: "The server is unavailable. Try again soon.",
+      message: "Something went wrong on our side. Try again soon.",
     });
   });
 });

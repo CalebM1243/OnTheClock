@@ -12,6 +12,7 @@ import {
   espnLeagues,
   leagueIdFromInput,
   leagueTeams,
+  endHandDrafts,
   startPractice,
   type Client,
   type EspnLeague,
@@ -403,6 +404,74 @@ function Where(props: {
   return null;
 }
 
+/** A start the server refused because drafts entered by hand fill this account's places: end
+ * them from here, after asking (it can't be undone). */
+function HandOpenOffer(props: {
+  readonly api: Client;
+  readonly onEnded: () => void;
+  readonly onNo: () => void;
+}): JSX.Element {
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const end = async (): Promise<void> => {
+    setBusy(true);
+    const answer = await endHandDrafts(props.api);
+    setBusy(false);
+    if (answer.ok) props.onEnded();
+    else setProblem(answer.message);
+  };
+  return (
+    <div class="otp-confirm" role="group" aria-label="End your by-hand drafts">
+      <span>
+        End the drafts you entered by hand and start this one? They close on every device. The
+        browser you entered them in may still have the picks.
+      </span>
+      <button type="button" disabled={busy} onClick={() => void end()}>
+        Yes, end them and start
+      </button>
+      <button type="button" onClick={props.onNo}>
+        Keep them
+      </button>
+      {problem === null ? null : (
+        <div class="otd-problem" role="alert">
+          {problem}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Why a start was refused, and when drafts entered by hand are why, the way out. */
+export function StartProblem(props: {
+  readonly api: Client;
+  readonly problem: string | null;
+  readonly handOpen: boolean;
+  readonly onEnded: () => void;
+  readonly onNo: () => void;
+}): JSX.Element | null {
+  if (props.problem === null) return null;
+  return (
+    <>
+      <div class="otd-problem" role="alert">
+        {props.problem}
+      </div>
+      {props.handOpen ? (
+        <HandOpenOffer api={props.api} onEnded={props.onEnded} onNo={props.onNo} />
+      ) : null}
+    </>
+  );
+}
+
+/** Who the other teams are, under the button. */
+function About(): JSX.Element {
+  return (
+    <p class="otp-about">
+      The other teams draft the way our pick model expects people to. In an auction, they bid the
+      way real rooms pay.
+    </p>
+  );
+}
+
 export function SetupForm(props: {
   readonly api: Client;
   /** The league as "Your league" has it: the settings practiced with, and the league
@@ -424,11 +493,13 @@ export function SetupForm(props: {
   const [byHand, setByHand] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  useEffect(() => setProblem(null), [props.api]); // a message from before a new key
+  // A message from before a new key no longer holds.
+  useEffect(() => setProblem(null), [props.api]);
   const spotMissing = byHand && settings.slot === null;
   const ownSettings = usesOwnSettings(place, espn);
   const ready = canStart(place, league, espn, spotMissing);
   const [asking, setAsking] = useState(false);
+  const [handOpen, setHandOpen] = useState(false);
   const kept = props.keptPicks ?? 0;
   const start = async (): Promise<void> => {
     setAsking(false);
@@ -438,7 +509,10 @@ export function SetupForm(props: {
     const answer = await startPractice(props.api, body);
     setBusy(false);
     if (answer.ok) props.onStarted(answer.value, body);
-    else setProblem(answer.message);
+    else {
+      setProblem(answer.message);
+      setHandOpen(answer.status === 409);
+    }
   };
   return (
     <form
@@ -451,11 +525,6 @@ export function SetupForm(props: {
         else void start();
       }}
     >
-      <p>
-        Draft a whole league from your phone or computer, snake or auction. The other teams draft
-        the way our pick model expects people to (in an auction, they bid the way real rooms pay),
-        and the panel helps you just as it does live.
-      </p>
       {withLeague ? <InLeague inLeague={inLeague} onChange={setInLeague} /> : null}
       <WhoPicks byHand={byHand} onChange={setByHand} />
       <Where
@@ -470,17 +539,20 @@ export function SetupForm(props: {
           Choose your draft spot in "Your league" above: by hand it is a fact about the real room.
         </p>
       ) : null}
-      {problem === null ? null : (
-        <div class="otd-problem" role="alert">
-          {problem}
-        </div>
-      )}
+      <StartProblem
+        api={props.api}
+        problem={problem}
+        handOpen={handOpen}
+        onEnded={() => void start()}
+        onNo={() => setHandOpen(false)}
+      />
       {asking ? (
         <KeptConfirm kept={kept} onYes={() => void start()} onNo={() => setAsking(false)} />
       ) : null}
       <button type="submit" disabled={!ready || busy}>
         {busy ? "The other teams are drafting…" : "Start the practice draft"}
       </button>
+      <About />
     </form>
   );
 }

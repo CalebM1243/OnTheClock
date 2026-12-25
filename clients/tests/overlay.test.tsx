@@ -313,9 +313,9 @@ describe("Overlay", () => {
     await settle();
     r.port.send({
       kind: "presence",
-      result: { ok: false, detail: "The server could not be reached." },
+      result: { ok: false, detail: "We can't connect. Check your internet, then try again." },
     });
-    await r.see("The server could not be reached.");
+    await r.see("We can't connect. Check your internet, then try again.");
 
     // A word whose worker goes away is not left hanging.
     choice("Here").click();
@@ -535,9 +535,7 @@ describe("Overlay", () => {
     expect(ports).toBe(MAX_PORT_FAILURES + 1);
     r.timers.advance(600_000);
     expect(r.ports).toHaveLength(ports);
-    await r.see(
-      "The server did not answer after several tries. Check your internet connection, then try again.",
-    );
+    await r.see("We couldn't connect after several tries. Check your internet, then try again.");
     (await r.button("Try again")).click();
     expect(r.ports).toHaveLength(ports + 1);
   });
@@ -559,7 +557,7 @@ describe("Overlay", () => {
     r.port.drop();
     r.timers.advance(1000);
     await settle();
-    await r.see("OnTheClock was updated. Reload this page to reconnect.");
+    await r.see("Handcuff was updated. Reload this page to reconnect.");
     r.timers.advance(600_000);
     expect(r.ports).toHaveLength(1);
   });
@@ -724,6 +722,16 @@ describe("Overlay: the player on the block in a Sleeper auction", () => {
     expect(blockSeen()).toBe(3);
     r.overlay.block("999", up("5")); // another draft
     expect(blockSeen()).toBe(3);
+  });
+
+  it("tells the worker when the page says the draft it shows changed", async () => {
+    const r = rig();
+    r.storage.data = { slots: { "123": 7 } };
+    await r.start();
+    const port = r.port;
+    r.overlay.draftSeen("999");
+    r.overlay.draftSeen("123");
+    expect(port.said.filter((m) => m.kind === "draftSeen")).toHaveLength(1);
   });
 
   it("leaves out a late answer about the last draft's block", async () => {
@@ -895,6 +903,27 @@ describe("Overlay docked beside the page (ESPN)", () => {
     (r.overlay.panel?.querySelector(".otc-pill") as HTMLButtonElement).click();
     await settle();
     expect(pageStyle()).toBe(pageCss(PANEL_WIDTH));
+  });
+
+  it("draws in the colours the person chose for the panel, from the first draw", async () => {
+    extraDeps = { draftId: () => FEED, defaultSlot: () => 4 };
+    const r = rig();
+    r.storage.data = { theme: "light" };
+    await r.start();
+    expect(r.overlay.panel?.querySelector(".otc")?.getAttribute("data-theme")).toBe("light");
+    r.overlay.setTheme("dark");
+    await settle();
+    expect(r.overlay.panel?.querySelector(".otc")?.getAttribute("data-theme")).toBe("dark");
+    r.overlay.setTheme("device");
+    await settle();
+    expect(r.overlay.panel?.querySelector(".otc")?.hasAttribute("data-theme")).toBe(false);
+  });
+
+  it("follows the device when no colours were chosen", async () => {
+    extraDeps = { draftId: () => FEED, defaultSlot: () => 4 };
+    const r = rig();
+    await r.start();
+    expect(r.overlay.panel?.querySelector(".otc")?.hasAttribute("data-theme")).toBe(false);
   });
 
   it("starts folded without taking room when it was left folded", async () => {

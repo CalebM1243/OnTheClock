@@ -34,7 +34,7 @@ League page, tab "Managers" (`transactions/profiles.py`, `clients/src/league/Pro
 
 ## Season recap (league page, "Season recap" button)
 
-`clients/src/league/recap.ts` turns optional section data into award cards (`buildAwards`),
+`clients/src/league/recap-text.ts` turns optional section data into award cards (`buildAwards`),
 and `Recap.tsx` shows them, with copy-as-text only (no public link). Teams are display names.
 Each input is optional and an award with no data is skipped:
 

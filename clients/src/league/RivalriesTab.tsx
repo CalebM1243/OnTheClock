@@ -5,6 +5,7 @@ import { NoLeague, useChosenLeague } from "./Moves";
 import { Rivalries } from "./Rivalries";
 import { RIVALRIES_CSS } from "./rivalries.styles";
 import type { LeagueTab, TabProps } from "./types";
+import { MORE } from "./more-meta";
 
 function RivalriesPanel(props: TabProps): JSX.Element {
   const leagueId = useChosenLeague(props);
@@ -31,9 +32,7 @@ function RivalriesPanel(props: TabProps): JSX.Element {
 }
 
 export const rivalriesTab: LeagueTab = {
-  needsOpponents: true,
-  id: "rivalries",
-  label: "Rivalries",
+  ...MORE.rivalries,
   panel: (props) => <RivalriesPanel {...props} />,
   css: RIVALRIES_CSS,
 };

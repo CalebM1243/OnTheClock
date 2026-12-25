@@ -87,7 +87,7 @@ export function refindView(refind: Refind): ConnectionView {
         tone: "busy",
         label: "Finding your draft again...",
         detail:
-          "The server restarted. Looking for your ESPN draft again. The board shown is the last one seen.",
+          "We restarted and are looking for your ESPN draft again. This is the last board we saw.",
         needsSettings: false,
       }
     : {
@@ -95,7 +95,7 @@ export function refindView(refind: Refind): ConnectionView {
         tone: "problem",
         label: "ESPN draft not found",
         detail:
-          "OnTheClock can't find your ESPN draft. Check that the ESPN draft room is open on your computer with the extension on, then choose the draft from the list.",
+          "Handcuff can't find your ESPN draft. Check that the ESPN draft room is open on your computer with the extension on, then choose the draft from the list.",
         needsSettings: true,
         settingsLabel: "Open the draft list",
       };
@@ -224,7 +224,7 @@ export interface AuctionView {
   /** The most the team can bid on one player and still fill every spot at $1. */
   readonly maxBid: number;
   /** The most any other team can bid. */
-  readonly othersMaxBid: number;
+  readonly othersMaxBid: number | null;
   /** "This room pays about 25% over usual prices…" when its sales so far have run
    * well over or under the usual prices (the likely prices count it); else null. */
   readonly heat: string | null;
@@ -428,6 +428,13 @@ export interface MyTeamView {
   readonly sheet: TeamSheet;
 }
 
+/** What the Practice page needs to go on by hand from a followed draft. */
+export interface ByHandOffer {
+  /** The followed draft: a Sleeper draft id or an ESPN feed id. */
+  readonly draftId: string;
+  readonly slot: number;
+}
+
 export interface PanelView {
   readonly connection: ConnectionView;
   /** False until the first board has arrived. */
@@ -452,6 +459,9 @@ export interface PanelView {
   /** Before a keeper league's draft: the keeper page's query string for this draft's
    * format (`?teams=12&lineup=1qb...`), so the panel can link to it; else null. */
   readonly keepers: string | null;
+  /** While the board is behind in a draft that can be entered by hand (a snake with no
+   * keepers, a team chosen): which draft and team to go on from. Else null. */
+  readonly byHand: ByHandOffer | null;
   /** What the finder needs of the board (see `finder.ts`). */
   readonly finder: FinderBoard;
 }
@@ -545,6 +555,20 @@ function waitingView(
   lostFor: number | null,
 ): ConnectionView {
   const left = waitLeft(status, timing);
+  // The server closed on purpose to update (1001 going away, 1012 restart): say so
+  // instead of showing a connection error. If it stays gone, the usual words take over.
+  if (isUpdateClose(status.code) && (lostFor === null || lostFor < UPDATE_SAYS_FOR_S)) {
+    return {
+      tone: "busy",
+      label: "Updating",
+      detail: hasBoard
+        ? "Updating, back in a few seconds. Check the draft room before you pick."
+        : "Updating, back in a few seconds.",
+      canRetry: true,
+      needsSettings: false,
+      retryLabel: "Try now",
+    };
+  }
   const counted = timing !== undefined && timing.statusAt !== null;
   const again = left <= 0 ? "Trying again now." : `Trying again in ${left} s.`;
   let detail = `${waitingReason(status.code)} ${again}`;
@@ -564,6 +588,15 @@ function waitingView(
     ...split,
   };
 }
+
+/** The server closes with 1001 or 1012 when it restarts, as an update does. */
+function isUpdateClose(code: number | undefined): boolean {
+  return code === 1001 || code === 1012;
+}
+
+/** How long "Updating" is believed; an update takes seconds, so after this a server
+ * that is still gone is a problem, not an update. */
+const UPDATE_SAYS_FOR_S = 90;
 
 function connectionBase(
   status: ChannelStatus,
@@ -598,20 +631,20 @@ function connectionBase(
 export function waitingReason(code: number | undefined): string {
   switch (code) {
     case 4429:
-      return "The server is limiting how often you connect (too many requests, 429).";
+      return "Too many tries in a short time. Trying again by itself.";
     case 4503:
-      return "The server can't read this draft from Sleeper right now.";
+      return "Sleeper isn't answering right now.";
     case 4408:
-      return "The server did not get the first message in time.";
+      return "The connection is slow.";
     case 1001:
     case 1012:
     case 4000:
-      return "The server is restarting.";
+      return "We're restarting. This takes about a minute.";
     case undefined:
     case 1006:
-      return "Can't reach the server (no network, a blocked address, or the server is down).";
+      return "We can't connect. Check your internet.";
     default:
-      return `The server closed the connection (code ${code}).`;
+      return `The connection was lost. (${code})`;
   }
 }
 
@@ -625,8 +658,7 @@ function stoppedView(reason: StopReason, detail: string): ConnectionView {
       return {
         tone: "problem",
         label: "Not signed in",
-        detail:
-          "The server did not accept your sign-in or access key. Open the settings to sign in again or fix the key.",
+        detail: "You're not signed in any more. Open the settings and sign in again.",
         canRetry: true,
         needsSettings: true,
       };
@@ -635,7 +667,7 @@ function stoppedView(reason: StopReason, detail: string): ConnectionView {
         tone: "problem",
         label: "Not found",
         detail:
-          "The server can't find this draft, or the team you chose is not in it. Sleeper: check the draft's link (sleeper.com/draft/nfl/…). ESPN: open Settings and tap the draft again.",
+          "We can't find this draft, or the team you chose is not in it. Sleeper: check the draft's link (sleeper.com/draft/nfl/…). ESPN: open Settings and tap the draft again.",
         canRetry: true,
         needsSettings: false,
       };
@@ -643,8 +675,7 @@ function stoppedView(reason: StopReason, detail: string): ConnectionView {
       return {
         tone: "problem",
         label: "Refused",
-        detail:
-          "The server did not accept this version of OnTheClock. Updating the extension should fix it.",
+        detail: "This version is too old. Update the extension.",
         canRetry: true,
         needsSettings: false,
       };
@@ -652,8 +683,7 @@ function stoppedView(reason: StopReason, detail: string): ConnectionView {
       return {
         tone: "problem",
         label: "Offline",
-        detail:
-          "The server did not answer after several tries. Check your internet connection, then try again.",
+        detail: "We couldn't connect after several tries. Check your internet, then try again.",
         canRetry: true,
         needsSettings: true,
       };
@@ -661,7 +691,7 @@ function stoppedView(reason: StopReason, detail: string): ConnectionView {
       return {
         tone: "problem",
         label: "Not set up",
-        detail: `${detail || "No server has been set up yet."} Open the settings to connect.`,
+        detail: `${detail || "Nothing is set up yet."} Open the settings to connect.`,
         canRetry: false,
         needsSettings: true,
       };
@@ -670,7 +700,7 @@ function stoppedView(reason: StopReason, detail: string): ConnectionView {
         ...plain,
         tone: "problem",
         label: "Reload needed",
-        detail: "OnTheClock was updated. Reload this page to reconnect.",
+        detail: "Handcuff was updated. Reload this page to reconnect.",
       };
     case "stopped":
       return { ...plain, tone: "busy", label: "Not connected" };
@@ -1565,6 +1595,22 @@ export function heatLine(heat: number): string | null {
   return `This room pays about ${percent}% ${way} usual prices. Likely prices count it.`;
 }
 
+/** What is said when an auction's sheet could not be read (see `message-repair.ts`): the
+ * advice for an auction is the sheet, so its absence must not read as "no picks left". */
+export const AUCTION_UNREADABLE =
+  "The auction prices couldn't be read. Reload the page or the extension.";
+
+/** The sheet was left out of this answer because it could not be read. */
+function auctionUnreadable(served: ServedAdvice): boolean {
+  return (served as { auctionUnreadable?: boolean }).auctionUnreadable === true;
+}
+
+/** How many players were left off the sheet because their prices could not be read. */
+function auctionItemsDropped(served: ServedAdvice): number {
+  const n = (served as { auctionItemsDropped?: unknown }).auctionItemsDropped;
+  return typeof n === "number" && n > 0 ? n : 0;
+}
+
 /** An auction's advice: the person's budget, and each player's worth, likely price
  * and the most to bid. */
 function auctionView(
@@ -1585,6 +1631,14 @@ function auctionView(
     const sales = sheet.pricesMissing === 1 ? "1 sale" : `${sheet.pricesMissing} sales`;
     notes.push(
       `The board has no price for ${sales}: budgets look fuller than they are, so prices run high.`,
+    );
+  }
+  const dropped = auctionItemsDropped(served);
+  if (dropped > 0) {
+    notes.push(
+      dropped === 1
+        ? "1 player's price couldn't be read."
+        : `${dropped} players' prices couldn't be read.`,
     );
   }
   notes.push(...sourceNotes(served));
@@ -1609,7 +1663,7 @@ function auctionView(
     auction: {
       budget: `$${sheet.budgetLeft} left · ${spots} to fill`,
       maxBid: sheet.maxBid,
-      othersMaxBid: sheet.othersMaxBid,
+      othersMaxBid: Number.isFinite(sheet.othersMaxBid) ? sheet.othersMaxBid : null,
       heat: heatLine(sheet.roomHeat),
       rows: rows.map(row),
       ...nominations(withoutTaken(sheet.nominate, fresh, taken).map(row), rows, row),
@@ -1915,6 +1969,11 @@ function adviceView(
     return noAdvice(why.status, why.reason);
   }
   const sheet = served.advice.auction ?? null;
+  // An auction's advice is the sheet (the server sends none for picks): none now is a fault.
+  const isAuction = snapshot.context.settings.draftType === "auction";
+  if (sheet === null && (isAuction || auctionUnreadable(served))) {
+    return noAdvice("none", AUCTION_UNREADABLE);
+  }
   if (sheet !== null)
     return auctionView(served, sheet, snapshot, nflTeams, {
       block: state.block,
@@ -2166,6 +2225,10 @@ function oddsView(
   if (report.unknownPlayersDrafted > 0) {
     notes.push(`${report.unknownPlayersDrafted} drafted players are unknown to the model.`);
   }
+  // Older servers don't send the flag.
+  if ((report as { marksWaiting?: boolean }).marksWaiting === true) {
+    notes.push("Your autopick marks are waiting: these odds don't have them yet.");
+  }
   const fresh = report.engineVersion === snapshot.version;
   const players = withoutTaken(report.players, fresh, takenPlayers(snapshot));
   // The statuses come with the advice: the report only has the odds.
@@ -2400,6 +2463,7 @@ function boardless(connection: ConnectionView, slot: number | null): PanelView {
     notices: [],
     report: null,
     keepers: null,
+    byHand: null,
     finder: { taken: [], mineKey: null },
   };
 }
@@ -2412,11 +2476,11 @@ function boardNotices(live: LiveMessage): string[] {
   const notices: string[] = [];
   if (live.feed === "stopped") {
     const why = live.feedError ? `: ${live.feedError}` : "";
-    notices.push(`The server lost track of this draft${why}. This is the last board it saw.`);
+    notices.push(`We lost track of this draft${why}. This is the last board we saw.`);
   } else if (snapshot.stale) {
     notices.push(
       snapshot.context.platform === "espn"
-        ? "OnTheClock isn't hearing everything from ESPN's draft room, so this board may be behind. Check ESPN's own board before you pick."
+        ? "Handcuff isn't hearing everything from ESPN's draft room, so this board may be behind. Check ESPN's own board before you pick."
         : "Sleeper can't be reached right now. This board may be a few picks behind.",
     );
   }
@@ -2540,10 +2604,11 @@ export function buildView(
   const nflTeams = knownNflTeams(snapshot, state.advice);
   const teams = teamChoices(snapshot);
   const clock = shownClock(state, snapshot, managerId, nowMs);
+  const behind = state.live.feed === "stopped" || snapshot.stale;
   return {
     connection,
     hasBoard: true,
-    boardBehind: state.live.feed === "stopped" || snapshot.stale,
+    boardBehind: behind,
     league: snapshot.context.leagueName ?? null,
     teams,
     me: managerId === null || slot === null ? null : myTeam(snapshot, slot, managerId),
@@ -2565,6 +2630,7 @@ export function buildView(
     notices: boardNotices(state.live),
     report: reportView(state, slot),
     keepers: keeperQuery(snapshot, slot),
+    byHand: byHandOffer(snapshot, slot, managerId, behind),
     finder: finderBoard(snapshot, clock),
   };
 }
@@ -2576,6 +2642,22 @@ export function soldBy(team: string, pick: DraftPick, auction: boolean, teams: n
   if (pick.isKeeper) return `${team}, keeper`;
   if (auction) return pick.auctionAmount === null ? team : `${team}, $${pick.auctionAmount}`;
   return `${team}, ${pickLabel(pick.pickNo, teams)}`;
+}
+
+/** Going on by hand is offered for a board that is behind, in a snake draft with no keepers
+ * that is not over, for a team that is in it. An auction or a keeper draft has no way to
+ * be entered by hand. */
+export function byHandOffer(
+  snapshot: DraftSnapshot,
+  slot: number | null,
+  managerId: string | null,
+  behind: boolean,
+): ByHandOffer | null {
+  const { context } = snapshot;
+  if (!behind || slot === null || managerId === null) return null;
+  if (context.settings.draftType !== "snake" || context.keepers.length > 0) return null;
+  if (snapshot.status === "complete" || snapshot.picks.some((pick) => pick.isKeeper)) return null;
+  return { draftId: context.draftId, slot };
 }
 
 /** Who has been taken, for "Gone: Team 7, 6.04", and when the person's turn is new. */

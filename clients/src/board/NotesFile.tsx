@@ -224,7 +224,7 @@ function Status(props: {
   return (
     <p role="status" class="otb-empty">
       {state.kind === "working" && "Loading your notes…"}
-      {state.kind === "waiting" && "The server asked for a short wait. Going on in a minute…"}
+      {state.kind === "waiting" && "We're busy right now. Going on in a minute…"}
       {state.kind === "message" && state.text}
     </p>
   );

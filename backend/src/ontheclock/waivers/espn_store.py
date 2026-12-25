@@ -21,6 +21,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from datetime import datetime
 
+from ontheclock.config import MAX_ACCOUNTS_LIMIT
 from ontheclock.keep_seconds import WEEK_SECONDS
 from ontheclock.waivers.elimination import GuillotineView
 from ontheclock.waivers.espn import EspnWaiverSnapshot, SleeperStatus
@@ -28,10 +29,15 @@ from ontheclock.waivers.live import LiveAdvice
 
 KEEP_SECONDS = WEEK_SECONDS
 MAX_LEAGUES_PER_CALLER = 10
-MAX_CALLERS = 1000
+MAX_CALLERS = MAX_ACCOUNTS_LIMIT
+"""As many accounts as one server may have."""
 MAX_UPLOAD_BYTES = 40_000_000
-"""The compressed uploads kept in all (a real league's is about 13 KB); past it the oldest
-go first. Their leagues keep their advice, only without newer injury news."""
+"""The compressed uploads kept in all (a real league's is about 13 KB; ``espn_uploads_total_mb``).
+Past it the account that holds the most gives up its oldest upload. Their leagues keep
+their advice, only without newer injury news."""
+MAX_CALLER_UPLOAD_BYTES = 4_000_000
+"""One account's share of them: its own oldest uploads go first, so a few made-up large
+leagues can't use up the total for everyone."""
 
 
 @dataclass(frozen=True)
@@ -45,6 +51,8 @@ class LeagueShape:
     drafted: bool | None = None
     """``True``: a team had players; ``False``: none did before week 2; ``None``: not known
     (an empty read in season is never taken for "not drafted")."""
+    name: str | None = None
+    """The league's own name; ``None`` when the read had none."""
 
 
 @dataclass(frozen=True)
@@ -147,18 +155,39 @@ class EspnWaiverStore:
         self._trim_uploads()
 
     def _trim_uploads(self) -> None:
-        held = [k for kept in self._by_caller.values() for k in kept.items() if k[1].upload]
-        total = sum(len(kept.upload) for _, kept in held)
-        if total <= self._max_upload_bytes:
-            return
-        owners = {
-            id(kept): leagues for leagues in self._by_caller.values() for kept in leagues.values()
-        }
-        for league_id, kept in sorted(held, key=lambda k: k[1].at):
-            owners[id(kept)][league_id] = replace(kept, upload=b"")  # keeps its place
-            total -= len(kept.upload)
-            if total <= self._max_upload_bytes:
+        """An account over its share loses its own oldest uploads; then, while all are over
+        the total, the account holding the most loses its oldest. A league keeps its place
+        and its advice, without the upload."""
+
+        def strip(caller: str, league_id: str, kept: Kept) -> None:
+            self._by_caller[caller][league_id] = replace(kept, upload=b"")
+
+        held: dict[str, list[tuple[str, Kept]]] = {}
+        for caller, leagues in self._by_caller.items():
+            mine = [(i, k) for i, k in leagues.items() if k.upload]
+            if mine:
+                held[caller] = sorted(mine, key=lambda item: item[1].at)
+        used = {c: sum(len(k.upload) for _, k in items) for c, items in held.items()}
+        for caller, items in held.items():
+            while used[caller] > MAX_CALLER_UPLOAD_BYTES and len(items) > 1:
+                league_id, kept = items.pop(0)
+                strip(caller, league_id, kept)
+                used[caller] -= len(kept.upload)
+        while sum(used.values()) > self._max_upload_bytes:
+            heaviest = max((c for c in held if held[c]), key=lambda c: used[c], default=None)
+            if heaviest is None:
                 return
+            league_id, kept = held[heaviest].pop(0)
+            strip(heaviest, league_id, kept)
+            used[heaviest] -= len(kept.upload)
+
+    def upload_bytes(self) -> int:
+        """The compressed uploads held now, in all."""
+        return sum(len(k.upload) for leagues in self._by_caller.values() for k in leagues.values())
+
+    @property
+    def max_upload_bytes(self) -> int:
+        return self._max_upload_bytes
 
     def due(self, kept: Kept, seconds: float) -> bool:
         """Whether news was last applied ``seconds`` or more ago (or never)."""
@@ -228,6 +257,16 @@ class EspnWaiverStore:
         """Drop everything kept for ``caller`` (their account was deleted). How many
         leagues were dropped."""
         return len(self._by_caller.pop(caller, {}))
+
+    def drop_league(self, caller: str, league_id: str) -> bool:
+        """Let one league go from memory (it comes back from its saved copy). Whether it
+        was kept."""
+        leagues = self._by_caller.get(caller)
+        if leagues is None or leagues.pop(league_id, None) is None:
+            return False
+        if not leagues:
+            del self._by_caller[caller]
+        return True
 
     def _expire(self, caller: str) -> None:
         leagues = self._by_caller.get(caller)

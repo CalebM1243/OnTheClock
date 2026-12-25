@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { TransactionCard } from "../src/core/api.gen";
 import { Recap } from "../src/league/Recap";
-import { buildAwards, recapText } from "../src/league/recap";
+import { buildAwards, recapText } from "../src/league/recap-text";
 
 afterEach(cleanup);
 
@@ -33,8 +33,8 @@ const CARD: TransactionCard = {
           gain: 28,
           weeks: 8,
           firstWeek: null,
-          getsPhotos: [],
-          givesPhotos: [],
+          getsPlayers: [],
+          givesPlayers: [],
           trail: [],
           trailWeeks: [],
         },
@@ -45,8 +45,8 @@ const CARD: TransactionCard = {
           gain: -18,
           weeks: 8,
           firstWeek: null,
-          getsPhotos: [],
-          givesPhotos: [],
+          getsPlayers: [],
+          givesPlayers: [],
           trail: [],
           trailWeeks: [],
         },
@@ -65,8 +65,8 @@ const CARD: TransactionCard = {
           gain: 12,
           weeks: 9,
           firstWeek: null,
-          getsPhotos: [],
-          givesPhotos: [],
+          getsPlayers: [],
+          givesPlayers: [],
           trail: [],
           trailWeeks: [],
         },
@@ -150,8 +150,8 @@ const side = (team: number, gain: number) => ({
   gain,
   weeks: 5,
   firstWeek: null,
-  getsPhotos: [],
-  givesPhotos: [],
+  getsPlayers: [],
+  givesPlayers: [],
   trail: [],
   trailWeeks: [],
 });

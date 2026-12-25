@@ -46,7 +46,12 @@ export function SettingsForm(props: {
           </small>
         </legend>
         {SHEET_SLOTS.map(([slot, label]) => (
-          <label key={slot}>
+          <label
+            key={slot}
+            class="ot-hue"
+            data-pos={slot}
+            data-none={(slots[slot] ?? 0) === 0 || undefined}
+          >
             {label}
             <input
               type="number"
@@ -55,12 +60,21 @@ export function SettingsForm(props: {
               max={slot === "BN" ? 30 : 10}
               value={slots[slot] ?? 0}
               onInput={(e) =>
-                onSetup({ ...setup, slots: { ...slots, [slot]: Number(e.currentTarget.value) } })
+                onSetup({
+                  ...setup,
+                  formatRead: true,
+                  slots: { ...slots, [slot]: Number(e.currentTarget.value) },
+                })
               }
             />
           </label>
         ))}
       </fieldset>
+      {setup.slot === 0 && !setup.auction && (
+        <p class="cs-hint" role="note">
+          Your draft spot isn't set (above), so the sheet will be for pick 1.
+        </p>
+      )}
       <button type="submit" disabled={!fits}>
         Make my sheet
       </button>

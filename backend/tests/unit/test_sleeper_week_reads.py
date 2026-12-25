@@ -14,6 +14,8 @@ from ontheclock.adapters.sleeper import SleeperClient, weeks
 from ontheclock.adapters.sleeper.client import DEFAULT_PROJECTIONS_URL
 from ontheclock.config import Settings
 from ontheclock.main import create_app
+from ontheclock.powerrank.service import weeks_from_sleeper
+from ontheclock.rivalry.sleeper import games_of_week
 from tests.conftest import FakeSleeperAPI
 
 LEAGUE = "1180000000000000901"
@@ -210,3 +212,42 @@ async def test_the_oldest_weeks_go_first_and_clients_do_not_share(
     assert len(client.asked) == 4
     await _read(other, clock, 3)
     assert len(other.asked) == 1
+
+
+# As Sleeper sends it: the commissioner set team 1's score to 0 (an illegal lineup).
+SET_WEEK = [
+    {"roster_id": 1, "matchup_id": 1, "points": 120.0, "custom_points": 0.0},
+    {"roster_id": 2, "matchup_id": 1, "points": 100.0, "custom_points": None},
+]
+
+
+def test_a_set_score_replaces_the_points_and_nothing_else_does() -> None:
+    rows: list[Any] = [
+        *SET_WEEK,
+        {"roster_id": 3, "points": 90.0},
+        {"roster_id": 4, "points": 80.0, "custom_points": "7"},
+        {"roster_id": 5, "points": 70.0, "custom_points": float("nan")},
+        "junk",
+    ]
+    given = [dict(r) if isinstance(r, dict) else r for r in rows[:4]]
+    out = weeks.with_set_scores(rows)
+    assert [r["points"] for r in out[:5]] == [0.0, 100.0, 90.0, 80.0, 70.0]
+    assert out[5] == "junk"
+    assert rows[:4] == given  # the rows as read are left alone
+
+
+def test_rivalries_and_power_rankings_use_the_score_the_commissioner_set() -> None:
+    (game,), _ = games_of_week(2025, 1, SET_WEEK, {1: 1, 2: 2})
+    assert game.winner == 2
+    assert weeks_from_sleeper({1: SET_WEEK}, [], []).weekly[1] == {1: 0.0, 2: 100.0}
+
+
+def test_the_playoff_odds_count_the_score_the_commissioner_set(sleeper: FakeSleeperAPI) -> None:
+    path = f"/league/{LEAGUE}/matchups/1"
+    before, _ = _tabs(sleeper, ("playoff-odds",))
+    first, *rest = sleeper.responses[path]
+    sleeper.responses[path] = [first | {"custom_points": first["points"] + 1000}, *rest]
+    after, _ = _tabs(sleeper, ("playoff-odds",))
+
+    # A thousand more points in one week moves the standings, so the odds move.
+    assert after["playoff-odds"][1]["teams"] != before["playoff-odds"][1]["teams"]

@@ -8,7 +8,8 @@ import { DASHBOARD_CSS } from "../src/dashboard/styles";
 import { STATS_CSS } from "../src/stats/styles";
 import { SITE_NAV_CSS } from "../src/ui/SiteNav";
 import { LEAGUE_CSS } from "../src/league/styles";
-import { TABS } from "../src/league/tabs";
+import { PAGES } from "../src/league/more-pages";
+import { TABS, isMoreTab } from "../src/league/tabs";
 
 interface Source {
   name: string;
@@ -19,7 +20,10 @@ export const SOURCES: Source[] = [
   { name: "dashboard", css: DASHBOARD_CSS },
   { name: "stats", css: STATS_CSS },
   { name: "league", css: LEAGUE_CSS },
-  ...TABS.map((tab) => ({ name: `tab ${tab.id}`, css: tab.css ?? "" })),
+  ...[...TABS.filter((tab) => !isMoreTab(tab.id)), ...Object.values(PAGES)].map((tab) => ({
+    name: `tab ${tab.id}`,
+    css: tab.css ?? "",
+  })),
   { name: "site nav", css: SITE_NAV_CSS },
 ];
 

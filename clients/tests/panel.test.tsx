@@ -175,7 +175,7 @@ describe("Panel", () => {
       }),
     );
     const message = screen.getByText(
-      "The server did not answer after several tries. Check your internet connection, then try again.",
+      "We couldn't connect after several tries. Check your internet, then try again.",
     );
     // The buttons sit with the message they answer, not at the far end of the panel.
     const empty = message.closest(".otc-empty")!;
@@ -274,7 +274,7 @@ describe("Panel", () => {
     expect(within(first).getByText("$60")).toBeTruthy(); // the most to bid
     expect(within(first).getByText("$48")).toBeTruthy(); // the likely price
     const nominate = screen.getByLabelText("Players to nominate");
-    expect(within(nominate).getByText("Player a2 · likely $35, worth $30 to you")).toBeTruthy();
+    expect(nominate.textContent).toContain("Player a2 · likely to go for $35, worth $30 to you");
     fireEvent.click(screen.getByRole("tab", { name: "Opponents" }));
     expect(screen.getAllByText("$140 left · bids up to $128").length).toBeGreaterThan(0);
   });
@@ -290,11 +290,11 @@ describe("Panel", () => {
     show(auctionState({ nominate: [] }));
     const nominate = screen.getByLabelText("Players to nominate");
     expect(within(nominate).getByText(/^Nominate: nobody left to drain/)).toBeTruthy();
-    expect(within(nominate).getByText("Player a1 · worth $60 to you, likely $48")).toBeTruthy();
+    expect(nominate.textContent).toContain("Player a1 · worth $60 to you, likely to go for $48");
     // Listed by worth, but a player the room likely pays more for says so.
-    expect(
-      within(nominate).getByText("Player a2 · worth $30 to you, likely $35 (likely over your bid)"),
-    ).toBeTruthy();
+    expect(nominate.textContent).toContain(
+      "Player a2 · worth $30 to you, likely to go for $35 (likely over your bid)",
+    );
   });
 
   it("shows no nomination section when no player is worth anything to the team", () => {
@@ -435,7 +435,7 @@ describe("Pill", () => {
     const onExpand = vi.fn();
     render(<Pill view={buildView(demoState(), 7, NOW)} onExpand={onExpand} />);
     fireEvent.click(
-      screen.getByRole("button", { name: "OnTheClock: You're up: Trey McBride. Open panel" }),
+      screen.getByRole("button", { name: "Handcuff: You're up: Trey McBride. Open panel" }),
     );
     expect(onExpand).toHaveBeenCalled();
     cleanup();
@@ -681,7 +681,7 @@ describe("Panel: keyboard and screen readers", () => {
     expect(screen.getByRole("tabpanel").getAttribute("tabindex")).toBe("0");
     expect(screen.getByRole("timer").getAttribute("aria-label")).toBe("About 52 seconds left");
     // The panel is one named region, not a second banner on the draft page.
-    expect(screen.getByRole("region", { name: "OnTheClock" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Handcuff" })).toBeTruthy();
   });
 });
 

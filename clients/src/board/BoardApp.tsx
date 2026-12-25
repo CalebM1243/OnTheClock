@@ -6,6 +6,8 @@
  * The format comes from "Your league" (the setup every prep page shares): no league
  * link or name is asked for or sent.
  */
+import { SignInPage, useSignedOut } from "../site/SignInGate";
+import { Problem } from "../site/Problem";
 import type { JSX } from "preact";
 import { useEffect, useMemo, useState } from "preact/hooks";
 
@@ -17,6 +19,8 @@ import { GapsView, MoversView, TiersView, type NoteActions } from "./views";
 import { PageHeader } from "../site/PageHeader";
 import { KeyForm } from "../site/KeyForm";
 import { LeagueBar } from "../site/LeagueBar";
+import { GetReady } from "../site/GetReady";
+import { loadReady } from "../site/ready";
 import { boardFormat, lineupOf, loadSetup, type LeagueSetup } from "../site/league-setup";
 import { SiteFooter } from "../ui/SiteNav";
 
@@ -49,6 +53,8 @@ export function BoardApp(props: BoardAppProps): JSX.Element {
     () => wanted,
     [wanted.scoring, wanted.superflex, wanted.teams, wanted.passTd],
   );
+  const [ready, setReady] = useState(() => loadReady(storage));
+  const lookAgain = (): void => setReady(loadReady(storage));
   const [view, setView] = useState<View>("tiers");
   const [attempt, setAttempt] = useState(0);
   const [board, setBoard] = useState<Result<BoardOut> | null>(null);
@@ -67,8 +73,16 @@ export function BoardApp(props: BoardAppProps): JSX.Element {
 
   const useKey = (key: string): void => {
     saveRemembered(storage, { ...loadRemembered(storage), token: key });
+    // A different key starts from a clean league: take what is saved now, not what was open.
+    setSetup(loadSetup(storage));
+    setReady(loadReady(storage));
     setToken(key);
   };
+  const signedOut = useSignedOut(token, board?.kind === "needs-key");
+  if (signedOut) {
+    const wrong = board?.kind === "needs-key" && board.wrongKey;
+    return <SignInPage page="board" wrongKey={wrong} onKey={useKey} />;
+  }
   return (
     <div class="ots-frame">
       <PageHeader page={"board"} />
@@ -79,10 +93,12 @@ export function BoardApp(props: BoardAppProps): JSX.Element {
         serverUrl={serverUrl}
         token={token}
         fetch={fetch}
+        onFacts={lookAgain}
         {...(lineupOf(setup.slots) === "2qb"
           ? { note: "This page has no 2-QB list: it shows the superflex one." }
           : {})}
       />
+      <GetReady setup={setup} ready={ready} />
       <div class="otl-platforms otb-views" role="group" aria-label="Board view">
         {VIEWS.map((v) => (
           <button
@@ -199,31 +215,30 @@ function Body(props: {
   const { board, notes } = props;
   if (board === null)
     return (
-      <p class="ots-status" role="status">
-        Building your board…
-      </p>
+      <div class="otb-loading">
+        <p class="otb-count" role="status">
+          Building your board…
+        </p>
+        <div class="ots-skel" aria-hidden="true">
+          {Array.from({ length: 8 }, (_, i) => (
+            <i key={i} />
+          ))}
+        </div>
+      </div>
     );
   if (board.kind === "needs-key") return <KeyForm wrongKey={board.wrongKey} onKey={props.onKey} />;
   if (board.kind === "problem")
-    return (
-      <div class="ots-status">
-        <p class="otd-problem" role="alert">
-          {board.message}
-        </p>
-        <button type="button" onClick={props.onRetry}>
-          Try again
-        </button>
-      </div>
-    );
+    return <Problem page what="the tier list" message={board.message} onRetry={props.onRetry} />;
   return (
     <>
-      <About board={board.value} />
       {notes.problem !== "" && (
         <p class="otd-problem" role="alert">
           {notes.problem}
         </p>
       )}
+      <StandIn board={board.value} />
       <Chosen board={board.value} view={props.view} notes={notes} onSeeNotes={props.onSeeNotes} />
+      <About board={board.value} />
     </>
   );
 }
@@ -249,6 +264,21 @@ function Chosen(props: {
     case "notes":
       return <NotesView board={board} players={byId} notes={notes} />;
   }
+}
+
+/** Said above the list, not only in the fold under it, when another season's numbers stand in. */
+function StandIn(props: { readonly board: BoardOut }): JSX.Element | null {
+  const { board } = props;
+  if (!board.standsInFor) return null;
+  return (
+    <p class="otb-count">
+      These are {board.season ?? "last"} season projections,{" "}
+      {board.unread
+        ? `because ${board.standsInFor}'s could not be read`
+        : `until ${board.standsInFor}'s are out`}
+      .
+    </p>
+  );
 }
 
 /** One line on where the numbers come from, so nobody mistakes them for magic. */

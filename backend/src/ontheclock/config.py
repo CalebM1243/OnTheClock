@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 import re
+import shutil
 from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
@@ -19,6 +20,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from ontheclock.adapters.ratelimit import MAX_ALLOWED_PER_MINUTE, SHARED_BURST
 from ontheclock.adapters.sleeper.history import MAX_SEASONS
 from ontheclock.adapters.sleeper.source import PollingConfig
+from ontheclock.features import Level, parse_levels
 from ontheclock.prediction.simulate import MAX_RUNS
 
 _COMMIT = re.compile(r"[0-9a-f]{7,64}")
@@ -33,6 +35,10 @@ and sign-in can send the extension's one-time code only to it."""
 MIN_PRODUCTION_TOKEN_LENGTH = 32
 """``secrets.token_urlsafe(32)`` gives 43 characters. Anything much shorter can be
 guessed by trying, and wrong guesses are not slowed down by the per-client limit."""
+SMALL_VOLUME_BYTES = 1_000_000_000
+"""A volume this size or smaller gets the smaller totals for the saved data."""
+MAX_ACCOUNTS_LIMIT = 5000
+"""The most accounts one server keeps (the largest ``max_accounts``)."""
 
 
 class Settings(BaseSettings):
@@ -40,6 +46,10 @@ class Settings(BaseSettings):
 
     environment: Literal["local", "test", "production"] = "local"
     log_level: str = "INFO"
+    player_pictures: bool = True
+    """``ONTHECLOCK_PLAYER_PICTURES=off`` takes the player pictures and team logos out of the
+    pages: the content policy stops allowing the two image servers, so no picture is
+    requested and every player shows his letters on his team's color."""
     sleeper_base_url: str = "https://api.sleeper.app/v1"
     sleeper_timeout_seconds: float = 10.0
     sleeper_calls_per_minute: float = Field(
@@ -53,6 +63,10 @@ class Settings(BaseSettings):
     """Wait before the first retry of a failed Sleeper call; it doubles per retry."""
     sleeper_max_wait_seconds: float = Field(default=5.0, ge=0)
     """A Sleeper call that would wait longer than this for its turn fails instead."""
+    sleeper_share_reads: bool = True
+    """The season pages and alerts keep Sleeper's answers for a few seconds and share
+    them (``adapters/sleeper/shared.py``). Off: every page asks Sleeper itself (the load
+    measurement's "before" runs, and a way back if sharing is ever suspect)."""
     sleeper_background_share: float = Field(default=0.3, gt=0, lt=1)
     """The part of the budget that everything except following live drafts may use
     (one-off lookups, reading past drafts). The rest is kept for live polling, so a
@@ -60,6 +74,11 @@ class Settings(BaseSettings):
     max_live_drafts: int = Field(default=15, ge=1, le=100)
     """Drafts followed at once. The limit actually used is :attr:`live_drafts_limit`,
     which is lower if the Sleeper budget can't pay for this many."""
+    max_fed_drafts: int = Field(default=100, ge=1, le=500)
+    """``ONTHECLOCK_MAX_FED_DRAFTS``: drafts followed at once that a client feeds (the
+    extension reads the platform and posts the picks). They cost the server next to no
+    platform calls, so they have a limit of their own, apart from ``max_live_drafts``
+    (the drafts the server reads itself, 7 on the default budget)."""
     live_idle_seconds: float = Field(default=300.0, ge=10, le=3600)
     """A followed draft nobody has asked about for this long is dropped."""
     live_ready_timeout_seconds: float = Field(default=15.0, gt=0, le=60)
@@ -103,13 +122,17 @@ class Settings(BaseSettings):
     """ESPN waiver pages: corrected kicker and defense values from Sleeper's weekly stats,
     and the lower claim floor (docs/WAIVERS.md, "ESPN leagues"). Off: ESPN's own numbers
     at the old floor. Needs ``in_season_form``."""
-    advice_consensus: bool = False
+    advice_consensus: Literal["off", "owner", "all"] = "off"
     """Mix FantasyPros' expert consensus ranks into the projections a draft is advised
     on (75/25 by position; :mod:`ontheclock.valuation.blend` has what that measured).
     Read daily from DynastyProcess' public files; ranks over 14 days old are not used.
-    Waivers, trades and the saved copies keep Sleeper's numbers. Off by default: the
-    ranks are for personal, non-commercial use only, so a public or paid server must
-    keep this off until a licence is in place (issue #222)."""
+    Waivers, trades and the saved copies keep Sleeper's numbers. ``off`` (default): no
+    one. ``owner``: only the operator (``is_owner``: the shared token, or an account
+    signed in with an admin email); everyone else gets Sleeper's numbers and no
+    ``expertRanks``. ``all``: everyone. The ranks are for personal, non-commercial use
+    only, so a server open to sign-up must not use ``all`` (it refuses to start,
+    :attr:`consensus_problem`). ``true`` and ``false`` still mean ``all`` and ``off``
+    (issue #1111)."""
     advice_consensus_weight: float = Field(default=0.25, ge=0, le=1)
     """The ranks' share of the mix."""
     advice_projections_hours: float = Field(default=6.0, gt=0, le=168)
@@ -120,6 +143,14 @@ class Settings(BaseSettings):
     lets advice use more than one core (each process holds the season's rows and costs
     about 80 MB). Default 1, so a deploy changes nothing until this is raised. 0: one per
     core this process may run on, at most 4."""
+    max_advised_drafts: int | None = Field(default=None, ge=0, le=10000)
+    """``ONTHECLOCK_MAX_ADVISED_DRAFTS``: how many snake drafts get advice at once. A
+    draft takes a place when someone following it first asks for advice and keeps it
+    until it ends (through reloads and restarts); a draft that finds none keeps its
+    board, is told "Busy right now" and asks again every 30 s, so the drafts that have
+    a place stay fast. 0: no limit. Auctions need no place. Not set: 20 for each
+    advice worker (the CPUs advice runs on), at most 60: what docs/CAPACITY.md
+    measured with advice in about a second."""
     planner_seconds: float = Field(default=12.0, ge=0, le=30)
     """``ONTHECLOCK_PLANNER_SECONDS``: how long the whole-draft planner may take to
     reorder the advice for a pick on the clock (snake redrafts). 0 turns it off."""
@@ -274,10 +305,59 @@ class Settings(BaseSettings):
     """The Google OAuth client's id (Google Cloud console, "Credentials"). With
     ``google_client_secret`` and ``accounts_db`` it turns on Sign in with Google."""
     google_client_secret: SecretStr | None = None
+    signup: Literal["invite", "open"] = "invite"
+    """Who may make an account by signing in with Google. ``invite`` (the default): only
+    the operator's emails and the invite list. ``open``: anyone with a Google account,
+    up to ``max_accounts`` and ``new_accounts_per_day``; invited people and the
+    operator skip both caps (docs/DEPLOY.md, "Opening sign-up"). Closing it again signs
+    nobody out."""
+    max_accounts: int = Field(default=200, ge=1, le=MAX_ACCOUNTS_LIMIT)
+    """Accounts after which an open sign-up says the server is full."""
+    new_accounts_per_day: int = Field(default=50, ge=1, le=MAX_ACCOUNTS_LIMIT)
+    """New accounts an open sign-up makes per UTC day."""
+    league_copies_total_mb: int | None = Field(default=None, ge=1, le=100_000)
+    """The most the saved ESPN league pages (``espn_leagues.sqlite3``) hold in all, in MB.
+    Not set: 50, or 20 on a volume of 1 GB or less (:attr:`small_volume`). One account
+    holds at most 8 MB of it; when the total is full the account that uses the most gives
+    up its oldest read (docs/CAPACITY.md)."""
+    espn_leagues_in_memory: int = Field(default=150, ge=1, le=100_000)
+    """How many ESPN leagues stay in memory (about 1.6 MB each). Past it the league unused
+    for longest leaves memory and comes back from its saved copy on the next page or alert
+    (``ONTHECLOCK_ESPN_LEAGUES_IN_MEMORY``; only leagues whose copies are on disk;
+    docs/CAPACITY.md)."""
+    espn_leagues_memory_mb: int = Field(default=120, ge=10, le=100_000)
+    """The most the ESPN leagues in memory may take in all, in MB, worked out from the size
+    of what was sent (10 bytes for each; a real league counts about 2.5 MB, the largest allowed
+    about 5.4 MB). Past it the league unused for longest leaves memory like for the count
+    above (``ONTHECLOCK_ESPN_LEAGUES_MEMORY_MB``; docs/CAPACITY.md)."""
+    espn_uploads_total_mb: int = Field(default=40, ge=1, le=100_000)
+    """The most the ESPN uploads kept in memory (for newer injury news) hold in all, in MB."""
+    espn_numbers_total_mb: int = Field(default=20, ge=1, le=100_000)
+    """The most the dated copies of ESPN's numbers (``espn-numbers/``) hold in all, in MB."""
+    imports_account_mb: int | None = Field(default=None, ge=1, le=1000)
+    """The most the shared past drafts of one account hold, in MB (sealed, as stored).
+    Not set: 10, or 3 on a volume of 1 GB or less."""
+    imports_total_mb: int | None = Field(default=None, ge=1, le=100_000)
+    """The most the shared past drafts of all accounts hold, in MB. Not set: 100, or 20
+    on a volume of 1 GB or less."""
+    imports_min_free_mb: int = Field(default=100, ge=0, le=100_000)
+    """Nothing new is saved to the shared past drafts with less than this free on the
+    disk. A copy of that size is also held back, so deleting still works on a full disk."""
     admin_emails: str = ""
     """Comma-separated emails of the operator. They may always sign in (no allowlist
     entry needed) and only they see the admin page (``/admin``), where the allowlist is
     kept."""
+    connector: str = "owner"
+    """The Claude connector (``/mcp``, docs/CONNECTOR.md): ``owner`` (the default) lets
+    the operator's own account connect Claude to it, and works only with Sign in with
+    Google, a public address and an admin email; ``off`` is the kill switch. Anything
+    else stops the server from starting."""
+    features: str = ""
+    """Feature switches (:mod:`ontheclock.features`): ``name=level`` pairs, for example
+    ``stand_in=off``. Levels: ``off`` (always wins), ``owner``,
+    ``chosen`` (the owner and accounts ticked on the admin page) and ``all``, none wider
+    than the feature allows. A feature not named keeps its default. A name or level that
+    is not allowed stops the server from starting."""
     extension_ids: str = PINNED_EXTENSION_ID
     """Comma-separated ids of the browser extensions sign-in may hand a session to."""
 
@@ -339,6 +419,21 @@ class Settings(BaseSettings):
             return text.strip().lstrip("\ufeff").strip() or None
         return value
 
+    @field_validator("advice_consensus", mode="before")
+    @classmethod
+    def _consensus_word(cls, value: object) -> object:
+        """``true``/``false`` (and their usual spellings) keep their old meaning."""
+        if isinstance(value, bool):
+            return "all" if value else "off"
+        if isinstance(value, str):
+            word = value.strip().lower()
+            if word in {"true", "1", "yes", "on"}:
+                return "all"
+            if word in {"false", "0", "no", "", "none"}:
+                return "off"
+            return word
+        return value
+
     @field_validator("data_key", mode="before")
     @classmethod
     def _blank_data_key_is_no_key(cls, value: object) -> object:
@@ -395,6 +490,21 @@ class Settings(BaseSettings):
             return None
         return value
 
+    @field_validator("connector", mode="before")
+    @classmethod
+    def _connector_mode(cls, value: object) -> object:
+        text = str(value).strip().lower() if value is not None else ""
+        if text not in ("off", "owner"):
+            raise ValueError("ONTHECLOCK_CONNECTOR must be 'off' or 'owner'")
+        return text
+
+    @field_validator("features", mode="before")
+    @classmethod
+    def _feature_levels_are_allowed(cls, value: object) -> object:
+        text = "" if value is None else str(value)
+        parse_levels(text)  # raises FeatureSettingError (a ValueError) with the reason
+        return text
+
     @field_validator("google_client_id", "public_url", mode="before")
     @classmethod
     def _blank_is_none(cls, value: object) -> object:
@@ -421,6 +531,10 @@ class Settings(BaseSettings):
         if domain and _HOST.fullmatch(domain):
             return f"https://{domain}"
         return None
+
+    @property
+    def feature_levels(self) -> dict[str, Level]:
+        return parse_levels(self.features)
 
     @property
     def admin_email_set(self) -> frozenset[str]:
@@ -459,6 +573,63 @@ class Settings(BaseSettings):
         live_budget = self.sleeper_calls_per_minute - self.sleeper_background_calls_per_minute
         affordable = int(live_budget // PollingConfig().calls_per_minute)
         return max(1, min(self.max_live_drafts, affordable))
+
+    @property
+    def small_volume(self) -> bool:
+        """Whether the volume the accounts file is on holds 1 GB or less (Railway's
+        0.5 GB volume), looked at when the server starts. The stores' totals are smaller
+        there, so the in-season captures keep their room (docs/CAPACITY.md). A volume
+        that can't be read counts as small."""
+        if self.accounts_db is None:
+            return False
+        folder = self.accounts_db.parent
+        while not folder.exists() and folder != folder.parent:
+            folder = folder.parent
+        try:
+            return shutil.disk_usage(folder).total <= SMALL_VOLUME_BYTES
+        except OSError:
+            return True
+
+    @property
+    def league_copies_limit_mb(self) -> int:
+        if self.league_copies_total_mb is not None:
+            return self.league_copies_total_mb
+        return 20 if self.small_volume else 50
+
+    @property
+    def imports_account_limit_mb(self) -> int:
+        if self.imports_account_mb is not None:
+            return self.imports_account_mb
+        return 3 if self.small_volume else 10
+
+    @property
+    def imports_total_limit_mb(self) -> int:
+        if self.imports_total_mb is not None:
+            return self.imports_total_mb
+        return 20 if self.small_volume else 100
+
+    @property
+    def signup_problem(self) -> str | None:
+        """In production: why sign-up can't be open, if it can't. Open sign-up keeps
+        strangers' emails, which are sealed only with the data key."""
+        if self.environment == "production" and self.signup == "open" and self.data_key is None:
+            return (
+                "ONTHECLOCK_SIGNUP=open needs ONTHECLOCK_DATA_KEY in production: without it "
+                "the emails of everyone who signs up would be stored unsealed"
+            )
+        return None
+
+    @property
+    def consensus_problem(self) -> str | None:
+        """Why the expert ranks can't be on for everyone on this server, if they can't:
+        open sign-up means strangers' accounts, and the ranks may not be given to them."""
+        if self.signup == "open" and self.advice_consensus == "all":
+            return (
+                "ONTHECLOCK_ADVICE_CONSENSUS=all can't be used with ONTHECLOCK_SIGNUP=open: "
+                "on an open server the expert ranks stay with the operator. Use "
+                "ONTHECLOCK_ADVICE_CONSENSUS=owner (only the operator's drafts use them) or off"
+            )
+        return None
 
     @property
     def api_token_problem(self) -> str | None:

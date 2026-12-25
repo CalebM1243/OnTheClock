@@ -3,6 +3,97 @@
 The pre-draft page at `/app/board/` (`clients/src/board/`, `backend/src/ontheclock/board/`,
 route `api/board.py`). It answers "who do I want, and when?" before the draft starts.
 
+## Where the league comes from
+
+"Your league" (one record in this browser, read by every prep page) is filled from the
+ESPN league the extension read, never from a guess (#993; `docs/PRACTICE.md`, "One league
+on every page"): the name, team count, scoring, lineup and the person's own draft spot
+from ESPN's draft order. On a first visit, with one ESPN league and nothing saved, that
+league is used without a press and the page says so; once settings are saved it is only
+offered. Every prep page that names an ESPN league reads the list once on opening and
+compares every field the fill-in sets (draft spot, size, scoring, draft type, lineup, tight
+end bonus, passing touchdown, budget) with what ESPN itself said last time (kept in
+`ontheclock.espn.seen.v1`, and only from a read that had the practice copy, so a failed read
+never counts as ESPN changing its mind). A change is taken and said once ("Your draft spot
+changed on ESPN: was 5, now 10."; when ESPN had said nothing before it reads "ESPN has your
+draft spot: 10. It was 3 here."); a value the person typed after ESPN's last word is kept,
+and a withdrawn order or a scoring that fits none of the three is said too. A league named on
+the League page whose settings were never read is filled in whole. A failed read changes
+nothing. A spot past the size the pages use is "not known". An unknown draft spot is never
+pick 1 unsaid: the bar shows no "pick N", and the cheat sheet says before it is made, and on
+the printed sheet, that it is for pick 1 (an auction has no spot, so nothing is said).
+
+## Get ready (#998)
+
+Under "Your league" the board shows a "Get ready for your draft" list for a league that was
+chosen (ESPN or Sleeper; settings that were only typed have no date, read or sheet to check,
+so nothing shows). `clients/src/site/GetReady.tsx` draws it and `clients/src/site/ready.ts`
+holds the facts and the words. Every line comes from something this browser already holds
+and nothing is asked of ESPN or Sleeper for it:
+
+* **The draft date**, in the reader's time zone ("Your draft: Fri, Aug 27, 7:00 PM CDT (in
+  8 days)"). ESPN: `draftDate` on `GET /api/v1/practice/espn-leagues` (ESPN's kept
+  `draftSettings.date`; 0, a past-of-2020 or a far-off placeholder is "no date"). Sleeper:
+  `draftDate` on the league read the Keepers/League bar already makes when a Sleeper league
+  is filled in (the coming draft's `start_time`). No date: "No date set on ESPN yet". A date
+  more than a day past removes the list (the draft has happened).
+* **League read**, with its age (`readAgeSeconds` for ESPN, the time of the fill-in for
+  Sleeper); after a week it says to read it again.
+* **Scoring and lineup** (ticked once the settings were read and the scoring confirmed) and
+  **draft spot** (not shown for an auction; when not known it says to set it).
+* **Practice**: ticked when a practice draft started for this league in this browser has
+  finished (the Practice page keeps the league each draft was started for).
+* **Cheat sheet**: ticked when it was printed for this league. The Print button keeps the
+  spot, size, scoring and date the sheet was made for; if any of them differs now the line
+  says what changed ("draft spot was 5, now 10") and links to print again.
+
+All of it is kept in `ontheclock.ready.v1` (ten leagues at most, every field checked on the
+way in). Open while something is left; once everything is done it is one line (tick, date)
+that opens to the list, so it takes about 60 to 80 px and the board starts where it did.
+No reminders, alerts or emails.
+
+## Get ready (#998)
+
+Under "Your league" the board shows a "Get ready for your draft" list for a league that was
+chosen (ESPN or Sleeper; settings that were only typed have no date, read or sheet to check,
+so nothing shows). `clients/src/site/GetReady.tsx` draws it and `clients/src/site/ready.ts`
+holds the facts and the words. Every line comes from something this browser already holds
+and nothing is asked of ESPN or Sleeper for it:
+
+* **The draft date**, in the reader's time zone ("Your draft: Fri, Aug 27, 7:00 PM CDT (in
+  8 days)"). ESPN: `draftDate` on `GET /api/v1/practice/espn-leagues` (ESPN's kept
+  `draftSettings.date`; 0, a past-of-2020 or a far-off placeholder is "no date"). Sleeper:
+  `draftDate` on the league read the Keepers/League bar already makes when a Sleeper league
+  is filled in (the coming draft's `start_time`). No date: "No date set on ESPN yet". Days are
+  calendar days in the reader's time zone ("today", "tomorrow", "in 3 days").
+* **Gone once the draft has started.** ESPN's `draftDetail.drafted` or `inProgress`, or a
+  Sleeper draft of the league that is drafting, paused or complete, send `drafted: true` and
+  the list is not shown (a Sleeper league with no draft at all has not drafted). A date more
+  than a day past also removes it.
+* **League read**, with its age (`readAgeSeconds` for ESPN, the time of the fill-in for
+  Sleeper); after a week it says to read it again.
+* **Scoring and lineup** (ticked once the settings were read and the scoring confirmed) and
+  **draft spot** (not shown for an auction; when not known it says to set it).
+* **Practice**: ticked when a practice draft started for this league in this browser has
+  finished (the Practice page keeps the league each draft was started for); one older than 60
+  days is last season's and not counted.
+* **Cheat sheet**: ticked when it was printed for this league. The Print button keeps the
+  spot, size, scoring and date the sheet was made for; if any of them differs now the line
+  says what changed ("draft spot was 5, now 10"; also teams, scoring, draft type, lineup and
+  date) and links to print again. The values are those of the sheet that was made, not the
+  setup when Print was pressed. A sheet printed 7 or more days ago is not ticked either (the
+  player numbers move: "print it again close to the draft"), and one older than 60 days is
+  "not printed".
+
+All of it is kept in `ontheclock.ready.v1` (the newest ten leagues and five unfinished
+practice drafts, every field checked on the way in). The league bar keeps the ESPN and
+Sleeper facts itself, so it is the same on every Prep page; a Sleeper league saved before
+this says its read's age and date aren't known and to fill it in again. The Draft page, where
+people land, has one line, "Get ready: 2 things left", linking to the board's list (nothing
+for a league that was only typed or has drafted). Open while something is left; once everything is done it is one line (tick, date)
+that opens to the list, so it takes about 60 to 80 px and the board starts where it did.
+No reminders, alerts or emails.
+
 ## What it shows
 
 * **Tiers.** Every projected player valued the way the live advice values him before any

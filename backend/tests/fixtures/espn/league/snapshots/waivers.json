@@ -1,5 +1,6 @@
 {
  "season": 2026,
+ "name": "Test League",
  "period": 15,
  "teamId": 4,
  "lineupSlotCounts": {

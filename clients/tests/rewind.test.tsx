@@ -206,7 +206,7 @@ describe("loading", () => {
     expect((await loadRewind(odd, SERVER, "", DRAFT, "c")).kind).toBe("problem");
     const broken: RewindFetch = () => Promise.reject(new Error("offline"));
     const down = await loadDrafts(broken, SERVER, "", "c");
-    expect(down.kind === "problem" && down.message).toContain("Couldn't reach");
+    expect(down.kind === "problem" && down.message).toContain("We can't connect");
   });
 });
 
@@ -344,7 +344,7 @@ describe("which seasons are ready", () => {
     store.setItem("ontheclock.rewind.user.v1", "caleb");
     const fetch = answering({ "/api/v1/rewind": { status: 200, body: [] } }, seen);
     render(<RewindApp serverUrl={SERVER} storage={store} fetch={fetch} />);
-    await screen.findByText("No past season is ready to replay yet.");
+    await screen.findByText("No past season is ready to replay yet");
     expect(screen.queryByLabelText("Sleeper username")).toBeNull();
     expect(screen.queryByRole("button", { name: "Find my drafts" })).toBeNull();
     expect(seen.every((one) => one.includes("/api/v1/rewind "))).toBe(true);

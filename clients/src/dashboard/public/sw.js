@@ -33,7 +33,7 @@ self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim(
 self.addEventListener("push", (event) => {
   // A push must always show something, or the phone stops accepting them.
   const told = read(event.data);
-  const title = typeof told.title === "string" ? told.title : "OnTheClock";
+  const title = typeof told.title === "string" ? told.title : "Handcuff";
   event.waitUntil(
     self.registration.showNotification(title, {
       body: typeof told.body === "string" ? told.body : "Open your lineup.",

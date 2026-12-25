@@ -6,6 +6,7 @@
  * Order: lineup holes, then lineup changes, then at most 3 waiver moves, then the defense
  * to stream. Within a group the server's order is kept.
  */
+import { DEFENDER_HOLE, DEFENDER_SLOTS } from "../core/idp";
 import { coverTexts } from "./cover";
 import { orderText } from "./order";
 import type {
@@ -17,13 +18,25 @@ import type {
   WaiverMove,
   WaiverStream,
 } from "../core/api.gen";
+import type { PicPlayer } from "../ui/PlayerPic";
+import { shownPoints } from "./counted";
 import { dayAndTime, deadline, swapPlayers } from "./Lineup";
+
+/** A title without its closing full stop. */
+const bare = (text: string): string => text.replace(/\.$/, "");
 
 const gain = (value: number): string =>
   `${value >= 0 ? "+" : "−"}${Math.abs(value).toFixed(1)} pts`;
 
 /** At most this many waiver moves are listed; the rest are on the Waivers tab. */
 export const MAX_PICKUPS = 3;
+
+/** A player in a row: his picture, position and team, and what he is projected to score. */
+export interface Who {
+  readonly player: PicPlayer;
+  /** "13.1 pts", or null where the row's own number already says it. */
+  readonly points: string | null;
+}
 
 /** One thing to do: what, how many points it is worth, and by when, if that is known. */
 export interface Job {
@@ -32,6 +45,18 @@ export interface Job {
   /** The points as the tab it came from words them: "+3.4 pts", or "8.1 pts" for a defense. */
   readonly points: string | null;
   readonly by: string | null;
+  /** What the row shows: what to do in bold ("Start Ann") beside the player it is about,
+   * and what goes with it ("Sit Bob") beside the player who makes room. */
+  readonly title: string;
+  readonly who: Who | null;
+  readonly detail: string | null;
+  readonly other: Who | null;
+  /** Other players who change spots with it: "Move Cal to FLEX". */
+  readonly moves: string | null;
+  /** "this week", "next weeks": small, under the points. */
+  readonly span: string | null;
+  /** A player who can't play, as a word: "IR", "Doubtful". */
+  readonly status: string | null;
   /** The tab it came from: tapping the row opens it. */
   readonly from: "lineup" | "waivers";
 }
@@ -59,31 +84,102 @@ function sentence(parts: readonly string[]): string {
   return `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;
 }
 
+/** A lineup player, with the number the advice counts him for. */
+const starter = (player: LineupPlayerOut | null): Who | null =>
+  player === null ? null : { player, points: `${shownPoints(player).toFixed(1)} pts` };
+
+/** A player whose own points are not what the row is about. */
+const plain = (player: PicPlayer | null): Who | null =>
+  player === null ? null : { player, points: null };
+
+/** "Move Cal to FLEX, move Dee to WR", or null when nobody changes spots. */
+function movesText(swap: LineupSwapOut): string | null {
+  const parts = swapParts({ ...swap, start: null, sit: null });
+  return parts.length === 0 ? null : bare(sentence(parts));
+}
+
+/** The two halves of a swap: who goes in, and who comes out. */
+function halves(swap: LineupSwapOut): Pick<Job, "title" | "who" | "detail" | "other" | "moves"> {
+  const { start, sit } = swap;
+  const out = sit === null ? null : `Sit ${sit.name}`;
+  if (start === null) {
+    // Nobody comes in from the bench: the one who sits (or the moves) leads the row.
+    const moves = movesText(swap);
+    return sit === null
+      ? {
+          title: moves ?? "",
+          who: plain(swap.moves[0]?.player ?? null),
+          detail: null,
+          other: null,
+          moves: null,
+        }
+      : { title: out ?? "", who: starter(sit), detail: null, other: null, moves };
+  }
+  return {
+    title: `Start ${start.name}`,
+    who: starter(start),
+    detail: out,
+    other: starter(sit),
+    moves: movesText(swap),
+  };
+}
+
 const by = (players: readonly (LineupPlayerOut | null)[]): string | null => {
   const at = deadline(players);
-  return at === null ? null : `Before ${dayAndTime(at)}`;
+  return at === null ? null : `Before ${dayAndTime(at, Date.now())}`;
 };
+
+/** Reasons that mean he can't play this week. */
+const CANT_PLAY = /^(out|ir|pup|nfi|sus|suspended|bye|injured reserve)\b/i;
+
+/** The words for a hole as the page shows them: "Fix QB: Ann can't play", "Fix RB: Bo is
+ * Doubtful", "Fill K: the spot is empty". */
+export function holeTitle(hole: LineupHoleOut): string {
+  if (hole.player === null) return `Fill ${hole.slot}: the spot is empty`;
+  const name = `Fix ${hole.slot}: ${hole.player.name}`;
+  if (CANT_PLAY.test(hole.reason.trim())) return `${name} can't play`;
+  if (hole.reason === "no game or no points projected") return `${name} has no points projected`;
+  return `${name} is ${hole.reason}`;
+}
 
 function holeJob(hole: LineupHoleOut, i: number, cover: string): Job {
   const key = `hole-${hole.slot}-${i}`;
+  const seat = hole.player === null ? `${hole.slot} is empty` : `${hole.slot}: ${hole.player.name}`;
   const who =
     hole.player === null
       ? `${hole.slot} is empty`
       : `${hole.slot}: ${hole.player.name} (${hole.reason})`;
   if (hole.fix === null) {
+    const defender = DEFENDER_SLOTS.includes(hole.slot);
+    const none = defender
+      ? DEFENDER_HOLE
+      : `Nobody on your bench can start there.${cover === "" ? "" : ` ${cover}`}`;
     return {
       key,
-      text: `${who}, and nobody on your bench can start there.${cover === "" ? "" : ` ${cover}`}`,
+      text: `${holeTitle(hole)}. ${none}`,
       points: null,
       by: null,
+      title: holeTitle(hole),
+      who: plain(hole.player),
+      detail: none,
+      other: null,
+      moves: null,
+      span: null,
+      status: hole.player === null ? null : hole.reason,
       from: "lineup",
     };
   }
+  const fix = sentence(swapParts({ ...hole.fix, sit: null }));
   return {
     key,
-    text: `Fix ${who}. ${sentence(swapParts({ ...hole.fix, sit: null }))}`,
+    text: `Fix ${who}. ${fix}`,
     points: gain(hole.fix.pointsChange),
     by: by([hole.player, ...swapPlayers(hole.fix)]),
+    ...halves({ ...hole.fix, sit: null }),
+    detail: `Fix ${seat}`,
+    other: plain(hole.player),
+    span: "this week",
+    status: hole.player === null ? null : hole.reason,
     from: "lineup",
   };
 }
@@ -94,6 +190,9 @@ function changeJob(swap: LineupSwapOut): Job {
     text: sentence(swapParts(swap)),
     points: gain(swap.pointsChange),
     by: by(swapPlayers(swap)),
+    ...halves(swap),
+    span: "this week",
+    status: null,
     from: "lineup",
   };
 }
@@ -113,9 +212,12 @@ function keptByLineup(lineup: LineupOut): Set<string> {
   );
 }
 
-function weeksText(weeks: number | null | undefined): string {
-  if (typeof weeks !== "number") return "Over the next weeks";
-  return weeks === 1 ? "This week" : `Over ${weeks} weeks`;
+/** How long the points hold, small, under them. */
+function weeksShort(move: WaiverMove): string {
+  if (move.fromNextWeek) return "from next week";
+  const weeks = move.weeksLeft;
+  if (typeof weeks !== "number") return "next weeks";
+  return weeks === 1 ? "this week" : `${weeks} weeks`;
 }
 
 type Addable = WaiverMove["addable"];
@@ -130,7 +232,7 @@ function howNote(addable: Addable | undefined, name: string): string | null {
   return null;
 }
 
-const bidText = (bid: number | null): string => (bid === null ? "" : ` (bid $${bid})`);
+const bidText = (bid: number | null): string => (bid === null ? "" : ` (bid\u00a0$${bid})`);
 
 const joined = (parts: readonly (string | null)[]): string | null => {
   const kept = parts.filter((part): part is string => part !== null);
@@ -148,11 +250,19 @@ function moveJob(move: WaiverMove): Job {
     key: `add-${move.add.playerId}`,
     text: `${verb(move.addable)} ${move.add.name}${bidText(move.bid)}${what}.`,
     points: `+${move.gain.toFixed(1)} pts`,
-    by: joined([
-      orderText(move) || null,
-      howNote(move.addable, move.add.name),
-      move.fromNextWeek ? "From next week" : weeksText(move.weeksLeft),
-    ]),
+    by: joined([orderText(move) || null, howNote(move.addable, move.add.name)]),
+    title: `${verb(move.addable)} ${move.add.name}${bidText(move.bid)}`,
+    who: plain(move.add),
+    detail:
+      move.drop !== null
+        ? `Drop ${move.drop.name}`
+        : move.toIr
+          ? `Move ${move.toIr.name} to IR`
+          : null,
+    other: plain(move.drop ?? move.toIr ?? null),
+    moves: null,
+    span: weeksShort(move),
+    status: null,
     from: "waivers",
   };
 }
@@ -169,6 +279,13 @@ function streamJob(stream: WaiverStream): Job {
       full ? "Your roster is full, so drop someone to make room" : null,
       "For this week only",
     ]),
+    title: `${verb(stream.addable)} ${stream.add.name}${bidText(stream.bid)}`,
+    who: plain({ ...stream.add, position: "DEF" }),
+    detail: stream.drop === null ? null : `Drop ${stream.drop.name}`,
+    other: plain(stream.drop),
+    moves: null,
+    span: "this week",
+    status: null,
     from: "waivers",
   };
 }
@@ -194,7 +311,14 @@ export function irJobs(advice: WaiverAdvice): Job[] {
       key: `ir-${back.player.playerId}`,
       text: dropHim ? `Drop ${back.player.name}.` : `Move ${back.player.name} out of IR.`,
       points: null,
-      by: joined([room, "You can't add anyone until this is done"]),
+      by: "You can't add anyone until this is done",
+      title: bare(dropHim ? `Drop ${back.player.name}.` : `Move ${back.player.name} out of IR.`),
+      who: plain(back.player),
+      detail: room,
+      other: plain(back.noRoom || dropHim ? null : (back.toIr ?? back.drop)),
+      moves: null,
+      span: null,
+      status: null,
       from: "waivers" as const,
     };
   });

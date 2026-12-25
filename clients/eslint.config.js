@@ -2,24 +2,21 @@ import js from "@eslint/js";
 import tseslint from "typescript-eslint";
 
 export default tseslint.config(
-  { ignores: ["dist/", "coverage/", "node_modules/", "src/core/api.gen.ts"] },
+  {
+    ignores: [
+      "dist/",
+      "coverage/",
+      "node_modules/",
+      "src/core/api.gen.ts",
+      "src/site/theme-init.js",
+    ],
+  },
   js.configs.recommended,
   ...tseslint.configs.strictTypeChecked,
   {
     languageOptions: {
       parserOptions: {
-        projectService: {
-          allowDefaultProject: [
-            "eslint.config.js",
-            "scripts/*.mjs",
-            "tests/e2e/*.mjs",
-            "tests/espn-live/*.mjs",
-            "tests/sleeper-live/*.mjs",
-            "src/dashboard/public/sw.js",
-          ],
-          // The default is 8; the scripts and e2e files above are a few more than that.
-          maximumDefaultProjectFileMatchCount_THIS_WILL_SLOW_DOWN_LINTING: 60,
-        },
+        projectService: true,
         tsconfigRootDir: import.meta.dirname,
       },
     },
@@ -83,9 +80,11 @@ export default tseslint.config(
       "tests/sleeper-live/*.mjs",
       "eslint.config.js",
       "src/dashboard/public/sw.js",
+      "src/dashboard/public/boot-guard.js",
     ],
     ...tseslint.configs.disableTypeChecked,
     languageOptions: {
+      parserOptions: { program: null, project: false, projectService: false },
       globals: {
         console: "readonly",
         URL: "readonly",
@@ -96,6 +95,10 @@ export default tseslint.config(
         document: "readonly",
         history: "readonly",
         self: "readonly",
+        Event: "readonly",
+        HTMLDetailsElement: "readonly",
+        MessageEvent: "readonly",
+        WebSocket: "readonly",
       },
     },
   },

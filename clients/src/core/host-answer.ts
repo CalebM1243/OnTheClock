@@ -1,26 +1,25 @@
 /**
- * Telling "the hosting is off" from "OnTheClock said no".
+ * Telling "the hosting is off" from "Handcuff said no".
  *
  * When the hosting stops (a trial ends, a plan changes), the server's address can still
- * answer, but the answer comes from the host, not from OnTheClock: a 404 with
+ * answer, but the answer comes from the host, not from Handcuff: a 404 with
  * `{"status":"error","code":404,"message":"Application not found"}`, or a 502/503/504
  * with an HTML page. Pages that read every 404 as "your league doesn't exist" then send
  * people hunting for a fault in their league.
  *
- * OnTheClock's own errors always carry a `detail` field, so go by the body: the
+ * Handcuff's own errors always carry a `detail` field, so go by the body: the
  * response header (`x-railway-fallback`) may not be readable across sites.
  */
 
-/** What every page says when the host, not OnTheClock, answered. */
+/** What every page says when the host, not Handcuff, answered. */
 export const SERVER_OFF =
-  "OnTheClock's server is switched off or restarting. Your league is fine. " +
-  "Try again in a few minutes.";
+  "We're switched off or restarting. Your league is fine. Try again in a few minutes.";
 
 /** The same, for a page that is already showing something and keeps it. */
 export const SERVER_OFF_KEPT = `${SERVER_OFF} What you see below is from before.`;
 
 /** The same, for the extension while an ESPN draft is on. */
-export const SERVER_OFF_DRAFT = "The server is switched off; trying again.";
+export const SERVER_OFF_DRAFT = "We're switched off; trying again.";
 
 /** How the extension's worker reports it in the text of a send result. */
 export const SERVER_OFF_RESULT = "the server is switched off";
@@ -64,7 +63,7 @@ export interface HostCheckable {
   clone?(): { text(): Promise<string> };
 }
 
-/** True when the answer came from the host, not from OnTheClock. Never throws; never
+/** True when the answer came from the host, not from Handcuff. Never throws; never
  * uses up the body the caller is going to read. */
 export async function hostAnswered(answer: HostCheckable): Promise<boolean> {
   if (!mayBeHostAnswer(answer.status)) return false;

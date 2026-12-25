@@ -3,7 +3,10 @@ name: deploy
 # Deploys main's newest code whose checks have all passed (deploy/deploy_target.py) to
 # Railway once no draft is under way on the live server (a restart mid-draft cuts
 # everyone drafting off), then checks /healthz and rolls back if the new server is not
-# right (deploy/ci-deploy.sh). Code only: the models stay on the server's volume, put
+# right (deploy/ci-deploy.sh). A push waits 15 minutes for the drafts to end and then
+# does NOT deploy (exit 3, a notice): the scheduled run at 4:17 AM Central deploys the
+# newest ready commit, after 20 minutes for zero drafts and then with five or fewer
+# under way; with more it fails (the deploy alert) and tries again the next night. Code only: the models stay on the server's volume, put
 # there by the last deploy from the PC (docs/DEPLOY.md, "Automatic deploys").
 #
 # Off until the "production" environment has the RAILWAY_TOKEN secret (an environment
@@ -11,6 +14,12 @@ name: deploy
 # step with a note, and nothing reaches Railway.
 
 on:
+  schedule:
+    # 4:17 AM Central is 09:17 UTC in summer and 10:17 UTC in winter. Both are listed
+    # and the first step lets through only the one that is 4 AM in Chicago, so a clock
+    # change day still has exactly one run (deploy/tests/test_quiet_hour.py).
+    - cron: "17 9 * * *"
+    - cron: "17 10 * * *"
   workflow_run:
     # "backend" runs on every push to main that changes what goes into the image
     # (backend/, clients/, deploy/, .railway/, .dockerignore).
@@ -41,14 +50,18 @@ jobs:
     name: "deploy: Railway"
     if: >-
       github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' ||
+      github.event_name == 'schedule' ||
       (github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.head_branch == 'main'))
     runs-on: ubuntu-latest
     outputs:
-      deployed: ${{ steps.deploy.outcome == 'success' }}
-    # Up to four hours waiting for a draft under way to end (deploy/ci-deploy.sh), plus
-    # the checks and the deploy itself.
+      deployed: ${{ steps.deploy.outputs.deployed }}
+    # Up to 15 minutes waiting for a draft under way to end (deploy/ci-deploy.sh; 20
+    # minutes in the quiet-hour run), plus the checks and the deploy itself. Short on
+    # purpose: the whole workflow shares one queue (concurrency below) holding one
+    # running and one pending run, and a push run waiting for hours would keep the
+    # quiet-hour run waiting too.
     timeout-minutes: 330
     environment:
       name: production
@@ -58,11 +71,15 @@ jobs:
       OTC_URL: ${{ vars.OTC_URL || 'https://ontheclock-production.up.railway.app' }}
       OTC_SERVICE: ${{ vars.OTC_SERVICE || 'OnTheClock' }}
       HAS_TOKEN: ${{ secrets.RAILWAY_TOKEN != '' }}
+      EVENT: ${{ github.event_name }}
     steps:
       - name: Is auto-deploy set up?
         id: setup
         run: |
-          if [ "$HAS_TOKEN" != true ]; then
+          if [ "$EVENT" = schedule ] && [ "$(TZ=America/Chicago date +%H)" != 04 ]; then
+            echo "::notice::Not 4 AM in Chicago (the other of the two daily runs handles it): nothing to do."
+            echo "on=false" >>"$GITHUB_OUTPUT"
+          elif [ "$HAS_TOKEN" != true ]; then
             echo "::notice::Auto-deploy is off: add the RAILWAY_TOKEN secret to the production environment to turn it on (docs/DEPLOY.md, 'Automatic deploys')."
             echo "on=false" >>"$GITHUB_OUTPUT"
           else
@@ -79,13 +96,13 @@ jobs:
       - name: Pick the commit (the newest on main whose checks all passed)
         id: pick
         if: steps.setup.outputs.on == 'true'
-        timeout-minutes: 35
+        timeout-minutes: 65
         env:
           GITHUB_TOKEN: ${{ github.token }}
         # Main may have moved on while this commit's checks ran (merges every few
         # minutes, 12-16): the run then deploys the newest commit on main whose checks
         # all passed, at or after this one, instead of leaving it to a later run that
-        # would do the same and leave production behind. Waits (30 minutes at most) while
+        # would do the same and leave production behind. Waits (an hour at most) while
         # this commit's checks run; fails if one failed. deploy/deploy_target.py.
         # The picker is main's own copy, like this workflow file: a run for a commit
         # merged before the picker existed has none in its checkout.
@@ -129,7 +146,23 @@ jobs:
           OTC_STATUS_TOKEN: ${{ secrets.OTC_STATUS_TOKEN }}
           OTC_COMMIT: ${{ steps.pick.outputs.target }}
           OTC_FORCE: ${{ inputs.force && '1' || '0' }}
-        run: deploy/ci-deploy.sh
+          # The scheduled run is the quiet-hour one (deploy/ci-deploy.sh, OTC_NIGHT).
+          OTC_NIGHT: ${{ github.event_name == 'schedule' && '1' || '0' }}
+        run: |
+          set +e
+          deploy/ci-deploy.sh
+          code=$?
+          set -e
+          if [ "$code" = 0 ]; then
+            echo "deployed=true" >>"$GITHUB_OUTPUT"
+          elif [ "$code" = 3 ] && [ "$OTC_NIGHT" != 1 ]; then
+            # Drafts still under way: the 4:17 AM Central run deploys it. Not a failure.
+            echo "deployed=false" >>"$GITHUB_OUTPUT"
+            echo "::notice::Drafts are still under way: not deployed now; the quiet-hour run (4:17 AM Central) deploys the newest commit."
+          else
+            echo "deployed=false" >>"$GITHUB_OUTPUT"
+            exit "$code"
+          fi
 
   # Tells the owner when a deploy fails or rolls back, through ONE GitHub issue labelled
   # "deploy-alert" (GitHub emails it), and closes it after the next deploy that works

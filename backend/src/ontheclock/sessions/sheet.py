@@ -374,6 +374,8 @@ async def make_sheet(
     session: DraftSession,
     manager_id: str,
     client: str | None,
+    *,
+    owner: bool = False,
 ) -> Sheet:
     """The sheet for ``manager_id`` in the session's draft as it stands. Raises what the
     advice raises; missing predictions only leave the odds out (``PredictionBusyError``
@@ -384,13 +386,13 @@ async def make_sheet(
         report = await predictions.availability(session, manager_id, client=client)
     except PredictionUnavailableError as exc:  # not set up, an auction, too few teams...
         no_odds = str(exc)
-    served = await advice.advice(session, manager_id, client=client)
+    served = await advice.advice(session, manager_id, client=client, owner=owner)
     engine = session.engine
     context = engine.context
-    inputs = await advice.inputs(session)
+    inputs = await advice.inputs(session, owner=owner)
     board = inputs.store.board(inputs.payload, context.scoring)
     snapshot = engine.snapshot()
-    taken = {pick.player.player_key for pick in snapshot.picks}
+    taken = engine.taken_player_keys()  # picks, and keepers with no pick on the board yet
     players = sheet_board(
         board.baselines,
         format_list(context, inputs.payload.rows),

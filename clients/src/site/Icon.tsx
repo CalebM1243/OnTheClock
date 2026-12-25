@@ -1,0 +1,135 @@
+/** One set of line icons for the whole site: drawings copied from Lucide (ISC license,
+ * `lucide-static` 1.96.0, see docs/THIRD_PARTY.md), inline so the pages' security rule needs
+ * no file or font. 24 px grid, 2 px line, drawn in the text color. Only the drawings in use
+ * are here; `tests/icon.test.tsx` fails when one is used nowhere. */
+import type { JSX } from "preact";
+
+const DRAWINGS: Record<string, readonly Part[]> = {
+  "trending-up": ["M16 7h6v6", "m22 7-8.5 8.5-5-5L2 17"],
+  "list-ordered": [
+    "M11 5h10",
+    "M11 12h10",
+    "M11 19h10",
+    "M4 4h1v5",
+    "M4 9h2",
+    "M6.5 20H3.4c0-1 2.6-1.925 2.6-3.5a1.5 1.5 0 0 0-2.6-1.02",
+  ],
+  clover: [
+    "M16.17 7.83 2 22",
+    "M4.02 12a2.827 2.827 0 1 1 3.81-4.17A2.827 2.827 0 1 1 12 4.02a2.827 2.827 0 1 1 4.17 3.81A2.827 2.827 0 1 1 19.98 12a2.827 2.827 0 1 1-3.81 4.17A2.827 2.827 0 1 1 12 19.98a2.827 2.827 0 1 1-4.17-3.81A1 1 0 1 1 4 12",
+    "m7.83 7.83 8.34 8.34",
+  ],
+  swords: [
+    "m13 19 6-6",
+    "M14.5 17.5 3.586 6.586A2 2 0 0 1 3 5.172V3h2.172a2 2 0 0 1 1.414.586L17.5 14.5",
+    "m14.828 6.172 2.586-2.586A2 2 0 0 1 18.828 3H21v2.172a2 2 0 0 1-.586 1.414l-2.586 2.586",
+    "m16 16 4 4",
+    "m19 21 2-2",
+    "m5 14 4 4",
+    "m5 21-2-2",
+    "M7.5 16.5 4 20",
+  ],
+  "arrow-left-right": ["M8 3 4 7l4 4", "M4 7h16", "m16 21 4-4-4-4", "M20 17H4"],
+  award: [
+    "m15.477 12.89 1.515 8.526a.5.5 0 0 1-.81.47l-3.58-2.687a1 1 0 0 0-1.197 0l-3.586 2.686a.5.5 0 0 1-.81-.469l1.514-8.526",
+    { tag: "circle", cx: "12", cy: "8", r: "6" },
+  ],
+  "undo-2": ["M9 14 4 9l5-5", "M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11"],
+  armchair: [
+    "M19 9V6a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v3",
+    "M3 16a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-5a2 2 0 0 0-4 0v1.5a.5.5 0 0 1-.5.5h-9a.5.5 0 0 1-.5-.5V11a2 2 0 0 0-4 0z",
+    "M5 18v2",
+    "M19 18v2",
+  ],
+  users: [
+    "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2",
+    "M16 3.128a4 4 0 0 1 0 7.744",
+    "M22 21v-2a4 4 0 0 0-3-3.87",
+    { tag: "circle", cx: "9", cy: "7", r: "4" },
+  ],
+  "clipboard-list": [
+    { tag: "rect", width: "8", height: "4", x: "8", y: "2", rx: "1", ry: "1" },
+    "M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2",
+    "M12 11h4",
+    "M12 16h4",
+    "M8 11h.01",
+    "M8 16h.01",
+  ],
+  "chevron-right": ["m9 18 6-6-6-6"],
+  "chevron-left": ["m15 18-6-6 6-6"],
+  x: ["M18 6 6 18", "m6 6 12 12"],
+  plus: ["M5 12h14", "M12 5v14"],
+  clock: ["M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z", "M12 7v5l3 2"],
+  check: ["M20 6 9 17l-5-5"],
+  circle: [{ tag: "circle", cx: "12", cy: "12", r: "10" }],
+  "triangle-alert": [
+    "m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3",
+    "M12 9v4",
+    "M12 17h.01",
+  ],
+  printer: [
+    "M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2",
+    "M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6",
+    { tag: "rect", x: "6", y: "14", width: "12", height: "8", rx: "1" },
+  ],
+  timer: ["M10 2h4", "m12 14 3-3", { tag: "circle", cx: "12", cy: "14", r: "8" }],
+} as const;
+
+type Part = string | { readonly [attribute: string]: string };
+
+export type IconName =
+  | "trending-up"
+  | "list-ordered"
+  | "clover"
+  | "swords"
+  | "arrow-left-right"
+  | "award"
+  | "undo-2"
+  | "armchair"
+  | "users"
+  | "clipboard-list"
+  | "chevron-right"
+  | "chevron-left"
+  | "x"
+  | "plus"
+  | "check"
+  | "clock"
+  | "circle"
+  | "triangle-alert"
+  | "printer"
+  | "timer";
+
+export const ICON_NAMES = Object.keys(DRAWINGS) as readonly IconName[];
+
+function Shape(props: { readonly part: Part }): JSX.Element {
+  const { part } = props;
+  if (typeof part === "string") return <path d={part} />;
+  const { tag, ...rest } = part;
+  const Tag = tag as "circle";
+  return <Tag {...rest} />;
+}
+
+/** A decorative drawing: the words beside it carry the meaning, so it is hidden from
+ * screen readers. */
+export function Icon(props: { readonly name: IconName; readonly size?: number }): JSX.Element {
+  const size = props.size ?? 20;
+  return (
+    <svg
+      class="ots-icon"
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      {(DRAWINGS[props.name] ?? []).map((part, index) => (
+        <Shape key={index} part={part} />
+      ))}
+    </svg>
+  );
+}

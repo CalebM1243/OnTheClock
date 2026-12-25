@@ -17,6 +17,7 @@ import {
   plain,
   GROUPS,
   headline,
+  reach,
   interval,
   shown,
   StrategiesPage,
@@ -186,7 +187,9 @@ describe("the headline", () => {
 
   it("matches the real data: Robust RB is a maybe; Zero RB and early QB clearly hurt", () => {
     render(<StrategiesPage page={PAGE} />);
-    expect(screen.getByRole("heading", { level: 2 }).textContent).toBe(headline(PAGE.strategies));
+    expect(screen.getAllByRole("heading", { level: 2 })[0]?.textContent).toBe(
+      headline(PAGE.strategies),
+    );
     expect(headline(PAGE.strategies)).toContain("2025 and 2026");
     const verdictOf = (id: string): string =>
       seen(PAGE.strategies.find((s) => s.id === id) as Strategy);
@@ -275,6 +278,29 @@ describe("the page", () => {
     for (const details of document.querySelectorAll("details")) {
       expect(details.open).toBe(false);
     }
+  });
+
+  it("draws one bar a season on one scale, left of the line for worse", () => {
+    const page = pageOf(strategy("a", "helps", [30, 60]), strategy("b", "hurts", [-40, -20]));
+    expect(reach(page.strategies)).toEqual({ down: 40, up: 60 });
+    render(<StrategiesPage page={page} />);
+    const bars = [...document.querySelectorAll<HTMLElement>(".otg-bars i")].map((bar) => [
+      bar.className,
+      bar.style.left,
+      bar.style.width,
+    ]);
+    expect(bars).toEqual([
+      ["otg-more", "40%", "30%"],
+      ["otg-more", "40%", "60%"],
+      ["otg-less", "0%", "40%"],
+      ["otg-less", "20%", "20%"],
+    ]);
+    expect(document.querySelector(".otg-bars")?.getAttribute("aria-hidden")).toBe("true");
+  });
+
+  it("draws no bars for a strategy that wasn't measured", () => {
+    render(<StrategiesPage page={pageOf(strategy("p", "pending", []))} />);
+    expect(document.querySelector(".otg-bars")).toBeNull();
   });
 
   it("leaves out an empty group", () => {

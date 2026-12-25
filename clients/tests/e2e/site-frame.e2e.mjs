@@ -9,7 +9,7 @@
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { chromium } from "playwright-core";
+import { launchBrowser } from "./browser.mjs";
 
 import { DESKTOP, PHONE, SMALL_PHONE, WAIT, check, serve } from "./audit.mjs";
 
@@ -32,6 +32,8 @@ const PAGES = [
     "/terms/",
 ];
 const HEADER_MAX = 60;
+/** An Android phone with its text at 130% is about this narrow in CSS pixels. */
+const NARROW_PHONE = { viewport: { width: 320, height: 640 }, hasTouch: true, isMobile: true };
 /** The links in the row of pages under the header (Prep: 5, Results: 3), by page. */
 const ROWS = {
     "/board/": 5,
@@ -97,7 +99,13 @@ async function problemsOf(browser, base, path, [device, settings]) {
                             (e) => e.scrollWidth - e.clientWidth,
                         ),
                     ),
-                    wide: document.documentElement.scrollWidth - globalThis.innerWidth,
+                    // clientWidth, not innerWidth: a phone's innerWidth grows to fit the content.
+                    wide:
+                        document.documentElement.scrollWidth - document.documentElement.clientWidth,
+                    // The page's name after "Handcuff /" must show whole (not "l…").
+                    nameCut: [...document.querySelectorAll(".ots-header h1 span")]
+                        .filter((e) => e.scrollWidth > e.clientWidth + 1)
+                        .map((e) => e.textContent),
                     cut: [...document.querySelectorAll("button, a")]
                         .filter((e) => visible(e))
                         .filter(
@@ -115,7 +123,7 @@ async function problemsOf(browser, base, path, [device, settings]) {
         if (found.header === null) lines.push("no header");
         else if (phone && found.header > HEADER_MAX)
             lines.push(`the header is ${found.header} px high on a phone, over ${HEADER_MAX}`);
-        if (found.footer < 4) lines.push(`the footer has ${found.footer} links, not 4`);
+        if (found.footer < 3) lines.push(`the footer has ${found.footer} links, not 3`);
         if (phone && found.button < 1) lines.push("no Menu button");
         if (!phone && found.menuLinks < 5)
             lines.push(`the menu shows ${found.menuLinks} links, not 5`);
@@ -126,6 +134,8 @@ async function problemsOf(browser, base, path, [device, settings]) {
         if (found.rowLines > 2) lines.push(`the row of pages wraps onto ${found.rowLines} lines`);
         if (found.rowWide > 1) lines.push("the row of pages scrolls sideways");
         if (found.wide > 1) lines.push(`the page is ${found.wide} px wider than the screen`);
+        if (found.nameCut.length > 0)
+            lines.push(`the page's name is cut in the header: ${found.nameCut.join(", ")}`);
         if (found.cut.length > 0) lines.push(`text cut off in: ${found.cut.join(", ")}`);
         if (phone) {
             // Open: the list is under the title row, and the header grows to hold it.
@@ -142,11 +152,35 @@ async function problemsOf(browser, base, path, [device, settings]) {
     return [...errors, ...lines].map((line) => `${path} ${device}: ${line}`);
 }
 
+/** The top of the app stays still (#1308): on a computer the logo starts and the menu
+ * ends at the same place on every page. */
+async function jumps(browser, base) {
+    const page = await browser.newPage(DESKTOP);
+    await page.route("**/auth/me", (route) => json(route, { google: false, signedIn: false }));
+    await page.route("**/api/**", (route) => json(route, [], 401));
+    const places = new Map();
+    for (const path of [...PAGES.filter((p) => p !== "/"), "/extension/"]) {
+        await page.goto(`${base}${path}`);
+        await page.locator(".ots-header, .site-bar").first().waitFor();
+        const at = await page.evaluate(() => {
+            const header = document.querySelector(".ots-header, .site-bar");
+            const ends = [...header.querySelectorAll("a, button")]
+                .filter((e) => e.checkVisibility())
+                .map((e) => e.getBoundingClientRect().right);
+            const logo = header.querySelector("svg").getBoundingClientRect().left;
+            return `logo at ${Math.round(logo)}, menu ends at ${Math.round(Math.max(...ends))}`;
+        });
+        places.set(at, [...(places.get(at) ?? []), path]);
+    }
+    await page.close();
+    if (places.size === 1) return [];
+    return [`the header moves between pages: ${JSON.stringify([...places])}`];
+}
+
 async function main() {
     const server = await serve(join(root, "dist/dashboard"));
     const base = `http://127.0.0.1:${server.address().port}`;
-    const executablePath = process.env.OTC_CHROMIUM;
-    const browser = await chromium.launch({ ...(executablePath ? { executablePath } : {}) });
+    const browser = await launchBrowser();
     try {
         const problems = [];
         for (const path of PAGES)
@@ -154,13 +188,22 @@ async function main() {
                 ["desktop", DESKTOP],
                 ["phone", PHONE],
                 ["360px", SMALL_PHONE],
+                ["320px", NARROW_PHONE],
             ])
                 problems.push(...(await problemsOf(browser, base, path, device)));
-        // Practice's three choices fit their buttons at 360 px.
+        // Practice's choices (who picks, and with a league chosen what to practice with) fit
+        // their buttons at 360 px.
         const page = await browser.newPage(SMALL_PHONE);
         await page.route("**/auth/me", (route) => json(route, { google: false, signedIn: false }));
         await page.route("**/api/**", (route) => json(route, [], 401));
         await page.goto(`${base}/practice/`);
+        await page.evaluate(() =>
+            globalThis.localStorage.setItem(
+                "ontheclock.setup.v1",
+                JSON.stringify({ source: { kind: "sleeper", id: "1180000000000000001" } }),
+            ),
+        );
+        await page.reload();
         const modes = page.getByRole("radio");
         await modes.first().waitFor();
         const cut = await modes.evaluateAll((all) =>
@@ -172,9 +215,11 @@ async function main() {
         );
         if (cut.length > 0) problems.push(`practice: choices cut off: ${cut.join(", ")}`);
         check(
-            (await page.getByRole("radiogroup", { name: "League" }).getByRole("radio").count()) ===
-                3,
-            "practice has its three choices",
+            (await page
+                .getByRole("radiogroup", { name: "Practice with" })
+                .getByRole("radio")
+                .count()) === 2,
+            "practice has its two choices of what to practice with",
         );
         check(
             (await page
@@ -183,12 +228,46 @@ async function main() {
                 .count()) === 2,
             "practice asks who makes the picks",
         );
+        // Windows high contrast marks the chosen tab by its underline; "Increase contrast"
+        // brightens the grey notes (here on any page, with a stand-in tab bar).
+        await page.emulateMedia({ forcedColors: "active", contrast: "more" });
+        await page.goto(`${base}/board/`);
+        const looks = await page.evaluate(() => {
+            const bar = document.createElement("div");
+            bar.className = "ot-tabbar";
+            for (const label of ["a", "b"]) {
+                const button = document.createElement("button");
+                button.textContent = label;
+                if (label === "a") button.setAttribute("aria-pressed", "true");
+                bar.append(button);
+            }
+            document.body.append(bar);
+            const [chosen, other] = [...bar.querySelectorAll("button")].map(
+                (e) => globalThis.getComputedStyle(e).borderBottomColor,
+            );
+            const root = globalThis.getComputedStyle(document.documentElement);
+            return {
+                chosen,
+                other,
+                muted: root.getPropertyValue("--ot-muted"),
+                text2: root.getPropertyValue("--ot-text-2"),
+            };
+        });
+        check(
+            looks.chosen !== looks.other,
+            `with forced colors the chosen tab's underline differs from the others (${looks.chosen} / ${looks.other})`,
+        );
+        check(
+            looks.muted === looks.text2 && looks.muted !== "",
+            `with more contrast the muted text uses the brighter colour (${looks.muted})`,
+        );
         await page.close();
+        problems.push(...(await jumps(browser, base)));
         if (problems.length > 0) {
             for (const line of problems) console.error(line);
             throw new Error(`e2e: ${problems.length} problems with the site frame`);
         }
-        check(true, `${PAGES.length} pages x 3 screens have the one-line header, menu and footer`);
+        check(true, `${PAGES.length} pages x 4 screens have the one-line header, menu and footer`);
     } finally {
         await browser.close();
         server.close();

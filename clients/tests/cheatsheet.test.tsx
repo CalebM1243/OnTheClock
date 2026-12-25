@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/pr
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type {
+  DraftSnapshot,
   AvailabilityReport,
   DraftContext,
   ServedAdvice,
@@ -9,7 +10,8 @@ import type {
 } from "../src/core/api.gen";
 import type { PlayerTag } from "../src/core/tags";
 import { CheatSheetApp, readAtLine, Sheet } from "../src/cheatsheet/CheatSheetApp";
-import { loadSetup } from "../src/site/league-setup";
+import { DEFAULT_SETUP, loadSetup, saveSetup } from "../src/site/league-setup";
+import { loadReady } from "../src/site/ready";
 import {
   cleanSettings,
   cleanSlots,
@@ -27,6 +29,7 @@ import {
 import {
   adpChance,
   myPickNumbers,
+  picksToCome,
   rowsOf,
   shownPerPosition,
   tiersByPosition,
@@ -102,6 +105,35 @@ describe("pick numbers", () => {
   });
   it("reports round and place in the round", () => {
     expect(myPickNumbers(context(), 2)[1]).toEqual({ pickNo: 7, round: 2, roundPick: 3 });
+  });
+});
+
+describe("picks still to come", () => {
+  // Four teams, one keeper each in round 4: picks 13 to 16 are on the board already.
+  const keptAt = [13, 14, 15, 16].map((pickNo) => ({ pickNo }));
+  const board = (extra: Record<string, unknown>) =>
+    ({
+      context: context(),
+      picks: keptAt,
+      picksMade: 4,
+      onTheClock: { pickNo: 1 },
+      ...extra,
+    }) as unknown as DraftSnapshot;
+  const numbers = (extra: Record<string, unknown> = {}) =>
+    picksToCome(board(extra), 1).map((p) => p.pickNo);
+
+  it("keeps the first pick and drops the one a keeper used", () => {
+    expect(numbers()).toEqual([1, 8, 9]);
+  });
+
+  it("drops picks before the one on the clock and picks already made", () => {
+    const made = [1, 2, 3, 4, 5].map((pickNo) => ({ pickNo }));
+    expect(numbers({ picks: made, picksMade: 5, onTheClock: { pickNo: 6 } })).toEqual([8, 9, 16]);
+  });
+
+  it("has every pick before anything is read, and none once the draft is over", () => {
+    expect(numbers({ picks: undefined, onTheClock: null })).toEqual([1, 8, 9, 16]);
+    expect(numbers({ onTheClock: null, status: "complete" })).toEqual([]);
   });
 });
 
@@ -482,23 +514,23 @@ describe("loading", () => {
     const down = fetcher({});
     expect(await loadBoard(server(down.fn), DRAFT)).toMatchObject({
       kind: "problem",
-      message: expect.stringContaining("reach"),
+      message: expect.stringContaining("connect"),
     });
     const odd = fetcher({ "/live": [{ status: 200, body: [] }], "/sheet": [{ status: 404 }] });
     expect(await loadBoard(server(odd.fn), DRAFT)).toMatchObject({ kind: "problem" });
     expect(await loadSleeperSheet(server(odd.fn), DRAFT, 1)).toMatchObject({
       kind: "problem",
-      message: expect.stringContaining("know"),
+      message: expect.stringContaining("can't find"),
     });
     const partial = fetcher({ "/sheet": [{ status: 200, body: { snapshot: {}, advice: {} } }] });
     expect(await loadSleeperSheet(server(partial.fn), DRAFT, 1)).toMatchObject({
       kind: "problem",
-      message: expect.stringContaining("understand"),
+      message: expect.stringContaining("went wrong"),
     });
     const failed = fetcher({ "/sheet": [{ status: 500, body: "<html>" }] });
     expect(await loadSleeperSheet(server(failed.fn), DRAFT, 1)).toEqual({
       kind: "problem",
-      message: "The server couldn't help (error 500).",
+      message: "Something went wrong on our side. Try again in a minute. (500)",
     });
   });
 });
@@ -626,7 +658,7 @@ describe("the page", () => {
       target: { value: DRAFT },
     });
     fireEvent.click(screen.getByText("Find the teams"));
-    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("doesn't know"));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("can't find"));
   });
 
   it("asks for the key when the server wants one", async () => {
@@ -768,6 +800,49 @@ describe("the page from league settings", () => {
     expect(await screen.findByText("12 teams · half PPR · superflex · auction")).toBeTruthy();
   });
 
+  it("keeps what the sheet was printed for, only for a league that was chosen", async () => {
+    const fn: SheetFetch = () =>
+      Promise.resolve({
+        status: 200,
+        json: () =>
+          Promise.resolve({
+            snapshot: auctionSnapshot,
+            advice: auctionAdvice,
+            availability: null,
+            noOddsBecause: "auction drafts are not predicted yet",
+            board: [],
+          }),
+      });
+    vi.stubGlobal("print", vi.fn());
+    const printFor = async (store: ReturnType<typeof memory>): Promise<void> => {
+      render(<CheatSheetApp serverUrl="https://otc.example" storage={store} fetch={fn} />);
+      fireEvent.click(screen.getByText("Make my sheet"));
+      await screen.findByLabelText("Backup draft cheat sheet");
+      fireEvent.click(screen.getByText("Print"));
+      cleanup();
+    };
+    const typed = memory();
+    await printFor(typed);
+    expect(loadReady(typed).printed).toEqual({});
+    const chosen = memory();
+    saveSetup(chosen, {
+      ...loadSetup(chosen),
+      source: { kind: "espn", id: "111" },
+      teams: 12,
+      slot: 7,
+      scoring: "half",
+    });
+    await printFor(chosen);
+    expect(loadReady(chosen).printed["espn:111"]).toMatchObject({
+      spot: 7,
+      teams: 12,
+      scoring: "half",
+      auction: false,
+      lineup: "1qb",
+    });
+    vi.unstubAllGlobals();
+  });
+
   it("offers the ESPN league the extension read, and won't send a lineup with no starters", async () => {
     const kept = [
       {
@@ -813,7 +888,7 @@ describe("the page from league settings", () => {
       });
     render(<CheatSheetApp serverUrl="https://otc.example" storage={memory()} fetch={fn} />);
     fireEvent.click(screen.getByText("Make my sheet"));
-    expect((await screen.findByRole("alert")).textContent).toBe("no projections yet");
+    expect((await screen.findByRole("alert")).textContent).toContain("no projections yet");
   });
 });
 
@@ -885,6 +960,47 @@ describe("when the numbers were read", () => {
     unused.unmount();
     show({ readAt: null });
     expect(screen.queryByText(/FantasyPros/)).toBeNull();
+  });
+});
+
+describe("a draft spot that isn't known", () => {
+  const snapshot = { version: 1, picksMade: 0, context: context() };
+  const body = {
+    snapshot,
+    advice: { advice: { auction: null, advice: { options: [] } }, projections: {} },
+    availability: null,
+    noOddsBecause: null,
+    board: [],
+  };
+  const fn: SheetFetch = () => Promise.resolve({ status: 200, json: () => Promise.resolve(body) });
+
+  it("says so before the sheet is made and on the sheet itself", async () => {
+    const store = memory();
+    saveSetup(store, { ...DEFAULT_SETUP, slot: 0 });
+    render(<CheatSheetApp serverUrl="https://otc.example" storage={store} fetch={fn} />);
+    expect(screen.getByText(/draft spot isn't set .*pick 1/)).toBeTruthy();
+    fireEvent.click(screen.getByText("Make my sheet"));
+    const note = await screen.findByText(
+      /Your draft spot isn't known, so this sheet is for pick 1/,
+    );
+    expect(note.closest("article")).toBeTruthy(); // inside the printed sheet
+  });
+
+  it("says nothing when the spot is known", async () => {
+    const store = memory();
+    saveSetup(store, { ...DEFAULT_SETUP, slot: 3 });
+    render(<CheatSheetApp serverUrl="https://otc.example" storage={store} fetch={fn} />);
+    expect(screen.queryByText(/draft spot isn't set/)).toBeNull();
+    fireEvent.click(screen.getByText("Make my sheet"));
+    await screen.findByLabelText("Backup draft cheat sheet");
+    expect(screen.queryByText(/isn't known, so this sheet/)).toBeNull();
+  });
+
+  it("is not said for an auction, which has no spot", () => {
+    const store = memory();
+    saveSetup(store, { ...DEFAULT_SETUP, slot: 0, auction: true });
+    render(<CheatSheetApp serverUrl="https://otc.example" storage={store} fetch={fn} />);
+    expect(screen.queryByText(/draft spot isn't set/)).toBeNull();
   });
 });
 

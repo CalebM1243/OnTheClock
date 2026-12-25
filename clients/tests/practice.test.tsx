@@ -18,6 +18,7 @@ import {
 } from "../src/practice/load";
 import { DEFAULT_SETUP, saveSetup, SETUP_KEY } from "../src/site/league-setup";
 import { PracticeApp, rememberedDraft } from "../src/practice/PracticeApp";
+import { loadReady } from "../src/site/ready";
 import { NEEDS_HTTPS } from "../src/stats/load";
 
 afterEach(cleanup);
@@ -58,6 +59,8 @@ function state(extra: Partial<PracticeState> = {}): PracticeState {
         name: "Bijan Robinson",
         position: "RB",
         price: null,
+        playerId: null,
+        nflTeam: null,
       },
     ],
     mine: [],
@@ -130,7 +133,9 @@ describe("the practice routes", () => {
     expect(problemFor(401, null)).toMatch(/Sign in/);
     expect(problemFor(404, "x")).toMatch(/ended/);
     expect(problemFor(503, null)).toMatch(/busy/);
-    expect(problemFor(500, null)).toBe("The server answered 500.");
+    expect(problemFor(500, null)).toBe(
+      "Something went wrong on our side. Try again in a minute. (500)",
+    );
   });
 
   it("never sends the key over plain http and survives a network failure", async () => {
@@ -372,7 +377,8 @@ describe("the practice page", () => {
     const start = await screen.findByRole("button", { name: "Start the practice draft" });
     expect((start as HTMLButtonElement).disabled).toBe(false);
     expect(screen.queryByLabelText("Which team is yours?")).toBeNull();
-    expect(seen).toEqual([]);
+    // (The page asks which ESPN leagues were sent; it reads no Sleeper league.)
+    expect(seen.filter((s) => s.url.includes("/leagues/"))).toEqual([]);
   });
 });
 
@@ -637,15 +643,33 @@ describe("practicing an ESPN league", () => {
 
   it("practices with an ESPN league's settings alone when asked", async () => {
     const { fetch, seen } = espnServer();
-    setupPage(fetch, barSetup("22", { teams: 8, slot: 2 }));
+    setupPage(fetch, barSetup("22", { slot: 2 }));
     await screen.findByText(/ESPN league Family/);
     fireEvent.click(screen.getByRole("radio", { name: "Your league's settings" }));
     expect(screen.queryByText(/ESPN league Family/)).toBeNull();
     fireEvent.click(startButton());
     await screen.findByText("You're on the clock.");
     const body = posted(seen);
-    expect(body).toMatchObject({ teams: 8, slot: 2 });
+    expect(body).toMatchObject({ slot: 2 });
     expect(body.espnLeague).toBeUndefined();
+  });
+
+  it("counts a finished practice draft for the ESPN league it was started for", async () => {
+    const done = state({ complete: true, yourTurn: false, clock: null });
+    const { fetch } = server((one) => {
+      if (one.url.endsWith("/espn-leagues")) return { status: 200, body: TWO_ESPN };
+      if (one.url.includes("/players")) return { status: 200, body: { players: PLAYERS } };
+      if (one.url.endsWith("/pick")) return { status: 200, body: done };
+      return { status: 201, body: state() };
+    });
+    const storage = setupPage(fetch, barSetup("22"));
+    await screen.findByText(/ESPN league Family/);
+    fireEvent.click(startButton());
+    await screen.findByText("You're on the clock.");
+    expect(loadReady(storage).practiced).toEqual({});
+    fireEvent.click(await screen.findByRole("button", { name: "Draft Ja'Marr Chase" }));
+    await waitFor(() => expect(Object.keys(loadReady(storage).practiced)).toEqual(["espn:22"]));
+    expect(loadReady(storage).practicing).toEqual({});
   });
 
   it("opens on the Sleeper league in the address even with an ESPN league in the bar", async () => {
@@ -712,7 +736,7 @@ describe("practicing an ESPN league", () => {
   it("says when the leagues can't be read, and practices with the settings meanwhile", async () => {
     const { fetch } = server(() => ({ status: 401, body: {} }));
     setupPage(fetch, barSetup("22"));
-    await screen.findByText(/Sign in first/);
+    await screen.findByText(/Sign in to start your practice draft/);
     await waitFor(() => expect(startButton().disabled).toBe(false));
   });
 
@@ -729,8 +753,10 @@ describe("practicing an ESPN league", () => {
       target: { value: "otc_bad" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Use this key" }));
-    await waitFor(() => expect(screen.queryByText(/Sign in first/)).toBeNull());
-    fireEvent.click(screen.getByRole("button", { name: "Start the practice draft" }));
+    await waitFor(() =>
+      expect(screen.queryByText(/Sign in to start your practice draft/)).toBeNull(),
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Start the practice draft" }));
     await screen.findByText(/That key didn't work/);
     fireEvent.input(screen.getByLabelText("Access key"), { target: { value: "otc_good" } });
     fireEvent.click(screen.getByRole("button", { name: "Use this key" }));
@@ -773,6 +799,8 @@ describe("practicing an ESPN league", () => {
     refuse = false;
     fireEvent.input(screen.getByLabelText("Access key"), { target: { value: "otc_good" } });
     fireEvent.click(screen.getByRole("button", { name: "Use this key" }));
-    await waitFor(() => expect(screen.queryByText(/Sign in first/)).toBeNull());
+    await waitFor(() =>
+      expect(screen.queryByText(/Sign in to start your practice draft/)).toBeNull(),
+    );
   });
 });

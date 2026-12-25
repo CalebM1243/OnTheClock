@@ -3,8 +3,9 @@
  * the last draft, the team per draft). Its own module so the stats page can share the
  * key without loading the draft panel.
  */
-import { ESPN_FEED_ID } from "../core/channel";
+import { ESPN_FEED_ID } from "../core/ids";
 import { draftIdFromInput } from "../core/sleeper";
+import { clearSavedLeague } from "../site/saved-league";
 
 /** A draft worth remembering: a Sleeper draft's number or an ESPN feed id. */
 function followed(text: string): string | null {
@@ -21,6 +22,9 @@ export interface Remembered {
   readonly token: string;
   readonly draftId: string | null;
   readonly slots: Readonly<Record<string, number>>;
+  /** Drafts whose team was found by the page (the saved username's seat), not chosen
+   * by hand: the page looks again when such a draft is opened. Left out when none. */
+  readonly looked?: readonly string[];
 }
 
 const KEY = "ontheclock.dashboard.v1";
@@ -38,11 +42,23 @@ export function loadRemembered(store: TextStore): Remembered {
   }
   if (typeof raw !== "object" || raw === null) return empty;
   const value = raw as Record<string, unknown>;
+  const slots = rememberedSlots(value.slots);
+  const looked = rememberedLooked(value.looked, slots);
   return {
     token: typeof value.token === "string" && value.token.length <= 512 ? value.token : "",
     draftId: typeof value.draftId === "string" ? followed(value.draftId) : null,
-    slots: rememberedSlots(value.slots),
+    slots,
+    ...(looked.length === 0 ? {} : { looked }),
   };
+}
+
+/** The drafts whose team was found by the page: only ones that still have a team. */
+function rememberedLooked(raw: unknown, slots: Readonly<Record<string, number>>): string[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.filter(
+    (id): id is string =>
+      typeof id === "string" && Object.hasOwn(slots, id) && !id.startsWith("espn-"),
+  );
 }
 
 /** The team chosen per draft, as remembered: only real draft ids and board columns. */
@@ -58,9 +74,20 @@ function rememberedSlots(raw: unknown): Record<string, number> {
 }
 
 export function saveRemembered(store: TextStore, remembered: Remembered): void {
+  // A different key than the one saved: whatever league was saved with it goes. Saving no
+  // key (a signed-in person) is not a change of person; sign out and delete clear it.
+  const before = loadRemembered(store).token;
+  if (before !== "" && remembered.token !== "" && before !== remembered.token) {
+    clearSavedLeague(store);
+  }
   const slots = Object.fromEntries(Object.entries(remembered.slots).slice(-MAX_DRAFTS));
+  const looked = rememberedLooked(remembered.looked, slots);
+  const { looked: _all, ...rest } = remembered;
   try {
-    store.setItem(KEY, JSON.stringify({ ...remembered, slots }));
+    store.setItem(
+      KEY,
+      JSON.stringify({ ...rest, slots, ...(looked.length === 0 ? {} : { looked }) }),
+    );
   } catch {
     // Private browsing or a full store: the page works, it just forgets.
   }

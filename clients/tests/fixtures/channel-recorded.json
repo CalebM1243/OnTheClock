@@ -198,6 +198,7 @@
    "modelName": "two",
    "nextPickNo": 2,
    "oddsCorrected": false,
+   "marksWaiting": false,
    "onTheClock": false,
    "opponents": [
     {
@@ -1537,6 +1538,7 @@
    "modelName": "two",
    "nextPickNo": 2,
    "oddsCorrected": false,
+   "marksWaiting": false,
    "onTheClock": true,
    "opponents": [
     {
@@ -2892,6 +2894,7 @@
    "modelName": "two",
    "nextPickNo": 3,
    "oddsCorrected": false,
+   "marksWaiting": false,
    "onTheClock": true,
    "opponents": [
     {

@@ -12,6 +12,9 @@ import type { JSX } from "preact";
 import { useCallback, useState } from "preact/hooks";
 
 import type { OfferOut, OffersOut, Status } from "../core/api.gen";
+import { More } from "./More";
+import { Figure, TeamRow, toneOf } from "./TeamRow";
+import { Swap, teamNumber } from "./TradePieces";
 import type { LeagueFetch, Platform } from "./load";
 import { markTradeOffer, signed, undoTradeOffer } from "./trade-load";
 
@@ -91,7 +94,7 @@ export function MarkButtons(props: {
     <div class="otl-mark">
       <button
         type="button"
-        class="otl-small"
+        class="ot-btn"
         aria-label={`I offered this: ${what}`}
         onClick={() => state.mark(entry, "offered")}
       >
@@ -99,7 +102,8 @@ export function MarkButtons(props: {
       </button>
       <button
         type="button"
-        class="otl-small"
+        class="ot-btn"
+        data-kind="quiet"
         aria-label={`Not interested: ${what}`}
         onClick={() => state.mark(entry, "not_interested")}
       >
@@ -115,10 +119,6 @@ const STATUS_TEXT: Record<Status, string> = {
   refused: "They said no.",
   not_interested: "You weren't interested.",
 };
-
-function names(players: OfferOut["gives"]): string {
-  return players.length === 0 ? "nothing" : players.map((p) => p.name).join(" and ");
-}
 
 function entryOf(o: OfferOut): MarkEntry {
   return {
@@ -142,63 +142,69 @@ export function hasOffers(state: OffersState): boolean {
 
 /** The short list of what the person marked in this league. It shows whether or not the
  * ideas do: an offer still open after the trade deadline still needs its answer. */
-export function OffersPanel(props: {
-  readonly state: OffersState;
-  /** Alone in its own card, so the title is a section heading. */
-  readonly alone?: boolean;
-}): JSX.Element | null {
+export function OffersPanel(props: { readonly state: OffersState }): JSX.Element | null {
   const { state } = props;
-  const Title = props.alone === true ? "h2" : "h3";
   const offers = state.offers;
   if (offers === null || !hasOffers(state)) return null;
   return (
-    <section class="otl-offers" aria-labelledby="otl-offers-title">
-      <Title id="otl-offers-title">Your offers</Title>
-      <p class="otl-note">
-        Only what you tell us: nothing is sent to your league. An offer you made turns into "They
-        accepted" by itself when the trade shows up on both rosters.
-      </p>
+    <section class="ots-card otl-offers" aria-labelledby="otl-offers-title">
+      <h2 id="otl-offers-title">Your offers</h2>
       {state.problem !== null && (
         <p class="otd-problem" role="alert">
           {state.problem}
         </p>
       )}
-      <ul class="otl-ideas">
+      <ul class="otl-offer-list">
         {offers.offers.map((o) => (
-          <li key={o.id} class="otl-trade-side">
-            <p>
-              <strong>{names(o.gives)}</strong> to {o.label} for <strong>{names(o.gets)}</strong>
-            </p>
-            <p class="otl-trade-meta">
-              Week {o.week}. Planned: {signed(o.yourWeekly)} points a week for you,{" "}
-              {signed(o.theirWeekly)} for them. {STATUS_TEXT[o.status]}
-            </p>
-            <div class="otl-mark">
-              {o.status === "offered" && (
-                <>
-                  <button
-                    type="button"
-                    class="otl-small"
-                    onClick={() => state.mark(entryOf(o), "accepted")}
-                  >
-                    They accepted
-                  </button>
-                  <button
-                    type="button"
-                    class="otl-small"
-                    onClick={() => state.mark(entryOf(o), "refused")}
-                  >
-                    They said no
-                  </button>
-                </>
-              )}
-              <button type="button" class="otl-small" onClick={() => state.undo(o.id)}>
-                Undo
-              </button>
-            </div>
-          </li>
+          <Offer key={o.id} offer={o} state={state} />
         ))}
       </ul>
+      <More label="How offers are kept">
+        <p>
+          Only what you tell us: nothing is sent to your league. An offer you made turns into "They
+          accepted" by itself when the trade shows up on both rosters.
+        </p>
+      </More>
     </section>
+  );
+}
+
+/** One marked trade: whom, how it stands, the two sides, and what can still be said. */
+function Offer(props: { readonly offer: OfferOut; readonly state: OffersState }): JSX.Element {
+  const { offer: o, state } = props;
+  return (
+    <li>
+      <div class="otl-half-team">
+        <TeamRow
+          team={teamNumber(o.teamId)}
+          name={o.label}
+          right={
+            <Figure tone={toneOf(o.yourWeekly)} under="a week planned">
+              {signed(o.yourWeekly)}
+            </Figure>
+          }
+        >
+          <span class="otl-team-sub">
+            Week {o.week}. {STATUS_TEXT[o.status]}
+          </span>
+        </TeamRow>
+      </div>
+      <Swap gives={o.gives} gets={o.gets} />
+      <div class="otl-mark">
+        {o.status === "offered" && (
+          <>
+            <button type="button" class="ot-btn" onClick={() => state.mark(entryOf(o), "accepted")}>
+              They accepted
+            </button>
+            <button type="button" class="ot-btn" onClick={() => state.mark(entryOf(o), "refused")}>
+              They said no
+            </button>
+          </>
+        )}
+        <button type="button" class="ot-btn" data-kind="quiet" onClick={() => state.undo(o.id)}>
+          Undo
+        </button>
+      </div>
+    </li>
   );
 }

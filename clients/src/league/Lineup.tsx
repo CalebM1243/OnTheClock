@@ -5,12 +5,15 @@
  * survive the week instead, and every living team's risk. The odds are estimates from
  * projections, and nothing here ever changes a lineup on the platform.
  */
+import { Problem } from "../site/Problem";
+import { Icon } from "../site/Icon";
 import { GoLink, type Go } from "./GoLink";
 import type { JSX } from "preact";
 import { createContext } from "preact";
 import { useContext, useEffect, useState } from "preact/hooks";
 
 import type {
+  AutoSubOut,
   LineupHoleOut,
   LineupLiveOut,
   LineupOut,
@@ -19,14 +22,21 @@ import type {
   LineupSwapOut,
   WaiverAdvice,
 } from "../core/api.gen";
+import { BestLineupTable, range } from "./BestLineup";
+import { MatchupCard } from "./MatchupCard";
+import { Sure } from "./Sure";
+import { Pic, PicturesFrom } from "./pics";
+import { Half, PlayerRow } from "./PlayerRow";
 import { Counted, RainNote, shownPoints } from "./counted";
 import { LINEUP_CSS } from "./lineup.styles";
 import { coverTexts } from "./cover";
 import { loadLineup, type LoadedLineup } from "./lineup-load";
-import { WhatChanged, useNews, whatChanged } from "./what-changed";
+import { WhatChanged, lineupItemHolds, useNews, whatChanged } from "./what-changed";
 import { Freshness, useLiveRead } from "./keep-current";
+import { DEFENDER_HOLE, DEFENDER_SLOTS } from "../core/idp";
 import {
   ageText,
+  canTryAgain,
   loadAdvice,
   loadChoice,
   loadEspnAdvice,
@@ -35,17 +45,20 @@ import {
   type Platform,
 } from "./load";
 import { NoLeague, useChosenLeague } from "./Moves";
+import { isOld } from "./age";
 import { PhoneAlerts } from "./PhoneAlerts";
 import type { LeagueTab, TabProps } from "./types";
 import { Loading } from "./Loading";
+import { About } from "../site/About";
 import { Stale } from "./Stale";
-import { HowSure } from "./HowSure";
 import { NeedsKey } from "./NeedsKey";
 
 /** How long to wait before asking again when the rain forecast was still being read. */
 export const RAIN_RETRY_MS = 4000;
 
 export interface LineupProps {
+  /** Show the small "Phone alerts" link in the heading (the card is below). */
+  readonly alertsLink?: boolean;
   readonly serverUrl: string;
   readonly fetch: LeagueFetch;
   readonly token: string;
@@ -63,34 +76,72 @@ export interface LineupProps {
 interface Pickups {
   /** The Waivers tab's own answer, once read; `null` while it loads or if it can't be read. */
   readonly advice: WaiverAdvice | null;
+  /** "looking": the first request is out; "failed": the latest check was lost (not the same
+   * as "nobody free"); "idle": nothing was asked, or it was answered. A later check while
+   * an answer is held is quiet: it stays "idle" until it fails. */
+  readonly status?: "idle" | "looking" | "failed";
+  /** Asks again after a lost check; absent when a second try would only get the same answer. */
+  readonly again?: (() => void) | undefined;
   readonly open?: (() => void) | undefined;
 }
 const PickupContext = createContext<Pickups>({ advice: null });
 
+interface PickupState {
+  /** What the answer is for: a new league starts from empty. */
+  readonly key: string;
+  readonly advice: WaiverAdvice | null;
+  readonly status: "idle" | "looking" | "failed";
+  readonly retry: boolean;
+}
+
 /** The league's Waivers answer, asked for only when a spot has nobody on the bench to fill
  * it, so every other visit costs nothing. */
-function usePickups(props: LineupProps, loaded: LoadedLineup | null): WaiverAdvice | null {
+function usePickups(props: LineupProps, loaded: LoadedLineup | null): Pickups {
   const { serverUrl, fetch, token, platform, leagueId, username } = props;
-  const [advice, setAdvice] = useState<WaiverAdvice | null>(null);
+  const key = [serverUrl, token, platform, leagueId, username ?? ""].join("\u0000");
+  const [state, setState] = useState<PickupState | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const stuck = loaded?.kind === "ok" && loaded.lineup.holes.some((hole) => hole.fix === null);
   useEffect(() => {
     if (!stuck || (platform === "sleeper" && username === null)) {
-      setAdvice(null);
+      setState(null);
       return undefined;
     }
     let live = true;
+    // A held answer stays on screen while a later check is out: only a first look says so.
+    setState((was) =>
+      was?.key === key && was.advice !== null
+        ? { ...was, status: "idle" }
+        : { key, advice: null, status: "looking", retry: false },
+    );
     const read =
       platform === "espn"
         ? loadEspnAdvice(fetch, serverUrl, token, leagueId)
         : loadAdvice(fetch, serverUrl, token, leagueId, username ?? "");
     void read.then((r) => {
-      if (live && r.kind === "ok") setAdvice(r.advice);
+      if (!live) return;
+      // Any answer but a good one is a check that did not happen, not "nobody is free".
+      setState((was) =>
+        r.kind === "ok"
+          ? { key, advice: r.advice, status: "idle", retry: false }
+          : {
+              key,
+              advice: was?.key === key ? was.advice : null,
+              status: "failed",
+              retry: canTryAgain(r),
+            },
+      );
     });
     return () => {
       live = false;
     };
-  }, [stuck, loaded, fetch, serverUrl, token, platform, leagueId, username]);
-  return advice;
+  }, [stuck, loaded, attempt, key, fetch, serverUrl, token, platform, leagueId, username]);
+  const mine = state?.key === key ? state : null;
+  return {
+    advice: mine?.advice ?? null,
+    status: mine?.status ?? (stuck ? "looking" : "idle"),
+    again: mine?.status === "failed" && mine.retry ? () => setAttempt((n) => n + 1) : undefined,
+  };
 }
 
 export function Lineup(props: LineupProps): JSX.Element {
@@ -103,7 +154,12 @@ export function Lineup(props: LineupProps): JSX.Element {
     replaces: (answer) => answer.kind !== "problem",
   });
   const { loaded, ask, refresh: again } = read;
-  const news = useNews(loaded?.kind === "ok" ? loaded.lineup : null, read.arrivedAt, whatChanged);
+  const news = useNews(
+    loaded?.kind === "ok" ? loaded.lineup : null,
+    read.arrivedAt,
+    whatChanged,
+    lineupItemHolds,
+  );
   const pickups = usePickups(props, loaded);
   // The rain forecast was still being read: ask once more, by itself, in a few seconds.
   const [asked, setAsked] = useState(false);
@@ -124,7 +180,7 @@ export function Lineup(props: LineupProps): JSX.Element {
       clearTimeout(timer);
     };
   }, [pending, asked, props.rainRetryMs, ask, loaded]);
-  if (loaded === null) return <Loading>Working out your lineup…</Loading>;
+  if (loaded === null) return <Loading onAgain={read.restart}>Working out your lineup…</Loading>;
   if (loaded.kind === "needs-key") return <NeedsKey wrongKey={loaded.wrongKey} />;
   if (loaded.kind === "stale")
     return (
@@ -134,21 +190,12 @@ export function Lineup(props: LineupProps): JSX.Element {
       />
     );
   if (loaded.kind !== "ok") {
-    return (
-      <div class="ots-status">
-        <p class="otd-problem" role="alert">
-          {loaded.message}
-        </p>
-        <button type="button" class="ot-btn" onClick={again}>
-          Try again
-        </button>
-      </div>
-    );
+    return <Problem page what="your lineup" message={loaded.message} onRetry={again} />;
   }
   const { onOpenTab } = props;
   const open = onOpenTab === undefined ? undefined : (): void => onOpenTab("waivers");
   return (
-    <PickupContext.Provider value={{ advice: pickups, open }}>
+    <PickupContext.Provider value={{ ...pickups, open }}>
       <LineupView
         lineup={loaded.lineup}
         platform={platform}
@@ -156,8 +203,9 @@ export function Lineup(props: LineupProps): JSX.Element {
         leagueId={leagueId}
         onRefresh={again}
         rainAsked={asked}
+        {...(props.alertsLink === true ? { aside: <AlertsLink /> } : {})}
         notice={<Freshness read={read} what="a newer lineup" />}
-        news={<WhatChanged news={news.news} onDismiss={news.dismiss} />}
+        news={<WhatChanged news={news.news} now={now()} onDismiss={news.dismiss} />}
       />
     </PickupContext.Provider>
   );
@@ -184,66 +232,81 @@ function pointsChange(value: number): string {
   return `${value >= 0 ? "+" : "−"}${Math.abs(value).toFixed(1)} pts`;
 }
 
-/** The likely scores, or "final" once his game is over. "3–12"; with a score below zero,
- * "-4 to 8" so the signs don't run together. */
-function range(player: LineupPlayerOut): string {
-  if (typeof player.scored === "number" && player.low === player.high) return "final";
-  const [a, b] = [player.low.toFixed(0), player.high.toFixed(0)];
-  return a.startsWith("-") || b.startsWith("-") ? `${a} to ${b}` : `${a}–${b}`;
-}
-
-function who(player: LineupPlayerOut): string {
-  const about = [player.position, player.team].filter(Boolean).join(" · ");
-  return about === "" ? player.name : `${player.name} (${about})`;
-}
-
+/** A change as a row with faces: who goes in, who comes out, what it adds, and until when. */
 function Swap(props: {
   readonly swap: LineupSwapOut;
   readonly goal: Goal;
   readonly ranges?: boolean;
+  /** The spot this fills, in place of the player to sit. */
+  readonly hole?: { readonly text: string; readonly player: LineupPlayerOut | null };
+  /** Say until when it can be done. */
+  readonly timed?: boolean;
 }): JSX.Element {
-  const { swap, goal } = props;
-  const line = (label: string, player: LineupPlayerOut): JSX.Element => (
-    <p class="otl-line otl-swapline">
-      <span class="otl-verb">{label}</span>{" "}
-      <span>
-        <strong>{who(player)}</strong>{" "}
-        <span class="otl-proj">{shownPoints(player).toFixed(1)}</span>
-        <Counted player={player} />
-        {props.ranges === true && (
-          <span class="otl-range">
-            {range(player) === "final" ? "final" : `usually ${range(player)}`}
-          </span>
-        )}
-      </span>
-    </p>
+  const { swap, goal, hole } = props;
+  const about = (player: LineupPlayerOut): string => {
+    const points = `${shownPoints(player).toFixed(1)} pts`;
+    if (props.ranges !== true) return points;
+    return `${points}, ${range(player) === "final" ? "final" : `usually ${range(player)}`}`;
+  };
+  const half = (verb: string, player: LineupPlayerOut, out: boolean): JSX.Element => (
+    <Half
+      player={player}
+      points={about(player)}
+      text={
+        <>
+          {verb} {player.name}
+          <Counted player={player} />
+        </>
+      }
+      out={out}
+    />
   );
+  const start = swap.start === null ? null : half("Start", swap.start, false);
+  const second =
+    hole !== undefined ? (
+      <Half player={hole.player} text={hole.text} out />
+    ) : swap.sit !== null ? (
+      half("Sit", swap.sit, start !== null)
+    ) : null;
+  const at = props.timed === true ? deadline([hole?.player ?? null, ...swapPlayers(swap)]) : null;
   return (
-    <>
-      {swap.start !== null && line("Start", swap.start)}
-      {swap.sit !== null && line("Sit", swap.sit)}
-      {swap.moves.map((move) => (
-        <p key={move.player.playerId} class="otl-line otl-swapline">
-          <span class="otl-verb">Move</span>{" "}
-          <span>
-            {move.player.name} to {move.slot.replace("_", " ")}
+    <PlayerRow
+      first={start ?? second ?? <></>}
+      second={start === null ? null : second}
+      by={[
+        ...swap.moves.map((move) => `Move ${move.player.name} to ${move.slot.replace("_", " ")}`),
+        at === null ? (
+          ""
+        ) : (
+          <span class="otl-by-when">
+            <Icon name="clock" size={14} /> Do this before {dayAndTime(at, Date.now())}.
           </span>
-        </p>
-      ))}
-      <p class="otl-effect">
-        {pointsChange(swap.pointsChange)}
-        {swap.oddsChange !== null && ` · ${chanceChange(swap.oddsChange, goal)}`}
-      </p>
-    </>
+        ),
+      ]}
+      points={pointsChange(swap.pointsChange)}
+      span={swap.oddsChange === null ? null : chanceChange(swap.oddsChange, goal)}
+    />
   );
 }
 
-/** "Sun 12:00 PM" in the reader's time zone, "" when unreadable. */
-export function dayAndTime(at: string): string {
+const FAR_AHEAD_MS = 6 * 24 * 60 * 60 * 1000;
+
+/** "Sun 12:00 PM" in the reader's time zone, "" when unreadable. With `now`, a time more
+ * than 6 days ahead names its date too ("Sun, Sep 12, 12:00 PM"): a bare weekday that far
+ * off would read as the nearer one. */
+export function dayAndTime(at: string, now?: number): string {
   const when = new Date(at);
   if (Number.isNaN(when.getTime())) return "";
-  const day = when.toLocaleDateString("en-US", { weekday: "short" });
   const time = when.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+  if (now !== undefined && when.getTime() - now > FAR_AHEAD_MS) {
+    const date = when.toLocaleDateString("en-US", {
+      weekday: "short",
+      month: "short",
+      day: "numeric",
+    });
+    return `${date}, ${time}`;
+  }
+  const day = when.toLocaleDateString("en-US", { weekday: "short" });
   return `${day} ${time}`;
 }
 
@@ -255,11 +318,6 @@ export function deadline(players: readonly (LineupPlayerOut | null)[]): string |
     if (first === null || Date.parse(at) < Date.parse(first)) first = at;
   }
   return first;
-}
-
-function By(props: { readonly players: readonly (LineupPlayerOut | null)[] }): JSX.Element | null {
-  const at = deadline(props.players);
-  return at === null ? null : <p class="otl-window">Do this before {dayAndTime(at)}.</p>;
 }
 
 export function swapPlayers(swap: LineupSwapOut): (LineupPlayerOut | null)[] {
@@ -293,26 +351,41 @@ function HoleItem(props: {
     hole.player === null
       ? `${hole.slot} is empty`
       : `${hole.slot}: ${hole.player.name} (${hole.reason})`;
+  const defender = DEFENDER_SLOTS.includes(hole.slot);
+  if (hole.fix !== null) {
+    return (
+      <li class="otl-swap otl-row otl-hole">
+        <Swap swap={hole.fix} goal={props.goal} hole={{ text: what, player: hole.player }} timed />
+      </li>
+    );
+  }
   return (
     <li class="otl-swap otl-hole">
-      <p class="otl-line">
-        <strong>{what}</strong>
-      </p>
-      {hole.fix === null ? (
+      <div class="otl-row">
+        <PlayerRow first={<Half player={hole.player} text={what} />} />
+      </div>
+      {defender ? (
+        <p class="otl-effect">{DEFENDER_HOLE}</p>
+      ) : (
         <>
           <p class="otl-effect">
             No one on your bench to start there.{cover !== "" && ` ${cover}`}
+            {pickups.status === "looking" && " Looking for a free player…"}
+            {pickups.status === "failed" &&
+              (cover !== ""
+                ? " Couldn't check again, so he may be gone."
+                : " Couldn't check for free players.")}
           </p>
+          {pickups.again !== undefined && (
+            <button type="button" class="ot-btn" onClick={pickups.again}>
+              Try again
+            </button>
+          )}
           {pickups.open !== undefined && (
-            <button type="button" class="ot-btn" onClick={pickups.open}>
+            <button type="button" class="ot-btn" data-wrap="true" onClick={pickups.open}>
               See the pickup on Waivers
             </button>
           )}
-        </>
-      ) : (
-        <>
-          <Swap swap={{ ...hole.fix, sit: null }} goal={props.goal} />
-          <By players={[hole.player, ...swapPlayers(hole.fix)]} />
         </>
       )}
     </li>
@@ -332,8 +405,8 @@ export function standingText(live: LineupLiveOut): string | null {
 /** What the odds leave out when the ESPN read is older than some games. */
 function oddsScope(live: LineupLiveOut | null | undefined): string {
   if (!live) return "";
-  if (live.unscored) return ", leaving out games that began after ESPN was read";
-  return live.ended ? ", as of ESPN's last read (some games have ended since)" : "";
+  if (live.unscored) return "The odds leave out games that began after ESPN was read.";
+  return live.ended ? "The odds are as of ESPN's last read (some games have ended since)." : "";
 }
 
 function Scoreboard(props: { readonly live: LineupLiveOut }): JSX.Element {
@@ -353,27 +426,10 @@ function Scoreboard(props: { readonly live: LineupLiveOut }): JSX.Element {
           aren't counted. Open the league on ESPN on your computer to see them.
         </p>
       )}
-      {live.known && (
-        <p class="otl-score">
-          {live.unscored || live.ended
-            ? `So far, as of ${read === "" ? "ESPN's last read" : read} `
-            : "So far "}
-          <strong>{live.points.toFixed(1)}</strong>
-          {live.opponentPoints !== null && (
-            <>
-              {" "}
-              to <strong>{live.opponentPoints.toFixed(1)}</strong>
-            </>
-          )}
-        </p>
-      )}
       <p class="otl-note">
         Players still to finish: {live.left} of yours
         {live.opponentLeft !== null && `, ${live.opponentLeft} of theirs`}.
       </p>
-      {live.rough && (
-        <p class="otl-note">Games are in progress, so these odds are rough. Refresh to update.</p>
-      )}
     </>
   );
 }
@@ -395,83 +451,58 @@ export function ReadAt(props: {
   );
 }
 
-function AgeLine(props: { readonly age: string; readonly onRefresh: () => void }): JSX.Element {
+/** What the matchup says beyond its bar: why there are no odds, or whom you play against
+ * in a guillotine league. */
+function MatchupNotes(props: { readonly lineup: LineupOut }): JSX.Element | null {
+  const { lineup } = props;
+  const { survive } = lineup;
+  if (survive) return <SurvivalNotes lineup={lineup} survive={survive} />;
+  if (lineup.oddsSet !== null && lineup.oddsBest !== null) return null;
   return (
-    <p class="otl-age">
-      {props.age !== "" && <span>Projections {props.age}</span>}
-      <button type="button" class="otl-refresh" onClick={props.onRefresh}>
-        Refresh
-      </button>
-    </p>
+    <>
+      <p>{lineup.noOdds}</p>
+      {lineup.best.length > 0 && (
+        <p class="otl-note">Your lineup as set projects {lineup.pointsSet.toFixed(1)}.</p>
+      )}
+    </>
   );
 }
 
-function Summary(props: {
+/** The matchup first, with what games have begun to say. */
+function Matchup(props: {
+  readonly aside: JSX.Element | null;
   readonly lineup: LineupOut;
-  readonly platform?: Platform;
   readonly now: number;
-  readonly onRefresh: () => void;
-  readonly rainAsked?: boolean;
-  /** What to say when the lineup shown may be older than it looks (`Freshness`). */
-  readonly notice?: JSX.Element | null;
 }): JSX.Element {
-  const { lineup } = props;
-  const todo = lineup.holes.length + lineup.changes.length > 0;
-  const age = ageText(lineup.projectionsAt, props.now);
-  const sourceLine = weeklySourceText(lineup.weeklySource);
-  // ESPN's lineup is only as new as the extension's last read; its time is this one.
+  const { lineup, now } = props;
+  const changes = lineup.changes.length + lineup.holes.filter((hole) => hole.fix !== null).length;
   return (
-    <section class="ots-card" aria-labelledby="otl-lineup-title">
-      <h2 id="otl-lineup-title">Week {lineup.week} lineup</h2>
-      {props.notice}
-      <HowSure
-        what={{
-          tab: "lineup",
-          platform: props.platform,
-          guillotine: Boolean(lineup.survive),
-          weeklySource: lineup.weeklySource,
-        }}
-      />
-      <ReadAt lineup={lineup} platform={props.platform} />
+    <MatchupCard
+      lineup={lineup}
+      changes={changes}
+      title={`Week ${lineup.week} lineup`}
+      aside={props.aside}
+      scope={oddsScope(lineup.live)}
+    >
+      <MatchupNotes lineup={lineup} />
       {lineup.live && <Scoreboard live={lineup.live} />}
-      {lineup.survive ? (
-        <SurvivalSummary lineup={lineup} survive={lineup.survive} todo={todo} />
-      ) : lineup.oddsSet !== null && lineup.oddsBest !== null ? (
-        <>
-          <p class="otl-odds">
-            <span class="otl-odds-number">{chance(lineup.oddsSet)}</span> to win against{" "}
-            {lineup.opponent}
-            {oddsScope(lineup.live)}
-          </p>
-          {todo && (
-            <p class="otl-odds-after">
-              <strong>{chance(lineup.oddsBest)}</strong> with the changes below
-            </p>
-          )}
-          {lineup.oddsIfTheyFix !== null && (
-            <p class="otl-note">
-              Their lineup has a gap. If they fill it, your chance with{" "}
-              {todo ? "these changes" : "the best lineup below"} is {chance(lineup.oddsIfTheyFix)}.
-            </p>
-          )}
-          <p class="otl-note">
-            Projected {lineup.pointsSet.toFixed(1)} to {(lineup.opponentPoints ?? 0).toFixed(1)}
-          </p>
-        </>
-      ) : (
-        <>
-          <p>{lineup.noOdds}</p>
-          {lineup.best.length > 0 && (
-            <p class="otl-note">Your lineup as set projects {lineup.pointsSet.toFixed(1)}.</p>
-          )}
-        </>
+      {isOld(lineup.projectionsAt, now) && (
+        <p class="otl-note">Projections {ageText(lineup.projectionsAt, now)}.</p>
       )}
+    </MatchupCard>
+  );
+}
+
+/** What to know before acting on the lineup: the server's notes, and a forecast on the way. */
+function Notes(props: { readonly lineup: LineupOut; readonly rainAsked?: boolean }): JSX.Element {
+  const { lineup } = props;
+  return (
+    <div class="otl-notes">
       {lineup.notes.map((note) => (
         <p key={note} class="otl-note">
           {note}
         </p>
       ))}
-      <RainNote players={shownPlayers(lineup)} />
       {lineup.rainPending && (
         <p class="otl-note">
           {props.rainAsked === true
@@ -479,9 +510,46 @@ function Summary(props: {
             : "Still reading the rain forecast. This page will update."}
         </p>
       )}
-      {sourceLine !== "" && <p class="otl-window">{sourceLine}</p>}
-      <AgeLine age={age} onRefresh={props.onRefresh} />
-    </section>
+    </div>
+  );
+}
+
+/** Everything that explains the tab's numbers, each thing once, with Refresh. */
+function AboutLineup(props: {
+  readonly lineup: LineupOut;
+  readonly platform?: Platform;
+  readonly now: number;
+  readonly onRefresh: () => void;
+}): JSX.Element {
+  const { lineup } = props;
+  const source = weeklySourceText(lineup.weeklySource);
+  return (
+    <About age={ageText(lineup.projectionsAt, props.now)}>
+      <p>
+        <button type="button" class="otl-refresh" onClick={props.onRefresh}>
+          Refresh
+        </button>
+      </p>
+      <Sure lineup={lineup} lateBid={null} platform={props.platform} always />
+      <ReadAt lineup={lineup} platform={props.platform} />
+      {source !== "" && <p>{source}</p>}
+      {lineup.closeCalls.length === 0 && noRiskText(lineup) !== null && <p>{noRiskText(lineup)}</p>}
+      {lineup.changes.length > 1 && lineup.changes.some((swap) => swap.moves.length > 0) && (
+        <p>Each change is worked out on its own. The lineup below shows where everyone ends up.</p>
+      )}
+      {lineup.live?.rough && (
+        <p>Games are in progress, so these odds are rough. Refresh to update.</p>
+      )}
+      <RainNote players={shownPlayers(lineup)} />
+      {lineup.best.length > 0 && (
+        <p>
+          Odds and ranges are estimates from this week's projections and how far real scores have
+          landed from them. A range covers 8 weeks in 10. Once a game starts its players are locked
+          and their scores count; refresh for the newest. Handcuff never changes your lineup: make
+          changes on your league's site.
+        </p>
+      )}
+    </About>
   );
 }
 
@@ -489,34 +557,17 @@ function goalOf(lineup: LineupOut): Goal {
   return lineup.survive ? "survival" : "win";
 }
 
-function SurvivalSummary(props: {
+function SurvivalNotes(props: {
   readonly lineup: LineupOut;
   readonly survive: LineupSurviveOut;
-  readonly todo: boolean;
 }): JSX.Element {
-  const { lineup, survive, todo } = props;
+  const { lineup, survive } = props;
   if (survive.teamsLeft < 2) return <p>You're the last team standing.</p>;
   return (
-    <>
-      <p class="otl-odds">
-        <span class="otl-odds-number">{chance(survive.chanceSet)}</span> to survive the week
-      </p>
-      {todo && (
-        <p class="otl-odds-after">
-          <strong>{chance(survive.chanceBest)}</strong> with the changes below
-        </p>
-      )}
-      {survive.chanceIfTheyFix !== null && (
-        <p class="otl-note">
-          Some teams have gaps in their lineups. If they fill them, your chance with{" "}
-          {todo ? "these changes" : "the best lineup below"} is {chance(survive.chanceIfTheyFix)}.
-        </p>
-      )}
-      <p class="otl-note">
-        No opponent: the lowest of {survive.teamsLeft} scores is out. Your lineup as set projects{" "}
-        {lineup.pointsSet.toFixed(1)}.
-      </p>
-    </>
+    <p class="otl-note">
+      No opponent: the lowest of {survive.teamsLeft} scores is out. Your lineup as set projects{" "}
+      {lineup.pointsSet.toFixed(1)}.
+    </p>
   );
 }
 
@@ -528,6 +579,7 @@ function AtRisk(props: { readonly survive: LineupSurviveOut }): JSX.Element {
         Each team's chance of the lowest score this week, with lineups as set now.
       </p>
       <table class="otl-table">
+        <caption class="ot-sr">Each team's chance of going out</caption>
         <thead>
           <tr>
             <th scope="col">Team</th>
@@ -559,6 +611,7 @@ function ToDo(props: { readonly lineup: LineupOut; readonly go?: Go }): JSX.Elem
       {holes.length > 0 && (
         <section
           class={goal === "survival" ? "ots-card otl-danger" : "ots-card"}
+          data-tone={goal === "survival" ? "danger" : undefined}
           aria-labelledby="otl-lineup-holes"
         >
           <h2 id="otl-lineup-holes" tabIndex={-1}>
@@ -579,53 +632,85 @@ function ToDo(props: { readonly lineup: LineupOut; readonly go?: Go }): JSX.Elem
           <h2 id="otl-lineup-changes" tabIndex={-1}>
             Changes to make
           </h2>
-          {changes.length > 1 && changes.some((swap) => swap.moves.length > 0) && (
-            <p class="otl-note">
-              Each change is worked out on its own. The lineup below shows where everyone ends up.
-            </p>
-          )}
           <ul class="otl-swaps">
             {changes.map((swap) => (
-              <li key={`${swap.start?.playerId}-${swap.sit?.playerId}`} class="otl-swap">
-                <Swap swap={swap} goal={goal} />
-                <By players={swapPlayers(swap)} />
+              <li key={`${swap.start?.playerId}-${swap.sit?.playerId}`} class="otl-swap otl-row">
+                <Swap swap={swap} goal={goal} timed />
               </li>
             ))}
           </ul>
+          <GoLink go={props.go} what="lineup" />
         </section>
       )}
-      {(holes.length > 0 || changes.length > 0) && <GoLink go={props.go} what="lineup" />}
+      {holes.length > 0 && changes.length === 0 && <GoLink go={props.go} what="lineup" />}
+      <AutoSubs lineup={props.lineup} />
       {startersKnown && holes.length === 0 && changes.length === 0 && (
-        <p class="ots-card">
-          {props.lineup.fine
-            ? "Your lineup is fine. Changing it would add too few points to matter; see Close calls."
-            : "Your set lineup already has the most projected points."}
+        <p class="ots-card otl-fine">
+          <span class="otl-fine-mark" aria-hidden="true">
+            <Icon name="check" />
+          </span>
+          <span>
+            {props.lineup.fine
+              ? "Your lineup is fine. Changing it would add too few points to matter; see Close calls."
+              : "Your set lineup already has the most projected points."}
+          </span>
         </p>
       )}
     </>
   );
 }
 
-/** No riskier pick. With a lineup called fine, the best one isn't the set one, so no
- * claim that it is also the best chance. */
-function NoRisk(props: { readonly fine: boolean; readonly goal: Goal }): JSX.Element {
-  const aim = props.goal === "survival" ? "survive" : "win";
+/** Sleeper leagues with auto-subs on: whom to name for a Questionable starter. The server
+ * leaves the list out when there is no one to name, so it may be missing. */
+function AutoSubs(props: { readonly lineup: LineupOut }): JSX.Element | null {
+  const pairs: readonly AutoSubOut[] | undefined = props.lineup.autoSubs;
+  if (pairs === undefined || pairs.length === 0) return null;
+  const first = deadline(pairs.map((pair) => ({ ...pair.starter, kickoff: pair.before })));
   return (
-    <p class="ots-card">
-      No riskier pick helps this week
-      {!props.fine && `: the best projected lineup is also your best chance to ${aim}`}.
-    </p>
+    <section class="ots-card" aria-labelledby="otl-lineup-subs">
+      <h2 id="otl-lineup-subs">Auto-subs</h2>
+      <ul class="otl-swaps">
+        {pairs.map((pair) => (
+          <li key={`${pair.starter.playerId}-${pair.sub.playerId}`} class="otl-swap">
+            <p class="otl-line otl-face-line">
+              <Pic player={pair.sub} />
+              <span>
+                Name <strong>{pair.sub.name}</strong> for <strong>{pair.starter.name}</strong>{" "}
+                (Questionable). If he's ruled out, {pair.sub.name} goes in by himself.
+              </span>
+            </p>
+          </li>
+        ))}
+      </ul>
+      <p class="otl-window">
+        Set this in Sleeper's phone app{first === null ? "" : ` before ${dayAndTime(first)}`}. We
+        can't see which subs you've already named.
+      </p>
+    </section>
   );
 }
 
+/** No riskier pick. With a lineup called fine, the best one isn't the set one, so no
+ * claim that it is also the best chance. */
+function noRiskText(lineup: LineupOut): string | null {
+  if (lineup.upside !== null || lineup.best.length === 0 || !hasOdds(lineup)) return null;
+  const aim = goalOf(lineup) === "survival" ? "survive" : "win";
+  return lineup.fine
+    ? "No riskier pick helps this week."
+    : `No riskier pick helps this week: the best projected lineup is also your best chance to ${aim}.`;
+}
+
+/** Whether there is a chance to win, or teams left to outlast. */
+function hasOdds(lineup: LineupOut): boolean {
+  return lineup.survive ? lineup.survive.teamsLeft > 1 : lineup.oddsBest !== null;
+}
+
 function Risk(props: { readonly lineup: LineupOut }): JSX.Element | null {
-  const { upside, oddsBest, survive } = props.lineup;
+  const { upside } = props.lineup;
   const board = props.lineup.live ?? null;
   const standing = board === null ? null : standingText(board);
   const goal = goalOf(props.lineup);
-  const alone = survive ? survive.teamsLeft < 2 : false;
-  if ((!survive && oddsBest === null) || alone) return null;
-  if (upside === null) return <NoRisk fine={props.lineup.fine} goal={goal} />;
+  if (upside === null || !hasOdds(props.lineup)) return null;
   return (
     <section class="ots-card" aria-labelledby="otl-lineup-upside">
       <h2 id="otl-lineup-upside">
@@ -642,8 +727,10 @@ function Risk(props: { readonly lineup: LineupOut }): JSX.Element | null {
               ? "You're ahead on projection, so the steadier player wins more often."
               : "You're behind on projection, so the player with the bigger range wins more often."}
       </p>
-      <div class="otl-swap">
-        <Swap swap={upside.swap} goal={goal} ranges />
+      <div class="otl-lone">
+        <div class="otl-swap otl-row">
+          <Swap swap={upside.swap} goal={goal} ranges />
+        </div>
       </div>
     </section>
   );
@@ -661,29 +748,88 @@ export function LineupView(props: {
   readonly notice?: JSX.Element | null;
   /** The line saying what is new since the last read (`WhatChanged`). */
   readonly news?: JSX.Element | null;
+  /** Small, at the right end of the matchup's heading. */
+  readonly aside?: JSX.Element | null;
 }): JSX.Element {
   const { lineup } = props;
   const go =
     props.platform === undefined || props.leagueId === undefined
       ? undefined
       : { platform: props.platform, leagueId: props.leagueId };
+  const out = lineup.best.length === 0;
+  const busy = lineup.holes.length + lineup.changes.length > 0;
   return (
-    <div class="otl-lineup">
-      <Summary {...props} />
-      {/* No seats: a knocked-out team, with nothing to set. The summary says why. */}
-      {lineup.best.length > 0 && <Advised lineup={lineup} {...(go ? { go } : {})} />}
+    <div class="otl-lineup" data-wide={!out}>
+      {props.notice}
+      <div class="otl-lineup-left">
+        <Matchup lineup={lineup} now={props.now} aside={props.aside ?? null} />
+        {/* No seats: a knocked-out team, with nothing to set. The matchup says why. */}
+        {!out && <ToDo lineup={lineup} {...(go ? { go } : {})} />}
+      </div>
+      {!out && (
+        <div class="otl-lineup-right">
+          <BestLineup lineup={lineup} />
+          {busy && <Lower lineup={lineup} />}
+        </div>
+      )}
+      {/* With nothing to change, the left column has the room. */}
+      {!out && !busy && (
+        <div class="otl-lineup-low">
+          <Lower lineup={lineup} />
+        </div>
+      )}
+      <Notes
+        lineup={lineup}
+        {...(props.rainAsked === undefined ? {} : { rainAsked: props.rainAsked })}
+      />
+      <div class="otl-lineup-about">
+        <AboutLineup
+          lineup={lineup}
+          {...(props.platform ? { platform: props.platform } : {})}
+          now={props.now}
+          onRefresh={props.onRefresh}
+        />
+      </div>
       {props.news}
     </div>
   );
 }
 
-function Advised(props: { readonly lineup: LineupOut; readonly go?: Go }): JSX.Element {
+/** A link to the Phone alerts card below, small enough to sit in the matchup's heading. */
+function AlertsLink(): JSX.Element {
+  return (
+    <button
+      type="button"
+      class="otl-alertlink"
+      onClick={() => {
+        const title = document.getElementById("otl-alerts-title");
+        title?.scrollIntoView({ block: "start" });
+        title?.focus();
+      }}
+    >
+      Phone alerts
+    </button>
+  );
+}
+
+function BestLineup(props: { readonly lineup: LineupOut }): JSX.Element {
+  return (
+    <section class="ots-card otl-best" aria-labelledby="otl-lineup-best">
+      <h2 id="otl-lineup-best" tabIndex={-1}>
+        Best lineup
+      </h2>
+      <BestLineupTable lineup={props.lineup} />
+    </section>
+  );
+}
+
+/** Below the best lineup: the near misses, the riskier pick, and who could go out. */
+function Lower(props: { readonly lineup: LineupOut }): JSX.Element {
   const { lineup } = props;
   const { survive } = lineup;
+  const noRisk = noRiskText(lineup);
   return (
     <>
-      <ToDo lineup={lineup} {...(props.go ? { go: props.go } : {})} />
-      <Risk lineup={lineup} />
       {lineup.closeCalls.length > 0 && (
         <section class="ots-card" aria-labelledby="otl-lineup-close">
           <h2 id="otl-lineup-close">Close calls</h2>
@@ -694,57 +840,16 @@ function Advised(props: { readonly lineup: LineupOut; readonly go?: Go }): JSX.E
           </p>
           <ul class="otl-swaps">
             {lineup.closeCalls.map((swap) => (
-              <li key={`${swap.start?.playerId}-${swap.sit?.playerId}`} class="otl-swap">
+              <li key={`${swap.start?.playerId}-${swap.sit?.playerId}`} class="otl-swap otl-row">
                 <Swap swap={swap} goal={goalOf(lineup)} ranges />
               </li>
             ))}
           </ul>
+          {noRisk !== null && <p class="otl-note">{noRisk}</p>}
         </section>
       )}
+      <Risk lineup={lineup} />
       {survive && survive.teamsLeft > 1 && <AtRisk survive={survive} />}
-      <section class="ots-card" aria-labelledby="otl-lineup-best">
-        <h2 id="otl-lineup-best">Best lineup</h2>
-        <table class="otl-table">
-          <thead>
-            <tr>
-              <th scope="col">Slot and player</th>
-              <th scope="col">Range</th>
-              <th scope="col">Pts</th>
-            </tr>
-          </thead>
-          <tbody>
-            {lineup.best.map((seat, i) => (
-              <tr key={`${seat.slot}-${i}`}>
-                <td>
-                  <span class="otl-slot">{seat.slot.replace("_", " ")}</span>{" "}
-                  {seat.player === null ? "No one to start" : seat.player.name}
-                  {seat.player?.locked === true && (
-                    <span class="otl-locked">
-                      {typeof seat.player.scored === "number"
-                        ? ` locked, ${seat.player.scored.toFixed(1)} so far`
-                        : " locked"}
-                    </span>
-                  )}
-                  {(seat.player?.injury ?? null) !== null && (
-                    <span class="otl-hurt"> {seat.player?.injury}</span>
-                  )}
-                  {seat.player !== null && <Counted player={seat.player} tag={false} />}
-                </td>
-                <td class="num">{seat.player === null ? "–" : range(seat.player)}</td>
-                <td class="num">
-                  {seat.player === null ? "–" : shownPoints(seat.player).toFixed(1)}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <p class="otl-note">
-          Odds and ranges are estimates from this week's projections and how far real scores have
-          landed from them. A range covers 8 weeks in 10. Once a game starts its players are locked
-          and their scores count; refresh for the newest. OnTheClock never changes your lineup: make
-          changes on your league's site.
-        </p>
-      </section>
     </>
   );
 }
@@ -774,6 +879,7 @@ function LineupPanel(props: TabProps): JSX.Element {
         username={username}
         now={now}
         onOpenTab={props.onOpenTab}
+        {...(push ? { alertsLink: true } : {})}
       />
       {push && (
         <PhoneAlerts
@@ -793,6 +899,10 @@ function LineupPanel(props: TabProps): JSX.Element {
 export const lineupTab: LeagueTab = {
   id: "lineup",
   label: "Lineup",
-  panel: (props) => <LineupPanel {...props} />,
+  panel: (props) => (
+    <PicturesFrom platform={props.platform}>
+      <LineupPanel {...props} />
+    </PicturesFrom>
+  ),
   css: LINEUP_CSS,
 };

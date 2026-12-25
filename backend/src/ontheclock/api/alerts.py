@@ -331,7 +331,7 @@ async def send_test(request: Request, device: DeviceName) -> SentOut:
         raise HTTPException(status_code=404, detail="This phone isn't turned on for alerts.")
     payload = json.dumps(
         {
-            "title": "OnTheClock test alert",
+            "title": "Handcuff test alert",
             "body": "Alerts reach this phone.",
             "url": "/app/league/#lineup",
             "tag": "test",

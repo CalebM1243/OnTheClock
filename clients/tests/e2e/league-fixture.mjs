@@ -206,7 +206,7 @@ export function draftReport(extremes = false) {
     const picks = [];
     for (let round = 1; round <= ROUNDS; round += 1)
         for (let k = 0; k < TEAMS; k += 1) {
-            const slot = round % 2 ? k + 1 : TEAMS - k;
+            const seat = round % 2 ? k + 1 : TEAMS - k;
             const pickNo = (round - 1) * TEAMS + k + 1;
             const expected = tenth(Math.max(5, 260 * Math.exp(-pickNo / 45)));
             const swing =
@@ -219,9 +219,9 @@ export function draftReport(extremes = false) {
             const [name, position] = PLAYERS[(pickNo * 7) % PLAYERS.length];
             picks.push({
                 pickNo,
-                slot,
+                slot: pickNo,
                 round,
-                team: slot,
+                team: seat,
                 name: `${name}${pickNo > PLAYERS.length ? ` ${pickNo}` : ""}`,
                 position,
                 amount: null,
@@ -315,7 +315,7 @@ export function powerRankings(extremes = false) {
                 blurb:
                     extremes && r < 2
                         ? "Has won every single week by an enormous margin and keeps climbing the all-play table while the rest of the league watches from far below."
-                        : `Scoring ${tenth(130 - r * 3)} a game, ${r < 6 ? "in" : "out of"} the playoff spots.`,
+                        : `${["Still on top at 131.2 points a game", "Climbs 1 spot", "3 straight weeks above the league median"][r] ?? "Holds at 118.4 points a game"}, ${tenth(Math.abs(12 - r * 2.3))} points a week ${r < 6 ? "above" : "below"} average over the last 3 weeks.`,
             };
         }),
     };
@@ -819,6 +819,8 @@ export function lineupAdvice(extremes = false, guillotine = false, fine = false)
         week: 9,
         team: "Your team",
         opponent: extremes ? "The Extraordinarily Long Team Name Of The Century" : "Gridiron Gurus",
+        teamId: "1",
+        opponentId: "2",
         noOdds: null,
         notes: [],
         startersKnown: true,
@@ -858,6 +860,14 @@ export function lineupAdvice(extremes = false, guillotine = false, fine = false)
             player: slot === "DEF" ? null : player(`Player ${i + 1}`, "WR", 18 - i),
         })),
         projectionsAt: "2026-12-15T12:00:00Z",
+        // A Questionable starter and the bench player to name for him (Sleeper auto-subs).
+        autoSubs: [
+            {
+                starter: player("Marcus Vane", "WR", 12.4, "Questionable"),
+                sub: player("Reid Calloway", "WR", 8.2),
+                before: "2026-12-20T18:00:00Z",
+            },
+        ],
     };
     // Games under way: the score so far, and a starter who is locked.
     if (extremes) {

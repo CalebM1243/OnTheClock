@@ -14,8 +14,9 @@ The table below is the summary, with the PC-side copies.
 |---|---|---|
 | Accounts: name, SHA-256 of the key, created/last seen; for Google sign-in also the email and Google's user id | `accounts.sqlite3` on the Railway volume | No key or session token is ever stored (SHA-256 only). Emails and Google ids sealed with AES-256-GCM (`ONTHECLOCK_DATA_KEY`), each bound to its account; plain until that variable is set |
 | Signed-in sessions (browser cookie or extension) | `accounts.sqlite3` | SHA-256 of the token only; end after 30 days unused, 180 days at most, and at once when the account is disabled, deleted or its email leaves the invite list |
-| Invite list (emails allowed to sign in) | `accounts.sqlite3`; the operator's own emails in `ONTHECLOCK_ADMIN_EMAILS` | Sealed like account emails; shown only on the operator's admin page |
+| Invite list (emails allowed to sign in) | `accounts.sqlite3`; the operator's own emails in `ONTHECLOCK_ADMIN_EMAILS` | Sealed like account emails; shown only on the operator's admin page. With open sign-up (off by default) each new person is added to it; production won't start open without `ONTHECLOCK_DATA_KEY` |
 | Shared league drafts (a private league's past seasons, saved only after a member presses "Share past drafts"; draft-room and scouting reads then refresh them) | `imports.sqlite3` on the Railway volume | Ids are keyed hashes (`ONTHECLOCK_IMPORT_SALT`); each draft sealed with AES-256-GCM (`ONTHECLOCK_DATA_KEY`). Both secrets are Railway variables, never on the volume. A season not read again for 3 years is deleted (`RETENTION`); copies already exported into the training corpus are not, and follow the removal runbook below |
+| Claude connector (`ONTHECLOCK_CONNECTOR`, docs/CONNECTOR.md): connections and their tokens, and the Sleeper username given on the consent page | `connector.sqlite3` on the volume | SHA-256 of tokens only (256 random bits each); the username sealed (AES-256-GCM). Tokens open `/mcp` only and are checked against the account on every call; owner's admin email only; `ONTHECLOCK_CONNECTOR=off` is the kill switch. Pending codes live in memory, 60 seconds, one use |
 | Profile exclusion list (who must not be profiled) | the deploy bundle / PC `~/.ontheclock/profile_exclusions` | Keyed hashes only (profile salt) |
 | Training corpus (crawled public Sleeper drafts), **every copy**: | | Ids are keyed hashes under the corpus salt (`~/.ontheclock/corpus_salt`); never committed to the repository |
 | - the big crawl | PC `data\sleeper-big` | as above |
@@ -99,8 +100,9 @@ linked from the extension's settings, the dashboard and the privacy policy) show
 kept and deletes the account, its sessions, what the server keeps for it
 (`ontheclock/account_data.py`) and their email's invite-list entry, in one go. For
 them, `admin accounts delete <name>` (or the admin page) deletes the account, its
-sessions and what the server keeps for it; also take their email off the invite list on
-the admin page, or they can sign in again and get a new account.
+sessions and what the server keeps for it, and their email's invite-list entry if open
+sign-up wrote it. An entry you wrote yourself stays: take it off on the admin page, or
+they can sign in again and get a new account. While sign-up is open they can anyway.
 
 ## Before anyone else gets access
 
@@ -140,6 +142,11 @@ It is the one place where a client writes into draft state that other people fol
   (`distrust_seconds`). A different auction block is a lie when Sleeper's
   `last_action_at` says nothing happened since, or the fed draft claims a later action
   than Sleeper knows of.
+* **The fed draft and traded picks** are never the board. When they differ from
+  Sleeper's last answer (status, order, settings or a trade), the server reads Sleeper
+  itself at once. One claim is looked into once in 30 s, and each read is paid from the
+  draft's hint allowance (two calls a claim), so a feed that keeps claiming what isn't
+  so costs no more than hints do. The list of traded picks is held to 1,000.
 * **What it costs.** A draft two people watch takes about 54 Sleeper calls a minute
   instead of about 1.4 (docs/CAPACITY.md). Anyone with a key can cause that for a draft
   they know the id of, within their account's draft allowance.
@@ -193,7 +200,7 @@ tool PRs (300-333).
   Prep board notes are sealed on disk with `ONTHECLOCK_DATA_KEY`, at most 500 characters and
   400 players per account. The last ESPN league page reads are too
   (`ontheclock/league_copies.py`, issue #503), so a restart can work them out again; the
-  league id is a keyed hash and the oldest go past 8 MB an account or 50 MB in all.
+  league id is a keyed hash and the oldest of an account go past 8 MB, and past 50 MB in all the account holding the most gives up its oldest.
 * **What the extension sends.** ESPN account ids (SWID), owner ids and member names
   stay in the page: past-season teams are matched to this season's by owner id in the
   page, and the server gets team numbers and team names only. Team names are kept in
@@ -206,9 +213,12 @@ tool PRs (300-333).
   draft.
 * **Logs.** No new log line carries a league id, team, owner or account; validation
   errors name fields, never values.
-* **Pictures.** Player headshots on the trades page load from `a.espncdn.com` and
+* **Pictures.** Player pictures and team logos, on every page that lists players, load from `a.espncdn.com` and
   `sleepercdn.com` only (the dashboard CSP's `img-src`), with no referrer; the privacy
-  notice says so. Addresses are built on the server from player ids.
+  notice says so. Addresses are built on the server or the page from player ids and checked
+  to be plain numbers. `ONTHECLOCK_PLAYER_PICTURES=off` drops both hosts from `img-src`: no
+  picture is requested and every player shows his letters on his team's color. ESPN faces are
+  asked for in their small size (about 8 kB, not 235). The extension never loads pictures.
 * **News links (paid news checks, off by default).** Links are kept only if they are
   http(s), on the server and again in the panel.
 * **The real-league fixture (PR 332).** Its 36 recorded ESPN answers were checked for
@@ -216,7 +226,7 @@ tool PRs (300-333).
   transaction id are replaced, logos are placeholders, and no chat text is present.
   What is left is the league's real moves, lineups and scores with their dates, so a
   member of that league could recognize it; nobody else can tell which league it is.
-* **Accepted for now (invite-only).** Any invited account can make the server read any
+* **Accepted while sign-up is closed (the default).** Any invited account can make the server read any
   public Sleeper league (about 35 to 110 Sleeper calls a read, cached 10 minutes); the
   per-client limit and the background Sleeper share bound it. Revisit before open
   sign-up.
@@ -242,11 +252,8 @@ machine was attacked with two accounts, a signed-in browser session and no key a
   chain (`css-what`), which only ever reads our own pages; later lifted to fixed versions by
   the `overrides` in `clients/package.json`.
 
-Known and accepted while access is invite-only; decide again before open sign-up:
+Known and accepted while sign-up is closed (the default); decide again before turning on open sign-up (`ONTHECLOCK_SIGNUP=open`, [DEPLOY.md](DEPLOY.md#opening-sign-up-to-anyone)):
 
-* **Who is picking.** Anyone with an account who watches a Sleeper draft can say that a
-  team is on autopick or back, and that changes the predictions of everyone watching the
-  same draft on this server. ESPN drafts take it only from the account that started them.
 * **Imported ESPN drafts are believed.** Any account can send past drafts for any league
   id, and the operator's export keeps the newest copy of a season. Nothing trains on them
   today. Before anything does, have the export compare copies from different accounts.
@@ -339,6 +346,18 @@ The merges after PR 835 (through PR 897) were read and tried on a local server.
 * **Copies to the PC** need the admin or models token and take only exact file names.
 * **The draft-night backup** listens on that PC only and runs without accounts or secrets.
 * **Dependencies and secrets.** `pip-audit`, `npm audit` and the secret scan find nothing.
+
+### Fixed for open sign-up: who is picking
+
+What an account says about who is picking for a team (on autopick, or there) used to be
+shared by everyone watching the same draft, so a leaguemate could mark teams wrongly to
+spoil your odds. It is now kept per account and draft (issue #1110): it changes only the
+odds and advice of the account that said it, accounts with the same marks share one
+simulation, at most four different sets are simulated per draft at once, and it is
+dropped with the account. The numbers are constants, not settings (`MAX_WORD_SETS = 4`
+sets per draft, `PRESENCE_PER_ACCOUNT = 8` drafts per account, both in
+`sessions/predictions.py`), so changing either is a deliberate edit. `test_marks_per_account.py` covers two accounts on one Sleeper
+draft and on one ESPN league.
 
 ## Live news checks between picks (money)
 

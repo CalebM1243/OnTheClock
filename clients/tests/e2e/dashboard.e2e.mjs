@@ -10,7 +10,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { chromium } from "playwright-core";
+import { launchBrowser } from "./browser.mjs";
 
 import { standInServer } from "./server.mjs";
 
@@ -87,11 +87,7 @@ async function main() {
     });
     await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
     const serverUrl = `http://127.0.0.1:${server.address().port}`;
-    const executablePath = process.env.OTC_CHROMIUM;
-    const browser = await chromium.launch({
-        headless: true,
-        ...(executablePath ? { executablePath } : {}),
-    });
+    const browser = await launchBrowser();
     try {
         const context = await browser.newContext({
             viewport: { width: 390, height: 844 },
@@ -126,6 +122,14 @@ async function main() {
         page.on("console", (message) => {
             if (message.type() === "error") problems.push(message.text());
         });
+        // The pictures' two servers answer with an empty drawing: nothing leaves the test.
+        await page.route(/^https:\/\/(sleepercdn\.com|a\.espncdn\.com)\//, (route) =>
+            route.fulfill({
+                status: 200,
+                contentType: "image/svg+xml",
+                body: '<svg xmlns="http://www.w3.org/2000/svg"/>',
+            }),
+        );
         const outside = [];
         page.on("request", (request) => {
             if (!request.url().startsWith(serverUrl)) outside.push(request.url());
@@ -196,7 +200,7 @@ async function main() {
         for (let waited = 0; hellos.length < 2 && waited < WAIT; waited += 50) {
             await page.waitForTimeout(50);
         }
-        await page.getByText("You're on the clock").waitFor();
+        await page.locator(".otc-clock-head", { hasText: "You're on the clock" }).waitFor();
         await page.getByLabel("Best pick now").waitFor();
         const second = hellos.at(-1)?.hello;
         check(
@@ -240,6 +244,15 @@ async function main() {
             (await fits(page)) && sideways.whole && sideways.scrolls,
             `on a phone held sideways the advice is not boxed into a strip (${JSON.stringify(sideways)})`,
         );
+        // The panel's pinned clock is there too, and focus is kept from under it.
+        const pinned = await page.evaluate(() => ({
+            sticky: globalThis.getComputedStyle(document.querySelector(".otc-clock")).position,
+            padding: globalThis.getComputedStyle(document.documentElement).scrollPaddingTop,
+        }));
+        check(
+            pinned.sticky === "sticky" && parseFloat(pinned.padding) >= 48,
+            `held sideways the clock is pinned and the page keeps focus clear of it (${JSON.stringify(pinned)})`,
+        );
         await page.setViewportSize({ width: 390, height: 844 });
 
         await page.getByRole("tab", { name: "Who lasts" }).tap();
@@ -266,7 +279,7 @@ async function main() {
 
         // A link that names the draft goes straight to it, for the remembered team.
         await page.goto(`${serverUrl}/?draft=123`);
-        await page.getByText("You're on the clock").waitFor();
+        await page.locator(".otc-clock-head", { hasText: "You're on the clock" }).waitFor();
         check(
             hellos.length === 3 && hellos[2].hello.slot === 2 && hellos[2].hello.token === TOKEN,
             "a link that names the draft follows it at once, as the remembered team",
@@ -311,8 +324,19 @@ async function main() {
                 (await page.evaluate(() => document.documentElement.scrollHeight)) <= 2600,
             "the strategies page uses the remembered key, shows every strategy, fits a phone and is short",
         );
+        // The "How we tested" link opens at its section, which is drawn after the numbers.
+        await page.goto(`${serverUrl}/stats/index.html#how-we-tested`);
+        await page.locator("#how-we-tested").waitFor();
+        await page.waitForFunction(() => {
+            const top = document.getElementById("how-we-tested")?.getBoundingClientRect().top;
+            return top !== undefined && top >= -5 && top < globalThis.innerHeight / 2;
+        });
+        check(
+            await page.evaluate(() => document.activeElement?.id === "how-we-tested"),
+            "the How we tested link scrolls to its section and moves focus there",
+        );
         await page.goto(`${serverUrl}/?draft=123`);
-        await page.getByText("You're on the clock").waitFor();
+        await page.locator(".otc-clock-head", { hasText: "You're on the clock" }).waitFor();
 
         // The settings button goes back to the form.
         await page.getByRole("button", { name: "Settings" }).tap();
@@ -321,9 +345,12 @@ async function main() {
         await page.waitForTimeout(100);
         check((await wakeLocks()) === 0, "back at the form, the screen may sleep again");
 
+        // The privacy page names the two picture servers.
+        const pictures = ["https://sleepercdn.com/", "https://a.espncdn.com/"];
+        const strange = outside.filter((url) => !pictures.some((host) => url.startsWith(host)));
         check(
-            outside.length === 0,
-            `it asked nothing of any other site (${outside.join(", ") || "none"})`,
+            strange.length === 0,
+            `it asked nothing of any other site but player pictures (${strange.join(", ") || "none"})`,
         );
         check(problems.length === 0, `no errors in the page (${problems.join("; ") || "none"})`);
     } finally {

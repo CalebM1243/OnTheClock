@@ -119,7 +119,7 @@ describe("reportView", () => {
     expect(view?.mine?.rank).toBe(1);
     expect(view?.headline).toBe("Grade A · 1st of 12 in the power ranking · 80% playoff odds");
     const lines = view?.shareText.split("\n") ?? [];
-    expect(lines[0]).toBe("Draft report (OnTheClock)");
+    expect(lines[0]).toBe("Draft report (Handcuff)");
     expect(lines).toHaveLength(13);
     expect(lines[1]).toMatch(
       /^1\. .+: A \(wins 57% of weekly matchups, playoffs 80%, title 18%\)$/,

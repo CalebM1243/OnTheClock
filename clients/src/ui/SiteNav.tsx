@@ -8,6 +8,8 @@
 import type { JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
+import { ThemeSwitch, ThemeToggle, THEME_SWITCH_CSS } from "./ThemeSwitch";
+
 export type SitePage =
   | "panel"
   | "practice"
@@ -20,7 +22,8 @@ export type SitePage =
   | "strategies"
   | "cheatsheet"
   | "rewind"
-  | "guide";
+  | "guide"
+  | "account";
 
 export interface SiteLink {
   readonly page: SitePage;
@@ -38,7 +41,7 @@ export interface SiteSection {
 }
 
 /**
- * The menu: five links. Prep and Results are groups of separate pages. Each page keeps
+ * The menu: five page links, then Account set apart (`SITE_ACCOUNT`). Prep and Results are groups of separate pages. Each page keeps
  * its own address and its own code; the header draws a group as a row of links.
  */
 export const SITE_PAGES: readonly SiteSection[] = [
@@ -79,12 +82,15 @@ export const SITE_PAGES: readonly SiteSection[] = [
   },
 ];
 
+/** The last menu link, set apart from the five page links: who you are and your settings.
+ * Not a section: it has no pages of its own to list. */
+export const SITE_ACCOUNT: SiteLink = { page: "account", href: "/app/account/", label: "Account" };
+
 /** The links every page's footer carries: the pages kept out of the menu. One list here,
  * beside `SITE_PAGES`; the plain-HTML pages (guide, privacy, terms) repeat it and a test
  * compares them. */
 export const SITE_FOOTER: readonly { readonly href: string; readonly label: string }[] = [
   { href: "/app/dynasty/", label: "Dynasty trades" },
-  { href: "/app/account/", label: "Account" },
   { href: "/app/privacy/", label: "Privacy" },
   { href: "/app/terms/", label: "Terms" },
 ];
@@ -93,6 +99,7 @@ export const SITE_FOOTER: readonly { readonly href: string; readonly label: stri
 export const ALL_PAGES: readonly SiteLink[] = [
   ...SITE_PAGES.flatMap((section) => section.pages),
   { page: "dynasty", href: "/app/dynasty/", label: "Dynasty trades" },
+  SITE_ACCOUNT,
 ];
 
 /** The menu section a page belongs to (none for Dynasty, the account page and the like). */
@@ -103,32 +110,42 @@ export function sectionOf(page: SitePage | null): SiteSection | null {
 
 /** CSS for the menu; each page adds it to its own styles. */
 export const SITE_NAV_CSS = `
-.ot-sitenav { display: flex; flex-wrap: wrap; gap: 2px; font-size: 14px; max-width: 100%; }
+.ot-sitenav { display: flex; flex-wrap: wrap; gap: 2px; font-size: var(--ot-text-sm); max-width: 100%; }
 .ot-sitenav-list { display: flex; flex-wrap: wrap; gap: 2px; }
-.ot-sitenav a { display: inline-flex; align-items: center; min-height: 40px; padding: 0 10px; border-radius: 8px; color: var(--ot-text-2, #cfd6df); text-decoration: none; font-weight: 500; white-space: nowrap; }
-.ot-sitenav a:hover { color: var(--ot-text, #eef1f5); background: var(--ot-raised, #1d242d); }
-.ot-sitenav a[aria-current="page"] { color: var(--ot-text, #eef1f5); background: var(--ot-raised, #1d242d); font-weight: 650; box-shadow: inset 0 -2px 0 var(--ot-accent, #ffb224); }
-.ot-sitenav a:focus-visible, .ot-sitenav button.ot-sitenav-btn:focus-visible { outline: 2px solid var(--ot-focus, #8ab8ff); outline-offset: -2px; }
+.ot-sitenav a { display: inline-flex; align-items: center; min-height: 40px; padding: 0 10px; border-radius: var(--ot-radius-md); color: var(--ot-text-2, #e4d8c8); text-decoration: none; font-weight: 500; white-space: nowrap; }
+.ot-sitenav a.ot-sitenav-account { margin-left: 10px; position: relative; }
+.ot-sitenav a.ot-sitenav-account::before { content: ""; position: absolute; left: -6px; top: 10px; bottom: 10px; width: 1px; background: var(--ot-line-strong); }
+.ot-sitenav a:hover { color: var(--ot-text, #f8f1e6); background: var(--ot-raised, #33251f); }
+.ot-sitenav a[aria-current="page"] { color: var(--ot-text, #f8f1e6); background: var(--ot-raised, #33251f); font-weight: 650; box-shadow: inset 0 -2px 0 var(--ot-accent, #ffb224); }
+.ot-sitenav a:focus-visible, .ot-sitenav button.ot-sitenav-btn:focus-visible { outline: 2px solid var(--ot-focus, #9cc4ff); outline-offset: -2px; }
 .ot-sitenav button.ot-sitenav-btn { display: none; }
 @media (max-width: 720px) {
   .ot-sitenav { display: contents; }
-  .ot-sitenav button.ot-sitenav-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: auto; height: auto; min-height: 44px; min-width: 44px; padding: 0 14px; margin-left: auto; align-self: center; border: 1px solid var(--ot-line-strong, #3a4552); border-radius: 10px; background: var(--ot-raised, #1d242d); color: var(--ot-text, #eef1f5); font: inherit; font-weight: 600; cursor: pointer; }
-  .ot-sitenav-list { display: none; flex-basis: 100%; flex-direction: column; flex-wrap: nowrap; gap: 2px; }
+  .ot-sitenav button.ot-sitenav-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: auto; height: auto; min-height: 44px; min-width: 44px; padding: 0 14px; margin-left: auto; align-self: center; border: 1px solid var(--ot-line-strong, #3a4552); border-radius: var(--ot-radius-md); background: var(--ot-raised, #33251f); color: var(--ot-text, #f8f1e6); font: inherit; font-weight: 600; cursor: pointer; }
+  .ot-sitenav-list { display: none; flex-basis: 100%; flex-direction: column; flex-wrap: nowrap; gap: var(--ot-space-2, 8px); }
   .ot-sitenav-list.is-open { display: flex; }
   .ot-sitenav-list a { min-height: 44px; padding: 0 12px; }
+  .ot-sitenav-list a.ot-sitenav-account { margin: 6px 0 0; border-top: 1px solid var(--ot-line); border-radius: 0 0 var(--ot-radius-md) var(--ot-radius-md); }
+  .ot-sitenav a.ot-sitenav-account::before { display: none; }
 }
-.ot-sitefoot { display: flex; flex-wrap: wrap; gap: 2px 4px; justify-content: center; margin-top: var(--ot-space-4, 16px); padding-top: var(--ot-space-3, 12px); border-top: 1px solid var(--ot-line, #2a323c); font-size: 14px; }
+.ot-sitefoot { display: flex; flex-wrap: wrap; gap: 2px 4px; justify-content: center; margin-top: var(--ot-space-4, 16px); padding-top: var(--ot-space-3, 12px); border-top: 1px solid var(--ot-line, #2a323c); font-size: var(--ot-text-sm); }
 .ot-sitefoot a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; color: var(--ot-muted, #9aa6b2); text-decoration: none; }
-.ot-sitefoot a:hover { color: var(--ot-text, #eef1f5); }
-.ot-sitefoot a[aria-current="page"] { color: var(--ot-text, #eef1f5); font-weight: 650; }
+/* A phone: all four in one row, or two by two where they do not fit; never one left over. */
+@media (max-width: 520px) { .ot-sitefoot { gap: 2px 0; justify-content: space-between; } .ot-sitefoot a { padding: 0 var(--ot-space-1, 4px); } }
+@media (max-width: 374px) { .ot-sitefoot { display: grid; grid-template-columns: 1fr 1fr; } .ot-sitefoot a { justify-content: center; } }
+.ot-sitefoot a:hover { color: var(--ot-text, #f8f1e6); }
+.ot-sitefoot a[aria-current="page"] { color: var(--ot-text, #f8f1e6); font-weight: 650; }
 @media print { .ot-sitefoot { display: none; } }
-`;
+${THEME_SWITCH_CSS}`;
 
 /** The small footer on every page: the links that are not in the menu. `current` is the
  * footer page you are on, if it is one of them. */
 export function SiteFooter({ current }: { readonly current?: string }): JSX.Element {
   return (
-    <footer class="ot-sitefoot" aria-label="More OnTheClock pages">
+    <footer class="ot-sitefoot" aria-label="More Handcuff pages">
+      <div class="ot-theme-foot">
+        <ThemeSwitch idPrefix="foot" />
+      </div>
       {SITE_FOOTER.map((item) => (
         <a
           key={item.href}
@@ -161,7 +178,7 @@ export function SiteNav({ current }: { readonly current: SitePage | null }): JSX
     return () => document.removeEventListener("keydown", onKey);
   }, [open]);
   return (
-    <nav class="ot-sitenav" aria-label="OnTheClock pages" ref={nav}>
+    <nav class="ot-sitenav" aria-label="Handcuff pages" ref={nav}>
       <button
         type="button"
         class="ot-sitenav-btn"
@@ -178,7 +195,18 @@ export function SiteNav({ current }: { readonly current: SitePage | null }): JSX
             {item.label}
           </a>
         ))}
+        <a
+          href={SITE_ACCOUNT.href}
+          class="ot-sitenav-account"
+          aria-current={current === "account" ? "page" : undefined}
+        >
+          {SITE_ACCOUNT.label}
+        </a>
+        <div class="ot-theme-menu">
+          <ThemeSwitch idPrefix="menu" />
+        </div>
       </div>
+      <ThemeToggle />
     </nav>
   );
 }

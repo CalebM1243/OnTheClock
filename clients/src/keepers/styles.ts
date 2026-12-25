@@ -1,6 +1,6 @@
 /** The keeper page's styles, over the shared site look and the League page's forms. */
 export const KEEPERS_CSS = `
-.otk-fold > summary { min-height: 44px; line-height: 44px; cursor: pointer; font-weight: 600; }
+.otk-fold > summary { font-weight: 600; }
 .otk-fold[open] > summary { margin-bottom: var(--ot-space-2); }
 .otk-fold > p { margin: 0; }
 .otk-grid { display: grid; gap: var(--ot-space-3); grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
@@ -8,19 +8,31 @@ export const KEEPERS_CSS = `
 .otk-grid label, .otk-search label, .otk-list label { display: flex; flex-direction: column; gap: var(--ot-space-1); }
 .otk-grid label { justify-content: flex-end; }
 .otk-hint { color: var(--ot-muted); font-size: var(--ot-text-xs); font-weight: 400; letter-spacing: 0; text-transform: none; }
+.otk-two, .otk-side, .otk-more { display: flex; flex-direction: column; gap: var(--ot-space-4); min-width: 0; }
+.otk-table td small { display: block; white-space: nowrap; }
+.otk-two h2 { font: 700 var(--ot-text-lg)/1.2 var(--ot-font-head); }
+@media (min-width: 900px) { .otk-two { display: grid; grid-template: auto 1fr / minmax(0, 5fr) minmax(0, 6fr); align-items: start; gap: var(--ot-space-4) var(--ot-space-5); } .otk-side { grid-area: 1 / 2 / span 2; position: sticky; top: var(--ot-space-4); } }
 .otk-list { list-style: none; margin: 0 0 var(--ot-space-4); padding: 0; display: flex; flex-direction: column; gap: var(--ot-space-2); }
-.otk-list li { display: grid; grid-template-columns: 1fr auto auto; gap: var(--ot-space-2) var(--ot-space-3); align-items: end; padding: var(--ot-space-3); border-radius: var(--ot-radius-md); background: var(--ot-inset); border: 1px solid var(--ot-line); }
-.otk-list label { width: 110px; font-size: var(--ot-text-xs); }
-.otk-name { font-size: var(--ot-text-base); align-self: center; }
-.otk-name small, .otk-found small, .otk-table small { color: var(--ot-muted); font-size: var(--ot-text-sm); }
-@media (max-width: 640px) { .otk-list li { grid-template-columns: 1fr auto; } .otk-name { grid-column: 1 / -1; } }
+.otk-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto 44px; gap: var(--ot-space-2); align-items: center; padding: 8px 4px 8px 12px; border-radius: var(--ot-radius-md); background: linear-gradient(90deg, color-mix(in srgb, var(--team) 20%, var(--ot-inset)), var(--ot-inset) 62%); }
+.otk-list label { flex-direction: row; align-items: center; gap: 8px; font-size: var(--ot-text-xs); } .otk-list label input { width: 56px; min-width: 0; text-align: center; font-weight: 700; }
+.otk-remove { width: 44px; height: 44px; padding: 0; border: 0; border-radius: var(--ot-radius-md); background: none; color: var(--ot-muted); font-size: var(--ot-text-lg); line-height: 1; cursor: pointer; } .otk-remove:hover { color: var(--ot-text); background: var(--ot-raised); }
+@media (max-width: 520px) { .otk-list label { flex-direction: column; align-items: flex-start; gap: 2px; } }
 .otk-search { display: flex; flex-direction: column; gap: var(--ot-space-2); }
 .otk-found { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.otk-found button { width: 100%; min-height: var(--ot-control); padding: 0 var(--ot-space-4); text-align: left; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-line); background: var(--ot-inset); color: var(--ot-text); }
+.otk-found button { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 56px; padding: 6px 14px 6px 10px; text-align: left; border-radius: var(--ot-radius-md); border: 1px solid transparent; background: var(--ot-inset); color: var(--ot-text); }
 .otk-found button:hover { border-color: var(--ot-accent-line); background: var(--ot-raised); }
+.otk-plus { font: 700 var(--ot-text-xl)/1 var(--ot-font-head); color: var(--ot-link); }
+.otk-kept { list-style: none; margin: var(--ot-space-4) 0 0; padding: 0; display: grid; gap: var(--ot-space-2); }
+.otk-kept li { display: flex; align-items: center; gap: 14px; min-height: 96px; box-sizing: border-box; padding: 14px 16px 14px 14px; border-radius: var(--ot-radius-lg); background: linear-gradient(100deg, color-mix(in srgb, var(--team) 58%, var(--ot-surface)), color-mix(in srgb, var(--team) 12%, var(--ot-surface)) 78%); }
+.otk-kept-who { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 4px; color: var(--ot-text); font-size: var(--ot-text-sm); } .otk-kept-who strong { font: 700 var(--ot-text-xl)/1.05 var(--ot-font-head); overflow-wrap: anywhere; }
+.otk-kept-gain { font: 700 var(--ot-text-display)/1 var(--ot-font-head); font-variant-numeric: tabular-nums; text-align: right; } .otk-kept-gain small { display: block; margin-top: 2px; font: 500 var(--ot-text-xs)/1 var(--ot-font); color: var(--ot-text-2); }
+.otk-bar { display: block; width: 64px; height: 5px; margin: 5px 0 0 auto; border-radius: 2px; background: var(--ot-line); overflow: hidden; } .otk-bar i { display: block; height: 100%; border-radius: 2px; background: var(--ot-good); } .otk-bar[data-below="true"] i { background: var(--ot-bad); }
 .otk-verdict { font-size: var(--ot-text-md); margin: var(--ot-space-4) 0 var(--ot-space-2); }
 .otk-keep { color: var(--ot-good); }
 .otk-caption { text-align: left; color: var(--ot-muted); font-size: var(--ot-text-sm); padding-bottom: 6px; }
 .otk-table th[scope="row"] { font-weight: 600; }
+.otk-table .op-name { overflow-wrap: normal; } @media (max-width: 520px) { .otk-table .op-pic, .otk-table .op-meta { display: none; } }
+@media (max-width: 360px) { .otk-table .otk-bar { display: none; } .otk-table td small { white-space: normal; max-width: 34px; } .otk-table, .otk-table .op-name { font-size: var(--ot-text-xs); } .otk-table th, .otk-table td { padding-right: 4px; padding-left: 0; } .otk-table th[scope="col"] { letter-spacing: 0; } .otk-kept li { gap: 10px; padding: 12px; } .otk-kept .op-pic { --d: 40px; } .otk-kept-who strong { font-size: var(--ot-text-lg); } .otk-kept-gain { font-size: var(--ot-text-title); } }
 .otk-table th.num, .otk-table td.num { text-align: right; }
+@media (forced-colors: active) { .otk-bar { border: 1px solid; } .otk-bar i { forced-color-adjust: none; background: CanvasText !important; } }
 `;

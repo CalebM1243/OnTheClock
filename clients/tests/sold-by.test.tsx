@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { DraftPick } from "../src/core/api.gen";
 import { buildView, soldBy } from "../src/core/view";
 import { Panel } from "../src/ui/Panel";
-import { NOW, demoState } from "./helpers";
+import { NOW, auctionState, demoState } from "./helpers";
 
 afterEach(cleanup);
 
@@ -35,11 +35,14 @@ function sold() {
   const state = structuredClone(demoState({ picksMade: 30 }));
   const snapshot = state.live!.snapshot as unknown as { context: any; picks: any[] };
   snapshot.context.settings.draftType = "auction";
+  // An auction's advice is its value sheet; without one the panel says it can't be read.
+  (state as any).advice = auctionState().advice;
   snapshot.picks[0].auctionAmount = 186;
   snapshot.picks[1].auctionAmount = null;
   snapshot.picks[2].isKeeper = true;
   snapshot.picks[3].auctionAmount = 1;
-  return state;
+  // The demo's advice is a snake draft's; an auction's advice is its value sheet.
+  return { ...state, advice: auctionState().advice };
 }
 
 describe("in the board's list of taken players", () => {

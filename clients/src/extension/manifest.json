@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "OnTheClock",
+  "name": "Handcuff",
   "version": "0.1.2",
   "description": "Live fantasy football draft help on Sleeper and ESPN: who will still be there at your next pick, and who to take now.",
   "minimum_chrome_version": "116",
@@ -28,7 +28,7 @@
     "open_in_tab": true
   },
   "action": {
-    "default_title": "OnTheClock settings",
+    "default_title": "Handcuff settings",
     "default_icon": {
       "16": "icons/icon-16.png",
       "32": "icons/icon-32.png",

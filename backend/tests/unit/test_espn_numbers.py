@@ -368,7 +368,7 @@ def test_with_captures_off_nothing_new_is_kept_and_deleting_still_deletes(tmp_pa
 def test_the_disk_floor_comes_from_the_settings(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    free = SimpleNamespace(free=200_000_000)
+    free = SimpleNamespace(free=200_000_000, total=5_000_000_000)
     monkeypatch.setattr("shutil.disk_usage", lambda _: free)
     server = create_app(settings(tmp_path).model_copy(update={"captures_min_free_mb": 300}))
     server.dependency_overrides[get_game_lines] = Schedule

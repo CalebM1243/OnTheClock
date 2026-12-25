@@ -1,82 +1,147 @@
+/** Off the screen, still read out and still able to hold focus. */
+const UNSEEN =
+  "position: absolute; width: 1px; height: 1px; min-height: 0; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0;";
+
 /** The practice page's own styles (the dashboard's and the panel's come first). */
 export const PRACTICE_CSS = `
 #app:has(.otp-draft), #app:has(.otp-setup-wrap) { height: auto; min-height: 100dvh; }
 .otp-wait { margin: auto; color: var(--ot-muted); }
-.otp-setup-wrap { width: 100%; max-width: 560px; margin: 0 auto; }
+.otp-setup-wrap { width: 100%; max-width: 560px; }
+.otp-setup-wrap > .ots-title { margin-bottom: var(--ot-space-4); }
 .otp-setup { max-width: 560px; }
-.otp-setup-wrap > .otd-setup { padding: var(--ot-space-2) 0 0; }
-.otp-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-.otp-setup select { height: 48px; border-radius: 12px; border: 1px solid var(--ot-line); background: var(--ot-surface); color: var(--ot-text); padding: 0 12px; font: inherit; }
+.otp-setup-wrap > .otd-setup { padding: var(--ot-space-4) 0 0; }
+.otp-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.otp-grid > * { min-width: 0; }
+.otp-grid select { width: 100%; min-width: 0; }
+.otp-setup select { height: 48px; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-field); background: var(--ot-surface); color: var(--ot-text); padding: 0 12px; font: inherit; }
 .otp-setup select:focus-visible { outline: 2px solid var(--ot-link); outline-offset: 2px; }
 .otp-modes { display: flex; align-self: stretch; }
 .otd-setup .otp-modes button { flex: 1 1 auto; min-width: 0; height: auto; min-height: 44px; padding: 0 var(--ot-space-2); border-radius: var(--ot-radius-sm); background: transparent; color: var(--ot-text-2); font-size: var(--ot-text-sm); white-space: nowrap; }
 .otd-setup .otp-modes button[aria-checked="true"] { background: var(--ot-text); color: var(--ot-bg); }
-.otd-setup .otp-secondary, .otp-secondary { height: 44px; border-radius: 12px; border: 1px solid var(--ot-line-strong); background: var(--ot-surface); color: var(--ot-text); font: inherit; font-weight: 600; cursor: pointer; padding: 0 14px; }
+.otd-setup .otp-secondary, .otp-secondary { height: 44px; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-line-strong); background: var(--ot-surface); color: var(--ot-text); font: inherit; font-weight: 600; cursor: pointer; padding: 0 14px; }
 .otp-league { display: flex; flex-direction: column; gap: 14px; }
 .otd-setup button:disabled { opacity: .55; cursor: default; }
-.otp-draft { width: 100%; max-width: 1180px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 480px); gap: 16px; padding: 16px; box-sizing: border-box; align-items: start; }
-.otp-advised { margin: 8px 0 0; }
-.otp-advised button { width: 100%; min-height: 48px; border-radius: 12px; border: 0; background: var(--ot-accent); color: var(--ot-accent-ink); font: inherit; font-weight: 700; cursor: pointer; padding: 0 14px; }
-.otp-advised button:disabled { background: var(--ot-line); color: var(--ot-faint); cursor: default; }
+.otp-setup .otp-about { color: var(--ot-muted); font-size: var(--ot-text-sm); line-height: 1.5; }
+
+/* The draft: the board fills the screen's height and its lists scroll inside it, so whose
+   turn it is, the search box and the button that drafts never leave the screen. */
+.otp-draft { width: 100%; max-width: 1440px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 460px); gap: var(--ot-space-4); padding: max(12px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); box-sizing: border-box; align-items: start; }
+.otp-advised { margin: 0; padding: 8px 12px 0; }
+.otp-advised button { width: 100%; min-height: 52px; border-radius: var(--ot-radius-md); border: 0; background: var(--ot-accent); color: var(--ot-accent-ink); font: inherit; font-size: var(--ot-text-md); font-weight: 700; cursor: pointer; padding: 0 14px; transition: background-color 120ms ease-out; }
+.otp-advised button:hover:not(:disabled) { background: var(--ot-accent-hover); }
+.otp-advised button:disabled { background: var(--ot-raised); color: var(--ot-muted); cursor: default; }
 .otp-advised button:focus-visible { outline: 2px solid var(--ot-text); outline-offset: 2px; }
-.otp-advice { position: sticky; top: 16px; max-height: calc(100dvh - 32px); display: flex; flex-direction: column; min-height: 0; }
-.otp-advice > .otc { border: 1px solid var(--ot-line); border-radius: 16px; flex: 1 1 auto; height: auto; min-height: 0; }
+.otp-advice { position: sticky; top: 12px; height: calc(100dvh - 24px); display: flex; flex-direction: column; min-height: 0; }
+.otp-advice > .otc { border-radius: var(--ot-radius-lg); flex: 1 1 auto; height: auto; min-height: 0; }
 .otp-advice > .otp-advised { flex: 0 0 auto; }
-@media (max-width: 860px) { .otp-draft { grid-template-columns: 1fr; padding: 10px; } .otp-advice { order: -1; position: static; max-height: none; display: block; } .otp-advice > .otc { height: 100%; max-height: 70dvh; } }
-.otp-board { background: var(--ot-inset); border: 1px solid var(--ot-line); border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-.otp-head { display: flex; justify-content: space-between; align-items: center; }
-.otp-head h1 { margin: 0; font-size: 20px; }
-.otp-status { padding: 12px 14px; border-radius: 12px; background: var(--ot-surface); color: var(--ot-text-2); }
-.otp-yours { background: var(--ot-accent-bg); color: var(--ot-accent-text); border: 1px solid var(--ot-accent); }
-.otp-done { background: var(--ot-good-bg); color: var(--ot-good); border: 1px solid var(--ot-good-line); }
-.otp-note { margin: 0; color: var(--ot-muted); font-size: 13px; }
+
+.otp-board { padding: 0; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.otp-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; min-height: 44px; }
+.otp-head h1 { margin: 0; font-family: var(--ot-font-head); font-size: var(--ot-text-title); font-weight: 700; line-height: 1.1; }
+/* Whose turn it is, in one line: the panel's clock is the one amber block that shouts it. */
+.otp-status { margin: 0; min-height: 48px; padding: 12px var(--ot-space-4); box-sizing: border-box; border-radius: var(--ot-radius-lg); background: var(--ot-surface); color: var(--ot-text-2); }
+.otp-yours { background: linear-gradient(100deg, var(--ot-accent-bg), var(--ot-surface) 75%); color: var(--ot-text); }
+.otp-yours strong { color: var(--ot-accent-text); }
+.otp-done { background: var(--ot-good-bg); color: var(--ot-good); }
+.otp-note { margin: 0; color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .otp-filters { display: flex; flex-direction: column; gap: 8px; }
-.otp-filters input { height: 44px; border-radius: 12px; border: 1px solid var(--ot-line); background: var(--ot-surface); color: var(--ot-text); padding: 0 14px; font: inherit; }
-.otp-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.otp-chips button { min-height: 36px; min-width: 44px; border-radius: 18px; border: 1px solid var(--ot-line); background: var(--ot-surface); color: var(--ot-text-2); font: inherit; font-size: 14px; cursor: pointer; }
-.otp-chips button[aria-pressed="true"] { background: var(--ot-accent); color: var(--ot-accent-ink); border-color: var(--ot-accent); font-weight: 700; }
+.otp-filters input { height: 48px; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-field); background: var(--ot-inset); color: var(--ot-text); padding: 0 14px; font: inherit; font-size: var(--ot-text-md); box-sizing: border-box; }
 .otp-players, .otp-picks ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
-.otp-players { max-height: 52dvh; overflow-y: auto; border: 1px solid var(--ot-line); border-radius: 12px; }
-.otp-players li, .otp-picks li { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-bottom: 1px solid var(--ot-line); }
-.otp-players li:last-child, .otp-picks li:last-child { border-bottom: 0; }
-.otp-name { flex: 1; min-width: 0; display: flex; flex-direction: column; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.otp-name small { font-weight: 400; color: var(--ot-muted); font-size: 13px; }
-.otp-pos { min-width: 38px; text-align: center; font-size: 12px; font-weight: 700; border-radius: 6px; padding: 3px 0; background: var(--ot-line); color: var(--ot-text); }
-.otp-pos[data-pos="QB"] { background: #5b2c3a; } .otp-pos[data-pos="RB"] { background: #1f4d3a; } .otp-pos[data-pos="WR"] { background: #1f3f5f; } .otp-pos[data-pos="TE"] { background: #5a4220; } .otp-pos[data-pos="K"], .otp-pos[data-pos="DEF"] { background: #3a3a48; }
-.otp-players button { height: 36px; padding: 0 14px; border-radius: 10px; border: 0; background: var(--ot-accent); color: var(--ot-accent-ink); font: inherit; font-weight: 700; cursor: pointer; }
-.otp-players button:disabled { background: var(--ot-line); color: var(--ot-faint); cursor: default; }
-.otp-players button:focus-visible, .otp-chips button:focus-visible, .otp-secondary:focus-visible, .otp-filters input:focus-visible { outline: 2px solid var(--ot-link); outline-offset: 2px; }
-.otp-picks h2 { margin: 4px 0 6px; font-size: 15px; color: var(--ot-muted); }
-.otp-picks .otp-me { background: var(--ot-accent-bg); }
-@media (pointer: coarse) { .otp-chips button, .otp-players button { min-height: 44px; } }
-.otp-no { min-width: 40px; color: var(--ot-muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.otp-players { max-height: 60dvh; overflow-y: auto; border-radius: var(--ot-radius-lg); background: var(--ot-surface); scrollbar-width: thin; scrollbar-color: var(--ot-line) transparent; }
+.otp-players li, .otp-picks li { display: flex; align-items: center; gap: 12px; border-top: 1px solid var(--ot-line); }
+.otp-players li { flex: none; min-height: 60px; padding: 8px 12px 8px var(--ot-space-4); box-sizing: border-box; }
+.otp-picks li { min-height: 48px; padding: 4px 8px; }
+.otp-draft .op-lead { margin-right: 0; }
+.otp-players li:first-child, .otp-picks li:first-child { border-top: 0; }
+.otp-name { flex: 1; min-width: 0; display: flex; flex-direction: column; font-weight: 650; line-height: 1.3; overflow-wrap: anywhere; }
+.otp-name small { font-weight: 400; color: var(--ot-muted); font-size: var(--ot-text-sm); }
+.otp-name .op-pos { font-size: inherit; }
+.otp-players button { height: 40px; padding: 0 16px; border-radius: var(--ot-radius-md); border: 0; background: var(--ot-raised); color: var(--ot-text); font: inherit; font-size: var(--ot-text-sm); font-weight: 700; cursor: pointer; white-space: nowrap; }
+.otp-players button:hover:not(:disabled) { background: var(--ot-text); color: var(--ot-bg); }
+.otp-players button:disabled { background: transparent; color: var(--ot-faint); font-weight: 500; cursor: default; }
+.otp-players button:focus-visible, .otp-secondary:focus-visible, .otp-filters input:focus-visible { outline: 2px solid var(--ot-link); outline-offset: 2px; }
+.otp-side { display: flex; flex-direction: column; gap: var(--ot-space-4); min-width: 0; }
+.otp-side:empty { display: none; }
+.otp-picks { padding: 12px 8px 8px; border-radius: var(--ot-radius-lg); background: var(--ot-surface); }
+.otp-picks h2 { margin: 0 8px 4px; font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; color: var(--ot-text); }
+.otp-picks[aria-label="Latest picks"] .otp-me { background: var(--ot-accent-bg); border-radius: var(--ot-radius-sm); }
+@media (pointer: coarse) { .otp-players button { min-height: 44px; } }
+.otp-no { min-width: 34px; color: var(--ot-muted); font-size: var(--ot-text-sm); font-variant-numeric: tabular-nums; }
 .otp-empty { color: var(--ot-muted); }
-.otp-auction { display: flex; flex-direction: column; gap: 10px; }
+.otp-auction { display: flex; flex-direction: column; gap: 8px; }
 .otp-money { margin: 0; color: var(--ot-text-2); }
-.otp-money strong { color: var(--ot-accent-text); }
-.otp-block { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; border-radius: 12px; background: var(--ot-accent-bg); border: 1px solid var(--ot-accent); color: var(--ot-accent-text); }
+.otp-money strong { font-family: var(--ot-font-head); font-size: var(--ot-text-lg); color: var(--ot-text); }
+.otp-block { display: flex; flex-direction: column; gap: 12px; padding: var(--ot-space-4); border-radius: var(--ot-radius-lg); background: linear-gradient(100deg, var(--ot-accent-bg), var(--ot-surface) 75%); }
 .otp-block p { margin: 0; }
-.otp-most { display: flex; flex-direction: column; gap: 6px; font-size: 14px; color: var(--ot-text-2); }
-.otp-most input { height: 44px; max-width: 200px; border-radius: 12px; border: 1px solid var(--ot-line); background: var(--ot-surface); color: var(--ot-text); padding: 0 14px; font: inherit; }
+.otp-up { display: flex; align-items: center; gap: 12px; }
+.otp-up p { min-width: 0; display: flex; flex-direction: column; gap: 2px; color: var(--ot-muted); font-size: var(--ot-text-sm); overflow-wrap: anywhere; }
+.otp-up .otp-up-label { font-weight: 700; color: var(--ot-accent-text); }
+.otp-up .otp-up-name { font-size: var(--ot-text-md); font-weight: 700; line-height: 1.25; color: var(--ot-text); }
+.otp-bid { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+.otp-most { display: flex; flex-direction: column; gap: 6px; font-size: var(--ot-text-sm); font-weight: 600; color: var(--ot-text-2); }
+.otp-most input { height: 48px; width: 140px; box-sizing: border-box; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-field); background: var(--ot-inset); color: var(--ot-text); padding: 0 14px; font: inherit; font-size: var(--ot-text-md); }
 .otp-actions { display: flex; gap: 8px; }
-.otp-actions button[type="submit"] { height: 44px; padding: 0 20px; border-radius: 12px; border: 0; background: var(--ot-accent); color: var(--ot-accent-ink); font: inherit; font-weight: 700; cursor: pointer; }
+.otp-actions .otp-secondary { height: 48px; }
+.otp-actions button[type="submit"] { height: 48px; padding: 0 28px; border-radius: var(--ot-radius-md); border: 0; background: var(--ot-accent); color: var(--ot-accent-ink); font: inherit; font-weight: 700; cursor: pointer; }
 .otp-actions button:disabled { opacity: .55; cursor: default; }
 .otp-most input:focus-visible, .otp-actions button:focus-visible { outline: 2px solid var(--ot-link); outline-offset: 2px; }
 .otp-who { display: flex; flex-direction: column; gap: 8px; }
-.otp-restart { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; margin-bottom: 12px; border-radius: 12px; background: var(--ot-accent-bg); border: 1px solid var(--ot-accent); color: var(--ot-accent-text); }
+.otp-restart { display: flex; flex-direction: column; gap: 12px; padding: var(--ot-space-4); margin-bottom: 12px; border-radius: var(--ot-radius-lg); background: linear-gradient(100deg, var(--ot-accent-bg), var(--ot-surface) 75%); color: var(--ot-text); }
 .otp-restart p { margin: 0; }
-.otp-restart button { min-height: 48px; border-radius: 12px; border: 0; background: var(--ot-accent); color: var(--ot-accent-ink); font: inherit; font-weight: 700; cursor: pointer; padding: 0 14px; }
+.otp-restart button { min-height: 48px; border-radius: var(--ot-radius-md); border: 0; background: var(--ot-accent); color: var(--ot-accent-ink); font: inherit; font-weight: 700; cursor: pointer; padding: 0 14px; }
 .otp-enter { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; }
-.otp-enter input { height: 52px; border-radius: 12px; border: 1px solid var(--ot-line-strong); background: var(--ot-surface); color: var(--ot-text); padding: 0 14px; font: inherit; font-size: 18px; min-width: 0; }
-.otp-enter button { height: 52px; padding: 0 18px; border-radius: 12px; border: 0; background: var(--ot-accent); color: var(--ot-accent-ink); font: inherit; font-weight: 700; cursor: pointer; }
-.otp-enter button:disabled { background: var(--ot-line); color: var(--ot-faint); cursor: default; }
+.otp-enter input { height: 52px; box-sizing: border-box; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-field); background: var(--ot-inset); color: var(--ot-text); padding: 0 14px; font: inherit; font-size: var(--ot-text-md); min-width: 0; }
+.otp-enter button { height: 52px; padding: 0 18px; border-radius: var(--ot-radius-md); border: 0; background: var(--ot-text); color: var(--ot-bg); font: inherit; font-weight: 700; cursor: pointer; }
+.otp-enter button:disabled { background: var(--ot-raised); color: var(--ot-faint); cursor: default; }
 .otp-enter input:focus-visible, .otp-enter button:focus-visible, .otp-restart button:focus-visible, .otp-undo button:focus-visible { outline: 2px solid var(--ot-link); outline-offset: 2px; }
-.otp-takes { grid-column: 1 / -1; margin: 0; min-height: 22px; color: var(--ot-text-2); }
-.otp-undo .otp-secondary { width: 100%; }
+.otp-takes { grid-column: 1 / -1; margin: 0; min-height: 22px; font-size: var(--ot-text-sm); color: var(--ot-text-2); }
 .otp-undo .otp-secondary:disabled { opacity: .55; cursor: default; }
 .otp-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .otp-confirm span { flex: 1 1 100%; }
-.otp-confirm button, .otp-restart .otp-quiet { min-height: 44px; border-radius: 12px; border: 1px solid var(--ot-line-strong); background: var(--ot-surface); color: var(--ot-text); font: inherit; font-weight: 600; cursor: pointer; padding: 0 14px; }
+.otp-confirm button, .otp-restart .otp-quiet { min-height: 44px; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-line-strong); background: var(--ot-surface); color: var(--ot-text); font: inherit; font-weight: 600; cursor: pointer; padding: 0 14px; }
 .otp-undo { display: flex; flex-wrap: wrap; gap: 8px; }
 .otp-undo .otp-secondary { flex: 1 1 auto; width: auto; }
+
+/* A computer: the board is as high as the screen, and the list of players takes what is left. */
+@media (min-width: 861px) {
+  .otp-board { height: calc(100dvh - 24px); overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--ot-line) transparent; }
+  .otp-board > * { flex-shrink: 0; }
+  .otp-board > .otp-players { flex: 1 1 auto; min-height: 200px; max-height: none; }
+}
+/* With room to spare the team and the latest picks get their own column, on the left. */
+@media (min-width: 1240px) {
+  .otp-draft:has(.otp-side:not(:empty)) .otp-board { padding-left: 276px; position: relative; overflow-y: hidden; }
+  .otp-side { position: absolute; left: 0; top: 0; width: 260px; max-height: 100%; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--ot-line) transparent; }
+}
+/* The draft is over: nothing left to pick, so the picks take the board's place, beside a wider report. */
+@media (min-width: 861px) {
+  .otp-draft:has(.otp-done) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); max-width: 1240px; }
+  .otp-draft.otp-draft:has(.otp-done) .otp-board { padding-left: 0; overflow-y: auto; }
+  .otp-draft:has(.otp-done) .otp-side { position: static; width: auto; max-height: none; overflow: visible; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); align-items: start; }
+}
+@media (max-width: 860px) {
+  .otp-draft { grid-template-columns: minmax(0, 1fr); padding: env(safe-area-inset-top) env(safe-area-inset-right) max(16px, env(safe-area-inset-bottom)) env(safe-area-inset-left); }
+  .otp-board, .otp-advice { grid-column: 1; grid-row: auto; }
+  .otp-board { padding: 0 12px; }
+  .otp-advice { order: -1; position: static; height: auto; display: block; }
+  .otp-advice > .otc { height: 100%; max-height: 78dvh; border-radius: 0; }
+  /* The title and "New draft" lead the page. They stay after the advice for the keyboard. */
+  .otp-draft:has(#otp-heading) { position: relative; padding-top: calc(60px + env(safe-area-inset-top)); }
+  .otp-draft:has(#otp-heading) .otp-head { position: absolute; top: env(safe-area-inset-top); left: env(safe-area-inset-left); right: env(safe-area-inset-right); z-index: 3; padding: 8px 12px; background: var(--ot-bg); }
+  .otp-draft:has(#otp-heading) .otp-advice > .otc { max-height: 72dvh; }
+  /* A player is up for bids: the bid goes straight under the advice, on the same screen. */
+  .otp-draft.otp-draft:has(.otp-bid) .otp-advice > .otc { max-height: calc(100dvh - 204px); min-height: 380px; }
+  .otp-auction:has(.otp-bid) { order: -1; }
+}
+/* The panel already says it, right beside: whose turn it is, the money, and on a phone who is
+   up for bids. The words stay for a screen reader (and for focus, after a pick), and show
+   again when the panel has lost its connection. */
+.otp-draft:has(.otc-clock:not([data-behind="true"])) #otp-turn { ${UNSEEN} }
+.otp-draft:has(.otc-clock:not([data-behind="true"])):has(.otc-budget) .otp-money { ${UNSEEN} }
+@media (max-width: 860px) {
+  .otp-draft:has(.otc-clock:not([data-behind="true"])):has(.otc-block) :is(.otp-up, .otp-auction > .otp-note) { ${UNSEEN} }
+}
+/* The panel's own short-window rule (it scrolls as one) is for the extension; here the panel sits in a box of limited height and keeps scrolling inside it. */
+@media (max-height: 479px) { .otp-advice > .otc { overflow-y: hidden; } .otp-advice > .otc .otc-main, .otp-advice > .otc .otc-body, .otp-advice > .otc .otc-sheet { flex: 1 1 auto; overflow-y: auto; } }
+@media (prefers-reduced-motion: reduce) { .otp-advised button { transition: none; } }
 `;

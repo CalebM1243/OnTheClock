@@ -183,7 +183,11 @@ minute per IP, which with the default budget (600 a minute, 70% of it for live d
 means 7 drafts followed at once *that the server reads itself*. A draft the extension feeds (it reads
 Sleeper in the person's browser and posts the picks, `POST /sleeper/drafts/<id>/feed`) costs the
 server about 1.4 calls a minute and doesn't count toward the 7 (unless a second person watches
-the same draft: fed data is shown only to the one who fed it); see docs/CAPACITY.md. League, users and rosters load once per draft. Failures
+the same draft: fed data is shown only to the one who fed it); see docs/CAPACITY.md. The extension
+also sends the draft and its traded picks every 30 s, and at once when the draft page hears the draft
+changed; where they differ from what the server has, the server reads Sleeper (from the hint
+allowance). While a draft is paused its picks are read every 15 s, for undone and edited picks.
+League, users and rosters load once per draft. Failures
 back off exponentially (capped at 60 s); two failed polls in a row emit `SourceDegraded` so the UI can
 warn that data is stale.
 
@@ -698,11 +702,17 @@ belief on "never there"; `present` rules autopick out and keeps what the picks s
 his style; `auto` takes the word back. It is applied on top of the belief each time a
 report is worked out (`LogitMixture.hold`), so the belief the picks built keeps running
 underneath and comes back the moment the word is withdrawn. It works with today's
-one-style models too. The prediction service keeps the words by draft: a Sleeper draft
-by its id, an ESPN draft by league and season, because an ESPN draft is followed under a
-feed id that is made anew each time the room is opened (so a page reload keeps the
-words, and two people following the same league's draft share them; an ESPN mock with no
-league id keeps them by feed and loses them on a reload). They are in memory only: a
+one-style models too. The prediction service keeps the words by account and draft: a Sleeper
+draft by its id, an ESPN draft by league and season, because an ESPN draft is followed
+under a feed id that is made anew each time the room is opened (so a page reload keeps
+the words; an ESPN mock with no league id keeps them by feed and loses them on a
+reload). **They are the account's own** (issue #1110): they change only that account's
+odds and advice. Reports are kept per team and per set of words, so accounts that said
+nothing, or the same, share one simulation; at most four different non-empty sets are
+simulated per draft at once, and a fifth sees the shared odds with
+`marks_waiting: true` until a place frees. The operator's shared token and a server
+without accounts have no account and share one set, as before. The `autopick-marks`
+holder drops an account's words with the account. They are in memory only: a
 server restart forgets them. A new word stops a simulation that is under way and tells
 everyone watching. The report for the board is then worked out again, and the advice
 with it: a report is "current" only if it was worked out at this version of the board
@@ -2111,7 +2121,8 @@ bid, and up to five players to nominate.
   for the league's format, the same list a Sleeper room shows and the pick predictions
   read for a team on autopick (`LIST_FIELDS`, read by `sessions/advice.auction_list`).
   A player's share of the spare money (budgets left, less $1
-  for every open spot) falls off as `exp(-adp / (decay x teams x roster spots))`, over
+  for every open spot, of the teams with a spot open: a full team's leftover can buy
+  nothing) falls off as `exp(-adp / (decay x teams x roster spots))`, over
   the players still unsold, with a decay of 0.215, or 0.24 where two quarterbacks can
   start (`price_decay`). The price to beat is what the other teams would pay: their
   spare money per open spot, spread that way, and never more than the most any of them
@@ -2198,6 +2209,9 @@ bid, and up to five players to nominate.
   player who fills one is worth anything, and each at least $1 (the slot has to be
   bought). Without it the simulated auctions ended teams with no kicker: the bench
   players bought with the last spots each looked worth a dollar.
+* *Position limits*: where a Sleeper room holds teams to them and the team is at one,
+  players of that position are worth nothing to it and are not put up (`room_left`, as
+  in snake drafts).
 * *The most to bid* is the worth, no more than the team can bid. In an auction the
   winner pays about the second-highest bid, so bidding up to the worth costs nothing
   when nobody values the player as much.
@@ -2653,7 +2667,7 @@ The League page's tabs, in button order, and the code behind each:
 | What if (standings with and without each trade) | `transactions/whatif.py` | [TRANSACTIONS.md](TRANSACTIONS.md) |
 | Lineup regret (points left on the bench) | `transactions/regret.py` | |
 | Luck (schedule luck) | `luck/` | [LUCK.md](LUCK.md) |
-| Season recap (awards, worked out in the page from the other tabs' data) | `clients/src/league/recap.ts` | |
+| Season recap (awards, worked out in the page from the other tabs' data) | `clients/src/league/recap-text.ts` | |
 | Managers (profiles) | `transactions/profiles.py` | |
 | Playoff odds (week by week) | `playoffodds/`, `api/playoff_odds.py` | [PLAYOFF_ODDS.md](PLAYOFF_ODDS.md) |
 | Draft vs reality (each draft graded on the real season) | `transactions/draft.py`, `api/draft_report.py` | |

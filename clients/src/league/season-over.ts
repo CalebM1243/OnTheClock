@@ -15,6 +15,11 @@ export const SEASON_OVER_START = "This league's season ended after week";
  * once week 1 has been played." Start of `starts_text` in
  * `backend/src/ontheclock/api/look_back.py`; the backend test and clients/tests/espn-starts-once.test.tsx use the same sentence. */
 export const STARTS_START = "This page starts once week";
+/** A league with its playoffs switched off (issue #1229): "This league has no playoffs, so
+ * there are no playoff odds." Start of `NO_PLAYOFFS` in
+ * `backend/src/ontheclock/playoffodds/service.py`. Calm notice, nothing to try again. */
+export const NO_PLAYOFFS_START = "This league has no playoffs";
+
 const MAX_LENGTH = 200;
 
 /** The server's season-over sentence in a 409's JSON, or `null` for any other answer. */
@@ -25,6 +30,17 @@ export function seasonOverSentence(json: unknown): string | null {
 /** The server's "starts once week N has been played" sentence in a 409's JSON, or `null`. */
 export function startsSentence(json: unknown): string | null {
   return plainSentence(json, STARTS_START);
+}
+
+/** The no-playoffs sentence in a 409's JSON, or `null` for any other answer. */
+export function noPlayoffsSentence(json: unknown): string | null {
+  return plainSentence(json, NO_PLAYOFFS_START);
+}
+
+/** A 409 that is nothing to retry yet: the page starts later, or (issue #1293, start of
+ * `TWO_WEEK_ODDS` in `api/playoff_odds.py`) the league has two-week matchups. */
+export function waitingSentence(json: unknown): string | null {
+  return startsSentence(json) ?? plainSentence(json, "Playoff odds are not");
 }
 
 function plainSentence(json: unknown, start: string): string | null {

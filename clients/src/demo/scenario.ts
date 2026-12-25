@@ -432,6 +432,7 @@ export function demoReport(options: DemoOptions): AvailabilityReport {
     playersFromList: 0,
     positionLimits: {},
     oddsCorrected: true,
+    marksWaiting: false,
     history: DEMO_HISTORY,
   };
 }

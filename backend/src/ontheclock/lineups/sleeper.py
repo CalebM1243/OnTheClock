@@ -12,13 +12,14 @@ from typing import Any
 from ontheclock.adapters.errors import NotFoundError, UnexpectedPayloadError
 from ontheclock.adapters.sleeper.seasons import obj
 from ontheclock.inseason.seasons import finite_numbers
-from ontheclock.lineups.espn import GUILLOTINE, KNOCKED_OUT
+from ontheclock.lineups.espn import GUILLOTINE, KNOCKED_OUT, LONG_MATCHUP
 from ontheclock.lineups.league import EMPTY, Knockout, LineupTeam, LineupWeek
+from ontheclock.lineups.subs import valid_max_subs
 from ontheclock.trades.league import TradeLeague, TradeTeam
 from ontheclock.trades.sleeper import sleeper_league
 from ontheclock.waivers.elimination_sleeper import elimination_state, is_guillotine
 from ontheclock.waivers.live import MAX_SEATS, LivePlayer
-from ontheclock.waivers.season_end import sleeper_over
+from ontheclock.waivers.season_end import sleeper_over, two_week_matchup
 from ontheclock.waivers.service import (
     LeagueNotReadyError,
     WaiverService,
@@ -160,6 +161,13 @@ def sleeper_week(
     other = _partner(own, entries)
     opponent = next((t for t in read.teams if other is not None and t.team_id == str(other)), None)
     no_odds = NO_OPPONENT if opponent is None else None
+    settings = finite_numbers(league.get("settings"))
+    if (
+        no_odds is None
+        and not is_guillotine(league)
+        and two_week_matchup(settings, week, len(read.teams))
+    ):
+        no_odds = LONG_MATCHUP  # the projections cover one week of the two
     out = False
     knockout = None
     if is_guillotine(league):
@@ -192,7 +200,16 @@ def sleeper_week(
         knockout=knockout,
         season=_season(league),
         scored=_scored(entries, own, None if opponent is None else opponent.team_id),
+        max_subs=_max_subs(league),
     )
+
+
+def _max_subs(league: Mapping[str, Any]) -> int | None:
+    """Auto-subs, where the league has them on: never a guillotine or best ball league."""
+    settings = league.get("settings")
+    if is_guillotine(league) or not isinstance(settings, Mapping) or settings.get("best_ball"):
+        return None
+    return valid_max_subs(settings)
 
 
 def _season(league: Mapping[str, Any]) -> int:
