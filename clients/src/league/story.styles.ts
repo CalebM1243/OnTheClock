@@ -1,6 +1,6 @@
 /** The Week recap tab's own styles (the cards and buttons come from the shared ones). */
 
-import { WIDE_FROM } from "../site/wide";
+import { TWO_FROM, WIDE_FROM } from "../site/wide";
 
 export const STORY_CSS = `
 .otl-game :is(h3, p) { margin: 0; overflow-wrap: anywhere; }
@@ -15,12 +15,14 @@ export const STORY_CSS = `
 }
 /* One column until there is room for two. The two sides scroll together: both are long. */
 .otw-pair, .otw-col { display: contents; }
-@media ${WIDE_FROM} {
+@media ${TWO_FROM} {
   .otw-pair.ots-beside { display: grid; }
   .otw-pair.ots-beside > :last-child { position: static; }
   .otw-pair.ots-beside > .otw-col { display: flex; flex-direction: column; gap: var(--ot-space-4); min-width: 0; }
   .otw-pair.ots-beside .otw-games { grid-template-columns: 1fr; }
   .otw-pair.ots-beside .otw-games > li:nth-child(2) { border-top: 1px solid var(--ot-line); padding-top: 10px; }
+}
+@media ${WIDE_FROM} {
   /* Next week's games are names alone: two fit beside each other. */
   .otw-pair.ots-beside > .ots-card > .otw-games { grid-template-columns: 1fr 1fr; }
   .otw-pair.ots-beside > .ots-card > .otw-games > li:nth-child(2) { border-top: 0; padding-top: 0; }

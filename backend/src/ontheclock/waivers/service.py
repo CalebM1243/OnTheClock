@@ -120,6 +120,8 @@ NFL_STATE_SECONDS = 5 * 60.0
 MAX_WEEK = 18
 TRANSACTIONS_TTL_SECONDS = 60.0
 TRANSACTIONS_KEPT = 32
+BEST_BALL_KEPT = 1000
+BEST_BALL_READ_SECONDS = 2.0
 _log = logging.getLogger(__name__)
 _SEASON = re.compile(r"\d{4}")
 
@@ -326,6 +328,7 @@ class WaiverService:
         self._trending_lock = asyncio.Lock()
         self._trending_failed: float | None = None
         self._moves_kept: OrderedDict[tuple[str, int], tuple[list[object], float]] = OrderedDict()
+        self._best_ball_kept: OrderedDict[str, bool] = OrderedDict()
         self._weekly = WeeklyStatsStore(client, monotonic=monotonic) if in_season_form else None
         self._weekly_failed: float | None = None
         if wednesday is not None and self._weekly is not None:
@@ -736,6 +739,23 @@ class WaiverService:
             budget_left=None,
             stream_pool=None,
         )
+
+    async def is_best_ball(self, league_id: str) -> bool:
+        """Whether a Sleeper league is best ball (its lineup sets itself). Kept per league
+        (it doesn't change in a season); a slow or failed read is not kept."""
+        kept = self._best_ball_kept.get(league_id)
+        if kept is not None:
+            return kept
+        try:
+            async with asyncio.timeout(BEST_BALL_READ_SECONDS):
+                league = obj(await self._client.get_raw(f"/league/{league_id}"))
+        except Exception:  # the flag only trims wording; the answer stands
+            return False
+        found = bool(finite_numbers(league.get("settings")).get("best_ball"))
+        self._best_ball_kept[league_id] = found
+        while len(self._best_ball_kept) > BEST_BALL_KEPT:
+            self._best_ball_kept.popitem(last=False)
+        return found
 
     async def adds_off(self, league_id: str) -> bool:
         """Whether the league's commissioner has pickups switched off now (it can change any

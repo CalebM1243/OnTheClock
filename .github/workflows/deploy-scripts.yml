@@ -75,6 +75,9 @@ jobs:
       - name: The health check starts its next run only after a real wait
         timeout-minutes: 2
         run: python3 deploy/tests/test_health_chain.py
+      - name: The check of the copied captures finds what is missing or changed
+        timeout-minutes: 2
+        run: python3 deploy/tests/test_captures_copy_check.py
       - name: The deploy script parses
         shell: pwsh
         run: |

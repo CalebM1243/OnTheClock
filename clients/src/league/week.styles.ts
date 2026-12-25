@@ -10,13 +10,23 @@ export const WEEK_CSS = `
   .otl-weekpage[data-wide="true"] > .otl-match { grid-column: 1 / -1; }
 }
 /* The matchup is the page's scoreboard: amber light from your corner, the two scores its one big figure. */
-.otl-match { background: radial-gradient(85% 120% at 0 0, color-mix(in srgb, var(--ot-accent) 18%, transparent), transparent 62%), linear-gradient(var(--ot-raised), var(--ot-surface)); }
+.otl-match { background: radial-gradient(85% 120% at 0 0, color-mix(in srgb, var(--ot-accent) 18%, transparent), transparent 62%), linear-gradient(var(--ot-lead-top), var(--ot-surface)); }
 /* A win is lit; a loss is left plain. Once it is final the loser's score steps back. */
-.otl-match[data-won="true"] { background: conic-gradient(from 200deg at 0 0, transparent 64deg, color-mix(in srgb, var(--ot-accent) 10%, transparent) 64deg 70deg, transparent 70deg 78deg, color-mix(in srgb, var(--ot-accent) 8%, transparent) 78deg 88deg, transparent 88deg), radial-gradient(110% 150% at 0 0, color-mix(in srgb, var(--ot-accent) 46%, transparent), transparent 66%), linear-gradient(var(--ot-raised), var(--ot-surface)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ot-accent-mark) 45%, transparent), var(--ot-lead-shadow); }
-.otl-match[data-won="false"] { background: linear-gradient(var(--ot-raised), var(--ot-surface)); }
+.otl-match[data-won="true"] { background: conic-gradient(from 200deg at 0 0, transparent 64deg, color-mix(in srgb, var(--ot-accent) 10%, transparent) 64deg 70deg, transparent 70deg 78deg, color-mix(in srgb, var(--ot-accent) 8%, transparent) 78deg 88deg, transparent 88deg), radial-gradient(110% 150% at 0 0, color-mix(in srgb, var(--ot-accent) 46%, transparent), transparent 66%), linear-gradient(var(--ot-lead-top), var(--ot-surface)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ot-accent-mark) 45%, transparent), var(--ot-lead-shadow); }
+.otl-match[data-won="false"] { background: linear-gradient(var(--ot-lead-top), var(--ot-surface)); }
 .otl-match[data-won="true"] .otl-mside[data-you="false"] .otl-mside-pts, .otl-match[data-won="false"] .otl-mside[data-you="true"] .otl-mside-pts { color: var(--ot-muted); }
 .otl-match { display: flex; flex-direction: column; gap: var(--ot-space-3); }
 .otl-match p, .otl-match h2 { margin: 0; }
+.otl-match:has(> .otl-seeboth) { position: relative; }
+.ots-frame .otl-seeboth { align-self: flex-end; display: inline-flex; align-items: center; gap: 2px; min-height: 28px; margin: calc(-1 * var(--ot-space-2)) -4px calc(-1 * var(--ot-space-2)) 0; padding: 0; border: 0; background: none; box-shadow: none; color: var(--ot-link); font: inherit; font-size: var(--ot-text-sm); font-weight: 600; cursor: pointer; }
+.ots-frame .otl-seeboth.otl-seeboth:active:not(:disabled) { transform: none; }
+.otl-seeboth::after { content: ""; position: absolute; inset: 0; border-radius: var(--ot-radius-lg); }
+.otl-seeboth:focus-visible { outline: none; }
+.otl-seeboth:focus-visible::after { outline: 2px solid var(--ot-focus); outline-offset: 2px; }
+.otl-seeboth:active::after { background: color-mix(in srgb, var(--ot-text) 6%, transparent); }
+.otl-match:has(> .otl-seeboth) :is(a, button:not(.otl-seeboth)) { position: relative; z-index: 1; }
+.otl-under { display: contents; }
+.otl-under[hidden] { display: none; }
 .otl-match-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ot-space-1) var(--ot-space-3); min-height: 24px; }
 .ots-card .otl-match-week { flex: none; white-space: nowrap; font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; color: var(--ot-text); }
 .otl-match-proj { display: none; color: var(--ot-muted); font-size: var(--ot-text-sm); font-weight: 600; }
@@ -155,7 +165,7 @@ export const WEEK_CSS = `
 .ots-card .otl-gone-teams { list-style: none; margin: 0; padding: 0; width: 100%; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--ot-space-2) var(--ot-space-4); }
 .otl-gone-teams li { display: flex; align-items: center; gap: var(--ot-space-2); min-width: 0; overflow-wrap: anywhere; }
 .otl-shapes { animation: otl-appear .15s .2s both; }
-.otl-shapes i { animation: otl-shapes 1.6s ease-in-out infinite; display: block; background: var(--ot-raised); border-radius: var(--ot-radius-sm); }
+.otl-shapes i { animation: otl-shapes 1.6s ease-in-out infinite; display: block; background: var(--ot-waiting); border-radius: var(--ot-radius-sm); }
 .otl-shapes .otl-shape-face { flex: none; width: 40px; height: 40px; border-radius: 50%; }
 .otl-match.otl-shapes .otl-shape-face { width: 64px; height: 64px; }
 .otl-shape-row { display: flex; align-items: center; gap: var(--ot-space-3); min-height: 64px; }
@@ -180,5 +190,8 @@ export const WEEK_CSS = `
   .otl-mside-name { font-size: var(--ot-text-md); }
   .ots-card.otl-match > .otl-odds-line strong { display: block; margin: 0 0 var(--ot-space-1); font-size: var(--ot-text-display); }
   .ots-card.otl-match[data-stage="final"] > .otl-odds-line strong { font-size: var(--ot-text-big); }
+  .otl-match:has(> .otl-seeboth) > .otl-odds-line:not(:has(~ .otl-left)) { grid-row-end: auto; }
+  .otl-match:has(> .otl-seeboth) > .otl-left { padding-right: 148px; }
+  .ots-frame .otl-match > .otl-seeboth { grid-area: 3 / 2; justify-self: end; margin: 0; }
 }
 `;

@@ -7,7 +7,7 @@ import asyncio
 import re
 import time
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from ontheclock.adapters.errors import (
@@ -25,6 +25,7 @@ from ontheclock.inseason.seasons import LeagueSeason
 from ontheclock.luck.compute import Standing, luck_of
 from ontheclock.story.facts import story_of
 from ontheclock.transactions.draft import DraftCard, grade_draft, picks_of
+from ontheclock.transactions.extras import extras_of
 from ontheclock.transactions.grade import grade_season
 from ontheclock.transactions.regret import regret_of
 from ontheclock.transactions.report import Card, card_of
@@ -192,6 +193,8 @@ class TransactionService:
             knockout=sleeper_knockout(league_season),
             long_matchups=sleeper_long_matchups(league_season.settings, league_season.teams),
         )
+        if league_season.best_ball:
+            regret = replace(regret, best_ball=True)
         if len(self._drafts) >= MAX_KEPT:
             self._drafts.pop(next(iter(self._drafts)))
         self._drafts[league_id] = graded
@@ -206,6 +209,7 @@ class TransactionService:
             luck=luck_of(schedule, _standings(league_season)),
             regret=regret,
             story=story,
+            extras=extras_of(league_season),
         )
 
     async def _week(self, league_id: str, kind: str, number: int, league: Any, state: Any) -> Any:

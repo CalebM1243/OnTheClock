@@ -5,7 +5,8 @@ export const CHEATSHEET_CSS = `
 @media (max-width: 640px) { .otl-form { grid-template-columns: 1fr; } }
 .cs-head button { min-height: var(--ot-control); padding: 0 var(--ot-space-4); border-radius: var(--ot-radius-md); border: 0; background: var(--ot-accent); color: var(--ot-accent-ink); font-weight: 700; cursor: pointer; }
 .cs-spot-line { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-weight: 600; }
-.cs-spot-line label { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+/* On the white sheet in dark mode too, so the sheet's own ink, not the page's label color. */
+.cs-spot-line label { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: inherit; }
 .cs-spot-line select { min-height: var(--ot-control); max-width: 100%; }
 .cs-modes { margin-bottom: var(--ot-space-3); } @media (max-width: 520px) { .cs-modes { display: grid; } }
 .cs-modes button { white-space: normal; min-width: 0; padding: var(--ot-space-1) var(--ot-space-3); }
@@ -55,6 +56,8 @@ export const CHEATSHEET_CSS = `
 .cs-windows caption { text-align: left; font-weight: 700; font-size: 13px; margin-bottom: 2px; }
 .ots-frame .cs-windows th, .ots-frame .cs-windows td { color: #111; background: none; white-space: normal; font-weight: 400; font-size: 12px; text-transform: none; letter-spacing: 0; border: 1px solid #888; padding: 2px 5px; text-align: left; vertical-align: top; }
 .ots-frame .cs-windows th[scope=row] { font-weight: 700; }
+/* Not the page's own color for the row under the pointer: dark, with the sheet's black on it. */
+.cs-windows tbody tr:hover { background: none; }
 .cs-pick { white-space: nowrap; }
 .cs-take { display: block; font-weight: 600; }
 .cs-rough { margin-left: 2px; color: #555; font-weight: 700; }

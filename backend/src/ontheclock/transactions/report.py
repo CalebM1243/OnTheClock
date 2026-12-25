@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 
 from ontheclock.luck.compute import LuckTable
 from ontheclock.story.facts import StoryBook
+from ontheclock.transactions.extras import Extras, move_key
 from ontheclock.transactions.grade import MoveGrade, MoveKind, Report, SeasonData, TeamTotal
 from ontheclock.transactions.profiles import Profile, profiles_of
 from ontheclock.transactions.regret import RegretCard
@@ -51,6 +52,10 @@ class CardMove:
     sides: tuple[CardSide, ...]
     winner: int | None
     swing: float
+    picks: int = 0
+    """Draft picks that changed hands too (not in the points)."""
+    money: bool = False
+    """Waiver money changed hands too."""
 
 
 @dataclass(frozen=True)
@@ -71,6 +76,8 @@ class Card:
     """Schedule luck of the regular season (:mod:`ontheclock.luck.compute`)."""
     story: StoryBook | None = None
     """The facts of every finished week (:mod:`ontheclock.story.facts`)."""
+    ungraded_trades: int = 0
+    """Completed trades with no grade (picks or money only, or three teams or more)."""
 
 
 def card_of(
@@ -85,10 +92,12 @@ def card_of(
     *,
     luck: LuckTable | None = None,
     story: StoryBook | None = None,
+    extras: Extras | None = None,
 ) -> Card:
+    extras = extras or Extras()
     moves = tuple(
         sorted(
-            (_move(grade, names, about) for grade in report.grades),
+            (_move(grade, names, about, extras) for grade in report.grades),
             key=lambda m: (-abs(m.swing), m.week),
         )
     )
@@ -103,6 +112,7 @@ def card_of(
         regret,
         luck=luck,
         story=story,
+        ungraded_trades=extras.ungraded,
     )
 
 
@@ -110,6 +120,7 @@ def _move(
     grade: MoveGrade,
     names: Mapping[str, str],
     about: Callable[[str], tuple[str | None, str | None]],
+    extras: Extras,
 ) -> CardMove:
     sides = []
     for side, graded in zip(grade.move.sides, grade.sides, strict=True):
@@ -130,7 +141,13 @@ def _move(
             )
         )
     return CardMove(
-        grade.move.kind, grade.move.week, tuple(sides), grade.winner, round(grade.swing, 1)
+        grade.move.kind,
+        grade.move.week,
+        tuple(sides),
+        grade.winner,
+        round(grade.swing, 1),
+        grade.move.picks,
+        move_key(grade.move) in extras.money,
     )
 
 

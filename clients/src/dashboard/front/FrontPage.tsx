@@ -556,6 +556,17 @@ body:has(.otf) { background: radial-gradient(90% 520px at 0 0, color-mix(in srgb
 .otf-facts { padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .otf-links { display: flex; flex-wrap: wrap; gap: 4px 6px; }
 .otf-links a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 10px 0 0; font-size: var(--ot-text-base); }
+/* An iPad, or a phone held sideways: the frame is as wide as on the other pages and the cards stand in two columns, the odd one out across the full width. */
+@media (min-width: 700px) and (max-width: 899px) {
+  .otf { max-width: 1080px; padding: 32px 32px 48px; }
+  .otf-intro { max-width: 560px; }
+  .otf-actions { flex-direction: row; } .otf-actions > a { flex: 1; }
+  .otf-covers ul.otf-shows { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .otf-show:last-child { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; align-items: center; column-gap: 32px; }
+  .otf-covers .otf-more { display: grid; grid-template-columns: 1fr 1fr; column-gap: 32px; }
+  .otf-more li:nth-child(2) { border-top: 0; }
+  .otf-more li:last-child { grid-column: 1 / -1; }
+}
 @media (min-width: 900px) {
   .otf { max-width: 1120px; display: grid; grid-template-columns: 1fr 390px; column-gap: 72px; row-gap: 28px; grid-template-rows: auto 1fr; align-content: start; align-self: flex-start; padding: 64px 32px 56px; }
   .otf > * { order: 0; }
