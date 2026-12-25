@@ -66,6 +66,7 @@ from ontheclock.sessions.sheet import SHEET_SLOTS
 from ontheclock.trades.espn import espn_trade_league
 from ontheclock.trades.store import get_trade_store_of
 from ontheclock.waivers.addable import Add, add_now_first, espn_claim_runs, look_again
+from ontheclock.waivers.counted import CountedMove
 from ontheclock.waivers.elimination import (
     GuillotineView,
     guillotine_view,
@@ -151,7 +152,7 @@ class WaiverMove(DomainModel):
     add: WaiverPlayer
     drop: WaiverPlayer | None
     gain: float
-    """Expected points added over the next four weeks (this week counting most)."""
+    """Expected points added over ``weeks`` weeks (this week counting most)."""
     bid: int | None
     over_limit: int | None = None
     """The league's limit at ``add``'s position, when the move would go over it."""
@@ -159,6 +160,14 @@ class WaiverMove(DomainModel):
     """Who to move to an open IR slot to make room, in place of a drop."""
     weeks_left: int | None
     """A late guillotine bid: ``gain`` is over this many weeks, all that are left."""
+    weeks: int | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    """How many weeks ``gain`` counts, this one among them."""
+    fills: str | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    """The position with a starting spot that nobody on the roster plays until this move."""
     from_next_week: bool
     """His game this week has started: the points all come from later weeks."""
     addable: AddState | None = None
@@ -621,6 +630,8 @@ def _move(m: LiveMove, states: Mapping[str, Add]) -> WaiverMove:
         drop=None if m.drop is None else _player(m.drop),
         gain=round(m.gain, 1),
         weeks_left=m.weeks_left,
+        weeks=m.weeks if isinstance(m, CountedMove) else m.weeks_left,
+        fills=m.fills.value if isinstance(m, CountedMove) and m.fills else None,
         bid=None if state == "now" else m.bid,
         over_limit=m.over_limit,
         to_ir=None if m.to_ir is None else _player(m.to_ir),

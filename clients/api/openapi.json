@@ -11907,6 +11907,18 @@
       "title": "Dropstarts",
       "type": "boolean"
      },
+     "fills": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Fills",
+      "x-omitted": true
+     },
      "fromNextWeek": {
       "title": "Fromnextweek",
       "type": "boolean"
@@ -11935,6 +11947,18 @@
         "type": "null"
        }
       ]
+     },
+     "weeks": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Weeks",
+      "x-omitted": true
      },
      "weeksLeft": {
       "anyOf": [

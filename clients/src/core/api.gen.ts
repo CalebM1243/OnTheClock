@@ -2222,10 +2222,12 @@ export interface WaiverMove {
   readonly claimRuns?: string;
   readonly drop: WaiverPlayer | null;
   readonly dropStarts: boolean;
+  readonly fills?: string;
   readonly fromNextWeek: boolean;
   readonly gain: number;
   readonly overLimit: number | null;
   readonly toIr: WaiverPlayer | null;
+  readonly weeks?: number;
   readonly weeksLeft: number | null;
 }
 

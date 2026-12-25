@@ -10,7 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta
 
-from ontheclock.alerts_push.order import only_after, stands
+from ontheclock.alerts_push.order import only_after, span, stands
 from ontheclock.api.waivers import WaiverAdvice, WaiverMove, WaiverStream
 from ontheclock.waivers.addable import MONDAY, SUNDAY
 from ontheclock.waivers.matchup import EASTERN, Slate
@@ -119,17 +119,13 @@ def saturday_look(slate: Slate, now: datetime) -> SaturdayLook | None:
     return SaturdayLook(end, min(ahead)) if ahead else None
 
 
-def _span(last_week: bool) -> str:
-    return "this week" if last_week else "over the next weeks"
-
-
 def _move(move: WaiverMove, last_week: bool = False) -> str:
     text = f"add {move.add.name}"
     if move.drop is not None:
         text += f", drop {move.drop.name}"
     elif move.to_ir is not None:
         text += f", move {move.to_ir.name} to IR"
-    text = f"{text[0].upper()}{text[1:]} (+{move.gain:.1f} {_span(last_week)})."
+    text = f"{text[0].upper()}{text[1:]} (+{move.gain:.1f} {span(move, last_week)})."
     note = only_after(move)
     return f"{text} {note}" if note else text
 
