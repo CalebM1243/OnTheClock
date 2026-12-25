@@ -984,6 +984,7 @@ export interface LineupPlayerOut {
   readonly rain?: boolean;
   readonly scored?: number;
   readonly team: string | null;
+  readonly unrated?: boolean;
 }
 
 export interface LineupPlayoffsOut {

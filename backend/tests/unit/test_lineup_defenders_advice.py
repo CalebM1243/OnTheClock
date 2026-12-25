@@ -5,7 +5,9 @@ from __future__ import annotations
 
 from dataclasses import replace
 
-from ontheclock.api.lineup import lineup_out, matchup_out
+from ontheclock.adapters.espn.players import SleeperPlayer
+from ontheclock.api.lineup import lineup_out, matchup_out, player_out
+from ontheclock.api.listed import with_names
 from ontheclock.domain.enums import RosterSlot
 from ontheclock.lineups.advice import UNRATED_NOTE, advise, set_lineup_points
 from ontheclock.lineups.live import live_week
@@ -95,3 +97,35 @@ def test_a_set_defender_adds_no_line_to_the_saturday_alert() -> None:
     )
     lines = saturday_lines(found, advise(found), both_sunday().kickoffs)
     assert lines == ["Start Player B over Player A (+3.0)."]
+
+
+def test_an_unrated_defender_answers_what_he_scored_for_both_teams() -> None:
+    week = live_week(_league(scored={"dm": 6.0, "do1": 3.0, "do2": 1.0}), GAMES, AFTER)
+    out = matchup_out(week)
+    assert out is not None
+    seats = {s.slot: (s.mine, s.theirs) for s in out.seats}
+    mine, theirs = seats["LB"]
+    assert mine is not None
+    assert theirs is not None
+    assert (mine.unrated, mine.scored, mine.projected) == (True, 6.0, 6.0)
+    assert (theirs.unrated, theirs.scored) == (True, 3.0)
+    named = with_names(out, {"dm": SleeperPlayer("dm", "Roquan Smith", None, "BAL")})
+    first = next(s.mine for s in named.seats if s.slot == "LB")
+    assert first is not None
+    assert (first.name, first.team) == ("Roquan Smith", "BAL")
+
+
+def test_an_unrated_defender_before_his_game_has_no_number() -> None:
+    out = player_out(_league(), "dm")
+    assert out is not None
+    assert out.unrated
+    assert out.scored is None
+    assert "scored" not in out.model_dump()
+
+
+def test_a_player_left_out_of_a_league_without_defender_spots_reads_as_before() -> None:
+    week = _week([_player("m1", "THU", 10.0)], ("m1",), ("m1",), seats=(RosterSlot.WR,))
+    out = player_out(week, "gone")
+    assert out is not None
+    assert not out.unrated
+    assert "unrated" not in out.model_dump()

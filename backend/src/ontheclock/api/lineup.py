@@ -27,6 +27,7 @@ from ontheclock.adapters.errors import (
     UnexpectedPayloadError,
 )
 from ontheclock.adapters.hrrr import Hrrr
+from ontheclock.api.listed import DEFENDER, listed_players, with_names
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.trades import EspnId, SleeperId, SleeperUser
 from ontheclock.api.waivers import (
@@ -95,6 +96,9 @@ class LineupPlayerOut(DomainModel):
     )
     """When his game starts and he can no longer be moved; left out once it has, and when
     the week's schedule isn't known."""
+    unrated: bool = Field(default=False, exclude_if=lambda v: not v, json_schema_extra=OMITTED)
+    """A defender we have no numbers for: ``projected`` is only what he has scored so far,
+    and there is no range."""
 
 
 class LineupMoveOut(DomainModel):
@@ -276,7 +280,6 @@ class LineupOut(DomainModel):
     """From the league's first playoff week, when its bracket says where this team stands."""
 
 
-DEFENDER = "Defender"
 """What a player who isn't in the week's players is called in a defender seat, and on the
 bench of a league whose defenders we don't rate."""
 
@@ -299,6 +302,8 @@ def player_out(
         return LineupPlayerOut(
             player_id=player_id,
             name=DEFENDER if defends else player_id,
+            unrated=defends,
+            locked=week.live is not None and player_id in week.live.started,
             position=None, team=None, injury=None,
             projected=round(so_far, 1), low=round(so_far, 1), high=round(so_far, 1),
             scored=so_far or None,
@@ -585,7 +590,8 @@ async def _worked_out[T](app: FastAPI, work: Callable[[], T]) -> T:
 async def _answer(request: Request, week: LineupWeek) -> LineupOut:
     now = await _now(request, week)
     out = await _worked_out(request.app, partial(lineup_out, now.week, now.ahead))
-    return await _rested(out, now.week, now.lines)
+    out = await _rested(out, now.week, now.lines)
+    return with_names(out, listed_players(request.app))
 
 
 async def _matchup(request: Request, week: LineupWeek) -> MatchupOut:
@@ -593,7 +599,7 @@ async def _matchup(request: Request, week: LineupWeek) -> MatchupOut:
     out = await _worked_out(request.app, partial(matchup_out, now.week, now.ahead))
     if out is None:
         raise HTTPException(status_code=409, detail=NO_MATCHUP)
-    return out
+    return with_names(out, listed_players(request.app))
 
 
 def get_lineups(request: Request) -> LineupService:

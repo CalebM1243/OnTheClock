@@ -21,6 +21,10 @@ def listed_players(app: FastAPI) -> Mapping[str, SleeperPlayer]:
     return (None if held is None else held.positions()) or {}
 
 
+DEFENDER = "Defender"
+"""What a defender is called until (or unless) Sleeper's list has his name."""
+
+
 def with_names[T](answer: T, listed: Mapping[str, SleeperPlayer]) -> T:
     """``answer`` with a name and club for every player in it who carries his id for a
     name; the same object when there is none."""
@@ -35,7 +39,7 @@ def _named(value: Any, listed: Mapping[str, SleeperPlayer]) -> Any:
         return value
     changed: dict[str, Any] = {}
     player_id = getattr(value, "player_id", None)
-    if isinstance(player_id, str) and getattr(value, "name", None) == player_id:
+    if isinstance(player_id, str) and getattr(value, "name", None) in (player_id, DEFENDER):
         player = listed.get(player_id)
         if player is not None and player.name:
             changed = {"name": player.name, "team": player.team}
