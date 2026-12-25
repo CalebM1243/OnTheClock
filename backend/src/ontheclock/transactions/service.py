@@ -174,10 +174,7 @@ class TransactionService:
         except ValueError as exc:
             raise TransactionsNotReadyError(str(exc)) from exc
         team_names = await read_team_names(self._client, league_id, rosters)
-        names, positions, teams = await self._players(season)
-        listed = self._listed()
-        names = {**{p: x.name for p, x in listed.items() if x.name}, **names}
-        teams = {**{p: x.team for p, x in listed.items() if x.team}, **teams}
+        names, positions, teams = await self._named(season)
         try:
             data, moves_in = await asyncio.to_thread(season_input, league_season, positions)
         except ReplayError as exc:
@@ -226,6 +223,17 @@ class TransactionService:
             self._client, league_id, kind, number,
             league=league, state=state, monotonic=self._monotonic,
         )  # fmt: skip
+
+    async def _named(
+        self, season: str
+    ) -> tuple[Mapping[str, str], Mapping[str, Position], Mapping[str, str]]:
+        """:meth:`_players`, with the player list's names and teams for those the season's
+        projections leave out."""
+        names, positions, teams = await self._players(season)
+        listed = self._listed()
+        names = {**{p: x.name for p, x in listed.items() if x.name}, **names}
+        teams = {**{p: x.team for p, x in listed.items() if x.team}, **teams}
+        return names, positions, teams
 
     async def _players(
         self, season: str
