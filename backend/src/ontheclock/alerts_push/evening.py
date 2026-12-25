@@ -93,7 +93,11 @@ def espn_run(dates: Iterable[int | None], now: datetime, free: int) -> datetime 
     return datetime.fromtimestamp(best / 1000, tz=EASTERN)
 
 
-def _line(move: WaiverMove) -> str:
+def _span(last_week: bool) -> str:
+    return "this week" if last_week else "over the next weeks"
+
+
+def _line(move: WaiverMove, last_week: bool = False) -> str:
     verb = "Add" if move.addable == "now" else "Claim"
     text = f"{verb} {move.add.name}"
     if move.drop is not None:
@@ -103,7 +107,7 @@ def _line(move: WaiverMove) -> str:
     if move.bid is not None:
         text += f", bid ${move.bid}"
     start = ", from next week" if move.from_next_week else ""
-    text = f"{text} (+{move.gain:.1f} over the next weeks{start})."
+    text = f"{text} (+{move.gain:.1f} {_span(last_week)}{start})."
     note = only_after(move)
     return f"{text} {note}" if note else text
 
@@ -143,7 +147,7 @@ def evening_lines(
         if move.addable not in open_ or not stands(move, named):
             break  # each move assumes those above it
         named.add(move.add.player_id)
-        lines.append(_line(move))
+        lines.append(_line(move, advice.last_week))
         claims += move.addable != "now"
 
     def plays_after(swap: WaiverStream) -> bool:
