@@ -55,6 +55,7 @@ const hole = (name: string | null, reason = "Out") => ({
 const BASE: LineupOut = {
   week: 16,
   team: "Little Lambs",
+  autoSubs: [],
   opponent: "Rams",
   noOdds: null,
   notes: [],

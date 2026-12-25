@@ -37,6 +37,12 @@ const INFO = { version: VERSION, size: 140_421, sha256: "a".repeat(64) };
 const fetchInfo = () => Promise.resolve({ ok: true, json: () => Promise.resolve(INFO) });
 
 describe("the extension page", () => {
+  it("does not tell someone who signed up themself that they were invited", () => {
+    const settings = readFileSync("src/extension/options.html", "utf8").replace(/\s+/g, " ");
+    for (const text of [installList("the folder").join(" "), settings])
+      expect(text).not.toContain("you were invited with");
+  });
+
   it("offers the zip, its version and size, and the install steps from the zip's own list", async () => {
     render(<GetExtensionApp origin="https://x.test" phone={false} fetch={fetchInfo} />);
     const link = screen.getByRole("link", { name: "Download the extension" });

@@ -1,5 +1,5 @@
 import { openTab, startOn } from "./more-tabs";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { TextStore } from "../src/dashboard/remembered";
@@ -66,6 +66,39 @@ async function findLeagues(user = "me") {
   return screen.findByRole("list", { name: "Your Sleeper leagues" });
 }
 
+describe("the paste box", () => {
+  async function paste(text: string) {
+    const { fetch } = server();
+    view(new Store(), fetch);
+    await findLeagues();
+    fireEvent.input(screen.getByLabelText("Sleeper league link or number"), {
+      target: { value: text },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Use this league" }));
+  }
+
+  it("says ESPN works through the extension, with the link", async () => {
+    await paste("https://fantasy.espn.com/football/league?leagueId=1");
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("ESPN works through our Chrome extension");
+    expect(within(alert).getByRole("link", { name: "Get the extension" })).toBeTruthy();
+  });
+
+  it("says Yahoo isn't supported, and keeps the old words for anything else", async () => {
+    await paste("https://football.fantasysports.yahoo.com/f1/1");
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Handcuff works with Sleeper and ESPN, not Yahoo.",
+    );
+    fireEvent.input(screen.getByLabelText("Sleeper league link or number"), {
+      target: { value: "hmm" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Use this league" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Paste a Sleeper league link or its number.",
+    );
+  });
+});
+
 describe("loadUserLeagues", () => {
   it("reads the list, asking with the key and an encoded username", async () => {
     const { urls, fetch } = server();
@@ -127,6 +160,20 @@ describe("a remembered league's name", () => {
 });
 
 describe("choosing a league on the League page", () => {
+  it("takes a username written with an @, and says an email is not one", async () => {
+    const { fetch, urls } = server(() => answer(200, []));
+    view(new Store(), fetch);
+    const name = screen.getByLabelText("Your Sleeper username");
+    const find = screen.getByRole("button", { name: "Find my leagues" });
+    fireEvent.input(name, { target: { value: "me@example.com" } });
+    fireEvent.click(find);
+    expect((await screen.findByRole("alert")).textContent).toBe("That's an email, not a username.");
+    expect(urls.some((url) => url.includes("/users/"))).toBe(false);
+    fireEvent.input(name, { target: { value: "  @Me_User " } });
+    fireEvent.click(find);
+    await screen.findByText(/Me_User has no leagues/);
+  });
+
   it("lists your leagues from your username and remembers the one you pick", async () => {
     const store = new Store();
     const { fetch } = server();

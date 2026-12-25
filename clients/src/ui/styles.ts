@@ -231,6 +231,7 @@ export const PANEL_CSS = `
 .otc-chance { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
 .otc-bar { display: block; width: 100%; height: 4px; border-radius: 2px; background: var(--chip); overflow: hidden; }
 .otc-bar i { display: block; height: 100%; border-radius: 2px; }
+@media (forced-colors: active) { .otc-bar { box-sizing: border-box; height: 8px; border: 1px solid CanvasText; } .otc-bar i { forced-color-adjust: none; background: CanvasText !important; } }
 .otc-chance b { font-size: 15px; font-weight: 700; line-height: 1.2; }
 .otc-chance[data-level="low"] i { background: var(--low); } .otc-chance[data-level="low"] b { color: var(--low); }
 .otc-chance[data-level="mid"] i { background: var(--mid); } .otc-chance[data-level="mid"] b { color: var(--mid); }

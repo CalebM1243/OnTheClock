@@ -33,6 +33,12 @@ Before kickoff it shows the projection over its likely range, while he plays his
 the final score they point to ("proj 20.3"), and after his game only his points. With an ESPN read
 that is older than his game the row says "locked", not "playing".
 
+**Both lineups.** "See both lineups" on the matchup card (This week and Lineup) opens your set
+lineup beside your opponent's, one row a slot, with each team's bench in a fold. It shows the
+week the Lineup tab already read (`GET .../lineup/matchup`) and gives no advice. A team
+whose lineup wasn't sent is shown with its best lineup, and the page says so.
+With no opponent (a bye, a guillotine league) there is nothing to open.
+
 A player in an IR slot who is projected to play (and whose game hasn't started) is named
 in a note: he is left out of these lineups until he is moved off IR (the Waivers tab counts
 him as coming back).
@@ -161,6 +167,10 @@ left, taken as 195 minutes from kickoff, and the page calls the odds rough.
 * A change that would add projected points and lower the chance is not suggested. A late
   swap needs the same 0.5-point gain as before kickoff.
 * Without the schedule the answer is the one from before the games, and the page says so.
+* Best ball: nobody is locked, and the points so far are those of the best lineup of
+  what has been scored, bench players included, for both teams. It isn't "Final" while
+  anyone on either roster still has to play. There are no lineup alerts, not even
+  "couldn't check".
 * Before the first kickoff nothing above applies.
 
 ## Data

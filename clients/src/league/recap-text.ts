@@ -7,6 +7,7 @@
  * carries nothing that identifies the league beyond what the person chooses to post.
  */
 import type { TransactionCard } from "../core/api.gen";
+import { hasExtras } from "./insights";
 
 /** Points a team's bench scored above what its starters did, summed over the season. */
 export interface BenchRegret {
@@ -71,7 +72,7 @@ type Maybe = Award | undefined;
 function tradeAwards(card: TransactionCard, name: Namer): Maybe[] {
   const sides: { week: number; side: Side }[] = [];
   for (const move of card.moves) {
-    if (move.kind !== "trade" || move.winner === null) continue;
+    if (move.kind !== "trade" || move.winner === null || hasExtras(move)) continue;
     for (const side of move.sides) sides.push({ week: move.week, side });
   }
   const best = maxBy(sides, (e) => e.side.gain);
@@ -90,7 +91,7 @@ function bestTrade(week: number | undefined, side: Side | undefined, name: Namer
     winner: name(side.team),
     team: side.team,
     stat: signed(side.gain, "pts"),
-    detail: `Week ${week}: got ${side.gets.join(", ")} for ${side.gives.join(", ")}.`,
+    detail: `Week ${week}: got ${side.gets.join(", ") || "nothing"} for ${side.gives.join(", ") || "nothing"}.`,
   };
 }
 
@@ -109,7 +110,7 @@ function worstTrade(week: number | undefined, side: Side | undefined, name: Name
 
 function pickupAward(card: TransactionCard, name: Namer): Maybe {
   const pick = maxBy(
-    card.moves.filter((m) => m.kind !== "trade"),
+    card.moves.filter((m) => m.kind !== "trade" && (m.sides[0]?.gets.length ?? 0) > 0),
     (m) => m.swing,
   );
   const side = pick?.sides[0];
@@ -121,7 +122,7 @@ function pickupAward(card: TransactionCard, name: Namer): Maybe {
     winner: name(side.team),
     team: side.team,
     stat: signed(pick.swing, "pts"),
-    detail: `Week ${pick.week}: picked up ${side.gets.join(", ") || "a player"}.`,
+    detail: `Week ${pick.week}: picked up ${side.gets.join(", ")}.`,
   };
 }
 

@@ -17,6 +17,7 @@ const TOKEN = "league-token-0123456789";
 const LINEUP = {
   week: 16,
   team: "Little Lambs",
+  autoSubs: [],
   opponent: "Rams",
   noOdds: null,
   notes: [],

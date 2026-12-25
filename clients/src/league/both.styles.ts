@@ -1,0 +1,52 @@
+/** The styles of both lineups side by side, fetched with the page (Versus.tsx). */
+export const BOTH_CSS = `
+.otvs-page { display: flex; flex-direction: column; gap: var(--ot-space-3); min-width: 0; }
+.otvs-card { container-type: inline-size; }
+.otvs-card > .otl-note { margin: 0 0 var(--ot-space-3); }
+.ots-frame .otvs-link { min-height: 44px; padding: 0; border: 0; background: none; box-shadow: none; color: var(--ot-link); font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.ots-card .otvs-table { --pic: 36px; display: table; width: 100%; max-width: 920px; margin: 0 auto; table-layout: fixed; border-collapse: collapse; }
+.otvs-table .op-pic { --d: var(--pic); }
+.ots-card .otvs-table :is(th, td) { padding: 0; vertical-align: middle; }
+.otvs-table :is(th, td):nth-child(2) { width: 48px; }
+.otvs-table thead th { white-space: normal; overflow-wrap: anywhere; padding-bottom: var(--ot-space-2); color: var(--ot-muted); font-size: var(--ot-text-sm); font-weight: 600; text-align: left; text-transform: none; letter-spacing: 0; }
+.ots-card .otvs-table :is(th, td):last-child { text-align: right; }
+.ots-card .otvs-table tbody tr:last-child > * { border-bottom: 0; }
+.otvs-table .otvs-slot { color: var(--ot-muted); font-size: var(--ot-text-xs); font-weight: 700; text-align: center; }
+.otvs-man { box-sizing: border-box; min-height: 64px; white-space: normal; padding: var(--ot-space-2) 4px var(--ot-space-2) 0; display: grid; grid-template-columns: var(--pic) minmax(0, 1fr); column-gap: var(--ot-space-2); align-content: center; align-items: center; }
+.otvs-man > .op-lead { grid-row: 1 / 3; margin: 0; }
+.otvs-name { min-width: 0; font-size: var(--ot-text-sm); font-weight: 650; line-height: 1.25; overflow-wrap: anywhere; }
+.otvs-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; min-width: 0; }
+.otvs-pts { font-family: var(--ot-font-head); font-size: var(--ot-text-xl); font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.otvs-man[data-lower="true"] .otvs-pts { color: var(--ot-muted); font-weight: 600; }
+.otvs-meta { color: var(--ot-muted); font-size: var(--ot-text-xs); white-space: nowrap; }
+.otvs-more { display: none; }
+@container (max-width: 639px) { .otvs-full { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
+.otvs-man[data-empty] { grid-template-columns: minmax(0, 1fr); }
+.otvs-man[data-empty] .otvs-name { color: var(--ot-muted); }
+td:last-child > .otvs-man { grid-template-columns: minmax(0, 1fr) var(--pic); }
+td:last-child > .otvs-man > .op-lead { grid-column: 2; }
+td:last-child > .otvs-man > :not(.op-lead) { grid-column: 1; }
+td:last-child > .otvs-man > .otvs-name { grid-row: 1; }
+td:last-child > .otvs-man > .otvs-line { grid-row: 2; flex-direction: row-reverse; }
+td:last-child > .otvs-man[data-empty] { grid-template-columns: minmax(0, 1fr); }
+/* The narrowest phones: room for a "Questionable" tag between the picture and the slot. */
+@container (max-width: 300px) { .ots-card .otvs-table { --pic: 24px; } .otvs-table :is(th, td):nth-child(2) { width: 36px; } .otvs-man { column-gap: 4px; } .otvs-name .op-injury { padding-inline: 2px; font-size: var(--ot-text-xs); } }
+/* Room for the whole line: the points stand by the slot, his club and game under his name. */
+@container (min-width: 640px) {
+  .ots-card .otvs-table { --pic: 44px; }
+  .otvs-table :is(th, td):nth-child(2) { width: 96px; }
+  .otvs-more { display: inline; }
+  .otvs-short { display: none; }
+  .otvs-meta > span + span:not(.otvs-club)::before { content: "· "; }
+  .otvs-name { font-size: var(--ot-text-md); }
+  .otvs-line { display: contents; }
+  .otvs-man, td:last-child > .otvs-man { column-gap: var(--ot-space-3); }
+  .otvs-man:not([data-empty]) { grid-template-columns: var(--pic) minmax(0, 1fr) auto; }
+  .otvs-pts { grid-column: 3; grid-row: 1 / 3; font-size: var(--ot-text-title); }
+  .otvs-meta { grid-column: 2; grid-row: 2; font-size: var(--ot-text-sm); }
+  td:last-child > .otvs-man:not([data-empty]) { grid-template-columns: auto minmax(0, 1fr) var(--pic); }
+  td:last-child > .otvs-man > .op-lead { grid-column: 3; }
+  td:last-child > .otvs-man:not([data-empty]) > .otvs-name { grid-column: 2; }
+  td:last-child .otvs-pts { grid-column: 1; }
+}
+`;
