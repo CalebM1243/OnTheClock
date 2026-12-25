@@ -68,7 +68,11 @@ class Rules(unittest.TestCase):
         for test in (REPO / "backend" / "tests").rglob("*.py"):
             text = test.read_text(encoding="utf-8")
             named.update(re.findall(r'/ "docs" / "([^"]+)"', text))
-        self.assertTrue(named)
+        # And every doc the server's data names as a source, which a test opens.
+        for data in (REPO / "backend" / "src").rglob("*.json"):
+            text = data.read_text(encoding="utf-8")
+            named.update(re.findall(r'"source": *"docs/([^"]+)"', text))
+        self.assertIn("ARCHITECTURE.md", named)
         for name in named:
             path = f"docs/{name}"
             if (REPO / path).is_dir():

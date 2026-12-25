@@ -31,7 +31,8 @@ def _under(*folders: str) -> str:
 
 # The docs a backend test reads, so a change to one runs the backend tests.
 _TESTED_DOCS = (
-    r"docs/(SCOREBOARD|STRATEGIES|IN_SEASON_TEST_2026|DATA_MAP|PRESEASON_TEST_2027)\.md"
+    r"docs/(ARCHITECTURE|SCOREBOARD|STRATEGIES|IN_SEASON_TEST_2026|DATA_MAP"
+    r"|PRESEASON_TEST_2027)\.md"
     r"|docs/news-test-2026/.*"
 )
 
