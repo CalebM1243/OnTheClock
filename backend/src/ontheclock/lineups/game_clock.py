@@ -4,8 +4,8 @@ Shown only: no projection, chance or advice reads it. The feed is read once per
 :data:`KEEP` however many ask, and an answer is never served older than that: when it
 can't be read there is no clock, and the page says what it says without one.
 
-The feed's fields have only been seen on finished games. What a game in progress and at
-halftime look like is read defensively and needs a look on a live game day.
+Games in progress and at halftime were seen live on 2026-12-25 and read as expected.
+Overtime has not been seen, so it is read from two fields.
 """
 
 from __future__ import annotations
