@@ -84,6 +84,14 @@ export const PANEL_CSS = `
 .otc-tab { flex: 1 1 0; height: 40px; margin-bottom: -1px; border: 0; border-bottom: 3px solid transparent; background: transparent; color: var(--muted); font-size: 15px; font-weight: 600; }
 .otc-tab:hover { color: var(--text); }
 .otc-tab[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent-mark); }
+/* Four tabs take equal shares on a phone; five (with the report) each what its word needs. */
+.otc-tab { min-width: 0; padding: 0 2px; white-space: nowrap; }
+.otc-tabs:has(> :nth-child(5)) .otc-tab { flex-basis: auto; }
+@media (max-width: 420px) { .otc-tab { font-size: 14px; } }
+@media (max-width: 360px) { .otc-tabs { gap: 0; margin-inline: 6px; } .otc-tab { font-size: 12.5px; } }
+.otc-taken { display: block; flex-shrink: 0; height: 40px; margin: 4px 12px 0; padding: 0 4px; border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 13px; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.otc-taken:hover { color: var(--text); }
+.otc-taken[data-empty="true"] { visibility: hidden; }
 .otc-tabs .otc-tab:focus-visible { outline-offset: -3px; border-radius: 6px; }
 
 .otc-body:focus-visible { outline: 2px solid var(--link); outline-offset: -2px; }

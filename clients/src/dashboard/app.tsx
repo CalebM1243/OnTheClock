@@ -40,6 +40,7 @@ import { browserReadFeeds, useRefind, type DraftShape } from "./espn-refind";
 import { loadRemembered, saveRemembered, type Remembered, type TextStore } from "./remembered";
 import { signOutHere } from "../site/sign-out";
 import { SIGNED_IN_NOTE } from "../site/signed-in-note";
+import { liveBoard } from "./live-board";
 import { keepScreenOn } from "./wakelock";
 
 export { loadRemembered, saveRemembered, type Remembered, type TextStore };
@@ -664,6 +665,12 @@ export function openPractice(offer: ByHandOffer): void {
   window.open(`practice/?${ask.toString()}`, "_blank", "noopener");
 }
 
+/** What this browser remembers, with the draft the address names (if any) as the one to follow. */
+function rememberedWith(storage: TextStore, named: string | null): Remembered {
+  const loaded = loadRemembered(storage);
+  return named === null ? loaded : { ...loaded, draftId: named };
+}
+
 export function App(props: AppProps): JSX.Element {
   const store = useMemo(() => new DraftStore(), []);
   // A draft named in the address, if it is one: nonsense there is as good as nothing.
@@ -671,10 +678,7 @@ export function App(props: AppProps): JSX.Element {
     () => (props.draftFromAddress ? draftIdFromInput(props.draftFromAddress) : null),
     [props.draftFromAddress],
   );
-  const [remembered, setRemembered] = useState(() => {
-    const loaded = loadRemembered(props.storage);
-    return named === null ? loaded : { ...loaded, draftId: named };
-  });
+  const [remembered, setRemembered] = useState(() => rememberedWith(props.storage, named));
   // Following starts by itself only for a draft named in the address: a link someone
   // was sent should just work. Otherwise the person presses the button.
   const [following, setFollowing] = useState(named !== null);
@@ -740,6 +744,7 @@ export function App(props: AppProps): JSX.Element {
         notice={seat.notice}
         tags={tags}
         keepersPage="keepers/"
+        board={liveBoard}
         onGoByHand={openPractice}
         onChooseSlot={(chosen) => chooseSlot(store, now, chosen)}
         onSayPresence={(team, presence) => {

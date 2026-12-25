@@ -277,6 +277,13 @@ async function main() {
         await page.getByRole("tab", { name: "Opponents" }).tap();
         await page.getByText("Team 1").first().waitFor();
         check(await fits(page), "the opponents fit");
+        await page.getByRole("tab", { name: "Board" }).tap();
+        const board = page.getByRole("region", { name: "Draft board" });
+        await board.locator("td[data-pos]").first().waitFor();
+        check(
+            (await fits(page)) && (await shortest(page, '[role="tab"]')) >= TOUCH,
+            "the draft board scrolls in its own box on a phone",
+        );
 
         // The token is not in the page, nor in its address.
         const html = await page.content();

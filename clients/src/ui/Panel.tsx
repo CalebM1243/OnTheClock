@@ -59,7 +59,15 @@ import { ReportTab } from "./ReportTab";
 
 export { Logo };
 
-export type TabId = "advice" | "odds" | "opponents" | "report";
+export type TabId = "advice" | "odds" | "opponents" | "board" | "report";
+
+/** The draft board, where the page has one (the website): its tab, and the line of the
+ * latest picks under the clock. */
+export interface PanelBoard {
+  /** "Just taken: …"; "" before the first pick; null when no draft is under way. */
+  readonly taken: string | null;
+  readonly body: () => JSX.Element;
+}
 
 /** The colour set the person chose for the panel (none: the device decides). */
 export type PanelTheme = "light" | "dark";
@@ -84,6 +92,7 @@ export interface PanelProps {
   /** Where "Go on by hand" leads, offered while the board is behind in a draft that can be
    * entered by hand. Left out: no button. */
   readonly onGoByHand?: (offer: ByHandOffer) => void;
+  readonly board?: PanelBoard | undefined;
   readonly initialTab?: TabId;
   /** A filter already on (stills and tests); left out, the finder starts clear. */
   readonly initialFinder?: FinderState;
@@ -1212,12 +1221,18 @@ const TABS: readonly { readonly id: TabId; readonly label: string }[] = [
   { id: "opponents", label: "Opponents" },
 ];
 
+const BOARD_TAB = { id: "board", label: "Board" } as const;
+
 const REPORT_TAB = { id: "report", label: "Report" } as const;
 
 /** The tabs a board has: all of them, but no "who lasts" in an auction, and the draft
  * report once the draft is over. */
-function tabsFor(view: PanelView): readonly { readonly id: TabId; readonly label: string }[] {
-  const tabs = view.hasOdds ? TABS : TABS.filter((item) => item.id !== "odds");
+function tabsFor(
+  view: PanelView,
+  hasBoardTab: boolean,
+): readonly { readonly id: TabId; readonly label: string }[] {
+  const own = view.hasOdds ? TABS : TABS.filter((item) => item.id !== "odds");
+  const tabs = hasBoardTab ? [...own, BOARD_TAB] : own;
   return view.report === null ? tabs : [...tabs, REPORT_TAB];
 }
 
@@ -1275,12 +1290,12 @@ function useFinder(board: FinderBoard, initial: FinderState | undefined): Finder
 }
 
 /** What the panel shows, from the view and the tab the person chose. */
-function panelParts(view: PanelView, chosen: TabId) {
-  const tabs = tabsFor(view);
+function panelParts(view: PanelView, chosen: TabId, hasBoardTab: boolean) {
+  const tabs = tabsFor(view, hasBoardTab);
   // A tab the board doesn't have (the remembered "who lasts", in an auction) shows advice.
   const tab = tabs.some((item) => item.id === chosen) ? chosen : "advice";
   const needsTeam = view.hasBoard && view.me === null && view.teams.length > 0;
-  const hasTabs = view.hasBoard && (!needsTeam || view.report !== null);
+  const hasTabs = view.hasBoard && (!needsTeam || view.report !== null || hasBoardTab);
   const stale = (tab === "advice" && !view.advice.fresh) || (tab === "odds" && !view.odds.fresh);
   return { tabs, tab, needsTeam, hasTabs, stale };
 }
@@ -1296,7 +1311,7 @@ export function Panel(props: PanelProps): JSX.Element {
   const { view } = props;
   const [chosen, setTab] = useTab(view, props.initialTab);
   const ids = `otc${useId()}`;
-  const parts = panelParts(view, chosen);
+  const parts = panelParts(view, chosen, props.board !== undefined);
   const { tabs, tab, hasTabs } = parts;
   const sheet = useTeamSheet(`${ids}-sheet`, view.clock?.mode === "mine", view.me !== null);
   const finder = useFinder(view.finder, props.initialFinder);
@@ -1328,6 +1343,7 @@ export function Panel(props: PanelProps): JSX.Element {
       {view.clock ? <Clock clock={view.clock} behind={view.connection.tone === "problem"} /> : null}
 
       <div class="otc-main">
+        <Taken board={props.board} view={view} onOpen={() => setTab("board")} />
         <Notices
           view={view}
           onRetry={props.onRetry}
@@ -1351,6 +1367,30 @@ export function Panel(props: PanelProps): JSX.Element {
       )}
       {rails === "both" ? <TurnRail opponents={view.opponents} /> : null}
     </section>
+  );
+}
+
+/** The latest picks under the clock while it is someone else's turn; on the person's own
+ * the advice keeps the room. It keeps its height, so a pick landing moves nothing. Not
+ * announced: the clock already is, and a line per pick would talk over it. */
+function Taken(props: {
+  readonly board: PanelBoard | undefined;
+  readonly view: PanelView;
+  readonly onOpen: () => void;
+}): JSX.Element | null {
+  const taken = props.board?.taken ?? null;
+  if (taken === null || props.view.clock?.mode === "mine") return null;
+  return (
+    <button
+      type="button"
+      class="otc-taken"
+      data-empty={taken === "" ? "true" : "false"}
+      disabled={taken === ""}
+      title={taken || undefined}
+      onClick={props.onOpen}
+    >
+      {taken}
+    </button>
   );
 }
 
@@ -1414,11 +1454,12 @@ function bodyFor(
   view: PanelView,
   tab: TabId,
   needsTeam: boolean,
-  props: Pick<PanelProps, "onChooseSlot" | "onSayPresence" | "findingTeam">,
+  props: Pick<PanelProps, "onChooseSlot" | "onSayPresence" | "findingTeam" | "board">,
   finder: FinderCtx,
 ): JSX.Element {
   const { onChooseSlot, onSayPresence } = props;
   if (tab === "report" && view.report !== null) return <ReportTab report={view.report} />;
+  if (tab === "board" && props.board !== undefined) return props.board.body();
   if (needsTeam) {
     return (
       <TeamPicker view={view} onChooseSlot={onChooseSlot} finding={props.findingTeam === true} />
