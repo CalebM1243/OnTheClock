@@ -464,6 +464,21 @@ describe("the page's cards", () => {
     expect(screen.getByText("You're signed out.")).toBeTruthy();
   });
 
+  it("doesn't say signed out when the server never heard it", async () => {
+    const store = keyed();
+    const { fetch } = server();
+    vi.stubGlobal("fetch", (url: string) =>
+      url === "/auth/signout"
+        ? Promise.reject(new TypeError("offline"))
+        : Promise.resolve(new Response(JSON.stringify({ google: true, signedIn: false }))),
+    );
+    render(<AccountApp serverUrl={BASE} storage={store} fetch={fetch} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("still signed in");
+    expect(screen.queryByText("You're signed out.")).toBeNull();
+    expect(store.getItem(KEY) ?? "").toBe("");
+  });
+
   it("leaves the same storage as the Draft page's sign-out (one shared function)", async () => {
     const { signOutHere } = await import("../src/site/sign-out");
     const a = keyed();

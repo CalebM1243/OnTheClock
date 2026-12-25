@@ -46,7 +46,7 @@ import {
   type Remembered,
   type TextStore,
 } from "./remembered";
-import { signOutHere } from "../site/sign-out";
+import { signOutHere, STILL_SIGNED_IN } from "../site/sign-out";
 import { SIGNED_IN_NOTE } from "../site/signed-in-note";
 import { keepScreenOn } from "./wakelock";
 
@@ -69,6 +69,8 @@ export interface Account {
   readonly google: boolean;
   readonly signedIn: boolean;
   readonly email: string | null;
+  /** A sign-out the server never heard: the session is still open. */
+  readonly stillIn?: boolean;
 }
 
 export interface AppProps {
@@ -210,6 +212,12 @@ function Who(props: {
         <button type="button" class="otd-link" onClick={props.onSignOut}>
           Sign out
         </button>
+        {account.stillIn && (
+          <span class="otd-problem" role="alert">
+            {" "}
+            {STILL_SIGNED_IN}
+          </span>
+        )}
       </p>
     );
   }
@@ -505,14 +513,18 @@ function useAccount(
 
 type AccountChange = (was: Account | null | undefined) => Account | null | undefined;
 
-/** End the session at the server, then show the page signed out (whatever it said). */
+/** End the session at the server, then show the page signed out. A session the server
+ * never ended stays shown, with why, so it can be tried again. */
 async function signOutThen(
   signOut: AppProps["signOut"],
   store: TextStore,
   setAccount: (change: AccountChange) => void,
 ): Promise<void> {
-  await signOutHere(store, async () => signOut?.());
-  setAccount((was) => (was ? { ...was, signedIn: false, email: null } : was));
+  const ended = await signOutHere(store, async () => signOut?.());
+  setAccount((was) => {
+    if (!was) return was;
+    return ended ? { ...was, signedIn: false, email: null } : { ...was, stillIn: true };
+  });
 }
 
 /** Signing out of this page. `left` counts it: the form starts empty again, with nothing

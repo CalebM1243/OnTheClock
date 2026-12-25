@@ -588,6 +588,14 @@ describe("signing in", () => {
     expect(signOut).toHaveBeenCalledOnce();
   });
 
+  it("stays signed in, and says why, when the server never heard the sign-out", async () => {
+    const signOut = () => Promise.reject(new TypeError("offline"));
+    signedIn({ google: true, signedIn: true, email: "friend@example.com" }, { signOut });
+    fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("still signed in");
+    expect(screen.getByRole("button", { name: "Sign out" })).toBeTruthy();
+  });
+
   it("clears the saved setup on sign out", async () => {
     const { store } = signedIn(
       { google: true, signedIn: true, email: "friend@example.com" },

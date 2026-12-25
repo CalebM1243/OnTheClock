@@ -17,7 +17,7 @@ import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/rem
 import { useAccountProbe } from "../site/account-probe";
 import { PageHeader } from "../site/PageHeader";
 import { Loading } from "../league/Loading";
-import { forgetOnDevice, signOutHere } from "../site/sign-out";
+import { forgetOnDevice, signOutHere, STILL_SIGNED_IN } from "../site/sign-out";
 import { EXTENSION_PAGE } from "../getext/load";
 import { GetExtension } from "../ui/GetExtension";
 import { SiteFooter } from "../ui/SiteNav";
@@ -68,13 +68,11 @@ export function AccountApp(props: AccountAppProps): JSX.Element {
 
   const alerts = useAlerts(props, token, loaded?.kind === "ok" && deleted === null);
 
-  const signOut = (): void => {
-    void signOutHere(storage).then(() => {
-      setToken("");
-      setSignedOut(true);
-      setAttempt((n) => n + 1);
-    });
-  };
+  const { stuck, signOut } = useSignOut(storage, () => {
+    setToken("");
+    setSignedOut(true);
+    setAttempt((n) => n + 1);
+  });
   const useKey = (key: string): void => {
     saveRemembered(storage, { ...loadRemembered(storage), token: key });
     setSignedOut(false);
@@ -98,6 +96,11 @@ export function AccountApp(props: AccountAppProps): JSX.Element {
         <Deleted result={deleted} />
       ) : (
         <>
+          {stuck && (
+            <p class="otd-problem" role="alert">
+              {STILL_SIGNED_IN}
+            </p>
+          )}
           <Body
             loaded={loaded}
             alerts={alerts}
@@ -126,6 +129,17 @@ export function AccountApp(props: AccountAppProps): JSX.Element {
       <SiteFooter current="/app/account/" />
     </div>
   );
+}
+
+/** Sign out, and call `done` only once the session has really ended; `stuck` when it
+ * couldn't be, so the page stays as it was and says so. */
+function useSignOut(storage: TextStore, done: () => void) {
+  const [stuck, setStuck] = useState(false);
+  const signOut = (): void => {
+    setStuck(false);
+    void signOutHere(storage).then((ended) => (ended ? done() : setStuck(true)));
+  };
+  return { stuck, signOut };
 }
 
 /** The sign-in screen: nobody is signed in here. */
