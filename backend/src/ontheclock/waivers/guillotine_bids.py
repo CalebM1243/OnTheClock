@@ -181,6 +181,19 @@ def best_adds(view: SeatView, count: int) -> list[tuple[float, str]]:
     return sorted(out, key=lambda x: (-x[0], x[1]))[:count]
 
 
+def _worth_its_drop(view: SeatView, roster: Sequence[str], add: str, drop: str | None) -> bool:
+    """Whether the lineups over the weeks left gain by the claim, its drop counted, both if
+    the claims above it win (``roster``) and if they lose. Only once games have started:
+    then the players free to go may all be good ones."""
+    if drop is None or not view.frozen:
+        return True
+
+    def total(held: Set[str]) -> float:
+        return sum(_lineup_total(view, sorted(held), w) for w in view.remaining)
+
+    return all(total((held - {drop}) | {add}) > total(held) for held in (set(roster), view.roster))
+
+
 def horizon(view: SeatView, teams_left: int | None) -> SeatView:
     """``view`` over the weeks the rule counts: all left, or only the first
     :data:`EARLY_WEEKS` while more than :data:`MOST_TEAMS` teams are in."""
@@ -198,7 +211,7 @@ def simple_claims(view: SeatView, teams_left: int | None = None) -> list[Claim]:
     out: list[Claim] = []
     roster = list(view.roster)
     sure = list(view.roster)
-    for _ in range(MOST_CLAIMS):
+    while len(out) < MOST_CLAIMS:
         found = best_adds(replace(view, roster=frozenset(roster)), 1)
         if not found or money <= 0:
             break
@@ -206,12 +219,14 @@ def simple_claims(view: SeatView, teams_left: int | None = None) -> list[Claim]:
         drop = safe_drop(view, sure, add, out) if len(roster) >= view.roster_cap else None
         if drop is None and len(roster) >= view.roster_cap:
             break
+        view = replace(view, free=view.free - {add})
+        if not _worth_its_drop(view, roster, add, drop):
+            continue
         bid = max(1, round(money * BID_SHARE)) if lift >= WORTH_A_SHARE else 1
         out.append(Claim(add, drop, bid, lift))
         money -= bid
         sure = [p for p in sure if p != drop]
         roster = [p for p in roster if p != drop] + [add]
-        view = replace(view, free=view.free - {add})
     return out
 
 

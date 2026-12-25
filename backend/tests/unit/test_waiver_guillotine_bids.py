@@ -257,6 +257,22 @@ def test_a_taken_slot_is_open_again_next_week(played: Played) -> None:
     assert (move.add.player_id, round(move.gain, 2)) == ("900", 11.04)
 
 
+def test_no_claim_whose_drop_costs_more_than_it_adds(played: Played) -> None:
+    """Two weeks left and no spare spot: only the TE, still to play, is free to go."""
+    raw = _in_the_last_week(((902, 3, 14.5), (903, 4, 12.0))).model_dump(by_alias=True)
+    counts = raw["lineupSlotCounts"]
+    counts.update({key: 0 for key in counts if int(key) == 20})
+    full = EspnWaiverSnapshot.model_validate(raw | {"finalScoringPeriod": 17})
+    # The WR adds 2.5 points next week and would cost the TE's 9 twice. The TE (12 for 9)
+    # still gets his claim, now and next week.
+    (move,) = played(full).moves
+    assert move.drop is not None
+    assert (move.add.player_id, move.drop.player_id) == ("903", "105")
+    assert played(full.model_copy(update={"players": [
+        p for p in full.players if p.id != 903
+    ]})).moves == ()  # fmt: skip
+
+
 def test_the_page_knows_which_games_have_kicked_off(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(WeekLines, "started", lambda self, team, now: team is not None)
     read = datetime(2026, 12, 22, tzinfo=UTC)
