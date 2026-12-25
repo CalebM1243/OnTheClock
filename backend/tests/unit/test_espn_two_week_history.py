@@ -10,7 +10,11 @@ from pydantic import ValidationError
 
 from ontheclock.api.playoff_odds import espn_report
 from ontheclock.api.transactions import _grade
-from ontheclock.transactions.espn import EspnHistorySnapshot, espn_schedule
+from ontheclock.transactions.espn import (
+    EspnHistorySnapshot,
+    espn_schedule,
+    league_last_week,
+)
 
 SPANS = {"1": [1, 2], "2": [3, 4]}
 WEEK = {1: 50.0, 2: 45.0, 3: 40.0, 4: 35.0}
@@ -141,3 +145,74 @@ def test_playoff_odds_give_no_numbers_for_two_week_matchups_and_say_so() -> None
     kept = espn_report(long_playoffs, datetime.now(UTC))
     assert kept is not None
     assert kept.weeks == (1,)
+
+
+def test_a_median_score_covers_every_week_of_the_matchup() -> None:
+    # Teams 3 and 4 have a bye in matchup 1; team 1's listed score beats its starters' sum.
+    snapshot = _snapshot({w: WEEK for w in (1, 2)}, [(1, 1, 2, 101.0, 89.0)], medianGame=True)
+    scores = espn_schedule(snapshot).median_scores[1]
+    assert (scores[3], scores[4]) == (80.0, 70.0)
+    assert (scores[1], scores[2]) == (101.0, 89.0)
+
+
+def test_the_league_ends_after_the_last_week_of_the_last_regular_matchup() -> None:
+    assert league_last_week(_snapshot({1: WEEK}, [])) == 5
+
+
+def _bench_wins(missing: int | None = None) -> EspnHistorySnapshot:
+    """Team 1's bench man would win it matchup 1; ``missing``: a week without its rival."""
+    snapshot = _snapshot(
+        {w: {1: 10.0, 2: 25.0, 3: 5.0, 4: 5.0} for w in (1, 2, 3, 4)},
+        [(1, 1, 2, 20.0, 50.0), (2, 1, 3, 20.0, 10.0)],
+    )
+    weeks = []
+    for week in snapshot.weeks:
+        teams = [
+            t.model_copy(update={"points": {**t.points, "12": 30.0}}) if t.id == 1 else t
+            for t in week.teams
+            if not (t.id == 2 and week.week == missing)
+        ]
+        weeks.append(week.model_copy(update={"teams": teams}))
+    return snapshot.model_copy(update={"weeks": weeks})
+
+
+async def test_the_top_blunders_call_a_matchup_lost_only_once() -> None:
+    graded = await _grade(_bench_wins(), datetime.now(UTC))
+    assert graded.card.regret is not None
+    lost = [b.week for b in graded.card.regret.blunders if b.team == 1 and b.lost_win]
+    assert lost == [1]
+
+
+async def test_a_matchup_with_a_week_missing_is_not_judged() -> None:
+    graded = await _grade(_bench_wins(missing=2), datetime.now(UTC))
+    assert graded.card.regret is not None
+    one = next(t for t in graded.card.regret.teams if t.team == 1)
+    assert not any(w.lost_win for w in one.weeks if w.week in (1, 2))
+
+
+async def test_a_trade_is_not_undone_in_a_week_before_it_was_made() -> None:
+    # Both in matchup 2: team 1 swaps 11 for 21 before week 3, then 31 for 41 before week 4.
+    points = {11: 10.0, 21: 30.0, 31: 50.0, 41: 10.0}
+    rosters = [(11, 21, 31, 41), (11, 21, 31, 41), (21, 11, 31, 41), (41, 11, 21, 31)]
+    history = _snapshot({1: WEEK}, [(1, 1, 2, 20.0, 60.0), (2, 1, 2, 60.0, 20.0)]).model_dump(
+        by_alias=True
+    )
+    history["weeks"] = [
+        {"week": n, "teams": [
+            {"id": team, "players": [man], "starters": [man], "points": {str(man): points[man]}}
+            for team, man in enumerate(men, start=1)
+        ]}
+        for n, men in enumerate(rosters, start=1)
+    ]  # fmt: skip
+    history["moves"] = [
+        {"kind": "trade", "week": 3, "sides": [{"team": 1, "gets": [21], "gives": [11]},
+                                               {"team": 2, "gets": [11], "gives": [21]}]},
+        {"kind": "trade", "week": 4, "sides": [{"team": 1, "gets": [41], "gives": [31]},
+                                               {"team": 4, "gets": [31], "gives": [41]}]},
+    ]  # fmt: skip
+    graded = await _grade(EspnHistorySnapshot.model_validate(history), datetime.now(UTC))
+    what = graded.card.whatif
+    assert what is not None
+    cell = next(c for c in what.cells if (c.team, c.week) == (1, 2))
+    assert cell.effects[1] == -20.0
+    assert cell.effects[2] == 40.0

@@ -10,7 +10,9 @@ import pytest
 from pydantic import ValidationError
 
 from ontheclock.api.playoff_odds import espn_report
+from ontheclock.backtest.season import SeasonFormat
 from ontheclock.luck.compute import luck_of
+from ontheclock.playoffodds.espn import espn_games
 from ontheclock.transactions.espn import EspnHistorySnapshot, espn_schedule
 
 NOW = datetime(2026, 12, 9, tzinfo=UTC)
@@ -112,3 +114,44 @@ def test_two_week_playoff_rounds_change_the_title_chance_before_the_playoffs() -
     assert one is not None
     assert two is not None
     assert [t.title for t in one.teams] != [t.title for t in two.teams]
+
+
+def _format(monkeypatch: pytest.MonkeyPatch, snapshot: EspnHistorySnapshot) -> SeasonFormat:
+    """The season's rules as Playoff odds gets them from ``snapshot``."""
+    seen: list[SeasonFormat] = []
+
+    def keep(*args: Any, **kwargs: Any) -> Any:
+        made = espn_games(*args, **kwargs)
+        seen.append(made[0].fmt)
+        return made
+
+    monkeypatch.setattr("ontheclock.api.playoff_odds.espn_games", keep)
+    assert espn_report(snapshot, NOW) is not None
+    return seen[0]
+
+
+def test_the_extra_win_and_reseeding_reach_playoff_odds(monkeypatch: pytest.MonkeyPatch) -> None:
+    plain = _format(monkeypatch, _snapshot())
+    assert (plain.median_game, plain.reseed) == (False, False)
+    fmt = _format(monkeypatch, _snapshot(medianGame=True, playoffReseed=True))
+    assert (fmt.median_game, fmt.reseed) == (True, True)
+
+
+def test_round_weeks_are_used_only_when_there_is_one_per_round(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    assert _format(monkeypatch, _snapshot(playoffRoundWeeks=[2, 2])).round_weeks == (2, 2)
+    wrong = _format(monkeypatch, _snapshot(playoffRoundWeeks=[2, 2, 2]))
+    assert wrong.round_weeks == _format(monkeypatch, _snapshot()).round_weeks
+
+
+def test_round_weeks_are_left_alone_once_the_regular_season_is_over(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def over(**league: Any) -> EspnHistorySnapshot:
+        snapshot = _snapshot(**league)
+        last = snapshot.weeks[-1].model_copy(update={"week": REGULAR})
+        return snapshot.model_copy(update={"weeks": [*snapshot.weeks, last]})
+
+    usual = _format(monkeypatch, over()).round_weeks
+    assert _format(monkeypatch, over(playoffRoundWeeks=[2, 2])).round_weeks == usual
