@@ -292,6 +292,10 @@ describe("LeagueApp", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Use this league" }));
     expect(screen.getByRole("alert").textContent).toContain("league link");
+    // A name that can't be one. With no name at all the link asks which team is theirs.
+    fireEvent.input(screen.getByLabelText("Your Sleeper username"), {
+      target: { value: "not a name" },
+    });
     fireEvent.input(screen.getByLabelText("Sleeper league link or number"), {
       target: { value: LEAGUE },
     });

@@ -1,5 +1,6 @@
 /** Your keepers read from your Sleeper league: by one tap where the list is empty and the
  * league is known, or from the fold, where the league and the username can be typed. */
+import { isSleeperId } from "../site/sleeper-id";
 import type { JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
@@ -312,7 +313,7 @@ export function LeagueLoad(props: {
         <TextField
           label="Your Sleeper username"
           id={USER_ID}
-          value={user}
+          value={isSleeperId(user) ? "" : user}
           max={40}
           onChange={setUser}
         />

@@ -5,6 +5,7 @@
  * an ESPN league the extension read; ESPN's scoring isn't read, so it stays "check this"
  * until the person has looked at it.
  */
+import { isSleeperId } from "./sleeper-id";
 import type { JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
@@ -416,7 +417,11 @@ function SleeperFill(
       </label>
       <label>
         Your Sleeper username
-        <input value={user} onInput={(e) => setUser(e.currentTarget.value)} autoComplete="off" />
+        <input
+          value={isSleeperId(user) ? "" : user}
+          onInput={(e) => setUser(e.currentTarget.value)}
+          autoComplete="off"
+        />
       </label>
       <button type="submit" class="ot-btn" disabled={busy}>
         {busy ? "Reading…" : "Fill in from Sleeper"}

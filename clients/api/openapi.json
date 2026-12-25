@@ -9962,6 +9962,83 @@
     "title": "SleeperLeagueFormat",
     "type": "object"
    },
+   "SleeperLeagueTeams": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     },
+     "teams": {
+      "items": {
+       "$ref": "#/components/schemas/SleeperTeamChoice"
+      },
+      "title": "Teams",
+      "type": "array"
+     }
+    },
+    "title": "SleeperLeagueTeams",
+    "type": "object"
+   },
+   "SleeperTeamChoice": {
+    "additionalProperties": false,
+    "properties": {
+     "manager": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Manager"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     },
+     "roster": {
+      "title": "Roster",
+      "type": "integer"
+     },
+     "taken": {
+      "default": false,
+      "title": "Taken",
+      "type": "boolean"
+     },
+     "user": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "User"
+     }
+    },
+    "required": [
+     "roster"
+    ],
+    "title": "SleeperTeamChoice",
+    "type": "object"
+   },
    "SleeperUserLeague": {
     "additionalProperties": false,
     "properties": {
@@ -16244,6 +16321,70 @@
     "summary": "Sleeper Scouting",
     "tags": [
      "scouting"
+    ]
+   }
+  },
+  "/api/v1/sleeper/leagues/{league_id}/teams": {
+   "get": {
+    "description": "The league's teams, for someone with its link who doesn't know their username. With\n``roster``, that team also carries the name to open the league with: finding it may take\none more call to Sleeper, so it is made for the chosen team only.",
+    "operationId": "sleeper_league_teams_api_v1_sleeper_leagues__league_id__teams_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "description": "The team chosen: also find its `user`",
+      "in": "query",
+      "name": "roster",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maximum": 64,
+         "minimum": 1,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "The team chosen: also find its `user`",
+       "title": "Roster"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SleeperLeagueTeams"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sleeper League Teams",
+    "tags": [
+     "waivers"
     ]
    }
   },
