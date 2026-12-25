@@ -176,7 +176,7 @@ describe("the Waivers tab", () => {
   it("still asks to take a player out of injured reserve, without naming pickups", () => {
     const back = { player: HURT, drop: null, toIr: null, noRoom: false };
     waivers({ ...OFF, irReturns: [back] });
-    expect(text()).toContain(`Move ${HURT.name} (RB, KC) out of IR. He may not stay there.`);
+    expect(text()).toContain(`Move ${HURT.name} out of IR. He may not stay there.`);
     expect(text()).not.toContain("add anyone");
   });
 
@@ -209,7 +209,7 @@ describe("This week", () => {
 
   it("names no pickup for a spot nobody can fill", () => {
     week(LINEUP, OFF);
-    expect(text()).toContain("Nobody on your bench can start there.");
+    expect(text()).toContain("No one on your bench fits.");
     expect(text()).not.toMatch(PICKUP_WORDS);
     expect(coverTexts(LINEUP.holes, OFF)).toEqual([""]);
   });
@@ -217,7 +217,7 @@ describe("This week", () => {
   it("gives injured reserve its own reason", () => {
     const back = { player: HURT, drop: null, toIr: null, noRoom: false };
     const notes = (advice: WaiverAdvice): string | null | undefined =>
-      workOut(null, { kind: "ok", advice: { ...advice, irReturns: [back] } }).ir[0]?.by;
+      workOut(null, { kind: "ok", advice: { ...advice, irReturns: [back] } }).ir[0]?.notes[0];
     expect(notes(OFF)).toBe("He may not stay in IR");
     expect(notes(ADVICE)).toBe("You can't add anyone until this is done");
   });

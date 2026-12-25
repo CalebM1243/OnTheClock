@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { TransactionCard } from "../src/core/api.gen";
 import { Face, Faces } from "../src/league/faces";
 import { PicturesFrom } from "../src/league/pics";
-import { initials, lastWeek, leaderboard, teamSeries, trailWeeks } from "../src/league/insights";
+import { lastWeek, leaderboard, teamSeries, trailWeeks } from "../src/league/insights";
 
 afterEach(cleanup);
 
@@ -137,16 +137,6 @@ describe("leaderboard", () => {
       { ...CARD.moves[0]!, swing: -30 },
     ];
     expect(leaderboard({ ...CARD, moves }).biggestTrade?.swing).toBe(-30);
-  });
-});
-
-describe("initials", () => {
-  it("takes the first and last name's letters", () => {
-    expect(initials("Justin Jefferson")).toBe("JJ");
-    expect(initials("Amon-Ra St. Brown")).toBe("AB");
-    expect(initials("cal")).toBe("C");
-    expect(initials("")).toBe("?");
-    expect(initials("49ers D/ST")).toBe("ED"); // digits and marks are dropped
   });
 });
 

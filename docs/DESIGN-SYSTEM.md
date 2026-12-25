@@ -45,6 +45,23 @@ with `aria-pressed` buttons; the chosen chip is white (`site/base.ts`). A player
 does. Only the recommended player's large button on Practice is amber; the "Draft" buttons in
 the player rows are plain.
 
+## Injury tag and player rows
+
+The order is always name, position, club, injury tag, so the tag has one place: the end of the
+position and club, never beside the name. His injury status is always the one pill (`.op-injury`): 12 px, weight 600, a soft pill with a red tint
+(`--ot-bad` on `--ot-bad-bg`) for Out, IR, PUP, Doubtful and Suspended, and a neutral grey one
+(`--ot-text-2` on `--ot-raised`) for Questionable. Never in brackets, never as red running text.
+In the draft panel it is a button that opens the explanation (`ui/InjuryTag.tsx`); on every other
+page it stands still (`StatusTag` in `ui/StatusTag.tsx`), and `PlayerMeta` (`ui/PlayerMeta.tsx`) draws the whole
+line. What he scores if he plays goes on the grey line under it: "4.6 pts, 7.2 if he plays"
+(`league/counted.tsx`).
+
+A move (a lineup change, a spot to fix, a pickup, a defense) is built by `league/move-row.tsx` and
+drawn by `MoveRow` on every tab that lists it: the points with their sign, under them the win
+chance or the weeks, then grey tags ("Bid $15", "Check waivers"; a tap shows the whole sentence),
+then the clock and "Before Sun 12:00 PM". A tag that every row of a list would carry is one line
+above the list instead.
+
 ## Folds
 
 A fold is `<details>` with a `<summary>`. A fold that is a card is `<details class="ots-card">`:
@@ -77,8 +94,14 @@ lineup changes add) and the sentence under it. It shows only what is known: no o
 odds, a guillotine league or a knocked-out team each leave out what they lack. A job row is one
 button: a position tag (`ot-pos`), what to do in bold, the rest small, and the points on the
 right with how long they hold ("this week", "next weeks"). "How sure are we?" is one fold: its
-closed line (`howSureShort`) and its open sentences (`howSureText`) come from the same case. From
-900 px wide, the jobs sit left and "Best lineup" (`BestLineup.tsx`) on the right.
+closed line (`howSureShort`) and its open sentences (`howSureText`) come from the same case.
+
+Under the jobs on a phone, "Your starters" shows the lineup as it is set: one face a starter, an
+amber ring on each one to take out, a dashed circle for an empty slot, and one line ("9 set, best
+lineup 128.1", or "3 playing, 2 done, 4 to come" once games start). A face opens the player view
+and the rest of the card opens Lineup, which has the full table. From
+900 px wide, the jobs sit left and "Your starters" (`Starters.tsx`) on the right, both as tall
+as the taller one.
 
 The Lineup tab opens with `MatchupCard` (its heading is the card's title), then Fix first, Changes
 to make, the amber button inside that group, the "How sure are we?" fold (`Sure.tsx`), Best lineup,
@@ -87,8 +110,8 @@ keyboard order is the order read. From 900 px wide a grid puts Best lineup in a 
 (`grid-row: 1 / -1`, with `margin-bottom` instead of a row gap so empty rows add nothing) and
 the rest in the first. On Waivers the news alerts stay on top, full width; below them the moves
 are on the left and the defense to stream and trending players on the right, so the page's order
-and the order seen agree. Rows in these cards are lines between rows, not boxes in a box; only an
-injury alert keeps its red edge.
+and the order seen agree. Rows in these cards are lines between rows, not boxes in a box; a
+news alert is a row like the others, two to a line from 1200 px wide.
 
 Lineup, Waivers and This week each end their list with a link to the league's team page on
 ESPN or Sleeper (`GoLink.tsx`, address in `platform-link.ts`, from the league id only). The pages
@@ -140,7 +163,13 @@ for adding players could not be confirmed from a public source, so both links us
   10 px controls, 6 px tags; round only for pictures and filter chips. A page never restyles a
   shared class; a real need becomes a named variant in `site/base.ts` (`data-plain`, `data-tone`).
 - **Pictures:** a player always has a picture or team logo at the start of the row, 40 px in lists
-  and 28 px in dense tables, from the shared component. A fantasy team has its lettered disc.
+  28 in dense tables and 64 where one player leads a page, from the shared component
+  (`ui/PlayerPic.tsx`). His club's color stands only behind a real photo. Without one the disc is
+  neutral (`--ot-raised`, a 1 px line in `--ot-line`) with his letters in `--ot-text-2`, and the
+  club's small logo stays; a defense is its club's logo.
+- **Team discs:** a fantasy team has its lettered disc in the same three sizes
+  (`site/TeamDisc.tsx`), so a full-color disc with letters is always a team. `teamLetters` is the
+  one function that makes them: "Sunday Scaries" is SS, the default "Team 10" is 10.
 - **Order of a page:** title, at most one line of text, then the thing the page is for within the
   first 300 px on a phone. Explanations go in a fold at the end.
 - **Loading:** grey shapes of what is coming, never a lone sentence. **Nothing to show:** a small

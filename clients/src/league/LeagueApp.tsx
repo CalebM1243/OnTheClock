@@ -44,7 +44,7 @@ import { PageTitle } from "../site/PageTitle";
 import { SiteFooter } from "../ui/SiteNav";
 
 export type { LeagueAppProps } from "./types";
-export { AdviceView, autoRefreshMs, playerLabel, trendWorth } from "./Waivers";
+export { AdviceView, autoRefreshMs, trendWorth } from "./Waivers";
 
 /** A page to open: a tab, the More list or all your leagues. Anything else opens the first
  * tab. */

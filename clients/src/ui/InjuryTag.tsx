@@ -15,7 +15,7 @@ export function InjuryTag(props: {
     <>
       <button
         type="button"
-        class="otc-injury"
+        class="otc-injury op-injury"
         data-quiet={injury.quiet ? "true" : "false"}
         title={injury.detail}
         aria-expanded={open ? "true" : "false"}

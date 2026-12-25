@@ -39,8 +39,13 @@ function firstCharacter(text: string): string {
   return first?.segment ?? "";
 }
 
-/** "Sunday Scaries": "SS"; "🏈🔥 Chopped": "C"; only emoji: the first one; empty: "?". */
-export function teamLetters(name: string): string {
+/** The one place that makes a team's letters. "Sunday Scaries": "SS"; the default "Team 10":
+ * "10", or a league of them would read T1, T1, T1; "🏈🔥 Chopped": "C"; only emoji: the first one; empty: "?".
+ * The " (you)" after your own team's name doesn't count. */
+export function teamLetters(label: string): string {
+  const name = label.replace(/ \(you\)$/, "");
+  const plain = /^\s*team\s+(\d{1,2})\s*$/i.exec(name);
+  if (plain?.[1] !== undefined) return plain[1];
   const words = name
     .replace(/[^\p{L}\p{N}\s]/gu, "")
     .split(/\s+/)

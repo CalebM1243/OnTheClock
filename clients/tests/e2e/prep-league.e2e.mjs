@@ -92,6 +92,20 @@ try {
     await page.goto(`${base}/cheatsheet/`, { waitUntil: "load" });
     await page.getByText("12 teams", { exact: false }).first().waitFor({ timeout: WAIT });
     check(true, "the cheat sheet shows the 12-team league set on the board");
+    // No lineup box runs out of its own frame and under the next one.
+    for (const width of [360, 390, 1100, 1366, 1440, 1920]) {
+        await page.setViewportSize({ width, height: 900 });
+        const out = await page.$$eval(".cs-slots label", (boxes) =>
+            boxes
+                .filter(
+                    (b) =>
+                        b.querySelector("input").getBoundingClientRect().right >
+                        b.getBoundingClientRect().right,
+                )
+                .map((b) => b.textContent),
+        );
+        check(out.length === 0, `at ${width} px every lineup box holds its number`, out);
+    }
     await context.close();
 
     const kept = [

@@ -62,12 +62,13 @@ const TYPES = {
     ".css": "text/css; charset=utf-8",
     ".svg": "image/svg+xml",
     ".png": "image/png",
+    ".mp4": "video/mp4",
     ".woff2": "font/woff2",
     ".json": "application/json",
 };
 
 const DASHBOARD_CSP =
-    `default-src 'none'; script-src 'self' '${themeInitHash()}'; connect-src 'self'; img-src 'self' data: https://a.espncdn.com https://sleepercdn.com; ` +
+    `default-src 'none'; script-src 'self' '${themeInitHash()}'; connect-src 'self'; img-src 'self' data: https://a.espncdn.com https://sleepercdn.com; media-src 'self'; ` +
     "style-src 'unsafe-inline'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; " +
     "manifest-src 'self'; worker-src 'self'";
 

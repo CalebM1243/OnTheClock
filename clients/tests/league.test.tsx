@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { WaiverAdvice } from "../src/core/api.gen";
 import type { TextStore } from "../src/dashboard/remembered";
-import { autoRefreshMs, LeagueApp, playerLabel, trendWorth } from "../src/league/LeagueApp";
+import { autoRefreshMs, LeagueApp, trendWorth } from "../src/league/LeagueApp";
 import { COUNT_KEY } from "../src/league/league-count";
 import { AdviceView } from "../src/league/Waivers";
 import {
@@ -204,13 +204,8 @@ describe("league inputs", () => {
       "+2.0 pts for you: not worth a claim yet",
     );
     expect(trendWorth({ ...base, gain: 2, worthClaim: true, toIr: player("3", "Cy") })).toBe(
-      `+2.0 pts for you, moving ${playerLabel(player("3", "Cy"))} to IR`,
+      "+2.0 pts for you, moving Cy to IR",
     );
-  });
-
-  it("labels players", () => {
-    expect(playerLabel(player("1", "Ann"))).toBe("Ann (RB, KC)");
-    expect(playerLabel(player("1", "Ann", { position: null, team: null }))).toBe("Ann");
   });
 });
 
@@ -368,14 +363,14 @@ describe("LeagueApp", () => {
     expect(screen.getByText("+8.3 pts")).toBeTruthy();
     expect(screen.getByText("Drop Ben Bench")).toBeTruthy();
     expect(screen.getByText(/^Bid \$12/)).toBeTruthy();
-    expect(screen.getByText("(Out)")).toBeTruthy();
+    expect(screen.getByText("Out", { selector: ".op-injury" })).toBeTruthy();
     expect(screen.queryByText("Start")).toBeNull();
     expect(screen.queryByText("Bench")).toBeNull();
     expect(screen.queryByRole("columnheader", { name: "Lineup" })).toBeNull();
     expect(screen.getByText("Trending on Sleeper, free in your league")).toBeTruthy();
     expect(screen.getByText("12,345").parentElement?.textContent).toBe("12,345 adds");
     expect(screen.getByText(/Trending data from Sleeper, 30 min old\./)).toBeTruthy();
-    expect(screen.getByText("+4.5 pts for you, dropping Ben Bench (RB)")).toBeTruthy();
+    expect(screen.getByText("+4.5 pts for you, dropping Ben Bench")).toBeTruthy();
     expect(screen.getByText("+1.2 pts for you: not worth a claim yet")).toBeTruthy();
     expect(screen.queryByText("None of these would improve your lineup.")).toBeNull();
     const before = calls.length;
@@ -434,7 +429,7 @@ describe("injured reserve", () => {
     const hurt = player("7", "Quin Doubt", { injury: "Questionable", projected: 14, counted: 8.8 });
     const text = view({ ...ADVICE, roster: [hurt] });
     // The tag is printed once, beside the name, not again inside the counted note.
-    expect(text).toContain("(Questionable) (14.0 if he plays)");
+    expect(text).toContain("14.0 if he plays");
     expect(text).toContain("8.8");
     expect(text?.match(/Questionable/g)).toHaveLength(1);
     expect(text?.match(/14\.0/g)).toHaveLength(1);
@@ -510,7 +505,7 @@ describe("injured reserve", () => {
       moves: [{ ...ADVICE.moves[0]!, add: hurt }],
       trending: [{ ...ADVICE.trending[0]!, player: { ...hurt, playerId: "8" } }],
     });
-    expect(text?.match(/\(Questionable\) \(8\.8 this week, 14\.0 if he plays\)/g)).toHaveLength(2);
+    expect(text?.match(/8\.8 pts, 14\.0 if he plays/g)).toHaveLength(2);
     expect(text?.match(/Questionable/g)).toHaveLength(2);
   });
 
@@ -533,8 +528,8 @@ describe("injured reserve", () => {
       ...ADVICE,
       irReturns: [{ player: back, drop: benched, toIr: null, noRoom: false }],
     });
-    expect(text).toContain(`Move ${playerLabel(back)} out of IR`);
-    expect(text).toContain(`Drop ${playerLabel(benched)} to make room.`);
+    expect(text).toContain(`Move ${back.name} out of IR`);
+    expect(text).toContain(`Drop ${benched.name} to make room.`);
   });
 
   it("just says to drop him when he is the one to cut", () => {
@@ -542,7 +537,7 @@ describe("injured reserve", () => {
       ...ADVICE,
       irReturns: [{ player: back, drop: back, toIr: null, noRoom: false }],
     });
-    expect(text).toContain(`Drop ${playerLabel(back)}. He may not stay in IR`);
+    expect(text).toContain(`Drop ${back.name}. He may not stay in IR`);
     expect(text).not.toContain("out of IR");
   });
 
@@ -551,7 +546,7 @@ describe("injured reserve", () => {
       ...ADVICE,
       irReturns: [{ player: back, drop: null, toIr: benched, noRoom: false }],
     });
-    expect(moved).toContain(`Move ${playerLabel(benched)} to IR to make room.`);
+    expect(moved).toContain(`Move ${benched.name} to IR to make room.`);
     cleanup();
     const open = view({
       ...ADVICE,

@@ -14,6 +14,7 @@ import { loadRivalries, type LeagueFetch, type LoadedRivalries, type Platform } 
 import { extremes, recordText, streakText, versus, type VersusRow } from "./rivalry";
 import { TeamDisc } from "../site/TeamDisc";
 import { Loading } from "./Loading";
+import { GameRows } from "./GameRows";
 import { Figure, TeamRow, toneOf } from "./TeamRow";
 import { NeedsKey } from "./NeedsKey";
 
@@ -258,19 +259,14 @@ function GameList(props: {
         <ol class="otl-teams">
           {props.games.map((game, index) => (
             <li key={index}>
-              <span class="otv-game">
-                {gameSides(game, props.names, props.mine).map((side) => (
-                  <span key={side.team} class="otv-gameside">
-                    <TeamDisc
-                      team={side.team}
-                      name={teamLabel(props.names, side.team)}
-                      mine={side.team === props.mine}
-                      size="s"
-                    />
-                    <span class="otl-team-name">{side.name}</span>{" "}
-                    <span class="otl-fig-num">{side.points}</span>
-                  </span>
-                ))}
+              <span class="otl-game">
+                <GameRows
+                  sides={gameSides(game, props.names, props.mine)}
+                  winner={
+                    game.margin === 0 ? null : game.pointsA > game.pointsB ? game.teamA : game.teamB
+                  }
+                  mine={props.mine}
+                />
                 <span class="otl-team-sub">
                   {game.season}, week {game.week}: by {game.margin.toFixed(1)} pts
                 </span>
