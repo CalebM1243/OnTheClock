@@ -21,7 +21,7 @@ export const BOTH_CSS = `
 .otvs-off { color: var(--ot-bad); font-size: var(--ot-text-xs); font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .otvs-off[data-up="true"] { color: var(--ot-good); }
 .otvs-stood-one { display: inline-block; }
-.otvs-stood-who { white-space: nowrap; }
+.otvs-stood-who { display: inline-block; max-width: 100%; overflow-wrap: anywhere; }
 .otvs-man[data-lower="true"] .otvs-pts { color: var(--ot-muted); font-weight: 600; }
 .otvs-meta { color: var(--ot-muted); font-size: var(--ot-text-xs); white-space: nowrap; }
 .otvs-more { display: none; }
