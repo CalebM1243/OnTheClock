@@ -43,6 +43,12 @@ export function waitingSentence(json: unknown): string | null {
   return startsSentence(json) ?? plainSentence(json, "Playoff odds are not");
 }
 
+/** An ESPN league whose matchups last two weeks has no Week recap (start of
+ * `TWO_WEEK_RECAP` in `backend/src/ontheclock/api/story.py`). */
+export function noRecapSentence(json: unknown): string | null {
+  return plainSentence(json, "The recap covers one week");
+}
+
 function plainSentence(json: unknown, start: string): string | null {
   const detail = (json as { detail?: unknown } | null)?.detail;
   if (typeof detail !== "string" || !detail.startsWith(start)) return null;

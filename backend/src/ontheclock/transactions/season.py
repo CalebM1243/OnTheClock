@@ -15,11 +15,13 @@ from collections.abc import Iterable, Mapping, Set
 from ontheclock.domain.enums import Position
 from ontheclock.inseason.seasons import (
     MAX_WEEK,
+    LeagueKindCode,
     LeagueSeason,
     Transaction,
     TransactionStatus,
     TransactionType,
 )
+from ontheclock.story.facts import Knockout
 from ontheclock.transactions.grade import Move, MoveKind, SeasonData, Side
 from ontheclock.transactions.whatif import Schedule, schedule_of_weeks
 from ontheclock.waivers.replay import EMPTY_SLOT, lineup_seats
@@ -97,6 +99,28 @@ def _move(t: Transaction) -> Move | None:
     if kind is not MoveKind.TRADE and len(sides) != 1:
         return None
     return Move(kind, t.week, sides, t.traded_draft_picks)
+
+
+def sleeper_knockout(season: LeagueSeason) -> Knockout:
+    """The week recap's view of the league's format (Sleeper always says its type)."""
+    return Knockout(
+        season.kind is LeagueKindCode.GUILLOTINE,
+        {r.roster_id: r.eliminated_week for r in season.rosters if r.eliminated_week},
+        frozenset(r.roster_id for r in season.rosters),
+    )
+
+
+def sleeper_pairings(season: LeagueSeason) -> dict[int, list[tuple[int, int]]]:
+    """Each read week's pairings (teams sharing a matchup id), played or not: the week
+    after the last finished one is the games still to come."""
+    out: dict[int, list[tuple[int, int]]] = {}
+    for w in season.weeks:
+        by_id: dict[int, list[int]] = defaultdict(list)
+        for t in w.teams:
+            if t.matchup_id is not None:
+                by_id[t.matchup_id].append(t.roster_id)
+        out[w.week] = [(ids[0], ids[1]) for ids in map(sorted, by_id.values()) if len(ids) == 2]
+    return out
 
 
 def sleeper_schedule(season: LeagueSeason) -> Schedule:

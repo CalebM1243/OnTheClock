@@ -6,9 +6,11 @@ from datetime import UTC, datetime
 from typing import Any
 
 import pytest
+from fastapi import HTTPException
 from pydantic import ValidationError
 
 from ontheclock.api.playoff_odds import espn_report
+from ontheclock.api.story import TWO_WEEK_RECAP, choose
 from ontheclock.api.transactions import _grade
 from ontheclock.transactions.espn import (
     EspnHistorySnapshot,
@@ -52,6 +54,16 @@ async def test_lineup_regret_covers_the_whole_regular_season() -> None:
     assert graded.card.regret.weeks == 4
     one = next(t for t in graded.card.regret.teams if t.team == 1)
     assert {w.week: w.opponent for w in one.weeks} == {1: 2, 2: 2, 3: 3, 4: 3}
+
+
+async def test_there_is_no_week_recap_and_the_answer_says_why() -> None:
+    graded = await _grade(_snapshot({w: WEEK for w in (1, 2, 3, 4)}, GAMES), datetime.now(UTC))
+    assert graded.card.story is None
+    with pytest.raises(HTTPException) as said:
+        choose(graded.card, None)
+    assert (said.value.status_code, said.value.detail) == (409, TWO_WEEK_RECAP)
+    # The page shows the sentence by its start (clients/src/league/season-over.ts).
+    assert TWO_WEEK_RECAP.startswith("The recap covers one week")
 
 
 async def test_a_bench_costs_a_matchup_once_and_only_over_all_its_weeks() -> None:

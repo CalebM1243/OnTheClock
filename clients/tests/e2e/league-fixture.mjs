@@ -3,6 +3,7 @@
 // seeded generator so runs are identical. `extremes: true` gives the same league with
 // the values charts find hardest: very long team names, huge and tiny numbers, all of
 // one sign, ties and a team with nothing at all.
+import { readFileSync } from "node:fs";
 import { TRADES_CARD } from "./trades-fixture.mjs";
 
 const NAMES = Object.values(TRADES_CARD.teamNames);
@@ -965,4 +966,12 @@ export function guillotineLeague(extremes = false, out = false) {
         weeksLeft: 4,
         youAreOut: out,
     };
+}
+
+/** A finished week's story, made by the backend from a made-up 12-team league (the facts,
+ * the built-in sentences, both copies); `extremes` has a 90-character name without a space
+ * and an emoji one. */
+export function weekStory(extremes = false) {
+    const all = JSON.parse(readFileSync(new URL("./story-fixture.json", import.meta.url), "utf8"));
+    return extremes ? all.extremes : all.normal;
 }
