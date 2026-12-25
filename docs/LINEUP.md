@@ -23,6 +23,9 @@ player when that really raises the chance. Read-only: it never changes a lineup.
    the heading is not shown.
 6. The best lineup.
 
+On a phone, 2 and 3 stand in one card, "Do now", and 4 and 5 are closed lines under "Other
+options", after the best lineup.
+
 Each empty-or-injured fix and each change says "Before Sun 12:00 PM": the first
 kickoff, in your time zone, that locks a player in it (nothing when the week's schedule isn't
 known; a saved copy or Sleeper's kickoffs stand in while the file can't be read, docs/ALERTS.md). An ESPN league with a set lineup also says when the extension last read it, since a change made on ESPN
