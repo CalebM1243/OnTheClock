@@ -443,10 +443,11 @@ function roomItem(input: ReadyInput, room: Reading | null): Item {
   const who = platformName(setup);
   const a = who === "ESPN" ? "an ESPN" : "a Sleeper";
   if (room !== null && now - room.at <= STALE_DAYS * DAY) {
-    const picks = room.picks === 1 ? "1 pick" : `${room.picks} picks`;
+    // No pick count: it is written at the first pick and then at most once a minute, so
+    // a short try would say fewer than were read.
     return {
       mark: "done",
-      text: `Your computer read ${a} draft room ${ago(room.at, now, timeZone)} (${picks})`,
+      text: `Your computer read ${a} draft room ${ago(room.at, now, timeZone)}`,
     };
   }
   const found =

@@ -576,10 +576,10 @@ describe("proof that a draft room was read (#1358)", () => {
   it("is done when one was read lately", () => {
     expect(roomOf({ room: { at: NOW - 3 * DAY, picks: 24 } })).toEqual({
       mark: "done",
-      text: "Your computer read an ESPN draft room 3 days ago (24 picks)",
+      text: "Your computer read an ESPN draft room 3 days ago",
     });
     expect(roomOf({ setup: sleeper, room: { at: NOW, picks: 1 } })?.text).toBe(
-      "Your computer read a Sleeper draft room today (1 pick)",
+      "Your computer read a Sleeper draft room today",
     );
   });
 
