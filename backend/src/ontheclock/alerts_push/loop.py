@@ -354,6 +354,18 @@ def _also(left: list[str]) -> str:
     return f"Also check: {named}{f' and {more} more' if more > 0 else ''}."
 
 
+ALL_LEAGUES_LINK = "/app/league/#leagues"
+""""Your leagues" (``LEAGUES_ID`` in clients/src/league/league-count.ts)."""
+
+
+def _open(due: list[_Due], tab: str) -> str:
+    """What a tap opens: "Your leagues" for a message about two leagues or more, so none
+    it lists is left behind, else the one league's ``tab``."""
+    if len({_key(item.league) for item in due}) > 1:
+        return ALL_LEAGUES_LINK
+    return _link(due[0].league, tab)
+
+
 def _compose(due: list[_Due], names: dict[tuple[str, str], str] | None, more: str) -> list[str]:
     """The lines of one notification. With one league on, equal lines are merged and the
     rest is as it always was. With two or more, each league's lines come after its name;
@@ -675,7 +687,7 @@ class AlertLoop:
             {
                 "title": SATURDAY_TITLE,
                 "body": "\n".join(lines),
-                "url": _link(due[0].league, "lineup"),
+                "url": _open(due, "lineup"),
                 "tag": f"saturday-{int(kickoff.timestamp())}",
             },
             kickoff,
@@ -829,7 +841,7 @@ class AlertLoop:
             {
                 "title": "Waiver claims run tonight",
                 "body": "\n".join(lines),
-                "url": _link(due[0].league, "waivers"),
+                "url": _open(due, "waivers"),
                 "tag": f"evening-{int(end.timestamp())}-{int(self.clock().timestamp())}",
             },
             run,
@@ -853,7 +865,7 @@ class AlertLoop:
             {
                 "title": "Waivers before kickoff" if look is None else look.title,
                 "body": "\n".join(lines),
-                "url": _link(due[0].league, "waivers"),
+                "url": _open(due, "waivers"),
                 "tag": f"waivers-{int(kickoff.timestamp())}-{int(self.clock().timestamp())}",
             },
             kickoff,
@@ -1014,7 +1026,7 @@ class AlertLoop:
                     else f"Kickoff at {when}"
                 ),
                 "body": "\n".join(lines),
-                "url": _link(first.league, "lineup"),
+                "url": _open(due, "lineup"),
                 "tag": f"kickoff-{int(first.kickoff.timestamp())}-{int(now.timestamp())}",
             },
             first.kickoff,
