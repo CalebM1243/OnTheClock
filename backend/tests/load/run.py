@@ -21,7 +21,9 @@ so per-address limits apply per person, as live:
 Every draft makes a pick every ``--every`` seconds (starts staggered) for ``--picks``
 picks. For each pick: the time from the pick being made (on Sleeper, or sent by the
 extension) to the board showing it, and to advice on a board that has it (advice
-overtaken by the next pick is answered by the next advice). Also counted: picks
+overtaken by the next pick is answered by the next advice). On the person's own turns also
+the time to the final answer (the whole-draft planner's) and how many turns got one.
+Also counted: picks
 whose board or advice never came, refusals and errors the channel reported, and the
 server process's CPU and memory. A table of the results is printed (and written to
 ``--out`` as JSON). The measured capacity, and how to read it: docs/CAPACITY.md.
@@ -70,6 +72,8 @@ class Pick:
     made_at: float
     board_at: float | None = None
     advice_at: float | None = None
+    final_at: float | None = None
+    """When the whole-draft planner's answer for it came (``orderedBy: planner``)."""
 
 
 @dataclass
@@ -116,6 +120,9 @@ class Person:
             for count, pick in self.picks.items():
                 if count <= made and pick.advice_at is None:
                     pick.advice_at = now
+            # The final answer is for one board: an older pick's never counts.
+            if message["advice"]["advice"].get("orderedBy") == "planner" and made in self.picks:
+                self.picks[made].final_at = self.picks[made].final_at or now
         elif kind == "busy":
             self.busy_messages += 1
         elif kind in ("error", "notice", "problem"):
@@ -392,6 +399,7 @@ async def run(args: argparse.Namespace) -> dict[str, Any]:
             "ONTHECLOCK_CHANNEL_CONNECTIONS": str(max(300, 2 * people)),
         }
         env["ONTHECLOCK_ADVICE_WORKERS"] = str(args.advice_workers)
+        env["OTC_CHAOS_PREDICTION_WORKERS"] = str(args.prediction_workers)
         # Measuring the server's own limit needs it out of the way (0: no limit); the
         # busy rows set it.
         env["ONTHECLOCK_MAX_ADVISED_DRAFTS"] = str(args.max_advised)
@@ -523,6 +531,7 @@ def summary(
             pick for p in group for count, pick in p.picks.items() if p.on_the_clock_after(count)
         ]
         in_time = [p.advice_at - p.made_at for p in own if p.advice_at is not None]
+        final = [p.final_at - p.made_at for p in own if p.final_at is not None]
         out["kinds"][kind] = {
             "picks": len(picks),
             "board": _quantiles(boards),
@@ -530,6 +539,9 @@ def summary(
             "ownTurns": len(own),
             "ownTurnAdvice": _quantiles(in_time),
             "ownTurnsOver10s": sum(s > 10 for s in in_time) + len(own) - len(in_time),
+            "ownTurnFinals": len(final),
+            "ownTurnFinal": _quantiles(final),
+            "ownTurnFinalsWithin10s": sum(s <= 10 for s in final),
             "noBoard": sum(p.board_at is None for p in picks),
             "noAdvice": sum(p.advice_at is None for p in picks),
             "adviceMessages": sum(p.advice_messages for p in group),
@@ -591,6 +603,7 @@ def main() -> None:
         default=0,
         help="advice processes (0: one per CPU the server is pinned to; 1: a thread)",
     )
+    parser.add_argument("--prediction-workers", type=int, default=1, help="pick odds threads")
     parser.add_argument(
         "--max-advised",
         type=int,

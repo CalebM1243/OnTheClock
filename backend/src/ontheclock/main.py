@@ -1939,11 +1939,11 @@ def _advice_service(
 
 
 def advised_drafts_limit(settings: Settings) -> int:
-    """Drafts advised at once (0: no limit): the setting, else 20 per advice worker, at
-    most 60 (docs/CAPACITY.md)."""
+    """Drafts advised at once (0: no limit): the setting, else 100 per advice worker,
+    at most 300 (docs/CAPACITY.md)."""
     if settings.max_advised_drafts is not None:
         return settings.max_advised_drafts
-    return min(60, 20 * (settings.advice_workers or advice_cores()))
+    return min(300, 100 * (settings.advice_workers or advice_cores()))
 
 
 def _expert_mix(settings: Settings) -> ExpertMix | None:

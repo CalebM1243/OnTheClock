@@ -152,9 +152,9 @@ class Settings(BaseSettings):
     draft takes a place when someone following it first asks for advice and keeps it
     until it ends (through reloads and restarts); a draft that finds none keeps its
     board, is told "Busy right now" and asks again every 30 s, so the drafts that have
-    a place stay fast. 0: no limit. Auctions need no place. Not set: 20 for each
-    advice worker (the CPUs advice runs on), at most 60: what docs/CAPACITY.md
-    measured with advice in about a second."""
+    a place stay fast. 0: no limit. Auctions need no place. Not set: 100 for each
+    advice worker (the CPUs advice runs on), at most 300: half of what docs/CAPACITY.md
+    measured with the person on the clock advised in about two seconds."""
     planner_seconds: float = Field(default=12.0, ge=0, le=30)
     """``ONTHECLOCK_PLANNER_SECONDS``: how long the whole-draft planner may take to
     reorder the advice for a pick on the clock (snake redrafts). 0 turns it off."""
