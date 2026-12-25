@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { Front, FrontPage, signInWords } from "../src/dashboard/front/FrontPage";
 import { SIGNED_IN_HINT, isStranger, noteSignedIn } from "../src/dashboard/front/stranger";
 import { signupOf, type AccountProbe } from "../src/site/account-probe";
+import { SITE_ACCOUNT, SITE_PAGES } from "../src/ui/SiteNav";
 
 afterEach(cleanup);
 
@@ -379,5 +380,21 @@ describe("Front", () => {
     await waitFor(() => expect(ask).toHaveBeenCalled());
     expect(onSignedIn).not.toHaveBeenCalled();
     expect(screen.getAllByRole("link", { name: /Sign in with Google/ }).length).toBeGreaterThan(0);
+  });
+});
+
+describe("the menu on the front page", () => {
+  it("is at the top with the same links as every page's menu", () => {
+    page(probe("open"));
+    const menu = screen.getByRole("navigation", { name: "Handcuff pages" });
+    const links = [...menu.querySelectorAll("a")].map((a) => [
+      a.getAttribute("href"),
+      a.textContent,
+    ]);
+    const theirs = [...SITE_PAGES, SITE_ACCOUNT].map((p) => [p.href, p.label]);
+    expect(links).toEqual(theirs);
+    const button = screen.getByRole("button", { name: "Menu" });
+    fireEvent.click(button);
+    expect(button.getAttribute("aria-expanded")).toBe("true");
   });
 });
