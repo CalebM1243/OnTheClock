@@ -1005,3 +1005,21 @@ def test_the_leagues_left_out_stop_at_two_hundred(
     turn(noted, True)
     assert len(store.setting(1).excluded) == MAX_EXCLUDED - 1
     assert store.tag_of("sleeper", str(noted)) not in store.setting(1).excluded
+
+
+def test_reminders_turned_off_stay_off_when_only_the_waivers_box_changes(
+    api: tuple[TestClient, Finder],
+    keys: dict[str, Any],  # noqa: F811
+) -> None:
+    client, _ = api
+    jake = keys["jake"]
+    client.post(f"{ALERTS}/devices", json=_device(), headers=jake)
+    body = {"on": True, "waivers": False, "username": "jo_s"}
+    assert client.post(f"{ALERTS}/all", json=body, headers=jake).json()["draftReminders"]
+    client.post(f"{ALERTS}/drafts", json={"on": False}, headers=jake)
+    waivers = client.post(f"{ALERTS}/all", json={**body, "waivers": True}, headers=jake).json()
+    assert waivers["allWaivers"] is True
+    assert waivers["draftReminders"] is False
+    # Switching all leagues off and on again is a change of the switch itself.
+    client.post(f"{ALERTS}/all", json={**body, "on": False}, headers=jake)
+    assert client.post(f"{ALERTS}/all", json=body, headers=jake).json()["draftReminders"]

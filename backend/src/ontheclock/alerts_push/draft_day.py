@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+from collections import defaultdict
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
@@ -238,6 +239,9 @@ class DraftReminders:
         self.sender = sender
         self.finder = finder
         self.active = active
+        self._locks: defaultdict[int, asyncio.Lock] = defaultdict(asyncio.Lock)
+        """One per account: a look from the card and the round each read the records
+        and write the whole list back."""
 
     async def tick(self, now: datetime) -> None:
         stamp = now.timestamp()
@@ -255,6 +259,10 @@ class DraftReminders:
 
     async def look(self, account: int, now: float) -> None:
         """Find the account's drafts and keep when they are."""
+        async with self._locks[account]:
+            await self._look(account, now)
+
+    async def _look(self, account: int, now: float) -> None:
         setting = await asyncio.to_thread(self.store.setting, account)
         if not setting.drafts:
             return
@@ -288,8 +296,12 @@ class DraftReminders:
                     self.store.update_setting, account, lambda s: replace(s, drafts_looked=later)
                 )
             setting = await asyncio.to_thread(self.store.setting, account)
+        async with self._locks[account]:
+            await self._remind(account, setting.zone, now)
+
+    async def _remind(self, account: int, zone: str, now: float) -> None:
+        setting = await asyncio.to_thread(self.store.setting, account)
         notes = await asyncio.to_thread(self.store.draft_notes, account)
-        zone = setting.zone
         ready = [n for n in notes if due_now(n, now, zone)]
         if not ready:
             return

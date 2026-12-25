@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import json
 import sqlite3
@@ -356,3 +357,34 @@ async def test_the_soonest_drafts_are_kept_over_the_limit(store: PushStore) -> N
     held = [DraftNote("espn", str(n), start=1000.0 + n) for n in range(MAX_DRAFTS + 5)]
     kept = merged(held[::-1], None, None, 0.0)
     assert [n.league_id for n in kept] == [str(n) for n in range(MAX_DRAFTS)]
+
+
+async def test_a_look_from_the_card_and_the_round_do_not_overwrite_each_other(
+    store: PushStore,
+) -> None:
+    zone = "America/Chicago"
+    on(store, zone)
+    fakes = Fakes(store)
+    fakes.drafts = [draft(at(zone, 28, 19))]
+    reminders = fakes.reminders()
+    await reminders.tick(at(zone, 27, 0))  # the first draft is known
+    started, carry_on = asyncio.Event(), asyncio.Event()
+    read_again = fakes.sleeper_draft
+
+    async def slow(username: str, note: DraftNote) -> Upcoming | None:
+        started.set()
+        await carry_on.wait()
+        return await read_again(username, note)
+
+    fakes.sleeper_draft = slow  # type: ignore[method-assign]
+    round_ = asyncio.create_task(reminders.tick(at(zone, 27, 19)))
+    await started.wait()
+    fakes.drafts.append(draft(at(zone, 30, 19), league="2", name="Beta"))
+    card = asyncio.create_task(reminders.look(1, at(zone, 27, 19).timestamp()))
+    await asyncio.sleep(0.05)
+    carry_on.set()
+    await asyncio.gather(round_, card)
+    notes = {n.league_id: n for n in store.draft_notes(1)}
+    assert set(notes) == {"1", "2"}  # the card's new league is not lost
+    await reminders.tick(at(zone, 27, 19, 5))
+    assert len(fakes.sent) == 1  # and the reminder just told is not told again

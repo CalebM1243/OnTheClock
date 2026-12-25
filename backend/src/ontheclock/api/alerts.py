@@ -305,13 +305,21 @@ async def remind_drafts(request: Request, body: DraftsIn) -> DraftsOut:
 async def watch_all(request: Request, body: AllIn) -> AllOut:
     alerts, account = _ready(request)
 
+    look_drafts = False
+
     def change(now: Setting) -> Setting:
+        nonlocal look_drafts
+        # The waivers box saves this switch too: draft reminders follow the switch only
+        # when the switch itself changes, so turned off by hand they stay off.
+        switched = body.on != now.on or not now.chosen
+        drafts = body.on if switched else now.drafts
+        look_drafts = drafts and (switched or bool(body.username and body.username != now.username))
         return replace(
             now,
             chosen=True,
             on=body.on,
-            drafts=body.on,
-            drafts_looked=0.0,
+            drafts=drafts,
+            drafts_looked=0.0 if look_drafts else now.drafts_looked,
             waivers=body.waivers if body.on else now.waivers,
             username=body.username or now.username,
             zone=body.time_zone or now.zone,
@@ -330,7 +338,8 @@ async def watch_all(request: Request, body: AllIn) -> AllOut:
     else:
         if alerts.finder is not None:
             await _look(request, alerts, alerts.finder, account.id)
-        await _look_drafts(alerts, account.id)
+        if look_drafts:
+            await _look_drafts(alerts, account.id)
     setting = await asyncio.to_thread(alerts.store.setting, account.id)
     return AllOut(
         all_leagues=setting.on,
