@@ -4,14 +4,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { LineupOut, LineupPlayerOut, LineupSwapOut, WaiverAdvice } from "../src/core/api.gen";
 import { LeagueApp } from "../src/league/LeagueApp";
-import { clockText } from "../src/league/keep-current";
+import { clockText, sinceText } from "../src/core/clock";
 import { Lineup } from "../src/league/Lineup";
 import { savePlatform, type LeagueFetch } from "../src/league/load";
 import { startOn } from "./more-tabs";
 import {
   WhatChanged,
   lineupItemHolds,
-  sinceText,
   waiverItemHolds,
   whatChanged,
   whatChangedWaivers,

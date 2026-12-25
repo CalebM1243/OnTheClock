@@ -293,6 +293,10 @@ export const TOKENS_CSS = `
 }
 `;
 
+/* The focus ring is for keys: site/touch.ts says when the last thing done was a tap. A box
+ * that is typed in keeps its ring. */
+export const TOUCHED_CSS = `:root[data-touched] :not(input, select, textarea):focus-visible, :root[data-touched] :focus-visible::after { outline: none !important; }`;
+
 /** The page-wide basics every page starts from: the page's colours and type, links, focus
  * rings, headings and the screen-reader-only class. Separate from the shared look (base.ts)
  * so a page that has a look of its own, like the front page, doesn't download that. */
@@ -301,6 +305,7 @@ html, body { margin: 0; min-height: 100%; background: var(--ot-bg); color: var(-
 body { font: 400 var(--ot-text-base)/1.5 var(--ot-font); }
 :where(a) { color: var(--ot-link); text-underline-offset: 2px; }
 :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible { outline: 2px solid var(--ot-focus); outline-offset: 2px; }
+${TOUCHED_CSS}
 :where(h1, h2, h3, h4) { line-height: 1.25; text-wrap: balance; }
 :where(input[type="checkbox"], input[type="radio"]) { accent-color: var(--ot-accent-mark); width: 18px; height: 18px; }
 .ot-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }

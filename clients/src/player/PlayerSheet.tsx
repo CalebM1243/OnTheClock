@@ -66,12 +66,13 @@ function useSheet(props: SheetProps) {
     from: props.from,
     onClose: props.onClose,
     show: (dialog) => {
+      // Shown first, then measured: the other way round the whole page is laid out twice
+      // before the sheet can move (30 ms and more on a phone). Nothing is painted between.
+      showDialog(dialog);
       // Below the site's menu, or on the draft page below the clock, which stays in view.
       const above = props.place === "rail" ? ".otc-clock" : ".ots-header";
       const menu = document.querySelector(above)?.getBoundingClientRect().bottom ?? 0;
       dialog?.style.setProperty("--otv-top", `${Math.max(0, Math.round(menu))}px`);
-      showDialog(dialog);
-      // Once it is open: only then does it have a width.
       if (props.place === "left") besideRow(dialog, props.from);
       keepInWindow(dialog);
     },

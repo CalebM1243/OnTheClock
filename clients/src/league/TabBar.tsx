@@ -5,6 +5,7 @@
 import type { JSX } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 
+import { afterPaint } from "../ui/after-paint";
 import { MORE_ID } from "./MoreList";
 import { isMoreTab } from "./tabs";
 import type { LeagueTab } from "./types";
@@ -68,18 +69,40 @@ function useStuck(wrap: { readonly current: HTMLDivElement | null }): void {
   }, []);
 }
 
+/** A tap marks its button at once and the page follows after the next paint: drawing a full
+ * Lineup or Waivers takes a phone 0.2 to 0.6 s, in which the tap looked missed. Another tap
+ * in between wins. */
+function useMarkFirst(view: string, onPick: (id: string) => void) {
+  const [ahead, setAhead] = useState<string | null>(null);
+  const drop = useRef<(() => void) | undefined>(undefined);
+  // The page has moved, by this tap or by Back: what is open is marked again.
+  useLayoutEffect(() => {
+    setAhead(null);
+    return () => drop.current?.();
+  }, [view]);
+  const pick = (id: string): void => {
+    drop.current?.();
+    setAhead(id);
+    // The open tab's own button closes what is open over it (both lineups): at once.
+    if (id === view) onPick(id);
+    else drop.current = afterPaint(() => onPick(id));
+  };
+  return [ahead ?? view, pick] as const;
+}
+
 export function TabBar(props: {
   readonly tabs: readonly LeagueTab[];
   readonly view: string;
   readonly onPick: (id: string) => void;
 }): JSX.Element {
+  const [view, pick] = useMarkFirst(props.view, props.onPick);
   // "More" is marked while its list, or a page opened from it, is showing.
-  const moreOn = props.view === MORE_ID || isMoreTab(props.view);
+  const moreOn = view === MORE_ID || isMoreTab(view);
   const bar = useRef<HTMLDivElement>(null);
   const [more, setMore] = useState("");
   const wrap = useRef<HTMLDivElement>(null);
   useStuck(wrap);
-  useSlidingMark(bar, props.view);
+  useSlidingMark(bar, view);
   const measure = (): void => {
     const el = bar.current;
     if (el === null) return;
@@ -99,7 +122,7 @@ export function TabBar(props: {
       el.scrollLeft = chosen.offsetLeft - el.offsetLeft - (el.clientWidth - chosen.offsetWidth) / 2;
     }
     measure();
-  }, [props.view]);
+  }, [view]);
   return (
     <div ref={wrap} class="otl-stick">
       <div
@@ -114,13 +137,13 @@ export function TabBar(props: {
           <button
             key={tab.id}
             type="button"
-            aria-pressed={!moreOn && props.view === tab.id}
-            onClick={() => props.onPick(tab.id)}
+            aria-pressed={!moreOn && view === tab.id}
+            onClick={() => pick(tab.id)}
           >
             {tab.short ?? tab.label}
           </button>
         ))}
-        <button type="button" aria-pressed={moreOn} onClick={() => props.onPick(MORE_ID)}>
+        <button type="button" aria-pressed={moreOn} onClick={() => pick(MORE_ID)}>
           More
         </button>
       </div>

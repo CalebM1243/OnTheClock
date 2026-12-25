@@ -215,6 +215,8 @@ async function wholeNames(browser, base) {
             await remember(page);
             await page.reload();
             if (label !== "This week") await openTab(page, label);
+            // The page follows the tap a moment later (ui/after-paint.ts).
+            await page.getByRole("heading", { level: 1, name: label }).waitFor();
             await page.locator(".otl-mside-name").nth(1).waitFor();
             const wrong = await page.evaluate((names) => {
                 const [one, two] = document.querySelectorAll(".otl-mside-name");
@@ -718,6 +720,8 @@ function screens() {
                 down ? json(route, { detail: "Sleeper is down" }, 500) : route.fallback(),
             );
             await openTab(page, "Waivers");
+            // The page follows the tap a moment later (ui/after-paint.ts): not This week's button.
+            await page.getByRole("heading", { level: 1, name: "Waivers" }).waitFor();
             const again = page.getByRole("button", { name: "Try again" });
             await again.waitFor();
             down = false;

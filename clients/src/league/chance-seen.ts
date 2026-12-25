@@ -6,6 +6,7 @@
 import { createContext } from "preact";
 
 import type { LineupOut } from "../core/api.gen";
+import { clock } from "../core/clock";
 import type { TextStore } from "../dashboard/remembered";
 import { seatStage } from "./seat-game";
 import type { TabProps } from "./types";
@@ -98,7 +99,7 @@ function gameDay(lineup: LineupOut, day: string): boolean {
 function timeWords(at: number): string {
   const when = new Date(at);
   if (when.getHours() === 12 && when.getMinutes() === 0) return "noon";
-  return when.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+  return clock(when);
 }
 
 /** What each starter has scored, by his id. */

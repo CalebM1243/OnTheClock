@@ -7,7 +7,7 @@ import { Fragment, type JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
 import type { LineupOut, LineupSwapOut, WaiverAdvice } from "../core/api.gen";
-import { clockText } from "./keep-current";
+import { sinceText } from "../core/clock";
 
 /** One thing that is new: a stable key (to see later whether it still holds), what to say,
  * and the heading "Show me" goes to. */
@@ -160,14 +160,6 @@ export function useNews<T>(
     // `diff` and `holds` are pure; only a new answer is a reason to compare.
   }, [value]);
   return { news, dismiss: () => setNews(null) };
-}
-
-/** "9:50 AM", or "Sat 7:34 PM" when the earlier answer is from another day. */
-export function sinceText(at: number, now: number): string {
-  const day = (t: number): string => new Date(t).toDateString();
-  if (day(at) === day(now)) return clockText(at);
-  const weekday = new Date(at).toLocaleDateString("en-US", { weekday: "short" });
-  return `${weekday} ${clockText(at)}`;
 }
 
 const FALLBACKS = [HOLES, CHANGES, "otl-lineup-best", "otl-moves-title"];

@@ -14,12 +14,15 @@
 import type { JSX } from "preact";
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 
+import { clockText } from "../core/clock";
 import { SERVER_OFF } from "../core/host-answer";
 import { AgainButton } from "../site/AgainButton";
 import { siteWhy } from "../site/problem-words";
 import { RISE, useMove } from "../ui/motion";
 import { announceReady } from "./announce";
 import { ageText } from "./load";
+
+export { clockText };
 
 /** An answer this old (or older) is read again when the page wakes. */
 export const STALE_AFTER_MS = 2 * 60_000;
@@ -281,11 +284,6 @@ export function useLiveRead<R extends { readonly kind: string }>(
     ask: quiet,
     restart,
   };
-}
-
-/** "9:50 AM". */
-export function clockText(at: number): string {
-  return new Date(at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
 }
 
 /** Beside "About these numbers": that the page is reading again, for a minute that it has,
