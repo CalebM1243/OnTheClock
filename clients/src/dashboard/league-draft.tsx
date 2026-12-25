@@ -16,6 +16,8 @@ export type ReadLeague = (
   token: string,
   /** A Sleeper username: the answer then holds that user's seat in the draft. */
   user?: string,
+  /** Called when the read failed (not when there is just nothing to read). */
+  onFail?: () => void,
 ) => Promise<SleeperLeagueRead | null>;
 
 export const NOT_A_DRAFT = "That is not a Sleeper draft. Paste the draft's link, or its number.";
@@ -69,8 +71,20 @@ export async function resolveInput(
     : { kind: "draft", draftId: state.draftId };
 }
 
+/** A read that failed: says so, and reloads the page to ask again. */
+export function Unread(): JSX.Element {
+  return (
+    <p role="alert">
+      We couldn&apos;t load your draft.{" "}
+      <button type="button" class="ot-btn" data-kind="quiet" onClick={() => location.reload()}>
+        Try again
+      </button>
+    </p>
+  );
+}
+
 /** The league chosen on the League page, when it hasn't finished drafting: one button to
- * follow its draft. Nothing is shown while it is read, or when it can't be. */
+ * follow its draft. Nothing is shown while it is read; a read that failed says so (#1548). */
 export function FollowLeague(props: {
   readonly leagueId: string | null;
   readonly token: string;
@@ -79,12 +93,15 @@ export function FollowLeague(props: {
   readonly onFollow: (draftId: string) => void;
 }): JSX.Element | null {
   const { leagueId, token, ready, read } = props;
-  const [found, setFound] = useState<{ draftId: string; name: string | null } | null>(null);
+  const [found, setFound] = useState<{ draftId: string; name: string | null } | false | null>(null);
   useEffect(() => {
     setFound(null);
     if (leagueId === null || read === undefined || !ready) return undefined;
     let live = true;
-    void read(leagueId, token).then((got) => {
+    const unread = (): void => {
+      if (live) setFound(false);
+    };
+    void read(leagueId, token, undefined, unread).then((got) => {
       const state = got?.state;
       if (!live || state === undefined || state.kind === "drafted" || state.kind === "over") return;
       if (state.draftId !== null) setFound({ draftId: state.draftId, name: got?.name ?? null });
@@ -93,6 +110,7 @@ export function FollowLeague(props: {
       live = false;
     };
   }, [leagueId, token, ready, read]);
+  if (found === false) return <Unread />;
   if (found === null) return null;
   return (
     <button type="button" class="otd-follow-league" onClick={() => props.onFollow(found.draftId)}>
