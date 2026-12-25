@@ -3,6 +3,7 @@ import { cleanup, render, screen } from "@testing-library/preact";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { PracticeApp } from "../src/practice/PracticeApp";
+import { Said } from "../src/site/LeagueBar";
 import { forgetAccountProbe, probeAccount } from "../src/site/account-probe";
 import { keepReturn, returnTab, takeReturn } from "../src/site/return-tab";
 import { noteSignedIn, ranOut, wasSignedIn } from "../src/site/signed-in-note";
@@ -127,6 +128,16 @@ describe("Practice when the sign-in has run out", () => {
     );
     await screen.findByText(ENDED);
     await screen.findByRole("button", { name: "Sign in and start" });
+    expect(screen.queryByRole("link", { name: "Sign in with Google" })).toBeNull();
+  });
+});
+
+describe("the league bar on Practice, signed out", () => {
+  it("names the button that signs in, and adds no second one", async () => {
+    server(false);
+    history.replaceState(null, "", "/app/practice/");
+    render(<Said message="Sign in to read your league." />);
+    await screen.findByText("Press Sign in and start to read your league.");
     expect(screen.queryByRole("link", { name: "Sign in with Google" })).toBeNull();
   });
 });

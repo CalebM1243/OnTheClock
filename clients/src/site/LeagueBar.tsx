@@ -260,12 +260,19 @@ function failureWords(
 
 /** What a fill or read says. When the server wants a key, Sign in with Google is offered
  * too (when the server has it on), as on the other pages. */
-function Said(props: { readonly message: string }): JSX.Element | null {
+export function Said(props: { readonly message: string }): JSX.Element | null {
+  const probe = useAccountProbe();
+  // Practice has no sign-in button until its Start button is pressed: name that one.
+  const atStart =
+    props.message === KEY_WORDS &&
+    probe?.google === true &&
+    !probe.signedIn &&
+    currentPath().startsWith("/app/practice/");
   if (props.message === "") return null;
   return (
     <>
       <p class="ots-league-note" role="status">
-        {props.message}
+        {atStart ? "Press Sign in and start to read your league." : props.message}
       </p>
       {props.message === KEY_WORDS ? <GoogleOffer /> : null}
     </>
