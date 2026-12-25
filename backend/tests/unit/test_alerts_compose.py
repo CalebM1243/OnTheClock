@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
+from ontheclock.alerts_push.espn import read_note
 from ontheclock.alerts_push.loop import MAX_LINES, _compose, _Due
 from ontheclock.alerts_push.store import League, Told
 
@@ -12,7 +13,7 @@ SWAP = "Start Player C over Player D (+1.4)."
 BIG = "Start Player E over Player F (+6.2)."
 STUCK = "Player I is on IR. No one on your bench can fill in."
 UNCHECKED = "Couldn't check your Sleeper lineup. Look before kickoff."
-ASOF = "As of your ESPN visit Sat 8:10 PM."
+ASOF = read_note(datetime(2027, 10, 3, 0, 10, tzinfo=UTC), "America/New_York")
 MORE = "More in your lineup."
 KICK = datetime(2027, 10, 3, 17, 0, tzinfo=UTC)
 

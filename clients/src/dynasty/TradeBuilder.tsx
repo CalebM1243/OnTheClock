@@ -3,10 +3,12 @@
  * picks; the server values both and says which gets more, and how often a lead that
  * size really held up on seasons the chart never saw.
  */
+import { plainProblem } from "../site/Problem";
 import type { JSX } from "preact";
-import { useState } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 
 import { Icon } from "../site/Icon";
+import { PlayerPic } from "../ui/PlayerPic";
 import type { DynastyValuedPlayer, DynastyTradeOut, DynastyTradeValues } from "../core/api.gen";
 import {
   type Checked,
@@ -33,6 +35,8 @@ export interface TradeBuilderProps {
   readonly token: string;
   readonly fetch: DynastyFetch;
   readonly thisYear: number;
+  /** Told when a player or pick is in the trade, or none is. */
+  readonly onInTrade?: (inTrade: boolean) => void;
 }
 
 export function TradeBuilder(props: TradeBuilderProps): JSX.Element {
@@ -52,10 +56,11 @@ export function TradeBuilder(props: TradeBuilderProps): JSX.Element {
       .finally(() => setBusy(false));
   };
   const empty = sides.every((s) => s.players.length + s.picks.length === 0);
+  const { onInTrade } = props;
+  useEffect(() => onInTrade?.(!empty), [empty]);
 
   return (
-    <section class="ots-card" aria-labelledby="otdy-check">
-      <h2 id="otdy-check">Check a trade</h2>
+    <div class="otdy-checker">
       <div class="otdy-sides">
         {([0, 1] as const).map((index) => (
           <SideEditor
@@ -72,12 +77,62 @@ export function TradeBuilder(props: TradeBuilderProps): JSX.Element {
         {busy ? "Checking…" : "Check the trade"}
       </button>
       {checked === null ? null : <Verdict checked={checked} />}
-    </section>
+    </div>
   );
 }
 
 function choice(side: Side): SideChoice {
   return { players: side.players.map((p) => p.playerId), picks: side.picks };
+}
+
+/** What is on one side so far, each with a button that takes it off. */
+function Chosen(props: {
+  readonly side: Side;
+  readonly values: DynastyTradeValues;
+  readonly onChange: (side: Side) => void;
+}): JSX.Element {
+  const { side, onChange } = props;
+  return (
+    <ul class="otdy-items">
+      {side.players.map((player) => (
+        <li key={player.playerId}>
+          <PlayerPic
+            player={{
+              playerId: player.playerId,
+              name: player.name,
+              position: player.position,
+              team: player.team ?? null,
+            }}
+            source="sleeper"
+          />
+          <span>
+            {player.name} <small>{player.position}</small>
+          </span>
+          <strong>{player.value.toFixed(0)}</strong>
+          <button
+            type="button"
+            aria-label={`Remove ${player.name}`}
+            onClick={() => onChange({ ...side, players: side.players.filter((p) => p !== player) })}
+          >
+            <Icon name="x" />
+          </button>
+        </li>
+      ))}
+      {side.picks.map((pick, index) => (
+        <li key={`pick-${index}`} class="otdy-pickrow">
+          <span>{pickLabel(pick)}</span>
+          <strong>{pickValue(props.values, pick).toFixed(0)}</strong>
+          <button
+            type="button"
+            aria-label={`Remove ${pickLabel(pick)}`}
+            onClick={() => onChange({ ...side, picks: side.picks.filter((_, i) => i !== index) })}
+          >
+            <Icon name="x" />
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 function SideEditor(props: {
@@ -90,55 +145,46 @@ function SideEditor(props: {
   const { side, onChange } = props;
   const full = side.players.length + side.picks.length >= MAX_ITEMS;
   const taken = new Set(side.players.map((p) => p.playerId));
+  const [adding, setAdding] = useState<"player" | "pick" | null>(null);
+  const id = `otdy-${props.name.replace(/\W+/g, "-").toLowerCase()}`;
   return (
-    <div class="otdy-side">
-      <h3>{props.name}</h3>
-      <ul class="otdy-items">
-        {side.players.map((player) => (
-          <li key={player.playerId}>
-            <span>
-              {player.name} <small>{player.position}</small>
-            </span>
-            <strong>{player.value.toFixed(0)}</strong>
-            <button
-              type="button"
-              aria-label={`Remove ${player.name}`}
-              onClick={() =>
-                onChange({ ...side, players: side.players.filter((p) => p !== player) })
-              }
-            >
-              <Icon name="x" />
-            </button>
-          </li>
+    <section class="ots-card otdy-side" aria-labelledby={id}>
+      <h2 id={id}>{props.name}</h2>
+      <Chosen side={side} values={props.values} onChange={onChange} />
+      {full && <p class="ots-meaning">{MAX_ITEMS} items is the most one side can hold.</p>}
+      <div class="otdy-adders">
+        {(["player", "pick"] as const).map((kind) => (
+          <button
+            key={kind}
+            type="button"
+            class="ot-btn"
+            aria-expanded={adding === kind}
+            aria-label={`Add a ${kind}: ${props.name}`}
+            disabled={full}
+            onClick={() => setAdding(adding === kind ? null : kind)}
+          >
+            Add a {kind}
+          </button>
         ))}
-        {side.picks.map((pick, index) => (
-          <li key={`pick-${index}`}>
-            <span>{pickLabel(pick)}</span>
-            <strong>{pickValue(props.values, pick).toFixed(0)}</strong>
-            <button
-              type="button"
-              aria-label={`Remove ${pickLabel(pick)}`}
-              onClick={() => onChange({ ...side, picks: side.picks.filter((_, i) => i !== index) })}
-            >
-              <Icon name="x" />
-            </button>
-          </li>
-        ))}
-      </ul>
-      <PlayerSearch
-        label={`Add a player (${props.name.toLowerCase()})`}
-        players={props.values.players}
-        exclude={taken}
-        disabled={full}
-        onPick={(player) => onChange({ ...side, players: [...side.players, player] })}
-      />
-      <PickAdder
-        thisYear={props.thisYear}
-        teams={props.values.teams}
-        disabled={full}
-        onAdd={(pick) => onChange({ ...side, picks: [...side.picks, pick] })}
-      />
-    </div>
+      </div>
+      {adding === "player" && (
+        <PlayerSearch
+          label={`Player for ${props.name.toLowerCase()}`}
+          players={props.values.players}
+          exclude={taken}
+          disabled={full}
+          onPick={(player) => onChange({ ...side, players: [...side.players, player] })}
+        />
+      )}
+      {adding === "pick" && (
+        <PickAdder
+          thisYear={props.thisYear}
+          teams={props.values.teams}
+          disabled={full}
+          onAdd={(pick) => onChange({ ...side, picks: [...side.picks, pick] })}
+        />
+      )}
+    </section>
   );
 }
 
@@ -278,7 +324,9 @@ function Verdict(props: { readonly checked: Checked }): JSX.Element {
   if (checked.kind !== "ok")
     return (
       <p class="otd-problem" role="alert">
-        {checked.kind === "problem" ? checked.message : "Your access key didn't work."}
+        {checked.kind === "problem"
+          ? plainProblem(checked.message).sentence
+          : "Your access key didn't work."}
       </p>
     );
   return (

@@ -68,10 +68,10 @@ describe("loadScouting", () => {
     const down = await loadScouting(answering(503, {}), SERVER, "k", LEAGUE);
     expect(down.kind).toBe("problem");
     const odd = await loadScouting(answering(200, { leaguemates: "no" }), SERVER, "k", LEAGUE);
-    expect(odd.kind === "problem" && odd.message).toMatch(/doesn't understand/);
+    expect(odd.kind === "problem" && odd.message).toMatch(/went wrong/);
     const thrown = vi.fn(() => Promise.reject(new Error("offline")));
     const gone = await loadScouting(thrown, SERVER, "k", LEAGUE);
-    expect(gone.kind === "problem" && gone.message).toMatch(/Couldn't reach/);
+    expect(gone.kind === "problem" && gone.message).toMatch(/We can't connect/);
   });
 
   it("gives up after the timeout", async () => {
@@ -274,7 +274,7 @@ describe("ESPN leagues", () => {
     );
     expect(down).toEqual({
       kind: "problem",
-      message: "The server is unavailable. Try again soon.",
+      message: "Something went wrong on our side. Try again soon.",
     });
   });
 });

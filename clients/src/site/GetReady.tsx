@@ -7,6 +7,7 @@
 import type { JSX } from "preact";
 import { useState } from "preact/hooks";
 
+import { Icon } from "./Icon";
 import type { LeagueSetup } from "./league-setup";
 import { leagueKey, readyList, type Item, type ReadyStore } from "./ready";
 
@@ -19,7 +20,7 @@ export interface GetReadyProps {
   readonly timeZone?: string;
 }
 
-const MARKS = { done: "✓", todo: "○", warn: "!" } as const;
+const MARKS = { done: "check", todo: "circle", warn: "triangle-alert" } as const;
 const MARK_WORDS = { done: "Done", todo: "To do", warn: "Needs a look" } as const;
 
 function Row(props: { readonly item: Item }): JSX.Element {
@@ -27,7 +28,7 @@ function Row(props: { readonly item: Item }): JSX.Element {
   return (
     <li class={`ots-ready-${item.mark}`}>
       <span class="ots-ready-mark" aria-hidden="true">
-        {MARKS[item.mark]}
+        <Icon name={MARKS[item.mark]} size={item.mark === "todo" ? 16 : 18} />
       </span>
       <span class="ots-ready-text">
         <span class="ots-ready-sr">{MARK_WORDS[item.mark]}: </span>
@@ -75,8 +76,8 @@ export function GetReady(props: GetReadyProps): JSX.Element | null {
         <span class="ots-ready-head">
           <strong>Get ready</strong>
           <span>
-            {list.done ? "✓ All set · " : left === 1 ? "1 thing left · " : `${left} things left · `}
-            {list.date}
+            {list.done ? "All set" : left === 1 ? "1 thing left" : `${left} things left`}
+            {list.date === "" ? "" : ` · ${list.date}`}
           </span>
         </span>
       </summary>
@@ -112,7 +113,7 @@ export function GetReadyLine(props: GetReadyProps): JSX.Element | null {
   return (
     <p class="ots-ready-line">
       <a href="/app/board/">
-        Get ready: {list.done ? "all set ✓" : left === 1 ? "1 thing left" : `${left} things left`}
+        Get ready: {list.done ? "all set" : left === 1 ? "1 thing left" : `${left} things left`}
       </a>
       {" · "}
       {list.date}

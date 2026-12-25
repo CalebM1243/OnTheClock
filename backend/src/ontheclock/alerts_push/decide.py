@@ -24,6 +24,7 @@ from datetime import datetime, timedelta
 from ontheclock.alerts_push.cover import cover_for
 from ontheclock.alerts_push.store import Told
 from ontheclock.alerts_push.sunday import EARLIEST_KICKOFF
+from ontheclock.alerts_push.words import NOBODY_TO_FILL, THEN_START
 from ontheclock.api.waivers import WaiverAdvice, WaiverMove
 from ontheclock.lineups.advice import Advice, Hole, Swap
 from ontheclock.lineups.league import LineupWeek
@@ -95,7 +96,7 @@ class _Week:
         """What to say of a spot nobody on the bench can fill: the free player the Waivers
         tab lists for it, when he can be added now and his own game is still ahead
         (issue #943). Each player is named for one spot only. Also whether one is named."""
-        line = "No one on your bench can fill in"
+        line = NOBODY_TO_FILL
         move = cover_for(hole.slot, self.pickups, self._named, self._plays_after)
         if move is None:
             return f"{line}.", False
@@ -279,7 +280,7 @@ def _hole_lines(
                     continue  # nobody legal can fill it: nothing to say
                 line += f" {text}"
             else:
-                line += f" Start {look.name(start)} (+{hole.fix.points:.1f})."
+                line += f"{THEN_START}{look.name(start)} (+{hole.fix.points:.1f})."
             key = hole.player or f"empty:{hole.slot}"
             # Two empty spots of one kind share a key: keep both lines.
             out[key] = f"{out[key]} {line}" if key in out else line
@@ -339,7 +340,7 @@ def saturday_lines(
             text, named = look.stuck(hole)
             (done if named else stuck).append(f"{line} {text}")
         else:
-            done.append(f"{line} Start {look.name(start)} (+{hole.fix.points:.1f}).")
+            done.append(f"{line}{THEN_START}{look.name(start)} (+{hole.fix.points:.1f}).")
     done += [look.swap(s) for s in advice.changes]
     done = [x for x in done if x not in said]
     stuck = [x for x in stuck if x not in said]

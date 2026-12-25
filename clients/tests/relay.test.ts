@@ -424,7 +424,7 @@ describe("DraftRelay", () => {
 
   it("says the extension is not set up instead of connecting nowhere", async () => {
     for (const [settings, why] of [
-      [{ serverUrl: "", token: "" }, "No server has been set up yet."],
+      [{ serverUrl: "", token: "" }, "Nothing is set up yet."],
       [
         { serverUrl: "http://example.test", token: "" },
         "The address must start with https:// (http:// only for localhost).",

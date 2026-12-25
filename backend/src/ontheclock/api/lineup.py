@@ -23,7 +23,7 @@ from ontheclock.adapters.errors import (
     UnexpectedPayloadError,
 )
 from ontheclock.adapters.hrrr import Hrrr
-from ontheclock.api.security import is_owner, limit_client, require_token
+from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.trades import EspnId, SleeperId, SleeperUser
 from ontheclock.api.waivers import (
     _caller_key,
@@ -35,6 +35,7 @@ from ontheclock.api.waivers import (
     no_espn_read,
 )
 from ontheclock.domain.models import DomainModel
+from ontheclock.features import STAND_IN, feature_on
 from ontheclock.league_copies import Kind, restored
 from ontheclock.lineups.advice import Advice, Swap, advise
 from ontheclock.lineups.espn import get_lineup_store_of
@@ -192,6 +193,9 @@ class LineupOut(DomainModel):
     week: int
     team: str
     opponent: str | None
+    team_id: str = Field(default="", exclude_if=lambda v: not v, json_schema_extra=OMITTED)
+    opponent_id: str = Field(default="", exclude_if=lambda v: not v, json_schema_extra=OMITTED)
+    """The platform's team numbers, so each team wears the same disc on every page."""
     no_odds: str | None
     notes: list[str]
     starters_known: bool
@@ -334,6 +338,8 @@ def lineup_out(week: LineupWeek, kickoffs: Mapping[str, datetime] | None = None)
         week=week.week,
         team=week.mine.label,
         opponent=None if week.opponent is None else week.opponent.label,
+        team_id=week.mine.team_id,
+        opponent_id="" if week.opponent is None else week.opponent.team_id,
         no_odds=week.no_odds,
         notes=[
             *advice.notes,
@@ -436,7 +442,7 @@ async def sleeper_lineup(
 ) -> LineupOut:
     try:
         week = await asyncio.wait_for(
-            service.week(league_id, user, owner=is_owner(request)), ADVICE_SECONDS
+            service.week(league_id, user, owner=feature_on(request, STAND_IN)), ADVICE_SECONDS
         )
     except NotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc

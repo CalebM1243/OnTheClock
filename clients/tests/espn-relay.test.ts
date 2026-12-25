@@ -479,7 +479,7 @@ describe("EspnRelay", () => {
       await settle();
       expect(port.last).toEqual({
         kind: "espnProblem",
-        detail: "The server is switched off; trying again.",
+        detail: "We're switched off; trying again.",
         fatal: false,
       });
       expect(rig.call.url).toContain(FEED);
@@ -504,7 +504,7 @@ describe("EspnRelay", () => {
     await settle();
     expect(port.last).toEqual({
       kind: "espnProblem",
-      detail: "The server is switched off; trying again.",
+      detail: "We're switched off; trying again.",
       fatal: false,
     });
   });
@@ -546,7 +546,7 @@ describe("EspnRelay", () => {
     await settle();
     expect(port.last).toEqual({
       kind: "espnProblem",
-      detail: "The server can't be reached; trying again.",
+      detail: "We can't connect; trying again.",
       fatal: false,
     });
     await rig.tick(999);
@@ -555,7 +555,7 @@ describe("EspnRelay", () => {
     expect(rig.calls).toHaveLength(2);
     rig.call.answer(503, {}, { "Retry-After": "7" });
     await settle();
-    expect(port.last).toMatchObject({ detail: "The server is busy; trying again." });
+    expect(port.last).toMatchObject({ detail: "We're busy right now; trying again." });
     await rig.tick(6999);
     expect(rig.calls).toHaveLength(2);
     await rig.tick(1);
@@ -579,13 +579,9 @@ describe("EspnRelay", () => {
   });
 
   it.each([
-    [
-      401,
-      undefined,
-      "The server did not accept your sign-in or access key. Open the settings to sign in again.",
-    ],
+    [401, undefined, "You're not signed in any more. Open the settings and sign in again."],
     [422, { detail: "this league can't be followed" }, "this league can't be followed"],
-    [400, undefined, "the server answered 400"],
+    [400, undefined, "Something went wrong on our side. Try again in a minute. (400)"],
   ])("tells the page when the server refuses the league (%i)", async (status, body, detail) => {
     const rig = new Rig();
     const port = await rig.page();
@@ -688,8 +684,7 @@ describe("EspnRelay", () => {
       rig.call.answer(401, {});
       await settle();
       expect(port.last).toMatchObject({
-        detail:
-          "The server did not accept your sign-in or access key. Open the settings to sign in again.",
+        detail: "You're not signed in any more. Open the settings and sign in again.",
       });
     },
   );
@@ -704,14 +699,14 @@ describe("EspnRelay", () => {
     await settle();
     expect(port.last).toEqual({
       kind: "espnProblem",
-      detail: "The server is busy; trying again.",
+      detail: "We're busy right now; trying again.",
       fatal: false,
     });
     await rig.tick(1000);
     expect(rig.call.body.lines).toEqual(["A", "B"]);
     rig.call.fail();
     await settle();
-    expect(port.last).toMatchObject({ detail: "The server can't be reached; trying again." });
+    expect(port.last).toMatchObject({ detail: "We can't connect; trying again." });
     await rig.tick(2000);
     expect(rig.call.body.lines).toEqual(["A", "B"]);
     rig.call.answer(200, {});
@@ -808,7 +803,7 @@ describe("EspnRelay", () => {
     expect(rig.calls).toHaveLength(0);
     expect(port.last).toEqual({
       kind: "espnProblem",
-      detail: "No server has been set up yet.",
+      detail: "Nothing is set up yet.",
       fatal: true,
     });
     rig.settings = { serverUrl: "ftp://x", token: "" };

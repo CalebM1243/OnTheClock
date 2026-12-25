@@ -11,7 +11,7 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
-import { extname, join, normalize } from "node:path";
+import { extname, join, posix } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { chromium } from "playwright-core";
@@ -79,7 +79,7 @@ function check(ok, what) {
 /** A folder served as it is, with index.html for any path that is no file. */
 function serve(folder) {
     const server = createServer((request, response) => {
-        const path = normalize(decodeURIComponent(new URL(request.url, "http://x").pathname));
+        const path = posix.normalize(decodeURIComponent(new URL(request.url, "http://x").pathname));
         let file = join(folder, path);
         if (!file.startsWith(folder) || !existsSync(file) || !statSync(file).isFile())
             file = join(folder, path.endsWith("/") ? path : "", "index.html");
@@ -169,7 +169,8 @@ const leagueShown = {
             ),
         );
         await page.reload();
-        await page.getByLabel("Or paste a league link").fill("1180208371531350016");
+        await page.getByText("Use a league link instead").click();
+        await page.getByLabel("Sleeper league link or number").fill("1180208371531350016");
         await page.getByLabel("Your Sleeper username").fill("someone");
         await page.getByRole("button", { name: "Use this league" }).click();
         await openTab(page, "Waivers");
@@ -179,9 +180,8 @@ const leagueShown = {
 
 /** Opens a League page by its name: straight from the buttons, or through "More". */
 async function openTab(page, label) {
-    const name = label === "Trade analyzer" ? "Trades" : label;
     const bar = page.getByRole("group", { name: "Section" });
-    const direct = bar.getByRole("button", { name, exact: true });
+    const direct = bar.getByRole("button", { name: label, exact: true });
     if ((await direct.count()) > 0) return direct.click();
     await bar.getByRole("button", { name: "More", exact: true }).click();
     await page.getByRole("button", { name: label, exact: true }).click();
@@ -341,7 +341,7 @@ const rewindNone = {
         await page.route("**/api/v1/rewind", (route) => route.fulfill(json([])));
     },
     act: async (page) => {
-        await page.getByText("No past season is ready to replay yet.").waitFor();
+        await page.getByText("No past season is ready to replay yet").waitFor();
     },
 };
 /** The strategies page with a row and both folds open. */
@@ -410,11 +410,21 @@ const dynastyShown = {
             }),
         ),
     act: async (page) => {
-        const [give, get] = await page.getByPlaceholder("Name").all();
-        await give.fill("bijan");
-        await page.getByRole("button", { name: /Bijan Robinson/ }).click();
-        await get.fill("chase");
-        await page.getByRole("button", { name: /Ja'Marr Chase/ }).click();
+        await page.getByRole("button", { name: "Check a trade" }).click();
+        for (const [side, name] of [
+            [0, "Bijan Robinson"],
+            [1, "Ja'Marr Chase"],
+        ]) {
+            await page
+                .getByRole("button", { name: /^Add a player/ })
+                .nth(side)
+                .click();
+            await page.getByPlaceholder("Name").last().fill(name.split(" ")[1]);
+            await page
+                .getByRole("button", { name: new RegExp(name) })
+                .first()
+                .click();
+        }
         await page.getByRole("button", { name: "Check the trade" }).click();
         await page.getByText(/About even/).waitFor();
         // On a phone no table may be wider than its card, so every value is in view.
@@ -430,7 +440,7 @@ const dynastyShown = {
         );
         if (wide.length > 0)
             throw new Error(`dynasty tables too wide on a phone: ${wide.join("; ")}`);
-        await page.getByText("Player values").first().waitFor();
+        await page.getByRole("button", { name: "Player values" }).waitFor();
     },
 };
 
@@ -604,6 +614,15 @@ const scoutingEspnShown = {
     },
 };
 
+/** A browser that has a key saved, as a returning person's does: the draft page, not the front page. */
+const savedKey = (page) =>
+    page.addInitScript(() =>
+        globalThis.localStorage.setItem(
+            "ontheclock.dashboard.v1",
+            JSON.stringify({ token: "e2e-token-0123456789", draftId: null, slots: {} }),
+        ),
+    );
+
 const DESKTOP = { viewport: { width: 1440, height: 900 } };
 const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
 const SMALL_PHONE = { viewport: { width: 360, height: 780 }, hasTouch: true, isMobile: true };
@@ -658,7 +677,7 @@ async function audit(browser, url, device, selector, prepare = null, act = null)
                         (element) =>
                             `layout: a ${element.tagName.toLowerCase()} starts ${Math.round(-element.getBoundingClientRect().left)} px off the left edge`,
                     ),
-                ...[...document.querySelectorAll(".ota-facts dd")]
+                ...[...document.querySelectorAll(".ota-facts:not(.ota-counts) dd")]
                     .filter((dd) => dd.getBoundingClientRect().width < 120)
                     .map(
                         (dd) =>
@@ -694,7 +713,69 @@ async function audit(browser, url, device, selector, prepare = null, act = null)
                     ),
             { scope: selector, touch: device === PHONE },
         );
-        return [...layout, ...found, ...small.map((line) => `target-size: ${line}`)];
+        // An iPhone zooms in on a box with text under 16 px (#1222): none on a touch screen.
+        const zooming = !device.hasTouch
+            ? []
+            : await page.evaluate(() =>
+                  [
+                      ...document.querySelectorAll(
+                          '#app :is(input:not([type="checkbox"], [type="radio"]), select, textarea)',
+                      ),
+                  ]
+                      .filter((box) => box.getBoundingClientRect().width > 0)
+                      .filter((box) => parseFloat(globalThis.getComputedStyle(box).fontSize) < 16)
+                      .map(
+                          (box) =>
+                              `ios-zoom: a ${box.tagName.toLowerCase()} "${box.getAttribute("aria-label") ?? box.getAttribute("name") ?? box.id}" is ${globalThis.getComputedStyle(box).fontSize}`,
+                      ),
+              );
+        // Fields fit what goes in them (#1236), and nothing moves when asked not to.
+        const fields = await page.evaluate(() => {
+            const text = document.createElement("canvas").getContext("2d");
+            return [
+                ...document.querySelectorAll(
+                    '#app :is(input:not([type="checkbox"], [type="radio"], [type="file"]), select, textarea)',
+                ),
+            ]
+                .filter((box) => box.getBoundingClientRect().width > 0)
+                .flatMap((box) => {
+                    const wide = box.getBoundingClientRect().width;
+                    const style = globalThis.getComputedStyle(box);
+                    text.font = style.font;
+                    const needs =
+                        box.tagName === "SELECT"
+                            ? text.measureText(box.selectedOptions[0]?.textContent ?? "").width +
+                              parseFloat(style.paddingLeft) +
+                              parseFloat(style.paddingRight)
+                            : 0;
+                    const name = `${box.tagName.toLowerCase()} "${box.getAttribute("aria-label") ?? box.id}"`;
+                    return [
+                        ...(wide > 421 ? [`fields: a ${name} is ${Math.round(wide)} px wide`] : []),
+                        ...(needs > wide + 1
+                            ? [
+                                  `fields: a ${name} cuts its choice "${box.selectedOptions?.[0]?.textContent}" needs ${Math.round(needs)} has ${Math.round(wide)}`,
+                              ]
+                            : []),
+                    ];
+                });
+        });
+        await page.emulateMedia({ reducedMotion: "reduce", colorScheme: page.colorScheme });
+        await page.waitForTimeout(250); // a slide that began before the request ends
+        const moving = await page.evaluate(() =>
+            document
+                .getAnimations()
+                // The draft panel keeps its slow loading spinner; it is not part of #1236.
+                .filter((a) => a.animationName !== "otc-spin")
+                .map((a) => `motion: ${a.animationName ?? a.transitionProperty} still moves`),
+        );
+        return [
+            ...layout,
+            ...fields,
+            ...moving,
+            ...zooming,
+            ...found,
+            ...small.map((line) => `target-size: ${line}`),
+        ];
     } finally {
         await page.close();
     }
@@ -708,7 +789,11 @@ async function main(colorScheme) {
     const executablePath = process.env.OTC_CHROMIUM;
     const browser = await chromium.launch({ ...(executablePath ? { executablePath } : {}) });
     const openPage = browser.newPage.bind(browser);
-    browser.newPage = (options = {}) => openPage({ colorScheme, ...options });
+    browser.newPage = async (options = {}) => {
+        const page = await openPage({ colorScheme, ...options });
+        page.colorScheme = colorScheme;
+        return page;
+    };
     console.log(`Colour scheme: ${colorScheme}`);
     try {
         const problems = [];
@@ -746,6 +831,23 @@ async function main(colorScheme) {
                     problems.push(`my team sheet (${view})/${name}: ${line}`);
                 screens += 1;
             }
+        // The front page with its access key box open, and the draft page a returning person
+        // (a key saved) gets.
+        for (const [name, device] of [
+            ["desktop", DESKTOP],
+            ["phone", PHONE],
+        ]) {
+            const home = `http://127.0.0.1:${dashboard.address().port}/`;
+            const openKey = async (page) => {
+                await page.getByText("I have an access key").click();
+                await page.getByLabel("Access key").waitFor();
+            };
+            for (const line of await audit(browser, home, device, null, null, openKey))
+                problems.push(`dashboard front page, key box open ${name}: ${line}`);
+            for (const line of await audit(browser, home, device, null, savedKey))
+                problems.push(`dashboard / with a key saved ${name}: ${line}`);
+            screens += 2;
+        }
         for (const path of [
             "/",
             "/stats/",
@@ -779,7 +881,10 @@ async function main(colorScheme) {
                     await page.getByRole("button", { name: "Menu" }).click();
                     await page.waitForTimeout(100);
                 };
-                for (const line of await audit(browser, url, device, null, null, open))
+                // "/" is the front page for a stranger, which has no menu: the draft page's
+                // is checked as a returning person sees it, with a key saved.
+                const prepare = path === "/" ? savedKey : null;
+                for (const line of await audit(browser, url, device, null, prepare, open))
                     problems.push(`dashboard ${path} menu open ${name}: ${line}`);
                 screens += 1;
             }

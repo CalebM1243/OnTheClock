@@ -616,16 +616,19 @@ Two things do, and `collect` does the first by itself:
     pinned hash (`2151b611...`, taken from the PR 451 review, not re-checked from here as
     freetsa.org is not reachable from the build container: a wrong value fails closed and
     `verify` then says the FreeTSA anchors were NOT signature-checked).
-  - Terms (read 2026-12-22): FreeTSA's policy page allows commercial use, at most one
+  - DigiCert's own page gives its address as `http://timestamp.digicert.com` (`https` timed
+    out on the owner's PC on 2026-12-24). Only a hash is sent, and the answer is signed and
+    carries our nonce, so `http` is allowed for an authority whose root ships in the package,
+    and its answer is kept only after the signature is checked. Every other authority and
+    every fetched root is `https` only, and redirects are not followed.
+  - Terms (FreeTSA's read 2026-12-22, DigiCert's 2026-12-24): FreeTSA's policy page allows commercial use, at most one
     request a second per IP, best effort, no uptime guarantee. DigiCert's page only says it
     offers an RFC 3161 server; it states nothing on who may use it or on limits. One request
     a day is made to each, nothing is redistributed. The authorities are listed in
     `news/anchor.py` with these notes; dropping DigiCert is deleting its entry.
-  - Not verified against the real services yet: they were not reachable from the build
-    container. The request is accepted by `openssl ts -reply` and the OpenSSL answer is a test
-    fixture, and a signing authority built for the tests covers the failure cases. After the
-    first live run on the PC, look for `anchor digicert: stamped ... signature checked` in
-    `task.log`; the first real `.tsr` files should then be committed as fixtures.
+  - Each service's real answer from the owner's PC (2026-12-24) is a test fixture and
+    verifies against its pinned root. A signing authority built for the tests covers the
+    failure cases.
 - **A checkpoint copied out**, as a second, independent check: `collect` also prints
   `keep outside this folder: SEQ:HASH`, and `verify --expect SEQ:HASH` fails if the log no
   longer holds that line. It is optional now (a note on issue #412 once in a while is
@@ -1016,6 +1019,25 @@ ontheclock news seal --verify --out data/news --protocol CUTOFF=DEADLINE
 `WEEK1` is the day of week 1's first game that season. Give `--events` the `events.json` of every extraction run of the season: a run reads only
 what earlier runs did not. Leave out `--snapshots` if that task was never registered. Then
 commit the block `seal` printed, before the deadline.
+
+## The expert ranks for the owner's drafts only
+
+`ONTHECLOCK_ADVICE_CONSENSUS` takes `off` (default), `owner` or `all` (`true` and `false`
+still mean `all` and `off`). With `owner`, `AdviceService.inputs` mixes the ranks only when
+the caller says it is the operator (`owner=True`, from `is_owner` in `api/security.py`: the
+shared token, or an account signed in with an admin email, the rule the stand-in forecast
+uses). Every way in passes it: the live channel (Sleeper, ESPN and practice drafts),
+`/advice`, the sheet and the auction sheet, the planner (it runs on the advice's own
+numbers), the draft report and the printed cheat sheet. The mixed rows carry a stamp of
+their own, and the advice, planner and report compare it before reusing anything, so
+nobody gets the other kind. They keep one version at a time per draft and team (the
+report per draft), whichever kind was asked for last: an owner and another viewer on the
+same team's slot make the server work the advice out again on each turn. A caller who is
+not the operator gets exactly the unmixed advice, with no `expertRanks`.
+`tests/unit/test_expert_ranks_owner.py` walks the routes and the channel, and reads the
+API code so a new way in that forgets the caller fails. To turn it on for your own draft
+see [DEPLOY.md](DEPLOY.md#expert-ranks-on-a-server-others-use). The server refuses to
+start with `all` while `ONTHECLOCK_SIGNUP=open`.
 
 ## Scoring the 2027 tests (`ontheclock news score-2027`)
 

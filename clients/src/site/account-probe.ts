@@ -14,6 +14,18 @@ export interface AccountProbe {
   readonly google: boolean;
   /** This browser has a live Google session. */
   readonly signedIn: boolean;
+  /** Who may open an account: by invitation only, anyone, or nobody new for now (full).
+   * A server that doesn't say is taken as invitation only, the safe reading. */
+  readonly signup: Signup;
+  /** The server lets the public front page show the replay results (off unless it says so). */
+  readonly frontResults: boolean;
+}
+
+export type Signup = "invite" | "open" | "full";
+
+/** The server's `signup`, or "invite" for anything else it might say. */
+export function signupOf(value: unknown): Signup {
+  return value === "open" || value === "full" ? value : "invite";
 }
 
 export const PROBE_TIMEOUT_MS = 6000;
@@ -21,10 +33,13 @@ export const PROBE_TIMEOUT_MS = 6000;
 type ProbeFetch = (url: string, init: RequestInit) => Promise<Response>;
 
 let pending: Promise<AccountProbe | null> | null = null;
+/** The last answer, so that a part of the page drawn later starts from it. */
+let last: AccountProbe | null | undefined;
 
 /** Forget the answer so the next ask goes to the server (tests, and after a failure). */
 export function forgetAccountProbe(): void {
   pending = null;
+  last = undefined;
 }
 
 async function ask(fetchFn: ProbeFetch, timeoutMs: number): Promise<AccountProbe | null> {
@@ -46,7 +61,12 @@ async function ask(fetchFn: ProbeFetch, timeoutMs: number): Promise<AccountProbe
     const body: unknown = await answer.json();
     if (typeof body !== "object" || body === null) return null;
     const record = body as Record<string, unknown>;
-    return { google: record.google === true, signedIn: record.signedIn === true };
+    return {
+      google: record.google === true,
+      signedIn: record.signedIn === true,
+      signup: signupOf(record.signup),
+      frontResults: record.frontResults === true,
+    };
   })().catch(() => null);
   try {
     return await Promise.race([answered, late]);
@@ -64,15 +84,23 @@ export function probeAccount(
   if (fetchFn === undefined) return Promise.resolve(null);
   const asked = ask(fetchFn, timeoutMs).then((found) => {
     if (found === null && pending === asked) pending = null;
+    if (found !== null && pending === asked) last = found;
     return found;
   });
   pending = asked;
   return asked;
 }
 
-/** The server's answer once it arrives; `null` until then, and for good if it never does. */
-export function useAccountProbe(): AccountProbe | null {
-  const [found, setFound] = useState<AccountProbe | null>(null);
+/** Start pages as if the server had already not said, so that nothing waits for it
+ * (tests of the pages themselves). */
+export function skipAccountWait(): void {
+  last = null;
+}
+
+/** `undefined` while the server is being asked, then its answer, or `null` where it
+ * can't say. */
+export function useProbeState(): AccountProbe | null | undefined {
+  const [found, setFound] = useState<AccountProbe | null | undefined>(last);
   useEffect(() => {
     let live = true;
     void probeAccount().then((answer) => {
@@ -83,6 +111,11 @@ export function useAccountProbe(): AccountProbe | null {
     };
   }, []);
   return found;
+}
+
+/** The server's answer once it arrives; `null` until then, and for good if it never does. */
+export function useAccountProbe(): AccountProbe | null {
+  return useProbeState() ?? null;
 }
 
 /** The server's sign-in address, coming back to `path` (a page under /app/) after.

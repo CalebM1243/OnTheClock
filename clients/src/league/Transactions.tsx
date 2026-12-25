@@ -2,6 +2,7 @@
  * The season's trades and pickups, graded by who really benefited: each side's real
  * starting lineup points against the same team had the move never happened.
  */
+import { Problem } from "../site/Problem";
 import { Stale } from "./Stale";
 import type { JSX } from "preact";
 
@@ -9,10 +10,12 @@ import { More } from "./More";
 import { useEffect, useState } from "preact/hooks";
 
 import type { CardMoveOut, TransactionCard } from "../core/api.gen";
+import { TeamDisc } from "../site/TeamDisc";
 import { Faces, Face } from "./faces";
 import { Charts } from "./Charts";
 import { leaderboard, type Highlight } from "./insights";
-import { teamLabel } from "./names";
+import { teamLabel, type TeamNames as Names } from "./names";
+import { Figure, toneOf, type Tone } from "./TeamRow";
 import { Profiles } from "./Profiles";
 import { LuckPanel } from "./Luck";
 import { useRecapDraft } from "./DraftVsReality";
@@ -69,14 +72,12 @@ export function Transactions(props: TransactionsProps): JSX.Element {
   if (loaded.kind === "stale") return <Stale message={loaded.message} />;
   if (loaded.kind !== "ok") {
     return (
-      <div class="ots-status">
-        <p class="otd-problem" role="alert">
-          {loaded.message}
-        </p>
-        <button type="button" onClick={() => setAttempt((n) => n + 1)}>
-          Try again
-        </button>
-      </div>
+      <Problem
+        page
+        what="your league's moves"
+        message={loaded.message}
+        onRetry={() => setAttempt((n) => n + 1)}
+      />
     );
   }
   if (props.as === "managers") {
@@ -144,7 +145,12 @@ function CardView(props: { readonly card: TransactionCard }): JSX.Element {
   const pickups = card.moves.filter((m) => m.kind !== "trade");
   const best = [...pickups].sort((a, b) => b.swing - a.swing);
   return (
-    <>
+    <div class="otl-page">
+      <Highlights card={card} />
+      <TradesSection card={card} trades={trades} />
+      <Pickups moves={best} names={names} />
+      <Charts card={card} />
+      <TeamsTable card={card} />
       <More label="How to read this">
         <p class="otl-note">
           Every number is <strong>starting-lineup points</strong>. For each move we replay your
@@ -153,12 +159,7 @@ function CardView(props: { readonly card: TransactionCard }): JSX.Element {
           far apart the two teams' numbers are.
         </p>
       </More>
-      <Highlights card={card} />
-      <Charts card={card} />
-      <TradesSection card={card} trades={trades} />
-      <Pickups moves={best} names={names} />
-      <TeamsTable card={card} />
-    </>
+    </div>
   );
 }
 
@@ -195,13 +196,15 @@ function TradesSection(props: {
   const { card, trades } = props;
   return (
     <section class="ots-card" aria-labelledby="otl-trades-title">
-      <h2 id="otl-trades-title">Trades, biggest gap first</h2>
+      <h2 id="otl-trades-title" data-page-heading>
+        Trades, biggest gap first
+      </h2>
       {trades.length === 0 ? (
         <p>No completed trades yet.</p>
       ) : (
         <ShowAll items={trades} what="trades">
           {(shown) => (
-            <ol class="otl-moves">
+            <ol class="otl-teams otl-trades">
               {shown.map((move, index) => (
                 <TradeItem key={index} move={move} names={card.teamNames} />
               ))}
@@ -209,51 +212,50 @@ function TradesSection(props: {
           )}
         </ShowAll>
       )}
-      <p class="otl-note">
-        Graded on {plural(card.weeksGraded, "played week")}. A trade is judged by the starting
-        lineup a manager could have set, with the trade against the same roster without it: starters
-        are picked by their average over the weeks they played this season, then paid what they
-        really scored that week. A bench player's one huge week doesn't count for a lineup nobody
-        would have set, and the roster without the trade is cut to the real roster's size. Three bad
-        players for one star still favors the star's team. Open spots count as a replacement-level
-        pickup.
-      </p>
+      <More label="How trades are graded">
+        <p class="otl-note">
+          Graded on {plural(card.weeksGraded, "played week")}. A trade is judged by the starting
+          lineup a manager could have set, with the trade against the same roster without it:
+          starters are picked by their average over the weeks they played this season, then paid
+          what they really scored that week. A bench player's one huge week doesn't count for a
+          lineup nobody would have set, and the roster without the trade is cut to the real roster's
+          size. Three bad players for one star still favors the star's team. Open spots count as a
+          replacement-level pickup.
+        </p>
+      </More>
     </section>
   );
 }
 
 function Pickups(props: {
   readonly moves: readonly CardMoveOut[];
-  readonly names: Readonly<Partial<Record<string, string>>> | undefined;
+  readonly names: Names;
 }): JSX.Element {
   const { moves: best, names } = props;
   return (
     <section class="ots-card" aria-labelledby="otl-pickups-title">
       <h2 id="otl-pickups-title">Best waiver and free-agent pickups</h2>
-      <p class="otl-note otl-rank-note">
-        Ranked by points above replacement in the starting lineup, not by the player's own points: a
-        pickup who starts many weeks over the player he replaced beats one who scores more but sits
-        on the bench.
-      </p>
       {best.length === 0 ? (
         <p>No pickups yet.</p>
       ) : (
         <ShowAll items={best} what="pickups">
           {(shown) => (
-            <ol class="otl-moves">
+            <ol class="otl-teams">
               {shown.map((move, index) => {
                 const side = move.sides[0] as CardMoveOut["sides"][number];
                 return (
-                  <li key={index} class="otl-move otl-pickup">
+                  <li key={index} class="otl-pickup">
                     <Faces names={side.gets} players={side.getsPlayers} />
-                    <div class="otl-pickup-text">
-                      <strong>{side.gets.length === 0 ? "A pickup" : side.gets.join(", ")}</strong>
-                      <span class="otl-why">
+                    <div class="otl-team-words">
+                      <strong class="otl-team-name">
+                        {side.gets.length === 0 ? "A pickup" : side.gets.join(", ")}
+                      </strong>
+                      <span class="otl-team-sub">
                         {teamLabel(names, side.team)} · week {move.week}
                         {side.gives.length > 0 ? ` · dropped ${side.gives.join(", ")}` : ""}
                       </span>
                     </div>
-                    <span class={`otl-gain ${tone(move.swing)}`}>{points(move.swing)} pts</span>
+                    <Figure tone={toneOf(move.swing)}>{points(move.swing)} pts</Figure>
                   </li>
                 );
               })}
@@ -261,6 +263,13 @@ function Pickups(props: {
           )}
         </ShowAll>
       )}
+      <More label="How pickups are ranked">
+        <p class="otl-note">
+          Ranked by points above replacement in the starting lineup, not by the player's own points:
+          a pickup who starts many weeks over the player he replaced beats one who scores more but
+          sits on the bench.
+        </p>
+      </More>
     </section>
   );
 }
@@ -283,7 +292,12 @@ function TeamsTable(props: { readonly card: TransactionCard }): JSX.Element {
         <tbody>
           {card.teams.map((team) => (
             <tr key={team.team}>
-              <td>{teamLabel(names, team.team)}</td>
+              <td>
+                <span class="otl-cell-team">
+                  <TeamDisc team={team.team} name={teamLabel(names, team.team)} size="s" />
+                  <span>{teamLabel(names, team.team)}</span>
+                </span>
+              </td>
               <td class="num">{points(team.trades)}</td>
               <td class="num">{points(team.waivers)}</td>
               <td class="num">{points(team.total)}</td>
@@ -296,90 +310,112 @@ function TeamsTable(props: { readonly card: TransactionCard }): JSX.Element {
   );
 }
 
-export function tone(value: number): string {
-  return value > 0 ? "otl-up" : value < 0 ? "otl-down" : "otl-flat";
-}
-
 function Highlights(props: { readonly card: TransactionCard }): JSX.Element | null {
   const { card } = props;
   const names = card.teamNames;
-  const board = leaderboard(card);
-  const tiles: JSX.Element[] = [];
-  if (board.bestTrader !== null) {
-    tiles.push(
-      <li key="best" class="otl-tile">
-        <span class="otl-tile-label">Best trader</span>
-        <strong>{teamLabel(names, board.bestTrader.team)}</strong>
-        <span class="otl-gain otl-up">{points(board.bestTrader.points)} pts from trades</span>
-      </li>,
-    );
-  }
-  if (board.worstTrader !== null) {
-    tiles.push(
-      <li key="worst" class="otl-tile">
-        <span class="otl-tile-label">Worst trader</span>
-        <strong>{teamLabel(names, board.worstTrader.team)}</strong>
-        <span class="otl-gain otl-down">{points(board.worstTrader.points)} pts from trades</span>
-      </li>,
-    );
-  }
-  if (board.bestPickup !== null) tiles.push(pickupTile(board.bestPickup, names));
-  if (board.biggestTrade !== null) {
-    const move = board.biggestTrade;
-    const star = move.sides.find((s) => s.team === move.winner) ?? move.sides[0];
-    tiles.push(
-      <li key="trade" class="otl-tile">
-        <span class="otl-tile-label">Biggest trade gap</span>
-        {star !== undefined && <Faces names={star.gets} players={star.getsPlayers} />}
-        <strong>
-          {move.winner === null ? "Even trade" : `${teamLabel(names, move.winner)} won`}, week{" "}
-          {move.week}
-        </strong>
-        <span class="otl-gain otl-up">{points(Math.abs(move.swing))} pts gap</span>
-      </li>,
-    );
-  }
-  if (tiles.length === 0) return null;
+  const { bestTrader, worstTrader, bestPickup, biggestTrade } = leaderboard(card);
+  if ([bestTrader, worstTrader, bestPickup, biggestTrade].every((one) => one === null)) return null;
   return (
-    <section class="ots-card" aria-labelledby="otl-lead-title">
-      <h2 id="otl-lead-title">League leaderboard</h2>
-      <ul class="otl-tiles">{tiles}</ul>
+    <section class="ots-card otl-leadcard" aria-labelledby="otl-lead-title">
+      <h2 id="otl-lead-title" data-page-heading>
+        League leaderboard
+      </h2>
+      <ul class="otl-tiles">
+        {[
+          { kicker: "Best trader", at: bestTrader },
+          { kicker: "Worst trader", at: worstTrader },
+        ].map(({ kicker, at }) =>
+          at === null ? null : (
+            <Tile
+              key={kicker}
+              kicker={kicker}
+              title={teamLabel(names, at.team)}
+              picture={<TeamDisc team={at.team} name={teamLabel(names, at.team)} />}
+              under="pts from trades"
+              value={points(at.points)}
+              tone={toneOf(at.points)}
+            />
+          ),
+        )}
+        {bestPickup !== null && <PickupTile pick={bestPickup} names={names} />}
+        {biggestTrade !== null && <GapTile move={biggestTrade} names={names} />}
+      </ul>
     </section>
   );
 }
 
-function pickupTile(
-  pick: Highlight,
-  names: Readonly<Partial<Record<string, string>>> | undefined,
-): JSX.Element {
+function Tile(props: {
+  readonly kicker: string;
+  readonly title: string;
+  readonly picture: JSX.Element | null;
+  readonly sub?: string;
+  readonly value: string;
+  readonly under: string;
+  readonly tone: Tone;
+}): JSX.Element {
   return (
-    <li key="pickup" class="otl-tile">
-      <span class="otl-tile-label">Best pickup</span>
-      <Faces names={pick.side.gets} players={pick.side.getsPlayers} />
-      <strong>{pick.side.gets.join(", ") || "A pickup"}</strong>
-      <span class="otl-why">
-        {teamLabel(names, pick.side.team)}, week {pick.move.week}
+    <li>
+      {props.picture}
+      <span class="otl-team-words">
+        <span class="otl-kicker">{props.kicker}</span>
+        <strong class="otl-team-name">{props.title}</strong>
+        {props.sub !== undefined && <span class="otl-team-sub">{props.sub}</span>}
       </span>
-      <span class="otl-gain otl-up">{points(pick.side.gain)} pts</span>
+      <Figure tone={props.tone} under={props.under}>
+        {props.value}
+      </Figure>
     </li>
   );
 }
 
+function PickupTile(props: { readonly pick: Highlight; readonly names: Names }): JSX.Element {
+  const { side, move } = props.pick;
+  return (
+    <Tile
+      kicker="Best pickup"
+      title={side.gets.join(", ") || "A pickup"}
+      picture={<Faces names={side.gets} players={side.getsPlayers} />}
+      sub={`${teamLabel(props.names, side.team)}, week ${move.week}`}
+      value={points(side.gain)}
+      under="pts"
+      tone={toneOf(side.gain)}
+    />
+  );
+}
+
+function GapTile(props: { readonly move: CardMoveOut; readonly names: Names }): JSX.Element {
+  const { move, names } = props;
+  const winner = move.winner;
+  return (
+    <Tile
+      kicker="Biggest trade gap"
+      title={winner === null ? "Even trade" : `${teamLabel(names, winner)} won`}
+      picture={winner === null ? null : <TeamDisc team={winner} name={teamLabel(names, winner)} />}
+      sub={`Week ${move.week}`}
+      value={points(Math.abs(move.swing))}
+      under="pts gap"
+      tone="flat"
+    />
+  );
+}
+
+/** What one team got and gave, with what it was worth to that team. */
 function SideColumn(props: {
   readonly side: CardMoveOut["sides"][number];
-  readonly names: Readonly<Partial<Record<string, string>>> | undefined;
-  readonly winner: boolean;
+  readonly names: Names;
 }): JSX.Element {
-  const { side, names, winner } = props;
+  const { side, names } = props;
+  const name = teamLabel(names, side.team);
   return (
-    <div class={`otl-side ${winner ? "otl-won" : ""}`}>
+    <div class="otl-side">
       <div class="otl-side-head">
-        <span class="otl-team">{teamLabel(names, side.team)}</span>
-        <span class={`otl-gain ${tone(side.gain)}`}>{points(side.gain)} pts</span>
+        <TeamDisc team={side.team} name={name} size="s" />
+        <span class="otl-team-name">{name}</span>
       </div>
+      <Figure tone={toneOf(side.gain)}>{points(side.gain)} pts</Figure>
       <p class="otl-side-label">Got</p>
       {side.gets.length === 0 ? (
-        <p class="otl-nothing">nothing</p>
+        <p class="otl-gave">nothing</p>
       ) : (
         <ul class="otl-players">
           {side.gets.map((name, i) => (
@@ -400,34 +436,24 @@ function SideColumn(props: {
   );
 }
 
-function TradeItem(props: {
-  readonly move: CardMoveOut;
-  readonly names: Readonly<Partial<Record<string, string>>> | undefined;
-}): JSX.Element {
+function TradeItem(props: { readonly move: CardMoveOut; readonly names: Names }): JSX.Element {
   const { move, names } = props;
   return (
-    <li class="otl-move otl-trade">
+    <li class="otl-trade">
       <div class="otl-trade-head">
-        <strong>
-          {move.winner === null ? "Even trade" : `${teamLabel(names, move.winner)} won the trade`} ·
-          week {move.week}
-        </strong>
-        <span class="otl-gap">{points(Math.abs(move.swing))} pts gap</span>
+        <span class="otl-team-words">
+          <strong class="otl-trade-title">
+            {move.winner === null ? "Even trade" : `${teamLabel(names, move.winner)} won the trade`}
+          </strong>
+          <span class="otl-team-sub">Week {move.week}, points over the weeks after it</span>
+        </span>
+        <Figure under="pts gap">{points(Math.abs(move.swing))}</Figure>
       </div>
       <div class="otl-sides">
         {move.sides.map((side) => (
-          <SideColumn
-            key={side.team}
-            side={side}
-            names={names}
-            winner={side.team === move.winner}
-          />
+          <SideColumn key={side.team} side={side} names={names} />
         ))}
       </div>
-      <span class="otl-why">
-        {move.sides.map((s) => `${teamLabel(names, s.team)} ${points(s.gain)}`).join(" vs ")} pts
-        over the weeks after the trade.
-      </span>
     </li>
   );
 }

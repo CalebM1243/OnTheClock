@@ -774,8 +774,8 @@ slots.
   room will pay more for than they are worth to the team. `pricesMissing` counts sales
   whose price the board does not have (every price is then too high by their share).
   `top` limits these options too.
-* **Expert ranks are optional, and off by default.** `ONTHECLOCK_ADVICE_CONSENSUS=true`
-  mixes FantasyPros' consensus ranks into the projections a draft is advised on: the
+* **Expert ranks are optional, and off by default.** `ONTHECLOCK_ADVICE_CONSENSUS=owner`
+  (the operator's own account only) or `all` (everyone; `true` still means this) mixes FantasyPros' consensus ranks into the projections a draft is advised on: the
   player the experts rank k-th at his position gets Sleeper's k-th highest projection
   there, and his points become 75% his own and 25% that (QB, RB, WR, TE; a player
   listed as out is never raised). Measured on dated August projections of 2019, 2020,
@@ -786,10 +786,13 @@ slots.
   start and daily, never making a pick wait. Ranks over 14 days old, of another season,
   or unreadable are left out, as is the whole mix while last season's projections stand
   in; `projections.expertRanks` says which. Waivers, trades, other league pages and the
-  saved projection copies keep Sleeper's numbers. **The ranks are for personal,
-  non-commercial use only** (credit FantasyPros): keep the switch off on a public or
-  paid server (issue #222). To turn it on for your own server, add the variable to the
-  service's variables and redeploy.
+  saved projection copies keep Sleeper's numbers. **Credit FantasyPros.** With `owner`,
+  the operator (the shared token, or an account signed in with an admin email) gets the
+  mix on every way into a draft's advice (the channel, `/advice`, the sheet, the draft
+  report, practice drafts) and everyone else gets Sleeper's numbers with no
+  `expertRanks`; a server with `ONTHECLOCK_SIGNUP=open` refuses to start with `all`
+  (issues #222, #1111). To turn it on, add the variable to the service's variables and
+  redeploy.
 * **Research is optional.** Set `ONTHECLOCK_RESEARCH_DIR` to the folder a research run
   filled (`research run --dir`, `data/research` unless told) and the server applies
   the findings in it to the projections. It runs the check above by itself each time
@@ -986,6 +989,7 @@ file works too). See `src/ontheclock/config.py`.
 | `ONTHECLOCK_ACCOUNTS_DB` | none | The SQLite file of user accounts (invite only; created if missing). Each account sends its own key (`Authorization: Bearer otc_...`, or in the channel's hello) and has its own limits. On Railway it must be on the volume: `/data/accounts.sqlite3`. See `docs/DEPLOY.md` |
 | `ONTHECLOCK_DATA_KEY` | none | Seals imported league drafts and Google sign-in emails and ids at rest (AES-256-GCM; at least 32 characters, from `ontheclock admin new-secret`). Keep it in the host's variables, never on the volume. In production no imports are kept without it and `ONTHECLOCK_IMPORT_SALT` |
 | `ONTHECLOCK_IMPORT_SALT` | none (a file beside the imports) | Hex secret that imported drafts' league and manager ids are hashed with (`ontheclock admin new-secret --hex`). Required in production for imports to be kept |
+| `ONTHECLOCK_CONNECTOR` | `owner` | The Claude connector at `/mcp` (docs/CONNECTOR.md): `owner` lets the operator's own account (an `ONTHECLOCK_ADMIN_EMAILS` email) connect Claude to it, and works only with Google sign-in and a public address; `off` is the kill switch. Any other value stops startup |
 | `ONTHECLOCK_ADMIN_TOKEN` | none | Turns on `/api/v1/admin/accounts` for `ontheclock admin accounts ...`. Not set: those routes don't exist. At least 32 characters in production, and not the same as the API token. It can't read drafts |
 | `ONTHECLOCK_STATUS_TOKEN` | none | Hides `/healthz`'s details (commit, models, `liveDrafts`, alerts): without this token, or the admin or models token, it answers only `{"status": "ok"}`. Not set: the details are public. At least 32 characters in production, and not the same as the API token. See `docs/MONITORING.md` |
 | `ONTHECLOCK_API_TOKEN` | none | One shared key for the operator (local use, or beside accounts). **In production the API needs accounts or this token**: with neither (or with the token left blank) it answers 503 and only `/healthz` works. In production it must be at least 32 characters, or the server refuses to start. |
@@ -994,6 +998,7 @@ file works too). See `src/ontheclock/config.py`.
 | `ONTHECLOCK_CHANNEL_CONNECTIONS_PER_ACCOUNT` | `6` | Live channels one account may hold |
 | `ONTHECLOCK_DASHBOARD_DIR` | none (`/app/dashboard` in the image) | The built phone dashboard, served at `/app/` with its own Content-Security-Policy; `/` redirects there |
 | `ONTHECLOCK_PLAYER_PICTURES` | `true` | Player pictures and team logos come from ESPN's and Sleeper's image servers. `off` drops both from the dashboard's Content-Security-Policy, so none are requested and players show letters |
+| `ONTHECLOCK_FRONT_RESULTS` | `false` | Lets the public front page show the replay results (championships, playoffs). `/auth/me` carries it as `frontResults`; off, the page shows no numbers except the lineup one. Turn it on only after the results are rerun on the finished 2026 season |
 | `ONTHECLOCK_SLEEPER_CALLS_PER_MINUTE` | `600` | Budget for every Sleeper call the server makes, all users together (at most 840, because the shared burst of 60 is added to it and the sum stays under 900; Sleeper blocks an IP above 1,000). Per process: with several workers or replicas behind one address, divide it by their number |
 | `ONTHECLOCK_SLEEPER_MAX_WAIT_SECONDS` | `5` | A Sleeper call that would wait longer than this for its turn fails (the API answers 503) instead of queueing |
 | `ONTHECLOCK_SLEEPER_SHARE_READS` | `true` | The season pages and phone alerts keep Sleeper's repeated answers for a short time (the week 60 s, a username's id 1 h, league members 1 day, league, rosters, matchups and transactions 20 s) and requests for the same thing share one call; `false` makes every page ask Sleeper itself |
@@ -1019,7 +1024,7 @@ file works too). See `src/ontheclock/config.py`.
 | `ONTHECLOCK_PREDICTION_PER_CLIENT` | `2` | Simulations one client address may have running or waiting at once (1 to 64). Raise it if a proxy makes every client look like one address |
 | `ONTHECLOCK_ADVICE_PROJECTIONS` | `off` | `sleeper`: give pick advice, from Sleeper's season projections (an endpoint outside its published API). `off`: no advice |
 | `ONTHECLOCK_SLEEPER_PROJECTIONS_URL` | `https://api.sleeper.com` | Where those projections are read |
-| `ONTHECLOCK_ADVICE_CONSENSUS` | `false` | `true`: mix FantasyPros' expert ranks into the projections drafts are advised on (below). Personal, non-commercial use only |
+| `ONTHECLOCK_ADVICE_CONSENSUS` | `off` | `owner`: mix FantasyPros' expert ranks into the projections the operator's own drafts are advised on; `all`: every account's (refused with open sign-up); `true`/`false` = `all`/`off` (below) |
 | `ONTHECLOCK_ADVICE_CONSENSUS_WEIGHT` | `0.25` | The ranks' share of that mix (0 to 1) |
 | `ONTHECLOCK_ADVICE_PROJECTIONS_HOURS` | `6` | How long a season's projections are used before they are read again (up to 168) |
 | `ONTHECLOCK_IN_SEASON_FORM` | `true` | On the live Sleeper waiver and trade pages, value the weeks after this one from this season's games. `false`: from the season projection, which Sleeper leaves at its draft-day value (docs/WAIVERS.md) |
@@ -1061,6 +1066,7 @@ file works too). See `src/ontheclock/config.py`.
 | `ONTHECLOCK_GOOGLE_CLIENT_ID` | none | The Google OAuth client's id. With the secret and `ONTHECLOCK_ACCOUNTS_DB` it turns on Sign in with Google (`docs/DEPLOY.md`) |
 | `ONTHECLOCK_GOOGLE_CLIENT_SECRET` | none | The Google OAuth client's secret |
 | `ONTHECLOCK_ADMIN_EMAILS` | none | Comma-separated emails of the operator: they may always sign in, and only they see the admin page (`/admin`), where the invite list is kept |
+| `ONTHECLOCK_FEATURES` | none | Feature switches (docs/DEPLOY.md, "Feature switches"): `name=level` pairs such as `stand_in=off`. Levels: `off` (always wins), `owner`, `chosen` (the owner and accounts ticked on `/admin`), `all`; none wider than the feature allows. A feature not named keeps its default. A wrong name or level stops startup |
 | `ONTHECLOCK_SIGNUP` | `invite` | `invite`: only the operator's emails and the invite list may sign in with Google. `open`: anyone, up to the two caps below (invited people and the operator skip them). In production `open` needs `ONTHECLOCK_DATA_KEY`. See docs/DEPLOY.md, "Opening sign-up to anyone" |
 | `ONTHECLOCK_MAX_ACCOUNTS` | `200` | With open sign-up, accounts in all after which new people are told it is full (1 to 5000) |
 | `ONTHECLOCK_NEW_ACCOUNTS_PER_DAY` | `50` | With open sign-up, new accounts per UTC day (1 to 5000) |

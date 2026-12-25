@@ -350,22 +350,30 @@ First **turn extra usage off** in the Claude account, so the news reading can't 
 CUTOFF and DEADLINE are the times of the table under "Dates", written like
 `2027-08-27T23:59:00+00:00`.
 
-1. `ontheclock news collect --out data/news`
-2. `ontheclock news extract --out data/news --cutoff CUTOFF --week-1 WEEK1`, where WEEK1 is the day of
+**The cutoff and deadline come from the table and are never changed on the night.**
+
+1. `ontheclock news collect --out data/news`. After days with the PC off, run it again until it
+   names no new news day. Do this before the cutoff: news fetched later doesn't count. Allow 20
+   minutes a run.
+2. `ontheclock admin captures pull --out data/server-captures`, with `--server` and the server's
+   address. The daily task does this too.
+3. `ontheclock news arms --check --season 2027`, with `--cutoff`, `--captures` and `--snapshots`
+   (both folders of Sleeper copies). It prints the copy it would use. If it finds none, look for
+   an earlier copy in another folder; don't read the news until it finds one.
+4. `ontheclock news extract --out data/news --cutoff CUTOFF --week-1 WEEK1`, where WEEK1 is the day of
    week 1's first game of 2027 (like `2027-09-09`). If it stops at the usage limit, run
    it again later. It goes on where it was.
-3. `ontheclock admin captures pull --out data/server-captures`, with `--server` and the server's
-   address. The daily task does this too.
-4. `ontheclock news ranks --cutoff CUTOFF --out data/arms/ranks.json`
-5. `ontheclock news arms --season 2027`, with `--cutoff`, `--deadline`, `--events` (every
-   `events.json` of the season), `--captures` and `--snapshots` (both folders of Sleeper copies),
-   `--ranks` and `--out`. It prints the next command.
-6. The printed `ontheclock news seal` command, before the deadline.
-7. Commit the block it prints to this repository in a small pull request, before the deadline. It
+5. `ontheclock news ranks --cutoff CUTOFF --out data/arms/ranks.json`
+6. `ontheclock news arms --season 2027`, with `--cutoff`, `--deadline`, `--events` (every
+   `events.json` of the season), `--captures` and `--snapshots`, `--ranks` and `--out`. It prints
+   the next command.
+7. The printed `ontheclock news seal` command, before the deadline.
+8. Commit the block it prints to this repository in a small pull request, before the deadline. It
    holds hashes and no projections. Pushing the branch in time is enough.
-8. `ontheclock news seal --verify --out data/news --protocol CUTOFF=DEADLINE`, with one
-   `--protocol` for each cutoff sealed so far. It must print `ok`. If it says `NOT PROVEN`, run step 1
-   again before the deadline and check once more.
+9. `ontheclock news seal --verify --out data/news --protocol CUTOFF=DEADLINE`, with one
+   `--protocol` for each cutoff sealed so far. It must print `ok`. The seal stamps the time by
+   itself. Only if the seal or the verify says `NOT PROVEN`, run step 1 again before the deadline
+   and check once more.
 
 ### If the last seal is in danger
 
@@ -701,6 +709,12 @@ in Sleeper's saved 2026 preseason file. The assumed 13 players with priced news 
 gives back the first table at 2.5%. At 2.0% those cases lose up to 5 points after one season and 7
 after two, a little more than the "about 4" amendment 5 worked out. The versions, prices, measures,
 pass rules and decisions don't change. The weekly test was already the main one and stays so.
+
+**2026-12-24, the night's instructions and one stamp address (#1343).** No 2027 data existed. The
+rehearsal on the owner's PC passed, and showed that DigiCert's time stamp service must be asked over
+`http`, the address its own page gives. Step B now checks for a copy of Sleeper's numbers
+(`news arms --check`) before the news is read, says the cutoff and deadline are never changed, and
+says how to catch up on news. No version, price, measure or rule changes.
 
 **8. 24 December 2026: retirement is no longer priced (#1332).** No 2027 data existed and no 2026
 result was opened. Retirement was the only kind of news that failed the audit (#425): 6 of 8

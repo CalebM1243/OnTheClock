@@ -24,6 +24,8 @@ export const COLOR = {
   inset: "#201613",
   line: "#443229",
   lineStrong: "#5e473a",
+  /** The border of anything you type or choose in: 3:1 on the page (WCAG 1.4.11). */
+  field: "#8a7362",
   text: "#f8f1e6",
   text2: "#e4d8c8",
   muted: "#c0ae9b",
@@ -130,6 +132,7 @@ export const LIGHT = {
     inset: "#faf7f1",
     line: "#dcd4c6",
     lineStrong: "#b9ad9b",
+    field: "#8c7e6d",
     text: "#1c1713",
     text2: "#3a322b",
     muted: "#5f5449",
@@ -218,8 +221,9 @@ export const TOKENS_CSS = `
   ${SPACE.map((px, i) => `--ot-space-${i}: ${px}px;`).join(" ")}
   --ot-radius-sm: ${RADIUS.sm}px; --ot-radius-md: ${RADIUS.md}px; --ot-radius-lg: ${RADIUS.lg}px; --ot-radius-pill: ${RADIUS.pill}px;
   --ot-control: ${CONTROL}px;
-  --ot-font: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --ot-font-head: var(--ot-font);
+  --ot-fast: 120ms; --ot-slow: 200ms;
+  --ot-font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --ot-font-head: "Barlow Condensed", "Barlow Condensed Fallback", "Arial Narrow", sans-serif;
 }
 @media (prefers-color-scheme: light) {
   :root:not([data-theme="dark"]) { color-scheme: light; ${LIGHT_VARS} }
@@ -230,4 +234,17 @@ export const TOKENS_CSS = `
 @media (prefers-contrast: more) {
   :root:root:root { --ot-muted: var(--ot-text-2); --ot-faint: var(--ot-text-2); --ot-line: var(--ot-axis); --ot-line-strong: var(--ot-axis); }
 }
+`;
+
+/** The page-wide basics every page starts from: the page's colours and type, links, focus
+ * rings, headings and the screen-reader-only class. Separate from the shared look (base.ts)
+ * so a page that has a look of its own, like the front page, doesn't download that. */
+export const RESET_CSS = `
+html, body { margin: 0; min-height: 100%; background: var(--ot-bg); color: var(--ot-text); font: 400 var(--ot-text-base)/1.5 var(--ot-font); -webkit-font-smoothing: antialiased; }
+:where(a) { color: var(--ot-link); text-underline-offset: 2px; }
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible { outline: 2px solid var(--ot-focus); outline-offset: 2px; }
+:where(h1, h2, h3, h4) { line-height: 1.25; text-wrap: balance; }
+:where(input[type="checkbox"], input[type="radio"]) { accent-color: var(--ot-accent-mark); width: 18px; height: 18px; }
+.ot-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.num { font-variant-numeric: tabular-nums; }
 `;

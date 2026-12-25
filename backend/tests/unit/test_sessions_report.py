@@ -305,8 +305,8 @@ async def test_closing_while_the_projections_are_read_turns_the_request_away(
     service = reports(advice)
     read = advice.inputs
 
-    async def closing(session: Any) -> Inputs:
-        inputs = await read(session)
+    async def closing(session: Any, **kwargs: Any) -> Inputs:
+        inputs = await read(session, **kwargs)
         await service.close()
         return inputs
 

@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/pr
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type {
+  DraftSnapshot,
   AvailabilityReport,
   DraftContext,
   ServedAdvice,
@@ -28,6 +29,7 @@ import {
 import {
   adpChance,
   myPickNumbers,
+  picksToCome,
   rowsOf,
   shownPerPosition,
   tiersByPosition,
@@ -103,6 +105,35 @@ describe("pick numbers", () => {
   });
   it("reports round and place in the round", () => {
     expect(myPickNumbers(context(), 2)[1]).toEqual({ pickNo: 7, round: 2, roundPick: 3 });
+  });
+});
+
+describe("picks still to come", () => {
+  // Four teams, one keeper each in round 4: picks 13 to 16 are on the board already.
+  const keptAt = [13, 14, 15, 16].map((pickNo) => ({ pickNo }));
+  const board = (extra: Record<string, unknown>) =>
+    ({
+      context: context(),
+      picks: keptAt,
+      picksMade: 4,
+      onTheClock: { pickNo: 1 },
+      ...extra,
+    }) as unknown as DraftSnapshot;
+  const numbers = (extra: Record<string, unknown> = {}) =>
+    picksToCome(board(extra), 1).map((p) => p.pickNo);
+
+  it("keeps the first pick and drops the one a keeper used", () => {
+    expect(numbers()).toEqual([1, 8, 9]);
+  });
+
+  it("drops picks before the one on the clock and picks already made", () => {
+    const made = [1, 2, 3, 4, 5].map((pickNo) => ({ pickNo }));
+    expect(numbers({ picks: made, picksMade: 5, onTheClock: { pickNo: 6 } })).toEqual([8, 9, 16]);
+  });
+
+  it("has every pick before anything is read, and none once the draft is over", () => {
+    expect(numbers({ picks: undefined, onTheClock: null })).toEqual([1, 8, 9, 16]);
+    expect(numbers({ onTheClock: null, status: "complete" })).toEqual([]);
   });
 });
 
@@ -483,23 +514,23 @@ describe("loading", () => {
     const down = fetcher({});
     expect(await loadBoard(server(down.fn), DRAFT)).toMatchObject({
       kind: "problem",
-      message: expect.stringContaining("reach"),
+      message: expect.stringContaining("connect"),
     });
     const odd = fetcher({ "/live": [{ status: 200, body: [] }], "/sheet": [{ status: 404 }] });
     expect(await loadBoard(server(odd.fn), DRAFT)).toMatchObject({ kind: "problem" });
     expect(await loadSleeperSheet(server(odd.fn), DRAFT, 1)).toMatchObject({
       kind: "problem",
-      message: expect.stringContaining("know"),
+      message: expect.stringContaining("can't find"),
     });
     const partial = fetcher({ "/sheet": [{ status: 200, body: { snapshot: {}, advice: {} } }] });
     expect(await loadSleeperSheet(server(partial.fn), DRAFT, 1)).toMatchObject({
       kind: "problem",
-      message: expect.stringContaining("understand"),
+      message: expect.stringContaining("went wrong"),
     });
     const failed = fetcher({ "/sheet": [{ status: 500, body: "<html>" }] });
     expect(await loadSleeperSheet(server(failed.fn), DRAFT, 1)).toEqual({
       kind: "problem",
-      message: "The server couldn't help (error 500).",
+      message: "Something went wrong on our side. Try again in a minute. (500)",
     });
   });
 });
@@ -627,7 +658,7 @@ describe("the page", () => {
       target: { value: DRAFT },
     });
     fireEvent.click(screen.getByText("Find the teams"));
-    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("doesn't know"));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("can't find"));
   });
 
   it("asks for the key when the server wants one", async () => {
@@ -857,7 +888,7 @@ describe("the page from league settings", () => {
       });
     render(<CheatSheetApp serverUrl="https://otc.example" storage={memory()} fetch={fn} />);
     fireEvent.click(screen.getByText("Make my sheet"));
-    expect((await screen.findByRole("alert")).textContent).toBe("no projections yet");
+    expect((await screen.findByRole("alert")).textContent).toContain("no projections yet");
   });
 });
 

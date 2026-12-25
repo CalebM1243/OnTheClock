@@ -20,6 +20,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from ontheclock.adapters.ratelimit import MAX_ALLOWED_PER_MINUTE, SHARED_BURST
 from ontheclock.adapters.sleeper.history import MAX_SEASONS
 from ontheclock.adapters.sleeper.source import PollingConfig
+from ontheclock.features import Level, parse_levels
 from ontheclock.prediction.simulate import MAX_RUNS
 
 _COMMIT = re.compile(r"[0-9a-f]{7,64}")
@@ -121,13 +122,17 @@ class Settings(BaseSettings):
     """ESPN waiver pages: corrected kicker and defense values from Sleeper's weekly stats,
     and the lower claim floor (docs/WAIVERS.md, "ESPN leagues"). Off: ESPN's own numbers
     at the old floor. Needs ``in_season_form``."""
-    advice_consensus: bool = False
+    advice_consensus: Literal["off", "owner", "all"] = "off"
     """Mix FantasyPros' expert consensus ranks into the projections a draft is advised
     on (75/25 by position; :mod:`ontheclock.valuation.blend` has what that measured).
     Read daily from DynastyProcess' public files; ranks over 14 days old are not used.
-    Waivers, trades and the saved copies keep Sleeper's numbers. Off by default: the
-    ranks are for personal, non-commercial use only, so a public or paid server must
-    keep this off until a licence is in place (issue #222)."""
+    Waivers, trades and the saved copies keep Sleeper's numbers. ``off`` (default): no
+    one. ``owner``: only the operator (``is_owner``: the shared token, or an account
+    signed in with an admin email); everyone else gets Sleeper's numbers and no
+    ``expertRanks``. ``all``: everyone. The ranks are for personal, non-commercial use
+    only, so a server open to sign-up must not use ``all`` (it refuses to start,
+    :attr:`consensus_problem`). ``true`` and ``false`` still mean ``all`` and ``off``
+    (issue #1111)."""
     advice_consensus_weight: float = Field(default=0.25, ge=0, le=1)
     """The ranks' share of the mix."""
     advice_projections_hours: float = Field(default=6.0, gt=0, le=168)
@@ -338,10 +343,24 @@ class Settings(BaseSettings):
     imports_min_free_mb: int = Field(default=100, ge=0, le=100_000)
     """Nothing new is saved to the shared past drafts with less than this free on the
     disk. A copy of that size is also held back, so deleting still works on a full disk."""
+    front_results: bool = False
+    """Show the replay results (championships, playoffs) on the public front page. Off
+    until they are rerun on the finished 2026 season; the page is complete without them."""
     admin_emails: str = ""
     """Comma-separated emails of the operator. They may always sign in (no allowlist
     entry needed) and only they see the admin page (``/admin``), where the allowlist is
     kept."""
+    connector: str = "owner"
+    """The Claude connector (``/mcp``, docs/CONNECTOR.md): ``owner`` (the default) lets
+    the operator's own account connect Claude to it, and works only with Sign in with
+    Google, a public address and an admin email; ``off`` is the kill switch. Anything
+    else stops the server from starting."""
+    features: str = ""
+    """Feature switches (:mod:`ontheclock.features`): ``name=level`` pairs, for example
+    ``stand_in=off``. Levels: ``off`` (always wins), ``owner``,
+    ``chosen`` (the owner and accounts ticked on the admin page) and ``all``, none wider
+    than the feature allows. A feature not named keeps its default. A name or level that
+    is not allowed stops the server from starting."""
     extension_ids: str = PINNED_EXTENSION_ID
     """Comma-separated ids of the browser extensions sign-in may hand a session to."""
 
@@ -403,6 +422,21 @@ class Settings(BaseSettings):
             return text.strip().lstrip("\ufeff").strip() or None
         return value
 
+    @field_validator("advice_consensus", mode="before")
+    @classmethod
+    def _consensus_word(cls, value: object) -> object:
+        """``true``/``false`` (and their usual spellings) keep their old meaning."""
+        if isinstance(value, bool):
+            return "all" if value else "off"
+        if isinstance(value, str):
+            word = value.strip().lower()
+            if word in {"true", "1", "yes", "on"}:
+                return "all"
+            if word in {"false", "0", "no", "", "none"}:
+                return "off"
+            return word
+        return value
+
     @field_validator("data_key", mode="before")
     @classmethod
     def _blank_data_key_is_no_key(cls, value: object) -> object:
@@ -459,6 +493,21 @@ class Settings(BaseSettings):
             return None
         return value
 
+    @field_validator("connector", mode="before")
+    @classmethod
+    def _connector_mode(cls, value: object) -> object:
+        text = str(value).strip().lower() if value is not None else ""
+        if text not in ("off", "owner"):
+            raise ValueError("ONTHECLOCK_CONNECTOR must be 'off' or 'owner'")
+        return text
+
+    @field_validator("features", mode="before")
+    @classmethod
+    def _feature_levels_are_allowed(cls, value: object) -> object:
+        text = "" if value is None else str(value)
+        parse_levels(text)  # raises FeatureSettingError (a ValueError) with the reason
+        return text
+
     @field_validator("google_client_id", "public_url", mode="before")
     @classmethod
     def _blank_is_none(cls, value: object) -> object:
@@ -485,6 +534,10 @@ class Settings(BaseSettings):
         if domain and _HOST.fullmatch(domain):
             return f"https://{domain}"
         return None
+
+    @property
+    def feature_levels(self) -> dict[str, Level]:
+        return parse_levels(self.features)
 
     @property
     def admin_email_set(self) -> frozenset[str]:
@@ -566,6 +619,18 @@ class Settings(BaseSettings):
             return (
                 "ONTHECLOCK_SIGNUP=open needs ONTHECLOCK_DATA_KEY in production: without it "
                 "the emails of everyone who signs up would be stored unsealed"
+            )
+        return None
+
+    @property
+    def consensus_problem(self) -> str | None:
+        """Why the expert ranks can't be on for everyone on this server, if they can't:
+        open sign-up means strangers' accounts, and the ranks may not be given to them."""
+        if self.signup == "open" and self.advice_consensus == "all":
+            return (
+                "ONTHECLOCK_ADVICE_CONSENSUS=all can't be used with ONTHECLOCK_SIGNUP=open: "
+                "on an open server the expert ranks stay with the operator. Use "
+                "ONTHECLOCK_ADVICE_CONSENSUS=owner (only the operator's drafts use them) or off"
             )
         return None
 

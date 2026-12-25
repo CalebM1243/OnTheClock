@@ -52,22 +52,27 @@ function view(regret: RegretOut | null) {
 describe("lineup regret", () => {
   it("shows the leaderboard, the week grid and the costliest week", () => {
     view(REGRET);
-    expect(screen.getByText(/left the most on its bench/)).toBeTruthy();
+    expect(screen.getByText(/Left the most/)).toBeTruthy();
     expect(screen.getAllByText(/Team 4/).length).toBeGreaterThan(0);
-    expect(screen.getByText(/87% of its best lineup/)).toBeTruthy();
+    expect(screen.getByText(/87% of best lineup/)).toBeTruthy();
     expect(screen.getByText(/1 lost win/)).toBeTruthy();
     expect(screen.getByText(/1 loss would have been a win/)).toBeTruthy();
     expect(screen.getByText("Sat: Ray Back 24.1")).toBeTruthy();
     expect(screen.getByText("Started instead: Wes Wide 2.6")).toBeTruthy();
-    expect(screen.getByText(/cost a win/)).toBeTruthy();
+    expect(screen.getAllByText(/cost a win/).length).toBeGreaterThan(0);
     const grid = screen.getByRole("table");
     expect(grid.querySelectorAll("tbody tr")).toHaveLength(2);
     expect(grid.querySelector("td[title*='cost a win']")).not.toBeNull();
+    // The same words without a mouse: for screen readers in the cell, for touch in the fold.
+    expect(grid.querySelector("td .otl-sr")?.textContent).toMatch(/^\d+\.\d points/);
+    expect(screen.getByText("Exact points").closest("details")?.textContent).toMatch(
+      /Week \d+: \d+\.\d \(cost a win\)/,
+    );
   });
 
   it("leaves out lost wins when the schedule was not read", () => {
     view({ ...REGRET, opponentsKnown: false });
-    screen.getByText(/left the most on its bench/);
+    screen.getByText(/Left the most/);
     expect(screen.queryByText(/lost win/)).toBeNull();
   });
 
@@ -101,9 +106,9 @@ describe("lineup regret tab", () => {
 describe("one played week", () => {
   it("says 1 week, not 1 weeks", () => {
     view({ ...REGRET, weeks: 1 });
-    expect(screen.getByText(/points over 1 week\./)).toBeTruthy();
+    expect(screen.getByText(/^pts in 1 week$/)).toBeTruthy();
     cleanup();
     view({ ...REGRET, weeks: 2 });
-    expect(screen.getByText(/points over 2 weeks\./)).toBeTruthy();
+    expect(screen.getByText(/^pts in 2 weeks$/)).toBeTruthy();
   });
 });

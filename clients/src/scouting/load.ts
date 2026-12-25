@@ -4,11 +4,10 @@
  * one is the report the server kept from the extension's last read of the league page.
  * No browser globals here: the page passes its own `fetch`.
  */
-import { hostAnswered, SERVER_OFF } from "../core/host-answer";
+import { ask, noAnswerProblem, unanswered } from "../core/ask";
+import { BAD_ANSWER, NEEDS_HTTPS } from "../core/words";
 import type { ScoutingReport } from "../core/api.gen";
-import { checkServerUrl } from "../core/server-url";
 import type { LeagueFetch, Platform } from "../league/load";
-import { NEEDS_HTTPS } from "../stats/load";
 
 export type Scouted =
   | { readonly kind: "ok"; readonly report: ScoutingReport }
@@ -28,10 +27,10 @@ const EXPIRED =
   "The last ESPN read of this league's past drafts has expired. Open the league on ESPN with " +
   "the extension, then look again.";
 const UNAVAILABLE: Record<Platform, string> = {
-  sleeper: "Sleeper or the server is unavailable. Try again soon.",
-  espn: "The server is unavailable. Try again soon.",
+  sleeper: "Sleeper isn't answering, or something went wrong on our side. Try again soon.",
+  espn: "Something went wrong on our side. Try again soon.",
 };
-const UNEXPECTED = "The server sent something this page doesn't understand. Reload the page.";
+const UNEXPECTED = BAD_ANSWER;
 
 /** A league's scouting report. Never throws; gives up after `timeoutMs`. */
 export async function loadScouting(
@@ -42,40 +41,35 @@ export async function loadScouting(
   timeoutMs = SCOUT_TIMEOUT_MS,
   platform: Platform = "sleeper",
 ): Promise<Scouted> {
-  const secure = checkServerUrl(baseUrl).ok;
-  const headers: Record<string, string> = { Accept: "application/json" };
-  if (token !== "" && secure) headers.Authorization = `Bearer ${token}`;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const path = `/api/v1/${platform}/leagues/${encodeURIComponent(leagueId)}/scouting`;
-    const answer = await fetchFn(`${baseUrl}${path}`, {
-      headers,
-      signal: controller.signal,
-      credentials: "same-origin",
-    });
-    if (await hostAnswered(answer)) return { kind: "problem", message: SERVER_OFF };
-    if (answer.status === 401) {
-      if (!secure) return { kind: "problem", message: NEEDS_HTTPS };
-      return { kind: "needs-key", wrongKey: token !== "" };
-    }
-    if (answer.status === 404) return { kind: "problem", message: NOT_FOUND[platform] };
-    if (answer.status === 410 && platform === "espn") return { kind: "problem", message: EXPIRED };
-    if (answer.status === 429) {
-      return { kind: "problem", message: "Too many requests. Wait a minute and try again." };
-    }
-    if (answer.status !== 200) {
-      return { kind: "problem", message: UNAVAILABLE[platform] };
-    }
-    const body = await answer.json();
-    return looksLikeReport(body)
-      ? { kind: "ok", report: body }
-      : { kind: "problem", message: UNEXPECTED };
-  } catch {
-    return { kind: "problem", message: "Couldn't reach the server. Try again in a moment." };
-  } finally {
-    clearTimeout(timer);
-  }
+  const path = `/api/v1/${platform}/leagues/${encodeURIComponent(leagueId)}/scouting`;
+  const got = await ask(
+    fetchFn,
+    baseUrl,
+    token,
+    path,
+    {},
+    timeoutMs,
+    async (answer, { secure }): Promise<Scouted> => {
+      if (answer.status === 401) {
+        if (!secure) return { kind: "problem", message: NEEDS_HTTPS };
+        return { kind: "needs-key", wrongKey: token !== "" };
+      }
+      if (answer.status === 404) return { kind: "problem", message: NOT_FOUND[platform] };
+      if (answer.status === 410 && platform === "espn")
+        return { kind: "problem", message: EXPIRED };
+      if (answer.status === 429) {
+        return { kind: "problem", message: "Too many requests. Wait a minute and try again." };
+      }
+      if (answer.status !== 200) {
+        return { kind: "problem", message: UNAVAILABLE[platform] };
+      }
+      const body = await answer.json();
+      return looksLikeReport(body)
+        ? { kind: "ok", report: body }
+        : { kind: "problem", message: UNEXPECTED };
+    },
+  );
+  return unanswered(got) ? noAnswerProblem(got) : got;
 }
 
 export function looksLikeReport(body: unknown): body is ScoutingReport {

@@ -112,9 +112,7 @@ describe("a reconnecting connection, with a board still showing", () => {
 
   it("with no board says why, and no alert or counting parts", () => {
     const view = connectionView(waiting(4_000, 4503), false, at(0, 1_000));
-    expect(view.detail).toBe(
-      "The server can't read this draft from Sleeper right now. Trying again in 3 s.",
-    );
+    expect(view.detail).toBe("Sleeper isn't answering right now. Trying again in 3 s.");
     expect(view.alert).toBeUndefined();
     expect(view.counting).toBeUndefined();
     expect(connectionView(waiting(4_000, 4503), false, at(0, 4_000)).detail).toMatch(
@@ -164,16 +162,16 @@ describe("a try after a drop", () => {
 
 describe("why a try failed", () => {
   it.each([
-    [4429, "The server is limiting how often you connect (too many requests, 429)."],
-    [4503, "The server can't read this draft from Sleeper right now."],
-    [4408, "The server did not get the first message in time."],
-    [1001, "The server is restarting."],
-    [1012, "The server is restarting."],
-    [4000, "The server is restarting."],
-    [1006, "Can't reach the server (no network, a blocked address, or the server is down)."],
-    [undefined, "Can't reach the server (no network, a blocked address, or the server is down)."],
-    [4430, "The server closed the connection (code 4430)."],
-    [1002, "The server closed the connection (code 1002)."],
+    [4429, "Too many tries in a short time. Trying again by itself."],
+    [4503, "Sleeper isn't answering right now."],
+    [4408, "The connection is slow."],
+    [1001, "We're restarting. This takes about a minute."],
+    [1012, "We're restarting. This takes about a minute."],
+    [4000, "We're restarting. This takes about a minute."],
+    [1006, "We can't connect. Check your internet."],
+    [undefined, "We can't connect. Check your internet."],
+    [4430, "The connection was lost. (4430)"],
+    [1002, "The connection was lost. (1002)"],
   ])("code %s", (code, words) => {
     expect(waitingReason(code)).toBe(words);
   });

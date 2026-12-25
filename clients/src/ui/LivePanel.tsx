@@ -38,6 +38,8 @@ export interface LivePanelProps {
   readonly tags?: ReadonlyMap<string, PlayerTag>;
   /** The keeper page's address, for the hint before a keeper league's draft. */
   readonly keepersPage?: string;
+  /** The panel is the whole page (the dashboard): a computer's width gets columns. */
+  readonly wholePage?: boolean;
   /** Drawn right under the panel, from the view it shows (the practice page's button
    * that takes the advised player). */
   readonly below?: (view: PanelView, state: DraftState) => ComponentChildren;
@@ -100,6 +102,7 @@ export function LivePanel(props: LivePanelProps): JSX.Element {
         theme={props.theme}
         onChooseSlot={props.onChooseSlot}
         findingTeam={Boolean(props.findingTeam)}
+        wholePage={Boolean(props.wholePage)}
         onRetry={props.onRetry}
         {...(props.onCopyDiagnostics ? { onCopyDiagnostics: props.onCopyDiagnostics } : {})}
         {...(props.onSayPresence ? { onSayPresence: props.onSayPresence } : {})}

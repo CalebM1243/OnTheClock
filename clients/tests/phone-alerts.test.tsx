@@ -321,7 +321,7 @@ describe("the calls", () => {
   it("give up on a browser or a server that never answers", async () => {
     await expect(withTimeout(new Promise(() => undefined), 5)).rejects.toThrow();
     const never: LeagueFetch = () => new Promise(() => undefined);
-    expect(await sendAlerts(never, "https://s", "", "test", {}, 5)).toMatch(/Couldn't reach/);
+    expect(await sendAlerts(never, "https://s", "", "test", {}, 5)).toMatch(/We can't connect/);
   });
 });
 
@@ -662,7 +662,7 @@ describe("alerts on a weak signal", () => {
       card(s.fetch, phone());
       fireEvent.click(await screen.findByText("Turn on alerts"));
       await screen.findByText(ALMOST);
-      await screen.findByText(/Couldn't reach the server/);
+      await screen.findByText(/We can't connect/);
       const finish = screen.getByText<HTMLButtonElement>("Finish");
       await waitFor(() => expect(finish.disabled).toBe(false));
       fireEvent.click(finish);

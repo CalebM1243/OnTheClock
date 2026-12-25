@@ -34,8 +34,17 @@ const watchdog = setTimeout(() => {
 const json = (route, body, status = 200) =>
     route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
 
+/** Wait (at most WAIT) for the panel to ask for the advice of `seat`. */
+async function helloFor(page, hellos, seat) {
+    for (let waited = 0; waited < WAIT; waited += 50) {
+        if (hellos.some((h) => h.hello.slot === seat)) return;
+        await page.waitForTimeout(50);
+    }
+}
+
 /** One run: choose the league, follow its draft, and look at the panel. */
 async function run(browser, serverUrl, hellos, device, label, seat) {
+    let named = seat;
     const context = await browser.newContext(device);
     context.setDefaultTimeout(WAIT);
     const page = await context.newPage();
@@ -65,26 +74,23 @@ async function run(browser, serverUrl, hellos, device, label, seat) {
                 draftId: DRAFT,
             };
             const wanted = url.searchParams.get("user") === USER;
-            return json(route, wanted && seat !== null ? { ...base, draftSlot: seat } : base);
+            return json(route, wanted && named !== null ? { ...base, draftSlot: named } : base);
         }
         return json(route, { detail: "Not in this test." }, 404);
     });
     await page.addInitScript((token) => {
         // The key the League page keeps; signing in is not what this test is about.
-        globalThis.localStorage.setItem(
-            "ontheclock.dashboard.v1",
-            JSON.stringify({ token, draftId: null, slots: {} }),
-        );
+        if (globalThis.localStorage.getItem("ontheclock.dashboard.v1") === null) {
+            globalThis.localStorage.setItem(
+                "ontheclock.dashboard.v1",
+                JSON.stringify({ token, draftId: null, slots: {} }),
+            );
+        }
     }, TOKEN);
     await page.goto(`${serverUrl}/app/league/`);
     await page.getByLabel("Your Sleeper username").fill(USER);
     await page.getByRole("button", { name: "Find my leagues" }).click();
-    await page.getByRole("list", { name: "Your Sleeper leagues" }).waitFor();
-    await page
-        .getByRole("list", { name: "Your Sleeper leagues" })
-        .getByRole("button")
-        .first()
-        .click();
+    // The person's only league opens by itself.
     const follow = page.getByRole("link", { name: "Follow this league's draft" });
     await follow.waitFor();
     hellos.length = 0;
@@ -104,6 +110,8 @@ async function run(browser, serverUrl, hellos, device, label, seat) {
                 throw e;
             });
         await page.getByLabel("Best pick now").waitFor();
+        // The stand-in answers any hello, so advice can be on screen before the seat's own.
+        await helloFor(page, hellos, seat);
         check(
             hellos.some((h) => h.hello.slot === seat),
             `${label}: the panel asks for the advice of seat ${seat}`,
@@ -120,6 +128,18 @@ async function run(browser, serverUrl, hellos, device, label, seat) {
         formatAsks.some((search) => search.includes(`user=${USER}`)),
         `${label}: the username goes to our own server`,
     );
+    if (seat !== null) {
+        // The commissioner shuffles the order; the draft is opened again later.
+        named = seat === 1 ? 2 : 1; // the stand-in draft has two teams
+        hellos.length = 0;
+        await page.goto(`${serverUrl}/app/?draft=${DRAFT}`);
+        await page.getByText(`Your seat changed from ${seat} to ${named} in Sleeper.`).waitFor();
+        await helloFor(page, hellos, named);
+        check(
+            hellos.some((h) => h.hello.slot === named),
+            `${label}: after a reshuffle the panel moves to the new seat and says so`,
+        );
+    }
     check(problems.length === 0, `${label}: no page errors ${problems.join(" | ")}`);
     await context.close();
 }

@@ -33,7 +33,7 @@ import { EspnDrafts, type EspnDraft, type ReadFeeds } from "./espn-drafts";
 import { DraftBox, FollowLeague, submitDraft, type ReadLeague } from "./league-draft";
 import { browserReadFeeds, useRefind, type DraftShape } from "./espn-refind";
 import { loadRemembered, saveRemembered, type Remembered, type TextStore } from "./remembered";
-import { clearSavedLeague } from "../site/saved-league";
+import { signOutHere } from "../site/sign-out";
 import { keepScreenOn } from "./wakelock";
 
 export { loadRemembered, saveRemembered, type Remembered, type TextStore };
@@ -204,7 +204,7 @@ function Setup(props: {
   const sent = signedIn ? "" : token.trim();
   return (
     <div class="ots-frame">
-      <PageHeader page="panel" title="draft" />
+      <PageHeader page="panel" heading="Draft" />
       <form
         class="otd-setup"
         noValidate
@@ -365,28 +365,39 @@ async function signOutThen(
   store: TextStore,
   setAccount: (change: (was: Account | null) => Account | null) => void,
 ): Promise<void> {
-  try {
-    await signOut?.();
-  } catch {
-    // The server can't be reached: this page still forgets who was signed in.
-  } finally {
-    clearSavedLeague(store); // clear saved setup on sign out
-    setAccount((was) => (was === null ? null : { ...was, signedIn: false, email: null }));
-  }
+  await signOutHere(store, async () => signOut?.());
+  setAccount((was) => (was === null ? null : { ...was, signedIn: false, email: null }));
 }
 
 /** What is remembered once the draft is followed under the id `to`, as the team in
  * column `slot` there (null: not known, so the panel asks). */
 function movedTo(was: Remembered, to: string, slot: number | null): Remembered {
   const { [to]: _old, ...others } = was.slots;
-  return { ...was, draftId: to, slots: slot === null ? others : { ...others, [to]: slot } };
+  return withoutLooked(
+    { ...was, draftId: to, slots: slot === null ? others : { ...others, [to]: slot } },
+    to,
+  );
 }
 
 /** What is remembered once `slot` is chosen for `draftId`: the newest choice goes
  * last, so the oldest drafts are the ones forgotten. */
 function withSlot(was: Remembered, draftId: string, slot: number): Remembered {
   const { [draftId]: _old, ...others } = was.slots;
-  return { ...was, slots: { ...others, [draftId]: slot } };
+  return withoutLooked({ ...was, slots: { ...others, [draftId]: slot } }, draftId);
+}
+
+/** `slot` was found by the page (not chosen by hand): it is looked up again next time. */
+function withLookedSlot(was: Remembered, draftId: string, slot: number): Remembered {
+  const { [draftId]: _old, ...others } = was.slots;
+  const looked = [...(was.looked ?? []).filter((id) => id !== draftId), draftId];
+  return { ...was, slots: { ...others, [draftId]: slot }, looked };
+}
+
+/** `draftId`'s team is a hand-made choice from now on. */
+function withoutLooked(was: Remembered, draftId: string): Remembered {
+  const { looked, ...rest } = was;
+  const left = (looked ?? []).filter((id) => id !== draftId);
+  return left.length === 0 ? rest : { ...rest, looked: left };
 }
 
 /** What is remembered once a listed ESPN draft is tapped: the team chosen for it
@@ -545,7 +556,7 @@ export function App(props: AppProps): JSX.Element {
 
   const now = { following, draftId, slot, remembered, update };
   const { refind, noteDraft } = useEspnRefind(props, store, now);
-  const findingTeam = useSeat(props, now);
+  const seat = useSeat(props, now);
 
   useChannel(props, store, opened, setClient, {
     draftId: following ? draftId : null,
@@ -579,20 +590,17 @@ export function App(props: AppProps): JSX.Element {
   }
   return (
     <LivePanel
+      wholePage
       theme={siteTheme}
       store={store}
       refind={refind}
       slot={slot}
-      findingTeam={findingTeam}
+      findingTeam={seat.finding}
+      notice={seat.notice}
       tags={tags}
       keepersPage="keepers/"
       onGoByHand={openPractice}
-      onChooseSlot={(chosen) => {
-        if (chosen === slot) return;
-        // What is held is another team's (or no team's): drop it now, not a frame later.
-        store.dispatch({ kind: "reset" });
-        update(withSlot(remembered, draftId, chosen));
-      }}
+      onChooseSlot={(chosen) => chooseSlot(store, now, chosen)}
       onSayPresence={(team, presence) => {
         const ticket = opened.current;
         const current = (): boolean => opened.current === ticket;
@@ -607,32 +615,29 @@ export function App(props: AppProps): JSX.Element {
 /** How long the panel says "Finding your team…" before it asks, as it always has. */
 export const SEAT_WAIT_MS = 2_000;
 
-/** A followed Sleeper draft of the league chosen on the League page, with no team
- * remembered for it: ask the server for the saved username's seat in its draft order
- * and take it. The follow itself has started already; this only fills the team in.
- * Returns whether the panel should still say it is finding the team (for at most
- * :data:`SEAT_WAIT_MS`, or until the answer comes). A late answer is used only while
- * the same draft is followed with no team chosen; a team chosen by hand always wins. */
+/** A followed Sleeper draft of the league chosen on the League page: ask the server for
+ * the saved username's seat in its draft order and take it. The follow itself has
+ * started already; this only fills the team in. With no team remembered, `finding` says
+ * the panel is still looking (for at most :data:`SEAT_WAIT_MS`, or until the answer
+ * comes). A team found this way is looked for again whenever the draft is opened, and
+ * `notice` says so once if the order has changed since. A late answer is used only
+ * while the same draft is followed and the team is as it was when asking; a team chosen
+ * by hand always wins and is never looked for again. */
 function useSeat(
   props: AppProps,
-  now: {
-    readonly following: boolean;
-    readonly draftId: string | null;
-    readonly slot: number | null;
-    readonly remembered: Remembered;
-    readonly update: (next: Remembered) => void;
-  },
-): boolean {
+  now: SeatNow,
+): { readonly finding: boolean; readonly notice: string | null } {
   const { following, draftId, slot, remembered } = now;
   const { leagueId, leagueUser, readLeague } = props;
   const token = remembered.token;
   const [done, setDone] = useState<string | null>(null);
+  const [said, setSaid] = useState<{ draftId: string; seat: number; text: string } | null>(null);
   const latest = useRef(now);
   latest.current = now;
   const asking =
     following &&
     draftId !== null &&
-    slot === null &&
+    (slot === null || (remembered.looked ?? []).includes(draftId)) &&
     !ESPN_FEED_ID.test(draftId) &&
     typeof leagueId === "string" &&
     typeof leagueUser === "string" &&
@@ -642,6 +647,7 @@ function useSeat(
       return undefined;
     }
     let live = true;
+    const asked = latest.current.slot;
     const timer = setTimeout(() => setDone(draftId), SEAT_WAIT_MS);
     const finish = (): void => {
       if (live) setDone(draftId);
@@ -651,14 +657,57 @@ function useSeat(
       if (!live || got === null || got.draftSlot === null) return;
       const { state } = got;
       if (state.kind === "drafted" || state.kind === "over" || state.draftId !== draftId) return;
-      const cur = latest.current;
-      if (!cur.following || cur.draftId !== draftId || cur.slot !== null) return;
-      cur.update(withSlot(cur.remembered, draftId, got.draftSlot));
+      const text = takeSeat(latest.current, draftId, asked, got.draftSlot);
+      if (text !== null) setSaid({ draftId, seat: got.draftSlot, text });
     }, finish);
     return () => {
       live = false;
       clearTimeout(timer);
     };
   }, [asking, draftId, leagueId, leagueUser, readLeague, token]);
-  return asking && done !== draftId;
+  // Said while that draft is followed with that seat, and once: leaving ends it.
+  useEffect(() => {
+    if (!following) setSaid(null);
+  }, [following]);
+  const notice = said !== null && said.draftId === draftId && said.seat === slot ? said.text : null;
+  return { finding: asking && slot === null && done !== draftId, notice };
+}
+
+/** The person picked a team by hand: it is kept, and never looked for again. The same
+ * team as is held changes nothing but that; another one drops what the old team's
+ * channel held, now and not a frame later. */
+function chooseSlot(store: DraftStore, now: SeatNow, chosen: number): void {
+  const { draftId, slot, remembered } = now;
+  if (draftId === null) return;
+  if (chosen === slot) {
+    if ((remembered.looked ?? []).includes(draftId)) now.update(withoutLooked(remembered, draftId));
+    return;
+  }
+  store.dispatch({ kind: "reset" });
+  now.update(withSlot(remembered, draftId, chosen));
+}
+
+type SeatNow = {
+  readonly following: boolean;
+  readonly draftId: string | null;
+  readonly slot: number | null;
+  readonly remembered: Remembered;
+  readonly update: (next: Remembered) => void;
+};
+
+/** Save the seat Sleeper named, if nothing changed while asking: still this draft, still
+ * the team that was held when asking, and (when one was held) still not a hand-made
+ * choice. Returns what to tell the person, or `null` for nothing. */
+function takeSeat(
+  cur: SeatNow,
+  draftId: string,
+  asked: number | null,
+  seat: number,
+): string | null {
+  const byPage = (cur.remembered.looked ?? []).includes(draftId);
+  if (!cur.following || cur.draftId !== draftId || cur.slot !== asked) return null;
+  if (asked !== null && !byPage) return null;
+  if (seat === asked) return null;
+  cur.update(withLookedSlot(cur.remembered, draftId, seat));
+  return asked === null ? null : `Your seat changed from ${asked} to ${seat} in Sleeper.`;
 }

@@ -1,12 +1,26 @@
 /** The account page's own styles, over the shared site look and the stats page's. */
 export const ACCOUNT_CSS = `
-.ots-frame { max-width: 760px; }
+/* The frame is as wide as every other page's (#1308); reading text stays narrow. */
+.ots-frame > :not(.ots-header, .ot-sitefoot) { max-width: 760px; }
 .ots-card p { color: var(--ot-text-2); }
 .ota-facts { display: grid; grid-template-columns: minmax(120px, 16em) minmax(0, 1fr); gap: var(--ot-space-2) var(--ot-space-4); margin: 0 0 var(--ot-space-3); }
 /* A phone has no room for two columns: each value goes under its name. */
 @media (max-width: 520px) { .ota-facts { grid-template-columns: minmax(0, 1fr); gap: 2px; } .ota-facts dd + dt { margin-top: var(--ot-space-3); } }
+/* Counts stay beside their names at every width. */
+.ota-facts.ota-counts { grid-template-columns: minmax(0, 1fr) auto; gap: var(--ot-space-2) var(--ot-space-4); }
+.ota-counts dd { text-align: right; }
+.ota-facts.ota-counts dd + dt { margin-top: 0; }
 .ota-facts dt { color: var(--ot-muted); }
 .ota-facts dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.ota-facts dd a { display: inline-block; padding: 3px 0; }
+@media (pointer: coarse) { .ota-facts dd a { padding: 12px 0; margin: -9px 0; } }
+.ots-card > .ot-btn + p { margin-top: var(--ot-space-3); }
+.ots-card .ota-more { display: flex; flex-wrap: wrap; gap: 0 var(--ot-space-6); margin: 0 0 var(--ot-space-2); }
+.ota-more a { display: inline-flex; align-items: center; min-height: 44px; }
+.ota-slot:empty { display: none; }
+.ota-fold { margin-top: var(--ot-space-3); }
+.ota-fold summary { cursor: pointer; min-height: var(--ot-control); display: flex; align-items: center; font-weight: 600; }
+.ota-fold .ota-fold { margin-left: var(--ot-space-3); }
 .ota-danger { border-color: var(--ot-bad-line); }
 .ota-form { padding: 0; margin: 0; max-width: none; }
 .ota-form .ota-delete { background: var(--ot-bad); color: var(--ot-bad-ink); }

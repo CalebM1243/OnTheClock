@@ -317,7 +317,7 @@ def test_deleting_the_account_ends_its_practice_drafts(
         mine = {"Authorization": f"Bearer {key}"}
         draft_id = api.post(PRACTICE, json={"teams": 8}, headers=mine).json()["draftId"]
         kept = api.get("/api/v1/account", headers=mine).json()["kept"]
-        assert {"what": "Practice drafts being held (server memory only)", "count": 1} in kept
+        assert {"what": "Practice drafts being held", "count": 1} in kept
         deleted = api.request("DELETE", "/api/v1/account", json={"confirm": "solo"}, headers=mine)
         assert deleted.status_code == 200, deleted.text
         assert api.app.state.practice_drafts.get(draft_id) is None  # type: ignore[attr-defined]
@@ -448,7 +448,7 @@ def test_an_accounts_espn_leagues_are_its_own_and_go_with_it(
         assert api.post(PRACTICE, json={"espnLeague": "424242"}, headers=theirs).status_code == 422
         kept = api.get("/api/v1/account", headers=mine).json()["kept"]
         assert {
-            "what": "ESPN leagues sent for practice drafts (server memory only)",
+            "what": "ESPN leagues sent for practice drafts",
             "count": 1,
         } in kept
         held = api.app.state.practice_drafts.espn_leagues  # type: ignore[attr-defined]

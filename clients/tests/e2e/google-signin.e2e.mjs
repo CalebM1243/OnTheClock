@@ -10,7 +10,7 @@
 // (as the backend does) and every request the pages make is answered here.
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { createServer } from "node:http";
-import { extname, join, normalize } from "node:path";
+import { extname, join, posix } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { chromium } from "playwright-core";
@@ -35,6 +35,10 @@ const PAGES = [
     "/app/account/",
 ];
 const GOOGLE = { name: "Sign in with Google" };
+/** Pages that are nothing without an account: their title and the sign-in screen (#1304). */
+const GATED = ["league", "board", "scouting", "rewind", "dynasty", "account"].map(
+    (page) => `/app/${page}/`,
+);
 
 const watchdog = setTimeout(() => {
     console.error("e2e: still running after three minutes, giving up");
@@ -45,7 +49,7 @@ const watchdog = setTimeout(() => {
 function serveApp() {
     const server = createServer((request, response) => {
         const url = new URL(request.url, "http://x");
-        const path = normalize(decodeURIComponent(url.pathname)).replace(/^\/app/, "");
+        const path = posix.normalize(decodeURIComponent(url.pathname)).replace(/^\/app/, "");
         let file = join(folder, path);
         if (!file.startsWith(folder) || !existsSync(file) || !statSync(file).isFile())
             file = join(folder, path.endsWith("/") ? path : "", "index.html");
@@ -80,12 +84,6 @@ const FIRST_STEP = {
         await page.getByLabel("Your Sleeper username").fill("me_1");
         await page.getByRole("button", { name: "Read my league" }).click();
     },
-    "/app/scouting/": async (page) => {
-        await page.getByRole("button", { name: "Change", exact: true }).click();
-        await page.getByLabel("Sleeper league link").fill("1180208371531350016");
-        await page.getByLabel("Your Sleeper username").fill("me_1");
-        await page.getByRole("button", { name: "Fill in from Sleeper" }).click();
-    },
     "/app/cheatsheet/": async (page) => {
         await page.getByRole("button", { name: "A Sleeper draft" }).click();
         await page.getByLabel("Sleeper draft link or ID").fill("1180208371531350016");
@@ -97,6 +95,34 @@ const FIRST_STEP = {
 async function reachSignIn(page, base, path) {
     await page.goto(`${base}${path}`);
     await FIRST_STEP[path]?.(page);
+}
+
+/** A signed-out visitor never sees the page before the sign-in screen (#1304): with the
+ * sign-in answer a second late, nothing of the page may be drawn at any moment. */
+async function flashes(browser, base, path) {
+    const page = await visitor(browser, PHONE, async (route) => {
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+        await json(route, { google: true, signedIn: false, email: null });
+    });
+    await page.addInitScript(() => {
+        const inside =
+            ".ots-frame > :not(header, footer) :is(input, select, button), .ots-frame .ots-card";
+        new globalThis.MutationObserver(() => {
+            for (const found of document.querySelectorAll(inside))
+                if (found.closest(".ots-gate") === null)
+                    globalThis.sawPage ??= `${found.tagName} ${found.className}`;
+        }).observe(document, { childList: true, subtree: true });
+    });
+    let seen;
+    try {
+        await page.goto(`${base}${path}`);
+        await page.getByRole("link", GOOGLE).waitFor();
+        seen = await page.evaluate(() => globalThis.sawPage);
+    } catch (error) {
+        seen = error.message;
+    }
+    await page.close();
+    return seen === undefined ? [] : [`${path}: the page flashed before sign-in: ${seen}`];
 }
 
 async function main() {
@@ -122,6 +148,21 @@ async function main() {
                     const want = `/auth/google/start?next=${encodeURIComponent(path)}`;
                     const href = await link.getAttribute("href");
                     if (href !== want) problems.push(`${path} ${device}: link goes to ${href}`);
+                    if (GATED.includes(path)) {
+                        const shown = await on.evaluate(() => ({
+                            gate: document.querySelectorAll(".ots-gate").length,
+                            cards: document.querySelectorAll(".ots-frame > section, main").length,
+                            fields: [...document.querySelectorAll("input, select")].filter((el) =>
+                                el.checkVisibility(),
+                            ).length,
+                            buttons: document.querySelectorAll(".ots-gate a, .ots-gate button")
+                                .length,
+                            tabs: document.querySelectorAll('[role="tab"], form:not(.otd-setup)')
+                                .length,
+                        }));
+                        if (shown.gate !== 1 || shown.fields !== 0 || shown.tabs !== 0)
+                            problems.push(`${path} ${device}: ${JSON.stringify(shown)}`);
+                    }
                     const wide = await on.evaluate(
                         () => document.documentElement.scrollWidth - globalThis.innerWidth,
                     );
@@ -147,6 +188,7 @@ async function main() {
                 await off.close();
             }
         }
+        for (const path of GATED) problems.push(...(await flashes(browser, base, path)));
         // A server that never answers /auth/me: the key form shows and the page works.
         const slow = await visitor(browser, PHONE, () => new Promise(() => undefined));
         await slow.goto(`${base}/app/board/`);
