@@ -1,7 +1,7 @@
 /** Sign in with Google on every page that asks for an access key (issue 951). */
 import type { JSX } from "preact";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AccountApp } from "../src/account/AccountApp";
 import type { TextStore } from "../src/dashboard/remembered";
@@ -20,6 +20,10 @@ import { ScoutingApp } from "../src/scouting/ScoutingApp";
 import { LeagueBar } from "../src/site/LeagueBar";
 import { loadSetup } from "../src/site/league-setup";
 import { startOn } from "./more-tabs";
+import { loadLeagueForm } from "../src/site/league-form-later";
+
+// What "Change" opens is a script of its own: here before the page is drawn.
+beforeAll(async () => void (await loadLeagueForm()));
 
 class Store implements TextStore {
   readonly data = new Map<string, string>();
@@ -347,7 +351,7 @@ describe("the league bar on the Keepers and Scouting pages", () => {
       target: { value: "me_1" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Fill in from Sleeper" }));
-    await screen.findByText(/You need an access key here/);
+    await screen.findByText(/Sign in to read your league/);
   }
 
   /** Both reads have answered: the note's one button is on the page. */
@@ -427,7 +431,7 @@ describe("the ESPN list in the league bar after a key is put in", () => {
     wantsKey = false;
     view.rerender(bar("k"));
     await screen.findByRole("button", { name: /Use ESPN league 111/ });
-    expect(screen.queryByText(/You need an access key here/)).toBeNull();
+    expect(screen.queryByText(/Sign in to read your league/)).toBeNull();
     expect(screen.queryByRole("link", { name: "Sign in with Google" })).toBeNull();
   });
 });

@@ -1133,13 +1133,13 @@ async function main(colorScheme) {
                 problems.push(`dashboard /league/ both lineups ${name}: ${line}`);
             screens += 1;
         }
-        // The prep board: tiers (note editor open), sleepers, movers and notes.
+        // The prep board: tiers (note editor open), bargains, movers and notes.
         for (const view of [
             "tiers",
             "editor",
             "league",
-            "Sleepers & reaches",
-            "ADP movers",
+            "Bargains & overpriced",
+            "Moving up & down",
             "My notes",
         ])
             for (const [name, device] of [

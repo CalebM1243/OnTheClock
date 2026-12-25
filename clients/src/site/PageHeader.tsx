@@ -12,9 +12,9 @@ import { Logo } from "../ui/common";
 import { PageTitle } from "./PageTitle";
 import { ALL_PAGES, SiteNav, sectionOf, type SitePage } from "../ui/SiteNav";
 
-/** The tier list and the cheat sheet have their `h1` for screen readers only: the players
- * stay within the first screen, and the cheat sheet's setup names itself. */
-const TITLE_UNSEEN: readonly (SitePage | null)[] = ["board", "cheatsheet"];
+/** The Board has its `h1` for screen readers only: the players stay within the first
+ * screen. */
+const TITLE_UNSEEN: readonly (SitePage | null)[] = ["board"];
 
 export function PageHeader(props: {
   /** Which page this is (null: none, as on the account page). */

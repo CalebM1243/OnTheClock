@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import type { TextStore } from "../src/dashboard/remembered";
 import {
@@ -20,6 +20,10 @@ import { DEFAULT_SETUP, saveSetup, SETUP_KEY } from "../src/site/league-setup";
 import { PracticeApp, rememberedDraft } from "../src/practice/PracticeApp";
 import { loadReady } from "../src/site/ready";
 import { NEEDS_HTTPS } from "../src/stats/load";
+import { loadLeagueForm } from "../src/site/league-form-later";
+
+// What "Change" opens is a script of its own: here before the page is drawn.
+beforeAll(async () => void (await loadLeagueForm()));
 
 afterEach(cleanup);
 

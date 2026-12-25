@@ -28,6 +28,7 @@ from ontheclock.adapters.sleeper.projections import SleeperStatRow
 from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.domain.events import ContextLoaded, DraftEvent
 from ontheclock.domain.models import DomainModel, DraftContext, DraftPick, RosterRequirements
+from ontheclock.dynasty.live import rookie_keys
 from ontheclock.engine import DraftSnapshot
 from ontheclock.prediction.live import AvailabilityReport, PredictionUnavailableError
 from ontheclock.recommend.auction import (
@@ -37,7 +38,7 @@ from ontheclock.recommend.auction import (
     advise_auction,
 )
 from ontheclock.recommend.live import LIVE_TEAM
-from ontheclock.sanity.leagues import MAX_BENCH, MAX_TEAMS, League
+from ontheclock.sanity.leagues import AUCTION_BUDGET, MAX_BENCH, MAX_TEAMS, League
 from ontheclock.sessions.advice import AdviceService, ServedAdvice, auction_list, format_list
 from ontheclock.sessions.hub import DraftSession
 from ontheclock.sessions.predictions import PredictionService
@@ -67,6 +68,24 @@ SHEET_DRAFT_PREFIX = "sheet-"
 ``espn-`` and hex), so nothing the server keeps for real drafts can be reached by it."""
 
 
+def check_slots(slots: Mapping[RosterSlot, int]) -> None:
+    """A league's own lineup and bench as a page may send it; ``ValueError`` if not."""
+    if any(slot not in SHEET_SLOTS for slot in slots):
+        raise ValueError("only offensive, flex, K, DEF and bench slots can be set")
+    starting = [n for slot, n in slots.items() if slot is not RosterSlot.BENCH]
+    if not 1 <= sum(starting) <= MAX_STARTERS:
+        raise ValueError(f"1 to {MAX_STARTERS} starting slots")
+    if any(n > MAX_PER_STARTING_SLOT for n in starting):
+        raise ValueError(f"at most {MAX_PER_STARTING_SLOT} of one starting slot")
+
+
+def quarterbacks_of(slots: Mapping[RosterSlot, int]) -> Literal["1qb", "sf", "2qb"]:
+    """The quarterback format a lineup makes (it picks the ADP list)."""
+    if slots.get(RosterSlot.SUPER_FLEX, 0) > 0:
+        return "sf"
+    return "2qb" if slots.get(RosterSlot.QB, 0) >= 2 else "1qb"
+
+
 class SheetSettings(DomainModel):
     """A league's settings, as the person enters them (or the page fills them in)."""
 
@@ -81,7 +100,14 @@ class SheetSettings(DomainModel):
     kicker: bool = True
     te_premium: float = Field(default=0.0, ge=0, le=2)
     auction: bool = False
-    """An auction with $200 a team (ESPN's and Sleeper's default) instead of a snake."""
+    """An auction instead of a snake draft."""
+    budget: int = Field(default=AUCTION_BUDGET, ge=1, le=1000)
+    """Each team's money, in an auction only ($200 is ESPN's and Sleeper's default)."""
+    pass_td: Literal[4, 6] = 4
+    """Points for a passing touchdown."""
+    pool: Literal["all", "rookies"] = "all"
+    """``rookies``: the board lists only that season's rookies. The values are worked out
+    from every player, as for any sheet."""
     slot: int = Field(ge=1, le=MAX_TEAMS)
     """The person's place in the draft order (in an auction: any team; all start equal)."""
     slots: dict[RosterSlot, Annotated[int, Field(ge=0, le=MAX_BENCH)]] | None = Field(
@@ -93,17 +119,8 @@ class SheetSettings(DomainModel):
 
     @model_validator(mode="after")
     def _check_slots(self) -> Self:
-        if self.slots is None:
-            return self
-        if any(slot not in SHEET_SLOTS for slot in self.slots):
-            raise ValueError("only offensive, flex, K, DEF and bench slots can be set")
-        starters = sum(n for slot, n in self.slots.items() if slot is not RosterSlot.BENCH)
-        if not 1 <= starters <= MAX_STARTERS:
-            raise ValueError(f"1 to {MAX_STARTERS} starting slots")
-        if any(
-            n > MAX_PER_STARTING_SLOT for s, n in self.slots.items() if s is not RosterSlot.BENCH
-        ):
-            raise ValueError(f"at most {MAX_PER_STARTING_SLOT} of one starting slot")
+        if self.slots is not None:
+            check_slots(self.slots)
         return self
 
     def roster(self) -> RosterRequirements | None:
@@ -114,11 +131,7 @@ class SheetSettings(DomainModel):
 
     def _lineup(self) -> Literal["1qb", "sf", "2qb"]:
         """The quarterback format, from the slots when given (it picks the ADP list)."""
-        if self.slots is None:
-            return self.lineup
-        if self.slots.get(RosterSlot.SUPER_FLEX, 0) > 0:
-            return "sf"
-        return "2qb" if self.slots.get(RosterSlot.QB, 0) >= 2 else "1qb"
+        return self.lineup if self.slots is None else quarterbacks_of(self.slots)
 
     def league(self, season: str) -> League:
         if self.slot > self.teams:
@@ -134,11 +147,20 @@ class SheetSettings(DomainModel):
             season=season,
             as_espn=self.platform == "espn",
             auction=self.auction,
+            budget=self.budget if self.auction else AUCTION_BUDGET,
+            pass_td=self.pass_td,
         )
 
     def draft_id(self, season: str) -> str:
         """The same league settings (the slot aside) and season give the same draft."""
-        text = self.model_dump_json(exclude={"slot"}) + season
+        # A field left at its usual value is left out, so the id is what it was before
+        # the field existed.
+        usual = {"slot"}
+        if not self.auction or self.budget == AUCTION_BUDGET:
+            usual.add("budget")
+        if self.pass_td == 4:
+            usual.add("pass_td")
+        text = self.model_dump_json(exclude=usual) + season
         return SHEET_DRAFT_PREFIX + hashlib.sha256(text.encode()).hexdigest()[:24]
 
 
@@ -376,6 +398,7 @@ async def make_sheet(
     client: str | None,
     *,
     owner: bool = False,
+    rookies: bool = False,
 ) -> Sheet:
     """The sheet for ``manager_id`` in the session's draft as it stands. Raises what the
     advice raises; missing predictions only leave the odds out (``PredictionBusyError``
@@ -393,8 +416,12 @@ async def make_sheet(
     board = inputs.store.board(inputs.payload, context.scoring)
     snapshot = engine.snapshot()
     taken = engine.taken_player_keys()  # picks, and keepers with no pick on the board yet
+    listed = board.baselines
+    if rookies:
+        only = rookie_keys(inputs.payload.rows, int(context.season))
+        listed = tuple(b for b in listed if b.player_id in only)
     players = sheet_board(
-        board.baselines,
+        listed,
         format_list(context, inputs.payload.rows),
         served.advice.replacement,
         taken,

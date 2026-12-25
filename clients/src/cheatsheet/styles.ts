@@ -21,16 +21,16 @@ export const CHEATSHEET_CSS = `
 .cs-settings .cs-make { min-height: var(--ot-control); padding: 0 var(--ot-space-4); border-radius: var(--ot-radius-md); border: 1px solid var(--ot-accent-edge); background: var(--ot-accent); color: var(--ot-accent-ink); font-weight: 700; }
 .cs-settings .cs-make:disabled { background: var(--ot-raised); border-color: var(--ot-line); color: var(--ot-muted); }
 .cs-slots { grid-column: 1 / -1; display: grid; gap: var(--ot-space-2); grid-template-columns: repeat(auto-fill, minmax(max(140px, min(162px, 50% - 4px)), 1fr)); border: 0; padding: 0; margin: 0; }
-.ots-frame .cs-slots label { flex-direction: row; align-items: center; justify-content: space-between; gap: 6px; min-height: 52px; padding: 4px 4px 4px 12px; border-radius: 12px; background: linear-gradient(var(--pos), var(--pos)) 0 50% / 4px 26px no-repeat, var(--ot-inset); color: var(--ot-text); font-size: 14px; font-weight: 650; line-height: 1.15; }
+.ots-frame .cs-slots label { flex-direction: row; align-items: center; justify-content: space-between; gap: 6px; min-height: 52px; padding: 4px 4px 4px 12px; border-radius: 12px; background: linear-gradient(var(--pos), var(--pos)) 0 50% / 4px 26px no-repeat, var(--ot-inset); color: var(--ot-text); font-size: var(--ot-text-sm); font-weight: 650; line-height: 1.15; }
 .ots-frame .cs-slots label[data-none] { color: var(--ot-muted); font-weight: 500; }
 .ots-frame .cs-slots input { flex: 0 1 52px; width: 52px; min-width: 36px; padding: 0 4px; text-align: center; font-weight: 700; }
 .cs-settings .cs-make { min-width: 220px; } @media (min-width: 641px) { .cs-settings .cs-make { justify-self: start; } }
 .cs-setup { display: grid; gap: var(--ot-space-4); } .cs-setup > * { min-width: 0; } .cs-setup > .ots-card { border-color: transparent; border-radius: 14px; }
 .cs-paper { display: none; }
 @media (min-width: 900px) {
-  .cs-setup { grid-template: auto 1fr / minmax(0, 1fr) 270px; gap: var(--ot-space-4) var(--ot-space-6); align-items: start; }
-  .cs-setup > .ots-title { grid-column: 1 / -1; } .cs-setup > .ots-card { grid-area: 2 / 1; }
-  .cs-paper { grid-area: 2 / 2; display: block; box-sizing: border-box; width: 250px; aspect-ratio: 8.5 / 11; margin: 14px auto 0; padding: 18px 16px; background: #fff; border-radius: 4px; box-shadow: 0 18px 40px rgb(0 0 0 / .35); transform: rotate(2deg); }
+  .cs-setup { grid-template: auto / minmax(0, 1fr) 270px; gap: var(--ot-space-4) var(--ot-space-6); align-items: start; }
+  .cs-setup > .ots-card { grid-area: 1 / 1; }
+  .cs-paper { grid-area: 1 / 2; display: block; box-sizing: border-box; width: 250px; aspect-ratio: 8.5 / 11; margin: 14px auto 0; padding: 18px 16px; background: #fff; border-radius: 4px; box-shadow: 0 18px 40px rgb(0 0 0 / .35); transform: rotate(2deg); }
   .cs-paper b { display: block; width: 46%; height: 9px; background: #111; border-radius: 2px; margin-bottom: 14px; }
   .cs-paper div { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px 10px; }
   .cs-paper span { display: flex; flex-direction: column; gap: 5px; min-height: 58px; } .cs-paper strong { font: 700 12px/1 var(--ot-font-head); color: #111; padding-bottom: 3px; border-bottom: 2px solid var(--pos, #888); }
@@ -42,11 +42,12 @@ export const CHEATSHEET_CSS = `
 .cs-head .cs-back { background: transparent; color: #7a5200; border: 1px solid #b07a10; }
 .cs-sheet { background: #fff; color: #111; border-radius: var(--ot-radius-md); padding: var(--ot-space-4) 18px; font-size: 13px; line-height: 1.35; }
 .cs-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; border-bottom: 2px solid #111; padding-bottom: 6px; margin-bottom: 8px; }
-.cs-head h2 { margin: 0; font-size: 18px; }
+.cs-head h2 { margin: 0; font-size: 20px; }
 .cs-head p { margin: 0; flex: 1; }
 .cs-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 14px; }
 @media (max-width: 720px) { .cs-grid { grid-template-columns: 1fr; } }
 .cs-pos { break-inside: avoid; }
+@media (min-width: 721px), print { .cs-place { grid-row: span 2; } }
 .cs-pos h3 { margin: 0 0 2px; font-size: 13px; border-bottom: 1px solid #111; }
 .cs-tier { margin: 2px 0; display: flex; flex-wrap: wrap; gap: 0 8px; align-items: baseline; }
 .cs-tier b { display: inline-block; min-width: 1.4em; color: #fff; background: #111; text-align: center; border-radius: 3px; font-size: 11px; }
@@ -71,8 +72,8 @@ export const CHEATSHEET_CSS = `
 .cs-sheet .cs-dot-key { font-size: 12px; color: #555; }
 @media screen and (max-width: 720px) { .cs-sheet .cs-dot-key { color: var(--ot-muted); } }
 @media screen {
-  .cs-sheet { padding: var(--ot-space-5); border-radius: 16px; font-size: 14px; line-height: 1.5; }
-  .cs-head { align-items: center; } .cs-head h2 { flex: 1 0 100%; font: 700 30px/1.1 var(--ot-font-head); }
+  .cs-sheet { padding: var(--ot-space-5); border-radius: 16px; font-size: var(--ot-text-base); line-height: 1.5; }
+  .cs-head { align-items: center; } .cs-head h2 { flex: 1 0 100%; font: 700 var(--ot-text-title)/1.1 var(--ot-font-head); }
   .cs-grid { gap: 20px 24px; } .cs-pos h3 { padding-bottom: 3px; border-bottom: 3px solid var(--pos, #111); font: 700 20px/1.1 var(--ot-font-head); }
   .cs-tier { margin: 0; padding: 5px 0; } .cs-tier + .cs-tier { border-top: 1px solid #e6e1d8; }
   .cs-windows caption { font: 700 20px/1.1 var(--ot-font-head); margin-bottom: 6px; } .cs-windows { margin-top: 24px !important; }
@@ -85,7 +86,7 @@ export const CHEATSHEET_CSS = `
 /* On a phone the sheet is read, not printed: the app's colors, one player a line, the tier's
  * number down the left edge. Paper keeps the white page above. */
 @media screen and (max-width: 720px) {
-  .cs-head button { flex: 1 1 auto; }
+  .cs-head button { flex: 1 1 auto; white-space: nowrap; }
   .cs-sheet { background: var(--ot-surface); color: var(--ot-text); }
   .cs-head { border-color: var(--ot-line-strong); }
   .cs-head .cs-back { color: var(--ot-text); border-color: var(--ot-line-strong); }
