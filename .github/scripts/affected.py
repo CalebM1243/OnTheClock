@@ -29,6 +29,22 @@ def _under(*folders: str) -> str:
     return "|".join(re.escape(folder) + "/.*" for folder in folders)
 
 
+# The docs a backend test reads, so a change to one runs the backend tests.
+_TESTED_DOCS = (
+    r"docs/(ARCHITECTURE|SCOREBOARD|STRATEGIES|IN_SEASON_TEST_2026|DATA_MAP"
+    r"|PRESEASON_TEST_2027)\.md"
+    r"|docs/news-test-2026/.*"
+)
+
+# Pages and their tests. The chaos drivers (clients/tests/chaos) import none of them.
+_PAGES = (
+    r"clients/scripts/page-weight(\.json|-raises/.*)|"
+    r"clients/src/(account|board|cheatsheet|dashboard|demo|dynasty|getext|keepers"
+    r"|league|player|practice|rewind|scouting|site|stats|strategies|ui)/.*"
+    r"|clients/tests/((e2e|season|sleeper-live|espn-live)/.*|[^/]*)"
+)
+
+
 # job: (files it does not depend on, exceptions to that)
 RULES: dict[str, tuple[str, str | None]] = {
     # The extension, dashboard and demo, built and tested without the server. Their
@@ -85,8 +101,10 @@ RULES: dict[str, tuple[str, str | None]] = {
     # scripts (line endings) and the table of name-search cases the panel's finder
     # shares with the server.
     "backend-tests": (
-        _under("clients", ".railway"),
-        re.escape("clients/src/extension/manifest.json")
+        _under("clients", ".railway", "docs"),
+        _TESTED_DOCS
+        + "|"
+        + re.escape("clients/src/extension/manifest.json")
         + "|"
         + re.escape("clients/src/dashboard/privacy/index.html")
         + "|"
@@ -98,18 +116,25 @@ RULES: dict[str, tuple[str, str | None]] = {
         + r"clients/src/dashboard/[\w.-]+(?:/index\.html)?",
     ),
     # The real drafts in backend/tests, through the Python server and nothing else.
-    "replay": (_under("clients", "deploy", ".railway") + r"|\.dockerignore", None),
+    "replay": (
+        _under("clients", "deploy", ".railway", "docs") + r"|\.dockerignore",
+        None,
+    ),
     # The same without the tests, which it does not import.
     "sanity": (
-        _under("clients", "deploy", ".railway", "backend/tests") + r"|\.dockerignore",
+        _under("clients", "deploy", ".railway", "backend/tests", "docs")
+        + r"|\.dockerignore",
         None,
     ),
     # The real server against the extension's channel client, built from clients/.
-    "chaos": (_under("deploy", ".railway") + r"|\.dockerignore", None),
+    "chaos": (
+        _under("deploy", ".railway", "docs") + r"|\.dockerignore|" + _PAGES,
+        None,
+    ),
     # The image (backend/ and the dashboard from clients/; .dockerignore leaves
     # backend/tests out) and its smoke test.
     "docker": (
-        _under("deploy", ".railway", "backend/tests"),
+        _under("deploy", ".railway", "backend/tests", "docs"),
         # The Dockerfile copies the bundle into the image.
         _under("deploy/bundle") + "|" + re.escape("deploy/smoke-test.sh"),
     ),
