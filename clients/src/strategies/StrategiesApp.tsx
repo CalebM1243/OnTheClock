@@ -8,7 +8,7 @@ import { useEffect, useState } from "preact/hooks";
 
 import type { Strategies } from "../core/api.gen";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
-import { KeyForm } from "../site/KeyForm";
+import { SignInPage } from "../site/SignInGate";
 import type { Loaded, StatsFetch } from "../stats/load";
 import { loadStrategies } from "./load";
 import { StrategiesPage } from "./StrategiesPage";
@@ -52,6 +52,11 @@ export function StrategiesApp(props: StrategiesAppProps): JSX.Element {
     setAttempt((n) => n + 1);
   };
 
+  if (loaded?.kind === "needs-key") {
+    const { wrongKey } = loaded;
+    return <SignInPage page="strategies" current="strategies" wrongKey={wrongKey} onKey={useKey} />;
+  }
+
   return (
     <div class="ots-frame">
       <PageHeader
@@ -60,21 +65,18 @@ export function StrategiesApp(props: StrategiesAppProps): JSX.Element {
         line="Against our draft advice, not an average manager."
         hide={rewindLinked ? [] : ["rewind"]}
       />
-      <Body loaded={loaded} onKey={useKey} onRetry={() => setAttempt((n) => n + 1)} />
+      <Body loaded={loaded} onRetry={() => setAttempt((n) => n + 1)} />
       <SiteFooter />
     </div>
   );
 }
 
 function Body(props: {
-  readonly loaded: Loaded<Strategies> | null;
-  readonly onKey: (key: string) => void;
+  readonly loaded: Exclude<Loaded<Strategies>, { kind: "needs-key" }> | null;
   readonly onRetry: () => void;
 }): JSX.Element {
   const { loaded } = props;
   if (loaded === null) return <Loading shape="rows">Loading the strategies…</Loading>;
   if (loaded.kind === "ok") return <StrategiesPage page={loaded.board} />;
-  if (loaded.kind === "needs-key")
-    return <KeyForm wrongKey={loaded.wrongKey} onKey={props.onKey} />;
   return <Problem page what="the strategies" message={loaded.message} onRetry={props.onRetry} />;
 }

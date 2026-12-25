@@ -49,6 +49,11 @@ const WORDS = {
     "Sign in to see how it did",
     "What the advice would have done in past drafts.",
   ],
+  strategies: [
+    "Draft strategies",
+    "Sign in to see which strategies work",
+    "Well-known plans, tested against the advice.",
+  ],
   account: [
     "Account",
     "Sign in to see your account",
