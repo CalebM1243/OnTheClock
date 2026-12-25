@@ -35,14 +35,17 @@ export function MovesPanel(
     );
   }
   const shared = { serverUrl, fetch, token, platform, leagueId, onKey: props.onKey };
-  if (props.as === "draft") return <DraftVsReality {...shared} />;
   return (
     <PicturesFrom platform={platform}>
-      <Transactions
-        {...shared}
-        as={props.as}
-        username={platform === "sleeper" ? loadChoice(props.storage)?.username : undefined}
-      />
+      {props.as === "draft" ? (
+        <DraftVsReality {...shared} />
+      ) : (
+        <Transactions
+          {...shared}
+          as={props.as}
+          username={platform === "sleeper" ? loadChoice(props.storage)?.username : undefined}
+        />
+      )}
     </PicturesFrom>
   );
 }

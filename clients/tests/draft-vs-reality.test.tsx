@@ -284,6 +284,20 @@ describe("draft vs reality page", () => {
     await waitFor(() => expect(calls).toBe(2));
   });
 
+  it("asks for faces on the League page, from the league's own site", async () => {
+    const store = new Store();
+    saveChoice(store, { leagueId: LEAGUE, username: "someone" });
+    const report = { ...REPORT, steals: [pick({ playerId: "4046" })] };
+    const fetch: LeagueFetch = () => Promise.resolve(answer(200, report));
+    const { container } = render(
+      <LeagueApp serverUrl={BASE} storage={store} fetch={fetch} now={() => 0} />,
+    );
+    await openTab("Draft vs reality");
+    await screen.findByText("Biggest steals");
+    const faces = [...container.querySelectorAll("img")].map((img) => img.getAttribute("src"));
+    expect(faces).toContain("https://sleepercdn.com/content/nfl/players/thumb/4046.jpg");
+  });
+
   it("is a tab of the league page, using the league picked on the waivers tab", async () => {
     const store = new Store();
     saveChoice(store, { leagueId: LEAGUE, username: "someone" });

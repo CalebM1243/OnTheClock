@@ -275,7 +275,8 @@ function fromWords(words: string): RegretPlayerOut {
 /** "Herbert", "St. Brown", "Walker III"; a defense by its nickname, "Lions". */
 export function familyName(name: string, position: string | null): string {
   const words = name.trim().split(/\s+/);
-  if (words.length === 1) return name;
+  // The server's stand-in for a player it has no name for: "player" alone says nothing.
+  if (words.length === 1 || name === "Unknown player") return name;
   return position === "DEF" ? (words.at(-1) ?? name) : words.slice(1).join(" ");
 }
 
@@ -291,8 +292,8 @@ function WeekFaces(props: {
     <div class="otb-side">
       <span class="otl-kicker">{props.word}</span>
       <ul class="otb-faces">
-        {props.players.slice(0, FACES).map((player) => (
-          <li key={player.name} class="ot-taps">
+        {props.players.slice(0, FACES).map((player, at) => (
+          <li key={`${at} ${player.name}`} class="ot-taps">
             <Pic player={player} />
             <span class="otb-name" title={player.name}>
               {familyName(player.name, player.position)}

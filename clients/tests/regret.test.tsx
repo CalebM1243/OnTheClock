@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import type { RegretOut } from "../src/core/api.gen";
 import { PicturesFrom } from "../src/league/pics";
-import { RegretPanel, efficiency, heat, perWeek } from "../src/league/Regret";
+import { RegretPanel, efficiency, familyName, heat, perWeek } from "../src/league/Regret";
 
 afterEach(cleanup);
 
@@ -51,6 +51,11 @@ function view(regret: RegretOut | null) {
 }
 
 describe("lineup regret", () => {
+  it("keeps the stand-in for an unnamed player whole", () => {
+    expect(familyName("Unknown player", null)).toBe("Unknown player");
+    expect(familyName("Justin Herbert", "QB")).toBe("Herbert");
+  });
+
   it("shows the leaderboard, the week grid and the costliest week", () => {
     view(REGRET);
     expect(screen.getByText(/Left the most/)).toBeTruthy();
