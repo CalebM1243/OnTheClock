@@ -94,6 +94,21 @@ def test_a_decided_final_keeps_its_label_in_its_own_week_only() -> None:
     assert playoffs_of(_decided(None), 1, 17) is None
 
 
+def test_a_kept_report_with_one_game_decided_changes_no_label() -> None:
+    teams = (
+        BracketTeam(1, 0.4, "in"),
+        BracketTeam(4, 0.3, "in", opponent=5),
+        BracketTeam(3, 0.3, "in", opponent=6),
+        BracketTeam(5, 0.0, "out", "quarterfinals"),
+        BracketTeam(7, 0.0, "out"),
+    )
+    read_at = datetime(2026, 12, 15, tzinfo=UTC)
+    report = BracketReport("quarterfinals", 15, "points", read_at, teams)
+    labels = {t.team: playoffs_of(report, t.team, 15) for t in teams}
+    states = {1: "bye", 4: "in", 3: "in", 5: "in", 7: "out"}
+    assert {t: x and x.state for t, x in labels.items()} == states
+
+
 def test_no_label_for_a_team_the_bracket_does_not_know() -> None:
     assert playoffs_of(_report(), 9, 15) is None
 
@@ -228,8 +243,8 @@ def test_a_week_keeps_its_label_once_its_games_are_decided(case: Case) -> None:
         assert playoffs_from_games(decided, team, at) == playoffs_from_games(during, team, at)
 
 
-def test_a_round_decided_early_is_the_same_either_way() -> None:
-    """Six teams, one game of the first round already decided."""
+def test_a_game_decided_before_the_others_changes_no_label() -> None:
+    """Six teams, one game of the first round already decided: its loser still played it."""
     raw = [
         {"r": 1, "m": 1, "t1": 4, "t2": 5, "w": 4, "l": 5},
         {"r": 1, "m": 2, "t1": 3, "t2": 6, "w": None, "l": None},
@@ -245,7 +260,7 @@ def test_a_round_decided_early_is_the_same_either_way() -> None:
         assert label is not None
         assert label.round == "quarterfinals"
         states[team] = label.state
-    assert states == {1: "bye", 2: "bye", 3: "in", 4: "in", 5: "out", 6: "in", 7: "out", 8: "out"}
+    assert states == {1: "bye", 2: "bye", 3: "in", 4: "in", 5: "in", 6: "in", 7: "out", 8: "out"}
 
 
 def _semifinals(*seconds: int | None) -> list[dict[str, Any]]:

@@ -15,7 +15,7 @@ from typing import Literal
 from ontheclock.adapters.errors import AdapterError
 from ontheclock.adapters.sleeper.client import SleeperClient
 from ontheclock.lineups.league import LineupWeek, Playoffs
-from ontheclock.playoffodds.bracket import Field, field_from_sleeper, round_name
+from ontheclock.playoffodds.bracket import field_from_sleeper, round_name
 from ontheclock.playoffodds.store import KeptOdds
 from ontheclock.playoffodds.title import BracketReport
 
@@ -35,8 +35,11 @@ def playoffs_of(bracket: BracketReport | None, team: int, week: int) -> Playoffs
     mine = next((t for t in bracket.teams if t.team == team), None)
     if mine is None:
         return None
+    if mine.out_round == bracket.round:
+        # It lost this week's game, before the others were decided: it played it all the same.
+        return Playoffs(bracket.round, "in", bracket.round == "final")
     # Somebody lost in a round before this one, so this isn't the first.
-    first = all(t.out_round is None for t in bracket.teams)
+    first = all(t.out_round in (None, bracket.round) for t in bracket.teams)
     return _label(
         bracket.round, still_in=mine.state == "in", opponent=mine.opponent, first_round=first
     )
@@ -94,22 +97,9 @@ class PlayoffWeek:
         return kind == 2 or (kind == 1 and self.round_index >= self.rounds - 1)
 
 
-def _read_games(raw: object, at: PlayoffWeek) -> tuple[Field | None, Mapping[int, int]]:
-    """The round being played (``None``: the final is decided, or the bracket isn't
-    readable) and the teams that are out."""
-    try:
-        # Seeds only break ties and pair a round not yet drawn, neither of which is
-        # asked for here, so the teams' order doesn't matter.
-        parsed = field_from_sleeper(
-            raw, seed={t: i for i, t in enumerate(at.teams)}, reseed=False, week_counts=()
-        )
-    except ValueError:
-        return None, {}
-    return parsed.field, parsed.out
-
-
 def _undecided(raw: object, round_: int) -> object:
-    """The bracket as it stood while ``round_`` (Sleeper's ``r``, 1 is the first) was played."""
+    """The bracket as it stood while ``round_`` (Sleeper's ``r``, 1 is the first) was played.
+    The site names winners before the week is over, and the week stays what it was."""
     if not isinstance(raw, list):
         return raw
     return [
@@ -126,15 +116,23 @@ def playoffs_from_games(raw: object, team: int, at: PlayoffWeek) -> Playoffs | N
     ``None`` where only the scores could tell: a bracket that isn't readable, one that
     still shows an earlier round, or a round not fully drawn. The scores are a call for
     every week, and on a playoff Sunday every lineup would then wait for them."""
-    field, out = _read_games(raw, at)
-    if field is None or field.round_index > at.round_index:
-        # Its games are decided, and the week isn't over: what it was stays true.
-        field, out = _read_games(_undecided(raw, at.round_index + 1), at)
-    if field is None:
+    try:
+        # Seeds only break ties and pair a round not yet drawn, neither of which is
+        # asked for here, so the teams' order doesn't matter.
+        parsed = field_from_sleeper(
+            _undecided(raw, at.round_index + 1),
+            seed={t: i for i, t in enumerate(at.teams)},
+            reseed=False,
+            week_counts=(),
+        )
+    except ValueError:
         return None
+    field = parsed.field
+    if field is None:
+        return None  # the season's last round is behind this week
     if field.rounds != at.rounds or field.round_index != at.round_index:
         return None  # it is behind, or not the bracket the settings describe
-    if len(field.teams()) + len(out) != at.field:
+    if len(field.teams()) + len(parsed.out) != at.field:
         # A reseeding league's next round is drawn only once the last one is over: until
         # then it doesn't list everybody who is still in.
         return None
