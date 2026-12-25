@@ -6,6 +6,7 @@ installed and nothing outside a temporary folder changes."""
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 import tempfile
 import time
@@ -30,6 +31,8 @@ echo "node $*" >> "$CALLS"
 if [ "$2" = install-deps ]; then
 {PACKAGES}
 fi
+[ "$1" = tests/e2e/phone-font.mjs ] && [ -e "$HOME/wrong-font" ] && exit 1
+exit 0
 """
 APT = f"""#!/bin/bash
 [ "$1" = update ] || {{ echo "cli.js apt $*" >> "$CALLS"; exit 0; }}
@@ -45,6 +48,7 @@ case "$1" in grep|rm) exit 0 ;; esac
 exec "$@"
 """
 FONT = "apt install -y --no-install-recommends fonts-inter"
+CHECK = "phone-font.mjs"
 
 
 class InstallBrowser(unittest.TestCase):
@@ -58,7 +62,6 @@ class InstallBrowser(unittest.TestCase):
         self.stand_in("sudo", SUDO)
         self.stand_in("dpkg", DPKG)
         self.stand_in("apt-get", APT)
-        self.stand_in("fc-match", "#!/bin/bash\necho -n Inter\n")
         self.stand_in("ldd", "#!/bin/bash\necho 'libnss3.so => /lib/libnss3.so (0x1)'\n")
         self.browser = self.root / "browsers/chromium-1/chrome"
         self.browser.parent.mkdir(parents=True)
@@ -80,6 +83,7 @@ class InstallBrowser(unittest.TestCase):
                 "HOME": str(self.root),
                 "CALLS": str(calls),
                 "APT_MIRRORS": str(mirrors),
+                "FONT_RULES": str(self.root),
                 "APT_LIMIT_SECONDS": "1",
                 "PLAYWRIGHT_BROWSERS_PATH": str(self.root / "browsers"),
             },
@@ -87,20 +91,17 @@ class InstallBrowser(unittest.TestCase):
             text=True,
             timeout=50,
         )
-        asked = [line.split("cli.js ")[1] for line in calls.read_text().splitlines()]
+        asked = [re.sub(r"^.*(cli\.js |/)", "", line) for line in calls.read_text().splitlines()]
         return done.returncode, asked, done.stdout + done.stderr
 
     def test_chromium_gets_a_phone_like_font_first(self) -> None:
         code, asked, _ = self.run_script("chromium", "good")
-        self.assertEqual((code, asked), (0, ["apt update", FONT, "install chromium"]))
-        self.assertIn("Inter", (self.root / ".config/fontconfig/fonts.conf").read_text())
+        self.assertEqual((code, asked), (0, ["apt update", FONT, "install chromium", CHECK]))
+        self.assertIn("Inter", (self.root / "56-phone-font.conf").read_text())
 
     def test_another_font_in_its_place_fails(self) -> None:
-        self.stand_in("fc-match", "#!/bin/bash\necho -n 'DejaVu Sans'\n")
-        code, asked, said = self.run_script("chromium", "good")
-        self.assertEqual(code, 1)
-        self.assertIn("drawn in DejaVu Sans here, not in Inter", said)
-        self.assertNotIn("install chromium", asked)
+        (self.root / "wrong-font").touch()
+        self.assertEqual(self.run_script("chromium", "good")[0], 1)
 
     def test_a_library_the_image_lacks_is_named(self) -> None:
         self.stand_in("ldd", "#!/bin/bash\necho 'libnss3.so => not found'\n")
@@ -120,7 +121,7 @@ class InstallBrowser(unittest.TestCase):
 
     def test_a_source_that_hangs_or_fails_is_left_for_the_next(self) -> None:
         webkit = ["install-deps webkit"] * 2 + ["install webkit"]
-        chromium = ["apt update"] * 2 + [FONT, "install chromium"]
+        chromium = ["apt update"] * 2 + [FONT, "install chromium", CHECK]
         for engine, first, expected in (
             ("webkit", "hangs", webkit),
             ("webkit", "broken", webkit),

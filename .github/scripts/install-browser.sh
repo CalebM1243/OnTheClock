@@ -23,6 +23,7 @@ set -euo pipefail
 engine="${1:?usage: install-browser.sh chromium|webkit}"
 limit="${APT_LIMIT_SECONDS:-100}"
 mirrors="${APT_MIRRORS:-/etc/apt/apt-mirrors.txt}"
+rules="${FONT_RULES:-/etc/fonts/conf.d}"
 cli="node_modules/playwright-core/cli.js"
 
 packages_from_one() {
@@ -36,26 +37,18 @@ packages_from_one() {
     fi
 }
 
-# Makes Inter the font that "system-ui" and "sans-serif" stand for, and fails if it is not:
-# the width checks would then blame the pages for it.
+# Makes Inter the font that "system-ui" and "sans-serif" stand for. The number matters: after
+# 49-sansserif.conf and before 58-dejavu-lgc-sans.conf and 60-latin.conf, which name other
+# fonts. Chromium passes over the same rule in a user's own fonts.conf.
 phone_font() {
-    local folder="${XDG_CONFIG_HOME:-$HOME/.config}/fontconfig" family got
-    mkdir -p "$folder"
-    cat >"$folder/fonts.conf" <<'XML'
+    sudo tee "$rules/56-phone-font.conf" >/dev/null <<'XML'
 <?xml version="1.0"?>
 <!DOCTYPE fontconfig SYSTEM "fonts.dtd">
 <fontconfig>
-  <alias binding="strong"><family>system-ui</family><prefer><family>Inter</family></prefer></alias>
-  <alias binding="strong"><family>sans-serif</family><prefer><family>Inter</family></prefer></alias>
+  <alias><family>system-ui</family><prefer><family>Inter</family></prefer></alias>
+  <alias><family>sans-serif</family><prefer><family>Inter</family></prefer></alias>
 </fontconfig>
 XML
-    for family in system-ui sans-serif; do
-        got=$(fc-match -f '%{family[0]}' "$family")
-        if [ "$got" != Inter ]; then
-            echo "::error::$family is drawn in $got here, not in Inter"
-            exit 1
-        fi
-    done
 }
 
 packages() {
@@ -94,6 +87,7 @@ case "$engine" in
             echo "$missing"
             exit 1
         fi
+        node tests/e2e/phone-font.mjs
         ;;
     webkit)
         packages
