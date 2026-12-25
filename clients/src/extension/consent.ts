@@ -52,7 +52,7 @@ export function consentMessage(message: unknown): ConsentRequest | null {
  * keep it when a hand-installed folder is replaced while Chrome is closed. It knows nothing
  * of agreeing, and can't open the settings page either. */
 export const UPDATED_TEXT =
-  "Handcuff was updated: press its round arrow on chrome://extensions, then reload this page.";
+  "Press its round arrow on chrome://extensions to finish updating, then reload this page.";
 
 /** "old": a worker answered nothing at all, so it is from before this page's version. */
 export type Consent = boolean | "old";
