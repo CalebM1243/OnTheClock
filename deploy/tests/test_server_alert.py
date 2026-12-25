@@ -23,7 +23,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import server_alert as sa
 
 NOW = datetime(2027, 8, 30, 1, 2, tzinfo=UTC)
-HEALTHY = {"status": "ok", "models": "present", "health": "ok", "alerts": [], "commit": "abc"}
+HEALTHY = {
+    "status": "ok",
+    "models": "present",
+    "health": "ok",
+    "alerts": [],
+    "commit": "abc",
+}
 
 
 class FakeGitHub(sa.GitHub):
@@ -39,6 +45,8 @@ class FakeGitHub(sa.GitHub):
         # (event, marker step). Other workflows have no runs.
         self.runs: list[tuple[str, str | None]] = []
         self.workflow = sa.ESPN_WORKFLOW
+        self.days: dict[int, str] = {}
+        self.unassignable = False
 
     def call(self, method: str, path: str, body: dict[str, Any] | None = None) -> Any:
         self.calls.append((method, path))
@@ -59,7 +67,8 @@ class FakeGitHub(sa.GitHub):
             look = int(path.split("per_page=")[1])
             return {
                 "workflow_runs": [
-                    {"id": 100 + i, "event": event} for i, (event, _) in enumerate(self.runs)
+                    {"id": 100 + i, "event": event, "created_at": self.days.get(i, "")}
+                    for i, (event, _) in enumerate(self.runs)
                 ][:look]
             }
         if method == "GET" and path.startswith("/actions/runs/"):
@@ -70,10 +79,19 @@ class FakeGitHub(sa.GitHub):
                     "name": sa.MARK_FAILED,
                     "conclusion": "success" if marker == "failed" else "skipped",
                 },
-                {"name": sa.MARK_PASSED, "conclusion": "success" if marker == "ok" else "skipped"},
+                {
+                    "name": sa.MARK_PASSED,
+                    "conclusion": "success" if marker == "ok" else "skipped",
+                },
+                {
+                    "name": sa.MARK_SKIPPED,
+                    "conclusion": "success" if marker == "skipped" else "skipped",
+                },
             ]
             return {"jobs": [{"steps": steps}]}
         if method == "POST" and path == "/issues":
+            if self.unassignable and "assignees" in body:
+                raise urllib.error.HTTPError(path, 422, "no", {}, io.BytesIO())  # type: ignore[arg-type]
             number = len(self.issues) + 1
             self.issues[number] = {"number": number, "state": "open", **body}
             return self.issues[number]
@@ -150,14 +168,26 @@ class WhatIsWrong(unittest.TestCase):
 
     def test_a_store_at_80_percent_of_its_total_alerts(self) -> None:
         def use(**shares: object) -> dict[str, object]:
-            return {**HEALTHY, "storeUse": {k: {"usedMb": 1, "share": v} for k, v in shares.items()}}
+            return {
+                **HEALTHY,
+                "storeUse": {k: {"usedMb": 1, "share": v} for k, v in shares.items()},
+            }
 
         self.assertEqual(sa.problems_in(use(leagueCopies=0.79, espnNumbers=0.1)), [])
         (copies,) = sa.problems_in(use(leagueCopies=0.8, espnUploads=0.2))
         self.assertTrue(copies.startswith("Saved ESPN league pages are 80% full"))
-        self.assertEqual(len(sa.problems_in(use(leagueCopies=1.0, espnUploads=0.95, espnNumbers=0.9))), 3)
+        self.assertEqual(
+            len(sa.problems_in(use(leagueCopies=1.0, espnUploads=0.95, espnNumbers=0.9))),
+            3,
+        )
         # Missing, odd or older answers raise nothing.
-        for odd in (None, "x", {"leagueCopies": "x"}, {"leagueCopies": {"share": True}}, {}):
+        for odd in (
+            None,
+            "x",
+            {"leagueCopies": "x"},
+            {"leagueCopies": {"share": True}},
+            {},
+        ):
             self.assertEqual(sa.problems_in({**HEALTHY, "storeUse": odd}), [])
 
     def test_a_nearly_full_disk_and_the_shared_drafts_store_alert(self) -> None:
@@ -238,7 +268,8 @@ class OneIssuePerKind(unittest.TestCase):
         calls = len(github.calls)
         self.assertEqual(sa.sync(github, sa.SERVER, down, "d", NOW), "unchanged")
         self.assertEqual(
-            github.calls[calls:], [("GET", "/issues?state=open&labels=server-alert&per_page=20")]
+            github.calls[calls:],
+            [("GET", "/issues?state=open&labels=server-alert&per_page=20")],
         )
 
         # Something else is wrong now: one comment, and the issue says so.
@@ -280,7 +311,10 @@ class SleeperMock(unittest.TestCase):
         github = FakeGitHub()
         github.workflow = sa.SLEEPER_WORKFLOW
         github.runs = [("schedule", "ok")]
-        self.assertIn("first failure", sa.sleeper_mock(github, "failed", "r/1", self.PROBLEMS, NOW))
+        self.assertIn(
+            "first failure",
+            sa.sleeper_mock(github, "failed", "r/1", self.PROBLEMS, NOW),
+        )
         github.runs = [("schedule", "failed")]
         self.assertEqual(sa.sleeper_mock(github, "failed", "r/2", self.PROBLEMS, NOW), "opened")
         issue = github.issues[1]
@@ -359,8 +393,98 @@ class EspnMock(unittest.TestCase):
         self.assertEqual(lines[-1], "And 8 more (see the run).")
 
 
+class Jobs(unittest.TestCase):
+    """#1665: a failed scheduled check, one plain issue for each job."""
+
+    def test_opens_assigned_stays_quiet_updates_nothing_and_closes(self) -> None:
+        github = FakeGitHub()
+        self.assertEqual(sa.job_alert(github, "captures-health", "ok", "run/1", NOW), "quiet")
+        self.assertEqual(sa.job_alert(github, "captures-health", "failed", "run/2", NOW), "opened")
+        issue = github.issues[1]
+        self.assertEqual(issue["assignees"], ["owner"])
+        self.assertEqual(issue["labels"], ["check-alert"])
+        first, second = issue["body"].split("\n")[:2]
+        self.assertTrue(first.startswith("Daily captures: "))
+        self.assertTrue(second.startswith("What to do: "))
+        self.assertEqual(
+            sa.job_alert(github, "captures-health", "failed", "run/3", NOW), "unchanged"
+        )
+        self.assertEqual(sa.job_alert(github, "captures-health", "ok", "run/4", NOW), "closed")
+        self.assertEqual(github.issues[1]["state"], "closed")
+
+    def test_each_job_has_its_own_issue(self) -> None:
+        github = FakeGitHub()
+        sa.job_alert(github, "captures-health", "failed", "r", NOW)
+        self.assertEqual(sa.job_alert(github, "audit", "failed", "r", NOW), "opened")
+        self.assertEqual(sa.job_alert(github, "audit", "ok", "r", NOW), "closed")
+        self.assertEqual(github.issues[1]["state"], "open")
+
+    def test_an_owner_who_cannot_be_assigned_still_gets_the_issue(self) -> None:
+        github = FakeGitHub()
+        github.unassignable = True
+        self.assertEqual(sa.job_alert(github, "audit", "failed", "r", NOW), "opened")
+        self.assertNotIn("assignees", github.issues[1])
+
+    def test_sleeper_leagues_waits_for_the_second_failure(self) -> None:
+        github = FakeGitHub()
+        github.workflow = "sleeper-leagues.yml"
+        github.runs = [("schedule", "ok")]
+        self.assertTrue(
+            sa.job_alert(github, "sleeper-leagues", "failed", "r", NOW).startswith("first")
+        )
+        github.runs = [("schedule", "failed")]
+        self.assertEqual(sa.job_alert(github, "sleeper-leagues", "failed", "r", NOW), "opened")
+
+    def _skipped_nights(self, month: int) -> FakeGitHub:
+        github = FakeGitHub()
+        github.runs = [("schedule", "skipped")] * 6
+        github.days = {i: f"2027-{month:02d}-{20 - i:02d}T09:17:00Z" for i in range(6)}
+        return github
+
+    def test_seven_skipped_nights_in_august_open_one_issue_and_in_march_none(
+        self,
+    ) -> None:
+        august, at = self._skipped_nights(8), datetime(2027, 8, 21, 9, tzinfo=UTC)
+        self.assertEqual(sa.espn_mock(august, "skipped", "r", [], at), "opened")
+        self.assertEqual(sa.espn_mock(august, "skipped", "r", [], at), "unchanged")
+        march = self._skipped_nights(3)
+        sa.espn_mock(march, "skipped", "r", [], datetime(2027, 3, 21, 9, tzinfo=UTC))
+        self.assertEqual(march.issues, {})
+        self.assertEqual(sa.espn_mock(august, "ok", "r", [], at), "quiet")
+        self.assertEqual(august.issues[1]["state"], "closed")
+
+    def test_six_nights_or_a_night_that_drafted_between_stay_quiet(self) -> None:
+        github = self._skipped_nights(8)
+        github.runs[3] = ("schedule", "ok")
+        sa.espn_mock(github, "skipped", "r", [], datetime(2027, 8, 21, 9, tzinfo=UTC))
+        self.assertEqual(github.issues, {})
+
+    def test_a_test_alarm_opens_and_the_next_health_check_closes_it(self) -> None:
+        github = FakeGitHub()
+        self.assertEqual(sa.test_alarm(github, "r", NOW), "opened")
+        self.assertEqual(sa.sync(github, sa.TEST, [], "The test is over.", NOW), "closed")
+
+
+class Restarts(unittest.TestCase):
+    def test_three_starts_and_full_memory_alarm_and_two_do_not(self) -> None:
+        self.assertEqual(sa.problems_in({**HEALTHY, "startsToday": 2}), [])
+        (restarting,) = sa.problems_in({**HEALTHY, "startsToday": 3})
+        self.assertTrue(restarting.startswith("Restarting: "))
+        (memory,) = sa.problems_in({**HEALTHY, "memory": "high"})
+        self.assertTrue(memory.startswith("Memory nearly full: "))
+
+    def test_every_alarm_says_what_people_notice_and_what_to_do(self) -> None:
+        for problem in [*sa.ALERTS.values(), *sa.JOBS.values(), sa.ESPN_UNTESTED]:
+            first, second = problem.split("\n")
+            self.assertIn(": ", first)
+            self.assertTrue(second.startswith("What to do: "))
+
+
 class Commands(unittest.TestCase):
-    ENV: ClassVar[dict[str, str]] = {"GITHUB_REPOSITORY": "owner/repo", "GITHUB_TOKEN": "t"}
+    ENV: ClassVar[dict[str, str]] = {
+        "GITHUB_REPOSITORY": "owner/repo",
+        "GITHUB_TOKEN": "t",
+    }
 
     def run_main(
         self,

@@ -49,3 +49,35 @@ jobs:
         working-directory: backend
         timeout-minutes: 20
         run: uv run python -m tests.sleeper_live.leagues
+      # Read back by deploy/server_alert.py: only a second failure in a row is told.
+      - name: "Mark: the live mock draft failed"
+        if: ${{ failure() && github.event_name != 'pull_request' }}
+        run: echo "failed"
+      - name: "Mark: the live mock draft passed"
+        if: ${{ success() && github.event_name != 'pull_request' }}
+        run: echo "passed"
+
+  report:
+    # One plain issue while this check fails, closed when it passes (#1665).
+    name: "monitor: tell the owner"
+    needs: leagues
+    if: ${{ always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+      actions: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          sparse-checkout: deploy
+      - name: Open or close the check's issue
+        # A cancelled or skipped run says nothing either way.
+        if: ${{ contains(needs.*.result, 'failure') || !contains(needs.*.result, 'cancelled') && !contains(needs.*.result, 'skipped') }}
+        timeout-minutes: 3
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          RESULT: ${{ contains(needs.*.result, 'failure') && 'failed' || 'ok' }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: python3 deploy/server_alert.py job sleeper-leagues "$RESULT" "$RUN_URL"
