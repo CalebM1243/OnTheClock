@@ -60,6 +60,7 @@ from ontheclock.waivers.matchup import GameLines
 log = logging.getLogger(__name__)
 ESPN_SIMULATIONS = 300
 ESPN_DEFAULT_REGULAR_WEEKS = 14
+TWO_WEEK_ODDS = "Playoff odds are not worked out for leagues with two-week matchups."
 
 router = APIRouter(
     prefix="/api/v1",
@@ -281,6 +282,8 @@ def espn_report_and_inputs(
 ) -> tuple[OddsReport | None, EspnTitleInputs | None]:
     """:func:`espn_report` and, once the playoffs have started, what the title odds need
     to be worked out again when the lineups are read (kept beside the report)."""
+    if _long_regular_matchups(snapshot):
+        return _no_numbers(snapshot, now), None
     raw_games: Sequence[Any] = getattr(snapshot, "games", None) or ()
     if not raw_games:
         return None, None
@@ -331,6 +334,27 @@ def espn_report_and_inputs(
         return None, None
 
 
+def _long_regular_matchups(snapshot: Any) -> bool:
+    """Whether a regular-season matchup lasts more than a week: the simulation only plays
+    one-week ones (long playoff rounds it does follow)."""
+    spans: Mapping[int, Sequence[int]] = getattr(snapshot, "matchup_weeks", None) or {}
+    regular = getattr(snapshot, "regular_weeks", None) or ESPN_DEFAULT_REGULAR_WEEKS
+    return any(len(spans.get(matchup, ())) > 1 for matchup in range(1, regular + 1))
+
+
+def _no_numbers(snapshot: Any, now: datetime) -> OddsReport:
+    """A report with no weeks: kept so the page can say why there are no odds."""
+    return OddsReport(
+        weeks=(),
+        teams=(),
+        playoff_teams=getattr(snapshot, "playoff_teams", None) or 0,
+        regular_weeks=getattr(snapshot, "regular_weeks", None) or ESPN_DEFAULT_REGULAR_WEEKS,
+        in_season=True,
+        swings=(),
+        read_at=now,
+    )
+
+
 def _week_scores(snapshot: Any) -> dict[tuple[int, int], float]:
     """(team, scoring week) -> what the team's starters scored, from the history's weeks."""
     return {
@@ -377,6 +401,8 @@ def espn_playoff_odds(
             status_code=404,
             detail="No ESPN schedule read for this league yet: open it on ESPN with the extension.",
         )
+    if not kept.report.weeks:
+        raise HTTPException(status_code=409, detail=TWO_WEEK_ODDS)
     caller = _caller_key(request)
     # ``?team=`` wins; else the person's team from their waivers read of this league.
     wanted = team if team is not None else own_team(request.app, caller, league_id)

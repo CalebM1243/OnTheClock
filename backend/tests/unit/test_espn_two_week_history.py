@@ -8,6 +8,7 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
+from ontheclock.api.playoff_odds import espn_report
 from ontheclock.api.transactions import _grade
 from ontheclock.transactions.espn import EspnHistorySnapshot, espn_schedule
 
@@ -127,3 +128,16 @@ async def test_power_rankings_mark_week_five_onward_as_playoffs() -> None:
 def test_a_calendar_that_makes_no_sense_is_refused(spans: dict[str, list[int]]) -> None:
     with pytest.raises(ValidationError):
         _snapshot({1: WEEK}, [], matchupWeeks=spans)
+
+
+def test_playoff_odds_give_no_numbers_for_two_week_matchups_and_say_so() -> None:
+    snapshot = _snapshot({w: WEEK for w in (1, 2)}, GAMES[:2])
+    report = espn_report(snapshot, datetime.now(UTC))
+    assert report is not None
+    assert report.weeks == ()
+    assert report.teams == ()
+    # Two-week playoff rounds alone leave the odds as they are.
+    long_playoffs = _snapshot({1: WEEK}, GAMES[:2], matchupWeeks={"1": [1], "2": [2], "3": [3, 4]})
+    kept = espn_report(long_playoffs, datetime.now(UTC))
+    assert kept is not None
+    assert kept.weeks == (1,)
