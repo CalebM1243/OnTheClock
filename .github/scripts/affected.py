@@ -36,11 +36,14 @@ RULES: dict[str, tuple[str, str | None]] = {
     "clients": (
         _under("backend"),
         # The extension page's test reads the Dockerfile (it must build and publish the zip).
+        # The practice page's test reads the limits of the practice settings.
         _under("backend/src/ontheclock/showcase", "backend/tests/fixtures/espn")
         + "|"
         + re.escape("backend/Dockerfile")
         + "|"
-        + re.escape("backend/src/ontheclock/api/web.py"),
+        + re.escape("backend/src/ontheclock/api/web.py")
+        + "|"
+        + re.escape("backend/src/ontheclock/practice/league.py"),
     ),
     # The same files, for the job that runs both in a real browser.
     "browser": (
