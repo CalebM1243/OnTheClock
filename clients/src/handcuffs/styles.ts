@@ -15,7 +15,7 @@ export const HANDCUFFS_CSS = `
 .oth-find label > span { display: block; margin-bottom: var(--ot-space-1); line-height: 20px; }
 :is(#app, .ots-frame) .oth-find input[type="search"] { display: block; width: 100%; margin: 0; }
 .oth-list { list-style: none; margin: 0; padding: 0; }
-.ots-card.oth-hits { margin: var(--ot-space-3) 0 0; padding: 0 var(--ot-space-4); }
+.oth-list.oth-hits { margin: var(--ot-space-3) 0 0; padding: 0 var(--ot-space-4); }
 .oth-nomatch { margin: var(--ot-space-3) 0 0; }
 .oth-row { display: flex; align-items: center; gap: var(--ot-space-3); min-height: 60px; padding: var(--ot-space-2) 0; border-top: 1px solid var(--ot-line); }
 .oth-row:first-child { border-top: 0; }
