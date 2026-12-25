@@ -232,11 +232,22 @@ class WaiverStream(DomainModel):
 
 
 class GuillotineTeam(DomainModel):
+    team_id: int
     name: str
     mine: bool
     budget_left: int | None
     """FAAB left, as ESPN shows it; ``None``: unknown."""
     waiver_rank: int | None
+
+
+class GuillotineGone(DomainModel):
+    """A team that has been knocked out."""
+
+    team_id: int
+    name: str
+    mine: bool
+    week: int | None
+    """The week it went out; ``None`` when the platform didn't say."""
 
 
 class Guillotine(DomainModel):
@@ -248,6 +259,8 @@ class Guillotine(DomainModel):
     teams: list[GuillotineTeam]
     """Teams still in, most money first."""
     teams_out: int
+    out: list[GuillotineGone] = Field(default_factory=list)
+    """Every team that is out, latest first; those with no week said come last."""
     you_are_out: bool
     out_week: int | None
     """The week ESPN marks your team out; ``None`` while in, or when it was told from an
@@ -273,6 +286,7 @@ class Guillotine(DomainModel):
             final_week=state.final_week,
             teams=[
                 GuillotineTeam(
+                    team_id=t.team_id,
                     name=view.names[t.team_id],
                     mine=t.team_id == view.my_team,
                     budget_left=t.budget_left,
@@ -281,6 +295,14 @@ class Guillotine(DomainModel):
                 for t in richest
             ],
             teams_out=len(state.out),
+            out=[
+                GuillotineGone(
+                    team_id=team, name=view.names[team], mine=team == view.my_team, week=week
+                )
+                for team, week in sorted(
+                    state.out.items(), key=lambda o: (o[1] is None, -(o[1] or 0), o[0])
+                )
+            ],
             you_are_out=view.my_team in state.out,
             out_week=state.out.get(view.my_team),
             uses_faab=view.uses_faab,

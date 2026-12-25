@@ -348,3 +348,21 @@ export function windowsOf(
     return windowFor(pick, here?.map ?? new Map(), later, rows, here?.basis ?? "adp");
   });
 }
+
+/** Picks directly after one another (a snake's turn; three after a trade) are one row. */
+export function turnsOf(windows: readonly Window[]): readonly (readonly Window[])[] {
+  const turns: Window[][] = [];
+  for (const window of windows) {
+    const turn = turns[turns.length - 1];
+    if (turn !== undefined && window.pickNo === (turn[turn.length - 1]?.pickNo ?? 0) + 1) {
+      turn.push(window);
+    } else turns.push([window]);
+  }
+  return turns;
+}
+
+/** True when every pick of a turn lists the same players, so they are printed once. */
+export function sameRows(lists: readonly (readonly Row[])[]): boolean {
+  const names = lists.map((rows) => rows.map((r) => r.id).join(" "));
+  return names.every((n) => n === names[0]);
+}

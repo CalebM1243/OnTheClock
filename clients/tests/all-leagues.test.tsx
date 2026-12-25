@@ -384,6 +384,7 @@ describe("the page of all leagues", () => {
       chanceIfTheyFix: null,
       teams: [],
       teamsLeft: 5,
+      lastWeek: false,
     };
     const odds = { oddsSet: null, oddsBest: null, opponent: null, opponentPoints: null };
     const out: League = {

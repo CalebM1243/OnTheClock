@@ -562,9 +562,45 @@ const scoutingShown = {
             );
         });
         await page.reload();
-        await page.getByRole("heading", { name: "Before the draft" }).waitFor();
+        await page.getByRole("heading", { name: /^Read \d+ past season/ }).waitFor();
     },
 };
+
+/** Scouting in a league with no earlier draft: with a forecast of round 1 to open on, or
+ * with nothing yet. */
+const scoutingNew = (forecast) => ({
+    prepare: (page) =>
+        page.route("**/api/v1/sleeper/leagues/**", (route) => {
+            const report = JSON.parse(
+                readFileSync(new URL("../fixtures/scouting-report.json", import.meta.url), "utf8"),
+            );
+            const none = { seasons: 0, habits: [], noPattern: [] };
+            const leaguemates = report.leaguemates.map((mate) => ({
+                ...mate,
+                ...none,
+                earlyPicks: forecast ? mate.earlyPicks : [],
+            }));
+            return route.fulfill({ json: { ...report, seasonsRead: [], leaguemates } });
+        }),
+    act: async (page) => {
+        await page.evaluate(() => {
+            globalThis.localStorage.setItem(
+                "ontheclock.dashboard.v1",
+                JSON.stringify({ token: "k".repeat(24), draftId: null, slots: {} }),
+            );
+            globalThis.localStorage.setItem(
+                "ontheclock.setup.v1",
+                JSON.stringify({ source: { kind: "sleeper", id: "1180208371531350016" } }),
+            );
+        });
+        await page.reload();
+        await (
+            forecast
+                ? page.getByText(/^This league has no earlier draft/)
+                : page.getByRole("link", { name: "Practice against this league" })
+        ).waitFor();
+    },
+});
 
 /** The scouting page on its ESPN side: two leagues the extension sent, a report kept. */
 const scoutingEspnShown = {
@@ -610,7 +646,7 @@ const scoutingEspnShown = {
             );
         });
         await page.reload();
-        await page.getByRole("heading", { name: "Before the draft" }).waitFor();
+        await page.getByRole("heading", { name: /^Read \d+ past season/ }).waitFor();
     },
 };
 
@@ -963,6 +999,20 @@ async function main(colorScheme) {
             for (const line of await audit(browser, url, device, null, prepare, act))
                 problems.push(`dashboard /scouting/ with a report ${name}: ${line}`);
             screens += 1;
+            for (const forecast of [true, false]) {
+                const shown = scoutingNew(forecast);
+                const what = forecast ? "a forecast" : "nothing";
+                for (const line of await audit(
+                    browser,
+                    url,
+                    device,
+                    null,
+                    shown.prepare,
+                    shown.act,
+                ))
+                    problems.push(`dashboard /scouting/ new league, ${what} ${name}: ${line}`);
+                screens += 1;
+            }
             const espn = scoutingEspnShown;
             for (const line of await audit(browser, url, device, null, espn.prepare, espn.act))
                 problems.push(`dashboard /scouting/ ESPN ${name}: ${line}`);
