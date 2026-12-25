@@ -73,9 +73,11 @@ function ChanceBar(props: {
   );
 }
 
-/** Whether a starter who was ruled out has his game still to come: nobody is left to play,
- * but a pickup can still take his spot. The server drops him from `holes` at his kickoff. */
+/** Whether either side can still replace a starter who was ruled out, though nobody set is
+ * left to play. Yours: his game is still to come (the server drops him from `holes` at his
+ * kickoff). Theirs: a bench player who hasn't started fits (`oddsIfTheyFix`). */
 const canStillFill = (lineup: LineupOut): boolean =>
+  lineup.oddsIfTheyFix !== null ||
   lineup.holes.some((hole) => typeof hole.player?.kickoff === "string");
 
 /** Where the week stands: "before" (nothing scored, or not known), "live" (games under way),

@@ -206,6 +206,11 @@ describe("the matchup card", () => {
     // after the last game: nothing is left to change.
     for (const holes of [[], [hole(out)], [hole(null)]])
       expect(resultText({ ...waiting, holes })).toBe("You lost by 3.8.");
+    // The other side: they trail, and a bench player of theirs can still go in.
+    const ahead = { ...waiting, holes: [], live: { ...live, points: 110 } };
+    expect(stageOf({ ...ahead, oddsIfTheyFix: 0.7 })).toBe("live");
+    expect(resultText({ ...ahead, oddsIfTheyFix: 0.7 })).toBeNull();
+    expect(resultText({ ...ahead, oddsIfTheyFix: null })).toBe("You won by 6.0.");
   });
 
   it("writes 0%, 100%, ties and sure things without a false certainty", () => {
