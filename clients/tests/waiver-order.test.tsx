@@ -70,6 +70,7 @@ const ADVICE: WaiverAdvice = {
   smallMoves: false,
   wednesdayForecast: false,
   lockHold: "",
+  keepsPlayers: false,
   irReturns: [],
   lookAgain: null,
   guillotine: null,

@@ -5,12 +5,13 @@ import { DASHBOARD_CSS } from "../dashboard/styles";
 import { LEAGUE_CSS } from "../league/styles";
 import { STATS_CSS } from "../stats/styles";
 import { KeepersApp } from "./KeepersApp";
+import { PLAYER_PIC_CSS } from "../ui/player-pic.styles";
 import { KEEPERS_CSS } from "./styles";
 
 const host = document.getElementById("app");
 if (host !== null) {
   const style = document.createElement("style");
-  style.textContent = DASHBOARD_CSS + STATS_CSS + LEAGUE_CSS + KEEPERS_CSS;
+  style.textContent = DASHBOARD_CSS + STATS_CSS + LEAGUE_CSS + PLAYER_PIC_CSS + KEEPERS_CSS;
   document.head.append(style);
   render(
     <KeepersApp

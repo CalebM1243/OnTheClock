@@ -10,6 +10,7 @@ import {
   deadline,
   standingText,
 } from "../src/league/Lineup";
+import { PicturesFrom } from "../src/league/pics";
 import type { LeagueFetch } from "../src/league/load";
 import { loadLineup, looksLikeLineup } from "../src/league/lineup-load";
 
@@ -102,6 +103,41 @@ function view(lineup: LineupOut): string {
   const { container } = render(<LineupView lineup={lineup} now={NOW} onRefresh={() => {}} />);
   return container.textContent ?? "";
 }
+
+describe("player pictures on the Lineup tab", () => {
+  it("puts a picture before each player in a change, a hole, and the best lineup", () => {
+    const { container } = render(<LineupView lineup={LINEUP} now={NOW} onRefresh={() => {}} />);
+    expect(container.querySelectorAll(".otl-row .op-pic").length).toBeGreaterThanOrEqual(4);
+    expect(container.querySelector(".otl-hole .op-pic")).not.toBeNull();
+    expect(container.querySelector(".otl-table .op-pic")).not.toBeNull();
+    for (const pic of container.querySelectorAll(".op-pic")) {
+      expect(pic.getAttribute("aria-hidden")).toBe("true");
+    }
+  });
+
+  it("uses ESPN's small pictures in an ESPN league", () => {
+    const { container } = render(
+      <PicturesFrom platform="espn">
+        <LineupView lineup={LINEUP} now={NOW} onRefresh={() => {}} />
+      </PicturesFrom>,
+    );
+    expect(container.querySelector(".op-head")).toBeNull(); // test ids are names, not numbers
+    expect(container.querySelector(".op-letters")).not.toBeNull();
+    cleanup();
+    const numbered = {
+      ...LINEUP,
+      best: [{ slot: "WR", player: { ...p("Num One"), playerId: "4262921" } }],
+    };
+    const espn = render(
+      <PicturesFrom platform="espn">
+        <LineupView lineup={numbered as LineupOut} now={NOW} onRefresh={() => {}} />
+      </PicturesFrom>,
+    );
+    expect(espn.container.querySelector(".otl-table .op-head")?.getAttribute("src")).toContain(
+      "espncdn.com/combiner/i?img=/i/headshots/nfl/players/full/4262921.png",
+    );
+  });
+});
 
 describe("the Auto-subs block", () => {
   const before = "2026-12-15T18:00:00Z";
@@ -221,7 +257,7 @@ describe("the Lineup tab's words", () => {
     expect(text).toContain("SUPER FLEX");
     expect(text).toContain("never changes your lineup");
     expect(text).toContain("Move Shifted to SUPER FLEX");
-    expect(text).toContain("Projections 10 min old");
+    expect(text).toContain("About these numbers · updated 10 min ago");
   });
 
   it("says so when no riskier pick helps and nothing needs changing", () => {
@@ -243,7 +279,7 @@ describe("the Lineup tab's words", () => {
     const text = view({ ...QUIET, fine: true, closeCalls: [small], oddsIfTheyFix: 0.5 });
     expect(text).toContain("Your lineup is fine");
     expect(text).toContain("Swaps that would add very little, or cost you the least.");
-    expect(text).toContain("your chance with the best lineup below is 50%");
+    expect(text).toContain("50% if they fill their gap.");
     expect(text).not.toContain("already has the most projected points");
     expect(text).not.toContain("is also your best chance");
     expect(text).not.toContain("Changes to make");
@@ -253,7 +289,7 @@ describe("the Lineup tab's words", () => {
     const upside = { ...LINEUP.upside!, kind: "safer" as const };
     const text = view({ ...LINEUP, upside, oddsIfTheyFix: 0.28 });
     expect(text).toContain("Play it safer");
-    expect(text).toContain("If they fill it, your chance with these changes is 28%");
+    expect(text).toContain("28% if they fill their gap.");
   });
 
   it("says changes stand alone only when there are several and one moves somebody", () => {
@@ -301,7 +337,7 @@ describe("the Lineup tab's words", () => {
     };
     const best = [{ slot: "RB", player: played }];
     const text = view({ ...LINEUP, live, best });
-    expect(text).toContain("So far 14.2 to 38.2");
+    expect(text).toMatch(/LiveLittle Lambs14\.2.*Rams38\.2/);
     expect(text).toContain("Players still to finish: 1 of yours, 2 of theirs.");
     expect(text).toContain("these odds are rough");
     expect(text).toContain("You trail by 24.0 with 1 of your players left.");
@@ -345,7 +381,7 @@ describe("the Lineup tab's words", () => {
     const text = view({ ...LINEUP, live: ended });
     expect(text).toContain("Games have ended since ESPN was read (");
     expect(text).toContain("final scores aren't counted");
-    expect(text).toMatch(/So far, as of \w{3} [\d:]+ [AP]M 31\.0 to 32\.0/);
+    expect(text).toMatch(/Scores so farLittle Lambs31\.0.*Rams32\.0/);
     expect(text).toContain("as of ESPN's last read (some games have ended since)");
     expect(standingText(ended)).toBeNull();
   });
@@ -363,7 +399,7 @@ describe("the Lineup tab's words", () => {
       asOf: "2026-12-23T13:10:00Z",
     };
     const text = view({ ...LINEUP, live: some });
-    expect(text).toMatch(/So far, as of \w{3} [\d:]+ [AP]M 14\.2 to 9\.0/);
+    expect(text).toMatch(/Scores so farLittle Lambs14\.2.*Rams9\.0/);
     expect(text).toContain("Games have started since ESPN was read");
   });
 
@@ -459,10 +495,10 @@ describe("a guillotine league", () => {
 
   it("adds what happens if rivals fill their gaps", () => {
     const survive = { ...SURVIVING.survive!, chanceIfTheyFix: 0.9 };
-    expect(view({ ...SURVIVING, survive })).toContain("chance with these changes is 90%");
+    expect(view({ ...SURVIVING, survive })).toContain("90% if rivals fill their gaps.");
     cleanup();
     expect(view({ ...SURVIVING, survive, holes: [], changes: [] })).toContain(
-      "chance with the best lineup below is 90%",
+      "90% if rivals fill their gaps.",
     );
   });
 

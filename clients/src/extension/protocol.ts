@@ -32,6 +32,8 @@ export type ToWorker =
   /** The page heard a different player come up for bids in a Sleeper auction (or the
    * block empty): the feeder may read the draft now. Goes to the feeder only. */
   | { readonly kind: "blockSeen" }
+  /** The page heard the draft itself changed (see `sleeper-tap.ts`). */
+  | { readonly kind: "draftSeen" }
   /** The browser says the network is back: try to connect now, not after the wait. */
   | { readonly kind: "online" }
   /** The browser says the network is gone: drop the connection now and show it. */
@@ -70,6 +72,8 @@ export function readToWorker(value: unknown): ToWorker | null {
       return { kind: "pickSeen" };
     case "blockSeen":
       return { kind: "blockSeen" };
+    case "draftSeen":
+      return { kind: "draftSeen" };
     case "online":
       return { kind: "online" };
     case "offline":
