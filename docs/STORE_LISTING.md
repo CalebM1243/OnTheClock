@@ -96,22 +96,28 @@ is published: no rebuild on anyone's computer.
 
 ### Pictures
 
-All in `clients/store/`, made by `npm run store:images` from the demo's made-up drafts
-(after `npm run build`):
+All in `clients/store/`. In `clients/`, `npm run pictures` builds the app and retakes these and
+the Guide's pictures, in about half a minute. Run it whenever the look changes,
+then look at every picture. (`npm run store:images` after `npm run build` makes only these.)
 
 | File                               | Size                                  | Where                         |
 | ---------------------------------- | ------------------------------------- | ----------------------------- |
 | `src/extension/icons/icon-128.png` | 128 x 128, art 96 px with 16 px clear | Store icon                    |
 | `screenshot-1-advice.png`          | 1280 x 800                            | Screenshot 1                  |
 | `screenshot-2-who-lasts.png`       | 1280 x 800                            | Screenshot 2                  |
-| `screenshot-3-opponents.png`       | 1280 x 800                            | Screenshot 3                  |
-| `screenshot-4-auction.png`         | 1280 x 800                            | Screenshot 4                  |
-| `screenshot-5-report.png`          | 1280 x 800                            | Screenshot 5                  |
+| `screenshot-3-auction.png`         | 1280 x 800                            | Screenshot 3                  |
+| `screenshot-4-report.png`          | 1280 x 800                            | Screenshot 4                  |
+| `screenshot-5-this-week.png`       | 1280 x 800                            | Screenshot 5                  |
 | `promo-small.png`                  | 440 x 280                             | Small promo tile              |
 | `promo-marquee.png`                | 1400 x 560                            | Marquee promo tile (optional) |
 
-They show real NFL player names on invented drafts and no Sleeper or ESPN logos or
-pages, so nothing in them suggests either company made it.
+Sizes checked against Google's [image guide](https://developer.chrome.com/docs/webstore/images)
+on 25 Dec 2026: the icon and one screenshot are required, up to five screenshots fit.
+
+The app is shown dark, and the League page (screenshot 5) light. The leagues, team names and
+numbers are made up. The draft screenshots name real NFL players; the League page one uses
+made-up players. No player photos, team logos or Sleeper or ESPN pages appear, and they must
+not be added (the script blocks every picture from another server).
 
 ## Privacy practices tab
 

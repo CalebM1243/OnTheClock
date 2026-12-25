@@ -1,101 +1,172 @@
-// The Chrome Web Store's pictures (clients/store/): five 1280 x 800 screenshots of the
-// panel on the demo's made-up drafts, each beside a line saying what it shows, and the
-// two promo tiles. Run it after a change that alters how the panel looks:
+// The Chrome Web Store's pictures (clients/store/): five 1280 x 800 screenshots and the two
+// promo tiles. Four screenshots are the real panel on the demo's made-up drafts; the fifth is
+// the League page on the guide's made-up league, in light mode so both looks are seen.
+// Run it after a change that alters how those look (npm run pictures retakes the Guide's too):
 //
 //     npm run build && npm run store:images
 //
-// Needs the built demo and Chromium (as for npm run test:e2e; OTC_CHROMIUM names a
-// browser binary). Never run in CI: the pictures are checked in. The store wants
-// exactly these sizes, so pictures are taken at a device scale of 1.
+// Needs the built demo and dashboard, and Chromium (as for npm run test:e2e; OTC_CHROMIUM
+// names a browser binary). Never run in CI: the pictures are checked in. No player photos or
+// team logos may appear in the store, so every request off this computer is blocked and the
+// app draws its initials instead.
 import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { chromium } from "playwright-core";
 
+import { serve } from "../tests/e2e/audit.mjs";
 import { standInServer } from "../tests/e2e/server.mjs";
+import { GUIDE_NOW, guideLineup, guideWaivers } from "./guide-league.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const out = join(root, "store");
 const executablePath = process.env.OTC_CHROMIUM;
 const WAIT = 20_000;
+const LEAGUE = "1190000000000000001";
 
-/** [file, demo state, tab, headline, line under it]. */
+/** [file, demo state, tab, headline, line under it, what to leave out of the panel]. */
 export const SHOTS = [
     [
         "screenshot-1-advice.png",
         "mine",
         "advice",
-        "Who to take now",
-        "The best pick for your team, with the reasons, the moment you're on the clock.",
+        "Know who to take now",
+        "The pick that adds the most to your team, with the reasons, beside your draft board.",
+        // Research notes are only made up in the demo; no research run is live.
+        ".otc-why",
     ],
     [
         "screenshot-2-who-lasts.png",
         "mine",
         "odds",
-        "Who will still be there",
-        "Each player's chance to last until your next pick, from how this room drafts.",
+        "And who can wait",
+        "Each player's chance to still be there at your next pick, from how this room drafts.",
+        "",
     ],
     [
-        "screenshot-3-opponents.png",
-        "mine",
-        "opponents",
-        "What the others will do",
-        "Who each team is likely to take before you pick again.",
-    ],
-    [
-        "screenshot-4-auction.png",
+        "screenshot-3-auction.png",
         "auction",
         "advice",
-        "Auctions too",
-        "What each player is worth to your team, and when to let a bid go.",
+        "Know when to stop bidding",
+        "In auction drafts: what each player is worth to your team, in dollars.",
+        ".otc-why",
     ],
     [
-        "screenshot-5-report.png",
+        "screenshot-4-report.png",
         "report",
         "report",
-        "How your draft went",
-        "Grades, a power ranking and your season odds when the draft ends.",
+        "See how your draft went",
+        "A grade, a power ranking and your season odds when the draft ends.",
+        // The demo's finished draft keeps a half-filled team bar.
+        ".otc-foot",
     ],
 ];
+const WEEK = [
+    "screenshot-5-this-week.png",
+    "Then it helps all season",
+    "On the web and your phone: your matchup, your best lineup and what to do next.",
+];
 
-const iconData = () =>
-    `data:image/png;base64,${readFileSync(join(root, "src/extension/icons/icon-128.png")).toString("base64")}`;
+const asData = (path, type) =>
+    `data:${type};base64,${readFileSync(join(root, path)).toString("base64")}`;
+const png = (buffer) => `data:image/png;base64,${buffer.toString("base64")}`;
 
-const FONT = `Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`;
+// The app's dark mode: warm brown, cream text, sparing amber, condensed headings.
+const BROWN = "#1a1210";
+const CREAM = "#f8f1e6";
+const MUTED = "#cdbfae";
+const AMBER = "#ffb224";
 
-function shotPage(headline, line, panel) {
-    return `<!doctype html><html><head><style>
-      html, body { margin: 0; width: 1280px; height: 800px; overflow: hidden; }
-      body { background: radial-gradient(circle at 20% 30%, #1d1a12 0%, #0f1318 60%); color: #eef1f5; font-family: ${FONT}; display: flex; align-items: center; }
-      .text { width: 620px; padding: 0 0 0 80px; box-sizing: content-box; }
-      .brand { display: flex; align-items: center; gap: 12px; font-size: 22px; font-weight: 700; color: #ffb224; margin-bottom: 36px; }
-      .brand img { width: 44px; height: 44px; margin: -6px; }
-      h1 { font-size: 56px; line-height: 1.08; margin: 0 0 22px; font-weight: 800; letter-spacing: -0.01em; }
-      p { font-size: 24px; line-height: 1.4; color: #b6c2cf; margin: 0; }
-      .panel { margin-left: auto; margin-right: 60px; border-radius: 18px; box-shadow: 0 24px 80px rgba(0,0,0,.55); display: block; max-height: 740px; }
-    </style></head><body>
-      <div class="text">
-        <div class="brand"><img src="${iconData()}" alt="">Handcuff</div>
-        <h1>${headline}</h1>
-        <p>${line}</p>
-      </div>
-      <img class="panel" src="${panel}" alt="">
-    </body></html>`;
+function style(width, height) {
+    const face = (weight) =>
+        `@font-face { font-family: Head; font-weight: ${weight}; src: url(${asData(`src/dashboard/public/fonts/barlow-condensed-${weight}-v1.woff2`, "font/woff2")}) format("woff2"); }`;
+    return `${face(600)} ${face(700)}
+      html, body { margin: 0; width: ${width}px; height: ${height}px; overflow: hidden; }
+      body { position: relative; background: radial-gradient(circle at 12% 20%, #3a2710 0%, ${BROWN} 58%); color: ${CREAM}; font-family: Inter, system-ui, "Segoe UI", Roboto, sans-serif; }
+      h1, .name { font-family: Head, sans-serif; font-weight: 700; margin: 0; }
+      p { margin: 0; }
+      .brand { display: flex; align-items: center; }
+      .at { position: absolute; }`;
 }
 
-function promoPage(width, height) {
-    const big = height > 300;
-    return `<!doctype html><html><head><style>
-      html, body { margin: 0; width: ${width}px; height: ${height}px; overflow: hidden; }
-      body { background: linear-gradient(135deg, #1d1a12 0%, #0f1318 70%); color: #eef1f5; font-family: ${FONT}; display: flex; align-items: center; justify-content: center; gap: ${big ? 48 : 20}px; }
-      img { width: ${big ? 220 : 120}px; height: ${big ? 220 : 120}px; }
-      h1 { margin: 0; font-size: ${big ? 92 : 44}px; font-weight: 800; letter-spacing: -0.01em; }
-      p { margin: ${big ? 12 : 6}px 0 0; font-size: ${big ? 34 : 18}px; color: #ffb224; font-weight: 600; max-width: ${big ? 760 : 240}px; line-height: 1.25; }
-    </style></head><body>
-      <img src="${iconData()}" alt="">
-      <div><h1>Handcuff</h1><p>Fantasy football helper for Sleeper and ESPN</p></div>
-    </body></html>`;
+/** The logo's mark. Not the store icon: its tile is the color of these pictures, so only the
+ * empty space around the mark would show. */
+const MARK = asData("src/dashboard/public/handcuff-mark.svg", "image/svg+xml");
+const brand = (size) =>
+    `<div class="brand" style="gap:${size * 0.3}px"><img src="${MARK}" width="${size * 1.1}" height="${size * 1.1}" alt=""><span class="name" style="font-size:${size}px">Handcuff</span></div>`;
+
+function shotPage(headline, line, picture) {
+    return `<!doctype html><style>${style(1280, 800)}
+      h1 { font-size: 96px; line-height: 1; text-wrap: balance; }
+      p { font-size: 30px; line-height: 1.4; color: ${MUTED}; margin-top: 28px; max-width: 540px; text-wrap: balance; }
+      .picture { position: absolute; right: 80px; top: 50%; transform: translateY(-50%); border-radius: 18px; box-shadow: 0 0 0 1px #5e473a, 0 24px 70px rgba(0,0,0,.6); }
+    </style>
+    <div class="at" style="left:80px;top:56px">${brand(40)}</div>
+    <div class="at" style="left:80px;top:250px;width:600px"><h1>${headline}</h1><p>${line}</p></div>
+    <img class="picture" src="${picture}" alt="">`;
+}
+
+const smallPage = () => `<!doctype html><style>${style(440, 280)}
+      body { display: flex; flex-direction: column; align-items: center; justify-content: center; }
+      p { font-size: 26px; font-weight: 600; color: ${AMBER}; margin-top: 14px; }
+    </style>${brand(68)}<p>Fantasy football helper</p>`;
+
+const marqueePage = (card, report) => `<!doctype html><style>${style(1400, 560)}
+      p { font-family: Head, sans-serif; font-weight: 600; font-size: 56px; line-height: 1.05; color: ${AMBER}; margin-top: 28px; max-width: 520px; text-wrap: balance; }
+      .cut { position: absolute; width: 360px; height: 480px; top: 40px; overflow: hidden; border-radius: 18px; box-shadow: 0 0 0 1px #443229; }
+      .cut img { display: block; width: 360px; }
+    </style>
+    <div class="at" style="left:80px;top:140px">${brand(96)}<p>Built to help you win your league</p></div>
+    <div class="cut" style="left:620px"><img src="${card}" alt=""></div>
+    <div class="cut" style="left:1004px"><img src="${report}" alt=""></div>`;
+
+/** The League page's "This week" on a phone, over a made-up league. */
+async function week(browser, base) {
+    const page = await browser.newPage({
+        viewport: { width: 390, height: 740 },
+        deviceScaleFactor: 1,
+        isMobile: true,
+        hasTouch: true,
+        colorScheme: "light",
+    });
+    page.setDefaultTimeout(WAIT);
+    // The made-up league's own Tuesday, so nothing on the page reads as days old.
+    await page.clock.setFixedTime(new Date(GUIDE_NOW));
+    const json = (route, body, status = 200) =>
+        route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+    await page.route(
+        (url) => url.hostname !== "127.0.0.1",
+        (route) => route.abort(),
+    );
+    await page.route("**/api/v1/**", (route) => {
+        const path = new URL(route.request().url()).pathname;
+        if (path.endsWith("/lineup")) return json(route, guideLineup());
+        if (path.endsWith("/waivers")) return json(route, guideWaivers());
+        if (path.includes("/sleeper/users/"))
+            return json(route, [
+                { leagueId: LEAGUE, name: "Lakeside League", teams: 12, guillotine: false },
+            ]);
+        return json(route, { detail: "Not in these pictures." }, 404);
+    });
+    await page.goto(`${base}/league/`);
+    await page.evaluate((league) => {
+        const store = globalThis.localStorage;
+        store.setItem(
+            "ontheclock.dashboard.v1",
+            JSON.stringify({ token: "k".repeat(24), draftId: null, slots: {} }),
+        );
+        store.setItem(
+            "ontheclock.league.v1",
+            JSON.stringify({ leagueId: league, username: "yourname" }),
+        );
+    }, LEAGUE);
+    await page.reload();
+    await page.locator(".otl-match").first().waitFor();
+    await page.waitForTimeout(1500);
+    const picture = await page.screenshot();
+    await page.close();
+    return picture;
 }
 
 async function listen(server) {
@@ -107,40 +178,65 @@ async function main() {
     mkdirSync(out, { recursive: true });
     const { server } = standInServer([], { staticDir: join(root, "dist", "demo") });
     const base = await listen(server);
+    const site = await serve(join(root, "dist", "dashboard"));
     const browser = await chromium.launch(executablePath ? { executablePath } : {});
     try {
+        // 1.1: the panel comes out 440 pixels wide, readable when the store halves it.
         const demo = await browser.newPage({
-            viewport: { width: 1280, height: 860 },
-            deviceScaleFactor: 1,
+            viewport: { width: 1180, height: 696 },
+            deviceScaleFactor: 1.1,
+            colorScheme: "dark",
         });
         demo.setDefaultTimeout(WAIT);
+        await demo.route(
+            (url) => url.hostname !== "127.0.0.1",
+            (route) => route.abort(),
+        );
         const canvas = await browser.newPage({ deviceScaleFactor: 1 });
-        for (const [file, state, tab, headline, line] of SHOTS) {
-            await demo.goto(`${base}/index.html?state=${state}&tab=${tab}&frozen=1`);
-            await demo.locator("#overlay [data-testid=otc-panel]").waitFor();
-            await demo.waitForTimeout(300);
-            const panel = await demo.locator("#overlay").screenshot();
-            await canvas.setViewportSize({ width: 1280, height: 800 });
-            await canvas.setContent(
-                shotPage(headline, line, `data:image/png;base64,${panel.toString("base64")}`),
-            );
-            await canvas.waitForTimeout(100);
-            await canvas.screenshot({ path: join(out, file) });
-            console.log(`wrote ${file}`);
-        }
-        for (const [file, width, height] of [
-            ["promo-small.png", 440, 280],
-            ["promo-marquee.png", 1400, 560],
-        ]) {
+        const write = async (file, width, height, html) => {
             await canvas.setViewportSize({ width, height });
-            await canvas.setContent(promoPage(width, height));
-            await canvas.waitForTimeout(100);
+            await canvas.setContent(html);
+            await canvas.evaluate(() =>
+                Promise.all([
+                    globalThis.document.fonts.ready,
+                    ...[...globalThis.document.images].map((image) => image.decode()),
+                ]),
+            );
+            // The store takes no transparency in pictures: screenshots are opaque already.
             await canvas.screenshot({ path: join(out, file) });
             console.log(`wrote ${file}`);
+        };
+        const panels = {};
+        for (const [file, state, tab, headline, line, without] of SHOTS) {
+            await demo.goto(`${base}/index.html?state=${state}&tab=${tab}&frozen=1`);
+            const panel = demo.locator("#overlay [data-testid=otc-panel]");
+            await panel.waitFor();
+            if (without !== "")
+                await panel.evaluate((element, selector) => {
+                    const sheet = globalThis.document.createElement("style");
+                    sheet.textContent = `${selector} { display: none !important; }`;
+                    element.append(sheet);
+                }, without);
+            await demo.waitForTimeout(800);
+            panels[tab === "advice" ? state : tab] = png(
+                await demo.locator("#overlay").screenshot(),
+            );
+            await write(
+                file,
+                1280,
+                800,
+                shotPage(headline, line, panels[tab === "advice" ? state : tab]),
+            );
         }
+        const [file, headline, line] = WEEK;
+        const address = `http://127.0.0.1:${site.address().port}`;
+        await write(file, 1280, 800, shotPage(headline, line, png(await week(browser, address))));
+        await write("promo-small.png", 440, 280, smallPage());
+        await write("promo-marquee.png", 1400, 560, marqueePage(panels.mine, panels.report));
     } finally {
         await browser.close();
         server.close();
+        site.close();
     }
 }
 
