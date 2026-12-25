@@ -67,11 +67,34 @@ export const MORE_GROUPS: readonly MoreGroup[] = [
   },
 ];
 
+/** A guillotine league's whole race: one row in place of the pages about games. */
+const WHOS_LEFT: MoreGroup["items"][number] = {
+  tab: more("who"),
+  about: "Every team, and the week it went out.",
+  icon: "list-ordered",
+};
+
+/** The rows under More for this league. `guillotine` is `null` while its kind isn't known:
+ * then no row that may have to go is shown. */
+export function moreGroups(guillotine: boolean | null): readonly MoreGroup[] {
+  if (guillotine === false) return MORE_GROUPS;
+  return MORE_GROUPS.map((group, i) => ({
+    title: group.title,
+    items:
+      i === 0
+        ? guillotine === true
+          ? [WHOS_LEFT]
+          : []
+        : group.items.filter((item) => item.tab.needsOpponents !== true),
+  })).filter((group) => group.items.length > 0);
+}
+
 /** Every tab: the buttons first, then what is under More. Ids never change, so alert
  * links keep working. */
 export const TABS: readonly LeagueTab[] = [
   ...MAIN_TABS,
   ...MORE_GROUPS.flatMap((group) => group.items.map((item) => item.tab)),
+  WHOS_LEFT.tab,
 ];
 
 /** The page a fresh visit opens on. */

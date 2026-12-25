@@ -4,6 +4,7 @@
  * expected lineup, and how old the projections behind it are. Read-only.
  */
 import { Problem } from "../site/Problem";
+import { outOf } from "./guillotine-week";
 import { Figure } from "./TeamRow";
 import { Pic, PicturesFrom } from "./pics";
 import { Half, PlayerRow, Tag } from "./PlayerRow";
@@ -12,7 +13,7 @@ import { GoLink, type Go } from "./GoLink";
 import type { ComponentChildren, JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
-import type { WaiverAdvice, WaiverStream, WaiverTrend } from "../core/api.gen";
+import type { Guillotine, WaiverAdvice, WaiverStream, WaiverTrend } from "../core/api.gen";
 import { GetExtension } from "../ui/GetExtension";
 import { about, ifHePlays, shownPoints, sinceRead } from "./counted";
 import {
@@ -479,7 +480,28 @@ function AboutFor(props: {
   );
 }
 
-export function AdviceView(props: {
+/** A knocked-out team: the teams still in and nothing else (issue #1463). */
+function OnlyTable(props: {
+  readonly league: Guillotine;
+  readonly fresh?: Fresh | undefined;
+}): JSX.Element {
+  return (
+    <div class="otl-wv">
+      <div class="otl-wv-head">
+        {props.fresh !== undefined && <Freshness read={props.fresh} what="newer moves" />}
+        <GuillotineSection league={props.league} />
+      </div>
+    </div>
+  );
+}
+
+export function AdviceView(props: Parameters<typeof PlayingView>[0]): JSX.Element {
+  const league = outOf(props.advice.guillotine);
+  if (league === null) return <PlayingView {...props} />;
+  return <OnlyTable league={league} fresh={props.fresh} />;
+}
+
+function PlayingView(props: {
   readonly advice: WaiverAdvice;
   readonly now: number;
   readonly onRefresh: () => void;

@@ -5,6 +5,7 @@
  * to do before the night. Until the league's own numbers are read, or when they can't be,
  * the page says only what is known: the draft hasn't happened.
  */
+import { practiceHref } from "../site/practice-link";
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
@@ -29,14 +30,6 @@ export interface BeforeDraftProps extends Pick<
   readonly state: Waiting;
   readonly leagueId: string | null;
   readonly espnId: string | null;
-}
-
-/** Where "Practice in this league" goes: Practice opens on the league (a Sleeper one as
- * `?league=`, an ESPN one as `?espn=`). */
-function practiceHref(props: BeforeDraftProps): string {
-  const id = props.platform === "espn" ? props.espnId : props.leagueId;
-  if (id === null) return "/app/practice/";
-  return `/app/practice/?${new URLSearchParams({ [props.platform === "espn" ? "espn" : "league"]: id })}`;
 }
 
 type Read = { readonly day: DraftDay | null; readonly waiting: boolean };
@@ -145,7 +138,10 @@ function DraftLinks(
         <a
           class="ot-btn"
           data-kind={follow === null ? "primary" : undefined}
-          href={practiceHref(props)}
+          href={practiceHref(
+            props.platform,
+            props.platform === "espn" ? props.espnId : props.leagueId,
+          )}
         >
           Practice in this league
         </a>

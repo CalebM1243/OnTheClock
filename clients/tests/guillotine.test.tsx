@@ -13,13 +13,14 @@ const league: Guillotine = {
   weeksLeft: 3,
   finalWeek: 18,
   teamsOut: 8,
+  out: [],
   youAreOut: false,
   outWeek: null,
   usesFaab: true,
   over: false,
   teams: [
-    { name: "Alpha", mine: true, budgetLeft: 180, waiverRank: 4 },
-    { name: "Bravo", mine: false, budgetLeft: null, waiverRank: null },
+    { teamId: 1, name: "Alpha", mine: true, budgetLeft: 180, waiverRank: 4 },
+    { teamId: 2, name: "Bravo", mine: false, budgetLeft: null, waiverRank: null },
   ],
 };
 
@@ -36,7 +37,9 @@ describe("GuillotineSection", () => {
       ["Alpha (you)", "$180", "4"],
       ["Bravo", "unknown", "unknown"],
     ]);
-    expect(root.textContent).toContain("3 weeks to play, through week 18. 8 out so far.");
+    expect(root.textContent).toContain(
+      "3 weeks to play, through week 18. 2 still in, 8 out so far.",
+    );
   });
 
   it("says when it is the last week and your team is out", () => {
@@ -44,7 +47,7 @@ describe("GuillotineSection", () => {
     expect(root.textContent).toContain("This is the last week.");
     expect(root.textContent).toContain("its roster is empty");
     render(<GuillotineSection league={{ ...league, youAreOut: true, outWeek: 12 }} />, root);
-    expect(root.textContent).toContain("ESPN marks it out in week 12.");
+    expect(root.textContent).toContain("Your team went out in week 12.");
   });
 
   it("says the season is over, and shows no money without FAAB", () => {
@@ -151,9 +154,9 @@ describe("a knocked-out team", () => {
     const headings = (): string[] =>
       [...root.querySelectorAll("h2")].map((h) => h.textContent ?? "");
     const at = (start: string): number => headings().findIndex((h) => h.startsWith(start));
-    expect(at("Week 16 waiver moves")).toBeLessThan(at("Still in"));
+    expect(at("Week 16 waiver moves")).toBeLessThan(at("What the others can bid"));
     view(true);
-    expect(at("Still in")).toBe(0);
+    expect(at("The teams still in")).toBe(0);
     expect(root.textContent).not.toContain("waiver moves");
     expect(root.textContent).not.toContain("Back Seven");
     expect(root.textContent).toContain("Your team counts as out");

@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { TextStore } from "../src/dashboard/remembered";
 import { LeagueApp } from "../src/league/LeagueApp";
 import { saveChoice, type LeagueFetch } from "../src/league/load";
-import { FIRST_TAB, MAIN_TABS, MORE_GROUPS, TABS, isMoreTab } from "../src/league/tabs";
+import { FIRST_TAB, MAIN_TABS, MORE_GROUPS, TABS, isMoreTab, moreGroups } from "../src/league/tabs";
 import { openTab, startOn } from "./more-tabs";
 
 afterEach(cleanup);
@@ -26,6 +26,9 @@ function app(extra: Record<string, unknown> = {}, withLeague = true) {
   const store = new Store();
   store.setItem("ontheclock.dashboard.v1", JSON.stringify({ token: "league-token-0123456789" }));
   if (withLeague) saveChoice(store, { leagueId: "1180208371531350016", username: "me", name: "L" });
+  // As on a second visit: the league is known not to be a guillotine one.
+  const known = { "sleeper:1180208371531350016": false };
+  store.setItem("ontheclock.league.guillotine.v1", JSON.stringify(known));
   return render(
     <LeagueApp serverUrl="https://x.test" storage={store} fetch={fetch} now={() => 0} {...extra} />,
   );
@@ -56,6 +59,7 @@ describe("the League page's buttons and the More list", () => {
         "waivers",
         "week",
         "whatif",
+        "whos-left",
       ].sort(),
     );
     expect(new Set(TABS.map((t) => t.id)).size).toBe(TABS.length);
@@ -64,7 +68,15 @@ describe("the League page's buttons and the More list", () => {
   it("puts This week first and every other page one list away", () => {
     expect(MAIN_TABS.map((t) => t.id)).toEqual(["week", "lineup", "waivers", "trade"]);
     const underMore = MORE_GROUPS.flatMap((g) => g.items.map((i) => i.tab.id));
-    expect([...MAIN_TABS.map((t) => t.id), ...underMore].sort()).toEqual(
+    // A guillotine league's one row in "The race" stands in for the pages about games.
+    const guillotine = moreGroups(true).flatMap((g) => g.items.map((i) => i.tab.id));
+    expect(guillotine).toContain("whos-left");
+    for (const gone of ["odds", "power", "luck", "rivalries", "whatif"]) {
+      expect(guillotine).not.toContain(gone);
+    }
+    expect(moreGroups(null).map((g) => g.title)).toEqual(["Looking back"]);
+    expect(moreGroups(false)).toBe(MORE_GROUPS);
+    expect([...MAIN_TABS.map((t) => t.id), ...underMore, "whos-left"].sort()).toEqual(
       TABS.map((t) => t.id).sort(),
     );
     for (const id of underMore) expect(isMoreTab(id)).toBe(true);
@@ -104,9 +116,9 @@ describe("the League page's buttons and the More list", () => {
     expect(document.getElementById("otl-about-luck")?.textContent).toContain("wins");
   });
 
-  it("opens a page from the list with More still marked, and a way back", () => {
+  it("opens a page from the list with More still marked, and a way back", async () => {
     app();
-    openTab("Luck");
+    await openTab("Luck");
     expect(pressed("More")).toBe(true);
     expect(screen.getByRole("button", { name: "Back to More" })).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "The race" })).toBeNull();
@@ -124,12 +136,12 @@ describe("the League page's buttons and the More list", () => {
     expect(pressed("More")).toBe(false);
   });
 
-  it("reaches every page under More in two taps", () => {
+  it("reaches every page under More in two taps", async () => {
     for (const { items } of MORE_GROUPS) {
       for (const { tab } of items) {
         cleanup();
         app();
-        openTab(tab.label);
+        await openTab(tab.label);
         expect(pressed("More"), tab.id).toBe(true);
         expect(screen.getByRole("button", { name: "Back to More" }), tab.id).toBeTruthy();
       }

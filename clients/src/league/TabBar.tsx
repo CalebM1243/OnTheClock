@@ -1,6 +1,7 @@
 /** The League page's section buttons: the main pages and a "More" button that opens the
  * list of the rest. They fit a 360 px phone; if a narrower screen needs it, the row scrolls
- * sideways with an edge fade, and the chosen one is kept in view. */
+ * sideways with an edge fade, and the chosen one is kept in view. On a phone the row
+ * stays at the top of the screen while the page scrolls under it. */
 import type { JSX } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 
@@ -28,6 +29,45 @@ function useSlidingMark(bar: { readonly current: HTMLDivElement | null }, view: 
   }, [view]);
 }
 
+/** The stuck row's height, for jumps to a card to stop below it (league/styles.ts). */
+const HEIGHT = "--otl-stick-h";
+/** A row taller than this part of the screen (very large text) scrolls away as before. */
+const LARGEST_PART = 4;
+
+/** Marks the row's wrapper once it has stuck (`data-stuck`), or says that it is too tall
+ * to stick (`data-loose`). Set on the element itself: a scroll draws nothing again. */
+function useStuck(wrap: { readonly current: HTMLDivElement | null }): void {
+  useEffect(() => {
+    const el = wrap.current;
+    if (el === null) return undefined;
+    const root = document.documentElement;
+    const check = (): void => {
+      el.toggleAttribute("data-loose", el.offsetHeight > globalThis.innerHeight / LARGEST_PART);
+      const style = getComputedStyle(el);
+      const stuck =
+        style.position === "sticky" &&
+        globalThis.scrollY > 0 &&
+        el.getBoundingClientRect().top <= (parseFloat(style.top) || 0) + 0.5;
+      el.toggleAttribute("data-stuck", stuck);
+    };
+    const resized = (): void => {
+      root.style.setProperty(HEIGHT, `${el.offsetHeight}px`);
+      check();
+    };
+    globalThis.addEventListener("scroll", check, { passive: true });
+    globalThis.addEventListener("resize", resized);
+    const watcher = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(resized);
+    watcher?.observe(el);
+    resized();
+    return () => {
+      globalThis.removeEventListener("scroll", check);
+      globalThis.removeEventListener("resize", resized);
+      watcher?.disconnect();
+      root.style.removeProperty(HEIGHT);
+    };
+  }, []);
+}
+
 export function TabBar(props: {
   readonly tabs: readonly LeagueTab[];
   readonly view: string;
@@ -37,6 +77,8 @@ export function TabBar(props: {
   const moreOn = props.view === MORE_ID || isMoreTab(props.view);
   const bar = useRef<HTMLDivElement>(null);
   const [more, setMore] = useState("");
+  const wrap = useRef<HTMLDivElement>(null);
+  useStuck(wrap);
   useSlidingMark(bar, props.view);
   const measure = (): void => {
     const el = bar.current;
@@ -59,27 +101,29 @@ export function TabBar(props: {
     measure();
   }, [props.view]);
   return (
-    <div
-      ref={bar}
-      class="ot-tabbar otl-tabs"
-      role="group"
-      aria-label="Section"
-      data-more={more}
-      onScroll={measure}
-    >
-      {props.tabs.map((tab) => (
-        <button
-          key={tab.id}
-          type="button"
-          aria-pressed={!moreOn && props.view === tab.id}
-          onClick={() => props.onPick(tab.id)}
-        >
-          {tab.short ?? tab.label}
+    <div ref={wrap} class="otl-stick">
+      <div
+        ref={bar}
+        class="ot-tabbar otl-tabs"
+        role="group"
+        aria-label="Section"
+        data-more={more}
+        onScroll={measure}
+      >
+        {props.tabs.map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            aria-pressed={!moreOn && props.view === tab.id}
+            onClick={() => props.onPick(tab.id)}
+          >
+            {tab.short ?? tab.label}
+          </button>
+        ))}
+        <button type="button" aria-pressed={moreOn} onClick={() => props.onPick(MORE_ID)}>
+          More
         </button>
-      ))}
-      <button type="button" aria-pressed={moreOn} onClick={() => props.onPick(MORE_ID)}>
-        More
-      </button>
+      </div>
     </div>
   );
 }
