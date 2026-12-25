@@ -198,7 +198,9 @@ class WhatIfOut(DomainModel):
     )
 
     @classmethod
-    def of(cls, w: WhatIf) -> WhatIfOut:
+    def of(cls, w: WhatIf, extras: Sequence[tuple[int, bool]] = ()) -> WhatIfOut:
+        """``extras``: the draft picks and the waiver money of each trade, when known."""
+        extras = extras or [(0, False)] * len(w.trades)
         return cls(
             teams=list(w.teams),
             trades=[
@@ -208,10 +210,10 @@ class WhatIfOut(DomainModel):
                         WhatIfSideOut(team=s.team, gets=list(s.gets), gives=list(s.gives))
                         for s in t.sides
                     ],
-                    picks=t.picks,
-                    money=t.money,
+                    picks=picks,
+                    money=money,
                 )
-                for t in w.trades
+                for t, (picks, money) in zip(w.trades, extras, strict=True)
             ],
             games=[
                 WhatIfGameOut(week=g.week, home=g.home, away=g.away,
@@ -492,7 +494,8 @@ class TransactionCard(DomainModel):
             team_names={str(k): v for k, v in card.team_names.items()},
             read_at=read_at,
             luck=None if card.luck is None else LuckOut.of(card.luck),
-            whatif=None if card.whatif is None else WhatIfOut.of(card.whatif),
+            whatif=None if card.whatif is None
+            else WhatIfOut.of(card.whatif, card.whatif_extras),
             regret=None if card.regret is None else RegretOut.of(card.regret),
         )  # fmt: skip
 

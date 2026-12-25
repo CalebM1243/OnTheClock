@@ -25,7 +25,7 @@ from ontheclock.domain.enums import Position
 from ontheclock.inseason.seasons import LeagueKindCode, LeagueSeason
 from ontheclock.luck.compute import Standing, luck_of
 from ontheclock.transactions.draft import DraftCard, grade_draft, picks_of
-from ontheclock.transactions.extras import extras_of
+from ontheclock.transactions.extras import beside_players, extras_of
 from ontheclock.transactions.grade import grade_season
 from ontheclock.transactions.regret import regret_of
 from ontheclock.transactions.report import Card, card_of
@@ -210,9 +210,7 @@ class TransactionService:
 
         schedule = sleeper_schedule(league_season)
         extras = extras_of(league_season)
-        whatif = await asyncio.to_thread(
-            whatif_of, data, moves_in, schedule, names, None, extras.money
-        )
+        whatif = await asyncio.to_thread(whatif_of, data, moves_in, schedule, names)
         regret = await asyncio.to_thread(regret_of, data, names, schedule, None, about)
         if league_season.best_ball:
             regret = replace(regret, best_ball=True)
@@ -231,7 +229,11 @@ class TransactionService:
             regret=regret,
             extras=extras,
         )
-        return replace(card, trades_closed=trades_closed(league, upto))
+        return replace(
+            card,
+            trades_closed=trades_closed(league, upto),
+            whatif_extras=beside_players(moves_in, extras.money),
+        )
 
     async def _week(self, league_id: str, kind: str, number: int, league: Any, state: Any) -> Any:
         return await read_week(

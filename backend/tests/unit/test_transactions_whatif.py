@@ -2,12 +2,9 @@
 
 from __future__ import annotations
 
-from dataclasses import replace
-
 import pytest
 
 from ontheclock.domain.enums import Position, RosterSlot
-from ontheclock.transactions.extras import move_key
 from ontheclock.transactions.grade import Move, MoveKind, SeasonData, Side
 from ontheclock.transactions.whatif import (
     MAX_TRADES_PER_WEEK,
@@ -153,17 +150,6 @@ def test_a_matchup_of_three_teams_is_skipped() -> None:
         playoff_teams=None,
     )
     assert [(g.home, g.away) for g in s.games] == [(4, 5)]
-
-
-def test_a_trade_says_what_changed_hands_besides_players() -> None:
-    games = schedule(Game(2, 1, 2, 28.0, 14.0))
-    plain = whatif_of(three_for_one(), [trade(1)], games, {})
-    picks = replace(trade(1), picks=2)
-    both = whatif_of(three_for_one(), [picks], games, {}, money=frozenset({move_key(picks)}))
-    assert plain is not None
-    assert (plain.trades[0].picks, plain.trades[0].money) == (0, False)
-    assert both is not None
-    assert (both.trades[0].picks, both.trades[0].money) == (2, True)
 
 
 def test_a_three_team_trade_is_left_out() -> None:

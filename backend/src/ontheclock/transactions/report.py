@@ -77,6 +77,9 @@ class Card:
     """Completed trades with no grade (picks or money only, or three teams or more)."""
     trades_closed: bool = False
     """The league allows no (more) trades this season, as far as the platform says."""
+    whatif_extras: tuple[tuple[int, bool], ...] = ()
+    """What changed hands besides players in each of the what-if's trades: draft picks,
+    and whether waiver money did. Empty where the platform doesn't say."""
 
 
 def card_of(

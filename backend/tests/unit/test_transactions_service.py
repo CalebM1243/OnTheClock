@@ -8,6 +8,7 @@ from typing import Any
 import pytest
 
 from ontheclock.adapters.errors import NotFoundError, UnexpectedPayloadError
+from ontheclock.api.transactions import TransactionCard
 from ontheclock.transactions.report import Card
 from ontheclock.transactions.service import TransactionService, TransactionsNotReadyError
 
@@ -363,6 +364,9 @@ def test_picks_and_waiver_money_are_on_the_move_and_ungraded_trades_are_counted(
     ]
     card = asyncio.run(_service(_Client(answers)).report(LEAGUE))
     assert [(m.picks, m.money) for m in card.moves] == [(2, True)]
+    whatif = TransactionCard.of(card).whatif
+    assert whatif is not None
+    assert [(t.picks, t.money) for t in whatif.trades] == [(2, True)]
     assert card.ungraded_trades == 2
 
 
@@ -371,6 +375,9 @@ def test_a_plain_trade_has_no_extras() -> None:
     answers[f"/league/{LEAGUE}/transactions/2"] = [_traded({"star": 1}, {"star": 2})]
     card = asyncio.run(_service(_Client(answers)).report(LEAGUE))
     assert [(m.picks, m.money) for m in card.moves] == [(0, False)]
+    whatif = TransactionCard.of(card).whatif
+    assert whatif is not None
+    assert [(t.picks, t.money) for t in whatif.trades] == [(0, False)]
     assert card.ungraded_trades == 0
 
 
