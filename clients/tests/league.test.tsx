@@ -283,19 +283,19 @@ describe("LeagueApp", () => {
     const { calls, fetch } = server();
     app(new Store(), fetch);
     expect(screen.getByLabelText("Your Sleeper username")).toBeTruthy();
-    expect(screen.getByLabelText("Or paste a league link")).toBeTruthy();
+    expect(screen.getByLabelText("Sleeper league link or number")).toBeTruthy();
     expect(calls).toEqual([]);
   });
 
   it("refuses a bad league or username without asking the server", () => {
     const { calls, fetch } = server();
     app(new Store(), fetch);
-    fireEvent.input(screen.getByLabelText("Or paste a league link"), {
+    fireEvent.input(screen.getByLabelText("Sleeper league link or number"), {
       target: { value: "not a league" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Use this league" }));
     expect(screen.getByRole("alert").textContent).toContain("league link");
-    fireEvent.input(screen.getByLabelText("Or paste a league link"), {
+    fireEvent.input(screen.getByLabelText("Sleeper league link or number"), {
       target: { value: LEAGUE },
     });
     fireEvent.click(screen.getByRole("button", { name: "Use this league" }));
@@ -318,14 +318,16 @@ describe("LeagueApp", () => {
     fireEvent.click(button);
     expect(button.getAttribute("aria-expanded")).toBe("true");
     expect(screen.getByLabelText("Your Sleeper username")).toBeTruthy();
-    expect(screen.getByLabelText("Or paste a league link")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "ESPN" }));
-    expect(screen.getByRole("button", { name: "Sleeper" })).toBeTruthy();
+    expect(screen.getByLabelText("Sleeper league link or number")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /^ESPN/ }));
+    expect(screen.getByRole("button", { name: /^Sleeper/ })).toBeTruthy();
   });
 
   it("fades the edge of the section buttons while more are past it", async () => {
     const { fetch } = server();
-    app(new Store(), fetch);
+    const store = new Store();
+    saveChoice(store, { leagueId: LEAGUE, username: "me", name: "Test league" });
+    app(store, fetch);
     const bar = screen.getByRole("group", { name: "Section" });
     const names = [...bar.querySelectorAll("button")].map((b) => b.textContent);
     expect(names).toEqual(["This week", "Lineup", "Waivers", "Trades", "More"]);
@@ -346,7 +348,7 @@ describe("LeagueApp", () => {
     const store = new Store();
     const { calls, fetch } = server();
     app(store, fetch);
-    fireEvent.input(screen.getByLabelText("Or paste a league link"), {
+    fireEvent.input(screen.getByLabelText("Sleeper league link or number"), {
       target: { value: `https://sleeper.com/leagues/${LEAGUE}/team` },
     });
     fireEvent.input(screen.getByLabelText("Your Sleeper username"), {
@@ -699,13 +701,14 @@ describe("ESPN leagues", () => {
         tabHistory={startOn("waivers")}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "ESPN" }));
+    fireEvent.click(screen.getByRole("button", { name: /^ESPN/ }));
   }
 
-  it("lists the leagues the extension sent and shows the newest one's moves", async () => {
+  it("lists the leagues the extension sent and shows the chosen one's moves", async () => {
     const store = new Store();
     const { calls, fetch } = espnServer();
     espnApp(store, fetch);
+    fireEvent.click(await screen.findByRole("button", { name: /^League 1249989 \(2026\)/ }));
     await waitFor(() => screen.getByText("Week 6 waiver moves"));
     expect(calls).toContain("https://x.test/api/v1/espn/leagues/1249989/waivers");
     expect(screen.getByText(/last time this league was open on ESPN/).textContent).toContain(
@@ -714,7 +717,7 @@ describe("ESPN leagues", () => {
     expect(store.getItem("ontheclock.league.platform.v1")).toBe("espn");
     expect(await screen.findByText("League 1249989 (2026)")).toBeTruthy(); // on top, in the bar
     fireEvent.click(screen.getByRole("button", { name: "Switch league" }));
-    fireEvent.click(await screen.findByRole("button", { name: "League 1754697 (2026)" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^League 1754697 \(2026\)/ }));
     await waitFor(() => screen.getByText(/No ESPN read of this league yet/));
     expect(screen.getByText("League 1754697 (2026)")).toBeTruthy();
     expect(store.getItem("ontheclock.league.espn.v1")).toBe("1754697");
@@ -736,11 +739,12 @@ describe("ESPN leagues", () => {
           })
         : fetch(url, init);
     espnApp(new Store(), named);
+    fireEvent.click(await screen.findByRole("button", { name: /^Sunday League \(2026\)/ }));
     expect(await screen.findByText("Sunday League")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Switch league" }));
-    expect(await screen.findByRole("button", { name: "Sunday League (2026)" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: /^Sunday League \(2026\)/ })).toBeTruthy();
     // The stand-in name says no more than our own words, so those stay.
-    expect(screen.getByRole("button", { name: "League 1754697 (2026)" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^League 1754697 \(2026\)/ })).toBeTruthy();
   });
 
   it("lists a finished league whose waivers read is gone, so its tabs answer plainly", async () => {
@@ -765,7 +769,10 @@ describe("ESPN leagues", () => {
   it("explains how to send a league when there is none", async () => {
     const { fetch } = espnServer([]);
     espnApp(new Store(), fetch);
-    await waitFor(() => screen.getByText("No ESPN league yet"));
+    await screen.findByText("Open your league on ESPN");
+    expect(screen.getByRole("link", { name: "Get the extension" }).getAttribute("href")).toBe(
+      "/app/extension/",
+    );
     expect(screen.queryByRole("list", { name: "Your ESPN leagues" })).toBeNull();
   });
 
@@ -781,7 +788,7 @@ describe("ESPN leagues", () => {
   it("remembers that a league was listed, for the day its read expires", async () => {
     const store = new Store();
     espnApp(store, espnServer().fetch);
-    await waitFor(() => screen.getByText("Week 6 waiver moves"));
+    await screen.findByRole("list", { name: "Your ESPN leagues" });
     expect(espnLeagueWasKnown(store, TOKEN)).toBe(true);
     expect(espnLeagueWasKnown(store, "another-account-key-000")).toBe(false);
   });
@@ -791,7 +798,7 @@ describe("ESPN leagues", () => {
     markSeen(store, "another-account-key-000");
     const { fetch } = espnServer([]);
     espnApp(store, fetch);
-    await waitFor(() => screen.getByText("No ESPN league yet"));
+    await screen.findByText("Open your league on ESPN");
     expect(screen.queryByText("The last ESPN read has expired")).toBeNull();
   });
 
@@ -806,7 +813,7 @@ describe("ESPN leagues", () => {
         tabHistory={startOn("waivers")}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "ESPN" }));
+    fireEvent.click(screen.getByRole("button", { name: /^ESPN/ }));
     await waitFor(() => screen.getByLabelText("Access key"));
     const odd = await loadEspnLeagues(
       espnServer([{ leagueId: "../x", season: 2026, readAt: "" }]).fetch,

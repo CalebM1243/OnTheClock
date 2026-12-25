@@ -131,7 +131,7 @@ describe("the Practice page carrying a followed draft over", () => {
   it("says why when the draft can't be carried over, and offers another try", async () => {
     const { fetch, calls } = server({ status: 404, body: { detail: "that draft is not open" } });
     const carried = open(memory(), fetch, `?from=${FEED}&slot=3`);
-    await screen.findByText(/isn't following that draft any more/);
+    await screen.findByText(/aren't following that draft any more/);
     expect(carried).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(calls.filter((c) => c.url.endsWith("/from-draft"))).toHaveLength(2));
@@ -198,7 +198,7 @@ describe("the ask is used once, and never mixes up another draft's settings", ()
     const { fetch } = server({ status: 401, body: { detail: "no" } });
     open(memory(), fetch, `?from=${FEED}&slot=3`);
     await waitFor(() => expect(document.querySelector('input[type="password"]')).not.toBeNull());
-    expect(screen.queryByText(/isn't following that draft/)).toBeNull();
+    expect(screen.queryByText(/aren't following that draft/)).toBeNull();
     expect(screen.queryByText(/Carrying over/)).toBeNull();
     expect(screen.queryByText("no")).toBeNull(); // the server's words are not shown
     expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();

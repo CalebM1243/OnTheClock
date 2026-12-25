@@ -4,6 +4,7 @@ import { useEffect, useState } from "preact/hooks";
 
 import type { WaiverAdvice, WaiverAlert, WaiverPlayer } from "../core/api.gen";
 import type { TextStore } from "../dashboard/remembered";
+import { Icon } from "../site/Icon";
 import { Pic } from "./pics";
 import {
   actionText,
@@ -32,6 +33,8 @@ export function AlertsSection(props: {
   readonly now: number;
   readonly label: (player: WaiverPlayer) => string;
   readonly onOpenTab?: ((id: string) => void) | undefined;
+  /** What else was checked and needs nothing, said in the same card. */
+  readonly also?: string | null;
 }): JSX.Element {
   const { label, onOpenTab } = props;
   const { advice, seen } = props;
@@ -51,39 +54,66 @@ export function AlertsSection(props: {
   }, [advice, storage, key]);
   const back = cleared(advice, before);
   const fresh = advice.alerts.filter((a) => isNew(a, before)).length + back.length;
+  const also = props.also ?? null;
+  if (advice.alerts.length === 0 && back.length === 0) {
+    return (
+      <Checked
+        lines={[
+          "No injury news on your roster, and no rising free agent worth a claim.",
+          ...(also === null ? [] : [also]),
+        ]}
+      />
+    );
+  }
   return (
     <section class="ots-card otl-alerts" aria-labelledby="otl-alerts-title">
       <h2 id="otl-alerts-title">
         News alerts{" "}
         {fresh > 0 && <span class="otl-new-count">{fresh} new since your last visit</span>}
       </h2>
-      {advice.alerts.length === 0 && back.length === 0 ? (
-        <p>No injury news on your roster, and no rising free agent worth a claim.</p>
-      ) : (
-        <ul class="otl-moves">
-          {advice.alerts.map((alert) => (
-            <AlertItem
-              key={alert.player.playerId}
-              alert={alert}
-              fresh={isNew(alert, before)}
-              label={label}
-              benched={!advice.starters.includes(alert.player.playerId)}
-              hasMoves={advice.moves.length > 0}
-              onOpenTab={onOpenTab}
-            />
-          ))}
-          {back.map((p) => (
-            <li key={p.playerId} class="otl-move otl-alert otl-alert-back">
-              <strong>
-                <Pic player={p} />
-                {label(p)}
-              </strong>
-              <span class="otl-tag otl-tag-new">New</span>
-              <span class="otl-why">No longer on the injury report: back to a full week.</span>
-            </li>
-          ))}
-        </ul>
-      )}
+      <ul class="otl-moves">
+        {advice.alerts.map((alert) => (
+          <AlertItem
+            key={alert.player.playerId}
+            alert={alert}
+            fresh={isNew(alert, before)}
+            label={label}
+            benched={!advice.starters.includes(alert.player.playerId)}
+            hasMoves={advice.moves.length > 0}
+            onOpenTab={onOpenTab}
+          />
+        ))}
+        {back.map((p) => (
+          <li key={p.playerId} class="otl-move otl-alert otl-alert-back">
+            <strong>
+              <Pic player={p} />
+              {label(p)}
+            </strong>
+            <span class="otl-tag otl-tag-new">New</span>
+            <span class="otl-why">No longer on the injury report: back to a full week.</span>
+          </li>
+        ))}
+      </ul>
+      {also !== null && <p class="otl-note">{also}</p>}
+    </section>
+  );
+}
+
+/** What was looked at and needs nothing, one ticked line each. */
+function Checked(props: { readonly lines: readonly string[] }): JSX.Element {
+  return (
+    <section class="ots-card otl-alerts" aria-labelledby="otl-alerts-title">
+      <h2 id="otl-alerts-title">Also checked</h2>
+      <ul class="otl-checked">
+        {props.lines.map((line) => (
+          <li key={line}>
+            <span aria-hidden="true">
+              <Icon name="check" />
+            </span>
+            {line}
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }
@@ -102,8 +132,10 @@ function AlertItem(props: {
     <li class={`otl-move otl-alert otl-alert-${alert.kind}`}>
       <strong>
         <Pic player={alert.player} />
-        {label(alert.player)} <span class="otl-tag">{status}</span>
-        {fresh && <span class="otl-tag otl-tag-new">New</span>}
+        <span>
+          {label(alert.player)} <span class="otl-tag">{status}</span>{" "}
+          {fresh && <span class="otl-tag otl-tag-new">New</span>}
+        </span>
       </strong>
       <span class="otl-gain" data-none={alert.pointsAtStake < 0.05}>
         {onLineupTab(alert) && alert.pointsAtStake < 0.05 ? "In your lineup" : stakeText(alert)}
@@ -156,6 +188,9 @@ export const ALERTS_CSS = `
 .otl-alert .otl-gain[data-none="true"] { color: var(--ot-muted); font-weight: 600; }
 /* Side by side on a phone, a long verdict squeezes the player name onto three lines. */
 @media (max-width: 480px) { .otl-alert .otl-gain { grid-column: 1 / -1; text-align: left; } }
+.otl-alert > strong { display: flex; align-items: center; }
+.otl-alert > strong .op-lead { flex: none; }
+.otl-alert > strong .otl-tag { margin-left: 0; }
 .otl-tag { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: var(--ot-radius-sm); background: var(--ot-raised); color: var(--ot-text-2); font-size: var(--ot-text-xs); font-weight: 600; vertical-align: middle; }
 .otl-tag-new { background: var(--ot-accent); color: var(--ot-accent-ink); }
 `;

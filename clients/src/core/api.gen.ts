@@ -917,6 +917,7 @@ export interface LineupOut {
   readonly oddsIfTheyFix: number | null;
   readonly oddsSet: number | null;
   readonly opponent: string | null;
+  readonly opponentId?: string;
   readonly opponentPoints: number | null;
   readonly pointsBest: number;
   readonly pointsSet: number;
@@ -925,6 +926,7 @@ export interface LineupOut {
   readonly startersKnown: boolean;
   readonly survive?: LineupSurviveOut;
   readonly team: string;
+  readonly teamId?: string;
   readonly upside: LineupUpsideOut | null;
   readonly week: number;
   readonly weeklySource: string;
@@ -1389,7 +1391,9 @@ export interface ReadPlayer {
 export interface RecentPickOut {
   readonly isYou: boolean;
   readonly name: string;
+  readonly nflTeam: string | null;
   readonly pickNo: number;
+  readonly playerId: string | null;
   readonly position: string | null;
   readonly price: number | null;
   readonly round: number;

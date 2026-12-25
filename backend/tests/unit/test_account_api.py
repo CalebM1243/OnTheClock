@@ -133,28 +133,28 @@ def test_an_account_sees_what_is_kept_about_it(
             "what": "Apps connected to your account (Claude), and your saved Sleeper username",
             "count": 0,
         },
-        {"what": "Past drafts you rewound against the advice (server memory only)", "count": 0},
+        {"what": "Past drafts you rewound against the advice", "count": 0},
         {"what": "Your last ESPN league page reads, encrypted (kept up to two weeks)", "count": 0},
-        {"what": "ESPN leagues read for lineup advice (server memory only)", "count": 0},
-        {"what": "ESPN drafts being followed live (server memory only)", "count": 0},
-        {"what": "ESPN league playoff odds by week (server memory only)", "count": 0},
+        {"what": "ESPN leagues read for lineup advice", "count": 0},
+        {"what": "ESPN drafts being followed live", "count": 0},
+        {"what": "ESPN league playoff odds by week", "count": 0},
         {
-            "what": "ESPN league weekly team points for the power rankings (server memory only)",
+            "what": "ESPN league weekly team points for the power rankings",
             "count": 0,
         },
-        {"what": "ESPN league head-to-head records (server memory only)", "count": 0},
-        {"what": "ESPN leagues' scouting reports (server memory only)", "count": 0},
+        {"what": "ESPN league head-to-head records", "count": 0},
+        {"what": "ESPN leagues' scouting reports", "count": 0},
         {"what": "Weekly copies of ESPN's player projections from your league reads", "count": 0},
-        {"what": "ESPN leagues read for the trade analyzer (server memory only)", "count": 0},
+        {"what": "ESPN leagues read for the trade analyzer", "count": 0},
         {
-            "what": "ESPN league trades and pickups graded (server memory only)",
+            "what": "ESPN league trades and pickups graded",
             "count": 0,
         },
-        {"what": "ESPN leagues read for waiver advice (server memory only)", "count": 2},
+        {"what": "ESPN leagues read for waiver advice", "count": 2},
         {"what": "Past league drafts your extension sent, without names or ids", "count": 0},
         {"what": "Phone alerts: your phones and the leagues you turned on, encrypted", "count": 0},
-        {"what": "Practice drafts being held (server memory only)", "count": 0},
-        {"what": "ESPN leagues sent for practice drafts (server memory only)", "count": 0},
+        {"what": "Practice drafts being held", "count": 0},
+        {"what": "ESPN leagues sent for practice drafts", "count": 0},
         {"what": "Trade ideas you marked as offered or not interested", "count": 0},
         {"what": "Yahoo drafts being followed live (server memory only)", "count": 0},
     ]
@@ -203,9 +203,7 @@ def test_deleting_removes_the_account_and_what_is_kept_for_it_only(
     assert answer.json() == {
         "sessionsEnded": 0,
         "inviteRemoved": False,
-        "removed": [
-            {"what": "ESPN leagues read for waiver advice (server memory only)", "count": 1}
-        ],
+        "removed": [{"what": "ESPN leagues read for waiver advice", "count": 1}],
     }
     assert api.get(ACCOUNT, headers=_bearer(keys["jake"])).status_code == 401
     assert _espn(app).leagues(caller_key(jake)) == []
@@ -363,11 +361,11 @@ def test_deleting_ends_the_accounts_live_espn_drafts_only(
     feeds = FakeFeeds([jake, jake, sam])
     app.state.espn_feeds = feeds
     kept = api.get(ACCOUNT, headers=_bearer(keys["jake"])).json()["kept"]
-    assert {"what": "ESPN drafts being followed live (server memory only)", "count": 2} in kept
+    assert {"what": "ESPN drafts being followed live", "count": 2} in kept
     answer = _delete(api, "jake", _bearer(keys["jake"]))
     assert answer.status_code == 200
     assert {
-        "what": "ESPN drafts being followed live (server memory only)",
+        "what": "ESPN drafts being followed live",
         "count": 2,
     } in answer.json()["removed"]
     assert feeds.clients == [sam]
@@ -391,7 +389,7 @@ def test_what_is_stored_between_the_first_drop_and_the_delete_is_dropped_too(
     assert answer.status_code == 200
     assert _espn(app).leagues(caller_key(jake)) == []
     assert {
-        "what": "ESPN leagues read for waiver advice (server memory only)",
+        "what": "ESPN leagues read for waiver advice",
         "count": 1,
     } in answer.json()["removed"]
 

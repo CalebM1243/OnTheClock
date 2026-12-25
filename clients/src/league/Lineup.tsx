@@ -5,6 +5,8 @@
  * survive the week instead, and every living team's risk. The odds are estimates from
  * projections, and nothing here ever changes a lineup on the platform.
  */
+import { Problem } from "../site/Problem";
+import { Icon } from "../site/Icon";
 import { GoLink, type Go } from "./GoLink";
 import type { JSX } from "preact";
 import { createContext } from "preact";
@@ -188,16 +190,7 @@ export function Lineup(props: LineupProps): JSX.Element {
       />
     );
   if (loaded.kind !== "ok") {
-    return (
-      <div class="ots-status">
-        <p class="otd-problem" role="alert">
-          {loaded.message}
-        </p>
-        <button type="button" class="ot-btn" onClick={again}>
-          Try again
-        </button>
-      </div>
-    );
+    return <Problem page what="your lineup" message={loaded.message} onRetry={again} />;
   }
   const { onOpenTab } = props;
   const open = onOpenTab === undefined ? undefined : (): void => onOpenTab("waivers");
@@ -285,7 +278,9 @@ function Swap(props: {
         at === null ? (
           ""
         ) : (
-          <span class="otl-by-when">Do this before {dayAndTime(at, Date.now())}.</span>
+          <span class="otl-by-when">
+            <Icon name="clock" size={14} /> Do this before {dayAndTime(at, Date.now())}.
+          </span>
         ),
       ]}
       points={pointsChange(swap.pointsChange)}
@@ -538,6 +533,7 @@ function AboutLineup(props: {
       <Sure lineup={lineup} lateBid={null} platform={props.platform} always />
       <ReadAt lineup={lineup} platform={props.platform} />
       {source !== "" && <p>{source}</p>}
+      {lineup.closeCalls.length === 0 && noRiskText(lineup) !== null && <p>{noRiskText(lineup)}</p>}
       {lineup.changes.length > 1 && lineup.changes.some((swap) => swap.moves.length > 0) && (
         <p>Each change is worked out on its own. The lineup below shows where everyone ends up.</p>
       )}
@@ -649,10 +645,15 @@ function ToDo(props: { readonly lineup: LineupOut; readonly go?: Go }): JSX.Elem
       {holes.length > 0 && changes.length === 0 && <GoLink go={props.go} what="lineup" />}
       <AutoSubs lineup={props.lineup} />
       {startersKnown && holes.length === 0 && changes.length === 0 && (
-        <p class="ots-card">
-          {props.lineup.fine
-            ? "Your lineup is fine. Changing it would add too few points to matter; see Close calls."
-            : "Your set lineup already has the most projected points."}
+        <p class="ots-card otl-fine">
+          <span class="otl-fine-mark" aria-hidden="true">
+            <Icon name="check" />
+          </span>
+          <span>
+            {props.lineup.fine
+              ? "Your lineup is fine. Changing it would add too few points to matter; see Close calls."
+              : "Your set lineup already has the most projected points."}
+          </span>
         </p>
       )}
     </>
@@ -691,24 +692,25 @@ function AutoSubs(props: { readonly lineup: LineupOut }): JSX.Element | null {
 
 /** No riskier pick. With a lineup called fine, the best one isn't the set one, so no
  * claim that it is also the best chance. */
-function NoRisk(props: { readonly fine: boolean; readonly goal: Goal }): JSX.Element {
-  const aim = props.goal === "survival" ? "survive" : "win";
-  return (
-    <p class="ots-card">
-      No riskier pick helps this week
-      {!props.fine && `: the best projected lineup is also your best chance to ${aim}`}.
-    </p>
-  );
+function noRiskText(lineup: LineupOut): string | null {
+  if (lineup.upside !== null || lineup.best.length === 0 || !hasOdds(lineup)) return null;
+  const aim = goalOf(lineup) === "survival" ? "survive" : "win";
+  return lineup.fine
+    ? "No riskier pick helps this week."
+    : `No riskier pick helps this week: the best projected lineup is also your best chance to ${aim}.`;
+}
+
+/** Whether there is a chance to win, or teams left to outlast. */
+function hasOdds(lineup: LineupOut): boolean {
+  return lineup.survive ? lineup.survive.teamsLeft > 1 : lineup.oddsBest !== null;
 }
 
 function Risk(props: { readonly lineup: LineupOut }): JSX.Element | null {
-  const { upside, oddsBest, survive } = props.lineup;
+  const { upside } = props.lineup;
   const board = props.lineup.live ?? null;
   const standing = board === null ? null : standingText(board);
   const goal = goalOf(props.lineup);
-  const alone = survive ? survive.teamsLeft < 2 : false;
-  if ((!survive && oddsBest === null) || alone) return null;
-  if (upside === null) return <NoRisk fine={props.lineup.fine} goal={goal} />;
+  if (upside === null || !hasOdds(props.lineup)) return null;
   return (
     <section class="ots-card" aria-labelledby="otl-lineup-upside">
       <h2 id="otl-lineup-upside">
@@ -755,6 +757,7 @@ export function LineupView(props: {
       ? undefined
       : { platform: props.platform, leagueId: props.leagueId };
   const out = lineup.best.length === 0;
+  const busy = lineup.holes.length + lineup.changes.length > 0;
   return (
     <div class="otl-lineup" data-wide={!out}>
       {props.notice}
@@ -766,6 +769,12 @@ export function LineupView(props: {
       {!out && (
         <div class="otl-lineup-right">
           <BestLineup lineup={lineup} />
+          {busy && <Lower lineup={lineup} />}
+        </div>
+      )}
+      {/* With nothing to change, the left column has the room. */}
+      {!out && !busy && (
+        <div class="otl-lineup-low">
           <Lower lineup={lineup} />
         </div>
       )}
@@ -818,6 +827,7 @@ function BestLineup(props: { readonly lineup: LineupOut }): JSX.Element {
 function Lower(props: { readonly lineup: LineupOut }): JSX.Element {
   const { lineup } = props;
   const { survive } = lineup;
+  const noRisk = noRiskText(lineup);
   return (
     <>
       {lineup.closeCalls.length > 0 && (
@@ -835,6 +845,7 @@ function Lower(props: { readonly lineup: LineupOut }): JSX.Element {
               </li>
             ))}
           </ul>
+          {noRisk !== null && <p class="otl-note">{noRisk}</p>}
         </section>
       )}
       <Risk lineup={lineup} />

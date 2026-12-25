@@ -3,10 +3,10 @@
  * and what the page remembers of the league's format. No browser globals here: the
  * page passes its own `fetch` and storage.
  */
-import { hostAnswered, SERVER_OFF } from "../core/host-answer";
+import { readableDetail } from "../site/problem-words";
+import { ask, noAnswerProblem, unanswered } from "../core/ask";
+import { BAD_ANSWER, NEEDS_HTTPS, errorText } from "../core/words";
 import type { FoundPlayer, KeeperPlanOut, LeagueReadOut } from "../core/api.gen";
-import { checkServerUrl } from "../core/server-url";
-import { NEEDS_HTTPS } from "../stats/load";
 import { allFlexOf, benchOf, hasKicker, lineupOf, type LeagueSetup } from "../site/league-setup";
 
 export type KeepersFetch = (
@@ -71,7 +71,7 @@ export interface Candidate {
   readonly cost: string;
 }
 
-const UNEXPECTED = "The server's answer wasn't what this page expects.";
+const UNEXPECTED = BAD_ANSWER;
 
 function failure(status: number, sent: string, detail: string | null): Failure {
   switch (status) {
@@ -82,11 +82,11 @@ function failure(status: number, sent: string, detail: string | null): Failure {
     case 422:
     case 502:
     case 503:
-      return { kind: "problem", message: detail ?? `The server answered ${status}.` };
+      return { kind: "problem", message: readableDetail(status, detail) ?? errorText(status) };
     case 429:
       return { kind: "problem", message: "Too many tries from here. Wait a minute." };
     default:
-      return { kind: "problem", message: `The server answered ${status}. Try again soon.` };
+      return { kind: "problem", message: errorText(status) };
   }
 }
 
@@ -107,32 +107,25 @@ async function call<T>(
   body: unknown,
   looks: (value: unknown) => value is T,
 ): Promise<Loaded<T>> {
-  const secure = checkServerUrl(baseUrl).ok;
-  const headers: Record<string, string> = { Accept: "application/json" };
-  if (token !== "" && secure) headers.Authorization = `Bearer ${token}`;
-  if (body !== undefined) headers["Content-Type"] = "application/json";
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), LOAD_TIMEOUT_MS);
-  try {
-    const init = { headers, signal: controller.signal, credentials: "same-origin" as const };
-    const answer = await fetchFn(
-      `${baseUrl}${path}`,
-      body === undefined ? init : { ...init, method: "POST", body: JSON.stringify(body) },
-    );
-    if (await hostAnswered(answer)) return { kind: "problem", message: SERVER_OFF };
-    if (answer.status !== 200) {
-      const failed = failure(answer.status, secure ? token : "", await detailOf(answer));
-      return failed.kind === "needs-key" && !secure
-        ? { kind: "problem", message: NEEDS_HTTPS }
-        : failed;
-    }
-    const value = await answer.json();
-    return looks(value) ? { kind: "ok", value } : { kind: "problem", message: UNEXPECTED };
-  } catch {
-    return { kind: "problem", message: "Couldn't reach the server. Try again in a moment." };
-  } finally {
-    clearTimeout(timer);
-  }
+  const got = await ask(
+    fetchFn,
+    baseUrl,
+    token,
+    path,
+    body === undefined ? {} : { method: "POST", body: JSON.stringify(body) },
+    LOAD_TIMEOUT_MS,
+    async (answer, { secure, sent }): Promise<Loaded<T>> => {
+      if (answer.status !== 200) {
+        const failed = failure(answer.status, sent, await detailOf(answer));
+        return failed.kind === "needs-key" && !secure
+          ? { kind: "problem", message: NEEDS_HTTPS }
+          : failed;
+      }
+      const value = await answer.json();
+      return looks(value) ? { kind: "ok", value } : { kind: "problem", message: UNEXPECTED };
+    },
+  );
+  return unanswered(got) ? noAnswerProblem(got) : got;
 }
 
 /** The league format and candidates as the server's request. A snake candidate costs a

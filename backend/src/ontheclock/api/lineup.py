@@ -193,6 +193,9 @@ class LineupOut(DomainModel):
     week: int
     team: str
     opponent: str | None
+    team_id: str = Field(default="", exclude_if=lambda v: not v, json_schema_extra=OMITTED)
+    opponent_id: str = Field(default="", exclude_if=lambda v: not v, json_schema_extra=OMITTED)
+    """The platform's team numbers, so each team wears the same disc on every page."""
     no_odds: str | None
     notes: list[str]
     starters_known: bool
@@ -335,6 +338,8 @@ def lineup_out(week: LineupWeek, kickoffs: Mapping[str, datetime] | None = None)
         week=week.week,
         team=week.mine.label,
         opponent=None if week.opponent is None else week.opponent.label,
+        team_id=week.mine.team_id,
+        opponent_id="" if week.opponent is None else week.opponent.team_id,
         no_odds=week.no_odds,
         notes=[
             *advice.notes,

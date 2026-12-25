@@ -26,6 +26,8 @@ export interface Luck {
 /** A draft pick's real points against what its draft slot usually returns. */
 export interface DraftPickResult {
   readonly team: string;
+  /** The team's number in the league. */
+  readonly teamNo?: number;
   readonly player: string;
   readonly round: number;
   /** Season points above (positive) or below (negative) the slot's expectation. */
@@ -48,6 +50,8 @@ export interface Award {
   readonly title: string;
   readonly tone: AwardTone;
   readonly winner: string;
+  /** The winner's number in the league, when known: it picks the disc's color. */
+  readonly team?: number;
   readonly stat: string;
   readonly detail: string;
 }
@@ -84,6 +88,7 @@ function bestTrade(week: number | undefined, side: Side | undefined, name: Namer
     title: "Best trade",
     tone: "gold",
     winner: name(side.team),
+    team: side.team,
     stat: signed(side.gain, "pts"),
     detail: `Week ${week}: got ${side.gets.join(", ")} for ${side.gives.join(", ")}.`,
   };
@@ -96,6 +101,7 @@ function worstTrade(week: number | undefined, side: Side | undefined, name: Name
     title: "Worst trade",
     tone: "red",
     winner: name(side.team),
+    team: side.team,
     stat: signed(side.gain, "pts"),
     detail: `Week ${week}: got ${side.gets.join(", ") || "nothing"} for ${side.gives.join(", ") || "nothing"}.`,
   };
@@ -113,6 +119,7 @@ function pickupAward(card: TransactionCard, name: Namer): Maybe {
     title: "Best waiver pickup",
     tone: "green",
     winner: name(side.team),
+    team: side.team,
     stat: signed(pick.swing, "pts"),
     detail: `Week ${pick.week}: picked up ${side.gets.join(", ") || "a player"}.`,
   };
@@ -128,6 +135,7 @@ function marketAwards(card: TransactionCard, name: Namer): Maybe[] {
           title: "Played the market best",
           tone: "blue",
           winner: name(market.team),
+          team: market.team,
           stat: signed(market.total, "pts"),
           detail: `${market.moves} moves, trades and pickups together.`,
         }
@@ -138,6 +146,7 @@ function marketAwards(card: TransactionCard, name: Namer): Maybe[] {
           title: "Most active manager",
           tone: "violet",
           winner: name(busy.team),
+          team: busy.team,
           stat: `${busy.moves} moves`,
           detail: "Never met a roster they didn't want to change.",
         }
@@ -183,6 +192,7 @@ function draftAward(draft: readonly DraftPickResult[], sign: 1 | -1): Maybe {
     title: sign === 1 ? "Draft steal" : "Draft bust",
     tone: sign === 1 ? "gold" : "red",
     winner: pick.team,
+    ...(pick.teamNo === undefined ? {} : { team: pick.teamNo }),
     stat: signed(pick.surplus, "pts"),
     detail: `${pick.player}, round ${pick.round}.`,
   };

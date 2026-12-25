@@ -952,10 +952,13 @@ order, points and bids do not change, and the check adds about 1% to the answer'
 
 ## The waiver page
 
-`/app/league/` on the dashboard (works on a phone): type your Sleeper username and pick
-your league from the list (`GET /api/v1/sleeper/users/{username}/leagues`: this season's
+`/app/league/` on the dashboard (works on a phone), where signing in on the front page leads.
+With no league yet it is "Find your team": Sleeper asks for the username and lists the leagues
+(the only one opens by itself, unless its season is over; several are picked from), ESPN shows
+the three steps that send a league (on a phone, a button that sends the link to a computer),
+and a league the extension already sent opens without asking. The username's list comes from `GET /api/v1/sleeper/users/{username}/leagues` (this season's
 leagues by Sleeper's `league_season`, at most 50, names cut to 100 characters and never
-logged), or paste a league link or ID. The page remembers the league (and its name) and the
+logged); a league link or number works too, under "Use a league link instead". The page remembers the league (and its name) and the
 username in this browser, shows the league's name above the tabs on every tab with
 "Switch league", and uses the dashboard's access key (a tab that needs one shows the key
 form itself). The open tab is kept in the browser's history: Back goes to the previous tab
@@ -1957,9 +1960,13 @@ asks first where the league is and shows a card instead of the tab (`DraftGate`)
   did in scoring period 1 (before the season), else null (an empty read in season says nothing).
   Only `false` shows the card, without a follow link.
 - The state read has a 3 second limit; if it fails or is slow the tab loads as before.
-- Before the draft: "Your draft hasn't happened yet" with "Follow this league's draft"
-  (`/app/?draft=<id>`, left out with no draft id) and "Practice in this league"
-  (`/app/practice/?league=<id>`). While drafting: "Your draft is on now", follow only. After the
+- Before the draft (`league/BeforeDraft.tsx`, its own chunk): "Your draft is in 13 days" with the
+  date, the person's pick, who usually goes around it, "Practice in this league"
+  (`/app/practice/?league=<id>`) and "Follow this league's draft" (`/app/?draft=<id>`, left out
+  with no draft id; the one amber button on the day). It reads the league's settings once and keeps
+  them as "Your league", so the Board, Practice and the cheat sheet open filled in. When they
+  can't be read within 3 seconds: "Your draft hasn't happened yet", with the same links. While
+  drafting: "Your draft is on now", follow only. After the
   season (`complete`): "This season is over" and a button to the season recap.
 - A 409 shows the server's own words (season ended, an ESPN read a week behind) with a way to look
   again; only the server's before-the-season words ("... is for the regular season", "not playing

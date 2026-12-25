@@ -15,6 +15,7 @@ export const WAIT = 15_000;
 const TYPES = {
     ".html": "text/html",
     ".js": "text/javascript",
+    ".woff2": "font/woff2",
     ".css": "text/css",
     ".json": "application/json",
 };

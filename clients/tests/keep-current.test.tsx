@@ -463,7 +463,7 @@ describe("the edges of the rules (#1001)", () => {
     state.refuse = 1;
     open(fetch);
     await time(0);
-    expect(screen.getByRole("alert").textContent).toContain("Couldn't reach the server");
+    expect(screen.getByRole("alert").textContent).toContain("We can't connect");
     expect(screen.queryByText(/Couldn't get a newer lineup/)).toBeNull();
   });
 });

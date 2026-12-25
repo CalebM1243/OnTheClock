@@ -87,7 +87,7 @@ export function refindView(refind: Refind): ConnectionView {
         tone: "busy",
         label: "Finding your draft again...",
         detail:
-          "The server restarted. Looking for your ESPN draft again. The board shown is the last one seen.",
+          "We restarted and are looking for your ESPN draft again. This is the last board we saw.",
         needsSettings: false,
       }
     : {
@@ -631,20 +631,20 @@ function connectionBase(
 export function waitingReason(code: number | undefined): string {
   switch (code) {
     case 4429:
-      return "The server is limiting how often you connect (too many requests, 429).";
+      return "Too many tries in a short time. Trying again by itself.";
     case 4503:
-      return "The server can't read this draft from Sleeper right now.";
+      return "Sleeper isn't answering right now.";
     case 4408:
-      return "The server did not get the first message in time.";
+      return "The connection is slow.";
     case 1001:
     case 1012:
     case 4000:
-      return "The server is restarting.";
+      return "We're restarting. This takes about a minute.";
     case undefined:
     case 1006:
-      return "Can't reach the server (no network, a blocked address, or the server is down).";
+      return "We can't connect. Check your internet.";
     default:
-      return `The server closed the connection (code ${code}).`;
+      return `The connection was lost. (${code})`;
   }
 }
 
@@ -658,8 +658,7 @@ function stoppedView(reason: StopReason, detail: string): ConnectionView {
       return {
         tone: "problem",
         label: "Not signed in",
-        detail:
-          "The server did not accept your sign-in or access key. Open the settings to sign in again or fix the key.",
+        detail: "You're not signed in any more. Open the settings and sign in again.",
         canRetry: true,
         needsSettings: true,
       };
@@ -668,7 +667,7 @@ function stoppedView(reason: StopReason, detail: string): ConnectionView {
         tone: "problem",
         label: "Not found",
         detail:
-          "The server can't find this draft, or the team you chose is not in it. Sleeper: check the draft's link (sleeper.com/draft/nfl/…). ESPN: open Settings and tap the draft again.",
+          "We can't find this draft, or the team you chose is not in it. Sleeper: check the draft's link (sleeper.com/draft/nfl/…). ESPN: open Settings and tap the draft again.",
         canRetry: true,
         needsSettings: false,
       };
@@ -676,8 +675,7 @@ function stoppedView(reason: StopReason, detail: string): ConnectionView {
       return {
         tone: "problem",
         label: "Refused",
-        detail:
-          "The server did not accept this version of Handcuff. Updating the extension should fix it.",
+        detail: "This version is too old. Update the extension.",
         canRetry: true,
         needsSettings: false,
       };
@@ -685,8 +683,7 @@ function stoppedView(reason: StopReason, detail: string): ConnectionView {
       return {
         tone: "problem",
         label: "Offline",
-        detail:
-          "The server did not answer after several tries. Check your internet connection, then try again.",
+        detail: "We couldn't connect after several tries. Check your internet, then try again.",
         canRetry: true,
         needsSettings: true,
       };
@@ -694,7 +691,7 @@ function stoppedView(reason: StopReason, detail: string): ConnectionView {
       return {
         tone: "problem",
         label: "Not set up",
-        detail: `${detail || "No server has been set up yet."} Open the settings to connect.`,
+        detail: `${detail || "Nothing is set up yet."} Open the settings to connect.`,
         canRetry: false,
         needsSettings: true,
       };
@@ -2479,7 +2476,7 @@ function boardNotices(live: LiveMessage): string[] {
   const notices: string[] = [];
   if (live.feed === "stopped") {
     const why = live.feedError ? `: ${live.feedError}` : "";
-    notices.push(`The server lost track of this draft${why}. This is the last board it saw.`);
+    notices.push(`We lost track of this draft${why}. This is the last board we saw.`);
   } else if (snapshot.stale) {
     notices.push(
       snapshot.context.platform === "espn"
