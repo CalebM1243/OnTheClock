@@ -5,12 +5,14 @@ from __future__ import annotations
 import json
 import time
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 import pytest
 
 from ontheclock.waivers.last_pool import with_last_pool
 from ontheclock.waivers.matchup import Game, WeekLines
+from tests.unit.test_league_copies import accounts, server  # noqa: F401
 from tests.unit.test_waiver_espn import AT, LEAGUE, _api, _snapshot
 
 ROUTE = f"/api/v1/espn/leagues/{LEAGUE}/waivers"
@@ -109,3 +111,16 @@ def test_a_kept_player_whose_waivers_have_run_since_is_there_to_add() -> None:
         time.sleep(max(0.0, (run - datetime.now(UTC)).total_seconds()) + 0.05)
         assert _said(api.post(ROUTE, json=_without_pool()).json()) == "now"
         assert _said(api.post(ROUTE, json=_without_pool()).json()) == "now"
+
+
+def test_the_first_read_after_a_restart_keeps_the_free_agents_saved_before_it(
+    tmp_path: Path,
+    accounts: dict[str, dict[str, str]],  # noqa: F811
+) -> None:
+    jake = accounts["jake"]
+    with server(tmp_path) as api:
+        assert "10" in _added(api.post(ROUTE, json=_snapshot(), headers=jake).json())
+    with server(tmp_path) as api:  # nothing else is asked first
+        answer = api.post(ROUTE, json=_without_pool(), headers=jake)
+        assert answer.status_code == 200, answer.text
+        assert "10" in _added(answer.json())
