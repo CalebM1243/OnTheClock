@@ -112,7 +112,7 @@ Shared, not per account (public data, or counters):
 |---|---|---|
 | Google | the sign-in flow | Sign in with Google |
 | Anthropic API | a player's name, position and NFL team | live news checks, only when the operator turns them on |
-| ESPN / Sleeper image servers | the viewer's IP and the player ids pictured | the trades page, from the browser |
+| ESPN / Sleeper image servers | the viewer's IP and the player ids pictured | every page that lists players with pictures, from the browser |
 | Apple, Google, Mozilla or Microsoft push service | an encrypted notification and the phone's push address | a test alert, kickoff alerts and Sunday waiver alerts, only for a phone turned on |
 | Sleeper API | league, draft and user ids the person asks about | Sleeper league pages and drafts (read by the server) |
 | Fantasy Football Calculator API | nothing about a person: public ADP lists, read by the `ffc snapshot` command | daily July to mid-September, run by the owner or a scheduled job, never by the server |
