@@ -69,7 +69,7 @@ export const WHATS_NEW: readonly WhatsNew[] = [
   },
   {
     date: "2026-12-11",
-    title: "Practice and try a draft",
+    title: "Practice drafts",
     text: "Draft against computer teams before the real one.",
     href: "/app/practice/",
   },
