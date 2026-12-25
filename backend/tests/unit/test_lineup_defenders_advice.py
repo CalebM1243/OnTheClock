@@ -3,6 +3,9 @@ score counts once games have started (issue #1226)."""
 
 from __future__ import annotations
 
+from dataclasses import replace
+
+from ontheclock.api.lineup import lineup_out, matchup_out
 from ontheclock.domain.enums import RosterSlot
 from ontheclock.lineups.advice import UNRATED_NOTE, advise, set_lineup_points
 from ontheclock.lineups.live import live_week
@@ -45,9 +48,38 @@ def test_a_defenders_points_count_for_both_teams_once_games_have_started() -> No
     assert advice.opponent_points == 12.0
 
 
-def test_a_set_defender_adds_no_line_to_the_saturday_alert() -> None:
-    from dataclasses import replace
+def test_side_by_side_names_no_defender_by_his_number_and_shows_his_points() -> None:
+    week = _league(scored={"m1": 10.0, "dm": 6.0, "do1": 3.0, "do2": 0.0, "o1": 8.0})
+    both = matchup_out(live_week(week, GAMES, AFTER))
+    assert both is not None
+    _, linebackers, linemen = both.seats
+    assert linebackers.mine is not None
+    assert linebackers.theirs is not None
+    assert (linebackers.mine.name, linebackers.mine.scored) == ("Defender", 6.0)
+    assert (linebackers.theirs.name, linebackers.theirs.scored) == ("Defender", 3.0)
+    assert linemen.mine is None  # an empty seat stays one
+    # No points yet may mean his game is still to come: no score is shown.
+    assert linemen.theirs is not None
+    assert (linemen.theirs.name, linemen.theirs.scored) == ("Defender", None)
+    for side, seats in (
+        (both.mine, [s.mine for s in both.seats]),
+        (both.theirs, [s.theirs for s in both.seats]),
+    ):
+        assert side.scored == sum(p.scored or 0.0 for p in seats if p is not None)
 
+
+def test_only_a_defender_seat_makes_an_unknown_man_a_defender() -> None:
+    week = _league()
+    started = live_week(week, GAMES, AFTER)  # from then on he stays in his seat
+    seats = {seat.slot: seat.player for seat in lineup_out(started).best}
+    assert (seats["LB"] and seats["LB"].name) == "Defender"
+    receiver = replace(week, players={k: v for k, v in week.players.items() if k != "o1"})
+    both = matchup_out(receiver)
+    assert both is not None
+    assert [s.theirs and s.theirs.name for s in both.seats] == ["o1", "Defender", "Defender"]
+
+
+def test_a_set_defender_adds_no_line_to_the_saturday_alert() -> None:
     from ontheclock.alerts_push.decide import saturday_lines
     from ontheclock.waivers.replay import lineup_seats
     from tests.unit.test_alerts_loop import both_sunday, player, week

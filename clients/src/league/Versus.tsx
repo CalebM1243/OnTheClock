@@ -70,6 +70,19 @@ function Man(props: {
       </span>
     );
   }
+  // A defensive player: we have his points and nothing else of him.
+  if (player.position === null) {
+    const points = player.scored?.toFixed(1);
+    return (
+      <span class="otvs-man" data-lower={isLower(player, props.other)}>
+        <Pic player={player} />
+        <span class="otvs-name">{player.name}</span>
+        <span class="otvs-line">
+          <span class={points ? "otvs-pts" : "otvs-meta"}>{points ?? "not rated"}</span>
+        </span>
+      </span>
+    );
+  }
   const stage = seatStage(player);
   const when = seatWhen(player, props.current);
   // A slot that names his position needs no tag for it.
