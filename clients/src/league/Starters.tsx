@@ -51,8 +51,12 @@ export function setStarters(lineup: LineupOut): Starter[] {
  * scores. Once one has started, the counts are over the best lineup, as "of yours left" on
  * the matchup card is. `current` is false for an older read, which can't say who plays. */
 export function startersLine(lineup: LineupOut, current: boolean): string {
+  // A defender on a bye has no game, now or later: none of the counts holds him.
+  const byes = new Set(
+    lineup.holes.flatMap((h) => (h.reason === "on a bye" && h.player ? [h.player.playerId] : [])),
+  );
   const players = ratedSeats(lineup.best).flatMap(({ player }) =>
-    player === null ? [] : [player],
+    player === null || (player.unrated === true && byes.has(player.playerId)) ? [] : [player],
   );
   const stages = players.map(seatStage);
   const count = (stage: ReturnType<typeof seatStage>): number =>
