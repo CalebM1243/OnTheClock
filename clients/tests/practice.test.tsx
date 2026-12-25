@@ -81,6 +81,12 @@ const PLAYERS = [
 
 type Seen = { url: string; method: string; headers: Record<string, string>; body?: string };
 
+/** A league of eight, the fewest a practice draft takes; team "4" is Gridiron Gurus. */
+const EIGHT = Array.from({ length: 8 }, (_, i) => ({
+  teamId: `${i + 1}`,
+  name: i === 3 ? "Gridiron Gurus" : `Team ${i + 1}`,
+}));
+
 function server(answers: (seen: Seen) => { status: number; body?: unknown }): {
   fetch: PracticeFetch;
   seen: Seen[];
@@ -227,7 +233,7 @@ describe("the practice page", () => {
   it("reads a Sleeper league's teams before starting with it", async () => {
     const { fetch, seen } = server((one) =>
       one.url.includes("/leagues/")
-        ? { status: 200, body: { teams: [{ teamId: "4", name: "Gridiron Gurus" }] } }
+        ? { status: 200, body: { teams: EIGHT } }
         : { status: 201, body: state() },
     );
     render(
@@ -261,7 +267,7 @@ describe("the practice page", () => {
   it("opens on the league named in the address and reads its teams by itself", async () => {
     const { fetch, seen } = server((one) =>
       one.url.includes("/leagues/")
-        ? { status: 200, body: { teams: [{ teamId: "4", name: "Gridiron Gurus" }] } }
+        ? { status: 200, body: { teams: EIGHT } }
         : { status: 201, body: state() },
     );
     render(
@@ -282,37 +288,76 @@ describe("the practice page", () => {
     expect(seen.filter((s) => s.url.includes("/leagues/1180000000000000001"))).toHaveLength(1);
   });
 
+  const teamsOf = (n: number) => ({
+    teams: Array.from({ length: n }, (_, i) => ({ teamId: `${i}`, name: `T${i}` })),
+  });
+  const DYNASTY = { detail: "dynasty leagues can't be practiced yet" };
+
+  function openLeague(status: number, body: unknown, address?: string) {
+    const made = server((one) =>
+      one.url.includes("/leagues/") ? { status, body } : { status: 201, body: state() },
+    );
+    render(
+      <PracticeApp
+        serverUrl={BASE}
+        storage={memory()}
+        fetch={made.fetch}
+        {...(address === undefined ? {} : { leagueFromAddress: address })}
+      />,
+    );
+    return made;
+  }
+
+  const posted = (seen: Seen[]): unknown =>
+    JSON.parse(seen.find((s) => s.method === "POST")?.body ?? "{}");
+
   it.each([
-    [422, { detail: "dynasty leagues can't be practiced yet" }, /dynasty league yet/, 12],
-    [
-      200,
-      { teams: Array.from({ length: 18 }, (_, i) => ({ teamId: `${i}`, name: `T${i}` })) },
-      /Yours has 18\./,
-      16,
-    ],
+    [422, DYNASTY, /dynasty league yet\./, 12],
+    [200, teamsOf(18), /Yours has 18\./, 16],
+    [200, teamsOf(6), /Yours has 6\./, 8],
   ])(
     "offers the settings for a league that can't be copied (%s)",
     async (status, body, words, size) => {
-      const { fetch, seen } = server((one) =>
-        one.url.includes("/leagues/") ? { status, body } : { status: 201, body: state() },
-      );
-      render(
-        <PracticeApp
-          serverUrl={BASE}
-          storage={memory()}
-          fetch={fetch}
-          leagueFromAddress="1180000000000000001"
-        />,
-      );
+      const { seen } = openLeague(status, body, "1180000000000000001");
       await screen.findByText(words);
       expect(screen.queryByRole("alert")).toBeNull();
+      screen.getByText(`You can still practice with ${size} teams and PPR scoring.`);
       fireEvent.click(screen.getByRole("button", { name: `Practice with ${size} teams` }));
       await screen.findByText("You're on the clock.");
-      const sent = JSON.parse(seen.find((s) => s.method === "POST")?.body ?? "{}");
-      expect(sent).toMatchObject({ teams: size });
-      expect(sent).not.toHaveProperty("sleeperLeague");
+      expect(posted(seen)).toMatchObject({ teams: size });
+      expect(posted(seen)).not.toHaveProperty("sleeperLeague");
+      expect(posted(seen)).not.toHaveProperty("mode");
     },
   );
+
+  it("keeps entering every pick by hand for the offered draft", async () => {
+    const { seen } = openLeague(422, DYNASTY, "1180000000000000001");
+    await screen.findByText(/dynasty league yet/);
+    fireEvent.click(screen.getByRole("radio", { name: "I enter every pick" }));
+    fireEvent.click(screen.getByRole("button", { name: "Practice with 12 teams" }));
+    await waitFor(() => expect(seen.some((s) => s.method === "POST")).toBe(true));
+    expect(posted(seen)).toMatchObject({
+      mode: "byHand",
+      draftType: "snake",
+      teams: 12,
+      slot: 1,
+    });
+  });
+
+  it("drops the offer when the way of practicing changes", async () => {
+    openLeague(422, DYNASTY);
+    fireEvent.click(screen.getByRole("radio", { name: "Sleeper league" }));
+    fireEvent.input(screen.getByLabelText(/Sleeper league link/), {
+      target: { value: "1180000000000000001" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Find my league's teams" }));
+    await screen.findByText(/dynasty league yet/);
+    fireEvent.click(screen.getByRole("radio", { name: "ESPN league" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Sleeper league" }));
+    expect(screen.queryByText(/dynasty league yet/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Practice with 12 teams" })).toBeNull();
+    screen.getByRole("button", { name: "Start the practice draft" });
+  });
 
   it("ignores an address that isn't a league's number", async () => {
     const { fetch, seen } = server(() => ({ status: 201, body: state() }));

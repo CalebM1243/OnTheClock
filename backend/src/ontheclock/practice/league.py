@@ -175,7 +175,7 @@ async def read_sleeper_league(
     season's or the coming one). The board order is the one that draft had; a league
     whose order isn't set yet gets a random one (in an auction: the order teams put
     players up in). Raises :class:`LeagueNotUsableError` for a league that is not a
-    redraft snake or auction, and the client's own errors when
+    redraft snake, linear or auction, and the client's own errors when
     Sleeper can't be read. ``need_order``: a league whose order isn't set is refused, not
     given a random one (a draft entered by hand needs the real order)."""
     league = await client.get_league(league_id)

@@ -4,6 +4,7 @@
  */
 
 /** The sizes a practice draft takes (the server's model range). */
+const FEWEST = 8;
 const MOST = 16;
 
 export interface CantCopy {
@@ -12,15 +13,16 @@ export interface CantCopy {
   readonly teams: number;
 }
 
-/** `refused`: why the league's teams could not be read. `teams`: how many are listed. */
+/** `refused`: why the league's teams could not be read. `teams`: how many are listed (0:
+ * no list). */
 export function cantCopy(refused: string | null, teams: number): CantCopy | null {
   // The server's words for a dynasty league (`practice/league.py`); compared, not reworded.
   if (refused?.startsWith("dynasty")) {
-    return { words: "Practice can't copy a dynasty league yet", teams: 12 };
+    return { words: "Practice can't copy a dynasty league yet.", teams: 12 };
   }
-  if (teams <= MOST) return null;
+  if (teams === 0 || (teams >= FEWEST && teams <= MOST)) return null;
   return {
     words: `Practice takes 8 to 16 teams. Yours has ${teams}.`,
-    teams: MOST,
+    teams: teams > MOST ? MOST : FEWEST,
   };
 }

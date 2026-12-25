@@ -249,6 +249,8 @@ function LeagueFields(props: {
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => setProblem(null), [props.api]); // a message from before a new key
+  // The offer goes when this way of practicing does.
+  useEffect(() => () => props.onCant(null), []);
   const find = async (): Promise<void> => {
     const league = leagueIdFromInput(link);
     if (league === null) {
@@ -393,8 +395,20 @@ function bodyFor(
   byHand: boolean,
   cant: CantCopy | null,
 ): PracticeSettings {
-  if (cant !== null) return { ...settings, teams: cant.teams, slot: null };
   const how = byHand ? ({ mode: "byHand" } as const) : {};
+  if (cant !== null) {
+    // By hand stays by hand, from a spot the offered size has.
+    const { teams } = cant;
+    return byHand
+      ? {
+          ...settings,
+          ...how,
+          teams,
+          draftType: "snake",
+          slot: Math.min(settings.slot ?? 1, teams),
+        }
+      : { ...settings, teams, slot: null };
+  }
   if (mode === "settings") {
     return { ...settings, ...how, ...(byHand ? { draftType: "snake" as const } : {}) };
   }
@@ -651,17 +665,27 @@ function About(): JSX.Element {
   );
 }
 
+const SCORING = { ppr: "PPR", half: "half PPR", std: "standard" } as const;
+
 function StartButton(props: {
   readonly disabled: boolean;
   readonly busy: boolean;
   readonly cant: CantCopy | null;
+  readonly scoring: PracticeSettings["scoring"];
 }): JSX.Element {
   const { cant } = props;
   const words = cant === null ? "Start the practice draft" : `Practice with ${cant.teams} teams`;
   return (
-    <button type="submit" disabled={props.disabled}>
-      {props.busy ? "The other teams are drafting…" : words}
-    </button>
+    <>
+      {cant === null ? null : (
+        <p class="otp-note">
+          You can still practice with {cant.teams} teams and {SCORING[props.scoring]} scoring.
+        </p>
+      )}
+      <button type="submit" disabled={props.disabled}>
+        {props.busy ? "The other teams are drafting…" : words}
+      </button>
+    </>
   );
 }
 
@@ -749,7 +773,7 @@ export function SetupForm(props: SetupFormProps): JSX.Element {
       {asking ? (
         <KeptConfirm kept={kept} onYes={() => void start()} onNo={() => setAsking(false)} />
       ) : null}
-      <StartButton disabled={!ready || busy} busy={busy} cant={cant} />
+      <StartButton disabled={!ready || busy} busy={busy} cant={cant} scoring={settings.scoring} />
       <About />
     </form>
   );
