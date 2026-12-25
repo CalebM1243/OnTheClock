@@ -183,7 +183,8 @@ async def read_sleeper_league(
     if not drafts:
         raise LeagueNotUsableError("this league has no draft to read its settings from")
     draft = max(drafts, key=lambda d: (d.start_time or 0, d.season))
-    if draft.type not in ("snake", "auction"):
+    # A linear draft keeps the same order every round; the draft order knows that.
+    if draft.type not in ("snake", "linear", "auction"):
         raise LeagueNotUsableError("only snake drafts and auctions can be practiced")
     users = await client.get_league_users(league_id)
     rosters = await client.get_league_rosters(league_id)
