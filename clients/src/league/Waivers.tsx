@@ -521,7 +521,8 @@ function AboutFor(props: {
     <AboutWaivers
       advice={props.advice}
       now={props.now}
-      out={props.out}
+      // Without pickups there are no moves to explain either.
+      out={props.out || props.advice.addsOff === true}
       onRefresh={props.onRefresh}
       readFailed={props.fresh?.failed === true}
       sources={props.sources ?? []}
@@ -563,7 +564,7 @@ export function AdviceView(props: {
       onOpenTab={props.onOpenTab}
     />
   );
-  const about = <AboutFor {...props} out={out || advice.addsOff === true} />;
+  const about = <AboutFor {...props} out={out} />;
   return (
     <div class="otl-wv">
       <div class="otl-wv-head">
