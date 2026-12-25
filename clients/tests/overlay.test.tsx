@@ -1306,9 +1306,7 @@ describe("Overlay when a room's feed is renewed", () => {
     feed = "espn-c";
     r.overlay.sync();
     r.overlay.sync();
-    expect(watches(r.port).slice(before)).toEqual([
-      { kind: "watch", draftId: "espn-c", slot: 1 },
-    ]);
+    expect(watches(r.port).slice(before)).toEqual([{ kind: "watch", draftId: "espn-c", slot: 1 }]);
   });
 
   it("builds again for another room", async () => {
