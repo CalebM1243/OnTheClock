@@ -129,6 +129,35 @@ describe("the form", () => {
   });
 });
 
+describe("the keyboard", () => {
+  const press = async (): Promise<void> => {
+    await ready();
+    write("It is broken");
+    const button = screen.getByRole<HTMLButtonElement>("button", { name: "Send report" });
+    button.focus();
+    fireEvent.click(button);
+    expect(button.disabled).toBe(false);
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(button);
+  };
+
+  it("goes to the thanks once the form is gone, and a second press sends nothing", async () => {
+    const fake = server({});
+    page(fake);
+    await press();
+    const thanks = await screen.findByText("Thank you. Your report was sent.");
+    expect(document.activeElement).toBe(thanks);
+    expect(fake.sent).toHaveLength(1);
+  });
+
+  it("stays on the button when the report was refused", async () => {
+    page(server({ post: { status: 500, body: { detail: "No." } } }));
+    await press();
+    await screen.findByRole("alert");
+    expect(document.activeElement?.textContent).toBe("Send report");
+  });
+});
+
 describe("what is sent and what is listed", () => {
   it("are the same values, and nothing extra goes", async () => {
     const fake = server({});
