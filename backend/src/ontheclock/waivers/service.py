@@ -759,8 +759,7 @@ class WaiverService:
             small_moves=helper is not None,
             wednesday_forecast=forecast is not None,
         )
-        players = {**unlisted, **players}
-        return advice, ClaimRead(team, rosters, int(season), week, players)
+        return advice, ClaimRead(team, rosters, int(season), week, {**unlisted, **players})
 
     async def _kept_for_later(
         self, settings: Mapping[str, float], teams: int, lineup: Sequence[str]
