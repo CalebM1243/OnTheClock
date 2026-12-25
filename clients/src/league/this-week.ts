@@ -16,6 +16,7 @@ import type {
   WaiverMove,
 } from "../core/api.gen";
 import type { LoadedLineup } from "./lineup-load";
+import { outcomeOf } from "./guillotine-week";
 import type { Loaded } from "./load";
 import {
   goalOf,
@@ -212,14 +213,19 @@ export function nothingToDo(
 const weekOf = (mine: LineupOut | null, theirs: WaiverAdvice | null): number | undefined =>
   (mine ?? theirs)?.week;
 
+/** Had the lowest score with nobody left to play: there is no roster left to add to. */
+const hadLowest = (mine: LineupOut | null): boolean =>
+  mine?.survive ? outcomeOf(mine.survive) === "lowest" : false;
+
 /** What the two answers come to, so far. */
 export function workOut(lineup: LoadedLineup | null, advice: Loaded | null) {
   const mine = lineup?.kind === "ok" ? lineup.lineup : null;
   const theirs = advice?.kind === "ok" ? advice.advice : null;
   const jobs = mine === null ? [] : lineupJobs(mine, theirs);
-  const ir = theirs === null ? [] : irJobs(theirs);
+  const lost = hadLowest(mine);
+  const ir = theirs === null || lost ? [] : irJobs(theirs);
   // A pickup is checked against the lineup changes, so it waits for the lineup's answer.
-  const picked = theirs !== null && lineup !== null ? pickupJobs(theirs, mine) : null;
+  const picked = theirs !== null && lineup !== null && !lost ? pickupJobs(theirs, mine) : null;
   return {
     mine,
     theirs,

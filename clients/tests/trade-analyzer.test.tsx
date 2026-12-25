@@ -291,10 +291,10 @@ describe("trade analyzer page", () => {
     await sidesReady();
     // What PlayerPoints.window() counts: the playoffs only once the regular season is over.
     expect(screen.getByText(/the playoffs,\s+once it\s+is over/)).toBeTruthy();
-    const button = screen.getByRole("button", { name: "Analyze trade" });
-    expect((button as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByRole("button", { name: "Analyze trade" })).toBeNull();
     fireEvent.click(screen.getByLabelText(/Star Back/));
     fireEvent.click(screen.getByLabelText(/Other Back/));
+    const button = screen.getByRole("button", { name: "Analyze trade" });
     expect(screen.getAllByText(/IR/).length).toBeGreaterThan(0);
     const scrolled = vi.fn();
     Element.prototype.scrollIntoView = scrolled;
@@ -386,6 +386,7 @@ describe("trade analyzer page", () => {
       const notes = screen.getAllByRole("status").map((el) => el.textContent ?? "");
       expect(notes.some((note) => text.test(note))).toBe(true);
       fireEvent.click(screen.getByLabelText(/Star Back/));
+      fireEvent.click(screen.getByLabelText(/Other Back/));
       const button = screen.getByRole("button", { name: "Analyze trade" });
       expect((button as HTMLButtonElement).disabled).toBe(false);
     } finally {
@@ -555,7 +556,7 @@ describe("trades worth offering", () => {
     show(hidden.fetch);
     await findView();
     await waitFor(() => expect(screen.queryByText("Trades worth offering")).toBeNull());
-    await screen.findByRole("button", { name: "Analyze trade" });
+    expect(screen.getByRole("heading", { name: "You give" })).toBeTruthy();
   });
 
   it("asks the ESPN route on ESPN leagues and says how that was tested", async () => {
@@ -638,6 +639,7 @@ describe("who tends to trade", () => {
       ...IDEAS,
       ideas: [{ ...IDEAS.ideas[0]!, tendency: "More likely to trade" }],
     });
+    await findView();
     await screen.findByText(/can't tell whether yours will be accepted/);
     // beside the Rams in the picker and in the idea; my own team has none
     expect(screen.getAllByText("More likely to trade")).toHaveLength(2);
@@ -648,6 +650,7 @@ describe("who tends to trade", () => {
 
   it("shows no label and no explanation without labels", async () => {
     show(TRADE_LEAGUE, IDEAS);
+    await findView();
     await screen.findByText(/can't tell whether yours will be accepted/);
     expect(screen.queryByText(/Less likely to trade|More likely to trade/)).toBeNull();
     expect(screen.queryByText(/who to ask/)).toBeNull();
@@ -655,6 +658,7 @@ describe("who tends to trade", () => {
 
   it("says how fast offers are accepted, under the ideas", async () => {
     show(TRADE_LEAGUE, IDEAS);
+    await findView();
     await screen.findByText(
       /Most accepted offers are accepted fast: about 7 in 10 within a day and 19 in 20 within three. After three days, try another offer./,
     );
@@ -827,7 +831,9 @@ describe("offers for one player", () => {
   it("has no buttons when no ideas are shown, and none for a kicker or defense", async () => {
     show(served(() => ({ ...IDEAS, hidden: true, ideas: [] })).fetch);
     await findView();
-    await screen.findByRole("button", { name: "Analyze trade" });
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Find a trade" })).toBeNull());
+    await sidesReady();
+    choose("Star Back", "Other Back");
     expect(screen.queryByRole("button", { name: /Find (offers|a trade) for him/ })).toBeNull();
     cleanup();
     const league = {
@@ -842,6 +848,7 @@ describe("offers for one player", () => {
     show(fetch);
     await sidesReady();
     choose("Kicker One", "Their Defense");
+    await findView();
     await screen.findByText(/can't tell whether yours will be accepted/);
     expect(screen.queryByRole("button", { name: /Find (offers|a trade) for him/ })).toBeNull();
   });
@@ -1099,8 +1106,8 @@ describe("remembering offers", () => {
   it("shows nothing for hidden ideas when there are no offers", async () => {
     show(keeping(true, 200, true, false).fetch);
     await findView();
-    await screen.findByRole("button", { name: "Analyze trade" });
-    await waitFor(() => expect(screen.queryByText("Your offers")).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Find a trade" })).toBeNull());
+    expect(screen.queryByText("Your offers")).toBeNull();
   });
 
   it("keeps the list while the ideas can't be loaded", async () => {
@@ -1223,13 +1230,19 @@ describe("checking an offer you received (#946)", () => {
     cleanup();
     open({ ...IDEAS, hidden: true, ideas: [] });
     await sidesReady();
+    await findView();
     await waitFor(() => expect(screen.queryByRole("button", { name: "Find a trade" })).toBeNull());
-    expect(screen.getByRole("button", { name: "Analyze trade" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "You give" })).toBeTruthy();
   });
 
   it("gives focus back to Add a player when the roster closes, and filters by name", async () => {
     open(IDEAS);
     await screen.findByRole("heading", { name: "You give" });
+    // the roster is there from the start: close it once someone is chosen, then open it again
+    fireEvent.click(screen.getByLabelText(/Star Back/));
+    fireEvent.click(screen.getAllByRole("button", { name: "Done" })[0]!);
+    fireEvent.click(screen.getByLabelText(/Other Back/));
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
     const add = screen.getByRole("button", { name: "Add a player: You give" });
     fireEvent.click(add);
     fireEvent.input(screen.getByRole("searchbox", { name: "Search players: You give" }), {
@@ -1323,6 +1336,178 @@ describe("checking an offer you received (#946)", () => {
   });
 });
 
+describe("opening the tab (#1445)", () => {
+  const ROW = "Not sure? See trades worth offering";
+  const offer: OfferOut = {
+    id: "b".repeat(64),
+    teamId: "2",
+    label: "Rams",
+    gives: [p("w1", "Wide One", "WR", 80)],
+    gets: [p("r2", "Other Back", "RB", 90)],
+    week: 9,
+    yourWeekly: 2.5,
+    theirWeekly: -1.2,
+    status: "offered",
+    at: "2026-12-20T12:00:00Z",
+  };
+
+  function open(
+    league: TradeLeagueOut = TRADE_LEAGUE,
+    offers: OffersOut = { available: false, offers: [] },
+    ideas: TradeIdeasOut = IDEAS,
+  ) {
+    const urls: string[] = [];
+    const fetchFn: LeagueFetch = (url) => {
+      urls.push(url);
+      if (url.includes("/trade-offers")) return Promise.resolve(answer(200, offers));
+      if (url.endsWith("/trade-ideas")) return Promise.resolve(answer(200, ideas));
+      if (url.endsWith("/trade-analysis")) return Promise.resolve(answer(200, ANALYSIS));
+      return Promise.resolve(answer(200, league));
+    };
+    render(
+      <TradeAnalyzer
+        serverUrl={SERVER}
+        fetch={fetchFn}
+        token={TOKEN}
+        platform="sleeper"
+        leagueId={LEAGUE}
+        username="me_user"
+      />,
+    );
+    return urls;
+  }
+  const ready = () => screen.findByRole("heading", { name: "You give" });
+  const searches = () =>
+    screen.queryAllByRole("searchbox").map((el) => el.getAttribute("aria-label"));
+  const asked = (urls: string[]) => urls.filter((u) => u.endsWith("/trade-ideas"));
+
+  /** A phone: there is room for one roster. */
+  function phone() {
+    vi.stubGlobal("matchMedia", () => ({ matches: false }));
+  }
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("on a phone shows your roster at once, without the keyboard, and asks for no ideas", async () => {
+    phone();
+    const urls = open();
+    await ready();
+    expect(searches()).toEqual(["Search players: You give"]);
+    expect(document.activeElement).toBe(document.body);
+    expect(screen.queryByRole("button", { name: "Done" })).toBeNull();
+    expect(screen.getByText("Pick who you'd give, then who you'd get")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Add a player: You get" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: ROW })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Analyze trade" })).toBeNull();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(asked(urls)).toEqual([]);
+  });
+
+  it("on a laptop shows both rosters, each with its own search", async () => {
+    open();
+    await ready();
+    expect(searches()).toEqual(["Search players: You give", "Search players: You get"]);
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it("keeps the roster through the first pick, and shows Analyze once each side has one", async () => {
+    phone();
+    open();
+    await ready();
+    fireEvent.click(screen.getByLabelText(/Star Back/));
+    expect(searches()).toEqual(["Search players: You give"]);
+    expect(screen.queryByRole("button", { name: ROW })).toBeNull();
+    expect(screen.queryByText("Pick who you'd give, then who you'd get")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Analyze trade" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    // What is still missing is said where it is added.
+    expect(screen.getByText("Now pick who you'd get")).toBeTruthy();
+    const add = screen.getByRole("button", { name: "Add a player: You get" });
+    fireEvent.click(add);
+    // a roster opened by a tap takes focus
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Search players: You get");
+    fireEvent.click(screen.getByLabelText(/Other Back/));
+    expect(screen.getByRole("button", { name: "Analyze trade" })).toBeTruthy();
+  });
+
+  it("goes back to the first look when everything is removed", async () => {
+    phone();
+    open();
+    await ready();
+    fireEvent.click(screen.getByLabelText(/Star Back/));
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    expect(searches()).toEqual([]);
+    fireEvent.click(screen.getByRole("button", { name: "Remove Star Back" }));
+    await waitFor(() => expect(searches()).toEqual(["Search players: You give"]));
+    expect(screen.getByRole("button", { name: ROW })).toBeTruthy();
+  });
+
+  it("opens the ideas from the row, and only then asks for them", async () => {
+    phone();
+    const urls = open();
+    await ready();
+    fireEvent.click(screen.getByRole("button", { name: ROW }));
+    await screen.findByText(/can't tell whether yours will be accepted/);
+    expect(asked(urls)).toHaveLength(1);
+    expect(document.activeElement?.textContent).toBe("Trades worth offering");
+    // switching back and forth asks nothing again
+    fireEvent.click(screen.getByRole("button", { name: "Check a trade" }));
+    fireEvent.click(screen.getByRole("button", { name: "Find a trade" }));
+    expect(asked(urls)).toHaveLength(1);
+  });
+
+  it("fills both sides from an idea, with no rosters open", async () => {
+    open();
+    await ready();
+    fireEvent.click(screen.getByRole("button", { name: ROW }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Check this trade/ }));
+    await screen.findByRole("button", { name: "Remove Wide One" });
+    expect(screen.getByRole("button", { name: "Remove Other Back" })).toBeTruthy();
+    await waitFor(() => expect(searches()).toEqual([]));
+    expect(screen.getByRole("button", { name: "Analyze trade" })).toBeTruthy();
+  });
+
+  it("after the deadline says so, offers no ideas, and keeps the person's offers", async () => {
+    const urls = open({ ...TRADE_LEAGUE, deadlineWeek: 8 }, { available: true, offers: [offer] });
+    await ready();
+    expect(screen.getByText("Your league's trade deadline has passed.")).toBeTruthy();
+    await screen.findByText("Your offers");
+    expect(urls).toContain(`${SERVER}/api/v1/sleeper/leagues/${LEAGUE}/trade-offers?team=1`);
+    expect(screen.queryByRole("button", { name: ROW })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Find a trade" })).toBeNull();
+    expect(searches()).toHaveLength(2);
+    expect(asked(urls)).toEqual([]);
+  });
+
+  it("offers no ideas where players are kept", async () => {
+    const urls = open({ ...TRADE_LEAGUE, keepsPlayers: true });
+    await ready();
+    expect(screen.queryByRole("button", { name: ROW })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Find a trade" })).toBeNull();
+    expect(asked(urls)).toEqual([]);
+  });
+
+  it("says why there are none when only the ideas' own answer knows", async () => {
+    const unavailable = "Too few weeks are left for a trade to pay off.";
+    open(TRADE_LEAGUE, undefined, { ...IDEAS, hidden: true, ideas: [], unavailable });
+    await ready();
+    fireEvent.click(screen.getByRole("button", { name: ROW }));
+    const why = await screen.findByText(unavailable);
+    // The ideas' heading had the focus and is gone.
+    await vi.waitFor(() => expect(document.activeElement).toBe(why));
+    expect(screen.getByRole("heading", { name: "You give" })).toBeTruthy();
+  });
+
+  it("can mark an analyzed trade without ever opening the ideas", async () => {
+    const urls = open(TRADE_LEAGUE, { available: true, offers: [] });
+    await ready();
+    fireEvent.click(screen.getByLabelText(/Star Back/));
+    fireEvent.click(screen.getByLabelText(/Other Back/));
+    fireEvent.click(screen.getByRole("button", { name: "Analyze trade" }));
+    await screen.findByRole("button", { name: /^I offered this/ });
+    expect(asked(urls)).toEqual([]);
+  });
+});
+
 describe("Try again on a wait that never ends (#1007)", () => {
   const sleeper = {
     serverUrl: SERVER,
@@ -1374,11 +1559,12 @@ describe("Try again on a wait that never ends (#1007)", () => {
       await act(async () => {
         await vi.advanceTimersByTimeAsync(0);
       });
-      expect(ideas).toHaveLength(1);
+      expect(ideas).toHaveLength(0);
       fireEvent.click(screen.getByRole("button", { name: "Find a trade" }));
       await act(async () => {
         await vi.advanceTimersByTimeAsync(15_000);
       });
+      expect(ideas).toHaveLength(1);
       fireEvent.click(screen.getByRole("button", { name: "Try again" }));
       await act(async () => {
         await vi.advanceTimersByTimeAsync(0);

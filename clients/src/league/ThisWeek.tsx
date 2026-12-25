@@ -6,6 +6,7 @@
  */
 import { Problem, ProblemRow } from "../site/Problem";
 import { GoLink, type Go } from "./GoLink";
+import { rememberKind } from "./kind";
 import type { ComponentChildren, JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
@@ -25,6 +26,8 @@ import { Sure } from "./Sure";
 import { About } from "../site/About";
 import { Stale } from "./Stale";
 import { Starters } from "./Starters";
+import { outOf } from "./guillotine-week";
+import { KnockedOut } from "./KnockedOut";
 import { LEAGUE_OVER, nothingToDo, workOut, type Job, type Pickups, type Work } from "./this-week";
 import { SEASON_OVER_START } from "./season-over";
 import type { LeagueTab, TabProps } from "./types";
@@ -33,7 +36,7 @@ import { autoRefreshMs, lookAgainText, LockNote } from "./Waivers";
 
 /** Both answers, each as it arrives (null while it is on the way), each kept current the
  * way the Lineup and Waivers tabs are: read again when the phone wakes and every few minutes. */
-function useAnswers(props: TabProps, leagueId: string) {
+export function useAnswers(props: TabProps, leagueId: string) {
   const { serverUrl, fetch, token, platform, storage, now } = props;
   const username = platform === "sleeper" ? (loadChoice(storage)?.username ?? null) : null;
   const key = [serverUrl, token, platform, leagueId, username ?? ""].join("\u0000");
@@ -53,11 +56,24 @@ function useAnswers(props: TabProps, leagueId: string) {
     pace: (shown) => (shown.kind === "ok" ? autoRefreshMs(shown.advice) : null),
   });
   useRainRetry(lineup);
+  // The waiver answer says the league's kind: the More list then opens with the right rows.
+  useKnownKind(storage, platform, advice.loaded);
   const again = (): void => {
     lineup.refresh();
     advice.refresh();
   };
   return { lineup, advice, again };
+}
+
+function useKnownKind(
+  storage: TabProps["storage"],
+  platform: TabProps["platform"],
+  advice: Loaded | null,
+): void {
+  const guillotine = advice?.kind === "ok" ? Boolean(advice.advice.guillotine) : null;
+  useEffect(() => {
+    if (guillotine !== null) rememberKind(storage, platform, guillotine);
+  }, [guillotine, platform]);
 }
 
 /** The rain forecast was still being read: ask once more, by itself, in a few seconds,
@@ -389,6 +405,36 @@ function AboutWeek(props: Parameters<typeof Foot>[0]): JSX.Element {
   );
 }
 
+/** What stands in the whole tab's place, if anything. */
+function insteadOfWeek(props: Parameters<typeof goneCard>[0]) {
+  return blocked(props.lineup, props.advice, props.onAgain, props.onOpen) ?? goneCard(props);
+}
+
+/** A knocked-out team's whole tab: one card, under any notice about the answers' age. */
+function goneCard(props: {
+  readonly lineup: LoadedLineup | null;
+  readonly advice: Loaded | null;
+  readonly notice?: JSX.Element;
+  readonly onOpen: (id: string) => void;
+  readonly onAgain: () => void;
+}): JSX.Element | null {
+  const { lineup, advice } = props;
+  const theirs = advice?.kind === "ok" ? (advice.advice.guillotine ?? null) : null;
+  const mine = lineup?.kind === "ok" ? (lineup.lineup.knockedOut ?? null) : null;
+  const league = outOf(theirs);
+  if (league === null && (mine === null || theirs?.over === true)) return null;
+  return (
+    <div class="otl-weekpage">
+      {props.notice !== undefined && <div class="otl-weeknotice">{props.notice}</div>}
+      <KnockedOut
+        week={league === null ? (mine?.week ?? null) : league.outWeek}
+        league={league}
+        missing={<Missing name="league" loaded={advice} onAgain={props.onAgain} />}
+      />
+    </div>
+  );
+}
+
 export function ThisWeekView(props: {
   readonly lineup: LoadedLineup | null;
   readonly advice: Loaded | null;
@@ -406,7 +452,7 @@ export function ThisWeekView(props: {
     props.leagueId === undefined
       ? undefined
       : { platform: props.platform, leagueId: props.leagueId };
-  const instead = blocked(lineup, advice, props.onAgain, props.onOpen);
+  const instead = insteadOfWeek(props);
   if (instead !== null) return instead;
   const w = workOut(lineup, advice);
   const best = w.mine !== null && w.mine.best.length > 0 ? w.mine : null;
@@ -421,6 +467,7 @@ export function ThisWeekView(props: {
               <span class="otl-note">Projections {ageText(w.mine.projectionsAt, props.now)}</span>
             ) : null
           }
+          site={props.platform}
         />
       )}
       <div class="otl-weekmain">

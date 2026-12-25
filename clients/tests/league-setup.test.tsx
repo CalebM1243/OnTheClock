@@ -641,6 +641,26 @@ describe("the Your league bar", () => {
     expect(screen.getByText(/12 teams · PPR/)).toBeTruthy();
   });
 
+  it("calls a Sleeper league by its name, never by its number", () => {
+    const shown = (name?: string): string => {
+      const store = new Memory();
+      rememberSleeper(store, {
+        leagueId: "1180000000000000001",
+        username: "me",
+        ...(name === undefined ? {} : { name }),
+      });
+      const fetch = (() => ok([])) as never;
+      const page = render(
+        <BoardApp serverUrl="https://otc.example" storage={store} fetch={fetch} />,
+      );
+      const text = document.querySelector(".ots-league-line")?.textContent ?? "";
+      page.unmount();
+      return text;
+    };
+    expect(shown("Sunday Crew")).toContain(" · Sunday Crew");
+    expect(shown()).toMatch(/ · Sleeper leagueChange$/);
+  });
+
   it("keeps what is typed while the automatic read is still running", async () => {
     for (const status of [200, 503]) {
       cleanup();

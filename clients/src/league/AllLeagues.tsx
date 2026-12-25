@@ -12,6 +12,7 @@ import { Icon } from "../site/Icon";
 import { PageTitle } from "../site/PageTitle";
 import { Problem } from "../site/Problem";
 import { TeamDisc } from "../site/TeamDisc";
+import { aimWords, outcomeOf, outOf, SITES, teamsLeftText } from "./guillotine-week";
 import {
   allSet,
   BUSY_MS,
@@ -194,7 +195,10 @@ export interface AllLeaguesProps {
   readonly onOpen: (league: OpenedLeague) => void;
 }
 
-const SITE = { sleeper: "Sleeper", espn: "ESPN" } as const;
+const SITE = SITES;
+
+/** A decided guillotine week, in the chance's place. */
+const OUTCOMES = { through: "Through", lowest: "Lowest", tied: "Tied" } as const;
 
 /** The scores once there are any, else what is projected; empty when neither is known. */
 function scores(lineup: LineupOut): string {
@@ -225,12 +229,36 @@ function MatchLine(props: { readonly lineup: LineupOut }): JSX.Element {
   );
 }
 
+/** A knocked-out team: the week it went out and how many are left, not a score of 0. */
+function Gone(props: { readonly work: Work; readonly lineup: LineupOut }): JSX.Element {
+  const { lineup } = props;
+  const league = outOf(props.work.theirs?.guillotine);
+  const week = league === null ? (lineup.knockedOut?.week ?? null) : league.outWeek;
+  const out = week === null ? "Your team is out" : `Out in week ${week}`;
+  return (
+    <div class="ola-match">
+      <TeamDisc team={Number(lineup.teamId ?? 1)} name={lineup.team} mine />
+      <span class="ola-words">
+        <strong>{lineup.team}</strong>
+        <span class="ola-line">
+          {league === null ? out : `${out} · ${teamsLeftText(league.teams.length)}`}
+        </span>
+      </span>
+    </div>
+  );
+}
+
 /** Your team, how the week stands and, big, the chance to win it. */
 function Match(props: { readonly work: Work }): JSX.Element | null {
   const lineup = props.work.mine;
   if (lineup === null) return null;
+  if (lineup.knockedOut || outOf(props.work.theirs?.guillotine)) {
+    return <Gone work={props.work} lineup={lineup} />;
+  }
   const final = resultText(lineup);
   const bar = final === null ? barChances(lineup) : null;
+  const { survive } = lineup;
+  const outcome = survive ? outcomeOf(survive) : null;
   return (
     <>
       <div class="ola-match">
@@ -241,7 +269,13 @@ function Match(props: { readonly work: Work }): JSX.Element | null {
         </span>
         {bar !== null && (
           <span class="ola-chance">
-            <strong>{chance(bar.now)}</strong> <span>to {lineup.survive ? "survive" : "win"}</span>
+            <strong>{chance(bar.now)}</strong>{" "}
+            <span>to {survive ? aimWords(survive).replace(" this week", "") : "win"}</span>
+          </span>
+        )}
+        {outcome !== null && (
+          <span class="ola-chance">
+            <strong>{OUTCOMES[outcome]}</strong>
           </span>
         )}
       </div>
