@@ -507,18 +507,14 @@ function LeaguePage(
       picked();
     },
   };
-  // Until a league is chosen the start page takes the tabs' place, while the person moves
-  // between its two sites.
+  // Until a league is chosen, the start page takes the tabs' place.
   const noEspn = useNoEspnLeague(props, token, platform);
   const needsLeague = platform === "sleeper" ? choice === null : starting || noEspn;
   const bar = { onAll, open: switching, onOpen: setSwitching, epoch };
+  const pictured = { token, platform, epoch, leagueId: choice?.leagueId ?? null };
   return (
     <KeyContext.Provider value={useKey}>
-      <LeaguePictures
-        {...props}
-        {...{ token, platform, epoch }}
-        leagueId={choice?.leagueId ?? null}
-      >
+      <LeaguePictures {...props} {...pictured}>
         <div class="ots-frame" ref={frame}>
           <PageHeader page="league" heading={null} />
           {view === LEAGUES_ID ? (
