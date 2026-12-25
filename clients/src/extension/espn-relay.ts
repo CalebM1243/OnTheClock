@@ -362,6 +362,9 @@ export class EspnRelay {
         }
         capture.earlier = capture.good ?? capture.start;
         capture.start = message;
+        // A newer page leads: this page's fuller start waits until it has to take over. A
+        // feed of its own now would end the leader's, though this room may have gone quiet.
+        if (capture.following !== null) return;
         capture.feed = null;
         capture.following = null;
         capture.failures = 0;

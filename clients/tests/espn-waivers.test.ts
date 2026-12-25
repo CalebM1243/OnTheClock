@@ -440,7 +440,7 @@ function answer(body: unknown, ok = true) {
   return Promise.resolve({ ok, status: ok ? 200 : 500, json: () => Promise.resolve(body) });
 }
 
-function reader(href: string, cookies = `SWID=${ME}`) {
+function reader(href: string, cookies = `SWID=${ME}`, result = () => "sent") {
   const calls: { url: string; headers: Record<string, string> }[] = [];
   const sent: SnapshotMessage[] = [];
   let now = 0;
@@ -455,7 +455,7 @@ function reader(href: string, cookies = `SWID=${ME}`) {
     fetch,
     send: (message) => {
       sent.push(message);
-      return Promise.resolve("sent");
+      return Promise.resolve(result());
     },
     setTimeout: () => 0,
     clearTimeout: () => undefined,
@@ -880,7 +880,11 @@ describe("LeagueReader for the background (known team, no page)", () => {
   });
 
   it("marks only a page's first read of a league as a visit", async () => {
-    const { r, sent, tick } = reader("https://fantasy.espn.com/football/team?leagueId=1249989");
+    const { r, sent, tick } = reader(
+      "https://fantasy.espn.com/football/team?leagueId=1249989",
+      undefined,
+      () => WAIVERS_SENT,
+    );
     await r.check();
     tick(REFRESH_MS + 1);
     await r.check();
@@ -890,6 +894,23 @@ describe("LeagueReader for the background (known team, no page)", () => {
     const bg = background();
     await bg.r.readNow(PAGE);
     expect(bg.sent.every((m) => m.visit === undefined)).toBe(true);
+  });
+
+  it("is still a visit when the page's first read didn't get through", async () => {
+    let answer = "waivers: couldn't reach the server";
+    const { r, sent, tick } = reader(
+      "https://fantasy.espn.com/football/team?leagueId=1249989",
+      undefined,
+      () => answer,
+    );
+    await r.check();
+    answer = WAIVERS_SENT;
+    for (let i = 0; i < 2; i += 1) {
+      tick(REFRESH_MS + 1);
+      await r.check();
+    }
+    const waivers = sent.filter((m) => m.route === undefined);
+    expect(waivers.map((m) => m.visit)).toEqual([true, true, undefined]);
   });
 
   it("is a failure when the server does not take the snapshot", async () => {

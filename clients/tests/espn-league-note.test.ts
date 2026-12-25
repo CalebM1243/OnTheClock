@@ -512,6 +512,28 @@ describe("after the server's answer", () => {
     expect(sent.slice(2).length).toBeGreaterThan(0);
   });
 
+  it("says nothing about a league the page has left meanwhile", async () => {
+    let href = TEAM_PAGE;
+    const notes: (string | null)[] = [];
+    const r = new LeagueReader({
+      href: () => href,
+      cookies: () => `SWID=${ME}`,
+      fetch: (url) => ok(url.includes("kona_player_info") ? { players: [] } : LEAGUE),
+      send: (m) => {
+        if (m.route === undefined) href = TEAM_PAGE.replace("1249989", "77");
+        return Promise.resolve(m.route === undefined ? WAIVERS_SENT : "ok");
+      },
+      setTimeout: () => 0,
+      clearTimeout: () => undefined,
+      setInterval: () => 0,
+      now: () => 0,
+      today: () => new Date("2026-12-15T00:00:00Z"),
+      onNote: (n) => notes.push(n),
+    });
+    await r.check();
+    expect(notes).toEqual([]);
+  });
+
   it("tells the page 'sent' before the slow history read", async () => {
     const order: string[] = [];
     const r = new LeagueReader({

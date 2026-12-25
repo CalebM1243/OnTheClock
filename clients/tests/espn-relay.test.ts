@@ -1290,6 +1290,28 @@ describe("EspnRelay", () => {
       expect(server.lines.get(newest as string)).toEqual(["A1", "A2"]);
     });
 
+    it("doesn't take the lead back when a following page finishes reading ESPN's lists", async () => {
+      const { rig, server, a, b } = await twoPages();
+      await run(rig, server, 30_000);
+      const newest = [...server.lines.keys()].at(-1) as string;
+      expect(a.last).toMatchObject({ feedId: newest });
+      // ESPN threw the older page out of the room when the newer one joined; only its
+      // reading of the player list went on.
+      const fuller = { ...START, players: [{ id: 1 }, { id: 2 }] };
+      rig.relay.received(a, fuller);
+      rig.lines(b, ["A3"]);
+      await run(rig, server, 60_000);
+      expect(server.started).toBe(2);
+      expect(server.lines.get(newest)).toEqual(["A1", "A2", "A3"]);
+      expect(b.last).toMatchObject({ feedId: newest });
+      // Once the newer page closes, the fuller start is the one it goes on with.
+      rig.relay.disconnected(b);
+      await run(rig, server, HEARTBEAT_MS + GRACE_MS + 2_000);
+      expect(server.started).toBe(3);
+      const feeds = rig.calls.filter((c) => c.url.endsWith("/espn/feeds"));
+      expect(feeds.at(-1)?.body.players).toEqual(fuller.players);
+    });
+
     it("says no goodbye for another page's feed when a following page closes", async () => {
       const { rig, server, a } = await twoPages();
       await run(rig, server, 30_000);

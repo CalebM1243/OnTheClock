@@ -98,9 +98,9 @@ export interface SnapshotMessage {
   /** Where the server gets it: the waiver helper (default), the report card, the
    * Rivalries tab, practice drafts or the scouting report. */
   readonly route?: "waivers" | "transactions" | "rivalries" | "practice" | "scouting";
-  /** The page's first read of this league since it loaded or moved to it: a person
-   * opened it (a later send from the same open page is not a new visit). Only on the
-   * waivers send. */
+  /** The first of the page's reads of this league to get through since it loaded or moved
+   * to it: a person opened it (a later send from the same open page is not a new visit).
+   * Only on the waivers send. */
   readonly visit?: true;
 }
 
@@ -190,6 +190,8 @@ function keyOf(page: LeaguePage): string {
 
 export class LeagueReader {
   private last: { key: string; at: number } | null = null;
+  /** The league and season whose visit (this page showing it) the server hasn't had yet. */
+  private visiting: string | null = null;
   private history: { key: string; at: number; snapshot: HistorySnapshot } | null = null;
   private scouted: { key: string; at: number; snapshot: ScoutingSnapshot } | null = null;
   private rivalries: { key: string; at: number; snapshot: RivalrySnapshot } | null = null;
@@ -249,10 +251,12 @@ export class LeagueReader {
     }
   }
 
-  /** Tell the page how this read ended, once per read. */
+  /** Tell the page how this read ended, once per read, if it still shows that league. */
   private emitNote(page: LeaguePage): void {
     if (this.noteSent) return;
     this.noteSent = true;
+    const shown = leaguePageFromUrl(this.deps.href(), this.deps.today?.());
+    if (shown === null || keyOf(shown) !== keyOf(page)) return;
     this.deps.onNote?.(this.note, page, this.drafted);
   }
 
@@ -377,7 +381,7 @@ export class LeagueReader {
     this.historyOutcome = "";
     // Counted as read even if it fails, so a failing league is tried again only
     // after REFRESH_MS, not every minute.
-    const newVisit = this.last?.key !== keyOf(page);
+    if (this.last?.key !== keyOf(page)) this.visiting = keyOf(page);
     this.last = { key: keyOf(page), at: this.deps.now() };
     const league = await this.json(leagueViewsUrl(page), {});
     if (league === null) return this.noLeague();
@@ -403,12 +407,17 @@ export class LeagueReader {
         kind: LEAGUE_MESSAGE,
         leagueId: page.leagueId,
         snapshot: made.snapshot,
-        ...(newVisit && this.deps.knownTeam === undefined ? { visit: true as const } : {}),
+        ...(this.visiting === keyOf(page) && this.deps.knownTeam === undefined
+          ? { visit: true as const }
+          : {}),
       });
     } catch {
       return "waivers: the extension's worker didn't answer";
     }
-    if (arrived(result)) this.kind = "sent";
+    if (arrived(result)) {
+      this.kind = "sent";
+      this.visiting = null;
+    }
     this.drafted = draftedOf(league);
     this.note = classifySend(result);
     // Say so now, before the slower reads (about a minute late in the season).

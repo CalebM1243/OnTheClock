@@ -30,7 +30,7 @@
 import { AUTH_PROBLEM, ENABLED_KEY, seasonEnd } from "./espn-background-state";
 import type { RememberedLeague } from "./espn-background-state";
 import { AGREE_FIRST, CONSENT_KEY } from "./consent";
-import { SERVER_KEYS } from "./settings";
+import { SERVER_KEYS, SIGN_IN_FIRST } from "./settings";
 import type { KeyValueStore } from "./settings";
 
 export const FRESHNESS_ALARM = "ontheclock-freshness";
@@ -292,7 +292,7 @@ export function fetchAccessStatus(
   server: Server,
   fetchFn: Fetch,
 ): Promise<number | typeof NO_KEY | null> {
-  if (!server.ok) return Promise.resolve(null);
+  if (!server.ok) return Promise.resolve(server.problem === SIGN_IN_FIRST ? NO_KEY : null);
   if (server.token === "") return Promise.resolve(NO_KEY);
   const headers = { Authorization: `Bearer ${server.token}` };
   return timed(
