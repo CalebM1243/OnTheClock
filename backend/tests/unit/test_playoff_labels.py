@@ -37,12 +37,14 @@ from tests.unit.test_trades_api import LEAGUE, ROUTE, _api, league
 __all__ = ["league"]  # the Sleeper fixture, used by name
 
 
-def _report(*, round_: str = "semifinals", at: int = 15, two_week: bool = False) -> BracketReport:
+def _report(
+    *, round_: str = "semifinals", at: int = 15, two_week: bool = False, lost: str | None = None
+) -> BracketReport:
     teams = (
         BracketTeam(1, 0.5, "in", opponent=2),
         BracketTeam(2, 0.3, "in", opponent=1),
         BracketTeam(3, 0.2, "in"),
-        BracketTeam(4, 0.0, "out", "quarterfinals"),
+        BracketTeam(4, 0.0, "out", lost),
         BracketTeam(5, 0.0, "out"),
     )
     return BracketReport(
@@ -188,6 +190,44 @@ def test_a_round_decided_early_is_the_same_either_way() -> None:
         assert label.round == "quarterfinals"
         states[team] = label.state
     assert states == {1: "bye", 2: "bye", 3: "in", 4: "in", 5: "out", 6: "in", 7: "out", 8: "out"}
+
+
+def _semifinals(*seconds: int | None) -> list[dict[str, Any]]:
+    """Six teams that reseed: the semifinals, whose second teams Sleeper fills in once the
+    first round is over, carry no link to it."""
+    games = [
+        {"r": 1, "m": 1, "t1": 4, "t2": 5, "w": 4, "l": 5},
+        {"r": 1, "m": 2, "t1": 3, "t2": 6, "w": 3, "l": 6},
+    ]
+    games += [
+        {"r": 2, "m": 3 + i, "t1": i + 1, "t2": t, "w": None, "l": None}
+        for i, t in enumerate(seconds)
+    ]
+    final = {"r": 3, "m": 5, "t1": None, "t2": None, "t1_from": {"w": 3}, "t2_from": {"w": 4},
+             "w": None, "l": None, "p": 1}  # fmt: skip
+    return [*games, final]
+
+
+@pytest.mark.parametrize("seconds", [(None, None), (4, None), (None, 3)])
+def test_a_round_that_is_not_drawn_yet_has_no_label_for_anybody(
+    seconds: tuple[int | None, int | None],
+) -> None:
+    """Seeds 1 and 2 play a semifinal: a "bye" would keep their phone silent."""
+    at = PlayoffWeek({"playoff_week_start": 15, "playoff_teams": 6}, range(1, 11), 16)
+    raw = _semifinals(*seconds)
+    assert [playoffs_from_games(raw, team, at) for team in range(1, 11)] == [None] * 10
+
+
+def test_the_same_round_once_it_is_drawn() -> None:
+    at = PlayoffWeek({"playoff_week_start": 15, "playoff_teams": 6}, range(1, 11), 16)
+    labels = [playoffs_from_games(_semifinals(4, 3), team, at) for team in range(1, 11)]
+    assert [x and x.state for x in labels] == ["in"] * 4 + ["out"] * 6
+
+
+def test_an_espn_team_without_an_opponent_after_the_first_round_has_no_label() -> None:
+    late = _report(lost="quarterfinals")
+    assert playoffs_of(late, 3, 15) is None
+    assert playoffs_of(late, 1, 15) == Playoffs("semifinals", "in", False)
 
 
 def test_the_regular_season_has_no_label_and_reads_no_bracket(league: FakeSleeperAPI) -> None:

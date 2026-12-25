@@ -31,13 +31,23 @@ def playoffs_of(bracket: BracketReport | None, team: int, week: int) -> Playoffs
     mine = next((t for t in bracket.teams if t.team == team), None)
     if mine is None:
         return None
-    return _label(bracket.round, still_in=mine.state == "in", opponent=mine.opponent)
+    # Somebody lost in a round before this one, so this isn't the first.
+    first = all(t.out_round is None for t in bracket.teams)
+    return _label(
+        bracket.round, still_in=mine.state == "in", opponent=mine.opponent, first_round=first
+    )
 
 
-def _label(round_: str, *, still_in: bool, opponent: int | None) -> Playoffs:
+def _label(
+    round_: str, *, still_in: bool, opponent: int | None, first_round: bool
+) -> Playoffs | None:
     state: Literal["in", "bye", "out"] = "out"
     if still_in:
         state = "bye" if opponent is None else "in"
+    if state == "bye" and not first_round:
+        # Only the first round has byes: this opponent isn't known yet. A bye sends no
+        # lineup message to the phone, so one that is wrong would cost a semifinal.
+        return None
     return Playoffs(round_, state, round_ == "final")
 
 
@@ -56,9 +66,13 @@ class PlayoffWeek:
         return self.week - int(self.settings.get("playoff_week_start", 0))
 
     @property
+    def field(self) -> int:
+        """How many teams make the playoffs."""
+        return min(int(self.settings.get("playoff_teams", 0)), len(self.teams))
+
+    @property
     def rounds(self) -> int:
-        field = min(int(self.settings.get("playoff_teams", 0)), len(self.teams))
-        return math.ceil(math.log2(field)) if field > 1 else 0
+        return math.ceil(math.log2(self.field)) if self.field > 1 else 0
 
     @property
     def two_week(self) -> bool:
@@ -70,8 +84,8 @@ class PlayoffWeek:
 def playoffs_from_games(raw: object, team: int, at: PlayoffWeek) -> Playoffs | None:
     """``team``'s label from the league's own bracket (``winners_bracket``) and nothing
     else: the same as :func:`playoffs_of` gives after reading every week of the season.
-    ``None`` where only the scores could tell: a bracket that isn't readable, or one that
-    still shows an earlier round. They are a call for every week, and on a playoff Sunday
+    ``None`` where only the scores could tell: a bracket that isn't readable, one that
+    still shows an earlier round, or a round not fully drawn. They are a call for every week, and on a playoff Sunday
     that is what every lineup would then wait for."""
     try:
         # Seeds only break ties and pair a round not yet drawn, neither of which is
@@ -86,6 +100,10 @@ def playoffs_from_games(raw: object, team: int, at: PlayoffWeek) -> Playoffs | N
         return None  # the final is decided
     if field.rounds != at.rounds or field.round_index != at.round_index:
         return None  # it is behind, or not the bracket the settings describe
+    if len(field.teams()) + len(parsed.out) != at.field:
+        # A reseeding league's next round is drawn only once the last one is over: until
+        # then it doesn't list everybody who is still in.
+        return None
     if team not in at.teams:
         return None
     pair = next(((g.a, g.b) for g in field.games if team in (g.a, g.b)), (None, None))
@@ -93,6 +111,7 @@ def playoffs_from_games(raw: object, team: int, at: PlayoffWeek) -> Playoffs | N
         round_name(field),
         still_in=team in field.teams(),
         opponent=pair[1] if pair[0] == team else pair[0],
+        first_round=field.round_index == 0,
     )
 
 
