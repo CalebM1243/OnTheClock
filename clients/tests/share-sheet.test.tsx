@@ -185,6 +185,15 @@ describe("the share sheet", () => {
     await waitFor(() => expect(document.activeElement).toBe(button));
   });
 
+  it("closes on Back, with a history entry of its own", async () => {
+    browser({});
+    const push = vi.spyOn(history, "pushState");
+    await open();
+    expect(push).toHaveBeenCalledTimes(1);
+    fireEvent(window, new PopStateEvent("popstate", { state: null }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
   it("has no button without two games against anyone", () => {
     render(<ShareRivalry data={DATA} team={1} rows={[row(2, 1)]} storage={new Store()} />);
     expect(screen.queryByRole("button")).toBeNull();
