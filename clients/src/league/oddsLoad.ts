@@ -2,7 +2,7 @@
  * Sleeper: read by the server. ESPN: worked out from the extension's last read. */
 import { BAD_ANSWER } from "../core/words";
 import type { PlayoffOdds } from "../core/api.gen";
-import { noPlayoffsSentence, startsSentence } from "./season-over";
+import { noPlayoffsSentence, waitingSentence } from "./season-over";
 import {
   failure,
   LOAD_TIMEOUT_MS,
@@ -61,8 +61,8 @@ export function loadPlayoffOdds(
         const said: unknown = await answer.json().catch(() => null);
         const none = noPlayoffsSentence(said);
         if (none !== null) return { kind: "stale", message: none };
-        const starts = startsSentence(said);
-        if (starts !== null) return { kind: "stale", message: starts, waiting: true };
+        const calm = waitingSentence(said);
+        if (calm !== null) return { kind: "stale", message: calm, waiting: true };
         return {
           kind: "problem",
           message: "No regular-season week of this league has been played yet.",
