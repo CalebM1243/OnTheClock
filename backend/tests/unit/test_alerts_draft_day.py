@@ -408,3 +408,26 @@ async def test_a_reminder_still_being_sent_at_the_time_limit_is_delivered(
     fakes.send = slow  # type: ignore[assignment,method-assign]
     await fakes.reminders().tick(at(zone, 28, 18))
     assert len(fakes.sent) == 1
+
+
+async def test_the_reads_stop_at_the_time_limit(
+    store: PushStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    zone = "America/Chicago"
+    monkeypatch.setattr(draft_day, "RUN_SECONDS", 1.2)
+    monkeypatch.setattr(draft_day, "READ_SECONDS", 0.25)
+    on(store, zone)
+    fakes = Fakes(store)
+    start = at(zone, 28, 19)
+    fakes.drafts = [draft(start, league=str(i)) for i in range(MAX_DRAFTS)]
+
+    async def slow(username: str, note: DraftNote) -> Upcoming | None:
+        await asyncio.sleep(9)
+        return None
+
+    fakes.sleeper_draft = slow  # type: ignore[method-assign]
+    clock = asyncio.get_running_loop()
+    began = clock.time()
+    await fakes.reminders().tick(at(zone, 28, 18))
+    assert clock.time() - began < 2.5  # one read limit for each draft would be 5
+    assert len(fakes.sent) == 1  # said from what was last read
