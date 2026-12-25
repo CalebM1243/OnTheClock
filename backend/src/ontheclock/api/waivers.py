@@ -666,9 +666,6 @@ LEAGUE_STATUSES = frozenset({"pre_draft", "drafting", "in_season", "complete"})
 """The league states Sleeper's own ``status`` takes. Anything else is passed on as null."""
 
 
-DRAFTED = frozenset({"in_season", "complete"})
-
-
 def league_status(value: object) -> str | None:
     """Sleeper's league ``status`` when it is one we know, else ``None``."""
     return value if isinstance(value, str) and value in LEAGUE_STATUSES else None
