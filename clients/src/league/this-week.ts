@@ -7,6 +7,7 @@
  * to stream. Within a group the server's order is kept. A hole only a listed pickup can fill
  * is one job with it: the pickup's row stands in the hole's place.
  */
+import { afterDrops, ONE_MORE_SPOT } from "./after-drops";
 import { DEFENDER_HOLE, DEFENDER_SLOTS } from "../core/idp";
 import { NO_ONE_THERE, coverMoves, coverTexts, seatName } from "./cover";
 import type {
@@ -104,7 +105,9 @@ export function irJobs(advice: WaiverAdvice): Job[] {
         ? { text: `Move ${back.toIr.name} to IR to make room`, player: back.toIr, note: null }
         : back.drop !== null && !dropHim
           ? { text: `Drop ${back.drop.name} to make room`, player: back.drop, note: null }
-          : null;
+          : advice.overRoster && !dropHim
+            ? { text: ONE_MORE_SPOT, player: null, note: null }
+            : null;
     const { name } = back.player;
     return {
       key: `ir-${back.player.playerId}`,
@@ -278,10 +281,18 @@ function doable(
   return ir.length + (jobs.length === 0 ? 0 : changes) + adds;
 }
 
+/** What was answered, the pickups as they stand once a team is back within its limit. */
+function answersOf(lineup: LoadedLineup | null, advice: Loaded | null) {
+  const mine = lineup?.kind === "ok" ? lineup.lineup : null;
+  const read = advice?.kind === "ok" ? advice.advice : null;
+  const over = overFrom(mine, read);
+  const theirs = read === null ? null : afterDrops(read, over);
+  return { mine, theirs, over };
+}
+
 /** What the two answers come to, so far. */
 export function workOut(lineup: LoadedLineup | null, advice: Loaded | null) {
-  const mine = lineup?.kind === "ok" ? lineup.lineup : null;
-  const theirs = advice?.kind === "ok" ? advice.advice : null;
+  const { mine, theirs, over } = answersOf(lineup, advice);
   const lost = hadLowest(mine);
   const ir = theirs === null || lost ? [] : irJobs(theirs);
   // A pickup is checked against the lineup changes, so it waits for the lineup's answer.
@@ -291,7 +302,7 @@ export function workOut(lineup: LoadedLineup | null, advice: Loaded | null) {
   return {
     mine,
     theirs,
-    over: overFrom(mine, theirs),
+    over,
     picked,
     /** A pickup is listed, under its own heading or for an empty spot. */
     adds: all !== null && all.pickups.length > 0,

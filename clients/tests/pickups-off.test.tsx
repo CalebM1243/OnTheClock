@@ -208,6 +208,13 @@ describe("This week", () => {
     expect(text()).not.toMatch(PICKUP_WORDS);
   });
 
+  it("shows no heading over nothing when the drop is all there is to do", () => {
+    const overRoster = { count: 1, drop: [], ir: [], taxi: [], pickupsOnly: false };
+    week({ ...LINEUP, holes: [], changes: [], overRoster }, OFF);
+    expect(text()).not.toContain("Nothing to do right now.");
+    expect(document.querySelector("#otl-week-title")?.className).toBe("ot-sr");
+  });
+
   it("names no pickup for a spot nobody can fill", () => {
     week(LINEUP, OFF);
     expect(text()).toContain("No one on your bench fits.");

@@ -32,6 +32,7 @@ export const ALL_LEAGUES_CSS = `
 .ola-line > span, .ola-detail { max-width: 100%; box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ot-muted); font-size: var(--ot-text-sm); line-height: 1.3; }
 .ola-line > span:first-child { white-space: normal; }
 .ola-detail b { color: var(--ot-bad); font-weight: 600; }
+.ola-who { white-space: normal; overflow-wrap: anywhere; }
 .ola-score { white-space: nowrap; color: var(--ot-text-2); font-weight: 600; font-variant-numeric: tabular-nums; }
 .ola-chance { flex: none; margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; color: var(--ot-muted); font-size: var(--ot-text-xs); line-height: 1.2; }
 .ola-chance strong { font-family: var(--ot-font-head); font-size: var(--ot-text-title); line-height: 1; color: var(--ot-text); font-variant-numeric: tabular-nums; }

@@ -63,18 +63,22 @@ export function OverRosterCard(props: {
   );
 }
 
+/** Over what waits until the drop is made. */
+export const AFTER = "After that";
+
 /** The button to the site for what stands under the card: none, since the card has it. */
 export const goUnder = (
   over: OverRosterOut | null | undefined,
   go: Go | undefined,
 ): { readonly go?: Go } => (over || !go ? {} : { go });
 
-/** A tab under the card, with "After that" over what it lists; the tab as it was when
+/** A tab under the card, with "After that" over what it lists (where no card of the tab
+ * says so itself); the tab as it was when
  * the team is within the limit. */
 export function AfterDrop(props: {
   readonly over: OverRosterOut | null | undefined;
   readonly go: Go | undefined;
-  /** The tab lists something to do. */
+  /** The tab lists something to do, and needs the heading. */
   readonly more: boolean;
   readonly children: JSX.Element;
 }): JSX.Element {
@@ -82,7 +86,7 @@ export function AfterDrop(props: {
   return (
     <div class="otl-overpage">
       <OverRosterCard over={props.over} go={props.go} />
-      {props.more && <h2 class="otl-after">After that</h2>}
+      {props.more && <h2 class="otl-after">{AFTER}</h2>}
       {props.children}
     </div>
   );

@@ -206,8 +206,8 @@ function place(league: MyLeague, week: LeagueWeek | null): readonly [number, num
   // Knocked out: under every league still being played.
   if (work.mine?.knockedOut || outOf(work.theirs?.guillotine)) return [2.5, 0];
   // A locked lineup comes before everything that only locks at a kickoff.
-  if (work.over) return [0, -Infinity];
-  if (work.count > 0) return [0, firstLock(work.mine) ?? Infinity];
+  if (work.over && !work.over.pickupsOnly) return [0, -Infinity];
+  if (work.count > 0 || work.over) return [0, firstLock(work.mine) ?? Infinity];
   return [allSet(work) ? 2 : 1, 0];
 }
 

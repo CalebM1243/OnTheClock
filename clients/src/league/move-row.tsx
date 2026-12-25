@@ -25,6 +25,7 @@ import { limitText } from "./news-alerts";
 import { orderText } from "./order";
 import { Half, PlayerRow, type RowPlayer, type RowTag } from "./PlayerRow";
 import { nextWeeks } from "./weeks";
+import { ONE_MORE_SPOT } from "./after-drops";
 
 const FAR_AHEAD_MS = 6 * 24 * 60 * 60 * 1000;
 
@@ -331,7 +332,7 @@ export function pickupMove(move: WaiverMove, advice: WaiverAdvice, now: number):
         ? side(`Drop ${drop.name}`, drop, why(drop))
         : toIr
           ? side(`Move ${toIr.name} to IR`, toIr)
-          : side("Into an open spot", null),
+          : side(advice.overRoster ? ONE_MORE_SPOT : "Into an open spot", null),
     points: `+${move.gain.toFixed(1)} pts`,
     span: advice.lastWeek === true ? "this week" : weeksText(move),
     tags: [
