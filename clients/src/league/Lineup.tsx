@@ -27,6 +27,7 @@ import type {
 import { BestLineupTable } from "./BestLineup";
 import { BothContext } from "./both";
 import { MatchupCard } from "./MatchupCard";
+import { AfterDrop, goUnder } from "./OverRosterCard";
 import { WithBoth } from "./WithBoth";
 import { BYE_HEADING, onBye } from "./playoff-week";
 import { hasStandings, isSettled } from "./guillotine-week";
@@ -931,46 +932,48 @@ export function LineupView(props: {
     );
   }
   return (
-    <div class="otl-lineup" data-wide={!out}>
-      {props.notice}
-      <Matchup
-        lineup={lineup}
-        now={props.now}
-        aside={props.aside ?? null}
-        platform={props.platform}
-      />
-      {/* No seats: a knocked-out team, with nothing to set. The matchup says why. */}
-      {!out && (
-        <div ref={left} class="otl-lineup-left">
-          {onBye(lineup) && todo.length > 0 && <h2 class="otl-anyway">{BYE_HEADING}</h2>}
-          <ToDo lineup={lineup} {...(go ? { go } : {})} />
-        </div>
-      )}
-      {!out && (
-        <div class="otl-lineup-right">
-          <BestLineup lineup={lineup}>{short && hasChoices(lineup) ? null : compare}</BestLineup>
-        </div>
-      )}
-      {!out && (
-        <div class="otl-lineup-low">
-          <Lower lineup={lineup} short={short} compare={compare} />
-        </div>
-      )}
-      <Notes
-        lineup={lineup}
-        {...(props.rainAsked === undefined ? {} : { rainAsked: props.rainAsked })}
-      />
-      <div class="otl-lineup-about">
-        <AboutLineup
+    <AfterDrop over={lineup.overRoster} go={go} more={todo.length > 0}>
+      <div class="otl-lineup" data-wide={!out}>
+        {props.notice}
+        <Matchup
           lineup={lineup}
-          {...(props.platform ? { platform: props.platform } : {})}
           now={props.now}
-          onRefresh={props.onRefresh}
-          read={props.read}
+          aside={props.aside ?? null}
+          platform={props.platform}
         />
+        {/* No seats: a knocked-out team, with nothing to set. The matchup says why. */}
+        {!out && (
+          <div ref={left} class="otl-lineup-left">
+            {onBye(lineup) && todo.length > 0 && <h2 class="otl-anyway">{BYE_HEADING}</h2>}
+            <ToDo lineup={lineup} {...goUnder(lineup.overRoster, go)} />
+          </div>
+        )}
+        {!out && (
+          <div class="otl-lineup-right">
+            <BestLineup lineup={lineup}>{short && hasChoices(lineup) ? null : compare}</BestLineup>
+          </div>
+        )}
+        {!out && (
+          <div class="otl-lineup-low">
+            <Lower lineup={lineup} short={short} compare={compare} />
+          </div>
+        )}
+        <Notes
+          lineup={lineup}
+          {...(props.rainAsked === undefined ? {} : { rainAsked: props.rainAsked })}
+        />
+        <div class="otl-lineup-about">
+          <AboutLineup
+            lineup={lineup}
+            {...(props.platform ? { platform: props.platform } : {})}
+            now={props.now}
+            onRefresh={props.onRefresh}
+            read={props.read}
+          />
+        </div>
+        {props.news}
       </div>
-      {props.news}
-    </div>
+    </AfterDrop>
   );
 }
 

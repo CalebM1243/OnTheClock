@@ -4,6 +4,8 @@
  * that league's own This week. The leagues are read one at a time (all-leagues.ts), and the
  * cards change places once, when all are in, never while the person is using the page.
  */
+import type { OverRosterOut } from "../core/api.gen";
+import { tooMany } from "./OverRosterCard";
 import { AgainButton } from "../site/AgainButton";
 import type { ComponentChildren, JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
@@ -296,6 +298,28 @@ function Match(props: { readonly work: Work }): JSX.Element | null {
   );
 }
 
+/** A team over the limit: that comes before any lineup change. */
+function DropFirst(props: { readonly over: OverRosterOut; readonly more: number }): JSX.Element {
+  const { over, more } = props;
+  const [player] = over.drop;
+  const rest = over.drop.length - 1;
+  const named = player && `Drop ${player.name}${rest > 0 ? ` and ${rest} more` : ""}`;
+  return (
+    <div class="ola-job">
+      {player !== undefined && <Pic player={player} />}
+      <span class="ola-words">
+        <strong>{over.pickupsOnly ? "Drop a player to add one" : "Drop a player first"}</strong>
+        <span class="ola-detail">{named ?? tooMany(over.count)}</span>
+      </span>
+      {more > 0 && (
+        <span class="ola-worth">
+          <small>{more} more to do</small>
+        </span>
+      )}
+    </div>
+  );
+}
+
 /** The first thing to do, as its own page words it, and how many more there are. */
 function FirstJob(props: { readonly job: Job; readonly more: number }): JSX.Element {
   const { job, more } = props;
@@ -363,7 +387,11 @@ function WeekPart(props: {
   return (
     <>
       <Match work={work} />
-      {first !== undefined && <FirstJob job={first} more={rest.length} />}
+      {work.over ? (
+        <DropFirst over={work.over} more={jobsOf(work).length} />
+      ) : (
+        first !== undefined && <FirstJob job={first} more={rest.length} />
+      )}
       {missing !== null && <Again onAgain={onAgain}>{`Your ${missing} didn't load.`}</Again>}
     </>
   );

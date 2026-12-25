@@ -28,6 +28,7 @@ import { coverTexts } from "./cover";
 import { BYE_HEADING, onBye } from "./playoff-week";
 import { NoLeague, useChosenLeague } from "./Moves";
 import { NeedsKey } from "./NeedsKey";
+import { goUnder, OverRosterCard } from "./OverRosterCard";
 import { Sure } from "./Sure";
 import { About } from "../site/About";
 import { Stale } from "./Stale";
@@ -278,18 +279,23 @@ function weekTitle(week: number | undefined, mine: LineupOut | null): string {
   return onBye(mine) ? `Week ${week}` : `Do now, week ${week}`;
 }
 
+/** Under the card of a team over the limit, the rest waits. */
+function headTitle(w: Work): string {
+  if (!w.over) return weekTitle(w.week, w.mine);
+  return w.count > 0 ? "After that" : `Week ${w.week ?? ""}`.trim();
+}
+
 /** The title of the jobs, and the reason a knocked-out team has nothing to do. */
 function Head(props: {
-  readonly week: number | undefined;
-  readonly mine: LineupOut | null;
+  readonly w: Work;
   /** Kept for screen readers and focus, out of sight. */
   readonly hidden: boolean;
 }): JSX.Element {
-  const { mine } = props;
+  const { mine } = props.w;
   return (
     <>
       <h2 id="otl-week-title" class={props.hidden ? "ot-sr" : undefined} data-page-heading>
-        {weekTitle(props.week, mine)}
+        {headTitle(props.w)}
       </h2>
       {mine !== null && mine.best.length === 0 && <p class="otl-note">{outLine(mine)}</p>}
     </>
@@ -523,9 +529,9 @@ function Jobs(
         class={flat ? "ots-card otl-week otl-flat" : "ots-card otl-week"}
         aria-labelledby="otl-week-title"
       >
-        <Head week={w.week} mine={w.mine} hidden={flat} />
+        <Head w={w} hidden={flat} />
         {props.notice}
-        <Rows w={w} beside={props.beside} onOpen={props.onOpen} {...(go ? { go } : {})} />
+        <Rows w={w} beside={props.beside} onOpen={props.onOpen} {...goUnder(w.over, go)} />
         {w.waiting && <Loading shape="none">Checking pickups against your lineup…</Loading>}
         <Missing name="lineup" loaded={lineup} onAgain={props.onAgain} />
         {!(props.beside && advice === null) && (
@@ -618,6 +624,7 @@ export function ThisWeekView(props: {
   const beside = wide && best !== null && pickupsBeside(w, advice === null);
   return (
     <Page w={w} settled={lineup !== null && advice !== null}>
+      <OverRosterCard over={w.over} go={go} />
       {w.mine !== null && (
         <MatchupCard
           lineup={w.mine}

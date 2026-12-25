@@ -8,7 +8,7 @@ export const WEEK_CSS = `
 @media (min-width: 900px) {
   .otl-weekside { gap: var(--ot-space-4); }
   .otl-weekpage[data-wide="true"] { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--ot-space-4); align-items: start; }
-  .otl-weekpage[data-wide="true"] > :is(.otl-underfoot, .otl-match) { grid-column: 1 / -1; }
+  .otl-weekpage[data-wide="true"] > :is(.otl-underfoot, .otl-match, .otl-over) { grid-column: 1 / -1; }
 }
 /* The matchup is the page's scoreboard: amber light from your corner, the two scores its one big figure. */
 .otl-match { position: relative; isolation: isolate; background: linear-gradient(var(--ot-lead-top), var(--ot-surface)); }

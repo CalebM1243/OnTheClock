@@ -3,6 +3,7 @@
  * extension sent), then see this week's best adds (with the drop and a FAAB bid), your
  * expected lineup, and how old the projections behind it are. Read-only.
  */
+import { AfterDrop } from "./OverRosterCard";
 import { Problem } from "../site/Problem";
 import { outOf } from "./guillotine-week";
 import { Figure } from "./TeamRow";
@@ -548,8 +549,14 @@ function OnlyTable(props: {
 
 export function AdviceView(props: Parameters<typeof PlayingView>[0]): JSX.Element {
   const league = outOf(props.advice.guillotine);
-  if (league === null) return <PlayingView {...props} />;
-  return <OnlyTable league={league} fresh={props.fresh} />;
+  if (league !== null) return <OnlyTable league={league} fresh={props.fresh} />;
+  const over = props.advice.overRoster;
+  return (
+    <AfterDrop over={over} go={props.go} more={props.advice.moves.length > 0}>
+      {/* The card over the limit has the button to the site already. */}
+      <PlayingView {...props} {...(over ? { go: undefined } : {})} />
+    </AfterDrop>
+  );
 }
 
 function PlayingView(props: {
@@ -561,7 +568,7 @@ function PlayingView(props: {
   readonly fresh?: Fresh | undefined;
   readonly news?: JSX.Element | undefined;
   /** Where the moves are made, for the link under them. */
-  readonly go?: Go;
+  readonly go?: Go | undefined;
   readonly onOpenTab?: ((id: string) => void) | undefined;
   /** Where the numbers come from, for the fold (ESPN). */
   readonly sources?: readonly string[];
