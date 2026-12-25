@@ -29,7 +29,7 @@ from ontheclock.api.waivers import WaiverAdvice, WaiverMove
 from ontheclock.lineups.advice import Advice, Hole, Swap
 from ontheclock.lineups.league import LineupWeek
 from ontheclock.waivers.addable import SUNDAY
-from ontheclock.waivers.matchup import EASTERN
+from ontheclock.waivers.matchup import EASTERN, MIN_GAMES, REGULAR_WEEKS
 
 FIRST_MINUTES = 80
 LAST_MINUTES = 10
@@ -133,6 +133,17 @@ class _Week:
         known = None if player_id is None else self.week.players.get(player_id)
         return None if known is None or known.team is None else self.kickoffs.get(known.team)
 
+    def _bye(self, player_id: str) -> bool:
+        """The schedule lists a whole regular week and his team is not in it. A short list
+        (a cut-off file, or the playoffs) says nothing about byes."""
+        known = self.week.players.get(player_id)
+        return (
+            known is not None
+            and known.team is not None
+            and self.week.week in REGULAR_WEEKS
+            and len(self.kickoffs) >= 2 * MIN_GAMES
+        )
+
     def trouble(self, hole: Hole) -> str:
         if hole.player is None:
             return f"Your {hole.slot.replace('_', ' ')} spot is empty."
@@ -141,6 +152,8 @@ class _Week:
         if status is not None:
             return f"{name} is {status}."
         if self.kickoff(hole.player) is None:
+            if self._bye(hole.player):
+                return f"{name} is on a bye."
             return f"{name} has no game this week."
         known = self.week.players.get(hole.player)
         if known is not None and known.chance == 0.0 and known.injury:

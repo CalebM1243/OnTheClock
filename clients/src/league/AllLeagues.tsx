@@ -60,7 +60,7 @@ interface Kept {
 const kept = new Map<string, Kept>();
 const keptLists = new Map<string, MyLeagues>();
 
-/** For tests: nothing is kept from the page before. */
+/** Read everything again: a tapped alert about several leagues (and tests). */
 export function forgetWeeks(): void {
   kept.clear();
   keptLists.clear();
