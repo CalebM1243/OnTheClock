@@ -1,19 +1,25 @@
-/** The board's lists: tiers, sleepers and reaches, ADP movers, and one player's row. */
-import type { JSX } from "preact";
-import { useRef, useState } from "preact/hooks";
+/** The board's lists: tiers, bargains and overpriced, who is moving, and one player's row. */
+import { createContext, type JSX } from "preact";
+import { useContext, useMemo, useRef, useState } from "preact/hooks";
 
 import type { BoardOut, BoardPlayer, NoteOut } from "../core/api.gen";
 import { EmptyState } from "../site/PageTitle";
 import { PlayerPic } from "../ui/PlayerPic";
 import { Tap, type Facts } from "../player/Tap";
+import { useGrowing } from "../ui/growing";
 import { StatusTag } from "../ui/StatusTag";
 import { teamWash } from "../ui/team-colors";
 import { MAX_NOTE } from "./load";
+import type { Prices } from "./prices";
+import { bareId } from "../core/player-id";
+import { NO_ROOKIES } from "../core/no-rookies";
 import { TierStrip, tierHeadId } from "./TierStrip";
 import {
   changeText,
   gaps,
+  isBargain,
   gapText,
+  priceGaps,
   hurtTargets,
   hurtTargetsText,
   injuryText,
@@ -75,13 +81,30 @@ export function HurtTargetsNotice(props: {
   );
 }
 
-export function TiersView(props: ListProps): JSX.Element {
+/** Which numbers the list is made of, after its count: "2026 projections", and why when they
+ * stand in for another season's. */
+export function numbersFrom(board: BoardOut, twoQb: boolean): string {
+  const season = `${board.season ?? "last season's"} projections`;
+  const why = !board.standsInFor
+    ? ""
+    : board.unread
+      ? ` (${board.standsInFor}'s couldn't be read)`
+      : `, until ${board.standsInFor}'s are out`;
+  return `${season}${why}${twoQb ? " · superflex list" : ""}`;
+}
+
+export function TiersView(props: ListProps & { readonly twoQb?: boolean }): JSX.Element {
   const { board, notes, onSeeNotes } = props;
+  const rookies = useContext(RookiesContext);
   const [position, setPosition] = useState<PositionFilter>("all");
   const [query, setQuery] = useState("");
-  const shown = visible(board.players, position, query);
-  const tiers = tiersOf(shown, position);
+  const auction = useContext(AuctionContext);
   const searching = query.trim() !== "";
+  const [shown, tiers] = useMemo(() => {
+    const found = visible(board.players, position, query);
+    return [found, tiersOf(found, position)] as const;
+  }, [board, position, query]);
+  const rows = useGrowing(`${position} ${query}`, shown.length);
   const section = useRef<HTMLElement>(null);
   const choose = (next: PositionFilter): void => {
     setPosition(next);
@@ -95,40 +118,97 @@ export function TiersView(props: ListProps): JSX.Element {
       aria-labelledby="otb-tiers-title"
     >
       <div class="otb-head">
-        <h2 id="otb-tiers-title">{position === "all" ? "Overall tiers" : `${position} tiers`}</h2>
+        <h2 id="otb-tiers-title">{tiersTitle(position, rookies)}</h2>
         <p class="otb-count" role="status">
-          {shown.length} players in {tiers.filter((t) => t.number > 0).length} tiers
+          <span>
+            {shown.length} players in {tiers.filter((t) => t.number > 0).length} tiers
+          </span>{" "}
+          <span>· {numbersFrom(board, props.twoQb === true)}</span>
+          {auction !== null && <span> · {auction.words}</span>}
         </p>
       </div>
       <Filters position={position} onPosition={choose} query={query} onQuery={setQuery} />
       {!searching && <TierStrip tiers={tiers} />}
       <HurtTargetsNotice board={board} notes={notes} onSeeNotes={onSeeNotes} />
       {tiers.some((t) => t.number === 0) && <InjuredNote />}
-      {shown.length === 0 && <NoPlayers query={query.trim()} position={position} />}
-      {tiers.map((tier, at) => (
-        <div
-          key={tier.number}
-          class={`otb-tier ${tier.number === 0 ? "otb-tier-out" : `otb-tier-${Math.min(tier.number, 8)}`}${isTop(tier) ? " otb-tier-top" : ""}`}
-        >
-          <TierHead
+      {shown.length === 0 &&
+        (rookies && board.players.length === 0 ? (
+          <NoRookies />
+        ) : (
+          <NoPlayers query={query.trim()} position={position} />
+        ))}
+      <TierCards tiers={tiers} rows={rows} board={board} notes={notes} searching={searching} />
+    </section>
+  );
+}
+
+function tiersTitle(position: PositionFilter, rookies: boolean): string {
+  if (position === "all") return rookies ? "Rookies for your draft" : "Overall tiers";
+  return `${position} ${rookies ? "rookies" : "tiers"}`;
+}
+
+function NoRookies(): JSX.Element {
+  return (
+    <EmptyState>
+      <p>{NO_ROOKIES}</p>
+    </EmptyState>
+  );
+}
+
+/** The tiers one under the other, as far as `rows` players reach. */
+function TierCards(props: {
+  readonly tiers: readonly Tier[];
+  readonly rows: number;
+  readonly board: BoardOut;
+  readonly notes: NoteActions;
+  readonly searching: boolean;
+}): JSX.Element {
+  const { tiers, board, notes, searching } = props;
+  // A drawn card is kept as it is while the next ones come in.
+  const drawn = useMemo(() => new Map<Tier, JSX.Element>(), [tiers, board, notes, searching]);
+  let before = 0;
+  return (
+    <>
+      {tiers.map((tier, at) => {
+        const inReach = before < props.rows;
+        before += tier.players.length;
+        if (!inReach) return null;
+        const next = tiers[at + 1];
+        const card = drawn.get(tier) ?? (
+          <TierCard
+            key={at}
             tier={tier}
-            next={tiers[at + 1]?.number === 0 ? undefined : tiers[at + 1]?.players}
+            next={next?.number === 0 ? undefined : next?.players}
+            board={board}
+            notes={notes}
             searching={searching}
           />
-          <ol class="otb-rows">
-            {tier.players.map((p) => (
-              <PlayerRow
-                key={p.playerId}
-                player={p}
-                board={board}
-                notes={notes}
-                large={isTop(tier)}
-              />
-            ))}
-          </ol>
-        </div>
-      ))}
-    </section>
+        );
+        drawn.set(tier, card);
+        return card;
+      })}
+    </>
+  );
+}
+
+function TierCard(props: {
+  readonly tier: Tier;
+  readonly next: readonly BoardPlayer[] | undefined;
+  readonly board: BoardOut;
+  readonly notes: NoteActions;
+  readonly searching: boolean;
+}): JSX.Element {
+  const { tier, board, notes } = props;
+  const kind = tier.number === 0 ? "otb-tier-out" : `otb-tier-${Math.min(tier.number, 8)}`;
+  return (
+    <div class={`otb-tier ${kind}${isTop(tier) ? " otb-tier-top" : ""}`}>
+      <TierHead tier={tier} next={props.next} searching={props.searching} />
+      <ol class="otb-rows">
+        {tier.players.map((p) => (
+          <PlayerRow key={p.playerId} player={p} board={board} notes={notes} large={isTop(tier)} />
+        ))}
+      </ol>
+    </div>
   );
 }
 
@@ -238,12 +318,18 @@ export function dropText(
   const first = next?.[0];
   if (last === undefined || first === undefined) return "";
   const drop = last.value - first.value;
-  return drop >= 1 ? `next tier is ${drop.toFixed(0)} lower` : "";
+  if (drop < 1) return "";
+  const points = drop.toFixed(0);
+  return `next tier is ${points} ${points === "1" ? "point" : "points"} lower`;
 }
 
 export function GapsView(props: ListProps): JSX.Element {
   const { board, notes } = props;
-  const { sleepers, overvalued } = gaps(board.players);
+  const by = useContext(AuctionContext)?.prices?.by;
+  const { sleepers, overvalued } =
+    by === undefined
+      ? gaps(board.players)
+      : priceGaps(board.players, (p) => by.get(bareId(p.playerId)));
   return (
     <div class="ots-two">
       <section
@@ -252,17 +338,18 @@ export function GapsView(props: ListProps): JSX.Element {
         aria-labelledby="otb-sleepers-title"
       >
         <h2 id="otb-sleepers-title">
-          <span aria-hidden="true">▲ </span>Sleepers
+          <span aria-hidden="true">▲ </span>Bargains
         </h2>
         <p class="ots-meaning">
-          The room drafts these players well after our value says they are worth: you can likely
-          wait on them, or take them a bit early and still win the pick.
+          {by === undefined
+            ? "Other managers draft these players well after we would. You can likely wait, or take one a little early and still come out ahead."
+            : "Worth bidding more for than he is likely to cost."}
         </p>
         <Rows
           players={sleepers}
           board={board}
           notes={notes}
-          empty="No big sleepers in this format."
+          empty="No big bargains in this format."
         />
       </section>
       <section
@@ -271,17 +358,18 @@ export function GapsView(props: ListProps): JSX.Element {
         aria-labelledby="otb-reaches-title"
       >
         <h2 id="otb-reaches-title">
-          <span aria-hidden="true">▼ </span>Overvalued
+          <span aria-hidden="true">▼ </span>Overpriced
         </h2>
         <p class="ots-meaning">
-          The room takes these players well before our value: someone else will likely pay the
-          price, so plan around them.
+          {by === undefined
+            ? "Other managers take these players well before we would. Let someone else pay the price."
+            : "Likely to cost more than he is worth bidding. Let someone else pay it."}
         </p>
         <Rows
           players={overvalued}
           board={board}
           notes={notes}
-          empty="Nobody is badly overvalued."
+          empty="Nobody is badly overpriced."
         />
       </section>
     </div>
@@ -293,10 +381,10 @@ export function MoversView(props: ListProps): JSX.Element {
   if (board.adpDays === null)
     return (
       <section class="ots-card otb-section" data-plain="true" aria-labelledby="otb-movers-title">
-        <h2 id="otb-movers-title">ADP movers</h2>
+        <h2 id="otb-movers-title">Moving up &amp; down</h2>
         <p>
-          Handcuff keeps one copy of Sleeper's ADP a day and has {board.historyDays} so far. Movers
-          show once there are two days to compare; a week gives the clearest picture.
+          We compare average picks day by day. The first changes show{" "}
+          {board.historyDays > 0 ? "tomorrow" : "in two days"}.
         </p>
       </section>
     );
@@ -313,7 +401,7 @@ export function MoversView(props: ListProps): JSX.Element {
           <span aria-hidden="true">▲ </span>Rising
         </h2>
         <p class="ots-meaning">
-          Drafted earlier {days}: news, a role, hype. Act before the room does.
+          Drafted earlier {days}: news, a new role, hype. Look at them before your leaguemates do.
         </p>
         <Rows players={rising} board={board} notes={notes} empty="Nobody moved up much." />
       </section>
@@ -325,7 +413,9 @@ export function MoversView(props: ListProps): JSX.Element {
         <h2 id="otb-falling-title">
           <span aria-hidden="true">▼ </span>Falling
         </h2>
-        <p class="ots-meaning">Drafted later {days}. Check why before you pass or pounce.</p>
+        <p class="ots-meaning">
+          Drafted later {days}. Check why before you pass on them or pick them.
+        </p>
         <Rows players={falling} board={board} notes={notes} empty="Nobody moved down much." />
       </section>
     </div>
@@ -353,7 +443,28 @@ function noteFieldId(playerId: string): string {
 }
 
 /** What the board already knows of him, for the player view. */
-export function boardFacts(player: BoardPlayer, board: BoardOut, write: () => void): Facts {
+/** What he goes for: his average pick, or in an auction his prices. */
+function pickTile(
+  player: BoardPlayer,
+  board: BoardOut,
+  move: string,
+  auction: Auction | null,
+): Facts["tiles"] {
+  const under = move === "" ? undefined : move;
+  if (auction !== null) {
+    if (auction.prices === null) return [];
+    return [{ name: "Price", value: priceLine(auction, player), under }];
+  }
+  if (player.adp === null || player.adp < 1) return [];
+  return [{ name: "Avg pick", value: roundPick(player.adp, board.teams), under }];
+}
+
+export function boardFacts(
+  player: BoardPlayer,
+  board: BoardOut,
+  write: () => void,
+  auction: Auction | null = null,
+): Facts {
   const ahead = board.players.filter(
     (p) => p.position === player.position && p.valueRank < player.valueRank,
   ).length;
@@ -366,15 +477,7 @@ export function boardFacts(player: BoardPlayer, board: BoardOut, write: () => vo
         under: player.positionTier > 0 ? `tier ${player.positionTier}` : "out",
       },
       { name: "Projected", value: player.points.toFixed(0), under: "points" },
-      ...(player.adp === null || player.adp < 1
-        ? []
-        : [
-            {
-              name: "Avg pick",
-              value: roundPick(player.adp, board.teams),
-              under: move === "" ? undefined : move,
-            },
-          ]),
+      ...pickTile(player, board, move, auction),
     ],
     ways: [{ label: "Write a note", run: write }],
   };
@@ -410,6 +513,49 @@ function NoteButton(props: {
   );
 }
 
+/** An auction's prices (`null` while they are on their way, or when they can't be read);
+ * the context is `null` outside an auction. */
+export interface Auction {
+  readonly prices: Prices | null;
+  readonly failed: boolean;
+  /** Whose money the prices are for, to stand after other words. */
+  readonly words: string;
+}
+
+export const AuctionContext = createContext<Auction | null>(null);
+
+/** A player's prices as written on his row: "$1" when the sheet names none. */
+function priceLine(auction: Auction, player: BoardPlayer): string {
+  if (auction.prices !== null) return auction.prices.by.get(bareId(player.playerId))?.text ?? "$1";
+  return auction.failed ? "" : "…";
+}
+
+/** Whether the list is only this season's rookies, for a rookie draft (#1578). */
+export const RookiesContext = createContext(false);
+
+/** What he goes for, on his row: his average pick, or in an auction his prices. */
+function Cost(props: {
+  readonly player: BoardPlayer;
+  readonly board: BoardOut;
+}): JSX.Element | null {
+  const auction = useContext(AuctionContext);
+  const rookies = useContext(RookiesContext);
+  // A rookie list carries no average picks.
+  if (auction === null && props.player.adp === null && rookies) return null;
+  if (auction !== null) {
+    return (
+      <span class="otb-num otb-price" title="Likely price, and the most worth bidding">
+        {priceLine(auction, props.player)}
+      </span>
+    );
+  }
+  return (
+    <span class="otb-num" title="Average draft position">
+      <span class="otb-avg">avg </span>pick {roundPick(props.player.adp, props.board.teams)}
+    </span>
+  );
+}
+
 export function PlayerRow(props: {
   readonly player: BoardPlayer;
   readonly board: BoardOut;
@@ -418,6 +564,7 @@ export function PlayerRow(props: {
 }): JSX.Element {
   const { player, board, notes } = props;
   const [editing, setEditing] = useState(false);
+  const auction = useContext(AuctionContext);
   const note = notes.byId.get(player.playerId);
   const top = Math.max(1, ...board.players.map((p) => p.value));
   const write = (): void => {
@@ -433,7 +580,7 @@ export function PlayerRow(props: {
         {player.valueRank}
       </span>
       <Tap
-        player={{ ...player, facts: boardFacts(player, board, write) }}
+        player={{ ...player, facts: boardFacts(player, board, write, auction) }}
         alone={editing}
         pic={<PlayerPic player={player} source="sleeper" size={props.large === true ? "l" : "m"} />}
       />
@@ -451,12 +598,10 @@ export function PlayerRow(props: {
               season={board.standsInFor === null ? null : board.season}
             />
           )}
-          <span class="otb-num" title="Projected points">
+          <span class="otb-num otb-pts" title="Projected points">
             {player.points.toFixed(0)} pts
           </span>
-          <span class="otb-num" title="Average draft position">
-            ADP {roundPick(player.adp, board.teams)}
-          </span>
+          <Cost player={player} board={board} />
         </span>
         <Badges player={player} days={board.adpDays} note={note} />
         {note !== undefined && note.note !== "" && <span class="otb-note">“{note.note}”</span>}
@@ -487,14 +632,15 @@ function Badges(props: {
   readonly note: NoteOut | undefined;
 }): JSX.Element {
   const { player, note } = props;
-  const gap = gapText(player);
+  const auction = useContext(AuctionContext) !== null;
+  const gap = auction ? "" : gapText(player);
   const move = changeText(player, props.days);
   const rising = (player.adpChange ?? 0) > 0;
   return (
     <span class="otb-badges">
-      {player.label !== null && (
+      {!auction && player.label !== null && (player.label !== "sleeper" || isBargain(player)) && (
         <span class={`otb-badge otb-${player.label}`} title={gap}>
-          {player.label === "sleeper" ? "▲ Sleeper" : "▼ Overvalued"}
+          {player.label === "sleeper" ? "▲ Bargain" : "▼ Overpriced"}
           <span class="otb-sr">: {gap}</span>
         </span>
       )}

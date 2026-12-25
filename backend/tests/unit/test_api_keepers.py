@@ -217,6 +217,18 @@ def _league_setup(fake: FakeSleeperAPI) -> None:
     fake.responses["/user/tacotuesday"] = {"user_id": ME, "username": "tacotuesday"}
 
 
+def test_a_leagues_name_is_cut_and_a_missing_one_is_none(fake_sleeper: FakeSleeperAPI) -> None:
+    _league_setup(fake_sleeper)
+    url = f"/api/v1/keepers/sleeper/{LEAGUE_ID}"
+    league = load_sleeper("league_snake_3rr", "league")
+    names: list[object] = []
+    for name in ("  " + "x" * 80, "   ", None):
+        fake_sleeper.responses[f"/league/{LEAGUE_ID}"] = {**league, "name": name}
+        with _api(fake_sleeper) as api:
+            names.append(api.get(url, params={"user": "tacotuesday"}).json()["leagueName"])
+    assert names == ["x" * 60, None, None]
+
+
 def test_a_sleeper_league_is_read_with_names_and_costs(fake_sleeper: FakeSleeperAPI) -> None:
     _league_setup(fake_sleeper)
     url = f"/api/v1/keepers/sleeper/{LEAGUE_ID}"
@@ -229,6 +241,7 @@ def test_a_sleeper_league_is_read_with_names_and_costs(fake_sleeper: FakeSleeper
         assert read["league"]["slot"] == 4
         assert read["league"]["reversalRound"] == 3
         assert read["costSeason"] == "2026"
+        assert 0 < len(read["leagueName"]) <= 60
         by_id = {p["playerId"]: p for p in read["players"]}
         # Projected players first, with names; 5002 was drafted (round 1) but isn't
         # projected; 9001 and 9030 weren't drafted last season, so no cost.

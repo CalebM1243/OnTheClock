@@ -2989,6 +2989,12 @@
       "title": "Position",
       "type": "string"
      },
+     "rookie": {
+      "default": false,
+      "title": "Rookie",
+      "type": "boolean",
+      "x-omitted": true
+     },
      "team": {
       "anyOf": [
        {
@@ -4200,6 +4206,15 @@
       "title": "Maxkeepers",
       "type": "integer"
      },
+     "passTd": {
+      "default": 4,
+      "enum": [
+       4,
+       6
+      ],
+      "title": "Passtd",
+      "type": "integer"
+     },
      "reversalRound": {
       "default": 0,
       "maximum": 40.0,
@@ -4229,6 +4244,26 @@
        }
       ],
       "title": "Slot"
+     },
+     "slots": {
+      "anyOf": [
+       {
+        "additionalProperties": {
+         "maximum": 30.0,
+         "minimum": 0.0,
+         "type": "integer"
+        },
+        "maxProperties": 11,
+        "propertyNames": {
+         "$ref": "#/components/schemas/RosterSlot"
+        },
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Slots"
      },
      "tePremium": {
       "default": 0.0,
@@ -4582,6 +4617,17 @@
       "title": "Budget",
       "type": "integer"
      },
+     "catchPoints": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Catchpoints"
+     },
      "draftDate": {
       "anyOf": [
        {
@@ -4592,6 +4638,18 @@
        }
       ],
       "title": "Draftdate"
+     },
+     "draftRounds": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Draftrounds",
+      "x-omitted": true
      },
      "draftType": {
       "enum": [
@@ -4611,9 +4669,36 @@
       "title": "Flex",
       "type": "integer"
      },
+     "formatName": {
+      "default": "",
+      "title": "Formatname",
+      "type": "string"
+     },
      "kicker": {
       "title": "Kicker",
       "type": "boolean"
+     },
+     "leagueBudget": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Leaguebudget"
+     },
+     "leagueTeams": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Leagueteams"
      },
      "lineup": {
       "enum": [
@@ -4635,6 +4720,15 @@
       ],
       "title": "Maxkeepers"
      },
+     "myPicks": {
+      "default": [],
+      "items": {
+       "type": "integer"
+      },
+      "title": "Mypicks",
+      "type": "array",
+      "x-omitted": true
+     },
      "passTd": {
       "anyOf": [
        {
@@ -4651,6 +4745,12 @@
       "title": "Reversalround",
       "type": "integer"
      },
+     "rookieDraft": {
+      "default": false,
+      "title": "Rookiedraft",
+      "type": "boolean",
+      "x-omitted": true
+     },
      "scoring": {
       "enum": [
        "ppr",
@@ -4659,6 +4759,21 @@
       ],
       "title": "Scoring",
       "type": "string"
+     },
+     "scoringLeftOut": {
+      "default": [],
+      "items": {
+       "enum": [
+        "receptions",
+        "first_downs",
+        "carries",
+        "yardage_bonuses",
+        "quarterback"
+       ],
+       "type": "string"
+      },
+      "title": "Scoringleftout",
+      "type": "array"
      },
      "slot": {
       "anyOf": [
@@ -4776,6 +4891,17 @@
      },
      "league": {
       "$ref": "#/components/schemas/LeagueFormat"
+     },
+     "leagueName": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Leaguename"
      },
      "players": {
       "items": {
@@ -9179,6 +9305,14 @@
       "title": "Notes",
       "type": "array"
      },
+     "openPicks": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/EarlyPick"
+      },
+      "title": "Openpicks",
+      "type": "array"
+     },
      "platform": {
       "title": "Platform",
       "type": "string"
@@ -9216,6 +9350,14 @@
      "teams": {
       "title": "Teams",
       "type": "integer"
+     },
+     "unused": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/UnusedDraft"
+      },
+      "title": "Unused",
+      "type": "array"
      }
     },
     "required": [
@@ -10007,6 +10149,13 @@
       "title": "Bench",
       "type": "integer"
      },
+     "budget": {
+      "default": 200,
+      "maximum": 1000.0,
+      "minimum": 1.0,
+      "title": "Budget",
+      "type": "integer"
+     },
      "flex": {
       "default": 1,
       "maximum": 3.0,
@@ -10029,6 +10178,15 @@
       "title": "Lineup",
       "type": "string"
      },
+     "passTd": {
+      "default": 4,
+      "enum": [
+       4,
+       6
+      ],
+      "title": "Passtd",
+      "type": "integer"
+     },
      "platform": {
       "default": "espn",
       "enum": [
@@ -10036,6 +10194,15 @@
        "sleeper"
       ],
       "title": "Platform",
+      "type": "string"
+     },
+     "pool": {
+      "default": "all",
+      "enum": [
+       "all",
+       "rookies"
+      ],
+      "title": "Pool",
       "type": "string"
      },
      "scoring": {
@@ -12135,6 +12302,30 @@
     "title": "TransactionCard",
     "type": "object"
    },
+   "UnusedDraft": {
+    "additionalProperties": false,
+    "description": "A past season whose draft was read but says nothing about habits.",
+    "properties": {
+     "season": {
+      "title": "Season",
+      "type": "string"
+     },
+     "why": {
+      "enum": [
+       "auction",
+       "incomplete"
+      ],
+      "title": "Why",
+      "type": "string"
+     }
+    },
+    "required": [
+     "season",
+     "why"
+    ],
+    "title": "UnusedDraft",
+    "type": "object"
+   },
    "UpcomingPick": {
     "additionalProperties": false,
     "properties": {
@@ -13965,6 +14156,53 @@
         }
        ],
        "title": "Season"
+      }
+     },
+     {
+      "in": "query",
+      "name": "te_premium",
+      "required": false,
+      "schema": {
+       "default": 0.0,
+       "maximum": 2,
+       "minimum": 0,
+       "title": "Te Premium",
+       "type": "number"
+      }
+     },
+     {
+      "description": "rookies: only that season's rookies, placed among themselves.",
+      "in": "query",
+      "name": "pool",
+      "required": false,
+      "schema": {
+       "default": "all",
+       "description": "rookies: only that season's rookies, placed among themselves.",
+       "enum": [
+        "all",
+        "rookies"
+       ],
+       "title": "Pool",
+       "type": "string"
+      }
+     },
+     {
+      "description": "The lineup and bench, spot by spot: QB,RB,RB,BN",
+      "in": "query",
+      "name": "slots",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 400,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "The lineup and bench, spot by spot: QB,RB,RB,BN",
+       "title": "Slots"
       }
      }
     ],

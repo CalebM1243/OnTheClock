@@ -18,8 +18,10 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import Field
 
 from ontheclock.api.security import limit_client, require_token
+from ontheclock.api.waivers import OMITTED
 from ontheclock.domain.models import DomainModel
 from ontheclock.dynasty.current_chart import current_chart
+from ontheclock.dynasty.live import is_rookie
 from ontheclock.dynasty.trade_value import (
     EVEN_LEAD,
     MAX_SIDE_ITEMS,
@@ -31,7 +33,11 @@ from ontheclock.dynasty.trade_value import (
     check_trade,
     load_chart_file,
 )
-from ontheclock.sessions.advice import ProjectionStore, current_draft_season
+from ontheclock.sessions.advice import (
+    ProjectionStore,
+    ProjectionsUnavailableError,
+    current_draft_season,
+)
 
 router = APIRouter(
     prefix="/api/v1/dynasty",
@@ -50,6 +56,8 @@ class DynastyValuedPlayer(DomainModel):
     """1 = first QB/RB/WR/TE on the current dynasty list."""
     value: float
     """Points above a starter's replacement level over the next three seasons."""
+    rookie: bool = Field(default=False, exclude_if=lambda v: not v, json_schema_extra=OMITTED)
+    """A rookie of the season the next drafts are for."""
 
 
 class RookiePickValue(DomainModel):
@@ -130,12 +138,24 @@ async def _chart(request: Request, fmt: TradeFormat) -> tuple[Chart, str]:
     return found
 
 
+async def _rookies(request: Request) -> set[str]:
+    """This draft season's rookies by player id; none while its players can't be read."""
+    store: ProjectionStore = request.app.state.projections
+    season = current_draft_season()
+    try:
+        payload = await store.payload(season)
+    except ProjectionsUnavailableError:
+        return set()
+    return {row.player_id for row in payload.rows if is_rookie(row, int(season))}
+
+
 @router.get("/trade-values", response_model=DynastyTradeValues)
 async def trade_values(
     request: Request, format: Annotated[TradeFormat, Query()] = TradeFormat.ONE_QB
 ) -> DynastyTradeValues:
     chart, season = await _chart(request, format)
     file = load_chart_file()
+    rookies = await _rookies(request)
     picks = [
         RookiePickValue(round=r, slot=s, value=round(chart.pick_value(r, s), 1))
         for r in range(1, ROUNDS + 1)
@@ -155,6 +175,7 @@ async def trade_values(
                 team=p.team,
                 place=p.place,
                 value=p.value,
+                rookie=p.player_id in rookies,
             )
             for p in chart.players
         ],

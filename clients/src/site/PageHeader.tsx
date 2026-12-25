@@ -12,7 +12,7 @@ import { Logo } from "../ui/common";
 import { PageTitle } from "./PageTitle";
 import { ALL_PAGES, SiteNav, sectionOf, type SitePage } from "../ui/SiteNav";
 
-/** The tier list has its `h1` for screen readers only: the players stay within the first
+/** The Board has its `h1` for screen readers only: the players stay within the first
  * screen. */
 const TITLE_UNSEEN: readonly (SitePage | null)[] = ["board"];
 

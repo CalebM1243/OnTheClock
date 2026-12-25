@@ -865,6 +865,9 @@ function screens() {
             await page.evaluate(() => {
                 globalThis.localStorage.setItem("ontheclock.league.platform.v1", "espn");
                 globalThis.localStorage.setItem("ontheclock.league.espn.v1", "111");
+                // The first visit may have saved "Your league" as the Sleeper one by now. The
+                // League page moves that record along with its choice; here it goes.
+                globalThis.localStorage.removeItem("ontheclock.setup.v1");
             });
             await page.reload();
             await page

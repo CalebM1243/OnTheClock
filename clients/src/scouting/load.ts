@@ -6,9 +6,11 @@
  */
 import { ask, noAnswerProblem, unanswered } from "../core/ask";
 import { siteDown } from "../site/problem-words";
-import { BAD_ANSWER, NEEDS_HTTPS } from "../core/words";
+import { BAD_ANSWER, NEEDS_HTTPS, TOO_MANY } from "../core/words";
 import type { ScoutingReport } from "../core/api.gen";
 import type { LeagueFetch, Platform } from "../league/load";
+
+export type { Platform };
 
 export type Scouted =
   | { readonly kind: "ok"; readonly report: ScoutingReport }
@@ -21,12 +23,12 @@ export const SCOUT_TIMEOUT_MS = 60_000;
 const NOT_FOUND: Record<Platform, string> = {
   sleeper: "That Sleeper league wasn't found. Check the link or number.",
   espn:
-    "No ESPN read of this league's past drafts yet. Open the league on ESPN with the " +
-    "extension, then look again.",
+    "We haven't read this league's past drafts yet. Open the league on ESPN with the " +
+    "extension on, then look again.",
 };
 const EXPIRED =
-  "The last ESPN read of this league's past drafts has expired. Open the league on ESPN with " +
-  "the extension, then look again.";
+  "We need a fresh look at this league's past drafts. Open the league on ESPN with the " +
+  "extension on, then look again.";
 const UNAVAILABLE: Record<Platform, string> = {
   sleeper: "Sleeper isn't answering, or something went wrong on our side. Try again soon.",
   espn: "Something went wrong on our side. Try again soon.",
@@ -69,7 +71,7 @@ export async function loadScouting(
       if (answer.status === 410 && platform === "espn")
         return { kind: "problem", message: EXPIRED };
       if (answer.status === 429) {
-        return { kind: "problem", message: "Too many requests. Wait a minute and try again." };
+        return { kind: "problem", message: TOO_MANY };
       }
       if (answer.status !== 200) return unavailable(answer, platform);
       const body = await answer.json();

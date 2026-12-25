@@ -1,12 +1,18 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { ScoutingReport } from "../src/core/api.gen";
+import type { LikelyPick, ScoutingReport } from "../src/core/api.gen";
 import type { LeagueFetch } from "../src/league/load";
 import { saveChoice } from "../src/league/load";
 import { DEFAULT_SETUP, loadSetup, saveSetup } from "../src/site/league-setup";
 import { loadScouting, looksLikeReport, shareText } from "../src/scouting/load";
-import { likelyText, pickLabel, ScoutingApp, seasonsText } from "../src/scouting/ScoutingApp";
+import {
+  likelyText,
+  pickLabel,
+  Report,
+  ScoutingApp,
+  seasonsText,
+} from "../src/scouting/ScoutingApp";
 import { NEEDS_HTTPS } from "../src/stats/load";
 import REPORT_JSON from "./fixtures/scouting-report.json";
 
@@ -259,7 +265,7 @@ describe("ESPN leagues", () => {
     const missing = server(() => ({ status: 404, body: {} }), KEPT.slice(0, 1));
     render(<ScoutingApp serverUrl={SERVER} storage={storage} fetch={missing as LeagueFetch} />);
     expect((await screen.findByRole("alert")).textContent).toMatch(
-      /No ESPN read of this league's past drafts yet/,
+      /We haven't read this league's past drafts yet/,
     );
   });
 
@@ -306,13 +312,33 @@ describe("ESPN leagues", () => {
       />,
     );
 
+  it("names no team at a pick before the draft order is set", async () => {
+    const likely: LikelyPick[] = [
+      { playerId: "1", name: "Ann Bee", position: "RB", nflTeam: "KC", probability: 0.4 },
+    ];
+    const openPicks = [1, 2, 3, 4].map((pickNo) => ({ pickNo, round: 1, likely }));
+    open("sleeper", newLeague(["A Team", "B Team"], { openPicks }));
+    const round = within(await screen.findByRole("region", { name: /^Round 1/ }));
+    expect(round.getAllByText("Your draft order isn't set yet.")).toHaveLength(1);
+    const rows = round.getAllByRole("listitem").map((row) => row.textContent);
+    expect(rows[0]).toContain("1st pick");
+    expect(rows[1]).toContain("2nd pick");
+    expect(rows.join()).not.toMatch(/Team|1\.0/);
+    // Nothing is known of any one team yet, so no list of teams.
+    expect(screen.queryByRole("list", { name: "Leaguemates" })).toBeNull();
+  });
+
   it("says why it is empty before a league's first draft, and what to do instead", async () => {
     open("sleeper", newLeague(["A", "B"]));
     await screen.findByRole("heading", { name: "No past drafts to learn from yet" });
     expect(screen.queryByRole("article")).toBeNull();
-    expect(screen.queryByText("How this is figured")).toBeNull();
+    expect(screen.queryByText("How this works")).toBeNull();
     const practice = screen.getByRole("link", { name: "Practice against this league" });
     expect(practice.getAttribute("href")).toBe(`/app/practice/?league=${LEAGUE}`);
+    fireEvent.click(screen.getByRole("button", { name: "Choose another league" }));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByLabelText("Sleeper league link")),
+    );
   });
 
   it("carries an ESPN league to Practice and says how its past drafts get read", async () => {
@@ -419,5 +445,58 @@ describe("ESPN leagues", () => {
         .getAllByRole("heading")
         .map((h) => h.textContent),
     ).toEqual(names);
+  });
+});
+
+describe("the draft spots of a season that is over", () => {
+  const words = "Numbered by last season's draft spots.";
+  it.each([
+    [2026, "2027-07-01", true],
+    [2027, "2027-07-01", false],
+    [null, "2027-07-01", false],
+  ])("says whose they are: season %s on %s", (season, today, said) => {
+    render(<Report report={{ ...REPORT, season }} now={Date.parse(today)} />);
+    expect(screen.queryByText(words) !== null).toBe(said);
+  });
+});
+
+describe("a past draft that can't be used (#1637)", () => {
+  const newLeague = (more: Partial<ScoutingReport>): ScoutingReport => ({
+    ...REPORT,
+    platform: "espn",
+    seasonsRead: [],
+    leaguemates: REPORT.leaguemates.map((mate) => ({ ...mate, seasons: 0, earlyPicks: [] })),
+    ...more,
+  });
+  const show = (report: ScoutingReport) =>
+    render(
+      <ScoutingApp
+        serverUrl={SERVER}
+        storage={chosen({ kind: "espn", id: LEAGUE })}
+        fetch={answering(200, report)}
+      />,
+    );
+
+  it("says why when it was the only one", async () => {
+    for (const [why, words] of [
+      ["auction", "it was an auction"],
+      ["incomplete", "some of its picks are missing"],
+    ] as const) {
+      const unused = [{ season: "2026", why }];
+      show(newLeague({ unused }));
+      expect(
+        await screen.findByText(`We read the 2026 draft, but it can't be used: ${words}.`),
+      ).toBeTruthy();
+      expect(screen.queryByText(/once this league has an earlier draft/)).toBeNull();
+      cleanup();
+    }
+  });
+
+  it("says why beside a season that could be", async () => {
+    show({ ...REPORT, platform: "espn", unused: [{ season: "2023", why: "auction" }] });
+    expect(
+      await screen.findByText("We read the 2023 draft, but it can't be used: it was an auction."),
+    ).toBeTruthy();
+    expect(screen.getByText(/past season/)).toBeTruthy();
   });
 });
