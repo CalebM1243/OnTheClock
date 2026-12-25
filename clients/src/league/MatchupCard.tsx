@@ -250,8 +250,7 @@ function Head(props: {
   const { lineup, title, stage } = props;
   const words = STAGE_WORDS[stage];
   const playoffs = playoffWords(lineup);
-  // A consolation game is not called a semifinal.
-  const round = lineup.playoffs?.state === "out" ? null : (playoffs?.title ?? null);
+  const round = playoffs?.title ?? null;
   const note = playoffs?.note ?? null;
   return (
     <div class="otl-match-head">

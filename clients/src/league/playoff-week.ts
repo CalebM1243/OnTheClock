@@ -27,8 +27,11 @@ function after(round: string): string {
   return "the next round";
 }
 
-/** The round, and the sentence under it for a bye or a team that is out. */
-export function playoffWords(lineup: LineupOut): { title: string; note: string | null } | null {
+/** What stands behind the week in the card's title, and the sentence under it for a bye or
+ * a team that is out. A game played after losing is not called a semifinal. */
+export function playoffWords(
+  lineup: LineupOut,
+): { title: string | null; note: string | null } | null {
   const { playoffs } = lineup;
   if (!playoffs) return null;
   const { round, state } = playoffs;
@@ -39,8 +42,10 @@ export function playoffWords(lineup: LineupOut): { title: string; note: string |
     };
   }
   if (state === "out") {
-    const game = lineup.opponent === null ? "" : " This is a consolation game.";
-    return { title: roundTitle(round), note: `Your title run is over.${game}` };
+    // One or the other: beside a score there is no room on a phone for both.
+    return lineup.opponent === null
+      ? { title: null, note: "Your title run is over." }
+      : { title: "Consolation game", note: null };
   }
   return { title: roundTitle(round), note: null };
 }

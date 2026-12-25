@@ -47,11 +47,12 @@ describe("what a playoff week is (#1317)", () => {
     expect(playoffWords(lineup("semifinals", "bye", null))?.note).toMatch(/to the final\./);
   });
 
-  it("says the title run is over, without naming the round", () => {
+  it("calls a game after losing a consolation game, and says a team without one is out", () => {
     show(lineup("semifinals", "out"));
-    expect(screen.getByText("Your title run is over. This is a consolation game.")).toBeTruthy();
+    expect(screen.getByText("Week 16 · Consolation game", { exact: false })).toBeTruthy();
     expect(screen.queryByText(/Semifinal/)).toBeNull();
-    expect(playoffWords(lineup("final", "out", null))?.note).toBe("Your title run is over.");
+    const idle = playoffWords(lineup("final", "out", null));
+    expect(idle).toEqual({ title: null, note: "Your title run is over." });
   });
 
   it("says nothing outside the playoffs", () => {
