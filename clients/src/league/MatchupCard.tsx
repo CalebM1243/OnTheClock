@@ -5,6 +5,7 @@
  * opponent, no odds (`noOdds`), a guillotine league or a knocked-out team each leave out
  * what they lack, and never print "null" or an empty bar.
  */
+import { teamFill, teamLetters } from "../site/TeamDisc";
 import type { ComponentChildren, JSX } from "preact";
 
 import type { LineupOut } from "../core/api.gen";
@@ -107,11 +108,18 @@ function Side(props: {
   readonly points: number | null;
   readonly under: string | null;
   readonly you?: boolean;
+  /** The team's number, for its disc's color; none from an older server. */
+  readonly team?: string | undefined;
 }): JSX.Element {
   const { name, points, under } = props;
   return (
     <div class="otl-mside" data-you={props.you === true}>
-      <span class="otl-crest" data-letters={letters(name)} aria-hidden="true" />
+      <span
+        class="otl-crest"
+        data-letters={props.team ? teamLetters(name) : letters(name)}
+        style={props.team ? { background: teamFill(Number(props.team)), color: "#fff" } : undefined}
+        aria-hidden="true"
+      />
       <span class="otl-mside-name">{name}</span>
       {points !== null && <span class="otl-mside-pts">{points.toFixed(1)}</span>}
       {points !== null && under !== null && <span class="otl-mside-under">{under}</span>}
@@ -139,6 +147,7 @@ function Sides(props: { readonly lineup: LineupOut; readonly stage: Stage }): JS
         name={lineup.team}
         points={side(live?.points, lineup.pointsSet)}
         under={under(lineup.pointsSet)}
+        team={lineup.teamId}
         you
       />
       {opponent !== null && (
@@ -150,6 +159,7 @@ function Sides(props: { readonly lineup: LineupOut; readonly stage: Stage }): JS
             name={opponent}
             points={side(live?.opponentPoints, lineup.opponentPoints)}
             under={under(lineup.opponentPoints)}
+            team={lineup.opponentId}
           />
         </>
       )}

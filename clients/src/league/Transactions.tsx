@@ -2,6 +2,7 @@
  * The season's trades and pickups, graded by who really benefited: each side's real
  * starting lineup points against the same team had the move never happened.
  */
+import { Problem } from "../site/Problem";
 import { Stale } from "./Stale";
 import type { JSX } from "preact";
 
@@ -71,14 +72,12 @@ export function Transactions(props: TransactionsProps): JSX.Element {
   if (loaded.kind === "stale") return <Stale message={loaded.message} />;
   if (loaded.kind !== "ok") {
     return (
-      <div class="ots-status">
-        <p class="otd-problem" role="alert">
-          {loaded.message}
-        </p>
-        <button type="button" onClick={() => setAttempt((n) => n + 1)}>
-          Try again
-        </button>
-      </div>
+      <Problem
+        page
+        what="your league's moves"
+        message={loaded.message}
+        onRetry={() => setAttempt((n) => n + 1)}
+      />
     );
   }
   if (props.as === "managers") {

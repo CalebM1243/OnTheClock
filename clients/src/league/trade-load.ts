@@ -5,6 +5,7 @@
  * (`POST .../trade-ideas`). Read-only: none ever proposes a trade on the platform.
  * No browser globals here: the page passes its own `fetch`.
  */
+import { readableDetail } from "../site/problem-words";
 import { hostAnswered, SERVER_OFF } from "../core/host-answer";
 import type {
   OfferIn,
@@ -95,7 +96,10 @@ function failure(status: number, sent: string, json: unknown, platform: Platform
     case 409:
       return notReadyProblem(json);
     case 422:
-      return { kind: "problem", message: detail(json) ?? "That trade can't be analyzed." };
+      return {
+        kind: "problem",
+        message: readableDetail(status, detail(json)) ?? "That trade can't be analyzed.",
+      };
     case 429:
       return { kind: "problem", message: "Too many tries from here. Wait a minute." };
     default:

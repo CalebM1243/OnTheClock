@@ -233,21 +233,28 @@ describe("the small helpers", () => {
 });
 
 describe("the page", () => {
+  function withKey(): Store {
+    const store = new Store();
+    store.setItem(KEY, JSON.stringify({ token: TOKEN }));
+    return store;
+  }
+
   function remembered(store: Store): string {
     return (JSON.parse(store.getItem(KEY) ?? "{}") as { token?: string }).token ?? "";
   }
 
   it("asks a signed-out person to sign in with Google or a key, then shows the account", async () => {
+    history.replaceState(null, "", "/app/account/");
     const store = new Store();
     const { fetch } = server();
     render(<AccountApp serverUrl={BASE} storage={store} fetch={fetch} />);
     const google = await screen.findByRole("link", { name: "Sign in with Google" });
     expect(google.getAttribute("href")).toBe(SIGN_IN_HREF);
     expect(SIGN_IN_HREF).toBe("/auth/google/start?next=%2Fapp%2Faccount%2F");
-    fireEvent.input(screen.getByLabelText("Or use your access key"), {
+    fireEvent.input(screen.getByLabelText("Access key"), {
       target: { value: ` ${TOKEN} ` },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Show my account" }));
+    fireEvent.click(screen.getByRole("button", { name: "Use this key" }));
     await screen.findByText("jake@example.com");
     expect(remembered(store)).toBe(TOKEN);
     expect(screen.getByText("Google")).toBeTruthy();
@@ -259,7 +266,7 @@ describe("the page", () => {
   it("shows no Google button where the server doesn't offer it (and the key form still works)", async () => {
     stubGoogle(false);
     render(<AccountApp serverUrl={BASE} storage={new Store()} fetch={server().fetch} />);
-    await screen.findByLabelText("Your access key");
+    await screen.findByLabelText("Access key");
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(screen.queryByRole("link", { name: "Sign in with Google" })).toBeNull();
   });
@@ -311,7 +318,7 @@ describe("the page", () => {
 
   it("explains that the shared key has no account", async () => {
     const fetch: AccountFetch = () => Promise.resolve(answer(409, { detail: "x" }));
-    render(<AccountApp serverUrl={BASE} storage={new Store()} fetch={fetch} />);
+    render(<AccountApp serverUrl={BASE} storage={withKey()} fetch={fetch} />);
     await screen.findByRole("heading", { name: "No account here" });
     expect(screen.queryByRole("button", { name: /Delete/ })).toBeNull();
   });
@@ -320,7 +327,7 @@ describe("the page", () => {
     let up = false;
     const fetch: AccountFetch = () =>
       up ? Promise.resolve(answer(200, DATA)) : Promise.reject(new Error("down"));
-    render(<AccountApp serverUrl={BASE} storage={new Store()} fetch={fetch} />);
+    render(<AccountApp serverUrl={BASE} storage={withKey()} fetch={fetch} />);
     await screen.findByRole("alert");
     up = true;
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
@@ -328,7 +335,7 @@ describe("the page", () => {
   });
 
   it("links the privacy policy and the terms", async () => {
-    render(<AccountApp serverUrl={BASE} storage={new Store()} fetch={server().fetch} />);
+    render(<AccountApp serverUrl={BASE} storage={withKey()} fetch={server().fetch} />);
     const links = await screen.findAllByRole("link", { name: "Privacy policy" });
     expect(links[0]?.getAttribute("href")).toBe("../privacy/");
     expect(screen.getByRole("link", { name: "Terms of use" }).getAttribute("href")).toBe(
@@ -436,7 +443,7 @@ describe("the page's cards", () => {
     });
     render(<AccountApp serverUrl={BASE} storage={store} fetch={fetch} />);
     fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
-    await screen.findByLabelText("Or use your access key");
+    await screen.findByLabelText("Access key");
     expect(posts).toEqual(["/auth/signout"]);
     expect((JSON.parse(store.getItem(KEY) ?? "{}") as { token?: string }).token).toBe("");
     expect(store.getItem("ontheclock.setup.v1") ?? "").toBe("");

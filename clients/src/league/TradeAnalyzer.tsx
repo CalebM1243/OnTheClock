@@ -5,6 +5,7 @@
  * An estimate from projections, not advice; read-only, so nothing is ever proposed or
  * sent on the platform.
  */
+import { Problem } from "../site/Problem";
 import { Stale } from "./Stale";
 import { PicturesFrom } from "./pics";
 import type { JSX } from "preact";
@@ -58,12 +59,12 @@ export function TradeAnalyzer(props: TradeAnalyzerProps): JSX.Element {
     );
   }
   if (loaded.kind !== "ok") {
-    return <Problem problem={loaded} onRetry={() => setAttempt((n) => n + 1)} />;
+    return <TradeProblem problem={loaded} onRetry={() => setAttempt((n) => n + 1)} />;
   }
   return <TradeBuilder {...props} league={loaded.league} />;
 }
 
-function Problem(props: {
+function TradeProblem(props: {
   readonly problem: Exclude<LoadedTradeLeague, { kind: "ok" }>;
   readonly onRetry: () => void;
 }): JSX.Element {
@@ -81,16 +82,7 @@ function Problem(props: {
   if (props.problem.kind === "problem" && props.problem.waiting === true) {
     return <Stale message={message} />;
   }
-  return (
-    <div class="ots-status">
-      <p class="otd-problem" role="alert">
-        {message}
-      </p>
-      <button type="button" onClick={props.onRetry}>
-        Try again
-      </button>
-    </div>
-  );
+  return <Problem page what="your league's teams" message={message} onRetry={props.onRetry} />;
 }
 
 /** The other side's team by default: the first team that isn't `teamId`. */

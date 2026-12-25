@@ -387,16 +387,16 @@ describe("on the Prep board", () => {
   const app = (store: Memory, fetch: never) =>
     render(<BoardApp serverUrl="https://otc.example" storage={store} fetch={fetch} />);
 
-  it("takes the date from the ESPN read and keeps it for the next visit, even signed out", async () => {
+  it("takes the date from the ESPN read and keeps it for the next visit, even unanswered", async () => {
     const store = new Memory();
     saveSetup(store, { ...espn, slot: 10 });
-    app(store, server(401, [practiceRead()]));
+    app(store, server(500, [practiceRead()]));
     await waitFor(() => expect(screen.getByText(/Your draft: /)).toBeTruthy());
     expect(screen.getByText(/League read from ESPN (today|yesterday)/)).toBeTruthy();
     expect(loadReady(store).facts["espn:111"]?.dateMs).toBeGreaterThan(Date.now());
     cleanup();
     // The next visit with no read at all (the server is out of reach) still has it.
-    app(store, server(401, []));
+    app(store, server(500, []));
     expect(screen.getByText(/Your draft: /)).toBeTruthy();
   });
 

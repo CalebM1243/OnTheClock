@@ -4,6 +4,7 @@
  * from if the screen or the connection fails. Read-only; the numbers come from what
  * the server already works out for the draft panel.
  */
+import { Problem } from "../site/Problem";
 import type { JSX } from "preact";
 import { useState } from "preact/hooks";
 
@@ -321,11 +322,7 @@ function Progress(props: StepProps): JSX.Element | null {
   const { step } = props;
   if (step.kind === "working") return <p role="status">{step.what}…</p>;
   if (step.kind === "problem") {
-    return (
-      <p class="otd-problem" role="alert">
-        {step.message}
-      </p>
-    );
+    return <Problem what="the cheat sheet" message={step.message} />;
   }
   if (step.kind === "needs-key") return <KeyForm wrongKey={step.wrongKey} onKey={props.onKey} />;
   if (step.kind === "teams") {

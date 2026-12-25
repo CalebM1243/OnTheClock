@@ -2,6 +2,17 @@
  * (`Skeleton`) and the empty page (`Empty`). Only tokens from tokens.ts; nothing here
  * restyles a shared class. */
 export const PIECES_CSS = `
+.ots-frame > .ots-card.ots-gate { align-self: center; width: 100%; max-width: 560px; }
+.ots-gate { display: flex; flex-direction: column; align-items: center; gap: var(--ot-space-2); text-align: center; padding-top: var(--ot-space-6); padding-bottom: var(--ot-space-6); }
+.ots-gate h2, .ots-gate p { margin: 0; max-width: 40ch; text-wrap: balance; }
+.ots-gate .otd-setup { width: 100%; max-width: 360px; margin: var(--ot-space-2) 0 0; padding: 0; }
+.ots-gate-art { width: 64px; height: 64px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.ots-gate-knob { fill: var(--ot-accent-mark); stroke: none; }
+.ots-problem { display: flex; flex-direction: column; align-items: center; gap: var(--ot-space-2); padding: var(--ot-space-6) var(--ot-space-4); text-align: center; background: var(--ot-surface); border-radius: var(--ot-radius-lg); color: var(--ot-text-2); }
+.ots-problem h2 { margin: 0; font-size: var(--ot-text-lg); line-height: 1.25; color: var(--ot-text); }
+.ots-problem p { margin: 0; max-width: 40ch; font-size: var(--ot-text-md); overflow-wrap: anywhere; }
+.ots-problem .ots-problem-code { font-size: var(--ot-text-xs); color: var(--ot-muted); }
+.ots-problem-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ot-space-2); padding: var(--ot-space-2) 0; color: var(--ot-text-2); font-size: var(--ot-text-md); }
 .ots-title { margin: 0; }
 .ots-title :is(h1, h2) { margin: 0; font: 700 var(--ot-text-title)/1.1 var(--ot-font-head); color: var(--ot-text); overflow-wrap: anywhere; }
 .ots-title p { margin: var(--ot-space-1) 0 0; color: var(--ot-muted); font-size: var(--ot-text-base); }

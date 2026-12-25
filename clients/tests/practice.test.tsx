@@ -133,7 +133,7 @@ describe("the practice routes", () => {
     expect(problemFor(401, null)).toMatch(/Sign in/);
     expect(problemFor(404, "x")).toMatch(/ended/);
     expect(problemFor(503, null)).toMatch(/busy/);
-    expect(problemFor(500, null)).toBe("The server answered 500.");
+    expect(problemFor(500, null)).toBe("Something went wrong on our side. Try again in a minute.");
   });
 
   it("never sends the key over plain http and survives a network failure", async () => {

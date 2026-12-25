@@ -6,6 +6,8 @@
  * The format comes from "Your league" (the setup every prep page shares): no league
  * link or name is asked for or sent.
  */
+import { SignInPage, useSignedOut } from "../site/SignInGate";
+import { Problem } from "../site/Problem";
 import type { JSX } from "preact";
 import { useEffect, useMemo, useState } from "preact/hooks";
 
@@ -76,6 +78,11 @@ export function BoardApp(props: BoardAppProps): JSX.Element {
     setReady(loadReady(storage));
     setToken(key);
   };
+  const signedOut = useSignedOut(token, board?.kind === "needs-key");
+  if (signedOut) {
+    const wrong = board?.kind === "needs-key" && board.wrongKey;
+    return <SignInPage page="board" wrongKey={wrong} onKey={useKey} />;
+  }
   return (
     <div class="ots-frame">
       <PageHeader page={"board"} />
@@ -221,16 +228,7 @@ function Body(props: {
     );
   if (board.kind === "needs-key") return <KeyForm wrongKey={board.wrongKey} onKey={props.onKey} />;
   if (board.kind === "problem")
-    return (
-      <div class="ots-status">
-        <p class="otd-problem" role="alert">
-          {board.message}
-        </p>
-        <button type="button" onClick={props.onRetry}>
-          Try again
-        </button>
-      </div>
-    );
+    return <Problem page what="the tier list" message={board.message} onRetry={props.onRetry} />;
   return (
     <>
       {notes.problem !== "" && (

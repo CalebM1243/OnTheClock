@@ -3,6 +3,8 @@
  * asks for the access key when the server wants one, then shows the trade checker
  * and the chart. The key is the dashboard's own (same origin, same stored settings).
  */
+import { SignInPage, useSignedOut } from "../site/SignInGate";
+import { Problem } from "../site/Problem";
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
@@ -66,6 +68,11 @@ export function DynastyApp(props: DynastyAppProps): JSX.Element {
     setAttempt((n) => n + 1);
   };
 
+  const signedOut = useSignedOut(token, loaded?.kind === "needs-key");
+  if (signedOut) {
+    const wrong = loaded?.kind === "needs-key" && loaded.wrongKey;
+    return <SignInPage page="dynasty" wrongKey={wrong} onKey={useKey} current="/app/dynasty/" />;
+  }
   return (
     <div class="ots-frame">
       <PageHeader page={"dynasty"} heading={null} />
@@ -140,16 +147,7 @@ function Body(p: {
   if (loaded === null) return <Loading shape="rows">Loading the values…</Loading>;
   if (loaded.kind === "needs-key") return <KeyForm wrongKey={loaded.wrongKey} onKey={p.onKey} />;
   if (loaded.kind === "problem")
-    return (
-      <div class="ots-status">
-        <p class="otd-problem" role="alert">
-          {loaded.message}
-        </p>
-        <button type="button" onClick={p.onRetry}>
-          Try again
-        </button>
-      </div>
-    );
+    return <Problem page what="dynasty values" message={loaded.message} onRetry={p.onRetry} />;
   const choice = <FormatChoice format={p.format} onFormat={p.onFormat} />;
   return (
     <div class="ots-page">

@@ -916,6 +916,7 @@ export interface LineupOut {
   readonly oddsIfTheyFix: number | null;
   readonly oddsSet: number | null;
   readonly opponent: string | null;
+  readonly opponentId?: string;
   readonly opponentPoints: number | null;
   readonly pointsBest: number;
   readonly pointsSet: number;
@@ -924,6 +925,7 @@ export interface LineupOut {
   readonly startersKnown: boolean;
   readonly survive?: LineupSurviveOut;
   readonly team: string;
+  readonly teamId?: string;
   readonly upside: LineupUpsideOut | null;
   readonly week: number;
   readonly weeklySource: string;

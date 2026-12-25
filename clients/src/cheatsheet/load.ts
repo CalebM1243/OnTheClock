@@ -3,6 +3,7 @@
  * (`/live`), the advice (`/advice`) and, for a snake draft, the pick predictions
  * (`/availability`). No browser globals: the page passes its own `fetch` and `sleep`.
  */
+import { readableDetail } from "../site/problem-words";
 import { hostAnswered, SERVER_OFF } from "../core/host-answer";
 import type { DraftSnapshot, Sheet, SheetSettings } from "../core/api.gen";
 import { checkServerUrl } from "../core/server-url";
@@ -115,7 +116,9 @@ async function get<T>(
     }
     return {
       kind: "problem",
-      message: detail(answer.body) ?? `The server couldn't help (error ${answer.status}).`,
+      message:
+        readableDetail(answer.status, detail(answer.body)) ??
+        `The server answered ${answer.status}.`,
     };
   }
 }
