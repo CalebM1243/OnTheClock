@@ -77,6 +77,9 @@ export async function answerAll(page, extremes, guillotine = false, fine = false
             if (path.endsWith("/trade-analysis")) return json(route, tradeAnalysis(extremes));
             if (path.endsWith("/trade-ideas")) return json(route, tradeIdeas(extremes));
             if (path.endsWith("/draft-report")) return json(route, draftReport(extremes));
+            // Scouting has its own answers where a screen needs them.
+            if (path.endsWith("/scouting"))
+                return json(route, { detail: "Not in this test." }, 503);
             if (path.endsWith("/transactions")) return json(route, transactionsCard(extremes));
             if (!guillotine) return json(route, waiverAdvice());
             if (path.endsWith("/format")) return json(route, { guillotine: true });
