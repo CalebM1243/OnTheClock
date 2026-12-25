@@ -46,6 +46,7 @@ from ontheclock.transactions.draft import DraftCard, grade_draft
 from ontheclock.transactions.espn import (
     EspnHistorySnapshot,
     espn_about,
+    espn_by_record,
     espn_draft_names,
     espn_draft_picks,
     espn_finished_through,
@@ -618,6 +619,7 @@ async def _grade(snapshot: EspnHistorySnapshot, read_at: datetime) -> _Graded:
             season=snapshot.season,
             finished_through=espn_finished_through(snapshot),
             upcoming=espn_pairings(snapshot),
+            by_record=espn_by_record(snapshot),
         )
     )
     card = card_of(

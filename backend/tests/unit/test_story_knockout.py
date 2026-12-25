@@ -154,9 +154,10 @@ def test_an_all_play_league_without_head_to_head_is_not_a_guillotine() -> None:
     assert recap_of(facts).lead is None
 
 
-def test_without_the_leagues_type_it_is_told_as_before() -> None:
+def test_only_a_platform_that_says_so_makes_it_a_guillotine() -> None:
     facts = told(chopped(), None, 1)
-    assert facts.guillotine
+    assert not facts.guillotine
+    assert recap_of(facts).lead is None
     assert (facts.knocked_out, facts.teams_left, facts.champion) == ((), None, None)
 
 

@@ -262,6 +262,13 @@ def espn_finished_through(snapshot: EspnHistorySnapshot) -> int:
     return last_week_in(snapshot)
 
 
+def espn_by_record(snapshot: EspnHistorySnapshot) -> bool:
+    """Whether the history says that all teams share one division, so that the record alone
+    decides the playoffs. An extension that sends no divisions leaves it open."""
+    divisions = {t.division for t in snapshot.teams}
+    return len(divisions) == 1 and None not in divisions
+
+
 def espn_pairings(snapshot: EspnHistorySnapshot) -> dict[int, list[tuple[int, int]]]:
     """Who plays whom, by week: the games read (the newest week's are still to finish)
     and the regular weeks not started."""

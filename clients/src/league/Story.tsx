@@ -127,7 +127,7 @@ function StoryView({ story }: { readonly story: WeekStory }): JSX.Element {
             )}
             {story.games.length === 0 && !story.guillotine && (
               <p class="otl-note">
-                This league has no head-to-head games, so this is scores and awards only.
+                There are no head-to-head games for this week, so this is scores and awards only.
               </p>
             )}
             {story.playoff && (

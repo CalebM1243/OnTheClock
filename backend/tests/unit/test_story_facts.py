@@ -338,7 +338,7 @@ def test_a_median_league_counts_the_median_game_and_marks_who_beat_it() -> None:
 def test_a_league_with_no_games_gives_scores_and_awards_only() -> None:
     lg = league(17, games=False)
     facts = book(lg).weeks[2]
-    assert facts.guillotine
+    assert not facts.guillotine
     assert not facts.games
     assert not facts.next_games
     kinds = {a.kind for a in facts.awards}
@@ -421,6 +421,15 @@ def test_the_race_names_teams_late_in_a_season() -> None:
     lg = league(22, teams=8, weeks=10, regular_weeks=10)
     assert any(t.race for t in book(lg, 9).weeks[9].table)
     assert not any(t.race for t in book(lg, 1).weeks[1].table)
+
+
+def test_no_race_is_certain_where_division_winners_get_in() -> None:
+    lg = league(22, teams=8, weeks=10, regular_weeks=10)
+    told = story_of(
+        lg.data, lg.schedule, lg.names, lg.team_names,
+        season=2026, finished_through=9, by_record=False,
+    )  # fmt: skip
+    assert not any(t.race for t in told.weeks[9].table)
 
 
 def test_the_race_needs_the_playoff_size() -> None:

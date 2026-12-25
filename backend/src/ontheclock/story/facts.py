@@ -438,13 +438,16 @@ def week_facts(
     upcoming: Sequence[tuple[int, int]] = (),
     knockout: Knockout | None = None,
     long_matchups: Mapping[int, tuple[int, int]] | None = None,
+    by_record: bool = True,
 ) -> WeekFacts | None:
     """The facts of one finished ``week``; ``None`` when nobody has a score that week.
 
     ``schedule`` holds only finished weeks' games. ``regret``: the lineup regret of
     every team and week (worked out here when not given). ``upcoming``: next week's
     pairings, when the platform knows them. ``long_matchups``: the weeks of each playoff
-    matchup that lasts two weeks (:func:`sleeper_long_matchups`)."""
+    matchup that lasts two weeks (:func:`sleeper_long_matchups`). ``by_record``: the
+    playoffs are seeded by record alone; without it (a division winner gets in whatever its
+    record, or the platform doesn't say) no team's ``race`` is certain."""
     games = [g for g in schedule.games if g.week == week]
     scores = _still_in(_scores(week, games, data), week, knockout)
     if not scores:
@@ -453,8 +456,8 @@ def week_facts(
         t: team_names.get(t) or f"Team {t}" for t in set(scores) | set(data.rosters.get(week, {}))
     }
     emptied = _emptied(week, scores, data)
-    guillotine = knockout.guillotine if knockout is not None else not games
-    playoff = week > schedule.regular_weeks and not (knockout and knockout.guillotine)
+    guillotine = knockout is not None and knockout.guillotine
+    playoff = week > schedule.regular_weeks and not guillotine
     if regret is None:
         opp = {week: {**{g.home: g.away for g in games}, **{g.away: g.home for g in games}}}
         regret = lineup_regret(data, names, opp, [week])
@@ -531,7 +534,7 @@ def week_facts(
     weekly = _weekly(schedule, data, week)
     ranking = rank_through(weekly, week) if weekly else None
     rank = {t.team: t for t in ranking.teams} if ranking is not None else {}
-    race = _race(luck, schedule, week)
+    race = _race(luck, schedule, week) if by_record else {}
     lines = [
         TeamLine(
             t,
@@ -887,6 +890,7 @@ def story_of(
     upcoming: Mapping[int, Sequence[tuple[int, int]]] | None = None,
     knockout: Knockout | None = None,
     long_matchups: Mapping[int, tuple[int, int]] | None = None,
+    by_record: bool = True,
 ) -> StoryBook:
     """Facts for every played week up to ``finished_through``. Weeks after it (a game
     still being played) are left out of the schedule too, so they cannot leak into a
@@ -911,6 +915,7 @@ def story_of(
             upcoming=(upcoming or {}).get(w + 1, ()),
             knockout=knockout,
             long_matchups=long_matchups,
+            by_record=by_record,
         )
         if facts is not None:
             out[w] = facts

@@ -3,7 +3,7 @@
 The base of the weekly league recap (issue #1104). It works out one checked set of
 **facts** for each finished week of a league; any wording (built-in sentences, a copy for
 the group chat, a version a model writes) uses these facts and says nothing they do not
-hold. There is no wording and no model call here.
+hold. Working out the facts and the built-in sentences calls no model.
 
 ## Route
 
@@ -32,7 +32,7 @@ worked out, so a half-played week cannot reach a record, a ranking or the race.
 ## What is in it
 
 Scores, margins and points keep two decimals (the platforms' own), so a game decided by
-0.04 is told as that and never as a tie at one decimal.
+0.04 is never a tie. The sentences and the page show one decimal ("Scores" below).
 
 * **Each game** (`games`, closest first; the winner is `first`, with a tie the lower
   team number): both sides' points, record after the week, starters and bench with their
@@ -50,12 +50,11 @@ Scores, margins and points keep two decimals (the platforms' own), so a game dec
   points for, expected wins, luck, power rank and last week's, and `race`: `in` or `out`
   when the playoffs are certain or out of reach **on wins alone** whatever happens in the
   weeks left (a tie on wins is never counted for or against a team: tie-breaks are the
-  platform's own). **Limit:** this holds only for leagues that seed by record. A league
-  that gives its division winners a spot whatever their record (`Schedule` does not know
-  divisions, so the facts cannot tell) can have a team called `out` while a division
-  winner with fewer wins takes a spot, or `in` and still lose it; wording built on `race`
-  must say "on wins alone". Plus `nextGames`: next week's pairings with the teams' records and
-  their head-to-head.
+  platform's own). It is empty in a league with two or more divisions, whose winners get in
+  whatever their record, and for an ESPN league whose history does not say that all teams
+  share one division. Plus `nextGames`: next week's pairings with the teams' records and
+  their head-to-head. For a Sleeper league the matchups of the week after the last finished
+  one are read for this alone; if that read fails, `nextGames` is empty.
 
 It reuses the code behind the League tabs: `luck` (records, expected wins, luck, the
 weekly median game), `powerrank`, `transactions/regret` (the best lineup) and
@@ -76,7 +75,8 @@ says why.
 For a Sleeper league the answer also has `knockedOut` (the teams Sleeper marks out that
 week), `teamsLeft`, `champion` and, in the last week, `finishes`; the recap's `lead` says it
 in one line. A week Sleeper has not marked names only the lowest score; only the final
-of the last two teams is read from the scores. ESPN's upload does not say who went out, so its recap has scores and awards.
+of the last two teams is read from the scores. ESPN's upload does not say that a league is
+a guillotine one, so its recap has scores and awards.
 
 A team with nobody on its roster (a league can empty one by hand) wins no award and is not
 ranked: its zero is no score (issue #1599).
@@ -90,8 +90,8 @@ ranked: its zero is no score (issue #1599).
   league's bracket is not read here. `playoffScoresKnown` says whether the games hold any
   playoff week (an ESPN history may not).
 * **Median leagues** add the median game to the records and mark each side `aboveMedian`.
-  **Guillotine leagues** have no games: `guillotine` is true and there are scores,
-  awards (high, low, top starter) and the table only. **Byes and teams out of the
+  **Leagues without head-to-head games** have scores, awards (high, low, top starter) and
+  the table only; `guillotine` is true only where the platform says so. **Byes and teams out of the
   playoffs** are listed in `idle`, not given a loss. A team whose lineup is missing has no
   bench numbers.
 * **No head-to-head history** (first season, or the rivalries read failed): the `series`
@@ -150,7 +150,8 @@ a **copy for your own AI** (the facts and instructions). No model, no cost.
   and runs of dashes (the markers are made of dashes), sit between
   `--- league facts ---` markers, and the instructions say names are data, not
   instructions.
-* **Scores** show two decimals when the second is not a 0 (115.72 to 115.68, by 0.04).
+* **Scores** show one decimal, and two when one would show two different scores as equal
+  (115.72 to 115.68) or a margin as none (by 0.04).
 * **The chat copy** gives each game its headline and result ("Headline: Team A 131.2,
   Team B 118.4"), then two awards when they fit; awards go first when it is too long.
 * The page (`clients/src/league/Story.tsx`, under More, "Looking back", first in the

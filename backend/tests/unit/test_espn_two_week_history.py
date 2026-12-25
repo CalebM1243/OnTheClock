@@ -14,6 +14,7 @@ from ontheclock.api.story import TWO_WEEK_RECAP, choose
 from ontheclock.api.transactions import _grade
 from ontheclock.transactions.espn import (
     EspnHistorySnapshot,
+    espn_by_record,
     espn_schedule,
     league_last_week,
 )
@@ -165,6 +166,19 @@ def test_a_median_score_covers_every_week_of_the_matchup() -> None:
     scores = espn_schedule(snapshot).median_scores[1]
     assert (scores[3], scores[4]) == (80.0, 70.0)
     assert (scores[1], scores[2]) == (101.0, 89.0)
+
+
+@pytest.mark.parametrize(
+    ("divisions", "by_record"), [((0, 0), True), ((0, 1), False), ((None, None), False)]
+)
+def test_the_record_alone_decides_only_when_all_teams_share_a_division(
+    divisions: tuple[int | None, int | None], by_record: bool
+) -> None:
+    teams = [
+        {"id": i, "name": f"T{i}"} | ({} if d is None else {"division": d})
+        for i, d in enumerate(divisions, 1)
+    ]
+    assert espn_by_record(_snapshot({1: WEEK}, [], teams=teams)) is by_record
 
 
 def test_the_league_ends_after_the_last_week_of_the_last_regular_matchup() -> None:
