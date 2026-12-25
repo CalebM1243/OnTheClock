@@ -280,8 +280,10 @@ class UsageStore:
     def flush(self, exists: Callable[[int], bool]) -> None:
         """Write what memory holds in one transaction, work out the totals of the days it
         touched and drop what is past its time. ``exists``: whether an account is still
-        there, so a mark noted while it was deleted is not written back. A disk that
-        can't be written keeps the marks in memory for the next try."""
+        there, so a mark noted while it was deleted is not written back, and (at a start
+        and once a day) the days of one deleted while an earlier version of the server ran,
+        which doesn't know this file, go too. A disk that can't be written keeps the marks
+        in memory for the next try."""
         with self._disk:
             if self._closed:
                 return
@@ -309,6 +311,8 @@ class UsageStore:
         db = self._db
         db.execute("BEGIN IMMEDIATE")
         try:
+            gone = [] if self._upkept == today else self._without_account(exists)
+            db.executemany("DELETE FROM marks WHERE account_id = ?", gone)
             kept = [(day, who, bits) for (day, who), bits in marks.items() if exists(who)]
             db.executemany(
                 "INSERT INTO marks (day, account_id, features) VALUES (?, ?, ?) "
@@ -333,8 +337,13 @@ class UsageStore:
             db.execute("ROLLBACK")
             raise
         db.execute("COMMIT")
-        if dropped:
+        if dropped or gone:
             erase_log(db)
+
+    def _without_account(self, exists: Callable[[int], bool]) -> list[tuple[int]]:
+        """The accounts that have days here and are no longer there."""
+        rows = self._db.execute("SELECT DISTINCT account_id FROM marks").fetchall()
+        return [(who,) for (who,) in rows if not exists(who)]
 
     def _gap(self, today: date) -> set[date]:
         """Past days with no totals yet (nobody came, or the server was off), as far back

@@ -220,6 +220,24 @@ def test_a_write_skips_an_account_deleted_while_its_mark_waited(
     assert totals(path, "2027-09-01")["active"] == 1
 
 
+@pytest.mark.parametrize("counting", [True, False])
+def test_days_of_an_account_deleted_while_an_earlier_version_ran_go_at_a_start(
+    path: Path, clock: Clock, counting: bool
+) -> None:
+    first = UsageStore(path, now=clock)
+    for account in (1, 2):
+        first.mark(account, Feature.LINEUP)
+    first.flush(everyone)
+    first.close()
+
+    # The server went back to a version without this file, and account 1 was deleted.
+    again = UsageStore(path, counting=counting, now=clock)
+    again.flush(lambda account: account != 1)
+    assert rows(path, "SELECT account_id FROM marks") == [(2,)]
+    assert totals(path, clock().astimezone(CENTRAL).date().isoformat())["active"] == 2
+    again.close()
+
+
 def test_counting_off_notes_nothing_but_still_deletes(path: Path, clock: Clock) -> None:
     on = UsageStore(path, now=clock)
     on.mark(1, Feature.LINEUP)
