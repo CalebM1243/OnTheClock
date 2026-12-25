@@ -15,6 +15,8 @@ export const SIGNED_IN_NOTE = "ontheclock.front.signedin.v1";
 
 /** The longest a sign-out waits for this phone's alerts to be switched off. */
 export const PHONE_WAIT_MS = 2000;
+/** The part of that wait the server gets, so the browser's own unsubscribe still fits in. */
+export const PHONE_CALL_MS = 1200;
 
 /** Ask the server to end this browser's session (the cookie is HttpOnly: the page never
  * sees it). Throws when the server can't be reached; callers go on to `forgetOnDevice`. */
@@ -60,6 +62,7 @@ export async function removeThisPhone(
           ...keyHeaders(location.origin, token),
         },
         body: JSON.stringify({ endpoint: subscription.endpoint }),
+        signal: AbortSignal.timeout(PHONE_CALL_MS),
       });
     } catch {
       // The server can't be reached: the browser's own unsubscribe below still helps.

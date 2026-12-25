@@ -53,6 +53,18 @@ function holder(log: string[], opts: { sub?: boolean } = {}): PushHolder {
 }
 
 describe("removing this phone", () => {
+  it("unsubscribes in time when the server never answers the phone call", async () => {
+    const log: string[] = [];
+    const send = ((_url: string, init?: RequestInit) =>
+      new Promise<Response>((_done, fail) => {
+        init?.signal?.addEventListener("abort", () => fail(new Error("aborted")));
+      })) as unknown as typeof fetch;
+    const started = Date.now();
+    await removeThisPhone("", holder(log), send);
+    expect(log).toContain("unsubscribe");
+    expect(Date.now() - started).toBeLessThan(PHONE_WAIT_MS);
+  });
+
   it("tells the server first, then drops the browser's own subscription", async () => {
     const log: string[] = [];
     const send = vi.fn((_url: string, init?: RequestInit) => {
@@ -128,6 +140,8 @@ const HARMLESS: readonly string[] = [
   "ontheclock.practice.before-sign-in.v1",
   // The colour choice says nothing about who used the browser.
   "ontheclock.theme.v1",
+  // Tab session storage: that a lost page part was already tried again once.
+  "ontheclock.league.moreReloaded",
 ];
 
 describe("every ontheclock.* browser key", () => {
@@ -142,7 +156,7 @@ describe("every ontheclock.* browser key", () => {
           walk(path);
         } else if (/\.tsx?$/.test(name) && name !== "api.gen.ts") {
           for (const m of readFileSync(path, "utf8").matchAll(
-            /["'`](ontheclock\.[a-z0-9.-]+)["'`]/g,
+            /["'`](ontheclock\.[A-Za-z0-9.-]+)["'`]/g,
           ))
             if (m[1] !== undefined) found.add(m[1]);
         }
