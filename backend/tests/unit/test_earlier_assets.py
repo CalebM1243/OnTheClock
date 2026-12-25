@@ -1,0 +1,170 @@
+"""Scripts of earlier versions are kept and served after an update (#1602)."""
+
+from __future__ import annotations
+
+import os
+import time
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+from pydantic import SecretStr
+
+from ontheclock.api import earlier_assets
+from ontheclock.api.earlier_assets import KEEP_SECONDS, is_asset_name, keep
+from ontheclock.config import Settings
+from ontheclock.main import create_app
+
+YEAR = "public, max-age=31536000, immutable"
+
+
+def build(root: Path, name: str, files: dict[str, str]) -> Path:
+    """A built dashboard: index.html and the given asset files."""
+    folder = root / name
+    (folder / "assets").mkdir(parents=True)
+    (folder / "index.html").write_text("<!doctype html>", encoding="utf-8")
+    for file, text in files.items():
+        (folder / "assets" / file).write_text(text, encoding="utf-8")
+    return folder
+
+
+def client(dashboard: Path, earlier: Path | None) -> TestClient:
+    settings = Settings(
+        _env_file=None,
+        api_token=SecretStr("t" * 32),
+        dashboard_dir=dashboard,
+        earlier_assets_dir=earlier,
+    )
+    return TestClient(create_app(settings))
+
+
+def aged(path: Path, seconds: float) -> Path:
+    then = time.time() - seconds
+    os.utime(path, (then, then))
+    return path
+
+
+def test_a_page_from_the_version_before_still_gets_its_scripts(tmp_path: Path) -> None:
+    kept = tmp_path / "kept"
+    old = build(tmp_path, "a", {"share-AAA.js": "old share", "same-SSS.js": "a's"})
+    new = build(tmp_path, "b", {"share-BBB.js": "new share", "same-SSS.js": "b's"})
+    with client(old, kept):
+        pass  # leaving waits for the background copy
+    with client(new, kept) as page:
+        gone = page.get("/app/assets/share-AAA.js")
+        assert (gone.status_code, gone.text) == (200, "old share")
+        assert gone.headers["cache-control"] == YEAR
+        assert "javascript" in gone.headers["content-type"]
+        assert page.get("/app/assets/share-BBB.js").text == "new share"
+        assert page.get("/app/assets/same-SSS.js").text == "b's"  # this build's wins
+        assert page.head("/app/assets/share-AAA.js").status_code == 200
+
+
+def test_only_scripts_that_are_plain_files_are_served_from_the_folder(tmp_path: Path) -> None:
+    kept = tmp_path / "kept"
+    kept.mkdir()
+    (tmp_path / "secret.js").write_text("secret", encoding="utf-8")
+    (kept / "old-page.html").write_text("<!doctype html>", encoding="utf-8")
+    (kept / "link.js").symlink_to(tmp_path / "secret.js")
+    (kept / "deep").mkdir()
+    (kept / "deep" / "in.js").write_text("deep", encoding="utf-8")
+    with client(build(tmp_path, "a", {}), kept) as page:
+        for name in (
+            "old-page.html",
+            "link.js",
+            "deep/in.js",
+            "..%2Fsecret.js",
+            "%2E%2E/secret.js",
+            "missing.js",
+        ):
+            answer = page.get(f"/app/assets/{name}")
+            assert answer.status_code == 404, name
+            assert answer.headers["cache-control"] == "no-cache"
+
+
+def test_without_the_setting_nothing_is_kept_or_added(tmp_path: Path) -> None:
+    with client(build(tmp_path, "a", {"x-1.js": "x"}), None) as page:
+        assert page.get("/app/assets/x-1.js").headers["cache-control"] == YEAR
+        assert page.get("/app/assets/y-1.js").status_code == 404
+
+
+@pytest.mark.parametrize(
+    ("name", "ok"),
+    [
+        ("player-pic.styles-GfCZVpX3.js", True),
+        ("app_1-a.css", True),
+        ("..js", False),
+        (".hidden.js", False),
+        ("a..js", False),
+        ("page.html", False),
+        ("a.js.part", False),
+        ("dir/a.js", False),
+        ("a.js\n", False),
+    ],
+)
+def test_asset_names(name: str, ok: bool) -> None:
+    assert is_asset_name(name) is ok
+
+
+def test_cleaning_by_age_never_removes_this_builds_files(tmp_path: Path) -> None:
+    dashboard = build(tmp_path, "a", {"now-1.js": "now", "pic.png": "p"})
+    kept = tmp_path / "kept"
+    kept.mkdir()
+    for name in ("now-1.js", "stale-1.js", "recent-1.js", "dead-1.js.7.part", "notes.txt"):
+        (kept / name).write_text("now" if name == "now-1.js" else "x", encoding="utf-8")
+        aged(kept / name, KEEP_SECONDS + 60)
+    aged(kept / "recent-1.js", KEEP_SECONDS - 60)
+    keep(dashboard / "assets", kept)
+    assert sorted(p.name for p in kept.iterdir()) == ["notes.txt", "now-1.js", "recent-1.js"]
+    assert time.time() - (kept / "now-1.js").stat().st_mtime < 60  # dated now
+
+
+def test_cleaning_by_size_removes_the_oldest_first(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    dashboard = build(tmp_path, "a", {"now-1.js": "n" * 50})
+    kept = tmp_path / "kept"
+    kept.mkdir()
+    for name, age in (("older-1.js", 300), ("newer-1.js", 100)):
+        (kept / name).write_text("x" * 30, encoding="utf-8")
+        aged(kept / name, age)
+    monkeypatch.setattr(earlier_assets, "MAX_BYTES", 40)  # less than this build alone
+    keep(dashboard / "assets", kept)
+    assert [p.name for p in kept.iterdir()] == ["now-1.js"]
+    monkeypatch.setattr(earlier_assets, "MAX_BYTES", 80)
+    for name, age in (("older-1.js", 300), ("newer-1.js", 100)):
+        (kept / name).write_text("x" * 30, encoding="utf-8")
+        aged(kept / name, age)
+    keep(dashboard / "assets", kept)
+    assert sorted(p.name for p in kept.iterdir()) == ["newer-1.js", "now-1.js"]
+
+
+def test_a_half_copy_is_replaced(tmp_path: Path) -> None:
+    dashboard = build(tmp_path, "a", {"now-1.js": "whole file"})
+    kept = tmp_path / "kept"
+    kept.mkdir()
+    (kept / "now-1.js").write_text("who", encoding="utf-8")
+    keep(dashboard / "assets", kept)
+    assert (kept / "now-1.js").read_text(encoding="utf-8") == "whole file"
+
+
+def test_a_folder_that_cannot_be_written_is_logged_once_and_the_server_starts(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    blocked = tmp_path / "blocked"
+    blocked.write_text("a file, so no folder can be made here", encoding="utf-8")
+    dashboard = build(tmp_path, "a", {"x-1.js": "x", "y-1.js": "y"})
+    keep(dashboard / "assets", blocked)
+    assert sum("not kept" in r.message for r in caplog.records) == 1
+    with client(dashboard, blocked) as page:
+        assert page.get("/app/assets/x-1.js").text == "x"
+        assert page.get("/app/assets/z-1.js").status_code == 404
+
+
+def test_nothing_is_copied_to_a_nearly_full_volume(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(earlier_assets, "MIN_FREE_BYTES", 1 << 60)
+    kept = tmp_path / "kept"
+    keep(build(tmp_path, "a", {"x-1.js": "x"}) / "assets", kept)
+    assert list(kept.iterdir()) == []
