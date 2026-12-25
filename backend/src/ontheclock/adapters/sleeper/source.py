@@ -580,7 +580,6 @@ class SleeperDraftSource:
             league_data = await self._load_league_data(draft.league_id)
             traded = await self._client.get_traded_picks(draft.draft_id, fresh=True)
         self._known = (draft, None if traded is None else _trades(traded, draft.season))
-        self._all_read_at = self._monotonic()
         try:
             return self._build(draft, league_data, traded)
         except (UnexpectedPayloadError, ValueError, KeyError) as exc:
@@ -1025,7 +1024,9 @@ class SleeperDraftSource:
         """Read the draft (and its traded picks) again; returns the draft read."""
         old = self._live_context
         draft = await self._read_draft()
+        self._all_read_at = -math.inf  # until it works, no short looks near the start
         new = await self._context_for(draft)
+        self._all_read_at = self._monotonic()
         self._next_draft_check = self._monotonic() + self._draft_interval()
         self._context = new
         if new.model_copy(update={"status": old.status}) != old:

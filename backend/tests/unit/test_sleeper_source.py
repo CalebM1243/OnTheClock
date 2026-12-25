@@ -12,6 +12,7 @@ import asyncio
 import copy
 import itertools
 from collections.abc import Callable
+from contextlib import suppress
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -1654,3 +1655,23 @@ async def test_the_start_is_looked_for_less_often_when_told_to(
     stop_at(driver, driver.now + 1)
     await collect(source)
     assert driver.sleeps[0] == 60  # never slower than the waiting pace
+
+
+@pytest.mark.parametrize("to_start", [0, 60 * 60 - 600])
+async def test_settings_that_cant_be_used_near_the_start_are_reported(
+    driver: Driver, sleeper_client: SleeperClient, to_start: int
+) -> None:
+    source = waiting(driver, sleeper_client, to_start)
+
+    def broken(*_: Any) -> DraftContext:
+        raise ValueError("settings we can't use")
+
+    driver.at(1, lambda _: setattr(source, "_build", broken))
+    stop_at(driver, 500)
+    events: list[DraftEvent] = []
+    with suppress(PlatformUnavailableError):
+        async for event in source.events():
+            events.append(event)
+            if isinstance(event, SourceDegraded):
+                break
+    assert any(isinstance(e, SourceDegraded) for e in events)
