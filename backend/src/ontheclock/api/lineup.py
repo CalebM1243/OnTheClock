@@ -441,9 +441,9 @@ def lineup_out(week: LineupWeek, kickoffs: Mapping[str, datetime] | None = None)
 class MatchupSideOut(DomainModel):
     name: str
     team_id: str
-    shown: Literal["set", "assumed"]
-    """``set``: the lineup the team has set. ``assumed``: the set one wasn't sent, so this is
-    the best."""
+    shown: Literal["set", "best", "assumed"]
+    """``set``: the lineup the team has set. ``best``: a best ball league, where the best one
+    counts by itself. ``assumed``: the set one wasn't sent, so this is the best."""
     projected: float
     scored: float | None
     """Points so far; ``None`` before the first kickoff, or without scores."""

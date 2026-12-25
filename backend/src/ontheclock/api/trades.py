@@ -22,7 +22,7 @@ from __future__ import annotations
 import asyncio
 import time
 from collections import OrderedDict
-from collections.abc import Callable, Collection, Hashable, Iterator
+from collections.abc import Callable, Collection, Hashable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime
@@ -39,6 +39,7 @@ from ontheclock.adapters.errors import (
     PlatformUnavailableError,
     UnexpectedPayloadError,
 )
+from ontheclock.api.listed import listed_players, with_names
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.turns import places_of
 from ontheclock.api.waivers import (
@@ -385,7 +386,8 @@ async def sleeper_trade_league(
     user: SleeperUser | None = None,
 ) -> TradeLeagueOut:
     league = await _sleeper_league(service, league_id, user, owner=feature_on(request, STAND_IN))
-    return await asyncio.to_thread(league_out, league)
+    out = await asyncio.to_thread(league_out, league)
+    return with_names(out, listed_players(request.app))
 
 
 @router.post(
@@ -400,7 +402,8 @@ async def sleeper_trade_analysis(
     service: Annotated[TradeService, Depends(get_trades)],
 ) -> TradeAnalysisOut:
     league = await _sleeper_league(service, league_id, None, owner=feature_on(request, STAND_IN))
-    return await _analyze(request.app, league, body)
+    out = await _analyze(request.app, league, body)
+    return with_names(out, listed_players(request.app))
 
 
 # ----------------------------------------------------------------- trade ideas
@@ -531,13 +534,21 @@ def _offer_player(points: PlayerPoints, player_id: str, offer: Offer) -> TradePl
     )
 
 
+def _offer_team(teams: Mapping[str, str], offer: Offer) -> str:
+    """The team as it was named when the offer was marked; one kept without a name goes by
+    the league's."""
+    plain = f"Team {offer.team_id}"
+    return teams.get(offer.team_id, plain) if offer.label in ("", plain) else offer.label
+
+
 def offers_out(league: TradeLeague, found: list[Offer]) -> list[OfferOut]:
     points = PlayerPoints(league)
+    teams = {t.team_id: t.label for t in league.teams}
     return [
         OfferOut(
             id=o.idea,
             team_id=o.team_id,
-            label=o.label,
+            label=_offer_team(teams, o),
             gives=[_offer_player(points, p, o) for p in o.gives],
             gets=[_offer_player(points, p, o) for p in o.gets],
             week=o.week,

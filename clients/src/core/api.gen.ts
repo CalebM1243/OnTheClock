@@ -1161,7 +1161,7 @@ export interface MatchupSideOut {
   readonly name: string;
   readonly projected: number;
   readonly scored: number | null;
-  readonly shown: "set" | "assumed";
+  readonly shown: "set" | "best" | "assumed";
   readonly teamId: string;
 }
 
