@@ -404,6 +404,16 @@ function draftText(league: MyLeague, now: number): string {
   return `Drafts ${dayAndTime(new Date(league.draftAt).toISOString(), now)}`;
 }
 
+/** "scores from Sun 11:22 AM" once games have begun or ended since ESPN was read, "" otherwise:
+ * those scores are not the game's, however new the read is. */
+function behind(lineup: LineupOut | null): string {
+  const live = lineup?.live;
+  // "read" is also a matchup of two weeks, whose scores can be new.
+  if (!live || stageOf(lineup) !== "read" || !(live.unscored || live.ended)) return "";
+  const at = live.asOf === null ? "" : dayAndTime(live.asOf);
+  return at === "" ? "older scores" : `scores from ${at}`;
+}
+
 function LeagueCard(props: {
   readonly league: MyLeague;
   readonly reading: Reading;
@@ -414,9 +424,10 @@ function LeagueCard(props: {
 }): JSX.Element {
   const { league, reading, now } = props;
   const week = reading.weekOf(league);
-  // Said when it matters, as the league's own pages do; what is that old is not live.
-  const read = isOld(league.readAt, now) ? ageText(league.readAt, now) : "";
   const mine = week?.kind === "ok" ? week.work.mine : null;
+  // Said when it matters, as the league's own pages do; what is that old is not live.
+  const stale = behind(mine);
+  const read = stale || (isOld(league.readAt, now) ? ageText(league.readAt, now) : "");
   const live = read === "" && mine !== null && stageOf(mine) === "live";
   return (
     <li class="ots-card ola-card">
@@ -426,7 +437,7 @@ function LeagueCard(props: {
             {league.name}
           </button>
         </h2>
-        <span class="ola-site">
+        <span class="ola-site" data-behind={stale !== ""}>
           {SITE[league.platform]}
           {read !== "" && ` · ${read}`}
           {live && (
