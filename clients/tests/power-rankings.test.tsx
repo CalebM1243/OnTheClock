@@ -12,6 +12,7 @@ import {
   callouts,
   movementText,
   withoutAverage,
+  PlaceChart,
 } from "../src/league/PowerRankings";
 import { saveChoice, type LeagueFetch } from "../src/league/load";
 import { loadPower, looksLikePower } from "../src/league/power-load";
@@ -177,6 +178,46 @@ describe("power rankings", () => {
     expect([...callouts([])]).toEqual([]);
   });
 
+  const eight = Array.from({ length: 8 }, (_, i) =>
+    team({ team: i + 1, name: `T${i + 1}`, rank: i + 1, previousRank: i + 1 }),
+  );
+
+  it("leads with your own place, wherever your row is", async () => {
+    for (const rank of [1, 6]) {
+      shown({ ...POWER, teams: eight, myTeam: rank });
+      const yours = (await screen.findByText("Your place")).closest(".otl-yours");
+      expect(yours?.querySelector(".otl-yours-place > strong")?.textContent).toBe(
+        rank === 1 ? "1st" : "6th",
+      );
+      expect(yours?.textContent).toContain("no change");
+      expect(yours?.textContent).toContain("7-3 vs all");
+      expect(yours?.textContent).toContain("120.4 points a game");
+      expect(yours?.textContent).toContain("110.2 league average");
+      // The leader is a row like the others then.
+      expect(document.querySelectorAll("ol .ots-team-l")).toHaveLength(0);
+      cleanup();
+    }
+  });
+
+  it("leaves the lead to the first team while nobody is known to be you", async () => {
+    shown({ ...POWER, teams: eight });
+    await screen.findByText("T1");
+    expect(screen.queryByText("Your place")).toBeNull();
+    expect(document.querySelectorAll("ol .ots-team-l")).toHaveLength(1);
+  });
+
+  it("draws your place by week from the second week on", () => {
+    const chart = (history: number[]) =>
+      render(<PlaceChart history={history} teams={12} week={9} />).container;
+    expect(chart([4]).querySelector("svg")).toBeNull();
+    const three = chart([4, 1, 12]);
+    expect(three.querySelector("svg")?.getAttribute("aria-label")).toBe(
+      "Your place by week: 4th, 1st, 12th",
+    );
+    expect(three.querySelectorAll("circle")).toHaveLength(3);
+    expect(three.querySelector("figcaption")?.textContent).toBe("Week 7Week 9");
+  });
+
   it("says when the ranking includes playoff weeks, and only then", async () => {
     for (const [includesPlayoffs, shown] of [
       [true, true],
@@ -244,7 +285,7 @@ describe("power rankings", () => {
     );
     await openTab("Power rankings");
     await waitFor(() => expect(screen.getByText("Power rankings after week 9")).toBeTruthy());
-    expect(urls.some((u) => u.endsWith(`/sleeper/leagues/${LEAGUE}/power`))).toBe(true);
+    expect(urls.some((u) => u.includes(`/sleeper/leagues/${LEAGUE}/power?user=`))).toBe(true);
   });
 });
 

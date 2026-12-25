@@ -9,6 +9,8 @@
  */
 import { useEffect, useState } from "preact/hooks";
 
+import { seenMark } from "../league/choice";
+
 export interface AccountProbe {
   /** The server offers Sign in with Google. */
   readonly google: boolean;
@@ -35,11 +37,20 @@ type ProbeFetch = (url: string, init: RequestInit) => Promise<Response>;
 let pending: Promise<AccountProbe | null> | null = null;
 /** The last answer, so that a part of the page drawn later starts from it. */
 let last: AccountProbe | null | undefined;
+/** Whose session it is, as a short mark (never the address itself). */
+let mark: string | null = null;
+
+/** The mark of the Google account signed in here, for what this browser keeps for it
+ * (league/kept.ts); `null` until the server has said, and when nobody is. */
+export function accountMark(): string | null {
+  return mark;
+}
 
 /** Forget the answer so the next ask goes to the server (tests, and after a failure). */
 export function forgetAccountProbe(): void {
   pending = null;
   last = undefined;
+  mark = null;
 }
 
 async function ask(fetchFn: ProbeFetch, timeoutMs: number): Promise<AccountProbe | null> {
@@ -61,6 +72,8 @@ async function ask(fetchFn: ProbeFetch, timeoutMs: number): Promise<AccountProbe
     const body: unknown = await answer.json();
     if (typeof body !== "object" || body === null) return null;
     const record = body as Record<string, unknown>;
+    const whose = record.signedIn === true && typeof record.email === "string";
+    mark = whose ? seenMark(`google:${record.email as string}`) : null;
     return {
       google: record.google === true,
       signedIn: record.signedIn === true,

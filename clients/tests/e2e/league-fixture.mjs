@@ -280,6 +280,7 @@ export function powerRankings(extremes = false) {
         leagueAveragePoints: 112.4,
         leagueRecentPoints: 115.8,
         includesPlayoffs: false,
+        myTeam: 4,
         readAt: "2026-12-16T01:00:00Z",
         teams: order.map((i, r) => {
             const history = Array.from({ length: WEEKS }, (_, w) =>
@@ -661,7 +662,7 @@ export function rivalries(extremes = false) {
         games: 120,
         seasons: 2,
         leftOut: 0,
-        myTeam: null,
+        myTeam: 4,
         teamNames: Object.fromEntries(names.map((n, i) => [String(i + 1), n])),
         readAt: null,
     };

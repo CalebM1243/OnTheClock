@@ -11,14 +11,22 @@ import { useEffect, useState } from "preact/hooks";
 import type { GameOut, RivalriesOut } from "../core/api.gen";
 import type { TextStore } from "../dashboard/remembered";
 import { teamLabel, teamLabelFor, type TeamNames } from "./names";
-import { loadRivalries, type LeagueFetch, type LoadedRivalries, type Platform } from "./load";
-import { extremes, recordText, streakText, versus, type VersusRow } from "./rivalry";
+import {
+  loadRivalries,
+  usernameFor,
+  type LeagueFetch,
+  type LoadedRivalries,
+  type Platform,
+} from "./load";
+import { extremes, overall, recordText, streakText, versus, type VersusRow } from "./rivalry";
 import { TeamDisc } from "../site/TeamDisc";
 import { Loading } from "./Loading";
 import { GameRows } from "./GameRows";
 import { Figure, TeamRow, toneOf } from "./TeamRow";
 import { ShareRivalry } from "../share/ShareButton";
 import { NeedsKey } from "./NeedsKey";
+import { useMoreLines } from "./more-facts";
+import { rivalLine } from "./more-lines";
 
 export interface RivalriesProps {
   readonly serverUrl: string;
@@ -38,13 +46,20 @@ export function Rivalries(props: RivalriesProps): JSX.Element {
   useEffect(() => {
     let live = true;
     setLoaded(null);
-    void loadRivalries(fetch, serverUrl, token, platform, leagueId).then((result) => {
-      if (live) setLoaded(result);
-    });
+    const username = usernameFor(storage, leagueId);
+    void loadRivalries(fetch, serverUrl, token, platform, leagueId, undefined, username).then(
+      (result) => {
+        if (live) setLoaded(result);
+      },
+    );
     return () => {
       live = false;
     };
   }, [fetch, serverUrl, token, platform, leagueId, attempt]);
+  useMoreLines(
+    leagueId,
+    loaded?.kind === "ok" ? { rivalries: rivalLine(loaded.rivalries) } : undefined,
+  );
   if (loaded === null) return <Loading>Reading your league's games…</Loading>;
   if (loaded.kind === "needs-key") {
     return <NeedsKey wrongKey={loaded.wrongKey} />;
@@ -66,37 +81,56 @@ export function Rivalries(props: RivalriesProps): JSX.Element {
       />
     );
   }
-  return <RivalryView data={loaded.rivalries} storage={storage} />;
+  return <RivalryView data={loaded.rivalries} storage={storage} leagueId={leagueId} />;
 }
 
-function savedTeam(storage: TextStore, teams: readonly number[]): number | null {
-  const kept = Number(storage.getItem(TEAM_KEY));
-  return teams.includes(kept) ? kept : null;
+/** The teams picked here, by league: one league's number is no one in another. */
+function picks(storage: TextStore): Record<string, unknown> {
+  try {
+    const saved: unknown = JSON.parse(storage.getItem(TEAM_KEY) ?? "{}");
+    return typeof saved === "object" && saved !== null ? (saved as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+}
+
+/** The server says which team is the person's when it can; otherwise the one picked here
+ * for this league. With neither, nobody is called "you" until a team is picked. */
+function useMyTeam(
+  data: RivalriesOut,
+  storage: TextStore,
+  leagueId: string,
+): readonly [number | null, (team: number) => void] {
+  const [mine, setMine] = useState<number | null>(() => {
+    const kept = picks(storage)[leagueId];
+    return data.myTeam ?? data.teams.find((id) => id === kept) ?? null;
+  });
+  const choose = (team: number): void => {
+    storage.setItem(TEAM_KEY, JSON.stringify({ ...picks(storage), [leagueId]: team }));
+    setMine(team);
+  };
+  return [mine, choose];
 }
 
 function RivalryView(props: {
   readonly data: RivalriesOut;
   readonly storage: TextStore;
+  readonly leagueId: string;
 }): JSX.Element {
   const { data, storage } = props;
-  // ESPN's page says which team is the person's; otherwise the one picked here last. With
-  // neither, nobody is called "you" until a team is picked.
-  const [mine, setMine] = useState<number | null>(
-    () => data.myTeam ?? savedTeam(storage, data.teams),
-  );
+  const [mine, choose] = useMyTeam(data, storage, props.leagueId);
   const rows = mine === null ? [] : versus(data.pairs, mine);
   const { nemesis, victim } = extremes(rows);
-  const choose = (value: number): void => {
-    storage.setItem(TEAM_KEY, String(value));
-    setMine(value);
-  };
   return (
     <div class="otl-page" data-cols="" data-unpicked={mine === null ? "" : undefined}>
       <section class="ots-card otl-leadcard otl-wide" aria-labelledby="otv-title">
-        <h2 id="otv-title" data-page-heading>
-          Your record against each leaguemate
-        </h2>
-        <TeamPick data={data} mine={mine} onChoose={choose} />
+        <div class="otv-top">
+          <h2 id="otv-title" data-page-heading>
+            Your record
+          </h2>
+          <TeamPick data={data} mine={mine} onChoose={choose} />
+        </div>
+        {rows.length > 0 && <Overall rows={rows} seasons={data.seasons} />}
         <Highlights nemesis={nemesis} victim={victim} names={data.teamNames} />
         {mine !== null && <ShareRivalry data={data} team={mine} rows={rows} storage={storage} />}
       </section>
@@ -150,7 +184,7 @@ function TeamPick(props: {
   const { data, mine } = props;
   return (
     <label class="otl-pick otv-pickteam">
-      Your team
+      <span class="otl-sr">Your team</span>
       <select
         value={String(mine ?? "")}
         onChange={(e) => props.onChoose(Number(e.currentTarget.value))}
@@ -167,6 +201,32 @@ function TeamPick(props: {
         ))}
       </select>
     </label>
+  );
+}
+
+/** Every game together, as the one large figure, with the wins' share of them as a bar. */
+function Overall(props: {
+  readonly rows: readonly VersusRow[];
+  readonly seasons: number;
+}): JSX.Element {
+  const { rows, seasons } = props;
+  const all = overall(rows);
+  const games = all.wins + all.losses + all.ties;
+  const words = [
+    `${games} ${games === 1 ? "game" : "games"}`,
+    `${rows.length} ${rows.length === 1 ? "opponent" : "opponents"}`,
+    `${seasons} ${seasons === 1 ? "season" : "seasons"}`,
+  ];
+  return (
+    <p class="otv-all">
+      <strong>{recordText(all)}</strong>{" "}
+      <span class="otv-all-words">
+        <span class="otl-meter" data-mine="" aria-hidden="true">
+          <span style={{ width: `${((all.wins + all.ties / 2) / games) * 100}%` }} />
+        </span>
+        {words.join(", ")}
+      </span>
+    </p>
   );
 }
 

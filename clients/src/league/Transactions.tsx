@@ -27,6 +27,8 @@ import { WhatIf } from "./WhatIf";
 import { loadTransactions, type LeagueFetch, type LoadedCard, type Platform } from "./load";
 import { Loading } from "./Loading";
 import { NeedsKey } from "./NeedsKey";
+import { useMoreLines } from "./more-facts";
+import { cardLines } from "./more-lines";
 import { plural } from "./plural";
 import { useTwoColumns } from "./two-columns";
 
@@ -37,26 +39,27 @@ export interface TransactionsProps {
   readonly platform: Platform;
   readonly leagueId: string;
   readonly onKey: (key: string) => void;
-  /** Sleeper: whose team it is, for the recap. */
+  /** Sleeper: whose team it is, for the recap and the More list. */
   readonly username?: string | undefined;
   /** Which view of the graded card: the moves (default), manager profiles or the recap. */
   readonly as?: "moves" | "managers" | "recap" | "whatif" | "regret" | "luck";
 }
 
 export function Transactions(props: TransactionsProps): JSX.Element {
-  const { serverUrl, fetch, token, platform, leagueId } = props;
+  const { serverUrl, fetch, token, platform, leagueId, username } = props;
   const [loaded, setLoaded] = useState<LoadedCard | null>(null);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let live = true;
     setLoaded(null);
-    void loadTransactions(fetch, serverUrl, token, platform, leagueId).then((result) => {
+    void loadTransactions(fetch, serverUrl, token, platform, leagueId, username).then((result) => {
       if (live) setLoaded(result);
     });
     return () => {
       live = false;
     };
-  }, [fetch, serverUrl, token, platform, leagueId, attempt]);
+  }, [fetch, serverUrl, token, platform, leagueId, username, attempt]);
+  useMoreLines(props.leagueId, loaded?.kind === "ok" ? cardLines(loaded.card) : undefined);
   if (loaded?.kind !== "ok") {
     return <NoCard loaded={loaded} page={props.as} onRetry={() => setAttempt((n) => n + 1)} />;
   }

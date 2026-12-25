@@ -86,6 +86,10 @@ function Home(props: {
   return (
     <MoreHome.Provider
       value={{
+        now: () => 0,
+        storage: { getItem: () => null, setItem: () => undefined },
+        token: "league-token-0123456789",
+        platform: "sleeper",
         firstTab: props.first ?? "This week",
         onOpenTab: props.open ?? (() => undefined),
       }}
