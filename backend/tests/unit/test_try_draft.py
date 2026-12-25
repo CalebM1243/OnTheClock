@@ -371,7 +371,8 @@ def test_a_made_pack_is_kept_and_a_failed_try_keeps_the_last(pack: Pack, tmp_pat
     clock.when += timedelta(days=30)
     asyncio.run(held.make_one())
     assert held.pack == pack
-    assert "no pick models" in held.status()
+    assert held.status().endswith("last try failed: RuntimeError")
+    assert "no pick models" not in held.status()  # /healthz shows the status
     assert not held.due()  # not again today
     clock.when += timedelta(days=1)
     assert held.due()

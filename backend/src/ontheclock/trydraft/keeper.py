@@ -136,16 +136,17 @@ class PackKeeper:
         except TimeoutError:
             self._failed("it took too long")
         except Exception as exc:
-            self._failed(f"{type(exc).__name__}: {exc}"[:200])
+            # /healthz shows the status: the error's type only, its words go to the log.
+            self._failed(type(exc).__name__, f"{type(exc).__name__}: {exc}"[:200])
         else:
             self.pack, self._failed_at, self._failure = pack, None, None
             before = [self.newest_answers] if self.newest_answers is not None else []
             self._hand_out([made, *before])
             log.info("try-draft pack made in %.0f s", pack.took_seconds)
 
-    def _failed(self, why: str) -> None:
+    def _failed(self, why: str, detail: str = "") -> None:
         self._failed_at, self._failure = self._now(), why
-        log.warning("no new try-draft pack (%s); trying again in a day", why)
+        log.warning("no new try-draft pack (%s); trying again in a day", detail or why)
 
     async def _between(self) -> None:
         """Rest as long as the last step worked, then wait for a quiet server."""
