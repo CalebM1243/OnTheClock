@@ -38,9 +38,11 @@ try {
     });
     await page.goto(`${base}/practice/`, { waitUntil: "load" });
     await page.getByRole("button", { name: "Sign in and start" }).waitFor({ timeout: WAIT });
-    await page.getByLabel("Teams").selectOption("10");
-    await page.getByLabel("Your draft spot").selectOption("7");
+    await page.getByRole("button", { name: "Change" }).click();
+    await page.getByLabel("Teams").fill("10");
+    await page.getByLabel("Your draft spot").fill("7");
     await page.getByLabel("Scoring").selectOption("half");
+    await page.getByRole("button", { name: "Done" }).click();
     check(
         (await layoutProblems(page, ".otp-setup", PHONE.viewport.width)).length === 0,
         "nothing wider than the screen",
@@ -49,6 +51,7 @@ try {
     await page.getByRole("link", { name: "Sign in with Google" }).click();
     await page.getByRole("button", { name: "Start the practice draft" }).waitFor({ timeout: WAIT });
     check(state.starts.length === 0, "signing in starts no draft by itself");
+    await page.getByRole("button", { name: "Change" }).click();
     check((await page.getByLabel("Teams").inputValue()) === "10", "after sign-in: 10 teams");
     check((await page.getByLabel("Your draft spot").inputValue()) === "7", "after sign-in: pick 7");
     check((await page.getByLabel("Scoring").inputValue()) === "half", "after sign-in: half PPR");
