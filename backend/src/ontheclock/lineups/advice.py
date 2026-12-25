@@ -23,6 +23,7 @@ from ontheclock.lineups.odds import Spread, doubtful_spread, player_spread, tota
 from ontheclock.lineups.survive import Survival, capped, out_chances
 from ontheclock.waivers.live import LivePlayer
 from ontheclock.waivers.replay import best_lineup
+from ontheclock.waivers.rules import IDP_SLOTS
 
 MIN_GAIN = 0.005
 """A riskier or safer player is suggested only when it raises the win chance this much."""
@@ -39,6 +40,13 @@ unless the others need it."""
 CLOSE_CALL_COST = 3.0
 """A close call that costs more projected points than this is not shown: it isn't close.
 A judgment about what "close" means, not a fitted number."""
+
+DEFENDER_SEATS = frozenset(slot.value for slot in IDP_SLOTS)
+"""Seats that take individual defensive players, which we don't rate (issue #1226)."""
+UNRATED_NOTE = (
+    "Your league starts defensive players. We don't rate them, so the projected points "
+    "and win chance leave them out for both teams."
+)
 
 Chance = Callable[[Collection[str]], float]
 """The odds of a lineup (the players still movable; locked starters are counted in)."""
@@ -313,8 +321,25 @@ def _set_lineup(
         placed = [(slot, p or EMPTY) for slot, p in roster.seating(starters)]
     by_seat = [p if p in active else EMPTY for _, p in placed]
     by_seat = [EMPTY if p in by_seat[:i] else p for i, p in enumerate(by_seat)]
-    holes = [(i, p) for i, p in enumerate(by_seat) if p == EMPTY or roster.points(p) == 0.0]
+    holes = [
+        (i, p)
+        for i, p in enumerate(by_seat)
+        if p == EMPTY or (roster.points(p) == 0.0 and not _unrated(roster.week, seats[i].value, p))
+    ]
     return starters, by_seat, holes
+
+
+def _unrated(week: LineupWeek, slot: str, player: str) -> bool:
+    """A defender we know nothing about, set in a defender seat: not a hole."""
+    return slot in DEFENDER_SEATS and player not in week.players
+
+
+def doesnt_rate_defenders(week: LineupWeek) -> bool:
+    """The league starts defensive players and none are rated here (ESPN sends its own)."""
+    return any(s.value in DEFENDER_SEATS for s in week.seats) and not any(
+        p.position is not None and p.position.value in DEFENDER_SEATS | {"IDP_FLEX"}
+        for p in week.players.values()
+    )
 
 
 def _reason(player: LivePlayer | None) -> str:
@@ -705,9 +730,50 @@ def _against(full: _Roster, mine: _Mine, notes: list[str]) -> _Against:
     return _Against(chance, theirs, theirs_best)
 
 
+BEST_BALL_NOTE = "Best ball: Sleeper counts your best lineup by itself, so there is nothing to set."
+
+
+def _best_set(week: LineupWeek) -> LineupWeek:
+    """``week`` with both teams set to their best lineup: what a best ball league scores."""
+    roster = _Roster(week)
+
+    def best(team: LineupTeam) -> LineupTeam:
+        active = sorted(dict.fromkeys(team.active))[:MAX_PLAYERS_SHOWN]
+        worth = {p: max(roster.score(p).mean, 0.0) for p in active}
+        chosen = best_lineup(week.seats, active, roster.positions, worth)
+        seated = tuple(p or EMPTY for _, p in roster.seating(chosen))
+        return replace(team, starters=seated, in_slot_order=True)
+
+    return replace(
+        week,
+        best_ball=False,
+        mine=best(week.mine),
+        opponent=None if week.opponent is None else best(week.opponent),
+    )
+
+
+def _best_ball(week: LineupWeek) -> Advice:
+    advice = advise(_best_set(week))
+    return replace(
+        advice,
+        holes=(),
+        changes=(),
+        upside=None,
+        close_calls=(),
+        fine=False,
+        points_best=advice.points_set,
+        odds_best=advice.odds_set,
+        odds_if_they_fix=None,
+        notes=(*advice.notes, BEST_BALL_NOTE),
+        after=advice.best,
+    )
+
+
 def advise(week: LineupWeek) -> Advice:
     if week.out:
         return Advice(True, (), 0.0, 0.0, None, None, None, None)
+    if week.best_ball:
+        return _best_ball(week)
     full = _Roster(week)
     notes: list[str] = []
     if week.live is not None and week.live.note is not None:
@@ -720,6 +786,8 @@ def advise(week: LineupWeek) -> Advice:
         for p in week.mine.ir[:MAX_PLAYERS_SHOWN]
         if full.points(p) > 0 and p not in full.started()
     )
+    if doesnt_rate_defenders(week):
+        notes.append(UNRATED_NOTE)
     against = _against(full, mine, notes)
     roster, current, locked = mine.roster, mine.current, mine.locked
     planner = _Planner(roster, current, against.chance)
@@ -948,6 +1016,8 @@ class SetPoints:
 def set_lineup_points(week: LineupWeek) -> SetPoints:
     """What ``week.mine``'s set lineup is expected to score: the same numbers the Lineup
     tab shows for a team's set lineup, and what filling its holes would add."""
+    if week.best_ball:
+        week = _best_set(week)
     full = _Roster(week)
     mine = _mine(full, [])
     lineup = [*mine.locked.values(), *mine.current]

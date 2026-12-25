@@ -128,4 +128,15 @@ describe("a row of the best lineup", () => {
     const heads = [...document.querySelectorAll("th")].map((th) => th.textContent);
     expect(heads).toEqual(["Slot and player", "Pts"]);
   });
+
+  it("an empty defender seat doesn't keep the range column", () => {
+    const best = [
+      { slot: "TE", player: DONE },
+      { slot: "LB", player: null },
+    ];
+    row(DONE, { best, live: { ...LIVE, left: 0, opponentLeft: 0 } });
+    const heads = [...document.querySelectorAll("th")].map((th) => th.textContent);
+    expect(heads).toEqual(["Slot and player", "Pts"]);
+    expect(document.querySelectorAll("tbody tr")).toHaveLength(1);
+  });
 });

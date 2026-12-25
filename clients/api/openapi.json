@@ -198,6 +198,11 @@
       "title": "Devices",
       "type": "integer"
      },
+     "draftReminders": {
+      "default": false,
+      "title": "Draftreminders",
+      "type": "boolean"
+     },
      "leagues": {
       "items": {
        "$ref": "#/components/schemas/WatchedOut"
@@ -285,6 +290,11 @@
      },
      "allWaivers": {
       "title": "Allwaivers",
+      "type": "boolean"
+     },
+     "draftReminders": {
+      "default": false,
+      "title": "Draftreminders",
       "type": "boolean"
      },
      "leagues": {
@@ -1447,6 +1457,18 @@
       "title": "Kind",
       "type": "string"
      },
+     "money": {
+      "default": false,
+      "title": "Money",
+      "type": "boolean",
+      "x-omitted": true
+     },
+     "picks": {
+      "default": 0,
+      "title": "Picks",
+      "type": "integer",
+      "x-omitted": true
+     },
      "sides": {
       "items": {
        "$ref": "#/components/schemas/CardSideOut"
@@ -2521,6 +2543,46 @@
     ],
     "title": "DraftType",
     "type": "string"
+   },
+   "DraftsIn": {
+    "additionalProperties": false,
+    "properties": {
+     "on": {
+      "title": "On",
+      "type": "boolean"
+     },
+     "timeZone": {
+      "default": "",
+      "pattern": "^[A-Za-z0-9_+/-]{0,64}$",
+      "title": "Timezone",
+      "type": "string"
+     },
+     "username": {
+      "default": "",
+      "pattern": "^[A-Za-z0-9_]{0,40}$",
+      "title": "Username",
+      "type": "string"
+     }
+    },
+    "required": [
+     "on"
+    ],
+    "title": "DraftsIn",
+    "type": "object"
+   },
+   "DraftsOut": {
+    "additionalProperties": false,
+    "properties": {
+     "draftReminders": {
+      "title": "Draftreminders",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "draftReminders"
+    ],
+    "title": "DraftsOut",
+    "type": "object"
    },
    "DropRegretOut": {
     "additionalProperties": false,
@@ -4980,6 +5042,12 @@
       },
       "title": "Best",
       "type": "array"
+     },
+     "bestBall": {
+      "default": false,
+      "title": "Bestball",
+      "type": "boolean",
+      "x-omitted": true
      },
      "changes": {
       "items": {
@@ -7910,6 +7978,12 @@
     "additionalProperties": false,
     "description": "Each team's real starting lineup against its best lineup in hindsight.",
     "properties": {
+     "bestBall": {
+      "default": false,
+      "title": "Bestball",
+      "type": "boolean",
+      "x-omitted": true
+     },
      "blunders": {
       "items": {
        "$ref": "#/components/schemas/RegretBlunderOut"
@@ -11041,6 +11115,12 @@
       "title": "Teams",
       "type": "array"
      },
+     "ungradedTrades": {
+      "default": 0,
+      "title": "Ungradedtrades",
+      "type": "integer",
+      "x-omitted": true
+     },
      "weeksGraded": {
       "title": "Weeksgraded",
       "type": "integer"
@@ -11206,6 +11286,12 @@
       },
       "title": "Alerts",
       "type": "array"
+     },
+     "bestBall": {
+      "default": false,
+      "title": "Bestball",
+      "type": "boolean",
+      "x-omitted": true
      },
      "budgetLeft": {
       "anyOf": [
@@ -11457,6 +11543,12 @@
        }
       ],
       "title": "Adds"
+     },
+     "bestBall": {
+      "default": false,
+      "title": "Bestball",
+      "type": "boolean",
+      "x-omitted": true
      },
      "inLineup": {
       "title": "Inlineup",
@@ -12489,6 +12581,47 @@
      }
     },
     "summary": "Remove Device",
+    "tags": [
+     "alerts"
+    ]
+   }
+  },
+  "/api/v1/alerts/drafts": {
+   "post": {
+    "operationId": "remind_drafts_api_v1_alerts_drafts_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DraftsIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DraftsOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Remind Drafts",
     "tags": [
      "alerts"
     ]

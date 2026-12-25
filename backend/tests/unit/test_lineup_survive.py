@@ -450,3 +450,24 @@ def test_a_starter_nobody_here_rates_leaves_open_who_is_left() -> None:
     read = _week(snapshot).knockout
     assert read is not None
     assert not read.all_known
+
+
+def test_a_defender_starter_scores_but_leaves_open_who_is_left() -> None:
+    week = league(EVEN, [EVEN])
+    assert week.knockout is not None
+    rival = week.knockout.rivals[0]
+    with_lb = replace(
+        rival,
+        starters=(*(rival.starters or ())[:-1], "linebacker"),
+        active=(*rival.active, "linebacker"),
+    )
+    now = datetime(2026, 12, 20, 21, 0, tzinfo=UTC)
+    games = WeekLines({"KC": Game(None, None, True, now - timedelta(hours=8))}, now)
+    players = {p: replace(x, team="KC") for p, x in week.players.items()}
+    scored = {p: 5.0 for p in (*players, "linebacker")}
+    over = live_week(
+        replace(week, players=players, scored=scored, knockout=Knockout((with_lb,))), games, now
+    )
+    # His 5 points are in the score; the count isn't guessed.
+    assert standings(over)["r0"] == (25.0, None)
+    assert standings(over)["me"] == (25.0, 0)

@@ -631,9 +631,11 @@ function ToDo(props: { readonly lineup: LineupOut; readonly go?: Go }): JSX.Elem
             <Icon name="check" />
           </span>
           <span>
-            {props.lineup.fine
-              ? "Your lineup is fine. Changing it would add too few points to matter; see Close calls."
-              : "Your set lineup already has the most projected points."}
+            {props.lineup.bestBall
+              ? "Best ball: Sleeper counts your best lineup by itself, so there is nothing to set."
+              : props.lineup.fine
+                ? "Your lineup is fine. Changing it would add too few points to matter; see Close calls."
+                : "Your set lineup already has the most projected points."}
           </span>
         </p>
       )}

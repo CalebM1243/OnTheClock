@@ -35,6 +35,7 @@ export interface AlertsOut {
   readonly allWaivers: boolean;
   readonly available: boolean;
   readonly devices: number;
+  readonly draftReminders: boolean;
   readonly leagues: readonly WatchedOut[];
   readonly leftOut: readonly LeftOutOut[];
   readonly publicKey: string | null;
@@ -51,6 +52,7 @@ export interface AllIn {
 export interface AllOut {
   readonly allLeagues: boolean;
   readonly allWaivers: boolean;
+  readonly draftReminders: boolean;
   readonly leagues: readonly WatchedOut[];
   readonly leftOut: readonly LeftOutOut[];
 }
@@ -240,6 +242,8 @@ export interface BracketTeamOut {
 
 export interface CardMoveOut {
   readonly kind: "trade" | "waiver" | "free_agent";
+  readonly money?: boolean;
+  readonly picks?: number;
   readonly sides: readonly CardSideOut[];
   readonly swing: number;
   readonly week: number;
@@ -447,6 +451,16 @@ export type DraftStatus = (typeof DraftStatus_VALUES)[number];
 
 export const DraftType_VALUES = ["snake", "linear", "auction"] as const;
 export type DraftType = (typeof DraftType_VALUES)[number];
+
+export interface DraftsIn {
+  readonly on: boolean;
+  readonly timeZone: string;
+  readonly username: string;
+}
+
+export interface DraftsOut {
+  readonly draftReminders: boolean;
+}
 
 export interface DropRegretOut {
   readonly player: string;
@@ -926,6 +940,7 @@ export interface LineupMoveOut {
 export interface LineupOut {
   readonly autoSubs?: readonly AutoSubOut[];
   readonly best: readonly LineupSeatOut[];
+  readonly bestBall?: boolean;
   readonly changes: readonly LineupSwapOut[];
   readonly closeCalls: readonly LineupSwapOut[];
   readonly fine: boolean;
@@ -1465,6 +1480,7 @@ export interface RegretBlunderOut {
  * Each team's real starting lineup against its best lineup in hindsight.
  */
 export interface RegretOut {
+  readonly bestBall?: boolean;
   readonly blunders: readonly RegretBlunderOut[];
   readonly opponentsKnown: boolean;
   readonly teams: readonly RegretTeamOut[];
@@ -2070,6 +2086,7 @@ export interface TransactionCard {
   readonly regret: RegretOut | null;
   readonly teamNames: Readonly<Partial<Record<string, string>>>;
   readonly teams: readonly CardTeamOut[];
+  readonly ungradedTrades?: number;
   readonly weeksGraded: number;
   readonly whatif: WhatIfOut | null;
 }
@@ -2108,6 +2125,7 @@ export type Verdict = (typeof Verdict_VALUES)[number];
 
 export interface WaiverAdvice {
   readonly alerts: readonly WaiverAlert[];
+  readonly bestBall?: boolean;
   readonly budgetLeft: number | null;
   readonly guillotine: Guillotine | null;
   readonly hasDefenders: boolean;
@@ -2141,6 +2159,7 @@ export interface WaiverAdvice {
 export interface WaiverAlert {
   readonly action: "sit" | "replace" | "watch" | "claim" | "played";
   readonly adds: number | null;
+  readonly bestBall?: boolean;
   readonly inLineup: boolean;
   readonly inSetLineup: boolean | null;
   readonly inactivesOut: boolean;
