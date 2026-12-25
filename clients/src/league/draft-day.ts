@@ -20,11 +20,13 @@ import {
 } from "../site/league-setup";
 import { rememberFacts, type Facts } from "../site/ready";
 import type { TextStore } from "../dashboard/remembered";
-import type { LeagueFetch } from "./load";
+import { MAX_LEAGUE_NAME, type LeagueFetch } from "./load";
 
 export interface DraftDay {
   readonly setup: LeagueSetup;
   readonly facts: Facts;
+  /** The person's ESPN team, named as the Practice page names it. Not kept. */
+  readonly team?: string;
 }
 
 export interface DraftDayAsk {
@@ -87,7 +89,8 @@ export async function loadDraftDay(ask: DraftDayAsk): Promise<DraftDay | null> {
     drafted: known.drafted,
   });
   rememberSeen(storage, known);
-  return day;
+  const team = (known.yourTeam ?? "").trim().slice(0, MAX_LEAGUE_NAME);
+  return team === "" ? day : { ...day, team };
 }
 
 /** How many players the page shows (a phone shows the first four). */

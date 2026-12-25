@@ -13,6 +13,7 @@ import type {
   TransactionCard,
   WaiverAdvice,
 } from "../core/api.gen";
+import { keepEspnLeagues } from "../site/espn-names";
 import { seasonOverOf, seasonOverSentence, startsOnceOf } from "./season-over";
 
 export type LeagueFetch = (
@@ -249,6 +250,14 @@ export function rememberEspnLeagues(
   token: string,
 ): void {
   if (result.kind !== "ok" || result.leagues.length === 0) return;
+  keepEspnLeagues(
+    store,
+    result.leagues.map((l) => ({
+      id: l.leagueId,
+      season: l.season,
+      ...(l.name ? { name: l.name } : {}),
+    })),
+  );
   try {
     store.setItem(ESPN_SEEN_KEY, seenMark(token));
   } catch {
