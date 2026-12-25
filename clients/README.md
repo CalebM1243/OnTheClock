@@ -89,7 +89,8 @@ is the settings page, which opens by itself on install: sign in, then "Check my 
 button opens the same page and says whether the page the person is on is a draft room,
 and where to find one if not. The user guide for them is `/app/guide/`
 (`src/dashboard/guide/`); its pictures come from `npm run guide:screenshots` after
-`npm run build`.
+`npm run build`. `npm run pictures` does both and retakes the store's pictures too: run it
+whenever the look changes, then look at them.
 
 **ESPN.** Open your league's draft room (a mock draft in your own league works). The
 extension listens to the room's own connection (it never sends anything on it), reads

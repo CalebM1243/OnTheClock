@@ -12,7 +12,7 @@ export const TEAM_CSS = `${TEAM_DISC_CSS}
 .otl-col { display: flex; flex-direction: column; gap: var(--ot-space-3); min-width: 0; }
 @media (min-width: 900px) { .otl-col { gap: var(--ot-space-4); } }
 .otl-headline { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ot-space-2) var(--ot-space-3); margin-bottom: var(--ot-space-3); }
-.ots-card .otl-headline h2 { margin: 0; }
+:is(.ots-card, .otl-page) .otl-headline h2 { margin: 0; }
 .otl-teams { list-style: none; margin: 0; padding: 0; }
 .otl-teams > li { display: flex; align-items: center; gap: var(--ot-space-3); min-height: 60px; padding: 10px 0; box-sizing: border-box; min-width: 0; }
 .otl-teams > li + li { border-top: 1px solid var(--ot-line); }

@@ -100,6 +100,7 @@ describe("schedule luck", () => {
     expect(record(5, 4, 1)).toBe("5-4-1");
     expect(luckSentence(LUCK.teams[0]!)).toContain("more than its scores earned");
     expect(luckSentence(LUCK.teams[2]!)).toContain("fewer than its scores earned");
+    expect(luckSentence(LUCK.teams[2]!)).not.toMatch(/: [-+−]/); // "2.5 wins fewer", no sign
     expect(luckSentence(LUCK.teams[1]!)).toContain("as its scores earned");
   });
 

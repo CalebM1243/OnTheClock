@@ -50,7 +50,7 @@ def dashboard_csp(*, pictures: bool = True) -> str:
     return (
         f"default-src 'none'; script-src 'self' '{THEME_INIT_HASH}'; connect-src 'self'; "
         f"img-src {images}; "
-        "style-src 'unsafe-inline'; font-src 'self'; frame-ancestors 'none'; "
+        "media-src 'self'; style-src 'unsafe-inline'; font-src 'self'; frame-ancestors 'none'; "
         "base-uri 'none'; form-action 'self'; "
         # The home-screen app and the worker that shows phone alerts (docs/ALERTS.md).
         "manifest-src 'self'; worker-src 'self'"

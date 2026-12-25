@@ -77,7 +77,7 @@ export function GetExtensionApp(props: GetExtensionProps): JSX.Element {
   const folder = (props.folderFor ?? folderOf)(info?.version ?? "x.y.z");
   return (
     <div class="ots-frame">
-      <PageHeader page={null} title="extension" />
+      <PageHeader page={null} title="Get the Chrome extension" />
       <section class="ots-card" aria-labelledby="ote-what">
         <h2 id="ote-what">What it is for</h2>
         <p>

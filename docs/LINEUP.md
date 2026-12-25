@@ -23,10 +23,15 @@ player when that really raises the chance. Read-only: it never changes a lineup.
    the heading is not shown.
 6. The best lineup.
 
-Each empty-or-injured fix and each change says "Do this before Sun 12:00 PM": the first
+Each empty-or-injured fix and each change says "Before Sun 12:00 PM": the first
 kickoff, in your time zone, that locks a player in it (nothing when the week's schedule isn't
 known; a saved copy or Sleeper's kickoffs stand in while the file can't be read, docs/ALERTS.md). An ESPN league with a set lineup also says when the extension last read it, since a change made on ESPN
 after that isn't seen.
+
+Each row of the best lineup says when he plays; while the schedule isn't known, that is left out.
+Before kickoff it shows the projection over its likely range, while he plays his real points over
+the final score they point to ("proj 20.3"), and after his game only his points. With an ESPN read
+that is older than his game the row says "locked", not "playing".
 
 A player in an IR slot who is projected to play (and whose game hasn't started) is named
 in a note: he is left out of these lineups until he is moved off IR (the Waivers tab counts
@@ -41,7 +46,7 @@ own Start/Bench column; it points here.
 
 ## A spot nobody on the bench can fill (issue #943)
 
-"No one on your bench to start there" now continues with the free player the Waivers tab
+"No one on your bench fits" now continues with the free player the Waivers tab
 lists for that spot: "Free now: Cam Ward (QB · TEN)." (he can be added now) or "Put in a
 claim for Cam Ward (QB · TEN)." (only claimed), with a button "See the pickup on Waivers".
 Each open spot gets the next move the Waivers answer lists whose position fits the slot

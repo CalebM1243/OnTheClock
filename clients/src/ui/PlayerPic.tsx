@@ -104,7 +104,9 @@ function Disc(props: {
         data-letters={defense ? (player.team ?? "D") : letters(player.name)}
       />
     );
-  return <span class={whole ? "op-disc op-disc-logo" : "op-disc"}>{inside}</span>;
+  // His club's color stands only behind a real picture: letters on it look like a team.
+  const kind = whole ? " op-disc-logo" : head === "" ? " op-disc-letters" : "";
+  return <span class={`op-disc${kind}`}>{inside}</span>;
 }
 
 export function PlayerPic(props: {

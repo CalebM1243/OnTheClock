@@ -83,6 +83,31 @@ describe("public claims", () => {
   });
 });
 
+describe("the promises on the front page", () => {
+  const read = (file: string): string => readFileSync(join(ROOT, file), "utf8");
+  const claims = read("docs/CLAIMS.md");
+
+  it("stand in CLAIMS.md, in the page's own words", () => {
+    const front = read("clients/src/dashboard/front/FrontPage.tsx");
+    for (const promise of [
+      "Free. No ads, no betting offers, no card.",
+      "If the connection drops, it reconnects by itself.",
+      "A phone alert before kickoff, only when something needs a change. One switch covers up to ten leagues.",
+    ]) {
+      expect(front).toContain(promise);
+      expect(readable(claims)).toContain(promise.toLowerCase());
+    }
+  });
+
+  it("are still kept where CLAIMS.md says", () => {
+    expect(readable(read("clients/src/dashboard/privacy/index.html"))).toContain(
+      "nothing is used for advertising",
+    );
+    expect(readable(read("clients/src/dashboard/terms/index.html"))).toContain("free of charge");
+    expect(read("backend/src/ontheclock/alerts_push/store.py")).toContain("\nMAX_LEAGUES = 10\n");
+  });
+});
+
 describe("the reader of a file", () => {
   it("sees through line breaks, block quotes and tags", () => {
     expect(readable("win your\n> league")).toBe("win your league");
