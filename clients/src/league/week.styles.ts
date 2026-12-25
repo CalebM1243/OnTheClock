@@ -47,7 +47,8 @@ export const WEEK_CSS = `
 .otl-match-proj { display: none; color: var(--ot-muted); font-size: var(--ot-text-sm); font-weight: 600; }
 .otl-stage { flex: none; white-space: nowrap; padding: 3px 10px; border-radius: var(--ot-radius-sm); background: var(--ot-raised); color: var(--ot-text-2); font-size: var(--ot-text-xs); font-weight: 700; }
 .ots-card .otl-round-note { flex: 0 0 100%; max-width: none; margin: 0; color: var(--ot-text-2); }
-.otl-weeknotice:empty { display: none; }
+/* Nothing to see in it, or only the line for screen readers: it takes no gap. */
+.otl-weeknotice:not(:has(> :not(.otl-sr))) { position: absolute; }
 .otl-weeknotice p { margin: 0; }
 .otl-stage[data-held] { visibility: hidden; }
 .otl-match[data-stage="live"] .otl-stage { background: var(--ot-good-bg); color: var(--ot-good); }
