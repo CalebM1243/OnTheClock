@@ -5,6 +5,7 @@ only when such a spot exists."""
 from __future__ import annotations
 
 from collections.abc import Iterator
+from dataclasses import replace
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -340,7 +341,8 @@ def test_stuck_alert_due_only_when_an_alert_can_still_be_sent() -> None:
     mine = week(LONELY, ["A"])
     advice = advise(mine)
     assert stuck_alert_due(mine, advice, kickoffs, EARLY, Told()) is True
-    assert stuck_alert_due(mine, advice, kickoffs, EARLY, Told(MAX_ALERTS)) is False
+    assert stuck_alert_due(mine, advice, kickoffs, EARLY, Told(MAX_ALERTS)) is True  # ruled out
+    assert stuck_alert_due(mine, advice, kickoffs, EARLY, Told(MAX_ALERTS + 1)) is False
     assert stuck_alert_due(mine, advice, kickoffs, LATE, Told()) is False  # another kickoff
     named = Told(1, frozenset({"A"}))
     assert stuck_alert_due(mine, advice, kickoffs, EARLY, named) is False  # already told
@@ -469,3 +471,74 @@ def test_two_empty_spots_of_one_kind_are_both_told(store: PushStore) -> None:
     text = " ".join(world.bodies)
     assert "One is free" in text
     assert "Two is free" in text
+
+
+def test_a_late_out_with_a_free_player_gets_the_third_message() -> None:
+    from ontheclock.alerts_push.decide import alert_for
+    from ontheclock.alerts_push.store import Told
+    from ontheclock.lineups.advice import advise
+
+    kickoffs = slate(BUF=EARLY, MIA=LATE).kickoffs
+    mine = week(LONELY, ["A"])
+    pickups = _answer([_mv("Now", team="BUF")]).advice
+    alert = alert_for(mine, advise(mine), kickoffs, EARLY, 40.0, Told(2), pickups=pickups)
+    assert alert is not None
+    assert alert.lines[0].startswith(STUCK)
+    assert "Now" in alert.lines[0]
+    assert alert.told.count == 3
+
+
+def test_after_both_alerts_a_late_out_nobody_can_replace_is_looked_up_twice(
+    store: PushStore,
+) -> None:
+    world = Sunday(store, slate(BUF=EARLY, MIA=EARLY), EARLY - timedelta(minutes=80))
+    squad = [
+        player("A", "BUF", 12.0, "Out"),
+        player("B", "MIA", 8.4),
+        player("C", "BUF", 11.0),
+        player("D", "MIA", 7.0),
+        player("E", "BUF", 10.0),
+    ]
+    world.watch("1", Read(week(list(squad), ["A", "C", "E"])))
+    world.waivers["1"] = WaiverRead(tab(Add.CLAIM))
+    world.run_to(world.now)
+    squad[2] = replace(squad[2], injury="Out")
+    world.reads["1"] = Read(week(list(squad), ["A", "C", "E"]))
+    world.run_to(world.now)
+    assert len(world.sent) == 2
+    before = len(world.waivers_asked)
+    squad[4] = replace(squad[4], injury="Out")
+    world.reads["1"] = Read(week(list(squad), ["A", "C", "E"]))
+    world.run_to(EARLY)
+    assert len(world.sent) == 2
+    assert len(world.waivers_asked) == before + 2
+
+
+def test_a_second_late_out_is_looked_up_after_the_first_used_the_reads(store: PushStore) -> None:
+    world = Sunday(store, slate(BUF=EARLY, MIA=EARLY), EARLY - timedelta(minutes=80))
+    squad = [
+        player("A", "BUF", 12.0, "Out"),
+        player("B", "MIA", 8.4),
+        player("C", "BUF", 11.0),
+        player("D", "MIA", 7.0),
+        player("E", "BUF", 10.0),
+        player("G", "BUF", 9.0),
+    ]
+    world.watch("1", Read(week(list(squad), ["A", "C", "E", "G"])))
+    world.waivers["1"] = WaiverRead(tab(Add.CLAIM))
+    world.run_to(world.now)
+    squad[2] = replace(squad[2], injury="Out")
+    world.reads["1"] = Read(week(list(squad), ["A", "C", "E", "G"]))
+    world.run_to(world.now)
+    assert len(world.sent) == 2
+    squad[4] = replace(squad[4], injury="Out")  # nobody for him
+    world.reads["1"] = Read(week(list(squad), ["A", "C", "E", "G"]))
+    world.run_to(EARLY - timedelta(minutes=40))
+    before = len(world.waivers_asked)
+    squad[5] = replace(squad[5], injury="Out")  # and now a free player
+    world.reads["1"] = Read(week(list(squad), ["A", "C", "E", "G"]))
+    world.waivers["1"] = _answer([_mv("One", team="BUF"), _mv("Two", team="BUF")])
+    world.run_to(EARLY)
+    assert len(world.waivers_asked) == before + 1
+    assert len(world.sent) == 3
+    assert "is free" in world.bodies[2]

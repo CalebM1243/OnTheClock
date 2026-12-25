@@ -287,7 +287,7 @@ async function main() {
             ),
         );
         await page.reload();
-        const modes = page.getByRole("radio");
+        const modes = page.locator(".otp-modes label");
         await modes.first().waitFor();
         const cut = await modes.evaluateAll((all) =>
             all

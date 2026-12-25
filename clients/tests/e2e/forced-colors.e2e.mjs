@@ -171,8 +171,8 @@ async function main() {
             const practice = await open(at(dashboard, "/practice/index.html"));
             await standsOut(
                 practice,
-                '.ot-seg [aria-checked="true"]',
-                '.ot-seg [aria-checked="false"]',
+                ".ot-seg label:has(input:checked)",
+                ".ot-seg label:has(input:not(:checked))",
                 `${colorScheme}: practice choices`,
             );
             await practice.close();

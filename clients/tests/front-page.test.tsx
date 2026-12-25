@@ -107,7 +107,7 @@ describe("the sign-up words", () => {
     const buttons = screen.getAllByRole("link", { name: "Sign in with Google" });
     expect(buttons).toHaveLength(2);
     const button = buttons[0]!;
-    expect(button.getAttribute("href")).toBe("/auth/google/start?next=%2Fapp%2F");
+    expect(button.getAttribute("href")).toBe("/auth/google/start?next=%2Fapp%2Fleague%2F");
     cleanup();
     page(probe("invite"));
     expect(document.body.textContent).toMatch(/invite only/i);
@@ -388,5 +388,31 @@ describe("the menu on the front page", () => {
     ]);
     const theirs = [...SITE_PAGES, SITE_ACCOUNT].map((p) => [p.href, p.label]);
     expect(links).toEqual(theirs);
+  });
+});
+
+describe("trying a draft without an account", () => {
+  const account = {
+    google: true,
+    signedIn: false,
+    signup: "invite" as const,
+    frontResults: false,
+  };
+
+  it("comes first, sign-in second, when the server offers it", () => {
+    page({ ...account, tryDraft: true });
+    const [intro] = document.querySelectorAll(".otf-intro");
+    const links = [...(intro?.querySelectorAll("a") ?? [])];
+    expect(links.map((a) => a.getAttribute("href"))).toEqual([
+      "try/",
+      "/auth/google/start?next=%2Fapp%2Fleague%2F",
+    ]);
+    expect(links[0]?.textContent).toBe("Try a draft nowNo account, about a minute");
+    expect(links.map((a) => a.className)).toEqual(["otf-primary", "otd-google"]);
+  });
+
+  it("is not there otherwise", () => {
+    page(account);
+    expect(document.querySelector('a[href="try/"]')).toBeNull();
   });
 });

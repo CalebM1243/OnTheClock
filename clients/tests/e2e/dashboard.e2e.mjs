@@ -95,6 +95,7 @@ async function main() {
     check(existsSync(join(dashboard, "index.html")), "the dashboard has been built");
     const { server, hellos } = standInServer(recorded, {
         staticDir: dashboard,
+        askSleeper: true,
         stats: { body: scoreboard, token: TOKEN },
         strategies: { body: strategies, token: TOKEN },
         mine: { body: MINE, token: TOKEN },
@@ -142,6 +143,17 @@ async function main() {
                 status: 200,
                 contentType: "image/svg+xml",
                 body: '<svg xmlns="http://www.w3.org/2000/svg"/>',
+            }),
+        );
+        // The draft page reads a followed draft from Sleeper: answered here.
+        await page.route(/^https:\/\/api\.sleeper\.app\//, (route) =>
+            route.fulfill({
+                status: 200,
+                contentType: "application/json",
+                headers: { "access-control-allow-origin": "*" },
+                body: new URL(route.request().url()).pathname.endsWith("/draft/123")
+                    ? JSON.stringify({ draft_id: "123", type: "snake", status: "drafting" })
+                    : "[]",
             }),
         );
         const outside = [];
@@ -354,14 +366,14 @@ async function main() {
 
         // The stats page, with the key the dashboard remembered, fits a phone.
         await page.goto(`${serverUrl}/stats/index.html`);
-        await page.getByText("Points per season over the real manager", { exact: true }).waitFor();
+        await page.getByText("By season, with and without pick odds").waitFor();
         check(
             (await fits(page)) && (await page.locator("svg.ots-chart").count()) === 8,
             "the stats page uses the remembered key, draws its charts and fits a phone",
         );
         // The strategies page too: one card per strategy and its chart.
         await page.goto(`${serverUrl}/strategies/index.html`);
-        await page.getByText("Draft strategies", { exact: true }).waitFor();
+        await page.getByText("Which draft strategies work?", { exact: true }).waitFor();
         // The chart (in a closed fold) comes with the numbers: later in WebKit than the title.
         await page.locator("svg.ots-chart").waitFor({ state: "attached" });
         const seen = {
@@ -392,18 +404,22 @@ async function main() {
         await page.locator(".otc-clock-head", { hasText: "You're on the clock" }).waitFor();
 
         // The settings button goes back to the form.
-        await page.getByRole("button", { name: "Settings" }).tap();
+        await page.getByRole("button", { name: "Your drafts" }).tap();
         await go.waitFor();
         check(true, "the settings button goes back to the form");
         await page.waitForTimeout(100);
         check((await wakeLocks()) === 0, "back at the form, the screen may sleep again");
 
-        // The privacy page names the two picture servers.
-        const pictures = ["https://sleepercdn.com/", "https://a.espncdn.com/"];
+        // The privacy page names Sleeper's API and the two picture servers.
+        const pictures = [
+            "https://sleepercdn.com/",
+            "https://a.espncdn.com/",
+            "https://api.sleeper.app/",
+        ];
         const strange = outside.filter((url) => !pictures.some((host) => url.startsWith(host)));
         check(
             strange.length === 0,
-            `it asked nothing of any other site but player pictures (${strange.join(", ") || "none"})`,
+            `it asked nothing of any other site but Sleeper and player pictures (${strange.join(", ") || "none"})`,
         );
         check(problems.length === 0, `no errors in the page (${problems.join("; ") || "none"})`);
     } finally {

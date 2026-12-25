@@ -2,7 +2,8 @@
 // showing (844 x 340, 667 x 331): the best pick and at least three other options are on
 // screen at once, on the person's turn and while waiting; the card stays while the options
 // scroll; My team and the button that drafts are in the top row; turning the phone keeps the
-// tab and the place in it. Runs in WebKit too.
+// tab and the place in it. Upright, what a search finds stands above the phone's keyboard.
+// Runs in WebKit too.
 //
 //   npm run build:dashboard && node tests/e2e/sideways-draft.e2e.mjs [screenshot-dir]
 //
@@ -196,6 +197,10 @@ async function finds(page, what) {
         after.x === before.x && after.y === before.y,
         `${what}: nobody found, and the search box stays`,
     );
+    const clear = await page.getByRole("button", { name: "Clear", exact: true }).boundingBox();
+    const all = await page.getByRole("group", { name: /position/i }).boundingBox();
+    const apart = clear.x + clear.width <= all.x || clear.y + clear.height <= all.y;
+    check(after.width >= 150 && apart, `${what}: the box is ${Math.round(after.width)} px wide`);
 }
 
 /** "New draft" asks first, whole on the screen, and "Stay" puts the line back. */
@@ -231,6 +236,63 @@ async function turns(messages) {
     await page.context().close();
 }
 
+/** Where an iPhone's keyboard begins on this screen, with the row of suggestions above it. */
+const KEYBOARD = 400;
+
+/** Upright, the search and its first match stand over the keyboard, also while a new pick or
+ * sale is worked out, and closing the search brings the card back. */
+async function searches(messages, name) {
+    const page = await live(messages, UPRIGHT);
+    const opener = page.getByRole("button", { name: "Find a player" });
+    const box = page.locator(".otc-find-input");
+    await ((await opener.count()) > 0 ? opener : box).tap();
+    await box.fill(await page.locator(".otc-table .otc-player-name").nth(2).innerText());
+    await page.locator(".otc-updating").waitFor();
+    await page.waitForTimeout(150);
+    const seen = await page.evaluate(() => {
+        const at = (selector) => document.querySelector(selector).getBoundingClientRect();
+        const line = at(".otc-updating");
+        const over = [...document.querySelectorAll(".otc-finder button, .otc-find-input")].filter(
+            (part) => {
+                const r = part.getBoundingClientRect();
+                return r.top < line.bottom && line.top < r.bottom;
+            },
+        );
+        return {
+            box: at(".otc-find-input").top - at(".otc-body").top,
+            match: at(".otc-table .otc-player-name").bottom,
+            over: over.length,
+            line: line.bottom,
+        };
+    });
+    if (shots) await page.screenshot({ path: join(shots, `search-${name}.png`) });
+    check(
+        seen.box >= 0 && seen.box < 20 && seen.match < KEYBOARD,
+        `${name}, upright: the search is on top, its first match is ${Math.round(seen.match)} px down`,
+    );
+    check(
+        seen.over === 0 && seen.line < KEYBOARD,
+        `${name}, upright: "Updating" covers none of the search`,
+    );
+    await page.getByRole("button", { name: "Close", exact: true }).tap();
+    const card = page.locator(".otc-card-lead, .otc-block").first();
+    await page.waitForTimeout(150);
+    check(
+        (await card.boundingBox()).y >= (await page.locator(".otc-body").boundingBox()).y,
+        `${name}, upright: Close goes back to the card`,
+    );
+    await page.context().close();
+}
+
+/** The same draft with a pick or sale in it that the advice is not for yet. */
+function behind(messages) {
+    const last = messages.findLast((message) => message.snapshot !== undefined);
+    return [
+        ...messages,
+        { ...last, snapshot: { ...last.snapshot, version: last.snapshot.version + 1 } },
+    ];
+}
+
 const { server } = standInServer(recorded, { staticDir: join(root, "dist/dashboard"), notes: [] });
 await new Promise((done) => server.listen(0, "127.0.0.1", done));
 const base = `http://127.0.0.1:${server.address().port}`;
@@ -242,8 +304,9 @@ try {
         const size = `${width}x${height}`;
         for (const [name, messages] of Object.entries(drafts)) {
             const page = await live(messages, { width, height });
-            // An auction's rows say more, on two lines.
-            await look(page, `${size}, ${name}`, name === "auction" ? 2 : 3);
+            // An auction's rows say more, on two lines, under a box that is always there.
+            const rows = width < 700 ? 1 : 2;
+            await look(page, `${size}, ${name}`, name === "auction" ? rows : 3);
             if (name === "your turn") {
                 await scrolls(page, size);
                 await finds(page, size);
@@ -256,6 +319,8 @@ try {
         await page.context().close();
     }
     await turns(drafts["your turn"]);
+    await searches(behind(drafts["your turn"]), "snake");
+    await searches(behind(drafts.auction), "auction");
     console.log("e2e: passed");
 } finally {
     clearTimeout(watchdog);

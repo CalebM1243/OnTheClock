@@ -139,8 +139,9 @@ describe("the button", () => {
     expect(String((fetch.mock.calls[0] as unknown[])[0])).toContain("/pick");
   });
 
-  it("is off while a pick is being sent", () => {
+  it("is off while a pick is being sent, and keeps the keyboard's place", () => {
     const { api } = client();
+    const send = vi.fn();
     render(
       <AdvisedButton
         api={api}
@@ -148,10 +149,14 @@ describe("the button", () => {
         view={snakeView()}
         boardPicks={30}
         busy
-        onSend={vi.fn()}
+        onSend={send}
       />,
     );
-    expect(screen.getByRole<HTMLButtonElement>("button").disabled).toBe(true);
+    const button = screen.getByRole<HTMLButtonElement>("button");
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    expect(button.disabled).toBe(false);
+    fireEvent.click(button);
+    expect(send).not.toHaveBeenCalled();
   });
 
   it("is not there when it is not the person's turn", () => {

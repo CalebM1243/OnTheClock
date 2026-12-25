@@ -1,5 +1,6 @@
 /**
- * Loads the pages under More (more-pages.ts), and the page of all leagues, the first time
+ * Loads the pages under More (more-pages.ts), the page of all leagues and the list "Switch
+ * league" opens, the first time
  * one is wanted. A script that
  * doesn't arrive has two causes, told apart by asking for this page again: if that works,
  * the app was updated since it was opened and the old script is gone, so the page reloads
@@ -8,8 +9,12 @@
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
+import { CHECK_INTERNET } from "../site/ask-again";
+import { Problem } from "../site/Problem";
 import { Loading } from "./Loading";
 import type { AllLeaguesProps } from "./AllLeagues";
+import type { LeagueSheetProps } from "./LeagueSheet";
+import { MoreHome } from "./more-home";
 import type { MoreId } from "./more-meta";
 import type { LeagueTab, TabProps } from "./types";
 
@@ -60,23 +65,21 @@ async function whyMissing(): Promise<Trouble> {
   return "updated";
 }
 
-function NotLoaded(props: { readonly why: Trouble; readonly onAgain: () => void }): JSX.Element {
+function NotLoaded(props: {
+  readonly what: string;
+  readonly why: Trouble;
+  readonly onAgain: () => void;
+}): JSX.Element {
   const updated = props.why === "updated";
   return (
-    <div class="ots-status">
-      <p class="otd-problem" role="alert">
-        {updated
-          ? "The app was updated since you opened it. Reload to see this page."
-          : "This page didn't load. Check your internet, then try again."}
-      </p>
-      <button
-        type="button"
-        class="ot-btn"
-        onClick={updated ? () => location.reload() : props.onAgain}
-      >
-        {updated ? "Reload" : "Try again"}
-      </button>
-    </div>
+    <Problem
+      what={props.what}
+      message={
+        updated ? "The app was updated since you opened it. Reload to see it." : CHECK_INTERNET
+      }
+      onRetry={updated ? () => location.reload() : props.onAgain}
+      button={updated ? "Reload" : undefined}
+    />
   );
 }
 
@@ -100,7 +103,9 @@ function part<T>(bring: () => Promise<T>, cssOf: (loaded: T) => string) {
     );
     return loading;
   };
-  const useIt = (): { readonly here: T } | { readonly here: null; readonly wait: JSX.Element } => {
+  const useIt = (
+    what: string,
+  ): { readonly here: T } | { readonly here: null; readonly wait: JSX.Element } => {
     const [, setArrived] = useState(false);
     const [trouble, setTrouble] = useState<Trouble | null>(null);
     const [attempt, setAttempt] = useState(0);
@@ -128,13 +133,13 @@ function part<T>(bring: () => Promise<T>, cssOf: (loaded: T) => string) {
     const again = (): void => setAttempt((n) => n + 1);
     const wait =
       trouble !== null ? (
-        <NotLoaded why={trouble} onAgain={again} />
+        <NotLoaded what={what} why={trouble} onAgain={again} />
       ) : (
         <Loading>Opening this page…</Loading>
       );
     return { here: null, wait };
   };
-  return { load, useIt };
+  return { load, useIt, ifLoaded: (): T | null => here };
 }
 
 const more = part<Pages>(
@@ -146,12 +151,29 @@ const more = part<Pages>(
 );
 export const loadMorePages = more.load;
 
+/** Each page as it reads after "We couldn't load ". */
+const WHAT: Record<MoreId, string> = {
+  who: "who's left",
+  odds: "playoff odds",
+  power: "power rankings",
+  luck: "the luck page",
+  rivalries: "rivalries",
+  moves: "trades and pickups",
+  whatif: "the what if page",
+  regret: "lineup regret",
+  recap: "the season recap",
+  story: "the week recap",
+  managers: "the managers page",
+  draft: "draft vs reality",
+};
+
 /** One page under More: a loading line until its code is here, then the page itself. */
 export function MorePage(props: TabProps & { readonly page: MoreId }): JSX.Element {
   const { page, ...shared } = props;
-  const it = more.useIt();
+  const it = more.useIt(WHAT[page]);
   // Called, not mounted: pages that share a component keep its state between them.
-  return it.here !== null ? it.here[page].panel(shared) : it.wait;
+  if (it.here === null) return it.wait;
+  return <MoreHome.Provider value={shared}>{it.here[page].panel(shared)}</MoreHome.Provider>;
 }
 
 const allLeagues = part(
@@ -160,8 +182,28 @@ const allLeagues = part(
 );
 export const loadAllLeagues = allLeagues.load;
 
+/** Read everything again. Where the page of all leagues never loaded, nothing is kept. */
+export const forgetAllLeagues = (): void => allLeagues.ifLoaded()?.forgetWeeks();
+
 /** The page of all leagues, for someone in two or more. */
 export function AllLeaguesPage(props: AllLeaguesProps): JSX.Element {
-  const it = allLeagues.useIt();
+  const it = allLeagues.useIt("your leagues");
   return it.here !== null ? <it.here.AllLeagues {...props} /> : it.wait;
+}
+
+const sheet = part(
+  () => import("./LeagueSheet"),
+  () => "", // in the list itself
+);
+export const loadLeagueSheet = sheet.load;
+
+/** What "Switch league" opens over the page: every league in one list, and "Add a league". */
+export function LeagueSheetLater(props: LeagueSheetProps): JSX.Element {
+  const it = sheet.useIt("your leagues");
+  if (it.here !== null) return <it.here.LeagueSheet {...props} />;
+  return (
+    <div id="otl-chooser" class="ots-card">
+      {it.wait}
+    </div>
+  );
 }

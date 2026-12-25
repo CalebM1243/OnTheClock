@@ -13,21 +13,27 @@ import { themeInitHash, themeInitScript, withThemeInit } from "../scripts/theme-
 const root = join(__dirname, "..", "..");
 const script = readFileSync(join(__dirname, "..", "src/site/theme-init.js"), "utf8").trim();
 
-function run(stored: string | null, throws = false): string | null {
+/** What the script puts on `<html>` in a browser with this much kept. */
+function marks(kept: Readonly<Record<string, string>>, throws = false): Map<string, string> {
   const attrs = new Map<string, string>();
   const fake = {
     localStorage: {
-      getItem: (): string | null => {
+      length: Object.keys(kept).length,
+      key: (i: number): string | null => Object.keys(kept)[i] ?? null,
+      getItem: (key: string): string | null => {
         if (throws) throw new Error("blocked");
-        return stored;
+        return kept[key] ?? null;
       },
     },
     document: { documentElement: { setAttribute: (k: string, v: string) => attrs.set(k, v) } },
   };
   // eslint-disable-next-line @typescript-eslint/no-implied-eval -- runs the repo's own file
   new Function("localStorage", "document", script)(fake.localStorage, fake.document);
-  return attrs.get("data-theme") ?? null;
+  return attrs;
 }
+
+const run = (stored: string | null, throws = false): string | null =>
+  marks(stored === null ? {} : { "ontheclock.theme.v1": stored }, throws).get("data-theme") ?? null;
 
 describe("theme-init.js", () => {
   it("is what the CSP allows, by its SHA-256 hash", () => {
@@ -47,6 +53,15 @@ describe("theme-init.js", () => {
     expect(run(null)).toBeNull();
   });
 
+  it("marks a browser that has used the app, not one that only chose its colors", () => {
+    const known = (kept: Record<string, string>): boolean => marks(kept).has("data-known");
+    expect(known({ "ontheclock.theme.v1": "dark", "ontheclock.league.v1": "{}" })).toBe(true);
+    expect(known({ "ontheclock.dashboard.v1": "{}" })).toBe(true);
+    expect(known({ "ontheclock.theme.v1": "dark" })).toBe(false);
+    expect(known({ "ontheclock.league.v1": "", other: "x" })).toBe(false);
+    expect(known({})).toBe(false);
+  });
+
   it("does nothing, and does not throw, when storage is blocked", () => {
     expect(run("dark", true)).toBeNull();
   });
@@ -60,6 +75,6 @@ describe("theme-init.js", () => {
   });
 
   it("is small", () => {
-    expect(script.length).toBeLessThan(250);
+    expect(script.length).toBeLessThan(350);
   });
 });

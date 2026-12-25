@@ -15,8 +15,10 @@ import pytest
 import respx
 
 from ontheclock import privacy
+from ontheclock.adapters.sleeper import whole
 from ontheclock.adapters.sleeper.client import DEFAULT_BASE_URL, SleeperClient
 from ontheclock.prediction import forget
+from ontheclock.waivers import espn_whole
 from ontheclock.waivers.matchup import GameLines, LinesError
 from tests import offline
 from tests.heavy_first import HEAVY_FILES, shard_of
@@ -27,6 +29,16 @@ offline.no_outside_connections()
 FIXTURES = Path(__file__).parent / "fixtures"
 SLEEPER_FIXTURES = FIXTURES / "sleeper"
 FIXED_NOW = datetime(2027, 8, 28, 19, 0, tzinfo=UTC)
+
+
+@pytest.fixture(autouse=True)
+def few_players_are_enough(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Made-up weeks have a handful of players where real ones have hundreds, and made-up
+    ESPN leagues a player or two a team (tests/unit/test_whole_answers.py and
+    test_espn_whole.py set the real limits again)."""
+    monkeypatch.setattr(whole, "MIN_PROJECTED", 0)
+    monkeypatch.setattr(whole, "MIN_INJURED", 0)
+    monkeypatch.setattr(espn_whole, "MIN_TEAMS", 99)
 
 
 def load_sleeper(scenario: str, name: str) -> Any:

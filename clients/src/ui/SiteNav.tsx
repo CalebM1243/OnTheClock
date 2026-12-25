@@ -121,6 +121,8 @@ export function sectionOf(page: SitePage | null): SiteSection | null {
 
 /** A phone on its side: little height for anything over the page. */
 export const SIDEWAYS = "(min-width: 641px) and (max-height: 450px)";
+/** A phone held upright: what the header and the tabs say isn't drawn again as a title. */
+export const UPRIGHT = "(max-width: 640px), (max-width: 720px) and (min-height: 451px)";
 /** A phone: narrow, or a touch screen on its side. */
 export const PHONE = "(max-width: 720px), (max-height: 450px) and (pointer: coarse)";
 /** A narrow page with little height and a mouse: a computer zoomed far in. */
@@ -140,11 +142,18 @@ export const SITE_NAV_CSS = `
 .ot-sitenav a:hover { color: var(--ot-text, #f8f1e6); background: var(--ot-raised, #33251f); }
 .ot-sitenav a[aria-current="page"] { color: var(--ot-text, #f8f1e6); background: var(--ot-raised, #33251f); font-weight: 650; box-shadow: inset 0 -2px 0 var(--ot-accent-mark, #ffb224); }
 .ot-sitenav a:focus-visible, .ot-bar a:focus-visible { outline: 2px solid var(--ot-focus, #9cc4ff); outline-offset: -2px; }
-.ot-bar, .ot-sitefoot-more { display: none; }
+.ot-bar, .ot-sitefoot-more, .ots-here { display: none; }
 .ot-newdot { width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--ot-accent-mark); }
 .ot-sitenav .ot-newdot { margin-left: 5px; align-self: center; position: relative; top: -6px; }
 .ot-bar .ot-newdot { position: absolute; top: 9px; left: calc(50% + 12px); }
 @media (forced-colors: active) { .ot-newdot { background: CanvasText; forced-color-adjust: none; } }
+/* An upright phone, someone who already uses the app (data-known, theme-init.js): the header
+   says where you are beside the mark, not our name, and the page doesn't say it again. */
+@media ${UPRIGHT} {
+  :root[data-known] :is(.ots-header[data-here] .ot-brand-name, .ots-title[data-said]:not(:has(p)), .ots-title[data-said] h1) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  :root[data-known] .ots-title[data-said] p { margin-top: 0; }
+  :root[data-known] .ots-header:not(:has(~ * .otl-headpick)) .ots-here { display: block; margin-left: 8px; font: 700 min(var(--ot-text-title), 12vw)/1 var(--ot-font-head); color: var(--ot-text); white-space: nowrap; }
+}
 @media ${PHONE} {
   .ot-sitenav { display: none; }
   footer.ot-sitefoot { display: grid; grid-template-columns: repeat(2, minmax(0, 200px)); justify-content: center; gap: 0 var(--ot-space-3, 12px); }
@@ -163,6 +172,7 @@ export const SITE_NAV_CSS = `
   .ot-bar + .ot-sitefoot { padding-bottom: calc(68px + ${SAFE}); }
   html:has(.ot-bar) { scroll-padding-bottom: calc(76px + ${SAFE}); }
   body:has(.ot-bar) :is(.otl-whatsnew, .otl-analyze-bar.otl-picking) { bottom: calc(68px + ${SAFE}); }
+  body:has(.ot-bar) .ots-frame .otl-go:not(.otl-send-row *) { bottom: calc(68px + ${SAFE}); }
   /* With the keyboard up the bar would float over the field being typed in. */
   body:has(input:not([type="checkbox"], [type="radio"], [type="range"], [type="button"], [type="submit"]):focus, textarea:focus) .ot-bar { display: none; }
 }
@@ -172,6 +182,7 @@ export const SITE_NAV_CSS = `
   .ot-bar + .ot-sitefoot { padding-bottom: calc(48px + ${SAFE}); }
   html:has(.ot-bar) { scroll-padding-bottom: calc(56px + ${SAFE}); }
   body:has(.ot-bar) :is(.otl-whatsnew, .otl-analyze-bar.otl-picking) { bottom: calc(48px + ${SAFE}); }
+  body:has(.ot-bar) .ots-frame .otl-go:not(.otl-send-row *) { bottom: calc(48px + ${SAFE}); }
 }
 /* A laptop at 300 or 400% zoom: too few lines for a bar over the page, so it ends the page. */
 @media ${ZOOMED} {
@@ -191,12 +202,6 @@ export const SITE_NAV_CSS = `
 .ot-sitefoot a[aria-current="page"] { color: var(--ot-text, #f8f1e6); font-weight: 650; }
 @media print { .ot-sitefoot, .ot-bar { display: none !important; } }
 ${THEME_SWITCH_CSS}`;
-
-/** The folder of a page under /app/ (`/app/` itself is the draft panel): the footer's
- * report link names the page with it. Only letters, from the path alone, never the query
- * or the `#` part; the report page turns a name it doesn't know into "other". Written out
- * here (not `fromForPath`) to keep the footer's few bytes on every page to a minimum. */
-const folder = (path: string): string => /^\/app\/([a-z]+)/.exec(path)?.[1] ?? "panel";
 
 const BAR_ICONS: Partial<Record<SitePage, IconName>> = {
   league: "swords",
@@ -258,6 +263,12 @@ export function SiteBar(): JSX.Element {
     </nav>
   );
 }
+
+/** The folder of a page under /app/ (`/app/` itself is the draft panel): the footer's
+ * report link names the page with it. Only letters, from the path alone, never the query
+ * or the `#` part; the report page turns a name it doesn't know into "other". Written out
+ * here (not `fromForPath`) to keep the footer's few bytes on every page to a minimum. */
+const folder = (path: string): string => /^\/app\/([a-z]+)/.exec(path)?.[1] ?? "panel";
 
 /** What a signed-in person's phone keeps in sight; the rest is behind "More links". */
 const IN_SIGHT: ReadonlySet<string> = new Set(["/app/guide/", PROBLEM_HREF]);

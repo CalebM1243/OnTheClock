@@ -550,6 +550,10 @@ opened to (`owner`, `chosen` or `all`) and a default (normally `off`).
   (you: the shared token, or an account signed in with an admin email), `chosen` (you and the
   accounts you tick) and `all`. A feature not named keeps its default. A wrong name or level,
   or a level wider than the feature's `widest`, stops the server from starting and says why.
+* **The try-draft** (`try_draft`, default `off`) needs both `ONTHECLOCK_TRY_DRAFT_PACK=true`
+  (makes the saved answers in quiet time; `/healthz` shows `tryDraftPack`) and the switch:
+  `try_draft=owner` to see it yourself signed in, `try_draft=all` to open it to people without
+  an account, `try_draft=off` to close it at once (a board already in a browser can stay a day).
 * **Chosen accounts.** With a feature at `chosen`, open `/admin`: each account has a button
   per such feature (`name: off` / `name: on`). The tick applies from that account's very next
   request; no sign-out, no restart. Deleting an account (by you or by the person) removes its
@@ -647,6 +651,41 @@ unsealed. Do this only after the security recheck in [SECURITY.md](SECURITY.md).
   made to escape it.
 * A person who deletes their own account comes off the invite list; while sign-up is open
   they may come straight back with a new account.
+
+### Being found on Google and Bing
+
+Search engines list nothing from this server until you say so: every answer carries
+`X-Robots-Tag: noindex`. `robots.txt` still lets them read the pages, on purpose: a page
+they may not read is a page whose "noindex" they never see, and its bare address can end up
+listed when someone links to it.
+
+When the site has its own address and is open to the public, set in Railway **Variables**:
+
+| Name | Value |
+| --- | --- |
+| `ONTHECLOCK_PUBLIC_URL` | `https://<your domain>` (needed: this is the one address that gets listed) |
+| `ONTHECLOCK_STATS_PUBLIC` | `true`, so the Stats and Strategies pages show without signing in |
+| `ONTHECLOCK_SEARCH_LISTING` | `true` (remove it, or `false`, to hide everything again) |
+
+The server **refuses to start** with the last one while the address is missing or still a
+`railway.app` one.
+
+* **What is listed**: the pages in `PAGES` (`backend/src/ontheclock/api/search.py`), each only
+  while a stranger can read it. Pages with a draft or league in their address, everything
+  behind a sign-in, `/admin` and the API stay out, and so does every page under another
+  host name of the server. A new page is unlisted until it is added there, with its
+  description in `clients/scripts/search-head-plugin.mjs`.
+* **Drawn pages**: the strategies page's words and numbers are built into its HTML
+  (`clients/scripts/drawn-page-plugin.mjs`), so it reads without scripts. While
+  `ONTHECLOCK_STATS_PUBLIC` is off the server takes them out again (`api/drawn.py`).
+  The handcuffs page (`/app/handcuffs/`) is drawn too; the server adds its 32 rows, which
+  it reads from nflverse's depth charts once a day and keeps in `ONTHECLOCK_KEPT_DIR`.
+* **To check**: `https://<your domain>/sitemap.xml` shows the list (404 while off).
+* **Taking it back** is slow: after switching off, pages leave the results as search
+  engines come back, which takes days to weeks. Search Console's "Removals" hides them in
+  about a day.
+* The full web address of each page and of its share picture is filled in from
+  `ONTHECLOCK_PUBLIC_URL` at start, listed or not, so link previews work before that.
 
 ### Expert ranks on a server others use
 

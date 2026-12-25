@@ -30,13 +30,14 @@ from functools import cache
 from importlib import resources
 from typing import Literal
 
+from ontheclock.domain.enums import DraftType
 from ontheclock.domain.models import DomainModel
 from ontheclock.prediction.corpus import CorpusDraft
 from ontheclock.prediction.dataset import AdpBook
 from ontheclock.prediction.live import LikelyPick, UpcomingPickOutlook
 from ontheclock.scouting.measures import MEASURES, Measure
 from ontheclock.scouting.repeatability import passes
-from ontheclock.sessions.habits import ManagerDraft, manager_drafts
+from ontheclock.sessions.habits import ManagerDraft, counts, manager_drafts
 
 MAX_SEASONS = 3
 """Past seasons read for a report (the newest)."""
@@ -81,6 +82,13 @@ class LeaguemateReport(DomainModel):
     early_picks: tuple[EarlyPick, ...] = ()
 
 
+class UnusedDraft(DomainModel):
+    """A past season whose draft was read but says nothing about habits."""
+
+    season: str
+    why: Literal["auction", "incomplete"]
+
+
 class ScoutingReport(DomainModel):
     platform: str
     seasons_read: tuple[str, ...]
@@ -90,7 +98,12 @@ class ScoutingReport(DomainModel):
     leaguemates: tuple[LeaguemateReport, ...]
     early_rounds: int = 0
     """Rounds of predicted picks (0: none, see ``notes``)."""
+    open_picks: tuple[EarlyPick, ...] = ()
+    """Round 1 while the draft order isn't set: who tends to go at each pick, for no team.
+    Empty once it is set (the teams' own ``early_picks`` say it then)."""
     notes: tuple[str, ...] = ()
+    unused: tuple[UnusedDraft, ...] = ()
+    """Seasons read and left out, newest first (see :func:`~ontheclock.sessions.habits.counts`)."""
     method: str = ""
     read_at: datetime | None = None
     """When the extension sent the league (ESPN only: Sleeper reports are made on
@@ -205,6 +218,20 @@ def _sides(
     return out
 
 
+def _unused(drafts: Sequence[CorpusDraft]) -> tuple[UnusedDraft, ...]:
+    """Each season none of whose drafts counts, with why its newest one doesn't."""
+    used = {d.season for d in drafts if counts(d)}
+    out: dict[str, UnusedDraft] = {}
+    for draft in sorted(drafts, key=lambda d: (d.season, d.start_week or ""), reverse=True):
+        if draft.season in used or draft.season in out:
+            continue
+        why: Literal["auction", "incomplete"] = (
+            "auction" if draft.draft_type is DraftType.AUCTION else "incomplete"
+        )
+        out[draft.season] = UnusedDraft(season=draft.season, why=why)
+    return tuple(out.values())[:MAX_SEASONS]
+
+
 def _habit(
     measure: Measure, account: str, drafts: Sequence[dict[str, ManagerDraft]], r: float
 ) -> ShownHabit | None:
@@ -256,6 +283,7 @@ def build_report(
     excluded: Collection[str] = (),
     early: Sequence[UpcomingPickOutlook] = (),
     early_rounds: int = 0,
+    open_picks: Sequence[UpcomingPickOutlook] = (),
     notes: Sequence[str] = (),
 ) -> ScoutingReport:
     """The report for the teams of a coming draft. ``drafts`` are the league's past
@@ -291,7 +319,7 @@ def build_report(
         out.append(
             LeaguemateReport(
                 manager_id=mate.manager_id,
-                team_name=(mate.team_name or "").strip() or f"Team {mate.slot or '?'}",
+                team_name=(mate.team_name or "").strip() or f"Team {mate.slot or mate.manager_id}",
                 team_slot=mate.slot,
                 seasons=seasons,
                 confidence=confidence,
@@ -309,7 +337,11 @@ def build_report(
         teams=teams,
         leaguemates=tuple(out),
         early_rounds=early_rounds if early else 0,
+        open_picks=tuple(
+            EarlyPick(pick_no=p.pick_no, round=1, likely=p.likely) for p in open_picks
+        ),
         notes=tuple(notes),
+        unused=_unused(drafts),
         method=METHOD,
     )
 

@@ -23,7 +23,7 @@ from typing import Any, Self
 import httpx
 from pydantic import BaseModel, TypeAdapter, ValidationError
 
-from ontheclock import __version__
+from ontheclock import __version__, outside
 from ontheclock.adapters.errors import (
     NotFoundError,
     PlatformUnavailableError,
@@ -391,6 +391,23 @@ class SleeperClient:
             fresh=True,
         )
 
+    async def get_week_defenders(self, season: str, week: int) -> list[SleeperStatRow]:
+        """The weekly payload's rows for defensive players: a read of its own, for their
+        names, clubs and injury status (:mod:`ontheclock.waivers.defenders`)."""
+        if not _SEASON.fullmatch(season):
+            raise ValueError(f"not a season: {season!r}")
+        if not 1 <= week <= 18:
+            raise ValueError(f"not a regular-season week: {week!r}")
+        asked = "&".join(f"position[]={position}" for position in ("DL", "LB", "DB"))
+        raw = await self._get_json(
+            f"/projections/nfl/{season}/{week}?season_type=regular&{asked}",
+            base_url=self._weekly_projections_url,
+            max_bytes=MAX_PROJECTION_BYTES,
+            off_loop=True,
+            fresh=True,
+        )
+        return await _stat_rows(raw)
+
     async def get_week_projections(
         self, season: str, week: int, positions: Sequence[str] = SEASON_POSITIONS
     ) -> list[SleeperStatRow]:
@@ -490,11 +507,13 @@ class SleeperClient:
                 if response.status_code in _RETRY_STATUS:
                     last_error = f"HTTP {response.status_code}"
                 elif response.is_error:
+                    _note_status(response.status_code)
                     raise PlatformUnavailableError(
                         f"Sleeper returned HTTP {response.status_code} for {shown}"
                     )
                 else:
                     if max_bytes is not None and len(response.content) > max_bytes:
+                        outside.bad(outside.SLEEPER)
                         raise UnexpectedPayloadError(
                             f"response for {shown} is {len(response.content)} bytes"
                         )
@@ -504,10 +523,12 @@ class SleeperClient:
                         else:
                             data = response.json()
                     except ValueError as exc:
+                        outside.bad(outside.SLEEPER)
                         raise UnexpectedPayloadError(f"non-JSON response for {shown}") from exc
                     # Sleeper answers unknown ids with 200 and a literal ``null`` body.
                     if data is None:
                         raise NotFoundError(f"Sleeper has nothing at {shown}")
+                    outside.good(outside.SLEEPER)
                     return data
 
             if attempt < self._max_attempts:
@@ -518,9 +539,16 @@ class SleeperClient:
                 )  # fmt: skip
                 await self._sleep(delay)
 
+        outside.bad(outside.SLEEPER)
         raise PlatformUnavailableError(
             f"Sleeper GET {shown} failed after {self._max_attempts} attempts: {last_error}"
         )
+
+
+def _note_status(status: int) -> None:
+    """Sleeper's fault (a refusal or its own error), not an odd id's."""
+    if status in (401, 403) or status >= 500:
+        outside.bad(outside.SLEEPER)
 
 
 def _parse_stat_rows(data: Any) -> list[SleeperStatRow]:

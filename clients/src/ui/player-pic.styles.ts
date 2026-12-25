@@ -22,7 +22,7 @@ export const PLAYER_PIC_CSS = `
 .op-pos[data-pos="TE"] { color: var(--ot-pos-te); } .op-pos[data-pos="K"] { color: var(--ot-pos-k); } .op-pos[data-pos="DEF"] { color: var(--ot-pos-def); }
 .op-name-line { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; min-width: 0; }
 .op-turn { flex-basis: 100%; }
-.op-injury { flex: none; padding: 1px 6px; border-radius: 6px; background: linear-gradient(var(--ot-bad-bg, var(--bad-bg)) 0 0) var(--ot-surface, var(--bg)); color: var(--ot-bad, var(--bad)); font-size: 12px; font-weight: 600; line-height: 1.4; white-space: nowrap; }
+.op-injury { flex: none; padding: 1px 6px; border-radius: 6px; background: linear-gradient(var(--ot-bad-bg, var(--bad-bg)) 0 0) var(--ot-surface, var(--bg)); color: var(--ot-bad, var(--bad)); font-size: var(--ot-text-xs); font-weight: 600; line-height: 1.4; white-space: nowrap; }
 .op-injury[data-quiet="true"] { background: var(--ot-raised, var(--chip)); color: var(--ot-text-2, var(--muted)); }
 @media (forced-colors: active) { .op-disc, .op-logo { border: 1px solid CanvasText; } }
 @media print { .op-pic { display: none; } }

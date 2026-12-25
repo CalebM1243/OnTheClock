@@ -11,7 +11,8 @@ from collections import Counter
 from collections.abc import Iterable
 from datetime import datetime, time, timedelta
 
-from ontheclock.alerts_push.order import only_after, stands
+from ontheclock.alerts_push.order import only_after, span, stands
+from ontheclock.alerts_push.words import PICKUPS_LOCKED
 from ontheclock.api.waivers import WaiverAdvice, WaiverMove, WaiverStream
 from ontheclock.waivers.matchup import EASTERN, Slate
 
@@ -93,10 +94,6 @@ def espn_run(dates: Iterable[int | None], now: datetime, free: int) -> datetime 
     return datetime.fromtimestamp(best / 1000, tz=EASTERN)
 
 
-def _span(last_week: bool) -> str:
-    return "this week" if last_week else "over the next weeks"
-
-
 def _line(move: WaiverMove, last_week: bool = False) -> str:
     verb = "Add" if move.addable == "now" else "Claim"
     text = f"{verb} {move.add.name}"
@@ -107,7 +104,7 @@ def _line(move: WaiverMove, last_week: bool = False) -> str:
     if move.bid is not None:
         text += f", bid ${move.bid}"
     start = ", from next week" if move.from_next_week else ""
-    text = f"{text} (+{move.gain:.1f} {_span(last_week)}{start})."
+    text = f"{text} (+{move.gain:.1f} {span(move, last_week)}{start})."
     note = only_after(move)
     return f"{text} {note}" if note else text
 
@@ -166,6 +163,8 @@ def evening_lines(
         return []
     if advice.ir_returns:
         lines.insert(0, f"First move {advice.ir_returns[0].player.name} out of IR.")
+    if advice.over_roster is not None:
+        lines.insert(0, PICKUPS_LOCKED)
     return lines
 
 

@@ -7,7 +7,7 @@ export const PROBLEM_CSS = `
 .otp-kind legend { padding: 0; font-weight: 600; color: var(--ot-text-2); font-size: var(--ot-text-sm); margin-bottom: var(--ot-space-1); }
 .otp-text { min-height: 9em; padding: var(--ot-space-3); resize: vertical; width: 100%; line-height: 1.45; }
 .ots-frame .otp-form textarea.otp-text { padding: var(--ot-space-3); }
-:is(#app, .ots-frame) .otp-form textarea.otp-text { max-width: 100%; }
+:is(#app, .ots-frame) .otp-form textarea.otp-text { max-width: 100%; min-height: 9em; font-weight: 400; }
 .otp-hint { display: flex; justify-content: space-between; gap: var(--ot-space-3); flex-wrap: wrap; color: var(--ot-muted); font-size: var(--ot-text-sm); margin: 0; }
 .otp-count { font-variant-numeric: tabular-nums; }
 .otp-tick { flex-direction: row !important; align-items: flex-start; gap: var(--ot-space-3) !important; font-weight: 400 !important; color: var(--ot-text-2); min-height: 44px; align-items: center; }

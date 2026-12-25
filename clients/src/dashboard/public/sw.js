@@ -1,8 +1,36 @@
-// The service worker for phone alerts (docs/ALERTS.md). It shows what the server
-// pushes and opens the page a tap asks for. It caches nothing and answers no request,
-// so a deploy still reaches phones at once.
+/* global caches, fetch, Request, MessageChannel */
+// The service worker (docs/ALERTS.md). It shows what the server pushes, opens the page a
+// tap asks for, and shows our own "No signal" screen when a page can't be fetched. A page
+// is always asked of the network first, and the cache holds only that screen and its script
+// (and, apart, the word "installed", which app-mode.js writes once the app is on the home
+// screen), so a deploy still reaches phones at once and nothing personal is kept here.
+// To switch the screen off, ship this file without its `fetch` listener.
 
 const HOME = "league/";
+// The name carries a hash of the two files (tests/offline.test.ts works it out).
+const CACHE = "otc-offline-2c0eff8f7348";
+const PREFIX = "otc-offline-";
+const SCREEN = "offline.html";
+const FILES = [SCREEN, "offline.js"];
+const PATIENCE = 12_000;
+const AWAY = [502, 503, 504]; // the server is restarting (a deploy)
+const RECORD = "otc-installed"; // app-mode.js writes it; see there
+// A browser allows a window to be opened only shortly after the tap.
+const ANSWER = 300;
+const LOOKUP = 200;
+
+const at = (file) => new URL(file, self.registration.scope).href;
+
+/** Keeps the screen and its script; never fails, so the worker (and alerts) still install. */
+async function fill() {
+  try {
+    const cache = await caches.open(CACHE);
+    if ((await cache.match(at(SCREEN))) && (await cache.match(at(FILES[1])))) return;
+    await cache.addAll(FILES.map((file) => new Request(at(file), { cache: "reload" })));
+  } catch {
+    // Tried again after the next page that does open.
+  }
+}
 
 /** The one page outside the app a tap may open: the owner's usage page. */
 function usagePage() {
@@ -33,23 +61,136 @@ function read(data) {
   }
 }
 
-self.addEventListener("install", () => self.skipWaiting());
-self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
+self.addEventListener("install", (event) => {
+  self.skipWaiting();
+  event.waitUntil(fill());
+});
+
+async function takeOver() {
+  // The page is asked for while the worker still starts, so opening is no slower.
+  await self.registration.navigationPreload?.enable().catch(() => undefined);
+  const names = await caches.keys().catch(() => []);
+  await Promise.all(
+    names
+      .filter((name) => name.startsWith(PREFIX) && name !== CACHE)
+      .map((name) => caches.delete(name).catch(() => false)),
+  );
+  await self.clients.claim();
+}
+self.addEventListener("activate", (event) => event.waitUntil(takeOver()));
+
+async function kept(file) {
+  try {
+    const cache = await caches.open(CACHE);
+    return await cache.match(at(file));
+  } catch {
+    return undefined;
+  }
+}
+
+/** A page of ours being opened: the network's answer, or our screen when there is none. */
+async function opened(event) {
+  const network = (async () => (await event.preloadResponse) || fetch(event.request))();
+  let timer;
+  const late = new Promise((resolve) => (timer = setTimeout(resolve, PATIENCE, null)));
+  let answer = null;
+  try {
+    answer = await Promise.race([network, late]);
+  } catch {
+    // No network.
+  }
+  clearTimeout(timer);
+  if (answer && !AWAY.includes(answer.status)) return answer;
+  return (await kept(SCREEN)) || network;
+}
+
+self.addEventListener("fetch", (event) => {
+  const request = event.request;
+  // Anything else (the API, sign-in, scripts, pictures) goes past the worker untouched.
+  if (request.method !== "GET") return;
+  if (request.url === at(FILES[1])) {
+    // The screen waits for its script, so the kept copy comes first: asked of the network,
+    // a silent server leaves the screen blank and a 503 leaves it without the script. The
+    // cache's name follows the file, so the copy is never the wrong one.
+    event.respondWith(kept(FILES[1]).then((copy) => copy || fetch(request)));
+    return;
+  }
+  if (request.mode !== "navigate" || !request.url.startsWith(self.registration.scope)) return;
+  // Whatever goes wrong here, the plain network answer is what the page gets.
+  event.respondWith(opened(event).catch(() => fetch(request)));
+  event.waitUntil?.(fill());
+});
 
 self.addEventListener("push", (event) => {
   // A push must always show something, or the phone stops accepting them.
   const told = read(event.data);
   const title = typeof told.title === "string" ? told.title : "Handcuff";
-  event.waitUntil(
-    self.registration.showNotification(title, {
-      body: typeof told.body === "string" ? told.body : "Open your lineup.",
-      tag: typeof told.tag === "string" ? told.tag : "ontheclock",
-      icon: new URL("icons/icon-192.png", self.registration.scope).href,
-      data: { url: page(told.url) },
-    }),
-  );
+  const tag = typeof told.tag === "string" ? told.tag : "ontheclock";
+  const shown = self.registration.showNotification(title, {
+    body: typeof told.body === "string" ? told.body : "Open your lineup.",
+    tag,
+    icon: new URL("icons/icon-192.png", self.registration.scope).href,
+    // Android's status bar draws only this shape; without it, a white square.
+    badge: new URL("icons/badge-96.png", self.registration.scope).href,
+    data: { url: page(told.url) },
+  });
+  // The number is extra: whatever goes wrong with it, the alert itself has been shown.
+  const numbered = tag === "test" ? shown : shown.then(number).catch(() => undefined);
+  event.waitUntil(Promise.all([shown, numbered]));
 });
 
+/** The number on the home-screen icon (iPhone; Android shows its own dot): our alerts
+ * still on the screen, the test alert not counted. */
+async function number() {
+  if (!self.navigator?.setAppBadge) return;
+  const still = await self.registration.getNotifications();
+  await self.navigator.setAppBadge(Math.max(1, still.filter((n) => n.tag !== "test").length));
+}
+
+/** Whether a window is the home-screen app: its page answers (app-mode.js). No answer
+ * in time counts as a browser tab. */
+function standalone(client) {
+  return new Promise((resolve) => {
+    let timer;
+    try {
+      const channel = new MessageChannel();
+      const done = (mode) => {
+        clearTimeout(timer);
+        channel.port1.close();
+        resolve(mode === "standalone");
+      };
+      timer = setTimeout(done, ANSWER);
+      channel.port1.onmessage = (event) => done(event.data);
+      client.postMessage({ type: "ontheclock-mode" }, [channel.port2]);
+    } catch {
+      clearTimeout(timer);
+      resolve(false);
+    }
+  });
+}
+
+/** Whether the app has been on this phone's home screen, as far as we know. */
+async function installed() {
+  const read = (async () => {
+    const cache = await caches.open(RECORD);
+    return (await cache.match(at("installed"))) !== undefined;
+  })().catch(() => false);
+  let timer;
+  const late = new Promise((resolve) => (timer = setTimeout(resolve, LOOKUP, false)));
+  const known = await Promise.race([read, late]);
+  clearTimeout(timer);
+  return known;
+}
+
+/** Tells an open League page where to go, and brings it to the front. */
+async function send(client, url) {
+  client.postMessage({ type: "ontheclock-open", url });
+  // Refused where the browser doesn't count the tap for this; the page still changed.
+  await client.focus().catch(() => undefined);
+}
+
+/** The home-screen app if it is open, else the app if it is installed, else a League
+ * page in a browser tab, else a new window. */
 async function open(url) {
   if (url === usagePage()) {
     // An open League page can't show it, so it gets a window of its own.
@@ -58,17 +199,29 @@ async function open(url) {
   }
   const league = new URL(HOME, self.registration.scope).href;
   const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-  const shown = windows.find((client) => client.url.startsWith(league));
-  if (shown === undefined) {
-    await self.clients.openWindow(url);
-    return;
+  const ours = windows.filter((client) => client.url.startsWith(self.registration.scope));
+  const apps = await Promise.all(ours.map(standalone));
+  const app = ours.filter((_, i) => apps[i]);
+  const onLeague = app.find((client) => client.url.startsWith(league));
+  if (onLeague !== undefined) return send(onLeague, url);
+  if (app[0] !== undefined) {
+    let moved = null;
+    try {
+      moved = (await app[0].navigate(url)) ?? app[0];
+    } catch {
+      // Refused (a page this worker doesn't control): a new window instead.
+    }
+    // A refused focus leaves the moved page where it is: never a second window for it.
+    if (moved !== null) return void (await moved.focus().catch(() => undefined));
+  } else if (!(await installed())) {
+    const tab = ours.find((client) => client.url.startsWith(league));
+    if (tab !== undefined) return send(tab, url);
   }
-  shown.postMessage({ type: "ontheclock-open", url });
-  // Refused where the browser doesn't count the tap for this; the page still changed.
-  await shown.focus().catch(() => undefined);
+  await self.clients.openWindow(url);
 }
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
+  self.navigator?.clearAppBadge?.().catch(() => undefined);
   event.waitUntil(open(page(event.notification.data?.url)));
 });

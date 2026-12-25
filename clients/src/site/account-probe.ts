@@ -9,6 +9,8 @@
  */
 import { useEffect, useState } from "preact/hooks";
 
+import { seenMark } from "../league/choice";
+
 export interface AccountProbe {
   /** The server offers Sign in with Google. */
   readonly google: boolean;
@@ -19,6 +21,8 @@ export interface AccountProbe {
   readonly signup: Signup;
   /** The server lets the public front page show the replay results (off unless it says so). */
   readonly frontResults: boolean;
+  /** Someone signed out may try a draft (the `try_draft` switch is open to all). */
+  readonly tryDraft?: true;
 }
 
 export type Signup = "invite" | "open" | "full";
@@ -35,11 +39,20 @@ type ProbeFetch = (url: string, init: RequestInit) => Promise<Response>;
 let pending: Promise<AccountProbe | null> | null = null;
 /** The last answer, so that a part of the page drawn later starts from it. */
 let last: AccountProbe | null | undefined;
+/** Whose session it is, as a short mark (never the address itself). */
+let mark: string | null = null;
+
+/** The mark of the Google account signed in here, for what this browser keeps for it
+ * (league/kept.ts); `null` until the server has said, and when nobody is. */
+export function accountMark(): string | null {
+  return mark;
+}
 
 /** Forget the answer so the next ask goes to the server (tests, and after a failure). */
 export function forgetAccountProbe(): void {
   pending = null;
   last = undefined;
+  mark = null;
 }
 
 async function ask(fetchFn: ProbeFetch, timeoutMs: number): Promise<AccountProbe | null> {
@@ -61,11 +74,16 @@ async function ask(fetchFn: ProbeFetch, timeoutMs: number): Promise<AccountProbe
     const body: unknown = await answer.json();
     if (typeof body !== "object" || body === null) return null;
     const record = body as Record<string, unknown>;
+    const whose = record.signedIn === true && typeof record.email === "string";
+    mark = whose ? seenMark(`google:${record.email as string}`) : null;
     return {
       google: record.google === true,
       signedIn: record.signedIn === true,
       signup: signupOf(record.signup),
       frontResults: record.frontResults === true,
+      ...(Array.isArray(record.features) && record.features.includes("try_draft")
+        ? { tryDraft: true as const }
+        : {}),
     };
   })().catch(() => null);
   try {
@@ -118,11 +136,13 @@ export function useAccountProbe(): AccountProbe | null {
   return useProbeState() ?? null;
 }
 
-/** The server's sign-in address, coming back to `path` (a page under /app/) after.
- * Path only: no query or hash. Anything else comes back to the app's front page. */
+const NEXT = /^\/app\/[A-Za-z0-9/_-]*(\?try=[0-9a-f]{16}\.[0-3]{4})?$/;
+
+/** The server's sign-in address, coming back to `path` (a page under /app/) after. No
+ * hash, and no query but a tried draft's (`?try=`, see try/link.ts). Anything else comes
+ * back to the app's front page. */
 export function googleStartHref(path: string): string {
-  const next = /^\/app\/[A-Za-z0-9/_-]*$/.test(path) ? path : "/app/";
-  return startHref(next);
+  return startHref(NEXT.test(path) ? path : "/app/");
 }
 
 /** The tag of a link like `/app/?from=reddit` (issue #1160), lower case, or `null`. The
@@ -148,5 +168,8 @@ export function startHref(next: string): string {
 
 /** Where this page is, as `googleStartHref` wants it. */
 export function currentPath(): string {
-  return typeof location === "undefined" ? "/app/" : location.pathname;
+  if (typeof location === "undefined") return "/app/";
+  const { pathname, search } = location;
+  const kept = `${pathname}?try=${new URLSearchParams(search).get("try")}`;
+  return NEXT.test(kept) ? kept : pathname;
 }

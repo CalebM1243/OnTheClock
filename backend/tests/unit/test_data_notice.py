@@ -28,7 +28,7 @@ SAID_IN_NOTICE: dict[str, tuple[str, ...]] = {
     "draft-rewinds": ("When you rewind one of your past drafts",),
     "claude-connector": ("the server keeps a list of the apps connected to the account",),
     "espn-league-copies": ("So that a server restart does not empty your League page",),
-    "espn-lineups": ("lineup tab also keeps each team's starters and your opponent",),
+    "espn-lineups": ("lineup tab also keeps each team's starters and who plays whom this week",),
     "espn-live-drafts": ("In an ESPN draft room it sends", "while the draft is followed"),
     "espn-playoff-odds": ("playoff odds tab keeps each team's odds",),
     "espn-power-rankings": ("power rankings keep each team's points per week",),
@@ -49,6 +49,7 @@ SAID_IN_NOTICE: dict[str, tuple[str, ...]] = {
         'If you press "Report a problem"',
         "A report is deleted 30 days after it is done",
     ),
+    "saved-league": ("the server keeps the league you follow on the League page",),
     "trade-offers": ("Trade ideas you mark as offered",),
     "yahoo-live-drafts": ("In a Yahoo draft room it sends", "while the draft is followed"),
     "usage-days": (

@@ -8,7 +8,7 @@ export function GuillotineSection(props: { readonly league: Guillotine }): JSX.E
   const { league } = props;
   return (
     <section class="ots-card" aria-labelledby="otl-guillotine-title">
-      <h2 id="otl-guillotine-title">
+      <h2 id="otl-guillotine-title" data-page-heading>
         {league.over
           ? "The season is over"
           : league.usesFaab && !league.youAreOut

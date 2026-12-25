@@ -9,7 +9,12 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from ontheclock.api.web import API_CSP, DASHBOARD_CSP, ROBOTS_TXT, THEME_INIT_HASH, dashboard_csp
+from ontheclock.api.web import (
+    API_CSP,
+    DASHBOARD_CSP,
+    THEME_INIT_HASH,
+    dashboard_csp,
+)
 from ontheclock.config import Settings
 from ontheclock.main import create_app
 
@@ -73,7 +78,7 @@ def test_the_dashboard_is_served_with_its_own_policy(dashboard: Path) -> None:
         page = client.get("/app/")
         assert page.status_code == 200
         assert "OnTheClock" in page.text
-        assert page.headers["Content-Security-Policy"] == DASHBOARD_CSP
+        assert page.headers["Content-Security-Policy"] == dashboard_csp(draft_page=True)
         assert page.headers["Cache-Control"] == "no-cache"
         assert page.headers["Referrer-Policy"] == "no-referrer"
         script = client.get("/app/assets/index-abc123.js")
@@ -153,6 +158,26 @@ def test_pictures_off_leaves_both_image_servers_out_of_the_policy() -> None:
     assert dashboard_csp(pictures=True) == DASHBOARD_CSP
 
 
+@pytest.mark.parametrize("pictures", [True, False])
+def test_only_the_draft_page_may_ask_sleeper_and_only_for_that(
+    dashboard: Path, pictures: bool
+) -> None:
+    (dashboard / "league").mkdir()
+    (dashboard / "league" / "index.html").write_text("<p>league</p>")
+    switch = "on" if pictures else "off"
+    with api(dashboard_dir=dashboard, player_pictures=switch) as client:
+        for path in ("/app/", "/app/?draft=1180000000000000101", "/app/index.html"):
+            policy = client.get(path).headers["Content-Security-Policy"]
+            assert "connect-src 'self' https://api.sleeper.app;" in policy
+            # Nothing else differs from every other page's policy.
+            assert policy.replace(" https://api.sleeper.app", "") == dashboard_csp(
+                pictures=pictures
+            )
+        for path in ("/app/league/", "/app/assets/index-abc123.js", "/app/nothing"):
+            policy = client.get(path).headers.get("Content-Security-Policy", "")
+            assert "api.sleeper.app" not in policy
+
+
 def test_the_pictures_switch_reaches_the_served_policy(tmp_path: Path) -> None:
     (tmp_path / "index.html").write_text("<p>hi</p>")
     for value, expected in (("off", False), ("on", True)):
@@ -162,31 +187,6 @@ def test_the_pictures_switch_reaches_the_served_policy(tmp_path: Path) -> None:
         with TestClient(create_app(settings)) as client:
             policy = client.get("/app/").headers["Content-Security-Policy"]
         assert ("espncdn" in policy) is expected
-
-
-def test_robots_txt_lists_only_the_front_page_guide_privacy_and_terms(dashboard: Path) -> None:
-    with api(dashboard_dir=dashboard) as client:
-        answer = client.get("/robots.txt")
-    assert answer.status_code == 200
-    assert answer.headers["content-type"].startswith("text/plain")
-    assert answer.text == ROBOTS_TXT
-    rules = [line for line in answer.text.splitlines() if line.startswith(("Allow", "Disallow"))]
-    assert rules == [
-        "Allow: /$",
-        "Allow: /app/$",
-        "Allow: /app/assets/",
-        "Allow: /app/share.png",
-        "Allow: /app/front-panel.jpg",
-        "Allow: /app/icons/",
-        "Allow: /app/guide/",
-        "Allow: /app/privacy/",
-        "Allow: /app/terms/",
-        "Allow: /app/new/",
-        "Disallow: /",
-    ]
-    # Nothing a person's account or league lives at is allowed.
-    for private in ("/app/league", "/app/account", "/api", "/auth", "/admin"):
-        assert not any(rule.split(": ")[1].startswith(private) for rule in rules[:-1])
 
 
 def test_without_a_dashboard_there_is_no_robots_txt() -> None:

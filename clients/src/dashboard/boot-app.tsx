@@ -1,8 +1,6 @@
 /** The draft page itself: glue between the browser and `App`. It is loaded only for
  * someone who is not a stranger (see main.tsx), so a stranger never downloads the
  * live-draft code. */
-import { render } from "preact";
-
 import { TAP_CSS } from "../player/Tap";
 import { fetchTags } from "../core/tags";
 import { loadSleeperLeague } from "../league/draft-state";
@@ -12,8 +10,10 @@ import { endSession } from "../site/sign-out";
 import { PAGE_PANEL_CSS } from "./sideways.styles";
 import { SITE_NAV_CSS } from "../ui/SiteNav";
 import { App, type Account } from "./app";
+import { browserFeed } from "./page-feed";
 import { noteSignedIn } from "./front/stranger";
 import { DASHBOARD_CSS } from "./styles";
+import { render } from "../site/mount";
 import { watchedFetch } from "./watched-fetch";
 
 /** Who is signed in. The session is an HttpOnly cookie: this page never sees it. */
@@ -45,6 +45,7 @@ export function bootApp(host: HTMLElement): void {
     <PicturesFrom platform="sleeper">
       <App
         serverUrl={location.origin}
+        sleeperFeed={browserFeed((url, init) => fetch(url, init))}
         storage={localStorage}
         draftFromAddress={new URLSearchParams(location.search).get("draft")}
         pasteFromAddress={new URLSearchParams(location.search).get("paste")}

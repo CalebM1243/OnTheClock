@@ -352,11 +352,20 @@ function SignIn(props: {
   readonly words: ReturnType<typeof signInWords>;
   /** At the top of the page: says what it costs and what it never shows. */
   readonly free?: boolean;
+  /** Someone signed out may try a draft: that comes first, sign-in second. */
+  readonly tryDraft?: boolean;
 }): JSX.Element {
+  const first = props.tryDraft && (
+    <a class="otf-primary" href="try/">
+      Try a draft now
+      <small>No account, about a minute</small>
+    </a>
+  );
   if (!props.googleOffered) {
     return (
       <>
         {props.free === true ? <p class="otf-free">{FREE}</p> : null}
+        {first}
         <p class="otf-note">
           Handcuff is invite only for now.{" "}
           <a href="#access-key" onClick={jumpToKeyBox}>
@@ -367,9 +376,13 @@ function SignIn(props: {
       </>
     );
   }
+  // Back to League, not Draft: in season people come for their lineup, and before a
+  // draft that page leads to it.
+  const signIn = googleStartHref("/app/league/");
   return (
     <>
-      <GoogleButton href={googleStartHref("/app/")} />
+      {first}
+      <GoogleButton href={signIn} />
       {props.free === true ? (
         <p class="otf-free">
           {FREE}
@@ -393,6 +406,7 @@ export function FrontPage(props: {
   const { account } = props;
   const googleOffered = account === null || account.google;
   const words = signInWords(account === null ? null : account.signup);
+  const tryDraft = account?.tryDraft === true;
   return (
     <div class="otf">
       <header class="otf-top">
@@ -405,7 +419,7 @@ export function FrontPage(props: {
         <h1>{HEADLINE}</h1>
         <p class="otf-lede">{LEDE}</p>
         <p class="otf-works">{WORKS_WITH}</p>
-        <SignIn googleOffered={googleOffered} words={words} free />
+        <SignIn googleOffered={googleOffered} words={words} tryDraft={tryDraft} free />
       </div>
       <Clip
         still={props.picture}
@@ -426,7 +440,7 @@ export function FrontPage(props: {
             googleOffered && !openedInApp() ? googleStartHref("/app/practice/") : "practice/"
           }
         >
-          Try a practice draft
+          {tryDraft ? "Practice a full draft" : "Try a practice draft"}
           <small>{googleOffered ? "after you sign in" : "with your key"}</small>
         </a>
       </div>
@@ -439,7 +453,7 @@ export function FrontPage(props: {
         </p>
       ) : null}
       <div class="otf-again">
-        <SignIn googleOffered={googleOffered} words={words} />
+        <SignIn googleOffered={googleOffered} words={words} tryDraft={tryDraft} />
         <KeyBox open={!googleOffered} onKey={props.onKey} />
       </div>
       <div class="otf-foot">

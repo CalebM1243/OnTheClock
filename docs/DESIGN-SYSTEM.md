@@ -47,6 +47,12 @@ Keepers                                        <- the one h1, 32 px
 For leagues where you keep players.            <- at most one line
 ```
 
+On an upright phone, for someone who already uses the app (`data-known`, theme-init.js), the
+header says where you are beside the mark, not our name: the league's name on the League page
+(a button that switches leagues), else the section (`hereOf`). A title that the header or the
+row of links already says is then only there to be heard (`saidAbove`). First-time visitors,
+the Guide and a computer keep the whole name.
+
 A page hands its title and line to `PageHeader`; only the League page, which sets its title
 beside the league's name, draws `PageTitle` itself. Guide, Privacy and Terms copy the same
 top in plain HTML, use only sizes from the scale, and have a 12 px side margin on a phone.
@@ -129,6 +135,13 @@ are on the left and the defense to stream and trending players on the right, so 
 and the order seen agree. Rows in these cards are lines between rows, not boxes in a box; a
 news alert is a row like the others, two to a line from 1200 px wide.
 
+Under 900 px (`useShort()`) This week and Lineup say things once and in fewer lines. This week
+draws each move with `BriefRow.tsx`, and "Your starters" waits for the first kickoff while there
+are lineup moves to make. Lineup has the small `MatchupCard`, one "Do now" card for the spots to
+fix, the changes and the auto-subs with one amber button, then Best lineup, and "Other options"
+with the close calls and the riskier or safer pick as closed lines. Phone alerts is one closed line
+once it is on for the league. The order of the moves is the same at every width.
+
 Lineup, Waivers and This week each end their list with a link to the league's team page on
 ESPN or Sleeper (`GoLink.tsx`, address in `platform-link.ts`, from the league id only). The pages
 for adding players could not be confirmed from a public source, so both links use the team page.
@@ -194,6 +207,14 @@ for adding players could not be confirmed from a public source, so both links us
 - **Amber:** the one next action, the chosen tab and your own numbers. Nothing else.
 - **Motion:** 120 to 200 ms, only on what the person touched or what just arrived; none when the
   device asks for less motion.
+
+**Text grows with the phone.** Every `--ot-text-*` is a number of `--ot-u`, which is 1 px at
+the default text size and follows the iPhone's text size setting or the browser's font size,
+up to twice (`site/tokens.ts`). So never write a text size in px, rem or a `font:` shorthand
+with a number: write `var(--ot-text-*)` or `calc(N * var(--ot-u))` (tests check it). Let
+boxes with text grow (`min-height`, not `height`), let rows wrap, and put a wide table in its
+own scroll box. `tests/e2e/large-text.e2e.mjs` opens each page at twice the size. Don't set a
+font size on `html`: it would undo the setting.
 
 ## When something doesn't load
 

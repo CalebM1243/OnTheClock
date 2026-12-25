@@ -6,7 +6,7 @@
         <meta name="theme-color" content="#1a1210" media="(prefers-color-scheme: dark)" />
         <meta name="theme-color" content="#f5efe3" media="(prefers-color-scheme: light)" />
         <meta name="referrer" content="no-referrer" />
-        <title>Handcuff: user guide</title>
+        <title>User guide · Handcuff</title>
         <style>
             :root {
                 color-scheme: dark;
@@ -24,6 +24,14 @@
                 --ot-accent-mark: #ffb224;
                 --ot-mark-starter: #ffb224;
                 --ot-mark-backup: #f6f1e6;
+                /* The text size asked for, as on the other pages (site/tokens.ts). */
+                --ot-u: clamp(1px, calc(1rem / 16), 2px);
+            }
+            @supports (font: -apple-system-body) and (-webkit-touch-callout: default) {
+                :root {
+                    font: -apple-system-body;
+                    --ot-u: clamp(1px, calc(1rem / 17), 2px);
+                }
             }
             @media (prefers-color-scheme: light) {
                 :root:not([data-theme="dark"]) {
@@ -70,7 +78,7 @@
                 background: var(--ot-bg);
                 color: var(--ot-text);
                 font:
-                    15px/1.6 system-ui,
+                    calc(15 * var(--ot-u)) / 1.6 system-ui,
                     -apple-system,
                     "Segoe UI",
                     Roboto,
@@ -94,12 +102,12 @@
                     "Barlow Condensed", "Barlow Condensed Fallback", "Arial Narrow", sans-serif;
             }
             h1 {
-                font-size: 32px;
+                font-size: calc(32 * var(--ot-u));
                 line-height: 1.1;
                 margin: 0 0 8px;
             }
             h2 {
-                font-size: 20px;
+                font-size: calc(20 * var(--ot-u));
                 margin-top: 2rem;
                 color: var(--ot-text);
             }
@@ -131,7 +139,7 @@
                 max-width: min(100%, 22rem);
             }
             figcaption {
-                font-size: 13px;
+                font-size: calc(13 * var(--ot-u));
                 margin-top: 0.4rem;
             }
             /* Every link stands on its own line, tall enough to tap. */
@@ -156,11 +164,12 @@
                 max-width: 1080px;
                 margin: 0 auto;
                 box-sizing: border-box;
-                font-size: 13px;
+                font-size: calc(13 * var(--ot-u));
             }
             .site-bar {
-                padding: 0 20px;
-                margin-top: 20px;
+                padding: 0 max(20px, env(safe-area-inset-right)) 0
+                    max(20px, env(safe-area-inset-left));
+                margin-top: max(20px, env(safe-area-inset-top));
             }
             .site-line {
                 display: flex;
@@ -173,13 +182,11 @@
             }
             .site-bar .site-name {
                 display: inline-flex;
+                flex-wrap: wrap;
                 align-items: center;
-                gap: 10px;
+                gap: 8px;
                 padding: 0;
                 min-height: 40px;
-                font-size: 20px;
-                font-weight: 700;
-                letter-spacing: -0.01em;
                 color: var(--ot-text);
                 text-decoration: none;
             }
@@ -187,7 +194,13 @@
                 color: var(--ot-accent-mark);
             }
             .site-name b {
-                font-weight: inherit;
+                width: 3.3em;
+                white-space: nowrap;
+                font-family:
+                    "Barlow Condensed", "Barlow Condensed Fallback", "Arial Narrow", sans-serif;
+                font-size: calc(32 * var(--ot-u));
+                font-weight: 700;
+                line-height: 1;
             }
             .site-row {
                 display: flex;
@@ -221,7 +234,8 @@
                 }
             }
             .site-foot {
-                padding: 12px 20px 32px;
+                padding: 12px max(20px, env(safe-area-inset-right))
+                    max(32px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
                 display: flex;
                 flex-wrap: wrap;
                 justify-content: center;
@@ -266,8 +280,9 @@
             }
             @media (max-width: 559px) {
                 .site-bar {
-                    padding: 0 12px;
-                    margin-top: 12px;
+                    padding: 0 max(12px, env(safe-area-inset-right)) 0
+                        max(12px, env(safe-area-inset-left));
+                    margin-top: max(12px, env(safe-area-inset-top));
                 }
             }
             @media (min-width: 641px) and (max-height: 450px) {
@@ -565,9 +580,9 @@
             </figure>
             <ol>
                 <li>
-                    <strong>Sign in</strong> with the Google account you were invited with. If you
-                    were given an access key (it starts with otc_) instead, open "Another server, or
-                    an access key" at the bottom, paste it in the access key box and click Save.
+                    <strong>Sign in</strong> the way the page asks: with the Google account you were
+                    invited with, or by pasting your access key (it starts with otc_) and pressing
+                    <strong>Save key</strong>.
                 </li>
                 <li>
                     <strong>Check my setup</strong> makes sure the server answers and lets you in.
@@ -765,9 +780,9 @@
             <h2 id="phone">5. On a phone</h2>
             <p>
                 For a Sleeper draft on a phone, open Handcuff on the web, sign in (or enter your
-                access key), and paste the draft's link. Both boxes need to be filled before
-                <strong>Follow the draft</strong> remembers your key. You get the same panel, full
-                screen.
+                access key), paste the draft's link and press <strong>Follow the draft</strong>. If
+                your Sleeper league is saved here, press <strong>Follow</strong> and its name
+                instead. You get the same panel, full screen.
             </p>
             <p>
                 For an ESPN draft, join the draft room on your computer with the extension on, then
@@ -794,12 +809,42 @@
                 <figcaption>The web page on a phone.</figcaption>
             </figure>
 
+            <h3 id="add-to-phone">Keep it on your phone</h3>
+            <p>
+                Added to your Home Screen, Handcuff opens full screen from its own icon. On iPhone
+                it is also what makes kickoff alerts possible. Sign in first, then add it: your
+                sign-in comes along.
+            </p>
+            <p><strong>iPhone and iPad</strong></p>
+            <ol>
+                <li>
+                    In Safari, tap <strong>Share</strong> (on newer iPhones it is behind the
+                    <strong>•••</strong> button).
+                </li>
+                <li>
+                    Choose <strong>Add to Home Screen</strong>, then <strong>Add</strong>. Leave
+                    <strong>Open as Web App</strong> on.
+                </li>
+                <li>
+                    Open Handcuff from your Home Screen. If it asks, sign in once there (with an
+                    access key, enter your key once more).
+                </li>
+            </ol>
+            <p>Don't see Share? You may be inside another app. Open the page in Safari.</p>
+            <p><strong>Android</strong></p>
+            <p>
+                Press <strong>Add to home screen</strong> on the League page's card, if it offers
+                one. Otherwise open the browser's menu and choose
+                <strong>Add to Home screen</strong>.
+            </p>
+
             <h2 id="before">6. Before the draft</h2>
             <p>
-                The menu at the top has five links: League, Draft, Prep, Results and Guide. Prep and
-                Results are groups: each page in them is still its own page, and a row of links
-                under the header moves between them. A footer has the rest (Dynasty trades, What's
-                new, privacy, terms and how to reach us). Pages that use your account show a
+                The menu (along the bottom on a phone, at the top on a computer) has League, Draft,
+                Prep, Results and Account; on a computer it has Guide too. Prep and Results are
+                groups: each page in them is still its own page, and a row of links under the header
+                moves between them. A footer has the rest (Guide, Dynasty trades, What's new,
+                privacy, terms and how to reach us). Pages that use your account show a
                 <strong>Sign in with Google</strong> button (use the Google account you were invited
                 with), with "Use an access key instead" under it, and bring you back to the same
                 page after. A browser sign-in ends after 30 days unused, so you may see it again
@@ -814,19 +859,19 @@
                 in your draft spot from ESPN's draft order), or a Sleeper league's link or username.
                 If the box says a league's settings were not read, press
                 <strong>Fill in from this league</strong>. Where your draft spot isn't known, the
-                Sheet says it is made for pick 1.
+                Sheet is made for the 1st pick until you choose your spot.
             </p>
             <ul>
                 <li>
-                    <a href="/app/board/">Prep board</a>: before the draft, every player in value
-                    tiers for your scoring and league size, the players the room takes much earlier
-                    or later than our value (sleepers and overvalued), whose ADP has moved in the
-                    last week, and your own tags and notes, which show as badges in the draft panel.
-                    The <strong>My notes</strong> tab can
-                    <strong>Save my notes to a file</strong> and
+                    <a href="/app/board/">Board</a>: before the draft, every player in value tiers
+                    for your scoring and league size (in an auction with prices, before a rookie
+                    draft the rookies), the players other managers take much later or earlier than
+                    we would (bargains and overpriced), whose average pick has moved in the last
+                    week, and your own tags and notes, which show as badges in the draft panel. The
+                    <strong>My notes</strong> tab can <strong>Save my notes to a file</strong> and
                     <strong>Load notes from a file</strong>, so they survive if the server's copy is
-                    ever lost. Under <strong>Your league</strong>, a <strong>Get ready</strong>
-                    list shows what is done and what is left before your draft.
+                    ever lost. In your league's row, <strong>to do</strong> opens the list of what
+                    is done and what is left before your draft.
                 </li>
                 <li>
                     <a href="/app/practice/">Practice</a>: draft a whole league, snake or auction,
@@ -870,7 +915,7 @@
                     the advice, with a verdict.
                 </li>
                 <li>
-                    <a href="/app/rewind/">Draft rewind</a> (Sleeper): replay one of your past
+                    <a href="/app/rewind/">Your past draft</a> (Sleeper): replay one of your past
                     drafts with the advice in your seat, and compare the two teams on how the season
                     really went. Everyone else keeps their real picks.
                 </li>
@@ -923,11 +968,12 @@
                 opens on This week.
             </p>
             <p>
-                Before a league's draft, or once its season is over, the This week, Lineup, Waivers
-                and Trades buttons show a card instead. Before the draft it is
-                <strong>Your draft hasn't happened yet</strong>, with
-                <strong>Follow this league's draft</strong> (Sleeper) and
-                <strong>Practice in this league</strong>. The tabs start working with week 1.
+                Before a league's draft, the This week, Lineup, Waivers and Trades buttons show a
+                card instead. It says how many days are left, once your league has set a date, with
+                <strong>Practice in this league</strong>. On draft day a Sleeper league also has
+                <strong>Follow this league's draft</strong>. The tabs start working with week 1.
+                Once the season is over, This week becomes <strong>Off-season</strong>: how your
+                season ended, and what to do until kickoff.
             </p>
             <p>
                 An ESPN league's rosters and projections are from the last time you opened it on
@@ -946,9 +992,9 @@
                     <strong>Waivers</strong>: who to add and drop this week, from projected points
                     over the next few weeks, and the players Sleeper managers are adding fastest. A
                     separate list suggests a defense to stream for this week only, from the betting
-                    line. Kickers are left alone. News alerts at the top list your injured and
-                    questionable players and what each costs you this week. It never makes a claim
-                    for you.
+                    line. It suggests no kicker for the week. News alerts at the top list your
+                    injured and questionable players and what each costs you over the weeks left. It
+                    never makes a claim for you.
                 </li>
                 <li>
                     <strong>This week</strong>: everything to do now on one screen, from the Lineup
@@ -1000,6 +1046,16 @@
                     the points of the best lineup the roster allowed.
                 </li>
                 <li>
+                    <strong>Week recap</strong>: what happened in the last finished week: the lead
+                    game and every other game in a few sentences, the awards, the power ranks and
+                    the game to watch next. "Copy for the group chat" puts a short version (under
+                    700 characters) on your clipboard; "Copy for your own AI" copies the week's
+                    facts and instructions for an assistant you already use (the team and player
+                    names go with it). The sentences are fixed wordings filled from the week's
+                    numbers: no model, no cost. Only finished weeks, with the team names managers
+                    gave.
+                </li>
+                <li>
                     <strong>Rivalries</strong>: your record, streak and points against each
                     leaguemate over the seasons the server could read, plus the five closest games
                     and the five biggest blowouts. Regular season only; games with managers who left
@@ -1024,8 +1080,9 @@
                     <strong>Trades</strong>: pick the players each team would give and see what the
                     trade is worth to each team, in projected points over the rest of the regular
                     season: the change in the projected points of its best starting lineup. Nothing
-                    is sent to your league. Near your league's trade deadline, the tab says when
-                    trades close.
+                    is sent to your league. When there are offers worth making,
+                    <strong>Find a trade</strong> lists them. Near your league's trade deadline, the
+                    tab says when trades close.
                 </li>
             </ul>
 
@@ -1058,9 +1115,9 @@
             <p>
                 Handcuff can send a message to your phone shortly before a kickoff, only when your
                 lineup needs a change: a starter who is out or on a bye, or a swap worth a point or
-                more. The one other message says a league couldn't be read and its lineup wasn't
-                checked, so silence means nothing needed doing. It works for Sleeper and ESPN
-                leagues, costs nothing, and never changes your lineup itself.
+                more. If a league couldn't be read, a message says its lineup wasn't checked, so
+                silence means nothing needed doing. It works for Sleeper and ESPN leagues, costs
+                nothing, and never changes your lineup itself.
             </p>
             <ol>
                 <li>
@@ -1069,9 +1126,10 @@
                 </li>
                 <li>
                     iPhone or iPad only: Apple only allows alerts from an app on your Home Screen.
-                    The <strong>Phone alerts</strong> card shows the steps: Share, Add to Home
-                    Screen, then open Handcuff from there. It opens on the League page: press
-                    <strong>Sign in with Google</strong> there and you come back to the same page.
+                    Sign in first, then add it: your sign-in comes along. The
+                    <strong>Phone alerts</strong> card shows the steps: Share, Add to Home Screen,
+                    then open Handcuff from there. It opens on your league. If it asks, sign in once
+                    there (with an access key, enter your key once more).
                 </li>
                 <li>
                     Press <strong>Turn on alerts</strong>. That one tap also switches on
@@ -1086,11 +1144,11 @@
                 <strong>Alert me before kickoff for this league</strong> on its Lineup tab. The
                 optional box
                 <strong
-                    >Also waiver moves: the evening before claims run, Sunday and Monday
-                    night</strong
+                    >Also waiver moves: the evening before claims run, Sunday and Monday night, and
+                    before your trade deadline</strong
                 >
                 adds waiver messages: one the evening before your league's waiver claims run, and
-                others on game days.
+                others on game days. It also tells you two days before your league's trade deadline.
             </p>
             <p>What you get:</p>
             <ul>
@@ -1194,15 +1252,17 @@
                 <li>
                     <strong>The server is down on draft night.</strong> The panel reconnects by
                     itself when it comes back. Print the
-                    <a href="/app/cheatsheet/">Cheat sheet</a> the day before as a paper backup. If
-                    you run your own copy, it can be started on your own PC in about a minute
-                    (docs/DRAFT_DAY.md); otherwise tell the person who invited you.
+                    <a href="/app/cheatsheet/">Cheat sheet</a> the day before as a paper backup.
                 </li>
                 <li>
                     <strong>The wrong team.</strong> Tap the My team bar at the bottom of the panel,
                     then <strong>Not my team?</strong>, and choose yours.
                 </li>
             </ul>
+            <p>
+                <strong>Not covered yet:</strong> Yahoo leagues, and defensive players (IDP). A
+                league that starts them still works, but you pick your defenders yourself.
+            </p>
             <p>
                 Still stuck? Tell the person who invited you what the panel or the settings page
                 says. When the panel shows a problem, <strong>Copy diagnostics</strong> copies the

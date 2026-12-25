@@ -5,7 +5,7 @@
  * the text's color. */
 export const DRAFT_BOARD_CSS = `
 .otp-grid-box { position: relative; max-height: 72dvh; overflow: auto; overscroll-behavior-x: contain; border-radius: var(--ot-radius-lg); background: var(--ot-surface); scrollbar-width: thin; scrollbar-color: var(--ot-line) transparent; }
-.otp-board-grid { --cell: 112px; table-layout: fixed; width: 100%; min-width: calc(36px + var(--teams) * (var(--cell) + 4px)); border-collapse: separate; border-spacing: 4px; font-size: var(--ot-text-sm); }
+.otp-board-grid { --cell: calc(112 * var(--ot-u, 1px)); table-layout: fixed; width: 100%; min-width: calc(36px + var(--teams) * (var(--cell) + 4px)); border-collapse: separate; border-spacing: 4px; font-size: var(--ot-text-sm); }
 .otp-board-grid th { color: var(--ot-muted); font-weight: 600; font-size: var(--ot-text-xs); }
 .otp-board-grid thead th { position: sticky; top: 0; z-index: 1; height: 32px; padding: 0 6px; box-sizing: border-box; background: var(--ot-surface); box-shadow: 0 0 0 4px var(--ot-surface); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .otp-board-grid thead th[data-mine] { background: var(--ot-accent-bg); color: var(--ot-accent-text); font-weight: 700; }

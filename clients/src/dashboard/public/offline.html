@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+        <meta name="color-scheme" content="light dark" />
+        <title>No signal · Handcuff</title>
+        <style>
+            :root {
+                --bg: #1a1210;
+                --text: #f8f1e6;
+                --muted: #c0ae9b;
+            }
+            @media (prefers-color-scheme: light) {
+                :root:not([data-theme="dark"]) {
+                    --bg: #f5efe3;
+                    --text: #2a1911;
+                    --muted: #66513f;
+                }
+            }
+            :root[data-theme="light"] {
+                --bg: #f5efe3;
+                --text: #2a1911;
+                --muted: #66513f;
+            }
+            body {
+                margin: 0;
+                min-height: 100vh;
+                box-sizing: border-box;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                justify-content: center;
+                gap: 16px;
+                padding: max(24px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right))
+                    max(24px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left));
+                background: var(--bg);
+                color: var(--text);
+                font:
+                    16px/1.5 system-ui,
+                    -apple-system,
+                    "Segoe UI",
+                    Roboto,
+                    sans-serif;
+                text-align: center;
+            }
+            h1 {
+                margin: 0;
+                font-family: "Barlow Condensed", system-ui, sans-serif;
+                font-size: 32px;
+                line-height: 1.2;
+            }
+            p {
+                margin: 0;
+                max-width: 34ch;
+                color: var(--muted);
+            }
+            a {
+                display: inline-flex;
+                align-items: center;
+                min-height: 48px;
+                padding: 0 24px;
+                border-radius: 10px;
+                background: #ffb224;
+                color: #1f1204;
+                font-weight: 700;
+                text-decoration: none;
+            }
+        </style>
+        <script src="/app/offline.js"></script>
+    </head>
+    <body>
+        <svg width="72" height="72" viewBox="12 12 72 72" aria-hidden="true" focusable="false">
+            <mask id="a" maskUnits="userSpaceOnUse" x="0" y="0" width="96" height="96">
+                <rect width="96" height="96" fill="white" />
+                <path d="M24 48Q48 21 72 48Q48 75 24 48Z" fill="black" />
+            </mask>
+            <g mask="url(#a)">
+                <rect x="17" y="16" width="17" height="64" rx="8.5" fill="#ffb224" />
+                <rect x="62" y="16" width="17" height="64" rx="8.5" style="fill: var(--text)" />
+            </g>
+            <path d="M29.5 48Q48 26 66.5 48Q48 70 29.5 48Z" fill="#ffb224" />
+        </svg>
+        <h1>No signal</h1>
+        <p>We can't reach Handcuff right now. This page opens by itself when you're back online.</p>
+        <a href="" data-retry>Try again</a>
+    </body>
+</html>
