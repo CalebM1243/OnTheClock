@@ -111,6 +111,8 @@ export function sectionOf(page: SitePage | null): SiteSection | null {
 export const SIDEWAYS = "(min-width: 641px) and (max-height: 450px)";
 /** A phone: narrow, or a touch screen on its side. */
 const PHONE = "(max-width: 720px), (max-height: 450px) and (pointer: coarse)";
+/** A narrow page with little height and a mouse: a computer zoomed far in. */
+const ZOOMED = "(max-width: 720px) and (max-height: 400px) and (pointer: fine)";
 const SAFE = "env(safe-area-inset-bottom, 0px)";
 
 /** CSS for the menu; each page adds it to its own styles. */
@@ -130,7 +132,7 @@ export const SITE_NAV_CSS = `
   .ot-sitefoot a, .ot-sitefoot a.ot-sitefoot-phone { display: inline-flex; justify-content: center; text-align: center; }
   .ot-sitefoot .ot-theme-foot { grid-column: 1 / -1; }
   .ot-bar { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; height: calc(68px + ${SAFE}); padding: 0 env(safe-area-inset-right, 0px) ${SAFE} env(safe-area-inset-left, 0px); box-sizing: border-box; background: var(--ot-surface); border-top: 1px solid var(--ot-line); }
-  .ot-bar a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-width: 0; border-top: 3px solid transparent; color: var(--ot-muted); font-size: var(--ot-text-xs); line-height: 1.2; text-decoration: none; white-space: nowrap; }
+  .ot-bar a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-width: 0; border-top: 3px solid transparent; color: var(--ot-muted); font-size: min(var(--ot-text-xs), 4vw); line-height: 1.2; text-decoration: none; white-space: nowrap; }
   .ot-bar a[aria-current="page"] { color: var(--ot-text); font-weight: 700; border-top-color: var(--ot-accent-mark); }
   .ot-bar + .ot-sitefoot { padding-bottom: calc(68px + ${SAFE}); }
   html:has(.ot-bar) { scroll-padding-bottom: calc(76px + ${SAFE}); }
@@ -145,8 +147,14 @@ export const SITE_NAV_CSS = `
   html:has(.ot-bar) { scroll-padding-bottom: calc(56px + ${SAFE}); }
   body:has(.ot-bar) :is(.otl-whatsnew, .otl-analyze-bar.otl-picking) { bottom: calc(48px + ${SAFE}); }
 }
+/* A laptop at 300 or 400% zoom: too few lines for a bar over the page, so it ends the page. */
+@media ${ZOOMED} {
+  .ot-bar { position: static; margin-top: var(--ot-space-4, 16px); }
+  .ot-bar + .ot-sitefoot { padding-bottom: 0; }
+  html:has(.ot-bar) { scroll-padding-bottom: 0; }
+}
 /* A contrast theme drops the fill, the shadow and the shade that mark the page you are on. */
-@media (forced-colors: active) { :is(.ot-sitenav, .ot-sitefoot) a[aria-current="page"] { background: Highlight; color: HighlightText; forced-color-adjust: none; } }
+@media (forced-colors: active) { :is(.ot-sitenav, .ot-bar, .ot-sitefoot) a[aria-current="page"] { background: Highlight; color: HighlightText; forced-color-adjust: none; } }
 .ot-sitefoot { display: flex; flex-wrap: wrap; gap: 2px 4px; justify-content: center; margin-top: var(--ot-space-4, 16px); padding-top: var(--ot-space-3, 12px); border-top: 1px solid var(--ot-line, #2a323c); font-size: var(--ot-text-sm); }
 .ot-sitefoot a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; color: var(--ot-muted, #9aa6b2); text-decoration: none; }
 /* A phone: all four in one row, or two by two where they do not fit; never one left over. */

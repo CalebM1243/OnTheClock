@@ -279,7 +279,7 @@
                     min-width: 0;
                     border-top: 3px solid transparent;
                     color: var(--ot-muted);
-                    font-size: max(12px, 0.75rem);
+                    font-size: min(max(12px, 0.75rem), 4vw);
                     line-height: 1.2;
                     text-decoration: none;
                     white-space: nowrap;
@@ -348,6 +348,17 @@
                 .toc a:hover {
                     background: var(--ot-raised);
                     color: var(--ot-text);
+                }
+            }
+            @media (max-width: 720px) and (max-height: 400px) and (pointer: fine) {
+                .site-tabs {
+                    position: static;
+                }
+                body {
+                    padding-bottom: 0;
+                }
+                html {
+                    scroll-padding-bottom: 0;
                 }
             }
             @media print {
