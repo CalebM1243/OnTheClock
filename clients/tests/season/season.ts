@@ -34,11 +34,14 @@ interface Moment {
   readonly follow?: true;
 }
 
+/** What the League page's first tab is called through the year. */
+const FIRST_TAB = ["Your draft", "This week", "Off-season"];
+
 const MOMENTS: readonly Moment[] = [
   {
     name: "before the draft",
     at: "2027-08-24T13:00:00-05:00",
-    tabs: ["This week"],
+    tabs: ["Your draft"],
     expect: /Your draft is in 4 days/,
   },
   {
@@ -259,7 +262,7 @@ async function visit(page: Page, moment: Moment, sleeper: Sleeper, run: Run): Pr
     const name = `${slug}-${tab.replace(/\W/g, "")}`;
     writeFileSync(join(OUT, `${name}.txt`), text.replaceAll(" | ", "\n"));
     await page.screenshot({ path: join(OUT, `${name}.png`), fullPage: true });
-    const expect = tab === "This week" || tab === "Off-season" ? moment.expect : undefined;
+    const expect = FIRST_TAB.includes(tab) ? moment.expect : undefined;
     run.faults.push(
       ...faultsOnPage({
         moment: moment.name,
