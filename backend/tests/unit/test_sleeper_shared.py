@@ -289,3 +289,82 @@ async def test_an_alerts_missing_leagues_do_not_count_against_it(
             for n in range(UNKNOWN_LEAGUES + 5):
                 with pytest.raises(NotFoundError):
                     await client.get_raw(f"/league/{n}")
+
+
+def _listed(**changes: object) -> dict[str, object]:
+    return {
+        "league_id": LEAGUE,
+        "status": "in_season",
+        "settings": {"waiver_type": 2},
+        "scoring_settings": {"rec": 1.0},
+        "roster_positions": ["QB", "BN"],
+        **changes,
+    }
+
+
+@pytest.mark.parametrize(("status", "kept"), [("in_season", 600), ("pre_draft", 20)])
+async def test_a_league_that_is_playing_is_kept_ten_minutes(
+    router: respx.MockRouter, status: str, kept: int
+) -> None:
+    route = router.get(f"{BASE}/league/{LEAGUE}").mock(
+        return_value=httpx.Response(200, json=_listed(status=status))
+    )
+    clock = Clock()
+    async with _client(clock) as client:
+        await client.get_raw(f"/league/{LEAGUE}")
+        clock.now += kept - 0.1
+        await client.get_raw(f"/league/{LEAGUE}")
+        assert route.call_count == 1
+        clock.now += 0.2
+        await client.get_raw(f"/league/{LEAGUE}")
+        assert route.call_count == 2
+        with reading_fresh():
+            await client.get_raw(f"/league/{LEAGUE}")
+        assert route.call_count == 3
+
+
+@pytest.mark.parametrize(
+    ("listed", "calls"),
+    [
+        (_listed(), 0),
+        (_listed(status="pre_draft"), 1),
+        (_listed(scoring_settings=None), 1),
+        (_listed(league_id="../state/nfl"), 1),
+    ],
+)
+async def test_the_league_list_saves_the_call_for_a_league_that_is_playing(
+    router: respx.MockRouter, listed: dict[str, object], calls: int
+) -> None:
+    router.get(f"{BASE}/user/1/leagues/nfl/2026").mock(
+        return_value=httpx.Response(200, json=[listed, "odd", {}])
+    )
+    route = router.get(f"{BASE}/league/{LEAGUE}").mock(
+        return_value=httpx.Response(200, json=_listed(settings={"waiver_type": 0}))
+    )
+    async with _client(Clock()) as client:
+        await client.get_raw("/user/1/leagues/nfl/2026")
+        league = await client.get_raw(f"/league/{LEAGUE}")
+    assert route.call_count == calls
+    assert league["settings"]["waiver_type"] == (0 if calls else 2)
+
+
+async def test_a_list_asked_before_a_refresh_does_not_undo_it(router: respx.MockRouter) -> None:
+    gate = asyncio.Event()
+
+    async def slow(_: httpx.Request) -> httpx.Response:
+        await gate.wait()
+        return httpx.Response(200, json=[_listed(settings={"waiver_type": 1})])
+
+    router.get(f"{BASE}/user/1/leagues/nfl/2026").mock(side_effect=slow)
+    router.get(f"{BASE}/league/{LEAGUE}").mock(
+        return_value=httpx.Response(200, json=_listed(settings={"waiver_type": 2}))
+    )
+    async with _client(Clock()) as client:
+        listing = asyncio.create_task(client.get_raw("/user/1/leagues/nfl/2026"))
+        await asyncio.sleep(0.01)
+        with reading_fresh():
+            await client.get_raw(f"/league/{LEAGUE}")
+        gate.set()
+        await listing
+        league = await client.get_raw(f"/league/{LEAGUE}")
+    assert league["settings"]["waiver_type"] == 2

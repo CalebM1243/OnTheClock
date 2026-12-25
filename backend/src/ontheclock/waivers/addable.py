@@ -186,6 +186,41 @@ def _locked_since(
     return False
 
 
+WEEK_TURNED = timedelta(hours=12)
+"""After a week's first kickoff, no move is filed under the week before any more (Sleeper
+turns the week over days earlier)."""
+
+
+def moves_matter(settings: Mapping[str, float], weeks: Sequence[WeekLines] | None) -> bool:
+    """Whether :func:`sleeper_addable` looks at the league's transactions at all."""
+    return settings.get("disable_adds") != 1 and weeks is not None and _rules(settings) is not None
+
+
+def last_week_moves_matter(
+    settings: Mapping[str, float], this: WeekLines | None, now: datetime
+) -> bool:
+    """Whether a player dropped in the week before ``this`` can still be on waivers for it.
+    By Sunday he can't in most leagues, and the week's moves need no reading."""
+    rules = _rules(settings)
+    first = min((g.kickoff for g in this.games.values()), default=None) if this else None
+    return rules is None or first is None or now < first + WEEK_TURNED + rules.clear
+
+
+def last_week_adds_matter(
+    settings: Mapping[str, float], this: WeekLines | None, moves: Sequence[object], now: datetime
+) -> bool:
+    """With :func:`last_week_moves_matter` false: whether one of this week's drops may be of
+    someone added late last week (:data:`JUST_ADDED`: he doesn't go on waivers)."""
+    rules = _rules(settings)
+    first = min((g.kickoff for g in this.games.values()), default=None) if this else None
+    if rules is None or first is None:
+        return True
+    return any(
+        now < at + rules.clear and at <= first + WEEK_TURNED + JUST_ADDED
+        for at in _recent_drops(moves).values()
+    )
+
+
 def sleeper_addable(
     free: Iterable[str],
     teams: Mapping[str, str | None],

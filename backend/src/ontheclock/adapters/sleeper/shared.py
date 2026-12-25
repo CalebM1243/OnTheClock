@@ -37,19 +37,25 @@ USER_SECONDS = 3600.0
 MEMBERS_SECONDS = 86400.0
 """League members, as the waiver page already keeps them."""
 LEAGUE_SECONDS = 20.0
-"""League, rosters, matchups, transactions, a user's league list: long enough for Lineup
-then Waivers, or two people in one league, to share one read; short enough that an alert
-just before kickoff never goes by a roster older than this."""
+"""Rosters, matchups, transactions, a user's league list, and a league that isn't playing
+yet: long enough for Lineup then Waivers, or two people in one league, to share one read;
+short enough that an alert just before kickoff never goes by a roster older than this."""
+SETTLED_LEAGUE_SECONDS = 600.0
+"""A league in its season: its scoring, lineup spots and rules, which hardly ever change
+once games are played (a Refresh reads them again). Nobody's roster is in it."""
+LEAGUE_PARTS = ("league_id", "status", "settings", "scoring_settings", "roster_positions")
+"""What an entry of a user's league list must hold to stand for the league itself: Sleeper
+sends the same object in both."""
 UNKNOWN_LEAGUES = 20
 UNKNOWN_WINDOW_SECONDS = 600.0
 """An account that asks for this many league numbers Sleeper doesn't know within this
 long is refused further reads of leagues it hasn't asked about before, until the oldest
 miss is out of the window. A person who mistypes a few numbers never gets near it."""
-MAX_KEPT_BYTES = 8_000_000
-"""The JSON of all kept answers, as received, at most; the oldest go first. Parsed, they
-weigh several times that (about 6 to 8, measured), so this is some 50 to 60 MB."""
+MAX_KEPT_BYTES = 32_000_000
+"""The JSON of all kept answers at most; the oldest go first. They are kept as that text,
+not parsed (6 to 8 times as large), so this is the memory they take."""
 SWEEP_SECONDS = 1.0
-MAX_KEPT = 4000
+MAX_KEPT = 20_000
 """Answers held at most; the oldest go first."""
 
 
@@ -84,6 +90,13 @@ def reading_fresh() -> Iterator[None]:
         yield
     finally:
         _FRESH.reset(token)
+
+
+def seconds_for(rule: Rule, value: Any) -> float:
+    """How long this answer is kept: a league that is playing has settled."""
+    if rule.kind == "league" and isinstance(value, dict) and value.get("status") == "in_season":
+        return SETTLED_LEAGUE_SECONDS
+    return rule.seconds
 
 
 def rule_for(path: str) -> Rule | None:
@@ -141,7 +154,7 @@ class SharedSleeperClient(SleeperClient):
         self._seq = 0
         self._latest: dict[str, int] = {}
         self._seqs: dict[str, int] = {}
-        self._kept: OrderedDict[str, tuple[float, Any, int]] = OrderedDict()
+        self._kept: OrderedDict[str, tuple[float, str, int]] = OrderedDict()
         self._flights: dict[str, asyncio.Task[Any]] = {}
         self._unknown: dict[str, deque[float]] = {}
         self.calls: dict[str, int] = {}
@@ -212,7 +225,7 @@ class SharedSleeperClient(SleeperClient):
         kept = self._kept.get(key)
         if kept is not None and now < kept[0]:
             self._count(self.shared, rule.kind)
-            return copy.deepcopy(kept[1])
+            return json.loads(kept[1])
         flight = self._flights.get(key)
         if flight is not None:
             self._count(self.shared, rule.kind)
@@ -247,19 +260,42 @@ class SharedSleeperClient(SleeperClient):
         # Kept only if no later call for this key has started or been kept (a slow older
         # call must not overwrite what a Refresh just read), and not for longer than its
         # age counted from when it was asked.
-        started = sent[0]
-        if not newest or seq < self._seqs.get(key, 0) or self._clock() >= started + rule.seconds:
+        if not newest or seq < self._seqs.get(key, 0):
             return
         if rule.kind == "members" and not value:
             return  # an empty list of members is more likely a bad answer than the truth
-        size = len(json.dumps(value, separators=(",", ":")))
-        self._drop(key)
-        self._seqs[key] = seq
-        self._kept[key] = (started + rule.seconds, value, size)
-        self._bytes += size
+        self._keep(key, rule, value, seq, sent[0])
+        if rule.kind == "user leagues" and isinstance(value, list):
+            self._keep_listed(value, seq, sent[0])
         self._sweep()
         while self._kept and (len(self._kept) > self._max_kept or self._bytes > self._max_bytes):
             self._drop(next(iter(self._kept)))
+
+    def _keep(self, key: str, rule: Rule, value: Any, seq: int, started: float) -> None:
+        until = started + seconds_for(rule, value)
+        if self._clock() >= until:
+            return
+        text = json.dumps(value, separators=(",", ":"))  # ASCII: a character is a byte
+        self._drop(key)
+        self._seqs[key] = seq
+        self._kept[key] = (until, text, len(text))
+        self._bytes += len(text)
+
+    def _keep_listed(self, leagues: list[Any], seq: int, started: float) -> None:
+        """A user's league list holds each league whole: the ones that are playing need no
+        call of their own when the person opens one, or their alerts read it."""
+        for league in leagues:
+            if not isinstance(league, dict) or league.get("status") != "in_season":
+                continue
+            key = f"/league/{league.get('league_id')}"
+            rule = rule_for(key)
+            if (
+                rule is not None
+                and all(league.get(part) for part in LEAGUE_PARTS)
+                and key not in self._latest  # it is being read by itself right now
+                and seq > self._seqs.get(key, 0)
+            ):
+                self._keep(key, rule, league, seq, started)
 
     def _drop(self, key: str) -> None:
         gone = self._kept.pop(key, None)

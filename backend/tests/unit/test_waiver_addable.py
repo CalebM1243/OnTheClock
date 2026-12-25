@@ -18,12 +18,16 @@ from ontheclock.adapters.sleeper.client import (
 )
 from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.waivers.addable import (
+    WEEK_TURNED,
     Add,
     add_now_first,
     day_digit,
     espn_addable,
     last_run,
+    last_week_adds_matter,
+    last_week_moves_matter,
     look_again,
+    moves_matter,
     sleeper_addable,
 )
 from ontheclock.waivers.helper import Helper
@@ -734,3 +738,49 @@ def test_an_earlier_drop_is_forgotten_after_a_quick_add_and_drop() -> None:
     again = move(SUNDAY - timedelta(days=3) + timedelta(hours=2), drops={"p": 3})
     assert state(settings=settings, moves=[first]) is Add.CLAIM
     assert state(settings=settings, moves=[first, added, again]) is Add.NOW
+
+
+HOURS = [at("2027-09-28", "00:30") + timedelta(hours=3 * n) for n in range(56)]
+
+
+@pytest.mark.parametrize("clear", [1.0, 2.0, 3.0])
+@pytest.mark.parametrize("daily", [0.0, 1.0])
+def test_leaving_last_weeks_moves_unread_never_changes_an_answer(
+    clear: float, daily: float
+) -> None:
+    """Every hour of a week, against every moment a player can have been added last week and
+    dropped last week or this one: where the read is skipped, the answer is the same."""
+    settings = {**SETTINGS, "waiver_clear_days": clear, "daily_waivers": daily}
+    settings["daily_waivers_days"] = 5461.0  # a run on every day of the week
+    first = THIS_WEEK.games["KC"].kickoff
+    skipped = 0
+    for now in HOURS:
+        for hours in range(-120, 80, 5):
+            dropped = first + timedelta(hours=hours)
+            if dropped > now:
+                continue
+            for held in (2, 20, 30, 200):
+                added = dropped - timedelta(hours=held)
+                adds, drops = move(added, adds={"p": 1}), move(dropped, drops={"p": 1})
+                # The latest a move can still be filed under the week before.
+                for turned in (first - timedelta(days=2), first + WEEK_TURNED):
+                    last = [m for m, t in ((adds, added), (drops, dropped)) if t < turned]
+                    this = [m for m, t in ((adds, added), (drops, dropped)) if t >= turned]
+                    if last_week_moves_matter(settings, THIS_WEEK, now) or last_week_adds_matter(
+                        settings, THIS_WEEK, this, now
+                    ):
+                        continue
+                    skipped += bool(last)
+                    assert state(settings=settings, moves=this, now=now) == state(
+                        settings=settings, moves=[*last, *this], now=now
+                    ), (now, added, dropped, turned)
+    assert skipped > 100
+
+
+def test_last_weeks_moves_are_read_while_they_can_matter_and_not_on_sunday() -> None:
+    assert last_week_moves_matter(SETTINGS, THIS_WEEK, at("2027-09-29", "12:00"))
+    assert not last_week_moves_matter(SETTINGS, THIS_WEEK, SUNDAY)
+    assert last_week_moves_matter(SETTINGS, None, SUNDAY)  # no schedule: read them
+    assert moves_matter(SETTINGS, WEEKS)
+    assert not moves_matter({**SETTINGS, "disable_adds": 1.0}, WEEKS)
+    assert not moves_matter(SETTINGS, None)
