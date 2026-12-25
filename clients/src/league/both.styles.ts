@@ -11,6 +11,7 @@ export const BOTH_CSS = `
 .otvs-table thead th { white-space: normal; overflow-wrap: anywhere; padding-bottom: var(--ot-space-2); color: var(--ot-muted); font-size: var(--ot-text-sm); font-weight: 600; text-align: left; text-transform: none; letter-spacing: 0; }
 .ots-card .otvs-table :is(th, td):last-child { text-align: right; }
 .ots-card .otvs-table tbody tr:last-child > * { border-bottom: 0; }
+.ots-card .otvs-table tr.otvs-group th { width: auto; padding: var(--ot-space-3) 0 var(--ot-space-1); text-align: left; font-size: var(--ot-text-sm); font-weight: 700; color: var(--ot-text-2); text-transform: none; letter-spacing: 0; border-bottom: 1px solid var(--ot-line); }
 .otvs-table .otvs-slot { color: var(--ot-muted); font-size: var(--ot-text-xs); font-weight: 700; text-align: center; }
 .otvs-man { box-sizing: border-box; min-height: 64px; white-space: normal; padding: var(--ot-space-2) 4px var(--ot-space-2) 0; display: grid; grid-template-columns: var(--pic) minmax(0, 1fr); column-gap: var(--ot-space-2); align-content: center; align-items: center; }
 .otvs-man > .op-lead { grid-row: 1 / 3; margin: 0; }

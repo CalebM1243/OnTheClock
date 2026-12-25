@@ -9,7 +9,7 @@ import { teamFill, teamLetters } from "../site/TeamDisc";
 import type { ComponentChildren, JSX } from "preact";
 import { useContext } from "preact/hooks";
 
-import type { LineupOut } from "../core/api.gen";
+import type { LineupLiveOut, LineupNameOut, LineupOut } from "../core/api.gen";
 import { Icon } from "../site/Icon";
 import { RISE, SETTLE, useMove } from "../ui/motion";
 import { BothContext, hasBoth } from "./both";
@@ -17,6 +17,9 @@ import { playoffWords, roundResult } from "./playoff-week";
 import { ChanceContext, type Moved, movedSince } from "./chance-seen";
 import { aimWords, isSettled, standingLine, type Site } from "./guillotine-week";
 import { chance } from "./Lineup";
+import { dayAndTime } from "./move-row";
+import { useShort } from "./two-columns";
+import { shortName } from "../core/short-name";
 
 /** The sentence under the bar: the chance now, and once the lineup changes are made. */
 /** "under 1%" opens a sentence here, so it starts with a capital. */
@@ -151,11 +154,40 @@ export function resultText(lineup: LineupOut): string | null {
   return `You ${margin > 0 ? "won" : "lost"} by ${by}.`;
 }
 
-/** Who still has some of his game to play: "8 of yours and 8 of theirs left"; "" when nobody
- * has, or before games start. */
+/** With more than this to play on a side, the line counts them instead of naming them. */
+const NAMED = 3;
+
+/** "J. Williams, J. Bates", or `null` when there are too many or they aren't all named. */
+function named(side: readonly LineupNameOut[] | undefined, count: number): string | null {
+  if (count > NAMED || side?.length !== count) return null;
+  // A name stays on one line: "J." alone at the end of one reads as a slip.
+  return side
+    .map(({ name, position }) => shortName(name, position).replaceAll(" ", "\u00a0"))
+    .join(", ");
+}
+
+/** A sentence's full stop, which "Jr." brings with it. */
+const stopped = (words: string): string => (words.endsWith(".") ? words : `${words}.`);
+
+/** {@link leftLine} by name, for the last few of both sides; `null` where counts say it. */
+function namesLine(live: LineupLiveOut): string | null {
+  const theirCount = live.opponentLeft;
+  const yours = named(live.leftNames, live.left);
+  const theirs = theirCount === null ? "" : named(live.opponentLeftNames, theirCount);
+  if (yours === null || theirs === null) return null;
+  if (theirCount === null) return stopped(`Still to play: ${yours}`);
+  if (theirCount === 0) return stopped(`They are done. Still to play: ${yours}`);
+  if (live.left > 0) return `${stopped(`Still to play: ${yours}`)} ${stopped(`Theirs: ${theirs}`)}`;
+  return `You are done. ${stopped(`Theirs still to play: ${theirs}`)}`;
+}
+
+/** Who still has some of his game to play: their names once few are left, else "8 of yours and
+ * 8 of theirs left"; "" when nobody has, or before games start. */
 export function leftLine(lineup: LineupOut, short = false): string {
   const { live } = lineup;
   if (!live || (live.left === 0 && !live.opponentLeft)) return "";
+  const names = namesLine(live);
+  if (names !== null) return names;
   const yours = `${live.left} of yours`;
   if (live.opponentLeft === null) return `${yours} left.`;
   if (live.opponentLeft === 0) return `They are done. ${yours} left.`;
@@ -387,20 +419,65 @@ function useMoved(lineup: LineupOut, bar: Bar, stage: Stage): Moved | null {
   return bar.best > bar.now ? null : found;
 }
 
+/** The tag's few words. With no score known the card's big numbers are projections, so they
+ * aren't called scores. */
+function oldWords(known: boolean, read: string): string {
+  if (read === "") return known ? "Older scores" : "Older read";
+  return known ? `Scores from ${read}` : `Last read ${read}`;
+}
+
+/** Once games have begun or ended since ESPN was read: "Scores from Sun 11:22 AM", or "Last
+ * read Sat 7:20 PM" when nobody had scored by then, and the whole sentence for it; `null` while
+ * the scores are current. */
+export function oldScores(lineup: LineupOut): { words: string; said: string } | null {
+  const { live } = lineup;
+  if (!live || (!live.unscored && !live.ended) || stageOf(lineup) === "final") return null;
+  const read = live.asOf === null ? "" : dayAndTime(live.asOf);
+  return {
+    words: oldWords(live.known, read),
+    said:
+      `Games have ${live.unscored ? "started" : "ended"} since ESPN was read` +
+      `${read === "" ? "" : ` (${read})`}, so ${live.unscored ? "their" : "their final"} scores ` +
+      "aren't counted. Open the league on ESPN on your computer to see them.",
+  };
+}
+
+/** On a phone the stage tag says how old the scores are, and the sentence stands here, at the
+ * top of "About these numbers" (issue #1716). */
+export function ScoresNote({ lineup }: { readonly lineup: LineupOut | null }): JSX.Element | null {
+  const short = useShort();
+  const old = short && lineup !== null ? oldScores(lineup) : null;
+  return old === null ? null : <p>{old.said}</p>;
+}
+
 /** What stage the games are at; while they are on, who is ahead, which says that they are. */
 function StageTag(props: {
   readonly lineup: LineupOut;
   readonly stage: Stage;
 }): JSX.Element | null {
   const lead = leadOf(props.lineup);
-  const words = lead?.words ?? STAGE_WORDS[props.stage];
+  const short = useShort();
+  const old = short ? oldScores(props.lineup) : null;
+  const words = lead?.words ?? old?.words ?? STAGE_WORDS[props.stage];
   // It settles into place when the lead changes hands.
   const tag = useMove<HTMLSpanElement>(lead?.ahead, lead === null ? null : SETTLE);
   if (words === null) return null;
   return (
-    <span ref={tag} class="otl-stage" data-ahead={lead?.ahead ?? undefined}>
+    <span
+      ref={tag}
+      class="otl-stage"
+      data-ahead={lead?.ahead ?? undefined}
+      data-read={old !== null || undefined}
+    >
       {lead !== null && <span class="ot-sr">Live. </span>}
-      {words}
+      {old === null ? (
+        words
+      ) : (
+        <>
+          <span aria-hidden="true">{words}</span>
+          <span class="ot-sr">{old.said}</span>
+        </>
+      )}
     </span>
   );
 }
@@ -502,7 +579,12 @@ export function MatchupCard(props: {
       />
       {stage !== "final" && <ChanceBar bar={bar} solo={Boolean(lineup.survive)} moved={moved} />}
       {standing !== null && <p class="otl-standing">{standing}</p>}
-      {left !== "" && <p class="otl-note otl-left">{left}</p>}
+      {left !== "" && (
+        // Names take the card's width, with the link under them.
+        <p class="otl-note otl-left" data-names={/still to play/i.test(left) || undefined}>
+          {left}
+        </p>
+      )}
       {gap !== "" && <p class="otl-note">{gap}</p>}
       {props.scope !== undefined && props.scope !== "" && <p class="otl-note">{props.scope}</p>}
       {props.children}

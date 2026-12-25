@@ -489,6 +489,8 @@ def test_a_visit_before_every_game_counts_no_scores_and_says_so() -> None:
     # By the clock an hour after Sunday's 1 PM kickoff: Thursday's game is over, that
     # one is still on, and the rest are to come. Mine: b (on), c. Theirs: x, y, z.
     assert (board.left, board.opponent_left) == (2, 3)
+    # The names are the players the two counts count.
+    assert (board.left_ids, board.opponent_left_ids) == (("b", "c"), ("x", "y", "z"))
 
 
 def test_between_two_kickoffs() -> None:

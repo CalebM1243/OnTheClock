@@ -18,7 +18,7 @@ from ontheclock.adapters.errors import (
 from ontheclock.adapters.espn.players import SleeperPlayer
 from ontheclock.adapters.sleeper import SleeperClient
 from ontheclock.adapters.sleeper.seasons import finished_week, obj, to_league_season
-from ontheclock.adapters.sleeper.team_names import read_team_names
+from ontheclock.adapters.sleeper.team_names import read_team_names, rosters_by_owner
 from ontheclock.adapters.sleeper.weeks import read_week, with_set_scores
 from ontheclock.domain.enums import Position
 from ontheclock.domain.nfl import normalize_position
@@ -29,7 +29,7 @@ from ontheclock.transactions.draft import DraftCard, grade_draft, picks_of
 from ontheclock.transactions.extras import extras_of
 from ontheclock.transactions.grade import grade_season
 from ontheclock.transactions.regret import regret_of
-from ontheclock.transactions.report import Card, card_of
+from ontheclock.transactions.report import Card, card_of, counted_trades
 from ontheclock.transactions.season import (
     pairings_as_read,
     season_input,
@@ -209,7 +209,9 @@ class TransactionService:
                     grade_draft, data, picks_of(draft), names, auction=draft.type == "auction"
                 )
         schedule = sleeper_schedule(league_season)
-        whatif = await asyncio.to_thread(whatif_of, data, moves_in, schedule, names)
+        whatif = await asyncio.to_thread(
+            whatif_of, data, counted_trades(moves_in, data), schedule, names
+        )
         regret = await asyncio.to_thread(regret_of, data, names, schedule)
         story = await asyncio.to_thread(
             story_of,
@@ -230,7 +232,7 @@ class TransactionService:
         if len(self._drafts) >= MAX_KEPT:
             self._drafts.pop(next(iter(self._drafts)))
         self._drafts[league_id] = graded
-        return card_of(
+        card = card_of(
             report,
             names,
             len(data.rosters),
@@ -242,6 +244,11 @@ class TransactionService:
             regret=regret,
             story=story,
             extras=extras_of(league_season),
+        )
+        return replace(
+            card,
+            owners=rosters_by_owner(rosters),
+            long_matchups=sleeper_long_matchups(league_season.settings, league_season.teams),
         )
 
     async def _week(self, league_id: str, kind: str, number: int, league: Any, state: Any) -> Any:

@@ -26,20 +26,31 @@ from ontheclock.adapters.errors import (
     PlatformUnavailableError,
     UnexpectedPayloadError,
 )
-from ontheclock.api import rivalries, transactions
+from ontheclock.api import playoff_odds, rivalries, transactions, waivers
 from ontheclock.api.league_names import own_team
-from ontheclock.api.my_team import MyUser, sleeper_my_team
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.waivers import _caller_key, league_place
 from ontheclock.domain.models import DomainModel
 from ontheclock.league_copies import Kind, restored
+from ontheclock.playoffodds.service import OddsService
 from ontheclock.rivalry.compute import Game
 from ontheclock.rivalry.service import RivalriesNotReadyError, RivalryService
 from ontheclock.story.builtin import recap_of
 from ontheclock.story.facts import StoryBook, WeekFacts, with_history
+from ontheclock.story.last_week import (
+    GotThrough,
+    LastWeek,
+    got_through,
+    last_week_of,
+    next_kickoff,
+    told,
+)
+from ontheclock.story.last_week_read import last_result
 from ontheclock.transactions.report import Card
 from ontheclock.transactions.service import TransactionService, TransactionsNotReadyError
 from ontheclock.transactions.store import CardStore
+from ontheclock.waivers.season_end import LAST_NFL_WEEK
+from ontheclock.waivers.service import WaiverService
 
 router = APIRouter(
     prefix="/api/v1",
@@ -197,6 +208,37 @@ def _placed(facts: WeekFacts, team: int | None) -> bool:
     return any(x.team == team for x in facts.table) or any(f.team == team for f in facts.finishes)
 
 
+class StoryLastWeekOut(DomainModel):
+    """How the asking person's own last week ended (:mod:`ontheclock.story.last_week`)."""
+
+    points: float
+    opponent_points: float
+    won: bool | None
+    """``None``: a tie."""
+    until: datetime
+    """The next week's first kickoff: from then on it is old news."""
+
+
+class StoryGotThroughOut(DomainModel):
+    """A guillotine week the asking person's team is still in after."""
+
+    points: float
+    out_name: str
+    """Who the platform marks out; the lowest scorer of them when two went."""
+    out_points: float
+    until: datetime
+    """The next week's first kickoff."""
+
+
+class LastWeekAnswer(DomainModel):
+    """What This week says of the week before, without the rest of its story."""
+
+    week: int | None = None
+    last_week: StoryLastWeekOut | None = None
+    """``None``: no result of the asking person's own to tell, or not certain."""
+    got_through: StoryGotThroughOut | None = None
+
+
 class WeekStory(DomainModel):
     season: int
     week: int
@@ -224,6 +266,10 @@ class WeekStory(DomainModel):
     read_at: datetime | None = None
     mine: int | None = None
     """The asking person's team, when known (worked out for each ask, never kept)."""
+    last_week: StoryLastWeekOut | None = None
+    """``None``: not the newest week, not certain, or no game of the asking person's."""
+    got_through: StoryGotThroughOut | None = None
+    """Guillotine leagues, in place of ``last_week``: only once someone else is marked out."""
 
     @classmethod
     def of(
@@ -294,6 +340,54 @@ def _story(
     return WeekStory.of(with_history(facts, history), card.story, read_at, mine)
 
 
+async def _with_last_week(
+    request: Request,
+    story: WeekStory,
+    card: Card,
+    mine: int | None,
+    read_at: datetime | None,
+) -> WeekStory:
+    """``mine``: the asking person's team. ``read_at``: when an ESPN history was read;
+    ``None`` for a league just read."""
+    book = card.story
+    if book is None or mine is None or story.week >= LAST_NFL_WEEK:
+        return story
+    if story.week != max(book.weeks):
+        return story  # an older week: nothing to look up
+    lines = waivers.game_lines_of(request.app)
+    found = last_week_of(
+        book,
+        story.week,
+        mine,
+        long_matchups=card.long_matchups,
+        played=None if read_at is None else await lines.week(story.season, story.week),
+        coming=await lines.week(story.season, story.week + 1),
+        read_at=read_at,
+    )
+    return story.model_copy(update=_said(found))
+
+
+def _said(found: LastWeek | GotThrough | None) -> dict[str, object]:
+    """The answer's field for what there is to say."""
+    if isinstance(found, GotThrough):
+        return {"got_through": StoryGotThroughOut.model_validate(dataclasses.asdict(found))}
+    if found is None:
+        return {}
+    return {"last_week": StoryLastWeekOut.model_validate(dataclasses.asdict(found))}
+
+
+async def _sleeper_team(odds: OddsService, card: Card, user: str | None) -> int | None:
+    """The roster of ``user``. The name is looked up once and kept, as for playoff odds; a
+    failed lookup only leaves it out."""
+    if not user:
+        return None
+    try:
+        owner = await odds.user_id(user)
+    except (UnexpectedPayloadError, PlatformUnavailableError):
+        return None
+    return None if owner is None else card.owners.get(owner)
+
+
 @router.get(
     "/sleeper/leagues/{league_id}/story",
     response_model=WeekStory,
@@ -304,8 +398,12 @@ async def sleeper_story(
     league_id: Annotated[str, Path(pattern=r"^\d{1,25}$")],
     service: Annotated[TransactionService, Depends(transactions.get_service)],
     rivals: Annotated[RivalryService, Depends(rivalries.get_service)],
+    odds: Annotated[OddsService, Depends(playoff_odds.get_service)],
     week: Annotated[int | None, Query(ge=1, le=22)] = None,
-    user: MyUser = None,
+    user: Annotated[
+        str | None,
+        Query(pattern=r"^[A-Za-z0-9_]{1,40}$", description="Sleeper username, to find your team"),
+    ] = None,
 ) -> WeekStory:
     with sleeper_words():
         card = await service.report(league_id)
@@ -321,8 +419,43 @@ async def sleeper_story(
                 PlatformUnavailableError,
             ):
                 history = []  # no head-to-head lines: the rest is still true
-        mine = await sleeper_my_team(request.app.state.sleeper_client, league_id, user)
-        return _story(card, week, history, datetime.now(UTC), mine)
+        mine = await _sleeper_team(odds, card, user)
+        story = _story(card, week, history, datetime.now(UTC), mine)
+        return await _with_last_week(request, story, card, mine, None)
+
+
+@router.get(
+    "/sleeper/leagues/{league_id}/last-week",
+    response_model=LastWeekAnswer,
+    dependencies=[Depends(league_place)],
+)
+async def sleeper_last_week(
+    request: Request,
+    league_id: Annotated[str, Path(pattern=r"^\d{1,25}$")],
+    user: Annotated[str, Query(pattern=r"^[A-Za-z0-9_]{1,40}$", description="Sleeper username")],
+    service: Annotated[WaiverService, Depends(waivers.get_waivers)],
+) -> LastWeekAnswer:
+    """How ``user``'s newest finished week ended: the story's ``lastWeek`` and
+    ``gotThrough``, read from that week alone. An ESPN league's story costs no call, so it
+    has no route of its own."""
+    with sleeper_words():
+        try:
+            found = await last_result(service.client, league_id, user)
+        except NotFoundError:
+            return LastWeekAnswer()
+    if found is None:
+        return LastWeekAnswer()
+    coming = await waivers.game_lines_of(request.app).week(found.season, found.week + 1)
+    until = next_kickoff(coming)
+    chopped = found.chopped
+    said = (
+        told(found.scores, coming)
+        if chopped is None
+        else None
+        if until is None
+        else got_through(chopped.out, chopped.decided, chopped.mine, chopped.team, until)
+    )
+    return LastWeekAnswer(week=found.week).model_copy(update=_said(said))
 
 
 @router.get(
@@ -346,4 +479,5 @@ async def espn_story(
     seen = rivalries.get_rivalry_store_of(request.app).get(caller, league_id)
     history = list(seen.value.games) if seen is not None else []
     mine = own_team(request.app, caller, league_id)
-    return await asyncio.to_thread(_story, kept.card, week, history, kept.read_at, mine)
+    story = await asyncio.to_thread(_story, kept.card, week, history, kept.read_at, mine)
+    return await _with_last_week(request, story, kept.card, mine, kept.read_at)

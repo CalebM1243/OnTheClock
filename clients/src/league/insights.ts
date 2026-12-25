@@ -34,6 +34,8 @@ export function teamSeries(card: TransactionCard): Series[] {
   const totals = new Map<number, number[]>();
   for (const team of card.teams) totals.set(team.team, new Array<number>(weeks).fill(0));
   for (const move of card.moves) {
+    // The team totals leave these out too.
+    if (halfRated(move)) continue;
     for (const side of move.sides) {
       const row = totals.get(side.team);
       if (row === undefined) continue;
@@ -63,6 +65,11 @@ function addSide(row: number[], side: Side): void {
  * no winner. */
 export function hasExtras(move: CardMoveOut): boolean {
   return (move.picks ?? 0) > 0 || move.money === true;
+}
+
+/** A trade with a player we don't rate beside players we do: no winner, in no total. */
+export function halfRated(move: Pick<CardMoveOut, "leftOut">): boolean {
+  return (move.leftOut?.length ?? 0) > 0;
 }
 
 /** What else changed hands, in words ("" when only players did). */
@@ -97,8 +104,9 @@ export interface Leaderboard {
 }
 
 export function leaderboard(card: TransactionCard): Leaderboard {
-  // Picks and money are not in the points, so those trades say nothing about who won.
-  const extras = sidesOf(card, "trade").filter(({ move }) => hasExtras(move));
+  // Picks and money are not in the points, so those trades say nothing about who won. Trades
+  // with an unrated player are out of the server's totals already.
+  const extras = sidesOf(card, "trade").filter(({ move }) => hasExtras(move) && !halfRated(move));
   const traders = card.teams
     .filter((t) => t.moves > 0)
     .map((t) => ({
@@ -113,7 +121,9 @@ export function leaderboard(card: TransactionCard): Leaderboard {
   const pickups = sidesOf(card, "pickup")
     .filter((p) => p.side.gets.length > 0)
     .sort((a, b) => b.side.gain - a.side.gain);
-  const trades = card.moves.filter((m) => m.kind === "trade" && !hasExtras(m));
+  const trades = card.moves.filter(
+    (m) => m.kind === "trade" && !hasExtras(m) && m.unrated !== true && !halfRated(m),
+  );
   const biggest = [...trades].sort((a, b) => Math.abs(b.swing) - Math.abs(a.swing))[0];
   return {
     bestTrader: best && best.trades > 0 ? { team: best.team, points: best.trades } : null,
