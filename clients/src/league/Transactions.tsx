@@ -458,10 +458,6 @@ function nothingBut(move: CardMoveOut): string {
   return extrasWords(move).replace(/^\d+ draft picks?/, "draft picks") || "nothing";
 }
 
-function capital(words: string): string {
-  return words.charAt(0).toUpperCase() + words.slice(1);
-}
-
 function TradeItem(props: { readonly move: CardMoveOut; readonly names: Names }): JSX.Element {
   const { move, names } = props;
   const extras = extrasWords(move);
@@ -481,11 +477,7 @@ function TradeItem(props: { readonly move: CardMoveOut; readonly names: Names })
           <SideColumn key={side.team} side={side} names={names} instead={nothingBut(move)} />
         ))}
       </div>
-      {extras !== "" && (
-        <p class="otl-note">
-          {`${capital(extras)} also changed hands. They are not in the points.`}
-        </p>
-      )}
+      {extras !== "" && <p class="otl-note">{`Also traded, but not in the points: ${extras}.`}</p>}
     </li>
   );
 }

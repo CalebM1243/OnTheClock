@@ -108,9 +108,9 @@ export function BestLineupTable(props: { readonly lineup: LineupOut }): JSX.Elem
   const { lineup } = props;
   const benched = toStart(lineup);
   const current = stageOf(lineup) !== "read";
-  // An empty defender seat is not "No one to start": we don't rate defenders.
+  // A defender seat has no row: we don't rate defenders, so there is no name or number for it.
   const seats = lineup.best.filter(
-    (seat) => seat.player !== null || !DEFENDER_SLOTS.includes(seat.slot),
+    (seat) => (seat.player?.position ?? null) !== null || !DEFENDER_SLOTS.includes(seat.slot),
   );
   // With every game over there is nothing left to show in that column.
   const ranged = seats.some(({ player }) => player === null || seatStage(player) !== "done");

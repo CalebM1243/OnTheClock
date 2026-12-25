@@ -206,13 +206,26 @@ class _Roster:
     def spread(self, lineup: Collection[str]) -> Spread:
         return total(self.score(p) for p in lineup)
 
+    def locked(self, by_seat: Sequence[str]) -> dict[int, str]:
+        """Seat -> the starter who stays in it once games have started: his own has, or he
+        is a defender we don't rate. Nobody can be weighed against him, and what he has
+        scored counts (issue #1537)."""
+        started, seats = self.started(), self.week.seats
+        if not started:
+            return {}
+        return {
+            i: p
+            for i, p in enumerate(by_seat)
+            if p in started or (p != EMPTY and _unrated(self.week, seats[i].value, p))
+        }
+
     def locked_best(self, active: Sequence[str], by_seat: Sequence[str]) -> list[str]:
         """The best lineup a team can still field: whoever has started stays in his
         seat, and the other seats take the best of those who haven't."""
         started = self.started()
-        kept = {i: p for i, p in enumerate(by_seat) if p in started}
         if not started:
             return sorted(self.best(active))
+        kept = self.locked(by_seat)
         seats = tuple(s for i, s in enumerate(self.week.seats) if i not in kept)
         rest = _Roster(replace(self.week, seats=seats))
         return [*kept.values(), *sorted(rest.best([p for p in active if p not in started]))]
@@ -641,7 +654,7 @@ class _Mine:
     active: list[str]
     best: set[str]
     locked: Mapping[int, str]
-    """Seat -> the starter whose game has started."""
+    """Seat -> the starter who stays (:meth:`_Roster.locked`)."""
 
 
 def _mine(full: _Roster, notes: list[str]) -> _Mine:
@@ -653,7 +666,7 @@ def _mine(full: _Roster, notes: list[str]) -> _Mine:
     if started:
         if team.starters is not None:
             _, placed, _ = _set_lineup(full, team, team.starters)
-            locked = {i: p for i, p in enumerate(placed) if p in started}
+            locked = full.locked(placed)
             seats = tuple(s for i, s in enumerate(week.seats) if i not in locked)
             roster = _Roster(replace(week, seats=seats))
             still = tuple(p for i, p in enumerate(placed) if i not in locked)
