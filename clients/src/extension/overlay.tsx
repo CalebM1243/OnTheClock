@@ -10,6 +10,9 @@
  * Everything it depends on is passed in, so the tests run it without a browser
  * extension around it.
  */
+import type { LookPast } from "../core/find-past";
+import { LookPastContext } from "../ui/FurtherDown";
+import { Finds } from "./finds";
 import { tagsById, type PlayerTag } from "../core/tags";
 import { render } from "preact";
 
@@ -23,7 +26,8 @@ import { draftIdFromUrl } from "../core/sleeper";
 import { DraftStore } from "../core/state";
 import { LivePanel } from "../ui/LivePanel";
 import { PANEL_CSS } from "../ui/styles";
-import { DOCK_STYLE_ID, dockWidth, dockedHostCss, pageCss, type DockSpec } from "./dock";
+import { DOCK_STYLE_ID, dockPlace, dockedHostCss, pageCss, type DockSpec } from "./dock";
+import { ROOM_CSS } from "./room.styles";
 import type { ToPage, ToWorker } from "./protocol";
 import {
   forgetSlot,
@@ -44,6 +48,8 @@ export interface WorkerPort {
 }
 
 export { draftIdFromUrl };
+
+const SLEEPER_ID = /^\d{1,25}$/;
 
 export interface OverlayDeps {
   readonly document: Document;
@@ -85,6 +91,8 @@ export interface OverlayDeps {
   /** Make room on the page for the open panel instead of floating over it (ESPN:
    * its offer controls and pick list sit under the panel otherwise). */
   readonly dock?: DockSpec;
+  /** The panel is about to be drawn (the page's own scripts fetch its heading font). */
+  readonly onMount?: () => void;
   /** The extension's version, for the diagnostics text. */
   readonly build?: string;
   /** Puts text on the clipboard; true when it worked. Default: the page's clipboard. */
@@ -108,6 +116,8 @@ const HOST_CSS_FOLDED =
 
 export class Overlay {
   private readonly store = new DraftStore();
+  private readonly finds = new Finds();
+  private looker: { readonly key: string; readonly look: LookPast } | null = null;
   private draftId: string | null = null;
   private notice: string | null = null;
   private slot: number | null = null;
@@ -316,6 +326,7 @@ export class Overlay {
     this.unsettled = chosen;
     this.ownColumn = null;
     this.collapsed = collapsed;
+    this.deps.onMount?.();
     const host = this.deps.document.createElement("div");
     host.id = HOST_ID;
     this.host = host;
@@ -367,23 +378,25 @@ export class Overlay {
     this.layout();
     render(
       <>
-        <style>{PANEL_CSS}</style>
-        <LivePanel
-          store={this.store}
-          slot={this.slot}
-          notice={this.seatNotice ?? this.notice}
-          collapsed={this.collapsed}
-          theme={this.theme === "device" ? undefined : this.theme}
-          onChooseSlot={(slot) => this.chooseSlot(slot)}
-          onSayPresence={(slot, presence) => this.sayPresence(slot, presence)}
-          onRetry={() => this.retry()}
-          onCopyDiagnostics={() => this.copyDiagnostics()}
-          onCollapse={(collapsed) => this.setCollapsed(collapsed)}
-          onOpenSettings={() => this.say({ kind: "openSettings" })}
-          onGoByHand={(offer) => this.say({ kind: "openPractice", ...offer })}
-          tags={this.tags}
-          {...(this.deps.now ? { now: this.deps.now } : {})}
-        />
+        <style>{PANEL_CSS + ROOM_CSS}</style>
+        <LookPastContext.Provider value={this.lookPast()}>
+          <LivePanel
+            store={this.store}
+            slot={this.slot}
+            notice={this.seatNotice ?? this.notice}
+            collapsed={this.collapsed}
+            theme={this.theme === "device" ? undefined : this.theme}
+            onChooseSlot={(slot) => this.chooseSlot(slot)}
+            onSayPresence={(slot, presence) => this.sayPresence(slot, presence)}
+            onRetry={() => this.retry()}
+            onCopyDiagnostics={() => this.copyDiagnostics()}
+            onCollapse={(collapsed) => this.setCollapsed(collapsed)}
+            onOpenSettings={() => this.say({ kind: "openSettings" })}
+            onGoByHand={(offer) => this.say({ kind: "openPractice", ...offer })}
+            tags={this.tags}
+            {...(this.deps.now ? { now: this.deps.now } : {})}
+          />
+        </LookPastContext.Provider>
       </>,
       this.root,
     );
@@ -392,16 +405,16 @@ export class Overlay {
   /** Place the panel: folded in the corner, docked beside the page, or floating. */
   private layout(): void {
     if (this.host === null) return;
-    const width =
+    const place =
       this.deps.dock === undefined || this.collapsed
         ? null
-        : dockWidth(this.deps.document.defaultView?.innerWidth ?? Number.NaN, this.deps.dock);
-    if (width === null) {
+        : dockPlace(this.deps.document.defaultView?.innerWidth ?? Number.NaN, this.deps.dock);
+    if (place === null) {
       this.undock();
       this.host.style.cssText = this.collapsed ? HOST_CSS_FOLDED : HOST_CSS_OPEN;
       return;
     }
-    this.host.style.cssText = dockedHostCss(width);
+    this.host.style.cssText = dockedHostCss(place);
     const doc = this.deps.document;
     let style = doc.getElementById(DOCK_STYLE_ID);
     if (style === null) {
@@ -409,7 +422,7 @@ export class Overlay {
       style.id = DOCK_STYLE_ID;
       (doc.head ?? doc.documentElement).append(style);
     }
-    const css = pageCss(width);
+    const css = pageCss(place);
     if (style.textContent !== css) style.textContent = css;
   }
 
@@ -505,6 +518,24 @@ export class Overlay {
     this.say({ kind: "presence", slot, presence });
   }
 
+  /** Only a Sleeper draft's sheet can be looked up (its id is all digits). The same
+   * function for as long as the team is, so a redraw doesn't ask again. */
+  private lookPast(): LookPast | undefined {
+    const { draftId, slot } = this;
+    if (draftId === null || slot === null || !SLEEPER_ID.test(draftId)) return undefined;
+    const key = `${draftId}|${slot}`;
+    if (this.looker?.key !== key) {
+      const look: LookPast = (name) =>
+        this.finds.ask((ask) => {
+          if (this.port === null) return false;
+          this.say({ kind: "find", ask, slot, name });
+          return true;
+        });
+      this.looker = { key, look };
+    }
+    return this.looker.look;
+  }
+
   private setCollapsed(collapsed: boolean): void {
     this.collapsed = collapsed;
     void rememberCollapsed(this.deps.storage, collapsed).catch(() => undefined);
@@ -595,6 +626,7 @@ export class Overlay {
         this.followSeat(message.message);
       } else if (message.kind === "presence") this.presenceAnswered(message.result);
       else if (message.kind === "facts") this.facts = message.facts;
+      else if (message.kind === "found") this.finds.answer(message.ask, message.rows);
       else if (message.kind === "tags") {
         this.tags = tagsById(message.tags);
         this.draw();

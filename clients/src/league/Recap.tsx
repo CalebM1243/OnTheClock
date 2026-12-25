@@ -7,14 +7,105 @@ import { useState } from "preact/hooks";
 
 import { TeamDisc } from "../site/TeamDisc";
 import { Figure } from "./TeamRow";
-import { buildAwards, recapText, type RecapInput } from "./recap-text";
+import { buildAwards, recapText, type Award, type RecapInput } from "./recap-text";
 
-export function Recap({ input }: { readonly input: RecapInput }): JSX.Element {
+const YOU = " (you)";
+
+/** The awards with "(you)" on the person's own team. */
+function marked(
+  awards: readonly Award[],
+  input: RecapInput,
+  you: number | null | undefined,
+): readonly Award[] {
+  if (you === null || you === undefined) return awards;
+  const name = input.teamName?.(you) ?? `Team ${you}`;
+  return awards.map((a) => {
+    if (a.team !== you) return a;
+    const winner = a.winner === name ? `${name}${YOU}` : a.winner;
+    return { ...a, winner, mine: a.mine ?? name };
+  });
+}
+
+const toneIn = (stat: string): "up" | "down" | "flat" =>
+  stat.startsWith("+") ? "up" : stat.startsWith("-") ? "down" : "flat";
+
+function Stat(props: { readonly award: Award }): JSX.Element | null {
+  const { stat, under } = props.award;
+  if (stat === "") return null;
+  return (
+    <Figure tone={toneIn(stat)} {...(under === undefined ? {} : { under })}>
+      {stat}
+    </Figure>
+  );
+}
+
+/** One award: whose, what for, and the number. The first leads the page in a card of its own
+ * when none is the person's. */
+function AwardCard(props: { readonly award: Award; readonly lead?: boolean }): JSX.Element {
+  const { award: a, lead } = props;
+  const inside = (
+    <>
+      {a.team !== undefined && (
+        <TeamDisc team={a.team} name={a.winner} size={lead === true ? "l" : "m"} />
+      )}
+      <span class="otl-team-words">
+        <span class="otl-kicker">{a.title}</span>
+        <strong class="otr-winner">{a.winner}</strong>
+        {a.detail !== "" && <span class="otl-team-sub">{a.detail}</span>}
+      </span>
+      <Stat award={a} />
+    </>
+  );
+  return lead === true ? <div class="ots-card otr-award otl-leadcard">{inside}</div> : inside;
+}
+
+/** What the person's own team won, ahead of everyone else's. */
+function YourAwards(props: { readonly awards: readonly Award[] }): JSX.Element {
+  const { awards } = props;
+  const [first] = awards;
+  const name = first?.mine ?? "";
+  const won = awards.some((a) => a.id !== "your-season");
+  return (
+    <section class="ots-card otl-leadcard otr-yours" aria-labelledby="otr-yours-title">
+      <div class="otl-half-team">
+        {first?.team !== undefined && <TeamDisc team={first.team} name={name} mine size="l" />}
+        <span class="otl-team-words">
+          <span class="otl-kicker">{name}</span>
+          <h3 id="otr-yours-title" class="otr-winner">
+            {won ? "Your awards" : "Your season"}
+          </h3>
+        </span>
+      </div>
+      <ul class="otl-teams">
+        {awards.map((a) => (
+          <li key={a.id}>
+            <span class="otl-team-words">
+              <strong class="otl-team-name">{a.id === "your-season" ? a.winner : a.title}</strong>
+              {a.detail !== "" && <span class="otl-team-sub">{a.detail}</span>}
+            </span>
+            <Stat award={a} />
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+export function Recap(props: {
+  readonly input: RecapInput;
+  /** The person's own team: marked in the cards, never in the text to paste. */
+  readonly you?: number | null | undefined;
+}): JSX.Element {
+  const { input, you } = props;
   const awards = buildAwards(input);
   const [said, setSaid] = useState("");
   if (awards.length === 0) {
     return <p class="ots-status">No awards yet: they appear once weeks have been played.</p>;
   }
+  const all = marked(awards, input, you);
+  const mine = all.filter((a) => a.mine !== undefined);
+  const [lead] = all;
+  const rest = mine.length > 0 ? all.filter((a) => a.mine === undefined) : all.slice(1);
   const copy = (): void => {
     const clipboard = typeof navigator === "undefined" ? undefined : navigator.clipboard;
     if (clipboard === undefined) {
@@ -23,7 +114,7 @@ export function Recap({ input }: { readonly input: RecapInput }): JSX.Element {
     }
     clipboard.writeText(recapText(awards)).then(
       () => setSaid("Copied the recap."),
-      () => setSaid("Couldn't copy: the browser said no."),
+      () => setSaid("Your browser didn't allow copying."),
     );
   };
   return (
@@ -39,26 +130,19 @@ export function Recap({ input }: { readonly input: RecapInput }): JSX.Element {
           </button>
         </span>
       </div>
-      <ul class="otr-grid">
-        {awards.map((a, i) => (
-          <li key={a.id} class={`ots-card otr-award${i === 0 ? " otl-leadcard" : ""}`}>
-            {a.team !== undefined && (
-              <TeamDisc team={a.team} name={a.winner} size={i === 0 ? "l" : "m"} />
-            )}
-            <span class="otl-team-words">
-              <span class="otl-kicker">{a.title}</span>
-              <strong class="otr-winner">{a.winner}</strong>
-              {a.detail !== "" && <span class="otl-team-sub">{a.detail}</span>}
-            </span>
-            <Figure tone={a.stat.startsWith("+") ? "up" : a.stat.startsWith("-") ? "down" : "flat"}>
-              {a.stat}
-            </Figure>
-          </li>
-        ))}
-      </ul>
+      {mine.length > 0 ? <YourAwards awards={mine} /> : lead && <AwardCard award={lead} lead />}
+      {rest.length > 0 && (
+        <ul class="otr-grid">
+          {rest.map((a) => (
+            <li key={a.id} class="ots-card otr-award">
+              <AwardCard award={a} />
+            </li>
+          ))}
+        </ul>
+      )}
       <p class="otl-note">
         Hindsight: every award looks back at weeks already played. Trade and pickup awards use the
-        Trades and pickups tab's grades.
+        Trades and pickups tab's grades. Bench points and luck count the regular season only.
       </p>
     </section>
   );

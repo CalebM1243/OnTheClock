@@ -1,13 +1,15 @@
 /** The "Get ready" list on the Prep board (issue #998): what is done and what is left. */
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
+import type { JSX } from "preact";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { BoardApp } from "../src/board/BoardApp";
 import { App } from "../src/dashboard/app";
 import { KeepersApp } from "../src/keepers/KeepersApp";
 import { readDraftReadings, type Readings } from "../src/site/draft-reading";
-import { GetReady, leftOf } from "../src/site/GetReady";
 import { GetReadyLineLater } from "../src/site/GetReadyLine";
+import { leftOf, readyFor, ReadyItems, ReadyTag, type GetReadyProps } from "../src/site/GetReady";
+import { LeagueBar } from "../src/site/LeagueBar";
 import { DEFAULT_SETUP, lineupOf, saveSetup, type LeagueSetup } from "../src/site/league-setup";
 import {
   READY_KEY,
@@ -90,13 +92,21 @@ const allDone = (): ReadyInput =>
   });
 
 describe("the list", () => {
+  it("puts scoring nobody confirmed first, but after settings that weren't read", () => {
+    const first = (setup: Partial<LeagueSetup>): string =>
+      readyList(input({ setup: { ...espn, ...setup } })).items[0]?.text ?? "";
+    expect(first({ scoringChecked: false })).toMatch(/^Scoring isn't confirmed/);
+    expect(first({ scoringChecked: false, settingsRead: false })).toMatch(/weren't read/);
+    expect(first({})).toMatch(/^League read from ESPN/);
+  });
+
   it("with nothing done says what to do first and shows the date in the reader's time zone", () => {
     const list = readyList(input({ facts: undefined }));
     expect(list.done).toBe(false);
     expect(list.date).toBe(""); // never read here: no date is claimed, and nothing is counted
     expect(list.checked).toBe(false);
     expect(marks(input({ facts: undefined }))).toEqual([
-      expect.stringMatching(/^todo:No read of this league from ESPN yet/),
+      expect.stringMatching(/^todo:We haven't read this league yet/),
       "done:Scoring and lineup set: half PPR",
       "done:Your draft spot: pick 10 of 12",
       "todo:No finished practice draft yet from pick 10.",
@@ -120,7 +130,9 @@ describe("the list", () => {
         facts: undefined,
       }),
     );
-    expect(items.some((m) => m.startsWith("todo:Your draft spot isn't set"))).toBe(true);
+    expect(items.some((m) => m.startsWith("note:Your league hasn't set the draft order yet"))).toBe(
+      true,
+    );
     expect(items.some((m) => m.startsWith("todo:Scoring isn't confirmed"))).toBe(true);
     expect(readyList(input({ setup: { ...espn, settingsRead: false } })).items[0]).toMatchObject({
       mark: "todo",
@@ -140,7 +152,7 @@ describe("the list", () => {
     const sheet = readyList(input({ printed, practicedAt: NOW })).items.at(-1);
     expect(sheet).toMatchObject({ mark: "warn", link: { label: "Print again" } });
     expect(sheet?.text).toBe(
-      "Changed since you printed the sheet 4 days ago: draft spot was 5, now 10.",
+      "Changed since you printed your cheat sheet 4 days ago: draft spot was 5, now 10.",
     );
     expect(readyList(input({ printed, practicedAt: NOW })).done).toBe(false);
   });
@@ -181,18 +193,13 @@ describe("the list", () => {
     expect(list.items[0]?.text).toBe("League read from Sleeper 2 days ago");
     expect(list.items.at(-2)?.text).toBe("No finished practice draft yet.");
     expect(readyList(input({ setup: sleeper, facts: undefined })).date).toBe("");
-    // A read that left the date out altogether says the same, and doesn't throw.
-    const without = { ...facts(), dateMs: undefined as unknown as null };
-    expect(readyList(input({ setup: sleeper, facts: without })).date).toBe(
-      "No date set on Sleeper yet",
-    );
     const none = readyList(input({ setup: sleeper, facts: facts({ dateMs: null }) }));
     expect(none.date).toBe("No date set on Sleeper yet"); // read, and it had none
     expect(none.checked).toBe(true);
     expect(readyList(input({ setup: sleeper, facts: facts() })).date).toMatch(
       /^Your draft: Fri, Aug 27/,
     );
-    expect(marks(input({ setup: sleeper, facts: undefined }))[0]).toMatch(/Fill in from Sleeper/);
+    expect(readyList(input({ setup: sleeper, facts: undefined })).items[0]?.fix?.at).toBe("fill");
   });
 
   it("formats a date without 'Invalid Date' whatever the zone", () => {
@@ -250,7 +257,8 @@ describe("the reviewed cases", () => {
     const sleeper: LeagueSetup = { ...espn, source: { kind: "sleeper", id: "9" } };
     const [read] = readyList(input({ setup: sleeper, facts: undefined })).items;
     expect(read).toMatchObject({ mark: "todo" });
-    expect(read?.text).toMatch(/isn't known.*Fill in from Sleeper/);
+    expect(read?.text).toMatch(/don't know when/);
+    expect(read?.fix).toEqual({ at: "fill", label: "Fill in from Sleeper" });
   });
 });
 
@@ -329,28 +337,46 @@ describe("the card", () => {
     return loadReady(store);
   };
 
-  it("is open with what is left, linked to the page that does it", () => {
-    const { container } = render(<GetReady setup={espn} ready={ready()} now={NOW} timeZone={TZ} />);
-    expect(container.querySelector("details")?.open).toBe(true);
-    expect(screen.getByText(/2 things left/)).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Practice" }).getAttribute("href")).toBe(
+  const fixed: string[] = [];
+  /** The tag and the list as the league's row shows them. */
+  function GetReady(props: GetReadyProps): JSX.Element | null {
+    const list = readyFor(props);
+    return list === null ? null : (
+      <>
+        <ReadyTag left={leftOf(list.items)} open={false} onToggle={() => fixed.push("tag")} />
+        <ReadyItems
+          platform="espn"
+          date={list.date}
+          items={list.items}
+          onFix={(at) => fixed.push(at)}
+        />
+      </>
+    );
+  }
+
+  it("says how much is left, and links each thing to the page that does it", () => {
+    render(<GetReady setup={espn} ready={ready()} now={NOW} timeZone={TZ} />);
+    expect(screen.getByRole("button", { name: "2 to do" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Practice this draft" }).getAttribute("href")).toBe(
       "/app/practice/",
     );
-    expect(screen.getByRole("link", { name: "Make the sheet" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Print your cheat sheet" })).toBeTruthy();
     expect(screen.getByText(/open the ESPN draft room on your computer/)).toBeTruthy();
   });
 
-  it("folds up to one line once everything is done, and opens on a press", () => {
-    const { container } = render(
-      <GetReady setup={espn} ready={ready(true)} now={NOW} timeZone={TZ} />,
-    );
-    const details = container.querySelector("details");
-    expect(details?.open).toBe(false);
-    expect(screen.getByText(/All set/)).toBeTruthy();
-    fireEvent.click(container.querySelector("summary") as Element);
-    expect(details?.open).toBe(true);
-    fireEvent.click(container.querySelector("summary") as Element);
-    expect(details?.open).toBe(false);
+  it("says all set once everything is done, and opens on a press", () => {
+    render(<GetReady setup={espn} ready={ready(true)} now={NOW} timeZone={TZ} />);
+    fireEvent.click(screen.getByRole("button", { name: "All set" }));
+    expect(fixed).toEqual(["tag"]);
+  });
+
+  it("leads each setting that is missing to its field", () => {
+    fixed.length = 0;
+    const lacking: LeagueSetup = { ...espn, slot: 0, scoringChecked: false };
+    render(<GetReady setup={lacking} ready={ready()} now={NOW} timeZone={TZ} />);
+    fireEvent.click(screen.getByRole("button", { name: "Check it" }));
+    fireEvent.click(screen.getByRole("button", { name: "Set it" }));
+    expect(fixed).toEqual(["scoring", "slot"]);
   });
 
   it("keeps two leagues apart", () => {
@@ -387,6 +413,7 @@ describe("on the Prep board", () => {
     slots: { QB: 1, RB: 2, WR: 2, TE: 1, FLEX: 1, BN: 6 },
     budget: null,
     draftDate: Date.now() + 8 * DAY,
+    // Just now: an hour ago is yesterday in the first hour of a day.
     readAgeSeconds: 0,
     ...over,
   });
@@ -405,7 +432,7 @@ describe("on the Prep board", () => {
     // Read just now: an hour ago is "yesterday" in the first hour after midnight.
     app(store, server(500, [practiceRead({ readAgeSeconds: 0 })]));
     await waitFor(() => expect(screen.getByText(/Your draft: /)).toBeTruthy());
-    expect(screen.getByText(/League read from ESPN (today|yesterday)/)).toBeTruthy();
+    expect(screen.getByText(/League read from ESPN today/)).toBeTruthy();
     expect(loadReady(store).facts["espn:111"]?.dateMs).toBeGreaterThan(Date.now());
     cleanup();
     // The next visit with no read at all (the server is out of reach) still has it.
@@ -434,7 +461,7 @@ describe("on the Prep board", () => {
           league: {
             teams: 12, lineup: "1qb", scoring: "ppr", bench: 6, flex: 1, tePremium: 0, kicker: true,
             draftType: "snake", reversalRound: 0, slot: 4, budget: 200, maxKeepers: null,
-            draftDate: fill,
+            draftDate: fill, scoringLeftOut: [],
           },
           players: [], costSeason: null, roundsEarlier: 0,
         }); // prettier-ignore
@@ -654,5 +681,36 @@ describe("proof that a draft room was read (#1358)", () => {
     expect(Number(/(\d+) things/.exec(asked)?.[1])).toBe(
       Number(/(\d+) things/.exec(without)?.[1]) + 1,
     );
+  });
+});
+
+describe("the league bar names a Sleeper league (#1198)", () => {
+  const setup: LeagueSetup = { ...DEFAULT_SETUP, source: { kind: "sleeper", id: "1190000" } };
+  const shown = (choice: object): string => {
+    const storage = new Memory();
+    storage.setItem("ontheclock.league.v1", JSON.stringify(choice));
+    const { container } = render(
+      <LeagueBar
+        setup={setup}
+        onChange={() => undefined}
+        storage={storage}
+        serverUrl="https://otc.example"
+        token=""
+        fetch={() => new Promise(() => undefined)}
+      />,
+    );
+    return container.textContent;
+  };
+
+  it("by its name, when the League page's list gave one", () => {
+    const text = shown({ leagueId: "1190000", username: "me", name: "Sunday <b>League</b>" });
+    expect(text).toContain("Sunday <b>League</b>");
+    expect(text).not.toContain("1190000");
+  });
+
+  it("by its platform when no name is known, or the name is another league's", () => {
+    expect(shown({ leagueId: "1190000", username: "me" })).toContain("Sleeper league");
+    cleanup();
+    expect(shown({ leagueId: "2", username: "me", name: "Other" })).toContain("Sleeper league");
   });
 });

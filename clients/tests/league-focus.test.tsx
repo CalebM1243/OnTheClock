@@ -39,7 +39,8 @@ const LINEUP = {
   rainPending: false,
 } as LineupOut;
 
-function open(start: string) {
+/** Answers held back: a request whose URL holds one of these never comes back. */
+function open(start: string, held: readonly string[] = ["playoff-odds"]) {
   const store = new Map<string, string>();
   const storage = {
     getItem: (k: string) => store.get(k) ?? null,
@@ -56,6 +57,7 @@ function open(start: string) {
     if (url.endsWith("/api/v1/espn/leagues")) {
       return reply(200, [{ leagueId: "1249989", season: 2026, readAt: "2026-12-27T15:00:00Z" }]);
     }
+    if (held.some((part) => url.includes(part))) return new Promise(() => undefined);
     if (url.includes("/lineup")) return reply(200, LINEUP);
     return reply(404, {});
   };
@@ -96,16 +98,18 @@ describe("keyboard focus on the League page", () => {
     open("more");
     await screen.findByRole("heading", { name: "More" });
     press("Playoff odds");
-    // The page has no heading yet (it is still reading): focus waits for it.
-    expect(document.activeElement).toBe(document.body);
+    // The page has no heading yet (it is still reading): focus waits on its loading line.
+    expect(document.activeElement?.matches("[data-loading]")).toBe(true);
     const heading = document.createElement("h2");
+    heading.setAttribute("data-page-heading", "");
     heading.textContent = "Your title chance";
+    heading.setAttribute("data-page-heading", ""); // only a page's own heading takes focus
     document.querySelector(".otl-stick")?.after(heading);
     await waitFor(() => expect(document.activeElement).toBe(heading));
     expect(heading.getAttribute("tabindex")).toBe("-1");
     expect(scroll).toHaveBeenCalledWith(0, 0);
     heading.remove();
-    press("Back to More");
+    press("Back to More from Playoff odds");
     await waitFor(() => expect(document.activeElement?.textContent).toBe("More"));
   });
 
@@ -121,6 +125,7 @@ describe("keyboard focus on the League page", () => {
     await waitFor(() => expect(document.title).toBe("Playoff odds - Handcuff"));
     const heading = document.createElement("h2");
     heading.textContent = "Your title chance";
+    heading.setAttribute("data-page-heading", ""); // only a page's own heading takes focus
     document.querySelector(".otl-stick")?.after(heading);
     await waitFor(() => expect(document.activeElement).toBe(heading));
   });
@@ -162,24 +167,51 @@ describe("which heading takes focus, and for how long it waits", () => {
     press("Playoff odds");
     const footer = document.querySelector("footer");
     const heading = document.createElement("h2");
+    heading.setAttribute("data-page-heading", "");
     footer?.append(heading);
     await new Promise((done) => setTimeout(done, 50));
-    expect(document.activeElement).toBe(document.body);
+    expect(document.activeElement).not.toBe(heading);
     expect(heading.hasAttribute("tabindex")).toBe(false);
   });
 
-  it("waits a few seconds for a late heading, not for ever", async () => {
+  it("takes only a heading marked as the page's own, never another card's", async () => {
+    open("more");
+    await screen.findByRole("heading", { name: "More" });
+    press("Playoff odds");
+    const card = document.createElement("h2");
+    card.textContent = "Phone alerts";
+    document.querySelector(".otl-stick")?.after(card);
+    await new Promise((done) => setTimeout(done, 50));
+    expect(document.activeElement).not.toBe(card);
+    expect(document.activeElement?.matches("[data-loading]")).toBe(true);
+  });
+
+  it("leaves focus where the person put it while the page loads", async () => {
+    open("more");
+    await screen.findByRole("heading", { name: "More" });
+    press("Playoff odds");
+    const waivers = screen.getByRole("button", { name: "Waivers" });
+    waivers.focus();
+    const heading = document.createElement("h2");
+    heading.setAttribute("data-page-heading", "");
+    document.querySelector(".otl-stick")?.after(heading);
+    await new Promise((done) => setTimeout(done, 50));
+    expect(document.activeElement).toBe(waivers);
+  });
+
+  it("waits as long as a page may load for a late heading, not for ever", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     try {
       for (const [late, focused] of [
-        [2000, true],
-        [6000, false],
+        [20_000, true],
+        [45_000, false],
       ] as const) {
         open("more");
         await screen.findByRole("heading", { name: "More" });
         press("Playoff odds");
         await vi.advanceTimersByTimeAsync(late);
         const heading = document.createElement("h2");
+        heading.setAttribute("data-page-heading", "");
         document.querySelector(".otl-stick")?.after(heading);
         await vi.advanceTimersByTimeAsync(10);
         expect(document.activeElement === heading).toBe(focused);

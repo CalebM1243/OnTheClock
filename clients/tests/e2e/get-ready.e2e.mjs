@@ -1,7 +1,7 @@
 // The "Get ready" list on the Prep board, in Chromium at 390 px and 1366 px: from the first
 // visit, through a practice and a printed sheet, to the day before the draft, with the
-// draft spot and then the date moving on ESPN. Once everything is done the list is one line
-// and the board starts where it did without a list.
+// draft spot and then the date moving on ESPN. The list opens from the tag in the league's
+// row, which stays one row high.
 //
 //   npm run build:dashboard && node tests/e2e/get-ready.e2e.mjs
 //
@@ -101,18 +101,17 @@ async function visit(browser, base, device, today, store) {
     }
     await page.goto(`${base}/board/`, { waitUntil: "load" });
     await page.locator(".otb-row").first().waitFor({ timeout: WAIT });
-    await page.locator(".ots-ready").waitFor({ timeout: WAIT });
+    await page.locator(".ots-todo").waitFor({ timeout: WAIT });
     return { context, page };
 }
 
-async function first_summary(browser, base, device) {
-    const v = await visit(browser, base, device, "2027-08-11T15:00:00Z");
-    const display = await v.page
-        .locator(".ots-ready summary")
-        .evaluate((e) => globalThis.getComputedStyle(e).display);
-    await v.context.close();
-    return display;
-}
+/** The league's row, closed: how high it is and what it says. */
+const strip = (page) =>
+    page.locator(".ots-league").evaluate((e) => ({
+        height: Math.round(e.getBoundingClientRect().height),
+        says: e.querySelector(".ots-league-line").textContent,
+    }));
+const isOpen = (page) => page.locator(".ots-ready").isVisible();
 
 const rowTop = (page) =>
     page
@@ -135,13 +134,14 @@ try {
         state.room = NEVER;
         // First visit, 11 August: nothing printed, no practice.
         const first = await visit(browser, base, device, "2027-08-11T15:00:00Z");
-        const open = await first.page.locator(".ots-ready").evaluate((e) => e.open);
-        const phone = device === PHONE;
+        const row = await strip(first.page);
         check(
-            open !== phone,
-            `${name}: the list is ${phone ? "one line" : "open"} on the first visit`,
+            row.height <= 60 && !/\d{6}/.test(row.says) && row.says.includes("Sunday League"),
+            `${name}: one row names the league, ${row.height} px high (60 or less)`,
+            row,
         );
-        if (phone) await first.page.locator(".ots-ready summary").click();
+        check(!(await isOpen(first.page)), `${name}: the list is closed on the first visit`);
+        await first.page.getByRole("button", { name: "2 to do" }).click();
         const said = await text(first.page);
         check(
             /Your draft: Fri, Aug 27, 7:00 PM CDT/.test(said),
@@ -201,36 +201,28 @@ try {
         // The day before, 26 August: everything done, the list is one line.
         state.room = readOn("2027-08-24T15:00:00Z");
         const day = await visit(browser, base, device, "2027-08-26T15:00:00Z", done);
-        await day.page.getByText(/All set/).waitFor({ timeout: WAIT });
-        check(
-            !(await day.page.locator(".ots-ready").evaluate((e) => e.open)),
-            `${name}: the list is one line when all is done`,
-        );
-        check(/All set/.test(await text(day.page)), `${name}: it says all set`);
+        await day.page.getByRole("button", { name: /All set/ }).waitFor({ timeout: WAIT });
+        check(!(await isOpen(day.page)), `${name}: the list is closed when all is done`);
         const folded = await rowTop(day.page);
-        const line = await day.page
-            .locator(".ots-ready")
-            .evaluate((e) => Math.round(e.getBoundingClientRect().height));
-        check(line <= 90, `${name}: the folded list is ${line} px high (90 or less)`);
         if (process.env.OTC_SHOTS)
             await day.page.screenshot({
                 path: `${process.env.OTC_SHOTS}/done-${device.viewport.width}.png`,
             });
-        await day.page.locator(".ots-ready summary").click();
+        await day.page.getByRole("button", { name: /All set/ }).click();
         check(
             /Cheat sheet printed/.test(await text(day.page)),
             `${name}: it opens to the whole list`,
         );
         await day.context.close();
 
-        // Without the list the board would start higher by the folded list's height.
-        check(folded > 0, `${name}: the board starts at ${folded} px below the folded list`);
+        check(folded < 620, `${name}: the first player starts at ${folded} px`);
 
         // ESPN moves the draft spot to 10 and the date by a day: the sheet is out of date.
         state.read = [league({ draftSlot: 10, draftDate: MOVED })];
         const moved = await visit(browser, base, device, "2027-08-26T15:00:00Z", done);
+        await moved.page.getByRole("button", { name: "1 to do" }).click();
         await moved.page
-            .getByText(/Changed since you printed the sheet/)
+            .getByText(/Changed since you printed your cheat sheet/)
             .waitFor({ timeout: WAIT });
         const after = await text(moved.page);
         check(
@@ -243,19 +235,11 @@ try {
             await moved.page.getByRole("link", { name: "Print again" }).isVisible(),
             `${name}: it offers to print again`,
         );
-        check(
-            await moved.page.locator(".ots-ready").evaluate((e) => e.open),
-            `${name}: the list opens again`,
-        );
         if (process.env.OTC_SHOTS)
             await moved.page.screenshot({
                 path: `${process.env.OTC_SHOTS}/moved-${device.viewport.width}.png`,
             });
         await moved.context.close();
-
-        // The line has an arrow: a summary that is a flex box has none.
-        const shown = await first_summary(browser, base, device);
-        check(shown === "list-item", `${name}: the folded line keeps its arrow (display ${shown})`);
 
         // Once ESPN says the draft has started the list is gone.
         state.read = [league({ drafted: true })];
@@ -274,7 +258,7 @@ try {
         await gp.locator(".otb-row").first().waitFor({ timeout: WAIT });
         await gp.waitForTimeout(300);
         check(
-            (await gp.locator(".ots-ready").count()) === 0,
+            (await gp.locator(".ots-todo").count()) === 0,
             `${name}: a league that has drafted has no list`,
         );
         await gone.close();
@@ -285,8 +269,7 @@ try {
             ...done,
             "ontheclock.ready.v1": JSON.stringify({ ...ready, facts: {} }),
         });
-        // Said only once ESPN has been read (#1128), so wait for that read.
-        await none.page.getByText("No date set on ESPN yet").waitFor({ timeout: WAIT });
+        await none.page.locator(".ots-todo").click();
         check(/No date set on ESPN yet/.test(await text(none.page)), `${name}: no date says so`);
         await none.context.close();
     }

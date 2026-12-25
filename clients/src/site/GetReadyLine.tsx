@@ -7,10 +7,13 @@ import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import type { TextStore } from "../dashboard/remembered";
+import { useComeBack } from "./come-back";
 import type { Readings } from "./draft-reading";
 
 export function GetReadyLineLater(props: {
   readonly storage: TextStore;
+  /** The league's name, said when there are several. */
+  readonly name?: string;
   /** Asks the server when draft rooms were last read, with this way in; without both,
    * that item is left out. */
   readonly load?: ((token: string) => Promise<Readings | undefined>) | undefined;
@@ -19,6 +22,7 @@ export function GetReadyLineLater(props: {
 }): JSX.Element | null {
   const { load, token = null } = props;
   const [line, setLine] = useState<JSX.Element | null>(null);
+  const back = useComeBack();
   useEffect(() => {
     let live = true;
     void Promise.all([
@@ -34,6 +38,7 @@ export function GetReadyLineLater(props: {
             setup={setup.loadSetup(props.storage)}
             ready={ready.loadReady(props.storage)}
             readings={readings}
+            {...(props.name === undefined ? {} : { name: props.name })}
           />,
         );
       },
@@ -42,6 +47,6 @@ export function GetReadyLineLater(props: {
     return () => {
       live = false;
     };
-  }, [props.storage, load, token]);
+  }, [props.storage, props.name, load, token, back]);
   return line;
 }

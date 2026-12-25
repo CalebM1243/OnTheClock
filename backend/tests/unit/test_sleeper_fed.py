@@ -389,6 +389,34 @@ async def test_a_third_viewer_changes_nothing_on_a_shared_draft(
     assert synced == [True, True]
 
 
+async def test_a_viewer_arriving_after_the_draft_ended_clears_nothing(
+    driver: Driver, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
+) -> None:
+    driver.fake.responses[PICKS] = all_picks[:10]
+    source = driver.source(sleeper_client)
+    source.watched_by("a")
+    driver.at(5.0, set_picks(all_picks), set_status("complete"))
+    await collect(source)
+    assert source.synced  # the last read came from Sleeper itself
+    source.watched_by("b")
+    assert source.synced
+    assert not source._reread
+
+
+async def test_a_stream_run_again_starts_clean(
+    driver: Driver, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
+) -> None:
+    driver.fake.responses[PICKS] = all_picks
+    driver.fake.responses[DRAFT] = driver.fake.responses[DRAFT] | {"status": "complete"}
+    source = driver.source(sleeper_client)
+    await collect(source)
+    assert source._finished
+    stream = source.events()
+    await anext(stream)  # the first thing a new run says
+    assert not source._finished
+    await stream.aclose()
+
+
 async def test_fed_picks_are_offered_only_while_one_viewer_is_there(
     driver: Driver, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
 ) -> None:

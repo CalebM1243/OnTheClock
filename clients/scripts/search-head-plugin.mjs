@@ -1,0 +1,109 @@
+// A Vite plugin for the dashboard build: what a search result, a link preview and a visitor
+// without scripts get to see of the public pages (backend api/search.py lists them).
+//
+// * Each public page gets a description and link preview tags. The server adds the full
+//   web address when it serves the page, so the address never stands in this repository.
+// * The front page gets its own words in a <noscript>: some search engines and most
+//   assistants never run scripts, and without it they find an empty page. The words are
+//   taken from the front page's own code, so the two can't drift apart.
+import { resolve } from "node:path";
+
+import { runnerImport } from "vite";
+
+/** One sentence or two for each public page but the front page, which has its own in its
+ * index.html. Under 160 characters: the rest is cut off in a search result. */
+export const DESCRIPTIONS = {
+    "/guide/index.html":
+        "How to use Handcuff in a Sleeper or ESPN league: set it up, read the live draft advice, then your lineup, waivers and trades all season.",
+    "/privacy/index.html":
+        "What Handcuff keeps about you and your fantasy football leagues, how long, and how to have it removed.",
+    "/terms/index.html": "The terms of use of Handcuff, a free fantasy football helper.",
+    "/stats/index.html":
+        "How Handcuff's fantasy football advice did in replays of real Sleeper drafts, with the range for every number and how we tested it.",
+    "/guillotine/index.html":
+        "Free guillotine league survival calculator: type a few projections and see your chance of scoring lowest this week. Also Chopped and Knockout.",
+    "/strategies/index.html":
+        "Zero RB, Hero RB, late quarterback, handcuffs and more: fantasy football draft strategies tested on real Sleeper drafts and real results.",
+    "/handcuffs/index.html":
+        "Should you handcuff your running back? Tested on real drafts, with every NFL team's starter and backup, refreshed daily.",
+};
+
+const FRONT = "/index.html";
+const PICTURE = [
+    '<meta property="og:image" content="/app/share.png" />',
+    '<meta property="og:image:width" content="1200" />',
+    '<meta property="og:image:height" content="630" />',
+    '<meta property="og:image:alt" content="Handcuff: built to help you win your league, beside the draft panel." />',
+    '<meta name="twitter:card" content="summary_large_image" />',
+];
+
+const escaped = (text) =>
+    text
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;");
+
+/** The page with its description and preview tags after its title. */
+export function withDescription(html, path) {
+    const text = DESCRIPTIONS[path];
+    if (text === undefined) return html;
+    return html.replace(/<title>([^<]*)<\/title>/, (title, name) =>
+        [
+            title,
+            `<meta name="description" content="${escaped(text)}" />`,
+            '<meta property="og:type" content="website" />',
+            '<meta property="og:site_name" content="Handcuff" />',
+            `<meta property="og:title" content="${name.trim().replaceAll('"', "&quot;")}" />`,
+            `<meta property="og:description" content="${escaped(text)}" />`,
+            ...PICTURE,
+        ].join("\n"),
+    );
+}
+
+/** The front page in plain HTML, from the words its code shows. */
+export function plainFront({ HEADLINE, LEDE, WORKS_WITH, LIMITS, RESULT, COVERS }) {
+    const { championships, playoffs, qualifier, how } = RESULT;
+    const covers = COVERS.map(({ title, text, number }) => {
+        const extra = number === undefined ? "" : ` ${escaped(`${number.line} ${number.note}`)}`;
+        return `<li><strong>${escaped(title)}.</strong> ${escaped(text)}${extra}</li>`;
+    });
+    return [
+        "<noscript>",
+        "<style>.otc-boot{display:none}.otc-plain{max-width:640px;margin:0 auto;padding:24px;font:16px/1.5 system-ui,sans-serif;color:CanvasText;background:Canvas}</style>",
+        '<div class="otc-plain">',
+        "<p>Handcuff</p>",
+        `<h1>${escaped(HEADLINE)}</h1>`,
+        `<p>${escaped(LEDE)} ${escaped(WORKS_WITH)}.</p>`,
+        "<p>Handcuff needs JavaScript, which is off in this browser. Turn it on, then reload.</p>",
+        `<p><strong>${escaped(`${championships.value} ${championships.label}`)}.</strong> ${escaped(championships.rates)}. ` +
+            `${escaped(playoffs.title)}: ${escaped(`${playoffs.ours.value} ${playoffs.ours.label}, ${playoffs.without.value} ${playoffs.without.label}`)}. ` +
+            `${escaped(qualifier)} <a href="${escaped(how.href)}">${escaped(how.label)}</a></p>`,
+        "<ul>",
+        ...covers,
+        "</ul>",
+        `<p>${escaped(LIMITS)}</p>`,
+        '<p><a href="guide/">Guide</a> <a href="privacy/">Privacy</a> <a href="terms/">Terms</a></p>',
+        "</div>",
+        "</noscript>",
+    ].join("\n");
+}
+
+export async function frontWords() {
+    const file = resolve(import.meta.dirname, "../src/dashboard/front/FrontPage.tsx");
+    const { module } = await runnerImport(file, { configFile: false, logLevel: "error" });
+    return module;
+}
+
+export function searchHeadPlugin() {
+    return {
+        name: "ontheclock-search-head",
+        transformIndexHtml: {
+            order: "post",
+            handler: async (html, context) => {
+                if (context.path !== FRONT) return withDescription(html, context.path);
+                return html.replace("</body>", `${plainFront(await frontWords())}\n</body>`);
+            },
+        },
+    };
+}

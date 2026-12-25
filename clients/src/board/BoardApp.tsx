@@ -11,18 +11,40 @@ import { Problem } from "../site/Problem";
 import type { JSX } from "preact";
 import { useEffect, useMemo, useState } from "preact/hooks";
 
-import type { BoardOut, BoardPlayer, NoteOut } from "../core/api.gen";
+import type { BoardOut, BoardPlayer, NoteOut, SheetSettings } from "../core/api.gen";
+import { sourceName } from "../core/words";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
-import { TOO_MANY, loadBoard, loadNotes, saveNote, type BoardFetch, type Result } from "./load";
+import {
+  TOO_MANY,
+  loadBoard,
+  loadNotes,
+  saveNote,
+  type BoardFetch,
+  type Format,
+  type Result,
+} from "./load";
 import { NotesView } from "./NotesView";
-import { GapsView, MoversView, TiersView, type NoteActions } from "./views";
+import {
+  AuctionContext,
+  GapsView,
+  MoversView,
+  RookiesContext,
+  TiersView,
+  type Auction,
+  type NoteActions,
+} from "./views";
 import { PageHeader } from "../site/PageHeader";
+import { Loading } from "../league/Loading";
 import { KeyForm } from "../site/KeyForm";
 import { LeagueBar } from "../site/LeagueBar";
-import { useDraftReadings } from "../site/draft-reading";
-import { GetReady } from "../site/GetReady";
-import { loadReady } from "../site/ready";
-import { boardFormat, lineupOf, loadSetup, type LeagueSetup } from "../site/league-setup";
+import {
+  boardFormat,
+  hasSavedLeague,
+  lineupOf,
+  sheetSettings,
+  type LeagueSetup,
+} from "../site/league-setup";
+import { loadSetupWithLeague } from "../site/league-link";
 import { PlayerOpener } from "../player/Tap";
 import { SiteFooter } from "../ui/SiteNav";
 
@@ -38,48 +60,128 @@ export interface BoardAppProps {
 const RATE_WAIT_MS = 65_000;
 
 type View = "tiers" | "gaps" | "movers" | "notes";
-const VIEWS: readonly { readonly id: View; readonly label: string }[] = [
+export const VIEWS: readonly { readonly id: View; readonly label: string }[] = [
   { id: "tiers", label: "Tiers" },
-  { id: "gaps", label: "Sleepers & reaches" },
-  { id: "movers", label: "ADP movers" },
+  { id: "gaps", label: "Bargains & overpriced" },
+  { id: "movers", label: "Moving up & down" },
   { id: "notes", label: "My notes" },
 ];
+
+/** The longest the list waits for the league's settings before it stands in. */
+export const SETTLE_MS = 8_000;
+
+/** Whether the league's settings are still on their way: no list is drawn for stand-in ones,
+ * to be drawn again for the league's (#1642). A visitor with no league at all isn't kept. */
+function useAwaiting(setup: LeagueSetup, storage: TextStore): [boolean, () => void] {
+  const [settled, setSettled] = useState(false);
+  const unread = setup.source.kind === "typed" ? !hasSavedLeague(storage) : !setup.settingsRead;
+  const waiting = unread && !settled;
+  useEffect(() => {
+    if (!waiting) return undefined;
+    const timer = setTimeout(() => setSettled(true), SETTLE_MS);
+    return () => clearTimeout(timer);
+  }, [waiting]);
+  return [waiting, () => setSettled(true)];
+}
+
+/** What the board is made from. */
+function useFormat(setup: LeagueSetup, rookies: boolean): Format {
+  const wanted: Format = { ...boardFormat(setup), ...(rookies ? { pool: "rookies" } : {}) };
+  // Only a change the board is made from asks the server again (not a draft spot).
+  return useMemo(
+    () => wanted,
+    [
+      wanted.scoring,
+      wanted.superflex,
+      wanted.teams,
+      wanted.passTd,
+      wanted.tePremium,
+      JSON.stringify(wanted.slots),
+      wanted.pool,
+    ],
+  );
+}
+
+/** The cheat sheet's prices for an auction "Your league" (#1541); `null` otherwise. The list
+ * is shown meanwhile. */
+function useAuction(props: BoardAppProps, token: string, setup: LeagueSetup): Auction | null {
+  const { serverUrl, fetch } = props;
+  // In an auction every team starts alike: the spot changes nothing.
+  const asked = setup.auction ? JSON.stringify({ ...sheetSettings(setup), slot: 1 }) : null;
+  const [found, setFound] = useState<({ asked: string } & Read) | null>(null);
+  useEffect(() => {
+    if (asked === null) return undefined;
+    let live = true;
+    const answered = (prices: Read["prices"]): void => {
+      if (live) setFound({ asked, prices, failed: prices === null });
+    };
+    // A sheet we can't read counts as no prices too.
+    void import("./prices")
+      .then((code) => code.loadPrices(fetch, serverUrl, token, JSON.parse(asked) as SheetSettings))
+      .then(answered, () => answered(null));
+    return () => {
+      live = false;
+    };
+  }, [fetch, serverUrl, token, asked]);
+  return useMemo(() => {
+    if (asked === null) return null;
+    const read = found?.asked === asked ? found : { prices: null, failed: false };
+    return { ...read, words: priceWords(read, setup) };
+  }, [asked, found, setup]);
+}
+
+type Read = Pick<Auction, "prices" | "failed">;
+
+/** Whose money the prices are for. Said before they are in, so nothing moves. */
+function priceWords(read: Read, setup: LeagueSetup): string {
+  if (read.failed) return "prices can't be read right now";
+  const settings = sheetSettings(setup);
+  const budget = read.prices?.budget ?? settings.budget ?? setup.budget;
+  const money = "$";
+  const yours = budget === setup.budget ? "" : `; your league has ${money}${setup.budget}`;
+  return `prices for ${settings.teams} teams with ${money}${budget} each${yours}`;
+}
+
+/** The same words on their own, for the views with no count line to join. */
+function PriceLine({ words }: { readonly words: string }): JSX.Element {
+  return <p class="otb-count">{`${words.charAt(0).toUpperCase()}${words.slice(1)}.`}</p>;
+}
 
 export function BoardApp(props: BoardAppProps): JSX.Element {
   const { serverUrl, storage, fetch } = props;
   const [token, setToken] = useState(() => loadRemembered(storage).token);
-  const [setup, setSetup] = useState<LeagueSetup>(() => loadSetup(storage));
-  const wanted = boardFormat(setup);
-  // Only a change the board is made from asks the server again (not a draft spot).
-  const format = useMemo(
-    () => wanted,
-    [wanted.scoring, wanted.superflex, wanted.teams, wanted.passTd],
-  );
-  const [ready, setReady] = useState(() => loadReady(storage));
-  const lookAgain = (): void => setReady(loadReady(storage));
+  const [setup, setSetup] = useState<LeagueSetup>(() => loadSetupWithLeague(storage));
+  // Before a rookie draft the board is the rookies, until the person asks for everyone.
+  const [every, setEvery] = useState(false);
+  const rookies = setup.rookie !== undefined && !every;
+  const format = useFormat(setup, rookies);
+  const [waiting, settle] = useAwaiting(setup, storage);
   const [view, setView] = useState<View>("tiers");
   const [attempt, setAttempt] = useState(0);
   const [board, setBoard] = useState<Result<BoardOut> | null>(null);
   const notes = useNotes(props, token, attempt);
-  // Asked only for a chosen league: a typed one has no list to put the answer in.
-  const readings = useDraftReadings(fetch, serverUrl, token, setup.source.kind !== "typed");
+  const auction = useAuction(props, token, setup);
+  // Bargains compare the two prices: without them there is no such tab.
+  // Nor before a rookie draft: the average picks come from full drafts.
+  const noGaps = rookies || (auction !== null && auction.prices === null);
+  const shown: View = noGaps && view === "gaps" ? "tiers" : view;
 
   useEffect(() => {
     let live = true;
     setBoard(null);
+    if (waiting) return undefined;
     void loadBoard(fetch, serverUrl, token, format).then((result) => {
       if (live) setBoard(result);
     });
     return () => {
       live = false;
     };
-  }, [fetch, serverUrl, token, format, attempt]);
+  }, [fetch, serverUrl, token, format, attempt, waiting]);
 
   const useKey = (key: string): void => {
     saveRemembered(storage, { ...loadRemembered(storage), token: key });
     // A different key starts from a clean league: take what is saved now, not what was open.
-    setSetup(loadSetup(storage));
-    setReady(loadReady(storage));
+    setSetup(loadSetupWithLeague(storage));
     setToken(key);
   };
   const signedOut = useSignedOut(token, board?.kind === "needs-key");
@@ -94,39 +196,68 @@ export function BoardApp(props: BoardAppProps): JSX.Element {
         <LeagueBar
           setup={setup}
           onChange={setSetup}
+          onSettled={settle}
           storage={storage}
           serverUrl={serverUrl}
           token={token}
           fetch={fetch}
-          onFacts={lookAgain}
-          {...(lineupOf(setup.slots) === "2qb"
-            ? { note: "This page has no 2-QB list: it shows the superflex one." }
-            : {})}
         />
-        <GetReady setup={setup} ready={ready} readings={readings} />
-        <div class="otl-platforms otb-views" role="group" aria-label="Board view">
-          {VIEWS.map((v) => (
-            <button
-              key={v.id}
-              type="button"
-              aria-pressed={view === v.id}
-              onClick={() => setView(v.id)}
-            >
-              {v.label}
-            </button>
-          ))}
-        </div>
-        <Body
-          board={board}
-          view={view}
-          notes={notes}
-          onKey={useKey}
-          onSeeNotes={() => setView("notes")}
-          onRetry={() => setAttempt((n) => n + 1)}
-        />
+        <ViewChoice shown={shown} noGaps={noGaps} onView={setView} />
+        {setup.rookie !== undefined && (
+          <PoolLine rookies={rookies} onChange={() => setEvery((on) => !on)} />
+        )}
+        {auction !== null && shown !== "tiers" && <PriceLine words={auction.words} />}
+        <AuctionContext.Provider value={auction}>
+          <RookiesContext.Provider value={rookies}>
+            <Body
+              board={board}
+              view={shown}
+              twoQb={lineupOf(setup.slots) === "2qb"}
+              notes={notes}
+              onKey={useKey}
+              onSeeNotes={() => setView("notes")}
+              onRetry={() => setAttempt((n) => n + 1)}
+            />
+          </RookiesContext.Provider>
+        </AuctionContext.Provider>
         <SiteFooter />
       </PlayerOpener>
     </div>
+  );
+}
+
+function ViewChoice(props: {
+  readonly shown: View;
+  readonly noGaps: boolean;
+  readonly onView: (view: View) => void;
+}): JSX.Element {
+  return (
+    <div class="otl-platforms otb-views" role="group" aria-label="Board view">
+      {VIEWS.filter((v) => !(props.noGaps && v.id === "gaps")).map((v) => (
+        <button
+          key={v.id}
+          type="button"
+          aria-pressed={props.shown === v.id}
+          onClick={() => props.onView(v.id)}
+        >
+          {v.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** The one way from the rookies to everyone, and back. */
+function PoolLine(props: {
+  readonly rookies: boolean;
+  readonly onChange: () => void;
+}): JSX.Element {
+  return (
+    <p class="otb-count">
+      <button type="button" class="otb-link" onClick={props.onChange}>
+        {props.rookies ? "Show every player" : "Show rookies only"}
+      </button>
+    </p>
   );
 }
 
@@ -213,28 +344,18 @@ function useNotes(props: BoardAppProps, token: string, attempt: number): NotesSt
 function Body(props: {
   readonly board: Result<BoardOut> | null;
   readonly view: View;
+  /** The league starts two quarterbacks: the superflex list stands in. */
+  readonly twoQb: boolean;
   readonly notes: NotesState;
   readonly onKey: (key: string) => void;
   readonly onSeeNotes: () => void;
   readonly onRetry: () => void;
 }): JSX.Element {
   const { board, notes } = props;
-  if (board === null)
-    return (
-      <div class="otb-loading">
-        <p class="otb-count" role="status">
-          Building your board…
-        </p>
-        <div class="ots-skel" aria-hidden="true">
-          {Array.from({ length: 8 }, (_, i) => (
-            <i key={i} />
-          ))}
-        </div>
-      </div>
-    );
+  if (board === null) return <Loading shape="rows">Building your board…</Loading>;
   if (board.kind === "needs-key") return <KeyForm wrongKey={board.wrongKey} onKey={props.onKey} />;
   if (board.kind === "problem")
-    return <Problem page what="the tier list" message={board.message} onRetry={props.onRetry} />;
+    return <Problem page what="the Board" message={board.message} onRetry={props.onRetry} />;
   return (
     <>
       {notes.problem !== "" && (
@@ -242,9 +363,15 @@ function Body(props: {
           {notes.problem}
         </p>
       )}
-      <StandIn board={board.value} />
-      <Chosen board={board.value} view={props.view} notes={notes} onSeeNotes={props.onSeeNotes} />
-      <About board={board.value} />
+      {props.view === "tiers" ? null : <StandIn board={board.value} />}
+      <Chosen
+        board={board.value}
+        view={props.view}
+        twoQb={props.twoQb}
+        notes={notes}
+        onSeeNotes={props.onSeeNotes}
+      />
+      <About board={board.value} twoQb={props.twoQb} />
     </>
   );
 }
@@ -252,6 +379,7 @@ function Body(props: {
 function Chosen(props: {
   readonly board: BoardOut;
   readonly view: View;
+  readonly twoQb: boolean;
   readonly notes: NoteActions;
   readonly onSeeNotes: () => void;
 }): JSX.Element {
@@ -262,7 +390,9 @@ function Chosen(props: {
   );
   switch (view) {
     case "tiers":
-      return <TiersView board={board} notes={notes} onSeeNotes={props.onSeeNotes} />;
+      return (
+        <TiersView board={board} twoQb={props.twoQb} notes={notes} onSeeNotes={props.onSeeNotes} />
+      );
     case "gaps":
       return <GapsView board={board} notes={notes} />;
     case "movers":
@@ -272,7 +402,7 @@ function Chosen(props: {
   }
 }
 
-/** Said above the list, not only in the fold under it, when another season's numbers stand in. */
+/** Said above the other views (the tiers say it in their count), not only in the fold under it, when another season's numbers stand in. */
 function StandIn(props: { readonly board: BoardOut }): JSX.Element | null {
   const { board } = props;
   if (!board.standsInFor) return null;
@@ -280,7 +410,7 @@ function StandIn(props: { readonly board: BoardOut }): JSX.Element | null {
     <p class="otb-count">
       These are {board.season ?? "last"} season projections,{" "}
       {board.unread
-        ? `because ${board.standsInFor}'s could not be read`
+        ? `because ${board.standsInFor}'s couldn't be read`
         : `until ${board.standsInFor}'s are out`}
       .
     </p>
@@ -288,12 +418,12 @@ function StandIn(props: { readonly board: BoardOut }): JSX.Element | null {
 }
 
 /** One line on where the numbers come from, so nobody mistakes them for magic. */
-function About(props: { readonly board: BoardOut }): JSX.Element {
+function About(props: { readonly board: BoardOut; readonly twoQb: boolean }): JSX.Element {
   const { board } = props;
   const season = board.standsInFor
-    ? `${board.season ?? "last"} season projections, standing in ${
+    ? `${board.season ?? "last"} season projections, used ${
         board.unread
-          ? `because ${board.standsInFor}'s could not be read`
+          ? `because ${board.standsInFor}'s couldn't be read`
           : `until ${board.standsInFor}'s are out`
       }`
     : `${board.season ?? "This"} season projections`;
@@ -301,14 +431,20 @@ function About(props: { readonly board: BoardOut }): JSX.Element {
     <details class="otb-about">
       <summary>About these numbers and tiers</summary>
       <p>
-        {season}
-        {board.source ? ` (${board.source})` : ""}, valued for your format the way the live advice
-        does it{board.researchUsed ? ", with our research applied" : ""}. ADP is Sleeper's list for
-        the format.
+        Value is about how many more points a player should score this season than the best one you
+        could still find at his position once every team has its starters. Below 0, he is no better
+        than the players left over then.
       </p>
       <p>
-        Players in a tier are close enough in value that taking any of them is fine. When a tier is
-        nearly gone, the next pick matters more.
+        {season}
+        {board.source ? ` from ${sourceName(board.source)}` : ""}, valued for your format the way
+        the live advice does it{board.researchUsed ? ", with our research applied" : ""}. The
+        average pick, also called ADP, is from Sleeper's list for the format.
+        {props.twoQb ? " There is no 2-QB list: this is the superflex one." : ""}
+      </p>
+      <p>
+        Players in a tier are about equal: taking any of them is fine. When a tier is nearly gone,
+        the next pick matters more.
       </p>
     </details>
   );

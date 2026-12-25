@@ -437,3 +437,11 @@ describe("a link to an odd league number", () => {
     expect(fine).toMatchObject({ leagueId: "12345678", username: "some_user" });
   });
 });
+
+it("says once, over the first list, that Lineup waits for the drop", () => {
+  const over = { count: 2, drop: [], ir: [], taxi: [], pickupsOnly: false };
+  const waiting = words({ changes: [SWAP], overRoster: over });
+  expect(waiting.split("After that")).toHaveLength(2);
+  expect(waiting).not.toContain("Changes to make");
+  expect(words({ changes: [SWAP] })).toContain("Changes to make");
+});

@@ -28,6 +28,7 @@ from ontheclock.alerts_push.store import (
     PushStore,
     Setting,
 )
+from ontheclock.alerts_push.turns import Turns
 from ontheclock.alerts_push.webpush import Delivery, Sender
 from ontheclock.practice.espn import KeptLeague, espn_draft_date
 from ontheclock.waivers.service import WaiverService
@@ -242,20 +243,25 @@ class DraftReminders:
         self._locks: defaultdict[int, asyncio.Lock] = defaultdict(asyncio.Lock)
         """One per account: a look from the card and the round each read the records
         and write the whole list back."""
+        self._turns = Turns()
 
     async def tick(self, now: datetime) -> None:
         stamp = now.timestamp()
-        try:
-            async with asyncio.timeout(RUN_SECONDS):
-                for account in await asyncio.to_thread(self.store.draft_accounts):
-                    try:
-                        if self.active(account):
-                            with alert_turn(account):
-                                await self._account(account, stamp)
-                    except Exception:
-                        log.exception("phone alerts: an account's draft reminders failed")
-        except TimeoutError:
-            log.warning("phone alerts: the draft reminders ran out of time")
+        # The limit is on starting an account, never on a send: a message cut off after
+        # its mark was saved would be lost. Reads stop at it too.
+        clock = asyncio.get_running_loop()
+        end = clock.time() + RUN_SECONDS
+        for account in self._turns.order(await asyncio.to_thread(self.store.draft_accounts)):
+            if clock.time() >= end:
+                log.warning("phone alerts: the draft reminders ran out of time")
+                return
+            self._turns.begun(account)
+            try:
+                if self.active(account):
+                    with alert_turn(account):
+                        await self._account(account, stamp, end)
+            except Exception:
+                log.exception("phone alerts: an account's draft reminders failed")
 
     async def look(self, account: int, now: float) -> None:
         """Find the account's drafts and keep when they are."""
@@ -284,7 +290,8 @@ class DraftReminders:
         leagues = await asyncio.to_thread(self.store.leagues, account)
         return next((x.username for x in leagues if x.username), "")
 
-    async def _account(self, account: int, now: float) -> None:
+    async def _account(self, account: int, now: float, end: float) -> None:
+        """``end``: when drafts stop being read again, on the event loop's clock."""
         setting = await asyncio.to_thread(self.store.setting, account)
         if now - setting.drafts_looked >= LOOK_EVERY_SECONDS:
             try:
@@ -297,9 +304,9 @@ class DraftReminders:
                 )
             setting = await asyncio.to_thread(self.store.setting, account)
         async with self._locks[account]:
-            await self._remind(account, setting.zone, now)
+            await self._remind(account, setting.zone, now, end)
 
-    async def _remind(self, account: int, zone: str, now: float) -> None:
+    async def _remind(self, account: int, zone: str, now: float, end: float) -> None:
         setting = await asyncio.to_thread(self.store.setting, account)
         notes = await asyncio.to_thread(self.store.draft_notes, account)
         ready = [n for n in notes if due_now(n, now, zone)]
@@ -308,7 +315,7 @@ class DraftReminders:
         fresh = {(n.platform, n.league_id): n for n in notes}
         username = await self._username(account, setting)
         for note in ready:
-            read = await self._read_again(account, username, note)
+            read = await self._read_again(account, username, note, end)
             if read is not None:
                 fresh[note.platform, note.league_id] = updated(note, read)
         due = []
@@ -325,9 +332,12 @@ class DraftReminders:
         if due and kept:
             await self._deliver(account, due, list(fresh.values()), now, zone)
 
-    async def _read_again(self, account: int, username: str, note: DraftNote) -> Upcoming | None:
+    async def _read_again(
+        self, account: int, username: str, note: DraftNote, end: float
+    ) -> Upcoming | None:
         try:
-            async with asyncio.timeout(READ_SECONDS):
+            clock = asyncio.get_running_loop()
+            async with asyncio.timeout_at(min(clock.time() + READ_SECONDS, end)):
                 if note.platform == "sleeper":
                     return await self.finder.sleeper_draft(username, note)
                 found = await self.finder.espn(account)
