@@ -41,12 +41,13 @@ export const WEEK_CSS = `
 .otl-under { display: contents; }
 .otl-under[hidden] { display: none; }
 .otl-match-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ot-space-1) var(--ot-space-3); min-height: 24px; }
-.ots-card .otl-match-week { flex: none; max-width: 100%; font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; color: var(--ot-text); }
+.ots-card .otl-match-week { flex: none; white-space: nowrap; font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; color: var(--ot-text); }
 .otl-match-proj { display: none; color: var(--ot-muted); font-size: var(--ot-text-sm); font-weight: 600; }
 .otl-stage { flex: none; white-space: nowrap; padding: 3px 10px; border-radius: var(--ot-radius-sm); background: var(--ot-raised); color: var(--ot-text-2); font-size: var(--ot-text-xs); font-weight: 700; }
 .ots-card .otl-round-note { flex: 0 0 100%; max-width: none; margin: 0; color: var(--ot-text-2); }
 .otl-match[data-stage="live"] .otl-stage { background: var(--ot-good-bg); color: var(--ot-good); }
 .otl-match[data-stage="live"] .otl-stage[data-ahead="false"] { background: var(--ot-raised); color: var(--ot-text); }
+.otl-match[data-stage="live"] .otl-stage[data-ahead="false"]::before { background: var(--ot-good); }
 .otl-match[data-stage="live"] .otl-stage::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: currentColor; vertical-align: 1px; }
 .otl-match[data-stage="live"] .otl-stage[data-ahead="false"]::before { background: var(--ot-good); }
 /* Side by side while both scores fit, one under the other when the text is set large. */
@@ -61,6 +62,8 @@ export const WEEK_CSS = `
 .otl-mside-pts { grid-column: 1 / -1; font-family: var(--ot-font-head); font-size: var(--ot-text-big); line-height: 0.9; font-weight: 700; font-variant-numeric: tabular-nums; }
 .otl-mside-under { grid-column: 1 / -1; color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .otl-mside:last-child:not(:first-child) { grid-template-columns: minmax(0, 1fr) auto; text-align: right; justify-items: end; }
+/* A cut name shows its dots in the gap before the disc: at the right edge they would be hidden. */
+.otl-mside:last-child:not(:first-child) .otl-mside-name { padding-right: .5em; margin-right: -.5em; }
 .otl-mside:last-child:not(:first-child) .otl-crest { grid-area: 1 / 2; }
 .otl-mside:last-child:not(:first-child) .otl-mside-name { grid-area: 1 / 1; }
 /* A cut name shows its dots in the gap before the disc: at the right edge they would be hidden. */
@@ -82,8 +85,8 @@ export const WEEK_CSS = `
   .ots-card .otl-group { margin-top: 0; }
   .ots-card.otl-match { gap: var(--ot-space-1); }
   /* The first job's name and points stand over the bottom bar when the page opens. */
-  .otl-weekpage > .otl-match > .otl-note:not([data-moved="true"]):has(+ .otl-seeboth) { padding-right: max(0px, 9.5em - var(--ot-large)); }
-  .ots-frame .otl-weekpage > .otl-match > .otl-note:not([data-moved="true"]) + .otl-seeboth { margin-block: min(0px, var(--ot-large) - 24px - var(--ot-space-1)) -4px; }
+  .otl-weekpage > .otl-match > .otl-note:has(+ .otl-seeboth) { padding-right: max(0px, 9.5em - var(--ot-large)); }
+  .ots-frame .otl-weekpage > .otl-match > .otl-note + .otl-seeboth { margin-block: min(0px, var(--ot-large) - 24px - var(--ot-space-1)) -4px; }
   .ots-frame .otl-weekmain > .otl-week:not(.otl-flat) { padding-top: var(--ot-space-3); gap: var(--ot-space-1); }
   /* How old the answer is stands in the fold ("About these numbers"); here it is only read out. */
   .otl-weeknotice:not(:has(> div)) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -93,7 +96,6 @@ export const WEEK_CSS = `
 @media (max-width: 520px) { .ots-card.otl-match .otl-note { margin: 0; } .ots-frame .otl-weekmain .otl-job { padding: var(--ot-space-1) 0; } }
 @media (max-width: 379px) { .otl-mside-pts { font-size: var(--ot-text-display); } .ots-card .otl-odds-line strong { font-size: var(--ot-text-xl); } .otl-odds-line .otl-odds-more { font-size: var(--ot-text-xs); } }
 @media (max-width: 379px) { .ots-frame .otl-weekmain .otl-job { column-gap: var(--ot-space-2); } .otl-weekmain .otl-job-right { min-width: 0; max-width: 92px; } .otl-weekmain .otl-job-by { font-size: var(--ot-text-xs); } }
-@media (max-width: 359px) { .otl-match.otl-match[data-title]::before { width: 72px; height: 72px; } .ots-card.otl-match[data-title] .otl-odds-line { min-height: 84px; padding-right: 84px; } .ots-card.otl-match[data-title][data-stage="final"] .otl-odds-line strong { font-size: var(--ot-text-display); } }
 @media (max-width: 379px) { .otl-mside-name { -webkit-line-clamp: 3; } }
 @media (max-width: 339px) { .otl-mside-pts { font-size: var(--ot-text-title); } }
 /* The bar is a field: a line every ten yards, brighter at midfield. */
@@ -105,8 +107,14 @@ export const WEEK_CSS = `
 /* How far it has moved today, flat, parted from the rest by a gap for eyes that can't tell the colors. */
 .otl-chance-moved { position: absolute; top: 0; bottom: 0; box-sizing: border-box; border-inline: 2px solid var(--ot-surface); background: var(--ot-bad); }
 .otl-chance-moved[data-up="true"] { background: var(--ot-good); }
-.ots-card.otl-match > .otl-left[data-moved="true"] { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--ot-space-3); }
-.otl-moved { margin-left: auto; color: var(--ot-bad); white-space: nowrap; }
+.ots-card.otl-match > .otl-odds-line[data-moved] { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 var(--ot-space-3); }
+/* Who did it, at the left of how far it moved. */
+.otl-odds-line[data-moved]:has(> .otl-scorer) > .otl-odds-said { flex: 1 0 100%; }
+.otl-scorer { display: flex; flex: 0 1 auto; gap: var(--ot-space-1); min-width: 0; font-size: var(--ot-text-sm); white-space: nowrap; }
+.otl-scorer-name { overflow: hidden; text-overflow: ellipsis; }
+.otl-scorer > [data-up] { font-weight: 700; color: var(--ot-bad); }
+.otl-scorer > [data-up="true"] { color: var(--ot-good); }
+.otl-moved { margin-left: auto; color: var(--ot-bad); font-size: var(--ot-text-sm); white-space: nowrap; }
 .otl-moved[data-up="true"] { color: var(--ot-good); }
 @media (forced-colors: active) { .otl-chance { border: 1px solid CanvasText; } .otl-chance-now, .otl-chance-gain, .otl-chance-moved { forced-color-adjust: none; } .otl-crest { border-color: CanvasText; } }
 /* On the matchup the bar is flat, with a mark at even odds. */

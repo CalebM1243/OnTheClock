@@ -33,6 +33,16 @@ interface Seen {
   readonly day: string;
   readonly chance: number;
   readonly at: number;
+  /** Everyone's points then, for who has scored since; none in a look kept before this, and
+   * no `theirs` when their score was not known. */
+  readonly points?: Readonly<Record<string, number>>;
+  readonly theirs?: number;
+}
+
+/** Who moved it most: your best scorer since then when it went up, their team when down. */
+export interface Scorer {
+  readonly name: string;
+  readonly by: number;
 }
 
 export interface Moved {
@@ -41,6 +51,7 @@ export interface Moved {
   readonly up: boolean;
   /** When `from` was seen: "noon", "11:40 AM". */
   readonly at: string;
+  readonly who: Scorer | null;
 }
 
 const dayOf = (at: number): string => new Date(at - NIGHT_MS).toDateString();
@@ -90,6 +101,33 @@ function timeWords(at: number): string {
   return when.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
 }
 
+/** What each starter has scored, by his id. */
+const pointsOf = (lineup: LineupOut): Record<string, number> =>
+  Object.fromEntries(
+    lineup.best.flatMap(({ player }) =>
+      player === null ? [] : [[player.playerId, player.scored ?? 0] as const],
+    ),
+  );
+
+/** Less than this since then is not worth a name. */
+const WORTH_NAMING = 1;
+
+function scorerSince(seen: Seen, lineup: LineupOut, up: boolean): Scorer | null {
+  const theirs = lineup.live?.opponentPoints ?? null;
+  const gains: Scorer[] = up
+    ? lineup.best.flatMap(({ player }) => {
+        const before = player === null ? undefined : seen.points?.[player.playerId];
+        return player === null || before === undefined
+          ? []
+          : [{ name: player.name, by: (player.scored ?? 0) - before }];
+      })
+    : lineup.opponent === null || theirs === null || seen.theirs === undefined
+      ? []
+      : [{ name: lineup.opponent, by: theirs - seen.theirs }];
+  const best = gains.sort((a, b) => b.by - a.by)[0];
+  return best === undefined || best.by < WORTH_NAMING ? null : best;
+}
+
 /** The move from today's first look to `chance`, keeping it as that first look when there
  * is none yet. */
 export function movedSince(
@@ -106,12 +144,21 @@ export function movedSince(
   const first = all[id];
   if (first === undefined || first.week !== lineup.week) {
     if (gameDay(lineup, day)) {
-      keep(storage, { ...all, [id]: { week: lineup.week, day, chance, at: now } });
+      const points = pointsOf(lineup);
+      // Before the first game nobody has a point; once games are on, their score may be unknown.
+      const theirs = lineup.live ? lineup.live.opponentPoints : 0;
+      const seen: Seen = {
+        ...{ week: lineup.week, day, chance, at: now, points },
+        ...(theirs === null ? {} : { theirs }),
+      };
+      keep(storage, { ...all, [id]: seen });
     }
     return null;
   }
   // The percents as shown, so "58% to 61%" always counts as 3.
   const points = Math.round(chance * 100) - Math.round(first.chance * 100);
   if (Math.abs(points) < WORTH_SAYING) return null;
-  return { from: first.chance, to: chance, up: points > 0, at: timeWords(first.at) };
+  const up = points > 0;
+  const who = scorerSince(first, lineup, up);
+  return { from: first.chance, to: chance, up, at: timeWords(first.at), who };
 }

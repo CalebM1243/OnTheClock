@@ -11,7 +11,7 @@ import { useContext } from "preact/hooks";
 
 import type { LineupOut } from "../core/api.gen";
 import { Icon } from "../site/Icon";
-import { RISE, useMove } from "../ui/motion";
+import { RISE, SETTLE, useMove } from "../ui/motion";
 import { BothContext, hasBoth } from "./both";
 import { playoffWords, roundResult } from "./playoff-week";
 import { ChanceContext, type Moved, movedSince } from "./chance-seen";
@@ -276,41 +276,36 @@ function Sides(props: { readonly lineup: LineupOut; readonly stage: Stage }): JS
   );
 }
 
-/** The result with what it means in the playoffs. The title and second place lead it, the
- * way on ("You're through to the final.") follows. */
-function withRound(lineup: LineupOut, result: string): string {
-  const won = result.startsWith("You won");
-  const round = result === "You tied." ? null : roundResult(lineup, won);
-  if (round === null) return result;
-  return lineup.playoffs?.round === "final"
-    ? `${round} ${result.replace(/^You w/, "W").replace(/^You l/, "L")}`
-    : `${result} ${round}`;
+/** Who has done most to move the chance since then ("Tony Pollard +8.4"), and how far it has
+ * come. Heard as the end of the chance's own sentence. */
+function Move({ moved }: { readonly moved: Moved }): JSX.Element {
+  const { who, up } = moved;
+  return (
+    <>
+      {who !== null && (
+        <span class="otl-scorer" aria-hidden="true">
+          <span class="otl-scorer-name">{who.name}</span>
+          <span data-up={up}>{`+${who.by.toFixed(1)}`}</span>
+        </span>
+      )}
+      <span class="otl-moved" data-up={up} aria-hidden="true">
+        {movedWords(moved)}
+      </span>
+    </>
+  );
 }
 
-/** What the line under the bar says, parted after what leads it: the chance itself, or the
- * first sentence of the result ("You won by 5.8."). */
-function said(
-  lineup: LineupOut,
-  changes: number,
-  pickup: boolean,
-): { readonly first: string; readonly rest: string } | null {
-  const result = resultText(lineup);
-  const sentence =
-    result === null ? oddsSentence(lineup, changes, pickup) : withRound(lineup, result);
-  if (sentence === null) return null;
-  const end = sentence.indexOf(result === null ? "%" : ". ") + 1 || sentence.length;
-  return { first: sentence.slice(0, end), rest: sentence.slice(end) };
-}
-
-/** The one line under the bar: the result once it is over, else the chance. */
+/** The one line under the bar: the result once it is over, else the chance, with how far
+ * it has moved at the right where there is room, else on its own line. */
 function Verdict(props: {
   readonly lineup: LineupOut;
   readonly changes: number;
   readonly pickup: boolean;
   /** ", up from 58% at noon": the end of the first sentence, for a screen reader. */
   readonly heard: string;
+  readonly moved: Moved | null;
 }): JSX.Element | null {
-  const { lineup, heard } = props;
+  const { lineup, heard, moved } = props;
   const sentence = resultText(lineup) ?? oddsSentence(lineup, props.changes, props.pickup);
   // The chance leads its sentence; the result ("You won by 5.8.") is all of it.
   const cut = (sentence?.indexOf("%") ?? -1) + 1 || sentence?.length;
@@ -321,38 +316,33 @@ function Verdict(props: {
   const { first, rest } = words;
   const split = rest.indexOf(". ") + 1 || rest.length;
   return (
-    <p class="otl-odds-line">
-      <strong ref={lead}>{first}</strong>
-      {heard === "" ? (
-        rest.slice(0, split)
-      ) : (
-        <>
-          {rest.slice(0, split).replace(/\.$/, "")}
-          <span class="ot-sr">{heard}</span>.
-        </>
-      )}
+    <p class="otl-odds-line" data-moved={moved !== null || undefined}>
+      <span class="otl-odds-said">
+        <strong ref={lead}>{first}</strong>
+        {heard === "" ? (
+          rest.slice(0, split)
+        ) : (
+          <>
+            {rest.slice(0, split).replace(/\.$/, "")}
+            <span class="ot-sr">{heard}</span>.
+          </>
+        )}
+      </span>
+      {moved !== null && <Move moved={moved} />}
       {split < rest.length && <span class="otl-odds-more">{rest.slice(split)}</span>}
     </p>
   );
 }
 
 /** A win or a lead lights the card, a loss or being behind leaves it plain; a tie, or a week
- * without scores, neither. The title fills it. */
-function litMarks(lineup: LineupOut): {
-  "data-won"?: boolean;
-  "data-ahead"?: boolean;
-  "data-title"?: true;
-} {
+ * without scores, neither. */
+function litMarks(lineup: LineupOut): { "data-won"?: boolean; "data-ahead"?: boolean } {
   const result = resultText(lineup);
   if (result === null) {
     const ahead = leadOf(lineup)?.ahead ?? null;
     return ahead === null ? {} : { "data-ahead": ahead };
   }
-  if (result === "You tied.") return {};
-  const won = result.startsWith("You won");
-  const { playoffs } = lineup;
-  const title = won && playoffs?.round === "final" && playoffs.state === "in";
-  return { "data-won": won, ...(title ? { "data-title": true } : {}) };
+  return result === "You tied." ? {} : { "data-won": result.startsWith("You won") };
 }
 
 type Bar = ReturnType<typeof barChances>;
@@ -367,6 +357,12 @@ function shownBar(lineup: LineupOut, changes: number): Bar {
 const movedWords = (moved: Moved): string =>
   `${moved.up ? "up" : "down"} from ${chance(moved.from)} at ${moved.at}`;
 
+/** The same for a screen reader, with who did most: ", with 8.4 more from Tony Pollard". */
+const heardWords = (moved: Moved): string =>
+  `, ${movedWords(moved)}${
+    moved.who === null ? "" : `, with ${moved.who.by.toFixed(1)} more from ${moved.who.name}`
+  }`;
+
 /** How far the chance has come since today's first look. Not said beside the green "with
  * changes" part, after the last game, or of an older read. */
 function useMoved(lineup: LineupOut, bar: Bar, stage: Stage): Moved | null {
@@ -376,20 +372,21 @@ function useMoved(lineup: LineupOut, bar: Bar, stage: Stage): Moved | null {
   return bar.best > bar.now ? null : found;
 }
 
-/** Who is left to play, and at the right how the chance has moved. */
-function Left(props: { readonly left: string; readonly moved: Moved | null }): JSX.Element | null {
-  const { left, moved } = props;
-  if (left === "" && moved === null) return null;
+/** What stage the games are at; while they are on, who is ahead, which says that they are. */
+function StageTag(props: {
+  readonly lineup: LineupOut;
+  readonly stage: Stage;
+}): JSX.Element | null {
+  const lead = leadOf(props.lineup);
+  const words = lead?.words ?? STAGE_WORDS[props.stage];
+  // It settles into place when the lead changes hands.
+  const tag = useMove<HTMLSpanElement>(lead?.ahead, lead === null ? null : SETTLE);
+  if (words === null) return null;
   return (
-    <p class="otl-note otl-left" data-moved={moved !== null}>
-      {left !== "" && <span>{left}</span>}
-      {moved !== null && (
-        // Heard as the end of the chance's own sentence.
-        <span class="otl-moved" data-up={moved.up} aria-hidden="true">
-          {movedWords(moved)}
-        </span>
-      )}
-    </p>
+    <span ref={tag} class="otl-stage" data-ahead={lead?.ahead ?? undefined}>
+      {lead !== null && <span class="ot-sr">Live. </span>}
+      {words}
+    </span>
   );
 }
 
@@ -459,7 +456,6 @@ export function MatchupCard(props: {
 }): JSX.Element {
   const { lineup, changes } = props;
   const stage = stageOf(lineup);
-  const words = STAGE_WORDS[stage];
   const gap = stage === "final" ? "" : gapLine(lineup, changes);
   const standing = lineup.survive ? standingLine(lineup.survive, props.site) : null;
   const bar = shownBar(lineup, changes);
@@ -475,17 +471,33 @@ export function MatchupCard(props: {
         ? { "aria-label": `Week ${lineup.week} matchup` }
         : { "aria-labelledby": "otl-lineup-title" })}
     >
-      <Head lineup={lineup} title={props.title} stage={stage} aside={props.aside} />
+      <div class="otl-match-head">
+        {props.title === undefined ? (
+          <p class="otl-match-week">
+            Week {lineup.week}
+            {/* On a phone This week drops the word under each number: said once here, unless
+                the age of the projections is beside it and says what they are. */}
+            {stage === "before" && !props.aside && <span class="otl-match-proj"> · projected</span>}
+          </p>
+        ) : (
+          <h2 id="otl-lineup-title" data-page-heading>
+            {props.title}
+          </h2>
+        )}
+        <StageTag lineup={lineup} stage={stage} />
+        {props.aside}
+      </div>
       <Sides lineup={lineup} stage={stage} />
       <Verdict
         lineup={lineup}
         changes={changes}
         pickup={props.pickup === true}
-        heard={moved === null ? "" : `, ${movedWords(moved)}`}
+        heard={moved === null ? "" : heardWords(moved)}
+        moved={moved}
       />
       {stage !== "final" && <ChanceBar bar={bar} solo={Boolean(lineup.survive)} moved={moved} />}
       {standing !== null && <p class="otl-standing">{standing}</p>}
-      <Left left={left} moved={moved} />
+      {left !== "" && <p class="otl-note otl-left">{left}</p>}
       {gap !== "" && <p class="otl-note">{gap}</p>}
       {props.scope !== undefined && props.scope !== "" && <p class="otl-note">{props.scope}</p>}
       {props.children}

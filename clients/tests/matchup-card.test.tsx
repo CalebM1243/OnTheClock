@@ -368,6 +368,13 @@ describe("who is still to play", () => {
   });
 });
 
+describe("before the first kickoff", () => {
+  it("says once that the numbers are projections", () => {
+    render(<MatchupCard lineup={BASE} changes={0} />);
+    expect(document.querySelector(".otl-match-proj")?.textContent).toContain("projected");
+  });
+});
+
 describe("who is ahead while games are on", () => {
   const at = (points: number, opponentPoints: number | null, more = {}): LineupOut =>
     ({

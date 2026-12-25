@@ -186,6 +186,70 @@ async function firstJobInView(browser, base) {
     return found;
 }
 
+/** Real-looking team names: each fits the score card whole on a phone, on two lines at most. */
+const TEAM_NAMES = [
+    "Gravy Boat Captains",
+    "The Waiver Wire Wizards",
+    "Fourth and Long Shots",
+    "Bench Points Champions",
+    "Sunday Morning Regrets",
+    "Hail Mary Holdings",
+    "Two Minute Warnings",
+    "Lambs",
+    "The Commish's Favorites",
+    "Flea Flicker Farmers",
+    "Red Zone Rangers",
+    "Injured Reserve Kings",
+];
+
+/** The score card says both team names whole on a 390 px phone, cuts a name of 40 letters
+ * after two lines, and keeps both scores on one line. */
+async function wholeNames(browser, base) {
+    const found = [];
+    for (const label of ["This week", "Lineup"]) {
+        const page = await browser.newPage(PHONE);
+        page.setDefaultTimeout(WAIT);
+        try {
+            await answerAll(page, false);
+            await page.goto(`${base}/league/`);
+            await remember(page);
+            await page.reload();
+            if (label !== "This week") await openTab(page, label);
+            await page.locator(".otl-mside-name").nth(1).waitFor();
+            const wrong = await page.evaluate((names) => {
+                const [one, two] = document.querySelectorAll(".otl-mside-name");
+                const points = [...document.querySelectorAll(".otl-mside-pts")];
+                const problems = [];
+                const lines = (el) =>
+                    Math.round(
+                        el.clientHeight / parseFloat(globalThis.getComputedStyle(el).lineHeight),
+                    );
+                const show = (mine, theirs) => {
+                    one.textContent = mine;
+                    two.textContent = theirs;
+                    const [a, b] = points.map((el) => el.getBoundingClientRect().bottom);
+                    if (Math.abs(a - b) > 1)
+                        problems.push(`"${mine}" and "${theirs}": scores not on one line`);
+                };
+                for (const name of names) {
+                    show(name, "Lambs");
+                    if (one.scrollHeight > one.clientHeight + 1 || lines(one) > 2)
+                        problems.push(`"${name}" is cut`);
+                }
+                show("Lambs", "W".repeat(40));
+                if (lines(two) !== 2) problems.push("40 letters do not stop after two lines");
+                const root = document.documentElement;
+                if (root.scrollWidth > root.clientWidth) problems.push("40 letters widen the page");
+                return problems;
+            }, TEAM_NAMES);
+            found.push(...wrong.map((what) => `${label}: ${what}`));
+        } finally {
+            await page.close();
+        }
+    }
+    return found;
+}
+
 /** Lineup and Waivers use the screen: short on a phone, two columns from 900 px, with the
  * page's order (the keyboard's) the same as the order seen (a column at a time). */
 async function layoutWorks(browser, base) {
@@ -1350,6 +1414,11 @@ async function main() {
         await focusKept(browser, base);
         await newLineShown(browser, base, PHONE);
         await newLineShown(browser, base, SMALL_PHONE);
+        const cut = await wholeNames(browser, base);
+        check(
+            cut.length === 0,
+            `the score card says team names whole, with both scores on one line${cut.length ? `: ${cut.join("; ")}` : ""}`,
+        );
         const notInView = await firstJobInView(browser, base);
         check(
             notInView.length === 0,
