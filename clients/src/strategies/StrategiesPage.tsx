@@ -9,7 +9,6 @@ import type { JSX } from "preact";
 
 import type { SeasonResult, Strategies, Strategy, Verdict } from "../core/api.gen";
 import { IntervalChart, type IntervalRow, Legend, Sized } from "../stats/charts";
-import { PageTitle } from "../site/PageTitle";
 import { count, REPO_URL, signed } from "../stats/StatsPage";
 
 export const VERDICT_TEXT: Record<Verdict, string> = {
@@ -287,9 +286,8 @@ export function StrategiesPage({ page }: { readonly page: Strategies }): JSX.Ele
   const most = reach(page.strategies);
   return (
     <div class="ots-page">
-      <PageTitle title="Draft strategies">Well-known plans, tested against the advice.</PageTitle>
       <section class="ots-hero otg-answer" aria-labelledby="otg-answer">
-        <h3 id="otg-answer">{headline(page.strategies)}</h3>
+        <h2 id="otg-answer">{headline(page.strategies)}</h2>
         <p class="ots-sub">{breakdown(page.strategies)} Tap a strategy for its numbers.</p>
         <p class="otg-key">
           <span class="otg-less">Worse than the advice</span>

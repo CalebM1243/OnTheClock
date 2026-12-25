@@ -23,6 +23,7 @@
  *   feed of its own, with every line;
  * - the lines kept per page are capped at `MAX_LINES`.
  */
+import { BAD_ANSWER, errorText } from "../core/words";
 import { isHostAnswer, mayBeHostAnswer, SERVER_OFF_DRAFT } from "../core/host-answer";
 import { isUrgent, MAX_LINE_CHARS } from "../core/espn";
 import type { Timers } from "../core/channel";
@@ -40,8 +41,7 @@ export const FLUSH_DELAY_MS = 400;
  * second from a feed (after a burst), so a bidding war must not send faster. */
 export const MIN_BATCH_GAP_MS = 500;
 const MAX_START_CHARS = 2_000_000;
-const REFUSED_TOKEN =
-  "The server did not accept your sign-in or access key. Open the settings to sign in again.";
+const REFUSED_TOKEN = "You're not signed in any more. Open the settings and sign in again.";
 
 export interface Room {
   readonly leagueId: string;
@@ -224,7 +224,7 @@ function detailOf(answer: Answer): string {
   const body = answer.json as { detail?: unknown } | null | undefined;
   if (typeof body === "object" && body !== null && typeof body.detail === "string")
     return body.detail.slice(0, 200);
-  return `the server answered ${answer.status}`;
+  return errorText(answer.status);
 }
 
 function whyRefused(answer: Answer | null): string | undefined {
@@ -232,9 +232,9 @@ function whyRefused(answer: Answer | null): string | undefined {
 }
 
 function retryNote(reply: Answer | null, why: string | undefined): string {
-  if (reply === null) return "The server can't be reached; trying again.";
+  if (reply === null) return "We can't connect; trying again.";
   if (reply.host) return SERVER_OFF_DRAFT;
-  return why === undefined ? "The server is busy; trying again." : `${why}; trying again.`;
+  return why === undefined ? "We're busy right now; trying again." : `${why}; trying again.`;
 }
 
 export class EspnRelay {
@@ -476,7 +476,7 @@ export class EspnRelay {
       if (started === null) {
         this.tell(port, {
           kind: "espnProblem",
-          detail: "The server's answer could not be read.",
+          detail: BAD_ANSWER,
           fatal: true,
         });
         return;
@@ -628,7 +628,7 @@ export class EspnRelay {
     if (capture.restarts > this.maxRestarts) {
       this.tell(port, {
         kind: "espnProblem",
-        detail: "The server keeps ending this draft's feed; reload the page to try again.",
+        detail: "This draft's feed keeps ending; reload the page to try again.",
         fatal: true,
       });
       return;
@@ -649,7 +649,7 @@ export class EspnRelay {
     if (capture.failures > this.maxFailures && now - capture.troubleSince >= this.giveUpMs) {
       this.tell(port, {
         kind: "espnProblem",
-        detail: "The server can't be reached; reload the page to try again.",
+        detail: "We can't connect; reload the page to try again.",
         fatal: true,
       });
       return;

@@ -313,9 +313,9 @@ describe("Overlay", () => {
     await settle();
     r.port.send({
       kind: "presence",
-      result: { ok: false, detail: "The server could not be reached." },
+      result: { ok: false, detail: "We can't connect. Check your internet, then try again." },
     });
-    await r.see("The server could not be reached.");
+    await r.see("We can't connect. Check your internet, then try again.");
 
     // A word whose worker goes away is not left hanging.
     choice("Here").click();
@@ -587,9 +587,7 @@ describe("Overlay", () => {
     expect(ports).toBe(MAX_PORT_FAILURES + 1);
     r.timers.advance(600_000);
     expect(r.ports).toHaveLength(ports);
-    await r.see(
-      "The server did not answer after several tries. Check your internet connection, then try again.",
-    );
+    await r.see("We couldn't connect after several tries. Check your internet, then try again.");
     (await r.button("Try again")).click();
     expect(r.ports).toHaveLength(ports + 1);
   });

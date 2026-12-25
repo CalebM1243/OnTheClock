@@ -4,6 +4,7 @@
  * from if the screen or the connection fails. Read-only; the numbers come from what
  * the server already works out for the draft panel.
  */
+import { Problem } from "../site/Problem";
 import type { JSX } from "preact";
 import { useState } from "preact/hooks";
 
@@ -23,7 +24,7 @@ import {
   type SheetFetch,
 } from "./load";
 import {
-  myPickNumbers,
+  picksToCome,
   rowsOf,
   targetsMissing,
   targetsOut,
@@ -34,7 +35,6 @@ import {
   type Window,
 } from "./sheet";
 import { SettingsForm } from "./SettingsForm";
-import { PageTitle } from "../site/PageTitle";
 import { PageHeader } from "../site/PageHeader";
 import { KeyForm } from "../site/KeyForm";
 import { LeagueBar, type LeagueBarProps } from "../site/LeagueBar";
@@ -137,7 +137,7 @@ export function CheatSheetApp(props: CheatSheetProps): JSX.Element {
   };
   return (
     <div class="ots-frame cs-frame">
-      <PageHeader page="cheatsheet" class="cs-noprint" />
+      <PageHeader page="cheatsheet" heading="Cheat sheet" class="cs-noprint" />
       <StepView
         step={step}
         text={text}
@@ -238,10 +238,14 @@ function StepView(props: StepProps): JSX.Element {
   }
   return (
     <div class="cs-setup cs-noprint">
-      <PageTitle title="Print a backup sheet">
-        One page to print and keep next to you in case the screen or the connection fails: tiers per
-        position, who should still be there at each of your picks, and in an auction what to pay.
-      </PageTitle>
+      <div class="ots-title">
+        <h2>Print a backup sheet</h2>
+        <p>
+          One page to print and keep next to you in case the screen or the connection fails: tiers
+          per position, who should still be there at each of your picks, and in an auction what to
+          pay.
+        </p>
+      </div>
       <PaperPreview />
       <section class="ots-card" aria-label="Make the sheet">
         <ModeSwitch mode={props.mode} onMode={props.onMode} />
@@ -318,11 +322,7 @@ function Progress(props: StepProps): JSX.Element | null {
   const { step } = props;
   if (step.kind === "working") return <p role="status">{step.what}…</p>;
   if (step.kind === "problem") {
-    return (
-      <p class="otd-problem" role="alert">
-        {step.message}
-      </p>
-    );
+    return <Problem what="the cheat sheet" message={step.message} />;
   }
   if (step.kind === "needs-key") return <KeyForm wrongKey={step.wrongKey} onKey={props.onKey} />;
   if (step.kind === "teams") {
@@ -647,8 +647,7 @@ export function Sheet(props: {
   const rows = rowsOf(served, board);
   const auction = served.advice.auction;
   const groups = tiersByPosition(rows, context, served.projections.standsInFor !== null);
-  const upcoming = myPickNumbers(context, slot).filter((p) => p.pickNo > snapshot.picksMade);
-  const windows = windowsOf(upcoming, rows, report, context.settings.teams);
+  const windows = windowsOf(picksToCome(snapshot, slot), rows, report, context.settings.teams);
   const standsIn = served.projections.standsInFor !== null;
   // Only what is printed counts for the marks, the key and "isn't on this sheet".
   const printed = [
@@ -674,7 +673,7 @@ export function Sheet(props: {
       )}
       {windows.length === 0 && auction === null && (
         <p class="cs-foot">
-          No pick windows: the server has no pick predictions or ADP for this draft
+          No pick windows: there are no pick predictions or ADP for this draft
           {noOddsText(props.made)}.
         </p>
       )}
@@ -688,7 +687,7 @@ export function Sheet(props: {
         reaching for the next position. Printed from Handcuff
         {auction !== null &&
           "; prices are what the room is likely to pay up to the most worth bidding"}
-        . “Model” picks come from the server's pick predictions, “ADP” picks are rougher guesses.
+        . “Model” picks come from Handcuff's pick predictions, “ADP” picks are rougher guesses.
       </p>
     </article>
   );

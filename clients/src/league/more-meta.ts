@@ -1,0 +1,16 @@
+/** What the League page needs to know about each page under More before that page's code
+ * has loaded (more-pages.ts). Ids never change, so alert links keep working. */
+export const MORE = {
+  odds: { id: "odds", label: "Playoff odds", needsOpponents: true },
+  power: { id: "power", label: "Power rankings", needsOpponents: true },
+  luck: { id: "luck", label: "Luck", needsOpponents: true },
+  rivalries: { id: "rivalries", label: "Rivalries", needsOpponents: true },
+  moves: { id: "moves", label: "Trades and pickups" },
+  whatif: { id: "whatif", label: "What if", needsOpponents: true },
+  regret: { id: "regret", label: "Lineup regret" },
+  recap: { id: "recap", label: "Season recap" },
+  managers: { id: "managers", label: "Managers" },
+  draft: { id: "draft", label: "Draft vs reality" },
+} as const;
+
+export type MoreId = keyof typeof MORE;

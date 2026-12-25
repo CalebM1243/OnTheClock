@@ -151,11 +151,18 @@ class Odds:
         self.outdated = False
         """True: something the reports were worked out from has changed since."""
 
-    def is_current(self, session: DraftSession, report: AvailabilityReport) -> bool:
+    def is_current(
+        self, session: DraftSession, report: AvailabilityReport, client: str | None = None
+    ) -> bool:
         return not self.outdated and report.engine_version == session.engine.version
 
-    def recent(self, session: DraftSession, manager_id: str) -> AvailabilityReport | None:
+    def recent(
+        self, session: DraftSession, manager_id: str, client: str | None = None
+    ) -> AvailabilityReport | None:
         return self.recent_report
+
+    def words(self, session: DraftSession, client: str | None = None) -> tuple[()]:
+        return ()
 
     async def availability(
         self, session: DraftSession, manager_id: str, *, client: str | None = None

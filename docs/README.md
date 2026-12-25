@@ -26,6 +26,7 @@ broken, or an `ontheclock` command in a doc doesn't match the real command line.
 | [CAPACITY.md](CAPACITY.md) | How many drafts one server handles, and what to do when more are needed |
 | [SECURITY.md](SECURITY.md) | What is kept where, removing someone, what must happen before anyone else gets access |
 | [DATA_MAP.md](DATA_MAP.md) | Everything the server keeps about people and leagues: where, how long, and what deletes it |
+| [CLAIMS.md](CLAIMS.md) | What public pages, the listing and the README may claim, and the words they may not use |
 | [STORE_LISTING.md](STORE_LISTING.md) | The Chrome Web Store listing and how a new extension version ships |
 | [PROJECTIONS.md](PROJECTIONS.md) | The in-house projection system: stat model, news layer, blend, and the nflverse data it reads |
 | [NEWS_TEST_2026.md](NEWS_TEST_2026.md) | The plan for the news layer's early read on the 2026 season, with its leak check |
@@ -73,6 +74,7 @@ broken, or an `ontheclock` command in a doc doesn't match the real command line.
 | [WAIVERS.md](WAIVERS.md) | The waiver helper and its backtest |
 | [LINEUP.md](LINEUP.md) | Lineup advice with win odds against this week's opponent |
 | [ALERTS.md](ALERTS.md) | Phone alerts: the home-screen app, Web Push, what is kept and how to test it |
+| [CONNECTOR.md](CONNECTOR.md) | The Claude connector (`/mcp`): what it reads, adding and removing it, the kill switch, how it signs in |
 | [TRADES.md](TRADES.md) | The trade analyzer: a proposed trade's value to both teams before it is sent |
 | [RIVALRIES.md](RIVALRIES.md) | Head-to-head rivalries across seasons |
 | [TRANSACTIONS.md](TRANSACTIONS.md) | The transaction report card: every trade and pickup graded, and What if |

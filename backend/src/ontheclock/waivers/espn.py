@@ -471,6 +471,16 @@ def _strict(
     )
 
 
+def locked_players(
+    snapshot: EspnWaiverSnapshot, games: WeekLines | None, now: datetime
+) -> frozenset[str]:
+    """Who may not be dropped or moved now: ESPN locks a roster spot, bench included,
+    once the player's game starts."""
+    teams = {str(p.id): defense_team(p.id) or nfl_team(p.pro_team_id) for p in snapshot.players}
+    locked = {str(p.id) for p in snapshot.players if p.roster_locked}
+    return started_players(games, teams, now) | locked
+
+
 def espn_advice(
     snapshot: EspnWaiverSnapshot,
     read_at: datetime,
@@ -499,10 +509,7 @@ def espn_advice(
     active = [str(p) for p in mine.players if str(p) not in reserve]
     regular, _, playoffs = season_shape(snapshot)
     started, locked = kickoffs(snapshot, games, now or read_at)
-    # ESPN locks a roster spot, bench included, once the player's game starts.
-    teams = {str(p.id): defense_team(p.id) or nfl_team(p.pro_team_id) for p in snapshot.players}
-    frozen = started_players(games, teams, now or read_at)
-    frozen |= {str(p.id) for p in snapshot.players if p.roster_locked}
+    frozen = locked_players(snapshot, games, now or read_at)
     helper = None
     if corrected is not None:
         corrected = {

@@ -19,6 +19,7 @@ export const STARTS_START = "This page starts once week";
  * there are no playoff odds." Start of `NO_PLAYOFFS` in
  * `backend/src/ontheclock/playoffodds/service.py`. Calm notice, nothing to try again. */
 export const NO_PLAYOFFS_START = "This league has no playoffs";
+
 const MAX_LENGTH = 200;
 
 /** The server's season-over sentence in a 409's JSON, or `null` for any other answer. */
@@ -34,6 +35,12 @@ export function startsSentence(json: unknown): string | null {
 /** The no-playoffs sentence in a 409's JSON, or `null` for any other answer. */
 export function noPlayoffsSentence(json: unknown): string | null {
   return plainSentence(json, NO_PLAYOFFS_START);
+}
+
+/** A 409 that is nothing to retry yet: the page starts later, or (issue #1293, start of
+ * `TWO_WEEK_ODDS` in `api/playoff_odds.py`) the league has two-week matchups. */
+export function waitingSentence(json: unknown): string | null {
+  return startsSentence(json) ?? plainSentence(json, "Playoff odds are not");
 }
 
 function plainSentence(json: unknown, start: string): string | null {

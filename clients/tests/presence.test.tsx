@@ -70,9 +70,9 @@ describe("sayPresence", () => {
 
   it.each([
     [401, "access key"],
-    [404, "not following this draft"],
-    [429, "Too many requests"],
-    [503, "HTTP 503"],
+    [404, "aren't following this draft"],
+    [429, "busy right now"],
+    [503, "(503)"],
   ])("says what a %i means", async (status, words) => {
     const result = await sayPresence(
       deps(() => Promise.resolve(reply(status, { detail: "x" }))),
@@ -91,14 +91,20 @@ describe("sayPresence", () => {
       1,
       "auto",
     );
-    expect(down).toEqual({ ok: false, detail: "The server could not be reached." });
+    expect(down).toEqual({
+      ok: false,
+      detail: "We can't connect. Check your internet, then try again.",
+    });
     const odd = await sayPresence(
       deps(() => Promise.resolve(reply(200, ["no"]))),
       "1",
       1,
       "auto",
     );
-    expect(odd).toEqual({ ok: false, detail: "The server's answer could not be read." });
+    expect(odd).toEqual({
+      ok: false,
+      detail: "Something went wrong on our side. Reload the page.",
+    });
   });
 
   it("gives up on a server that does not answer", async () => {
@@ -110,7 +116,10 @@ describe("sayPresence", () => {
         );
       const pending = sayPresence(deps(fetch), "1", 1, "auto");
       await vi.advanceTimersByTimeAsync(PRESENCE_TIMEOUT_MS);
-      expect(await pending).toEqual({ ok: false, detail: "The server could not be reached." });
+      expect(await pending).toEqual({
+        ok: false,
+        detail: "We can't connect. Check your internet, then try again.",
+      });
     } finally {
       vi.useRealTimers();
     }
@@ -290,8 +299,15 @@ describe("the panel's control", () => {
       screen.getAllByRole("radio").every((b) => b.getAttribute("aria-disabled") === "true"),
     ).toBe(true);
     cleanup();
-    showOpponents(reduce(state, { kind: "sayFailed", detail: "The server could not be reached." }));
-    expect(screen.getByRole("alert").textContent).toBe("The server could not be reached.");
+    showOpponents(
+      reduce(state, {
+        kind: "sayFailed",
+        detail: "We can't connect. Check your internet, then try again.",
+      }),
+    );
+    expect(screen.getByRole("alert").textContent).toBe(
+      "We can't connect. Check your internet, then try again.",
+    );
   });
 
   it("has no control without a handler or in an auction", () => {

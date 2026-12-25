@@ -99,6 +99,7 @@ for adding players could not be confirmed from a public source, so both links us
 - Start with `<div class="ots-frame"><PageHeader page="..." title="..." />`, then cards, and end the
   frame with `<SiteFooter />`.
 - A page that needs an access key shows `site/KeyForm.tsx`: one form, one wording.
+- A page that is nothing without an account draws only `site/SignInGate.tsx` when signed out: its title, then one card (our drawing, a heading, one sentence, sign-in, the key folded under it). Pages that work without an account keep their own form where it is needed.
 - No hex colours in a page's styles: use `var(--ot-...)`. `tests/site-tokens.test.ts`
   fails on a `--ot-` name that isn't defined.
 - Pieces to reuse before writing new CSS:
@@ -148,6 +149,23 @@ for adding players could not be confirmed from a public source, so both links us
 - **Amber:** the one next action, the chosen tab and your own numbers. Nothing else.
 - **Motion:** 120 to 200 ms, only on what the person touched or what just arrived; none when the
   device asks for less motion.
+
+## When something doesn't load
+
+One shared piece, `clients/src/site/Problem.tsx`; no page draws its own.
+
+- **Block** (`Problem`): a whole page or card failed. Icon, "We couldn't load this week", one
+  sentence of ours, one "Try again" (amber only when it is the page's one action), and the status
+  ("Error 500") in small grey for a report.
+
+  ![The error block](images/problem-block.png)
+
+- **Row** (`ProblemRow`): one part of a card failed while the rest shows: "Waiver moves didn't
+  load." and a "Try again" link. Never two blocks in one card.
+
+The server's own text is shown only where it wrote a refusal for people (4xx, or a 503 that
+says something like "your account was kept"), and never for 500, 502 or 504 (`readableDetail`
+in `site/problem-words.ts`).
 
 ## Icons
 

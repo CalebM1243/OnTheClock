@@ -291,8 +291,8 @@ export function MoversView(props: ListProps): JSX.Element {
       <section class="ots-card otb-section" data-plain="true" aria-labelledby="otb-movers-title">
         <h2 id="otb-movers-title">ADP movers</h2>
         <p>
-          The server keeps one copy of Sleeper's ADP a day and has {board.historyDays} so far.
-          Movers show once there are two days to compare; a week gives the clearest picture.
+          Handcuff keeps one copy of Sleeper's ADP a day and has {board.historyDays} so far. Movers
+          show once there are two days to compare; a week gives the clearest picture.
         </p>
       </section>
     );

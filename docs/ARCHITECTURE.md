@@ -702,11 +702,17 @@ belief on "never there"; `present` rules autopick out and keeps what the picks s
 his style; `auto` takes the word back. It is applied on top of the belief each time a
 report is worked out (`LogitMixture.hold`), so the belief the picks built keeps running
 underneath and comes back the moment the word is withdrawn. It works with today's
-one-style models too. The prediction service keeps the words by draft: a Sleeper draft
-by its id, an ESPN draft by league and season, because an ESPN draft is followed under a
-feed id that is made anew each time the room is opened (so a page reload keeps the
-words, and two people following the same league's draft share them; an ESPN mock with no
-league id keeps them by feed and loses them on a reload). They are in memory only: a
+one-style models too. The prediction service keeps the words by account and draft: a Sleeper
+draft by its id, an ESPN draft by league and season, because an ESPN draft is followed
+under a feed id that is made anew each time the room is opened (so a page reload keeps
+the words; an ESPN mock with no league id keeps them by feed and loses them on a
+reload). **They are the account's own** (issue #1110): they change only that account's
+odds and advice. Reports are kept per team and per set of words, so accounts that said
+nothing, or the same, share one simulation; at most four different non-empty sets are
+simulated per draft at once, and a fifth sees the shared odds with
+`marks_waiting: true` until a place frees. The operator's shared token and a server
+without accounts have no account and share one set, as before. The `autopick-marks`
+holder drops an account's words with the account. They are in memory only: a
 server restart forgets them. A new word stops a simulation that is under way and tells
 everyone watching. The report for the board is then worked out again, and the advice
 with it: a report is "current" only if it was worked out at this version of the board
@@ -2661,7 +2667,7 @@ The League page's tabs, in button order, and the code behind each:
 | What if (standings with and without each trade) | `transactions/whatif.py` | [TRANSACTIONS.md](TRANSACTIONS.md) |
 | Lineup regret (points left on the bench) | `transactions/regret.py` | |
 | Luck (schedule luck) | `luck/` | [LUCK.md](LUCK.md) |
-| Season recap (awards, worked out in the page from the other tabs' data) | `clients/src/league/recap.ts` | |
+| Season recap (awards, worked out in the page from the other tabs' data) | `clients/src/league/recap-text.ts` | |
 | Managers (profiles) | `transactions/profiles.py` | |
 | Playoff odds (week by week) | `playoffodds/`, `api/playoff_odds.py` | [PLAYOFF_ODDS.md](PLAYOFF_ODDS.md) |
 | Draft vs reality (each draft graded on the real season) | `transactions/draft.py`, `api/draft_report.py` | |

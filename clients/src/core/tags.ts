@@ -4,6 +4,7 @@
  * opened: notes are written before the draft, not during it. Never throws; anything
  * that is not a list of notes gives `null`, and the panel then shows no badges.
  */
+import { ask, unanswered } from "./ask";
 import { bareId } from "./player-id";
 
 export type TagKind = "target" | "avoid" | "sleeper" | "watch";
@@ -73,17 +74,8 @@ export async function fetchTags(
   token: string,
   timeoutMs = TAGS_TIMEOUT_MS,
 ): Promise<PlayerTag[] | null> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const headers: Record<string, string> = { Accept: "application/json" };
-    if (token !== "") headers.Authorization = `Bearer ${token}`;
-    const answer = await fetchFn(`${baseUrl}${TAGS_PATH}`, { headers, signal: controller.signal });
-    if (answer.status !== 200) return null;
-    return readTags(await answer.json());
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timer);
-  }
+  const got = await ask(fetchFn, baseUrl, token, TAGS_PATH, {}, timeoutMs, async (answer) =>
+    answer.status === 200 ? readTags(await answer.json()) : null,
+  );
+  return unanswered(got) ? null : got;
 }

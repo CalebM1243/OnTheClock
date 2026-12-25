@@ -68,6 +68,15 @@
                 margin: 0 auto;
                 padding: 2rem 1.25rem 4rem;
             }
+            h1,
+            h2 {
+                font-family:
+                    "Barlow Condensed", "Barlow Condensed Fallback", "Arial Narrow", sans-serif;
+            }
+            h1,
+            h2 {
+                text-wrap: balance;
+            }
             h1 {
                 font-size: 1.6rem;
                 line-height: 1.25;
@@ -127,15 +136,6 @@
             .site-name b {
                 font-weight: inherit;
             }
-            .site-name span {
-                color: var(--ot-muted);
-                font-weight: 500;
-            }
-            .site-name span::before {
-                content: "/";
-                margin-right: 10px;
-                color: var(--ot-line-strong);
-            }
             .site-row {
                 display: flex;
                 gap: 2px;
@@ -179,6 +179,24 @@
             .site-foot a:hover {
                 color: var(--ot-text);
             }
+            .site-bar nav a.site-account {
+                margin-left: 10px;
+                position: relative;
+            }
+            .site-row a.site-account::before {
+                content: "";
+                position: absolute;
+                left: -6px;
+                top: 10px;
+                bottom: 10px;
+                width: 1px;
+                background: #3a4553;
+            }
+            .site-fold nav a.site-account {
+                margin: 8px 0 0;
+                border-top: 1px solid #2a323d;
+                border-radius: 0 0 8px 8px;
+            }
             .site-fold {
                 display: none;
             }
@@ -186,12 +204,6 @@
                 .site-bar {
                     padding: 0 12px;
                     margin-top: 12px;
-                }
-            }
-            @media (max-width: 374px) {
-                .site-name b,
-                .site-name span::before {
-                    display: none;
                 }
             }
             @media (max-width: 720px) {
@@ -222,6 +234,7 @@
                     cursor: pointer;
                 }
                 .site-fold nav {
+                    margin-top: 8px;
                     display: flex;
                     flex-direction: column;
                 }
@@ -302,7 +315,7 @@
                             fill="var(--ot-mark-starter, #ffb224)"
                             mask="url(#otp-b)"
                         /></svg
-                    ><b>Handcuff</b> <span>privacy</span></a
+                    ><b>Handcuff</b></a
                 >
                 <nav class="site-row" aria-label="Handcuff pages">
                     <a href="/app/league/">League</a>
@@ -310,6 +323,7 @@
                     <a href="/app/board/">Prep</a>
                     <a href="/app/stats/">Results</a>
                     <a href="/app/guide/">Guide</a>
+                    <a class="site-account" href="/app/account/">Account</a>
                 </nav>
                 <details class="site-fold">
                     <summary>Menu</summary>
@@ -319,6 +333,7 @@
                         <a href="/app/board/">Prep</a>
                         <a href="/app/stats/">Results</a>
                         <a href="/app/guide/">Guide</a>
+                        <a class="site-account" href="/app/account/">Account</a>
                     </nav>
                 </details>
             </div>
@@ -390,16 +405,16 @@
                     During the season, its waiver page reads your league's rosters to see which
                     players are taken: on Sleeper when the person using it asks, and on ESPN each
                     time they open the league's pages (at most every 30 minutes). From ESPN it sends
-                    every team's player ids and the teams' display names, but never a manager's name
-                    or account. The advice worked out from it is kept in the server's memory for up
-                    to a week; for a league that ESPN says has not drafted yet, up to 45 days, so a
-                    holiday away from your computer in August doesn't make it look unread (once a
-                    draft is seen, the week applies again). The same goes for the league's scouting
-                    report. From the same ESPN read, the lineup tab also keeps each team's starters
-                    and your opponent for the week (up to seven days, deleted with the account).
-                    After a read runs out, the server remembers only that it ran out (a keyed hash
-                    of the league id and the day), for up to a year, so the pages can say "expired"
-                    and not "never read"; this goes with the account too.
+                    the league's name, every team's player ids and the teams' display names, but
+                    never a manager's name or account. The advice worked out from it is kept in the
+                    server's memory for up to a week; for a league that ESPN says has not drafted
+                    yet, up to 45 days, so a holiday away from your computer in August doesn't make
+                    it look unread (once a draft is seen, the week applies again). The same goes for
+                    the league's scouting report. From the same ESPN read, the lineup tab also keeps
+                    each team's starters and your opponent for the week (up to seven days, deleted
+                    with the account). After a read runs out, the server remembers only that it ran
+                    out (a keyed hash of the league id and the day), for up to a year, so the pages
+                    can say "expired" and not "never read"; this goes with the account too.
                 </li>
                 <li>
                     The trades and pickups report card also reads the league's season so far from
@@ -423,6 +438,12 @@
                     account that started it.
                 </li>
                 <li>
+                    When you mark a team in a draft as on autopick or as there, the server keeps
+                    which teams you marked, by team number and draft, in its memory until it
+                    restarts (for at most eight drafts). It changes only your own odds and advice,
+                    nobody else's, and deleting your account removes it.
+                </li>
+                <li>
                     In a Yahoo draft room it sends the league's draft settings, its teams' names and
                     Yahoo's player list (never a manager's name or Yahoo account), then the room's
                     picks as they happen. The server keeps them in memory only while the draft is
@@ -433,6 +454,14 @@
                     A practice draft started from an ESPN league page sends the league's settings
                     and its teams' names, which the server keeps for up to 14 days so the practice
                     draft can use them, for the person's account only, and deletes with the account.
+                </li>
+                <li>
+                    If the server's owner connects Claude to it, the server keeps a list of the apps
+                    connected to the account (the app's name, when it connected and when it was last
+                    used) and a hash of each sign-in token, never the token itself, and a Sleeper
+                    username if the owner typed one on the connect page, encrypted. The account page
+                    lists the connected apps and can disconnect each; deleting the account deletes
+                    all of it.
                 </li>
                 <li>
                     The trade analyzer uses the same read of your league, plus each team's record
@@ -603,6 +632,11 @@
                     encrypted on its disk.
                 </li>
                 <li>
+                    Some of what it keeps, such as the ESPN leagues your extension sends, lives only
+                    in the server's memory and is gone when the server restarts. The account page
+                    lists it all the same.
+                </li>
+                <li>
                     Sign in with Google goes through Google. Google tells the server your email
                     address and account id, and nothing else.
                 </li>
@@ -676,7 +710,6 @@
         </main>
         <footer class="site-foot" aria-label="More Handcuff pages">
             <a href="/app/dynasty/">Dynasty trades</a>
-            <a href="/app/account/">Account</a>
             <a href="/app/privacy/" aria-current="page">Privacy</a>
             <a href="/app/terms/">Terms</a>
         </footer>

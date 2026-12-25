@@ -466,7 +466,7 @@ def test_ideas_from_stand_in_numbers_are_not_served_to_anyone_else(
         return []
 
     monkeypatch.setattr(TradeService, "league", read)
-    monkeypatch.setattr(trades_api, "is_owner", lambda _: owner[0])
+    monkeypatch.setattr(trades_api, "feature_on", lambda _request, _name: owner[0])
     monkeypatch.setattr(trades_api, "unavailable", lambda _: None)
     monkeypatch.setattr(trades_api, "find_trades", found)
     with _api() as api:

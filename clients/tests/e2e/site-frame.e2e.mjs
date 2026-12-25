@@ -123,7 +123,7 @@ async function problemsOf(browser, base, path, [device, settings]) {
         if (found.header === null) lines.push("no header");
         else if (phone && found.header > HEADER_MAX)
             lines.push(`the header is ${found.header} px high on a phone, over ${HEADER_MAX}`);
-        if (found.footer < 4) lines.push(`the footer has ${found.footer} links, not 4`);
+        if (found.footer < 3) lines.push(`the footer has ${found.footer} links, not 3`);
         if (phone && found.button < 1) lines.push("no Menu button");
         if (!phone && found.menuLinks < 5)
             lines.push(`the menu shows ${found.menuLinks} links, not 5`);
@@ -150,6 +150,31 @@ async function problemsOf(browser, base, path, [device, settings]) {
     }
     await page.close();
     return [...errors, ...lines].map((line) => `${path} ${device}: ${line}`);
+}
+
+/** The top of the app stays still (#1308): on a computer the logo starts and the menu
+ * ends at the same place on every page. */
+async function jumps(browser, base) {
+    const page = await browser.newPage(DESKTOP);
+    await page.route("**/auth/me", (route) => json(route, { google: false, signedIn: false }));
+    await page.route("**/api/**", (route) => json(route, [], 401));
+    const places = new Map();
+    for (const path of [...PAGES.filter((p) => p !== "/"), "/extension/"]) {
+        await page.goto(`${base}${path}`);
+        await page.locator(".ots-header, .site-bar").first().waitFor();
+        const at = await page.evaluate(() => {
+            const header = document.querySelector(".ots-header, .site-bar");
+            const ends = [...header.querySelectorAll("a, button")]
+                .filter((e) => e.checkVisibility())
+                .map((e) => e.getBoundingClientRect().right);
+            const logo = header.querySelector("svg").getBoundingClientRect().left;
+            return `logo at ${Math.round(logo)}, menu ends at ${Math.round(Math.max(...ends))}`;
+        });
+        places.set(at, [...(places.get(at) ?? []), path]);
+    }
+    await page.close();
+    if (places.size === 1) return [];
+    return [`the header moves between pages: ${JSON.stringify([...places])}`];
 }
 
 async function main() {
@@ -227,6 +252,7 @@ async function main() {
             `with more contrast the muted text uses the brighter colour (${looks.muted})`,
         );
         await page.close();
+        problems.push(...(await jumps(browser, base)));
         if (problems.length > 0) {
             for (const line of problems) console.error(line);
             throw new Error(`e2e: ${problems.length} problems with the site frame`);

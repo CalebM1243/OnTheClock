@@ -131,7 +131,7 @@ describe("the ESPN bar on a phone", () => {
           : answer(409, { detail: "This league was last read on ESPN before its draft" }),
       );
     render(<LeagueApp serverUrl="https://x.test" storage={store} fetch={fetch} now={() => NOW} />);
-    fireEvent.click(screen.getByRole("button", { name: "ESPN" }));
+    fireEvent.click(screen.getByRole("button", { name: /^ESPN/ }));
   }
 
   it("shows how old a read from before the draft is, in the bar and the chooser", async () => {

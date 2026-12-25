@@ -169,6 +169,50 @@ describe("the matchup card", () => {
     expect(resultText(long)).toBeNull();
   });
 
+  it("is not final while a ruled-out starter's game is still to come", () => {
+    // Monday, 6:30 PM: he trails, his last starter was just ruled out, and a free agent
+    // could still take the spot. "Final. You lost" would tell him to give up.
+    const live = {
+      known: true,
+      points: 100.2,
+      opponentPoints: 104,
+      left: 0,
+      opponentLeft: 0,
+      ended: false,
+      unscored: false,
+      rough: false,
+      asOf: null,
+    };
+    const out = { ...player, injury: "Out", projected: 0 };
+    const hole = (starter: LineupPlayerOut | null) => ({
+      slot: "RB",
+      player: starter,
+      reason: "Out",
+      fix: null,
+    });
+    const waiting: LineupOut = {
+      ...BASE,
+      live,
+      oddsSet: 0,
+      oddsBest: 0,
+      holes: [hole({ ...out, kickoff: "2026-12-29T01:15:00Z" })],
+    };
+    expect(stageOf(waiting)).toBe("live");
+    expect(resultText(waiting)).toBeNull();
+    card(waiting, 0);
+    expect(document.querySelector(".otl-stage")?.textContent).toBe("Live");
+    expect(document.body.textContent).not.toContain("You lost");
+    // His game has begun (the server drops him), his team has no game, or the spot is empty
+    // after the last game: nothing is left to change.
+    for (const holes of [[], [hole(out)], [hole(null)]])
+      expect(resultText({ ...waiting, holes })).toBe("You lost by 3.8.");
+    // The other side: they trail, and a bench player of theirs can still go in.
+    const ahead = { ...waiting, holes: [], live: { ...live, points: 110 } };
+    expect(stageOf({ ...ahead, oddsIfTheyFix: 0.7 })).toBe("live");
+    expect(resultText({ ...ahead, oddsIfTheyFix: 0.7 })).toBeNull();
+    expect(resultText({ ...ahead, oddsIfTheyFix: null })).toBe("You won by 6.0.");
+  });
+
   it("writes 0%, 100%, ties and sure things without a false certainty", () => {
     expect(oddsSentence({ ...BASE, oddsSet: 0, oddsBest: 0 }, 0)).toBe("0% to win this week.");
     expect(oddsSentence({ ...BASE, oddsSet: 1, oddsBest: 1 }, 0)).toBe("100% to win this week.");

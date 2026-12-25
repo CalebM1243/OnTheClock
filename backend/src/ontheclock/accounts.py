@@ -145,6 +145,12 @@ CREATE TABLE IF NOT EXISTS signup_days (
     day TEXT PRIMARY KEY,
     made INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS account_features (
+    account_id INTEGER NOT NULL,
+    feature TEXT NOT NULL,
+    added_at TEXT NOT NULL,
+    PRIMARY KEY (account_id, feature)
+);
 CREATE TABLE IF NOT EXISTS accounts (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL UNIQUE COLLATE NOCASE,
@@ -828,6 +834,50 @@ class AccountStore:
             )
         return self.get(name)
 
+    def has_feature(self, account_id: int, feature: str) -> bool:
+        """Whether the operator ticked ``feature`` for this account. Read from the file at
+        each call, so taking it off works on the account's next request."""
+        with self._lock:
+            row = self._db.execute(
+                "SELECT 1 FROM account_features WHERE account_id = ? AND feature = ?",
+                (account_id, feature),
+            ).fetchone()
+        return row is not None
+
+    def features_of(self, account_ids: list[int]) -> dict[int, frozenset[str]]:
+        """What is ticked for each of these accounts (none: an empty set)."""
+        found: dict[int, set[str]] = {account_id: set() for account_id in account_ids}
+        with self._lock:
+            for start in range(0, len(account_ids), 500):
+                chunk = account_ids[start : start + 500]
+                marks = ",".join("?" * len(chunk))
+                for account_id, feature in self._db.execute(
+                    f"SELECT account_id, feature FROM account_features "  # noqa: S608
+                    f"WHERE account_id IN ({marks})",
+                    chunk,
+                ):
+                    found[account_id].add(feature)
+        return {account_id: frozenset(names) for account_id, names in found.items()}
+
+    def set_feature(self, name: str, feature: str, on: bool) -> None:
+        """Tick or untick ``feature`` for the account called ``name``. The caller checks
+        that the feature exists and may be chosen; this only keeps the row."""
+        with self._writing() as db:
+            account_id = self._id_of(db, name)
+            if on:
+                db.execute(
+                    "INSERT OR IGNORE INTO account_features (account_id, feature, added_at) "
+                    "VALUES (?, ?, ?)",
+                    (account_id, feature, _text(self._now())),
+                )
+            else:
+                db.execute(
+                    "DELETE FROM account_features WHERE account_id = ? AND feature = ?",
+                    (account_id, feature),
+                )
+        if not on:
+            self._erase_log()
+
     def delete(self, name: str) -> None:
         """The operator deletes an account. An invite-list entry the owner wrote stays
         (that is theirs to change); one the open door wrote goes with the account, since
@@ -838,6 +888,7 @@ class AccountStore:
             if account is not None and account.email is not None:
                 self._drop_open_door_entry(db, account.email)
             db.execute("DELETE FROM sessions WHERE account_id = ?", (account_id,))
+            db.execute("DELETE FROM account_features WHERE account_id = ?", (account_id,))
             db.execute("DELETE FROM accounts WHERE id = ?", (account_id,))
         self._erase_log()
 
@@ -856,6 +907,7 @@ class AccountStore:
             rowid = self._allowed_rows.get(account.email) if account.email else None
             if rowid is not None:
                 db.execute("DELETE FROM allowed_emails WHERE rowid = ?", (rowid,))
+            db.execute("DELETE FROM account_features WHERE account_id = ?", (account_id,))
             db.execute("DELETE FROM accounts WHERE id = ?", (account_id,))
         self._erase_log()
         return DeletedAccount(sessions=sessions, invite_removed=rowid is not None)

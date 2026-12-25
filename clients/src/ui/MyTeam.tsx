@@ -8,6 +8,8 @@ import { useEffect, useRef, useState } from "preact/hooks";
 
 import type { MyTeamView } from "../core/view";
 import type { SheetRow } from "../core/my-team";
+import { Pos } from "./words";
+import { Pic } from "./pics";
 
 /** Whether focus is inside `element`, also when it is in a shadow root (the extension's
  * panel is in a closed one, where `document.activeElement` is only the host). */
@@ -83,6 +85,26 @@ export function footerNeeds(me: MyTeamView): string {
   return `${me.needs.join(", ")} open: fill ${them} from waivers`;
 }
 
+/** More starting slots than this and the strip shows only its colors, not the letters. */
+const STRIP_WITH_LETTERS = 10;
+
+/** The starting lineup in one line: a filled slot in its player's color, an open one as an
+ * empty frame. The words above it say the same, so it is hidden from screen readers. */
+function SlotStrip({ me }: { readonly me: MyTeamView }) {
+  const { rows, byPosition } = me.sheet;
+  if (byPosition || rows.length === 0) return null;
+  const letters = rows.length <= STRIP_WITH_LETTERS;
+  return (
+    <span class="otc-strip" aria-hidden="true">
+      {rows.map((row, index) => (
+        <i key={index} data-open={String(row.name === null)} data-pos={row.position ?? ""}>
+          {letters ? row.slot.replace("SUPERFLEX", "SFLX").replace("FLEX", "FLX") : ""}
+        </i>
+      ))}
+    </span>
+  );
+}
+
 /** The bar under the panel: how full the team is and what it still needs. The whole bar
  * opens the sheet. */
 export function TeamFooter(props: { readonly me: MyTeamView; readonly sheet: TeamSheetControl }) {
@@ -98,14 +120,28 @@ export function TeamFooter(props: { readonly me: MyTeamView; readonly sheet: Tea
       onClick={sheet.toggle}
     >
       <span class="otc-foot-main">
-        <span class="otc-foot-title">{me.sheet.summary}</span>
-        <span class="otc-foot-text" title={needs}>
-          {needs}
+        <span class="otc-foot-line">
+          <span class="otc-foot-title">{me.sheet.summary}</span>{" "}
+          <span class="otc-foot-text" title={needs}>
+            {needs}
+          </span>
         </span>
+        <SlotStrip me={me} />
       </span>
-      <span class="otc-foot-arrow" aria-hidden="true">
-        {sheet.open ? "▾" : "▴"}
-      </span>
+      <svg
+        class="otc-foot-arrow"
+        width="20"
+        height="20"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+      >
+        <path d={sheet.open ? "m6 9 6 6 6-6" : "m18 15-6-6-6 6"} />
+      </svg>
     </button>
   );
 }
@@ -115,14 +151,88 @@ function Row({ row }: { readonly row: SheetRow }) {
   return (
     <li class="otc-sheet-row" data-open={String(open)}>
       <span class="otc-sheet-slot">{row.slot}</span>
+      {row.name === null || row.playerId === null ? (
+        <span class="otc-sheet-hole" aria-hidden="true" />
+      ) : (
+        <Pic
+          player={{
+            playerId: row.playerId,
+            name: row.name,
+            position: row.position,
+            team: row.nflTeam,
+          }}
+          size="s"
+        />
+      )}
       <span class="otc-sheet-player">
         {open ? "open" : row.name}
         {!open && row.position !== null && row.position !== row.slot ? (
-          <span class="otc-sheet-pos"> · {row.position}</span>
+          <span class="otc-sheet-pos">
+            {" · "}
+            <Pos position={row.position} />
+          </span>
         ) : null}
       </span>
       <span class="otc-sheet-pick num">{row.pick ?? ""}</span>
     </li>
+  );
+}
+
+/** The roster in its slots, whose team it is, and the way to choose another one: what the
+ * sheet and the computer's column both show. */
+function Roster(props: { readonly me: MyTeamView; readonly picker: ComponentChildren }) {
+  const { me } = props;
+  const [picking, setPicking] = useState(false);
+  const roster = me.sheet;
+  if (picking) {
+    return (
+      <div class="otc-sheet-picker">
+        <button type="button" class="otc-btn" onClick={() => setPicking(false)}>
+          Back to my team
+        </button>
+        <div onClick={() => setPicking(false)}>{props.picker}</div>
+      </div>
+    );
+  }
+  return (
+    <>
+      {roster.byPosition ? (
+        <p class="otc-sheet-note">
+          {me.needs.length === 0
+            ? "Lineup filled."
+            : `Open starting slots: ${me.needs.join(", ")}.`}
+        </p>
+      ) : null}
+      <ul class="otc-sheet-rows" aria-label={roster.byPosition ? "Players" : "Starting lineup"}>
+        {roster.rows.map((row, index) => (
+          <Row row={row} key={index} />
+        ))}
+      </ul>
+      {roster.byPosition ? null : <Bench roster={roster} />}
+      <div class="otc-sheet-foot">
+        <span>Following {me.name}</span>
+        <button type="button" class="otc-btn" onClick={() => setPicking(true)}>
+          Not my team?
+        </button>
+      </div>
+    </>
+  );
+}
+
+/** On a computer, where there is room: the team beside the advice, always in view. */
+export function TeamRail(props: {
+  readonly me: MyTeamView;
+  readonly picker: ComponentChildren;
+}): JSX.Element {
+  const { me } = props;
+  return (
+    <aside class="otc-rail otc-rail-team" aria-label="My team">
+      <div class="otc-rail-head">
+        <h2 class="otc-sheet-title">{me.sheet.summary}</h2>
+        {me.sheet.byPosition ? null : <p class="otc-rail-sub">{footerNeeds(me)}</p>}
+      </div>
+      <Roster me={me} picker={props.picker} />
+    </aside>
   );
 }
 
@@ -134,8 +244,6 @@ export function MySheet(props: {
   readonly picker: ComponentChildren;
 }): JSX.Element {
   const { me, sheet } = props;
-  const [picking, setPicking] = useState(false);
-  const roster = me.sheet;
   return (
     <section
       class="otc-sheet"
@@ -145,41 +253,12 @@ export function MySheet(props: {
       ref={sheet.sheetRef}
     >
       <div class="otc-sheet-head">
-        <h2 class="otc-sheet-title">{roster.summary}</h2>
+        <h2 class="otc-sheet-title">{me.sheet.summary}</h2>
         <button type="button" class="otc-btn" onClick={sheet.close}>
           Close
         </button>
       </div>
-      {picking ? (
-        <div class="otc-sheet-picker">
-          <button type="button" class="otc-btn" onClick={() => setPicking(false)}>
-            Back to my team
-          </button>
-          <div onClick={() => setPicking(false)}>{props.picker}</div>
-        </div>
-      ) : (
-        <>
-          {roster.byPosition ? (
-            <p class="otc-sheet-note">
-              {me.needs.length === 0
-                ? "Lineup filled."
-                : `Open starting slots: ${me.needs.join(", ")}.`}
-            </p>
-          ) : null}
-          <ul class="otc-sheet-rows" aria-label={roster.byPosition ? "Players" : "Starting lineup"}>
-            {roster.rows.map((row, index) => (
-              <Row row={row} key={index} />
-            ))}
-          </ul>
-          {roster.byPosition ? null : <Bench roster={roster} />}
-          <div class="otc-sheet-foot">
-            <span>Following {me.name}</span>
-            <button type="button" class="otc-btn" onClick={() => setPicking(true)}>
-              Not my team?
-            </button>
-          </div>
-        </>
-      )}
+      <Roster me={me} picker={props.picker} />
     </section>
   );
 }
@@ -203,6 +282,7 @@ function Bench({ roster }: { readonly roster: MyTeamView["sheet"] }) {
         {roster.benchOpen > 0 ? (
           <li class="otc-sheet-row" data-open="true">
             <span class="otc-sheet-slot">bench</span>
+            <span class="otc-sheet-hole" aria-hidden="true" />
             <span class="otc-sheet-player">{roster.benchOpen} open</span>
             <span class="otc-sheet-pick" />
           </li>

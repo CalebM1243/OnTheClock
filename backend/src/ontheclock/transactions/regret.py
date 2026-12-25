@@ -15,12 +15,12 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from ontheclock.backtest.scoring import _assign
 from ontheclock.domain.enums import Position
 from ontheclock.transactions.grade import SeasonData
-from ontheclock.transactions.whatif import Schedule
+from ontheclock.transactions.whatif import Schedule, weeks_of
 
 MAX_NAMES = 4
 TOP_BLUNDERS = 8
@@ -91,13 +91,48 @@ def pairings(games: Iterable[tuple[int, int, int]]) -> dict[int, dict[int, int]]
     return dict(out)
 
 
-def regret_of(data: SeasonData, names: Mapping[str, str], schedule: Schedule) -> RegretCard:
+def regret_of(
+    data: SeasonData,
+    names: Mapping[str, str],
+    schedule: Schedule,
+    matchup_weeks: Mapping[int, tuple[int, ...]] | None = None,
+) -> RegretCard:
     """Regret over the regular season (the playoffs leave out the teams that missed
     them, whose lineups no longer matter), with each week's opponent from the schedule."""
-    opponents = pairings((g.week, g.home, g.away) for g in schedule.games)
-    return lineup_regret(
-        data, names, opponents, [w for w in data.weeks if w <= schedule.regular_weeks]
+    opponents = pairings(
+        (week, g.home, g.away) for g in schedule.games for week in weeks_of(matchup_weeks, g.week)
     )
+    last = max(weeks_of(matchup_weeks, schedule.regular_weeks))
+    card = lineup_regret(data, names, opponents, [w for w in data.weeks if w <= last])
+    return _lost_by_matchup(card, schedule, matchup_weeks) if matchup_weeks else card
+
+
+def _lost_by_matchup(
+    card: RegretCard, schedule: Schedule, matchup_weeks: Mapping[int, tuple[int, ...]]
+) -> RegretCard:
+    """A matchup of several weeks is one game: it was lost by the bench only if the
+    points left over all its weeks made the difference, and it counts once, in the week
+    that left the most. A matchup not all played yet is not judged."""
+    rows = {(t.team, w.week): w for t in card.teams for w in t.weeks}
+    lost: set[tuple[int, int]] = set()
+    for game in schedule.games:
+        weeks = weeks_of(matchup_weeks, game.week)
+        for team, rival in ((game.home, game.away), (game.away, game.home)):
+            mine = [rows.get((team, w)) for w in weeks]
+            theirs = [rows.get((rival, w)) for w in weeks]
+            played = [r for r in mine if r is not None]
+            other = [r for r in theirs if r is not None]
+            if len(played) < len(weeks) or len(other) < len(weeks):
+                continue
+            score = sum(r.actual for r in other)
+            if sum(r.actual for r in played) < score < sum(r.best for r in played):
+                lost.add((team, max(played, key=lambda r: (r.regret, -r.week)).week))
+    teams = tuple(
+        TeamRegret(t.team, tuple(replace(w, lost_win=(t.team, w.week) in lost) for w in t.weeks))
+        for t in card.teams
+    )
+    blunders = tuple(replace(b, lost_win=(b.team, b.week) in lost) for b in card.blunders)
+    return replace(card, teams=teams, blunders=blunders)
 
 
 def lineup_regret(

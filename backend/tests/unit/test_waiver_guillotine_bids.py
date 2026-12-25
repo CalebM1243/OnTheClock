@@ -215,9 +215,12 @@ def test_a_free_player_who_has_played_counts_from_next_week() -> None:
 def test_the_page_knows_which_games_have_kicked_off(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(WeekLines, "started", lambda self, team, now: team is not None)
     read = datetime(2026, 12, 22, tzinfo=UTC)
-    advice = league_advice(_full_league(), read, WeekLines(games={}, read_at=read), read)
+    raw = _full_league().model_dump(by_alias=True)
+    raw["lineupSlotCounts"][20] += 1  # a spare spot: everyone held has played and is locked
+    snapshot = EspnWaiverSnapshot.model_validate(raw)
+    advice = league_advice(snapshot, read, WeekLines(games={}, read_at=read), read)
     assert advice.moves
-    assert all(m.from_next_week for m in advice.moves)
+    assert all(m.from_next_week and m.drop is None for m in advice.moves)
 
 
 def test_a_later_drop_never_counts_on_an_earlier_claim() -> None:

@@ -104,10 +104,30 @@ def is_owner(request: Request) -> bool:
     caller = getattr(request.state, "caller", None)
     if not isinstance(caller, Caller):
         return False
-    if caller.account is None:
-        return True
-    admins: frozenset[str] = request.app.state.settings.admin_email_set
-    return caller.account.email in admins
+    return caller_is_owner(caller, request.app.state.settings.admin_email_set)
+
+
+def caller_is_owner(caller: Caller, admins: frozenset[str]) -> bool:
+    """:func:`is_owner` for a caller already known (a live channel's)."""
+    return caller.account is None or caller.account.email in admins
+
+
+CONNECTOR_SCOPE_KEY = "ontheclock.connector.grant"
+"""The ASGI scope key through which the connector's tools call this app as an account
+(:mod:`ontheclock.connector.inproc`). A scope is built by the web server or by our own
+code, never from anything a client sends (a header, query or body cannot set a key
+of it), and only a :class:`ConnectorGrant` instance counts."""
+
+
+class ConnectorGrant:
+    """Who a call made from inside this process is for. Only
+    :mod:`ontheclock.connector.inproc` makes one, for a request that has already been
+    checked (token, account, route list)."""
+
+    __slots__ = ("caller",)
+
+    def __init__(self, caller: Caller) -> None:
+        self.caller = caller
 
 
 def may_read_owned(owner: object | None, caller: Caller) -> bool:
@@ -233,6 +253,10 @@ def require_token(request: Request) -> None:
     """FastAPI dependency: let in only a caller with a right key (see :class:`Gate`),
     or the session cookie of a signed-in browser (:func:`cookie_session`). Records who
     it is for the per-client limits."""
+    grant = request.scope.get(CONNECTOR_SCOPE_KEY)
+    if isinstance(grant, ConnectorGrant):
+        request.state.caller = grant.caller
+        return
     gate: Gate = request.app.state.gate
     verdict = gate.check(bearer(request) or cookie_session(request), _address(request))
     if not isinstance(verdict, Caller):

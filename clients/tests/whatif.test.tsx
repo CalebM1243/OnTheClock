@@ -139,18 +139,21 @@ describe("what a trade changed", () => {
 });
 
 describe("the what-if table", () => {
+  const leader = (): string =>
+    document.querySelector(".otl-teams > li .otl-team-name")?.textContent ?? "";
+
   it("toggles trades and shows the change against the real record", () => {
     render(<WhatIf whatif={WHATIF} names={{ "1": "Little Lambs" }} />);
-    expect(screen.getByText(/1\. Little Lambs/)).toBeTruthy();
+    expect(leader()).toContain("Little Lambs");
     const box = screen.getByRole<HTMLInputElement>("checkbox");
     expect(box.checked).toBe(true);
     expect(screen.getAllByText(/Changed wins for/).length).toBe(1);
     fireEvent.click(box);
     expect(box.checked).toBe(false);
-    expect(screen.getByText(/1\. Team 2/)).toBeTruthy();
+    expect(leader()).toContain("Team 2");
     expect(screen.getByText("In (was out)")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "All trades (real)" }));
-    expect(screen.getByText(/1\. Little Lambs/)).toBeTruthy();
+    expect(leader()).toContain("Little Lambs");
     expect(screen.queryByText(/inferred from roster moves/)).toBeNull();
     expect(screen.getByText(/estimates rather than reproduces/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "No trades" }));
