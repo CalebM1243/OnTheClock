@@ -121,6 +121,18 @@ async function top(browser, base, scheme) {
         // Trades opens with a sentence of its own, not a card.
         if (name !== "Trades") check(now.card > 0 && now.card <= 135, `card by 135 px, ${seen}`);
     }
+    // Beside the mark stands the league's name, not ours, and it is the button that switches.
+    const top = await page.evaluate(() => {
+        const box = (el) => el.getBoundingClientRect();
+        const pick = document.querySelector(".otl-headpick");
+        const ours = box(document.querySelector(".ots-header .ots-brand")).width;
+        const gap = box(pick).left - box(document.querySelector(".ots-header svg")).right;
+        return { ours, gap, name: pick.querySelector("span").dataset.name };
+    });
+    check(
+        top.ours <= 1 && top.gap >= 0 && top.gap < 16 && top.name !== "",
+        `${scheme}: the header says the league (${JSON.stringify(top)})`,
+    );
     // A 404 would say that the league is gone, which takes the page's place.
     await page.route("**/playoff-odds*", (route) => route.fulfill({ status: 503, body: "" }));
     await page.getByRole("button", { name: /Playoff odds/ }).click();

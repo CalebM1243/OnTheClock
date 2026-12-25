@@ -140,3 +140,36 @@ describe("the phone's bar", () => {
     expect(at(path).querySelector('[aria-current="page"]')).toBeNull();
   });
 });
+
+describe("an upright phone's header", () => {
+  const drawn = (page: Parameters<typeof PageHeader>[0]["page"], heading?: string | null) => {
+    render(<PageHeader page={page} {...(heading === undefined ? {} : { heading })} />);
+    const header = document.querySelector(".ots-header");
+    const found = {
+      here:
+        header?.hasAttribute("data-here") === true
+          ? (header.querySelector(".ots-here")?.textContent ?? "")
+          : null,
+      said: document.querySelector(".ots-title")?.hasAttribute("data-said"),
+    };
+    cleanup();
+    return found;
+  };
+
+  it("names the section, and the page isn't named again where the header or the row does", () => {
+    expect(drawn("practice")).toEqual({ here: "Prep", said: true });
+    expect(drawn("panel", "Draft")).toEqual({ here: "Draft", said: true });
+    expect(drawn("stats")).toEqual({ here: "Results", said: true });
+    expect(drawn("account", "Account")).toEqual({ here: "Account", said: true });
+    expect(drawn("strategies", "Which draft strategies work?")).toEqual({
+      here: "Results",
+      said: false,
+    });
+  });
+
+  it("leaves the League page's place to its league, and other pages keep our name", () => {
+    expect(drawn("league", null).here).toBe("");
+    expect(drawn(null, "Get the Chrome extension")).toEqual({ here: null, said: false });
+    expect(drawn("guide", null).here).toBeNull();
+  });
+});

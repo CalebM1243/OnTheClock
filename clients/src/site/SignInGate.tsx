@@ -7,7 +7,7 @@ import { useEffect } from "preact/hooks";
 import { SiteFooter } from "../ui/SiteNav";
 import { useProbeState } from "./account-probe";
 import { KeyForm } from "./KeyForm";
-import { PageHeader } from "./PageHeader";
+import { PageHeader, saidAbove } from "./PageHeader";
 import { PageTitle } from "./PageTitle";
 import { Skeleton } from "./Skeleton";
 
@@ -83,7 +83,7 @@ export function SignInPage(props: {
   return (
     <div class="ots-frame">
       <PageHeader page={props.page} heading={null} />
-      <PageTitle>{title}</PageTitle>
+      <PageTitle said={saidAbove(props.page, title)}>{title}</PageTitle>
       {props.note !== undefined && (
         <p class="ots-status" role="status">
           {props.note}

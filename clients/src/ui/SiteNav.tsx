@@ -109,6 +109,8 @@ export function sectionOf(page: SitePage | null): SiteSection | null {
 
 /** A phone on its side: little height for anything over the page. */
 export const SIDEWAYS = "(min-width: 641px) and (max-height: 450px)";
+/** A phone held upright: what the header and the tabs say isn't drawn again as a title. */
+export const UPRIGHT = "(max-width: 640px), (max-width: 720px) and (min-height: 451px)";
 /** A phone: narrow, or a touch screen on its side. */
 const PHONE = "(max-width: 720px), (max-height: 450px) and (pointer: coarse)";
 /** A narrow page with little height and a mouse: a computer zoomed far in. */
@@ -128,7 +130,14 @@ export const SITE_NAV_CSS = `
 .ot-sitenav a:hover { color: var(--ot-text, #f8f1e6); background: var(--ot-raised, #33251f); }
 .ot-sitenav a[aria-current="page"] { color: var(--ot-text, #f8f1e6); background: var(--ot-raised, #33251f); font-weight: 650; box-shadow: inset 0 -2px 0 var(--ot-accent-mark, #ffb224); }
 .ot-sitenav a:focus-visible, .ot-bar a:focus-visible { outline: 2px solid var(--ot-focus, #9cc4ff); outline-offset: -2px; }
-.ot-bar, .ot-sitefoot a.ot-sitefoot-phone { display: none; }
+.ot-bar, .ot-sitefoot a.ot-sitefoot-phone, .ots-here { display: none; }
+/* An upright phone, someone who already uses the app (data-known, theme-init.js): the header
+   says where you are beside the mark, not our name, and the page doesn't say it again. */
+@media ${UPRIGHT} {
+  :root[data-known] :is(.ots-header[data-here] .ots-brand, .ots-title[data-said]:not(:has(p)), .ots-title[data-said] h1) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  :root[data-known] .ots-title[data-said] p { margin-top: 0; }
+  :root[data-known] .ots-here { display: block; font: 700 min(var(--ot-text-title), 12vw)/1 var(--ot-font-head); color: var(--ot-text); white-space: nowrap; }
+}
 @media ${PHONE} {
   .ot-sitenav { display: none; }
   footer.ot-sitefoot { display: grid; grid-template-columns: repeat(2, minmax(0, 200px)); justify-content: center; gap: 0 var(--ot-space-3, 12px); }

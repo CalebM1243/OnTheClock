@@ -47,6 +47,12 @@ Keepers                                        <- the one h1, 32 px
 For leagues where you keep players.            <- at most one line
 ```
 
+On an upright phone, for someone who already uses the app (`data-known`, theme-init.js), the
+header says where you are beside the mark, not our name: the league's name on the League page
+(a button that switches leagues), else the section (`hereOf`). A title that the header or the
+row of links already says is then only there to be heard (`saidAbove`). First-time visitors,
+the Guide and a computer keep the whole name.
+
 A page hands its title and line to `PageHeader`; only the League page, which sets its title
 beside the league's name, draws `PageTitle` itself. Guide, Privacy and Terms copy the same
 top in plain HTML, use only sizes from the scale, and have a 12 px side margin on a phone.
