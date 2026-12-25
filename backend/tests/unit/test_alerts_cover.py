@@ -5,6 +5,7 @@ only when such a spot exists."""
 from __future__ import annotations
 
 from collections.abc import Iterator
+from dataclasses import replace
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -485,3 +486,29 @@ def test_a_late_out_with_a_free_player_gets_the_third_message() -> None:
     assert alert.lines[0].startswith(STUCK)
     assert "Now" in alert.lines[0]
     assert alert.told.count == 3
+
+
+def test_after_both_alerts_a_late_out_nobody_can_replace_is_looked_up_twice(
+    store: PushStore,
+) -> None:
+    world = Sunday(store, slate(BUF=EARLY, MIA=EARLY), EARLY - timedelta(minutes=80))
+    squad = [
+        player("A", "BUF", 12.0, "Out"),
+        player("B", "MIA", 8.4),
+        player("C", "BUF", 11.0),
+        player("D", "MIA", 7.0),
+        player("E", "BUF", 10.0),
+    ]
+    world.watch("1", Read(week(list(squad), ["A", "C", "E"])))
+    world.waivers["1"] = WaiverRead(tab(Add.CLAIM))
+    world.run_to(world.now)
+    squad[2] = replace(squad[2], injury="Out")
+    world.reads["1"] = Read(week(list(squad), ["A", "C", "E"]))
+    world.run_to(world.now)
+    assert len(world.sent) == 2
+    before = len(world.waivers_asked)
+    squad[4] = replace(squad[4], injury="Out")
+    world.reads["1"] = Read(week(list(squad), ["A", "C", "E"]))
+    world.run_to(EARLY)
+    assert len(world.sent) == 2
+    assert len(world.waivers_asked) == before + 2
