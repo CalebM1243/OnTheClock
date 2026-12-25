@@ -9,6 +9,9 @@
  */
 import { useEffect, useState } from "preact/hooks";
 
+import { browserStore } from "./browser-store";
+import { noteSignedIn, ranOut, wasSignedIn } from "./signed-in-note";
+
 export interface AccountProbe {
   /** The server offers Sign in with Google. */
   readonly google: boolean;
@@ -35,11 +38,21 @@ type ProbeFetch = (url: string, init: RequestInit) => Promise<Response>;
 let pending: Promise<AccountProbe | null> | null = null;
 /** The last answer, so that a part of the page drawn later starts from it. */
 let last: AccountProbe | null | undefined;
+/** The parts of the page drawn from the answer, told when it is asked again. */
+const drawn = new Set<(found: AccountProbe) => void>();
+/** The server says nobody is signed in where this browser was: the sign-in ran out. */
+let ended = false;
+
+/** Whether to say the sign-in ran out, rather than greet a stranger. */
+export function signInEnded(): boolean {
+  return ended;
+}
 
 /** Forget the answer so the next ask goes to the server (tests, and after a failure). */
 export function forgetAccountProbe(): void {
   pending = null;
   last = undefined;
+  ended = false;
 }
 
 async function ask(fetchFn: ProbeFetch, timeoutMs: number): Promise<AccountProbe | null> {
@@ -84,11 +97,25 @@ export function probeAccount(
   if (fetchFn === undefined) return Promise.resolve(null);
   const asked = ask(fetchFn, timeoutMs).then((found) => {
     if (found === null && pending === asked) pending = null;
-    if (found !== null && pending === asked) last = found;
+    if (found !== null && pending === asked) {
+      last = found;
+      const store = browserStore();
+      ended = !found.signedIn && (wasSignedIn(store) || ranOut(store));
+      noteSignedIn(store, found.signedIn);
+      for (const tell of drawn) tell(found);
+    }
     return found;
   });
   pending = asked;
   return asked;
+}
+
+/** A new ask, for a page the server turned away after saying someone was signed in: the
+ * sign-in may have run out while the page was open. One at a time. */
+export function askAccountAgain(): Promise<AccountProbe | null> {
+  if (last !== undefined) pending = null;
+  last = undefined;
+  return probeAccount();
 }
 
 /** Start pages as if the server had already not said, so that nothing waits for it
@@ -106,8 +133,10 @@ export function useProbeState(): AccountProbe | null | undefined {
     void probeAccount().then((answer) => {
       if (live) setFound(answer);
     });
+    drawn.add(setFound);
     return () => {
       live = false;
+      drawn.delete(setFound);
     };
   }, []);
   return found;

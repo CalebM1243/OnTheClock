@@ -1,14 +1,15 @@
 /** The one screen a page shows someone who isn't signed in (#1304): its title, then one
  * card that says what signing in gets them, with the sign-in button (or the access key
  * field where the server has no Google sign-in). Nothing else of the page is drawn. */
-import type { JSX } from "preact";
+import type { ComponentChildren, JSX } from "preact";
 import { useEffect } from "preact/hooks";
 
 import { SiteFooter } from "../ui/SiteNav";
-import { useProbeState } from "./account-probe";
-import { KeyForm } from "./KeyForm";
+import { askAccountAgain, signInEnded, useProbeState, type Signup } from "./account-probe";
+import { EndedWords, KeyForm } from "./KeyForm";
 import { PageHeader } from "./PageHeader";
 import { PageTitle } from "./PageTitle";
+import { keepReturn, returnTab } from "./return-tab";
 import { Skeleton } from "./Skeleton";
 
 /** Whether to draw `SignInPage` in place of the page: the server asked for a key, Google
@@ -68,6 +69,21 @@ function Door(): JSX.Element {
   );
 }
 
+/** What signing in gets, and who can: not said to someone whose sign-in just ran out. */
+function Offer(props: {
+  readonly sentence: string;
+  readonly signup: Signup | undefined;
+}): JSX.Element {
+  return (
+    <>
+      {props.sentence !== "" && <p>{props.sentence}</p>}
+      {props.signup !== undefined && props.signup !== "open" && (
+        <p>Handcuff is invite only for now.</p>
+      )}
+    </>
+  );
+}
+
 export function SignInPage(props: {
   readonly page: GatedPage;
   readonly wrongKey: boolean;
@@ -76,10 +92,23 @@ export function SignInPage(props: {
   readonly current?: string;
   /** What just happened, said above the card ("You're signed out."). */
   readonly note?: string;
+  /** What this browser keeps and can show signed out, under the card. */
+  readonly children?: ComponentChildren;
 }): JSX.Element {
   const [title, heading, sentence] = WORDS[props.page];
   const probe = useProbeState();
-  const signup = probe?.signup;
+  // This card shows only to someone just turned away: where the server last said signed in,
+  // the sign-in may have run out since.
+  useEffect(() => {
+    if (probe?.signedIn) void askAccountAgain();
+  }, [probe?.signedIn]);
+  // Said in place of what signing in gets: this person knows already.
+  const ended = props.note === undefined && probe?.signedIn === false && signInEnded();
+  // Google's way there and back loses the open League tab unless it is noted.
+  useEffect(() => {
+    if (props.page === "league") keepReturn(window);
+  }, [props.page]);
+  const trade = ended && props.page === "league" && returnTab(window) === "trade";
   return (
     <div class="ots-frame">
       <PageHeader page={props.page} heading={null} />
@@ -100,11 +129,15 @@ export function SignInPage(props: {
         <section class="ots-card ots-gate" aria-labelledby="ots-gate-title">
           <Door />
           <h2 id="ots-gate-title">{heading}</h2>
-          {sentence !== "" && <p>{sentence}</p>}
-          {signup !== undefined && signup !== "open" && <p>Handcuff is invite only for now.</p>}
+          {ended ? (
+            <EndedWords more={trade ? " Players picked for a trade need picking again." : ""} />
+          ) : (
+            <Offer sentence={sentence} signup={probe?.signup} />
+          )}
           <KeyForm bare wrongKey={props.wrongKey} onKey={props.onKey} />
         </section>
       )}
+      {props.children}
       <SiteFooter {...(props.current === undefined ? {} : { current: props.current })} />
     </div>
   );

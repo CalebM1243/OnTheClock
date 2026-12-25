@@ -5,6 +5,7 @@
  */
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import { clearSavedLeague } from "./saved-league";
+import { forgetSignedIn } from "./signed-in-note";
 
 /** Ask the server to end this browser's session (the cookie is HttpOnly: the page never
  * sees it). Throws when the server can't be reached; callers go on to `forgetOnDevice`. */
@@ -12,10 +13,12 @@ export async function endSession(): Promise<void> {
   await fetch("/auth/signout", { method: "POST", credentials: "same-origin" });
 }
 
-/** Forget what this browser kept for the person: the saved league and the access key. */
+/** Forget what this browser kept for the person: the saved league, the access key and
+ * the note that someone was signed in. */
 export function forgetOnDevice(store: TextStore): void {
   clearSavedLeague(store);
   saveRemembered(store, { ...loadRemembered(store), token: "" });
+  forgetSignedIn(store);
 }
 
 /** End the session, then forget on this device whatever the server said. Never throws. */

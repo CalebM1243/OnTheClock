@@ -9,6 +9,7 @@ import { useEffect, useRef } from "preact/hooks";
 import type { StartOut, TradeAnalysisOut, TradeSideOut } from "../core/api.gen";
 import { TeamDisc } from "../site/TeamDisc";
 import { More } from "./More";
+import { NeedsKey } from "./NeedsKey";
 import { Pic } from "./pics";
 import { plural } from "./plural";
 import { Figure, type Tone } from "./TeamRow";
@@ -30,12 +31,11 @@ export function Result(props: {
   useEffect(() => {
     shown.current?.scrollIntoView?.({ block: "nearest" });
   }, [result]);
+  if (result.kind === "needs-key") return <NeedsKey wrongKey={result.wrongKey} />;
   if (result.kind !== "ok") {
     return (
       <p class="otd-problem" role="alert">
-        {result.kind === "needs-key"
-          ? "Enter your access key on the Waivers tab first."
-          : result.message}
+        {result.message}
       </p>
     );
   }

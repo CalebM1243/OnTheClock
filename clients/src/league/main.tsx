@@ -13,6 +13,7 @@ import { START_CSS } from "./start.styles";
 import { LEAGUE_CSS } from "./styles";
 import { tabsCss } from "./tabs";
 import { browserStore } from "../site/browser-store";
+import { takeReturn } from "../site/return-tab";
 
 const host = document.getElementById("app");
 if (host !== null) {
@@ -24,6 +25,8 @@ if (host !== null) {
   const nav = document.createElement("style");
   nav.textContent = SITE_NAV_CSS;
   document.head.append(style, morePages, nav);
+  // Back from signing in: the tab that was open when the sign-in card came up.
+  takeReturn(window);
   const links = pageLinks(window, navigator.serviceWorker);
   const push = pushBrowser(window);
   render(

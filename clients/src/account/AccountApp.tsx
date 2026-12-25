@@ -20,6 +20,7 @@ import { PageHeader } from "../site/PageHeader";
 import { Loading } from "../league/Loading";
 import { clearSavedLeague } from "../site/saved-league";
 import { signOutHere } from "../site/sign-out";
+import { forgetSignedIn } from "../site/signed-in-note";
 import { EXTENSION_PAGE } from "../getext/load";
 import { GetExtension } from "../ui/GetExtension";
 import { SiteFooter } from "../ui/SiteNav";
@@ -85,6 +86,7 @@ export function AccountApp(props: AccountAppProps): JSX.Element {
     // The key no longer works anywhere: don't keep it on this device.
     saveRemembered(storage, { ...loadRemembered(storage), token: "" });
     clearSavedLeague(storage);
+    forgetSignedIn(storage);
     setToken("");
     setDeleted(result);
   };

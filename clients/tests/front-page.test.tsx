@@ -77,8 +77,9 @@ describe("who is a stranger", () => {
     const store = new Store();
     noteSignedIn(store, true);
     expect(isStranger(store, "")).toBe(false);
+    // A sign-in that ran out is not a stranger's browser: the page says it ended.
     noteSignedIn(store, false);
-    expect(isStranger(store, "")).toBe(true);
+    expect(isStranger(store, "")).toBe(false);
     store.fail = true;
     expect(() => noteSignedIn(store, true)).not.toThrow();
   });

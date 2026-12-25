@@ -347,7 +347,7 @@ describe("the league bar on the Keepers and Scouting pages", () => {
       target: { value: "me_1" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Fill in from Sleeper" }));
-    await screen.findByText(/You need an access key here/);
+    await screen.findByText(/Sign in to read your league/);
   }
 
   /** Both reads have answered: the note's one button is on the page. */
@@ -427,7 +427,7 @@ describe("the ESPN list in the league bar after a key is put in", () => {
     wantsKey = false;
     view.rerender(bar("k"));
     await screen.findByRole("button", { name: /Use ESPN league 111/ });
-    expect(screen.queryByText(/You need an access key here/)).toBeNull();
+    expect(screen.queryByText(/Sign in to read your league/)).toBeNull();
     expect(screen.queryByRole("link", { name: "Sign in with Google" })).toBeNull();
   });
 });

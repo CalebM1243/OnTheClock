@@ -7,6 +7,7 @@
  */
 import { Icon } from "../site/Icon";
 import { Problem } from "../site/Problem";
+import { NeedsKey } from "./NeedsKey";
 import { Stale } from "./Stale";
 import { PicturesFrom } from "./pics";
 import type { JSX } from "preact";
@@ -76,10 +77,8 @@ function TradeProblem(props: {
       </div>
     );
   }
-  const message =
-    props.problem.kind === "needs-key"
-      ? "Enter your access key on the Waivers tab first."
-      : props.problem.message;
+  if (props.problem.kind === "needs-key") return <NeedsKey wrongKey={props.problem.wrongKey} />;
+  const message = props.problem.message;
   if (props.problem.kind === "problem" && props.problem.waiting === true) {
     return <Stale message={message} />;
   }

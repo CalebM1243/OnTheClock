@@ -250,7 +250,7 @@ function DraftFields(props: LeagueBarProps & Setter) {
   );
 }
 
-const KEY_WORDS = "You need an access key here: put it in on the Account page.";
+const KEY_WORDS = "Sign in to read your league.";
 
 function failureWords(
   failure: { kind: "needs-key"; wrongKey: boolean } | { kind: "problem"; message: string },
@@ -274,7 +274,9 @@ function Said(props: { readonly message: string }): JSX.Element | null {
 
 /** The sign-in link, once the server says Google is on (asked only when a key is wanted). */
 function GoogleOffer(): JSX.Element | null {
-  if (useAccountProbe()?.google !== true) return null;
+  const google = useAccountProbe()?.google === true;
+  // Practice's own key form has the button: one button to a page.
+  if (!google || currentPath().startsWith("/app/practice/")) return null;
   const href = googleStartHref(currentPath());
   return (
     <BrowserFirst href={href}>
