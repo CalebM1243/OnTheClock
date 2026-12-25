@@ -405,6 +405,12 @@ describe("the Lineup tab's words", () => {
       "Games have started",
     );
     expect(document.body.textContent).toContain("Games have started since ESPN was read (");
+    // Nothing had scored at the read: the same, in words that don't call them scores.
+    cleanup();
+    view({ ...LINEUP, live: { ...live, points: 0, opponentPoints: 0, known: false } });
+    const tag = document.querySelector(".otl-match .otl-stage [aria-hidden]");
+    expect(tag?.textContent).toMatch(/^Last read /);
+    expect(document.body.textContent).toContain("Games have started since ESPN was read (");
     vi.unstubAllGlobals();
   });
 

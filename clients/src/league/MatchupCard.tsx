@@ -419,14 +419,22 @@ function useMoved(lineup: LineupOut, bar: Bar, stage: Stage): Moved | null {
   return bar.best > bar.now ? null : found;
 }
 
-/** "Scores from Sun 11:22 AM" once games have begun or ended since ESPN was read, and the
- * whole sentence for it; `null` while the scores are current. */
+/** The tag's few words. With no score known the card's big numbers are projections, so they
+ * aren't called scores. */
+function oldWords(known: boolean, read: string): string {
+  if (read === "") return known ? "Older scores" : "Older read";
+  return known ? `Scores from ${read}` : `Last read ${read}`;
+}
+
+/** Once games have begun or ended since ESPN was read: "Scores from Sun 11:22 AM", or "Last
+ * read Sat 7:20 PM" when nobody had scored by then, and the whole sentence for it; `null` while
+ * the scores are current. */
 export function oldScores(lineup: LineupOut): { words: string; said: string } | null {
   const { live } = lineup;
-  if (stageOf(lineup) !== "read" || !live || (!live.unscored && !live.ended)) return null;
+  if (!live || (!live.unscored && !live.ended) || stageOf(lineup) === "final") return null;
   const read = live.asOf === null ? "" : dayAndTime(live.asOf);
   return {
-    words: read === "" ? "Older scores" : `Scores from ${read}`,
+    words: oldWords(live.known, read),
     said:
       `Games have ${live.unscored ? "started" : "ended"} since ESPN was read` +
       `${read === "" ? "" : ` (${read})`}, so ${live.unscored ? "their" : "their final"} scores ` +
@@ -571,7 +579,12 @@ export function MatchupCard(props: {
       />
       {stage !== "final" && <ChanceBar bar={bar} solo={Boolean(lineup.survive)} moved={moved} />}
       {standing !== null && <p class="otl-standing">{standing}</p>}
-      {left !== "" && <p class="otl-note otl-left">{left}</p>}
+      {left !== "" && (
+        // Names take the card's width, with the link under them.
+        <p class="otl-note otl-left" data-names={/still to play/i.test(left) || undefined}>
+          {left}
+        </p>
+      )}
       {gap !== "" && <p class="otl-note">{gap}</p>}
       {props.scope !== undefined && props.scope !== "" && <p class="otl-note">{props.scope}</p>}
       {props.children}

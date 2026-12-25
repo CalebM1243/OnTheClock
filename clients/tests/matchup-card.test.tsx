@@ -505,6 +505,13 @@ describe("an older ESPN read on a phone (#1716)", () => {
     expect(document.querySelector(".otl-match p.otl-note:not(.otl-left)")).toBeNull();
   });
 
+  it("says it before anything had scored at the read, without calling them scores", () => {
+    card({ ...stale, live: { ...stale.live!, points: 0, opponentPoints: 0, known: false } });
+    const tag = document.querySelector(".otl-stage")!;
+    expect(tag.querySelector("[aria-hidden]")?.textContent).toMatch(/^Last read \w/);
+    expect(tag.querySelector(".ot-sr")?.textContent).toContain("Games have started since");
+  });
+
   it("says older scores without a time", () => {
     card({ ...stale, live: { ...stale.live!, asOf: null } });
     expect(document.querySelector(".otl-stage [aria-hidden]")?.textContent).toBe("Older scores");
