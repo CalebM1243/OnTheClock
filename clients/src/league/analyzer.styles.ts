@@ -63,6 +63,7 @@ export const ANALYZER_CSS = `
 .otl-analyzer:has(input[type="search"]:focus) .otl-analyze-bar { position: static; }
 @media (min-width: 700px) { .otl-analyze-bar .ot-btn { width: 320px; } }
 .otl-verdict { display: flex; align-items: center; gap: var(--ot-space-3); }
+.otl-without { display: flex; justify-content: space-between; align-items: center; gap: var(--ot-space-3); }
 .otl-verdict strong { font-family: var(--ot-font-head); font-size: var(--ot-text-xl); line-height: 1.15; }
 .otl-verdict .otl-side-words { gap: var(--ot-space-2); }
 .ots-frame .otl-verdict .otl-fig-num { font-size: var(--ot-text-display); }

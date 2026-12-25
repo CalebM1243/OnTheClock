@@ -15,6 +15,17 @@ finished week. The answer has `finishedWeeks` (the weeks that can be asked for).
 A week that is not finished, or in which nothing was scored, answers **409** with the
 reason, never a half-told week. An ESPN league the extension has not read answers 404.
 
+`lastWeek` (issue #1475) says how the asking person's own newest week ended, from the end of
+its games until the next week's first kickoff. In a guillotine league `gotThrough` says
+instead that they are still in, once the platform marks someone else out (issue #1628;
+Sleeper only, ESPN sends no marks yet). Their team comes from `user=` (Sleeper) or their
+kept waivers read (ESPN). Both are `null` when it isn't certain.
+
+This week asks `GET /api/v1/sleeper/leagues/{league_id}/last-week?user=` instead: the same
+two fields, read from that week alone (a few calls, not the whole season's). An ESPN league's
+story is at hand and costs no call. An ESPN league with two-week matchups has no story, so it
+is never told a half result.
+
 ## What a finished week is
 
 * **Sleeper:** (`finished_week`) the NFL state's current week is still being played, so the last finished

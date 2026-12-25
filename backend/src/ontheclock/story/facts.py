@@ -338,6 +338,19 @@ def _chop(
     return gone, len(alive) if gone else None, champion, finishes
 
 
+def chop_of(
+    week: int,
+    scores: dict[int, float],
+    label: Mapping[int, str],
+    knockout: Knockout,
+) -> tuple[tuple[ChopTeam, ...], bool, dict[int, float]]:
+    """``(out this week, the league is decided, the scores of those who played it)``, by the
+    rules of the week's facts, for a read of that week alone."""
+    playing = _still_in(scores, week, knockout)
+    gone, _, champion, finishes = _chop(week, playing, label, knockout)
+    return gone, champion is not None or bool(finishes), playing
+
+
 def _finishes(
     week: int,
     alive: set[int],

@@ -1112,6 +1112,7 @@ describe("buildView: the player on the block", () => {
       headline: "Bid up to $60",
       detail: "Worth $60 to you · likely to go for $48",
       bidUpTo: 60,
+      stranger: "A player not on our list",
       bid: 10,
       likelyPrice: 48,
     });
@@ -1249,6 +1250,96 @@ describe("buildView: the player on the block", () => {
     expect(onBlock(up({ playerId: "zz", bid: 1 }, { ...base, live }))).toMatchObject({
       headline: "Bid up to $3 at most",
       bidUpTo: 3,
+    });
+  });
+
+  describe("a player with no row, from a server that sends rows", () => {
+    const spots = { QB: 1, DB: 1, IDP_FLEX: 1, BN: 2 };
+    function card(
+      onBlockRow: unknown,
+      lead: boolean,
+      slots: Record<string, number>,
+      open: Record<string, number>,
+    ) {
+      const base = auctionState({ onBlock: onBlockRow });
+      const live = structuredClone(base.live!) as any;
+      Object.assign(live.snapshot.context.roster.slots, slots);
+      for (const team of live.snapshot.teams) team.openSlots = open;
+      const news = up({ playerId: "zz", bid: 3, bidderSlot: lead ? 7 : 1 }, { ...base, live });
+      return onBlock(news)!;
+    }
+    const none = { verdict: "letGo", bidUpTo: null };
+
+    it("says it is working out his price while the row is another player's", () => {
+      const other = auctionOption("yy", 7, 16);
+      expect(card(other, false, {}, {})).toMatchObject({
+        ...none,
+        headline: "Working out his price…",
+        detail: "",
+      });
+      expect(card(other, true, {}, {})).toMatchObject({
+        headline: "You lead at $3",
+        detail: "Working out his price…",
+        bidUpTo: null,
+      });
+    });
+
+    it("says a league with defenders doesn't rate him, and what is still needed", () => {
+      expect(card(null, false, spots, { DB: 1, IDP_FLEX: 1 })).toMatchObject({
+        ...none,
+        stranger: "A player we don't rate",
+        headline: "No number for him",
+        detail: "We don't rate defenders. You still need a DB and an IDP.",
+      });
+      expect(card(null, true, spots, { DB: 2 })).toMatchObject({
+        headline: "You lead at $3",
+        detail: "No number for him. We don't rate defenders. You still need 2 DBs.",
+      });
+      expect(card(null, false, spots, { QB: 1 }).detail).toBe(
+        "We don't rate defenders. Your defender spots are full.",
+      );
+    });
+
+    it("keeps the usual words in any other league", () => {
+      expect(card(null, true, {}, {})).toMatchObject({
+        stranger: "A player not on our list",
+        headline: "You lead at $3",
+        detail: "No number for him. No projection for him, or it is still being worked out",
+      });
+    });
+
+    it("never says what he is worth or how high to bid", () => {
+      for (const row of [null, auctionOption("yy", 7, 16)]) {
+        for (const lead of [false, true]) {
+          for (const [slots, open] of [
+            [spots, { DB: 1 }],
+            [spots, {}],
+            [{}, { QB: 1 }],
+          ] as const) {
+            const said = card(row, lead, slots, open);
+            expect(`${said.headline} ${said.detail}`).not.toMatch(
+              /Worth|[Bb]id up to|adds nothing/,
+            );
+          }
+        }
+      }
+    });
+
+    it("says whom to put up once only defender spots are left", () => {
+      const options = [auctionOption("a1", 0, 1)];
+      const base = auctionState({ options, nominate: [] });
+      const live = structuredClone(base.live!) as any;
+      Object.assign(live.snapshot.context.roster.slots, spots);
+      for (const team of live.snapshot.teams) {
+        team.openSlots = { DB: 1, IDP_FLEX: 1 };
+        team.rosterSpotsLeft = 2;
+      }
+      const words = (state: DraftState) => buildView(state, 7, NOW).advice.auction!.putUpWords;
+      expect(words({ ...base, live })).toBe(
+        "Put up a defender you want: you still need a DB and an IDP.",
+      );
+      for (const team of live.snapshot.teams) team.rosterSpotsLeft = 4;
+      expect(words({ ...base, live })).toBeNull();
     });
   });
 

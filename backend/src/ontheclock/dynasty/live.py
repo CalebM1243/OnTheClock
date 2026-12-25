@@ -81,6 +81,11 @@ def is_rookie(row: SleeperStatRow, season: int) -> bool:
     return rookie_season(row) == season
 
 
+def rookie_keys(rows: Iterable[SleeperStatRow], season: int) -> set[str]:
+    """The player keys (``sleeper:<id>``) of ``season``'s rookies among ``rows``."""
+    return {f"{Platform.SLEEPER.value}:{row.player_id}" for row in rows if is_rookie(row, season)}
+
+
 def pool_baselines(
     baselines: Sequence[Baseline],
     rows: Iterable[SleeperStatRow],
@@ -91,9 +96,7 @@ def pool_baselines(
     name players ``sleeper:<id>``, as the rows' ids do without the prefix."""
     if pool is PlayerPool.ALL:
         return list(baselines)
-    rookies = {
-        f"{Platform.SLEEPER.value}:{row.player_id}" for row in rows if is_rookie(row, season)
-    }
+    rookies = rookie_keys(rows, season)
     want_rookies = pool is PlayerPool.ROOKIES
     return [b for b in baselines if (b.player_id in rookies) == want_rookies]
 

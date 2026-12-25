@@ -18,13 +18,15 @@ import {
   GROUPS,
   headline,
   reach,
-  interval,
+  playoffsSaid,
+  pointsSaid,
+  said,
   shown,
   StrategiesPage,
-  tenth,
   seen,
+  teamsTested,
+  testedHow,
   SEEN_TEXT,
-  VERDICT_TEXT,
 } from "../src/strategies/StrategiesPage";
 
 afterEach(cleanup);
@@ -63,16 +65,39 @@ function server(open = false) {
   return { calls, fetch };
 }
 
-describe("formatting", () => {
-  it("signs every effect to one place", () => {
-    expect(tenth(18.7)).toBe("+18.7");
-    expect(tenth(-0.6)).toBe("-0.6");
-    expect(tenth(0)).toBe("+0.0");
-    expect(interval({ value: 1, low: -2, high: 3.25 })).toBe("+1.0 [-2.0, +3.3]");
+describe("a result in words", () => {
+  const points = (value: number, low: number, high: number): string =>
+    said({ value, low, high }, "points", "worse", "better");
+
+  it("keeps the range beside it: above zero, below it, and across it", () => {
+    expect(points(19, 9.7, 28.6)).toBe("19.0 points better (9.7 to 28.6)");
+    expect(points(-100.5, -113, -88.4)).toBe("100.5 points worse (88.4 to 113.0)");
+    expect(points(0.6, -5.5, 6.5)).toBe("0.6 points better (5.5 worse to 6.5 better)");
+    expect(points(-0.6, -6.5, 5.5)).toBe("0.6 points worse (6.5 worse to 5.5 better)");
   });
 
-  it("has words for every verdict", () => {
-    for (const s of PAGE.strategies) expect(VERDICT_TEXT[s.verdict]).toBeTruthy();
+  it("says a range that ends at zero, and a gap of nothing, without a wrong side", () => {
+    expect(points(3, 0.04, 6)).toBe("3.0 points better (0.0 to 6.0)");
+    expect(points(-3, -6, -0.04)).toBe("3.0 points worse (0.0 to 6.0)");
+    expect(points(0.04, -0.3, 0.3)).toBe("No difference (0.3 worse to 0.3 better)");
+  });
+
+  it("says playoffs as how often, of 100", () => {
+    const [first] = strategy("a", "helps").results;
+    const less = { ...first!, playoffs: { value: -19.6, low: -22.2, high: -17.1 } };
+    expect(playoffsSaid(less)).toBe("19.6 points of 100 less often (17.1 to 22.2)");
+  });
+
+  it("drops the issue number from how a strategy was tested", () => {
+    expect(testedHow("Issue #306: measured on every roster")).toBe("Measured on every roster");
+    expect(testedHow("Measured in the auction test.")).toBe("Measured in the auction test.");
+  });
+
+  it("counts the teams behind a season's figures", () => {
+    const [one, two] = [strategy("a", "helps"), strategy("b", "hurts", [1])];
+    expect(teamsTested([one, two])).toBe("600 teams");
+    const small = { ...two, results: two.results.map((r) => ({ ...r, seats: 472 })) };
+    expect(teamsTested([one, small])).toBe("472 to 600 teams");
   });
 });
 
@@ -207,11 +232,11 @@ describe("the headline", () => {
   });
 
   it("rounds a gap of nothing to a plain 0, with no sign", () => {
-    expect(plain(0.1)).toBe("0");
-    expect(plain(-0.4)).toBe("0");
-    expect(plain(-0.6)).toBe("−1");
-    expect(effects(strategy("z", "noise", [-0.4, 0.1]))).toBe("0 and 0 points a season");
-    expect(effects(strategy("z", "noise", [-1.2, 0.2]))).toBe("−1 and 0 points a season");
+    expect(plain(0.04)).toBe("0");
+    expect(plain(-0.04)).toBe("0");
+    expect(plain(-0.6)).toBe("−0.6");
+    expect(effects(strategy("z", "noise", [-0.04, 0.01]))).toBe("0 and 0 points a season");
+    expect(effects(strategy("z", "noise", [-1.2, 0.02]))).toBe("−1.2 and 0 points a season");
   });
 
   it("says 2026 is not a whole season", () => {
@@ -242,21 +267,30 @@ describe("the page", () => {
   it("reaches every strategy and every number on the data file", () => {
     render(<StrategiesPage page={PAGE} />);
     for (const s of PAGE.strategies) {
-      const row = document.getElementById(`otg-${s.id}`) as HTMLElement;
+      const row = document.getElementById(s.id)?.closest("details") as HTMLElement;
       expect(row, s.name).toBeTruthy();
       const text = row.textContent ?? "";
       expect(text).toContain(s.name);
       expect(text).toContain(s.rule);
       expect(text).toContain(s.finding);
-      if (typeof s.evidence === "string") expect(text).toContain(s.evidence);
+      if (typeof s.evidence === "string") expect(text).toContain(testedHow(s.evidence));
       expect(text).toContain(SEEN_TEXT[seen(s)]);
       for (const r of [...s.results, ...s.withOdds]) {
-        expect(text).toContain(interval(r.points));
-        expect(text).toContain(interval(r.playoffs));
+        expect(text).toContain(pointsSaid(r));
+        expect(text).toContain(playoffsSaid(r));
       }
     }
-    expect(document.body.textContent).toContain(PAGE.method);
+    const all = document.body.textContent ?? "";
+    expect(all).toContain(PAGE.method);
+    expect(all).not.toMatch(/\[|\(pp\)|Not measured|Leans|Issue #/);
     expect(document.querySelectorAll(".otg-row")).toHaveLength(PAGE.strategies.length);
+  });
+
+  it("ends the Draft handcuff row, and no other, with the way to the backups", () => {
+    render(<StrategiesPage page={PAGE} />);
+    const link = screen.getByRole("link", { name: "Who backs up your running back?" });
+    expect(link.getAttribute("href")).toBe("../handcuffs/");
+    expect(link.closest("details")?.querySelector("h4")?.id).toBe("handcuff");
   });
 
   it("groups strategies by verdict, each in one group only", () => {
@@ -266,21 +300,21 @@ describe("the page", () => {
       const title = group.querySelector("h3")?.textContent ?? "";
       verdictsIn.set(
         title,
-        [...group.querySelectorAll(".otg-row")].map((row) => row.id),
+        [...group.querySelectorAll(".otg-row h4")].map((row) => row.id),
       );
     }
     const all = [...verdictsIn.values()].flat();
-    expect(all.toSorted()).toEqual(PAGE.strategies.map((s) => `otg-${s.id}`).toSorted());
-    const hurts = PAGE.strategies.filter((s) => seen(s) === "hurts").map((s) => `otg-${s.id}`);
+    expect(all.toSorted()).toEqual(PAGE.strategies.map((s) => s.id).toSorted());
+    const hurts = PAGE.strategies.filter((s) => seen(s) === "hurts").map((s) => s.id);
     expect(verdictsIn.get(`Clearly hurts ${hurts.length}`)).toEqual(hurts);
     expect(hurts).toEqual(
-      ["otg-early-qb", "otg-zero-rb"].sort((x, y) => hurts.indexOf(x) - hurts.indexOf(y)),
+      ["early-qb", "zero-rb"].sort((x, y) => hurts.indexOf(x) - hurts.indexOf(y)),
     );
   });
 
   it("shows the answer and each strategy's effect, with the details closed", () => {
     render(<StrategiesPage page={pageOf(strategy("a", "helps", [39.2, 32.4]))} />);
-    expect(screen.getByText("+39 and +32 points a season")).toBeTruthy();
+    expect(screen.getByText("+39.2 and +32.4 points a season")).toBeTruthy();
     for (const details of document.querySelectorAll("details")) {
       expect(details.open).toBe(false);
     }
@@ -316,35 +350,60 @@ describe("the page", () => {
     expect(headline([strategy("a", "hurts", BIG)])).toMatch(/^No strategy clearly/);
   });
 
-  it("shows the verdict word on a row in the mixed group", () => {
-    render(<StrategiesPage page={pageOf(strategy("a", "leans-hurts"), strategy("b", "mixed"))} />);
-    const rows = [...document.querySelectorAll(".otg-row > summary")].map((e) => e.textContent);
-    expect(rows[0]).toContain("Leans hurts");
-    expect(rows[1]).toContain("Mixed");
+  it("has three tags for the maybes, and the headline counts what they show", () => {
+    const list = [
+      strategy("a", "leans-hurts"),
+      strategy("b", "mixed"),
+      strategy("c", "leans-helps"),
+      strategy("d", "helps"),
+      strategy("e", "hurts"),
+    ];
+    render(<StrategiesPage page={pageOf(...list)} />);
+    const tags = [...document.querySelectorAll(".otg-verdict")].map((e) => e.textContent);
+    expect(tags).toEqual(["Maybe hurts", "Mixed", "Maybe helps", "Maybe helps", "Maybe hurts"]);
+    expect(headline(list)).toMatch(/; two maybe did$/);
+  });
+
+  it("has a tag for every verdict", () => {
+    const tag = (verdict: Strategy["verdict"]): string =>
+      SEEN_TEXT[seen(strategy("a", verdict, BIG))];
+    expect(tag("helps")).toBe("Clearly helps");
+    expect(tag("hurts")).toBe("Clearly hurts");
+    expect(tag("leans-helps")).toBe("Maybe helps");
+    expect(tag("leans-hurts")).toBe("Maybe hurts");
+    expect(tag("mixed")).toBe("Mixed");
+    expect(tag("noise")).toBe("No clear effect");
+    expect(tag("too-small")).toBe("Too small to matter");
+    expect(tag("pending")).toBe("Waiting on data");
   });
 
   it("marks a strategy still waiting on data as pending, with no numbers", () => {
     render(<StrategiesPage page={pageOf(strategy("p", "pending", []))} />);
     expect(screen.getByText("Waiting on data", { selector: "h3" })).toBeTruthy();
     expect(effects(strategy("p", "pending", []))).toBe("Waiting on data");
-    expect(screen.queryByRole("table")).toBeNull();
+    expect(document.querySelector(".otg-seasons")).toBeNull();
   });
 
-  it("describes a strategy measured elsewhere without a table", () => {
+  it("opens a strategy tested another way on its finding, then how", () => {
     const elsewhere: Strategy = {
       ...strategy("e", "too-small", []),
       evidence: "Measured in the auction test.",
     };
     render(<StrategiesPage page={pageOf(elsewhere)} />);
-    expect(screen.getByText("Measured in the auction test.")).toBeTruthy();
-    expect(screen.queryByRole("table")).toBeNull();
-    expect(effects(elsewhere)).toBe("Not measured here");
+    const body = [...document.querySelectorAll(".otg-body p")].map((p) => p.textContent);
+    expect(body).toEqual([
+      "Finding e",
+      "How we tested it: Measured in the auction test.",
+      "The strategy: Rule e",
+    ]);
+    expect(document.querySelector(".otg-seasons")).toBeNull();
+    expect(effects(elsewhere)).toBe("Tested another way");
   });
 
   it("words one, two and three seasons of effects", () => {
-    expect(effects(strategy("a", "helps", [3]))).toBe("+3 points a season");
-    expect(effects(strategy("a", "helps", [3, -4]))).toBe("+3 and −4 points a season");
-    expect(effects(strategy("a", "helps", [3, -4, 0]))).toBe("+3, −4 and 0 points a season");
+    expect(effects(strategy("a", "helps", [3]))).toBe("+3.0 points a season");
+    expect(effects(strategy("a", "helps", [3, -4]))).toBe("+3.0 and −4.0 points a season");
+    expect(effects(strategy("a", "helps", [3, -4, 0]))).toBe("+3.0, −4.0 and 0 points a season");
   });
 
   it("groups cover every verdict exactly once", () => {
@@ -362,13 +421,13 @@ describe("StrategiesApp", () => {
     const input = await screen.findByLabelText("Access key");
     fireEvent.input(input, { target: { value: TOKEN } });
     fireEvent.submit(input.closest("form") as HTMLFormElement);
-    await waitFor(() => expect(screen.getByText("Draft strategies")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("Which draft strategies work?")).toBeTruthy());
     expect([...storage.data.values()].join("")).toContain(TOKEN);
   });
 
   it("shows the page with no key when the server is open", async () => {
     const { fetch } = server(true);
     render(<StrategiesApp serverUrl="https://otc.example" storage={new Store()} fetch={fetch} />);
-    await waitFor(() => expect(screen.getByText("Draft strategies")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("Which draft strategies work?")).toBeTruthy());
   });
 });

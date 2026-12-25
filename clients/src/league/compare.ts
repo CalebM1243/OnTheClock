@@ -39,6 +39,8 @@ function final(player: LineupPlayerOut): boolean {
 }
 
 function projected(player: LineupPlayerOut): string {
+  if (player.unrated === true)
+    return typeof player.scored === "number" ? `${points(player.scored)} scored` : "Not rated";
   if (final(player)) return `${points(player.scored ?? 0)}, final`;
   const all = points(shownPoints(player));
   return typeof player.scored === "number" ? `${points(player.scored)} so far, ${all} in all` : all;
@@ -57,7 +59,9 @@ function lower(player: LineupPlayerOut): string {
 
 /** `low` and `high`: 1 week in 10 he scores less, and 1 in 10 more. */
 function range(player: LineupPlayerOut): string {
-  return final(player) ? "" : `${player.low.toFixed(0)} to ${player.high.toFixed(0)} pts`;
+  return final(player) || player.unrated === true
+    ? ""
+    : `${player.low.toFixed(0)} to ${player.high.toFixed(0)} pts`;
 }
 
 function kickoff(player: LineupPlayerOut, time: CompareOptions["time"]): string {
