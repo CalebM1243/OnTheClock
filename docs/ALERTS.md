@@ -53,6 +53,13 @@ from 45 minutes before even when an alert for a starter who is out went out for 
 kickoff (+0.05 [+0.03, +0.07] a week for 0.01 more alerts a week, 2022-2025).
 If a league could not be
 read at all by 20 minutes before, you are told it wasn't checked. A guillotine team that is out gets nothing.
+An answer from Sleeper with something missing that is always there (no players in any roster,
+no points in the projections, nobody with an injury status) counts as not read, so nothing
+worked out from it is sent (`adapters/sleeper/whole.py`, issue #1664).
+So is a league that plays today in which no team has filled half its spots (not best ball):
+its lineups are missing, so nobody is told that a spot is empty. An ESPN read with something
+missing never becomes the league's read ([WAIVERS.md](WAIVERS.md), `waivers/espn_whole.py`):
+the alerts use the last whole one, or say that the lineup wasn't checked.
 
 ### Which league a line is about
 
@@ -151,7 +158,8 @@ already read of each league, so no league is read twice. Every league with "Aler
 before kickoff" ticked, or all leagues switched on, gets it, Sleeper and ESPN; all share
 one notification. ESPN messages
 end with the age of the last read. A guillotine team that is
-out gets nothing. A league that can't be read is tried again at each check until 8:30 PM,
+out gets nothing, nor does the winner once the league is decided, nor a team that is out of
+the playoffs and has no game that week (one with a consolation game does). A league that can't be read is tried again at each check until 8:30 PM,
 then skipped in silence.
 
 An ESPN league with no read from this NFL week (read last week, or never) gets one line
@@ -351,7 +359,8 @@ It never stays silent about a league it could not check:
 * a read of this week with no set lineup in it (an old copy of the extension): the same, once
   a week, but saying to update the extension, then open the league;
 * a league whose last scoring period is behind this NFL week gets nothing, whichever week it was
-  last read in (an ESPN league that ended in week 17 is silent in week 18);
+  last read in (an ESPN league that ended in week 17 is silent in week 18). The last week is
+  kept with the league, so this holds after the read itself expires (7 days);
 * Sleeper's news can't be had and the read is more than 15 minutes old: the same
   "wasn't checked" message as for Sleeper, 20 minutes before kickoff.
 

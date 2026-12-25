@@ -719,6 +719,9 @@ class Planned:
         self.week = week
         self.client = FakeClient({"settings": settings()})
 
+    def injuries_known(self, season: str, week: int) -> bool:
+        return True
+
     async def advice(self, *args: Any, **kwargs: Any) -> Any:
         from types import SimpleNamespace
 

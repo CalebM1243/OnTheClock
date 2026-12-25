@@ -6,7 +6,7 @@ import pytest
 from fastapi import FastAPI
 
 from ontheclock.adapters.espn.players import SleeperPlayer
-from ontheclock.api.listed import listed_players, with_names
+from ontheclock.api.listed import UNKNOWN_PLAYER, listed_players, with_names
 from ontheclock.api.trades import TradePlayerOut, TradeTeamOut
 from ontheclock.domain import Position
 
@@ -35,7 +35,7 @@ def test_only_a_player_shown_by_his_id_gets_a_name_and_club() -> None:
         ("Bobby Backer", "WAS"),
         ("Cut Player", None),
         ("Quin Back", None),
-        ("9", None),
+        (UNKNOWN_PLAYER, None),
     ]
     assert [(p.position, p.ros_points) for p in after.players] == [(None, 0.0)] * 4
     assert before.players[0].name == "4148"

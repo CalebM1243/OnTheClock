@@ -42,7 +42,6 @@ import ontheclock.main as server
 from ontheclock.adapters.ratelimit import Limiter
 from ontheclock.adapters.sleeper.client import SleeperClient
 from ontheclock.adapters.sleeper.seasons import GUILLOTINE_TYPE
-from ontheclock.adapters.sleeper.shared import SharedSleeperClient
 from ontheclock.config import Settings
 from ontheclock.domain.enums import RosterSlot
 from ontheclock.waivers.season_end import sleeper_over
@@ -802,8 +801,10 @@ def sleeper_through(recorder: Recorder, *, paced: bool) -> Iterator[None]:
     turn as usual unless not ``paced`` (a made-up Sleeper)."""
     original = server._sleeper_client
 
-    def client(settings: Settings, limit: Limiter, *, shared: bool = False) -> SleeperClient:
-        return (SharedSleeperClient if shared else SleeperClient)(
+    def client(
+        settings: Settings, limit: Limiter, kind: type[SleeperClient] = SleeperClient
+    ) -> SleeperClient:
+        return kind(
             base_url=settings.sleeper_base_url,
             projections_url=settings.sleeper_projections_url,
             backoff_seconds=settings.sleeper_retry_backoff_seconds,
