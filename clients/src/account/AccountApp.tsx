@@ -102,7 +102,8 @@ export function AccountApp(props: AccountAppProps): JSX.Element {
             loaded={loaded}
             alerts={alerts}
             onSignOut={signOut}
-            onOthers={() => signOutOthers(fetch, serverUrl, "")}
+            // Only a Google sign-in can: someone here with an access key isn't offered it.
+            onOthers={token === "" ? () => signOutOthers(fetch, serverUrl, "") : null}
             onKey={useKey}
             onRetry={() => setAttempt((n) => n + 1)}
             onDelete={(confirm) => deleteAccount(fetch, serverUrl, token, confirm)}
@@ -169,7 +170,7 @@ function Body(props: {
   readonly loaded: LoadedAccount | null;
   readonly alerts: LoadedAlerts | null;
   readonly onSignOut: () => void;
-  readonly onOthers: () => ReturnType<typeof signOutOthers>;
+  readonly onOthers: (() => ReturnType<typeof signOutOthers>) | null;
   readonly onKey: (key: string) => void;
   readonly onRetry: () => void;
   readonly onDelete: DeleteCall;
@@ -211,7 +212,7 @@ function Account(props: {
   readonly data: AccountDataOut;
   readonly alerts: LoadedAlerts | null;
   readonly onSignOut: () => void;
-  readonly onOthers: () => ReturnType<typeof signOutOthers>;
+  readonly onOthers: (() => ReturnType<typeof signOutOthers>) | null;
   readonly onDelete: DeleteCall;
   readonly onDeleted: (result: DeletedOut) => void;
   readonly shared: JSX.Element;
@@ -278,9 +279,11 @@ function phoneAlertsText(alerts: LoadedAlerts | null): string {
 function OnYourDevices(props: {
   readonly data: AccountDataOut;
   readonly alerts: LoadedAlerts | null;
-  readonly onOthers: () => ReturnType<typeof signOutOthers>;
+  readonly onOthers: (() => ReturnType<typeof signOutOthers>) | null;
 }): JSX.Element {
-  const signedIn = props.data.sessions.length;
+  // After the others are signed out, only this browser is left.
+  const [alone, setAlone] = useState(false);
+  const signedIn = alone ? 1 : props.data.sessions.length;
   return (
     <section class="ots-card" aria-labelledby="ota-devices">
       <h2 id="ota-devices">On your devices</h2>
@@ -301,7 +304,9 @@ function OnYourDevices(props: {
       <p class="ota-more">
         <a href={EXTENSION_PAGE}>Get the Chrome extension</a>
       </p>
-      <SignOutOthers onOthers={props.onOthers} />
+      {props.onOthers !== null && (
+        <SignOutOthers onOthers={props.onOthers} onDone={() => setAlone(true)} />
+      )}
       <p class="ots-meaning">
         On an iPhone, signing out in Safari also signs out the Home Screen app. Access keys and
         connected apps are separate: signing out doesn't change them.
@@ -312,7 +317,10 @@ function OnYourDevices(props: {
 
 /** "Sign out everywhere else": every other browser and extension, and alerts on every phone.
  * This browser stays signed in. */
-function SignOutOthers(props: { readonly onOthers: () => Promise<OthersSignedOut> }): JSX.Element {
+function SignOutOthers(props: {
+  readonly onOthers: () => Promise<OthersSignedOut>;
+  readonly onDone: () => void;
+}): JSX.Element {
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<OthersSignedOut | null>(null);
   const text =
@@ -338,6 +346,7 @@ function SignOutOthers(props: { readonly onOthers: () => Promise<OthersSignedOut
           void props.onOthers().then((done) => {
             setBusy(false);
             setResult(done);
+            if (done.kind === "done") props.onDone();
           });
         }}
       >

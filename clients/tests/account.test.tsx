@@ -25,11 +25,11 @@ import { forgetAccountProbe } from "../src/site/account-probe";
 import { NEEDS_HTTPS } from "../src/stats/load";
 
 /** The server's `GET /auth/me`: whether it offers Google. */
-function stubGoogle(google: boolean): void {
+function stubGoogle(google: boolean, signedIn = false): void {
   forgetAccountProbe();
   vi.stubGlobal("fetch", () =>
     Promise.resolve(
-      new Response(JSON.stringify({ google, signedIn: false, email: null }), { status: 200 }),
+      new Response(JSON.stringify({ google, signedIn, email: null }), { status: 200 }),
     ),
   );
 }
@@ -575,8 +575,11 @@ describe("Sign out everywhere else", () => {
         posts.push(url);
         return Promise.resolve(answer(reply.status, reply.body));
       }
-      return base.fetch(url, init);
+      // A Google sign-in: the browser's cookie answers, with no key in the request.
+      const signedIn = { Authorization: `Bearer ${TOKEN}`, ...init.headers };
+      return base.fetch(url, { ...init, headers: signedIn });
     };
+    stubGoogle(true, true);
     return { fetch, posts };
   };
 
@@ -601,18 +604,26 @@ describe("Sign out everywhere else", () => {
 
   it("says what was done and that this browser stays signed in", async () => {
     const { fetch } = withOthers({ status: 200, body: { sessionsEnded: 1, phonesRemoved: 2 } });
-    render(<AccountApp serverUrl={BASE} storage={keyed()} fetch={fetch} />);
+    render(<AccountApp serverUrl={BASE} storage={new Store()} fetch={fetch} />);
     fireEvent.click(await screen.findByRole("button", { name: "Sign out everywhere else" }));
     const note = await screen.findByRole("status");
     expect(note.textContent).toBe(
       "Signed out 1 other browser or extension and stopped alerts on 2 phones. This browser stays signed in.",
     );
     expect(screen.getByRole("button", { name: "Sign out" })).toBeTruthy();
+    expect(document.body.textContent).toContain("1 browser or extension");
+  });
+
+  it("isn't offered to someone who came in with an access key", async () => {
+    const { fetch } = withOthers({ status: 200, body: {} });
+    render(<AccountApp serverUrl={BASE} storage={keyed()} fetch={fetch} />);
+    await screen.findByRole("button", { name: "Sign out" });
+    expect(screen.queryByRole("button", { name: "Sign out everywhere else" })).toBeNull();
   });
 
   it("shows the server's words when it fails, and keeps connected apps separate", async () => {
     const { fetch } = withOthers({ status: 503, body: { detail: "Try again in a moment." } });
-    render(<AccountApp serverUrl={BASE} storage={keyed()} fetch={fetch} />);
+    render(<AccountApp serverUrl={BASE} storage={new Store()} fetch={fetch} />);
     fireEvent.click(await screen.findByRole("button", { name: "Sign out everywhere else" }));
     expect((await screen.findByRole("alert")).textContent).toBe("Try again in a moment.");
     expect(screen.getByRole("link", { name: "connected apps page" }).getAttribute("href")).toBe(

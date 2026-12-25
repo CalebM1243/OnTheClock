@@ -97,9 +97,9 @@ class Flow:
     challenge: str | None = None
     """The extension's own PKCE challenge."""
     client_state: str | None = None
+    """The extension's own state, sent back to it unchanged."""
     address: str = ""
     """The place that started it (empty: not known)."""
-    """The extension's own state, sent back to it unchanged."""
 
     @property
     def for_extension(self) -> bool:
