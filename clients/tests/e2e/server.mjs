@@ -65,12 +65,19 @@ const TYPES = {
     ".mp4": "video/mp4",
     ".woff2": "font/woff2",
     ".json": "application/json",
+    ".webmanifest": "application/manifest+json",
 };
 
 const DASHBOARD_CSP =
     `default-src 'none'; script-src 'self' '${themeInitHash()}'; connect-src 'self'; img-src 'self' data: https://a.espncdn.com https://sleepercdn.com; media-src 'self'; ` +
     "style-src 'unsafe-inline'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; " +
     "manifest-src 'self'; worker-src 'self'";
+
+/** The draft page's alone (`askSleeper`): it reads a followed draft from Sleeper. */
+const DRAFT_PAGE_CSP = DASHBOARD_CSP.replace(
+    "connect-src 'self'",
+    "connect-src 'self' https://api.sleeper.app",
+);
 
 /** Every file under `folder`, by the path it is served at. Read once, up front, so
  * a request can only ever name one of them. */
@@ -93,17 +100,19 @@ function filesIn(folder, prefix = "/") {
 
 /**
  * @param {unknown[]} recorded the messages every hello is answered with
- * @param {{ staticDir?: string, stats?: { body: unknown, token: string }, strategies?: { body: unknown, token: string }, mine?: { body: unknown, token: string }, access?: { token: string, account: string }, refuseChannel?: boolean, me?: Record<string, unknown> }} [options]
+ * @param {{ askSleeper?: boolean, staticDir?: string, stats?: { body: unknown, token: string }, strategies?: { body: unknown, token: string }, mine?: { body: unknown, token: string }, access?: { token: string, account: string }, refuseChannel?: boolean, me?: Record<string, unknown> }} [options]
  *   `stats`: answer `GET /api/v1/stats` with `body` to a caller with `token`, 401 else
  *   `strategies`: the same for `GET /api/v1/strategies`
  *   `access`: answer `GET /api/v1/access` (the settings page's key check) as the
  *   backend does (api/access.py): `account` to a caller with `token`, 401 else
  *   `mine`: the same as `stats` for `GET /api/v1/espn/feeds/mine`
  *   `me`: what `GET /auth/me` answers (a server without Google sign-in by default)
+ *   `askSleeper`: the draft page gets the backend's policy for it, which allows Sleeper's
+ *   API (the test must answer those requests itself); without it the browser refuses them
  *   `refuseChannel`: drop every websocket as soon as it opens (a broken server)
  * @returns the server (not yet listening), the hellos it has been sent, what
  *   clients said after their hello, the Sleeper feeds posted to it, and
- *   `dropChannels()`, which loses the connection for good
+ *   `dropChannels()`, which loses the connection for good, and `push(messages)`
  */
 export function standInServer(recorded, options = {}) {
     const files = options.staticDir ? filesIn(options.staticDir) : new Map();
@@ -114,14 +123,16 @@ export function standInServer(recorded, options = {}) {
     let cut = false;
     const server = createServer((request, response) => {
         const path = new URL(request.url ?? "/", "http://stand-in").pathname;
-        const file = files.get(path === "/" ? "/index.html" : path);
+        const name = path === "/" ? "/index.html" : path;
+        const file = files.get(name);
+        const draftPage = options.askSleeper === true && name === "/index.html";
         if (file !== undefined) {
             // The backend's CSP for the dashboard (api/web.py), so a page that breaks it
             // fails here as it would on the server.
             response.writeHead(200, {
                 "content-type": file.type,
                 "cache-control": "no-store",
-                "content-security-policy": DASHBOARD_CSP,
+                "content-security-policy": draftPage ? DRAFT_PAGE_CSP : DASHBOARD_CSP,
             });
             response.end(file.body);
             return;
@@ -217,5 +228,11 @@ export function standInServer(recorded, options = {}) {
         cut = true;
         for (const socket of channels) socket.destroy();
     };
-    return { server, hellos, said, feeds, dropChannels };
+    /** Send more of what the backend says to every open channel. */
+    const push = (messages) => {
+        for (const socket of channels) {
+            for (const message of messages) socket.write(frame(JSON.stringify(message)));
+        }
+    };
+    return { server, hellos, said, feeds, dropChannels, push };
 }

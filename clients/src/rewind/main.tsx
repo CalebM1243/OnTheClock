@@ -1,5 +1,4 @@
 /** The draft rewind page: glue between the browser and `RewindApp`. */
-
 import { DASHBOARD_CSS } from "../dashboard/styles";
 import { LEAGUE_CSS } from "../league/styles";
 import { STATS_CSS } from "../stats/styles";
@@ -13,11 +12,11 @@ if (host !== null) {
   style.textContent = DASHBOARD_CSS + STATS_CSS + LEAGUE_CSS + REWIND_CSS;
   document.head.append(style);
   mountPage(
-    host,
     <RewindApp
       serverUrl={location.origin}
       storage={localStorage}
       fetch={(url, init) => fetch(url, init)}
     />,
+    host,
   );
 }

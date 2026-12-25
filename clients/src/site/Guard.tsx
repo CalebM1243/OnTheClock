@@ -2,12 +2,13 @@
  * A page or a part of it that breaks says so, offers Reload and tells the owner (#1345),
  * instead of showing old content as if it were current, or nothing.
  */
-import { render, type ComponentChild, type ComponentChildren, type JSX } from "preact";
+import type { ComponentChild, ComponentChildren, JSX, VNode } from "preact";
 
 import { reportCrash, setOutbox, watchStrays } from "../core/reports";
 import { webOutbox } from "../core/web-outbox";
 import { Boundary } from "../ui/Boundary";
 import { Mark, ALERT } from "./Problem";
+import { render } from "./mount";
 import { fromForPath, problemPath } from "./problem-path";
 import type { ProblemFrom } from "./problem-from";
 
@@ -69,11 +70,16 @@ export function Guard(props: {
 
 let stopWatching: (() => void) | undefined;
 
-/** Draw a page's app with the guard around it, and start telling the owner of faults. */
-export function mountPage(host: HTMLElement, page: ComponentChild): void {
+/** A page's app with the guard around it, once faults are being told to the owner. */
+export function guarded(page: ComponentChild): VNode {
   setOutbox(webOutbox());
   // The front page gives way to the app in the same window: listen once.
   stopWatching?.();
   stopWatching = watchStrays(window);
-  render(<Guard>{page}</Guard>, host);
+  return <Guard>{page}</Guard>;
+}
+
+/** Draw a page's app with the guard around it. */
+export function mountPage(page: ComponentChild, host: HTMLElement): void {
+  render(guarded(page), host);
 }

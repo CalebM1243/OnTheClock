@@ -9,7 +9,7 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { FRAME_WIDE } from "../src/site/wide";
-import { PROBLEM_HREF, SITE_ACCOUNT, SITE_FOOTER, SITE_PAGES } from "../src/ui/SiteNav";
+import { BAR_PAGES, PROBLEM_HREF, SITE_ACCOUNT, SITE_FOOTER, SITE_PAGES } from "../src/ui/SiteNav";
 
 function page(name: string): Document {
   const html = readFileSync(resolve(`src/dashboard/${name}/index.html`), "utf8");
@@ -24,21 +24,28 @@ describe.each(["guide", "privacy", "terms"])("the %s page", (name) => {
   it("has no script", () => {
     expect(doc.querySelectorAll("script")).toHaveLength(0);
   });
-  it("has the site menu as a row and as a Menu fold, both as SITE_PAGES then Account", () => {
+  it("has the site menu as a row, SITE_PAGES then Account", () => {
     const all = [...SITE_PAGES.map((p) => p.href), SITE_ACCOUNT.href];
     expect(hrefs(doc.querySelector(".site-row"))).toEqual(all);
-    expect(hrefs(doc.querySelector(".site-fold nav"))).toEqual(all);
-    expect(doc.querySelector(".site-fold summary")?.textContent?.trim()).toBe("Menu");
     const labels = [...doc.querySelectorAll(".site-row a")].map((a) => a.textContent);
     expect(labels).toEqual([...SITE_PAGES.map((p) => p.label), SITE_ACCOUNT.label]);
   });
+  it("has the phone's bar at the bottom, as BAR_PAGES", () => {
+    expect(hrefs(doc.querySelector(".site-tabs"))).toEqual(BAR_PAGES.map((p) => p.href));
+    const labels = [...doc.querySelectorAll(".site-tabs a")].map((a) => a.textContent?.trim());
+    expect(labels).toEqual(BAR_PAGES.map((p) => p.label));
+    expect(doc.querySelectorAll(".site-tabs svg")).toHaveLength(5);
+  });
   it("has the footer as SITE_FOOTER, the report link naming this page", () => {
-    // The last link is "Report a problem", which says which page it was pressed on.
+    // Guide first, on a phone only: it has no place in the bar.
+    expect(doc.querySelector("footer .site-phone")?.getAttribute("href")).toBe("/app/guide/");
+    const links = "footer.site-foot a:not(.site-phone)";
+    // One link is "Report a problem", which says which page it was pressed on.
     const found = hrefs(doc.querySelector("footer.site-foot")).map((h) =>
       h === `${PROBLEM_HREF}?from=${name}` ? PROBLEM_HREF : h,
     );
-    expect(found).toEqual(SITE_FOOTER.map((f) => f.href));
-    const labels = [...doc.querySelectorAll("footer.site-foot a")].map((a) => a.textContent);
+    expect(found.slice(1)).toEqual(SITE_FOOTER.map((f) => f.href));
+    const labels = [...doc.querySelectorAll(links)].map((a) => a.textContent);
     expect(labels).toEqual(SITE_FOOTER.map((f) => f.label));
   });
 });

@@ -7,9 +7,10 @@
  * token.
  */
 import { readPageError, type PageError } from "../core/reports";
-import type { Presence } from "../core/api.gen";
+import type { AuctionOption, Presence } from "../core/api.gen";
 import type { ChannelStatus } from "../core/channel";
 import type { WorkerFacts } from "../core/diagnostics";
+import { FIND_FROM, FIND_TO } from "../core/find-past";
 import { isFollowable } from "../core/channel";
 import type { ChannelMessage } from "../core/messages";
 import { isPresence, type PresenceResult } from "../core/presence";
@@ -41,6 +42,9 @@ export type ToWorker =
   | { readonly kind: "online" }
   /** The browser says the network is gone: drop the connection now and show it. */
   | { readonly kind: "offline" }
+  /** A typed name the sheet's first players don't hold, in the draft being watched.
+   * Answered with a `found` message carrying the same `ask`. */
+  | { readonly kind: "find"; readonly ask: number; readonly slot: number; readonly name: string }
   /** The person's word on who makes the picks of the team in `slot`, in the draft
    * being watched. Answered with a `presence` message. */
   | { readonly kind: "presence"; readonly slot: number; readonly presence: Presence };
@@ -49,42 +53,44 @@ export type ToPage =
   | { readonly kind: "status"; readonly status: ChannelStatus }
   | { readonly kind: "message"; readonly message: ChannelMessage }
   | { readonly kind: "presence"; readonly result: PresenceResult }
+  /** The rows for a `find`; null when the server gave no answer. */
+  | { readonly kind: "found"; readonly ask: number; readonly rows: readonly AuctionOption[] | null }
   /** For the "Copy diagnostics" text: the server's address (origin only) and how the
    * Sleeper feed went. Never the key. */
   | { readonly kind: "facts"; readonly facts: WorkerFacts }
   /** The person's prep-board tags on players, for the panel's badges. */
   | { readonly kind: "tags"; readonly tags: readonly PlayerTag[] };
 
+/** The messages that carry nothing but their kind. */
+const BARE = [
+  "retry",
+  "openSettings",
+  "ping",
+  "pickSeen",
+  "blockSeen",
+  "draftSeen",
+  "online",
+  "offline",
+] as const;
+
 /** Check a message from a page before acting on it. A content script runs in a page
  * we do not control, so the worker trusts nothing about what it is sent. */
 export function readToWorker(value: unknown): ToWorker | null {
   if (typeof value !== "object" || value === null) return null;
   const message = value as Record<string, unknown>;
+  const bare = BARE.find((kind) => kind === message.kind);
+  if (bare !== undefined) return { kind: bare };
   switch (message.kind) {
     case "watch":
       return readWatch(message);
-    case "retry":
-      return { kind: "retry" };
-    case "openSettings":
-      return { kind: "openSettings" };
     case "openPractice":
       return readOpenPractice(message);
-    case "ping":
-      return { kind: "ping" };
-    case "pickSeen":
-      return { kind: "pickSeen" };
-    case "blockSeen":
-      return { kind: "blockSeen" };
-    case "draftSeen":
-      return { kind: "draftSeen" };
-    case "online":
-      return { kind: "online" };
-    case "offline":
-      return { kind: "offline" };
     case "presence":
       return readPresence(message);
     case "pageError":
       return readReport(message);
+    case "find":
+      return readFind(message);
     default:
       return null;
   }
@@ -112,6 +118,13 @@ function readWatch(message: Record<string, unknown>): ToWorker | null {
   if (typeof draftId !== "string" || !isFollowable(draftId)) return null;
   if (slot !== null && !isSlot(slot)) return null;
   return { kind: "watch", draftId, slot };
+}
+
+function readFind(message: Record<string, unknown>): ToWorker | null {
+  const { ask, slot, name } = message;
+  if (!Number.isInteger(ask) || !isSlot(slot)) return null;
+  if (typeof name !== "string" || name.length < FIND_FROM || name.length > FIND_TO) return null;
+  return { kind: "find", ask: ask as number, slot, name };
 }
 
 function readPresence(message: Record<string, unknown>): ToWorker | null {

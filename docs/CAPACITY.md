@@ -375,8 +375,8 @@ minute instead of 54.
 * **Two viewers, no saving.** What one person feeds is never shown to another
   (docs/SECURITY.md), so a draft that two accounts watch is read by the server like one
   nobody feeds, and counts as one of those while it is followed.
-* **Fallback.** A draft nobody feeds (the phone page without the extension, an old
-  extension, a feed that stopped) is read by the server as before, and only those
+* **Fallback.** A draft nobody feeds (an old extension, a feed that stopped, a draft
+  page that can't read Sleeper) is read by the server as before, and only those
   count against the 7 (`SessionLimits.max_polled`). A fed draft that goes quiet turns
   into one of them. A new feed is let in up to `max_live_drafts` in all (15 by default),
   so if every fed draft went quiet at once there could be up to 15 polled drafts, about
@@ -393,6 +393,23 @@ one CPU, made-up small models: no draft refused, no problems, **1.4 Sleeper call
 draft per minute**, CPU 0.66, advice 1.4 / 2.3 s (p50 / p90; the max, 18 s, is the
 start, where every draft needs its first odds, as in the runs below). The same 15
 drafts at a pick every 6 seconds are past the CPU limit and slow, as above.
+
+### The draft page without the extension (issue 1461)
+
+The draft page on a phone now feeds the server too (`clients/src/dashboard/page-feed.ts`), so
+such a draft no longer takes one of the 7 places. Nothing tells the page of a pick, so it
+reads the picks every 2.5 s while the draft runs and the page is in sight (28 Sleeper calls a
+minute from the person's own address, with the draft and its traded picks every 30 s), every
+5 s while hidden and every 10 s before the start or in a pause. An auction reads the draft
+with the picks, about 48 a minute. It posts to the server when the picks or the draft it read
+are new, and at least every 10 s. After three tries on which Sleeper can't be read it stops,
+and the server reads the draft itself; so it does while the phone sleeps.
+
+Measured 2026-12-25 with 20 pages in one Chromium, one draft each, against a local server and
+a stand-in Sleeper, one pick per draft every 15 s: none refused, **0.96 server calls to
+Sleeper per draft per minute**, 27.7 calls a minute at most from a page, and a pick on the
+board after 1.4 s (p50), 2.9 s (p95), 3.9 s at worst with all 20 pages sharing the machine.
+Not measured: real Sleeper, a real phone.
 
 ## The runs
 

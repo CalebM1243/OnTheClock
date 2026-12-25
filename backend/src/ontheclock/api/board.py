@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections import Counter
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
@@ -22,14 +23,18 @@ from ontheclock.api.waivers import _caller_account, _caller_key
 from ontheclock.board.adp_history import AdpHistory
 from ontheclock.board.build import make_board
 from ontheclock.board.notes import MAX_NOTE, TAGS, NoteLimitError, NoteStore
+from ontheclock.domain.enums import RosterSlot
 from ontheclock.domain.models import DomainModel
+from ontheclock.dynasty.live import rookie_keys
 from ontheclock.recommend.live import AdviceUnavailableError
+from ontheclock.sanity.leagues import MAX_BENCH
 from ontheclock.sessions.advice import (
     AdviceBusyError,
     AdviceNotSetUpError,
     AdviceService,
     ProjectionsUnavailableError,
 )
+from ontheclock.sessions.sheet import check_slots
 
 router = APIRouter(
     prefix="/api/v1/board",
@@ -123,6 +128,19 @@ def get_notes(request: Request) -> NoteStore:
     return get_notes_of(request.app)
 
 
+def _spots(text: str) -> list[RosterSlot]:
+    """``slots`` as a list of spots, under the cheat sheet's limits (422 otherwise)."""
+    try:
+        spots = [RosterSlot(name) for name in text.split(",")]
+        counts = Counter(spots)
+        check_slots(counts)
+        if counts[RosterSlot.BENCH] > MAX_BENCH:
+            raise ValueError(f"at most {MAX_BENCH} bench spots")
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=f"slots: {exc}") from exc
+    return spots
+
+
 @router.get(
     "", response_model=BoardOut, responses={409: {"description": "No board for this season."}}
 )
@@ -134,11 +152,21 @@ async def board(
     superflex: bool = False,
     teams: Annotated[int, Query(ge=4, le=20)] = 12,
     season: Annotated[str | None, Query(pattern=r"^20\d\d$")] = None,
+    te_premium: Annotated[float, Query(ge=0, le=2)] = 0.0,
+    pool: Annotated[
+        Literal["all", "rookies"],
+        Query(description="rookies: only that season's rookies, placed among themselves."),
+    ] = "all",
+    slots: Annotated[
+        str | None,
+        Query(max_length=400, description="The lineup and bench, spot by spot: QB,RB,RB,BN"),
+    ] = None,
 ) -> BoardOut:
     """Tiers from the same value model as the live advice (research findings applied
     when the server has checked ones), before any pick is made."""
     if pass_td not in (4, 6):
         raise HTTPException(status_code=422, detail="pass_td must be 4 or 6")
+    own = None if slots is None else _spots(slots)
     advice: AdviceService = request.app.state.advice
     wanted = season or advice.upcoming_season()
     try:
@@ -167,10 +195,16 @@ async def board(
             teams=teams,
             history=history,
             today=today,
+            # Hundredths, so that hardly different premiums share one kept list.
+            te_premium=round(te_premium, 2),
+            slots=own,
         )
         span = next(iter(made.moves.values())).days if made.moves else None
-        players = []
+        only = rookie_keys(inputs.payload.rows, int(wanted)) if pool == "rookies" else None
+        players: list[BoardPlayer] = []
         for row in made.rows:
+            if only is not None and row.player_id not in only:
+                continue
             move = made.moves.get(row.player_id)
             players.append(
                 BoardPlayer(
@@ -180,12 +214,15 @@ async def board(
                     team=row.team,
                     points=round(row.points, 1),
                     value=round(row.value, 1),
-                    value_rank=row.value_rank,
+                    value_rank=row.value_rank if only is None else len(players) + 1,
                     overall_tier=row.overall_tier,
                     position_tier=row.position_tier,
-                    adp=row.adp,
-                    adp_gap=None if row.adp_gap is None else round(row.adp_gap, 1),
-                    label=row.label,
+                    # The list's places are a full draft's: no use to a rookie draft.
+                    adp=row.adp if only is None else None,
+                    adp_gap=None
+                    if row.adp_gap is None or only is not None
+                    else round(row.adp_gap, 1),
+                    label=row.label if only is None else None,
                     injury=row.injury,
                     adp_change=None if move is None else round(move.change, 1),
                 )

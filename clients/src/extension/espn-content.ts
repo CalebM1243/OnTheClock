@@ -1,5 +1,6 @@
 /** The ESPN draft page's content script: glue between the page, `chrome`, the
  * capture (`EspnCapture`) and the panel (`Overlay`). */
+import { useCardFonts } from "./card-font";
 import { parsePanelTheme, THEME_STORAGE_KEY } from "./settings";
 import { draftRoomFromUrl } from "../core/espn";
 import { EspnCapture, type CapturePortLike } from "./espn-capture";
@@ -39,6 +40,7 @@ function showNotice(text: string | null): void {
 }
 
 if (window.top === window) {
+  const loadFont = useCardFonts();
   const timers = {
     setTimeout: (callback: () => void, ms: number) => setTimeout(callback, ms),
     clearTimeout: (handle: unknown) => clearTimeout(handle as ReturnType<typeof setTimeout>),
@@ -61,6 +63,7 @@ if (window.top === window) {
       document,
       href: () => location.href,
       connect: () => port(PORT_NAME),
+      onMount: () => void loadFont(),
       build: chrome.runtime.getManifest().version,
       reports: { base: chrome.runtime.getURL(""), site: "espn" },
       storage: chrome.storage.sync,

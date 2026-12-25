@@ -10,20 +10,29 @@ from __future__ import annotations
 from collections.abc import Callable
 from datetime import UTC, datetime
 
+from ontheclock import outside
+
 NOT_TRIED = "not tried yet"
 
 
 class ReadStatus:
-    def __init__(self, clock: Callable[[], datetime] = lambda: datetime.now(UTC)) -> None:
-        self._clock = clock
+    def __init__(
+        self, clock: Callable[[], datetime] = lambda: datetime.now(UTC), source: str = ""
+    ) -> None:
+        """``source``: the name :mod:`ontheclock.outside` knows these reads by."""
+        self._clock, self._source = clock, source
         self._last_ok: datetime | None = None
         self._failed: bool | None = None
 
     def good(self) -> None:
         self._last_ok, self._failed = self._clock(), False
+        if self._source:
+            outside.good(self._source)
 
     def bad(self) -> None:
         self._failed = True
+        if self._source:
+            outside.bad(self._source)
 
     @property
     def state(self) -> str:

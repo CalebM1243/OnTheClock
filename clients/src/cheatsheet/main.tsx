@@ -1,5 +1,4 @@
 /** The cheat sheet page: glue between the browser and `CheatSheetApp`. */
-
 import { fetchTags } from "../core/tags";
 import { DASHBOARD_CSS } from "../dashboard/styles";
 import { STATS_CSS } from "../stats/styles";
@@ -14,7 +13,6 @@ if (host !== null) {
   style.textContent = DASHBOARD_CSS + STATS_CSS + CHEATSHEET_CSS + SITE_NAV_CSS;
   document.head.append(style);
   mountPage(
-    host,
     <CheatSheetApp
       serverUrl={location.origin}
       storage={localStorage}
@@ -27,5 +25,6 @@ if (host !== null) {
         )
       }
     />,
+    host,
   );
 }

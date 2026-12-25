@@ -1,5 +1,4 @@
 /** The dynasty trade page: glue between the browser and `DynastyApp`. */
-
 import { DASHBOARD_CSS } from "../dashboard/styles";
 import { STATS_CSS } from "../stats/styles";
 import { SITE_NAV_CSS } from "../ui/SiteNav";
@@ -14,13 +13,13 @@ if (host !== null) {
   style.textContent = DASHBOARD_CSS + STATS_CSS + SITE_NAV_CSS + DYNASTY_CSS + TAP_CSS;
   document.head.append(style);
   mountPage(
-    host,
     <DynastyApp
       serverUrl={location.origin}
       storage={localStorage}
       fetch={(url, init) => fetch(url, init)}
       thisYear={nextRookieDraft(new Date())}
     />,
+    host,
   );
 }
 

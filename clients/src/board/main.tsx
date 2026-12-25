@@ -1,5 +1,4 @@
 /** The prep board page: glue between the browser and `BoardApp`. */
-
 import { DASHBOARD_CSS } from "../dashboard/styles";
 import { LEAGUE_CSS } from "../league/styles";
 import { SITE_NAV_CSS } from "../ui/SiteNav";
@@ -17,11 +16,11 @@ if (host !== null) {
     DASHBOARD_CSS + STATS_CSS + LEAGUE_CSS + BOARD_CSS + PLAYER_PIC_CSS + SITE_NAV_CSS + TAP_CSS;
   document.head.append(style);
   mountPage(
-    host,
     <BoardApp
       serverUrl={location.origin}
       storage={localStorage}
       fetch={(url, init) => fetch(url, init)}
     />,
+    host,
   );
 }

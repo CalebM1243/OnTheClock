@@ -1,4 +1,5 @@
 /** The background service worker: glue between `chrome` and `DraftRelay`. */
+import { CARD_FONT_MESSAGE, readCardFonts } from "./card-font";
 import {
   DEV_BUILD_FILE,
   DEV_RELOAD_ALARM,
@@ -187,6 +188,14 @@ void freshness.show().catch(() => undefined);
 chrome.alarms.onAlarm.addListener((alarm) => {
   onFreshnessAlarm(alarm.name, freshness);
 });
+// The panel asks for its headings' font (see card-font.ts).
+chrome.runtime.onMessage.addListener((message: unknown, sender, reply) => {
+  if (sender.id !== chrome.runtime.id) return false;
+  if ((message as { kind?: unknown } | null)?.kind !== CARD_FONT_MESSAGE) return false;
+  void readCardFonts((path) => chrome.runtime.getURL(path)).then(reply, () => reply(null));
+  return true; // the answer comes later
+});
+
 // The settings page asks for a look when it opens.
 chrome.runtime.onMessage.addListener((message: unknown, sender, reply) => {
   // Only the extension's own settings page (which opens in a tab), not a content script.

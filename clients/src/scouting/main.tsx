@@ -1,5 +1,4 @@
 /** The scouting page: glue between the browser and `ScoutingApp`. */
-
 import { DASHBOARD_CSS } from "../dashboard/styles";
 import { LEAGUE_CSS } from "../league/styles";
 import { STATS_CSS } from "../stats/styles";
@@ -17,11 +16,11 @@ if (host !== null) {
     DASHBOARD_CSS + STATS_CSS + LEAGUE_CSS + PLAYER_PIC_CSS + SCOUTING_CSS + SITE_NAV_CSS + TAP_CSS;
   document.head.append(style);
   mountPage(
-    host,
     <ScoutingApp
       serverUrl={location.origin}
       storage={localStorage}
       fetch={(url, init) => fetch(url, init)}
     />,
+    host,
   );
 }

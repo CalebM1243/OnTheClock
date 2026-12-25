@@ -7,6 +7,7 @@
  * the list on the left; on the right is the same panel as in a live draft (who to take,
  * who will last, and the draft report at the end), on the draft's live channel.
  */
+import { AgainButton } from "../site/AgainButton";
 import { useSiteTheme } from "../ui/useSiteTheme";
 import { SERVER_OFF } from "../core/host-answer";
 import type { ComponentChildren, JSX } from "preact";
@@ -33,6 +34,7 @@ import {
   type PracticeState,
 } from "./load";
 import { DraftPlayers } from "../player/draft-players";
+import { FromTry } from "./FromTry";
 import { HandBoard } from "./Hand";
 import {
   copyOf,
@@ -47,6 +49,7 @@ import { Board, useSender, type Sender } from "./Board";
 import { KeyForm } from "../site/KeyForm";
 import { loadSetupWithLeague } from "../site/league-link";
 import { LeagueBar } from "../site/LeagueBar";
+import { HEADING_ID } from "./place";
 import { SetupForm, StartProblem } from "./Setup";
 
 export interface PracticeAppProps {
@@ -140,6 +143,7 @@ function Advice(props: {
   }, [serverUrl, createClient, draftId, slot, props.token, store]);
   return (
     <LivePanel
+      turnSignal={{}}
       theme={siteTheme}
       store={store}
       slot={slot}
@@ -458,6 +462,14 @@ function BeforeDraft(a: {
       onStarted={show}
       keptPicks={kept?.entered.length ?? 0}
     >
+      <FromTry
+        api={api}
+        search={props.search ?? ""}
+        onStarted={(draft) => {
+          show(draft);
+          props.onCarried?.();
+        }}
+      />
       {carry.problem === null ? null : (
         <ResumeTrouble message={carry.problem} onRetry={carry.retry} />
       )}
@@ -490,10 +502,27 @@ function ActiveDraft(a: {
   const { draft, api, sender } = a;
   // A new draft opens at the top, where the advice is (the setup form was scrolled down on
   // a phone). Once per draft: never again on a pick, so the page doesn't move under a finger.
-  useEffect(() => window.scrollTo(0, 0), [draft.draftId]);
+  // Focus goes to the draft's heading (without scrolling, so the scroll above wins): the
+  // page the person was on is gone, and focus must not fall to the top of the document.
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    if (!draft.byHand) document.getElementById(HEADING_ID)?.focus({ preventScroll: true });
+  }, [draft.draftId]);
+  // The advice comes first in the page, so a keyboard reaches the recommended pick before the
+  // list of players; on a computer the grid still puts it in the right-hand column.
   return (
     <DraftPlayers place="left">
       <div class="otp-draft">
+        <div class="otp-advice">
+          <Advice
+            props={a.props}
+            token={a.token}
+            draft={draft}
+            api={api}
+            sender={sender}
+            onGone={a.onGone}
+          />
+        </div>
         {draft.byHand ? (
           <HandBoard
             api={api}
@@ -514,16 +543,6 @@ function ActiveDraft(a: {
             keyForm={a.keyForm}
           />
         )}
-        <div class="otp-advice">
-          <Advice
-            props={a.props}
-            token={a.token}
-            draft={draft}
-            api={api}
-            sender={sender}
-            onGone={a.onGone}
-          />
-        </div>
       </div>
     </DraftPlayers>
   );
@@ -616,9 +635,7 @@ function ResumeTrouble(props: {
   return (
     <div class="otp-restart" role="alert">
       <p>{props.message}</p>
-      <button type="button" onClick={props.onRetry}>
-        Try again
-      </button>
+      <AgainButton what="practice draft" onClick={props.onRetry} />
     </div>
   );
 }

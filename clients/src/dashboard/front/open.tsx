@@ -1,11 +1,10 @@
 /** Puts the front page into `host`. A signed-in person, or one who gives a key, goes on to
  * the draft page, and the front page's styles go. */
-
 import { RESET_CSS, TOKENS_CSS } from "../../site/tokens";
-import { mountPage } from "../../site/Guard";
 import { loadRemembered, saveRemembered } from "../remembered";
 import { Front, FRONT_CSS } from "./FrontPage";
 import { noteSignedIn } from "./stranger";
+import { mountPage } from "../../site/Guard";
 
 /** Shown when the draft page can't be fetched: what happened, and a way to try again. */
 function failed(): HTMLElement {
@@ -40,7 +39,6 @@ export function openFront(host: HTMLElement): void {
     piece.bootApp(host);
   };
   mountPage(
-    host,
     <Front
       picture="front-panel.jpg"
       onSignedIn={() => {
@@ -52,5 +50,6 @@ export function openFront(host: HTMLElement): void {
         void toApp();
       }}
     />,
+    host,
   );
 }

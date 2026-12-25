@@ -50,6 +50,8 @@ WINDOWS = ((ACTIVE_7, 7), (ACTIVE_30, 30))
 BUSY_TIMEOUT_MS = 250
 """Short: deleting an account waits for the disk on the server's event loop."""
 SCHEMA_VERSION = 1
+TRY_STEPS = ("opened", "started", "finished", "signed_up")
+"""The try-draft's daily totals (#1188), in the order a person passes them."""
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS marks (
@@ -96,6 +98,12 @@ CREATE TABLE IF NOT EXISTS page_errors (
     times INTEGER NOT NULL,
     PRIMARY KEY (day, page, type, place, build, device)
 );
+CREATE TABLE IF NOT EXISTS tried (
+    day TEXT NOT NULL,
+    step TEXT NOT NULL,
+    times INTEGER NOT NULL,
+    PRIMARY KEY (day, step)
+);
 """
 
 _BROKE = (
@@ -115,6 +123,7 @@ class Kept:
     signups: list[tuple[str, str, int]]
     refused: list[tuple[str, str, int]]
     broke: list[tuple[str, str, str, str, str, str, int]] = field(default_factory=list)
+    tries: list[tuple[str, str, int]] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -166,6 +175,7 @@ class UsageStore:
         self._marks: dict[tuple[str, int], int] = {}
         self._refused: Counter[tuple[str, str]] = Counter()
         self._broke: Counter[tuple[str, BrokenPage]] = Counter()
+        self._tries: Counter[tuple[str, str]] = Counter()
         self._upkept: date | None = None
         self._warned = False
         self._closed = False
@@ -221,6 +231,14 @@ class UsageStore:
         with self._memory:
             if key in self._broke or len(self._broke) < BROKEN_PER_DAY:
                 self._broke[key] += 1
+
+    def try_step(self, step: str) -> None:
+        """A try-draft reached ``step`` (one of :data:`TRY_STEPS`). Memory only: these
+        routes are open to strangers."""
+        if not self.counting:
+            return
+        with self._memory:
+            self._tries[(self.today().isoformat(), step)] += 1
 
     def signed_up(self, source: str) -> None:
         """A new account was made. Written at once (rare, and not to be lost); off the
@@ -321,13 +339,16 @@ class UsageStore:
     def due(self) -> bool:
         """Whether :meth:`flush` has something to do: marks to write, or a day's upkeep."""
         with self._memory:
-            return bool(self._marks or self._refused or self._broke) or self._upkept != self.today()
+            waiting = self._marks or self._refused or self._tries or self._broke
+            return bool(waiting) or self._upkept != self.today()
 
     def flush(self, exists: Callable[[int], bool]) -> None:
         """Write what memory holds in one transaction, work out the totals of the days it
         touched and drop what is past its time. ``exists``: whether an account is still
-        there, so a mark noted while it was deleted is not written back. A disk that
-        can't be written keeps the marks in memory for the next try."""
+        there, so a mark noted while it was deleted is not written back, and (at a start
+        and once a day) the days of one deleted while an earlier version of the server ran,
+        which doesn't know this file, go too. A disk that can't be written keeps the marks
+        in memory for the next try."""
         with self._disk:
             if self._closed:
                 return
@@ -335,15 +356,17 @@ class UsageStore:
                 marks, self._marks = self._marks, {}
                 refused, self._refused = self._refused, Counter()
                 broke, self._broke = self._broke, Counter()
+                tries, self._tries = self._tries, Counter()
             today = self.today()
             try:
-                self._write(marks, refused, today, exists)
-                marks, refused = {}, Counter()  # written: a later fault must not add them again
+                self._write(marks, refused, tries, today, exists)
+                # Written: a later fault must not add them again.
+                marks, refused, tries = {}, Counter(), Counter()
                 self._write_broken(broke, today)
                 broke = Counter()
             except (sqlite3.Error, OSError) as exc:
                 self._warn(exc)
-                self._keep_for_later(marks, refused, today)
+                self._keep_for_later(marks, refused, tries, today)
                 with self._memory:
                     self._broke.update(broke)
                 return
@@ -355,12 +378,15 @@ class UsageStore:
         self,
         marks: dict[tuple[str, int], int],
         refused: Counter[tuple[str, str]],
+        tries: Counter[tuple[str, str]],
         today: date,
         exists: Callable[[int], bool],
     ) -> None:
         db = self._db
         db.execute("BEGIN IMMEDIATE")
         try:
+            gone = [] if self._upkept == today else self._without_account(exists)
+            db.executemany("DELETE FROM marks WHERE account_id = ?", gone)
             kept = [(day, who, bits) for (day, who), bits in marks.items() if exists(who)]
             db.executemany(
                 "INSERT INTO marks (day, account_id, features) VALUES (?, ?, ?) "
@@ -373,6 +399,11 @@ class UsageStore:
                 "ON CONFLICT (day, reason) DO UPDATE SET times = times + excluded.times",
                 [(day, reason, times) for (day, reason), times in refused.items()],
             )
+            db.executemany(
+                "INSERT INTO tried (day, step, times) VALUES (?, ?, ?) "
+                "ON CONFLICT (day, step) DO UPDATE SET times = times + excluded.times",
+                [(day, step, times) for (day, step), times in tries.items()],
+            )
             for day in sorted({date.fromisoformat(day) for day, _, _ in kept} | self._gap(today)):
                 self._total(day)
             oldest_mark = (today - timedelta(days=MARK_DAYS - 1)).isoformat()
@@ -381,11 +412,12 @@ class UsageStore:
             db.execute("DELETE FROM totals WHERE day < ?", (oldest,))
             db.execute("DELETE FROM signups WHERE day < ?", (oldest,))
             db.execute("DELETE FROM turned_away WHERE day < ?", (oldest,))
+            db.execute("DELETE FROM tried WHERE day < ?", (oldest,))
         except BaseException:
             db.execute("ROLLBACK")
             raise
         db.execute("COMMIT")
-        if dropped:
+        if dropped or gone:
             erase_log(db)
 
     def _write_broken(self, broke: Counter[tuple[str, BrokenPage]], today: date) -> None:
@@ -415,6 +447,11 @@ class UsageStore:
             return True
         count = self._db.execute("SELECT COUNT(*) FROM page_errors WHERE day = ?", row[:1])
         return int(count.fetchone()[0]) < BROKEN_PER_DAY
+
+    def _without_account(self, exists: Callable[[int], bool]) -> list[tuple[int]]:
+        """The accounts that have days here and are no longer there."""
+        rows = self._db.execute("SELECT DISTINCT account_id FROM marks").fetchall()
+        return [(who,) for (who,) in rows if not exists(who)]
 
     def _gap(self, today: date) -> set[date]:
         """Past days with no totals yet (nobody came, or the server was off), as far back
@@ -453,6 +490,7 @@ class UsageStore:
         self,
         marks: dict[tuple[str, int], int],
         refused: Counter[tuple[str, str]],
+        tries: Counter[tuple[str, str]],
         today: date,
     ) -> None:
         oldest = (today - timedelta(days=MARK_DAYS - 1)).isoformat()
@@ -461,6 +499,7 @@ class UsageStore:
                 if key[0] >= oldest:
                     self._marks[key] = self._marks.get(key, 0) | bits
             self._refused.update({key: n for key, n in refused.items() if key[0] >= oldest})
+            self._tries.update({key: n for key, n in tries.items() if key[0] >= oldest})
 
     def _warn(self, exc: Exception) -> None:
         """Once until a write works again."""
@@ -481,6 +520,7 @@ class UsageStore:
                 broke=self._db.execute(
                     "SELECT day, page, type, place, build, device, times FROM page_errors"
                 ).fetchall(),
+                tries=self._db.execute("SELECT day, step, times FROM tried").fetchall(),
             )
 
     # ------------------------------------------------------------- one account

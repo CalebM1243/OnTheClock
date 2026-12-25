@@ -1,10 +1,11 @@
-/* global window, location, sessionStorage, navigator */
+/* global window, location, sessionStorage, navigator, fetch */
 // Runs before the page's own scripts (scripts/boot-guard-plugin.mjs puts it first in every
 // page). On a weak signal one script can be lost, and the page would stay blank. While the
 // "Opening Handcuff…" text is still on screen (the app replaces it when it starts), a
 // script that fails to load reloads the page: after 3 seconds or when the phone is back
 // online, at most twice in a minute, keeping the address (and its #part). After that the text
-// and its Reload link stay. No service worker, no cache: a reload asks the network again.
+// and its Reload link stay. Before every reload, the page's own scripts are asked for again
+// past the browser's cache: Safari's engine otherwise keeps a half-loaded one for good.
 (function () {
   var KEY = "otc-boot-reloads";
   var MINUTE = 60000;
@@ -14,7 +15,11 @@
   // so a slow download gets this long before it is taken for lost. A failed fetch says so at
   // once (the "otc-boot-lost" event).
   var PENDING_WAIT = 60000;
+  var LIMIT = 8000;
   var failed = false;
+  var reloading = false;
+  // A second tap reloads plainly: the reload that is being prepared then leaves it alone.
+  var hurried = false;
 
   function pending() {
     return document.querySelector("#app > [data-boot][data-pending]") !== null;
@@ -42,6 +47,29 @@
     return true;
   }
 
+  /** Asks the network for every script of this page again, then calls `go`. After 8
+   * seconds, or on any failure, `go` is called all the same, and never twice. */
+  function fresh(go) {
+    var done = false;
+    var once = function () {
+      if (done) return;
+      done = true;
+      go();
+    };
+    try {
+      var found = document.querySelectorAll('script[src], link[rel="modulepreload"]');
+      var asked = Array.prototype.map.call(found, function (tag) {
+        return fetch(tag.src || tag.href, { cache: "reload" }).then(function (answer) {
+          return answer.arrayBuffer();
+        });
+      });
+      setTimeout(once, LIMIT);
+      Promise.all(asked).then(once, once);
+    } catch {
+      once(); // no `fetch` here: a plain reload
+    }
+  }
+
   function lost() {
     if (failed || !waiting()) return;
     failed = true;
@@ -51,7 +79,11 @@
       if (gone || !waiting()) return;
       gone = true;
       // Counted when it happens: a reload that waited for the signal is not one made.
-      if (allowed()) location.reload();
+      if (reloading || !allowed()) return;
+      reloading = true;
+      fresh(function () {
+        if (waiting() && !hurried) location.reload();
+      });
     };
     window.addEventListener("online", reload);
     // Offline, a reload would swap our words for the browser's error page: wait for `online`.
@@ -79,8 +111,35 @@
     var link = target && target.closest ? target.closest("[data-boot-reload]") : null;
     if (link === null) return;
     event.preventDefault();
-    location.reload();
+    if (reloading) {
+      hurried = true;
+      location.reload();
+      return;
+    }
+    reloading = true;
+    // Asking for the scripts can take 8 seconds on a weak signal: say the tap was heard.
+    link.textContent = "Reloading…";
+    fresh(function () {
+      if (!hurried) location.reload();
+    });
   });
+
+  // Opened from the home screen (or a worker is already in place): app-mode.js, beside this
+  // file, after the page has drawn. A browser tab without either loads nothing more.
+  var me = document.currentScript;
+  function appMode() {
+    var workers = navigator.serviceWorker;
+    if (!workers || !me) return;
+    var standalone =
+      navigator.standalone === true ||
+      (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches);
+    if (!standalone && !workers.controller) return;
+    var script = document.createElement("script");
+    script.src = new URL("app-mode.js", me.src).href;
+    document.head.appendChild(script);
+  }
+  if (document.readyState === "complete") appMode();
+  else window.addEventListener("load", appMode);
 
   // This script is loaded `async`, so it can arrive after a script has already failed (the
   // errors were missed) or after the page finished: the text still on screen then means the

@@ -19,7 +19,7 @@ export const TAG_KINDS: readonly TagKind[] = ["target", "avoid", "sleeper", "wat
 export const TAG_WORDS: Readonly<Record<TagKind, string>> = {
   target: "Target",
   avoid: "Avoid",
-  sleeper: "My sleeper",
+  sleeper: "My bargain",
   watch: "Watch",
 };
 export const TAGS_PATH = "/api/v1/board/notes";

@@ -9,7 +9,7 @@ describe("every page of the site", () => {
       .filter((file) => existsSync(file) && !/src\/(demo|dashboard)\//.test(file));
     expect(mains.length).toBeGreaterThan(10);
     for (const file of [...mains, "src/dashboard/boot-app.tsx", "src/dashboard/front/open.tsx"]) {
-      expect(readFileSync(file, "utf8"), file).toContain("mountPage(");
+      expect(readFileSync(file, "utf8"), file).toMatch(/mountPage\(|guarded\(/);
     }
   });
 });

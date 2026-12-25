@@ -118,14 +118,39 @@ def watch_channels(app: FastAPI) -> None:
         getattr(app.state, name).on_watch = watched
 
 
-def signed_up(app: Any, email: str, source: str) -> None:
+def signed_up(app: Any, email: str, source: str, *, tried: bool = False) -> None:
     """A new account was made by signing in. Off the event loop; never raises."""
     try:
         store = _store(app)
         settings: Settings = app.state.settings
         if store is not None and email not in settings.admin_email_set:
             store.signed_up(source)
+            if tried:
+                store.try_step("signed_up")
     except Exception as exc:
+        _warn(exc)
+
+
+def _is_owner(app: Any, token: str | None) -> bool:
+    """Whether ``token`` is the operator's live sign-in. Reads only: nothing is renewed
+    and a wrong token is not held against anyone."""
+    accounts: AccountStore | None = app.state.accounts
+    session = None if accounts is None or not token else accounts.session_for(token)
+    if accounts is None or session is None:
+        return False
+    account = accounts.account_by_id(session.account_id)
+    settings: Settings = app.state.settings
+    return account is not None and account.email in settings.admin_email_set
+
+
+def note_try(app: Any, token: str | None, step: str) -> None:
+    """A try-draft answer went out (#1188). ``token``: the sign-in sent with it, looked
+    at only to leave the owner out. Never raises."""
+    try:
+        store = _store(app)
+        if store is not None and not _is_owner(app, token):
+            store.try_step(step)
+    except Exception as exc:  # an extra: the answer goes out all the same
         _warn(exc)
 
 

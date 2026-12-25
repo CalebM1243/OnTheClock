@@ -226,3 +226,14 @@ def test_week_ten_reads_the_nine_scored_weeks() -> None:
     client.get_raw = nine  # type: ignore[method-assign]
     asyncio.run(_service(client).league("1"))
     assert len(_weeks(client)) == 9
+
+
+def test_a_team_with_nobody_on_it_has_no_score() -> None:
+    rows = [
+        {"roster_id": 1, "points": 10.0, "players": ["a"]},
+        {"roster_id": 2, "points": 0.0, "players": ["b"]},
+        {"roster_id": 3, "points": 0.0, "players": []},
+        {"roster_id": 4, "points": 0.0, "players": None},
+    ]
+    league = weeks_from_sleeper({1: rows}, [], [])
+    assert league.weekly == {1: {1: 10.0, 2: 0.0}}

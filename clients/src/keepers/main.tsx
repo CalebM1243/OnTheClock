@@ -1,5 +1,4 @@
 /** The keeper page: glue between the browser and `KeepersApp`. */
-
 import { DASHBOARD_CSS } from "../dashboard/styles";
 import { LEAGUE_CSS } from "../league/styles";
 import { STATS_CSS } from "../stats/styles";
@@ -16,7 +15,6 @@ if (host !== null) {
     DASHBOARD_CSS + STATS_CSS + LEAGUE_CSS + PLAYER_PIC_CSS + KEEPERS_CSS + TAP_CSS;
   document.head.append(style);
   mountPage(
-    host,
     <KeepersApp
       serverUrl={location.origin}
       storage={localStorage}
@@ -24,5 +22,6 @@ if (host !== null) {
       search={location.search}
       hash={location.hash}
     />,
+    host,
   );
 }

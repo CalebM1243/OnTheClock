@@ -4,10 +4,14 @@
  * The extension never imports this.
  */
 import type { ComponentChildren, JSX } from "preact";
+import { useState } from "preact/hooks";
 
 import type { RecentPickOut } from "../core/api.gen";
+import type { OnBlockView } from "../core/view";
+import { browserTabHistory } from "../league/tab-history";
+import { OverContext } from "../ui/back-closes";
 import { TeamPlayersContext } from "../ui/MyTeam";
-import { PlayerOpener, Tap, useLeavePlayer, type TapPlayer } from "./Tap";
+import { PlayerOpener, Tap, useLeavePlayer, type Fact, type TapPlayer } from "./Tap";
 
 /** A pick of the practice board, as the view shows him. */
 export function tappedPick(pick: RecentPickOut, teams: number): TapPlayer {
@@ -27,12 +31,36 @@ export function tappedPick(pick: RecentPickOut, teams: number): TapPlayer {
   };
 }
 
+/** What the panel holds of the player up for bids. Not the high bid: the view keeps what it
+ * opened with, and the next raise would make it wrong. */
+function blockTiles(block: OnBlockView): readonly Fact[] {
+  return [
+    ...(block.bidUpTo === null ? [] : [{ name: "Bid up to", value: `$${block.bidUpTo}` }]),
+    ...(block.likelyPrice === null
+      ? []
+      : [{ name: "Likely price", value: `$${block.likelyPrice}` }]),
+  ];
+}
+
 function Team(props: { readonly children: ComponentChildren }): JSX.Element {
   const leave = useLeavePlayer();
   return (
     <TeamPlayersContext.Provider
       value={{
         myTurn: leave,
+        block: (block, name) => (
+          <Tap
+            size="l"
+            player={{
+              playerId: block.playerId,
+              name,
+              position: block.position,
+              team: block.nflTeam,
+              injury: block.injury?.tag ?? null,
+              facts: { tiles: blockTiles(block) },
+            }}
+          />
+        ),
         picture: (row) => (
           <Tap
             size="s"
@@ -67,9 +95,13 @@ export function DraftPlayers(props: {
   readonly place: "left" | "rail";
   readonly children: ComponentChildren;
 }): JSX.Element {
+  // "My team" and Find close on Back, as the player view does.
+  const [over] = useState(() => browserTabHistory(window).over ?? null);
   return (
-    <PlayerOpener platform="sleeper" place={props.place}>
-      <Team>{props.children}</Team>
-    </PlayerOpener>
+    <OverContext.Provider value={over}>
+      <PlayerOpener platform="sleeper" place={props.place}>
+        <Team>{props.children}</Team>
+      </PlayerOpener>
+    </OverContext.Provider>
   );
 }
