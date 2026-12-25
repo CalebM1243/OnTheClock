@@ -108,6 +108,6 @@ export const LEAD_CSS = `
   .otw-best { grid-template-columns: minmax(0, 1fr); row-gap: var(--ot-space-3); }
 }
 @media (max-width: 379px) { .otw-pts { font-size: min(var(--ot-text-display), 18vw); } }
-@media (max-width: 339px) { .otw-pts { font-size: min(var(--ot-text-title), 18vw); } }
+@media (max-width: 339px) { .otw-pts { font-size: min(var(--ot-text-title), 15vw); } }
 @media ${WIDE_FROM} { .otw-pts { font-size: min(var(--ot-text-giant), 20cqi); } .otw-side .otl-team-name { font-size: var(--ot-text-md); } }
 `;
