@@ -350,6 +350,33 @@ def test_a_league_with_no_games_gives_scores_and_awards_only() -> None:
     assert all(t.record is None for t in facts.table)
 
 
+def test_players_carry_what_their_pictures_need() -> None:
+    lg = league(18, teams=8, weeks=2)
+    plain = book(lg).weeks[1]
+    starters = plain.games[0].first.starters
+    ids = [p.player_id for p in starters]
+    assert all(ids)
+    assert len(set(ids)) == len(ids)
+    assert all(p.nfl_team is None for p in starters)
+    everyone = {p.player_id for g in plain.games for s in (g.first, g.second) for p in s.starters}
+    told = story_of(
+        lg.data,
+        lg.schedule,
+        lg.names,
+        {t: f"Team {t}" for t in range(1, 9)},
+        season=2026,
+        finished_through=2,
+        nfl_teams={p: "BUF" for p in everyone if p},
+    ).weeks[1]
+    assert all(p.nfl_team == "BUF" for p in told.games[0].first.starters)
+    top = award(told, "top_starter")
+    assert top is not None
+    assert all(e.player_id in everyone and e.nfl_team == "BUF" for e in top.entries)
+    high = award(told, "high_score")
+    assert high is not None
+    assert all(e.player_id is None and e.nfl_team is None for e in high.entries)
+
+
 def test_odd_team_counts_and_byes() -> None:
     lg = league(18, teams=7, weeks=4)
     facts = book(lg).weeks[2]

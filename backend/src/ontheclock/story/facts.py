@@ -38,6 +38,9 @@ class PlayerLine:
     name: str
     position: str | None
     points: float
+    player_id: str | None = None
+    """For his picture beside the name; the written recap never uses it."""
+    nfl_team: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -123,6 +126,8 @@ class AwardEntry:
     count: int | None = None
     """Luckiest win: how many other teams scored more (would have beaten it). Toughest
     loss: how many other teams scored less (it would have beaten)."""
+    player_id: str | None = None
+    nfl_team: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -363,6 +368,7 @@ def _line(player: str, week: int, data: SeasonData, names: Mapping[str, str]) ->
         names.get(player, UNKNOWN_PLAYER),
         position.value if position is not None else None,
         round(data.points.get(week, {}).get(player, 0.0), 2),
+        player,
     )
 
 
@@ -785,6 +791,7 @@ def _awards(
                         label.get(t, f"Team {t}"),
                         round(v, 2),
                         player=names.get(p, UNKNOWN_PLAYER),
+                        player_id=p,
                     )
                     for v, t, p in sorted(best, key=lambda b: (b[1], b[2]))
                     if abs(v - top_points) <= TIE
@@ -879,6 +886,30 @@ class StoryBook:
         return sorted(self.weeks)
 
 
+def _with_teams(facts: WeekFacts, teams: Mapping[str, str]) -> WeekFacts:
+    """The same facts with the NFL team of each player whose picture a page shows: the
+    starters and the week's top starter."""
+
+    def side(s: SideFacts) -> SideFacts:
+        starters = tuple(replace(p, nfl_team=teams.get(p.player_id or "")) for p in s.starters)
+        return replace(s, starters=starters)
+
+    return replace(
+        facts,
+        games=tuple(replace(g, first=side(g.first), second=side(g.second)) for g in facts.games),
+        awards=tuple(
+            replace(
+                a,
+                entries=tuple(
+                    replace(e, nfl_team=teams.get(e.player_id)) if e.player_id else e
+                    for e in a.entries
+                ),
+            )
+            for a in facts.awards
+        ),
+    )
+
+
 def story_of(
     data: SeasonData,
     schedule: Schedule,
@@ -891,10 +922,11 @@ def story_of(
     knockout: Knockout | None = None,
     long_matchups: Mapping[int, tuple[int, int]] | None = None,
     by_record: bool = True,
+    nfl_teams: Mapping[str, str] | None = None,
 ) -> StoryBook:
     """Facts for every played week up to ``finished_through``. Weeks after it (a game
     still being played) are left out of the schedule too, so they cannot leak into a
-    record or a ranking."""
+    record or a ranking. ``nfl_teams`` (a player's team now) only colors his picture."""
     kept = replace(schedule, games=tuple(g for g in schedule.games if g.week <= finished_through))
     weeks = [w for w in data.weeks if w <= finished_through]
     opponents: dict[int, dict[int, int]] = defaultdict(dict)
@@ -918,5 +950,5 @@ def story_of(
             by_record=by_record,
         )
         if facts is not None:
-            out[w] = facts
+            out[w] = _with_teams(facts, nfl_teams) if nfl_teams else facts
     return StoryBook(season, out)

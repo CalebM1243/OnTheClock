@@ -1035,5 +1035,5 @@ export function usualPicks() {
  * and an emoji one. */
 export function weekStory(extremes = false) {
     const all = JSON.parse(readFileSync(new URL("./story-fixture.json", import.meta.url), "utf8"));
-    return extremes ? all.extremes : all.normal;
+    return { ...(extremes ? all.extremes : all.normal), mine: 4 };
 }

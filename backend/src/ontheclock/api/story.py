@@ -27,6 +27,8 @@ from ontheclock.adapters.errors import (
     UnexpectedPayloadError,
 )
 from ontheclock.api import rivalries, transactions
+from ontheclock.api.league_names import own_team
+from ontheclock.api.my_team import MyUser, sleeper_my_team
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.waivers import _caller_key, league_place
 from ontheclock.domain.models import DomainModel
@@ -50,6 +52,9 @@ class StoryPlayerLineOut(DomainModel):
     name: str
     position: str | None
     points: float
+    player_id: str | None = None
+    nfl_team: str | None = None
+    """His team now, for his picture; absent for the bench and for ESPN's history."""
 
 
 class StorySwapOut(DomainModel):
@@ -114,6 +119,8 @@ class StoryAwardEntryOut(DomainModel):
     points: float
     player: str | None = None
     count: int | None = None
+    player_id: str | None = None
+    nfl_team: str | None = None
 
 
 class StoryAwardOut(DomainModel):
@@ -185,6 +192,11 @@ class RecapOut(DomainModel):
     """A guillotine week's news: who went out, or who is the last one standing."""
 
 
+def _placed(facts: WeekFacts, team: int | None) -> bool:
+    """A knocked-out team has no line in the last week's table, but it has a place."""
+    return any(x.team == team for x in facts.table) or any(f.team == team for f in facts.finishes)
+
+
 class WeekStory(DomainModel):
     season: int
     week: int
@@ -210,15 +222,20 @@ class WeekStory(DomainModel):
     """A guillotine league's last week: where every team came, as far as it is known."""
     recap: RecapOut
     read_at: datetime | None = None
+    mine: int | None = None
+    """The asking person's team, when known (worked out for each ask, never kept)."""
 
     @classmethod
-    def of(cls, facts: WeekFacts, book: StoryBook, read_at: datetime | None) -> WeekStory:
+    def of(
+        cls, facts: WeekFacts, book: StoryBook, read_at: datetime | None, mine: int | None
+    ) -> WeekStory:
         return cls.model_validate(
             {
                 **dataclasses.asdict(facts),
                 "finished_weeks": book.finished,
                 "recap": dataclasses.asdict(recap_of(facts)),
                 "read_at": read_at,
+                "mine": mine if _placed(facts, mine) else None,
             }
         )
 
@@ -270,10 +287,11 @@ def _story(
     week: int | None,
     history: list[Game],
     read_at: datetime | None,
+    mine: int | None,
 ) -> WeekStory:
     facts = choose(card, week)
     assert card.story is not None  # choose() raised otherwise  # noqa: S101
-    return WeekStory.of(with_history(facts, history), card.story, read_at)
+    return WeekStory.of(with_history(facts, history), card.story, read_at, mine)
 
 
 @router.get(
@@ -282,10 +300,12 @@ def _story(
     dependencies=[Depends(league_place)],
 )
 async def sleeper_story(
+    request: Request,
     league_id: Annotated[str, Path(pattern=r"^\d{1,25}$")],
     service: Annotated[TransactionService, Depends(transactions.get_service)],
     rivals: Annotated[RivalryService, Depends(rivalries.get_service)],
     week: Annotated[int | None, Query(ge=1, le=22)] = None,
+    user: MyUser = None,
 ) -> WeekStory:
     with sleeper_words():
         card = await service.report(league_id)
@@ -301,13 +321,14 @@ async def sleeper_story(
                 PlatformUnavailableError,
             ):
                 history = []  # no head-to-head lines: the rest is still true
-        return _story(card, week, history, datetime.now(UTC))
+        mine = await sleeper_my_team(request.app.state.sleeper_client, league_id, user)
+        return _story(card, week, history, datetime.now(UTC), mine)
 
 
 @router.get(
     "/espn/leagues/{league_id}/story",
     response_model=WeekStory,
-    dependencies=[restored(Kind.HISTORY, Kind.RIVALRIES)],
+    dependencies=[restored(Kind.HISTORY, Kind.RIVALRIES, Kind.WAIVERS)],
 )
 async def espn_story(
     request: Request,
@@ -324,4 +345,5 @@ async def espn_story(
         )
     seen = rivalries.get_rivalry_store_of(request.app).get(caller, league_id)
     history = list(seen.value.games) if seen is not None else []
-    return await asyncio.to_thread(_story, kept.card, week, history, kept.read_at)
+    mine = own_team(request.app, caller, league_id)
+    return await asyncio.to_thread(_story, kept.card, week, history, kept.read_at, mine)
