@@ -318,7 +318,7 @@ async function main() {
         await page.goto(`${serverUrl}/strategies/index.html`);
         await page.getByText("Draft strategies", { exact: true }).waitFor();
         // The chart is drawn a frame after its box is measured: later in WebKit than the title.
-        await page.locator("svg.ots-chart").waitFor();
+        await page.locator("svg.ots-chart").waitFor({ state: "attached" });
         const seen = {
             fits: await fits(page),
             charts: await page.locator("svg.ots-chart").count(),
