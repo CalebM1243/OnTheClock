@@ -306,11 +306,13 @@ function FirstJob(props: { readonly job: Job; readonly more: number }): JSX.Elem
       <span class="ola-words">
         <span class="op-name-line">
           <strong>{first.text}</strong>{" "}
-          {first.player?.injury && <StatusTag status={first.player.injury} />}
+          {first.player?.injury && <StatusTag status={first.player.injury} beside={first.text} />}
         </span>
         <span class="op-name-line">
           <span class="ola-detail">{second?.text ?? job.notes[0]}</span>{" "}
-          {second?.player?.injury && <StatusTag status={second.player.injury} />}
+          {second?.player?.injury && (
+            <StatusTag status={second.player.injury} beside={second.text} />
+          )}
         </span>
       </span>
       <span class="ola-worth">

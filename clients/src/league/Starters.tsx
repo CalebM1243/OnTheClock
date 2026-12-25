@@ -45,21 +45,28 @@ export function setStarters(lineup: LineupOut): Starter[] {
   });
 }
 
-/** The line under the faces. Before games: how many are set and what the best lineup
- * scores. Once one has started, the counts are over the best lineup, as "of yours left" on
- * the matchup card is. `current` is false for an older read, which can't say who plays. */
+/** Before games: how many to change and what the best lineup scores, or that all is set.
+ * A swap too small to advise marks no face, so then the best possible is said. */
+function beforeLine(lineup: LineupOut): string {
+  const best = lineup.pointsBest.toFixed(1);
+  if (!lineup.startersKnown) return `Best lineup ${best}`;
+  const change = setStarters(lineup).filter((starter) => starter.change).length;
+  if (change > 0) return `${change} to change. Best lineup: ${best} points`;
+  return lineup.pointsSet.toFixed(1) === best || lineup.pointsSet > lineup.pointsBest
+    ? `All set: ${best} points`
+    : `Lineup set. Best possible: ${best} points`;
+}
+
+/** The line under the faces. Before games: see `beforeLine`. Once one has started, the counts
+ * are over the best lineup, as "of yours left" on the matchup card is. `current` is false for an
+ * older read, which can't say who plays. */
 export function startersLine(lineup: LineupOut, current: boolean): string {
   const players = lineup.best.flatMap(({ player }) => (player === null ? [] : [player]));
   const stages = players.map(seatStage);
   const count = (stage: ReturnType<typeof seatStage>): number =>
     stages.filter((s) => s === stage).length;
   const toCome = count("before");
-  if (toCome === stages.length) {
-    const best = `best lineup ${lineup.pointsBest.toFixed(1)}`;
-    if (!lineup.startersKnown) return `B${best.slice(1)}`;
-    const set = setStarters(lineup).filter((s) => s.player !== null).length;
-    return `${set} set, ${best}`;
-  }
+  if (toCome === stages.length) return beforeLine(lineup);
   // "locked" has started with no points in, so playing and done can't be told apart.
   const parts: [number, string][] =
     current && count("locked") === 0

@@ -25,7 +25,7 @@ function Facts(props: { readonly move: Move }): JSX.Element | null {
           {position}
         </span>
       )}{" "}
-      {injury && <StatusTag status={injury} />} {words}
+      {injury && <StatusTag status={injury} beside={first.text} />} {words}
     </span>
   );
 }
@@ -60,7 +60,10 @@ export function BriefRow(props: { readonly move: Move }): JSX.Element {
       </span>{" "}
       {second !== null && (
         <span class="otl-job-detail">
-          {second.text} {second.player?.injury && <StatusTag status={second.player.injury} />}
+          {second.text}{" "}
+          {second.player?.injury && (
+            <StatusTag status={second.player.injury} beside={second.text} />
+          )}
         </span>
       )}{" "}
       {notes.map((note) => (
