@@ -200,7 +200,7 @@ function TeamPick(props: {
   const { data, mine } = props;
   return (
     <label class="otl-pick otv-pickteam">
-      <span class="otl-sr">Your team</span>
+      <span class="otl-sr">Team</span>
       <select
         value={String(mine ?? "")}
         onChange={(e) => props.onChoose(Number(e.currentTarget.value))}
