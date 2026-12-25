@@ -90,7 +90,7 @@ describe("the checks that also run in WebKit", () => {
     expect(scripts["test:e2e:webkit"]).toBe("node scripts/run-e2e.mjs webkit");
     const workflow = readFileSync(resolve(root, "../.github/workflows/clients.yml"), "utf8");
     expect(workflow).toContain("npm run test:e2e:webkit");
-    expect(workflow).toContain("playwright-core install --with-deps webkit");
+    expect(workflow).toContain("install-browser.sh webkit");
   });
 });
 

@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import time
 from collections.abc import AsyncIterator
 from dataclasses import replace
 from datetime import date
@@ -382,11 +383,14 @@ async def test_a_board_shown_again_without_a_change_is_not_a_wait(hold: Hold) ->
         source.send(PlatformUnavailableError("gave up on Sleeper"))
         await socket.until(lambda: socket.of("live")[-1]["feed"] == "stopped")
         await asyncio.sleep(0.5)  # the same board, shown again, with its advice
+        new_board = time.monotonic()
         await advised.world.advance(11.0)  # a new feed, and a new board
         await socket.until(lambda: socket.of("live")[-1]["feed"] == "following")
         await socket.until(lambda: len(socket.of("advice")) >= 2)
         assert len(advised.waits) == 2
-        assert advised.waits[1] < 0.5
+        # From the new board, not from the stopped one half a second before it. Measured
+        # against the clock here, not a fixed limit: a busy machine takes its time.
+        assert advised.waits[1] <= time.monotonic() - new_board
     finally:
         await advised.close()
 

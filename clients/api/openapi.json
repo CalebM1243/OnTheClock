@@ -3133,6 +3133,17 @@
       "title": "Leagueid",
       "type": "string"
      },
+     "name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     },
      "readAt": {
       "format": "date-time",
       "title": "Readat",
