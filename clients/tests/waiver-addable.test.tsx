@@ -62,6 +62,7 @@ function adviceWith(extra: Partial<WaiverAdvice>): WaiverAdvice {
     smallMoves: false,
     wednesdayForecast: false,
     lockHold: "",
+    keepsPlayers: false,
     ...extra,
   };
 }
