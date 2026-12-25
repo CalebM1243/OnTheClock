@@ -595,6 +595,8 @@ describe("the page of all leagues", () => {
     visit(at, false);
     await vi.advanceTimersByTimeAsync(10_000);
     fireEvent.click(screen.getByRole("button", { name: "Switch league" }));
+    await vi.dynamicImportSettled();
+    await vi.advanceTimersByTimeAsync(100);
     fireEvent.click(screen.getByRole("button", { name: /All your leagues/ }));
     await vi.advanceTimersByTimeAsync(100);
     expect(screen.getByRole("heading", { level: 1, name: "Your leagues" })).toBeTruthy();
