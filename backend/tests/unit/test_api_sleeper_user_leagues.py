@@ -216,6 +216,7 @@ def test_a_failed_read_of_last_season_leaves_this_seasons_list(sleeper: FakeSlee
 def test_in_season_last_season_is_never_read(sleeper: FakeSleeperAPI) -> None:
     _offseason(sleeper, this=[_league(3)], last=[_league(1)])
     sleeper.responses["/state/nfl"]["season_type"] = "regular"
+    sleeper.responses["/state/nfl"]["week"] = 3  # the server refuses an in-season state without one
     assert len(_rows()) == 1
     assert f"/user/{ME}/leagues/nfl/{YEAR - 1}" not in str(sleeper.calls)
 
