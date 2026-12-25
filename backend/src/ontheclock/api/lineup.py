@@ -590,8 +590,7 @@ async def _worked_out[T](app: FastAPI, work: Callable[[], T]) -> T:
 async def _answer(request: Request, week: LineupWeek) -> LineupOut:
     now = await _now(request, week)
     out = await _worked_out(request.app, partial(lineup_out, now.week, now.ahead))
-    out = await _rested(out, now.week, now.lines)
-    return with_names(out, listed_players(request.app))
+    return await _rested(out, now.week, now.lines)
 
 
 async def _matchup(request: Request, week: LineupWeek) -> MatchupOut:
@@ -599,7 +598,7 @@ async def _matchup(request: Request, week: LineupWeek) -> MatchupOut:
     out = await _worked_out(request.app, partial(matchup_out, now.week, now.ahead))
     if out is None:
         raise HTTPException(status_code=409, detail=NO_MATCHUP)
-    return with_names(out, listed_players(request.app))
+    return out
 
 
 def get_lineups(request: Request) -> LineupService:
@@ -647,7 +646,8 @@ async def sleeper_lineup(
     user: SleeperUser,
     service: Annotated[LineupService, Depends(get_lineups)],
 ) -> LineupOut:
-    return await _answer(request, await _sleeper_week(request, league_id, user, service))
+    out = await _answer(request, await _sleeper_week(request, league_id, user, service))
+    return with_names(out, listed_players(request.app))  # ids are Sleeper's here only
 
 
 @router.get(
@@ -661,7 +661,8 @@ async def sleeper_matchup(
     user: SleeperUser,
     service: Annotated[LineupService, Depends(get_lineups)],
 ) -> MatchupOut:
-    return await _matchup(request, await _sleeper_week(request, league_id, user, service))
+    out = await _matchup(request, await _sleeper_week(request, league_id, user, service))
+    return with_names(out, listed_players(request.app))
 
 
 @router.get(

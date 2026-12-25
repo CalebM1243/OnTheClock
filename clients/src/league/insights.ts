@@ -98,9 +98,9 @@ export interface Leaderboard {
 }
 
 export function leaderboard(card: TransactionCard): Leaderboard {
-  // Picks, money and unrated players are not in the points, so those trades say nothing
-  // about who won.
-  const extras = sidesOf(card, "trade").filter(({ move }) => hasExtras(move) || halfRated(move));
+  // Picks and money are not in the points, so those trades say nothing about who won. Trades
+  // with an unrated player are out of the server's totals already.
+  const extras = sidesOf(card, "trade").filter(({ move }) => hasExtras(move) && !halfRated(move));
   const traders = card.teams
     .filter((t) => t.moves > 0)
     .map((t) => ({

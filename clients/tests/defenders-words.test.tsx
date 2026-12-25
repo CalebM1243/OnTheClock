@@ -318,6 +318,19 @@ describe("a finished trade of defenders", () => {
     expect(teamSeries(card)[0]?.values.every((v) => v === 0)).toBe(true);
   });
 
+  it.each([{}, { picks: 1 }])("is not taken off the team totals a second time (%o)", (extra) => {
+    // The server's totals leave a half-rated trade out, also one with picks in it.
+    const half = move({ leftOut: ["T.J. Watt"], ...extra }, "Back");
+    const sides = half.sides.map((s, i) => ({ ...s, gain: i ? 20 : -20 }));
+    const card = {
+      ...CARD,
+      moves: [{ ...half, sides }],
+      teams: [3, 5].map((team) => ({ team, trades: 0, waivers: 0, total: 0, moves: 1 })),
+    };
+    expect(leaderboard(card).bestTrader).toBeNull();
+    expect(leaderboard(card).worstTrader).toBeNull();
+  });
+
   it("is never the biggest trade gap", () => {
     const [watt] = CARD.moves;
     expect(leaderboard({ ...CARD, moves: [watt!] }).biggestTrade).toBeNull();
