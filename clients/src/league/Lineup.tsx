@@ -613,7 +613,10 @@ function HoleRows(props: ToDoProps): JSX.Element {
   const { holes } = props.lineup;
   const covers = coverTexts(holes, useContext(PickupContext).advice);
   const firstStuck = holes.findIndex(
-    (hole) => hole.fix === null && !unratedSpot(hole.slot, props.go?.platform),
+    (hole, i) =>
+      hole.fix === null &&
+      !unratedSpot(hole.slot, props.go?.platform) &&
+      !(DEFENDER_SLOTS.includes(hole.slot) && (covers[i] ?? "") === ""),
   );
   return (
     <>

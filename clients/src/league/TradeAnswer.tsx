@@ -91,25 +91,35 @@ export function Result(props: {
           week's bye is known.
         </p>
       )}
-      <More label="How far to trust this">
-        <p class="otl-note">
-          Estimate, not a promise, and not advice on whether to accept. Each team's number is the
-          change in its best starting lineup's projected points over weeks {analysis.week} to{" "}
-          {analysis.week + analysis.weeksCounted - 1}. The lineup counts players missing games as
-          often as their projections say and fills open spots from the waiver wire, so a player who
-          would not start for a team adds nothing to it. Playoff odds are not shown. The points
-          shown are scaled to what the lineup gap really brought on past trades.
-          {analysis.byesKnown && " Byes are in the numbers (from the season's schedule)."}
-        </p>
-        {judged && (
-          <p class="otl-note">
-            How far to trust it: on 8,116 real Sleeper trades from 2022 to 2025 with a clear winner,
-            that weren't used to choose it, this number named the side that gained more 60% of the
-            time. It's far from a sure call: injuries and the managers' later moves change a lot.
-          </p>
-        )}
-      </More>
+      <Trust analysis={analysis} judged={judged} />
     </section>
+  );
+}
+
+function Trust(props: {
+  readonly analysis: TradeAnalysisOut;
+  readonly judged: boolean;
+}): JSX.Element {
+  const { analysis, judged } = props;
+  return (
+    <More label="How far to trust this">
+      <p class="otl-note">
+        Estimate, not a promise, and not advice on whether to accept. Each team's number is the
+        change in its best starting lineup's projected points over weeks {analysis.week} to{" "}
+        {analysis.week + analysis.weeksCounted - 1}. The lineup counts players missing games as
+        often as their projections say and fills open spots from the waiver wire, so a player who
+        would not start for a team adds nothing to it. Playoff odds are not shown. The points shown
+        are scaled to what the lineup gap really brought on past trades.
+        {analysis.byesKnown && " Byes are in the numbers (from the season's schedule)."}
+      </p>
+      {judged && (
+        <p class="otl-note">
+          How far to trust it: on 8,116 real Sleeper trades from 2022 to 2025 with a clear winner,
+          that weren't used to choose it, this number named the side that gained more 60% of the
+          time. It's far from a sure call: injuries and the managers' later moves change a lot.
+        </p>
+      )}
+    </More>
   );
 }
 
