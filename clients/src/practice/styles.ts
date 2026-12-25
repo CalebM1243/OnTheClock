@@ -18,6 +18,11 @@ export const PRACTICE_CSS = `
 .otp-modes { display: flex; align-self: stretch; }
 .otd-setup .otp-modes button { flex: 1 1 auto; min-width: 0; height: auto; min-height: 44px; padding: 0 var(--ot-space-2); border-radius: var(--ot-radius-sm); background: transparent; color: var(--ot-text-2); font-size: var(--ot-text-sm); white-space: nowrap; }
 .otd-setup .otp-modes button[aria-checked="true"] { background: var(--ot-text); color: var(--ot-bg); }
+.otp-modes label { position: relative; flex: 1 1 auto; min-width: 0; min-height: 44px; display: flex; align-items: center; justify-content: center; padding: 0 var(--ot-space-2); border-radius: var(--ot-radius-sm); color: var(--ot-text-2); font-size: var(--ot-text-sm); font-weight: 600; white-space: nowrap; cursor: pointer; text-align: center; box-sizing: border-box; }
+.otp-modes label.otp-on { background: var(--ot-text); color: var(--ot-bg); }
+.otp-modes label input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.otp-modes label:has(input:focus-visible) { outline: 2px solid var(--ot-accent); outline-offset: 2px; }
+@media (forced-colors: active) { .otp-modes label:has(input:checked) { background: Highlight; color: HighlightText; forced-color-adjust: none; } }
 .otd-setup .otp-secondary, .otp-secondary { height: 44px; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-line-strong); background: var(--ot-surface); color: var(--ot-text); font: inherit; font-weight: 600; cursor: pointer; padding: 0 14px; }
 .otp-league { display: flex; flex-direction: column; gap: 14px; }
 .otd-setup button:disabled { opacity: .55; cursor: default; }
@@ -31,13 +36,17 @@ export const PRACTICE_CSS = `
 .otp-advised button:hover:not(:disabled) { background: var(--ot-accent-hover); }
 .otp-advised button:disabled { background: var(--ot-raised); color: var(--ot-muted); cursor: default; }
 .otp-advised button:focus-visible { outline: 2px solid var(--ot-text); outline-offset: 2px; }
-.otp-advice { position: sticky; top: 12px; height: calc(100dvh - 24px); display: flex; flex-direction: column; min-height: 0; }
+/* The advice comes first in the page, for the keyboard, and stands on the right. */
+.otp-board { grid-column: 1; grid-row: 1; }
+.otp-advice { grid-column: 2; grid-row: 1; position: sticky; top: 12px; height: calc(100dvh - 24px); display: flex; flex-direction: column; min-height: 0; }
 .otp-advice > .otc { border-radius: var(--ot-radius-lg); flex: 1 1 auto; height: auto; min-height: 0; }
 .otp-advice > .otp-advised { flex: 0 0 auto; }
 
 .otp-board { padding: 0; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .otp-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; min-height: 44px; }
 .otp-head h1 { margin: 0; font-family: var(--ot-font-head); font-size: var(--ot-text-title); font-weight: 700; line-height: 1.1; }
+.otp-head h1:focus, .otp-status:focus { outline: none; }
+.otp-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 /* Whose turn it is, in one line: the panel's clock is the one amber block that shouts it. */
 .otp-status { margin: 0; min-height: 48px; padding: 12px var(--ot-space-4); box-sizing: border-box; border-radius: var(--ot-radius-lg); background: var(--ot-surface); color: var(--ot-text-2); box-shadow: var(--ot-card-shadow); }
 .otp-yours { background: linear-gradient(100deg, var(--ot-accent-bg), var(--ot-surface) 75%); color: var(--ot-text); box-shadow: var(--ot-lead-shadow); }
@@ -83,7 +92,7 @@ export const PRACTICE_CSS = `
 .otp-actions { display: flex; gap: 8px; }
 .otp-actions .otp-secondary { height: 48px; }
 .otp-actions button[type="submit"] { height: 48px; padding: 0 28px; border-radius: var(--ot-radius-md); border: 0; background: var(--ot-accent); color: var(--ot-accent-ink); font: inherit; font-weight: 700; cursor: pointer; }
-.otp-actions button:disabled { opacity: .55; cursor: default; }
+.otp-actions button[aria-disabled="true"] { opacity: .55; cursor: default; }
 .otp-most input:focus-visible, .otp-actions button:focus-visible { outline: 2px solid var(--ot-link); outline-offset: 2px; }
 .otp-who { display: flex; flex-direction: column; gap: 8px; }
 .otp-restart { display: flex; flex-direction: column; gap: 12px; padding: var(--ot-space-4); margin-bottom: 12px; border-radius: var(--ot-radius-lg); background: linear-gradient(100deg, var(--ot-accent-bg), var(--ot-surface) 75%); color: var(--ot-text); box-shadow: var(--ot-lead-shadow); }
@@ -123,7 +132,7 @@ export const PRACTICE_CSS = `
   .otp-draft { grid-template-columns: minmax(0, 1fr); padding: env(safe-area-inset-top) env(safe-area-inset-right) max(16px, env(safe-area-inset-bottom)) env(safe-area-inset-left); }
   .otp-board, .otp-advice { grid-column: 1; grid-row: auto; }
   .otp-board { padding: 0 12px; }
-  .otp-advice { order: -1; position: static; height: auto; display: block; }
+  .otp-advice { position: static; height: auto; display: block; }
   .otp-advice > .otc { height: 100%; max-height: 78dvh; border-radius: 0; }
   /* The title and "New draft" lead the page. They stay after the advice for the keyboard. */
   .otp-draft:has(#otp-heading) { position: relative; padding-top: calc(60px + env(safe-area-inset-top)); }

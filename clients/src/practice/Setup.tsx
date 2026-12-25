@@ -249,6 +249,32 @@ function bodyFor(
   return own;
 }
 
+/** Two or three short choices as real radio buttons: one Tab stop for the group, the arrow
+ * keys move and choose, as in any other app. The labels are styled as a segmented control. */
+function RadioChoice<T extends string | boolean>(props: {
+  readonly name: string;
+  readonly label: string;
+  readonly value: T;
+  readonly options: readonly (readonly [T, string])[];
+  readonly onChange: (value: T) => void;
+}): JSX.Element {
+  return (
+    <div class="otp-modes ot-seg" role="radiogroup" aria-label={props.label}>
+      {props.options.map(([value, label]) => (
+        <label key={label} class={props.value === value ? "otp-mode otp-on" : "otp-mode"}>
+          <input
+            type="radio"
+            name={props.name}
+            checked={props.value === value}
+            onChange={() => props.onChange(value)}
+          />
+          {label}
+        </label>
+      ))}
+    </div>
+  );
+}
+
 /** Who makes the other teams' picks: the computer, or the person from the real room. */
 function WhoPicks(props: {
   readonly byHand: boolean;
@@ -256,25 +282,16 @@ function WhoPicks(props: {
 }): JSX.Element {
   return (
     <div class="otp-who">
-      <div class="otp-modes ot-seg" role="radiogroup" aria-label="Who makes the picks">
-        {(
-          [
-            [false, "Computer teams pick"],
-            [true, "I enter every pick"],
-          ] as const
-        ).map(([value, label]) => (
-          <button
-            type="button"
-            key={label}
-            role="radio"
-            aria-checked={props.byHand === value}
-            class={props.byHand === value ? "otp-mode otp-on" : "otp-mode"}
-            onClick={() => props.onChange(value)}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      <RadioChoice
+        name="otp-who"
+        label="Who makes the picks"
+        value={props.byHand}
+        options={[
+          [false, "Computer teams pick"],
+          [true, "I enter every pick"],
+        ]}
+        onChange={props.onChange}
+      />
       {props.byHand ? (
         <p class="otp-note">
           The backup for a draft room the page can't read, or a draft held in person. You type each
@@ -293,25 +310,16 @@ function InLeague(props: {
   readonly onChange: (inLeague: boolean) => void;
 }): JSX.Element {
   return (
-    <div class="otp-modes ot-seg" role="radiogroup" aria-label="Practice with">
-      {(
-        [
-          [true, "This league's managers"],
-          [false, "Your league's settings"],
-        ] as const
-      ).map(([value, label]) => (
-        <button
-          type="button"
-          key={label}
-          role="radio"
-          aria-checked={props.inLeague === value}
-          class={props.inLeague === value ? "otp-mode otp-on" : "otp-mode"}
-          onClick={() => props.onChange(value)}
-        >
-          {label}
-        </button>
-      ))}
-    </div>
+    <RadioChoice
+      name="otp-in-league"
+      label="Practice with"
+      value={props.inLeague}
+      options={[
+        [true, "This league's managers"],
+        [false, "Your league's settings"],
+      ]}
+      onChange={props.onChange}
+    />
   );
 }
 
