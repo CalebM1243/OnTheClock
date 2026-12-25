@@ -152,6 +152,14 @@ const HARMLESS: readonly string[] = [
   "ontheclock.practice.before-sign-in.v1",
   // The colour choice says nothing about who used the browser.
   "ontheclock.theme.v1",
+  // Whether this device buzzes or sounds on a turn (#1346), and a choice about share
+  // pictures on it (#1179): about the device, not a league.
+  "ontheclock.turnsignal.v1",
+  "ontheclock.share.leave-out.v1",
+  // "Not now" on the keep-it-on-your-phone card (#1192): about the phone.
+  "ontheclock.add-to-phone.v1",
+  // How far down the page was as it was reloaded (session storage).
+  "ontheclock.place",
   // Tab session storage: that a lost page part was already tried again once.
   "ontheclock.league.moreReloaded",
   // Tab session storage: how far down a page was, for the way back.

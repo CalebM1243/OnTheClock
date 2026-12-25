@@ -20,7 +20,12 @@ there. Adding the page copies the sign-in cookie (iOS 17.2 or newer) but never
 chosen league goes over in the `otc_carry` cookie (docs/DATA_MAP.md); an access key is
 typed again. The two share one session: signing out in Safari signs out the app too.
 
-**Still to check on a real iPhone**, once: sign in in Safari, add the page, open the app
+This week also offers it, on a phone that hasn't added the page: one row under the lineup,
+"Add it to your Home Screen" (a button on Android where the browser can ask; otherwise a tap
+opens the steps). The x hides it for good, and it isn't shown from Sunday 1 PM Eastern until
+Tuesday 6 AM.
+
+**Still to check on a real iPhone**, once: the Share words on the current iOS; sign in in Safari, add the page, open the app
 (signed in, on the right league?); then sign out in the app and sign in there. Write both
 outcomes here.
 
@@ -385,7 +390,7 @@ nothing to go by: one warning a day in the log, and `/healthz` shows `schedule: 
 
 | Piece | Where |
 |---|---|
-| Home-screen app | `clients/src/dashboard/public/manifest.webmanifest`, icons drawn by `clients/scripts/icons.mjs` |
+| Home-screen app | `clients/src/dashboard/public/manifest.webmanifest`, icons and iPhone opening pictures drawn by `clients/scripts/icons.mjs`, the head of every page from `clients/scripts/app-head-plugin.mjs` |
 | Service worker: shows a push, opens its link, and shows the "No signal" screen | `clients/src/dashboard/public/sw.js` |
 | The "No signal" screen | `clients/src/dashboard/public/offline.html`, `offline.js` |
 | The card | `clients/src/league/PhoneAlerts.tsx`, `phone-alerts.ts`; the link a tap opens in `deep-link.ts` |

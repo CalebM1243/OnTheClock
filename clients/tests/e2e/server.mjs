@@ -65,6 +65,7 @@ const TYPES = {
     ".mp4": "video/mp4",
     ".woff2": "font/woff2",
     ".json": "application/json",
+    ".webmanifest": "application/manifest+json",
 };
 
 const DASHBOARD_CSP =

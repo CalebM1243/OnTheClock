@@ -4,6 +4,7 @@ import { STATS_CSS } from "../stats/styles";
 import { SITE_NAV_CSS } from "../ui/SiteNav";
 import { LeagueApp } from "./LeagueApp";
 import { pageLinks } from "./deep-link";
+import { installOffer } from "./install";
 import { takeCarry } from "./iphone-carry";
 import { pageLeague } from "./page-league";
 import { pushBrowser } from "./phone-alerts";
@@ -39,6 +40,7 @@ if (host !== null) {
       links={links}
       startHash={location.hash}
       push={push}
+      install={installOffer(window)}
       tabHistory={browserTabHistory(window)}
     />,
     host,

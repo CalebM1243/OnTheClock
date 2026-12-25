@@ -6,6 +6,7 @@
  */
 import { Problem, ProblemRow } from "../site/Problem";
 import { GoLink, type Go } from "./GoLink";
+import { KeepOnPhone } from "./KeepOnPhone";
 import { rememberKind } from "./kind";
 import type { ComponentChildren, JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
@@ -676,6 +677,8 @@ export function ThisWeekView(props: {
   readonly read?: Fresh;
   /** The league's id, for the link to where the changes are made. */
   readonly leagueId?: string;
+  /** The row under the starters (KeepOnPhone.tsx). */
+  readonly keep?: JSX.Element | null;
   readonly onOpen: (id: string) => void;
   readonly onAgain: () => void;
   readonly now: number;
@@ -716,6 +719,7 @@ export function ThisWeekView(props: {
       <Jobs {...props} w={w} go={go} withStarters={best !== null} beside={beside} />
       {best !== null && <Side {...props} w={w} best={best} beside={beside} />}
       {best !== null && <Underfoot {...props} w={w} />}
+      {props.keep}
     </Page>
   );
 }
@@ -766,6 +770,27 @@ function Notices(props: { readonly lineup: Fresh; readonly advice: Fresh }): JSX
   );
 }
 
+/** Offered once this week's answer is in, so the person has seen what they would keep. */
+function keepCard(
+  props: TabProps,
+  leagueId: string,
+  answers: readonly ({ readonly kind: string } | null)[],
+): JSX.Element | null {
+  const { install, storage, platform, token } = props;
+  if (install === undefined || !answers.some((answer) => answer?.kind === "ok")) return null;
+  return (
+    <KeepOnPhone
+      install={install}
+      storage={storage}
+      platform={platform}
+      leagueId={leagueId}
+      username={platform === "sleeper" ? (loadChoice(storage)?.username ?? null) : null}
+      withKey={token !== ""}
+      now={props.now()}
+    />
+  );
+}
+
 function WeekLoaded(props: TabProps & { readonly leagueId: string }): JSX.Element {
   const { lineup, advice, again } = useAnswers(props, props.leagueId);
   const { serverUrl, fetch, token, platform, storage, leagueId } = props;
@@ -792,6 +817,7 @@ function WeekLoaded(props: TabProps & { readonly leagueId: string }): JSX.Elemen
           read={together(lineup, advice)}
           platform={platform}
           leagueId={leagueId}
+          keep={keepCard(props, leagueId, [lineup.loaded, advice.loaded])}
           onOpen={props.onOpenTab ?? (() => undefined)}
           onAgain={again}
           now={props.now()}

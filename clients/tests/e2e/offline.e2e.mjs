@@ -31,10 +31,10 @@ const watchdog = setTimeout(() => {
 /** The built files under /app/, and nothing else; `state.mode` cuts it off. */
 async function app() {
     const files = await serve(join(root, "dist/dashboard"));
-    const state = { mode: "up" };
+    const state = { mode: "up", held: [] };
     const server = createServer(async (request, response) => {
         if (state.mode === "down") return request.socket.destroy();
-        if (state.mode === "silent") return; // connected, and never answered
+        if (state.mode === "silent") return void state.held.push(response); // never answered
         if (state.mode === "deploying") return response.writeHead(503).end("restarting");
         const url = new URL(request.url, "http://x");
         if (!url.pathname.startsWith("/app/")) return response.writeHead(404).end("{}");

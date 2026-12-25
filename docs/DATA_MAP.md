@@ -128,7 +128,10 @@ Shared, not per account (public data, or counters):
 | Sleeper API | league, draft and user ids the person asks about | Sleeper league pages and drafts (read by the server) |
 | Fantasy Football Calculator API | nothing about a person: public ADP lists, read by the `ffc snapshot` command | daily July to mid-September, run by the owner or a scheduled job, never by the server |
 
-## In the browser (the web app's cache)
+## In the browser (the web app's storage and cache)
+
+The x on the "Add it to your Home Screen" row is kept in `localStorage`
+(`ontheclock.add-to-phone.v1`, the number 1). Signing out leaves it: it is about the phone.
 
 The service worker (`clients/src/dashboard/public/sw.js`) keeps two files of ours in the
 browser's cache, `offline.html` and `offline.js`, the "No signal" screen, and, once the

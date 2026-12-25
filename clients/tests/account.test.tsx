@@ -444,6 +444,10 @@ describe("the page's cards", () => {
     expect(
       screen.getByRole("link", { name: "Set them up in the Lineup tab" }).getAttribute("href"),
     ).toBe("/app/league/#lineup");
+    expect(card?.querySelector('a[href="/app/guide/#add-to-phone"]')?.textContent).toBe(
+      "Put it on your phone",
+    );
+    expect(card?.textContent).toContain("signing out in Safari also signs out");
   });
 
   it("signs out: the key and saved league are forgotten and the sign-in form comes back", async () => {

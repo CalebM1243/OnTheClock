@@ -6,6 +6,7 @@
 import type { JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
+import { IphoneSteps } from "../site/IphoneSteps";
 import { keepCarry } from "./iphone-carry";
 import type { LeagueFetch, Platform } from "./load";
 import {
@@ -189,22 +190,9 @@ function InstallSteps(props: {
   return (
     <details class="otl-more">
       <summary>An iPhone only sends alerts to apps on your Home Screen. Do this once</summary>
-      <p class="otl-note">Sign in first, then add it: your sign-in comes along.</p>
-      <ol class="otl-steps">
-        <li>
-          In Safari, tap the <strong>Share</strong> button.
-        </li>
-        <li>
-          Choose <strong>Add to Home Screen</strong>, then <strong>Add</strong>.
-        </li>
-        <li>
-          Open Handcuff from your Home Screen.{" "}
-          {props.withKey
-            ? "Enter your key once more in the app."
-            : "If it asks, sign in once there."}
-        </li>
+      <IphoneSteps withKey={props.withKey}>
         <li>Come back to the Lineup tab and turn alerts on.</li>
-      </ol>
+      </IphoneSteps>
       <p class="otl-note">Needs iOS 16.4 or newer.</p>
     </details>
   );
@@ -645,10 +633,10 @@ function CardBody(props: {
       {state.kind === "unavailable" && <p class="otl-note">{state.reason}</p>}
       {state.kind === "install" && (
         <InstallSteps
-          platform={props.platform}
-          leagueId={props.leagueId}
-          username={props.username}
-          withKey={props.token !== ""}
+          platform={of.platform}
+          leagueId={of.leagueId}
+          username={of.username}
+          withKey={of.token !== ""}
         />
       )}
       {state.kind === "unsupported" && (

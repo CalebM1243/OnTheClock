@@ -129,8 +129,9 @@
                 font-size: calc(13 * var(--ot-u));
             }
             .site-bar {
-                padding: 0 20px;
-                margin-top: 20px;
+                padding: 0 max(20px, env(safe-area-inset-right)) 0
+                    max(20px, env(safe-area-inset-left));
+                margin-top: max(20px, env(safe-area-inset-top));
             }
             .site-line {
                 display: flex;
@@ -195,7 +196,8 @@
                 }
             }
             .site-foot {
-                padding: 12px 20px 32px;
+                padding: 12px max(20px, env(safe-area-inset-right))
+                    max(32px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
                 display: flex;
                 flex-wrap: wrap;
                 justify-content: center;
@@ -228,8 +230,9 @@
             }
             @media (max-width: 559px) {
                 .site-bar {
-                    padding: 0 12px;
-                    margin-top: 12px;
+                    padding: 0 max(12px, env(safe-area-inset-right)) 0
+                        max(12px, env(safe-area-inset-left));
+                    margin-top: max(12px, env(safe-area-inset-top));
                 }
             }
             @media (min-width: 641px) and (max-height: 450px) {
@@ -691,7 +694,8 @@
                     While the League page shows an iPhone or iPad the steps to add it to the Home
                     Screen, your browser keeps one cookie for up to a day with the league you chose
                     (and your Sleeper username), so the app can open on it. It never holds a key or
-                    your sign-in.
+                    your sign-in. If you press the x on the row that offers to add Handcuff to your
+                    Home Screen, your browser remembers that.
                 </li>
                 <li>
                     If you try a short practice draft without an account, the server keeps nothing

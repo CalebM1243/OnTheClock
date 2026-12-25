@@ -130,6 +130,8 @@ self.addEventListener("push", (event) => {
     body: typeof told.body === "string" ? told.body : "Open your lineup.",
     tag,
     icon: new URL("icons/icon-192.png", self.registration.scope).href,
+    // Android's status bar draws only this shape; without it, a white square.
+    badge: new URL("icons/badge-96.png", self.registration.scope).href,
     data: { url: page(told.url) },
   });
   // The number is extra: whatever goes wrong with it, the alert itself has been shown.
