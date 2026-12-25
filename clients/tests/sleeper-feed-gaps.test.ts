@@ -60,7 +60,9 @@ function rig(token = "tok") {
 
 const posts = (calls: Call[]) => calls.filter((c) => c.method === "POST");
 const draftReads = (calls: Call[]) =>
-  calls.filter((c) => c.method === "GET" && !c.url.includes("picks"));
+  calls.filter(
+    (c) => c.method === "GET" && !c.url.includes("/picks") && !c.url.includes("/traded_picks"),
+  );
 const pickReads = (calls: Call[]) =>
   calls.filter((c) => c.method === "GET" && c.url.includes("/picks"));
 

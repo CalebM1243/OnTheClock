@@ -727,7 +727,9 @@ session. The database keeps only hashes of sessions, like keys. Details:
   phone alerts and their settings, ESPN copies), so nobody sees another's data.
 * **Changing `SCHEMA_VERSION`** in `accounts.py` or `imports.py`: a rolled-back server
   refuses a newer file. Release a version that can run on the new schema first, then the
-  one that writes it (`test_damaged_files.py` pins both numbers).
+  one that writes it (`test_damaged_files.py` pins both numbers). The drafts stored
+  inside `imports.sqlite3` follow no such rule: an older server skips one it can't read
+  (it stays in the file, and is read again on the newer version).
 * **"The API is closed"** (503): `ONTHECLOCK_ACCOUNTS_DB` is not set.
 * **"Sign-in is not set up"**: one of `ONTHECLOCK_GOOGLE_CLIENT_ID`,
   `ONTHECLOCK_GOOGLE_CLIENT_SECRET` or `ONTHECLOCK_ACCOUNTS_DB` is missing (the server's
