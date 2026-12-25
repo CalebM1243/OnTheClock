@@ -15,6 +15,9 @@ finished week. The answer has `finishedWeeks` (the weeks that can be asked for).
 A week that is not finished, or in which nothing was scored, answers **409** with the
 reason, never a half-told week. An ESPN league the extension has not read answers 404.
 
+"Share my result" on Week recap makes a picture on the person's device: after a win, or a loss
+with the 2nd or 3rd best score of eight teams or more. A guillotine league has no card.
+
 ## What a finished week is
 
 * **Sleeper:** (`finished_week`) the NFL state's current week is still being played, so the last finished
