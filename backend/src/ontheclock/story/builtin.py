@@ -142,7 +142,7 @@ WORDINGS: dict[str, tuple[tuple[str, str], ...]] = {
         ("{l} deserved better", "{lp} for {l}, and it still lost to {w}'s {wp}."),
         ("A big score, a loss", "{w} beat {l}, {wp} to {lp}, in a high-scoring game."),
         ("A good week, and nothing for {l}", "{l} scored {lp} and lost by {m} to {w}."),
-        ("{w} survived {l}'s {lp}", "{wp} to {lp}: {w} won the shootout."),
+        ("{w} topped {l}'s {lp}", "{wp} to {lp}: {w} won the shootout."),
     ),
     "lucky_win": (
         (
@@ -161,12 +161,12 @@ WORDINGS: dict[str, tuple[tuple[str, str], ...]] = {
             "A win {w} will take",
             "{w} beat {l} {wp} to {lp}, the weakest winning score of the week.",
         ),
-        ("{w} ground one out", "{wp} to {lp}. Not a big score, but it beat {l}."),
+        ("Enough for {w}", "{wp} to {lp}. Not a big score, but it beat {l}."),
         (
             "The luckiest win of the week",
             "{w} won with {wp}, and still beat {l}, who scored {lp}.",
         ),
-        ("{w} scraped past {l}", "{w} {wp}, {l} {lp}: a win, however small."),
+        ("{w} won with a low score", "{w} {wp}, {l} {lp}: no winner scored less this week."),
     ),
     "narrow": (
         ("{w} edged {l} by {m}", "{w} beat {l} {wp} to {lp}. {star} led the way with {starp}."),

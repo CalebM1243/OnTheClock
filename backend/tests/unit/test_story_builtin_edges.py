@@ -132,6 +132,24 @@ def test_a_lucky_win_is_the_winners_own_with_a_count_above_zero() -> None:
     assert situation_of(g, award(1, None), SCORES) == "plain"
 
 
+CLOSE_WORDS = (
+    "scrape", "ground", "grind", "edge", "surviv", "held off", "nail-biter", "close", "narrow",
+    "barely", "however small", "{m}",
+)  # fmt: skip
+
+
+def test_a_low_or_unlucky_score_is_never_told_as_a_close_game() -> None:
+    """Both go by the scores of the week: the margin can be 60 points."""
+    easy = game(pa=92.0, pb=28.0)
+    lucky = [Award("luckiest_win", (AwardEntry(1, "Team 1", 92.0, None, 2),))]
+    assert situation_of(easy, lucky, SCORES) == "lucky_win"
+    for headline, text in WORDINGS["lucky_win"]:
+        assert not [w for w in CLOSE_WORDS if w in (headline + text).lower()], headline
+    for headline, text in WORDINGS["tough_loss"]:
+        said = (headline + text).lower().replace("lost by {m}", "")
+        assert not [w for w in CLOSE_WORDS if w in said], headline
+
+
 # ------------------------------------------------------------ which wording
 
 
