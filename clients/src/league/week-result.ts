@@ -9,6 +9,9 @@ export interface WeekResult {
   readonly mine: StorySideOut;
   readonly theirs: StorySideOut;
   readonly headline: readonly string[];
+  /** Both weeks' points, mine first, once a two-week matchup is decided: the winner and
+   * the margin are of both weeks, so this week's own points would not fit them. */
+  readonly totals: readonly [number, number] | null;
 }
 
 const BIG_LEAGUE = 8;
@@ -25,6 +28,7 @@ function place(story: WeekStory, score: number): number {
   return 1 + story.table.filter((line) => (line.points ?? -Infinity) > score).length;
 }
 
+/** `rank`: this week's place, 0 where it says nothing of the result (two weeks). */
 function headline(won: boolean, margin: number, rank: number): readonly string[] {
   if (!won) return [`${ORDINAL[rank] ?? ""}-best score.`, "Still lost."];
   if (margin < 5) return ["Survived", `by ${points(margin)}`];
@@ -40,9 +44,17 @@ export function weekResult(story: WeekStory, team: number): WeekResult | null {
   const [mine, theirs] =
     game.first.team === team ? [game.first, game.second] : [game.second, game.first];
   const won = game.winner === team;
-  const rank = place(story, mine.points);
+  const { half, totalFirst, totalSecond } = game;
+  const both = half === 2 && typeof totalFirst === "number" && typeof totalSecond === "number";
+  const flip = game.first.team !== team;
+  const totals: WeekResult["totals"] = !both
+    ? null
+    : flip
+      ? [totalSecond, totalFirst]
+      : [totalFirst, totalSecond];
+  const rank = both ? 0 : place(story, mine.points);
   if (!won && (story.table.length < BIG_LEAGUE || ORDINAL[rank] === undefined)) return null;
   // Points are hundredths; the difference of two of them is not quite.
   const margin = Math.round(game.margin * 100) / 100;
-  return { won, mine, theirs, headline: headline(won, margin, rank) };
+  return { won, mine, theirs, headline: headline(won, margin, rank), totals };
 }

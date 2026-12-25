@@ -229,3 +229,41 @@ describe("the headline against the week's facts, over random leagues", () => {
     }
   });
 });
+
+describe("a two-week matchup, decided", () => {
+  /** The second week was lost 90 to 110; both weeks were won 242 to 210. */
+  const decided = (): WeekStory => {
+    const s = story(90, 110);
+    const [game] = s.games;
+    return {
+      ...s,
+      playoff: true,
+      week: 16,
+      // This week's higher scorer, team 2, is listed first.
+      games: [{ ...game!, half: 2, totalFirst: 210, totalSecond: 242, winner: 1, margin: 32 }],
+    };
+  };
+
+  it("prints both weeks' points and says so", () => {
+    const at = decided();
+    const data = weekData(at, weekResult(at, 1)!, false);
+    expect([data.week, data.mine.score, data.theirs.score]).toEqual([
+      "Weeks 15 and 16, playoffs",
+      "242.0",
+      "210.0",
+    ]);
+    expect(data.headline).toEqual(["Never close"]);
+    expect(data.star?.line ?? "this week").toContain("this week");
+  });
+
+  it("has no card for the side that lost both weeks together", () => {
+    expect(weekResult(decided(), 2)).toBeNull();
+  });
+
+  it("never calls this week's score the best of a game two weeks long", () => {
+    const at = decided();
+    const [game] = at.games;
+    const close = { ...at, games: [{ ...game!, totalSecond: 220, margin: 10 }] };
+    expect(headline(close)).toBe("Won by 10.0 points");
+  });
+});

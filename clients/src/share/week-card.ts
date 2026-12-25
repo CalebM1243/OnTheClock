@@ -3,6 +3,7 @@
 import type { WeekStory } from "../core/api.gen";
 import { pts } from "../league/pts";
 import type { WeekResult } from "../league/week-result";
+import { teamLetters } from "../site/TeamDisc";
 import {
   APP_NAME,
   background,
@@ -41,19 +42,26 @@ export function weekData(story: WeekStory, result: WeekResult, leaveOut: boolean
   const { mine, theirs } = result;
   const named = (side: typeof mine): string => cleanName(side.name) || `Team ${side.team}`;
   const best = [...mine.starters].sort((a, b) => b.points - a.points)[0];
+  const [ours, other] = result.totals ?? [mine.points, theirs.points];
+  const weeks =
+    result.totals === null ? `Week ${story.week}` : `Weeks ${story.week - 1} and ${story.week}`;
+  const when = result.totals === null ? "" : " this week";
   // Both scores with the same decimals, or 118.6 beside 118.04 reads as a typo.
-  const two = [mine.points, theirs.points].some((n) => !n.toFixed(2).endsWith("0"));
+  const two = [ours, other].some((n) => !n.toFixed(2).endsWith("0"));
   const score = (n: number): string => (two ? n.toFixed(2) : pts(n));
   return {
-    week: story.playoff ? `Week ${story.week}, playoffs` : `Week ${story.week}`,
+    week: story.playoff ? `${weeks}, playoffs` : weeks,
     headline: result.headline,
     won: result.won,
-    mine: { name: named(mine), score: score(mine.points) },
-    theirs: { name: leaveOut ? LEAGUEMATE : named(theirs), score: score(theirs.points) },
+    mine: { name: named(mine), score: score(ours) },
+    theirs: { name: leaveOut ? LEAGUEMATE : named(theirs), score: score(other) },
     star:
       best === undefined
         ? null
-        : { name: cleanName(best.name), line: `${pts(best.points)} points, my best starter` },
+        : {
+            name: cleanName(best.name),
+            line: `${pts(best.points)} points${when}, my best starter`,
+          },
   };
 }
 
@@ -61,16 +69,6 @@ const WIDE = WIDTH - 2 * MARGIN;
 const SIDE = (WIDE - 40) / 2;
 const DISC = 44;
 const NAME = SIDE - 2 * DISC - 20;
-
-/** The first letter of the name's first two words, as on the page's discs. */
-export function initials(name: string): string {
-  return name
-    .split(" ")
-    .map((word) => /[\p{L}\p{N}]/u.exec(word)?.[0] ?? "")
-    .join("")
-    .slice(0, 2)
-    .toUpperCase();
-}
 
 /** A team's disc and name: the person's own at the left with the amber ring. */
 function team(x: Ctx, name: string, own: boolean): void {
@@ -84,7 +82,7 @@ function team(x: Ctx, name: string, own: boolean): void {
   x.beginPath();
   x.arc(at, y, DISC - 6, 0, 2 * Math.PI);
   x.fill();
-  put(x, initials(name), 40, at, y + 14, own ? COLOR.gold : COLOR.soft, { align: "center" });
+  put(x, teamLetters(name), 40, at, y + 14, own ? COLOR.gold : COLOR.soft, { align: "center" });
   const parts = twoLines(x, name, 34, NAME);
   const shown = parts.map((part) => fit(x, part, 54, 34, NAME));
   const size = Math.min(...shown.map(([, each]) => each));
