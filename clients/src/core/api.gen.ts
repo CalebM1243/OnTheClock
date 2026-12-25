@@ -1283,6 +1283,14 @@ export interface OptionFinding {
   readonly summary: string;
 }
 
+export interface PageErrorIn {
+  readonly device: "phone" | "computer";
+  readonly extension: string;
+  readonly page: string;
+  readonly places: readonly string[];
+  readonly type: string;
+}
+
 export interface PairOut {
   readonly pointsA: number;
   readonly pointsB: number;

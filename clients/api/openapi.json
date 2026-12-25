@@ -6956,6 +6956,51 @@
     "title": "OptionFinding",
     "type": "object"
    },
+   "PageErrorIn": {
+    "additionalProperties": false,
+    "properties": {
+     "device": {
+      "enum": [
+       "phone",
+       "computer"
+      ],
+      "title": "Device",
+      "type": "string"
+     },
+     "extension": {
+      "default": "",
+      "maxLength": 16,
+      "pattern": "^[0-9.]*$",
+      "title": "Extension",
+      "type": "string"
+     },
+     "page": {
+      "title": "Page",
+      "type": "string"
+     },
+     "places": {
+      "items": {
+       "pattern": "^[A-Za-z0-9._-]{1,80}\\.js:\\d{1,7}:\\d{1,7}$",
+       "type": "string"
+      },
+      "maxItems": 2,
+      "title": "Places",
+      "type": "array"
+     },
+     "type": {
+      "title": "Type",
+      "type": "string"
+     }
+    },
+    "required": [
+     "page",
+     "type",
+     "places",
+     "device"
+    ],
+    "title": "PageErrorIn",
+    "type": "object"
+   },
    "PairOut": {
     "additionalProperties": false,
     "properties": {
@@ -14661,6 +14706,40 @@
     "summary": "Read Sleeper League",
     "tags": [
      "keepers"
+    ]
+   }
+  },
+  "/api/v1/page-errors": {
+   "post": {
+    "operationId": "page_error_api_v1_page_errors_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PageErrorIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Page Error",
+    "tags": [
+     "counts"
     ]
    }
   },
