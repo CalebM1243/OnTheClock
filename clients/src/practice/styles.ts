@@ -1,3 +1,5 @@
+import { NARROW, PRACTICE_SIDEWAYS_CSS, WIDE } from "./sideways.styles";
+
 /** Off the screen, still read out and still able to hold focus. */
 const UNSEEN =
   "position: absolute; width: 1px; height: 1px; min-height: 0; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0;";
@@ -115,23 +117,23 @@ export const PRACTICE_CSS = `
 .otp-undo .otp-secondary { flex: 1 1 auto; width: auto; }
 
 /* A computer: the board is as high as the screen, and the list of players takes what is left. */
-@media (min-width: 861px) {
+@media ${WIDE} {
   .otp-board { height: calc(100dvh - 24px); overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--ot-line) transparent; }
   .otp-board > * { flex-shrink: 0; }
   .otp-board > .otp-players { flex: 1 1 auto; min-height: min(420px, 50dvh); max-height: none; }
 }
 /* With room to spare the team and the latest picks get their own column, on the left. */
-@media (min-width: 1240px) {
+@media (min-width: 1240px) and (min-height: 451px) {
   .otp-draft:has(.otp-side:not(:empty)) .otp-board { padding-left: 276px; position: relative; overflow-y: hidden; }
   .otp-side { position: absolute; left: 0; top: 0; width: 260px; max-height: 100%; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--ot-line) transparent; }
 }
 /* The draft is over: nothing left to pick, so the picks take the board's place, beside a wider report. */
-@media (min-width: 861px) {
+@media ${WIDE} {
   .otp-draft:has(.otp-done) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); max-width: 1240px; }
   .otp-draft.otp-draft:has(.otp-done) .otp-board { padding-left: 0; overflow-y: auto; }
   .otp-draft:has(.otp-done) .otp-side { position: static; width: auto; max-height: none; overflow: visible; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); align-items: start; }
 }
-@media (max-width: 860px) {
+@media ${NARROW} {
   .otp-draft { grid-template-columns: minmax(0, 1fr); padding: env(safe-area-inset-top) env(safe-area-inset-right) max(16px, env(safe-area-inset-bottom)) env(safe-area-inset-left); }
   .otp-board, .otp-advice { grid-column: 1; grid-row: auto; }
   .otp-board { padding: 0 12px; }
@@ -150,10 +152,10 @@ export const PRACTICE_CSS = `
    again when the panel has lost its connection. */
 .otp-draft:has(.otc-clock:not([data-behind="true"])) #otp-turn { ${UNSEEN} }
 .otp-draft:has(.otc-clock:not([data-behind="true"])):has(.otc-budget) .otp-money { ${UNSEEN} }
-@media (max-width: 860px) {
+@media ${NARROW} {
   .otp-draft:has(.otc-clock:not([data-behind="true"])):has(.otc-block) :is(.otp-up, .otp-auction > .otp-note) { ${UNSEEN} }
 }
 /* The panel's own short-window rule (it scrolls as one) is for the extension; here the panel sits in a box of limited height and keeps scrolling inside it. */
 @media (max-height: 479px) { .otp-advice > .otc { overflow-y: hidden; } .otp-advice > .otc .otc-main, .otp-advice > .otc .otc-body, .otp-advice > .otc .otc-sheet { flex: 1 1 auto; overflow-y: auto; } }
 @media (prefers-reduced-motion: reduce) { .otp-advised button { transition: none; } }
-`;
+${PRACTICE_SIDEWAYS_CSS}`;

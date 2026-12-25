@@ -5,14 +5,14 @@ import { TAP_CSS } from "../player/Tap";
 import { fetchTags } from "../core/tags";
 import { DASHBOARD_CSS } from "../dashboard/styles";
 import { PicturesFrom } from "../ui/pics";
-import { PANEL_CSS } from "../ui/styles";
+import { PAGE_PANEL_CSS } from "../dashboard/sideways.styles";
 import { PracticeApp } from "./PracticeApp";
 import { PRACTICE_CSS } from "./styles";
 
 const host = document.getElementById("app");
 if (host !== null) {
   const style = document.createElement("style");
-  style.textContent = DASHBOARD_CSS + PANEL_CSS + PRACTICE_CSS + TAP_CSS;
+  style.textContent = DASHBOARD_CSS + PAGE_PANEL_CSS + PRACTICE_CSS + TAP_CSS;
   document.head.append(style);
   render(
     <PicturesFrom platform="sleeper">

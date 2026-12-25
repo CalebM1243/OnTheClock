@@ -43,6 +43,7 @@ describe("buildView: on the clock", () => {
       headline: "You're on the clock",
       sub: "Round 3, pick 7 · 31st overall",
       secondsLeft: 52,
+      turn: "pick-31",
     });
   });
 
