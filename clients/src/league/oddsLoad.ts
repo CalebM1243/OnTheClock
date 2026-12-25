@@ -61,10 +61,8 @@ export function loadPlayoffOdds(
         const said: unknown = await answer.json().catch(() => null);
         const none = noPlayoffsSentence(said);
         if (none !== null) return { kind: "stale", message: none };
-        const starts = startsSentence(said);
-        if (starts !== null) return { kind: "stale", message: starts, waiting: true };
-        const twoWeek = twoWeekOddsSentence(said);
-        if (twoWeek !== null) return { kind: "stale", message: twoWeek, waiting: true };
+        const calm = startsSentence(said) ?? twoWeekOddsSentence(said);
+        if (calm !== null) return { kind: "stale", message: calm, waiting: true };
         return {
           kind: "problem",
           message: "No regular-season week of this league has been played yet.",
