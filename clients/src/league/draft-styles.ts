@@ -10,6 +10,8 @@ export const DRAFT_CSS = `${CHARTKIT_CSS}
 .otv-dot-bad { fill: none; stroke: var(--ot-loss); stroke-width: 1.5; }
 .otv-keeper { fill: var(--ot-faint); }
 .otv-pick { color: var(--ot-text-2); }
+.otv-both { display: flex; flex-wrap: wrap; column-gap: var(--ot-space-4); }
+.otl-foldcard[open] > .otl-chartbox { margin-top: var(--ot-space-3); }
 .otv-yours { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--ot-space-3) var(--ot-space-5); }
 .ots-card .otv-yours-who { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--ot-space-2); margin: 0; color: var(--ot-text-2); font-size: var(--ot-text-sm); font-weight: 600; }
 .ots-card .otv-yours-sub { margin: 0; color: var(--ot-text-2); font-size: var(--ot-text-sm); }

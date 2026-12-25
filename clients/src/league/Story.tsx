@@ -12,6 +12,7 @@ import { useEffect, useState } from "preact/hooks";
 import type { GameTextOut, StoryAwardEntryOut, WeekStory } from "../core/api.gen";
 import type { LeagueFetch, Platform } from "./load";
 import { Loading } from "./Loading";
+import { More } from "./More";
 import { Problem } from "../site/Problem";
 import { Stale } from "./Stale";
 import { NeedsKey } from "./NeedsKey";
@@ -24,6 +25,7 @@ import { Pic, PicturesFrom } from "./pics";
 import { YOU } from "./names";
 import { Figure, TeamRow, toneOf } from "./TeamRow";
 import { loadStory, type LoadedStory } from "./story-load";
+import { useShort } from "./two-columns";
 
 export interface StoryProps {
   readonly serverUrl: string;
@@ -428,7 +430,7 @@ function NextWeek({ story }: { readonly story: WeekStory }): JSX.Element | null 
     <section class="ots-card" aria-labelledby="otw-next">
       <h2 id="otw-next">Next week</h2>
       <p>{story.recap.watch}</p>
-      <ul class="otl-teams otw-games">
+      <ul class="otl-teams otw-games otw-ahead">
         {story.nextGames.map((game) => (
           <li key={game.first}>
             <span class="otl-game">
@@ -495,10 +497,13 @@ function CopyChat({ story }: { readonly story: WeekStory }): JSX.Element {
 
 function Share({ story }: { readonly story: WeekStory }): JSX.Element {
   const { said, copy } = useCopy();
+  // It says the page's own headlines once more, so in one column it waits behind a line.
+  const short = useShort();
+  const chat = <p class="otw-chat">{story.recap.chat}</p>;
   return (
     <section class="ots-card" aria-labelledby="otw-share">
       <h2 id="otw-share">Share it</h2>
-      <p class="otw-chat">{story.recap.chat}</p>
+      {short ? <More label="Read it first">{chat}</More> : chat}
       <div class="otw-copy">
         <button
           type="button"

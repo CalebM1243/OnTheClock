@@ -12,6 +12,7 @@ import { useEffect, useState } from "preact/hooks";
 import type { SeasonDraftCurvePoint, SeasonDraftPick, SeasonDraftReport } from "../core/api.gen";
 import { TeamDisc } from "../site/TeamDisc";
 import { ordinal } from "../core/ordinal";
+import { shortName } from "../core/short-name";
 import { ChartBox } from "./chartkit";
 import { More } from "./More";
 import { Pic } from "./pics";
@@ -25,6 +26,7 @@ import { NeedsKey } from "./NeedsKey";
 import { useMoreLines } from "./more-facts";
 import { draftLine } from "./more-lines";
 import { plural } from "./plural";
+import { useShort } from "./two-columns";
 
 export interface DraftVsRealityProps {
   readonly username?: string | undefined;
@@ -143,6 +145,33 @@ export function DraftVsReality(props: DraftVsRealityProps): JSX.Element {
   return <ReportView report={report} names={markMine(report.teamNames, report.myTeam)} />;
 }
 
+/** Shorter still, so that a team's best and worst share a line: "S. Back, pick 14". */
+function pickBrief(pick: SeasonDraftPick, auction: boolean): string {
+  return pickShort({ ...pick, name: shortName(pick.name, pick.position) }, auction);
+}
+
+/** The picks behind a team's grade: a line each, or both on one where there is one column. */
+function BestAndWorst(props: {
+  readonly team: SeasonDraftReport["teamDrafts"][number];
+  readonly auction: boolean;
+}): JSX.Element | null {
+  const { best, worst } = props.team;
+  const short = useShort();
+  const said = short ? pickBrief : pickShort;
+  const lines = [
+    best !== null && { word: "Best", pick: best },
+    worst !== null && { word: "Worst", pick: worst },
+  ]
+    .filter((line) => line !== false)
+    .map(({ word, pick }) => (
+      <span key={word} class={short ? undefined : "otl-team-sub"}>
+        {word}: <span class="otv-pick">{said(pick, props.auction)}</span>
+      </span>
+    ));
+  if (!short) return <>{lines}</>;
+  return lines.length === 0 ? null : <span class="otl-team-sub otv-both">{lines}</span>;
+}
+
 /** Every team's grade, points over expected, and its best and worst pick. */
 function TeamGrades(props: {
   readonly report: SeasonDraftReport;
@@ -166,16 +195,7 @@ function TeamGrades(props: {
               </Figure>
             }
           >
-            {team.best !== null && (
-              <span class="otl-team-sub">
-                Best: <span class="otv-pick">{pickShort(team.best, auction)}</span>
-              </span>
-            )}
-            {team.worst !== null && (
-              <span class="otl-team-sub">
-                Worst: <span class="otv-pick">{pickShort(team.worst, auction)}</span>
-              </span>
-            )}
+            <BestAndWorst team={team} auction={auction} />
           </TeamRow>
         </li>
       ))}
@@ -289,10 +309,7 @@ export function ReportView(props: { readonly report: SeasonDraftReport; readonly
             </p>
           </More>
         </section>
-        <section class="ots-card" aria-labelledby="otv-chart-title">
-          <h2 id="otv-chart-title">Every pick against its slot</h2>
-          <PickScatter report={report} />
-        </section>
+        <ChartCard report={report} />
       </div>
       <div class="otl-col">
         <section class="ots-card" aria-labelledby="otv-steals-title">
@@ -361,6 +378,25 @@ function PickList(props: {
         <PickRow key={pick.pickNo} pick={pick} names={props.names} auction={props.auction} />
       ))}
     </ol>
+  );
+}
+
+/** The chart of every pick; in one column a closed line, like the lists beside it. */
+function ChartCard(props: { readonly report: SeasonDraftReport }): JSX.Element {
+  const title = "Every pick against its slot";
+  if (useShort()) {
+    return (
+      <details class="ots-card otl-foldcard">
+        <summary>{title}</summary>
+        <PickScatter report={props.report} />
+      </details>
+    );
+  }
+  return (
+    <section class="ots-card" aria-labelledby="otv-chart-title">
+      <h2 id="otv-chart-title">{title}</h2>
+      <PickScatter report={props.report} />
+    </section>
   );
 }
 
