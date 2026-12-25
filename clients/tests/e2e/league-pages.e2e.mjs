@@ -414,6 +414,9 @@ async function closeList(page) {
     await page.locator(".otl-sheet").waitFor({ state: "detached" });
 }
 
+/** One line of the page's large figure, which is larger on a computer. */
+const oneLine = (device) => (device.viewport.width >= 1200 ? 100 : 60);
+
 /** The Playoff odds page on a phone: the chance is on screen at once and the
  * table opens on the newest week, not the oldest. */
 async function oddsProblems(page, device, extremes) {
@@ -439,7 +442,8 @@ async function oddsProblems(page, device, extremes) {
         .replace("over 99%", ">99%")
         .replace("under 1%", "<1%");
     const numBox = await now.locator(".otl-now-num").boundingBox();
-    if (numBox && numBox.height > 60) out.push("odds: the big number breaks across lines");
+    if (numBox && numBox.height > oneLine(device))
+        out.push("odds: the big number breaks across lines");
     const last = await page
         .locator(".otl-odds-table tbody tr")
         .evaluateAll((rows) => rows.map((r) => [r.textContent, r.lastElementChild?.textContent]));
@@ -461,7 +465,7 @@ async function playoffsProblems(page, device, extremes) {
     if (!extremes && device.viewport.width <= 420 && (box === null || box.y + box.height > 664))
         out.push("odds playoffs: the chance is not on screen without scrolling at 390 x 664");
     const numBox = await now.locator(".otl-now-num").boundingBox();
-    if (numBox === null || numBox.height > 60)
+    if (numBox === null || numBox.height > oneLine(device))
         out.push("odds playoffs: the big number breaks across lines");
     if (!(await now.textContent())?.includes("to win the title, from the semifinals"))
         out.push("odds playoffs: the big number does not say it is the title chance");
