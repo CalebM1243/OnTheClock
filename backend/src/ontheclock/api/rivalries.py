@@ -181,8 +181,9 @@ def _history_kept_for_months(request: Request, league_id: str, season: int) -> b
 @router.post(
     "/espn/leagues/{league_id}/rivalries",
     response_model=RivalriesOut,
-    # After a restart the saved history is back first, so its length of life is known.
-    dependencies=[restored(Kind.HISTORY)],
+    # After a restart the saved reads are back first: the history's length of life is
+    # then known, and an older season is seen as older.
+    dependencies=[restored(Kind.RIVALRIES, Kind.HISTORY)],
 )
 async def espn_rivalries_from_games(
     request: Request,
@@ -195,6 +196,10 @@ async def espn_rivalries_from_games(
         value = espn_rivalries(snapshot)
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
+    newer = store.get(_caller_key(request), league_id)
+    if newer is not None and newer.value.latest_season > value.latest_season:
+        # Last season's page changes nothing (#1267).
+        return RivalriesOut.of(_named(request, league_id, newer.value), newer.read_at)
     read_at = datetime.now(UTC)
     long = _history_kept_for_months(request, league_id, max(s.season for s in snapshot.seasons))
     store.put(

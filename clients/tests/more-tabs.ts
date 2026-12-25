@@ -4,14 +4,15 @@ import { fireEvent, screen } from "@testing-library/preact";
 
 import type { TabHistory } from "../src/league/tab-history";
 
-export function openTab(name: string): void {
+export async function openTab(name: string): Promise<void> {
   const direct = screen.queryByRole("button", { name });
   if (direct !== null) {
     fireEvent.click(direct);
     return;
   }
   fireEvent.click(screen.getByRole("button", { name: "More" }));
-  fireEvent.click(screen.getByRole("button", { name }));
+  // Rows that depend on the league's kind come once it is known.
+  fireEvent.click(await screen.findByRole("button", { name }));
 }
 
 /** A tab history that only says which tab to open first, for tests that start on one. */

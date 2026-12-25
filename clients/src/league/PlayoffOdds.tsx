@@ -13,7 +13,7 @@ import type { PlayoffOdds as Odds, OddsSwingOut } from "../core/api.gen";
 import type { TextStore } from "../dashboard/remembered";
 import type { LeagueFetch, Platform } from "./load";
 import { TeamDisc, teamLetters } from "../site/TeamDisc";
-import { ChartBox } from "./chartkit";
+import { ChartBox, mainLines, namedLines } from "./chartkit";
 import { More } from "./More";
 import { teamLabel, teamLabelFor } from "./names";
 import { Figure, TeamRow } from "./TeamRow";
@@ -295,6 +295,23 @@ function BracketList(props: {
   );
 }
 
+/** Gives the names the room left over, so the oldest week in view isn't half behind them. */
+function wholeColumns(box: HTMLElement): void {
+  const [name, ...weeks] = box.querySelectorAll<HTMLElement>("thead th");
+  if (!name) return;
+  name.style.minWidth = "";
+  if (box.scrollWidth <= box.clientWidth) return;
+  const room = box.clientWidth - name.getBoundingClientRect().width;
+  // The weeks that fit whole, counted from the newest: their widths differ (">99%").
+  let used = 0;
+  for (const week of weeks.reverse()) {
+    const width = week.getBoundingClientRect().width;
+    if (used + width > room) break;
+    used += width;
+  }
+  if (used > 0) name.style.minWidth = `${box.clientWidth - used}px`;
+}
+
 /** A box that scrolls sideways and opens on the newest week (the right-hand end), where a
  * narrow screen would otherwise show the oldest weeks and cut the rest off. */
 function Scroller(props: { readonly children: ComponentChildren }): JSX.Element {
@@ -303,6 +320,7 @@ function Scroller(props: { readonly children: ComponentChildren }): JSX.Element 
     const el = box.current;
     if (el === null) return;
     const toEnd = (): void => {
+      wholeColumns(el);
       el.scrollLeft = el.scrollWidth;
     };
     toEnd();
@@ -326,38 +344,56 @@ function Scroller(props: { readonly children: ComponentChildren }): JSX.Element 
 
 const TICKS = [0, 0.25, 0.5, 0.75, 1] as const;
 
-/** Drawn at the width the screen gives it: the whole season fits a phone. */
+type Kind = "mine" | "picked" | "lead" | "other";
+
+/** Drawn at the width the screen gives it: the whole season fits a phone, which names only
+ * the lines that matter most and leaves the rest faint. */
 function Chart(props: {
   readonly odds: Odds;
   readonly metric: Metric;
   readonly picked: number | null;
 }): JSX.Element {
   const { odds, metric, picked } = props;
-  const labels = labelRows(odds.teams, metric);
-  const kindOf = (team: number): "mine" | "picked" | "other" =>
-    team === odds.mine ? "mine" : team === picked ? "picked" : "other";
+  const now = (team: Odds["teams"][number]): number => curveOf(team, metric).at(-1) ?? 0;
+  const ranked = [...odds.teams].sort((a, b) => now(b) - now(a)).map((t) => t.team);
+  const first = [odds.mine, picked].filter((team) => team !== null);
+  const main = mainLines(ranked, odds.mine, picked);
+  const kindOf = (team: number): Kind =>
+    team === odds.mine ? "mine" : team === picked ? "picked" : main.has(team) ? "lead" : "other";
+  // The later a line is drawn, the more of it shows: yours and the picked one come last.
+  const layers: readonly Kind[] = ["other", "lead", "picked", "mine"];
   const order = [...odds.teams].sort(
-    (a, b) => Number(kindOf(a.team) !== "other") - Number(kindOf(b.team) !== "other"),
+    (a, b) => layers.indexOf(kindOf(a.team)) - layers.indexOf(kindOf(b.team)),
   );
   return (
     <ChartBox height={CHART.height} label={chartSummary(odds, metric)}>
-      {(width) => (
-        <>
-          <Grid weeks={odds.weeks} width={width} />
-          {order.map((team) => (
-            <TeamLine
-              key={team.team}
-              odds={odds}
-              curve={curveOf(team, metric)}
-              team={team.team}
-              kind={kindOf(team.team)}
-              rings={metric === "playoffs"}
-              width={width}
-              labelY={labels.get(team.team) ?? 0}
-            />
-          ))}
-        </>
-      )}
+      {(width) => {
+        const named = namedLines(ranked, width, odds.mine, picked);
+        const few = named.size < ranked.length;
+        const labels = labelRows(
+          odds.teams.filter((t) => named.has(t.team)),
+          metric,
+          undefined,
+          first,
+        );
+        return (
+          <g class={few ? "otl-few" : undefined}>
+            <Grid weeks={odds.weeks} width={width} />
+            {order.map((team) => (
+              <TeamLine
+                key={team.team}
+                odds={odds}
+                curve={curveOf(team, metric)}
+                team={team.team}
+                kind={kindOf(team.team)}
+                rings={metric === "playoffs"}
+                width={width}
+                labelY={labels.get(team.team)}
+              />
+            ))}
+          </g>
+        );
+      }}
     </ChartBox>
   );
 }
@@ -403,10 +439,11 @@ function TeamLine(props: {
   readonly odds: Odds;
   readonly curve: readonly number[];
   readonly team: number;
-  readonly kind: "mine" | "picked" | "other";
+  readonly kind: Kind;
   readonly rings: boolean;
   readonly width: number;
-  readonly labelY: number;
+  /** Where its letters stand; undefined when there is no room for them. */
+  readonly labelY: number | undefined;
 }): JSX.Element {
   const { odds, curve, team, kind, width } = props;
   const swung = new Set(odds.swings.filter((s) => s.team === team).map((s) => s.week));
@@ -415,16 +452,19 @@ function TeamLine(props: {
     <g class={`otl-line otl-${kind}`}>
       <title>{teamLabelFor(odds.teamNames, team, odds.mine)}</title>
       <path d={pathOf(curve, width)} fill="none" />
-      {kind !== "other" && curve.map((v, i) => <Marker key={i} kind={kind} x={x(i)} y={yAt(v)} />)}
+      {(kind === "mine" || kind === "picked") &&
+        curve.map((v, i) => <Marker key={i} kind={kind} x={x(i)} y={yAt(v)} />)}
       {props.rings &&
         curve.map((v, i) =>
           swung.has(odds.weeks[i] ?? -1) ? (
             <circle key={`s${i}`} class="otl-swing" cx={x(i)} cy={yAt(v)} r={7} />
           ) : null,
         )}
-      <text class="otl-end" x={width - CHART.right + 10} y={props.labelY + 4}>
-        {teamLetters(teamLabel(odds.teamNames, team))}
-      </text>
+      {props.labelY !== undefined && (
+        <text class="otl-end" x={width - CHART.right + 10} y={props.labelY + 4}>
+          {teamLetters(teamLabel(odds.teamNames, team))}
+        </text>
+      )}
     </g>
   );
 }

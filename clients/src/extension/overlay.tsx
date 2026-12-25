@@ -383,10 +383,14 @@ export class Overlay {
 
   private follow(draftId: string, slot: number): void {
     this.slot = slot;
+    // Asked before the reset below forgets how the connection stands.
+    const gone = this.port === null && this.over();
     // The predictions and advice held are another team's; the block is the draft's.
     this.store.dispatch({ kind: "otherTeam" });
     this.draw();
-    this.say({ kind: "watch", draftId, slot });
+    // A finished draft's port is not kept open: opening one asks for this team.
+    if (gone) this.openPort();
+    else this.say({ kind: "watch", draftId, slot });
   }
 
   /** The person's word on who makes a team's picks: the worker sends it on. */
@@ -469,8 +473,10 @@ export class Overlay {
       const message = raw as ToPage | null;
       if (typeof message !== "object" || message === null) return;
       this.portFailures = 0;
-      if (message.kind === "status") this.status(message.status);
-      else if (message.kind === "message") {
+      if (message.kind === "status") {
+        this.status(message.status);
+        this.keepAwake();
+      } else if (message.kind === "message") {
         const heard = message.message;
         if (heard.type === "moved" && this.deps.moved !== undefined) {
           // The channel closes right after: leave it for the new feed before the close
@@ -495,8 +501,29 @@ export class Overlay {
     port.onDisconnect(() => {
       if (this.port === port) this.portLost();
     });
-    this.pingTimer = this.deps.setInterval(() => this.say({ kind: "ping" }), PING_MS);
+    this.startPing();
     this.say({ kind: "watch", draftId: this.draftId, slot: this.slot });
+  }
+
+  /** Whether the draft shown is over: nothing more comes from the server. */
+  private over(): boolean {
+    const connection = this.store.state.connection;
+    return connection?.phase === "stopped" && connection.reason === "finished";
+  }
+
+  /** A ping keeps the worker from being stopped; a finished draft needs no worker. */
+  private keepAwake(): void {
+    if (this.over()) this.stopPing();
+    else this.startPing();
+  }
+
+  private startPing(): void {
+    this.pingTimer ??= this.deps.setInterval(() => this.say({ kind: "ping" }), PING_MS);
+  }
+
+  private stopPing(): void {
+    if (this.pingTimer !== null) this.deps.clearInterval(this.pingTimer);
+    this.pingTimer = null;
   }
 
   private presenceAnswered(result: PresenceResult): void {
@@ -508,8 +535,7 @@ export class Overlay {
   }
 
   private closePort(): void {
-    if (this.pingTimer !== null) this.deps.clearInterval(this.pingTimer);
-    this.pingTimer = null;
+    this.stopPing();
     const port = this.port;
     this.port = null;
     try {
@@ -528,6 +554,8 @@ export class Overlay {
       this.store.dispatch({ kind: "sayFailed", detail: "The connection dropped; try again." });
     }
     if (this.draftId === null || this.dead || this.reconnectTimer !== null) return;
+    // The worker was stopped with the draft over: the board stays as it is.
+    if (this.over()) return;
     this.portFailures += 1;
     if (this.portFailures > MAX_PORT_FAILURES) {
       this.status({ phase: "stopped", reason: "gaveUp", detail: "" });

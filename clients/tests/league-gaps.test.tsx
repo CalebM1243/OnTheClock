@@ -318,6 +318,7 @@ const MOVE: WaiverMove = {
 };
 
 const ADVICE: WaiverAdvice = {
+  season: 2026,
   week: 16,
   guillotine: null,
   starters: [],
