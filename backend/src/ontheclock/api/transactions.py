@@ -54,6 +54,8 @@ from ontheclock.transactions.espn import (
     kept_for_the_winter,
     last_week_in,
     league_last_week,
+    league_name,
+    sent_team,
     team_names,
     tendency_events,
     without_later_weeks,
@@ -580,6 +582,12 @@ class _Graded:
     """ESPN's word for the last week, when the extension sent it."""
     odds_inputs: EspnTitleInputs | None = None
     """What the title odds need to be worked out again on this week's lineups."""
+    name: str | None = None
+    """The league's own name."""
+    team: int | None = None
+    """The person's own team."""
+    teams: int | None = None
+    """How many teams the league has."""
 
 
 async def _grade(snapshot: EspnHistorySnapshot, read_at: datetime) -> _Graded:
@@ -627,6 +635,9 @@ async def _grade(snapshot: EspnHistorySnapshot, read_at: datetime) -> _Graded:
         events=tendency_events(snapshot),
         last_week=last_week_in(snapshot),
         final_week=league_last_week(snapshot),
+        name=league_name(snapshot),
+        team=sent_team(snapshot),
+        teams=len({t.id for week in snapshot.weeks for t in week.teams}),
         espn_last_week=snapshot.final_scoring_period,
     )
 
@@ -671,6 +682,9 @@ def _keep_history_reads(
         age=age,
         keep=keep,
         final_week=graded.final_week,
+        name=graded.name,
+        team=graded.team,
+        teams=graded.teams,
     )
     keep_espn_odds(
         app, caller, league_id, graded.season, graded.odds, age=age, keep=keep,

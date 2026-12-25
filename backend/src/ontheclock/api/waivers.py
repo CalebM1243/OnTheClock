@@ -11,7 +11,7 @@ never submits a claim, and every answer says how old its data is.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncIterator, Mapping, Sequence
 from contextlib import nullcontext
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
@@ -59,7 +59,7 @@ from ontheclock.league_copies import (
 from ontheclock.lineups.espn import espn_week, keep_espn_week
 from ontheclock.lineups.league import LineupWeek
 from ontheclock.playoffodds.espn_title import keep_espn_lines
-from ontheclock.powerrank.store import KEEP_SECONDS, PowerStore
+from ontheclock.powerrank.store import KEEP_SECONDS, KeptWeeks, PowerStore
 from ontheclock.sessions.advice import AdviceService, ProjectionStore, current_draft_season
 from ontheclock.sessions.espn_players import SleeperPlayerList
 from ontheclock.sessions.kept import KeptCopies
@@ -966,8 +966,8 @@ class EspnLeagueKept(DomainModel):
     """Whether the league has drafted: ``False`` when no team had a player at the last
     read, ``None`` when that read can't say (an older one)."""
     season_over: bool = False
-    """Only the look-back history is kept: the league's whole season has been played
-    (issue #813), and its waivers read has expired."""
+    """The league's whole season has been played: ESPN's last week for it is past, or only
+    the look-back history is kept (issue #813) and its waivers read has expired."""
 
     @classmethod
     def of(cls, kept: Kept) -> EspnLeagueKept:
@@ -1515,42 +1515,86 @@ async def espn_leagues_kept(
     """The ESPN leagues the extension sent for this person, most recent first, then those
     whose season is over and only the look-back history is kept (issue #813)."""
     caller = _caller_key(request)
-    kept = [(k.at, EspnLeagueKept.of(k)) for k in store.leagues(caller)]
+
+    def listed_as(one: Kept) -> _Listed:
+        league = EspnLeagueKept.of(one)
+        snapshot = one.snapshot
+        if snapshot is None:
+            return _Listed(one.at, league)
+        return _Listed(one.at, league, snapshot.final_scoring_period, season_ended(snapshot))
+
+    kept = [listed_as(k) for k in store.leagues(caller)]
     # The leagues only on the file are looked at one at a time and let go of again: a list
     # needs a few fields, so only those are kept, never the unpacked league.
 
-    def look(league_id: str) -> tuple[float, EspnLeagueKept] | None:
+    def look(league_id: str) -> _Listed | None:
         one = store.get(caller, league_id)
-        return None if one is None else (one.at, EspnLeagueKept.of(one))
+        return None if one is None else listed_as(one)
 
-    for at, seen in await restore_each(request, Kind.WAIVERS, look, exact=False):
-        if all(listed.league_id != seen.league_id for _, listed in kept):
-            kept.append((at, seen))
-    kept.sort(key=lambda pair: pair[0], reverse=True)
-    found = [one for _, one in kept]
+    for seen in await restore_each(request, Kind.WAIVERS, look, exact=False):
+        if all(one.league.league_id != seen.league.league_id for one in kept):
+            kept.append(seen)
+    kept.sort(key=lambda one: one.at, reverse=True)
+    found = await _with_season_over(request.app, kept)
     # After a restart the finished leagues' history copies are still on disk, whether or not
     # a live league was found (the live ones' histories are not needed to list them).
     store_of_weeks = _power_store(request.app)
     finished = [
-        (kept_weeks.read_at, league_id, kept_weeks.season)
+        _finished_league(league_id, kept_weeks)
         for league_id, kept_weeks in store_of_weeks.finished(caller)
     ]
 
-    def look_back(league_id: str) -> tuple[datetime, str, int] | None:
+    def look_back(league_id: str) -> EspnLeagueKept | None:
         kept_weeks = store_of_weeks.get(caller, league_id)
         if kept_weeks is None or kept_weeks.keep <= KEEP_SECONDS:
             return None
-        return kept_weeks.read_at, league_id, kept_weeks.season
+        return _finished_league(league_id, kept_weeks)
 
     finished += await restore_each(request, Kind.HISTORY_OVER, look_back)
     listed = {k.league_id for k in found}
-    finished.sort(key=lambda row: row[0], reverse=True)
-    found += [
-        EspnLeagueKept(league_id=league_id, season=season, read_at=read_at, season_over=True)
-        for read_at, league_id, season in finished
-        if league_id not in listed
+    finished.sort(key=lambda league: league.read_at, reverse=True)
+    return found + [league for league in finished if league.league_id not in listed]
+
+
+@dataclass(frozen=True)
+class _Listed:
+    """A league of the list, and what says whether its season is over."""
+
+    at: float
+    league: EspnLeagueKept
+    ends: int | None = None
+    """The league's last scoring period, when ESPN said it."""
+    read_after: bool = False
+    """It was read after that period."""
+
+
+async def _with_season_over(app: FastAPI, kept: Sequence[_Listed]) -> list[EspnLeagueKept]:
+    """The leagues with ``season_over`` as :func:`_check_season_over` judges it (issue
+    #1616): the NFL week is asked once a season, and only when some league says its end."""
+    service = get_espn_news(app)
+    seasons = {one.league.season for one in kept if one.ends is not None}
+    weeks = {} if service is None else {s: await service.week_now(s) for s in sorted(seasons)}
+
+    def over(one: _Listed) -> bool:
+        week = weeks.get(one.league.season)
+        return one.read_after or (one.ends is not None and week is not None and week > one.ends)
+
+    return [
+        one.league.model_copy(update={"season_over": True}) if over(one) else one.league
+        for one in kept
     ]
-    return found
+
+
+def _finished_league(league_id: str, kept: KeptWeeks) -> EspnLeagueKept:
+    """A league known only by the history of its finished season."""
+    return EspnLeagueKept(
+        league_id=league_id,
+        name=kept.name,
+        season=kept.season,
+        read_at=kept.read_at,
+        teams=kept.teams,
+        season_over=True,
+    )
 
 
 @router.get(

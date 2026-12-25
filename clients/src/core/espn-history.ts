@@ -13,7 +13,7 @@
  * `?view=mRoster&scoringPeriodId=N` gives each team's roster and slot that period, with
  * the player's actual points in `stats` (season, period, source 0, split 1).
  */
-import { finalPeriod, READS, teamNames, type LeaguePage } from "./espn-waivers";
+import { finalPeriod, leagueName, READS, teamNames, type LeaguePage } from "./espn-waivers";
 
 export { teamNames };
 
@@ -53,6 +53,10 @@ export interface HistorySnapshot {
   readonly players: { id: number; fullName: string; defaultPositionId: number }[];
   /** Team names as ESPN shows them (kept in the browser; the server keeps them a week at most, sealed if on disk). */
   readonly teams: { id: number; name: string }[];
+  /** The league's own name and the person's own team (never a manager's name or account):
+   * after the season this read is all the server keeps of the league. */
+  readonly leagueName?: string;
+  readonly teamId?: number;
   /** The league's finished draft, for the draft-vs-reality card (absent: none). */
   readonly draft?: HistoryPick[];
   readonly draftAuction?: boolean;
@@ -625,6 +629,15 @@ function lastWeekPart(league: Record<string, unknown>): { finalScoringPeriod?: n
   return last === null ? {} : { finalScoringPeriod: last };
 }
 
+/** The league's name, and whose team is the person's. */
+function ownPart(league: unknown, teamId?: number): { leagueName?: string; teamId?: number } {
+  const { name } = leagueName(obj(obj(league).settings));
+  return {
+    ...(name === undefined ? {} : { leagueName: name }),
+    ...(teamId === undefined ? {} : { teamId }),
+  };
+}
+
 export function historySnapshot(
   season: number,
   league: unknown,
@@ -636,6 +649,7 @@ export function historySnapshot(
   draft?: { picks: HistoryPick[]; auction: boolean },
   pairings: readonly HistoryPairing[] = [],
   bracket: readonly HistoryBracketGame[] = [],
+  ownTeamId?: number,
 ): { snapshot: HistorySnapshot } | { problem: string } {
   const slots = obj(obj(obj(league).settings).rosterSettings).lineupSlotCounts;
   const lineupSlotCounts: Record<string, number> = {};
@@ -664,6 +678,7 @@ export function historySnapshot(
       ...split,
       ...lastWeekPart(obj(league)),
       teams: teamNames(league),
+      ...ownPart(league, ownTeamId),
       ...(draft !== undefined && draft.picks.length > 0
         ? { draft: draft.picks, draftAuction: draft.auction }
         : {}),

@@ -322,7 +322,7 @@ function slotCounts(settings: Json): Record<string, number> {
 }
 
 /** `{ name }` from `settings.name`, or nothing: whole characters, at most 100. */
-function leagueName(settings: Json): { name?: string } {
+export function leagueName(settings: Json): { name?: string } {
   const given = typeof settings.name === "string" ? settings.name.trim() : "";
   const name = Array.from(given).slice(0, 100).join("").trim();
   return name === "" ? {} : { name };

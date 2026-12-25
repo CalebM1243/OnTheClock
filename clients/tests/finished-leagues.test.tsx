@@ -205,6 +205,8 @@ describe("every league over", () => {
   });
 });
 
+describe("an ESPN league the server has no name for", () => {});
+
 describe("a league still to be played", () => {
   it("keeps the finished ones folded and unread while one is going on", async () => {
     const at = server({

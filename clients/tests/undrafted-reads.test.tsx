@@ -33,6 +33,13 @@ describe("oldReadText", () => {
     );
     expect(oldReadText(iso(44.5), NOW)).toContain("44 days ago");
   });
+
+  it("asks for next season's league once a season is over (#1616)", () => {
+    expect(oldReadText(iso(6), NOW, 2026)).toBe("");
+    expect(oldReadText(iso(60), NOW, 2026)).toBe(
+      "Renewed for 2027? Open the new season on ESPN on your computer, and it is here too.",
+    );
+  });
 });
 
 describe("what a 410 means", () => {
