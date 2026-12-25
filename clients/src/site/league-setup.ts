@@ -482,15 +482,15 @@ function listed(words: readonly string[]): string {
 
 /** What the prep pages don't count of a league's scoring, in words; "" for none. */
 function leftOutNote(l: LeagueFormat): string {
-  if (l.scoringLeftOut.length === 0) return "";
+  // An answer from a server older than this page has no such list.
+  const leftOut = (l.scoringLeftOut as LeagueFormat["scoringLeftOut"] | undefined) ?? [];
+  if (leftOut.length === 0) return "";
   const used = SCORING_WORDS[l.scoring];
   const paid = l.catchPoints === null ? "some catches differently" : `${l.catchPoints} a catch`;
-  const catches = l.scoringLeftOut.includes("receptions")
+  const catches = leftOut.includes("receptions")
     ? `Your league pays ${paid}. These pages use ${used} scoring.`
     : "";
-  const rest = listed(
-    l.scoringLeftOut.flatMap((c) => (c === "receptions" ? [] : [LEFT_OUT_WORDS[c]])),
-  );
+  const rest = listed(leftOut.flatMap((c) => (c === "receptions" ? [] : [LEFT_OUT_WORDS[c]])));
   const others =
     rest === ""
       ? ""
