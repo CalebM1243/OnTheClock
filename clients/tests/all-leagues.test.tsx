@@ -217,7 +217,7 @@ describe("the page of all leagues", () => {
     await waitFor(() => expect(sum()).toBe("2 of 3 leagues need something"));
     await waitFor(() => expect(names()).toEqual(["Friday", "Sunday", "Calm"]));
     expect(said("Friday")).toMatch(/ESPNBefore Fri \d+:30 PM/);
-    expect(said("Friday")).toContain("Start Friday StarterSit Friday Sitter+3.4 pts");
+    expect(said("Friday")).toMatch(/Start Friday Starter\s*Sit Friday Sitter\s*\+3\.4 pts/);
     expect(said("Friday")).toContain("65% to win");
     expect(said("Calm")).toContain("All set");
   });

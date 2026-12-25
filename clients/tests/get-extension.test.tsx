@@ -42,6 +42,7 @@ describe("the extension page", () => {
     const link = screen.getByRole("link", { name: "Download the extension" });
     expect(link.getAttribute("href")).toBe("./ontheclock-extension.zip");
     expect(link.hasAttribute("download")).toBe(true);
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Get the Chrome extension");
     await screen.findByText(new RegExp(`Version ${VERSION.replace(/\./g, "\\.")}, 140 KB`));
     const steps = [...document.querySelectorAll(".ote-steps li")].map((li) => li.textContent);
     expect(steps).toEqual(installList(`Handcuff-${VERSION}`));

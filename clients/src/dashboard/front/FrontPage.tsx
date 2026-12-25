@@ -194,7 +194,7 @@ function KeyBox(props: {
   const [value, setValue] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   return (
-    <details class="otf-key" open={props.open ? true : undefined}>
+    <details class="otf-key" id="access-key" open={props.open ? true : undefined}>
       <summary>I have an access key</summary>
       <form
         noValidate
@@ -332,6 +332,16 @@ function Covers(): JSX.Element {
   );
 }
 
+/** Opens the access key box, brings it into view and puts the cursor in its field. */
+export function jumpToKeyBox(event: Event): void {
+  event.preventDefault();
+  const box = document.getElementById("access-key");
+  if (box === null) return;
+  (box as HTMLDetailsElement).open = true;
+  box.scrollIntoView({ block: "center" });
+  box.querySelector("input")?.focus({ preventScroll: true });
+}
+
 /** The sign-in button and what goes with it (or the key hint on a server without Google). */
 function SignIn(props: {
   readonly googleOffered: boolean;
@@ -343,7 +353,13 @@ function SignIn(props: {
     return (
       <>
         {props.free === true ? <p class="otf-free">{FREE}</p> : null}
-        <p class="otf-note">Sign in with Google isn't offered here. Use an access key.</p>
+        <p class="otf-note">
+          Handcuff is invite only for now.{" "}
+          <a href="#access-key" onClick={jumpToKeyBox}>
+            Use an access key
+          </a>
+          .
+        </p>
       </>
     );
   }
