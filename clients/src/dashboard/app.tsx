@@ -445,11 +445,16 @@ function openChannel(
   }
 }
 
+/** Tells of a change from Wi-Fi to mobile data, where the browser has it (Android's do). */
+type Network = Pick<EventTarget, "addEventListener" | "removeEventListener"> & {
+  readonly type?: string;
+};
+
 /** Start `client`, and have it try at once (not after its back-off, up to 30 s) when
- * the phone says its network is back, or when the page is looked at again: a phone
- * that slept in a pocket drops the connection, and a browser slows a hidden page's
- * timers, so the board could still be the old one when the person looks to pick.
- * The screen is kept on meanwhile (a locked phone drops the connection too), until
+ * the phone says its network is back or another one, or when the page is looked at
+ * again: a phone that slept in a pocket drops the connection, and a browser slows a
+ * hidden page's timers, so the board could still be the old one when the person looks
+ * to pick. The screen is kept on meanwhile (a locked phone drops the connection too), until
  * `store` hears that the draft is over. Returns what stops all of it. */
 function run(client: ClientLike, store: DraftStore): () => void {
   client.start();
@@ -460,6 +465,14 @@ function run(client: ClientLike, store: DraftStore): () => void {
   };
   window.addEventListener("online", online);
   window.addEventListener("offline", offline);
+  const network = (navigator as Navigator & { connection?: Network }).connection;
+  let through = network?.type;
+  const moved = (): void => {
+    if (network?.type === through) return; // only a new guess at its speed
+    through = network?.type;
+    client.online();
+  };
+  network?.addEventListener("change", moved);
   document.addEventListener("visibilitychange", shown);
   let releaseScreen: (() => void) | null = keepScreenOn();
   const letScreenSleep = (): void => {
@@ -474,6 +487,7 @@ function run(client: ClientLike, store: DraftStore): () => void {
     letScreenSleep();
     window.removeEventListener("online", online);
     window.removeEventListener("offline", offline);
+    network?.removeEventListener("change", moved);
     document.removeEventListener("visibilitychange", shown);
     client.stop();
   };
