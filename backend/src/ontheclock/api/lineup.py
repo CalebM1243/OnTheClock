@@ -84,6 +84,8 @@ ADVICE_SECONDS = 30.0
 MAX_AT_ONCE = 2
 CLOCK_READ = timedelta(minutes=5)
 """The oldest an ESPN read may be for a game clock to stand beside its points."""
+CLOCK_WEEK = timedelta(days=7)
+"""A week is being played until this long after its last kickoff."""
 
 
 class PlayerGameOut(DomainModel):
@@ -675,7 +677,9 @@ async def shown_clocks(
     if not feature_on(request, GAME_CLOCK):
         return {}
     games = await get_game_lines(request).week(season, week)
-    if games is None or not any(game.kickoff <= now for game in games.games.values()):
+    if games is None or not any(
+        now - CLOCK_WEEK < game.kickoff <= now for game in games.games.values()
+    ):
         return {}
     clocks = await game_clock_of(request.app).week(season, week)
     if read_at is None or now - read_at <= CLOCK_READ:

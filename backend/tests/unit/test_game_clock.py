@@ -5,7 +5,9 @@ from __future__ import annotations
 
 import asyncio
 import copy
+import json
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
@@ -217,6 +219,28 @@ def test_the_feed_is_asked_only_for_a_week_being_played() -> None:
 
         assert asked(None) == {}  # no schedule for it
         assert asked(_games(KC=AT + timedelta(minutes=1))) == {}  # nothing has kicked off
+        assert asked(_games(KC=AT - timedelta(days=8))) == {}  # a week gone by
         assert feed.calls == 0
         assert asked(_games(KC=AT))
         assert feed.calls == 1
+
+
+@pytest.mark.parametrize(
+    ("stage", "away", "said"),
+    [
+        ("before", "GB", None),
+        ("first_quarter", "GB", ("on", "Q1 12:06", 0, 0)),
+        ("end_of_first", "GB", ("on", "Q1 0:00", 0, 7)),
+        ("second_quarter", "GB", ("on", "Q2 0:51", 7, 7)),
+        ("half", "GB", ("on", "Half", 10, 7)),
+        ("final", "HOU", ("over", None, 17, 13)),
+    ],
+)
+def test_the_feed_as_it_looked_on_a_live_day(
+    stage: str, away: str, said: tuple[str, str | None, int, int] | None
+) -> None:
+    """Sleeper's public scores feed on 2026-12-25, cut to the fields read."""
+    path = Path(__file__).parents[1] / "fixtures" / "sleeper_scores" / "live-2026-12-25.json"
+    clock = parse_clocks(json.loads(path.read_text())[stage], AT).get(away)
+    found = None if clock is None else (clock.state, clock.time, clock.points, clock.against)
+    assert found == said

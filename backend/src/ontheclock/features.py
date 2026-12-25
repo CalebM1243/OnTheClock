@@ -77,10 +77,9 @@ FEATURES: Final[dict[str, Feature]] = {
         ),
         Feature(
             GAME_CLOCK,
-            "The real score and game clock beside players whose game is on (#1501). Open "
-            "it to all once a live game day has shown the feed changing.",
+            "The real score and game clock beside players whose game is on (#1501).",
             widest="all",
-            default="owner",
+            default="all",
         ),
     )
 }
