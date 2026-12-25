@@ -97,6 +97,13 @@ try {
     await page.waitForFunction(
         () => globalThis.document.getElementById("zero-rb")?.closest("details")?.open,
     );
+    // The row gets the focus a moment after it opens.
+    await page.waitForFunction(() =>
+        globalThis.document
+            .getElementById("zero-rb")
+            ?.closest("details")
+            ?.contains(globalThis.document.activeElement),
+    );
     const box = await row.boundingBox();
     check(box.y > -5 && box.y < 200, "a link to #zero-rb opens that row and brings it into view");
     await page.keyboard.press("Enter");
