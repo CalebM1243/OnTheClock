@@ -65,7 +65,7 @@ Per account (account-data holders):
 | Holder | What | Sent by | Kept for | Notice |
 |---|---|---|---|---|
 | `espn-waivers` | ESPN waiver advice: the league's name and lineup settings, every team's player ids and display names, free agents, projections; the person's roster; the upload itself, compressed (to apply newer injury news) | extension on an ESPN league page | 7 days (45 days before the league's draft, none of it used as this week's advice after 7), 10 leagues | "If you use it" and "If you draft…" |
-| `espn-lineups` | this week for the lineup tab: the lineup slots, every team's player ids, starters and display names, projections and the person's opponent | same upload as `espn-waivers` | 7 days, 10 leagues | "If you draft…" |
+| `espn-lineups` | this week for the lineup tab: the lineup slots, every team's player ids, starters and display names, projections and who plays whom | same upload as `espn-waivers` | 7 days, 10 leagues | "If you draft…" |
 | `espn-transactions` | graded trades, pickups and draft picks, team names | extension (league history upload) | 7 days (180 days once the league's last week has been played), 10 leagues | "If you draft…" |
 | `espn-power-rankings` | each team's points per week | same upload | 7 days (180 days once the league's last week has been played), 10 leagues | "If you draft…" (added here) |
 | `espn-playoff-odds` | each team's playoff and title odds after each week; in the playoffs also each team's points per week (what the bracket needs) | same upload | 7 days (180 days once the league's last week has been played), 10 leagues | "If you draft…" (added here) |
