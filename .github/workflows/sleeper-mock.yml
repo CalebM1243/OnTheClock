@@ -109,10 +109,12 @@ jobs:
         env:
           OTC_BUNDLE: ${{ runner.temp }}/bundle.json
         run: |
-          # The whole 150-pick snake; the auction's first 40 sales (2.4 s a lot).
-          for run in snake:150 auction:40; do
-            kind="${run%%:*}"
-            OTC_REHEARSAL_PICKS="${run##*:}" OTC_OUT="$OUT/rehearsal-$kind" \
+          # The whole 150-pick snake; the auction's first 40 sales (2.4 s a lot). Side
+          # by side: each has its own server, stand-in, browser profile and folder,
+          # and both spend most of their time waiting on the draft's clock.
+          rehearse() {
+            kind="${1%%:*}"
+            OTC_REHEARSAL_PICKS="${1##*:}" OTC_OUT="$OUT/rehearsal-$kind" \
               node tests/sleeper-live/rehearsal.mjs "$kind"
             python3 - "$OUT/rehearsal-$kind/result.json" "$kind" <<'EOF'
           import json, sys
@@ -120,7 +122,19 @@ jobs:
           print(sys.argv[2], json.dumps(result["stats"]))
           assert result["result"] == "ok", f"the rehearsal must pass: {result['problems']}"
           EOF
+          }
+          pids=()
+          for run in snake:150 auction:40; do
+            rehearse "$run" > "$RUNNER_TEMP/rehearsal-${run%%:*}.log" 2>&1 &
+            pids+=("$!")
           done
+          failed=0
+          for pid in "${pids[@]}"; do wait "$pid" || failed=1; done
+          for run in snake auction; do
+            echo "=== $run"
+            cat "$RUNNER_TEMP/rehearsal-$run.log"
+          done
+          exit "$failed"
       - name: Injected Sleeper breakages make it fail loudly
         working-directory: clients
         timeout-minutes: 12
@@ -130,8 +144,9 @@ jobs:
           # breakage:draft:picks:the line that must say so
           # "api": Sleeper's API renames player_id; "socket": Sleeper's page socket
           # changes; "feed": the extension's feed can't reach our server.
-          for run in api:snake:24:Board socket:snake:30:Socket socket:auction:12:Socket feed:snake:30:Feed; do
-            IFS=: read -r name kind picks line <<< "$run"
+          # Two at a time, as the rehearsals above.
+          break_it() {
+            IFS=: read -r name kind picks line <<< "$1"
             OTC_SLEEPER_BREAK="$name" OTC_REHEARSAL_PICKS="$picks" \
               OTC_OUT="$OUT/break-$name-$kind" node tests/sleeper-live/rehearsal.mjs "$kind"
             python3 - "$OUT/break-$name-$kind/result.json" "$line" <<'EOF'
@@ -142,7 +157,25 @@ jobs:
           assert result["result"] == "failed", "a Sleeper breakage must fail the test"
           assert any(p.startswith(line + ":") for p in result["problems"]), f"expected a {line}: line"
           EOF
+          }
+          failed=0
+          for pair in "api:snake:24:Board socket:snake:30:Socket" \
+                      "socket:auction:12:Socket feed:snake:30:Feed"; do
+            pids=()
+            logs=()
+            for run in $pair; do
+              IFS=: read -r name kind _ <<< "$run"
+              logs+=("$RUNNER_TEMP/break-$name-$kind.log")
+              break_it "$run" > "${logs[-1]}" 2>&1 &
+              pids+=("$!")
+            done
+            for i in 0 1; do
+              wait "${pids[$i]}" || failed=1
+              echo "=== ${logs[$i]##*/}"
+              cat "${logs[$i]}"
+            done
           done
+          exit "$failed"
       - name: Live check on Sleeper itself (no account)
         id: live
         # On a pull request: information only (Sleeper's own hiccups must not block it).
