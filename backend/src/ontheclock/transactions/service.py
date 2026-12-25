@@ -28,7 +28,7 @@ from ontheclock.transactions.draft import DraftCard, grade_draft, picks_of
 from ontheclock.transactions.extras import extras_of
 from ontheclock.transactions.grade import grade_season
 from ontheclock.transactions.regret import regret_of
-from ontheclock.transactions.report import Card, card_of
+from ontheclock.transactions.report import Card, card_of, counted_trades
 from ontheclock.transactions.season import season_input, sleeper_schedule
 from ontheclock.transactions.whatif import whatif_of
 from ontheclock.waivers.replay import ReplayError
@@ -183,7 +183,9 @@ class TransactionService:
                     grade_draft, data, picks_of(draft), names, auction=draft.type == "auction"
                 )
         schedule = sleeper_schedule(league_season)
-        whatif = await asyncio.to_thread(whatif_of, data, moves_in, schedule, names)
+        whatif = await asyncio.to_thread(
+            whatif_of, data, counted_trades(moves_in, data), schedule, names
+        )
         regret = await asyncio.to_thread(regret_of, data, names, schedule)
         if league_season.best_ball:
             regret = replace(regret, best_ball=True)

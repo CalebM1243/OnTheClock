@@ -1457,6 +1457,14 @@
       "title": "Kind",
       "type": "string"
      },
+     "leftOut": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Leftout",
+      "type": "array",
+      "x-omitted": true
+     },
      "money": {
       "default": false,
       "title": "Money",

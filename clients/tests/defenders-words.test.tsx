@@ -13,7 +13,7 @@ import type {
   TransactionCard,
 } from "../src/core/api.gen";
 import { defenderHole, unratedWords } from "../src/core/idp";
-import { leaderboard } from "../src/league/insights";
+import { leaderboard, teamSeries } from "../src/league/insights";
 import type { Platform } from "../src/league/load";
 import { LineupView } from "../src/league/Lineup";
 import { workOut } from "../src/league/this-week";
@@ -243,6 +243,36 @@ describe("a finished trade of defenders", () => {
     expect(watt).not.toMatch(/pts|Even trade/);
     expect(back).toContain("Even trade");
     expect(back).toContain("0.0 pts");
+  });
+
+  it("names what isn't counted when only some of the players are defenders", async () => {
+    const mixed = move({ leftOut: ["T.J. Watt"] }, "Back");
+    const counted = { ...mixed, sides: mixed.sides.map((s, i) => ({ ...s, gain: i ? -4 : 4 })) };
+    const card = {
+      ...CARD,
+      moves: [counted],
+      teams: [{ team: 3, trades: 0, waivers: 0, total: 0, moves: 1 }],
+    };
+    render(
+      <Transactions
+        serverUrl="https://example.test"
+        fetch={() => Promise.resolve({ status: 200, json: () => Promise.resolve(card) })}
+        token="league-token-0123456789"
+        platform="sleeper"
+        leagueId="1180208371531350016"
+        onKey={nothing}
+      />,
+    );
+    await screen.findByText("We don't rate T.J. Watt, so this trade has no winner.");
+    const [trade] = [...document.querySelectorAll(".otl-trade")].map(words);
+    expect(trade).toContain("Not graded");
+    expect(trade).toContain("Back 3");
+    expect(trade).toContain("+4.0 pts");
+    expect(trade).not.toMatch(/won by|Even trade|only defenders/);
+    expect(leaderboard(card).biggestTrade).toBeNull();
+    expect(leaderboard(card).bestTrader).toBeNull();
+    expect(leaderboard(card).worstTrader).toBeNull();
+    expect(teamSeries(card)[0]?.values.every((v) => v === 0)).toBe(true);
   });
 
   it("is never the biggest trade gap", () => {

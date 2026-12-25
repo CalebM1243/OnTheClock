@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field, replace
 
 from ontheclock.luck.compute import LuckTable
 from ontheclock.transactions.extras import Extras, move_key
@@ -59,6 +59,9 @@ class CardMove:
     unrated: bool = False
     """A trade of nobody but players we don't rate, in a league that starts individual
     defenders: its points say nothing (issue #1538)."""
+    left_out: tuple[str, ...] = ()
+    """The players we don't rate in a trade that also moved players we do: half of it
+    isn't counted, so it has no winner and adds to no total (issue #1657)."""
 
 
 @dataclass(frozen=True)
@@ -101,10 +104,16 @@ def card_of(
             key=lambda m: (-abs(m.swing), m.week),
         )
     )
-    profiles = () if data is None else profiles_of(data, report.grades, names, regret)
+    grades, teams = report.grades, report.teams
+    profiles: tuple[Profile, ...] = ()
+    if data is not None:
+        half = [g for g in grades if _half_rated(g.move, data)]
+        grades = tuple(_uncounted(g) if g in half else g for g in grades)
+        teams = _totals_without(teams, half)
+        profiles = profiles_of(data, grades, names, regret)
     return Card(
         moves,
-        report.teams,
+        teams,
         weeks_graded,
         dict(team_names or {}),
         profiles,
@@ -140,7 +149,7 @@ def _move(
                 graded.trail_weeks[:MAX_TRAIL],
             )
         )
-    return CardMove(
+    move = CardMove(
         grade.move.kind,
         grade.move.week,
         tuple(sides),
@@ -148,15 +157,61 @@ def _move(
         round(grade.swing, 1),
         grade.move.picks,
         move_key(grade.move) in extras.money,
-        data is not None and _only_defenders(grade.move, data),
     )
+    return move if data is None else _say_unrated(move, grade.move, names, data)
 
 
-def _only_defenders(move: Move, data: SeasonData) -> bool:
+def _say_unrated(
+    shown: CardMove, move: Move, names: Mapping[str, str], data: SeasonData
+) -> CardMove:
+    unrated = _unrated(move, data)
+    if not unrated:
+        return shown
+    if not _half_rated(move, data):
+        return replace(shown, unrated=True)
+    left_out = sorted(names.get(p, "Unknown player") for p in unrated)
+    return replace(shown, winner=None, swing=0.0, left_out=tuple(left_out))
+
+
+def _moved(move: Move) -> set[str]:
+    return {p for side in move.sides for p in (*side.gets, *side.gives)}
+
+
+def _unrated(move: Move, data: SeasonData) -> set[str]:
+    """The players of a trade we don't rate, in a league that starts individual
+    defenders."""
     if move.kind is not MoveKind.TRADE or IDP_SLOTS.isdisjoint(data.seats):
-        return False
-    moved = {p for side in move.sides for p in (*side.gets, *side.gives)}
-    return bool(moved) and moved.isdisjoint(data.positions)
+        return set()
+    return _moved(move) - data.positions.keys()
+
+
+def _half_rated(move: Move, data: SeasonData) -> bool:
+    """A trade with players we rate and players we don't."""
+    unrated = _unrated(move, data)
+    return bool(unrated) and unrated != _moved(move)
+
+
+def counted_trades(moves: Sequence[Move], data: SeasonData) -> list[Move]:
+    """The season's moves without the half-rated trades: What if can't replay them."""
+    return [m for m in moves if not _half_rated(m, data)]
+
+
+def _uncounted(grade: MoveGrade) -> MoveGrade:
+    return replace(grade, sides=tuple(replace(s, gain=0.0) for s in grade.sides))
+
+
+def _totals_without(
+    teams: tuple[TeamTotal, ...], half: Sequence[MoveGrade]
+) -> tuple[TeamTotal, ...]:
+    """The team totals less what the half-rated trades added to them."""
+    if not half:
+        return teams
+    added: dict[int, float] = {}
+    for grade in half:
+        for side in grade.sides:
+            added[side.team] = added.get(side.team, 0.0) + side.gain
+    left = [replace(t, trades=t.trades - added.get(t.team, 0.0)) for t in teams]
+    return tuple(sorted(left, key=lambda t: (-t.total, t.team)))
 
 
 def _players(

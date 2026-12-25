@@ -42,8 +42,11 @@ export const ratesDefenders = (site: keyof typeof DEFENDER_HOLES | undefined): b
 export const unratedSpot = (slot: string, site: keyof typeof DEFENDER_HOLES | undefined): boolean =>
   DEFENDER_SLOTS.includes(slot) && !ratesDefenders(site);
 
+/** Names as a sentence lists them: "A and B", "A, B, C". */
+export const listed = (names: readonly string[]): string =>
+  names.join(names.length > 2 ? ", " : " and ");
+
 /** Said before a trade's answer: players we have no numbers for add nothing to it. */
 export function unratedWords(names: readonly string[]): string {
-  const listed = names.join(names.length > 2 ? ", " : " and ");
-  return `We don't rate ${listed}, so ${names.length === 1 ? "he counts" : "they count"} as nothing here.`;
+  return `We don't rate ${listed(names)}, so ${names.length === 1 ? "he counts" : "they count"} as nothing here.`;
 }

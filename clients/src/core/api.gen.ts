@@ -242,6 +242,7 @@ export interface BracketTeamOut {
 
 export interface CardMoveOut {
   readonly kind: "trade" | "waiver" | "free_agent";
+  readonly leftOut?: readonly string[];
   readonly money?: boolean;
   readonly picks?: number;
   readonly sides: readonly CardSideOut[];
