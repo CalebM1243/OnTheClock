@@ -221,7 +221,7 @@ def transactions_route(count: int = 3, weeks: int = 3) -> dict[str, Any]:
             "swing": 3.0,
             "sides": [{
                 "team": 1, "gets": [f"Gets {i}"], "gives": [f"Gives {i}"], "gain": 4.5,
-                "weeks": 3, "getsPhotos": [], "givesPhotos": [], "firstWeek": 14, "trail": [],
+                "weeks": 3, "getsPlayers": [], "givesPlayers": [], "firstWeek": 14, "trail": [],
                 "trailWeeks": [],
             }],
         }
