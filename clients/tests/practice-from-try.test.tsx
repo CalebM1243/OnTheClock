@@ -81,6 +81,35 @@ describe("the card for a tried draft", () => {
     await screen.findByRole("button", { name: "Start one" });
   });
 
+  it("says when the four picks didn't load, and reads them again", async () => {
+    const { api } = server();
+    let down = true;
+    const fetch: Client["fetch"] = (url, init) =>
+      down
+        ? Promise.resolve({ status: 503, json: () => Promise.resolve({}) })
+        : api.fetch(url, init);
+    render(<FromTry api={{ ...api, fetch }} search={SEARCH} onStarted={() => undefined} />);
+    await screen.findByText("The draft you tried didn't load.");
+    down = false;
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await goOn();
+  });
+
+  it("stays away when the feature is off for them", async () => {
+    const asked: string[] = [];
+    const api: Client = {
+      baseUrl: "https://example.test",
+      token: "key",
+      fetch: (url) => {
+        asked.push(url);
+        return Promise.resolve({ status: 404, json: () => Promise.resolve({}) });
+      },
+    };
+    render(<FromTry api={api} search={SEARCH} onStarted={() => undefined} />);
+    await waitFor(() => expect(asked).toHaveLength(2));
+    expect(document.body.textContent).toBe("");
+  });
+
   it("is not there without ?try=, or signed out", () => {
     const { api, asked } = server();
     render(<FromTry api={api} search="?try=nonsense" onStarted={() => undefined} />);

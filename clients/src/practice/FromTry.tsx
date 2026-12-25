@@ -24,9 +24,10 @@ import {
 /** What the pack was made with: 12 teams, PPR, spot 6. */
 const TRIED = { ...DEFAULT_SETTINGS, slot: 6 };
 
-type Found = "asking" | "expired" | readonly Seen[] | null;
+type Found = "asking" | "expired" | "failed" | readonly Seen[] | null;
 
-/** Their four picks from the server's pack; null when the feature is off for them. */
+/** Their four picks from the server's pack; null when the feature is off for them, "failed"
+ * when the read did not arrive. */
 async function fourPicks(api: Client, place: Place): Promise<Found> {
   const get = (url: string): ReturnType<PracticeFetch> =>
     api.fetch(`${api.baseUrl}${url}`, {
@@ -39,9 +40,10 @@ async function fourPicks(api: Client, place: Place): Promise<Found> {
   };
   const ending = await ask<Ending>(fetchFn, answerUrl(place));
   if ("ok" in ending) return ending.ok.result.team.slice(0, TURNS);
-  if (ending.error !== "gone") return null;
+  if (ending.error !== "gone") return "failed";
   const on = await ask<unknown>(fetchFn, "/api/v1/try");
-  return "ok" in on ? "expired" : null;
+  if ("ok" in on) return "expired";
+  return on.error === "gone" ? null : "failed";
 }
 
 function names(picks: readonly Seen[]): string {
@@ -61,10 +63,25 @@ export function FromTry(props: {
   const [found, setFound] = useState<Found>("asking");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (place !== null && signedIn) void fourPicks(api, place).then(setFound);
-  }, [signedIn, api.token]);
+  }, [signedIn, api.token, attempt]);
   if (place === null || !signedIn || found === "asking" || found === null) return null;
+  if (found === "failed") {
+    const again = (): void => {
+      setFound("asking");
+      setAttempt((n) => n + 1);
+    };
+    return (
+      <section class="ots-card otp-from-try" aria-label="The draft you tried">
+        <p role="alert">The draft you tried didn't load.</p>
+        <button type="button" class="ot-btn" onClick={again}>
+          Try again
+        </button>
+      </section>
+    );
+  }
   const start = async (go: () => Promise<Answer<PracticeState>>): Promise<void> => {
     setBusy(true);
     setProblem(null);
