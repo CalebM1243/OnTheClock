@@ -7,6 +7,7 @@
 - the habits that **don't repeat**, named under "No pattern" without values;
 - how much history it rests on ("1 season: low confidence", "2 seasons", ...);
 - once the draft order is set, the **likeliest players for each of their picks in rounds 1-2**.
+  Until then only round 1, for no team ("1st pick"), and nobody's habits count in it.
 
 API: `GET /api/v1/sleeper/leagues/{league_id}/scouting` (token or account, like every
 route). Code: `backend/src/ontheclock/scouting/`. The in-draft habit lines of the panel

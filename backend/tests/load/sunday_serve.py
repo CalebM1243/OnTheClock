@@ -31,6 +31,7 @@ def main() -> None:
     import uvicorn
 
     from ontheclock.adapters.sleeper import client as sleeper_client
+    from ontheclock.adapters.sleeper import whole
     from ontheclock.alerts_push import loop as alert_loop
     from ontheclock.alerts_push import webpush
     from ontheclock.config import Settings
@@ -45,6 +46,8 @@ def main() -> None:
 
     # The push stand-in is the one address that is allowed here (it is http, local).
     webpush.allowed_endpoint = lambda url: url.startswith(push) and len(url) < 400
+
+    whole.MIN_INJURED = 0  # nobody is hurt in the made-up season
 
     # Weekly projections are read from a fixed host: send them to the stand-in.
     original = sleeper_client.SleeperClient.__init__

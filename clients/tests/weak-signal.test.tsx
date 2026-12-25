@@ -125,9 +125,10 @@ describe("Try again on a wait that never ends (#1007)", () => {
     await time(STUCK_AFTER_MS);
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     await time(0);
-    expect(screen.getByRole("status").textContent).not.toContain("The first look can take");
+    const line = (): string => document.querySelector("[data-loading]")?.textContent ?? "";
+    expect(line()).not.toContain("The first look can take");
     expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
     await time(3000);
-    expect(screen.getByRole("status").textContent).toContain("The first look can take");
+    expect(line()).toContain("The first look can take");
   });
 });

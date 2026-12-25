@@ -15,6 +15,8 @@ import { useContext, useState } from "preact/hooks";
 
 import { TeamPictures } from "./team-pictures";
 
+import { YOU } from "../league/names";
+
 /** Fills that carry white letters (4.5:1 or more, see the test), in an order that keeps
  * neighbors apart. No plain red or green: those mean a loss and a gain. */
 export const TEAM_FILLS = [
@@ -92,12 +94,14 @@ export function TeamDisc(props: {
 }): JSX.Element {
   const pictures = useContext(TeamPictures);
   const src = props.plain === true ? undefined : pictures.get(props.team);
+  // A name marked as the person's own gets the ring without being told.
+  const mine = props.mine ?? props.name.endsWith(YOU);
   return (
     <span
       class={`ots-team ots-team-${props.size ?? "m"}`}
       style={{ "--fill": teamFill(props.team) }}
-      data-letters={teamLetters(props.name)}
-      data-mine={props.mine === true ? "" : undefined}
+      data-letters={teamLetters(mine ? props.name.replace(YOU, "") : props.name)}
+      data-mine={mine ? "" : undefined}
       aria-hidden="true"
     >
       {src === undefined ? null : <Picture key={src} src={src} />}

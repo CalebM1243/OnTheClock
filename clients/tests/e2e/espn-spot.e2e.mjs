@@ -149,7 +149,26 @@ try {
         await tab.goto(`${base}/cheatsheet/`, { waitUntil: "load" });
         const none = await lineOf(tab, "Sunday League");
         verify(!none.includes("pick "), `${label}: no draft order on ESPN shows no spot`, none);
-        await tab.getByText("Draft spot not set on ESPN yet").first().waitFor({ timeout: WAIT });
+        // The row's tag opens the list, which leads to the box for it.
+        await tab.getByRole("button", { name: /to do$/ }).click();
+        await tab.getByText(/hasn't set the draft order yet/).waitFor({ timeout: WAIT });
+        await tab.getByRole("button", { name: "Set it" }).click();
+        // The form's code comes in when it is first opened.
+        const atField = tab.waitForFunction(
+            () =>
+                globalThis.document.activeElement?.closest("label")?.textContent?.trim() ===
+                "Your draft spot",
+            null,
+            { timeout: WAIT },
+        );
+        verify(
+            await atField.then(
+                () => true,
+                () => false,
+            ),
+            `${label}: "Set it" goes to the draft spot's box`,
+        );
+        await tab.getByRole("button", { name: "Done" }).click();
         // The sheet asks for it above the button, "Not set yet" chosen.
         await tab.getByRole("combobox", { name: "Draft spot" }).waitFor({ timeout: WAIT });
         verify(true, `${label}: the sheet asks for the draft spot above the button`);

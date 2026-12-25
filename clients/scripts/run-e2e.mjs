@@ -27,6 +27,7 @@ export const WEBKIT_FILES = [
     "practice-top.e2e.mjs",
     "site-frame.e2e.mjs",
     "turned.e2e.mjs",
+    "sheets-by-touch.e2e.mjs",
 ];
 // Slowest first, so the last file started is a short one. A name missing here, or listed
 // here but gone, only changes the order: it is never an error.

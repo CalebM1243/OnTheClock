@@ -148,6 +148,7 @@ describe("before the draft", () => {
       render(
         <BeforeDraft
           state={{ kind: "pre-draft", draftId: null }}
+          tab="week"
           leagueId={null}
           espnId="4242"
           platform="espn"

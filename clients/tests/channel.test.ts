@@ -4,6 +4,8 @@ import {
   ChannelClient,
   HINT_MIN_MS,
   PICK_SEEN,
+  LOOK_LATE_MS,
+  LOOK_MIN_MS,
   QUIET_MIN_MS,
   RETRY_MIN_MS,
   channelUrl,
@@ -640,6 +642,54 @@ describe("ChannelClient on draft night", () => {
     expect(rig.sockets).toHaveLength(1);
     expect(rig.messages).toEqual([beating]);
     expect(rig.problems).toEqual([]);
+  });
+
+  describe("looked at again with a connection that still looks open", () => {
+    const looked = (away: number): Rig => {
+      const rig = new Rig();
+      rig.client.start();
+      rig.socket.open();
+      rig.socket.say(beating);
+      rig.timers.advance(away);
+      rig.client.online();
+      return rig;
+    };
+
+    it("makes a dead one again at once after a longer absence", () => {
+      const rig = looked(12_000);
+      expect(rig.status).toEqual({ phase: "open" }); // what arrived meanwhile is read first
+      rig.timers.advance(LOOK_MIN_MS);
+      expect(rig.sockets).toHaveLength(2);
+      expect(rig.sockets[0]?.closedWith).not.toBeNull();
+      expect(rig.status.phase).toBe("connecting"); // no back-off
+    });
+
+    it("gives a short absence one beat, not three", () => {
+      const rig = looked(2_000);
+      const beat = (beatingLive.beatSeconds ?? 0) * 1000;
+      rig.timers.advance(beat + LOOK_LATE_MS - 2_000 - 1);
+      expect(rig.sockets).toHaveLength(1);
+      rig.timers.advance(1);
+      expect(rig.sockets).toHaveLength(2);
+      expect(beat + LOOK_LATE_MS).toBeLessThan(QUIET_MIN_MS);
+    });
+
+    it("keeps a live one, and counts its silence as before after that", () => {
+      const rig = looked(12_000);
+      rig.socket.say({ type: "beat" });
+      rig.timers.advance(QUIET_MIN_MS - 1);
+      expect(rig.sockets).toHaveLength(1);
+      expect(rig.status).toEqual({ phase: "open" });
+    });
+
+    it("goes by the wall clock: a phone's own timers stand still while it sleeps", () => {
+      const rig = looked(0);
+      rig.socket.say({ type: "beat" });
+      rig.timers.asleep = 60_000;
+      rig.client.online();
+      rig.timers.advance(LOOK_MIN_MS);
+      expect(rig.sockets).toHaveLength(2);
+    });
   });
 
   it("does not count the silence of an older server, which sends no beats", () => {

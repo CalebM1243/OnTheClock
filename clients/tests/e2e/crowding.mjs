@@ -185,7 +185,8 @@ function measure({ scope, gap }) {
         if (icons.length !== 1) continue;
         const i = icons[0].getBoundingClientRect();
         if (i.width === 0 || i.width > 32) continue;
-        const lone = (e.innerText ?? "").trim() === "";
+        // A name drawn by CSS (the League page's choice button) is words too.
+        const lone = (e.innerText ?? "").trim() === "" && e.querySelector("[data-name]") === null;
         const offY = (i.top + i.bottom - box.top - box.bottom) / 2;
         const offX = (i.left + i.right - box.left - box.right) / 2;
         if (lone && (Math.abs(offX) > 1.5 || Math.abs(offY) > 1.5))

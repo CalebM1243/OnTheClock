@@ -37,11 +37,10 @@ export function useRails(wanted: boolean): Rails {
   return wanted ? rails : "none";
 }
 
-/** "3 teams pick before your next turn". */
-export function beforeYou(teams: number): string {
-  return teams === 1
-    ? "1 team picks before your next turn"
-    : `${teams} teams pick before your next turn`;
+/** "3 teams pick before your next turn"; before the draft, "3 teams pick before you". */
+export function beforeYou(teams: number, notStarted = false): string {
+  const when = notStarted ? "before you" : "before your next turn";
+  return teams === 1 ? `1 team picks ${when}` : `${teams} teams pick ${when}`;
 }
 
 function Team({
@@ -79,7 +78,7 @@ export function TurnRail({ opponents }: { readonly opponents: OpponentsView }): 
     <aside class="otc-rail otc-rail-turns" aria-label="Other teams" tabIndex={0}>
       {before.length > 0 ? (
         <>
-          <p class="otc-rail-title">{beforeYou(before.length)}</p>
+          <p class="otc-rail-title">{beforeYou(before.length, opponents.notStarted)}</p>
           <ol class="otc-turns">
             {before.map((row) => (
               <Team row={row} opponents={opponents} key={row.managerId} />

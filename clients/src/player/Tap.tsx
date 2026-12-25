@@ -165,14 +165,11 @@ export function PlayerOpener(
 export const TAP_CSS = `
 .ot-taps { position: relative; }
 :is(#app, .ots-frame) .ot-tap { display: inline-block; flex: none; min-height: 0; margin: -8px; padding: 8px; border: 0; border-radius: var(--ot-radius-md); background: none; color: inherit; line-height: 0; cursor: pointer; }
-/* Pressed, a button shrinks: this one must not, or its wide touch area would shrink with it. */
-:is(#app, .ots-frame) .ot-tap.ot-tap:active:not(:disabled) { transform: none; }
-.ot-tap::after { content: ""; position: absolute; inset: 0; border-radius: var(--ot-radius-md); }
+.ot-tap::after { content: ""; position: absolute; inset: 0; border-radius: var(--ot-radius-md); transition: background-color var(--ot-fast); }
 .ot-tap[data-alone="true"] { position: relative; z-index: 2; }
 :is(#app, .ots-frame) .ot-tap:focus-visible { outline: none; }
 .ot-tap:focus-visible::after { outline: 2px solid var(--ot-focus); outline-offset: 2px; }
-.ot-tap:active .op-disc { filter: brightness(.8); }
-.ot-tap:active::after { background: color-mix(in srgb, var(--ot-text) 9%, transparent); }
+.ot-tap:active::after { background: color-mix(in srgb, var(--ot-text) 9%, transparent); transition-duration: 0s; }
 .ot-tap[aria-busy="true"] .op-pic { opacity: .55; }
 .ot-taps :is(a, button:not(.ot-tap), select, input) { position: relative; z-index: 1; }
 @media (hover: hover) { .ot-tap:hover .op-disc { box-shadow: 0 0 0 2px var(--ot-line-strong); } .ot-taps:has(> .ot-tap:hover) strong { text-decoration: underline; text-underline-offset: 3px; } }

@@ -16,10 +16,11 @@ from ontheclock.adapters.sleeper.client import (
     DEFAULT_WEEKLY_PROJECTIONS_URL,
 )
 from ontheclock.config import Settings
+from ontheclock.domain.enums import Position
 from ontheclock.main import create_app
 from ontheclock.waivers import live as live_module
 from ontheclock.waivers import service as waivers_service
-from ontheclock.waivers.live import MAX_SEATS
+from ontheclock.waivers.live import MAX_SEATS, LivePlayer
 from ontheclock.waivers.matchup import SOURCE_URL
 from ontheclock.waivers.service import WaiverService
 from tests.conftest import FakeSleeperAPI
@@ -547,3 +548,32 @@ def test_best_ball_is_read_once_a_league_and_a_slow_read_holds_nothing(
 
     asyncio.run(ask())
     assert asked == ["/league/1", "/league/1"]
+
+
+def test_the_printed_number_changes_nothing_else_in_the_answer(
+    league: FakeSleeperAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Issue #1470: ``shown`` sits beside the numbers; moves, gains and bids are unchanged."""
+    with _api() as api:
+        plain = api.get(ROUTE, params={"user": "me_user"}).json()
+
+        async def other(*args: object, **kwargs: object) -> dict[str, LivePlayer]:
+            ids = {p["playerId"] for p in plain["roster"]}
+            ids |= {m["add"]["playerId"] for m in plain["moves"]}
+            return {i: LivePlayer(i, i, Position.RB, "ATL", None, 99.0, 99.0) for i in ids}
+
+        monkeypatch.setattr(WaiverService, "shown_numbers", other)
+        printed = api.get(ROUTE, params={"user": "me_user"}).json()
+    assert plain["moves"]
+    found: list[dict[str, Any]] = []
+
+    def strip(value: Any) -> Any:
+        if isinstance(value, dict):
+            if "shown" in value:
+                found.append(value["shown"])
+            return {k: strip(v) for k, v in value.items() if k != "shown"}
+        return [strip(v) for v in value] if isinstance(value, list) else value
+
+    assert strip(printed) == plain
+    assert found
+    assert all(shown["projected"] == 99.0 for shown in found)

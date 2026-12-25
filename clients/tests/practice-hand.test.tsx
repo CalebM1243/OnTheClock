@@ -150,7 +150,7 @@ describe("entering picks by hand", () => {
     const { fetch, seen } = room();
     open(memory({ "ontheclock.setup.v1": JSON.stringify({ slot: 0 }) }), fetch);
     fireEvent.click(await screen.findByRole("radio", { name: "I enter every pick" }));
-    expect(screen.getByText(/Choose your draft spot in "Your league" above/)).toBeTruthy();
+    expect(screen.getByText(/and set your draft spot first/)).toBeTruthy();
     const start = screen.getByRole("button", { name: "Start the practice draft" });
     expect((start as HTMLButtonElement).disabled).toBe(true);
     fireEvent.submit(start.closest("form")!);

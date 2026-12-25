@@ -93,12 +93,25 @@ describe("the shared pieces", () => {
         .map((m) => (m[1] ?? "").trim())
         // A picture's initials grow with the picture (--d), not with the text; 16 px is the
         // smallest an iPhone does not zoom in on (#1222). min(token, vw) is the token until a
-        // person's large text would no longer fit the phone's width.
+        // person's large text would no longer fit its place (cqi: the card's width).
         .filter(
           (value) =>
-            !/^(var\(--ot-text-[a-z]+\)|min\(var\(--ot-text-[a-z]+\), [\d.]+vw\)|max\(16px, 1em\)|inherit|\$\{|calc\(var\(--d\))/.test(
+            !/^(var\(--ot-text-[a-z]+\)|min\(var\(--ot-text-[a-z]+\), ([\d.]+(vw|cqi)(, 14px)?|max\(96px, [\d.]+vw\))\)|max\(16px, 1em\)|inherit|\$\{|calc\(var\(--d\))/.test(
               value,
             ),
+        )
+        .map((value) => `${name}: ${value}`),
+    );
+    expect(found).toEqual([]);
+  });
+
+  // The `font:` shorthand hides a size too: it must follow the phone's text size (#1018).
+  it("write no fixed size into the font shorthand", () => {
+    const found = pages.flatMap(({ path, name }) =>
+      [...read(path).matchAll(/(?<![-\w])font:\s*([^;"'}]+)/g)]
+        .map((m) => (m[1] ?? "").trim())
+        .filter((value) =>
+          /(?<![\w(*.-])[\d.]+(px|rem|pt)\b/.test(value.replace(/calc\([^)]*\)\)?/g, "")),
         )
         .map((value) => `${name}: ${value}`),
     );
@@ -146,8 +159,8 @@ describe("the shared pieces", () => {
 describe("small movements (#1236)", () => {
   it("last 200 ms at most and stop when the device asks for less motion", () => {
     const times = [...SITE_CSS.matchAll(/(?:transition|animation):([^;}]*)/g)].map((m) => m[1]!);
-    // The loading shapes breathe for as long as the wait lasts.
-    const moves = times.filter((value) => !value.trim().startsWith("ots-skel-"));
+    // The loading shapes, and the line on a button that is working, last as long as the wait.
+    const moves = times.filter((value) => !/^\s*(ots-skel-|ot-wait\b)/.test(value));
     expect(moves.filter((value) => /\d(ms|s)\b/.test(value))).toEqual([]);
     expect(SITE_CSS).toContain("--ot-fast: 120ms; --ot-slow: 200ms;");
     expect(SITE_CSS).toContain("animation: none !important; transition: none !important;");
