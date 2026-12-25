@@ -1445,6 +1445,7 @@ export interface PowerRankings {
   readonly includesPlayoffs: boolean;
   readonly leagueAveragePoints: number;
   readonly leagueRecentPoints: number;
+  readonly myTeam?: number;
   readonly readAt: string | null;
   readonly teams: readonly PowerTeamOut[];
   readonly week: number;
@@ -1864,6 +1865,7 @@ export interface SeasonDraftReport {
   readonly busts: readonly SeasonDraftPick[];
   readonly curve: readonly SeasonDraftCurvePoint[];
   readonly kind: "snake" | "auction";
+  readonly myTeam?: number;
   readonly picks: readonly SeasonDraftPick[];
   readonly readAt: string | null;
   readonly roundBests: readonly SeasonDraftRound[];
@@ -2373,6 +2375,7 @@ export interface TradedPick {
 
 export interface TransactionCard {
   readonly luck: LuckOut | null;
+  readonly mine?: number;
   readonly moves: readonly CardMoveOut[];
   readonly profiles: readonly ManagerProfileOut[];
   readonly readAt: string | null;

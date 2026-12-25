@@ -11,8 +11,8 @@ import type { LeagueTab } from "./types";
 import { waiversTab } from "./Waivers";
 
 /** A page under More: its code is loaded when it is first opened (more-pages.ts). */
-function more(page: MoreId): LeagueTab {
-  return { ...MORE[page], panel: (props) => h(MorePage, { ...props, page }) };
+function more(page: MoreId): { readonly page: MoreId; readonly tab: LeagueTab } {
+  return { page, tab: { ...MORE[page], panel: (props) => h(MorePage, { ...props, page }) } };
 }
 
 /** The buttons that stay on screen. */
@@ -22,6 +22,7 @@ export const MAIN_TABS: readonly LeagueTab[] = [thisWeekTab, lineupTab, waiversT
 export interface MoreGroup {
   readonly title: string;
   readonly items: readonly {
+    readonly page: MoreId;
     readonly tab: LeagueTab;
     readonly about: string;
     readonly icon: IconName;
@@ -33,17 +34,17 @@ export const MORE_GROUPS: readonly MoreGroup[] = [
     title: "The race",
     items: [
       {
-        tab: more("odds"),
+        ...more("odds"),
         about: "Who makes the playoffs, who wins the title.",
         icon: "trending-up",
       },
-      { tab: more("power"), about: "Which teams are strongest right now.", icon: "list-ordered" },
+      { ...more("power"), about: "Which teams are strongest right now.", icon: "list-ordered" },
       {
-        tab: more("luck"),
+        ...more("luck"),
         about: "Who got wins they didn't earn, and who got robbed.",
         icon: "clover",
       },
-      { tab: more("rivalries"), about: "Your record against each leaguemate.", icon: "swords" },
+      { ...more("rivalries"), about: "Your record against each leaguemate.", icon: "swords" },
     ],
   },
   {
@@ -54,17 +55,17 @@ export const MORE_GROUPS: readonly MoreGroup[] = [
         about: "Every game, awards, and text for the group chat.",
         icon: "book-open",
       },
-      { tab: more("moves"), about: "Every trade and pickup, graded.", icon: "arrow-left-right" },
-      { tab: more("whatif"), about: "The standings with the trades switched off.", icon: "undo-2" },
+      { ...more("moves"), about: "Every trade and pickup, graded.", icon: "arrow-left-right" },
+      { ...more("whatif"), about: "The standings with the trades switched off.", icon: "undo-2" },
       {
-        tab: more("regret"),
+        ...more("regret"),
         about: "Points left on the bench, and losses that cost.",
         icon: "armchair",
       },
-      { tab: more("recap"), about: "Awards: best trade, best pickup, most active.", icon: "award" },
-      { tab: more("managers"), about: "Each manager's habits and lineup skill.", icon: "users" },
+      { ...more("recap"), about: "Awards: best trade, best pickup, most active.", icon: "award" },
+      { ...more("managers"), about: "Each manager's habits and lineup skill.", icon: "users" },
       {
-        tab: more("draft"),
+        ...more("draft"),
         about: "Each team's draft graded on the season.",
         icon: "clipboard-list",
       },
@@ -74,7 +75,7 @@ export const MORE_GROUPS: readonly MoreGroup[] = [
 
 /** A guillotine league's whole race: one row in place of the pages about games. */
 const WHOS_LEFT: MoreGroup["items"][number] = {
-  tab: more("who"),
+  ...more("who"),
   about: "Every team, and the week it went out.",
   icon: "list-ordered",
 };

@@ -39,6 +39,8 @@ import {
 import { Loading } from "./Loading";
 import { ShareChance } from "../share/ShareButton";
 import { NeedsKey } from "./NeedsKey";
+import { useMoreLines } from "./more-facts";
+import { oddsLine } from "./more-lines";
 
 export interface PlayoffOddsProps {
   readonly serverUrl: string;
@@ -92,6 +94,7 @@ export function PlayoffOdds(props: PlayoffOddsProps): JSX.Element {
       live = false;
     };
   }, [fetch, serverUrl, token, platform, leagueId, username, attempt]);
+  useMoreLines(leagueId, loaded?.kind === "ok" ? { odds: oddsLine(loaded.odds) } : undefined);
   if (loaded === null) return <Loading>Playing out your league's season…</Loading>;
   if (loaded.kind === "needs-key") {
     return <NeedsKey wrongKey={loaded.wrongKey} />;
