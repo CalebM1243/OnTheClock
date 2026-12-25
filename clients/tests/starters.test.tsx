@@ -192,6 +192,11 @@ describe("points under the faces on game day", () => {
     expect(found.when).toMatch(/^\w{3} \d{1,2}:\d\d$/);
   });
 
+  it("says AM of a morning game, which would read as the evening without it", () => {
+    const morning = new Date(2026, 11, 27, 8, 30).toISOString();
+    expect(faceScore(starting({ kickoff: morning }), true).when).toMatch(/^\w{3} 8:30 AM$/);
+  });
+
   it("shows real points and playing, then final", () => {
     expect(faceScore(playing("A"), true)).toMatchObject({
       points: 4,

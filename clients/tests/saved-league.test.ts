@@ -93,6 +93,9 @@ const KEPT = [
   "ontheclock.front.signedin.v1",
 ];
 
+/** A choice about share pictures on this device, not part of a league (#1179). */
+KEPT.push("ontheclock.share.leave-out.v1");
+
 function sources(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
     const path = join(dir, name);

@@ -70,6 +70,7 @@ export const LEAGUE_CSS = `
 .otl-bar-text p strong { margin-right: var(--ot-space-1); font-weight: 650; color: var(--ot-text); }
 .otl-bar-text p span { display: inline-block; max-width: 100%; color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .otl-bar-line .ot-btn { flex: none; }
+.ots-cardshare-open { align-self: flex-start; margin-top: var(--ot-space-3); }
 /* A phone on its side: the page's name, the league and "Switch league" on one line. */
 @media ${SIDEWAYS} {
   /* "Back to More" stands right under the tabs, where "More" leads to the same list. */

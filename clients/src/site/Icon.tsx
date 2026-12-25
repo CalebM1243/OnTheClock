@@ -61,6 +61,7 @@ const DRAWINGS: Record<string, readonly Part[]> = {
   plus: ["M5 12h14", "M12 5v14"],
   clock: ["M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z", "M12 7v5l3 2"],
   check: ["M20 6 9 17l-5-5"],
+  share: ["M12 2v13", "m16 6-4-4-4 4", "M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"],
   circle: [{ tag: "circle", cx: "12", cy: "12", r: "10" }],
   "triangle-alert": [
     "m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3",
@@ -79,6 +80,7 @@ type Part = string | { readonly [attribute: string]: string };
 
 export type IconName =
   | "trending-up"
+  | "share"
   | "list-ordered"
   | "clover"
   | "swords"

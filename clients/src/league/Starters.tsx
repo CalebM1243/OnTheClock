@@ -101,8 +101,9 @@ export function faceScore(player: LineupPlayerOut, current: boolean): FaceScore 
   const out = tag !== null && NOT_PLAYING.includes(tag) && !player.scored;
   // No kickoff alone may only mean that the schedule is not in.
   const bye = stage === "before" && typeof player.kickoff !== "string" && shownPoints(player) === 0;
-  // "Sun 3:05": the column is too narrow for AM and PM, and games are not at 3 AM.
-  const time = seatWhen(player, current).replace(/ [AP]M$/, "");
+  // "Sun 3:05": the column is narrow, and games are not at 3 AM. A morning game (one played
+  // in Europe) says AM, or 8:30 would read as the evening.
+  const time = seatWhen(player, current).replace(/ PM$/, "");
   const when = bye ? "bye" : stage !== "before" && !current ? "started" : time;
   return {
     points: out || bye ? null : (player.scored ?? shownPoints(player)),

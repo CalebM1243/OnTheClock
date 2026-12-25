@@ -28,6 +28,7 @@ import {
   pathOf,
   percent,
   roundText,
+  subjectOf,
   swingText,
   xAt,
   yAt,
@@ -35,6 +36,7 @@ import {
   type OwnChance as Own,
 } from "./oddsChart";
 import { Loading } from "./Loading";
+import { ShareChance } from "../share/ShareButton";
 import { NeedsKey } from "./NeedsKey";
 
 export interface PlayoffOddsProps {
@@ -129,6 +131,7 @@ function OddsView(props: {
         </h2>
         <OwnChance odds={odds} own={own} bar={own === null ? null : chanceOf(odds, metric, own)} />
         <BracketList odds={odds} picked={picked} />
+        <ShareChance odds={odds} team={subjectOf(odds, picked)} />
       </section>
       <div class="otl-col">
         <section class="ots-card" aria-labelledby="otl-oddsline-title">
