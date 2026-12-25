@@ -92,6 +92,9 @@ class League:
     """The person's time zone, for saying when an ESPN league was read."""
     warned: int = 0
     """The week (season * 100 + week) they were last told it couldn't be checked."""
+    deadline: str = ""
+    """The trade deadline last told, as :mod:`~ontheclock.alerts_push.deadline_day`
+    writes it; another one (the commissioner moved it, or a new season) is told again."""
     title: str = field(default="", repr=False)
     """What the league was called when last read (Sleeper: its name; ESPN: the person's own
     team), to say which league a line is about when two or more are on."""
@@ -325,14 +328,14 @@ class PushStore:
         :data:`MAX_LEAGUES` others already."""
         tag = self._league_key(league.platform, league.league_id)
         with self._writing() as db:
-            if not league.title:
-                # Switching a setting on or off doesn't forget the name last read.
-                row = db.execute(
-                    "SELECT data FROM leagues WHERE account = ? AND league = ?", (account, tag)
-                ).fetchone()
-                kept = None if row is None else self._opened_league(account, tag, row[0])
-                if kept is not None:
-                    league = replace(league, title=kept.title)
+            # Switching a setting on or off doesn't forget the name last read, or the
+            # trade deadline already told.
+            row = db.execute(
+                "SELECT data FROM leagues WHERE account = ? AND league = ?", (account, tag)
+            ).fetchone()
+            kept = None if row is None else self._opened_league(account, tag, row[0])
+            if kept is not None:
+                league = replace(league, title=league.title or kept.title, deadline=kept.deadline)
             sealed = self._sealed_league(db, account, tag, league)
             others = db.execute(
                 "SELECT COUNT(*) FROM leagues WHERE account = ? AND league != ?", (account, tag)
@@ -389,6 +392,7 @@ class PushStore:
                 "waivers": league.waivers,
                 "zone": league.zone,
                 "warned": league.warned,
+                "deadline": league.deadline,
                 "title": league.title,
                 "auto": league.auto,
                 "season": league.season,
@@ -408,12 +412,32 @@ class PushStore:
                 return
             kept = self._opened_league(account, tag, row[0])
             if kept is not None:
-                league = replace(league, waivers=kept.waivers, auto=kept.auto)
+                league = replace(
+                    league, waivers=kept.waivers, auto=kept.auto, deadline=kept.deadline
+                )
             sealed = self._sealed_league(db, account, tag, league)
             db.execute(
                 "UPDATE leagues SET data = ? WHERE account = ? AND league = ?",
                 (sealed, account, tag),
             )
+
+    def mark_deadline(self, account: int, league: League, deadline: str) -> bool:
+        """Note that this trade ``deadline`` is told. ``False``, and nothing noted: the
+        league no longer asks for the waiver messages it belongs to."""
+        tag = self._league_key(league.platform, league.league_id)
+        with self._writing() as db:
+            row = db.execute(
+                "SELECT data FROM leagues WHERE account = ? AND league = ?", (account, tag)
+            ).fetchone()
+            kept = None if row is None else self._opened_league(account, tag, row[0])
+            if kept is None or not kept.waivers:
+                return False
+            sealed = self._sealed_league(db, account, tag, replace(kept, deadline=deadline))
+            db.execute(
+                "UPDATE leagues SET data = ? WHERE account = ? AND league = ?",
+                (sealed, account, tag),
+            )
+        return True
 
     def unwatch(self, account: int, platform: str, league_id: str) -> None:
         tag = self._league_key(platform, league_id)
@@ -443,6 +467,7 @@ class PushStore:
                 waivers=bool(told.get("waivers", False)),
                 zone=told.get("zone", ""),
                 warned=told.get("warned", 0),
+                deadline=str(told.get("deadline", "")),
                 title=str(told.get("title", "")),
                 auto=bool(told.get("auto", False)),
                 season=int(told.get("season", 0)),
@@ -708,6 +733,7 @@ class PushStore:
                     waivers=setting.waivers,
                     zone=setting.zone,
                     warned=prev.warned if prev else 0,
+                    deadline=prev.deadline if prev else "",
                     title=(prev.title if prev and prev.title else item.title),
                     auto=True,
                     season=item.season or (prev.season if prev else 0),

@@ -30,7 +30,7 @@ function hold(busy: boolean): {
 
 const ALL_LABEL = "Alert me for all my leagues";
 const ALL_WAIVERS_LABEL =
-  "Also waiver moves: the evening before claims run, Sunday and Monday night, in all leagues";
+  "Also waiver moves: the evening before claims run, Sunday and Monday night, and before your trade deadline, in all leagues";
 export const SLEEPER_NOTE =
   "To include your Sleeper leagues, turn this on once from a Sleeper league here.";
 export const LEFT_OUT = "Ten leagues is the most. Left out: ";
@@ -504,7 +504,10 @@ function League(props: {
             {...hold(busy)}
             onChange={(event) => !busy && watch(true, event.currentTarget.checked, "leagueWaivers")}
           />
-          <span>Also waiver moves: the evening before claims run, Sunday and Monday night</span>
+          <span>
+            Also waiver moves: the evening before claims run, Sunday and Monday night, and before
+            your trade deadline
+          </span>
         </label>
       )}
       <Saving on={props.alerts.saving === "leagueWaivers"} />

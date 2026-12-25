@@ -417,6 +417,8 @@ def due_kickoffs(slate: Slate, now: datetime) -> list[datetime]:
 
 
 class DraftTick(Protocol):
+    """A check of its own in the loop: draft reminders, trade deadlines."""
+
     async def tick(self, now: datetime) -> None: ...
 
 
@@ -437,6 +439,7 @@ class AlertLoop:
         finder: Finder | None = None,
         evening_readers: dict[str, EveningReader] | None = None,
         drafts: DraftTick | None = None,
+        deadlines: DraftTick | None = None,
     ) -> None:
         """``active``: whether the account may still use the server. ``late_readers``: the
         reads for the late Sunday and Monday looks (Sleeper only). ``reminders``: the one
@@ -444,7 +447,8 @@ class AlertLoop:
         docs/ALERTS.md). ``rain``: the shared
         forecast read for the rain rule (``None`` leaves it off). ``finder``: looks up the
         leagues of accounts with "Alert me for all my leagues" each day (``None``: no one's
-        are looked up). ``drafts``: the reminders before a draft, whatever the day."""
+        are looked up). ``drafts``: the reminders before a draft, whatever the day.
+        ``deadlines``: the message before a league's trade deadline."""
         self.store = store
         self.sender = sender
         self.lines = lines
@@ -458,6 +462,7 @@ class AlertLoop:
         self.finder = finder
         self.evening_readers = evening_readers or {}
         self.drafts = drafts
+        self.deadlines = deadlines
         self._pickup_left: dict[int, float] = {}
         """Seconds left, by account, to read the Waivers answer for a spot nobody can fill
         in this check (reset at the start of each)."""
@@ -468,11 +473,12 @@ class AlertLoop:
             await self._alerts(now)
         except Exception:  # not a cancel: stopping the server must not start a look
             log.exception("phone alerts: the round failed")
-        if self.drafts is not None:
-            try:
-                await self.drafts.tick(now)
-            except Exception:
-                log.exception("phone alerts: the draft reminders failed")
+        for extra in (self.drafts, self.deadlines):
+            if extra is not None:
+                try:
+                    await extra.tick(now)
+                except Exception:
+                    log.exception("phone alerts: the draft reminders or deadlines failed")
         # After the alerts, so a slow Sleeper never holds back one that is due.
         await self._look(now)
 
@@ -668,7 +674,7 @@ class AlertLoop:
             {
                 "title": SATURDAY_TITLE,
                 "body": "\n".join(lines),
-                "url": _link(due[0].league, "lineup"),
+                "url": link_to(due[0].league, "lineup"),
                 "tag": f"saturday-{int(kickoff.timestamp())}",
             },
             kickoff,
@@ -822,7 +828,7 @@ class AlertLoop:
             {
                 "title": "Waiver claims run tonight",
                 "body": "\n".join(lines),
-                "url": _link(due[0].league, "waivers"),
+                "url": link_to(due[0].league, "waivers"),
                 "tag": f"evening-{int(end.timestamp())}-{int(self.clock().timestamp())}",
             },
             run,
@@ -846,7 +852,7 @@ class AlertLoop:
             {
                 "title": "Waivers before kickoff" if look is None else look.title,
                 "body": "\n".join(lines),
-                "url": _link(due[0].league, "waivers"),
+                "url": link_to(due[0].league, "waivers"),
                 "tag": f"waivers-{int(kickoff.timestamp())}-{int(self.clock().timestamp())}",
             },
             kickoff,
@@ -995,7 +1001,7 @@ class AlertLoop:
                     else f"Kickoff at {when}"
                 ),
                 "body": "\n".join(lines),
-                "url": _link(first.league, "lineup"),
+                "url": link_to(first.league, "lineup"),
                 "tag": f"kickoff-{int(first.kickoff.timestamp())}-{int(now.timestamp())}",
             },
             first.kickoff,
@@ -1103,7 +1109,7 @@ def _evening_words(
     return "go", lines, Told(1, checked=True)
 
 
-def _link(league: League, tab: str) -> str:
+def link_to(league: League, tab: str) -> str:
     """What a tap opens: the league's ``tab`` (clients/src/league/deep-link.ts)."""
     path = f"/app/league/#{tab}/{league.platform}/{quote(league.league_id, safe='')}"
     return f"{path}/{quote(league.username, safe='')}" if league.username else path

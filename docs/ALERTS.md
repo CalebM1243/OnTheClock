@@ -180,7 +180,7 @@ before. Sleeper and ESPN, waiver messages on or off.
 
 ## The Sunday waiver alert
 
-A second checkbox, **Also waiver moves: the evening before claims run, Sunday and Monday night**, off at first. Looking
+A second checkbox, **Also waiver moves: the evening before claims run, Sunday and Monday night, and before your trade deadline**, off at first. Looking
 again on Sunday was worth about +2 points a week over moving only on Wednesday
 (docs/WAIVERS.md, "What the Sunday look is worth", which also says how much a small lean in the
 replay lowers it); it is not proven to beat competitive
@@ -292,6 +292,29 @@ Sleeper's newer injury news, ending with that read's age. A read more than 24 ho
 from an earlier week, or none, names nobody: "Open your league on ESPN to see Sunday's
 waiver moves.", once a week. A news outage with a read more than 15 minutes old is the
 "Couldn't check your waivers" message.
+
+## Before the trade deadline (issue #1356)
+
+Part of the waiver moves box, for each league with it on: "Trades close Monday" over "Alpha:
+Monday, after the last game of week 11." A tap opens the league's **Trades** tab.
+
+* **When:** noon your phone's time, two days before trades close. A message that is late (the
+  switch just turned on, the date moved closer) goes out from 9 AM to 9 PM on the days after,
+  never in the last hour.
+* **The date** is read by the functions the Trades page uses (docs/TRADES.md, "Trade
+  deadline"), so both say the same. Sleeper gives a week: its last game on the schedule is the
+  day named. ESPN gives a moment: "Saturday, December 4 at 11:00 AM", as of the extension's
+  last read this season. With no read kept, nothing is said.
+* **Once a season for each league.** Which deadline was told is kept, sealed, with the league,
+  and saved before the message is sent; only a date the commissioner moves is told again (a
+  Sleeper game that moves inside its week is not). Leagues due together share one message.
+* **Nothing** for a league with no deadline, one that closes after the league's last week, a
+  guillotine league, a one-season best ball league, or one not drafted or over. Dynasty and
+  keeper leagues get it.
+* A Sleeper league is read at most once in three hours, and only in the days the message could
+  be due; an ESPN league once a day and when its message comes due.
+
+The code is `backend/src/ontheclock/alerts_push/deadline_day.py`.
 
 ## ESPN leagues
 
