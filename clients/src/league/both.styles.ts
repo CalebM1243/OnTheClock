@@ -3,7 +3,7 @@ export const BOTH_CSS = `
 .otvs-page { display: flex; flex-direction: column; gap: var(--ot-space-3); min-width: 0; }
 .otvs-card { container-type: inline-size; }
 .otvs-card > .otl-note { margin: 0 0 var(--ot-space-3); }
-.ots-frame .otvs-link { min-height: 44px; padding: 0; border: 0; background: none; box-shadow: none; color: var(--ot-link); font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.ots-frame .otvs-link { min-height: 44px; margin-block: -12px; padding: 0; border: 0; background: none; box-shadow: none; color: var(--ot-link); font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .ots-card .otvs-table { --pic: 36px; display: table; width: 100%; max-width: 920px; margin: 0 auto; table-layout: fixed; border-collapse: collapse; }
 .otvs-table .op-pic { --d: var(--pic); }
 .ots-card .otvs-table :is(th, td) { padding: 0; vertical-align: middle; }
