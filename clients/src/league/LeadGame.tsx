@@ -84,6 +84,7 @@ export function pictured(man: {
 }
 
 export const LEAD_CSS = `
+.otw-lead { container-type: inline-size; }
 .otw-score, .otw-best { display: grid; grid-template-columns: 1fr 1fr; column-gap: var(--ot-space-3); min-width: 0; }
 .otw-side { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: 1fr auto; align-items: center; gap: var(--ot-space-3) var(--ot-space-2); min-width: 0; }
 .otw-side .otl-team-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: normal; overflow-wrap: anywhere; text-wrap: balance; line-height: 1.2; }
@@ -99,7 +100,14 @@ export const LEAD_CSS = `
 .otw-side:last-child .otl-team-name { grid-area: 1 / 1; }
 .otw-best > li:last-child { flex-direction: row-reverse; text-align: right; }
 .otw-best > li:last-child .op-lead { margin: 0 0 0 10px; }
+/* Large text on a phone: the name under the disc, and the two starters under each other. */
+@container (max-width: 12em) {
+  .otw-side, .otw-side:last-child { grid-template-columns: minmax(0, 1fr); }
+  .otw-side:last-child :is(.ots-team, .otl-team-name) { grid-area: auto; }
+  .otw-side .otl-team-name { -webkit-line-clamp: 3; }
+  .otw-best { grid-template-columns: minmax(0, 1fr); row-gap: var(--ot-space-3); }
+}
 @media (max-width: 379px) { .otw-pts { font-size: min(var(--ot-text-display), 18vw); } }
 @media (max-width: 339px) { .otw-pts { font-size: min(var(--ot-text-title), 18vw); } }
-@media ${WIDE_FROM} { .otw-pts { font-size: var(--ot-text-giant); } .otw-side .otl-team-name { font-size: var(--ot-text-md); } }
+@media ${WIDE_FROM} { .otw-pts { font-size: min(var(--ot-text-giant), 20cqi); } .otw-side .otl-team-name { font-size: var(--ot-text-md); } }
 `;
