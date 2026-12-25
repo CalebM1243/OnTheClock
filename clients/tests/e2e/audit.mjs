@@ -162,12 +162,15 @@ export function targetProblems(page, scope, touch) {
             ]
                 // A checkbox or radio inside its label is hit anywhere on the label, and a
                 // player's picture anywhere on the row it opens him from (player/Tap.tsx).
+                // "See both lineups" is hit anywhere on its matchup card.
                 .map((element) => {
                     const over = element.matches("input[type=checkbox], input[type=radio]")
                         ? element.closest("label")
                         : element.matches('.ot-tap[data-alone="false"]')
                           ? element.closest(".ot-taps")
-                          : null;
+                          : element.matches("[data-both-lineups]")
+                            ? element.closest(".otl-match")
+                            : null;
                     const own = element.getBoundingClientRect();
                     const wide = over?.getBoundingClientRect() ?? own;
                     return [

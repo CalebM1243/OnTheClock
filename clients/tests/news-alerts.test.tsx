@@ -208,6 +208,16 @@ describe("alert wording", () => {
   });
 });
 
+describe("best ball (issue #1227)", () => {
+  it("never tells anyone to bench a player whose lineup sets itself", () => {
+    const text = actionText({ ...OUT_ALERT, inSetLineup: true, bestBall: true });
+    expect(text).toContain("He can't score this week.");
+    expect(text).not.toContain("Bench him");
+    const watch = actionText({ ...OUT_ALERT, action: "watch", bestBall: true });
+    expect(watch).toBe("Sleeper counts your best lineup by itself.");
+  });
+});
+
 describe("a rising player who adds nothing this week (issue #1196)", () => {
   const rising = (extra: Partial<WaiverAlert>): WaiverAlert => ({
     ...OUT_ALERT,

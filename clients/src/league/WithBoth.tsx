@@ -1,0 +1,93 @@
+/** A tab with both lineups open over it, or not. The tab stays where it is, only hidden, so
+ * Back finds it as it was left: the same place on the page, nothing read again. */
+import type { ComponentChildren, JSX } from "preact";
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+
+import type { LineupOut } from "../core/api.gen";
+import { Back } from "./Back";
+import { BothContext, hasBoth } from "./both";
+import type { LeagueFetch, Platform } from "./load";
+import { Loading } from "./Loading";
+import type { VersusProps } from "./Versus";
+
+export interface WithBothProps {
+  readonly serverUrl: string;
+  readonly fetch: LeagueFetch;
+  readonly token: string;
+  readonly platform: Platform;
+  readonly leagueId: string;
+  readonly username: string | null;
+  /** The tab's own answer; `null` until it is in. */
+  readonly lineup: LineupOut | null;
+  /** The name of the tab, for the way back. */
+  readonly tab: string;
+  readonly onOpenTab?: ((id: string) => void) | undefined;
+  readonly children: ComponentChildren;
+}
+
+type Page = typeof import("./Versus");
+
+/** Where the page was scrolled to when `shown` began, put back when it ends, with focus on
+ * the button that opened it. */
+function useSamePlace(shown: boolean, under: { readonly current: HTMLElement | null }): void {
+  const was = useRef({ shown, top: 0 });
+  // Read as the tab is hidden, before the shorter page can move it.
+  if (shown && !was.current.shown) was.current = { shown, top: globalThis.scrollY ?? 0 };
+  useLayoutEffect(() => {
+    if (shown || !was.current.shown) return;
+    const { top } = was.current;
+    was.current = { shown, top: 0 };
+    globalThis.scrollTo?.(0, top);
+    under.current
+      ?.querySelector<HTMLElement>("[data-both-lineups]")
+      ?.focus({ preventScroll: true });
+  }, [shown]);
+}
+
+/** The page's script, fetched the first time it is opened. */
+function VersusLater(props: VersusProps): JSX.Element {
+  const [code, setCode] = useState<Page | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let live = true;
+    import("./Versus").then(
+      (page) => live && setCode(page),
+      () => live && setFailed(true),
+    );
+    return () => {
+      live = false;
+    };
+  }, []);
+  if (failed)
+    return (
+      <>
+        <Back to={props.tab} onBack={props.onBack} />
+        <p class="otd-problem" role="alert">
+          Couldn't load both lineups. Reload and try again.
+        </p>
+      </>
+    );
+  return code === null ? <Loading>Reading both lineups…</Loading> : <code.Versus {...props} />;
+}
+
+export function WithBoth(props: WithBothProps): JSX.Element {
+  const { lineup, children } = props;
+  const both = useContext(BothContext);
+  const under = useRef<HTMLDivElement>(null);
+  const none = lineup !== null && !hasBoth(lineup);
+  const wanted = both?.shown === true;
+  // Until the tab's answer is in, the tab itself says so (or why there is none).
+  const shown = wanted && lineup !== null && !none;
+  useSamePlace(shown, under);
+  useEffect(() => {
+    if (wanted && none) both.gone(); // the opponent is gone since: nothing to show
+  }, [wanted, none]);
+  return (
+    <>
+      <div ref={under} class="otl-under" hidden={shown}>
+        {children}
+      </div>
+      {shown && <VersusLater {...props} lineup={lineup} onBack={both.close} />}
+    </>
+  );
+}

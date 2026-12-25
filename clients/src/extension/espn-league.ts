@@ -44,6 +44,7 @@ import {
 } from "../core/espn-rivalry";
 import {
   currentPeriod,
+  draftedOf,
   finalPeriod,
   FREE_AGENTS_FALLBACK,
   freeAgentsRequest,
@@ -134,7 +135,12 @@ export interface ReaderDeps {
   readonly knownTeam?: number;
   /** How a read of the page's league ended, in the person's terms (the note on the
    * page). Not called for a read that has nothing to say. */
-  readonly onNote?: (note: NoteKind | null, page: LeaguePage) => void;
+  readonly onNote?: (
+    note: NoteKind | null,
+    page: LeaguePage,
+    /** ESPN's word on whether the league has drafted: null when it doesn't say. */
+    drafted: boolean | null,
+  ) => void;
 }
 
 /** How one {@link LeagueReader.readNow} ended. */
@@ -191,6 +197,8 @@ export class LeagueReader {
   /** How the last read ended for the note on the page, and whether the person signed in
    * while it was running. */
   private note: NoteKind | null = null;
+  /** Whether the league has drafted, as the last read of it said (null: not known). */
+  private drafted: boolean | null = null;
   private signedInMeanwhile = false;
   private noteSent = false;
   /** How the last read ended, and the status of the last ESPN request that failed
@@ -245,7 +253,7 @@ export class LeagueReader {
   private emitNote(page: LeaguePage): void {
     if (this.noteSent) return;
     this.noteSent = true;
-    this.deps.onNote?.(this.note, page);
+    this.deps.onNote?.(this.note, page, this.drafted);
   }
 
   /** The person signed in to Handcuff (the worker says so). A read that failed for lack
@@ -363,6 +371,7 @@ export class LeagueReader {
     this.kind = "failed";
     this.finalDeferred = false;
     this.note = null;
+    this.drafted = null;
     this.noteSent = false;
     this.failedStatus = 0;
     this.historyOutcome = "";
@@ -400,6 +409,7 @@ export class LeagueReader {
       return "waivers: the extension's worker didn't answer";
     }
     if (arrived(result)) this.kind = "sent";
+    this.drafted = draftedOf(league);
     this.note = classifySend(result);
     // Say so now, before the slower reads (about a minute late in the season).
     this.emitNote(page);

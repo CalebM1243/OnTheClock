@@ -1,0 +1,117 @@
+// What the league pages are shown in a browser test: a made-up 12-team Sleeper league whose
+// every API call is answered from league-fixture.mjs. Used by league-pages.e2e.mjs and by the
+// front page's pictures (scripts/front-images.mjs), so the pictures are drawn by the real pages.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import {
+    bothLineups,
+    draftReport,
+    keeperLeague,
+    keeperPlan,
+    guillotineLeague,
+    lineupAdvice,
+    playoffOdds,
+    powerRankings,
+    rivalries,
+    practicePlayers,
+    practiceState,
+    tradeAnalysis,
+    tradeIdeas,
+    tradeLeague,
+    transactionsCard,
+    waiverAdvice,
+} from "./league-fixture.mjs";
+import { SILHOUETTE } from "./trades-fixture.mjs";
+
+const root = fileURLToPath(new URL("../..", import.meta.url));
+const showcase = (name) =>
+    JSON.parse(readFileSync(join(root, "../backend/src/ontheclock/showcase", name), "utf8"));
+export const LEAGUE = "1180208371531350016";
+
+export const json = (route, body, status = 200) =>
+    route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+
+/** A user's leagues; the extremes are a 100-character name without a space and an emoji one. */
+const userLeagues = (extremes) => [
+    {
+        leagueId: LEAGUE,
+        name: extremes ? "W".repeat(100) : "Office League",
+        teams: 12,
+        guillotine: false,
+    },
+    {
+        leagueId: "1180208371531350017",
+        name: extremes ? "🏈🔥 Chopped 🏆" : "Chopped",
+        teams: 18,
+        guillotine: true,
+    },
+];
+
+/** Answers every API call the pages make, from the fixtures. */
+export async function answerAll(page, extremes, guillotine = false, fine = false, state = null) {
+    await page.route("https://sleepercdn.com/**", (route) =>
+        route.fulfill({ status: 200, contentType: "image/svg+xml", body: SILHOUETTE }),
+    );
+    await page.route("**/api/v1/**", (route) => {
+        const url = new URL(route.request().url());
+        const path = url.pathname;
+        if (state !== null && path.endsWith("/format")) return json(route, state);
+        if (path.includes("/sleeper/leagues/")) {
+            if (path.endsWith("/lineup")) {
+                const lineup = lineupAdvice(extremes, guillotine === true, fine);
+                if (guillotine !== "out") return json(route, lineup);
+                return json(route, {
+                    ...lineup,
+                    opponent: null,
+                    best: [],
+                    knockedOut: { week: 8 },
+                });
+            }
+            if (path.endsWith("/lineup/matchup")) return json(route, bothLineups(extremes));
+            if (path.endsWith("/power")) return json(route, powerRankings(extremes));
+            if (path.endsWith("/rivalries")) return json(route, rivalries(extremes));
+            if (path.endsWith("/playoff-odds")) return json(route, playoffOdds(extremes));
+            if (path.endsWith("/trade-league")) return json(route, tradeLeague());
+            if (path.endsWith("/trade-analysis")) return json(route, tradeAnalysis(extremes));
+            if (path.endsWith("/trade-ideas")) return json(route, tradeIdeas(extremes));
+            if (path.endsWith("/draft-report")) return json(route, draftReport(extremes));
+            if (path.endsWith("/transactions")) return json(route, transactionsCard(extremes));
+            if (!guillotine) return json(route, waiverAdvice());
+            if (path.endsWith("/format")) return json(route, { guillotine: true });
+            const league = guillotineLeague(extremes, guillotine === "out");
+            return json(route, { ...waiverAdvice(), guillotine: league });
+        }
+        if (path.startsWith("/api/v1/sleeper/users/")) return json(route, userLeagues(extremes));
+        if (path.endsWith("/stats")) return json(route, showcase("scoreboard.json"));
+        if (path.endsWith("/strategies")) return json(route, showcase("strategies.json"));
+        if (path.startsWith("/api/v1/keepers/sleeper/")) return json(route, keeperLeague());
+        if (path === "/api/v1/keepers") return json(route, keeperPlan(extremes));
+        if (path.startsWith("/api/v1/keepers/players")) return json(route, { players: [] });
+        if (path.endsWith("/players") && path.startsWith("/api/v1/practice/"))
+            return json(route, practicePlayers());
+        if (path.startsWith("/api/v1/practice/")) return json(route, practiceState());
+        return json(route, { detail: "Not in this test." }, 404);
+    });
+}
+
+/** A key, a chosen Sleeper league and a practice draft remembered from before. */
+export async function remember(page) {
+    await page.evaluate(
+        ({ league, draft }) => {
+            const store = globalThis.localStorage;
+            store.setItem(
+                "ontheclock.dashboard.v1",
+                JSON.stringify({ token: "k".repeat(24), draftId: null, slots: {} }),
+            );
+            store.setItem(
+                "ontheclock.league.v1",
+                JSON.stringify({ leagueId: league, username: "someone" }),
+            );
+            store.setItem("ontheclock.practice.v1", draft);
+        },
+        { league: LEAGUE, draft: practiceState().draftId },
+    );
+    await page.reload();
+}

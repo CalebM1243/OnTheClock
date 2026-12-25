@@ -26,6 +26,7 @@ from ontheclock.domain.enums import Position
 from ontheclock.domain.enums import RosterSlot as Slot
 from ontheclock.domain.models import ExtensionModel
 from ontheclock.waivers.addable import add_now_first, espn_addable
+from ontheclock.waivers.last_week import with_last_week
 from ontheclock.waivers.live import (
     HELPER,
     INACTIVES_OUT,
@@ -536,7 +537,8 @@ def espn_advice(
             if LINEUP_SLOTS.get(s.slot_id) not in (None, Slot.BENCH)
         )
     )
-    return advise(
+    season_end = final_week(regular, playoffs)
+    advice = advise(
         set_lineup=set_lineup,
         addable=espn_addable(free, read_at, now or read_at, games),
         add_now_first=add_now_first(now or read_at, games),
@@ -557,5 +559,6 @@ def espn_advice(
         projections_at=read_at,
         last_week=snapshot.regular_weeks,
         season=snapshot.season,
-        season_end=final_week(regular, playoffs),
+        season_end=season_end,
     )
+    return with_last_week(advice, {"week": snapshot.period, "season_end": season_end})

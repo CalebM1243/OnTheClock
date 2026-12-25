@@ -112,7 +112,11 @@ export function irJobs(advice: WaiverAdvice): Job[] {
       span: null,
       tags: [],
       before: null,
-      notes: ["You can't add anyone until this is done"],
+      notes: [
+        advice.addsOff === true
+          ? "He may not stay in IR"
+          : "You can't add anyone until this is done",
+      ],
       from: "waivers" as const,
     };
   });
