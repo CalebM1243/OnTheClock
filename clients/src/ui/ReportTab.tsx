@@ -36,7 +36,30 @@ function Spots({ row }: { readonly row: ReportTeamRow }) {
   );
 }
 
-function Odds({ row }: { readonly row: ReportTeamRow }) {
+/** What a league counts by: weekly games and playoffs, or, where the lowest score goes out
+ * each week, how much of the league a team beats (#1627). */
+interface Counts {
+  readonly guillotine: boolean;
+  readonly weeks: number;
+}
+
+const BEATS = "Beats, in a week";
+
+function Odds({ row, guillotine }: { readonly row: ReportTeamRow; readonly guillotine: boolean }) {
+  if (guillotine) {
+    return (
+      <dl class="otc-odds-grid">
+        <div>
+          <dt>Of the league beaten in a week</dt>
+          <dd class="num">{row.winRate}</dd>
+        </div>
+        <div>
+          <dt>Place by points (80%)</dt>
+          <dd class="num">{row.finish}</dd>
+        </div>
+      </dl>
+    );
+  }
   return (
     <dl class="otc-odds-grid">
       <div>
@@ -99,12 +122,14 @@ function LineupTable({
   );
 }
 
-function Details({ row }: { readonly row: ReportTeamRow }) {
+function Details({ row, counts }: { readonly row: ReportTeamRow; readonly counts: Counts }) {
   return (
     <div class="otc-report-details">
-      <Odds row={row} />
+      <Odds row={row} guillotine={counts.guillotine} />
       <p class="otc-report-line">
-        Projected {row.points} points in the regular season (80% of seasons: {row.pointsRange}).
+        Projected {row.points} points{" "}
+        {counts.guillotine ? `if it played all ${counts.weeks} weeks` : "in the regular season"}{" "}
+        (80% of seasons: {row.pointsRange}).
       </p>
       <Spots row={row} />
       <LineupTable lineup={row.lineup} name={row.name} />
@@ -120,6 +145,7 @@ function MyTeam(props: {
   readonly row: ReportTeamRow;
   readonly headline: string;
   readonly caveat: string | null;
+  readonly counts: Counts;
 }) {
   const { row, headline, caveat } = props;
   return (
@@ -132,14 +158,14 @@ function MyTeam(props: {
           <span class="otc-report-mine-sub">{headline}</span>
         </div>
       </div>
-      <Details row={row} />
+      <Details row={row} counts={props.counts} />
       {/* After the numbers: what to make of them, once they have been read. */}
       {caveat === null ? null : <p class="otc-report-caveat">{caveat}</p>}
     </section>
   );
 }
 
-function TeamLine({ row }: { readonly row: ReportTeamRow }) {
+function TeamLine({ row, counts }: { readonly row: ReportTeamRow; readonly counts: Counts }) {
   const [open, setOpen] = useState(false);
   const id = `otc-report-team-${row.key}`;
   return (
@@ -158,13 +184,19 @@ function TeamLine({ row }: { readonly row: ReportTeamRow }) {
           {row.mine ? <span class="otc-badge">You</span> : null}
         </span>
         <span class="otc-report-stat num">
-          <span class="otc-sr">{row.playoffs === null ? "Weekly wins " : "Playoff odds "}</span>
+          <span class="otc-sr">
+            {counts.guillotine
+              ? `${BEATS} `
+              : row.playoffs === null
+                ? "Weekly wins "
+                : "Playoff odds "}
+          </span>
           {row.playoffs ?? row.winRate}
         </span>
       </button>
       {open ? (
         <div id={id}>
-          <Details row={row} />
+          <Details row={row} counts={counts} />
         </div>
       ) : null}
     </li>
@@ -204,16 +236,23 @@ export function ReportTab({ report }: { readonly report: ReportView }): JSX.Elem
   return (
     <div class="otc-fade">
       {report.mine !== null && report.headline !== null ? (
-        <MyTeam row={report.mine} headline={report.headline} caveat={report.caveat} />
+        <MyTeam
+          row={report.mine}
+          headline={report.headline}
+          caveat={report.caveat}
+          counts={report}
+        />
       ) : null}
       <section aria-label="Power ranking">
         <div class="otc-report-head">
           <span class="otc-label">Power ranking</span>
-          <span class="otc-label">{hasPlayoffs ? "Playoffs" : "Weekly wins"}</span>
+          <span class="otc-label">
+            {report.guillotine ? BEATS : hasPlayoffs ? "Playoffs" : "Weekly wins"}
+          </span>
         </div>
         <ol class="otc-report-list">
           {report.rows.map((row) => (
-            <TeamLine row={row} key={row.key} />
+            <TeamLine row={row} counts={report} key={row.key} />
           ))}
         </ol>
       </section>

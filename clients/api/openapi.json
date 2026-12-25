@@ -2208,6 +2208,11 @@
       "title": "Engineversion",
       "type": "integer"
      },
+     "guillotine": {
+      "default": false,
+      "title": "Guillotine",
+      "type": "boolean"
+     },
      "leagueSettings": {
       "default": false,
       "title": "Leaguesettings",

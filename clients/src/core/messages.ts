@@ -515,7 +515,7 @@ function checkDraftReport(problems: string[], message: Json): void {
   need(problems, isCount(report.regularWeeks), "report.regularWeeks");
   need(problems, isNullOr(report.playoffTeams, isCount), "report.playoffTeams");
   // Absent from servers before the league's own season was read.
-  for (const key of ["leagueSettings", "reseed", "medianGame"] as const) {
+  for (const key of ["leagueSettings", "reseed", "medianGame", "guillotine"] as const) {
     need(
       problems,
       isMissingOr(report[key], (v) => typeof v === "boolean"),

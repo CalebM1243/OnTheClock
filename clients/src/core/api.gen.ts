@@ -392,6 +392,7 @@ export interface DraftReport {
   readonly draftId: string;
   readonly draftType: DraftType;
   readonly engineVersion: number;
+  readonly guillotine: boolean;
   readonly leagueSettings: boolean;
   readonly medianGame: boolean;
   readonly playoffTeams: number | null;

@@ -938,6 +938,7 @@ export function demoDraftReport(): ReportMessage {
       roundWeeks: [],
       reseed: false,
       medianGame: false,
+      guillotine: false,
       divisions: 0,
       teams: order.map((slot, i) => demoTeamReport(i + 1, slot)),
     },

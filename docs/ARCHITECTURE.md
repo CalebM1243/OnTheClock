@@ -2512,6 +2512,11 @@ the league, not against our own advice, and the tab says so.
   (`backtest/season.py` `division_winners_first`), with the league's own season or
   the common one; `DraftReport.divisions` says how many. Division record is not a
   tiebreak here. A league without divisions plays exactly as before.
+* **Guillotine leagues** (`DraftReport.guillotine`, from the draft's `league_kind`): the
+  lowest score is out each week, so there are no weekly games, playoffs or titles. Those
+  odds are left out, a team's range of places goes by points alone, and the tab and its
+  copied text say how much of the league it beats in a week. Grades, points and the
+  ranking are worked out as in any league; how long a team survives is not estimated.
 * **Grades** (`report/build.py`, `GRADES`) are bands of expected weekly win rate
   (0.575 and up is A+, under 0.425 is F), so a league full of good drafts can all get
   Bs and a lopsided one gets the full range. Strengths and weak spots are lineup
