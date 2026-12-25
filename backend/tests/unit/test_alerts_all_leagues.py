@@ -342,9 +342,11 @@ def test_sleeper_failing_is_not_an_error(store: PushStore) -> None:
 
 def test_espn_lists_only_this_seasons_leagues(store: PushStore) -> None:
     kept = [
-        SimpleNamespace(league_id="1", season=2026, upload=b"x"),
-        SimpleNamespace(league_id="2", season=2027, upload=b"x"),
-        SimpleNamespace(league_id="3", season=2027, upload=b""),
+        SimpleNamespace(league_id="1", season=2026, upload=b"x", shape=None),
+        SimpleNamespace(league_id="2", season=2027, upload=b"x", shape=None),
+        SimpleNamespace(
+            league_id="3", season=2027, upload=b"", shape=SimpleNamespace(name="Home\nLeague")
+        ),
     ]
 
     async def espn(account: int) -> list[Any]:
@@ -353,6 +355,7 @@ def test_espn_lists_only_this_seasons_leagues(store: PushStore) -> None:
     finder = AppFinder(SimpleNamespace(client=None), espn)  # type: ignore[arg-type]
     found = asyncio.run(finder.espn(1)) or []
     assert [(x.league_id, x.ready) for x in found] == [("2", True), ("3", False)]
+    assert [x.title for x in found] == ["", "Home League"]
 
 
 def test_refresh_takes_the_username_from_a_league_ticked_by_hand(store: PushStore) -> None:
