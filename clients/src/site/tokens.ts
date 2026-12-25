@@ -124,7 +124,10 @@ export const TYPE = {
   xl: 24,
   title: 32,
   display: 40,
+  /** The one big figure of a named moment (a score, a countdown), and its laptop size. */
+  big: 56,
   hero: 72,
+  giant: 96,
 } as const;
 
 /** The spacing scale, in px: everything is a multiple of 4. */

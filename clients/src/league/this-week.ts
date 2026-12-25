@@ -167,7 +167,9 @@ function holeJob(hole: LineupHoleOut, i: number, cover: string): Job {
       other: null,
       moves: null,
       span: null,
-      status: hole.player === null ? null : hole.reason,
+      // The title already says "is Doubtful" or "has no points projected"; only "can't play"
+      // leaves the reason (Out, IR, bye) to the tag.
+      status: hole.player !== null && CANT_PLAY.test(hole.reason.trim()) ? hole.reason : null,
       from: "lineup",
     };
   }

@@ -155,6 +155,7 @@ describe("the matchup card", () => {
     card({ ...BASE, live });
     expect(document.querySelector(".otl-stage")?.textContent).toBe("Final");
     expect(document.querySelector(".otl-odds-line")?.textContent).toBe("You won by 5.8.");
+    expect(document.querySelector(".otl-match")?.getAttribute("data-won")).toBe("true");
     expect(document.querySelector(".otl-chance")).toBeNull();
     const text = (points: number): string | null =>
       resultText({ ...BASE, live: { ...live, points } });

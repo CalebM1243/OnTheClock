@@ -191,23 +191,28 @@ function Verdict(props: {
   readonly changes: number;
 }): JSX.Element | null {
   const { lineup } = props;
-  const result = resultText(lineup);
-  if (result !== null) {
-    return (
-      <p class="otl-odds-line">
-        <strong>{result}</strong>
-      </p>
-    );
-  }
-  const sentence = oddsSentence(lineup, props.changes);
-  if (sentence === null) return null;
-  const cut = sentence.indexOf("%") + 1;
+  const sentence = resultText(lineup) ?? oddsSentence(lineup, props.changes);
+  // The chance leads its sentence; the result ("You won by 5.8.") is all of it.
+  const cut = (sentence?.indexOf("%") ?? -1) + 1 || sentence?.length;
+  const first = sentence?.slice(0, cut);
+  if (!sentence) return null;
+  // What the changes would make it stands on its own line, in green.
+  const rest = sentence.slice(cut);
+  const split = rest.indexOf(". ") + 1 || rest.length;
   return (
     <p class="otl-odds-line">
-      <strong>{sentence.slice(0, cut)}</strong>
-      {sentence.slice(cut)}
+      <strong>{first}</strong>
+      {rest.slice(0, split)}
+      {split < rest.length && <span class="otl-odds-more">{rest.slice(split)}</span>}
     </p>
   );
+}
+
+/** A win lights the card and a loss leaves it plain; a tie, or a week still going, neither. */
+function wonMark(lineup: LineupOut): { "data-won"?: boolean } {
+  const result = resultText(lineup);
+  if (result === null || result === "You tied.") return {};
+  return { "data-won": result.startsWith("You won") };
 }
 
 export function MatchupCard(props: {
@@ -230,6 +235,7 @@ export function MatchupCard(props: {
     <section
       class="ots-card otl-match"
       data-stage={stage}
+      {...wonMark(lineup)}
       {...(props.title === undefined
         ? { "aria-label": `Week ${lineup.week} matchup` }
         : { "aria-labelledby": "otl-lineup-title" })}
@@ -249,8 +255,8 @@ export function MatchupCard(props: {
         {props.aside}
       </div>
       <Sides lineup={lineup} stage={stage} />
-      {stage !== "final" && <ChanceBar bar={barChances(lineup)} />}
       <Verdict lineup={lineup} changes={changes} />
+      {stage !== "final" && <ChanceBar bar={barChances(lineup)} />}
       {gap !== "" && <p class="otl-note">{gap}</p>}
       {props.scope !== undefined && props.scope !== "" && <p class="otl-note">{props.scope}</p>}
       {props.children}
