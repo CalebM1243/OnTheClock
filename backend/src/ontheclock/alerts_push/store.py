@@ -101,6 +101,9 @@ class League:
     season: int = 0
     """ESPN: the season it was found for. A found ESPN league stays when a look finds
     nothing (the extension's read expires after 7 days) until a newer season's are found."""
+    last_week: int = 0
+    """ESPN: the league's last week (season * 100 + week) as a read said it, 0 when none has.
+    Reads expire after 7 days; this still says that a finished league is finished."""
 
 
 @dataclass(frozen=True)
@@ -392,6 +395,7 @@ class PushStore:
                 "title": league.title,
                 "auto": league.auto,
                 "season": league.season,
+                "lastWeek": league.last_week,
             },
         )
 
@@ -446,6 +450,7 @@ class PushStore:
                 title=str(told.get("title", "")),
                 auto=bool(told.get("auto", False)),
                 season=int(told.get("season", 0)),
+                last_week=int(told.get("lastWeek", 0)),
             )
         except (SealError, ValueError, KeyError, TypeError):
             log.warning("phone alerts: a saved league can't be opened")
@@ -711,6 +716,7 @@ class PushStore:
                     title=(prev.title if prev and prev.title else item.title),
                     auto=True,
                     season=item.season or (prev.season if prev else 0),
+                    last_week=prev.last_week if prev else 0,
                 )
                 db.execute(
                     "INSERT OR REPLACE INTO leagues VALUES (?, ?, ?)",

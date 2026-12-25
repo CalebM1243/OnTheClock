@@ -23,9 +23,9 @@ from ontheclock.lineups.playoffs import Brackets, PlayoffWeek
 from ontheclock.lineups.subs import valid_max_subs
 from ontheclock.trades.league import TradeLeague, TradeTeam
 from ontheclock.trades.sleeper import sleeper_league
-from ontheclock.waivers.elimination_sleeper import elimination_state, is_guillotine
+from ontheclock.waivers.elimination_sleeper import elimination_state, is_guillotine, league_over
 from ontheclock.waivers.live import MAX_SEATS, LivePlayer
-from ontheclock.waivers.season_end import sleeper_over, two_week_matchup
+from ontheclock.waivers.season_end import two_week_matchup
 from ontheclock.waivers.service import (
     LeagueNotReadyError,
     WaiverService,
@@ -62,10 +62,8 @@ class LineupService:
         week = await self._waivers.week_for(
             state, league, rosters, "lineup advice is for the regular season"
         )
-        if isinstance(rosters, list) and not is_guillotine(league):
-            settings = finite_numbers(league.get("settings"))
-            if over := sleeper_over(settings, week, len(rosters)):
-                raise LeagueNotReadyError(over)
+        if over := league_over(league, rosters, week):
+            raise LeagueNotReadyError(over)
         user_id = value(who_r).user_id
         matchups_r, players_r = await settled(
             client.get_raw(f"/league/{league_id}/matchups/{week}"),

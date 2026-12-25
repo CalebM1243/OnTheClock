@@ -165,7 +165,7 @@ def _matched(espn_id: int) -> bool:
     ],
 )
 def test_no_read_of_this_week_is_said(found: Kept | None) -> None:
-    assert read(found, news()) == Read(missing=True)
+    assert replace(read(found, news()), last_week=0) == Read(missing=True)
 
 
 def test_once_the_week_has_moved_on_it_is_no_read() -> None:
@@ -373,7 +373,9 @@ def test_an_alert_is_worked_out_as_the_lineup_tab_does_it(tmp_path: Path) -> Non
 
 
 def test_a_read_from_the_same_week_of_another_season_is_no_read() -> None:
-    assert read(replace(kept(), season=SEASON - 1), news()) == Read(missing=True)
+    assert replace(read(replace(kept(), season=SEASON - 1), news()), last_week=0) == Read(
+        missing=True
+    )
 
 
 def test_news_that_cannot_be_matched_to_players_checks_nothing() -> None:
@@ -506,7 +508,7 @@ def _messages(store: PushStore, found: Read) -> list[str]:
 
 def test_a_league_that_ended_in_week_17_is_silent_in_week_18(store: PushStore) -> None:
     found = _read_in_week(read_week=17, final=17, slate_week=18)
-    assert found == Read()  # not "missing": the league is over
+    assert found == Read(last_week=SEASON * 100 + 17)  # not "missing": the league is over
     assert _messages(store, found) == []
 
 
@@ -519,7 +521,7 @@ def test_a_league_that_plays_in_week_18_with_a_week_17_read_is_still_told(
 
 
 def test_a_two_week_final_that_ended_in_week_16_is_silent_in_week_17() -> None:
-    assert _read_in_week(read_week=16, final=16, slate_week=17) == Read()
+    assert _read_in_week(read_week=16, final=16, slate_week=17) == Read(last_week=SEASON * 100 + 16)
 
 
 def test_a_read_from_another_season_or_one_that_cannot_be_read_is_as_before() -> None:

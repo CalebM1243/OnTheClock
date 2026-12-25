@@ -54,6 +54,9 @@ WeekOf = Callable[
 ]
 """``(snapshot, read at, news)``: the week the Lineup tab works from, and when the injury
 news in it was read."""
+EndedReader = Callable[[int, str], Awaitable[int]]
+"""``(account, league id)``: the last week (season * 100 + week) of a league whose finished
+season is still kept, else 0."""
 Labeler = Callable[[int, str, LineupWeek], Awaitable[LineupWeek]]
 """``(account, league id, week)``: the week, with what a playoff week is called."""
 
@@ -76,7 +79,9 @@ class EspnReader:
         week_of: WeekOf,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
         label: Labeler | None = None,
+        ended: EndedReader | None = None,
     ) -> None:
+        self._ended = ended
         self._label = label
         self._kept = kept
         self._news = news
@@ -94,14 +99,20 @@ class EspnReader:
     async def _read(self, account: int, league: League, slate: Slate) -> Read:
         kept = await self._kept(account, league.league_id)
         if kept is None or not kept.upload:
+            # The read expires after 7 days; a finished season's history is kept for longer.
+            ended = 0 if self._ended is None else await self._ended(account, league.league_id)
+            if ended // 100 == slate.season and ended < slate.season * 100 + slate.week:
+                return Read(last_week=ended)
             return Read(missing=True)
-        if kept.season == slate.season and self._over(kept, slate.week):
+        last_week = self._last_week(kept)
+        now_week = slate.season * 100 + max(slate.week, kept.period)
+        if last_week and kept.season == slate.season and now_week > last_week:
             # The league's last period is behind this NFL week, whichever week it was read
             # in (the background reader stops by itself once the league is over): there
             # is nothing to alert about, and no "couldn't check".
-            return Read()
+            return Read(last_week=last_week)
         if (kept.season, kept.period) != (slate.season, slate.week):
-            return Read(missing=True)
+            return Read(missing=True, last_week=last_week)
         snapshot = EspnWaiverSnapshot.model_validate_json(kept.sent())
         news = await self._news(snapshot.season, snapshot.period, MAX_AGE_SECONDS)
         if news is not None and news.moved_on:
@@ -117,16 +128,18 @@ class EspnReader:
             return Read(missing=True, outdated=True)
         if self._label is not None:
             week = await self._label(account, league.league_id, week)
-        return Read(week, note=read_note(kept.read_at, league.zone), read_at=kept.read_at)
+        note = read_note(kept.read_at, league.zone)
+        return Read(week, note=note, read_at=kept.read_at, last_week=last_week)
 
     @staticmethod
-    def _over(kept: Kept, week: int) -> bool:
-        """Whether the kept read says the league's season ended before ``week``; a read
-        that can't be parsed says nothing."""
+    def _last_week(kept: Kept) -> int:
+        """The league's last week (season * 100 + week) as the kept read says it, else 0."""
         try:
-            return season_ended(EspnWaiverSnapshot.model_validate_json(kept.sent()), week)
+            sent = EspnWaiverSnapshot.model_validate_json(kept.sent())
         except Exception:
-            return False
+            return 0
+        final = sent.final_scoring_period
+        return 0 if final is None else sent.season * 100 + final
 
 
 class EspnWaiverReader:

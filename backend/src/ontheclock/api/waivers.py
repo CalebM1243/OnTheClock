@@ -1425,10 +1425,16 @@ async def _plain_if_finished(request: Request, caller: str, league_id: str) -> N
     """No waivers read any more, but the history of a league whose season is over is
     still kept: the plain answer, not "open it on ESPN" (issue #813)."""
     await restore_kinds(request, league_id, Kind.HISTORY)
-    kept = _power_store(request.app).get(caller, league_id)
-    if kept is not None and kept.keep > KEEP_SECONDS:
-        final = max(kept.final_week, *kept.league.weekly, 0)
-        raise HTTPException(status_code=409, detail=season_over_text(final))
+    if (ended := finished_season(request.app, caller, league_id)) is not None:
+        raise HTTPException(status_code=409, detail=season_over_text(ended[1]))
+
+
+def finished_season(app: FastAPI, caller: str, league_id: str) -> tuple[int, int] | None:
+    """``(season, last week)`` of a league whose whole season is in the history kept."""
+    kept = _power_store(app).get(caller, league_id)
+    if kept is None or kept.keep <= KEEP_SECONDS:
+        return None
+    return kept.season, max(kept.final_week, *kept.league.weekly, 0)
 
 
 def _power_store(app: FastAPI) -> PowerStore:

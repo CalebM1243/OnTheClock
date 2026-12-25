@@ -149,7 +149,8 @@ before kickoff" ticked, or all leagues switched on, gets it, Sleeper and ESPN; a
 one notification. ESPN messages
 end with the age of the last read; with no ESPN read of this week nothing is sent here
 ("Couldn't check your ESPN lineup" keeps its own rule and time). A guillotine team that is
-out gets nothing. A league that can't be read is tried again at each check until 8:30 PM,
+out gets nothing, nor does the winner once the league is decided, nor a team that is out of
+the playoffs and has no game that week (one with a consolation game does). A league that can't be read is tried again at each check until 8:30 PM,
 then skipped in silence.
 
 Measured with the live alert code on real Sleeper redraft leagues, the lineup set once
@@ -317,7 +318,8 @@ It never stays silent about a league it could not check:
 * a read of this week with no set lineup in it (an old copy of the extension): the same, once
   a week, but saying to update the extension, then open the league;
 * a league whose last scoring period is behind this NFL week gets nothing, whichever week it was
-  last read in (an ESPN league that ended in week 17 is silent in week 18);
+  last read in (an ESPN league that ended in week 17 is silent in week 18). The last week is
+  kept with the league, so this holds after the read itself expires (7 days);
 * Sleeper's news can't be had and the read is more than 15 minutes old: the same
   "wasn't checked" message as for Sleeper, 20 minutes before kickoff.
 

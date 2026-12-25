@@ -35,6 +35,7 @@ from ontheclock.alerts_push.decide import (
     UNCHECKED_MINUTES,
     alert_for,
     consolation,
+    no_game,
     saturday_lines,
     stuck_alert_due,
     told_keys,
@@ -142,6 +143,8 @@ class Read:
     """A last line for any alert from this read (how old an ESPN read is)."""
     read_at: datetime | None = None
     """ESPN: when the extension read the league. The reminder (docs/ALERTS.md) needs it."""
+    last_week: int = 0
+    """ESPN: the league's last week, when the read says it (see :attr:`League.last_week`)."""
 
 
 Reader = Callable[[int, League, Slate], Awaitable[Read]]
@@ -501,7 +504,7 @@ class AlertLoop:
             try:
                 if not self.active(account):
                     continue
-                found = await asyncio.to_thread(self.store.leagues, account)
+                found = await self._playing(account, slate)
             except Exception:
                 log.exception("phone alerts: an account couldn't be read")
                 continue
@@ -574,6 +577,12 @@ class AlertLoop:
         except TimeoutError:
             log.warning("phone alerts: the league look-up ran out of time")
 
+    async def _playing(self, account: int, slate: Slate) -> list[League]:
+        """The account's leagues, without those whose last week is known to be behind."""
+        week = slate.season * 100 + slate.week
+        found = await asyncio.to_thread(self.store.leagues, account)
+        return [x for x in found if x.last_week // 100 != slate.season or week <= x.last_week]
+
     async def _names(self, account: int) -> dict[tuple[str, str], str] | None:
         """What to call each league in a notification, or ``None`` when the account has
         only one league on (nothing to tell apart). The last name read is kept with the
@@ -637,7 +646,7 @@ class AlertLoop:
                 line.removeprefix(CONSOLATION) for line in item.lines
             )
         due: list[_Due] = []
-        for league in await asyncio.to_thread(self.store.leagues, account):
+        for league in await self._playing(account, slate):
             read = reads.get(_key(league))
             if read is None:
                 continue
@@ -692,7 +701,7 @@ class AlertLoop:
         mark = kickoff.timestamp() + WAIVER_MARK
         due: list[_Due] = []
         # Read again: the lineup check may have saved what it read of each league.
-        for league in await asyncio.to_thread(self.store.leagues, account):
+        for league in await self._playing(account, slate):
             reader = self.waiver_readers.get(league.platform)
             if not league.waivers or reader is None:
                 continue
@@ -702,6 +711,8 @@ class AlertLoop:
             try:
                 read = await reader(account, league, slate)
                 lines = [] if read.advice is None else waiver_lines(read.advice)
+                if lines and await self._done_playing(account, league, slate, read.advice):
+                    lines = []
                 if lines and read.note:
                     lines.append(read.note)
                 if read.say:
@@ -733,7 +744,7 @@ class AlertLoop:
         if look is None:
             return
         due: list[_Due] = []
-        for league in await asyncio.to_thread(self.store.leagues, account):
+        for league in await self._playing(account, slate):
             reader = self.late_readers.get(league.platform)
             if not league.waivers or reader is None:
                 continue
@@ -743,6 +754,8 @@ class AlertLoop:
             try:
                 read = await reader(account, league, slate)
                 lines = [] if read.advice is None else waiver_lines(read.advice)
+                if lines and await self._done_playing(account, league, slate, read.advice):
+                    lines = []
             except Exception:
                 log.exception("phone alerts: a league's late waiver check failed")
                 continue
@@ -771,7 +784,7 @@ class AlertLoop:
         runs: dict[tuple[str, str], datetime] = {}
         clock = asyncio.get_running_loop().time
         started, tried = clock(), 0
-        for league in await asyncio.to_thread(self.store.leagues, account):
+        for league in await self._playing(account, slate):
             if tried and clock() - started > EVENING_READ_SECONDS:
                 break
             tried += 1
@@ -812,6 +825,9 @@ class AlertLoop:
             return None, None
         if verdict == "wait":
             return None, None
+        advice = None if look.read is None else look.read.advice
+        if lines and await self._done_playing(account, league, slate, advice):
+            lines = []
         if not lines:
             await asyncio.to_thread(self.store.tell, account, league, mark, done)
             return None, None
@@ -836,6 +852,18 @@ class AlertLoop:
             run,
             EVENING_MARK,
         )
+
+    async def _done_playing(
+        self, account: int, league: League, slate: Slate, advice: WaiverAdvice | None
+    ) -> bool:
+        """Whether this is the league's last week and the team has no game in it: knocked
+        out with nobody to play, so no pickup helps it any more. Asked only when there are
+        moves to send; a lineup that can't be read holds nothing back."""
+        reader = self.readers.get(league.platform)
+        if reader is None or advice is None or not advice.last_week:
+            return False
+        week = (await reader(account, league, slate)).week
+        return week is not None and no_game(week)
 
     @staticmethod
     def _late_at(look: LateLook) -> float:
@@ -862,6 +890,9 @@ class AlertLoop:
         )
 
     async def _league(self, account: int, league: League, read: Read, slate: Slate) -> list[_Due]:
+        if read.last_week and read.last_week != league.last_week:
+            league = replace(league, last_week=read.last_week)
+            await asyncio.to_thread(self.store.remember, account, league)
         if read.missing:
             return self._missing(league, slate, read.outdated)
         if read.week is None:

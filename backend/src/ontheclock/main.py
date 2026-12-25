@@ -689,7 +689,13 @@ def _espn_alert_reader(app: FastAPI) -> espn_alerts.EspnReader:
             store = playoff_odds.get_odds_store_of(app)
             return with_espn_playoffs(week, store.get(caller_key(account_id), league_id))
 
-    return espn_alerts.EspnReader(kept, news, week_of, label=label)
+    async def ended(account_id: int, league_id: str) -> int:
+        restorer: Restorer | None = app.state.league_restorer
+        async with _reading(app, restorer, account_id, league_id, Kind.HISTORY):
+            found = waivers.finished_season(app, caller_key(account_id), league_id)
+        return 0 if found is None else found[0] * 100 + found[1]
+
+    return espn_alerts.EspnReader(kept, news, week_of, label=label, ended=ended)
 
 
 def _espn_waiver_reader(app: FastAPI) -> espn_alerts.EspnWaiverReader:
