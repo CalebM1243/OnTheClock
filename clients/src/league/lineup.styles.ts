@@ -103,6 +103,8 @@ section.otl-danger { border: 2px solid var(--ot-bad); }
   .otl-rows li { min-height: 48px; }
   .otl-rows .op-pic { --d: 28px; }
   .otl-row-words { flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 0 var(--ot-space-2); }
+  /* What follows a name stays together: where it does not fit, it all goes under the name. */
+  .otl-row-words .op-meta { flex-shrink: 0; max-width: 100%; }
 }
 @media (min-width: 900px) { .otl-rows { display: grid; grid-template-columns: 1fr 1fr; column-gap: var(--ot-space-8); } }
 .otl-seat-who { min-width: 0; }
