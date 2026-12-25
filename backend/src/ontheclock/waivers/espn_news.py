@@ -149,13 +149,14 @@ class EspnNews:
 
     async def defenders(self, season: int, week: int) -> Mapping[str, Defender]:
         """Sleeper's defensive players this week, by its ids: the copy the Sleeper leagues
-        use. Empty when it can't be had now (a slow read serves the next ask)."""
+        use. A read that takes long gets the last good copy (the read serves the next ask);
+        empty when there is none."""
         task = self._start(self._waivers.defenders(str(season), week), "espn-defenders")
         try:
             return await asyncio.wait_for(asyncio.shield(task), self._read_seconds)
         except Exception as exc:  # an extra: it must never fail the page
             _log.warning("the defenders' news could not be read (%s)", type(exc).__name__)
-            return {}
+            return self._waivers.kept_defenders(str(season), week)
 
     async def week_now(self, season: int) -> int | None:
         """The NFL week it is now in ``season``: past any league's last week once the

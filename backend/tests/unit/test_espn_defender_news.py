@@ -28,7 +28,7 @@ from ontheclock.waivers.defenders import Defender
 from ontheclock.waivers.espn import EspnSnapshotPlayer, EspnWaiverSnapshot
 from ontheclock.waivers.espn_news import EspnNews, newer_defenders
 from ontheclock.waivers.espn_store import EspnWaiverStore
-from ontheclock.waivers.service import WaiverService
+from ontheclock.waivers.service import STALE_FALLBACK_SECONDS, WaiverService
 from tests.unit.test_alerts_loop import World, slate
 from tests.unit.test_espn_injury_news import LEAGUE, SEASON, SNAPSHOT, WEEK, Clock, Sleeper
 from tests.unit.test_espn_injury_news import _payload as _names
@@ -252,3 +252,35 @@ def test_a_man_who_isnt_a_defender_is_left_to_the_other_read() -> None:
     runner = _man(STARTER, "Lou Backer", BUFFALO) | {"defaultPositionId": 2}
     men = [EspnSnapshotPlayer.model_validate(runner)]
     assert newer_defenders(men, {"1": _said()}, index, READ_AT) == {}
+
+
+def test_a_slow_read_gets_the_last_good_copy_while_it_is_fresh_enough() -> None:
+    class Stalls(WithDefenders):
+        stalled = False
+
+        async def get_week_defenders(self, season: str, week: int) -> list[SleeperStatRow]:
+            if self.stalled:
+                await asyncio.sleep(30)
+            return await super().get_week_defenders(season, week)
+
+    async def run() -> None:
+        sleeper, clock = Stalls(), Clock()
+        sleeper.status = "Out"
+        waivers = WaiverService(sleeper, monotonic=clock, in_season_form=False)  # type: ignore[arg-type]
+        news = EspnNews(waivers, None, monotonic=clock, read_seconds=0.05)
+        sleeper.stalled = True
+        assert await news.defenders(SEASON, WEEK) == {}, "nothing read yet"
+        for task in list(news._tasks):
+            task.cancel()
+        await asyncio.gather(*news._tasks, return_exceptions=True)
+        sleeper.stalled = False
+        assert (await news.defenders(SEASON, WEEK))["71"].injury == "Out"
+        sleeper.stalled, clock.now = True, clock.now + STALE_FALLBACK_SECONDS - 1
+        assert (await news.defenders(SEASON, WEEK))["71"].injury == "Out"
+        clock.now += 1
+        assert await news.defenders(SEASON, WEEK) == {}, "too old to stand in"
+        for task in list(news._tasks):
+            task.cancel()
+        await asyncio.gather(*news._tasks, return_exceptions=True)
+
+    asyncio.run(run())
