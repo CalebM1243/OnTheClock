@@ -19,6 +19,7 @@ import {
   rememberFromSend,
   sameSignIn,
 } from "./espn-background-wiring";
+import { reopenAfterReload } from "./worker-check";
 import { sendSnapshot, snapshotMessage } from "./espn-league";
 import {
   CHECK_MESSAGE,
@@ -70,6 +71,10 @@ chrome.runtime.onInstalled.addListener((details) => {
   else if (details.reason === "update") void askToAgree();
 });
 
+void reopenAfterReload(__OTC_EXT__, chrome.storage.local)
+  .then((open) => (open ? chrome.runtime.openOptionsPage() : undefined))
+  .catch(() => undefined);
+
 async function askToAgree(): Promise<void> {
   if (await agreed(chrome.storage.local)) return;
   if (await firstTime(chrome.storage.local, "consent", CONSENT_VERSION))
@@ -85,9 +90,12 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, reply) => {
     reply({ agreed: false });
     return false;
   }
+  // The build goes along so the settings page can tell an old worker (worker-check.ts).
+  const answer = (yes: boolean) =>
+    reply(__OTC_EXT__ === null ? { agreed: yes } : { agreed: yes, build: __OTC_EXT__ });
   void agreed(chrome.storage.local).then(
-    (yes) => reply({ agreed: yes }),
-    () => reply({ agreed: false }),
+    (yes) => answer(yes),
+    () => answer(false),
   );
   return true;
 });

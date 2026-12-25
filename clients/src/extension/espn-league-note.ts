@@ -17,7 +17,15 @@ import { AGREE_FIRST, AGREE_LABEL } from "./consent";
 import { SIGN_IN_FIRST, type KeyValueStore } from "./settings";
 
 export type NoteKind =
-  "sent" | "last-season" | "agree" | "signin" | "espn" | "not-yours" | "unreachable" | "off";
+  | "sent"
+  | "agree"
+  | "updated"
+  | "last-season"
+  | "signin"
+  | "espn"
+  | "not-yours"
+  | "unreachable"
+  | "off";
 
 /** What the worker's answer to the waivers send means for the person: null when there is
  * nothing to say (not one of the worker's own answers, a finished season's 409, a 413, 422
@@ -62,6 +70,11 @@ export const NOTE_TEXT: Record<NoteKind, Omit<NoteView, "kind">> = {
     title: "One step left",
     lines: ["See what Handcuff reads, and agree, before it reads this league."],
     action: { label: AGREE_LABEL, run: "settings" },
+  },
+  updated: {
+    title: "Handcuff was updated",
+    lines: ["Press its round arrow on chrome://extensions, then reload this page."],
+    action: null,
   },
   "last-season": {
     title: "This is last season's page",

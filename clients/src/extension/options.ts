@@ -18,7 +18,7 @@ import {
   readLeagues,
   withLeague,
 } from "./espn-background-state";
-import { agree, agreed, CONSENT_KEY, withdraw } from "./consent";
+import { agree, agreed, CONSENT_KEY, CONSENT_MESSAGE, withdraw } from "./consent";
 import { ESPN_DENIED_TEXT, espnAccess } from "./espn-access";
 import { ATTENTION_KEY, CHECK_MESSAGE, type Attention } from "./freshness";
 import {
@@ -41,6 +41,17 @@ import {
   THEME_STORAGE_KEY,
 } from "./settings";
 import { forStoreVersion } from "./store-page";
+import { reloadOldWorker } from "./worker-check";
+
+/** The fingerprint of the extension's own code, in a build installed by hand; else null. */
+declare const __OTC_EXT__: string | null;
+
+void reloadOldWorker({
+  build: __OTC_EXT__,
+  ask: () => chrome.runtime.sendMessage({ kind: CONSENT_MESSAGE, action: "ask" }),
+  storage: chrome.storage.local,
+  reload: () => chrome.runtime.reload(),
+});
 
 // See background.ts: the worker closes the saved settings to content scripts when it
 // starts. Doing it here as well means it has been done before a token is first saved.
