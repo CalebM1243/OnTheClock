@@ -3,8 +3,8 @@
 Agents say what happened (:mod:`ontheclock.news.events`); this module says how much it
 matters, and nothing an agent writes can change that. An effect is one of:
 
-* **structural**, true by definition and typed in code: a season-ending injury or a
-  retirement leaves no games; a suspension of N games leaves (17 - N) / 17 of them;
+* **structural**, true by definition and typed in code: a season-ending injury leaves no
+  games; a suspension of N games leaves (17 - N) / 17 of them;
 * **fitted**, read from an effect map (a JSON file written by a fit on nflverse history,
   :mod:`ontheclock.news.fit`, with what it was fitted on written into it): the share of
   his games a player plays after an injury of a given length, or the factor on his volume
@@ -12,6 +12,9 @@ matters, and nothing an agent writes can change that. An effect is one of:
 * **unpriced**, the rest: the event is kept and reported but moves nothing. A class gets a
   price only when history can give one; the prospective test can then say whether the
   unpriced classes mattered.
+
+A retirement is unpriced whatever a map says: the reading of it failed the audit (#425), and
+a wrong one would wipe out a season.
 
 **The same news is never priced twice.** Sleeper's projection already knows much of it, so
 an effect is not multiplied onto the current number. It gives a *target*: the player's
@@ -91,8 +94,9 @@ def valid_keys() -> frozenset[str]:
 # true by definition, not fitted
 STRUCTURAL: dict[str, Effect] = {
     _key(EventClass.INJURY, "out_for_season"): Effect(games_share=0.0),
-    _key(EventClass.RETIREMENT): Effect(games_share=0.0),
 }
+# never priced, by a map either: its reading failed the audit (#425)
+NOT_PRICED = frozenset({_key(EventClass.RETIREMENT)})
 
 
 @dataclass(frozen=True)
@@ -122,6 +126,8 @@ def _effect(key: str, raw: object) -> Effect:
         raise EffectError(f"{key}: an effect has games_share, volume and cap only")
     if key in STRUCTURAL:
         raise EffectError(f"{key} is structural and cannot be set")
+    if key in NOT_PRICED:
+        raise EffectError(f"{key} is not priced and cannot be set")
     cap = _number(raw.get("cap", 0.5), f"{key} cap", 0.0, 0.5)
     games = raw.get("games_share")
     volume = raw.get("volume")
@@ -267,6 +273,8 @@ def _priced(event: Event, effects: EffectMap) -> Effect | None:
     """What the event is worth, or None when it has no price."""
     if event.detail == LENGTH_UNKNOWN:  # no length, so no price, whatever a map says
         return None
+    if _key(event.event_class) in NOT_PRICED:
+        return None
     if event.event_class is EventClass.SUSPENSION:
         return Effect(games_share=(SEASON_GAMES - (event.games or 0)) / SEASON_GAMES)
     effect = effects.effect_for(event)
@@ -330,7 +338,7 @@ def adjust(
     (:func:`ontheclock.news.events.known_by`) and ``history`` holds the player's earlier
     snapshots. The reference comes from the copies up to a day before the earliest priced
     event was known, one of which must be from the 14 days before it.
-    A season-ending injury or a retirement needs neither. ``effects`` defaults to the
+    A season-ending injury needs neither. ``effects`` defaults to the
     fitted map in the package. ``gp`` is left as it came: Sleeper writes a constant there.
     Nothing here reads a number from an event except a suspension's announced games."""
     effects = default_effects() if effects is None else effects

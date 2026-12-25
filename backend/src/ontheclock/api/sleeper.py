@@ -26,7 +26,6 @@ from ontheclock.api.security import (
     Caller,
     DraftAllowance,
     client_address,
-    is_owner,
     limit_client,
     require_token,
 )
@@ -34,6 +33,7 @@ from ontheclock.domain.enums import Presence
 from ontheclock.domain.events import AuctionBlock, AuctionBlockChanged
 from ontheclock.domain.models import DomainModel, DraftContext, DraftPick, ExtensionModel
 from ontheclock.engine import DraftEngine, DraftSnapshot
+from ontheclock.features import EXPERT_MIX, feature_on
 from ontheclock.prediction.live import AvailabilityReport, PredictionUnavailableError
 from ontheclock.recommend.live import AdviceUnavailableError
 from ontheclock.sessions import DraftHub, DraftSession, SessionNotReadyError, TooManySessionsError
@@ -511,7 +511,10 @@ async def draft_advice(
         return Response(status_code=204)
     try:
         served = await advice.advice(
-            session, manager_id, client=client_address(request), owner=is_owner(request)
+            session,
+            manager_id,
+            client=client_address(request),
+            owner=feature_on(request, EXPERT_MIX),
         )
     except AdviceNotSetUpError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
@@ -554,7 +557,7 @@ async def draft_report(
         raise HTTPException(status_code=503, detail="draft reports are not set up on this server")
     session, _engine = await followed(request, hub, draft_id)
     try:
-        return await reports.report(session, owner=is_owner(request))
+        return await reports.report(session, owner=feature_on(request, EXPERT_MIX))
     except AdviceNotSetUpError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except AdviceUnavailableError as exc:
