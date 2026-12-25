@@ -734,7 +734,7 @@ session. The database keeps only hashes of sessions, like keys. Details:
 ### Unused accounts
 
 `ONTHECLOCK_FORGET_AFTER_DAYS` is **off** (not set, or 0). Leave it off until sign-up has
-been open a while and you decide to switch it on. 400 is suggested; less than 200 is
+been open a while and you decide to switch it on. 400 is suggested; less than 300 is
 refused. Look at `/admin` first: it says how many accounts would go in the next 30 days.
 
 On, the server checks once a day at about 3 AM Central and removes, as "Delete your
@@ -748,7 +748,8 @@ check (a wrong clock, an old copy of the accounts file put back, or the switch o
 everyone's unused time starts again from that day. If more than a tenth of all accounts are due
 at once, or your email or the data key is missing, nothing is removed and `/healthz` says
 `unusedAccounts: stopped`. The privacy notice and terms say so only while it is on. Before
-restoring the whole volume from a backup made before the switch was first on, switch it off.
+restoring the whole volume from any backup, switch it off and leave it off for more than 30
+days: the note that shows an older accounts file goes back with the volume.
 
 ## If something goes wrong
 

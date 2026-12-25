@@ -13,8 +13,8 @@ by the same path as "Delete your account", only when all of this holds:
   that doesn't follow the one before it by about a day starts that count again. During
   those days a phone with alerts on gets one notice.
 
-After a clock that went back, or more than :data:`NOTICE_DAYS` without a check (a clock
-far ahead, an old copy of the file put back, the switch off), everyone's unused time
+After a clock that went back, an older copy of the file put back, or more than
+:data:`NOTICE_DAYS` without a check (a clock far ahead, the switch off), everyone's unused time
 starts again from that moment.
 
 It removes at most :data:`PER_DAY` accounts a day, and none at all when more than
@@ -35,8 +35,9 @@ from ontheclock.accounts import Account, AccountStore, CannotJudgeError
 
 log = logging.getLogger(__name__)
 
-MIN_DAYS = 200
-"""A season and its off-season: less would remove people who play every year."""
+MIN_DAYS = 300
+"""More than the time from a league's last look in early January to early September (about
+245 days): less would remove people who play every year."""
 SUGGESTED_DAYS = 400
 NOTICE_DAYS = 30
 CHECKS_NEEDED = 30
@@ -125,6 +126,14 @@ async def _check(
         await asyncio.to_thread(store.save_unused_watch, first, now, {})
         return Outcome("started")
     since, last_run = state
+    noted = await asyncio.to_thread(store.watched_at)
+    if noted is not None and noted > last_run:
+        # An older copy of the accounts file was put back: visits since then are lost.
+        old = await asyncio.to_thread(store.unused_watch)
+        restarted = {id_: (0, warned) for id_, (_, warned) in old.items()}
+        await asyncio.to_thread(store.save_unused_watch, now, now, restarted)
+        log.warning("unused accounts: an older accounts file was put back; nothing removed")
+        return Outcome("gap")
     newest = await asyncio.to_thread(store.newest_use)
     gap = now - last_run
     behind = newest is not None and newest - now > timedelta(days=1)

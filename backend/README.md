@@ -1072,7 +1072,7 @@ file works too). See `src/ontheclock/config.py`.
 | `ONTHECLOCK_SIGNUP` | `invite` | `invite`: only the operator's emails and the invite list may sign in with Google. `open`: anyone, up to the two caps below (invited people and the operator skip them). In production `open` needs `ONTHECLOCK_DATA_KEY`. See docs/DEPLOY.md, "Opening sign-up to anyone" |
 | `ONTHECLOCK_MAX_ACCOUNTS` | `200` | With open sign-up, accounts in all after which new people are told it is full (1 to 5000) |
 | `ONTHECLOCK_NEW_ACCOUNTS_PER_DAY` | `50` | With open sign-up, new accounts per UTC day (1 to 5000) |
-| `ONTHECLOCK_FORGET_AFTER_DAYS` | `0` (off) | Remove accounts from open sign-up that nothing has used for this many days (200 to 3650; 400 suggested). See `docs/DEPLOY.md`, Unused accounts |
+| `ONTHECLOCK_FORGET_AFTER_DAYS` | `0` (off) | Remove accounts from open sign-up that nothing has used for this many days (300 to 3650; 400 suggested). See `docs/DEPLOY.md`, Unused accounts |
 | `ONTHECLOCK_LEAGUE_COPIES_TOTAL_MB` | `50` (20 on a volume of 1 GB or less) | The most the saved ESPN league pages hold in all (MB); when full the account using the most gives up its oldest read |
 | `ONTHECLOCK_ESPN_UPLOADS_TOTAL_MB` | `40` | The most the ESPN uploads kept in memory (for newer injury news) hold in all (MB) |
 | `ONTHECLOCK_ESPN_LEAGUES_IN_MEMORY` | `150` | How many ESPN leagues stay in memory; past it the league unused for longest leaves memory and comes back from its saved copy on the next page or alert |

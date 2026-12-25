@@ -223,6 +223,30 @@ def test_an_old_copy_put_back_removes_nobody(tmp_path: Path, watching: bool) -> 
     world.store.close()
 
 
+@pytest.mark.parametrize("age", [2, 10])
+def test_a_fresh_copy_put_back_keeps_someone_who_had_just_come_back(
+    tmp_path: Path, age: int
+) -> None:
+    world = World(tmp_path / "accounts.sqlite3")
+    world.keep_busy()
+    account = world.signup()
+    world.check()
+    world.days(DAYS - 1 - age)
+    world.store.close()
+    shutil.copy(world.path, tmp_path / "old")
+    world.store = world.open()
+    world.days(age)
+    world.store.note_use(account)
+    world.store.close()
+    for suffix in ("-wal", "-shm"):
+        world.path.with_name(world.path.name + suffix).unlink(missing_ok=True)
+    shutil.copy(tmp_path / "old", world.path)
+    world.store = world.open()
+    world.days(60)
+    assert world.has(account)
+    world.store.close()
+
+
 def test_switching_off_for_a_month_starts_everyones_time_again(world: World) -> None:
     account = world.signup()
     world.days(DAYS - 40)
@@ -537,7 +561,7 @@ def pages(tmp_path: Path, *, mark: bool = True) -> Path:
     return folder
 
 
-@pytest.mark.parametrize("days", [1, 199, -1, 100_000])
+@pytest.mark.parametrize("days", [1, 299, -1, 100_000])
 def test_too_short_a_time_is_refused(tmp_path: Path, days: int) -> None:
     with pytest.raises(ValidationError):
         settings(tmp_path, forget_after_days=days)

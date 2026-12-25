@@ -1006,7 +1006,18 @@ class AccountStore:
         ).fetchone()
         return made_open is not None and ticked is None
 
-    def _last_used(self, account: Account, since: datetime) -> datetime | None:
+    def _session_moments(self) -> dict[int, list[datetime]]:
+        """Account id -> when its sessions were made and renewed, in one pass."""
+        found: dict[int, list[datetime]] = {}
+        for session in self._sessions.values():
+            found.setdefault(session.account_id, []).extend(
+                (session.created_at, session.renewed_at)
+            )
+        return found
+
+    def _last_used(
+        self, account: Account, since: datetime, sessions: dict[int, list[datetime]]
+    ) -> datetime | None:
         """The newest sign of use, or ``None`` if that can't be told: a time kept for it
         can't be read. Never earlier than ``since``, the last moment the watch lost
         sight of who uses the server."""
@@ -1020,9 +1031,7 @@ class AccountStore:
                     moments.append(delivered)
         except (TypeError, ValueError):
             return None
-        for session in self._sessions.values():
-            if session.account_id == account.id:
-                moments += [session.created_at, session.renewed_at]
+        moments += sessions.get(account.id, [])
         if any(moment.tzinfo is None for moment in moments):
             return None
         return max(moments)
@@ -1034,9 +1043,10 @@ class AccountStore:
             self._reload()
             self._require_judgeable()
             found = []
+            sessions = self._session_moments()
             for account in sorted(self._by_id.values(), key=lambda a: a.id):
                 if self._removable(account):
-                    used = self._last_used(account, since)
+                    used = self._last_used(account, since, sessions)
                     if used is not None:
                         found.append((account, used))
             return found
@@ -1055,6 +1065,16 @@ class AccountStore:
         """Whether a watch on unused accounts ever ran beside this file: kept outside
         it, so that an older copy of the file put back doesn't pass for a first start."""
         return self._watch_mark().exists()
+
+    def watched_at(self) -> datetime | None:
+        """The last check noted beside the file, or ``None``. Later than the file's own
+        ``last_run``, it shows that an older copy of the file was put back."""
+        try:
+            return _aware(self._watch_mark().read_text(encoding="utf-8").strip() or None)
+        except FileNotFoundError:
+            return None
+        except (OSError, TypeError, ValueError) as exc:
+            raise CannotJudgeError("the watch's mark can't be read") from exc
 
     def unused_state(self) -> tuple[datetime, datetime] | None:
         """``(since, last_run)`` of the watch on unused accounts, or ``None``."""
@@ -1096,6 +1116,7 @@ class AccountStore:
                 "SELECT id, ?, ? FROM accounts WHERE id = ?",
                 [(checks, int(warned), id_) for id_, (checks, warned) in watch.items()],
             )
+        self._watch_mark().write_text(_text(last_run), encoding="utf-8")
 
     def still_unused(self, account_id: int, since: datetime, before: datetime) -> bool:
         """Whether the account may be removed and nothing used it after ``before``."""
@@ -1108,7 +1129,7 @@ class AccountStore:
         account = self._by_id.get(account_id)
         if account is None or not self._removable(account):
             return None
-        used = self._last_used(account, since)
+        used = self._last_used(account, since, self._session_moments())
         return account if used is not None and used <= before else None
 
     def delete_unused(self, account_id: int, since: datetime, before: datetime) -> bool:
