@@ -42,6 +42,7 @@ from ontheclock.lineups.espn import get_lineup_store_of
 from ontheclock.lineups.league import LineupWeek
 from ontheclock.lineups.live import live_week
 from ontheclock.lineups.odds import Spread, player_spread, spread_range
+from ontheclock.lineups.playoffs import with_espn_playoffs
 from ontheclock.lineups.rain import PLACES, rained
 from ontheclock.lineups.sleeper import LineupService
 from ontheclock.lineups.subs import auto_subs
@@ -198,6 +199,14 @@ def _doubt_notes(week: LineupWeek) -> list[str]:
     ]
 
 
+class LineupPlayoffsOut(DomainModel):
+    round: str
+    """``quarterfinals``, ``semifinals``, ``final`` or ``round N``."""
+    state: Literal["in", "bye", "out"]
+    last_week: bool
+    """The league's final is this week."""
+
+
 class LineupKnockedOut(DomainModel):
     """My team is out of a guillotine league."""
 
@@ -256,6 +265,10 @@ class LineupOut(DomainModel):
     rain_pending: bool = Field(default=False, exclude_if=lambda v: not v, json_schema_extra=OMITTED)
     """The rain forecast was still being read, so this answer has no rain in it; ask again
     in a few seconds."""
+    playoffs: LineupPlayoffsOut | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    """From the league's first playoff week, when its bracket says where this team stands."""
 
 
 def lineup_out(week: LineupWeek, kickoffs: Mapping[str, datetime] | None = None) -> LineupOut:
@@ -405,6 +418,13 @@ def lineup_out(week: LineupWeek, kickoffs: Mapping[str, datetime] | None = None)
         projections_at=week.projections_at,
         weekly_source=week.weekly_source,
         rain_pending=week.rain_pending,
+        playoffs=None
+        if week.playoffs is None
+        else LineupPlayoffsOut(
+            round=week.playoffs.round,
+            state=week.playoffs.state,
+            last_week=week.playoffs.last_week,
+        ),
     )
 
 
@@ -491,11 +511,14 @@ async def sleeper_lineup(
 @router.get(
     "/espn/leagues/{league_id}/lineup",
     response_model=LineupOut,
-    dependencies=[restored(Kind.WAIVERS)],
+    dependencies=[restored(Kind.WAIVERS, Kind.HISTORY)],
 )
 async def espn_lineup(request: Request, league_id: EspnId) -> LineupOut:
     await current_league(request, league_id)  # today's injury news, or 409
     week = get_lineup_store_of(request.app).get(_caller_key(request), league_id)
     if week is None:
         raise await no_espn_read(request, league_id)
+    brackets = getattr(request.app.state, "espn_playoff_odds", None)
+    if brackets is not None:
+        week = with_espn_playoffs(week, brackets.get(_caller_key(request), league_id))
     return await _answer(request, week)

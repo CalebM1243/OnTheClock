@@ -199,21 +199,28 @@ function sitRest(alert: WaiverAlert, hasMoves: boolean, listed: boolean): string
   return `Best pickup: ${move.add.name}${drop}, +${move.gain.toFixed(1)} pts over the next weeks${nextWeek(move)}.${limit && ` ${limit}`}`;
 }
 
+/** The sentence for a player in doubt. */
+function watchFor(alert: WaiverAlert, benched: boolean): string {
+  if (alert.bestBall === true) return "Sleeper counts your best lineup by itself.";
+  return watchText(alert.inLineup, benched, alert.inSetLineup, alert.inactivesOut);
+}
+
 /** What to do about it, in a sentence. `benched`: the best lineup shown leaves him out.
- * `hasMoves`: the page lists at least one pickup. `listed`: the pickup for him is one. */
+ * `hasMoves`: the page lists at least one pickup. `listed`: the pickup for him is one.
+ * `addsOff`: nobody can be added here, so no pickup is spoken of. */
 export function actionText(
   alert: WaiverAlert,
   benched = false,
   hasMoves = false,
   listed = false,
+  addsOff = false,
 ): string {
   switch (alert.action) {
     case "replace":
     case "sit":
-      return `${sitFirst(alert)} ${sitRest(alert, hasMoves, listed)}`;
+      return addsOff ? sitFirst(alert) : `${sitFirst(alert)} ${sitRest(alert, hasMoves, listed)}`;
     case "watch":
-      if (alert.bestBall === true) return "Sleeper counts your best lineup by itself.";
-      return watchText(alert.inLineup, benched, alert.inSetLineup, alert.inactivesOut);
+      return watchFor(alert, benched);
     case "played":
       return "His game has started, so only the weeks after this one count.";
     case "claim": {

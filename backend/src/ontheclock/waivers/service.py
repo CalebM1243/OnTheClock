@@ -45,6 +45,7 @@ from ontheclock.waivers.helper import Helper
 from ontheclock.waivers.ir_slots import ir_allowed
 from ontheclock.waivers.keeping import ReadChart, keeping, keeps_players, kept_players
 from ontheclock.waivers.knowledge import Estimate, Knowledge, News
+from ontheclock.waivers.last_week import with_last_week
 from ontheclock.waivers.live import (
     MAX_SEATS,
     SMALL_MOVES_HELPER,
@@ -648,39 +649,42 @@ class WaiverService:
         # Off the event loop: the lineup search takes a fair part of a second in big leagues.
         bench_locked = _bench_locked(settings, roster, started, locked)
         keep = await self._kept_for_later(settings, len(rosters), lineup)
-        advice = await asyncio.to_thread(
-            advise,
-            week=week,
-            roster_positions=lineup,
-            roster=roster,
-            rostered=rostered,
-            players=players,
-            budget_left=budget_left,
-            budget_total=_budget_total(settings),
-            projections_at=numbers.read_at,
-            trending=value(trending_r),
-            last_week=last_week,
-            season=int(season),
-            unlisted=unlisted,
-            knowledge=outlook if forecast is None else forecast,
-            lineup=outlook,
-            helper=helper,
-            season_end=season_end,
-            position_limits=position_limits(settings),
-            returning=returning,
-            stash=stash,
-            open_ir=open_ir,
-            started=started,
-            locked=locked,
-            bench_locked=bench_locked,
-            keep=keep or frozenset(),
-            min_bid=_min_bid(settings),
-            addable=addable,
-            add_now_first=sunday,
-            claims_after=played_sunday,
-            leave_out=leave_out,
-            set_lineup=frozenset(str(p) for p in _list(team.get("starters")) if str(p) != "0")
-            or None,
+        advice: LiveAdvice = with_last_week(
+            await asyncio.to_thread(
+                advise,
+                week=week,
+                roster_positions=lineup,
+                roster=roster,
+                rostered=rostered,
+                players=players,
+                budget_left=budget_left,
+                budget_total=_budget_total(settings),
+                projections_at=numbers.read_at,
+                trending=value(trending_r),
+                last_week=last_week,
+                season=int(season),
+                unlisted=unlisted,
+                knowledge=outlook if forecast is None else forecast,
+                lineup=outlook,
+                helper=helper,
+                season_end=season_end,
+                position_limits=position_limits(settings),
+                returning=returning,
+                stash=stash,
+                open_ir=open_ir,
+                started=started,
+                locked=locked,
+                bench_locked=bench_locked,
+                keep=keep or frozenset(),
+                min_bid=_min_bid(settings),
+                addable=addable,
+                add_now_first=sunday,
+                claims_after=played_sunday,
+                leave_out=leave_out,
+                set_lineup=frozenset(str(p) for p in _list(team.get("starters")) if str(p) != "0")
+                or None,
+            ),
+            {"week": week, "season_end": season_end},
         )
         if chop is not None:
             advice = await self._chopped(advice, chop, league_id, league, rosters, team)
@@ -752,6 +756,15 @@ class WaiverService:
         while len(self._best_ball_kept) > BEST_BALL_KEPT:
             self._best_ball_kept.popitem(last=False)
         return found
+
+    async def adds_off(self, league_id: str) -> bool:
+        """Whether the league's commissioner has pickups switched off now (it can change any
+        day, so it is read each time)."""
+        try:
+            league = obj(await self._client.get_raw(f"/league/{league_id}"))
+        except Exception:  # the flag only trims wording; the answer stands
+            return False
+        return finite_numbers(league.get("settings")).get("disable_adds") == 1
 
     async def _league_users(self, league_id: str) -> object:
         """The league's members (the client keeps them a day); ``None`` when unreadable:
