@@ -860,7 +860,7 @@ class _Connection:
         session.touch(self.client)  # a connected client is a reason to keep following the draft
         engine = session.engine
         clocks = channels.clocks
-        pause = None if clocks is None else await clocks.pause(engine.snapshot())
+        pause = None if clocks is None else await clocks.pause(engine)
         key, frame = channels.live_frame(session, engine, pause)
         if (session, key) != self.sent_live:
             await self.send(sent_now(frame))

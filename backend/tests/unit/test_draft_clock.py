@@ -2,16 +2,27 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Iterator
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 
-from ontheclock.api.draft_clock import NO_LIMIT, pause_of
+from ontheclock.adapters.errors import PlatformUnavailableError
+from ontheclock.api import draft_clock
+from ontheclock.api.draft_clock import (
+    NO_LIMIT,
+    READ_EVERY_SECONDS,
+    RETRY_SECONDS,
+    DraftClocks,
+    pause_of,
+)
 from ontheclock.config import Settings
+from ontheclock.engine.state import DraftEngine
 from ontheclock.main import create_app
 from tests.conftest import FakeSleeperAPI, load_sleeper
+from tests.factories import make_context
 
 SCENARIO = "league_snake_3rr"
 DRAFT = load_sleeper(SCENARIO, "draft")
@@ -92,3 +103,79 @@ def test_the_channel_says_the_same_as_the_board(
         message = socket.receive_json()
     assert (message["type"], message["pauseStartMinute"]) == ("live", 180)
     assert message["pauseEndMinute"] == 900
+
+
+class SlowSettings:
+    """Sleeper's settings, answered only when ``go`` is set."""
+
+    def __init__(self) -> None:
+        self.answer: dict[str, Any] | PlatformUnavailableError = ON
+        self.go = asyncio.Event()
+        self.go.set()
+        self.reads = 0
+
+    async def get_draft_settings(self, draft_id: str) -> dict[str, Any]:
+        self.reads += 1
+        await self.go.wait()
+        if isinstance(self.answer, PlatformUnavailableError):
+            raise self.answer
+        return self.answer
+
+
+def slow_draft() -> DraftEngine:
+    context = make_context()
+    settings = context.settings.model_copy(update={"pick_timer_seconds": 28800})
+    return DraftEngine(context.model_copy(update={"settings": settings}))
+
+
+async def settled() -> None:
+    for _ in range(5):
+        await asyncio.sleep(0)
+
+
+async def test_the_hours_stay_while_they_are_read_again() -> None:
+    sleeper, now, engine = SlowSettings(), [0.0], slow_draft()
+    clocks = DraftClocks(sleeper, monotonic=lambda: now[0])  # type: ignore[arg-type]
+    assert await clocks.pause(engine) == (180, 900)
+    now[0] += READ_EVERY_SECONDS
+    sleeper.go.clear()
+    sleeper.answer = ON | {"autopause_end_time": 600}
+    for _ in range(3):  # at once, for every page that looks during the read
+        assert await asyncio.wait_for(clocks.pause(engine), 0.5) == (180, 900)
+    sleeper.go.set()
+    await settled()
+    assert await clocks.pause(engine) == (180, 600)
+    assert sleeper.reads == 2
+
+
+async def test_the_hours_stay_when_reading_them_again_fails() -> None:
+    sleeper, now, engine = SlowSettings(), [0.0], slow_draft()
+    clocks = DraftClocks(sleeper, monotonic=lambda: now[0])  # type: ignore[arg-type]
+    await clocks.pause(engine)
+    now[0] += READ_EVERY_SECONDS
+    sleeper.answer = PlatformUnavailableError("down")
+    await clocks.pause(engine)
+    await settled()
+    assert await clocks.pause(engine) == (180, 900)
+    assert sleeper.reads == 2
+    now[0] += RETRY_SECONDS
+    sleeper.answer = ON | {"autopause_enabled": 0}
+    await clocks.pause(engine)
+    await settled()
+    assert await clocks.pause(engine) is None
+
+
+async def test_a_slow_first_read_holds_the_board_back_only_once(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(draft_clock, "WAIT_SECONDS", 0.01)
+    sleeper, engine = SlowSettings(), slow_draft()
+    clocks = DraftClocks(sleeper)  # type: ignore[arg-type]
+    sleeper.go.clear()
+    assert await clocks.pause(engine) is None
+    monkeypatch.setattr(draft_clock, "WAIT_SECONDS", 60.0)
+    assert await asyncio.wait_for(clocks.pause(engine), 0.5) is None
+    sleeper.go.set()
+    await settled()
+    assert await clocks.pause(engine) == (180, 900)
+    assert sleeper.reads == 1

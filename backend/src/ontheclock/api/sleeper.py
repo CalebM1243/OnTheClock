@@ -247,14 +247,13 @@ async def live_draft(
     feed = feed_state(session)
     if since == engine.version and feed == "following":
         return Response(status_code=204)
-    snapshot = engine.snapshot()
     channels = getattr(request.app.state, "live_channels", None)
     clocks: DraftClocks | None = None if channels is None else channels.clocks
-    pause = None if clocks is None else await clocks.pause(snapshot)
+    pause = None if clocks is None else await clocks.pause(engine)
     return LiveDraft(
         feed=feed,
         feed_error=None if session.error is None else str(session.error),
-        snapshot=without_no_limit(snapshot),
+        snapshot=without_no_limit(engine.snapshot()),
         pause_start_minute=None if pause is None else pause[0],
         pause_end_minute=None if pause is None else pause[1],
     )

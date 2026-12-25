@@ -13,6 +13,7 @@ limit" (most such drafts carry it, and no timer a person can pick is that long).
 from __future__ import annotations
 
 import asyncio
+import math
 import time
 from collections.abc import Callable
 from typing import Any
@@ -20,14 +21,14 @@ from typing import Any
 from ontheclock.adapters.errors import AdapterError
 from ontheclock.adapters.sleeper import SleeperClient
 from ontheclock.domain.enums import DraftStatus, DraftType, Platform
-from ontheclock.engine.state import DraftSnapshot
+from ontheclock.engine.state import DraftEngine, DraftSnapshot
 
 NO_LIMIT = 32767
 READ_EVERY_SECONDS = 300.0
 """A commissioner may change the hours in the middle of a draft."""
 RETRY_SECONDS = 60.0
 WAIT_SECONDS = 2.0
-"""The board waits no longer than this for the hours; it goes out without them."""
+"""The board waits no longer than this for the first read; it goes out without the hours."""
 MAX_KEPT = 1024
 DAY_MINUTES = 24 * 60
 
@@ -69,12 +70,12 @@ def without_no_limit(snapshot: DraftSnapshot) -> DraftSnapshot:
     )
 
 
-def _has_clock(snapshot: DraftSnapshot) -> bool:
-    context = snapshot.context
+def _has_clock(engine: DraftEngine) -> bool:
+    context = engine.context
     timer = context.settings.pick_timer_seconds
     return (
         context.platform is Platform.SLEEPER
-        and snapshot.status is not DraftStatus.COMPLETE
+        and engine.status is not DraftStatus.COMPLETE
         and context.settings.draft_type is not DraftType.AUCTION
         and timer is not None
         and 0 < timer != NO_LIMIT
@@ -93,10 +94,12 @@ class DraftClocks:
         """Draft id -> when to read again, and what was read last."""
         self._reading: dict[str, asyncio.Task[Pause | None]] = {}
 
-    async def pause(self, snapshot: DraftSnapshot) -> Pause | None:
-        if not _has_clock(snapshot):
+    async def pause(self, engine: DraftEngine) -> Pause | None:
+        """The hours read last. Only a draft's first read is waited for: later ones run
+        beside the board, which keeps the old hours until the new ones are there."""
+        if not _has_clock(engine):
             return None
-        draft_id = snapshot.context.draft_id
+        draft_id = engine.context.draft_id
         kept = self._kept.get(draft_id)
         if kept is not None and self._monotonic() < kept[0]:
             return kept[1]
@@ -104,19 +107,23 @@ class DraftClocks:
         if task is None:
             task = self._reading[draft_id] = asyncio.create_task(self._read(draft_id))
             task.add_done_callback(lambda _: self._reading.pop(draft_id, None))
+        if kept is not None:
+            return kept[1]
         done, _ = await asyncio.wait({task}, timeout=WAIT_SECONDS)
         if done:
             return task.result()
-        return None if kept is None else kept[1]
+        self._kept.setdefault(draft_id, (-math.inf, None))  # nobody waits for it again
+        return None
 
     async def _read(self, draft_id: str) -> Pause | None:
-        kept = self._kept.pop(draft_id, None)
+        kept = self._kept.get(draft_id)
         try:
             pause = pause_of(await self._client.get_draft_settings(draft_id))
             wait = READ_EVERY_SECONDS
         except AdapterError:
             pause = None if kept is None else kept[1]
             wait = RETRY_SECONDS
+        self._kept.pop(draft_id, None)  # the draft read last goes to the end
         if len(self._kept) >= MAX_KEPT:
             del self._kept[next(iter(self._kept))]
         self._kept[draft_id] = (self._monotonic() + wait, pause)
