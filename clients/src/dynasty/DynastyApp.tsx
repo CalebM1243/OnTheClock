@@ -166,7 +166,7 @@ function Body(p: {
         <ValueList values={loaded.values} choice={choice} />
       </div>
       <div hidden={p.view !== "trade"}>
-        {p.view === "trade" && choice}
+        {p.view === "trade" && <div class="otdy-format">{choice}</div>}
         <TradeBuilder
           key={loaded.values.format}
           values={loaded.values}
@@ -178,7 +178,7 @@ function Body(p: {
         />
       </div>
       <div hidden={p.view !== "picks"}>
-        {p.view === "picks" && choice}
+        {p.view === "picks" && <div class="otdy-format">{choice}</div>}
         <PickTable values={loaded.values} />
       </div>
       <About horizon={loaded.values.horizon} season={loaded.values.season} />

@@ -12,6 +12,7 @@ export const DYNASTY_CSS = `
 .ots-fold > summary { color: var(--ot-muted); font-size: var(--ot-text-xs); letter-spacing: .04em; }
 .otdy-sides { display: grid; grid-template-columns: 1fr; gap: var(--ot-space-4); }
 @media (min-width: 760px) { .otdy-sides { grid-template-columns: 1fr 1fr; } }
+.otdy-format { margin-bottom: var(--ot-space-3); }
 .otdy-checker { display: flex; flex-direction: column; gap: var(--ot-space-3); }
 .otdy-side { display: flex; flex-direction: column; gap: var(--ot-space-3); min-width: 0; }
 .otdy-items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
