@@ -19,6 +19,7 @@ import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
+from typing import Protocol
 from urllib.parse import quote
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -417,6 +418,10 @@ def due_kickoffs(slate: Slate, now: datetime) -> list[datetime]:
     )
 
 
+class DraftTick(Protocol):
+    async def tick(self, now: datetime) -> None: ...
+
+
 class AlertLoop:
     def __init__(
         self,
@@ -433,6 +438,7 @@ class AlertLoop:
         rain: Hrrr | None = None,
         finder: Finder | None = None,
         evening_readers: dict[str, EveningReader] | None = None,
+        drafts: DraftTick | None = None,
     ) -> None:
         """``active``: whether the account may still use the server. ``late_readers``: the
         reads for the late Sunday and Monday looks (Sleeper only). ``reminders``: the one
@@ -440,7 +446,7 @@ class AlertLoop:
         docs/ALERTS.md). ``rain``: the shared
         forecast read for the rain rule (``None`` leaves it off). ``finder``: looks up the
         leagues of accounts with "Alert me for all my leagues" each day (``None``: no one's
-        are looked up)."""
+        are looked up). ``drafts``: the reminders before a draft, whatever the day."""
         self.store = store
         self.sender = sender
         self.lines = lines
@@ -453,6 +459,7 @@ class AlertLoop:
         self.rain = rain
         self.finder = finder
         self.evening_readers = evening_readers or {}
+        self.drafts = drafts
         self._pickup_left: dict[int, float] = {}
         """Seconds left, by account, to read the Waivers answer for a spot nobody can fill
         in this check (reset at the start of each)."""
@@ -463,6 +470,11 @@ class AlertLoop:
             await self._alerts(now)
         except Exception:  # not a cancel: stopping the server must not start a look
             log.exception("phone alerts: the round failed")
+        if self.drafts is not None:
+            try:
+                await self.drafts.tick(now)
+            except Exception:
+                log.exception("phone alerts: the draft reminders failed")
         # After the alerts, so a slow Sleeper never holds back one that is due.
         await self._look(now)
 

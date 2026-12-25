@@ -106,6 +106,28 @@ try {
         );
         check(out.length === 0, `at ${width} px every lineup box holds its number`, out);
     }
+    // The practice page, opened next: the same league, and it is what a draft starts with.
+    const started = [];
+    await page.route("**/api/v1/practice", (route) => {
+        if (route.request().method() === "POST") {
+            started.push(JSON.parse(route.request().postData() ?? "{}"));
+            return route.fulfill({ status: 500, json: { detail: "Not in this test." } });
+        }
+        return route.fulfill({ json: [] });
+    });
+    await page.goto(`${base}/practice/`, { waitUntil: "load" });
+    await page.getByText("12 teams", { exact: false }).first().waitFor({ timeout: WAIT });
+    check(
+        (await page.getByLabel("Teams").count()) === 0,
+        "Practice has no settings form of its own",
+    );
+    await page.getByRole("button", { name: "Start the practice draft" }).click();
+    await page.getByRole("alert").waitFor({ timeout: WAIT });
+    check(
+        started.length === 1 && started[0].teams === 12 && started[0].tePremium === 0.5,
+        "the practice draft starts with the 12 teams and TE premium set on the board",
+        started,
+    );
     await context.close();
 
     const kept = [
