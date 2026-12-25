@@ -257,7 +257,7 @@ async function main() {
             // page's content, and nothing scrolls sideways.
             const measured = await run.page.evaluate(() => {
                 const page = document.querySelector(".otf");
-                const style = page ? getComputedStyle(page) : null;
+                const style = page ? globalThis.getComputedStyle(page) : null;
                 const inner =
                     page && style
                         ? page.getBoundingClientRect().width -
