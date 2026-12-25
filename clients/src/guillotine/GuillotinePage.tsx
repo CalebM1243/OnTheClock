@@ -111,7 +111,7 @@ function OwnOdds(): JSX.Element {
     <p class="ot-next">
       {href === null ? (
         <a class="ot-next-how" href="../">
-          How it works ›
+          How it works
         </a>
       ) : (
         <a class="ot-btn" data-kind="primary" href={href}>
@@ -128,11 +128,14 @@ const ROW_NAMES = ["20 below", "10 below", "Average", "10 above", "20 above"] as
 /** The projection everyone else has in the table; only the difference matters. */
 const OTHERS = 110;
 
+/** "under 1%" wraps in a narrow cell: the table writes it as Playoff odds does. */
+const short = (text: string): string => text.replace("under ", "<").replace("over ", ">");
+
 /** Each cell is the chance of going out: `[row][column]`. */
 export function tableRows(): readonly (readonly string[])[] {
   return TABLE_ABOVE.map((above) =>
     TABLE_TEAMS.map((teams) =>
-      percent(outChance(OTHERS + above, Array<number>(teams - 1).fill(OTHERS))),
+      short(percent(outChance(OTHERS + above, Array<number>(teams - 1).fill(OTHERS)))),
     ),
   );
 }

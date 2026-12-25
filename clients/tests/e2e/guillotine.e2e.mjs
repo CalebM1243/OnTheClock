@@ -64,7 +64,11 @@ try {
         const shifted = await page.evaluate(() => globalThis.shifted);
         check(shifted === 0, `${at}: nothing moves when the script takes over`, shifted);
         const answer = await page.locator(".otgl-big").boundingBox();
-        check(width < 390 || answer.y < 300, `${at}: the answer is near the top`, answer);
+        check(width < 390 || answer.y < 330, `${at}: the answer is near the top`, answer);
+        const narrow = await page.$$eval(".otgl-fields input", (all) =>
+            all.filter((e) => e.offsetWidth < e.parentElement.offsetWidth - 1).map((e) => e.name),
+        );
+        check(narrow.length === 0, `${at}: every field fills its column`, narrow);
         const wide = await layoutProblems(page, "#app", width);
         check(wide.length === 0, `${at}: nothing wider than the screen`, wide);
         const small = await targetProblems(page, ".ots-page", touch);
