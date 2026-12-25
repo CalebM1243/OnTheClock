@@ -1,6 +1,6 @@
 /** The content script: glue between the page, `chrome` and `Overlay`. */
 import { readBlockMessage, readSleeperDraft } from "../core/auction-block";
-import { readPickSeen } from "../core/sleeper";
+import { readDraftChanged, readPickSeen } from "../core/sleeper";
 import { askAgreed } from "./consent";
 import { Overlay, type WorkerPort } from "./overlay";
 import { PORT_NAME } from "./protocol";
@@ -49,6 +49,8 @@ if (window.top === window) {
     if (event.source !== window) return;
     const draftId = readPickSeen(event.data);
     if (draftId !== null) overlay.pickSeen(draftId);
+    const changed = readDraftChanged(event.data);
+    if (changed !== null) overlay.draftSeen(changed);
     const block = readBlockMessage(event.data);
     if (block !== null) overlay.block(block.draftId, block.news);
   });

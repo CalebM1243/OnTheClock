@@ -1583,8 +1583,15 @@ drop or the cut for a player leaving IR. The next best move that needs no locked
 shown instead, or none. A locked player isn't moved to IR either, and while a locked player
 in IR has to come out, no add is offered. When the locks are why there is no move, the tab
 says so instead of saying no add is worth it. An older extension sends no flag, and the schedule decides. The
-flag is still to be checked on a real page (a Sunday in September 2027). Sleeper leagues
-don't change.
+flag is still to be checked on a real page (a Sunday in September 2027).
+
+Sleeper leagues lock the bench only where the league switches on `bench_lock` (230 of 931
+real public 2025 leagues). There a bench player whose game has started is not offered as a
+drop either, nor moved to IR. A claim runs after the games, so from the week's first Sunday
+kickoff until Sleeper's week turns a claim for a player on waivers may still drop him. Where the lock was on, 3 of 1,670 free-agent and
+claim drops in 110 leagues over four weeks hit such a player, against 108 of 1,440 where it
+was off; 28 claims made on Sunday did drop one with the lock on. Whether Sleeper lets a
+locked bench player move to IR isn't known, so he is left where he is.
 
 Measured on 1,353 teams of competitive managers in real 2022 to 2025 Sleeper leagues (the
 part we tune on), replayed with ESPN's standard scoring, lineup, bench, IR and waiver rules.
