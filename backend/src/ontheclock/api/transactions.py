@@ -26,8 +26,10 @@ from ontheclock.adapters.errors import (
     UnexpectedPayloadError,
 )
 from ontheclock.api.espn import _body, _parse
+from ontheclock.api.league_names import own_team
 from ontheclock.api.listed import listed_players
 from ontheclock.api.look_back import history_is_current
+from ontheclock.api.my_team import MyUser, sleeper_my_team
 from ontheclock.api.playoff_odds import espn_report_and_inputs, keep_espn_odds
 from ontheclock.api.powerrank import get_store_of as get_power_store_of
 from ontheclock.api.security import limit_client, require_token
@@ -410,6 +412,11 @@ class TransactionCard(DomainModel):
     or its schedule is not known."""
     regret: RegretOut | None = None
     """Points each team left on its bench (the "Lineup regret" tab)."""
+    mine: int | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED_WHEN_OFF
+    )
+    """The asking person's team; left out when it isn't known. Never part of the kept card,
+    which everyone in the league shares."""
 
     @classmethod
     def of(cls, card: Card, read_at: datetime | None = None) -> TransactionCard:
@@ -499,9 +506,14 @@ def get_card_store(request: Request) -> CardStore:
 async def sleeper_transactions(
     league_id: Annotated[str, Path(pattern=r"^\d{1,25}$")],
     service: Annotated[TransactionService, Depends(get_service)],
+    request: Request,
+    user: MyUser = None,
 ) -> TransactionCard:
     try:
-        return TransactionCard.of(await service.report(league_id), datetime.now(UTC))
+        card = TransactionCard.of(await service.report(league_id), datetime.now(UTC))
+        return _marked(
+            card, await sleeper_my_team(request.app.state.sleeper_client, league_id, user)
+        )
     except NotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except TransactionsNotReadyError as exc:
@@ -513,6 +525,17 @@ async def sleeper_transactions(
 
 
 EspnLeagueId = Annotated[str, Path(pattern=r"^\d{1,12}$")]
+
+
+def _marked(card: TransactionCard, team: int | None) -> TransactionCard:
+    """The card with whose team is the person's, when that team is in it."""
+    known = any(t.team == team for t in card.teams)
+    return card.model_copy(update={"mine": team if known else None})
+
+
+def _mine(request: Request, league_id: str, card: TransactionCard) -> TransactionCard:
+    """The card with the person's own ESPN team, from their waivers read."""
+    return _marked(card, own_team(request.app, _caller_key(request), league_id))
 
 
 @router.post(
@@ -550,15 +573,15 @@ async def espn_transactions_from_history(
     newer = get_card_store_of(request.app).get(_caller_key(request), league_id)
     if newer is not None and newer.season > graded.season:
         # Last season's page changes nothing once this season's history is here (#1267).
-        return TransactionCard.of(newer.card, newer.read_at)
+        return _mine(request, league_id, TransactionCard.of(newer.card, newer.read_at))
     if _shorter_than_kept(request.app, _caller_key(request), league_id, graded):
         # A read with fewer weeks never replaces a fuller one of the same season (#960).
-        return TransactionCard.of(graded.card, read_at)
+        return _mine(request, league_id, TransactionCard.of(graded.card, read_at))
     _keep_history_reads(request.app, _caller_key(request), league_id, graded, read_at)
     kind = Kind.HISTORY_OVER if graded.over else Kind.HISTORY
     await keep_copy(request, league_id, kind, raw, read_at)
     await forget_if_deleted(request.app, _caller_account(request))
-    return TransactionCard.of(graded.card, read_at)
+    return _mine(request, league_id, TransactionCard.of(graded.card, read_at))
 
 
 @dataclasses.dataclass(frozen=True)
@@ -704,4 +727,4 @@ def espn_transactions_kept(
             status_code=404,
             detail="No ESPN read of this league's moves yet: open it on ESPN with the extension.",
         )
-    return TransactionCard.of(kept.card, kept.read_at)
+    return _mine(request, league_id, TransactionCard.of(kept.card, kept.read_at))
