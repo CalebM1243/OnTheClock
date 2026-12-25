@@ -1,4 +1,5 @@
 /** Sign in with Google on every page that asks for an access key (issue 951). */
+import { signInHref } from "../src/dashboard/app";
 import type { JSX } from "preact";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -11,6 +12,7 @@ import { TABS } from "../src/league/tabs";
 import {
   forgetAccountProbe,
   googleStartHref,
+  linkTag,
   PROBE_TIMEOUT_MS,
   probeAccount,
 } from "../src/site/account-probe";
@@ -429,5 +431,39 @@ describe("the ESPN list in the league bar after a key is put in", () => {
     await screen.findByRole("button", { name: /Use ESPN league 111/ });
     expect(screen.queryByText(/You need an access key here/)).toBeNull();
     expect(screen.queryByRole("link", { name: "Sign in with Google" })).toBeNull();
+  });
+});
+
+describe("a link's tag (issue #1160)", () => {
+  it.each([
+    ["/app/", "?from=reddit", "reddit"],
+    ["/app/practice/", "?from=Reddit-2&x=1", "reddit-2"],
+    ["/app/", "", null],
+    ["/app/", "?from=", null],
+    ["/app/", `?from=${"a".repeat(25)}`, null],
+    ["/app/", "?from=two+words", null],
+    ["/app/", "?from=%3Cscript%3E", null],
+    ["/app/", "?from=direct", null],
+    ["/app/", "?from=extension", null],
+    ["/app/", "?from=other", null],
+    ["/app/", "?from=a&from=b", null],
+    // The site's own `from`s: the report page's page name, and the panel's draft link.
+    ["/app/problem/", "?from=lineup", null],
+    ["/app/practice/", "?from=123&slot=4", null],
+  ])("%s%s is %s", (path, search, tag) => {
+    expect(linkTag(path, search)).toBe(tag);
+  });
+
+  it("goes on every page's sign-in link, and nothing is stored", () => {
+    window.history.replaceState(null, "", "/app/?from=Reddit");
+    try {
+      expect(googleStartHref("/app/practice/")).toBe(
+        "/auth/google/start?next=%2Fapp%2Fpractice%2F&from=reddit",
+      );
+      expect(signInHref("42")).toBe("/auth/google/start?next=%2Fapp%2F%3Fdraft%3D42&from=reddit");
+      expect([localStorage.length, sessionStorage.length, document.cookie]).toEqual([0, 0, ""]);
+    } finally {
+      window.history.replaceState(null, "", "/");
+    }
   });
 });

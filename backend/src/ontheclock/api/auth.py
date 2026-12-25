@@ -32,6 +32,7 @@ import hashlib
 import hmac
 import html
 import logging
+from functools import partial
 from typing import Annotated, Literal
 from urllib.parse import parse_qs, urlencode
 
@@ -49,6 +50,7 @@ from ontheclock.accounts import (
     normal_email,
 )
 from ontheclock.alerts_push.store import PushStore
+from ontheclock.api import usage
 from ontheclock.api.security import (
     ClientRateLimit,
     bearer,
@@ -67,6 +69,7 @@ from ontheclock.signin import (
     SignIn,
     SignInError,
 )
+from ontheclock.usage.tags import link_tag
 
 log = logging.getLogger(__name__)
 
@@ -105,7 +108,7 @@ def _limited(request: Request) -> bool:
     return limit.retry_after(client_address(request)) is not None
 
 
-def page(title: str, body: str, *, status: int = 200) -> HTMLResponse:
+def page(title: str, body: str, *, status: int = 200, extra_css: str = "") -> HTMLResponse:
     """A small server-made page (``body`` is HTML the caller has escaped)."""
     text = f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
@@ -128,7 +131,7 @@ form.inline{{display:inline}}
 input[type=email]{{min-height:44px;border-radius:10px;border:1px solid #3a4452;background:#171c23;
 color:#eef1f5;padding:0 12px;font:inherit;min-width:16em}}
 .note{{color:#5fe3b5}} .bad{{color:#ff8a5c}}
-</style></head><body>{body}</body></html>"""
+{extra_css}</style></head><body>{body}</body></html>"""
     response = HTMLResponse(text, status_code=status)
     response.headers["Content-Security-Policy"] = PAGE_CSP
     return response
@@ -183,7 +186,8 @@ def start(
         except SignInError as exc:
             return _message_page("Sign-in refused", str(exc), status=400, again=False)
         return RedirectResponse(url, status_code=302)
-    url, binding = signin.start_web(next_path, request_address(request))
+    tag = link_tag(request.query_params.getlist("from"))
+    url, binding = signin.start_web(next_path, tag=tag, address=request_address(request))
     response = RedirectResponse(url, status_code=302)
     _set_cookie(response, FLOW_COOKIE, binding, int(FLOW_SECONDS))
     return response
@@ -212,9 +216,16 @@ async def callback(
         user = await signin.google_user(code or "", flow)
     except SignInError as exc:
         return _refused(flow, "failed", "Sign-in didn't finish", str(exc), 400)
+    source = "extension" if flow.for_extension else flow.tag or "direct"
     try:
-        account = await asyncio.to_thread(store.admit_google, user.subject, user.email)
+        account = await asyncio.to_thread(
+            store.admit_google,
+            user.subject,
+            user.email,
+            on_new=partial(usage.signed_up, request.app, user.email.strip().lower(), source),
+        )
     except SignInRefusedError as exc:
+        usage.turned_away(request.app, exc.reason)
         return _refused(flow, *_REFUSALS[exc.reason](user.email))
     except AccountError as exc:
         return _refused(flow, "failed", "Sign-in didn't finish", str(exc), 409)
@@ -528,6 +539,7 @@ def _admin_html(
     )
     note_html = f'<p class="note" role="status">{html.escape(note)}</p>' if note else ""
     body = f"""<h1>Handcuff admin</h1>{note_html}
+<p><a href="/admin/usage">Usage: sign-ups, active people and what they use</a></p>
 <h2>Invite list</h2>
 <p>People whose Google email is here can sign in. Removing one signs them out at once.
 {open_note}</p>

@@ -696,6 +696,31 @@ server's own pages; the extension gets a one-use code at its own
 session. The database keeps only hashes of sessions, like keys. Details:
 `backend/src/ontheclock/signin.py` and `api/auth.py`.
 
+## Usage counts
+
+The server notes which parts of the app each account used on which day, for totals only
+(`usage.sqlite3` beside the accounts file; docs/DATA_MAP.md says what is kept and for how
+long). Days are Central time. Your own account and the shared token are not counted, nor
+are the extension's uploads. `ONTHECLOCK_USAGE_COUNTS=off` stops noting without a
+deploy; what is already kept is still deleted on time and with its account.
+
+**Read them:** sign in with an admin email, open `/admin` and follow "Usage" (or go to
+`/admin/usage`). `?days=7`, `30`, `90` or `365` picks how far back.
+
+* **New** counts accounts made by signing in; **active** is people who used any part.
+  "Before" is the same length of time just before, and shows once counting has run that long.
+* **Newcomers still here:** of the accounts made 8 to 35 days ago, how many used the app
+  in the last 7 days.
+* **What people used:** different people per part over the last 30 days, then how many
+  people used it on an average day of the chosen time (and the time before it).
+* Totals only: the page names nobody.
+
+**Where new people came from:** share a link with a tag on the end of the site's address,
+such as `/?from=reddit`. A tag is up to 24 letters, digits and `-`. A new account that
+signs in from that link counts under the tag on the usage page. Someone who goes to
+another page before signing in counts as `direct`, as does a bad tag. At most 20 different
+tags are counted a day; more go to `other`.
+
 ## If something goes wrong
 
 * **502 from the domain while the deploy is healthy**: the domain's target port is

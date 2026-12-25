@@ -31,6 +31,7 @@ import { DraftPlayers } from "../player/draft-players";
 import { SiteFooter } from "../ui/SiteNav";
 import { GoogleOrKey } from "../site/KeyForm";
 import { PageHeader } from "../site/PageHeader";
+import { startHref } from "../site/account-probe";
 import { GetReadyLineLater } from "../site/GetReadyLine";
 import { EspnDrafts, type EspnDraft, type ReadFeeds } from "./espn-drafts";
 import { wasRead } from "../league/draft-state";
@@ -113,7 +114,7 @@ export function signInHref(draftId: string | null, leagueId: string | null = nul
       : leagueId !== null
         ? `/app/?${new URLSearchParams({ paste: leagueId })}`
         : "/app/";
-  return `/auth/google/start?${new URLSearchParams({ next: back })}`;
+  return startHref(back);
 }
 
 /** Whether the channel open now is still the one open when this was called. */
