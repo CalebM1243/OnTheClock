@@ -24,6 +24,7 @@ from ontheclock.transactions.regret import RegretCard, TeamRegret, WeekRegret
 from ontheclock.transactions.report import Card
 from ontheclock.transactions.service import TransactionsNotReadyError
 from tests.conftest import FakeSleeperAPI
+from tests.espn_helpers import read_player_list, whole_list
 
 LEAGUE = "1180000000000000777"
 ROUTE = f"/api/v1/sleeper/leagues/{LEAGUE}/transactions"
@@ -451,3 +452,21 @@ def test_the_espn_week_being_played_is_not_in_the_luck_table(
         assert response.status_code == 200, response.text
         luck = response.json()["luck"]
         assert (None if luck is None else luck["weeks"]) == weeks
+
+
+def test_a_defender_without_a_projection_is_named_from_sleepers_list(
+    league: FakeSleeperAPI,
+) -> None:
+    league.responses["/players/nfl"] = whole_list({
+        "lb1": {"player_id": "lb1", "first_name": "Bobby", "last_name": "Backer",
+                "position": "LB", "team": "WAS", "active": True},
+    })  # fmt: skip
+    pickup = {"type": "free_agent", "status": "complete", "leg": 1, "roster_ids": [1],
+              "adds": {"lb1": 1}, "drops": None}  # fmt: skip
+    league.responses[f"/league/{LEAGUE}/transactions/1"] = [TRADE, pickup]
+    with _api() as api:
+        read_player_list(api)
+        body = api.get(ROUTE).json()
+    shown = json.dumps(body)
+    assert '"name": "Bobby Backer"' in shown
+    assert "Unknown player" not in shown

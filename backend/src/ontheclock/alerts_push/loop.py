@@ -460,6 +460,8 @@ class AlertLoop:
         self.finder = finder
         self.evening_readers = evening_readers or {}
         self.drafts = drafts
+        self._no_lineup: set[tuple[int, str]] = set()
+        """Leagues read as best ball, where nobody sets a lineup. Forgotten by a restart."""
         self._pickup_left: dict[int, float] = {}
         """Seconds left, by account, to read the Waivers answer for a spot nobody can fill
         in this check (reset at the start of each)."""
@@ -863,6 +865,8 @@ class AlertLoop:
             return self._missing(league, slate, read.outdated)
         if read.week is None:
             return await self._unread(account, league, slate) if read.failed else []
+        if read.week.best_ball:
+            self._no_lineup.add((account, league.league_id))
         now = self.clock()
         teams = _nfl_teams(read.week)
         title = clean_title(
@@ -974,6 +978,8 @@ class AlertLoop:
 
     async def _unread(self, account: int, league: League, slate: Slate) -> list[_Due]:
         """One "couldn't check" for a kickoff that is close and was never looked at."""
+        if (account, league.league_id) in self._no_lineup:
+            return []
         now = self.clock()
         out: list[_Due] = []
         for kickoff in due_kickoffs(slate, now):

@@ -155,6 +155,20 @@ def test_the_store_labels_an_espn_league_from_its_history_and_forgets_with_the_a
     assert not refreshed.tendency  # the events went with the account
 
 
+def test_the_store_names_the_teams_of_a_read_that_keeps_no_names() -> None:
+    store = TradeLeagueStore(lambda: 0.0)
+    bare = make_league(week=8)
+    assert store.labelled("me", "L", bare) == bare  # nothing kept: as it came
+    names = {"1": "Aces", "2": "Bees"}
+    kept = replace(bare, teams=tuple(replace(t, label=names[t.team_id]) for t in bare.teams[:2]))
+    store.put("me", "L", kept)
+    got = store.labelled("me", "L", bare)
+    assert [t.label for t in got.teams] == ["Aces", "Bees", *(t.label for t in bare.teams[2:])]
+    assert replace(got, teams=bare.teams) == bare  # nothing but the names
+    assert [t.players for t in got.teams] == [t.players for t in bare.teams]
+    assert store.labelled("other", "L", bare) == bare  # another person's league names nobody
+
+
 def test_the_espn_history_snapshot_gives_events_by_team_number() -> None:
     from ontheclock.transactions.espn import EspnHistorySnapshot, tendency_events
 
