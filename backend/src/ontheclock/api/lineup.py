@@ -213,6 +213,8 @@ class LineupOut(DomainModel):
     upside: LineupUpsideOut | None
     close_calls: list[LineupSwapOut]
     best: list[LineupSeatOut]
+    best_ball: bool = Field(default=False, exclude_if=lambda v: not v, json_schema_extra=OMITTED)
+    """A best ball league: the platform counts the best lineup, so none is ever "set"."""
     fine: bool
     """The set lineup is worth keeping: the best one adds too few points to act on."""
     projections_at: datetime | None
@@ -369,6 +371,7 @@ def lineup_out(week: LineupWeek, kickoffs: Mapping[str, datetime] | None = None)
         close_calls=[swap(s) for s in advice.close_calls],
         best=[LineupSeatOut(slot=slot, player=player(p)) for slot, p in advice.best],
         fine=advice.fine,
+        best_ball=week.best_ball,
         projections_at=week.projections_at,
         weekly_source=week.weekly_source,
         rain_pending=week.rain_pending,

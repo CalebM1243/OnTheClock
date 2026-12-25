@@ -6,6 +6,7 @@ import type { BoardOut, BoardPlayer, NoteOut } from "../core/api.gen";
 import { EmptyState } from "../site/PageTitle";
 import { PlayerPic } from "../ui/PlayerPic";
 import { Tap, type Facts } from "../player/Tap";
+import { StatusTag } from "../ui/StatusTag";
 import { teamWash } from "../ui/team-colors";
 import { MAX_NOTE } from "./load";
 import { TierStrip, tierHeadId } from "./TierStrip";
@@ -422,6 +423,8 @@ export function PlayerRow(props: {
     // After the view has closed and handed focus back.
     setTimeout(() => document.getElementById(noteFieldId(player.playerId))?.focus(), 0);
   };
+  const value = `Value ${player.value.toFixed(1)} (the top player is ${top.toFixed(0)})`;
+  const done = (): void => setEditing(false);
   return (
     <li class="otb-row ot-taps" style={{ "--team": teamWash(player.team) }}>
       <span class="otb-rank" title="Rank by our value">
@@ -439,6 +442,13 @@ export function PlayerRow(props: {
             {player.position ?? "?"}
           </span>
           {player.team !== null && <span class="otb-team">{player.team}</span>}
+          {player.injury !== null && (
+            <StatusTag
+              status={player.injury}
+              about={listedOut(player) ? injuryText(player) : undefined}
+              season={board.standsInFor === null ? null : board.season}
+            />
+          )}
           <span class="otb-num" title="Projected points">
             {player.points.toFixed(0)} pts
           </span>
@@ -446,18 +456,10 @@ export function PlayerRow(props: {
             ADP {roundPick(player.adp, board.teams)}
           </span>
         </span>
-        <Badges
-          player={player}
-          days={board.adpDays}
-          asOf={board.standsInFor === null ? null : board.season}
-          note={note}
-        />
+        <Badges player={player} days={board.adpDays} note={note} />
         {note !== undefined && note.note !== "" && <span class="otb-note">“{note.note}”</span>}
       </span>
-      <span
-        class="otb-val"
-        title={`Value ${player.value.toFixed(1)} (the top player is ${top.toFixed(0)})`}
-      >
+      <span class="otb-val" title={value}>
         <span class="otb-valnum">
           <small>value </small>
           {player.value.toFixed(0)}
@@ -472,14 +474,7 @@ export function PlayerRow(props: {
         editing={editing}
         onClick={() => setEditing(!editing)}
       />
-      {editing && (
-        <NoteEditor
-          player={player}
-          note={note}
-          onSave={notes.save}
-          onDone={() => setEditing(false)}
-        />
-      )}
+      {editing && <NoteEditor player={player} note={note} onSave={notes.save} onDone={done} />}
     </li>
   );
 }
@@ -487,8 +482,6 @@ export function PlayerRow(props: {
 function Badges(props: {
   readonly player: BoardPlayer;
   readonly days: number | null;
-  /** The season the injury statuses are from, when it is not the one being drafted. */
-  readonly asOf: string | null;
   readonly note: NoteOut | undefined;
 }): JSX.Element {
   const { player, note } = props;
@@ -507,16 +500,6 @@ function Badges(props: {
         <span class={`otb-badge ${rising ? "otb-rise" : "otb-fall"}`}>
           {rising ? "↑" : "↓"} {move}
         </span>
-      )}
-      {listedOut(player) && (
-        <span class="otb-badge otb-injured" title={injuryText(player)}>
-          ✚ {player.injury}
-          {props.asOf !== null && ` (as of ${props.asOf})`}
-          <span class="otb-sr">: {injuryText(player)}</span>
-        </span>
-      )}
-      {player.injury !== null && !listedOut(player) && (
-        <span class="otb-badge otb-hurt">✚ {player.injury}</span>
       )}
       {note?.tag && <span class={`otb-badge otb-tag-${note.tag}`}>{TAG_LABEL[note.tag]}</span>}
     </span>

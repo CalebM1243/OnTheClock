@@ -21,6 +21,7 @@ from ontheclock.backtest.scoring import _assign
 from ontheclock.domain.enums import Position
 from ontheclock.transactions.grade import SeasonData
 from ontheclock.transactions.whatif import Schedule, weeks_of
+from ontheclock.waivers.rules import IDP_SLOTS
 
 MAX_NAMES = 4
 TOP_BLUNDERS = 8
@@ -163,7 +164,7 @@ def lineup_regret(
         best: dict[int, tuple[float, frozenset[str]]] = {}
         for team, roster in data.rosters[week].items():
             if team in started:  # a starter missing from the roster list still counts
-                best[team] = _best(data, week, roster | started[team])
+                best[team] = _best(data, week, roster | started[team], started[team])
         for team, (best_points, best_set) in best.items():
             real = actual[team]
             # A week's best is never less than what was started (a starter whose position
@@ -191,13 +192,23 @@ def lineup_regret(
     return RegretCard(teams, tuple(found[:TOP_BLUNDERS]), played, opponents_known=bool(opponents))
 
 
-def _best(data: SeasonData, week: int, roster: frozenset[str]) -> tuple[float, frozenset[str]]:
+def _best(
+    data: SeasonData, week: int, roster: frozenset[str], started: frozenset[str]
+) -> tuple[float, frozenset[str]]:
+    """The best lineup of ``roster``. In a league that starts individual defenders, a starter
+    whose position we don't know is one of them, as far as there are seats for them: he keeps
+    his, with what he scored (issue #1537). With more of them than seats, some are no defenders:
+    the lowest scores count, so the best is never more than the true one."""
     points = data.points.get(week, {})
     ids = sorted(roster)
     players: list[tuple[Position | None, float]] = [
         (data.positions.get(p), points.get(p, 0.0)) for p in ids
     ]
-    chosen = [i for i, _ in _assign(data.seats, players)]
+    seated = _assign(data.seats, players)
+    chosen = [i for i, _ in seated]
+    free = sum(s in IDP_SLOTS for s in data.seats) - sum(s in IDP_SLOTS for _, s in seated)
+    unknown = [i for i, p in enumerate(ids) if p in started and p not in data.positions]
+    chosen += sorted(unknown, key=lambda i: players[i][1])[: max(free, 0)]
     return float(sum(players[i][1] for i in chosen)), frozenset(ids[i] for i in chosen)
 
 

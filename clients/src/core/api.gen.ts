@@ -909,6 +909,7 @@ export interface LineupMoveOut {
 export interface LineupOut {
   readonly autoSubs?: readonly AutoSubOut[];
   readonly best: readonly LineupSeatOut[];
+  readonly bestBall?: boolean;
   readonly changes: readonly LineupSwapOut[];
   readonly closeCalls: readonly LineupSwapOut[];
   readonly fine: boolean;

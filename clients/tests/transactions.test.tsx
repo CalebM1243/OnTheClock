@@ -235,7 +235,10 @@ describe("transactions", () => {
 
   it("says how many trades have no grade", async () => {
     for (const [ungradedTrades, text] of [
-      [1, "1 more trade was for draft picks only or between three teams, so it has no grade."],
+      [
+        1,
+        "1 more trade was for draft picks or waiver money only, or between three or more teams, so it has no grade.",
+      ],
       [2, "2 more trades were for draft picks only or between three teams, so they have no grade."],
     ] as const) {
       show({ ...CARD, ungradedTrades });

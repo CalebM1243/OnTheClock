@@ -5,15 +5,8 @@ import type { JSX } from "preact";
 import type { LineupOut, LineupPlayerOut } from "../core/api.gen";
 import { DEFENDER_SLOTS } from "../core/idp";
 import { Pic } from "./pics";
-import { Counted, shownPoints } from "./counted";
-
-/** The likely scores, or "final" once his game is over. "3–12"; with a score below zero,
- * "-4 to 8" so the signs don't run together. */
-export function range(player: LineupPlayerOut): string {
-  if (typeof player.scored === "number" && player.low === player.high) return "final";
-  const [a, b] = [player.low.toFixed(0), player.high.toFixed(0)];
-  return a.startsWith("-") || b.startsWith("-") ? `${a} to ${b}` : `${a}–${b}`;
-}
+import { PlayerMeta } from "../ui/PlayerMeta";
+import { ifHePlays, range, shownPoints } from "./counted";
 
 /** The players the best lineup starts and the set one doesn't. */
 function toStart(lineup: LineupOut): ReadonlySet<string> {
@@ -63,19 +56,15 @@ function SeatWho(props: {
             ? ` locked, ${player.scored.toFixed(1)} so far`
             : " locked"}
         </span>
-      )}
-      {player.injury !== null && <span class="otl-hurt"> {player.injury}</span>}
-      <Counted player={player} tag={false} />{" "}
-      <span class="op-meta">
-        {/* His position only where the slot doesn't say it (FLEX). */}
-        {player.position !== null && player.position !== slot && (
-          <span class="op-pos" data-pos={player.position}>
-            {player.position}
-          </span>
-        )}{" "}
-        {player.team !== null && <span>{player.team}</span>}{" "}
-        {props.benched.has(player.playerId) && <span class="otl-benched">benched</span>}
-      </span>
+      )}{" "}
+      {/* His position only where the slot doesn't say it (FLEX). */}
+      <PlayerMeta
+        player={player.position === slot ? { ...player, position: null } : player}
+        notes={[
+          ifHePlays(player),
+          props.benched.has(player.playerId) && <span class="otl-benched">benched</span>,
+        ]}
+      />
     </span>
   );
 }

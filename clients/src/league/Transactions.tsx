@@ -238,7 +238,7 @@ function Ungraded(props: { readonly count: number }): JSX.Element | null {
   const [trades, has] = count === 1 ? ["trade was", "it has"] : ["trades were", "they have"];
   return (
     <p class="otl-note">
-      {`${count} more ${trades} for draft picks only or between three teams, so ${has} no grade.`}
+      {`${count} more ${trades} for draft picks or waiver money only, or between three or more teams, so ${has} no grade.`}
     </p>
   );
 }
@@ -399,13 +399,12 @@ function PickupTile(props: { readonly pick: Highlight; readonly names: Names }):
 
 function GapTile(props: { readonly move: CardMoveOut; readonly names: Names }): JSX.Element {
   const { move, names } = props;
-  // With picks or money in the trade, the points don't say who won it.
-  const winner = hasExtras(move) ? null : move.winner;
-  const even = move.winner === null ? "Even trade" : `${teamLabel(names, move.winner)} won`;
+  // Never a trade with picks or money: `leaderboard` leaves those out.
+  const winner = move.winner;
   return (
     <Tile
       kicker="Biggest trade gap"
-      title={hasExtras(move) ? "Trade" : even}
+      title={winner === null ? "Even trade" : `${teamLabel(names, winner)} won`}
       picture={winner === null ? null : <TeamDisc team={winner} name={teamLabel(names, winner)} />}
       sub={`Week ${move.week}`}
       value={points(Math.abs(move.swing))}

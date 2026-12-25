@@ -18,8 +18,8 @@ const root = fileURLToPath(new URL("..", import.meta.url));
 const out = join(root, "src/dashboard/public");
 const executablePath = process.env.OTC_CHROMIUM;
 const WAIT = 20_000;
-/** The panel without its header (name and logo), down to the second option: 390 x 556. */
-export const PANEL_CLIP = { x: 0, y: 48, width: 390, height: 556 };
+/** The panel without its header (name and logo), down to the second option: 390 x 664. */
+export const PANEL_CLIP = { x: 0, y: 48, width: 390, height: 664 };
 
 const FONT = `Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`;
 
@@ -28,12 +28,12 @@ const MARK = readFileSync(join(out, "handcuff-mark.svg"), "utf8");
 export function sharePage(panel) {
     return `<!doctype html><html><head><style>
       html, body { margin: 0; width: 1200px; height: 630px; overflow: hidden; }
-      body { background: radial-gradient(circle at 15% 25%, #1d1a12 0%, #0f1318 62%); color: #eef1f5; font-family: ${FONT}; display: flex; align-items: center; }
+      body { background: radial-gradient(circle at 15% 25%, #33240f 0%, #1a1210 62%); color: #f6f1e6; font-family: ${FONT}; display: flex; align-items: center; }
       .text { width: 640px; padding-left: 72px; box-sizing: border-box; }
       .brand { display: flex; align-items: center; gap: 14px; font-size: 32px; font-weight: 800; color: #ffb224; margin-bottom: 28px; }
       .brand svg { width: 48px; height: 48px; }
       h1 { font-size: 58px; line-height: 1.08; margin: 0 0 24px; font-weight: 800; letter-spacing: -0.02em; }
-      p { font-size: 26px; line-height: 1.4; color: #b6c2cf; margin: 0; }
+      p { font-size: 26px; line-height: 1.4; color: #d6c7b6; margin: 0; }
       .panel { margin-left: auto; margin-right: 72px; height: 520px; border-radius: 18px; box-shadow: 0 24px 80px rgba(0,0,0,.55); }
     </style></head><body>
       <div class="text">
@@ -59,6 +59,8 @@ async function main() {
         const demo = await browser.newPage({
             viewport: { width: 390, height: 844 },
             deviceScaleFactor: 2,
+            // Dark: it reads as a phone on the dark page and on the light one.
+            colorScheme: "dark",
         });
         demo.setDefaultTimeout(WAIT);
         await demo.goto(`${base}/index.html?state=mine&tab=advice&frozen=1`);

@@ -12,7 +12,7 @@ import { useEffect, useState } from "preact/hooks";
 import type { LineupOut, WaiverAdvice } from "../core/api.gen";
 import { BestLineupTable } from "./BestLineup";
 import { PicturesFrom } from "./pics";
-import { Half, PlayerRow } from "./PlayerRow";
+import { MoveRow } from "./move-row";
 import { MatchupCard } from "./MatchupCard";
 import { RAIN_RETRY_MS, ReadAt } from "./Lineup";
 import { loadLineup, type LoadedLineup } from "./lineup-load";
@@ -82,43 +82,28 @@ function useRainRetry(read: LiveRead<LoadedLineup>): void {
   }, [pending, asked, ask, loaded]);
 }
 
+/** The row in one sentence, for a screen reader's button. */
+function jobLabel(job: Job): string {
+  const sides = [job.first, job.second].flatMap((side) => [side?.text, side?.player?.injury]);
+  return [...sides, job.points, job.span].filter(Boolean).join(", ");
+}
+
 /** A lineup change or a pickup; the whole row opens the tab it came from. */
 function JobRow(props: { readonly job: Job; readonly onOpen: (id: string) => void }): JSX.Element {
   const { job } = props;
-  const alone = job.points === null;
-  const status = job.status === null ? null : <span class="otl-job-status"> {job.status}</span>;
-  const words = (text: string, mine: boolean): JSX.Element => (
-    <>
-      {text}
-      {mine && status}
-    </>
-  );
   return (
     <li>
-      <button type="button" class="otl-job" onClick={() => props.onOpen(job.from)}>
-        <PlayerRow
-          first={
-            <Half
-              player={job.who?.player ?? null}
-              points={job.who?.points ?? null}
-              text={words(job.title, alone)}
-            />
-          }
-          second={
-            job.detail === null ? null : (
-              <Half
-                player={job.other?.player ?? null}
-                points={job.other?.points ?? null}
-                text={words(job.detail, !alone)}
-                out
-              />
-            )
-          }
-          by={[[job.moves, job.by].filter((part) => part !== null).join(" · ")]}
-          points={job.points}
-          span={job.span}
+      {/* The row opens its tab, each picture its player and each tag its sentence: buttons
+          side by side, the row's own stretched under the others. */}
+      <div class="otl-job">
+        <button
+          type="button"
+          class="otl-job-go"
+          aria-label={jobLabel(job)}
+          onClick={() => props.onOpen(job.from)}
         />
-      </button>
+        <MoveRow move={job} />
+      </div>
     </li>
   );
 }

@@ -364,6 +364,16 @@ describe("moves that bring no player, and trades with picks or money", () => {
     }
   });
 
+  it("keeps a trade with picks out of the gap and trader tiles", () => {
+    const got = cardOf([gradedTrade({ picks: 2 })]);
+    const board = leaderboard({
+      ...got,
+      teams: got.teams.map((t) => ({ ...t, moves: 1, trades: t.team === 1 ? -20 : 20 })),
+    });
+    expect(board.biggestTrade).toBeNull();
+    expect(leaderboard(cardOf([gradedTrade({})])).biggestTrade).not.toBeNull();
+  });
+
   it("does not call a player who was only dropped the best pickup", () => {
     const got = cardOf([
       {

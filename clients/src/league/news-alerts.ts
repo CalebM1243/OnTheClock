@@ -94,15 +94,35 @@ export function cleared(advice: WaiverAdvice, before: Seen | null): readonly Wai
   );
 }
 
-/** The headline number over the weeks it counts: "-12.4 pts over 6 weeks",
- * "+9.0 pts this week". */
-export function stakeText(alert: WaiverAlert): string {
-  const sign = alert.kind === "rising" ? "+" : "-";
-  if (alert.pointsAtStake < 0.05) {
-    return alert.inSetLineup === true ? "See the Lineup tab" : "No effect on your lineup";
+/** A rising player who adds under 0.1 points over several weeks (his claim comes from the
+ * next few weeks' estimate, which weighs near weeks most). */
+function noHelpOver(alert: WaiverAlert): string {
+  return `Under 0.1 pts over ${alert.weeks} weeks`;
+}
+
+/** What an alert is worth, for the right of its row. */
+export interface Stake {
+  /** "−12.4 pts", or null where it moves nothing. */
+  readonly points: string | null;
+  /** The weeks it counts ("over 6 weeks"), or in words that nothing moves. */
+  readonly span: string;
+}
+
+export function stakeOf(alert: WaiverAlert): Stake {
+  const rising = alert.kind === "rising";
+  if (alert.pointsAtStake >= 0.05) {
+    return {
+      points: `${rising ? "+" : "−"}${alert.pointsAtStake.toFixed(1)} pts`,
+      span: alert.weeks <= 1 ? "this week" : `over ${alert.weeks} weeks`,
+    };
   }
-  const span = alert.weeks <= 1 ? "this week" : `over ${alert.weeks} weeks`;
-  return `${sign}${alert.pointsAtStake.toFixed(1)} pts ${span}`;
+  if (rising) {
+    return { points: null, span: alert.weeks <= 1 ? "No help this week" : noHelpOver(alert) };
+  }
+  return {
+    points: null,
+    span: alert.inSetLineup === true ? "In your lineup" : "No effect on your lineup",
+  };
 }
 
 /** The note on a suggestion that would take the team over a league position limit;
@@ -161,40 +181,36 @@ function sitFirst(alert: WaiverAlert): string {
   return alert.inLineup ? "Bench him." : "Keep him on the bench.";
 }
 
-/** What follows it: a pickup at his position, else the pickups the page lists, else none. */
-function sitRest(
-  alert: WaiverAlert,
-  label: (p: WaiverPlayer) => string,
-  hasMoves: boolean,
-): string {
+/** What follows it: a pickup at his position, else the pickups the page lists, else none.
+ * `listed`: the pickup is a row of its own on the page, so its drop and gain stand there. */
+function sitRest(alert: WaiverAlert, hasMoves: boolean, listed: boolean): string {
   const move = alert.replacement;
-  if (move !== null) {
-    const drop =
-      move.drop !== null
-        ? `, dropping ${label(move.drop)}`
-        : move.toIr
-          ? `, moving ${label(move.toIr)} to IR`
-          : "";
-    const limit = limitText(move.overLimit, move.add);
-    // The same word as the pickup's own row: "claim" only when he can't simply be added.
-    const verb = move.addable === "claim" ? "claim" : "add";
-    return `Best pickup: ${verb} ${label(move.add)}${drop} (+${move.gain.toFixed(1)} pts over the next weeks${nextWeek(move)}).${limit && ` ${limit}`}`;
+  if (move === null) {
+    return hasMoves ? "See the pickups below." : "No free agent is worth a claim right now.";
   }
-  return hasMoves ? "See the pickups below." : "No free agent is worth a claim right now.";
+  if (listed) return `Best pickup: ${move.add.name}.`;
+  const drop =
+    move.drop !== null
+      ? `, dropping ${move.drop.name}`
+      : move.toIr
+        ? `, moving ${move.toIr.name} to IR`
+        : "";
+  const limit = limitText(move.overLimit, move.add);
+  return `Best pickup: ${move.add.name}${drop}, +${move.gain.toFixed(1)} pts over the next weeks${nextWeek(move)}.${limit && ` ${limit}`}`;
 }
 
 /** What to do about it, in a sentence. `benched`: the best lineup shown leaves him out.
- * `hasMoves`: the page lists at least one pickup. */
+ * `hasMoves`: the page lists at least one pickup. `listed`: the pickup for him is one. */
 export function actionText(
   alert: WaiverAlert,
-  label: (p: WaiverPlayer) => string,
   benched = false,
   hasMoves = false,
+  listed = false,
 ): string {
   switch (alert.action) {
     case "replace":
     case "sit":
-      return `${sitFirst(alert)} ${sitRest(alert, label, hasMoves)}`;
+      return `${sitFirst(alert)} ${sitRest(alert, hasMoves, listed)}`;
     case "watch":
       if (alert.bestBall === true) return "Sleeper counts your best lineup by itself.";
       return watchText(alert.inLineup, benched, alert.inSetLineup, alert.inactivesOut);
@@ -203,7 +219,8 @@ export function actionText(
     case "claim": {
       const adds = alert.adds === null ? "" : ` (${alert.adds.toLocaleString("en-US")} adds today)`;
       const limit = limitText(alert.overLimit, alert.player);
-      return `Free in your league and rising fast${adds}: worth a claim.${limit && ` ${limit}`}`;
+      const later = alert.pointsAtStake < 0.05 && alert.weeks <= 1 ? " for later weeks" : "";
+      return `Free in your league and rising fast${adds}: worth a claim${later}.${limit && ` ${limit}`}`;
     }
   }
 }
