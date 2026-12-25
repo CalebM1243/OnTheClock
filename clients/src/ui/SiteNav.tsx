@@ -136,7 +136,7 @@ export const SITE_NAV_CSS = `
 @media ${UPRIGHT} {
   :root[data-known] :is(.ots-header[data-here] .ots-brand, .ots-title[data-said]:not(:has(p)), .ots-title[data-said] h1) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   :root[data-known] .ots-title[data-said] p { margin-top: 0; }
-  :root[data-known] .ots-here { display: block; font: 700 min(var(--ot-text-title), 12vw)/1 var(--ot-font-head); color: var(--ot-text); white-space: nowrap; }
+  :root[data-known] .ots-header:not(:has(~ * .otl-headpick)) .ots-here { display: block; font: 700 min(var(--ot-text-title), 12vw)/1 var(--ot-font-head); color: var(--ot-text); white-space: nowrap; }
 }
 @media ${PHONE} {
   .ot-sitenav { display: none; }

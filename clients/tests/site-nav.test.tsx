@@ -167,8 +167,8 @@ describe("an upright phone's header", () => {
     });
   });
 
-  it("leaves the League page's place to its league, and other pages keep our name", () => {
-    expect(drawn("league", null).here).toBe("");
+  it("says League until a league's own name takes the place, and other pages keep our name", () => {
+    expect(drawn("league", null).here).toBe("League");
     expect(drawn(null, "Get the Chrome extension")).toEqual({ here: null, said: false });
     expect(drawn("guide", null).here).toBeNull();
   });

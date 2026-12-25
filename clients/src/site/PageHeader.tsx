@@ -17,10 +17,10 @@ import { ALL_PAGES, SITE_ACCOUNT, SiteNav, sectionOf, type SitePage } from "../u
 const TITLE_UNSEEN: readonly (SitePage | null)[] = ["board"];
 
 /** What an upright phone's header says beside the mark, in place of our own name, to someone
- * who already uses the app: the section. "" on the League page, whose own button puts the
- * league's name there (league/LeagueChooser.tsx). Null: the page keeps our name. */
+ * who already uses the app: the section. On the League page the button with the league's
+ * name takes its place (league/LeagueChooser.tsx, ui/SiteNav.tsx). Null: the page keeps our
+ * name. */
 export function hereOf(page: SitePage | null): string | null {
-  if (page === "league") return "";
   if (page === "account") return SITE_ACCOUNT.label;
   return page === "guide" ? null : (sectionOf(page)?.label ?? null);
 }
@@ -39,7 +39,7 @@ function TopLine(props: { readonly page: SitePage | null; readonly extra: string
     <header class={`ots-header${props.extra}`} data-here={here === null ? undefined : ""}>
       <p class="ots-logoline">
         <Logo size={24} /> <b class="ots-brand">Handcuff</b>
-        {here !== null && here !== "" && (
+        {here !== null && (
           <span class="ots-here" aria-hidden="true">
             {here}
           </span>
