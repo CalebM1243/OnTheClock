@@ -270,8 +270,10 @@ class SleeperDraftSource:
         self._next_draft_check = 0.0
         self._pending: list[DraftEvent] = []
         self._synced = asyncio.Event()
+        # True once the final picks were read from Sleeper: no feed counts any more.
+        self._finished = False
+        # True once this stream has read the picks in full.
         self._polled = False
-        """True once this stream has read the picks in full."""
         self._slowdown = 1.0
         self._start_slowdown = 1.0
         self._all_read_at = -math.inf
@@ -360,7 +362,7 @@ class SleeperDraftSource:
         if viewer in self._viewers or self._shared:
             return
         self._viewers.add(viewer)
-        if self._shared:
+        if self._shared and not self._finished:
             self._reread = True
             self._synced.clear()
             self._wake.set()
@@ -688,10 +690,9 @@ class SleeperDraftSource:
         self._seen.clear()
         self._unmapped.clear()
         self._stuck.clear()
-        self._empty_polls = 0
-        self._polled = False
+        self._empty_polls, self._polled = 0, False
         self._synced.clear()
-        self._block, self._picks_mark, self._picks_tries = None, None, 0
+        self._finished, self._block, self._picks_mark, self._picks_tries = False, None, None, 0
         self._block_said = (None, None)
         self._checked_moment = 0
         self._doubted, self._claim = False, None
@@ -739,6 +740,7 @@ class SleeperDraftSource:
             if done or not self._reread:
                 self._synced.set()
             if done:
+                self._finished = True
                 return
             if any(isinstance(e, PickMade | PicksInvalidated) for e in events):
                 self._follow_ups.clear()  # the pick a hint was about is in

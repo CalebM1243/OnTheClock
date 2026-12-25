@@ -46,12 +46,15 @@ from ontheclock.accounts import (
     AccountStore,
     SignInRefusedError,
     looks_like_session,
+    normal_email,
 )
+from ontheclock.alerts_push.store import PushStore
 from ontheclock.api.security import (
     ClientRateLimit,
     bearer,
     client_address,
     cookie_session,
+    request_address,
     same_origin,
 )
 from ontheclock.domain.models import DomainModel
@@ -174,11 +177,13 @@ def start(
         )
     if client == "extension":
         try:
-            url = signin.start_extension(redirect_uri or "", code_challenge or "", state or "")
+            url = signin.start_extension(
+                redirect_uri or "", code_challenge or "", state or "", request_address(request)
+            )
         except SignInError as exc:
             return _message_page("Sign-in refused", str(exc), status=400, again=False)
         return RedirectResponse(url, status_code=302)
-    url, binding = signin.start_web(next_path)
+    url, binding = signin.start_web(next_path, request_address(request))
     response = RedirectResponse(url, status_code=302)
     _set_cookie(response, FLOW_COOKIE, binding, int(FLOW_SECONDS))
     return response
@@ -384,6 +389,33 @@ def signout(request: Request) -> Response:
     return response
 
 
+class SignedOutElsewhere(DomainModel):
+    sessions_ended: int
+    phones_removed: int
+
+
+@router.post("/auth/signout-others", response_model=SignedOutElsewhere)
+async def signout_others(request: Request) -> SignedOutElsewhere:
+    """Sign out everywhere else: ends the account's other sessions and turns its phone
+    alerts off. The session that asks stays signed in."""
+    store = _store(request)
+    token = bearer(request) or cookie_session(request)
+    if cookie_session(request) is not None and not same_origin(request):
+        raise HTTPException(status_code=403, detail="not from this site")
+    account = _session_account(request, token)
+    if store is None or token is None or account is None:
+        raise HTTPException(status_code=401, detail="sign in first")
+    ended = await asyncio.to_thread(store.end_other_sessions, account.id, token)
+    removed = await asyncio.to_thread(_remove_phones, request, account.id)
+    return SignedOutElsewhere(sessions_ended=ended, phones_removed=removed)
+
+
+def _remove_phones(request: Request, account_id: int) -> int:
+    """Take every phone of the account off alerts (none when alerts are not set up)."""
+    held: PushStore | None = getattr(request.app.state, "alerts_store", None)
+    return 0 if held is None else held.remove_all(account_id)
+
+
 # ------------------------------------------------------------- the admin page
 
 
@@ -579,8 +611,12 @@ async def admin_disallow(request: Request) -> Response:
     if isinstance(checked, Response):
         return checked
     store, fields = checked
+    email = fields.get("email", "")
     try:
-        ended = await asyncio.to_thread(store.disallow_email, fields.get("email", ""))
+        account_id = await asyncio.to_thread(store.id_with_email, email)
+        ended = await asyncio.to_thread(store.disallow_email, email)
+        if account_id is not None and normal_email(email) not in store.always_allowed:
+            await asyncio.to_thread(_remove_phones, request, account_id)
     except AccountError as exc:
         return _back(str(exc), fields)
     return _back(f"Removed. {ended} sign-in(s) ended.", fields)
@@ -592,8 +628,12 @@ async def admin_signout(request: Request) -> Response:
     if isinstance(checked, Response):
         return checked
     store, fields = checked
+    name = fields.get("name", "")
     try:
-        ended = await asyncio.to_thread(store.end_sessions, fields.get("name", ""))
+        ended = await asyncio.to_thread(store.end_sessions, name)
+        account_id = await asyncio.to_thread(store.id_named, name)
+        if account_id is not None:
+            await asyncio.to_thread(_remove_phones, request, account_id)
     except AccountError as exc:
         return _back(str(exc), fields)
     return _back(f"Signed out of {ended} place(s).", fields)

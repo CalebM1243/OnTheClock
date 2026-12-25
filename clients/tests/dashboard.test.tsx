@@ -584,8 +584,8 @@ describe("signing in", () => {
     const signOut = vi.fn(() => Promise.resolve());
     signedIn({ google: true, signedIn: true, email: "friend@example.com" }, { signOut });
     fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
-    expect(signOut).toHaveBeenCalledOnce();
     expect(await screen.findByRole("link", { name: "Sign in with Google" })).toBeTruthy();
+    expect(signOut).toHaveBeenCalledOnce();
   });
 
   it("clears the saved setup on sign out", async () => {

@@ -37,7 +37,7 @@ import re
 import secrets
 import threading
 import time
-from collections import OrderedDict
+from collections import Counter, OrderedDict
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
@@ -57,8 +57,11 @@ FLOW_SECONDS = 600.0
 """How long a started sign-in may take at Google."""
 HANDOFF_SECONDS = 120.0
 """How long the extension has to trade its one-use code for a session."""
-MAX_PENDING = 2000
-"""Sign-ins (and codes) waiting at once; past this the oldest are dropped."""
+PENDING_PER_ADDRESS = 100
+"""Sign-ins one place (:func:`ontheclock.addresses.address_block`) may have started and not
+finished."""
+MAX_PENDING = 10_000
+"""Sign-ins (and codes) waiting at once."""
 GOOGLE_TIMEOUT_SECONDS = 10.0
 CLOCK_SKEW_SECONDS = 300
 EXTENSION_REDIRECT = re.compile(r"^https://([a-p]{32})\.chromiumapp\.org/[A-Za-z0-9/_-]{0,64}$")
@@ -95,6 +98,8 @@ class Flow:
     """The extension's own PKCE challenge."""
     client_state: str | None = None
     """The extension's own state, sent back to it unchanged."""
+    address: str = ""
+    """The place that started it (empty: not known)."""
 
     @property
     def for_extension(self) -> bool:
@@ -157,6 +162,7 @@ class SignIn:
         self._transport = transport
         self._lock = threading.Lock()
         self._flows: OrderedDict[str, Flow] = OrderedDict()
+        self._by_place: Counter[str] = Counter()
         self._handoffs: OrderedDict[str, _Handoff] = OrderedDict()
 
     @property
@@ -165,33 +171,44 @@ class SignIn:
 
     # ------------------------------------------------------------------ starting
 
-    def start_web(self, next_path: str | None) -> tuple[str, str]:
+    def start_web(self, next_path: str | None, address: str = "") -> tuple[str, str]:
         """A browser sign-in: Google's address to send it to, and the value of the
         flow cookie to set on it."""
         binding = secrets.token_urlsafe(32)
-        url = self._start(next_path=safe_next(next_path), binding=_digest(binding))
+        url = self._start(address, next_path=safe_next(next_path), binding=_digest(binding))
         return url, binding
 
-    def start_extension(self, redirect: str, challenge: str, client_state: str) -> str:
+    def start_extension(
+        self, redirect: str, challenge: str, client_state: str, address: str = ""
+    ) -> str:
         """An extension sign-in: Google's address for ``launchWebAuthFlow``."""
         match = EXTENSION_REDIRECT.match(redirect)
         if match is None or match.group(1) not in self.extension_ids:
             raise SignInError("This extension is not allowed to sign in to this server.")
         if not PKCE_CHALLENGE.match(challenge) or not CLIENT_STATE.match(client_state):
             raise SignInError("The extension's sign-in request was malformed.")
-        return self._start(redirect=redirect, challenge=challenge, client_state=client_state)
+        return self._start(
+            redirect=redirect, challenge=challenge, client_state=client_state, address=address
+        )
 
-    def _start(self, **flow: Any) -> str:
+    def _start(self, address: str = "", **flow: Any) -> str:
         state = secrets.token_urlsafe(32)
         verifier = secrets.token_urlsafe(48)
         nonce = secrets.token_urlsafe(24)
         with self._lock:
             self._prune()
+            if address and self._by_place[address] >= PENDING_PER_ADDRESS:
+                self._forget(self._oldest_of(address))
             self._flows[state] = Flow(
-                verifier=verifier, nonce=nonce, started=self._monotonic(), **flow
+                verifier=verifier,
+                nonce=nonce,
+                started=self._monotonic(),
+                address=address,
+                **flow,
             )
+            self._by_place[address] += 1
             while len(self._flows) > MAX_PENDING:
-                self._flows.popitem(last=False)
+                self._forget(self._oldest_of(self._by_place.most_common(1)[0][0]))
         query = {
             "client_id": self.client_id,
             "redirect_uri": self.redirect_uri,
@@ -205,10 +222,21 @@ class SignIn:
         }
         return f"{GOOGLE_AUTH_URL}?{urlencode(query)}"
 
+    def _oldest_of(self, address: str) -> str:
+        return next(state for state, flow in self._flows.items() if flow.address == address)
+
+    def _forget(self, state: str) -> Flow | None:
+        flow = self._flows.pop(state, None)
+        if flow is not None:
+            self._by_place[flow.address] -= 1
+            if self._by_place[flow.address] <= 0:
+                del self._by_place[flow.address]
+        return flow
+
     def _prune(self) -> None:
         now = self._monotonic()
         while self._flows and now - next(iter(self._flows.values())).started >= FLOW_SECONDS:
-            self._flows.popitem(last=False)
+            self._forget(next(iter(self._flows)))
         while (
             self._handoffs and now - next(iter(self._handoffs.values())).started >= HANDOFF_SECONDS
         ):
@@ -223,7 +251,7 @@ class SignIn:
             raise SignInError("This sign-in link is not valid. Start again.")
         with self._lock:
             self._prune()
-            flow = self._flows.pop(state, None)
+            flow = self._forget(state)
         if flow is None:
             raise SignInError("This sign-in has expired or was already used. Start again.")
         if not flow.for_extension and (
