@@ -21,7 +21,7 @@ from ontheclock.adapters.errors import NotFoundError, UnexpectedPayloadError
 from ontheclock.adapters.sleeper import SleeperClient
 from ontheclock.adapters.sleeper.seasons import finished_week, obj
 from ontheclock.adapters.sleeper.team_names import read_team_names
-from ontheclock.adapters.sleeper.weeks import read_week
+from ontheclock.adapters.sleeper.weeks import read_week, with_set_scores
 from ontheclock.rivalry.compute import Game
 
 MAX_SEASONS = 6
@@ -91,7 +91,7 @@ def games_of_week(
     """The games of one week: two teams sharing a ``matchup_id``, both scored.
     Returns them and how many were left out because a team has no current number."""
     groups: dict[int, list[tuple[int, float]]] = {}
-    for raw in matchups if isinstance(matchups, list) else []:
+    for raw in with_set_scores(matchups) if isinstance(matchups, list) else []:
         entry = obj(raw)
         rid, group, points = (
             _whole(entry.get("roster_id")),

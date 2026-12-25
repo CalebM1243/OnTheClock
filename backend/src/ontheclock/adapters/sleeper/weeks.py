@@ -46,6 +46,20 @@ def week_is_over(league: Mapping[str, Any], state: Mapping[str, Any] | None, wee
     return week < current
 
 
+def with_set_scores(rows: list[Any]) -> list[Any]:
+    """A week's ``matchups`` with ``points`` replaced by ``custom_points`` where the
+    commissioner set a team's score (Sleeper leaves the old ``points`` in place). A new
+    list: the rows as read may be a kept payload."""
+    out = []
+    for row in rows:
+        score = row.get("custom_points") if isinstance(row, Mapping) else None
+        # The bounds also leave out NaN and infinity.
+        if isinstance(score, int | float) and not isinstance(score, bool) and -1e9 < score < 1e9:
+            row = {**row, "points": score}
+        out.append(row)
+    return out
+
+
 async def read_week(
     client: SleeperClient,
     league_id: str,

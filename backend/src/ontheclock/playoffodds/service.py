@@ -20,7 +20,7 @@ from ontheclock.adapters.errors import (
 from ontheclock.adapters.sleeper import SleeperClient
 from ontheclock.adapters.sleeper.seasons import obj, to_league_season
 from ontheclock.adapters.sleeper.team_names import read_team_names
-from ontheclock.adapters.sleeper.weeks import read_week
+from ontheclock.adapters.sleeper.weeks import read_week, with_set_scores
 from ontheclock.playoffodds.convert import NotASeasonError, games_of
 from ontheclock.playoffodds.lineup_basis import TeamLine, fill_all, lineup_forecast
 from ontheclock.playoffodds.title import BASIS_LINEUP, BracketReport, bracket_report, parse_bracket
@@ -249,7 +249,7 @@ class OddsService:
                 continue  # a playoff week the platform doesn't list: not played
             if not isinstance(matchups, list):
                 raise UnexpectedPayloadError("a week is not a list")
-            weeks[number] = (matchups, [])
+            weeks[number] = (with_set_scores(matchups), [])
         try:
             # The season is built from the weeks as read above, so text ("3") means the
             # same to the matchup reads and to the odds.

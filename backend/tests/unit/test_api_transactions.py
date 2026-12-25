@@ -433,3 +433,21 @@ def test_the_card_rounds_totals_to_tenths_and_rates_to_thousandths() -> None:
     assert (regret["regret"], regret["actual"], regret["best"]) == (2.3, 10.0, 12.4)
     week = regret["weeks"][0]
     assert (week["regret"], week["actual"], week["best"]) == (2.3, 10.0, 12.4)
+
+
+@pytest.mark.parametrize(("finished", "weeks"), [(2, [1, 2]), (0, None)])
+def test_the_espn_week_being_played_is_not_in_the_luck_table(
+    finished: int, weeks: list[int] | None
+) -> None:
+    # The history holds weeks 1 and 2; ESPN lists the next week's score so far too. With
+    # no finished game at all there is no table, and no error.
+    games = [
+        {"week": w, "home": 1, "away": 2, "homeScore": 12.0, "awayScore": 45.0}
+        for w in [*range(1, finished + 1), 3]
+    ]
+    with _api() as api:
+        url = "/api/v1/espn/leagues/555/transactions"
+        response = api.post(url, json=_history() | {"games": games, "regularWeeks": 14})
+        assert response.status_code == 200, response.text
+        luck = response.json()["luck"]
+        assert (None if luck is None else luck["weeks"]) == weeks
