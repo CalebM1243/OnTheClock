@@ -328,7 +328,10 @@ async function main() {
         );
 
         // The phone loses its network on the clock: the panel says so within 2 s, not
-        // after the 15 s of silence, and says it again as "now" once it is back.
+        // after the 15 s of silence, and says it again as "now" once it is back. The
+        // clock is shown from the board, before the advice has arrived: wait for the
+        // advice too, or there is nothing on the card to age.
+        await page.getByLabel("Best pick now").waitFor();
         await context.setOffline(true);
         const lost = Date.now();
         await page
