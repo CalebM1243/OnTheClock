@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import ast
 import re
-from datetime import date
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -18,9 +18,10 @@ import pytest
 from fastapi.testclient import TestClient
 
 from ontheclock import main
-from ontheclock.accounts import AccountStore
-from ontheclock.api.security import Caller, caller_is_owner
+from ontheclock.accounts import Account, AccountStore
+from ontheclock.api.security import Caller, Gate
 from ontheclock.config import Settings
+from ontheclock.features import EXPERT_MIX
 from ontheclock.main import create_app
 from ontheclock.sessions import advice as advice_module
 from ontheclock.sessions import findings as findings_module
@@ -127,16 +128,22 @@ def test_open_sign_up_with_the_ranks_for_everyone_does_not_start(
 
 
 def test_the_owner_is_the_shared_token_or_an_admin_account() -> None:
-    admins = frozenset({BOSS})
+    settings = Settings(_env_file=None, admin_emails=BOSS)
+    features = Gate(settings, None).features
 
-    class Account:
-        def __init__(self, email: str) -> None:
-            self.email = email
+    def account(number: int, email: str) -> Caller:
+        made = Account(
+            number, f"a{number}", "otc_xxxx", datetime(2026, 1, 1, tzinfo=UTC), email=email
+        )
+        return Caller(f"account:{number}", made)
 
-    assert caller_is_owner(Caller("1.2.3.4"), admins)
-    assert caller_is_owner(Caller("account:1", Account(BOSS)), admins)  # type: ignore[arg-type]
-    assert not caller_is_owner(Caller("account:2", Account(FRIEND)), admins)  # type: ignore[arg-type]
-    assert not caller_is_owner(Caller("account:2", Account(FRIEND)), frozenset())  # type: ignore[arg-type]
+    assert features.on_for_caller(Caller("1.2.3.4"), EXPERT_MIX)
+    assert features.on_for_caller(account(1, BOSS), EXPERT_MIX)
+    assert not features.on_for_caller(account(2, FRIEND), EXPERT_MIX)
+    nobody = Gate(Settings(_env_file=None), None).features
+    assert not nobody.on_for_caller(account(2, FRIEND), EXPERT_MIX)
+    off = Gate(Settings(_env_file=None, admin_emails=BOSS, features="expert_mix=off"), None)
+    assert not off.features.on_for_caller(Caller("1.2.3.4"), EXPERT_MIX)  # the kill switch
 
 
 # --- the service ---------------------------------------------------------------------
@@ -150,7 +157,6 @@ async def test_in_owner_mode_the_owner_is_mixed_and_everyone_else_is_not_whoever
         ranks.latest()
         await ranks.settled()
         advice = service(ExpertMix(ranks))
-        advice.experts_for = "owner"
         asked = [True, False] if owner_first else [False, True]
         got = {who: await advice.inputs(Followed().session, owner=who) for who in asked}
         assert points(got[True].payload.rows) == pytest.approx(MIXED)
@@ -163,15 +169,15 @@ async def test_in_owner_mode_the_owner_is_mixed_and_everyone_else_is_not_whoever
         await advice.close()
 
 
-async def test_for_all_everyone_is_mixed_and_the_owner_flag_changes_nothing() -> None:
+async def test_only_the_owner_is_ever_mixed_whatever_the_setting_word() -> None:
     ranks = source([rankings(ORDER)])
     ranks.latest()
     await ranks.settled()
     advice = service(ExpertMix(ranks))
-    assert advice.experts_for == "all"
-    for who in (True, False):
-        inputs = await advice.inputs(Followed().session, owner=who)
-        assert points(inputs.payload.rows) == pytest.approx(MIXED)
+    assert points((await advice.inputs(Followed().session, owner=True)).payload.rows) == (
+        pytest.approx(MIXED)
+    )
+    assert points((await advice.inputs(Followed().session, owner=False)).payload.rows) == RAW
     await advice.close()
 
 
@@ -192,7 +198,10 @@ def accounts_and_keys(tmp_path: Path) -> tuple[Path, str, str]:
 
 
 def owner_api(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, models_dir: Path | None = None
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    models_dir: Path | None = None,
+    consensus: str = "owner",
 ) -> tuple[TestClient, dict[str, str], dict[str, str]]:
     """A server with ``owner`` on and the mix made up (every mix has the marker stamp)."""
     from ontheclock.sessions.consensus import ExpertRanksUsed, Mixed
@@ -212,14 +221,16 @@ def owner_api(
         api_requests_per_minute=100_000,
         sleeper_retry_backoff_seconds=0,
         advice_projections="sleeper",
-        advice_consensus="owner",
+        advice_consensus=consensus,  # type: ignore[arg-type]
         **({} if models_dir is None else {"models_dir": models_dir, "prediction_runs": 100}),  # type: ignore[arg-type]
     )
     client = TestClient(create_app(settings, polling=FAST))
     return client, {"Authorization": f"Bearer {boss}"}, {"Authorization": f"Bearer {friend}"}
 
 
+@pytest.mark.parametrize("word", ["owner", "all"])
 def test_advice_report_sheet_and_channel_give_the_mix_to_the_owner_only(
+    word: str,
     fake_sleeper: FakeSleeperAPI,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -227,7 +238,7 @@ def test_advice_report_sheet_and_channel_give_the_mix_to_the_owner_only(
 ) -> None:
     fake_sleeper.load_scenario("league_snake_3rr")
     serve_projections(fake_sleeper)
-    client, boss, friend = owner_api(tmp_path, monkeypatch, models_dir)
+    client, boss, friend = owner_api(tmp_path, monkeypatch, models_dir, word)
     sheet = f"/api/v1/sleeper/drafts/{LIVE_ID}/sheet"
     with client as api:
         for _ in range(2):  # whoever asks first, and again
@@ -380,3 +391,10 @@ def calls_missing_the_caller() -> list[str]:
 
 def test_every_way_into_a_drafts_advice_says_who_is_asking() -> None:
     assert calls_missing_the_caller() == []
+
+
+def test_the_expert_mix_switch_off_stops_the_mix_for_everyone() -> None:
+    on = Settings(_env_file=None, advice_consensus="all")
+    assert main._expert_mix(on) is not None
+    off = Settings(_env_file=None, advice_consensus="all", features="expert_mix=off")
+    assert main._expert_mix(off) is None

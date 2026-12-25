@@ -59,6 +59,7 @@ async def test_each_refusal_has_its_status(
 
     monkeypatch.setattr(sheet_api, "make_sheet", make_sheet)
     monkeypatch.setattr(sheet_api, "client_address", lambda _request: "c")
+    monkeypatch.setattr(sheet_api, "feature_on", lambda _request, _name: False)
     request = Request({"type": "http", "headers": []})
     with pytest.raises(HTTPException) as refused:
         await sheet_api._sheet(request, None, None, None, "m1")  # type: ignore[arg-type]

@@ -133,15 +133,17 @@ def test_each_route_gives_owner_only_to_the_operator_and_never_with_the_switch_o
 
 
 def test_no_route_hands_a_service_a_fixed_owner() -> None:
-    """In the lineup, trades and waivers routes ``owner=`` is the stand-in switch's answer,
-    so a route added later that writes ``owner=True`` fails here too."""
+    """In these routes ``owner=`` is a feature switch's answer (the stand-in's or the
+    expert mix's), so a route added later that writes ``owner=True`` fails here too."""
     problems: list[str] = []
     # (practice.py's ``owner=`` is whose draft it is: another meaning.)
-    for name in ("lineup", "trades", "waivers"):
+    for name in ("lineup", "trades", "waivers", "sleeper", "sheet"):
         path = SRC / "api" / f"{name}.py"
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             if not isinstance(node, ast.Call):
                 continue
+            if isinstance(node.func, ast.Attribute) and node.func.attr == "open":
+                continue  # hub.open(owner=...): whose draft it is, another meaning
             for keyword in node.keywords:
                 if keyword.arg != "owner":
                     continue
@@ -152,9 +154,9 @@ def test_no_route_hands_a_service_a_fixed_owner() -> None:
                     and value.func.id == "feature_on"
                     and len(value.args) == 2
                     and isinstance(value.args[1], ast.Name)
-                    and value.args[1].id == "STAND_IN"
+                    and value.args[1].id in ("STAND_IN", "EXPERT_MIX")
                 )
                 passes_on = isinstance(value, ast.Name) and value.id == "owner"  # a helper's own
                 if not (asks or passes_on):
                     problems.append(f"{path.name}:{node.lineno}")
-    assert not problems, f"owner= must be feature_on(request, STAND_IN): {problems}"
+    assert not problems, f"owner= must be feature_on(request, STAND_IN or EXPERT_MIX): {problems}"
