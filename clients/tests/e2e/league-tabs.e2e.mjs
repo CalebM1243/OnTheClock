@@ -131,7 +131,7 @@ async function top(browser, base, scheme) {
     const top = await page.evaluate(() => {
         const box = (el) => el.getBoundingClientRect();
         const pick = document.querySelector(".otl-headpick");
-        const ours = box(document.querySelector(".ots-header .ots-brand")).width;
+        const ours = box(document.querySelector(".ots-header .ot-brand-name")).width;
         const gap = box(pick).left - box(document.querySelector(".ots-header svg")).right;
         return { ours, gap, name: pick.querySelector("span").dataset.name };
     });
