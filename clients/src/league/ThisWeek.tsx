@@ -18,6 +18,7 @@ import { RAIN_RETRY_MS, ReadAt } from "./Lineup";
 import { loadLineup, type LoadedLineup } from "./lineup-load";
 import { Loading } from "./Loading";
 import { Freshness, useLiveRead, type Fresh, type LiveRead } from "./keep-current";
+import { isOld } from "./age";
 import { ageText, loadAdvice, loadChoice, loadEspnAdvice, type Failure, type Loaded } from "./load";
 import { NoLeague, useChosenLeague } from "./Moves";
 import { NeedsKey } from "./NeedsKey";
@@ -448,7 +449,17 @@ export function ThisWeekView(props: {
   const best = w.mine !== null && w.mine.best.length > 0 ? w.mine : null;
   return (
     <div class="otl-weekpage" data-wide={best !== null}>
-      {w.mine !== null && <MatchupCard lineup={w.mine} changes={w.changes} />}
+      {w.mine !== null && (
+        <MatchupCard
+          lineup={w.mine}
+          changes={w.changes}
+          aside={
+            isOld(w.mine.projectionsAt, props.now) ? (
+              <span class="otl-note">Projections {ageText(w.mine.projectionsAt, props.now)}</span>
+            ) : null
+          }
+        />
+      )}
       <div class="otl-weekmain">
         <section class="ots-card otl-week" aria-labelledby="otl-week-title">
           <Head week={w.week} mine={w.mine} />

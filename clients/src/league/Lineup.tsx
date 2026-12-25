@@ -468,22 +468,6 @@ function MatchupNotes(props: { readonly lineup: LineupOut }): JSX.Element | null
   );
 }
 
-/** What their gaps would do to your chance, "" when nobody has one. */
-function gapText(lineup: LineupOut): string {
-  const todo = lineup.holes.length + lineup.changes.length > 0;
-  const with_ = todo ? "these changes" : "the best lineup below";
-  const { survive } = lineup;
-  if (survive) {
-    return survive.teamsLeft < 2 || survive.chanceIfTheyFix === null
-      ? ""
-      : `Some teams have gaps in their lineups. If they fill them, your chance with ${with_} is ${chance(survive.chanceIfTheyFix)}.`;
-  }
-  if (lineup.oddsSet === null || lineup.oddsBest === null || lineup.oddsIfTheyFix === null) {
-    return "";
-  }
-  return `Their lineup has a gap. If they fill it, your chance with ${with_} is ${chance(lineup.oddsIfTheyFix)}.`;
-}
-
 /** The matchup first, with what games have begun to say. */
 function Matchup(props: {
   readonly aside: JSX.Element | null;
@@ -539,7 +523,6 @@ function AboutLineup(props: {
 }): JSX.Element {
   const { lineup } = props;
   const source = weeklySourceText(lineup.weeklySource);
-  const gap = gapText(lineup);
   return (
     <About age={ageText(lineup.projectionsAt, props.now)}>
       <p>
@@ -550,8 +533,6 @@ function AboutLineup(props: {
       <Sure lineup={lineup} lateBid={null} platform={props.platform} always />
       <ReadAt lineup={lineup} platform={props.platform} />
       {source !== "" && <p>{source}</p>}
-      {gap !== "" && <p>{gap}</p>}
-      {lineup.closeCalls.length === 0 && noRiskText(lineup) !== null && <p>{noRiskText(lineup)}</p>}
       {lineup.changes.length > 1 && lineup.changes.some((swap) => swap.moves.length > 0) && (
         <p>Each change is worked out on its own. The lineup below shows where everyone ends up.</p>
       )}

@@ -18,8 +18,10 @@ export function ThemeSwitch({ idPrefix }: { readonly idPrefix: string }): JSX.El
     return onChoice(setLocal);
   }, []);
   return (
-    <fieldset class="ot-theme" role="radiogroup">
-      <legend>Colors</legend>
+    <div class="ot-theme" role="radiogroup" aria-labelledby={`${idPrefix}-colors-label`}>
+      <span class="ot-theme-label" id={`${idPrefix}-colors-label`}>
+        Colors
+      </span>
       {THEME_CHOICES.map((option) => (
         <label key={option.value} class="ot-theme-opt">
           <input
@@ -32,7 +34,7 @@ export function ThemeSwitch({ idPrefix }: { readonly idPrefix: string }): JSX.El
           <span>{option.label}</span>
         </label>
       ))}
-    </fieldset>
+    </div>
   );
 }
 
@@ -86,8 +88,8 @@ export function ThemeToggle(): JSX.Element {
 /** Styles for the switch; added to the menu's own (SITE_NAV_CSS). The radios are hidden
  * visually but stay in the tab order, and the chosen label has the filled look. */
 export const THEME_SWITCH_CSS = `
-.ot-theme { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--ot-space-1, 4px) var(--ot-space-2, 8px); margin: 0; padding: 0; border: 0; min-width: 0; }
-.ot-theme legend { float: left; padding: 0; margin-right: var(--ot-space-2, 8px); font-size: var(--ot-text-sm); color: var(--ot-muted); }
+.ot-theme { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--ot-space-3, 12px); min-width: 0; }
+.ot-theme-label { font-size: var(--ot-text-sm); color: var(--ot-muted); }
 .ot-theme-opt { position: relative; display: inline-flex; }
 .ot-theme-opt input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .ot-theme-opt span { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; padding: 0 12px; box-sizing: border-box; border-radius: var(--ot-radius-pill, 999px); border: 1px solid var(--ot-line); color: var(--ot-text-2); font-size: var(--ot-text-sm); font-weight: 600; white-space: nowrap; }
@@ -97,9 +99,11 @@ export const THEME_SWITCH_CSS = `
 .ot-theme-toggle:hover { color: var(--ot-text); background: var(--ot-raised); }
 .ot-theme-toggle:focus-visible { outline: 2px solid var(--ot-focus); outline-offset: -2px; }
 .ot-theme-menu { display: none; }
-.ot-theme-foot { display: flex; justify-content: center; width: 100%; margin-bottom: var(--ot-space-2, 8px); }
+.ot-theme-foot { display: flex; justify-content: center; width: 100%; margin-bottom: var(--ot-space-3, 12px); }
 @media (max-width: 720px) {
-  .ot-theme-menu { display: block; padding: var(--ot-space-3, 12px) 12px 0; }
+  .ot-theme-menu { display: block; margin-top: var(--ot-space-2, 8px); padding: var(--ot-space-3, 12px) 12px var(--ot-space-1, 4px); border-top: 1px solid var(--ot-line); }
+  .ot-theme-menu .ot-theme { display: flex; justify-content: flex-start; }
+  .ot-theme-menu .ot-theme-label { flex-basis: 100%; }
   .ot-theme-foot { display: none; }
   .ot-theme-toggle { display: none; }
 }

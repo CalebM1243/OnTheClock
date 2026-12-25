@@ -122,7 +122,7 @@ export const SITE_NAV_CSS = `
 @media (max-width: 720px) {
   .ot-sitenav { display: contents; }
   .ot-sitenav button.ot-sitenav-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: auto; height: auto; min-height: 44px; min-width: 44px; padding: 0 14px; margin-left: auto; align-self: center; border: 1px solid var(--ot-line-strong, #3a4552); border-radius: var(--ot-radius-md); background: var(--ot-raised, #33251f); color: var(--ot-text, #f8f1e6); font: inherit; font-weight: 600; cursor: pointer; }
-  .ot-sitenav-list { display: none; flex-basis: 100%; flex-direction: column; flex-wrap: nowrap; gap: 2px; }
+  .ot-sitenav-list { display: none; flex-basis: 100%; flex-direction: column; flex-wrap: nowrap; gap: var(--ot-space-2, 8px); }
   .ot-sitenav-list.is-open { display: flex; }
   .ot-sitenav-list a { min-height: 44px; padding: 0 12px; }
   .ot-sitenav-list a.ot-sitenav-account { margin: 6px 0 0; border-top: 1px solid var(--ot-line); border-radius: 0 0 var(--ot-radius-md) var(--ot-radius-md); }
