@@ -24,8 +24,10 @@ Read-only: it can't change a lineup, claim a player or touch a league. Tools (al
 | `season_outlook` | Power ranking with ratings, plus playoff and title chances (the ranking still comes when the odds are not available) | "How does my season look?" |
 | `opponents` | The other managers' drafting habits where known, and my head-to-head record against each | "What are the other managers like?" |
 | `recent_moves` | The latest trades and pickups (14 days by default, at most 20) and who came out ahead | "What trades happened lately?" |
+| `compare_swap` | Adding one named player and dropping another (or the best drop): points gained this week and over the weeks the Waivers page counts, priced the way the page prices a move; whether the league allows it and why not; who has him; the better drop | "Is Bravo for Alpha worth it?" |
+| `player_outlook` | One named player: position, team, injury, who has him or free, expected points this week and in later weeks, and where each number comes from | "What do you expect from Bravo?" |
 
-Each of these takes an optional `league` (name or id; not needed with one league; with
+`compare_swap` and `player_outlook` take player names (an id is not needed); a name that fits two players brings both back to choose from, never a guess. Each of these takes an optional `league` (name or id; not needed with one league; with
 several and none named, or a name that fits two, the choices come back instead of a
 guess) and an optional `sleeper_username`. Each answer names its week and is cut to
 12,000 characters at a whole item, saying what was left out. ESPN answers say when the

@@ -35,6 +35,7 @@ ESPN_STALE_SECONDS = 3 * 3600.0
 """An ESPN read older than this is said to be old (the extension reads again every 30
 minutes while ESPN is open, 15 on game days)."""
 LINEUP_NOTES = 6
+MAX_CHOICES = 8
 
 LeagueArg = Annotated[
     str | None,
@@ -142,12 +143,18 @@ def _problem(status: int, detail: str | None) -> str:
 
 
 async def fetch(
-    ctx: Context, picked: Picked, tail: str, *, required: bool = True
+    ctx: Context,
+    picked: Picked,
+    tail: str,
+    *,
+    required: bool = True,
+    asked: dict[str, str] | None = None,
 ) -> tuple[Answer, str | None]:
     """One route of the league. A refusal is a tool error (when ``required``) or comes
-    back with a plain sentence for the caller to word."""
+    back with a plain sentence for the caller to word. ``asked``: the route's own query
+    (a named player), sent with the Sleeper username."""
     path = f"/api/v1/{picked.platform}/leagues/{picked.league_id}/{tail}"
-    query: dict[str, str | int] = {}
+    query: dict[str, str | int] = dict(asked or {})
     if picked.user is not None:
         query["user"] = picked.user
     answer = await call_api(ctx.app, picked.account, "GET", path, query=query)
@@ -607,6 +614,95 @@ async def _recent_moves(ctx: Context, picked: Picked, days: Any) -> dict[str, An
     return package(picked, latest, {"moves": out}, ("moves",), notes)
 
 
+def _choices(answer: Answer) -> list[dict[str, Any]] | None:
+    """The players a name fits, from a route's 422 (``None``: it is not that answer)."""
+    detail = answer.data.get("detail") if isinstance(answer.data, dict) else None
+    rows = detail.get("choices") if isinstance(detail, dict) else None
+    if answer.status != 422 or not isinstance(rows, list):
+        return None
+    return [player(r) for r in rows[:MAX_CHOICES] if isinstance(r, dict) and r.get("name")]
+
+
+async def _named(
+    ctx: Context, picked: Picked, tail: str, asked: dict[str, str]
+) -> tuple[Answer | None, dict[str, Any] | None]:
+    """A route that takes player names: its answer, or (a name that fits several players)
+    the ``choose_a_player`` reply to give back instead."""
+    answer, problem = await fetch(ctx, picked, tail, required=False, asked=asked)
+    if problem is None:
+        return answer, None
+    choices = _choices(answer)
+    if choices is None:
+        raise ToolError(problem)
+    return None, {
+        "message": "A name fits more than one player. Ask again with the full name, "
+        "or with the team and position, of one of these:",
+        "choose_a_player": choices,
+    }
+
+
+def _weeks(rows: object) -> list[dict[str, Any]]:
+    return [
+        {"week": r.get("week"), "points": _num(r.get("points"))}
+        for r in _rows(rows)
+        if isinstance(r.get("week"), int)
+    ]
+
+
+async def _compare_swap(ctx: Context, picked: Picked, add: str, drop: str | None) -> dict[str, Any]:
+    asked = {"add": clean(add, 80)}
+    if drop:
+        asked["drop"] = clean(drop, 80)
+    answer, choose = await _named(ctx, picked, "swap", asked)
+    if choose is not None or answer is None:
+        return choose or {}
+    d: dict[str, Any] = answer.data
+    added = d.get("add")
+    data: dict[str, Any] = {
+        "allowed": bool(d.get("allowed")),
+        "reasons": [clean(r, 300) for r in d.get("reasons") or []][:4],
+        "add": player(added, projected=_num((added or {}).get("projected"))),
+        "drop": player(d.get("drop")) or None,
+        "drop_was_picked_for_you": bool(d.get("dropChosen")),
+        "points_gained": _num(d.get("gain")),
+        "points_gained_this_week": _num(d.get("gainThisWeek")),
+        "weeks_counted": _num(d.get("weeks")),
+        "worth_a_move": d.get("clearsFloor") if isinstance(d.get("clearsFloor"), bool) else None,
+        "nobody_has_him": bool(d.get("free")),
+        "owned_by": clean(d.get("owner") or "", 60) or None,
+        "can_be_added": d.get("addable"),
+        "best_drop": player(d.get("bestDrop"), points_gained=_num(d.get("bestDropGain"))) or None,
+        "goes_to_injured_reserve": player(d.get("toIr")) or None,
+        "over_the_position_limit_by": _num(d.get("overLimit")),
+        "this_week_numbers_from": clean(d.get("thisWeekSource") or "", 200) or None,
+        "later_weeks_numbers_from": clean(d.get("laterWeeksSource") or "", 200) or None,
+        "projections_at": d.get("projectionsAt"),
+    }
+    notes = [clean(n, 300) for n in d.get("notes") or []][:5]
+    return package(picked, d.get("week"), data, ("reasons",), notes)
+
+
+async def _player_outlook(ctx: Context, picked: Picked, name: str) -> dict[str, Any]:
+    answer, choose = await _named(ctx, picked, "player", {"name": clean(name, 80)})
+    if choose is not None or answer is None:
+        return choose or {}
+    d: dict[str, Any] = answer.data
+    who = d.get("player")
+    data: dict[str, Any] = {
+        "player": player(who, projected_this_week=_num((who or {}).get("projected"))),
+        "status": d.get("status") if d.get("status") in ("yours", "free", "taken") else None,
+        "in_injured_reserve_or_taxi": bool(d.get("inReserve")),
+        "owned_by": clean(d.get("owner") or "", 60) or None,
+        "can_be_added": d.get("addable"),
+        "expected_points_by_week": _weeks(d.get("weeks")),
+        "this_week_numbers_from": clean(d.get("thisWeekSource") or "", 200) or None,
+        "later_weeks_numbers_from": clean(d.get("laterWeeksSource") or "", 200) or None,
+        "projections_at": d.get("projectionsAt"),
+    }
+    notes = [clean(n, 300) for n in d.get("notes") or []][:5]
+    return package(picked, d.get("week"), data, ("expected_points_by_week",), notes)
+
+
 def register(server: MCPServer, ctx: Context) -> None:
     def note(title: str) -> ToolAnnotations:
         return ToolAnnotations(title=title, **READ_ONLY)
@@ -736,6 +832,51 @@ def register(server: MCPServer, ctx: Context) -> None:
     ) -> dict[str, Any]:
         return await _with_league(
             ctx, league, sleeper_username, lambda p: _recent_moves(ctx, p, days)
+        )
+
+    @server.tool(
+        name="compare_swap",
+        title="Compare a swap",
+        description=(
+            "What adding one named free agent (and dropping one named player) is worth to the "
+            "person's team in one league: points gained this week and over the coming weeks, "
+            "whether the league allows it, who has him, and the better player to drop."
+        ),
+        annotations=note("Compare a swap"),
+    )
+    async def compare_swap(
+        add: Annotated[str, Field(description="The player to add, by name.", max_length=80)],
+        drop: Annotated[
+            str | None,
+            Field(
+                description="The player to drop, by name; left out, the best one to drop is used.",
+                max_length=80,
+            ),
+        ] = None,
+        league: LeagueArg = None,
+        sleeper_username: SleeperArg = None,
+    ) -> dict[str, Any]:
+        return await _with_league(
+            ctx, league, sleeper_username, lambda p: _compare_swap(ctx, p, add, drop)
+        )
+
+    @server.tool(
+        name="player_outlook",
+        title="Player outlook",
+        description=(
+            "One named player in one league: his position, team and injury, who has him or "
+            "whether he is free, and the points he is expected to score this week and in the "
+            "weeks after, with where each number comes from."
+        ),
+        annotations=note("Player outlook"),
+    )
+    async def player_outlook(
+        name: Annotated[str, Field(description="The player's name.", max_length=80)],
+        league: LeagueArg = None,
+        sleeper_username: SleeperArg = None,
+    ) -> dict[str, Any]:
+        return await _with_league(
+            ctx, league, sleeper_username, lambda p: _player_outlook(ctx, p, name)
         )
 
 

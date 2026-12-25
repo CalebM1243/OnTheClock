@@ -50,6 +50,8 @@ NEW_TOOLS = (
     "season_outlook",
     "opponents",
     "recent_moves",
+    "compare_swap",
+    "player_outlook",
 )
 
 
