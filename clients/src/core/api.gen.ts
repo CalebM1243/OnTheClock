@@ -2220,6 +2220,7 @@ export interface WaiverPlayer {
   readonly projected: number;
   readonly statusChanged: boolean;
   readonly team: string | null;
+  readonly unrated?: boolean;
   readonly updatedAt: string | null;
 }
 

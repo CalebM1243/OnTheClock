@@ -34,7 +34,7 @@ from ontheclock.adapters.espn.projections import EspnProjections
 from ontheclock.adapters.sleeper import reading_fresh
 from ontheclock.adapters.sleeper.seasons import GUILLOTINE_TYPE, obj
 from ontheclock.api.espn import _body, _parse
-from ontheclock.api.listed import listed_players, with_names
+from ontheclock.api.listed import listed_players, with_defenders, with_names
 from ontheclock.api.security import Caller, limit_client, require_token
 from ontheclock.api.turns import TooManyWaiting, places_of, turns_of
 from ontheclock.config import Settings
@@ -105,6 +105,10 @@ router = APIRouter(
 )
 
 
+OMITTED: JsonDict = {"x-omitted": True}
+"""Marks a flag that is left out of the answer while it is off (as in the Lineup answer)."""
+
+
 class WaiverPlayer(DomainModel):
     player_id: str
     name: str
@@ -124,6 +128,9 @@ class WaiverPlayer(DomainModel):
     counted: float | None = None
     """What the advice counts him for this week where that isn't ``projected`` (a
     Questionable player before the inactive list is out); ``None`` when the same."""
+    unrated: bool = Field(default=False, exclude_if=lambda v: not v, json_schema_extra=OMITTED)
+    """Your roster, a league that starts individual defenders: a player we have no numbers
+    for; ``projected`` is 0 and means nothing."""
 
 
 AddState = Literal["now", "claim", "no", "unknown"]
@@ -183,10 +190,6 @@ class WaiverTrend(DomainModel):
     addable: AddState | None = None
     """Whether he can be added ``now``, only claimed (``claim``), not today (``no``) or
     it can't be told (``unknown``); ``None``: not worked out."""
-
-
-OMITTED: JsonDict = {"x-omitted": True}
-"""Marks a flag that is left out of the answer while it is off (as in the Lineup answer)."""
 
 
 class WaiverAlert(DomainModel):
@@ -700,6 +703,14 @@ async def league_place(request: Request) -> AsyncIterator[None]:
         yield
 
 
+def _unrated_roster(out: WaiverAdvice) -> WaiverAdvice:
+    """``out`` with each rostered player we have no position, and so no numbers, for marked."""
+    roster = [
+        p if p.position is not None else p.model_copy(update={"unrated": True}) for p in out.roster
+    ]
+    return out.model_copy(update={"roster": roster})
+
+
 @router.get(
     "/sleeper/leagues/{league_id}/waivers",
     response_model=WaiverAdvice,
@@ -725,6 +736,9 @@ async def league_waivers(
         if advice.guillotine is None and await service.is_best_ball(league_id):
             out = out.as_best_ball()
         out = out.without_adds() if await service.adds_off(league_id) else out
+        if out.has_defenders and advice.season is not None:
+            out = _unrated_roster(out)
+            out = with_defenders(out, await service.defenders(str(advice.season), advice.week))
         return with_names(out, listed_players(request.app))
     except NotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
