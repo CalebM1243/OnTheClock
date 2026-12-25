@@ -306,9 +306,13 @@ async def test_a_board_order_that_isnt_set_is_drawn_at_random(
     assert len(orders) > 1  # drawn, not the order the rosters come in
 
 
+def slots_of(**counts: int) -> dict[RosterSlot, int]:
+    return {RosterSlot(name): count for name, count in counts.items()}
+
+
 def test_the_leagues_own_slots_replace_the_usual_ones() -> None:
     settings = PracticeSettings(
-        slots={"QB": 1, "RB": 2, "WR": 3, "TE": 1, "FLEX": 0, "DEF": 1, "BN": 5},
+        slots=slots_of(QB=1, RB=2, WR=3, TE=1, FLEX=0, DEF=1, BN=5),
         flex=3,
         bench=20,
         kicker=True,
@@ -335,7 +339,7 @@ def test_the_leagues_own_slots_replace_the_usual_ones() -> None:
     ],
 )
 def test_the_slots_pick_the_ranking_list(slots: dict[str, int], label: str) -> None:
-    settings = PracticeSettings(scoring="half", slots=slots)
+    settings = PracticeSettings(scoring="half", slots=slots_of(**slots))
     context = context_for(settings, draft_id="d", season="2027", slot=1)
     assert context.scoring.platform_label == label
 
@@ -365,9 +369,9 @@ def test_six_point_passing_touchdowns_reach_the_scoring() -> None:
 )
 def test_slots_past_the_limits_are_refused(slots: dict[str, int]) -> None:
     with pytest.raises(ValidationError):
-        PracticeSettings(slots=slots)
+        PracticeSettings.model_validate({"slots": slots})
 
 
 def test_the_most_slots_allowed() -> None:
-    settings = PracticeSettings(teams=16, slots={"RB": 10, "WR": 10, "BN": 16})
+    settings = PracticeSettings(teams=16, slots=slots_of(RB=10, WR=10, BN=16))
     assert roster_for(settings).size * settings.teams <= MAX_HAND_PICKS
