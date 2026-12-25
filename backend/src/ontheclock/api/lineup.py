@@ -778,7 +778,8 @@ async def _answer(
     clocks = await _clocks(request, now.week, now.lines.now())
     out = await _worked_out(request.app, partial(lineup_out, now.week, now.ahead, clocks))
     out = out.model_copy(update={"around": around_out(now.week, now.games, now.at, out.live)})
-    out = with_names(out, listed)
+    if listed:
+        out = with_names(out, listed)
     return await _rested(out, now.week, now.lines)
 
 
@@ -789,7 +790,7 @@ async def _matchup(
     out = await _worked_out(request.app, partial(matchup_out, now.week, now.ahead))
     if out is None:
         raise HTTPException(status_code=409, detail=NO_MATCHUP)
-    return with_names(out, listed)
+    return with_names(out, listed) if listed else out
 
 
 def get_lineups(request: Request) -> LineupService:
