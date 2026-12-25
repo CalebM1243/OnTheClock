@@ -33,6 +33,15 @@ const DEFENDER_HOLES = {
 export const defenderHole = (site: keyof typeof DEFENDER_HOLES | undefined): string =>
   site === undefined ? "Pick a defender on your league's site." : DEFENDER_HOLES[site];
 
+/** Whether the site sends us its own numbers for defenders (ESPN does). There an empty
+ * defender spot is like any other: the pages name the free player who fills it. */
+export const ratesDefenders = (site: keyof typeof DEFENDER_HOLES | undefined): boolean =>
+  site === "espn";
+
+/** An empty spot we have no numbers to fill. */
+export const unratedSpot = (slot: string, site: keyof typeof DEFENDER_HOLES | undefined): boolean =>
+  DEFENDER_SLOTS.includes(slot) && !ratesDefenders(site);
+
 /** Said before a trade's answer: players we have no numbers for add nothing to it. */
 export function unratedWords(names: readonly string[]): string {
   const listed = names.join(names.length > 2 ? ", " : " and ");

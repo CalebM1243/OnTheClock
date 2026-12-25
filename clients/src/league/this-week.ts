@@ -6,7 +6,7 @@
  * Order: lineup holes, then lineup changes, then at most 3 waiver moves, then the defense
  * to stream. Within a group the server's order is kept.
  */
-import { DEFENDER_SLOTS, defenderHole } from "../core/idp";
+import { DEFENDER_SLOTS, defenderHole, unratedSpot } from "../core/idp";
 import type { Platform } from "./load";
 import { NO_ONE_THERE, coverTexts } from "./cover";
 import type {
@@ -57,9 +57,9 @@ function holeJob(
   site: Platform | undefined,
 ): Job {
   const move = holeMove(hole, goal);
-  const none = DEFENDER_SLOTS.includes(hole.slot)
-    ? defenderHole(site)
-    : `${NO_ONE_THERE}${cover === "" ? "" : ` ${cover}`}`;
+  // A defender spot we have no numbers for, or that nobody free can fill, sends to the site.
+  const pick = unratedSpot(hole.slot, site) || (DEFENDER_SLOTS.includes(hole.slot) && cover === "");
+  const none = pick ? defenderHole(site) : `${NO_ONE_THERE}${cover === "" ? "" : ` ${cover}`}`;
   return {
     ...move,
     notes: hole.fix === null ? [none] : move.notes,

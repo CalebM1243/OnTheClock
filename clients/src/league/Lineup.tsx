@@ -49,7 +49,7 @@ import { NO_ONE_THERE, coverTexts } from "./cover";
 import { loadLineup, type LoadedLineup } from "./lineup-load";
 import { WhatChanged, lineupItemHolds, useNews, whatChanged } from "./what-changed";
 import { Freshness, type LiveRead, useLiveRead } from "./keep-current";
-import { DEFENDER_SLOTS, defenderHole } from "../core/idp";
+import { DEFENDER_SLOTS, defenderHole, unratedSpot } from "../core/idp";
 import {
   ageText,
   canTryAgain,
@@ -286,7 +286,13 @@ function HoleItem(props: {
       </li>
     );
   }
-  const defender = DEFENDER_SLOTS.includes(hole.slot);
+  // A defender spot we have no numbers for, or that was checked and nobody free fills.
+  const defender =
+    unratedSpot(hole.slot, props.site) ||
+    (DEFENDER_SLOTS.includes(hole.slot) &&
+      cover === "" &&
+      pickups.status !== "looking" &&
+      pickups.status !== "failed");
   const looked =
     pickups.status === "looking"
       ? " Looking on waivers…"

@@ -18,7 +18,6 @@ const man = (name: string, change: Partial<LineupPlayerOut> = {}): LineupPlayerO
   injury: null,
   low: 4,
   high: 21,
-  opponent: "vs DEN",
   kickoff: "2026-12-27T18:00:00Z",
   ...change,
 });
