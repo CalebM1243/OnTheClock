@@ -646,8 +646,7 @@ export function LeagueBar(
   return (
     <section class="otl-bar" aria-label="League">
       {props.onAll !== undefined && <Back to="All leagues" onBack={props.onAll} />}
-      {/* On a phone: the league's name in the header beside the mark (at its right held
-          sideways), in place of the row below. */}
+      {/* On a phone: the league's name in the header, in place of the row below. */}
       <button
         ref={headpick}
         type="button"
