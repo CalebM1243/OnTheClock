@@ -554,7 +554,7 @@ async def _phone_alerts(app: FastAPI, settings: Settings) -> AsyncIterator[None]
     the data key. The signing key is made here on the first start and kept."""
     beside = settings.accounts_db
     path = None if beside is None else beside.with_name(PUSH_FILE)
-    with opened_push_store(path, _data_key(settings)) as store:
+    with opened_push_store(path, _data_key(settings), app.state.data_health) as store:
         async with httpx.AsyncClient(follow_redirects=False) as client:
             app.state.alerts = app.state.alerts_store = None
             app.state.alerts_store = store
@@ -563,6 +563,9 @@ async def _phone_alerts(app: FastAPI, settings: Settings) -> AsyncIterator[None]
                     signing = await asyncio.to_thread(store.signing_key)
                 except (sqlite3.Error, OSError) as exc:
                     log.error("phone alerts are off (%s)", type(exc).__name__)
+                except SealError:
+                    log.error("phone alerts are off: the data key can't open what is stored")
+                    app.state.data_health.off.add("phone alerts")
                 else:
                     app.state.alerts = alerts.Alerts(
                         store, Sender(signing, _push_subject(settings), client=client)
@@ -791,7 +794,10 @@ def _league_copies(app: FastAPI, settings: Settings) -> Iterator[None]:
     beside = settings.accounts_db
     path = None if beside is None else beside.with_name(COPIES_FILE)
     with opened_copies(
-        path, _data_key(settings), max_total_bytes=settings.league_copies_limit_mb * 1_000_000
+        path,
+        _data_key(settings),
+        max_total_bytes=settings.league_copies_limit_mb * 1_000_000,
+        health=app.state.data_health,
     ) as store:
         app.state.league_restorer = (
             None

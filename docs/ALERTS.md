@@ -399,8 +399,11 @@ nothing to go by: one warning a day in the log, and `/healthz` shows `schedule: 
 
 The signing key is made on the first start and kept in `phone_alerts.sqlite3` beside the
 accounts file, sealed with `ONTHECLOCK_DATA_KEY`. There is nothing to set up. Without the
-accounts file or the data key the feature is off and the card says so. Changing the data
-key makes a new signing key, and each phone has to turn alerts on again.
+accounts file or the data key the feature is off and the card says so. With a changed data
+key the feature is off and nothing is deleted: setting the old key back brings every phone
+back. If the old key is lost, `ontheclock admin accounts drop-unreadable` makes a new
+signing key, and after a restart each phone has to turn alerts on again. A damaged
+`phone_alerts.sqlite3` is moved aside and a new one started at the same start.
 
 The encryption is written on `cryptography` and `httpx`, which the server already had,
 and checked byte for byte against the RFC 8291 example; `pywebpush` would have added

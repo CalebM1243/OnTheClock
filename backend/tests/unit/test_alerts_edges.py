@@ -128,13 +128,13 @@ def test_nothing_is_written_for_a_league_no_longer_kept(
     assert rows(store, "sent") == 0
 
 
-def test_a_new_signing_key_forgets_everything(tmp_path: Path) -> None:
+def test_a_new_signing_key_for_a_lost_data_key_forgets_everything(tmp_path: Path) -> None:
     path = tmp_path / "a.sqlite3"
     with contextlib.closing(PushStore(path, key=DataKey("d" * 44))) as first:
         first.signing_key()
         _with_a_record(first)
     with contextlib.closing(PushStore(path, key=DataKey("e" * 44))) as second:
-        second.signing_key()
+        second.drop_unreadable()
         assert [rows(second, t) for t in ("devices", "leagues", "sent")] == [0, 0, 0]
 
 

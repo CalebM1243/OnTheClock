@@ -724,7 +724,7 @@ session. The database keeps only hashes of sessions, like keys. Details:
 * **Healthcheck fails / "OOM"**: open the deploy's logs in Railway. Out of memory on
   Free means switching to Hobby or lowering `ONTHECLOCK_PREDICTION_RUNS`.
 * **Alert "Data damaged"** (`data: damaged` on `/healthz`): one of the files beside the
-  accounts file (`notes.sqlite3`, `imports.sqlite3`, `trade_offers.sqlite3` or `accounts.sqlite3`) was not a
+  accounts file (`notes.sqlite3`, `imports.sqlite3`, `trade_offers.sqlite3`, `phone_alerts.sqlite3` or `accounts.sqlite3`) was not a
   database, or its integrity check failed (`PRAGMA quick_check` also reports a NOT NULL or
   CHECK violation, so a healthy file with one odd row is moved aside too: look in the
   `.damaged-` file first). The server moved it aside as `<name>.damaged-<UTC time>` (at most two are
@@ -732,7 +732,9 @@ session. The database keeps only hashes of sessions, like keys. Details:
   to do for notes, imports or saved trade offers unless someone wants them back (copy the aside file out with
   `railway ssh`, open it with `sqlite3` and read what is left). Alert stays for 7 days. A
   locked file or a full disk moves nothing aside: notes then run in memory and imports and
-  saved trade offers are off; free the disk or restart. A newer schema ("was written by a newer OnTheClock") or a
+  saved trade offers are off; free the disk or restart. After a damaged phone alerts file,
+  people turn alerts on again on each phone; while that file is locked or the disk is full,
+  alerts are off and `data` says `damaged` until a restart finds it readable. A newer schema ("was written by a newer OnTheClock") or a
   full disk still stops the start, as before.
 * **Alert "No accounts"** (`accounts: none`): the accounts file has no account, so every
   key answers 401. After a damaged file this is expected: make an account again
@@ -764,7 +766,11 @@ session. The database keeps only hashes of sessions, like keys. Details:
   open and prints only how many. Accounts keep working by access key; a person who
   signed in with Google gets a new account at their next sign-in, once you add their
   email to the invite list again (the whole list has to be entered again). Imported
-  league drafts sealed with the lost key can't be read either; see SECURITY.md.
+  league drafts sealed with the lost key can't be read either; see SECURITY.md. It also
+  forgets the phones and leagues that phone alerts kept under the old key, and prints how
+  many phones: restart the service, and people turn alerts on again on each phone. Until
+  then alerts are off and `/healthz` says `data: damaged`; nothing kept for alerts is
+  deleted, so setting the old key back brings every phone back.
 * **The promote task does nothing**: read `data\promote\task.log` and the files in
   `data\promote\done\`. "no models routes": the service has no `ONTHECLOCK_MODELS_TOKEN`
   (run Register again) or `ONTHECLOCK_MODELS_DIR` is set on it. A lost or leaked models
