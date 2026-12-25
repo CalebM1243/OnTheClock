@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# Installs the browser a job's checks run in: install-browser.sh chromium|webkit
+# (from clients/, after npm ci).
+#
+# "playwright-core install --with-deps" runs "apt-get update" first. The package mirror
+# next to GitHub's runners sometimes stops answering in the middle of a file, and apt then
+# waits without an end: 12 jobs in three days (22-25 December) sat there until their time
+# limit and failed, though nothing was wrong with the commit.
+#
+# Chromium: every library it needs is on the runner image already, and apt only added
+# fonts for scripts our pages don't use. So apt isn't asked at all, and a library that a
+# later image lacks is named here, not left to a browser that won't start.
+#
+# WebKit needs about 200 packages. Each package source gets a time limit, and a source that
+# passes it is left for the next one in the image's own list.
+set -euo pipefail
+
+engine="${1:?usage: install-browser.sh chromium|webkit}"
+limit="${APT_LIMIT_SECONDS:-100}"
+mirrors="${APT_MIRRORS:-/etc/apt/apt-mirrors.txt}"
+cli="node_modules/playwright-core/cli.js"
+
+webkit_packages() {
+    # As root, so that "timeout" can end apt too: a package manager left running would
+    # hold the lock the second go needs.
+    sudo env "PATH=$PATH" timeout -k 10 "$limit" node "$cli" install-deps webkit
+}
+
+case "$engine" in
+    chromium)
+        node "$cli" install chromium
+        missing=$(find "${PLAYWRIGHT_BROWSERS_PATH:-$HOME/.cache/ms-playwright}" -type f \
+            \( -name chrome -o -name chrome-headless-shell \) -exec ldd {} + | grep "not found" | sort -u || true)
+        if [ -n "$missing" ]; then
+            echo "::error::Chromium needs libraries this runner image lacks: install them here"
+            echo "$missing"
+            exit 1
+        fi
+        ;;
+    webkit)
+        # packages.microsoft.com has answered 403, and nothing here comes from it.
+        sudo grep -rl packages.microsoft.com /etc/apt/sources.list.d 2>/dev/null \
+            | xargs -r sudo rm -f || true
+        if ! webkit_packages; then
+            if [ "$(cat "$mirrors" 2>/dev/null | wc -l)" -lt 2 ]; then
+                echo "::error::the packages could not be installed, and there is no other source"
+                exit 1
+            fi
+            echo "The nearest package source failed or stopped answering; on to the next one:"
+            sudo sed -i 1d "$mirrors"
+            cat "$mirrors"
+            webkit_packages
+        fi
+        node "$cli" install webkit
+        ;;
+    *)
+        echo "unknown browser: $engine" >&2
+        exit 2
+        ;;
+esac

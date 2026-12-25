@@ -34,6 +34,14 @@ const watchdog = setTimeout(() => {
 const json = (route, body, status = 200) =>
     route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
 
+/** Wait (at most WAIT) for the panel to ask for the advice of `seat`. */
+async function helloFor(page, hellos, seat) {
+    for (let waited = 0; waited < WAIT; waited += 50) {
+        if (hellos.some((h) => h.hello.slot === seat)) return;
+        await page.waitForTimeout(50);
+    }
+}
+
 /** One run: choose the league, follow its draft, and look at the panel. */
 async function run(browser, serverUrl, hellos, device, label, seat) {
     let named = seat;
@@ -107,6 +115,8 @@ async function run(browser, serverUrl, hellos, device, label, seat) {
                 throw e;
             });
         await page.getByLabel("Best pick now").waitFor();
+        // The stand-in answers any hello, so advice can be on screen before the seat's own.
+        await helloFor(page, hellos, seat);
         check(
             hellos.some((h) => h.hello.slot === seat),
             `${label}: the panel asks for the advice of seat ${seat}`,
@@ -129,13 +139,7 @@ async function run(browser, serverUrl, hellos, device, label, seat) {
         hellos.length = 0;
         await page.goto(`${serverUrl}/app/?draft=${DRAFT}`);
         await page.getByText(`Your seat changed from ${seat} to ${named} in Sleeper.`).waitFor();
-        for (
-            let waited = 0;
-            !hellos.some((h) => h.hello.slot === named) && waited < WAIT;
-            waited += 50
-        ) {
-            await page.waitForTimeout(50);
-        }
+        await helloFor(page, hellos, named);
         check(
             hellos.some((h) => h.hello.slot === named),
             `${label}: after a reshuffle the panel moves to the new seat and says so`,
