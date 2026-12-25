@@ -383,7 +383,7 @@ describe("buildView: what can be missing or wrong", () => {
       live.feedError = "Sleeper is unavailable";
     });
     expect(buildView(stopped, 7, NOW).notices[0]).toBe(
-      "The server lost track of this draft: Sleeper is unavailable. This is the last board it saw.",
+      "We lost track of this draft: Sleeper is unavailable. This is the last board we saw.",
     );
   });
 
@@ -709,19 +709,17 @@ describe("connectionView", () => {
     });
     expect(
       connectionView({ phase: "waiting", attempt: 2, retryInMs: 200, why: "" }, false).detail,
-    ).toBe(
-      "Can't reach the server (no network, a blocked address, or the server is down). Trying again in 1 s.",
-    );
+    ).toBe("We can't connect. Check your internet. Trying again in 1 s.");
   });
 
   it.each([
-    [4429, "429"],
-    [4503, "can't read this draft from Sleeper"],
-    [4408, "first message in time"],
+    [4429, "Too many tries"],
+    [4503, "Sleeper isn't answering"],
+    [4408, "slow"],
     [1012, "restarting"],
-    [1006, "Can't reach the server"],
-    [undefined, "Can't reach the server"],
-    [4999, "code 4999"],
+    [1006, "We can't connect"],
+    [undefined, "We can't connect"],
+    [4999, "(4999)"],
   ])("says why a try failed: close code %s", (code, words) => {
     const status: ChannelStatus = {
       phase: "waiting",
@@ -793,7 +791,7 @@ describe("connectionView", () => {
     ).toBeNull();
     expect(
       connectionView(waiting, false, { now: 0, statusAt: 0, troubleSince: 0 }).detail,
-    ).toContain("Can't reach the server");
+    ).toContain("We can't connect");
     expect(
       connectionView(waiting, false, { now: 3_000, statusAt: 0, troubleSince: 0 }).detail,
     ).toMatch(/Trying again now\.$/);
@@ -811,7 +809,7 @@ describe("connectionView", () => {
   it("says why the extension is not set up", () => {
     expect(
       connectionView({ phase: "stopped", reason: "unconfigured", detail: "" }, false).detail,
-    ).toBe("No server has been set up yet. Open the settings to connect.");
+    ).toBe("Nothing is set up yet. Open the settings to connect.");
   });
 });
 

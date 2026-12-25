@@ -232,7 +232,7 @@ function howNote(addable: Addable | undefined, name: string): string | null {
   return null;
 }
 
-const bidText = (bid: number | null): string => (bid === null ? "" : ` (bid $${bid})`);
+const bidText = (bid: number | null): string => (bid === null ? "" : ` (bid\u00a0$${bid})`);
 
 const joined = (parts: readonly (string | null)[]): string | null => {
   const kept = parts.filter((part): part is string => part !== null);

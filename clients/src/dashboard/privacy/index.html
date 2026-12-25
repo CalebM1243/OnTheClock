@@ -68,6 +68,15 @@
                 margin: 0 auto;
                 padding: 2rem 1.25rem 4rem;
             }
+            h1,
+            h2 {
+                font-family:
+                    "Barlow Condensed", "Barlow Condensed Fallback", "Arial Narrow", sans-serif;
+            }
+            h1,
+            h2 {
+                text-wrap: balance;
+            }
             h1 {
                 font-size: 1.6rem;
                 line-height: 1.25;
@@ -127,15 +136,6 @@
             .site-name b {
                 font-weight: inherit;
             }
-            .site-name span {
-                color: var(--ot-muted);
-                font-weight: 500;
-            }
-            .site-name span::before {
-                content: "/";
-                margin-right: 10px;
-                color: var(--ot-line-strong);
-            }
             .site-row {
                 display: flex;
                 gap: 2px;
@@ -179,6 +179,24 @@
             .site-foot a:hover {
                 color: var(--ot-text);
             }
+            .site-bar nav a.site-account {
+                margin-left: 10px;
+                position: relative;
+            }
+            .site-row a.site-account::before {
+                content: "";
+                position: absolute;
+                left: -6px;
+                top: 10px;
+                bottom: 10px;
+                width: 1px;
+                background: #3a4553;
+            }
+            .site-fold nav a.site-account {
+                margin: 8px 0 0;
+                border-top: 1px solid #2a323d;
+                border-radius: 0 0 8px 8px;
+            }
             .site-fold {
                 display: none;
             }
@@ -186,12 +204,6 @@
                 .site-bar {
                     padding: 0 12px;
                     margin-top: 12px;
-                }
-            }
-            @media (max-width: 374px) {
-                .site-name b,
-                .site-name span::before {
-                    display: none;
                 }
             }
             @media (max-width: 720px) {
@@ -222,6 +234,7 @@
                     cursor: pointer;
                 }
                 .site-fold nav {
+                    margin-top: 8px;
                     display: flex;
                     flex-direction: column;
                 }
@@ -302,7 +315,7 @@
                             fill="var(--ot-mark-starter, #ffb224)"
                             mask="url(#otp-b)"
                         /></svg
-                    ><b>Handcuff</b> <span>privacy</span></a
+                    ><b>Handcuff</b></a
                 >
                 <nav class="site-row" aria-label="Handcuff pages">
                     <a href="/app/league/">League</a>
@@ -310,6 +323,7 @@
                     <a href="/app/board/">Prep</a>
                     <a href="/app/stats/">Results</a>
                     <a href="/app/guide/">Guide</a>
+                    <a class="site-account" href="/app/account/">Account</a>
                 </nav>
                 <details class="site-fold">
                     <summary>Menu</summary>
@@ -319,6 +333,7 @@
                         <a href="/app/board/">Prep</a>
                         <a href="/app/stats/">Results</a>
                         <a href="/app/guide/">Guide</a>
+                        <a class="site-account" href="/app/account/">Account</a>
                     </nav>
                 </details>
             </div>
@@ -603,6 +618,11 @@
                     encrypted on its disk.
                 </li>
                 <li>
+                    Some of what it keeps, such as the ESPN leagues your extension sends, lives only
+                    in the server's memory and is gone when the server restarts. The account page
+                    lists it all the same.
+                </li>
+                <li>
                     Sign in with Google goes through Google. Google tells the server your email
                     address and account id, and nothing else.
                 </li>
@@ -676,7 +696,6 @@
         </main>
         <footer class="site-foot" aria-label="More Handcuff pages">
             <a href="/app/dynasty/">Dynasty trades</a>
-            <a href="/app/account/">Account</a>
             <a href="/app/privacy/" aria-current="page">Privacy</a>
             <a href="/app/terms/">Terms</a>
         </footer>

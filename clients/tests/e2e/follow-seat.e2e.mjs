@@ -90,12 +90,7 @@ async function run(browser, serverUrl, hellos, device, label, seat) {
     await page.goto(`${serverUrl}/app/league/`);
     await page.getByLabel("Your Sleeper username").fill(USER);
     await page.getByRole("button", { name: "Find my leagues" }).click();
-    await page.getByRole("list", { name: "Your Sleeper leagues" }).waitFor();
-    await page
-        .getByRole("list", { name: "Your Sleeper leagues" })
-        .getByRole("button")
-        .first()
-        .click();
+    // The person's only league opens by itself.
     const follow = page.getByRole("link", { name: "Follow this league's draft" });
     await follow.waitFor();
     hellos.length = 0;

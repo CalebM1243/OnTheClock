@@ -109,7 +109,7 @@ describe("the loaders", () => {
       const other = await loadTradeLeague(server(409, {}), SERVER, TOKEN, p, LEAGUE, null);
       expect(other).toEqual({
         kind: "problem",
-        message: "The server says this isn't ready yet. Try again soon.",
+        message: "This isn't ready yet. Try again soon.",
       });
     }
   });

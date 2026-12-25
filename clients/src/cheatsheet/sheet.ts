@@ -9,6 +9,7 @@ import { tagOf, type PlayerTag } from "../core/tags";
 import type {
   AvailabilityReport,
   DraftContext,
+  DraftSnapshot,
   Position,
   ServedAdvice,
   SheetPlayer,
@@ -179,6 +180,20 @@ export function myPickNumbers(
     }
   }
   return picks.sort((a, b) => a.pickNo - b.pickNo);
+}
+
+/** The team's picks still to be made. Keepers put picks of later rounds on the board before
+ * the draft reaches them, so the count of picks made says nothing about where it is. */
+export function picksToCome(
+  snapshot: DraftSnapshot,
+  slot: number,
+): ReturnType<typeof myPickNumbers> {
+  if (snapshot.status === "complete") return [];
+  const made = new Set((snapshot.picks ?? []).map((p) => p.pickNo));
+  const next = snapshot.onTheClock?.pickNo ?? 1;
+  return myPickNumbers(snapshot.context, slot).filter(
+    (p) => p.pickNo >= next && !made.has(p.pickNo),
+  );
 }
 
 /** Split a position's players (best first) into tiers: a new tier starts where the

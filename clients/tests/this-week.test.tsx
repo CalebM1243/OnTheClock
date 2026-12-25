@@ -327,12 +327,12 @@ describe.each([["sleeper"], ["espn"]] as const)("the This week tab on %s", (plat
 
   it("shows the other part and says which is missing when one fails", async () => {
     app(fake({ lineup: { status: 200, body: LINEUP }, waivers: { status: 500 } }), platform);
-    await screen.findByText(/The waiver moves part is missing/);
+    await screen.findByText("Waiver moves didn't load.");
     expect(rows()).toHaveLength(2);
     expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
     cleanup();
     app(fake({ lineup: { status: 500 }, waivers: { status: 200, body: ADVICE } }), platform);
-    await screen.findByText(/The lineup part is missing/);
+    await screen.findByText("Lineup didn't load.");
     await waitFor(() => expect(rows()).toHaveLength(2));
     expect(screen.queryByText("Nothing to do right now.")).toBeNull();
   });

@@ -1,5 +1,6 @@
 /** Fetching a league's weekly playoff odds (`GET /api/v1/{platform}/leagues/{id}/playoff-odds`).
  * Sleeper: read by the server. ESPN: worked out from the extension's last read. */
+import { BAD_ANSWER } from "../core/words";
 import type { PlayoffOdds } from "../core/api.gen";
 import { noPlayoffsSentence, startsSentence } from "./season-over";
 import {
@@ -15,11 +16,10 @@ export type LoadedOdds = { readonly kind: "ok"; readonly odds: PlayoffOdds } | F
 
 /** Why an ESPN league has no odds yet, and what to do. */
 export const ESPN_ODDS_404 =
-  "No playoff odds for this ESPN league yet. The extension sends the league's schedule " +
-  "with its season history: open any page of the league on ESPN while signed in, give it " +
-  "a minute, then press Try again. A server restart forgets the odds until then.";
+  "No playoff odds yet. Open your league on ESPN with the extension on, wait a minute, " +
+  "then press Try again.";
 
-const UNEXPECTED = "The server's answer wasn't what this page expects.";
+const UNEXPECTED = BAD_ANSWER;
 
 export function looksLikeOdds(body: unknown): body is PlayoffOdds {
   if (typeof body !== "object" || body === null) return false;

@@ -4,6 +4,7 @@
  * arrives; if one fails the other still shows and the page says which is missing. Nothing
  * here is new advice, and each row opens the tab it came from.
  */
+import { Problem, ProblemRow } from "../site/Problem";
 import { GoLink, type Go } from "./GoLink";
 import type { ComponentChildren, JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
@@ -185,15 +186,8 @@ function Missing(props: {
     );
   }
   if (loaded.kind === "ok") return null;
-  const why = loaded.kind === "problem" ? loaded.message : "";
-  return (
-    <div class="ots-status otl-missing">
-      <p role="alert">{`The ${props.name} part is missing. ${why}`.trim()}</p>
-      <button type="button" class="ot-btn" onClick={props.onAgain}>
-        Try again
-      </button>
-    </div>
-  );
+  const part = props.name.charAt(0).toUpperCase() + props.name.slice(1);
+  return <ProblemRow part={part} onRetry={props.onAgain} />;
 }
 
 /** A knocked-out team has no seats: its own line says why, not an empty list. */
@@ -260,7 +254,17 @@ function blocked(
         onAgain={stale.over === true || stale.waiting === true ? undefined : onAgain}
       />
     );
-  return null;
+  return bothFailed(lineup, advice, onAgain);
+}
+
+/** Both reads failed: one block, whose button asks for both again. */
+function bothFailed(
+  lineup: LoadedLineup | null,
+  advice: Loaded | null,
+  onAgain: () => void,
+): JSX.Element | null {
+  if (lineup?.kind !== "problem" || advice?.kind !== "problem") return null;
+  return <Problem page what="this week" message={lineup.message} onRetry={onAgain} />;
 }
 
 /** What goes with the pickup rows: the refresh reminder, the ones left out, the rest. */

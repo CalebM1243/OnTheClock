@@ -69,6 +69,11 @@
                 margin: 0 auto;
                 padding: 2rem 1.25rem 4rem;
             }
+            h1,
+            h2 {
+                font-family:
+                    "Barlow Condensed", "Barlow Condensed Fallback", "Arial Narrow", sans-serif;
+            }
             h1 {
                 font-size: 1.6rem;
                 line-height: 1.25;
@@ -161,15 +166,6 @@
             .site-name b {
                 font-weight: inherit;
             }
-            .site-name span {
-                color: var(--ot-muted);
-                font-weight: 500;
-            }
-            .site-name span::before {
-                content: "/";
-                margin-right: 10px;
-                color: var(--ot-line-strong);
-            }
             .site-row {
                 display: flex;
                 gap: 2px;
@@ -213,6 +209,24 @@
             .site-foot a:hover {
                 color: var(--ot-text);
             }
+            .site-bar nav a.site-account {
+                margin-left: 10px;
+                position: relative;
+            }
+            .site-row a.site-account::before {
+                content: "";
+                position: absolute;
+                left: -6px;
+                top: 10px;
+                bottom: 10px;
+                width: 1px;
+                background: #3a4553;
+            }
+            .site-fold nav a.site-account {
+                margin: 8px 0 0;
+                border-top: 1px solid #2a323d;
+                border-radius: 0 0 8px 8px;
+            }
             .site-fold {
                 display: none;
             }
@@ -220,12 +234,6 @@
                 .site-bar {
                     padding: 0 12px;
                     margin-top: 12px;
-                }
-            }
-            @media (max-width: 374px) {
-                .site-name b,
-                .site-name span::before {
-                    display: none;
                 }
             }
             @media (max-width: 720px) {
@@ -256,6 +264,7 @@
                     cursor: pointer;
                 }
                 .site-fold nav {
+                    margin-top: 8px;
                     display: flex;
                     flex-direction: column;
                 }
@@ -336,7 +345,7 @@
                             fill="var(--ot-mark-starter, #ffb224)"
                             mask="url(#otg-b)"
                         /></svg
-                    ><b>Handcuff</b> <span>guide</span></a
+                    ><b>Handcuff</b></a
                 >
                 <nav class="site-row" aria-label="Handcuff pages">
                     <a href="/app/league/">League</a>
@@ -344,6 +353,7 @@
                     <a href="/app/board/">Prep</a>
                     <a href="/app/stats/">Results</a>
                     <a href="/app/guide/" aria-current="page">Guide</a>
+                    <a class="site-account" href="/app/account/">Account</a>
                 </nav>
                 <details class="site-fold">
                     <summary>Menu</summary>
@@ -353,6 +363,7 @@
                         <a href="/app/board/">Prep</a>
                         <a href="/app/stats/">Results</a>
                         <a href="/app/guide/" aria-current="page">Guide</a>
+                        <a class="site-account" href="/app/account/">Account</a>
                     </nav>
                 </details>
             </div>
@@ -765,7 +776,7 @@
                 </li>
             </ul>
 
-            <h3 id="share">Sharing an ESPN league's past drafts</h3>
+            <h3 id="share">Sharing an ESPN league's past&nbsp;drafts</h3>
             <p>
                 Sharing lets the pick guesses start from how your ESPN leaguemates drafted before.
                 Open your league on ESPN in Chrome with the extension signed in, press
@@ -899,22 +910,22 @@
                     weeks counting more.
                 </li>
                 <li>
-                    <strong>Trade analyzer</strong>: pick the players each team would give and see
-                    what the trade is worth to each team, in projected points over the rest of the
-                    regular season: the change in the projected points of its best starting lineup.
-                    Nothing is sent to your league. Near your league's trade deadline, the tab says
-                    when trades close.
+                    <strong>Trades</strong>: pick the players each team would give and see what the
+                    trade is worth to each team, in projected points over the rest of the regular
+                    season: the change in the projected points of its best starting lineup. Nothing
+                    is sent to your league. Near your league's trade deadline, the tab says when
+                    trades close.
                 </li>
             </ul>
 
             <h3 id="guillotine">Guillotine leagues</h3>
             <p>
                 Handcuff recognizes ESPN guillotine (Knockout) leagues and Sleeper Chopped leagues.
-                What if, Luck, Rivalries, Playoff odds, Power rankings and Trade analyzer need
-                head-to-head games, so they say they don't apply. A league that was set up as a
-                plain redraft league, with guillotine rules run by the commissioner, is not
-                recognized. Teams that are out are left out: their players count as free, and a team
-                that is out gets no lineup, move or alert.
+                What if, Luck, Rivalries, Playoff odds, Power rankings and Trades need head-to-head
+                games, so they say they don't apply. A league that was set up as a plain redraft
+                league, with guillotine rules run by the commissioner, is not recognized. Teams that
+                are out are left out: their players count as free, and a team that is out gets no
+                lineup, move or alert.
             </p>
             <p>
                 <strong>Bids.</strong> In an ESPN Knockout league with FAAB money, while two or more
@@ -1094,10 +1105,13 @@
                 <a href="/app/account/">your account page</a>. To remove the extension, click
                 <strong>Remove</strong> on it at chrome://extensions.
             </p>
+            <p class="updated">
+                Headlines use Barlow Condensed, under the
+                <a href="../fonts/OFL.txt">SIL Open Font License</a>.
+            </p>
         </main>
         <footer class="site-foot" aria-label="More Handcuff pages">
             <a href="/app/dynasty/">Dynasty trades</a>
-            <a href="/app/account/">Account</a>
             <a href="/app/privacy/">Privacy</a>
             <a href="/app/terms/">Terms</a>
         </footer>

@@ -45,7 +45,7 @@ export const SIGN_IN_FIRST =
 export function serverFor(
   settings: ServerSettings,
 ): { readonly ok: true; readonly url: string } | { readonly ok: false; readonly problem: string } {
-  if (settings.serverUrl === "") return { ok: false, problem: "No server has been set up yet." };
+  if (settings.serverUrl === "") return { ok: false, problem: "Nothing is set up yet." };
   const checked = checkServerUrl(settings.serverUrl);
   if (!checked.ok) return checked;
   if (settings.token === "" && checked.origin === new URL(DEFAULT_SERVER_URL).origin) {

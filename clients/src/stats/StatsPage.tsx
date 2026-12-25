@@ -17,7 +17,6 @@ import type {
   Seasons,
   Speed,
 } from "../core/api.gen";
-import { PageTitle } from "../site/PageTitle";
 import { IntervalChart, Legend, PairedBars, Sized, type IntervalRow } from "./charts";
 import { headToHead, pooledEdge, seasonList } from "./pooled";
 
@@ -113,13 +112,13 @@ function Hero(props: {
             Draft advice vs the real managers, {seasonList(pooled.seasons)}
             {many ? " together" : ""}
           </p>
-          <h3 id="ots-hero-title">
+          <h2 id="ots-hero-title">
             <span class="ots-big">{signed(pooled.value)}</span>
             <span class="ots-big-unit">points per 17 weeks on average, likely between</span>
             <span class="ots-big">
               {signed(pooled.low)} and {signed(pooled.high)}
             </span>
-          </h3>
+          </h2>
           <p class="ots-sub ots-who">
             The real manager is whoever drafted that seat, of any skill. We have not shown that the
             draft advice beats the most active managers.
@@ -758,9 +757,6 @@ function HowWeTested(props: { readonly board: Scoreboard }): JSX.Element {
 export function StatsPage({ board }: { readonly board: Scoreboard }): JSX.Element {
   return (
     <div class="ots-page">
-      <PageTitle title="How it did">
-        What the advice would have done in past drafts, and how that was measured.
-      </PageTitle>
       <Hero edge={board.edge} seasons={board.seasons} />
       <div class="ots-two">
         <EdgeSection edge={board.edge} />

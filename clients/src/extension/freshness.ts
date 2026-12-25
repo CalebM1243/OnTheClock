@@ -182,7 +182,7 @@ export class Freshness {
           : {
               kind: "out-of-date",
               text:
-                `This copy is older than the server's (since ${weekday(diff.since)}). Your PC should ` +
+                `This copy is older than the newest one (since ${weekday(diff.since)}). Your PC should ` +
                 "have updated it: run the home setup command, then press Reload on chrome://extensions.",
             },
       );

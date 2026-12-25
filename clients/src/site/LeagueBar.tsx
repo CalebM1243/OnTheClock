@@ -248,7 +248,7 @@ function DraftFields(props: LeagueBarProps & Setter) {
   );
 }
 
-const KEY_WORDS = "This server wants an access key: put it in on the Account page.";
+const KEY_WORDS = "You need an access key here: put it in on the Account page.";
 
 function failureWords(
   failure: { kind: "needs-key"; wrongKey: boolean } | { kind: "problem"; message: string },

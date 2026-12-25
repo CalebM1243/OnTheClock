@@ -205,7 +205,7 @@ def test_an_accounts_drafts_are_kept_and_its_report_is_its_own(
         (league,) = client.get(IMPORTS, headers=caleb).json()
         assert (league["platform"], league["seasons"]) == ("espn", ["2026", "2025"])
         kept = client.get("/api/v1/account", headers=caleb).json()["kept"]
-        assert {"what": "ESPN leagues' scouting reports (server memory only)", "count": 1} in kept
+        assert {"what": "ESPN leagues' scouting reports", "count": 1} in kept
         # Another account sees neither.
         assert client.get(PATH, headers=friend).status_code == 404
         assert client.get(IMPORTS, headers=friend).json() == []

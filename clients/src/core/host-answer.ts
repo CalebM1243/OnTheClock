@@ -13,14 +13,13 @@
 
 /** What every page says when the host, not Handcuff, answered. */
 export const SERVER_OFF =
-  "Handcuff's server is switched off or restarting. Your league is fine. " +
-  "Try again in a few minutes.";
+  "We're switched off or restarting. Your league is fine. Try again in a few minutes.";
 
 /** The same, for a page that is already showing something and keeps it. */
 export const SERVER_OFF_KEPT = `${SERVER_OFF} What you see below is from before.`;
 
 /** The same, for the extension while an ESPN draft is on. */
-export const SERVER_OFF_DRAFT = "The server is switched off; trying again.";
+export const SERVER_OFF_DRAFT = "We're switched off; trying again.";
 
 /** How the extension's worker reports it in the text of a send result. */
 export const SERVER_OFF_RESULT = "the server is switched off";
