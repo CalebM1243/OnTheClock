@@ -544,7 +544,9 @@ def week_facts(
         )
 
     played = [
-        _game(g, week, playoff, half, _first_week(schedule, span, half, g), side) for g in games
+        _game(g, week, playoff, half, _first_week(schedule, span, half, g), side)
+        for g in games
+        if not {g.home, g.away} <= emptied  # a tie in the records, and no news
     ]
     played.sort(key=lambda g: (g.margin, g.first.team, g.second.team))
     in_game = {g.home for g in games} | {g.away for g in games}
