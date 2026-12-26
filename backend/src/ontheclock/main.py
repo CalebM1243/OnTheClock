@@ -575,6 +575,7 @@ def create_app(
         sheet.router,
     ):
         app.include_router(router)
+    practice.add_coded_errors(app)
     handcuffs_api.add_public_routes(app, settings.kept_dir)
     _include_admin(app, settings)
     if settings.dashboard_dir is not None:

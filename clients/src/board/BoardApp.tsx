@@ -40,6 +40,7 @@ import { KEEPERS_UNSET, type Keeping } from "../league/keeping";
 import { PageHeader } from "../site/PageHeader";
 import { Loading } from "../league/Loading";
 import { KeyForm } from "../site/KeyForm";
+import { DraftsOnly } from "../site/DraftsOnly";
 import { LeagueBar } from "../site/LeagueBar";
 import {
   boardFormat,
@@ -250,6 +251,7 @@ export function BoardApp(props: BoardAppProps): JSX.Element {
           token={token}
           fetch={fetch}
         />
+        <DraftsOnly setup={setup} storage={storage} />
         <ViewChoice shown={shown} noGaps={noGaps} onView={setView} />
         {setup.rookie !== undefined && (
           <PoolLine rookies={rookies} onChange={() => setEvery((on) => !on)} />

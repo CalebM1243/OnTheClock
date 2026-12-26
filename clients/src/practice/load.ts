@@ -80,7 +80,13 @@ export type EspnLeague = EspnPracticeLeague;
 
 export type Answer<T> =
   | { readonly ok: true; readonly value: T }
-  | { readonly ok: false; readonly status: number; readonly message: string };
+  /* `code`: the server's short name for a refusal a page acts on (#1618). */
+  | {
+      readonly ok: false;
+      readonly status: number;
+      readonly message: string;
+      readonly code?: string;
+    };
 
 export const TIMEOUT_MS = 45_000;
 const PRACTICE = "/api/v1/practice";
@@ -98,12 +104,15 @@ export function problemFor(status: number, sent: string | null): string {
   return detail ?? errorText(status);
 }
 
-async function detailOf(answer: { json(): Promise<unknown> }): Promise<string | null> {
+async function saidIn(answer: {
+  json(): Promise<unknown>;
+}): Promise<{ readonly detail: string | null; readonly code?: string }> {
   try {
-    const body = (await answer.json()) as { detail?: unknown };
-    return typeof body.detail === "string" ? body.detail : null;
+    const body = (await answer.json()) as { detail?: unknown; code?: unknown };
+    const detail = typeof body.detail === "string" ? body.detail : null;
+    return typeof body.code === "string" ? { detail, code: body.code } : { detail };
   } catch {
-    return null;
+    return { detail: null };
   }
 }
 
@@ -135,10 +144,12 @@ export async function call<T>(
         const value = answer.status === 204 ? null : await answer.json();
         return { ok: true, value: value as T };
       }
+      const { detail, code } = await saidIn(answer);
       return {
         ok: false,
         status: answer.status,
-        message: problemFor(answer.status, await detailOf(answer)),
+        message: problemFor(answer.status, detail),
+        ...(code === undefined ? {} : { code }),
       };
     },
   );
@@ -185,6 +196,7 @@ export function carryOverAsk(search: string): { from: string; slot: number } | n
   return Number.isInteger(slot) && slot >= 1 && slot <= 64 ? { from, slot } : null;
 }
 
+/** A Sleeper league's teams. */
 export async function leagueTeams(
   client: Client,
   leagueId: string,
@@ -238,7 +250,7 @@ export async function endHandDrafts(client: Client): Promise<Answer<{ ended: num
   return call<{ ended: number }>(client, "/by-hand", "DELETE");
 }
 
-/** By hand: take the last pick back. */
+/** Takes the last pick back (by hand), or the person's own last one and every pick after it. */
 export function undoPick(
   client: Client,
   draftId: string,

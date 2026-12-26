@@ -1330,7 +1330,7 @@
    "asOf": "2027-01-15T08:00:00Z",
    "daysOld": null,
    "players": 40,
-   "readAt": "2026-12-26T00:57:27.362671Z",
+   "readAt": "2026-12-26T00:58:22.622031Z",
    "rulesNotApplied": {},
    "season": "2027",
    "source": "madeup",
@@ -2642,7 +2642,7 @@
    "asOf": "2027-01-15T08:00:00Z",
    "daysOld": null,
    "players": 40,
-   "readAt": "2026-12-26T00:57:27.362671Z",
+   "readAt": "2026-12-26T00:58:22.622031Z",
    "rulesNotApplied": {},
    "season": "2027",
    "source": "madeup",
@@ -4001,7 +4001,7 @@
    "asOf": "2027-01-15T08:00:00Z",
    "daysOld": null,
    "players": 40,
-   "readAt": "2026-12-26T00:57:27.362671Z",
+   "readAt": "2026-12-26T00:58:22.622031Z",
    "rulesNotApplied": {},
    "season": "2027",
    "source": "madeup",
@@ -4033,14 +4033,14 @@
    "playerKey": "sleeper:4034"
   },
   "nominatingSlot": null,
-  "sentAt": "2026-12-26T00:57:27.406755Z",
+  "sentAt": "2026-12-26T00:58:22.659989Z",
   "type": "block"
  },
  {
   "at": "2027-08-28T18:00:41.507000Z",
   "block": null,
   "nominatingSlot": null,
-  "sentAt": "2026-12-26T00:57:27.406937Z",
+  "sentAt": "2026-12-26T00:58:22.660193Z",
   "type": "block"
  },
  {
@@ -4048,7 +4048,7 @@
    "asOf": "2027-01-15T08:00:00Z",
    "daysOld": null,
    "players": 40,
-   "readAt": "2026-12-26T00:57:27.412236Z",
+   "readAt": "2026-12-26T00:58:22.667223Z",
    "rulesNotApplied": {},
    "season": "2027",
    "source": "madeup",

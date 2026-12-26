@@ -24,12 +24,18 @@ from dataclasses import dataclass, field
 from typing import Literal
 
 from ontheclock.adapters.errors import UnexpectedPayloadError
-from ontheclock.adapters.espn.mapping import build_context
+from ontheclock.adapters.espn.mapping import build_context, keeper_picks
 from ontheclock.adapters.espn.schemas import EspnLeague
 from ontheclock.config import MAX_ACCOUNTS_LIMIT
 from ontheclock.domain.enums import DraftStatus, DraftType, LeagueKind, Platform, RosterSlot
 from ontheclock.domain.models import DraftContext, ExtensionModel
-from ontheclock.practice.league import MIN_TEAMS, ORDER_NOT_SET, YOU, LeagueNotUsableError
+from ontheclock.practice.league import (
+    MIN_TEAMS,
+    ORDER_NOT_SET,
+    YOU,
+    LeagueNotUsableError,
+    LeftOut,
+)
 from ontheclock.sessions.sheet import SHEET_SLOTS
 
 KEEP_SECONDS = 14 * 24 * 3600.0
@@ -202,7 +208,13 @@ def espn_facts(kept: KeptLeague) -> EspnFacts:
 
 
 def espn_practice_context(
-    kept: KeptLeague, *, draft_id: str, season: str, rng: random.Random, need_order: bool = False
+    kept: KeptLeague,
+    *,
+    draft_id: str,
+    season: str,
+    rng: random.Random,
+    need_order: bool = False,
+    left_out: LeftOut | None = None,
 ) -> DraftContext:
     """The kept league as a practice draft still to be held, the person's team named
     "You". Raises :class:`LeagueNotUsableError` with the reason it can't be."""
@@ -217,9 +229,14 @@ def espn_practice_context(
     try:
         read, _ = build_context(league, draft_id=draft_id, league_id=kept.league_id, season=season)
     except (UnexpectedPayloadError, ValueError) as exc:
-        raise LeagueNotUsableError("this ESPN league's settings can't be read") from exc
+        raise LeagueNotUsableError(
+            "We couldn't read this league's settings. Open it on ESPN again, then try again."
+        ) from exc
     if read.settings.draft_type not in (DraftType.SNAKE, DraftType.AUCTION):
-        raise LeagueNotUsableError("only snake drafts and auctions can be practiced")
+        raise LeagueNotUsableError("You can practice snake drafts and auctions only.")
+    if left_out is not None:
+        left_out.keepers = read.league_kind is LeagueKind.KEEPER or bool(keeper_picks(league))
+        left_out.traded_picks = bool(read.traded_picks)
     ids = sorted(m.platform_id for m in read.managers)
     if len(ids) < MIN_TEAMS:
         raise LeagueNotUsableError("this league's teams can't be read")

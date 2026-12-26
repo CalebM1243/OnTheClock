@@ -70,6 +70,9 @@ RULES: dict[str, tuple[str, str | None]] = {
         + "|"
         + re.escape("backend/src/ontheclock/practice/league.py")
         + "|"
+        # how long a practice draft is kept, which the page says
+        + re.escape("backend/src/ontheclock/practice/drafts.py")
+        + "|"
         # The search description test reads the listing, the calculator's test the cases.
         + re.escape("backend/src/ontheclock/api/search.py")
         + "|"

@@ -52,6 +52,8 @@ export function plainProblem(message: string): {
 export function Problem(props: {
   /** What didn't load, as it reads after "We couldn't load ": "this week". */
   readonly what: string;
+  /** What couldn't be done to it, when it is not a read. */
+  readonly verb?: "start";
   readonly message: string;
   readonly onRetry?: (() => void) | undefined;
   /** The page has nothing else to do, so "Try again" is its amber button. */
@@ -65,7 +67,9 @@ export function Problem(props: {
     // Heard once: not again each time it asked by itself and failed.
     <div class="ots-problem" role={askedLately(props.what) ? undefined : "alert"}>
       <Mark d={offline ? OFFLINE : ALERT} size={40} />
-      <h2 class="ots-problem-title">We couldn&apos;t load {props.what}</h2>
+      <h2 class="ots-problem-title">
+        We couldn&apos;t {props.verb ?? "load"} {props.what}
+      </h2>
       <p>{sentence}</p>
       {props.onRetry !== undefined && (
         <AgainButton

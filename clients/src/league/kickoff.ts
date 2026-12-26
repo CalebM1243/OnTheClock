@@ -1,9 +1,9 @@
-/** How far off the next NFL season is. The league opens on the Thursday after Labor Day
- * (the first Monday of September), give or take a day, so the page says "about". */
+/** When the NFL season is on, and how far off the next one is. It opens on the Thursday after
+ * Labor Day (the first Monday of September), give or take a day, so the page says "about". */
 const DAY = 86_400_000;
 
 /** Noon UTC on the Thursday after Labor Day of `year`. */
-function openingThursday(year: number): number {
+export function openingThursday(year: number): number {
   const first = new Date(Date.UTC(year, 8, 1, 12));
   const toMonday = (8 - first.getUTCDay()) % 7;
   return first.getTime() + (toMonday + 3) * DAY;
@@ -37,4 +37,12 @@ export function toKickoff(now: number): string {
  * turn over then); in January and February they are still last season's. */
 export function hasThisYearsPlayers(now: number): boolean {
   return new Date(now).getMonth() >= 2;
+}
+
+/** From a season's opening game until fantasy seasons are over. */
+export function isSeasonOn(now: number): boolean {
+  const year = new Date(now).getUTCFullYear();
+  // Before this year's opening game it is last year's season that may still be running.
+  const opening = openingThursday(year);
+  return !isBetweenSeasons(now) && (now >= opening || now < opening - 30 * DAY);
 }

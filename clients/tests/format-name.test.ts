@@ -48,6 +48,7 @@ describe("the settings line", () => {
       readAt: "2026-12-01T00:00:00Z",
       season: 2026,
       seasonOver: false,
+      pictures: {},
       slots: {},
       teams: 18,
     };

@@ -3,17 +3,29 @@ import { TAP_CSS } from "../player/Tap";
 import { fetchTags } from "../core/tags";
 import { DASHBOARD_CSS } from "../dashboard/styles";
 import { PicturesFrom } from "../ui/pics";
-import { PAGE_PANEL_CSS } from "../dashboard/sideways.styles";
 import { FROM_TRY_CSS } from "./from-try.styles";
+import { PLAYER_PIC_CSS } from "../ui/player-pic.styles";
+import { AGAIN_CSS } from "./again.styles";
+import { loadPanel } from "./PanelLater";
 import { PracticeApp } from "./PracticeApp";
 import { PRACTICE_CSS } from "./styles";
 import { render } from "../site/mount";
 
 const host = document.getElementById("app");
 if (host !== null) {
-  const style = document.createElement("style");
-  style.textContent = DASHBOARD_CSS + PAGE_PANEL_CSS + PRACTICE_CSS + TAP_CSS + FROM_TRY_CSS;
-  document.head.append(style);
+  const styles = (css: string): HTMLStyleElement => {
+    const style = document.createElement("style");
+    style.textContent = css;
+    return style;
+  };
+  // The panel's own styles come with its code, in this place (PanelLater.tsx).
+  const panel = styles("");
+  panel.dataset.panel = "";
+  document.head.append(
+    styles(DASHBOARD_CSS),
+    panel,
+    styles(PLAYER_PIC_CSS + PRACTICE_CSS + AGAIN_CSS + FROM_TRY_CSS + TAP_CSS),
+  );
   render(
     <PicturesFrom platform="sleeper">
       <PracticeApp
@@ -35,4 +47,6 @@ if (host !== null) {
     </PicturesFrom>,
     host,
   );
+  // The form is up: get the panel a draft needs. One that got lost is asked for at the start.
+  loadPanel().catch(() => undefined);
 }

@@ -13,6 +13,8 @@ type Notice = typeof import("./InAppNotice");
 export interface BrowserFirstProps {
   /** Where "Try signing in anyway" goes. */
   readonly href: string;
+  /** In its place, where signing in is more than following a link (a form to submit). */
+  readonly anyway?: JSX.Element | undefined;
   readonly children: ComponentChildren;
 }
 
@@ -31,7 +33,7 @@ function Notice(props: BrowserFirstProps): JSX.Element | null {
   // The words didn't come: the sign-in as it was is better than an empty place.
   if (found === "lost") return <>{props.children}</>;
   if (found === null) return null;
-  return <found.InAppNotice href={props.href} />;
+  return <found.InAppNotice href={props.href} anyway={props.anyway} />;
 }
 
 export function BrowserFirst(props: BrowserFirstProps): JSX.Element {

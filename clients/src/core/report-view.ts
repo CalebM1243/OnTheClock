@@ -12,6 +12,7 @@ import type {
   ServedReport,
   TeamReport,
 } from "./api.gen";
+import { gradeTone, type GradeTone } from "./grade-tone";
 import { Position_VALUES } from "./api.gen";
 import { ordinal, percent, slotName } from "./format";
 import { rookieDraft } from "./rookie";
@@ -19,7 +20,7 @@ import type { OwnGrade } from "./grade-card";
 import type { DraftState } from "./state";
 import { unappliedNote } from "./unapplied";
 
-export type GradeTone = "a" | "b" | "c" | "d";
+export { gradeTone, type GradeTone } from "./grade-tone";
 
 /** A drafted player as a row shows him: enough for his picture, position and team. */
 export interface ReportPlayer {
@@ -110,14 +111,6 @@ const WAITING = "The draft is over. Working out the draft report…";
 
 function isOver(snapshot: DraftSnapshot | null, feed: string | undefined): boolean {
   return feed === "finished" || snapshot?.status === "complete";
-}
-
-export function gradeTone(grade: string): GradeTone {
-  const letter = grade.charAt(0);
-  if (letter === "A") return "a";
-  if (letter === "B") return "b";
-  if (letter === "C") return "c";
-  return "d";
 }
 
 const SLOT_WORDS: Readonly<Record<string, string>> = {

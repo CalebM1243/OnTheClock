@@ -114,7 +114,7 @@ describe("a practice auction the server has lost", () => {
     fireEvent.input(await screen.findByLabelText("The most you'll pay"), {
       target: { value: "30" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Bid" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Bid/ }));
     await screen.findByText("This practice draft has ended");
     expect(screen.queryByRole("form", { name: "Up for bids" })).toBeNull();
     expect(screen.queryByText(/Sleeper: check/)).toBeNull();
@@ -149,7 +149,7 @@ describe("a practice auction the server has lost", () => {
     fireEvent.input(await screen.findByLabelText("The most you'll pay"), {
       target: { value: "30" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Bid" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Bid/ }));
     await screen.findByText("not up for bids");
     expect(screen.queryByText("This practice draft has ended")).toBeNull();
   });
@@ -182,9 +182,16 @@ describe("New draft in the middle of an auction", () => {
     expect(ask.textContent).toMatch(/Your 2 players and \$160 left are lost/);
   });
 
-  it("goes straight away once the auction is complete", async () => {
+  it("shows no menu while the auction runs: a stray tap would leave it", async () => {
+    page(normal(auction()));
+    await screen.findByRole("button", { name: "New draft" });
+    expect(screen.queryByRole("navigation", { name: "Handcuff pages" })).toBeNull();
+  });
+
+  it("gives way to the site's menu once the auction is complete", async () => {
     page(normal(auction({ complete: true })));
-    fireEvent.click(await screen.findByRole("button", { name: "New draft" }));
+    fireEvent.click(await screen.findByRole("link", { name: "Practice" }));
+    expect(screen.queryByRole("button", { name: "New draft" })).toBeNull();
     await screen.findByRole("button", { name: "Start the practice draft" });
   });
 
@@ -254,7 +261,7 @@ describe("a bid typed as 0", () => {
     fireEvent.input(await screen.findByLabelText("The most you'll pay"), {
       target: { value: "0" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Bid" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Bid/ }));
     await screen.findByText(/at most \$146, or pass/);
     expect(seen.some((s) => s.url.endsWith("/bid"))).toBe(false);
   });

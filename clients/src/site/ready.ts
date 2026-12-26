@@ -171,12 +171,22 @@ export function loadReady(store: TextStore): ReadyStore {
   }
 }
 
+const watchers = new Set<() => void>();
+
+/** Told after anything here is saved, for a part of the page that stands outside the one
+ * that read it. Returns how to stop. */
+export function onReadySaved(told: () => void): () => void {
+  watchers.add(told);
+  return () => void watchers.delete(told);
+}
+
 function save(store: TextStore, next: ReadyStore): ReadyStore {
   try {
     store.setItem(READY_KEY, JSON.stringify(next));
   } catch {
     // Private browsing or a full store: this visit keeps it, the next starts again.
   }
+  for (const told of watchers) told();
   return next;
 }
 

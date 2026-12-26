@@ -1,0 +1,271 @@
+/** The draft spot chosen above Start on the practice page (#1370): for this draft only. */
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import type { PracticeFetch } from "../src/practice/load";
+import { PracticeApp } from "../src/practice/PracticeApp";
+import { IDLE_HOURS, SetupForm } from "../src/practice/Setup";
+import { DEFAULT_SETUP, saveSetup, SETUP_KEY, type LeagueSetup } from "../src/site/league-setup";
+
+afterEach(cleanup);
+
+const SLEEPER = "1180000000000000001";
+const ESPN = {
+  leagueId: "22",
+  name: "Family",
+  teams: 14,
+  draftType: "snake",
+  yourTeam: "Mine",
+};
+const refuse = { status: 422, json: () => Promise.resolve({ detail: "stop here" }) };
+
+/** A server that has the leagues and refuses every start, so the form stays open. */
+function server(espn: object = ESPN) {
+  const starts: Record<string, unknown>[] = [];
+  const fetch = vi.fn<PracticeFetch>((url, init) => {
+    const ok = (body: unknown) =>
+      Promise.resolve({ status: 200, json: () => Promise.resolve(body) });
+    if (url.endsWith("/espn-leagues")) return ok([espn]);
+    if (url.includes("/leagues/")) {
+      const teams = Array.from({ length: 10 }, (_, i) => ({
+        teamId: `${i + 1}`,
+        name: `T${i + 1}`,
+      }));
+      return ok({ teams });
+    }
+    if (init.method === "POST") {
+      starts.push(JSON.parse(init.body ?? "{}") as Record<string, unknown>);
+      return Promise.resolve(refuse);
+    }
+    return Promise.resolve(refuse);
+  });
+  return { fetch, starts };
+}
+
+function page(change: Partial<LeagueSetup>, fetch: PracticeFetch, league: string | null = null) {
+  const data: Record<string, string> = {};
+  const storage = {
+    getItem: (key: string) => data[key] ?? null,
+    setItem: (key: string, value: string) => void (data[key] = value),
+  };
+  saveSetup(storage, { ...DEFAULT_SETUP, ...change });
+  const saved = data[SETUP_KEY];
+  const { container } = render(
+    <PracticeApp
+      serverUrl="https://otc.example"
+      storage={storage}
+      fetch={fetch}
+      leagueFromAddress={league}
+    />,
+  );
+  return { container, unchanged: () => data[SETUP_KEY] === saved };
+}
+
+const spot = () => screen.getByLabelText<HTMLSelectElement>("Draft spot");
+const choose = (value: number) => fireEvent.change(spot(), { target: { value: String(value) } });
+const start = async (starts: readonly unknown[]) => {
+  const before = starts.length;
+  fireEvent.click(screen.getByRole("button", { name: "Start the practice draft" }));
+  await waitFor(() => expect(starts).toHaveLength(before + 1));
+  await screen.findByText("stop here");
+};
+
+describe("the draft spot above Start", () => {
+  it("opens on the saved spot, starts from the chosen one and leaves Your league alone", async () => {
+    const { fetch, starts } = server();
+    const { unchanged } = page({ teams: 10, slot: 3 }, fetch);
+    expect(spot().value).toBe("3");
+    expect(spot().options).toHaveLength(11);
+    choose(7);
+    await start(starts);
+    expect(starts[0]).toMatchObject({ teams: 10, slot: 7 });
+    expect(unchanged()).toBe(true);
+  });
+
+  it("is Random when no spot is saved, and Random sends none", async () => {
+    const { fetch, starts } = server();
+    page({ slot: 0 }, fetch);
+    expect(spot().selectedOptions[0]?.textContent).toBe("Random spot");
+    expect(spot().options[spot().options.length - 1]?.value).toBe("0");
+    choose(4);
+    choose(0);
+    await start(starts);
+    expect(starts[0]?.slot).toBeNull();
+    expect(screen.queryByText(/Leave the draft spot empty/)).toBeNull();
+  });
+
+  it("goes back to Random when the league gets fewer teams than the chosen spot", () => {
+    const form = (teams: number) => (
+      <SetupForm
+        setup={{ ...DEFAULT_SETUP, teams }}
+        api={{ fetch: server().fetch, baseUrl: "https://otc.example", token: "k" }}
+        tab={null}
+        onStarted={() => undefined}
+      />
+    );
+    const { rerender } = render(form(12));
+    choose(11);
+    expect(spot().value).toBe("11");
+    rerender(form(10));
+    expect(spot().value).toBe("0");
+  });
+
+  it("follows a new spot in Your league", () => {
+    const form = (slot: number) => (
+      <SetupForm
+        setup={{ ...DEFAULT_SETUP, slot }}
+        api={{ fetch: server().fetch, baseUrl: "https://otc.example", token: "k" }}
+        tab={null}
+        onStarted={() => undefined}
+      />
+    );
+    const { rerender } = render(form(2));
+    choose(5);
+    rerender(form(9));
+    expect(spot().value).toBe("9");
+  });
+
+  it("isn't offered in an auction or by hand, and by hand sends the saved spot", async () => {
+    const { fetch, starts } = server();
+    page({ auction: true }, fetch);
+    expect(screen.queryByLabelText("Draft spot")).toBeNull();
+    cleanup();
+    page({ slot: 3 }, fetch);
+    choose(7);
+    fireEvent.click(screen.getByRole("radio", { name: "I enter every pick" }));
+    expect(screen.queryByLabelText("Draft spot")).toBeNull();
+    await start(starts);
+    expect(starts[0]).toMatchObject({ mode: "byHand", slot: 3 });
+  });
+
+  it("opens on a Sleeper league's saved spot, marked as the league's, then any other", async () => {
+    const { fetch, starts } = server();
+    page({ source: { kind: "sleeper", id: SLEEPER }, slot: 3 }, fetch);
+    fireEvent.change(await screen.findByLabelText("Which team is yours?"), {
+      target: { value: "4" },
+    });
+    const chosen = spot().selectedOptions[0];
+    expect(chosen?.textContent).toBe("Spot 3");
+    expect(chosen?.closest("optgroup")?.label).toBe("Your league's spot");
+    expect(spot().options).toHaveLength(10);
+    await start(starts);
+    expect(starts[0]).toMatchObject({ sleeperLeague: SLEEPER, team: "4", slot: 3 });
+    choose(9);
+    await start(starts);
+    expect(starts[1]).toMatchObject({ sleeperLeague: SLEEPER, team: "4", slot: 9 });
+  });
+
+  it("leaves the spot to the league when none is saved, and draws none at random there", async () => {
+    const { fetch, starts } = server();
+    page({ source: { kind: "sleeper", id: SLEEPER }, slot: 0 }, fetch);
+    fireEvent.change(await screen.findByLabelText("Which team is yours?"), {
+      target: { value: "4" },
+    });
+    expect(spot().selectedOptions[0]?.textContent).toBe("Same as league");
+    expect(screen.queryByText("Random spot")).toBeNull();
+    await start(starts);
+    expect(starts[0]?.slot).toBeNull();
+  });
+
+  it("offers none for a league only the address names: its kind isn't known", async () => {
+    page({}, server().fetch, SLEEPER);
+    fireEvent.change(await screen.findByLabelText("Which team is yours?"), {
+      target: { value: "4" },
+    });
+    expect(screen.queryByLabelText("Draft spot")).toBeNull();
+  });
+
+  it("offers an ESPN snake league's spots, and none for its auction", async () => {
+    const { fetch, starts } = server();
+    page({ source: { kind: "espn", id: "22" } }, fetch);
+    await screen.findByRole("heading", { name: "Family" });
+    expect(spot().options).toHaveLength(15);
+    choose(14);
+    await start(starts);
+    expect(starts[0]).toMatchObject({ espnLeague: "22", slot: 14 });
+    cleanup();
+    page({ source: { kind: "espn", id: "22" } }, server({ ...ESPN, draftType: "auction" }).fetch);
+    await screen.findByRole("heading", { name: "Family" });
+    expect(screen.queryByLabelText("Draft spot")).toBeNull();
+  });
+
+  const named = (id: string, slot: number, fetch: PracticeFetch) => (
+    <SetupForm
+      setup={{ ...DEFAULT_SETUP, source: { kind: "espn", id }, slot }}
+      api={{ fetch, baseUrl: "https://otc.example", token: "k" }}
+      tab={null}
+      espn="22"
+      onStarted={() => undefined}
+    />
+  );
+
+  it("never gives a league from a link the spot saved for Your league", async () => {
+    const { fetch, starts } = server();
+    render(named("44", 3, fetch));
+    await screen.findByRole("heading", { name: "Family" });
+    expect(spot().selectedOptions[0]?.textContent).toBe("Same as league");
+    await start(starts);
+    expect(starts[0]).toMatchObject({ espnLeague: "22", slot: null });
+    cleanup();
+    // The link names Your league itself: its spot counts.
+    render(named("22", 3, fetch));
+    await screen.findByRole("heading", { name: "Family" });
+    expect(spot().selectedOptions[0]?.textContent).toBe("Spot 3");
+  });
+
+  it("is what the drawn board shows, and a click on a column there chooses it", () => {
+    const { container } = page({ teams: 12, slot: 0 }, server().fetch);
+    screen.getByText("Choose a draft spot to see your picks.");
+    choose(5);
+    screen.getByRole("heading", { name: "From spot 5 of 12" });
+    const second = container.querySelectorAll(".otp-spot-grid span")[1];
+    if (second === undefined) throw new Error("no board");
+    fireEvent.click(second);
+    expect(spot().value).toBe("2");
+  });
+});
+
+describe("changing the ESPN league", () => {
+  it("reads the next one after a league too big to copy", async () => {
+    const big = { ...ESPN, leagueId: "20", name: "Big", teams: 20 };
+    const { starts, fetch: other } = server();
+    const fetch: PracticeFetch = (url, init) =>
+      url.endsWith("/espn-leagues")
+        ? Promise.resolve({ status: 200, json: () => Promise.resolve([big, ESPN]) })
+        : other(url, init);
+    const api = { fetch, baseUrl: "https://otc.example", token: "k" };
+    const form = (id: string) => (
+      <SetupForm
+        setup={{ ...DEFAULT_SETUP, source: { kind: "espn", id } }}
+        api={api}
+        tab={null}
+        onStarted={() => undefined}
+      />
+    );
+    const { rerender } = render(form("20"));
+    await screen.findByText("Practice takes 8 to 16 teams. Yours has 20.");
+    rerender(form("22"));
+    await screen.findByRole("heading", { name: "Family" });
+    expect(screen.queryByText(/Yours has 20/)).toBeNull();
+    expect(spot().options).toHaveLength(15);
+    await start(starts);
+    expect(starts[0]).toMatchObject({ espnLeague: "22" });
+    rerender(form("20"));
+    await screen.findByText("Practice takes 8 to 16 teams. Yours has 20.");
+  });
+});
+
+describe("how long there is", () => {
+  it("is what the server keeps an untouched draft for", () => {
+    const limits = readFileSync(
+      join(__dirname, "../../backend/src/ontheclock/practice/drafts.py"),
+      "utf8",
+    );
+    expect(limits).toContain(`idle_seconds: float = ${IDLE_HOURS} * 3600.0`);
+    page({}, server().fetch);
+    screen.getByText("There is no time limit. You can leave and come back within 3 hours.");
+  });
+});

@@ -399,6 +399,7 @@ export function HandBoard(props: {
             players={entry.players}
             canPick={!sender.busy}
             action="Take"
+            teams={draft.teams}
             onPick={entry.take}
           />
         </>

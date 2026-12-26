@@ -118,6 +118,12 @@ Shared, not per account (public data, or counters):
   (ESPN feeds, practice drafts) stay readable.
 - Sign-in lines name the account number only (not personal).
 
+Finished practice drafts (the settings, the grade and odds, the person's players, and for picks
+made with the advice hidden, the advice's own first choice) are kept
+in `localStorage` (`ontheclock.practice.past.v1`, the last 30), with what the draft on the
+screen was started with and whether its advice is hidden (`ontheclock.practice.last.v1`). They never leave the browser;
+signing out clears them, and the Practice page has a "Clear the list" button.
+
 ## Sent to other services
 
 | Service                                          | What                                                                         | When                                                                                                          |
