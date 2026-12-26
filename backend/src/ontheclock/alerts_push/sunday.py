@@ -7,6 +7,7 @@ added now and whose game hasn't started.
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta
 
@@ -142,24 +143,32 @@ def _stream(swap: WaiverStream) -> str:
     return f"{text}, drop someone to make room." if swap.needs_drop else f"{text}."
 
 
-def waiver_lines(advice: WaiverAdvice) -> list[str]:
-    """What to say about one league; empty when there is nothing to do now."""
+def waiver_lines(advice: WaiverAdvice, told: Collection[str] = ()) -> list[str]:
+    """What to say about one league; empty when there is nothing to do now. ``told``: players
+    this account was already told to add, left out unless a later move named needs one."""
     chopped = advice.guillotine
     if chopped is not None and (chopped.you_are_out or chopped.over):
         return []
     # A guillotine team is only told of players it can certainly add.
     open_ = ("now",) if chopped is not None else ("now", "unknown")
-    lines: list[str] = []
+    moves: list[WaiverMove] = []
     named: set[str] = set()
     for move in advice.moves[:MOVES_NAMED]:
         # Each move assumes those above it, so stop at the first that can't be made.
         if move.addable not in open_ or move.from_next_week or not stands(move, named):
             break
         named.add(move.add.player_id)
+        moves.append(move)
+    needed: set[str] = set()
+    lines: list[str] = []
+    for move in reversed(moves):
+        if move.add.player_id in told and move.add.player_id not in needed:
+            continue
+        needed.update(p.player_id for p in move.after)
         caution = CHECK.format(name=player_name(move.add)) if move.addable == "unknown" else ""
-        lines.append(_move(move, advice.last_week) + caution)
+        lines.insert(0, _move(move, advice.last_week) + caution)
     swap = next((s for s in advice.streams if s.addable in open_), None)
-    if swap is not None:
+    if swap is not None and swap.add.player_id not in told:
         caution = CHECK.format(name=player_name(swap.add)) if swap.addable == "unknown" else ""
         lines.append(_stream(swap) + caution)
     if lines and advice.ir_returns:

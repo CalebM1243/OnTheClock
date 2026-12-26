@@ -219,6 +219,8 @@ def test_without_the_data_key_the_feature_is_off_and_says_so(
             "leagues": [],
             "allLeagues": None,
             "allWaivers": False,
+            "allKickoff": True,
+            "allRecap": False,
             "leftOut": [],
             "draftReminders": False,
         }
@@ -408,6 +410,9 @@ def test_a_league_is_switched_on_and_off(
             "waivers": False,
             "found": False,
             "recap": False,
+            "kickoff": True,
+            "muted": False,
+            "name": "",
         }
     ]
     assert api.post(f"{ALERTS}/leagues", json=league, headers=jake).json() == {"leagues": on}

@@ -15,6 +15,7 @@ if (host !== null) {
       serverUrl={location.origin}
       storage={localStorage}
       fetch={(url, init) => fetch(url, init)}
+      alertsFetch={(url, init) => fetch(url, init)}
     />,
     host,
   );

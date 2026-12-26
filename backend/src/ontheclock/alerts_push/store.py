@@ -18,7 +18,7 @@ import time
 from collections.abc import Callable, Iterator
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from ontheclock.alerts_push.webpush import Subscription, VapidKey
 from ontheclock.damaged import DataHealth, opened_or_replaced, verify
@@ -113,6 +113,23 @@ class League:
     """Also alert on Tuesday when the week's recap is ready."""
     recap_week: int = 0
     """The week (season * 100 + week) whose recap was last told."""
+    kickoff: bool = True
+    """Alerted before kickoff, and on Saturday evening."""
+    muted: bool = False
+    """Left out on the alerts settings: kept, so it can be put back, but nothing is sent."""
+
+    @property
+    def wants_kickoff(self) -> bool:
+        return self.kickoff and not self.muted
+
+    @property
+    def wants_waivers(self) -> bool:
+        """The waiver alerts, and the message before the trade deadline."""
+        return self.waivers and not self.muted
+
+    @property
+    def wants_recap(self) -> bool:
+        return self.recap and not self.muted
 
 
 @dataclass(frozen=True)
@@ -142,6 +159,9 @@ class Setting:
     """"Remind me before my drafts"."""
     drafts_looked: float = 0.0
     """When the drafts' dates were last looked up."""
+    kickoff: bool = True
+    """With :attr:`waivers` and :attr:`recap`: what a league added later starts with."""
+    recap: bool = False
 
 
 @dataclass(frozen=True)
@@ -188,6 +208,20 @@ class Told:
     """When the last message for this kickoff went out (epoch seconds; 0 if unknown)."""
     reminded: bool = False
     """Whether the one reminder for this kickoff was sent."""
+    added: frozenset[str] = frozenset()
+    """The free players a message said to add, so the Sunday waiver alert doesn't again."""
+
+
+Kind = Literal["kickoff", "waivers", "recap"]
+"""One kind of league alert (draft reminders are their own switch)."""
+
+
+def _with_kind[T: (League, Setting)](kept: T, kind: Kind, on: bool) -> T:
+    if kind == "kickoff":
+        return replace(kept, kickoff=on)
+    if kind == "waivers":
+        return replace(kept, waivers=on)
+    return replace(kept, recap=on)
 
 
 def _number(league_id: str) -> int:
@@ -460,6 +494,8 @@ class PushStore:
                 "lastWeek": league.last_week,
                 "recap": league.recap,
                 "recapWeek": league.recap_week,
+                "kickoff": league.kickoff,
+                "muted": league.muted,
             },
         )
 
@@ -479,6 +515,8 @@ class PushStore:
                 league = replace(
                     league,
                     waivers=kept.waivers,
+                    kickoff=kept.kickoff,
+                    muted=kept.muted,
                     auto=kept.auto,
                     deadline=kept.deadline,
                     recap=kept.recap,
@@ -490,36 +528,39 @@ class PushStore:
                 (sealed, account, tag),
             )
 
-    def mark_deadline(self, account: int, league: League, deadline: str) -> bool:
-        """Note that this trade ``deadline`` is told. ``False``, and nothing noted: the
-        league no longer asks for the waiver messages it belongs to."""
-        tag = self._league_key(league.platform, league.league_id)
-        with self._writing() as db:
-            row = db.execute(
-                "SELECT data FROM leagues WHERE account = ? AND league = ?", (account, tag)
-            ).fetchone()
-            kept = None if row is None else self._opened_league(account, tag, row[0])
-            if kept is None or not kept.waivers:
-                return False
-            sealed = self._sealed_league(db, account, tag, replace(kept, deadline=deadline))
-            db.execute(
-                "UPDATE leagues SET data = ? WHERE account = ? AND league = ?",
-                (sealed, account, tag),
-            )
-        return True
-
     def mark_recap(self, account: int, league: League, week: int) -> bool:
         """Note that ``week``'s recap is told. ``False``, and nothing noted: the league
         no longer asks for recaps."""
+        return self._mark(
+            account,
+            league,
+            lambda kept: replace(kept, recap_week=week) if kept.wants_recap else None,
+        )
+
+    def mark_deadline(self, account: int, league: League, deadline: str) -> bool:
+        """Note that this trade ``deadline`` is told. ``False``, and nothing noted: the
+        league no longer asks for the waiver messages it belongs to."""
+        return self._mark(
+            account,
+            league,
+            lambda kept: replace(kept, deadline=deadline) if kept.wants_waivers else None,
+        )
+
+    def _mark(
+        self, account: int, league: League, change: Callable[[League], League | None]
+    ) -> bool:
+        """Save ``change`` of the league as it is kept now; ``False``, and nothing saved,
+        when it is no longer kept or ``change`` says ``None``."""
         tag = self._league_key(league.platform, league.league_id)
         with self._writing() as db:
             row = db.execute(
                 "SELECT data FROM leagues WHERE account = ? AND league = ?", (account, tag)
             ).fetchone()
             kept = None if row is None else self._opened_league(account, tag, row[0])
-            if kept is None or not kept.recap:
+            changed = None if kept is None else change(kept)
+            if changed is None:
                 return False
-            sealed = self._sealed_league(db, account, tag, replace(kept, recap_week=week))
+            sealed = self._sealed_league(db, account, tag, changed)
             db.execute(
                 "UPDATE leagues SET data = ? WHERE account = ? AND league = ?",
                 (sealed, account, tag),
@@ -532,6 +573,33 @@ class PushStore:
             db.execute("DELETE FROM leagues WHERE account = ? AND league = ?", (account, tag))
             db.execute("DELETE FROM sent WHERE account = ? AND league = ?", (account, tag))
         self._erase()
+
+    def set_kind(self, account: int, kind: Kind, on: bool) -> None:
+        """Switch one kind of alert for every league kept, and for those added later."""
+        with self._writing() as db:
+            row = db.execute(
+                "SELECT data FROM account_alerts WHERE account = ?", (account,)
+            ).fetchone()
+            setting = self._opened_setting(account, row[0]) if row is not None else Setting()
+            db.execute(
+                "INSERT OR REPLACE INTO account_alerts VALUES (?, ?)",
+                (account, self._sealed_setting(db, account, _with_kind(setting, kind, on))),
+            )
+            for tag, data in db.execute(
+                "SELECT league, data FROM leagues WHERE account = ?", (account,)
+            ).fetchall():
+                league = self._opened_league(account, tag, data)
+                if league is not None:
+                    sealed = self._sealed_league(db, account, tag, _with_kind(league, kind, on))
+                    db.execute(
+                        "UPDATE leagues SET data = ? WHERE account = ? AND league = ?",
+                        (sealed, account, tag),
+                    )
+
+    def mute(self, account: int, platform: str, league_id: str, muted: bool) -> None:
+        """Leave a kept league out, or put it back. Nothing for a league that isn't kept."""
+        league = League(platform, league_id)
+        self._mark(account, league, lambda kept: replace(kept, muted=muted))
 
     def leagues(self, account: int) -> list[League]:
         with self._lock:
@@ -561,6 +629,8 @@ class PushStore:
                 last_week=int(told.get("lastWeek", 0)),
                 recap=bool(told.get("recap", False)),
                 recap_week=int(told.get("recapWeek", 0)),
+                kickoff=bool(told.get("kickoff", True)),
+                muted=bool(told.get("muted", False)),
             )
         except (SealError, ValueError, KeyError, TypeError):
             log.warning("phone alerts: a saved league can't be opened")
@@ -598,6 +668,7 @@ class PushStore:
                 data["checked"],
                 float(data.get("last", 0.0)),
                 bool(data.get("reminded", False)),
+                frozenset(str(x) for x in data.get("added", [])),
             )
         except (SealError, ValueError, KeyError, TypeError):
             # Can't tell what was sent: say nothing more rather than repeat it.
@@ -621,6 +692,7 @@ class PushStore:
             "checked": told.checked,
             "last": told.last,
             "reminded": told.reminded,
+            "added": sorted(told.added),
         }
         with self._writing() as db:
             row = db.execute(
@@ -678,6 +750,8 @@ class PushStore:
                 left_out=tuple((str(a), str(b), str(c)) for a, b, c in told.get("leftOut", [])),
                 drafts=bool(told.get("drafts", False)),
                 drafts_looked=float(told.get("draftsLooked", 0.0)),
+                kickoff=bool(told.get("kickoff", True)),
+                recap=bool(told.get("recap", False)),
             )
         except (SealError, ValueError, KeyError, TypeError):
             log.warning("phone alerts: a saved setting can't be opened")
@@ -700,6 +774,8 @@ class PushStore:
                 "chosen": setting.chosen,
                 "drafts": setting.drafts,
                 "draftsLooked": setting.drafts_looked,
+                "kickoff": setting.kickoff,
+                "recap": setting.recap,
             },
         )
 
@@ -838,7 +914,9 @@ class PushStore:
                     auto=True,
                     season=item.season or (prev.season if prev else 0),
                     last_week=prev.last_week if prev else 0,
-                    recap=prev.recap if prev else False,
+                    recap=prev.recap if prev else setting.recap,
+                    kickoff=prev.kickoff if prev else setting.kickoff,
+                    muted=prev.muted if prev else False,
                     recap_week=prev.recap_week if prev else 0,
                 )
                 db.execute(

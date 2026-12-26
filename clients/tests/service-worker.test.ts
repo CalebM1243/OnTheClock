@@ -137,7 +137,9 @@ describe("the service worker", () => {
     const open = worker([shown]);
     await open.fire("notificationclick", tap(`${SCOPE}?draft=91`));
     expect(open.openWindow).toHaveBeenCalledWith(`${SCOPE}?draft=91`);
-    expect(shown.postMessage).not.toHaveBeenCalled();
+    // Asked what it is, but not told to open anything.
+    const told = shown.postMessage.mock.calls.map(([message]) => message.type);
+    expect(told).not.toContain("ontheclock-open");
   });
 });
 

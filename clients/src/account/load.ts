@@ -236,7 +236,7 @@ export type LoadedAlerts =
   { readonly kind: "ok"; readonly available: boolean; readonly devices: number } | Failure;
 
 /** Whether phone alerts can be had here and on how many phones they are set up for this
- * account (the Lineup tab sets them). Never throws. */
+ * account. Never throws. */
 export function loadAlerts(
   fetchFn: AccountFetch,
   baseUrl: string,

@@ -492,7 +492,16 @@ def test_a_league_turned_off_on_the_tab_stays_off_and_back_on(
     client.post(f"{ALERTS}/all", json={"on": True, "username": "jo_s"}, headers=jake)
     league = {"platform": "sleeper", "leagueId": "11", "username": "jo_s", "on": False}
     assert client.post(f"{ALERTS}/leagues", json=league, headers=jake).json()["leagues"] == [
-        {"platform": "sleeper", "leagueId": "12", "waivers": False, "found": True, "recap": False}
+        {
+            "platform": "sleeper",
+            "leagueId": "12",
+            "waivers": False,
+            "found": True,
+            "recap": False,
+            "kickoff": True,
+            "muted": False,
+            "name": "League 12",
+        }
     ]
     # Opening the card later (and the daily look) don't bring it back.
     store = client.app.state.alerts.store  # type: ignore[attr-defined]

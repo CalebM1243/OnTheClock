@@ -31,7 +31,9 @@ export interface Advice {
 }
 
 export interface AlertsOut {
+  readonly allKickoff: boolean;
   readonly allLeagues: boolean | null;
+  readonly allRecap: boolean;
   readonly allWaivers: boolean;
   readonly available: boolean;
   readonly devices: number;
@@ -897,6 +899,15 @@ export interface KeptOut {
   readonly what: string;
 }
 
+export interface KeptPhoneOut {
+  readonly kept: boolean;
+}
+
+export interface KindIn {
+  readonly kind: "kickoff" | "waivers" | "recap";
+  readonly on: boolean;
+}
+
 export interface LastSaleOut {
   readonly name: string;
   readonly price: number;
@@ -957,13 +968,14 @@ export interface LeagueGameOut {
 }
 
 export interface LeagueIn {
+  readonly kickoff: boolean | null;
   readonly leagueId: string;
   readonly on: boolean;
   readonly platform: "sleeper" | "espn";
-  readonly recap: boolean;
+  readonly recap: boolean | null;
   readonly timeZone: string;
   readonly username: string;
-  readonly waivers: boolean;
+  readonly waivers: boolean | null;
 }
 
 export const LeagueKind_VALUES = ["redraft", "keeper", "dynasty", "guillotine", "mock"] as const;
@@ -1004,6 +1016,12 @@ export interface LeaguemateReport {
 
 export interface LeaguesOut {
   readonly leagues: readonly WatchedOut[];
+}
+
+export interface LeaveIn {
+  readonly leagueId: string;
+  readonly out: boolean;
+  readonly platform: "sleeper" | "espn";
 }
 
 export interface LeftOutOut {
@@ -2670,7 +2688,10 @@ export interface WaiverTrend {
 
 export interface WatchedOut {
   readonly found: boolean;
+  readonly kickoff: boolean;
   readonly leagueId: string;
+  readonly muted: boolean;
+  readonly name: string;
   readonly platform: "sleeper" | "espn";
   readonly recap: boolean;
   readonly waivers: boolean;

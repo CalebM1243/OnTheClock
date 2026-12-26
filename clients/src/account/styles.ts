@@ -30,6 +30,18 @@ export const ACCOUNT_CSS = `
 .ots-card .ota-more { display: flex; flex-wrap: wrap; gap: 0 var(--ot-space-6); margin: 0 0 var(--ot-space-2); }
 .ota-more a { display: inline-flex; align-items: center; min-height: 44px; }
 .ota-slot:empty { display: none; }
+.ota-alerts { scroll-margin-top: var(--ot-space-3); }
+.ota-alerts h3 { margin: var(--ot-space-4) 0 var(--ot-space-2); font-size: var(--ot-text-sm); font-weight: 650; color: var(--ot-text-2); }
+.ota-switch label { display: flex; align-items: center; gap: var(--ot-space-3); min-height: 44px; font-weight: 500; }
+.ota-switch input { width: 22px; height: 22px; flex: none; accent-color: var(--ot-accent-mark); }
+.ota-switch input[aria-disabled="true"] { cursor: not-allowed; opacity: 0.6; }
+.ota-switch span { min-width: 0; overflow-wrap: anywhere; }
+.ots-card .ota-switch p { margin: -4px 0 var(--ot-space-2); padding-left: calc(22px + var(--ot-space-3)); color: var(--ot-muted); font-size: var(--ot-text-sm); }
+.ots-card .ota-alert-actions { display: flex; flex-wrap: wrap; gap: var(--ot-space-3); margin: var(--ot-space-3) 0 0; }
+.ota-alert-actions:empty { display: none; }
+.ota-alerts .ot-btn[aria-disabled="true"] { opacity: 0.6; cursor: not-allowed; }
+.ota-alerts .otl-steps { padding-left: 1.4rem; }
+.ota-alerts .otl-more summary { min-height: 44px; display: flex; align-items: center; color: var(--ot-muted); }
 .ota-fold { margin-top: var(--ot-space-3); }
 .ota-fold summary { cursor: pointer; min-height: var(--ot-control); display: flex; align-items: center; font-weight: 600; }
 .ota-fold .ota-fold { margin-left: var(--ot-space-3); }

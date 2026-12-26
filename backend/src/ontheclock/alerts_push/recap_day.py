@@ -116,7 +116,7 @@ class RecapAlerts:
                 wanted = [
                     x
                     for x in await asyncio.to_thread(self.store.leagues, account)
-                    if x.recap
+                    if x.wants_recap
                     and x.platform in self.readers
                     and is_time(now, x.zone)
                     and (account, x.platform, x.league_id) not in self._next

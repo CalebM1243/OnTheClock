@@ -113,6 +113,8 @@ class _Week:
         self.pickups = pickups
         self.now = now
         self._named: set[str] = set()
+        self.adds: dict[str, str] = {}
+        """What :meth:`stuck` said, to the id of the player it named."""
 
     def stuck(self, hole: Hole) -> tuple[str, bool]:
         """What to say of a spot nobody on the bench can fill: the free player the Waivers
@@ -123,7 +125,9 @@ class _Week:
         if move is None:
             return f"{line}.", False
         self._named.add(move.add.player_id)
-        return f"{line}{PICKUP}{player_name(move.add)}.", True
+        text = f"{line}{PICKUP}{player_name(move.add)}."
+        self.adds[text] = move.add.player_id
+        return text, True
 
     def _plays_after(self, move: WaiverMove) -> bool:
         """His own game is still ahead of ``now`` (not asked when no clock is given)."""
@@ -296,7 +300,10 @@ def alert_for(
     count = told.count + (1 if lines else 0)
     lines += again
     last = kickoff.timestamp() - minutes * 60.0
-    record = Told(count, told.out | set(out) | named, True, last, told.reminded or bool(again))
+    added = told.added | {i for text, i in look.adds.items() if any(text in x for x in lines)}
+    record = Told(
+        count, told.out | set(out) | named, True, last, told.reminded or bool(again), added
+    )
     return Alert(tuple(lines), record, reminder_only=bool(again) and count == told.count)
 
 
