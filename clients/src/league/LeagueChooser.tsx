@@ -151,6 +151,8 @@ function SleeperChooser(props: ChooserProps): JSX.Element {
   const [link, setLink] = useState("");
   const [teamsOf, setTeamsOf] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
+  // The name Sleeper doesn't know: a league link is not opened with it.
+  const [unknown, setUnknown] = useState<string | null>(null);
   if (teamsOf !== null) {
     return (
       <TeamPick
@@ -175,7 +177,14 @@ function SleeperChooser(props: ChooserProps): JSX.Element {
         onUser={typed}
         found={found}
         onFound={setFound}
+        problem={problem}
         onProblem={setProblem}
+        onUnknown={setUnknown}
+        onLeagueLink={(pasted, leagueId) => {
+          typed("");
+          setLink(pasted);
+          setTeamsOf(leagueId);
+        }}
       />
       {problem !== null && (
         <p class="otd-problem" role="alert">
@@ -194,7 +203,7 @@ function SleeperChooser(props: ChooserProps): JSX.Element {
         link={link}
         onLink={setLink}
         onTeams={setTeamsOf}
-        user={user}
+        user={user.trim() === unknown ? "" : user}
         known={done?.kind === "ok" ? done.leagues : []}
         onProblem={setProblem}
         onSleeper={props.onSleeper}
@@ -236,7 +245,12 @@ function FindLeagues(
     readonly onUser: (user: string) => void;
     readonly found: LoadedUserLeagues | "loading" | null;
     readonly onFound: (found: LoadedUserLeagues | "loading" | null) => void;
+    readonly problem: Problem | null;
     readonly onProblem: (problem: Problem | null) => void;
+    /** Sleeper has nobody by this name. */
+    readonly onUnknown: (user: string) => void;
+    /** A league link was put in the username box. */
+    readonly onLeagueLink: (pasted: string, leagueId: string) => void;
   },
 ): JSX.Element {
   const { serverUrl, fetch, token, user, found, onFound, start = false } = props;
@@ -247,7 +261,12 @@ function FindLeagues(
   const search = (): void => {
     const wrong = usernameProblem(user);
     if (wrong !== null) {
-      props.onProblem(wrong);
+      latest.current += 1; // an answer still on its way is for another name
+      if (found === "loading") onFound(null);
+      const pasted = whatWasPasted(user);
+      const leagueId = pasted === "sleeper-league" ? leagueIdFromInput(user) : null;
+      props.onProblem(leagueId === null ? (otherPlatform(pasted) ?? wrong) : null);
+      if (leagueId !== null) props.onLeagueLink(user.trim(), leagueId);
       return;
     }
     props.onProblem(null);
@@ -255,6 +274,8 @@ function FindLeagues(
     const mine = ++latest.current;
     void loadUserLeagues(fetch, serverUrl, token, user, LOAD_TIMEOUT_MS, true).then((result) => {
       if (mine !== latest.current) return;
+      if (result.kind === "problem" && result.message === NO_SLEEPER_USER)
+        props.onUnknown(user.trim());
       if (result.kind === "ok" && opensAll(props, result.leagues, user)) return;
       const only = start && result.kind === "ok" ? onlyOne(result.leagues) : null;
       if (only !== null) pick(only);
@@ -349,7 +370,8 @@ function UserForm(props: {
             autocomplete="username"
             autocapitalize="none"
             spellcheck={false}
-            maxLength={40}
+            // Long enough for a league link pasted here by mistake.
+            maxLength={200}
             // Chosen from the league's list: Sleeper's number for them is never shown.
             value={isSleeperId(props.user) ? "" : props.user}
             aria-describedby={props.hint ? "otl-user-hint" : undefined}
@@ -378,6 +400,8 @@ function SearchAnswer(
   props: ChooserProps & {
     readonly user: string;
     readonly answer: LoadedUserLeagues | null;
+    /** Said under the search instead: one answer shows at a time. */
+    readonly problem: Problem | null;
     readonly onPick: (league: SleeperUserLeague) => void;
   },
 ): JSX.Element | null {
@@ -386,7 +410,7 @@ function SearchAnswer(
     case "needs-key":
       return <NeedsSignIn wrongKey={answer.wrongKey} token={props.token} onKey={props.onKey} />;
     case "problem":
-      return (
+      return props.problem !== null ? null : (
         <>
           <p class="otd-problem" role="alert">
             {answer.message}
@@ -468,8 +492,9 @@ function PasteLeague(props: {
   readonly open: boolean;
   readonly link: string;
   readonly onLink: (link: string) => void;
-  /** A link and no username: ask which of the league's teams is theirs. */
+  /** A link and no username that can be used: ask which of the league's teams is theirs. */
   readonly onTeams: (leagueId: string) => void;
+  /** Empty where Sleeper doesn't know the name typed. */
   readonly user: string;
   readonly known: readonly SleeperUserLeague[];
   readonly onProblem: (problem: Problem | null) => void;
@@ -490,11 +515,9 @@ function PasteLeague(props: {
                 message: "Paste a Sleeper league link or its number.",
               },
             );
-          } else if (props.user.trim() === "") {
+          } else if (!validUsername(props.user)) {
             props.onProblem(null);
             props.onTeams(leagueId);
-          } else if (!validUsername(props.user)) {
-            props.onProblem({ message: "Enter your Sleeper username above." });
           } else {
             props.onProblem(null);
             const username = props.user.trim();
