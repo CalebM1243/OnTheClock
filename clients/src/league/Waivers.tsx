@@ -23,7 +23,7 @@ import {
   type MarkedJob,
 } from "./marked";
 import { MARKED_CSS } from "./marked.styles";
-import { pickupMark, streamMark } from "./this-week";
+import { marking, pickupMark, streamMark } from "./this-week";
 import type { TextStore } from "../dashboard/remembered";
 import type { ComponentChildren, JSX } from "preact";
 import { useContext, useEffect, useMemo, useState } from "preact/hooks";
@@ -453,9 +453,9 @@ function MovesSection(props: {
               >
                 <MoveRow move={pickupMove(move, advice, props.now)} />
                 <DoneButton
-                  mark={move.addable === "no" ? undefined : pickupMark(move)}
+                  {...moveJob(move)}
+                  mark={moveJob(move).mark}
                   what={pickupMove(move, advice, props.now).first.text}
-                  claim={move.addable === "claim"}
                 />
               </li>
             ))}
@@ -874,15 +874,9 @@ function RosterSection(props: { readonly advice: WaiverAdvice }): JSX.Element {
 const noStreamText = (advice: WaiverAdvice): string =>
   `No defense swap to make this week${advice.moves.length > 0 ? " beyond the moves above" : ""}.`;
 
-const streamJob = (stream: WaiverStream) => ({
-  ...(stream.addable === "no" ? {} : { mark: streamMark(stream) }),
-  claim: stream.addable === "claim",
-});
+const streamJob = (stream: WaiverStream) => marking(stream, streamMark(stream));
 
-const moveJob = (move: WaiverMove) => ({
-  ...(move.addable === "no" ? {} : { mark: pickupMark(move) }),
-  claim: move.addable === "claim",
-});
+const moveJob = (move: WaiverMove) => marking(move, pickupMark(move));
 
 /** The moves not marked done, and every one marked: moves, the defense and IR, listed at
  * the end of the moves card. `all`: there is nothing left that isn't marked. */
@@ -933,9 +927,9 @@ function StreamSection({ advice }: { readonly advice: WaiverAdvice }) {
             <li key={stream.add.playerId} class="otl-advice otl-row">
               <MoveRow move={streamMove(stream)} />
               <DoneButton
+                {...streamJob(stream)}
                 mark={streamJob(stream).mark}
                 what={streamMove(stream).first.text}
-                claim={stream.addable === "claim"}
               />
             </li>
           ))}
