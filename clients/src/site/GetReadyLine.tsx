@@ -61,7 +61,7 @@ export function GetReadyLineLater(props: {
     const asked = token === null ? undefined : load?.(token);
     // Not held back for the server's answer, which only changes its words.
     if (asked === undefined || line === null) draw();
-    void asked?.then(draw);
+    void asked?.then(draw, () => undefined); // no answer: the line drawn above stays
     return () => {
       live = false;
     };
