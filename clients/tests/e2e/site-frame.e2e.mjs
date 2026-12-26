@@ -86,6 +86,14 @@ async function problemsOf(browser, base, path, [device, settings]) {
             .locator(phone ? ".ot-bar a, .site-tabs a" : ".ot-sitenav-list a, .site-row a")
             .first();
         await menu.waitFor();
+        // "Your past draft" joins Results' row when its answer is in, a moment after the page.
+        await page
+            .waitForFunction(
+                (count) => document.querySelectorAll(".ots-pages a").length === count,
+                ROWS[path] ?? 0,
+                { timeout: 5000 },
+            )
+            .catch(() => undefined); // said below, with the number found
         const found = await page.evaluate(
             ({ phone }) => {
                 const visible = (e) => {
