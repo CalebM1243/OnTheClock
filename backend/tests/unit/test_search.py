@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from ontheclock.api.search import NOINDEX, PAGES, SearchListing, with_address
+from ontheclock.api.search import NOINDEX, PAGES, PREVIEWED, SearchListing, with_address
 from ontheclock.config import Settings
 from ontheclock.main import create_app
 
@@ -160,6 +160,18 @@ def test_each_page_names_its_one_address_and_a_full_picture_address(dashboard: P
             assert f'content="{SITE}/app/share.png"' in text
             assert text.count("application/ld+json") == (1 if page.path == "/app/" else 0)
         assert "canonical" not in web.get("/app/league/").text
+
+
+def test_a_link_to_any_other_page_still_shows_the_picture_and_stays_unlisted(
+    dashboard: Path,
+) -> None:
+    with listed(dashboard) as web:
+        for path in ("/app/league/", "/app/account/", "/app/board/"):
+            answer = web.get(f"{path}?draft=123")
+            assert f'content="{SITE}/app/share.png"' in answer.text
+            assert "canonical" not in answer.text
+            assert answer.headers["X-Robots-Tag"] == NOINDEX
+    assert {f"{name}/index.html" for name in ("league", "account", "board")} <= set(PREVIEWED)
 
 
 def test_with_no_address_known_the_pages_are_served_as_built(
