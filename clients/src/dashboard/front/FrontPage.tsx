@@ -485,7 +485,7 @@ ${GOOGLE_CSS}
 .otf-primary { background: var(--ot-accent); color: var(--ot-accent-ink); border: 0; }
 .otf-secondary { background: var(--ot-surface); color: var(--ot-text); border: 1px solid var(--ot-line-strong); }
 .otf-secondary small { font-weight: 400; color: var(--ot-muted); }
-.otf-note { color: var(--ot-muted); font-size: var(--ot-text-sm); }
+.otf-note { color: var(--ot-muted); font-size: var(--ot-text-base); }
 .otf-failed { margin: 0 0 12px; padding: 12px 14px; border: 1px solid var(--ot-line-strong); border-radius: var(--ot-radius-md); background: var(--ot-surface); }
 .otf-failed a { color: var(--ot-accent-text); font-weight: 700; display: inline-block; min-height: 32px; }
 .otf .otf-free { margin-top: -4px; min-height: calc(1.5 * (var(--ot-text-base) + var(--ot-text-sm))); } .otf-free { color: var(--ot-text); font-size: var(--ot-text-base); }
@@ -529,7 +529,7 @@ ${GOOGLE_CSS}
 .otf-more li:first-child { border-top: 0; }
 .otf-icon { grid-row: 1 / span 2; color: var(--ot-accent-mark); margin-top: 2px; }
 .otf-covers strong { color: var(--ot-text); font-size: var(--ot-text-base); }
-.otf-limits { margin-top: 12px !important; color: var(--ot-muted); font-size: var(--ot-text-sm); }
+.otf-limits { margin-top: 12px !important; color: var(--ot-muted); font-size: var(--ot-text-base); }
 .otf-phone { color: var(--ot-text-2); font-size: var(--ot-text-base); }
 .otf-again { display: flex; flex-direction: column; gap: 14px; }
 .otf-key summary { cursor: pointer; color: var(--ot-text-2); min-height: 44px; display: flex; align-items: center; }
@@ -537,9 +537,9 @@ ${GOOGLE_CSS}
 .otf-key label { display: flex; flex-direction: column; gap: 6px; font-weight: 600; font-size: var(--ot-text-sm); }
 .otf-key small { font-weight: 400; color: var(--ot-muted); }
 .otf-key input { height: 48px; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-field); background: var(--ot-inset); color: var(--ot-text); padding: 0 14px; font: inherit; font-size: var(--ot-text-md); }
-.otf-problem { color: var(--ot-bad); font-size: var(--ot-text-sm); }
+.otf-problem { color: var(--ot-bad); font-size: var(--ot-text-base); }
 .otf-foot { border-top: 1px solid var(--ot-line); padding-top: 14px; display: flex; flex-direction: column; gap: 8px; }
-.otf-facts { padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; color: var(--ot-muted); font-size: var(--ot-text-sm); }
+.otf-facts { padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; color: var(--ot-muted); font-size: var(--ot-text-base); }
 /* An iPad, or a phone held sideways: the frame is as wide as on the other pages and the cards stand in two columns, the odd one out across the full width. */
 @media (min-width: 700px) and (max-width: 899px) {
   .otf { max-width: 1080px; padding: 32px 32px 48px; }
