@@ -19,7 +19,7 @@ describe("howSureText", () => {
   it("separates what is tested from what is only an estimate", () => {
     const lineup = (platform: "sleeper" | "espn", weeklySource = "sleeper", guillotine = false) =>
       howSureText({ tab: "lineup", platform, guillotine, weeklySource });
-    expect(lineup("sleeper")).toContain("tested. About +0.9 points a week");
+    expect(lineup("sleeper")).toContain("tested. About +0.7 points a week");
     expect(lineup("espn")).toContain("Not tested on ESPN leagues");
     expect(lineup("sleeper", "own")).toBe("How sure: estimates only.");
     expect(lineup("sleeper", "form")).toBe("How sure: estimates only.");

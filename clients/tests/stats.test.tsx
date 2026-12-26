@@ -424,7 +424,7 @@ describe("How we tested", () => {
     const text = section.textContent ?? "";
     expect(text).toContain("of any skill");
     expect(text).toContain("most active managers");
-    expect(text).toContain("0.9 points a week");
+    expect(text).toContain("0.7 points a week");
     const head = headToHead(BOARD.seasons)!;
     expect(Math.round(head.titleLift * 100)).toBe(69);
     expect(text).toContain("69% more than the real managers");
