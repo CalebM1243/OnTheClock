@@ -508,6 +508,7 @@ function Next(props: {
           key={league.leagueId}
           storage={storage}
           league={`${league.platform}:${league.leagueId}`}
+          spot={details.slot}
           read={loadReadings !== undefined && ready ? () => loadReadings(token) : undefined}
           onBoard={() => openBoard(page, league)}
         />
