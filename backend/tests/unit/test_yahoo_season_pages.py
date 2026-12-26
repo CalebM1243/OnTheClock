@@ -23,6 +23,7 @@ from ontheclock.adapters.errors import RequestBudgetExceededError
 from ontheclock.adapters.fair import FairTurns, Request, _Call
 from ontheclock.adapters.yahoo import season_client
 from ontheclock.api.security import ClientRateLimit
+from ontheclock.api.waivers import get_waivers_of
 from tests.sleeper_live import fake_leagues as twin
 from tests.yahoo_season import fake_yahoo
 from tests.yahoo_season.app import YAHOO, bearer, connect, made_up_world, make_account, settings
@@ -179,6 +180,15 @@ def test_trade_ideas_are_kept_for_the_person_alone_and_go_with_the_connection(
 
     assert world.api.delete(f"{YAHOO}/account", headers=bearer(world.key)).status_code == 200
     assert not [k for k in kept if LEAGUE_IDS[0] in str(k)]
+
+
+def test_what_is_kept_of_a_league_is_not_in_the_service_everyone_shares(world: World) -> None:
+    shared = get_waivers_of(world.app)
+    for route in ("waivers", "lineup?user=me", "trade-league?user=me"):
+        assert world.get(0, route).status_code == 200
+    for name, kept in vars(shared).items():
+        if isinstance(kept, dict):
+            assert LEAGUE_IDS[0] not in str(list(kept)), name
 
 
 def test_the_pages_share_what_was_read(world: World) -> None:
