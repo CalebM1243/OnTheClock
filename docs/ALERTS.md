@@ -241,12 +241,12 @@ started, the read failed or ran out of time) the alert says nothing for it, and 
 Waivers read at any other kickoff. A spot a bench player can fill is told at his kickoff as
 before. Sleeper and ESPN, waiver messages on or off.
 
-**Defenders on Sleeper and Yahoo (issue #1688).** We don't rate individual defensive players
+**Defenders on Sleeper (issue #1688).** We don't rate individual defensive players
 there, so the alerts only say that one can't play: a starter who is Out, on IR, PUP or
 suspended is told at his own kickoff, and an empty defender spot or a starter on a bye at the
 first Sunday kickoff, once. "T.J. Watt is out. On your bench: Alex Singleton (LB)." names at
 most two bench defenders who fit the spot, can play and haven't started, in no order of merit.
-With none: "Pick up a defender on Sleeper." (or "on Yahoo"), with no free player named. The
+With none: "Pick up a defender on Sleeper.", with no free player named. The
 Saturday message says the same lines. When Sleeper's defender list wasn't read, only empty
 spots are told. ESPN sends its own numbers for defenders, so its messages are as above.
 

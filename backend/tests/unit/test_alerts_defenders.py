@@ -111,23 +111,19 @@ def test_a_defender_playing_thursday_is_told_at_his_own_kickoff() -> None:
     assert alert_for(found, advise(found), kickoffs, SUNDAY, 40, Told()) is None
 
 
-@pytest.mark.parametrize("platform", ["sleeper", "yahoo"])
 def test_one_round_of_alerts_says_it_saturday_and_once_at_kickoff(
     store: PushStore,  # noqa: F811
-    platform: str,
 ) -> None:
     world = World(store, slate(**KICKOFFS), SATURDAY - timedelta(minutes=30))
 
     async def read(*_: object) -> Read:
         return Read(idp(EMPTY, {}))
 
-    world.loop.readers = {platform: read}
-    world.loop.saturday_readers = {"yahoo": read}
+    world.loop.readers = {"sleeper": read}
     store.add(1, device("phone1"))
-    store.watch(1, League(platform, "1", "u"))
+    store.watch(1, League("sleeper", "1", "u"))
     world.run_to(SATURDAY + timedelta(hours=1))
-    site = platform.capitalize()
-    line = f"Your LB spot is empty. Pick up a defender on {site}."
+    line = "Your LB spot is empty. Pick up a defender on Sleeper."
     assert world.bodies == [line]
     world.run_to(SUNDAY)
     assert world.bodies == [line, line]
