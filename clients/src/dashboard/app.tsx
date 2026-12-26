@@ -456,7 +456,7 @@ function Setup(props: SetupProps): JSX.Element {
           if (!reading) follow({ draft, token, sent }, props, { setProblem, setReading });
         }}
       >
-        <p>Follow a draft from this device: who to take, and who will still be there.</p>
+        <SetupIntro lost={signedIn && props.leagueId === null && !espnChosen(props.storage)} />
         <Lead
           night={night}
           setup={props}
@@ -481,6 +481,21 @@ function Setup(props: SetupProps): JSX.Element {
       </form>
       <SiteFooter />
     </div>
+  );
+}
+
+/** The line under the title; for someone signed in with no league, the way to choose one. */
+function SetupIntro(props: { readonly lost: boolean }): JSX.Element {
+  if (!props.lost) {
+    return <p>Follow a draft from this device: who to take, and who will still be there.</p>;
+  }
+  return (
+    <>
+      <p>On draft night this page tells you who to take, and who will still be there next time.</p>
+      <a class="otd-choose-league" href="/app/league/">
+        Choose your league
+      </a>
+    </>
   );
 }
 
