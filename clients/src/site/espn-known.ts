@@ -84,7 +84,7 @@ function fromPractice(raw: unknown): EspnKnown | null {
 
 const fromKept = (k: EspnLeagueKept): EspnKnown => ({
   leagueId: k.leagueId,
-  name: null,
+  name: orNull(k.name, isText),
   teams: typeof k.teams === "number" ? k.teams : null,
   slots: isRecord(k.slots) ? k.slots : {},
   draftSlot: null,
@@ -131,6 +131,7 @@ export function mergeKnown(
         ? fromKept(k)
         : {
             ...have,
+            name: have.name ?? orNull(k.name, isText),
             teams: have.teams ?? k.teams,
             slots: Object.keys(k.slots).length > 0 ? k.slots : have.slots,
             ...(k.guillotine ? { guillotine: true as const } : {}),

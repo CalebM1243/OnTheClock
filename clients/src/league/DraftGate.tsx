@@ -7,7 +7,14 @@
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
-import { espnState, loadSleeperState, STATE_TIMEOUT_MS, type LeagueState } from "./draft-state";
+import { DraftSoon } from "./DraftSoon";
+import {
+  espnState,
+  loadSleeperState,
+  STATE_TIMEOUT_MS,
+  type ComingDraft,
+  type LeagueState,
+} from "./draft-state";
 import { ESPN_CHOICE_KEY, loadChoice, loadEspnLeagues, type LeagueFetch } from "./load";
 import { chosenEspnLeague } from "./espn-choice";
 import { rememberPlay } from "./kind";
@@ -25,6 +32,8 @@ interface Known {
   readonly league: string;
   readonly state: LeagueState | null;
   readonly name: string | null;
+  /** A draft still to come, while the tabs stay open. */
+  readonly coming?: ComingDraft | undefined;
   /** The ESPN league the card is about (digits), when it is one. */
   readonly espnId?: string | null;
 }
@@ -57,7 +66,7 @@ async function readKnown(
     if (sleeperId === null) return { league, state: null, name: null };
     const read = await loadSleeperState(fetch, serverUrl, token, sleeperId);
     if (read?.play !== undefined) rememberPlay(storage, league, read.play);
-    return { league, state: read?.state ?? null, name: read?.name ?? null };
+    return { league, state: read?.state ?? null, name: read?.name ?? null, coming: read?.coming };
   }
   // The read the bar shares; the gate itself waits no longer than its own limit.
   const late = new Promise<{ kind: "late" }>((r) =>
@@ -140,6 +149,21 @@ function offPage(shared: TabProps, tab: string, known: Known | null): OffSeasonP
   return (message) => <OffSeasonLater {...shared} message={message} leagueId={leagueId} />;
 }
 
+/** This week of a league whose draft is still to come says when it is, over the tab. */
+function underDraftDate(
+  tab: JSX.Element,
+  coming: ComingDraft | undefined,
+  now: () => number,
+): JSX.Element {
+  if (coming === undefined) return tab;
+  return (
+    <>
+      <DraftSoon draft={coming} now={now()} />
+      {tab}
+    </>
+  );
+}
+
 export function DraftGate(
   props: TabProps & { readonly tab: string; readonly children: () => JSX.Element },
 ): JSX.Element {
@@ -158,7 +182,9 @@ export function DraftGate(
   }, [waiting]);
   if (known === null) return beside ? tab() : <Loading>Reading the league…</Loading>;
   const { state } = known;
-  if (state === null || state.kind === "drafted") return tab();
+  if (state === null || state.kind === "drafted") {
+    return underDraftDate(tab(), id === "week" ? known.coming : undefined, shared.now);
+  }
   if (state.kind === "over") return page(SEASON_OVER);
   const leagueId =
     shared.platform === "sleeper" ? (loadChoice(shared.storage)?.leagueId ?? null) : null;

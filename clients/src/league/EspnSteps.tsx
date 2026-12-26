@@ -9,6 +9,8 @@ import { useEffect, useRef, useState } from "preact/hooks";
 
 import { EXTENSION_PAGE, isPhone, needsChrome, shareLink } from "../getext/load";
 import { NeedsChrome } from "../getext/NeedsChrome";
+import { isBetweenSeasons } from "./kickoff";
+import { platformLink } from "./platform-link";
 
 /** Coming back to the page asks again, but not more often than this. */
 const LOOK_EVERY_MS = 5_000;
@@ -27,6 +29,47 @@ function copier(): ((text: string) => Promise<void>) | undefined {
   return typeof navigator.clipboard?.writeText === "function"
     ? (text: string) => navigator.clipboard.writeText(text)
     : undefined;
+}
+
+/** February to September. */
+const renewalMonth = (day: Date): boolean => day.getMonth() >= 1 && day.getMonth() <= 8;
+
+/** In January there is nothing to hurry for. From February {@link NotRenewed} has the
+ * line to say instead: never both. */
+function NoHurry(props: { readonly now: number }): JSX.Element | null {
+  if (!isBetweenSeasons(props.now) || renewalMonth(new Date(props.now))) return null;
+  return (
+    <p class="otl-note">
+      The season is over, so there is no hurry. Set this up now to look back, or before your next
+      draft.
+    </p>
+  );
+}
+
+/** Before a league is renewed, ESPN's site asks for a season that doesn't exist yet, so
+ * last season's has to be asked for. Shown from February to September, while no league of
+ * this season has been found. */
+export function NotRenewed(props: {
+  readonly leagueId: string | null;
+  readonly now: number;
+}): JSX.Element | null {
+  const today = new Date(props.now);
+  if (!renewalMonth(today)) return null;
+  const page = props.leagueId === null ? null : platformLink("espn", props.leagueId);
+  return (
+    <p class="otl-note">
+      {page === null ? (
+        "Not renewed yet? On ESPN, pick last season on your league's page."
+      ) : (
+        <>
+          Not renewed yet?{" "}
+          <a href={`${page}&seasonId=${today.getFullYear() - 1}`} target="_blank" rel="noopener">
+            Open last season's league on ESPN
+          </a>
+        </>
+      )}
+    </p>
+  );
 }
 
 function useLookOnReturn(onLook: () => void): void {
@@ -160,13 +203,18 @@ export function EspnSteps(props: {
   readonly phone?: boolean;
   /** Tests say which: Safari or Firefox on a computer. */
   readonly chrome?: boolean;
+  /** The ESPN league used here last, for the way to last season. */
+  readonly lastLeague?: string | null;
+  readonly now?: number | undefined;
 }): JSX.Element {
   const returning = props.returning === true;
   const phone = props.phone ?? onPhone();
   const other = !phone && (props.chrome ?? inOtherBrowser());
   useLookOnReturn(props.onLook);
+  const now = props.now ?? Date.now();
   return (
     <div class="otl-espn">
+      <NoHurry now={now} />
       {phone ? <SendToComputer returning={returning} /> : null}
       {phone ? <h3>On the computer</h3> : null}
       {other ? (
@@ -181,6 +229,7 @@ export function EspnSteps(props: {
       ) : (
         <Steps phone={phone} other={other} />
       )}
+      <NotRenewed leagueId={props.lastLeague ?? null} now={now} />
       <p class="otl-espn-look">
         <span>{phone ? "Done on the computer?" : "This page looks again when you come back."}</span>
         <button type="button" class="ot-btn" onClick={props.onLook}>

@@ -211,8 +211,13 @@ export function loadUserLeagues(
   token: string,
   username: string,
   timeoutMs = LOAD_TIMEOUT_MS,
+  /** Also last season's leagues that weren't renewed (`lastSeason`): for the league list
+   * only, since none of them is a league being played. */
+  withLast = false,
 ): Promise<LoadedUserLeagues> {
-  const path = `/api/v1/sleeper/users/${encodeURIComponent(username.trim())}/leagues`;
+  const path =
+    `/api/v1/sleeper/users/${encodeURIComponent(username.trim())}/leagues` +
+    (withLast ? "?last=true" : "");
   return request<LoadedUserLeagues>(
     fetchFn,
     baseUrl,
@@ -307,11 +312,15 @@ export const ESPN_EXPIRED =
 const WEEK_MS = 7 * 24 * 3600 * 1000;
 
 /** "Last read on ESPN 9 days ago. ..." for a read more than a week old (kept for weeks
- * because the league hasn't drafted, issue #997); "" for a newer one or an unreadable time. */
-export function oldReadText(readAt: string | null, now: number): string {
+ * because the league hasn't drafted, issue #997); "" for a newer one or an unreadable time.
+ * `ended`: the season of a finished league, where only the next season can be read (#1616). */
+export function oldReadText(readAt: string | null, now: number, ended?: number): string {
   if (readAt === null) return "";
   const at = Date.parse(readAt);
   if (Number.isNaN(at) || now - at <= WEEK_MS) return "";
+  if (ended !== undefined) {
+    return `Renewed for ${ended + 1}? Open the new season on ESPN on your computer, and it is here too.`;
+  }
   const days = Math.floor((now - at) / (24 * 3600 * 1000));
   return `Last read on ESPN ${days} days ago. Open the league on your computer to refresh it.`;
 }

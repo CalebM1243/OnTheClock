@@ -8,7 +8,7 @@
  * League names are other people's text: shown as text only, never as HTML.
  */
 import { AgainButton } from "../site/AgainButton";
-import type { ComponentChildren, JSX, RefObject } from "preact";
+import { Fragment, type ComponentChildren, type JSX, type RefObject } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
 import type { EspnLeagueKept, SleeperUserLeague } from "../core/api.gen";
@@ -18,6 +18,7 @@ import { Back } from "./Back";
 import { LeagueSheetLater, loadLeagueSheet } from "./more-loader";
 import {
   ESPN_CHOICE_KEY,
+  LOAD_TIMEOUT_MS,
   leagueIdFromInput,
   loadChoice,
   loadEspnLeagues,
@@ -36,7 +37,7 @@ import {
 import { Icon } from "../site/Icon";
 import { KeyForm } from "../site/KeyForm";
 import { TeamDisc } from "../site/TeamDisc";
-import { EspnSteps } from "./EspnSteps";
+import { EspnSteps, NotRenewed } from "./EspnSteps";
 import { NoLeagueYet, NotNow } from "./StartFoot";
 import { usernameProblem } from "../core/username";
 import { noLeaguesYet, otherPlatform, whatWasPasted, type Problem } from "./pasted";
@@ -210,7 +211,7 @@ function FindLeagues(
     props.onProblem(null);
     onFound("loading");
     const mine = ++latest.current;
-    void loadUserLeagues(fetch, serverUrl, token, user).then((result) => {
+    void loadUserLeagues(fetch, serverUrl, token, user, LOAD_TIMEOUT_MS, true).then((result) => {
       if (mine !== latest.current) return;
       if (result.kind === "ok" && opensAll(props, result.leagues, user)) return;
       const only = start && result.kind === "ok" ? onlyOne(result.leagues) : null;
@@ -273,7 +274,9 @@ function opensAll(
   // Looking at someone else's leagues says nothing of how many are this person's.
   const mine = loadChoice(props.storage)?.username.toLowerCase();
   if (mine !== undefined && mine !== user.trim().toLowerCase()) return false;
-  return props.onListed("sleeper", leagues.filter((l) => l.status !== "complete").length);
+  // Last season's leagues are not leagues being played.
+  const playing = leagues.filter((l) => !l.lastSeason && l.status !== "complete");
+  return props.onListed("sleeper", playing.length);
 }
 
 const opensAllEspn = (props: ChooserProps, leagues: readonly EspnLeagueKept[]): boolean =>
@@ -352,6 +355,7 @@ function SearchAnswer(
       return (
         <LeagueList
           user={props.user}
+          now={(props.now ?? Date.now)()}
           leagues={answer.leagues}
           current={props.choice?.leagueId ?? null}
           onPick={props.onPick}
@@ -362,10 +366,11 @@ function SearchAnswer(
   }
 }
 
-/** The league to open without asking: the only one, unless its season is over. */
+/** The league to open without asking: the only one of this season, unless it is over.
+ * Last season's rows don't count. */
 function onlyOne(leagues: readonly SleeperUserLeague[]): SleeperUserLeague | null {
-  const [first] = leagues;
-  return first !== undefined && leagues.length === 1 && first.status !== "complete" ? first : null;
+  const [first, second] = leagues.filter((league) => !league.lastSeason);
+  return first !== undefined && second === undefined && first.status !== "complete" ? first : null;
 }
 
 /** Whose leagues are listed, in place of the form that found them. */
@@ -465,21 +470,78 @@ function PasteLeague(props: {
   );
 }
 
+/** Why the list is empty at this time of year, and where to go meanwhile. */
+function NoLeagues(props: { readonly user: string; readonly now: number }): JSX.Element {
+  const { message, links } = noLeaguesYet(props.user, props.now);
+  return (
+    <div class="ots-status otl-none">
+      <p>{message}</p>
+      <p>
+        {links.map((link, index) => (
+          <Fragment key={link.href}>
+            {index > 0 && <span aria-hidden="true"> · </span>}
+            <a href={link.href}>{link.label}</a>
+          </Fragment>
+        ))}
+      </p>
+    </div>
+  );
+}
+
 function LeagueList(props: {
   readonly user: string;
+  readonly now: number;
   readonly leagues: readonly SleeperUserLeague[];
   readonly current: string | null;
   readonly onPick: (league: SleeperUserLeague) => void;
 }): JSX.Element {
   if (props.leagues.length === 0) {
-    return (
-      <p class="ots-status">
-        {noLeaguesYet(props.user).message} <a href="/app/practice/">Go to Practice</a>
-      </p>
-    );
+    return <NoLeagues user={props.user} now={props.now} />;
   }
+  const now = props.leagues.filter((league) => !league.lastSeason);
+  const last = props.leagues.filter((league) => league.lastSeason);
+  const next = Number(last[0]?.season) + 1;
   return (
-    <ul class="otl-leagues" aria-label="Your Sleeper leagues">
+    <>
+      {last.length === 0 && <SeasonIsOver leagues={now} />}
+      {now.length > 0 && <Rows {...props} leagues={now} label="Your Sleeper leagues" />}
+      {last.length > 0 && now.length > 0 && <h3 class="otl-last-season">Last season</h3>}
+      {last.length > 0 && now.length === 0 && (
+        <p class="otl-note">
+          Not renewed{Number.isFinite(next) ? ` for ${next}` : ""} yet. Here is last season.
+        </p>
+      )}
+      {last.length > 0 && <Rows {...props} leagues={last} label="Last season's Sleeper leagues" />}
+    </>
+  );
+}
+
+/** Said above a list in which every league has finished (after Sleeper moves on to the
+ * new year they are "last season", and the list says so itself). */
+function SeasonIsOver(props: {
+  readonly leagues: readonly SleeperUserLeague[];
+}): JSX.Element | null {
+  if (props.leagues.some((league) => league.status !== "complete")) return null;
+  const season = props.leagues[0]?.season;
+  return (
+    <p class="otl-note">
+      <strong>
+        The {season === null || season === undefined ? "" : `${season} `}season is over.
+      </strong>{" "}
+      Open your league to see how it went. Next season's league shows up here once it is renewed.
+    </p>
+  );
+}
+
+/** One season's leagues, each a tap. */
+function Rows(props: {
+  readonly leagues: readonly SleeperUserLeague[];
+  readonly label: string;
+  readonly current: string | null;
+  readonly onPick: (league: SleeperUserLeague) => void;
+}): JSX.Element {
+  return (
+    <ul class="otl-leagues" aria-label={props.label}>
       {props.leagues.map((league, index) => (
         <li key={league.leagueId}>
           <button
@@ -502,7 +564,8 @@ function LeagueList(props: {
 
 /** The league's own name with its season, or "League 12345 (2026)" while it isn't known. */
 export function espnLeagueLabel(league: EspnLeagueKept, name?: string): string {
-  return `${name ?? `League ${league.leagueId}`} (${league.season})`;
+  // The server keeps the league's own name after the practice copy is gone (#1616).
+  return `${name ?? league.name ?? `League ${league.leagueId}`} (${league.season})`;
 }
 
 /** The names of the person's ESPN leagues, asked for once there is a league to name (so a
@@ -570,7 +633,11 @@ function EspnList(
             </span>
             <Icon name="chevron-right" />
           </button>
-          <OldRead readAt={league.readAt} now={props.now} />
+          <OldRead
+            readAt={league.readAt}
+            now={props.now}
+            ended={league.seasonOver ? league.season : undefined}
+          />
         </li>
       ))}
     </ul>
@@ -626,28 +693,10 @@ function EspnChooser(props: ChooserProps): JSX.Element {
   }
   // Someone who has had a league here has the extension: they see the last step alone.
   const returning = keptEspnLeagues(storage).length > 0;
-  if (leagues.leagues.length === 0 && start) {
+  if (leagues.leagues.length === 0)
     return (
-      <>
-        <EspnSteps returning={returning} onLook={() => setAttempt((n) => n + 1)} />
-        <NotNow />
-      </>
+      <NoEspnLeagues {...props} returning={returning} onLook={() => setAttempt((n) => n + 1)} />
     );
-  }
-  if (leagues.leagues.length === 0) {
-    return (
-      <>
-        <p class="ots-status">
-          {returning ? "The last ESPN read has expired" : "No ESPN league yet"}: open your league on
-          ESPN in a browser where the Handcuff extension is signed in.
-          <GetExtension />
-        </p>
-        <button type="button" class="ot-btn" onClick={() => setAttempt((n) => n + 1)}>
-          Look again
-        </button>
-      </>
-    );
-  }
   return (
     <>
       <EspnList {...props} leagues={leagues.leagues} names={names} />
@@ -656,12 +705,43 @@ function EspnChooser(props: ChooserProps): JSX.Element {
   );
 }
 
+/** No ESPN league of this season has been sent here yet. */
+function NoEspnLeagues(
+  props: ChooserProps & { readonly returning: boolean; readonly onLook: () => void },
+): JSX.Element {
+  const { returning } = props;
+  const lastLeague = props.storage.getItem(ESPN_CHOICE_KEY);
+  const now = (props.now ?? Date.now)();
+  if (props.start === true)
+    return (
+      <>
+        <EspnSteps returning={returning} onLook={props.onLook} lastLeague={lastLeague} now={now} />
+        <NotNow />
+      </>
+    );
+  return (
+    <>
+      <p class="ots-status">
+        {returning ? "The last ESPN read has expired" : "No ESPN league yet"}: open your league on
+        ESPN in a browser where the Handcuff extension is signed in.
+        <GetExtension />
+      </p>
+      <NotRenewed leagueId={lastLeague} now={now} />
+      <button type="button" class="ot-btn" onClick={props.onLook}>
+        Look again
+      </button>
+    </>
+  );
+}
+
 /** A quiet line for an ESPN read more than a week old (kept for weeks before a draft). */
 export function OldRead(props: {
   readonly readAt: string;
   readonly now?: (() => number) | undefined;
+  /** The season of a finished league: there is nothing left to read of it. */
+  readonly ended?: number | undefined;
 }): JSX.Element | null {
-  const text = oldReadText(props.readAt, (props.now ?? Date.now)());
+  const text = oldReadText(props.readAt, (props.now ?? Date.now)(), props.ended);
   return text === "" ? null : <span class="otl-old-read">{text}</span>;
 }
 
@@ -782,7 +862,13 @@ export function LeagueBar(
           <p>
             <strong>{title}</strong> <span>{where}</span>
           </p>
-          {espn !== null && !sleeper && <OldRead readAt={espn.readAt} now={props.now} />}
+          {espn !== null && !sleeper && (
+            <OldRead
+              readAt={espn.readAt}
+              now={props.now}
+              ended={espn.seasonOver ? espn.season : undefined}
+            />
+          )}
         </div>
         <button
           ref={button}

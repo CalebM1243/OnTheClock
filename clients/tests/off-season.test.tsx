@@ -95,11 +95,34 @@ describe("a finished season in facts", () => {
     expect(mySeason(null, CARD)).toBeNull();
   });
 
+  it("places you in the standings of a league without playoffs (#1409)", () => {
+    const rows = [
+      { team: 3, wins: 8, losses: 6, ties: 0, luck: 0, pointsFor: 1500 },
+      { team: 5, wins: 9, losses: 5, ties: 0, luck: 0, pointsFor: 1400 },
+      { team: 10, wins: 8, losses: 6, ties: 0, luck: 0, pointsFor: 1400 },
+    ];
+    const card = {
+      ...CARD,
+      mine: 3,
+      teamNames: {},
+      luck: { teams: rows },
+    } as unknown as TransactionCard;
+    expect(mySeason(null, card, true)?.finish).toBe("Finished 2nd of 3");
+    // Odds that only failed to load claim no place.
+    expect(mySeason(null, card)?.finish).toBeNull();
+  });
+
+  it("leaves out Who's left where ESPN no longer answers it", () => {
+    expect(looksBack(null, false, false).map((l) => l.id)).toEqual(["moves", "draft"]);
+    expect(looksBack(null, false).map((l) => l.id)).toContain("who");
+  });
+
   it("lists only the pages it has something for", () => {
     expect(looksBack(null, true).map((l) => l.id)).toEqual(["moves", "draft", "rivalries"]);
     // A guillotine league has no head-to-head games to look back at.
     const chopped = looksBack(mySeason(ODDS, CARD), false);
     expect(chopped.map((l) => l.id)).toEqual(["who", "regret", "moves", "draft"]);
+    expect(chopped[1]?.about).toBe("Points your best lineup would have added");
     const all = looksBack(mySeason(ODDS, CARD), true);
     expect(all.map((l) => l.id)).toEqual(["luck", "regret", "moves", "draft", "rivalries"]);
     expect(all.map((l) => l.figure?.text)).toEqual(["-2.5", "272", "+41.3", undefined, undefined]);
@@ -180,6 +203,13 @@ describe("a league whose season is over", () => {
     screen.getByRole("button", { name: /Draft vs reality/ });
     expect(screen.queryByText("Luck")).toBeNull();
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("shows your numbers in a league without playoffs, from the report card (#1409)", async () => {
+    open({ format: over, card: { ...CARD, mine: 3 } }, "2027-01-20");
+    await screen.findByText("3-10-1");
+    screen.getByRole("button", { name: /Left on your bench/ });
+    expect(screen.queryByText("All its games are played.")).toBeNull();
   });
 
   it("works for an ESPN league, from the page's own answer", async () => {

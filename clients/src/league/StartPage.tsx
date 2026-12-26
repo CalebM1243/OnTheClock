@@ -10,6 +10,7 @@ import { useEffect, useRef } from "preact/hooks";
 import { Icon, type IconName } from "../site/Icon";
 import { PageTitle } from "../site/PageTitle";
 import { useAccountProbe } from "../site/account-probe";
+import { isBetweenSeasons } from "./kickoff";
 import { LeagueChooser, type ChooserProps } from "./LeagueChooser";
 import { hasPlatform, loadEspnLeagues, TYPED_USER_KEY } from "./load";
 import { NoLeagueYet } from "./StartFoot";
@@ -33,13 +34,21 @@ const GIVES: readonly { readonly icon: IconName; readonly name: string; readonly
     },
   ];
 
+/** Between seasons, what works today stands first. */
+const RIGHT_NOW = {
+  icon: "list-ordered",
+  name: "Right now",
+  text: "How your season went, and a practice draft any time",
+} as const;
+
 /** What choosing a league opens. */
-function WhatYouGet(): JSX.Element {
+function WhatYouGet(props: { readonly now: number }): JSX.Element {
+  const gives = isBetweenSeasons(props.now) ? [RIGHT_NOW, ...GIVES] : GIVES;
   return (
     <section class="otl-gives" aria-labelledby="otl-gives-title">
       <h2 id="otl-gives-title">What you get</h2>
       <ul>
-        {GIVES.map((give) => (
+        {gives.map((give) => (
           <li key={give.name}>
             <span class="otl-give-icon">
               <Icon name={give.icon} />
@@ -93,7 +102,7 @@ export function StartPage(props: ChooserProps): JSX.Element {
           {/* ESPN's own line comes with its chooser, which knows what it is showing. */}
           {props.platform === "espn" ? null : <NoLeagueYet />}
         </section>
-        <WhatYouGet />
+        <WhatYouGet now={(props.now ?? Date.now)()} />
       </div>
     </>
   );

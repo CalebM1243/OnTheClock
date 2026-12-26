@@ -688,6 +688,19 @@ describe("reasonsFor", () => {
       reasonsFor({ ...starter, slot: null, replaces: null }, undefined, false, null, "2.01")[1],
     ).toBe("Fills your lineup.");
   });
+
+  it("says a player fills a slot only when the team list shows it open", () => {
+    const starter: Option = { ...option, role: "starter", slot: "WR", replaces: null };
+    const said = (teamOpen: Record<string, number> | null, more: Partial<Option> = {}) =>
+      reasonsFor({ ...starter, ...more }, undefined, false, null, null, [], false, { teamOpen })[1];
+    expect(said({ WR: 1, FLEX: 2 })).toBe("Fills your WR slot.");
+    expect(said({ FLEX: 2 })).toBe("Good enough to start at WR.");
+    expect(said(null)).toBe("Fills your WR slot.");
+    expect(said({}, { slot: null })).toBe("Fills your lineup.");
+    expect(said({}, { replaces: "Old Starter" })).toBe(
+      "Starts in your WR slot, moving Old Starter to the bench.",
+    );
+  });
 });
 
 describe("connectionView", () => {

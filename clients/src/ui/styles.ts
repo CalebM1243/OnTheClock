@@ -416,8 +416,10 @@ button.otc-foot:focus-visible { outline: 2px solid var(--link); outline-offset: 
 .otc-strip i { flex: 1 1 0; min-width: 0; height: calc(8px + 12 * var(--otc-u)); border-radius: 6px; background: var(--chip); color: var(--soft); font-size: calc(12 * var(--otc-u)); font-style: normal; font-weight: 700; line-height: calc(8px + 12 * var(--otc-u)); text-align: center; overflow: hidden; }
 .otc-strip i[data-open="true"] { background: transparent; color: var(--muted); font-weight: 500; line-height: calc(6px + 12 * var(--otc-u)); border: 1px dashed var(--strong-line); }
 .otc-strip i:empty { height: 8px; }
-/* Too narrow for one row of labels (a 320 px phone): two rows, never cut letters. */
-.otc-strip:not(:has(i:empty)) { display: grid; grid-template-columns: repeat(auto-fit, minmax(calc(27 * var(--otc-u)), 1fr)); }
+/* Each tag as wide as its letters need (SFLX is the widest), sharing what is left; too
+   narrow for one row (a 320 px phone): two rows, never cut letters. */
+.otc-strip:not(:has(i:empty)) { flex-wrap: wrap; }
+.otc-strip i:not(:empty) { flex: 1 1 auto; min-width: calc(27 * var(--otc-u)); max-width: calc(52 * var(--otc-u)); padding: 0 2px; }
 .otc-strip i[data-pos="QB"] { background: var(--qb-bg); color: var(--qb); }
 .otc-strip i[data-pos="RB"] { background: var(--rb-bg); color: var(--rb); }
 .otc-strip i[data-pos="WR"] { background: var(--wr-bg); color: var(--wr); }

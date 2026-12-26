@@ -601,6 +601,19 @@ describe("espn history reading", () => {
     ).toHaveLength(32);
   });
 
+  it("sends the league's name, cut, and whose team is the person's (#1616)", () => {
+    const names = known();
+    const teams = teamWeeks(rosters(1, [10, 11], [20]), 2026, 1, names);
+    const rosterSettings = { lineupSlotCounts: { "2": 1, "20": 6 } };
+    const settings = { name: ` ${"\u{1f3c8}".repeat(120)} `, rosterSettings };
+    const week = [{ period: 1, teams }];
+    const made = historySnapshot(2026, { settings }, week, [], names, [], [], undefined, [], [], 2);
+    if (!("snapshot" in made)) throw new Error(made.problem);
+    expect(made.snapshot.teamId).toBe(2);
+    expect(Array.from(made.snapshot.leagueName ?? "").length).toBeLessThanOrEqual(100);
+    expect(made.snapshot.leagueName).toMatch(/^(\u{1f3c8})+$/u);
+  });
+
   it("makes the snapshot, or says why not", () => {
     const names = known();
     const teams = teamWeeks(rosters(1, [10, 11], [20]), 2026, 1, names);
@@ -611,6 +624,9 @@ describe("espn history reading", () => {
     expect("snapshot" in made && made.snapshot.lineupSlotCounts).toEqual({ "2": 1, "20": 6 });
     expect("snapshot" in made && made.snapshot.players).toHaveLength(3);
     expect("snapshot" in made && made.snapshot.teams).toEqual([]);
+    expect("snapshot" in made && ("leagueName" in made.snapshot || "teamId" in made.snapshot)).toBe(
+      false,
+    );
     expect(historySnapshot(2026, league, [{ period: 1, teams: [] }], [], names)).toEqual({
       problem: "no week has been played yet",
     });

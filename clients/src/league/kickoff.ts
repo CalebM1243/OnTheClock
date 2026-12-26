@@ -16,6 +16,14 @@ export function nextKickoff(now: number): number {
   return now <= own ? own : openingThursday(year + 1);
 }
 
+/** No season is on or about to start: from early January (fantasy seasons are over) until a
+ * month before the next opening game. */
+export function isBetweenSeasons(now: number): boolean {
+  const year = new Date(now).getUTCFullYear();
+  const soon = now >= openingThursday(year) - 30 * DAY;
+  return now > openingThursday(soon ? year : year - 1) + 120 * DAY;
+}
+
 /** "About 16 weeks to kickoff"; days once it is under three weeks. */
 export function toKickoff(now: number): string {
   const days = Math.max(0, Math.round((nextKickoff(now) - now) / DAY));
@@ -23,4 +31,10 @@ export function toKickoff(now: number): string {
   return days < 21
     ? `About ${days} days to kickoff`
     : `About ${Math.round(days / 7)} weeks to kickoff`;
+}
+
+/** From March on, the player lists hold this year's numbers (the server's projections
+ * turn over then); in January and February they are still last season's. */
+export function hasThisYearsPlayers(now: number): boolean {
+  return new Date(now).getMonth() >= 2;
 }

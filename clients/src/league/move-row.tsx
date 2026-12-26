@@ -18,6 +18,7 @@ import type {
 import { clock, weekday } from "../core/clock";
 import { statusWords } from "../core/injury-status";
 import { Icon } from "../site/Icon";
+import { seatName } from "./cover";
 import { isOld } from "./age";
 import { about, asShown, range, shownPoints } from "./counted";
 import { ageText } from "./load";
@@ -178,7 +179,8 @@ export function lineupMove(
 
 /** The player who can't stay in his spot. His tag says why, unless he has no injury. */
 function holeSide(hole: LineupHoleOut): Side {
-  const { player, slot, reason } = hole;
+  const { player, reason } = hole;
+  const slot = seatName(hole.slot);
   if (player === null) return side(`Fill ${slot}: the spot is empty`, null);
   const why = reason === "no game or no points projected" ? "no points projected" : reason;
   const untold = why === player.injury ? null : why;

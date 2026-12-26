@@ -1979,7 +1979,7 @@ ESPN league was ever read. Past drafts and the league's shape don't change befor
   above (no player on any team in week 1; an empty read later says nothing, so a week). The
   scouting read has only the flag. A read over a week old says "hadn't happened when ESPN was
   last read".
-- With `drafted: false` the waivers and scouting reads live 45 days
+- With `drafted: false` the waivers and scouting reads live 100 days
   (`UNDRAFTED_SECONDS`), kept on disk as the kinds `waivers_pre` and `scouting_pre`
   (`ontheclock.league_copies`). One place decides each life: `ontheclock.keep_seconds`
   (`keep_for`). The next read, with `drafted: true`, puts the week back.
@@ -2000,7 +2000,9 @@ asks first where the league is and shows a card instead of the tab (`DraftGate`)
 - **Sleeper:** `GET /api/v1/sleeper/leagues/{id}/format` also answers `name`, `status`
   (`pre_draft`, `drafting`, `in_season`, `complete`, else null), `draftId` (digits only, else
   null) and, only before or during the draft, `hasPlayers` (any roster lists a player, so a
-  dynasty league's rookie draft keeps its tabs; null when Sleeper can't say). The list at
+  dynasty league's rookie draft keeps its tabs; null when Sleeper can't say). When a league
+  with players has its draft still to come, `draftStart` is its date (epoch ms, null without
+  one); This week says when it is (issue #1406). The list at
   `/sleeper/users/{name}/leagues` carries `status` and `draftId` too. A league that can't be
   read gets its tabs as before: nothing is guessed.
 - **ESPN:** `/espn/leagues` has `drafted`: true when any team had a player, false only when none

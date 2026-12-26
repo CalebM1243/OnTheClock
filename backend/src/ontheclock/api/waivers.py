@@ -12,11 +12,11 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncIterator, Mapping, Sequence
 from contextlib import nullcontext
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 from weakref import WeakValueDictionary
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path, Query, Request
@@ -34,6 +34,8 @@ from ontheclock.adapters.errors import (
 from ontheclock.adapters.espn.mapping import LINEUP_SLOTS
 from ontheclock.adapters.espn.projections import EspnProjections
 from ontheclock.adapters.sleeper import reading_fresh
+from ontheclock.adapters.sleeper.client import SleeperClient
+from ontheclock.adapters.sleeper.schemas import SleeperDraft, SleeperLeague
 from ontheclock.adapters.sleeper.seasons import GUILLOTINE_TYPE, obj
 from ontheclock.api.claim_results import ClaimResultsOut, claim_results_out
 from ontheclock.api.espn import _body, _parse
@@ -63,7 +65,7 @@ from ontheclock.lineups.around import EspnWeekUpload
 from ontheclock.lineups.espn import espn_week, keep_espn_week
 from ontheclock.lineups.league import LineupWeek
 from ontheclock.playoffodds.espn_title import keep_espn_lines
-from ontheclock.powerrank.store import KEEP_SECONDS, PowerStore
+from ontheclock.powerrank.store import KEEP_SECONDS, KeptWeeks, PowerStore
 from ontheclock.recommend.keeper_league import format_name
 from ontheclock.sessions.advice import AdviceService, ProjectionStore, current_draft_season
 from ontheclock.sessions.espn_players import SleeperPlayerList
@@ -945,6 +947,9 @@ def league_draft_id(value: object) -> str | None:
     return value if isinstance(value, str) and value.isdecimal() and len(value) <= 25 else None
 
 
+DRAFT_STATES = frozenset({"pre_draft", "drafting", "paused", "complete"})
+
+
 class SleeperLeagueFormat(DomainModel):
     guillotine: bool
     """A guillotine ("Chopped") league: no head-to-head games."""
@@ -962,6 +967,13 @@ class SleeperLeagueFormat(DomainModel):
     """``pre_draft``, ``drafting``, ``in_season`` or ``complete``; ``None``: not sent or odd."""
     draft_id: str | None = None
     """The league's draft, when Sleeper names one."""
+    draft_start: int | None = None
+    """When that draft is set to start (Unix epoch milliseconds), while it is still to come;
+    ``None``: no date, not read, or the read failed. Read for a league whose teams already
+    have players (its tabs are open months before the draft), or when ``user`` was given."""
+    draft_status: str | None = None
+    """That draft's own state (``pre_draft``, ``drafting``, ``paused`` or ``complete``), which
+    can be ahead of :attr:`status`; ``None``: not read, the read failed, or odd."""
     has_players: bool | None = None
     """Before and during the draft only: whether any team already has players (a dynasty
     league's rookie draft); ``None``: not asked, or Sleeper couldn't say."""
@@ -999,6 +1011,17 @@ async def sleeper_league_format(
     guillotine = is_sleeper_guillotine(league)
     rules = finite_numbers(league.get("settings"))
     best_ball = bool(rules.get("best_ball")) and not guillotine
+    has_players = (
+        await _rosters_have_players(request, service, league_id)
+        if status in ("pre_draft", "drafting")
+        else None
+    )
+    dated = status == "pre_draft" and has_players is True
+    draft = (
+        await _read_draft(request, service, draft_id)
+        if draft_id is not None and (dated or user is not None)
+        else None
+    )
     return SleeperLeagueFormat(
         guillotine=guillotine,
         best_ball=best_ball,
@@ -1008,11 +1031,13 @@ async def sleeper_league_format(
         name=name.strip()[:MAX_LEAGUE_NAME] or None if isinstance(name, str) else None,
         status=status,
         draft_id=draft_id,
-        has_players=await _rosters_have_players(request, service, league_id)
-        if status in ("pre_draft", "drafting")
+        draft_start=_sane_start(draft.start_time)
+        if draft is not None and draft.status == "pre_draft"
         else None,
-        draft_slot=await _draft_slot(request, service, user, draft_id)
-        if user is not None and draft_id is not None
+        draft_status=draft.status if draft is not None and draft.status in DRAFT_STATES else None,
+        has_players=has_players,
+        draft_slot=await _draft_slot(request, service, user, draft)
+        if user is not None and draft is not None
         else None,
     )
 
@@ -1045,20 +1070,38 @@ async def sleeper_team_pictures(
     return SleeperTeamPictures(pictures=dict(sleeper_pictures(rosters, users)))
 
 
+async def _read_draft(
+    request: Request, service: WaiverService, draft_id: str
+) -> SleeperDraft | None:
+    """The league's draft, or ``None`` when it can't be read: extra reads never turn a good
+    answer into an error. One more Sleeper call, so it waits for the account's others
+    (:func:`league_place`)."""
+    try:
+        async with places_of(request.app).place(_caller_key(request)):
+            return await service.client.get_draft(draft_id)
+    except (TooManyWaiting, NotFoundError, UnexpectedPayloadError, PlatformUnavailableError):
+        return None
+
+
 async def _draft_slot(
-    request: Request, service: WaiverService, username: str, draft_id: str
+    request: Request, service: WaiverService, username: str, draft: SleeperDraft
 ) -> int | None:
     """The user's seat in the draft order, or ``None`` when the order isn't set, the user
-    isn't in it, or any read fails: extra reads never turn a good answer into an error.
-    Two more Sleeper calls, so it waits for the account's others (:func:`league_place`)."""
+    isn't in it, or the user can't be read (another Sleeper call, as in :func:`_read_draft`)."""
+    if not draft.draft_order:
+        return None
     try:
         async with places_of(request.app).place(_caller_key(request)):
             found = await service.client.get_user(username)
-            draft = await service.client.get_draft(draft_id)
     except (TooManyWaiting, NotFoundError, UnexpectedPayloadError, PlatformUnavailableError):
         return None
-    slot = (draft.draft_order or {}).get(found.user_id)
+    slot = draft.draft_order.get(found.user_id)
     return slot if slot is not None and slot >= 1 else None
+
+
+def _sane_start(start: int | None) -> int | None:
+    """A draft's start time (epoch milliseconds); ``None`` for no date or an odd one."""
+    return start if start is not None and 1_500_000_000_000 < start < 4_100_000_000_000 else None
 
 
 async def _rosters_have_players(
@@ -1098,6 +1141,12 @@ class SleeperUserLeague(DomainModel):
     draft_start: int | None = None
     """When that draft is set to start (Unix epoch milliseconds); ``None``: no date, or
     the user's drafts couldn't be read."""
+    season: str | None = None
+    """The season the league is for."""
+    previous_league_id: str | None = None
+    """Last year's league this one was renewed from, when Sleeper names it."""
+    last_season: bool = False
+    """Last season's league, not renewed: listed only when asked for (``last=true``)."""
 
 
 @router.get(
@@ -1108,10 +1157,15 @@ class SleeperUserLeague(DomainModel):
 async def sleeper_user_leagues(
     username: Annotated[str, Path(pattern=r"^[A-Za-z0-9_]{1,40}$", description="Sleeper username")],
     service: Annotated[WaiverService, Depends(get_waivers)],
+    last: bool = False,
 ) -> list[SleeperUserLeague]:
     """The NFL leagues this Sleeper user is in this season, so the League page can offer
     a list instead of asking for a league link. This season is Sleeper's own
-    ``league_season``, not a constant; at most :data:`MAX_LISTED_LEAGUES`."""
+    ``league_season``, not a constant; at most :data:`MAX_LISTED_LEAGUES`.
+
+    ``last=true`` adds, after them, last season's leagues that no new one was renewed
+    from, while this season has no games yet (:func:`_not_started`). Only the League
+    page's list asks: everything else must not take one for a live league."""
     client = service.client
     try:
         state = obj(await client.get_raw_nfl_state())
@@ -1127,20 +1181,63 @@ async def sleeper_user_leagues(
     except PlatformUnavailableError as exc:
         raise HTTPException(status_code=503, detail="Sleeper is unavailable") from exc
     starts = await _draft_starts(service, user.user_id, str(season))
+    found = [league for league in found if league.sport in (None, "nfl")]
+    rows = [_listed(league, str(season), starts) for league in found]
+    if last and _not_started(state, int(season), datetime.now(UTC)):
+        renewed = {league.previous_league_id for league in found}
+        rows += await _last_season(client, user.user_id, int(season) - 1, renewed)
+    return rows[:MAX_LISTED_LEAGUES]
+
+
+def _listed(
+    league: SleeperLeague, season: str, starts: Mapping[str, int], *, last: bool = False
+) -> SleeperUserLeague:
+    return SleeperUserLeague(
+        league_id=league.league_id,
+        name=(league.name or "").strip()[:MAX_LEAGUE_NAME] or "Sleeper league",
+        teams=league.total_rosters or league.settings.num_teams,
+        guillotine=league.settings.type == GUILLOTINE_TYPE,
+        format_name=format_name(league.settings.type, league.settings.best_ball),
+        status=league_status(league.status),
+        draft_id=league_draft_id(league.draft_id),
+        draft_start=starts.get(league.draft_id or ""),
+        season=season,
+        previous_league_id=_earlier_id(league.previous_league_id),
+        last_season=last,
+    )
+
+
+def _earlier_id(value: str | None) -> str | None:
+    """Sleeper sends "0" or nothing for a league that wasn't renewed."""
+    found = league_draft_id(value)  # the same shape: digits, not too long
+    return None if found == "0" else found
+
+
+def _not_started(state: Mapping[str, Any], season: int, now: datetime) -> bool:
+    """Whether ``season``, the one Sleeper lists leagues for, has had no games: it is this
+    calendar year's (Sleeper turns over about February) and the regular season isn't on.
+    In January Sleeper still lists the season just played."""
+    playing = str(state.get("season")) == str(season) and state.get("season_type") in (
+        "regular",
+        "post",
+    )
+    return season == now.year and not playing
+
+
+async def _last_season(
+    client: SleeperClient, user_id: str, season: int, renewed: set[str | None]
+) -> list[SleeperUserLeague]:
+    """``season``'s leagues that none of this season's was ``renewed`` from. A read that
+    fails leaves this season's list as it is."""
+    try:
+        found = await client.get_user_leagues(user_id, str(season))
+    except (NotFoundError, UnexpectedPayloadError, PlatformUnavailableError):
+        return []
     return [
-        SleeperUserLeague(
-            league_id=league.league_id,
-            name=(league.name or "").strip()[:MAX_LEAGUE_NAME] or "Sleeper league",
-            teams=league.total_rosters or league.settings.num_teams,
-            guillotine=league.settings.type == GUILLOTINE_TYPE,
-            format_name=format_name(league.settings.type, league.settings.best_ball),
-            status=league_status(league.status),
-            draft_id=league_draft_id(league.draft_id),
-            draft_start=starts.get(league.draft_id or ""),
-        )
+        _listed(league, str(season), {}, last=True)
         for league in found
-        if league.sport in (None, "nfl")
-    ][:MAX_LISTED_LEAGUES]
+        if league.sport in (None, "nfl") and league.league_id not in renewed
+    ]
 
 
 async def _draft_starts(service: WaiverService, user_id: str, season: str) -> dict[str, int]:
@@ -1184,8 +1281,8 @@ class EspnLeagueKept(DomainModel):
     """Whether the league has drafted: ``False`` when no team had a player at the last
     read, ``None`` when that read can't say (an older one)."""
     season_over: bool = False
-    """Only the look-back history is kept: the league's whole season has been played
-    (issue #813), and its waivers read has expired."""
+    """The league's whole season has been played: ESPN's last week for it is past, or only
+    the look-back history is kept (issue #813) and its waivers read has expired."""
 
     @classmethod
     def of(cls, kept: Kept) -> EspnLeagueKept:
@@ -1786,56 +1883,101 @@ async def espn_leagues_kept(
     caller = _caller_key(request)
     shown: bool = request.app.state.settings.player_pictures
 
-    def listed_as(one: Kept) -> EspnLeagueKept:
+    def listed_as(one: Kept) -> _Listed:
         league = EspnLeagueKept.of(one)
-        return league if shown else league.model_copy(update={"pictures": {}})
+        if not shown:
+            league = league.model_copy(update={"pictures": {}})
+        snapshot = one.snapshot
+        if snapshot is None:
+            return _Listed(one.at, league)
+        return _Listed(one.at, league, snapshot.final_scoring_period, season_ended(snapshot))
 
-    in_memory = {k.league_id: (k.at, listed_as(k)) for k in store.leagues(caller)}
+    in_memory = {k.league_id: listed_as(k) for k in store.leagues(caller)}
     # The leagues only on the file are looked at one at a time and let go of again: a list
     # needs a few fields, so only those are kept, never the unpacked league.
 
-    def look(league_id: str) -> tuple[float, EspnLeagueKept] | None:
+    def look(league_id: str) -> _Listed | None:
         one = store.get(caller, league_id)
-        return None if one is None else (one.at, listed_as(one))
+        return None if one is None else listed_as(one)
 
     on_file = await restore_each(request, Kind.WAIVERS, look, exact=False)
     # Looked at again: a league that another page was opening meanwhile (the League page asks
     # for both at once after a restart) is no longer only on the file, and came after the
     # first look.
-    in_memory |= {k.league_id: (k.at, listed_as(k)) for k in store.leagues(caller)}
-    kept = {seen.league_id: (at, seen) for at, seen in on_file} | in_memory
-    found = [one for _, one in sorted(kept.values(), key=lambda pair: pair[0], reverse=True)]
+    in_memory |= {k.league_id: listed_as(k) for k in store.leagues(caller)}
+    kept = {one.league.league_id: one for one in on_file} | in_memory
+    newest_first = sorted(kept.values(), key=lambda one: one.at, reverse=True)
+    found = await _with_season_over(request.app, newest_first)
     # After a restart the finished leagues' history copies are still on disk, whether or not
     # a live league was found (the live ones' histories are not needed to list them).
     store_of_weeks = _power_store(request.app)
 
-    def over() -> dict[str, tuple[datetime, str, int]]:
+    def over() -> dict[str, EspnLeagueKept]:
         return {
-            league_id: (kept_weeks.read_at, league_id, kept_weeks.season)
+            league_id: _finished_league(league_id, kept_weeks)
             for league_id, kept_weeks in store_of_weeks.finished(caller)
         }
 
     finished = over()
 
-    def look_back(league_id: str) -> tuple[datetime, str, int] | None:
+    def look_back(league_id: str) -> EspnLeagueKept | None:
         kept_weeks = store_of_weeks.get(caller, league_id)
         if kept_weeks is None or kept_weeks.keep <= KEEP_SECONDS:
             return None
-        return kept_weeks.read_at, league_id, kept_weeks.season
+        return _finished_league(league_id, kept_weeks)
 
     old = await restore_each(request, Kind.HISTORY_OVER, look_back)
-    finished = {row[1]: row for row in old} | finished | over()
+    finished = {one.league_id: one for one in old} | finished | over()
     listed = {k.league_id for k in found}
     found += [
-        EspnLeagueKept(league_id=league_id, season=season, read_at=read_at, season_over=True)
-        for read_at, league_id, season in sorted(
-            finished.values(), key=lambda row: row[0], reverse=True
-        )
-        if league_id not in listed
+        league
+        for league in sorted(finished.values(), key=lambda one: one.read_at, reverse=True)
+        if league.league_id not in listed
     ]
     if not found and store.any_refused(caller):
         raise espn_odd()  # not "open your league on ESPN": the person just did
     return found
+
+
+@dataclass(frozen=True)
+class _Listed:
+    """A league of the list, and what says whether its season is over."""
+
+    at: float
+    league: EspnLeagueKept
+    ends: int | None = None
+    """The league's last scoring period, when ESPN said it."""
+    read_after: bool = False
+    """It was read after that period."""
+
+
+async def _with_season_over(app: FastAPI, kept: Sequence[_Listed]) -> list[EspnLeagueKept]:
+    """The leagues with ``season_over`` as :func:`_check_season_over` judges it (issue
+    #1616): the NFL week is asked once a season, and only when some league says its end."""
+    service = get_espn_news(app)
+    seasons = {one.league.season for one in kept if one.ends is not None}
+    weeks = {} if service is None else {s: await service.week_now(s) for s in sorted(seasons)}
+
+    def over(one: _Listed) -> bool:
+        week = weeks.get(one.league.season)
+        return one.read_after or (one.ends is not None and week is not None and week > one.ends)
+
+    return [
+        one.league.model_copy(update={"season_over": True}) if over(one) else one.league
+        for one in kept
+    ]
+
+
+def _finished_league(league_id: str, kept: KeptWeeks) -> EspnLeagueKept:
+    """A league known only by the history of its finished season."""
+    return EspnLeagueKept(
+        league_id=league_id,
+        name=kept.name,
+        season=kept.season,
+        read_at=kept.read_at,
+        teams=kept.teams,
+        season_over=True,
+    )
 
 
 @router.get(

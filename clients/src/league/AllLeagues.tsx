@@ -734,8 +734,11 @@ function LastUsed(
   // One a link named and that never answered gets no card.
   const last =
     used !== null && neverAnswered(props.storage, used.platform, used.leagueId) ? null : used;
+  // Listed, or renewed into a league that is: last year's would show its name twice.
   const listed = props.mine?.leagues.some(
-    (league) => league.platform === last?.platform && league.leagueId === last.leagueId,
+    (league) =>
+      league.platform === last?.platform &&
+      (league.leagueId === last.leagueId || league.renewedFrom === last.leagueId),
   );
   if (last === null || listed === true) return null;
   return (

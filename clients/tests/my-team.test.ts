@@ -283,3 +283,76 @@ describe("teamSheet", () => {
     expect(odd.rows.map((r) => r.slot)).toEqual(["QB", "ZZZ"]);
   });
 });
+
+describe("a quarterback who came late in a superflex league (#1694)", () => {
+  const SLOTS = { QB: 1, RB: 2, FLEX: 1, SUPER_FLEX: 1, BN: 3 };
+  const picked = (...names: string[]): RosterEntry[] =>
+    names.map((name, at) => entry(name, name.startsWith("Q") ? "QB" : "RB", { pickNo: at + 1 }));
+  const seated = (sheet: ReturnType<typeof teamSheet>, slot: string): (string | null)[] =>
+    sheet.rows.filter((row) => row.slot === slot).map((row) => row.name);
+
+  it("shows him at superflex, and the runner who was there on the bench", () => {
+    const mine = picked("R1", "R2", "R3", "R4", "Q1", "Q2");
+    const sheet = teamSheet(snapshot(SLOTS), team(mine, { BN: 2 }));
+    expect(seated(sheet, "QB")).toEqual(["Q1"]);
+    expect(seated(sheet, "SUPERFLEX")).toEqual(["Q2"]);
+    expect(sheet.bench.map((row) => row.name)).toEqual(["R4"]);
+    expect([sheet.benchOpen, sheet.byPosition]).toEqual([2, false]);
+  });
+
+  it("changes nothing with one quarterback", () => {
+    const sheet = teamSheet(snapshot(SLOTS), team(picked("R1", "R2", "R3", "R4", "Q1"), { BN: 3 }));
+    expect(seated(sheet, "SUPERFLEX")).toEqual(["R4"]);
+  });
+
+  it("fills two superflex spots", () => {
+    const slots = { QB: 1, RB: 1, SUPER_FLEX: 2, BN: 3 };
+    const mine = picked("R1", "R2", "R3", "Q1", "Q2", "Q3");
+    const sheet = teamSheet(snapshot(slots), team(mine, { BN: 1 }));
+    expect(seated(sheet, "SUPERFLEX")).toEqual(["Q2", "Q3"]);
+    expect(sheet.bench.map((row) => row.name)).toEqual(["R2", "R3"]);
+  });
+
+  it("takes the one who cost most in an auction", () => {
+    const mine = picked("R1", "R2", "R3", "R4", "Q1", "Q2", "Q3").map((one, at) => ({
+      ...one,
+      auctionAmount: [1, 1, 1, 1, 9, 3, 20][at]!,
+    }));
+    const sheet = teamSheet(snapshot(SLOTS, { draftType: "auction" }), team(mine, { BN: 1 }));
+    expect(seated(sheet, "SUPERFLEX")).toEqual(["Q3"]);
+    expect(sheet.bench.map((row) => row.name)).toEqual(["R4", "Q2"]);
+  });
+
+  it("puts a dearer quarterback over a cheaper one at superflex", () => {
+    const mine = picked("Q1", "Q2", "Q3").map((one, at) => ({
+      ...one,
+      auctionAmount: [20, 13, 17][at]!,
+    }));
+    const sheet = teamSheet(
+      snapshot(SLOTS, { draftType: "auction" }),
+      team(mine, { RB: 2, FLEX: 1, BN: 2 }),
+    );
+    expect(seated(sheet, "SUPERFLEX")).toEqual(["Q3"]);
+    expect(sheet.bench.map((row) => row.name)).toEqual(["Q2"]);
+  });
+
+  it("lets no quarterback sit while a runner holds the second superflex spot", () => {
+    const slots = { QB: 1, RB: 1, SUPER_FLEX: 2, BN: 3 };
+    const mine = picked("Q1", "Q2", "R1", "R2", "Q3").map((one, at) => ({
+      ...one,
+      auctionAmount: [30, 5, 20, 10, 40][at]!,
+    }));
+    const sheet = teamSheet(snapshot(slots, { draftType: "auction" }), team(mine, { BN: 2 }));
+    expect(seated(sheet, "SUPERFLEX").sort()).toEqual(["Q2", "Q3"]);
+    expect(sheet.bench.map((row) => row.name)).toEqual(["R2"]);
+  });
+
+  it("changes nothing with two quarterback spots and no superflex", () => {
+    const sheet = teamSheet(
+      snapshot({ QB: 2, RB: 1, BN: 2 }),
+      team(picked("R1", "R2", "Q1", "Q2", "Q3"), {}),
+    );
+    expect(seated(sheet, "QB")).toEqual(["Q1", "Q2"]);
+    expect(sheet.bench.map((row) => row.name)).toEqual(["R2", "Q3"]);
+  });
+});
