@@ -188,9 +188,11 @@ class ScoutingService:
         kept = self._kept.get(league_id)
         if kept is not None and self._clock() - kept[0] < self._keep:
             return kept[1]
-        return await self._making.get(league_id, lambda: self._make_and_keep(league_id))
+        return await self._making.get(league_id, lambda: self._make_and_keep(league_id, make))
 
-    async def _make_and_keep(self, league_id: str) -> ScoutingReport:
+    async def _make_and_keep(
+        self, league_id: str, make: Callable[[], Awaitable[ScoutingReport]]
+    ) -> ScoutingReport:
         report = await make()
         self._kept[league_id] = (self._clock(), report)
         self._kept.move_to_end(league_id)
