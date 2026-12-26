@@ -623,10 +623,14 @@ Eastern, a floor of 2, up to 4 moves a look, and the Wednesday forecast.
   version stays on until 2027's check (#646), unless the top of the range is below +1.6, half of
   what it showed before. Then those leagues go back to the floor of 6, 2 moves and no forecast.
 * **Second step, read only after a pass:** the version minus the plain Sunday look (`SUN`), same
-  range. Above +0.1 (`SECOND_STEP_ABOVE`): the lower floor and the forecast held too. Otherwise that is "not shown" and
+  range. Above +0.1 (`SECOND_STEP_ABOVE`): the lower floor and the forecast together held. The
+  forecast alone is not judged: the lower floor and the four moves can pass this step without
+  it (26 December 2026, #1845, under "How the results are judged"). Otherwise that is "not shown" and
   nothing changes.
 * **Reported beside it, deciding nothing:** the version minus the real manager, minus `SUN` if the
-  first step missed, minus no moves, and without any Sleeper number. The first can't take "not
+  first step missed, minus no moves, without any Sleeper number, and the version minus the same
+  without the forecast (its floor, moves and Sunday look on Wednesday's plain numbers; added 26
+  December 2026, #1845), which is the forecast's own share. The first can't take "not
   proven" off. If its whole range is above +0.3 (`REAL_MANAGER_ABOVE`), an issue is filed.
 * **Dummy:** the version with each player's numbers swapped among the six nearest at his position.
   It must not pass.
@@ -657,6 +661,25 @@ aren't ready or it fails, the others go ahead and it runs once later, under this
 **How the results are judged.** With seven questions, the chance that at least one passes by luck
 is about 1 in 6 (it was 1 in 8 with five). The second step adds nothing to that, because it is read
 only after a pass. No question's range is widened for it: each decides its own thing on the page.
+
+**26 December 2026, issue #1845: the second step does not judge the forecast alone (no 2026
+league had been read; no pass line moved).** Its pass text said "the lower floor and the
+forecast held too". Planted forecasts on 2025 tune leagues (767 competitive seats, the forecast
+fitted without 2025) showed that the step can't tell whether the forecast held. Minus the plain
+Sunday look, points a week: the version +1.68 [+0.71, +2.60]; the version with no forecast at
+all (floor 2 and 4 moves only) +1.00 [+0.27, +1.73], which passes; the version with the
+forecast's corrections dealt among like players +0.86 [-0.16, +1.88]. The forecast's own share
+on those seats, the version minus the same without the forecast, was +0.68 [+0.08, +1.32], and
+nothing in the report measured it. So the pass text is now "the lower floor and the forecast
+together held (the forecast alone is not judged)", and one more arm is replayed and printed
+beside the others whatever the verdict, deciding nothing: "the version minus the same without
+the forecast". The verdict's arms, lines and logic are unchanged, and no action hangs on the
+second step. The ranges count each start above an average start at the position over every
+arm of the report, so the new arm is left out of every line but its own: on 60 of the 2025
+tune leagues (208 competitive seats) the saved points, starts and moves of every other arm
+were byte for byte the same with it, and every other line of the report too (without that
+care the second step's range had moved from [+0.33, +2.59] to [+0.31, +2.59]). There the new
+line read +0.62 [-0.18, +1.42].
 
 **23 December 2026 (no 2026 league had been crawled): a reported-only row for an ESPN waiver version.**
 

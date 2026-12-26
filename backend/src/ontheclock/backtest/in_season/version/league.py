@@ -38,7 +38,10 @@ NEW = Helper(min_gain=2.0, max_moves=4)
 
 WED, SUN, VERSION, OWN = "WED", "SUN", "SUN+both", "own SUN+both"
 NOTHING, REAL, DUMMY, LIVE = "no moves", "real", "dummy", "SUN+both live forecast"
-ARMS = (WED, SUN, VERSION, OWN, DUMMY, LIVE, NOTHING, REAL)
+NO_FORECAST = "SUN+both no forecast"
+"""The version's floor, moves and Sunday look on Wednesday's plain numbers: reported only,
+so that what the forecast adds can be read (issue #1845)."""
+ARMS = (WED, SUN, VERSION, OWN, DUMMY, LIVE, NOTHING, REAL, NO_FORECAST)
 
 SLOTS = frozenset(
     ["QB", "RB", "WR", "TE", "FLEX", "SUPER_FLEX", "WRRB_FLEX", "REC_FLEX", "K", "DEF", "BN", "IR"]
@@ -229,6 +232,7 @@ def versions(found: Scoring, season: Season) -> list[Version]:
     if found.live is not None:
         out.append(Version(LIVE, NEW, found.live, found.sun))
     out.append(Version(NOTHING, OLD, None))
+    out.append(Version(NO_FORECAST, NEW, found.wed, found.sun))  # last: the others' rows stay
     return out
 
 
