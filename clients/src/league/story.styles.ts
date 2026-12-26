@@ -2,8 +2,18 @@
 
 import { LEAD_CSS } from "./LeadGame";
 import { TWO_FROM, WIDE_FROM } from "../site/wide";
+import { UPRIGHT } from "../ui/SiteNav";
 
 export const STORY_CSS = `${LEAD_CSS}
+/* An upright phone: the row that leads back says "Week recap", so the week stands at that
+   row's right end and isn't a second title. In large text there is no room: under it. */
+.otw-top { container-type: inline-size; }
+@media ${UPRIGHT} {
+  @container (min-width: 18em) {
+    .otw-top .otl-headline:has(select) { justify-content: flex-end; width: max-content; margin: calc(-40px - var(--ot-space-3)) 0 0 auto; }
+    .otw-top .otl-headline:has(select) h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  }
+}
 .otl-game :is(h3, p) { margin: 0; overflow-wrap: anywhere; }
 .otl-game h3 { font-size: var(--ot-text-base); }
 .otw-lead .otl-game { gap: var(--ot-space-3); }

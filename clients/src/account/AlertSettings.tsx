@@ -280,7 +280,7 @@ function PhoneState(props: {
     <p>This browser can't receive alerts. Try Chrome or Safari on a phone.</p>
   ) : device === null ? (
     <>
-      <p>Alerts are off on this phone.</p>
+      <p>Alerts are off on this device.</p>
       <Button busy={busy} onPress={() => status.publicKey !== null && turnOn(status.publicKey)}>
         Turn on alerts
       </Button>

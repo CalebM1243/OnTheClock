@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { WeekStory } from "../src/core/api.gen";
 import type { TextStore } from "../src/dashboard/remembered";
@@ -62,6 +62,36 @@ describe("the Week recap page", () => {
     expect(screen.getByRole("heading", { name: "Next week" })).toBeTruthy();
     expect(screen.getByText(STORY.recap.watch!)).toBeTruthy();
     expect(document.querySelector(".otw-chat")?.textContent).toBe(STORY.recap.chat);
+  });
+
+  it("shows the top three and you of a long ranking, and leads to the rest", async () => {
+    // Twelve teams, so the ranking is worth cutting; yours is the last.
+    const added = Array.from({ length: 8 }, (_, i) => ({
+      ...STORY.table[0]!,
+      team: 20 + i,
+      name: `Team ${20 + i}`,
+      rank: 5 + i,
+    }));
+    const table = [...STORY.table, ...added];
+    const all = table.filter((t) => t.rank !== null).length;
+    const onOpenTab = vi.fn();
+    const show = (mine: number | null): void => {
+      cleanup();
+      const story = { ...STORY, table, mine };
+      const fetch = () => Promise.resolve(answer(200, story));
+      render(<Story {...props(fetch)} onOpenTab={onOpenTab} />);
+    };
+    const rows = (): number =>
+      document.querySelectorAll('[aria-labelledby="otw-power"] .otl-team-name').length;
+    show(27);
+    const more = await screen.findByRole("button", { name: `All ${all} teams` });
+    expect(rows()).toBe(4);
+    expect(screen.getByText("Team 27 (you)")).toBeTruthy();
+    fireEvent.click(more);
+    expect(onOpenTab).toHaveBeenCalledWith("power");
+    show(null); // whose team it is isn't known: nothing to cut it down to
+    await screen.findByRole("heading", { name: `Power rankings after week ${STORY.week}` });
+    expect(rows()).toBe(all);
   });
 
   it("puts the games beside the awards and rankings, and next week beside the copies", async () => {

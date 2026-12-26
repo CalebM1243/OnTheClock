@@ -29,6 +29,7 @@ function StoryPanel(props: TabProps): JSX.Element {
       leagueId={leagueId}
       username={usernameFor(props.storage, leagueId)}
       storage={props.storage}
+      onOpenTab={props.onOpenTab}
     />
   );
 }

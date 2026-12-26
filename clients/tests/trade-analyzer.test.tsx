@@ -749,7 +749,7 @@ describe("who tends to trade", () => {
 
 describe("a league that keeps its players", () => {
   const line = "This league keeps its players. This counts this season only.";
-  const show = (league: TradeLeagueOut): void =>
+  const show = (league: TradeLeagueOut, dynasty = false): void =>
     void render(
       <TradeAnalyzer
         serverUrl={SERVER}
@@ -758,12 +758,20 @@ describe("a league that keeps its players", () => {
         platform="sleeper"
         leagueId={LEAGUE}
         username="me_user"
+        dynasty={dynasty}
       />,
     );
+
+  it("has the way to dynasty values, if it is a dynasty league", async () => {
+    show({ ...TRADE_LEAGUE, keepsPlayers: true }, true);
+    const link = await screen.findByRole("link", { name: "Check it with dynasty values" });
+    expect(link.getAttribute("href")).toBe("/app/dynasty/#trade");
+  });
 
   it("is told that a trade counts this season only (issue #1567)", async () => {
     show({ ...TRADE_LEAGUE, keepsPlayers: true });
     await screen.findByText(line);
+    expect(screen.queryByRole("link", { name: /dynasty values/ })).toBeNull();
   });
 
   it("alone: a one-season league is told nothing", async () => {

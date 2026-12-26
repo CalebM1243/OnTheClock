@@ -40,6 +40,8 @@ export interface StoryProps {
   readonly username?: string | undefined;
   /** Where the share card remembers a team and a choice; without it there is no card. */
   readonly storage?: TextStore | undefined;
+  /** Opens another League tab: the recap's short power ranking links to the whole one. */
+  readonly onOpenTab?: ((id: string) => void) | undefined;
 }
 
 export function Story(props: StoryProps): JSX.Element {
@@ -70,11 +72,13 @@ export function Story(props: StoryProps): JSX.Element {
   return (
     <div class="otl-page">
       {at !== null && (
-        <div class="otl-headline">
-          <h2 id="otw-title" data-page-heading>
-            Week {at} recap
-          </h2>
-          {weeks.length > 1 && <WeekPicker weeks={weeks} value={at} onWeek={setWeek} />}
+        <div class="otw-top">
+          <div class="otl-headline">
+            <h2 id="otw-title" data-page-heading>
+              Week {at} recap
+            </h2>
+            {weeks.length > 1 && <WeekPicker weeks={weeks} value={at} onWeek={setWeek} />}
+          </div>
         </div>
       )}
       <StoryBody
@@ -83,6 +87,7 @@ export function Story(props: StoryProps): JSX.Element {
         keep={props.storage && { storage: props.storage, leagueId }}
         asked={{ serverUrl, fetch, token, platform, leagueId, storage: props.storage }}
         onRetry={() => setAttempt((n) => n + 1)}
+        onOpenTab={props.onOpenTab}
       />
     </div>
   );
@@ -100,6 +105,7 @@ function StoryBody(props: {
   readonly loaded: LoadedStory | null;
   readonly platform: Platform;
   readonly onRetry: () => void;
+  readonly onOpenTab: StoryProps["onOpenTab"];
 }): JSX.Element {
   const { loaded, onRetry } = props;
   if (loaded === null) return <Loading>Reading last week's games…</Loading>;
@@ -111,7 +117,12 @@ function StoryBody(props: {
   }
   return (
     <PicturesFrom platform={props.platform}>
-      <StoryView story={loaded.story} keep={props.keep} asked={props.asked} />
+      <StoryView
+        story={loaded.story}
+        keep={props.keep}
+        asked={props.asked}
+        onOpenTab={props.onOpenTab}
+      />
     </PicturesFrom>
   );
 }
@@ -158,10 +169,12 @@ function StoryView({
   story: built,
   keep,
   asked,
+  onOpenTab,
 }: {
   readonly story: WeekStory;
   readonly keep: Keep | undefined;
   readonly asked: Asked;
+  readonly onOpenTab: StoryProps["onOpenTab"];
 }): JSX.Element {
   const { story, choice } = useVoice(built, asked);
   const [lead, ...rest] = ownFirst(story);
@@ -218,7 +231,7 @@ function StoryView({
         </div>
         <div class="otw-col">
           <Awards story={story} />
-          <Power story={story} />
+          <Power story={story} onOpenTab={onOpenTab} />
         </div>
       </Pair>
       <Pair two={story.recap.watch !== null}>
@@ -415,9 +428,20 @@ function AwardRow(props: {
   );
 }
 
-function Power({ story }: { readonly story: WeekStory }): JSX.Element | null {
-  const rows = story.table.filter((t) => t.rank !== null);
-  if (rows.length === 0) return null;
+const TOP_RANKED = 3;
+
+/** The top three and you; the whole ranking is its own page. All of it when your team
+ * isn't known, or when a link would hide one row at most. */
+function Power(props: {
+  readonly story: WeekStory;
+  readonly onOpenTab: StoryProps["onOpenTab"];
+}): JSX.Element | null {
+  const { story, onOpenTab } = props;
+  const all = story.table.filter((t) => t.rank !== null);
+  if (all.length === 0) return null;
+  const short = all.filter((t, i) => i < TOP_RANKED || t.team === story.mine);
+  const cut = onOpenTab !== undefined && story.mine !== null && all.length - short.length > 1;
+  const rows = cut ? short : all;
   return (
     <section class="ots-card" aria-labelledby="otw-power">
       <h2 id="otw-power">Power rankings after week {story.week}</h2>
@@ -442,6 +466,11 @@ function Power({ story }: { readonly story: WeekStory }): JSX.Element | null {
           </li>
         ))}
       </ol>
+      {cut && (
+        <button type="button" class="otl-refresh otl-show-all" onClick={() => onOpenTab("power")}>
+          All {all.length} teams
+        </button>
+      )}
     </section>
   );
 }
