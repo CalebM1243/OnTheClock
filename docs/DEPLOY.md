@@ -533,8 +533,11 @@ first ([#1351](https://github.com/CalebM1243/OnTheClock/issues/1351), item 3).
    .\.venv\Scripts\ontheclock.exe admin deletions repeat deleted-accounts.json --yes --server https://<your domain>
    ```
 
-   The server refuses a list saved from another accounts file, and never touches an
-   account made after the list was saved. From the first run on, new accounts are
+   `--yes` deletes exactly the accounts the first run showed: if they changed in
+   between, it is refused and you look again. The server also refuses a list saved from
+   another accounts file or dated in the future, never touches an account made after
+   the list was saved, and deletes nobody when more than a tenth of all accounts came
+   back at once (then check the list, and delete them by name if it is right). From the first run on, new accounts are
    numbered above every number given out before the restore, so nobody new gets the
    number (and the saved ESPN numbers on the PC) of someone who signed up after the copy.
    If it says some accounts were kept, run it again.

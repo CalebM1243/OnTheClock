@@ -31,7 +31,7 @@ ADMIN = "a" * 40
 LIST = "/api/v1/admin/deleted-accounts"
 REPEAT = f"{LIST}/repeat"
 SERVER = "https://otc.example.com"
-START = datetime(2027, 9, 1, 12, tzinfo=UTC)
+START = datetime(2026, 6, 1, 12, tzinfo=UTC)
 
 
 class Clock:
@@ -255,7 +255,9 @@ def test_what_the_list_route_gives_is_what_the_repeat_route_takes(tmp_path: Path
     _copy(backup, path)
     with TestClient(create_app(settings)) as after:
         assert _names(after) == ["jake", "sam", "ann"]
-        answer = after.post(REPEAT, json={**saved, "apply": True}, headers=_bearer(ADMIN))
+        answer = after.post(
+            REPEAT, json={**saved, "apply": True, "expect": [3]}, headers=_bearer(ADMIN)
+        )
         assert answer.status_code == 200
         assert answer.json()["deleted"] == [3]
         assert _names(after) == ["jake", "sam"]
@@ -266,7 +268,9 @@ def test_without_apply_it_only_says_who_is_back(
 ) -> None:
     answer = api.post(REPEAT, json=_body(restored[1]), headers=_bearer(ADMIN))
     assert answer.status_code == 200
-    assert answer.json() == {"applied": False, "restored": [2], "deleted": [], "kept": []}
+    assert answer.json() == {
+        "applied": False, "restored": [2], "deleted": [], "kept": [], "most": 1
+    }  # fmt: skip
     assert _names(api) == ["jake", "sam", "ann"]
 
 
@@ -275,14 +279,17 @@ def test_applying_deletes_the_account_and_what_is_kept_for_it_only(
 ) -> None:
     leagues = _keep_league(app, 2)
     _keep_league(app, 1)
-    answer = api.post(REPEAT, json=_body(restored[1], apply=True), headers=_bearer(ADMIN))
-    assert answer.json() == {"applied": True, "restored": [2], "deleted": [2], "kept": []}
+    answer = api.post(
+        REPEAT, json=_body(restored[1], apply=True, expect=[2]), headers=_bearer(ADMIN)
+    )
+    assert answer.json()["deleted"] == [2]
+    assert answer.json()["kept"] == []
     assert _names(api) == ["jake", "ann"]
     assert leagues.leagues(caller_key(2)) == []
     assert leagues.leagues(caller_key(1)) != []
     # Sent again, there is nobody left to delete.
-    again = api.post(REPEAT, json=_body(restored[1], apply=True), headers=_bearer(ADMIN))
-    assert again.json() == {"applied": True, "restored": [], "deleted": [], "kept": []}
+    again = api.post(REPEAT, json=_body(restored[1], apply=True, expect=[]), headers=_bearer(ADMIN))
+    assert (again.json()["restored"], again.json()["deleted"]) == ([], [])
     assert _names(api) == ["jake", "ann"]
 
 
@@ -300,7 +307,7 @@ def test_the_deleted_accounts_key_stops_working(tmp_path: Path) -> None:
     settings = Settings(environment="production", accounts_db=path, admin_token=ADMIN)  # type: ignore[arg-type]
     with TestClient(create_app(settings)) as api:
         assert api.get("/api/v1/account", headers=_bearer(key)).status_code == 200
-        api.post(REPEAT, json=_body(saved, apply=True), headers=_bearer(ADMIN))
+        api.post(REPEAT, json=_body(saved, apply=True, expect=[1]), headers=_bearer(ADMIN))
         assert api.get("/api/v1/account", headers=_bearer(key)).status_code == 401
 
 
@@ -315,28 +322,104 @@ def test_an_account_whose_data_cant_be_deleted_is_kept_and_named(
         return 0
 
     app.state.account_data.register("flaky", "Something", count=lambda _: 0, forget=flaky)
-    answer = api.post(REPEAT, json=_body(restored[1], apply=True), headers=_bearer(ADMIN))
-    assert answer.json() == {"applied": True, "restored": [2], "deleted": [], "kept": [2]}
+    answer = api.post(
+        REPEAT, json=_body(restored[1], apply=True, expect=[2]), headers=_bearer(ADMIN)
+    )
+    assert (answer.json()["deleted"], answer.json()["kept"]) == ([], [2])
     assert _names(api) == ["jake", "sam", "ann"]
     broken["on"] = False
-    answer = api.post(REPEAT, json=_body(restored[1], apply=True), headers=_bearer(ADMIN))
+    answer = api.post(
+        REPEAT, json=_body(restored[1], apply=True, expect=[2]), headers=_bearer(ADMIN)
+    )
     assert answer.json()["deleted"] == [2]
 
 
 def test_a_list_from_another_file_deletes_nobody(
     api: TestClient, restored: tuple[Path, DeletedNumbers]
 ) -> None:
-    body = _body(restored[1], apply=True) | {"fileId": "f" * 32}
+    body = _body(restored[1], apply=True, expect=[2]) | {"fileId": "f" * 32}
     answer = api.post(REPEAT, json=body, headers=_bearer(ADMIN))
     assert answer.status_code == 409
     assert "another accounts file" in answer.json()["detail"]
     assert _names(api) == ["jake", "sam", "ann"]
 
 
+def test_apply_deletes_only_what_the_first_call_showed(
+    api: TestClient, restored: tuple[Path, DeletedNumbers]
+) -> None:
+    saved = restored[1]
+    # Without the shown accounts it isn't a request to delete at all.
+    assert (
+        api.post(REPEAT, json=_body(saved, apply=True), headers=_bearer(ADMIN)).status_code == 422
+    )
+    for shown in ([], [1], [1, 2], [2, 3]):
+        answer = api.post(
+            REPEAT, json=_body(saved, apply=True, expect=shown), headers=_bearer(ADMIN)
+        )
+        assert answer.status_code == 409, shown
+        assert "changed since they were shown" in answer.json()["detail"]
+    assert _names(api) == ["jake", "sam", "ann"]
+    # Order and repeats in what was shown don't matter.
+    longer = [*saved.numbers, 1]  # jake too: deleted in the newer file, back in this copy
+    body = _body(saved, apply=True, expect=[2, 1, 2]) | {"numbers": longer}
+    refused = api.post(REPEAT, json=body, headers=_bearer(ADMIN))
+    assert refused.status_code == 409  # two of three at once: the next test's stop
+    assert "more than the 1" in refused.json()["detail"]
+
+
+def test_more_accounts_back_than_a_tenth_are_never_deleted_at_once(tmp_path: Path) -> None:
+    path = tmp_path / "accounts.sqlite3"
+    clock = Clock()
+    with AccountStore(path, now=clock) as store:
+        for n in range(30):
+            store.create(f"p{n}")
+    _copy(path, tmp_path / "backup.sqlite3")
+    with AccountStore(path, now=clock) as store:
+        for n in range(4):
+            store.delete(f"p{n}")
+        four = store.deleted_numbers()
+    with AccountStore(path, now=clock) as store:
+        store.create("back")  # so that three of the four alone can be shown below
+    _copy(tmp_path / "backup.sqlite3", path)
+    settings = Settings(environment="production", accounts_db=path, admin_token=ADMIN)  # type: ignore[arg-type]
+    with TestClient(create_app(settings)) as api:
+        shown = api.post(REPEAT, json=_body(four), headers=_bearer(ADMIN)).json()
+        assert (shown["restored"], shown["most"]) == ([1, 2, 3, 4], 3)
+        refused = api.post(
+            REPEAT, json=_body(four, apply=True, expect=[1, 2, 3, 4]), headers=_bearer(ADMIN)
+        )
+        assert refused.status_code == 409
+        assert "4 accounts are back, more than the 3" in refused.json()["detail"]
+        assert len(_names(api)) == 30
+        # Three of thirty is within the share.
+        three = _body(four, apply=True, expect=[1, 2, 3]) | {"numbers": [1, 2, 3]}
+        done = api.post(REPEAT, json=three, headers=_bearer(ADMIN))
+        assert done.json()["deleted"] == [1, 2, 3]
+        assert len(_names(api)) == 27
+
+
+def test_a_list_dated_in_the_future_is_refused(
+    api: TestClient, restored: tuple[Path, DeletedNumbers]
+) -> None:
+    # Dated ahead, every account would count as "made before the list".
+    for ahead in (timedelta(minutes=10), timedelta(days=400)):
+        when = (datetime.now(UTC) + ahead).isoformat()
+        for apply in (False, True):
+            body = _body(restored[1], apply=apply, expect=[2]) | {"savedAt": when}
+            answer = api.post(REPEAT, json=body, headers=_bearer(ADMIN))
+            assert answer.status_code == 422
+            assert "future" in answer.json()["detail"]
+    assert _names(api) == ["jake", "sam", "ann"]
+    # A clock a minute ahead of the server's is still fine.
+    near = (datetime.now(UTC) + timedelta(minutes=1)).isoformat()
+    body = _body(restored[1]) | {"savedAt": near}
+    assert api.post(REPEAT, json=body, headers=_bearer(ADMIN)).status_code == 200
+
+
 @pytest.mark.parametrize(
     "change",
     [
-        {"savedAt": "2027-09-01T12:00:00"},  # no time zone
+        {"savedAt": "2026-06-01T12:00:00"},  # no time zone
         {"savedAt": "soon"},
         {"numbers": "all"},
         {"numbers": [1.5]},
@@ -347,7 +430,7 @@ def test_a_list_from_another_file_deletes_nobody(
 def test_a_list_that_isnt_one_is_refused(
     api: TestClient, restored: tuple[Path, DeletedNumbers], change: dict[str, Any]
 ) -> None:
-    body = _body(restored[1], apply=True) | change
+    body = _body(restored[1], apply=True, expect=[2]) | change
     assert api.post(REPEAT, json=body, headers=_bearer(ADMIN)).status_code == 422
     assert _names(api) == ["jake", "sam", "ann"]
 
@@ -381,33 +464,56 @@ def test_the_cli_saves_the_list_and_never_overwrites_it(
     assert json.loads(out.read_text(encoding="utf-8")) == _saved_json()
 
 
-def test_the_cli_deletes_only_with_yes(
+def _answer(applied: bool, deleted: list[int], kept: list[int], most: int = 1) -> httpx.Response:
+    return httpx.Response(
+        200,
+        json={"applied": applied, "restored": [2], "deleted": deleted, "kept": kept, "most": most},
+    )
+
+
+def test_the_cli_deletes_only_with_yes_and_only_what_it_showed(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setenv("ONTHECLOCK_ADMIN_TOKEN", ADMIN)
     saved = tmp_path / "deleted.json"
     saved.write_text(json.dumps(_saved_json()), encoding="utf-8")
-    with respx.mock(assert_all_called=True) as mock:
-        route = mock.post(f"{SERVER}{REPEAT}").mock(
-            return_value=httpx.Response(
-                200, json={"applied": False, "restored": [2], "deleted": [], "kept": []}
-            )
-        )
-        assert cli_main(["admin", "deletions", "repeat", str(saved), "--server", SERVER]) == 0
+    look = ["admin", "deletions", "repeat", str(saved), "--server", SERVER]
+    with respx.mock(assert_all_called=False) as mock:
+        route = mock.post(f"{SERVER}{REPEAT}").mock(return_value=_answer(False, [], []))
+        # --yes before anything was shown sends nothing.
+        assert cli_main([*look, "--yes"]) == 1
+        assert "without --yes first" in capsys.readouterr().err
+        assert not route.called
+        assert cli_main(look) == 0
         assert json.loads(route.calls.last.request.content) == {**_saved_json(), "apply": False}
         shown = capsys.readouterr().out
         assert "Nothing was deleted" in shown
         assert "--yes" in shown
-        route.mock(
-            return_value=httpx.Response(
-                200, json={"applied": True, "restored": [2], "deleted": [2], "kept": []}
-            )
-        )
-        assert (
-            cli_main(["admin", "deletions", "repeat", str(saved), "--yes", "--server", SERVER]) == 0
-        )
-        assert json.loads(route.calls.last.request.content) == {**_saved_json(), "apply": True}
+        assert "refused" not in shown
+        route.mock(return_value=_answer(True, [2], []))
+        assert cli_main([*look, "--yes"]) == 0
+        assert json.loads(route.calls.last.request.content) == {
+            **_saved_json(),
+            "apply": True,
+            "expect": [2],
+        }
         assert "deleted again: 1 accounts [2]" in capsys.readouterr().out
+        # Done: a second --yes needs a new look first.
+        calls = route.call_count
+        assert cli_main([*look, "--yes"]) == 1
+        assert route.call_count == calls
+
+
+def test_the_cli_warns_when_more_are_back_than_the_server_deletes_at_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("ONTHECLOCK_ADMIN_TOKEN", ADMIN)
+    saved = tmp_path / "deleted.json"
+    saved.write_text(json.dumps(_saved_json()), encoding="utf-8")
+    with respx.mock:
+        respx.post(f"{SERVER}{REPEAT}").mock(return_value=_answer(False, [], [], most=0))
+        assert cli_main(["admin", "deletions", "repeat", str(saved), "--server", SERVER]) == 0
+    assert "--yes will be refused" in capsys.readouterr().out
 
 
 def test_the_cli_fails_when_an_account_was_kept_or_the_server_refuses(
@@ -416,17 +522,18 @@ def test_the_cli_fails_when_an_account_was_kept_or_the_server_refuses(
     monkeypatch.setenv("ONTHECLOCK_ADMIN_TOKEN", ADMIN)
     saved = tmp_path / "deleted.json"
     saved.write_text(json.dumps(_saved_json()), encoding="utf-8")
-    run = ["admin", "deletions", "repeat", str(saved), "--yes", "--server", SERVER]
+    look = ["admin", "deletions", "repeat", str(saved), "--server", SERVER]
+    run = [*look, "--yes"]
     with respx.mock(assert_all_called=True) as mock:
-        route = mock.post(f"{SERVER}{REPEAT}").mock(
-            return_value=httpx.Response(
-                200, json={"applied": True, "restored": [2], "deleted": [], "kept": [2]}
-            )
-        )
+        route = mock.post(f"{SERVER}{REPEAT}").mock(return_value=_answer(False, [], []))
+        assert cli_main(look) == 0
+        route.mock(return_value=_answer(True, [], [2]))
         assert cli_main(run) == 1
         assert "Run the command again" in capsys.readouterr().err
+        # Run again as told: the kept account is what is expected now.
         route.mock(return_value=httpx.Response(409, json={"detail": "another accounts file"}))
         assert cli_main(run) == 1
+        assert json.loads(route.calls.last.request.content)["expect"] == [2]
         assert "another accounts file" in capsys.readouterr().err
         route.mock(side_effect=httpx.ConnectError("down"))
         assert cli_main(run) == 1

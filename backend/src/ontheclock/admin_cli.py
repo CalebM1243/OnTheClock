@@ -176,6 +176,17 @@ def _deletions(args: argparse.Namespace) -> int:
             print(f"error: {args.file} is not a saved list", file=sys.stderr)
             return 1
         body["apply"] = bool(args.yes)
+        shown = _shown_file(args.file)
+        if args.yes:
+            # Only what the run without --yes showed is deleted.
+            try:
+                body["expect"] = json.loads(shown.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                print(
+                    "error: run the command without --yes first, to see which accounts are back",
+                    file=sys.stderr,
+                )
+                return 1
         url += "/repeat"
     elif args.out.exists():
         # The list saved before the restore is the only one that is right.
@@ -205,12 +216,20 @@ def _deletions(args: argparse.Namespace) -> int:
         print(f"{len(data['numbers'])} deleted accounts' numbers saved in {args.out}")
         return 0
     if not data["applied"]:
+        shown.write_text(json.dumps(data["restored"]), encoding="utf-8")
         print(
             f"{len(data['restored'])} deleted accounts are back in this copy: "
             f"{data['restored']}. Nothing was deleted; run again with --yes to delete them."
         )
+        if len(data["restored"]) > data["most"]:
+            print(
+                f"That is more than the {data['most']} the server deletes at once, so "
+                "--yes will be refused. Check the list; if it is right, delete them "
+                "one by one (`admin accounts delete NAME`)."
+            )
         return 0
     print(f"deleted again: {len(data['deleted'])} accounts {data['deleted']}")
+    shown.write_text(json.dumps(data["kept"]), encoding="utf-8")
     if data["kept"]:
         print(
             f"error: {len(data['kept'])} accounts were kept because some of their data "
@@ -218,7 +237,13 @@ def _deletions(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
         return 1
+    shown.unlink(missing_ok=True)
     return 0
+
+
+def _shown_file(saved: Path) -> Path:
+    """Beside the saved list: the accounts the run without --yes showed."""
+    return saved.with_name(saved.name + ".shown")
 
 
 def _base_url(server: str) -> str:
