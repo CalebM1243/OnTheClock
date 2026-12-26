@@ -128,11 +128,14 @@ export function EspnDrafts(props: {
   /** The league this browser has chosen, if known: an ESPN league that was read has the
    * extension already. */
   readonly league?: LeagueKind;
+  /** The chosen league is on Sleeper: only an ESPN draft that is live is worth a line here,
+   * not how to get one to show (#1832). */
+  readonly quiet?: boolean;
 }): JSX.Element | null {
   const checked = checkServerUrl(props.serverUrl);
   const url = props.ready && checked.ok ? `${checked.url}/api/v1/espn/feeds/mine` : null;
   const [{ drafts, stopped }, again] = useDrafts(url, props.token, props.read ?? browserRead);
-  if (drafts === null) return null;
+  if (drafts === null || (props.quiet === true && drafts.length === 0)) return null;
   return (
     <section class="otd-espn" aria-live="polite">
       {drafts.length === 0 ? (

@@ -67,7 +67,11 @@ try {
     const totals = { keyFrames: 0, frames: 0 };
     for (let n = 0; n < 10; n++) {
         await signedIn.page.goto(`${base}/`, { waitUntil: "load" });
-        await signedIn.page.getByText("Signed in as").waitFor({ timeout: WAIT });
+        // Signed in, the page names nobody (Account does, #1832): its last links say it is up.
+        await signedIn.page
+            .getByRole("link", { name: "Get ready for a draft" })
+            .waitFor({ timeout: WAIT });
+        await signedIn.page.waitForTimeout(700); // past the answer about who is here
         const now = await signedIn.page.evaluate(() => globalThis.seen);
         totals.keyFrames += now.keyFrames;
         totals.frames += now.frames;
