@@ -543,3 +543,12 @@ one sentence where the green tick stands and calls the seats "What counts this w
 out Lineup regret, and Managers its lineup numbers. `nothingToDecide` in the `format` answer means
 that pickups are off and no trades are made either: no alert is ever sent for such a league, so
 none is offered. A best ball league with pickups or trades keeps the Phone alerts card.
+
+**Trades or pickups switched off (issue #1743).** The `format` answer says `tradesOff` and
+`addsOff`, and with either, once the league plays, `tradesMade` and `addsMade`: whether the season
+holds any completed trade or pickup all the same, since a commissioner can throw the switch in
+midseason (`transactions/made.py`, 18 Sleeper reads kept ten minutes, never made for a league with
+neither switch off; left out when Sleeper couldn't say). More drops a row only when the switch is
+off and none was made: What if without trades, Trades and pickups without either, and in best ball
+Managers too. Season recap stays and promises only the awards it can give. The tab ids stay, so an
+old link still opens the page.
