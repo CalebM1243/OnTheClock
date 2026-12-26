@@ -76,6 +76,9 @@ async function open(settings, live, tab) {
         await page.locator(".otl-match").waitFor();
         await page.locator(".otl-group", { hasText: "Pickups" }).waitFor();
     }
+    // Lineup's later parts come with other answers and scripts of their own: nothing may
+    // still be on its way when the page's height is measured.
+    await page.waitForLoadState("networkidle");
     await settle(page);
     return page;
 }

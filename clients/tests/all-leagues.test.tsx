@@ -594,7 +594,9 @@ describe("the page of all leagues", () => {
     const at = server({ [id(80)]: change("One", SUNDAY), [id(2)]: change("Two", SUNDAY) });
     visit(at, false);
     await vi.advanceTimersByTimeAsync(10_000);
+    await vi.dynamicImportSettled(); // the list's own script, on its way since the page opened
     fireEvent.click(screen.getByRole("button", { name: "Switch league" }));
+    await vi.advanceTimersByTimeAsync(100);
     fireEvent.click(screen.getByRole("button", { name: /All your leagues/ }));
     await vi.advanceTimersByTimeAsync(100);
     expect(screen.getByRole("heading", { level: 1, name: "Your leagues" })).toBeTruthy();
