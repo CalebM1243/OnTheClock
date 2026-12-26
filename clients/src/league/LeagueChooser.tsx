@@ -358,7 +358,6 @@ function FindLeagues(
       <FoundCount found={done} />
       {found === "loading" && <p class="ots-status">Looking for your leagues…</p>}
       <SearchAnswer {...props} answer={done} onPick={pick} />
-      <ListCut found={done} />
       {!listed && switching && (
         <details class="otl-more otl-paste" open={foundNone(done) ? true : undefined}>
           <summary>Use another username</summary>
@@ -464,13 +463,16 @@ function SearchAnswer(
       );
     case "ok":
       return (
-        <LeagueList
-          user={props.user}
-          now={(props.now ?? Date.now)()}
-          leagues={answer.leagues}
-          current={props.choice?.leagueId ?? null}
-          onPick={props.onPick}
-        />
+        <>
+          <LeagueList
+            user={props.user}
+            now={(props.now ?? Date.now)()}
+            leagues={answer.leagues}
+            current={props.choice?.leagueId ?? null}
+            onPick={props.onPick}
+          />
+          <ListCut found={answer} />
+        </>
       );
     default:
       return null;
