@@ -11,6 +11,7 @@
             :root {
                 color-scheme: dark;
                 --ot-bg: #1a1210;
+                --ot-surface: #261b17;
                 --ot-text: #f8f1e6;
                 --ot-raised: #33251f;
                 --ot-btn: var(--ot-raised);
@@ -22,6 +23,14 @@
                 --ot-accent-mark: #ffb224;
                 --ot-mark-starter: #ffb224;
                 --ot-mark-backup: #f6f1e6;
+                /* The text size asked for, as on the other pages (site/tokens.ts). */
+                --ot-u: clamp(1px, calc(1rem / 16), 2px);
+            }
+            @supports (font: -apple-system-body) and (-webkit-touch-callout: default) {
+                :root {
+                    font: -apple-system-body;
+                    --ot-u: clamp(1px, calc(1rem / 17), 2px);
+                }
             }
             @media (prefers-color-scheme: light) {
                 :root:not([data-theme="dark"]) {
@@ -62,16 +71,24 @@
                 background: var(--ot-bg);
                 color: var(--ot-text);
                 font:
-                    16px/1.6 system-ui,
+                    calc(15 * var(--ot-u)) / 1.6 system-ui,
                     -apple-system,
                     "Segoe UI",
                     Roboto,
                     sans-serif;
             }
             main {
-                max-width: 44rem;
+                /* A web address at double text size is wider than a phone (#1018). */
+                overflow-wrap: break-word;
+                max-width: 1080px;
+                box-sizing: border-box;
                 margin: 0 auto;
-                padding: 2rem 1.25rem 4rem;
+                padding: 20px max(20px, env(safe-area-inset-right))
+                    max(4rem, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+            }
+            /* The text keeps a reading width, starting at the page's left edge (#1384). */
+            main > * {
+                max-width: 680px;
             }
             h1,
             h2 {
@@ -83,11 +100,12 @@
                 text-wrap: balance;
             }
             h1 {
-                font-size: 1.6rem;
-                line-height: 1.25;
+                font-size: calc(32 * var(--ot-u));
+                line-height: 1.1;
+                margin: 0 0 8px;
             }
             h2 {
-                font-size: 1.15rem;
+                font-size: calc(20 * var(--ot-u));
                 margin-top: 2rem;
                 color: var(--ot-text);
             }
@@ -108,11 +126,11 @@
                 max-width: 1080px;
                 margin: 0 auto;
                 box-sizing: border-box;
-                font-size: 14px;
+                font-size: calc(13 * var(--ot-u));
             }
             .site-bar {
                 padding: 0 20px;
-                margin-top: 36px;
+                margin-top: 20px;
             }
             .site-line {
                 display: flex;
@@ -125,13 +143,11 @@
             }
             .site-bar .site-name {
                 display: inline-flex;
+                flex-wrap: wrap;
                 align-items: center;
-                gap: 10px;
+                gap: 8px;
                 padding: 0;
                 min-height: 40px;
-                font-size: 20px;
-                font-weight: 700;
-                letter-spacing: -0.01em;
                 color: var(--ot-text);
                 text-decoration: none;
             }
@@ -139,7 +155,13 @@
                 color: var(--ot-accent-mark);
             }
             .site-name b {
-                font-weight: inherit;
+                width: 3.3em;
+                white-space: nowrap;
+                font-family:
+                    "Barlow Condensed", "Barlow Condensed Fallback", "Arial Narrow", sans-serif;
+                font-size: calc(32 * var(--ot-u));
+                font-weight: 700;
+                line-height: 1;
             }
             .site-row {
                 display: flex;
@@ -204,14 +226,6 @@
                 width: 1px;
                 background: #3a4553;
             }
-            .site-fold nav a.site-account {
-                margin: 8px 0 0;
-                border-top: 1px solid #2a323d;
-                border-radius: 0 0 8px 8px;
-            }
-            .site-fold {
-                display: none;
-            }
             @media (max-width: 559px) {
                 .site-bar {
                     padding: 0 12px;
@@ -231,37 +245,76 @@
             @media (max-width: 720px) {
                 .site-line {
                     padding-bottom: 8px;
+                    min-height: 53px;
+                    box-sizing: border-box;
                 }
+            }
+            .site-tabs,
+            .site-foot a.site-phone {
+                display: none;
+            }
+            @media (max-width: 720px), (max-height: 450px) and (pointer: coarse) {
                 .site-row {
                     display: none;
                 }
-                .site-fold {
-                    display: block;
+                .site-foot {
+                    display: grid;
+                    grid-template-columns: repeat(2, minmax(0, 200px));
+                    justify-content: center;
+                    gap: 0 12px;
                 }
-                .site-fold[open] {
-                    flex: 1 1 100%;
+                .site-foot a,
+                .site-foot a.site-phone {
+                    display: inline-flex;
+                    justify-content: center;
+                    text-align: center;
                 }
-                .site-fold summary {
-                    display: flex;
-                    width: fit-content;
-                    margin-left: auto;
-                    align-items: center;
-                    min-height: 44px;
+                .site-tabs {
+                    display: grid;
+                    grid-template-columns: repeat(5, minmax(0, 1fr));
+                    position: fixed;
+                    left: 0;
+                    right: 0;
+                    bottom: 0;
+                    height: calc(68px + env(safe-area-inset-bottom, 0px));
+                    padding: 0 env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px)
+                        env(safe-area-inset-left, 0px);
                     box-sizing: border-box;
-                    padding: 0 14px;
-                    border: 1px solid var(--ot-line-strong);
-                    border-radius: 10px;
-                    background: var(--ot-btn);
-                    font-weight: 600;
-                    cursor: pointer;
+                    z-index: 20;
+                    background: var(--ot-surface);
+                    border-top: 1px solid var(--ot-line);
                 }
-                .site-fold nav {
-                    margin-top: 8px;
+                .site-tabs a {
                     display: flex;
                     flex-direction: column;
+                    align-items: center;
+                    justify-content: center;
+                    gap: 4px;
+                    min-width: 0;
+                    border-top: 3px solid transparent;
+                    color: var(--ot-muted);
+                    font-size: min(max(12px, 0.75rem), 4vw);
+                    line-height: 1.2;
+                    text-decoration: none;
+                    white-space: nowrap;
                 }
-                .site-fold nav a {
-                    min-height: 44px;
+                body {
+                    padding-bottom: calc(68px + env(safe-area-inset-bottom, 0px));
+                }
+                html {
+                    scroll-padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+                }
+            }
+            @media (min-width: 480px) and (max-height: 450px) and (pointer: coarse) {
+                .site-tabs {
+                    height: calc(48px + env(safe-area-inset-bottom, 0px));
+                }
+                .site-tabs a {
+                    flex-direction: row;
+                    gap: 6px;
+                }
+                body {
+                    padding-bottom: calc(48px + env(safe-area-inset-bottom, 0px));
                 }
             }
             .toc {
@@ -276,7 +329,7 @@
                 }
                 main {
                     box-sizing: border-box;
-                    padding: 2rem 20px 4rem 326px;
+                    padding: 20px 20px 4rem 326px;
                 }
                 main > :not(.toc) {
                     max-width: 36rem;
@@ -302,7 +355,7 @@
                     padding: 8px 12px;
                     border-radius: 8px;
                     color: var(--ot-text-2);
-                    font-size: 14px;
+                    font-size: calc(13 * var(--ot-u));
                     line-height: 1.4;
                     text-decoration: none;
                 }
@@ -311,11 +364,41 @@
                     color: var(--ot-text);
                 }
             }
+            @media (max-width: 720px) and (max-height: 400px) and (pointer: fine) {
+                .site-tabs {
+                    position: static;
+                }
+                body {
+                    padding-bottom: 0;
+                }
+                html {
+                    scroll-padding-bottom: 0;
+                }
+            }
             @media print {
                 .toc,
                 .site-bar,
-                .site-foot {
+                .site-foot,
+                .site-tabs {
                     display: none;
+                }
+            }
+            /* A phone: the same side margin as every other page (#1384). */
+            @media (max-width: 559px) {
+                main,
+                .site-bar,
+                .site-foot {
+                    padding-left: max(12px, env(safe-area-inset-left));
+                    padding-right: max(12px, env(safe-area-inset-right));
+                }
+                main {
+                    /* The title where every page has it. */
+                    padding-top: 16px;
+                }
+            }
+            @media (min-width: 641px) and (max-height: 450px) {
+                main {
+                    padding-top: 8px;
                 }
             }
         </style>
@@ -395,17 +478,6 @@
                     <a href="/app/guide/">Guide</a>
                     <a class="site-account" href="/app/account/">Account</a>
                 </nav>
-                <details class="site-fold">
-                    <summary>Menu</summary>
-                    <nav aria-label="Handcuff pages">
-                        <a href="/app/league/">League</a>
-                        <a href="/app/">Draft</a>
-                        <a href="/app/board/">Prep</a>
-                        <a href="/app/stats/">Results</a>
-                        <a href="/app/guide/">Guide</a>
-                        <a class="site-account" href="/app/account/">Account</a>
-                    </nav>
-                </details>
             </div>
         </header>
         <main>
@@ -435,7 +507,8 @@
                     <li><a href="#changes-to-this-policy">Changes to this policy</a></li>
                 </ul>
             </nav>
-            <h1>Privacy policy: what Handcuff keeps about you, and how to have it removed</h1>
+            <h1>Privacy policy</h1>
+            <p class="updated">What Handcuff keeps about you, and how to have it removed.</p>
             <p class="updated">Last updated December 25, 2026.</p>
             <p>
                 Handcuff is a draft helper for fantasy football on Sleeper and ESPN. It guesses
@@ -513,7 +586,7 @@
                     yet, up to 45 days, so a holiday away from your computer in August doesn't make
                     it look unread (once a draft is seen, the week applies again). The same goes for
                     the league's scouting report. From the same ESPN read, the lineup tab also keeps
-                    each team's starters and your opponent for the week (up to seven days, deleted
+                    each team's starters and who plays whom this week (up to seven days, deleted
                     with the account). After a read runs out, the server remembers only that it ran
                     out (a keyed hash of the league id and the day), for up to a year, so the pages
                     can say "expired" and not "never read"; this goes with the account too.
@@ -578,8 +651,11 @@
                     pair of teams' head-to-head record and each team's drafting habits, with the
                     team names, are kept in the server's memory for up to seven days (up to 180 days
                     once the league's last week has been played), for the account of the person
-                    using it, and deleted with that account. The earlier drafts themselves are not
-                    kept for this.
+                    using it, and deleted with that account (with the scores of the games they come
+                    from, by team number). The report card also keeps the facts of each finished
+                    week (each team's score, record, starters and bench players with their points,
+                    and the awards) for the same time. The earlier drafts themselves are not kept
+                    for this.
                 </li>
             </ul>
 
@@ -592,9 +668,15 @@
                     last used. If you sign in with Google, it also holds your Google email address
                     and Google account id.
                 </li>
+                <li>Pictures you share are made on your device.</li>
                 <li>
                     Signing in creates a session that expires on its own. The server keeps only a
                     fingerprint of the session, never the session cookie itself.
+                </li>
+                <li>
+                    So the League page's More list can say how you stand, your browser keeps the few
+                    lines it shows there (such as your place in the power rankings), for a few
+                    leagues. Signing out or deleting your account removes them.
                 </li>
                 <li>
                     To see how much the app is used, the server notes which parts of it your account
@@ -699,22 +781,33 @@
                     you turn alerts off, the address stops working or you delete your account. For
                     each league you ask to be alerted about, it keeps the league's id, your Sleeper
                     username, your time zone, the NFL teams on your roster, the league's name (on
-                    ESPN, your team's name, as last read) and what it has already told you (kept two
-                    weeks), encrypted, until you switch the league off or delete your account.
-                    Before kickoffs the server reads a Sleeper league on its own; for an ESPN league
-                    it uses the copy the extension last sent (a visit, or its background reading),
-                    since it can't read ESPN. An alert is encrypted so only your phone can read it,
-                    and is delivered by your browser maker's push service (Apple, Google, Mozilla or
-                    Microsoft). If you ask to be reminded before your drafts, it also keeps each
-                    upcoming draft's time, your draft spot and which reminders it has sent,
-                    encrypted, until you switch reminders off, the draft is over or you delete your
-                    account.
+                    ESPN, your team's name where the league's isn't known), as last read, and what
+                    it has already told you (kept two weeks), encrypted, until you switch the league
+                    off or delete your account. Before kickoffs the server reads a Sleeper league on
+                    its own; for an ESPN league it uses the copy the extension last sent (a visit,
+                    or its background reading), since it can't read ESPN. An alert is encrypted so
+                    only your phone can read it, and is delivered by your browser maker's push
+                    service (Apple, Google, Mozilla or Microsoft). If you ask to be reminded before
+                    your drafts, it also keeps each upcoming draft's time, your draft spot and which
+                    reminders it has sent, encrypted, until you switch reminders off, the draft is
+                    over or you delete your account. With waiver messages on, it also keeps which
+                    trade deadline it last told you about.
                 </li>
                 <li>
                     Deleting your account deletes the league drafts it shared. A league's past
                     season that hasn't been read again for three years is deleted on its own.
                     Deleted accounts and drafts are overwritten in the server's files, not just
                     marked as deleted.
+                </li>
+                <li>
+                    If you press "Report a problem", the server keeps what you write and the short
+                    list shown above the Send button: the page, the app's version, your browser and
+                    the size of its window. If you are signed in it also notes which account sent
+                    it. Only the person who runs the app reads it. If you are signed in, the report
+                    page shows you your own reports and whether each is done. A report is deleted 30
+                    days after it is done, after 180 days at the latest, and with your account.
+                    Without an account there is nothing to link it to you, so please don't put names
+                    in it.
                 </li>
             </ul>
 
@@ -830,10 +923,116 @@
                 <a href="/app/terms/">terms of use</a>.
             </p>
         </main>
+        <nav class="site-tabs" aria-label="Handcuff places">
+            <a href="/app/league/"
+                ><svg
+                    width="23"
+                    height="23"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                >
+                    <path d="m13 19 6-6" />
+                    <path
+                        d="M14.5 17.5 3.586 6.586A2 2 0 0 1 3 5.172V3h2.172a2 2 0 0 1 1.414.586L17.5 14.5"
+                    />
+                    <path
+                        d="m14.828 6.172 2.586-2.586A2 2 0 0 1 18.828 3H21v2.172a2 2 0 0 1-.586 1.414l-2.586 2.586"
+                    />
+                    <path d="m16 16 4 4" />
+                    <path d="m19 21 2-2" />
+                    <path d="m5 14 4 4" />
+                    <path d="m5 21-2-2" />
+                    <path d="M7.5 16.5 4 20" /></svg
+                >League</a
+            >
+            <a href="/app/"
+                ><svg
+                    width="23"
+                    height="23"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                >
+                    <path d="M11 5h10" />
+                    <path d="M11 12h10" />
+                    <path d="M11 19h10" />
+                    <path d="M4 4h1v5" />
+                    <path d="M4 9h2" />
+                    <path d="M6.5 20H3.4c0-1 2.6-1.925 2.6-3.5a1.5 1.5 0 0 0-2.6-1.02" /></svg
+                >Draft</a
+            >
+            <a href="/app/board/"
+                ><svg
+                    width="23"
+                    height="23"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                >
+                    <rect width="8" height="4" x="8" y="2" rx="1" ry="1" />
+                    <path
+                        d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"
+                    />
+                    <path d="M12 11h4" />
+                    <path d="M12 16h4" />
+                    <path d="M8 11h.01" />
+                    <path d="M8 16h.01" /></svg
+                >Prep</a
+            >
+            <a href="/app/stats/"
+                ><svg
+                    width="23"
+                    height="23"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                >
+                    <path d="M16 7h6v6" />
+                    <path d="m22 7-8.5 8.5-5-5L2 17" /></svg
+                >Results</a
+            >
+            <a href="/app/account/"
+                ><svg
+                    width="23"
+                    height="23"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                >
+                    <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                    <path d="M16 3.128a4 4 0 0 1 0 7.744" />
+                    <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+                    <circle cx="9" cy="7" r="4" /></svg
+                >Account</a
+            >
+        </nav>
         <footer class="site-foot" aria-label="More Handcuff pages">
+            <a class="site-phone" href="/app/guide/">Guide</a>
             <a href="/app/dynasty/">Dynasty trades</a>
             <a href="/app/privacy/" aria-current="page">Privacy</a>
             <a href="/app/terms/">Terms</a>
+            <a href="/app/problem/?from=privacy">Report a problem</a>
         </footer>
     </body>
 </html>

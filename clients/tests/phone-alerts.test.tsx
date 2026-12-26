@@ -30,6 +30,7 @@ import {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 const KEY = "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORc";
@@ -193,7 +194,11 @@ describe("the phone alerts card", () => {
     ["a phone", true, BLOCKED],
     ["a computer", false, BLOCKED_ON_A_COMPUTER],
   ])("says how to unblock when permission is refused on %s", async (_name, touch, words) => {
-    vi.stubGlobal("matchMedia", () => ({ matches: touch }));
+    vi.stubGlobal("matchMedia", () => ({
+      matches: touch,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
     card(
       server(ON).fetch,
       browser({ subscribe: () => Promise.resolve(null), blocked: () => true }),
@@ -271,7 +276,7 @@ describe("alerts before kickoff for the league shown", () => {
     card(fetch, held);
     fireEvent.click(await box());
     const sunday = await screen.findByRole<HTMLInputElement>("checkbox", {
-      name: "Also waiver moves: the evening before claims run, Sunday and Monday night",
+      name: "Also waiver moves: the evening before claims run, Sunday and Monday night, and before your trade deadline",
     });
     expect(sunday.checked).toBe(false);
     await screen.findByText("Saved.");
@@ -478,6 +483,8 @@ describe("the address a tapped alert opens", () => {
     expect(parseDeepLink("#trades")).toBeNull();
     const waivers = parseDeepLink("#waivers/sleeper/123456789/some_user");
     expect(waivers).toMatchObject({ tab: "waivers", leagueId: "123456789" });
+    const trades = parseDeepLink("#trade/sleeper/123456789/some_user");
+    expect(trades).toMatchObject({ tab: "trade", leagueId: "123456789" });
     for (const hash of ["#lineup", "#lineup/other/1", "#lineup/sleeper/x/y"]) {
       const kept = store();
       chooseLinked(kept, parseDeepLink(hash)!);
@@ -951,7 +958,7 @@ describe("alerts card: what each guard is for", () => {
       [/all my leagues/, { all: false }],
       [/in all leagues/, { all: true }],
       [
-        /Sunday and Monday night$/,
+        /before your trade deadline$/,
         {
           all: false,
           leagues: [{ platform: "sleeper", leagueId: "123456", waivers: false }],

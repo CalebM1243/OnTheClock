@@ -25,7 +25,7 @@ export const WIDE_CSS = `
 @media ${TWO_FROM} {
   .ots-beside { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--ot-space-4); align-items: start; }
   .ots-beside > :last-child { position: sticky; top: var(--ot-space-4); }
-  .ots-list2.ots-list2 { columns: 2; column-gap: var(--ot-space-8); }
+  .ots-list2.ots-list2 { columns: calc(1px + var(--ot-large, 0px)) 2; column-gap: var(--ot-space-8); }
   .ots-list2.ots-list2 > li:nth-child(n) { break-inside: avoid; border-top: 1px solid var(--ot-line); padding-block: 10px; }
 }
 /* What can be pressed answers the pointer, also where no page said how. */
@@ -37,3 +37,6 @@ export const WIDE_CSS = `
   .ots-frame :is(.otd-setup, .otf-actions, .otf-key) :is(button, a):hover:not(:disabled) { filter: brightness(1.12); }
 }
 `;
+
+/** A draft on a phone on its side, or in a window as short: the advice stands side by side. */
+export const SIDEWAYS_DRAFT = "(min-width: 640px) and (max-height: 450px)";

@@ -15,7 +15,8 @@ keeps an API key in its origin's storage, so both are locked down as far as they
   is revalidated on every load, so a deploy reaches phones at once, and its hashed
   assets are cached for a year.
 
-``/`` sends a browser to ``/app/`` when the dashboard is served.
+``/`` sends a browser to ``/app/`` when the dashboard is served. What search engines may
+list is :mod:`ontheclock.api.search`.
 """
 
 from __future__ import annotations
@@ -26,20 +27,23 @@ from pathlib import Path
 
 from fastapi import FastAPI, Request, Response
 from fastapi.responses import RedirectResponse
-from fastapi.staticfiles import StaticFiles
 from starlette.requests import HTTPConnection
 
+from ontheclock.api import drawn, search
 from ontheclock.api.body_limit import BodyLimit
 from ontheclock.api.earlier_assets import AssetFiles
 from ontheclock.api.security import holds_a_key
+from ontheclock.config import Settings
 from ontheclock.usage.tags import link_tag
 
 DASHBOARD_PATH = "/app"
-THEME_INIT_HASH = "sha256-+V8iH/tvOE/mWky5zl0fBy4GtGgTLPDG0i2BmoQsPrY="
+THEME_INIT_HASH = "sha256-QNFAFJjsM2D2MzEbfLQQgqavTbGpkOzo+Jv2R6LYoz4="
 """The one inline script the pages carry: it puts the saved light/dark choice on ``<html>``
-before the first paint, so there is no flash. Its source is ``clients/src/site/theme-init.js``
-(put inline by ``scripts/theme-init-plugin.mjs``); tests on both sides compare this hash
-with that file. If the two drift apart, only the saved choice stops working, never the page."""
+before the first paint, so there is no flash, and marks a browser that has used the app
+(``data-known``), whose phone header names the page instead of the product. Its source is
+``clients/src/site/theme-init.js`` (put inline by ``scripts/theme-init-plugin.mjs``); tests on
+both sides compare this hash with that file. If the two drift apart, only the saved choice and
+that mark stop working, never the page."""
 
 PICTURE_HOSTS = "https://a.espncdn.com https://sleepercdn.com"
 """The two image servers the player pictures come from (``ONTHECLOCK_PLAYER_PICTURES``)."""
@@ -74,31 +78,13 @@ _COMMON = {
 }
 
 
-ROBOTS_TXT = (
-    "User-agent: *\n"
-    "Allow: /$\n"
-    "Allow: /app/$\n"
-    "Allow: /app/assets/\n"
-    "Allow: /app/share.png\n"
-    "Allow: /app/front-panel.jpg\n"
-    "Allow: /app/icons/\n"
-    "Allow: /app/guide/\n"
-    "Allow: /app/privacy/\n"
-    "Allow: /app/terms/\n"
-    "Disallow: /\n"
-)
-"""What search engines may list: the front page, the guide, the privacy notice and the
-terms, plus the scripts and pictures the front page is drawn from (it is built by its
-scripts, so a crawler that can't fetch them sees an empty page). Everything else (the
-pages that need a league, the API, ``/admin``) is kept out. Robots rules are a request,
-not a lock: every other page still asks for a sign-in."""
-
-
 def _is_dashboard(path: str) -> bool:
     return path == DASHBOARD_PATH or path.startswith(DASHBOARD_PATH + "/")
 
 
-def add_security_headers(app: FastAPI, *, hsts: bool, pictures: bool = True) -> None:
+def add_security_headers(
+    app: FastAPI, *, hsts: bool, listing: search.SearchListing, pictures: bool = True
+) -> None:
     # The body ceiling first, so it runs inside the headers and a 413 carries them too.
     dashboard_policy = dashboard_csp(pictures=pictures)
     app.add_middleware(BodyLimit, known=lambda scope: holds_a_key(HTTPConnection(scope)))
@@ -113,6 +99,8 @@ def add_security_headers(app: FastAPI, *, hsts: bool, pictures: bool = True) -> 
             headers.setdefault(name, value)
         if hsts:
             headers.setdefault("Strict-Transport-Security", HSTS)
+        if not listing.may_list(request, response):
+            headers["X-Robots-Tag"] = search.NOINDEX
         path = request.url.path
         if _is_dashboard(path):
             headers["Content-Security-Policy"] = dashboard_policy
@@ -128,7 +116,14 @@ def add_security_headers(app: FastAPI, *, hsts: bool, pictures: bool = True) -> 
         return response
 
 
-def mount_dashboard(app: FastAPI, folder: Path, earlier: Path | None = None) -> None:
+def mount_dashboard(
+    app: FastAPI,
+    folder: Path,
+    listing: search.SearchListing,
+    settings: Settings,
+    fills: dict[str, Callable[[str], str]],
+    earlier: Path | None = None,
+) -> None:
     """Serve the built dashboard at ``/app/``. Refuses to start without its
     ``index.html``, so a wrong path is found at deploy, not by the first visitor.
     With ``earlier``, scripts of earlier builds kept there are served too."""
@@ -138,20 +133,20 @@ def mount_dashboard(app: FastAPI, folder: Path, earlier: Path | None = None) -> 
             "`npm run build:dashboard` in clients/"
         )
     mimetypes.add_type("application/manifest+json", ".webmanifest")
+    pages = drawn.DrawnFiles(folder, settings, fills)
+    search.add_routes(app, listing, pages)
     # follow_symlink stays off: nothing outside the folder is ever served.
     if earlier is not None:
         # Before the whole folder's mount, which would answer 404 itself.
         scripts = AssetFiles(folder / "assets", earlier)
         app.mount(DASHBOARD_PATH + "/assets", scripts, name="dashboard-assets")
-    app.mount(DASHBOARD_PATH, StaticFiles(directory=folder, html=True), name="dashboard")
+    app.mount(DASHBOARD_PATH, drawn.DashboardFiles(pages), name="dashboard")
 
     @app.get("/", include_in_schema=False)
     async def home(request: Request) -> RedirectResponse:
         # A link's tag (issue #1160) is the only part of the query passed on.
         tag = link_tag(request.query_params.getlist("from"))
         query = "" if tag is None else f"?from={tag}"
-        return RedirectResponse(DASHBOARD_PATH + "/" + query, status_code=307)
-
-    @app.get("/robots.txt", include_in_schema=False)
-    async def robots() -> Response:
-        return Response(ROBOTS_TXT, media_type="text/plain; charset=utf-8")
+        # Once listed, the move is for good, so links to the bare address count for the page.
+        status = 308 if listing.on else 307
+        return RedirectResponse(DASHBOARD_PATH + "/" + query, status_code=status)

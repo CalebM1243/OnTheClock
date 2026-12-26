@@ -4,14 +4,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { LineupOut, LineupPlayerOut, LineupSwapOut, WaiverAdvice } from "../src/core/api.gen";
 import { LeagueApp } from "../src/league/LeagueApp";
-import { clockText } from "../src/league/keep-current";
+import { clockText, sinceText } from "../src/core/clock";
 import { Lineup } from "../src/league/Lineup";
 import { savePlatform, type LeagueFetch } from "../src/league/load";
 import { startOn } from "./more-tabs";
 import {
   WhatChanged,
   lineupItemHolds,
-  sinceText,
   waiverItemHolds,
   whatChanged,
   whatChangedWaivers,
@@ -339,8 +338,12 @@ describe("the line on an open Lineup page", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Show me" }));
     expect(document.activeElement?.id).toBe("otl-lineup-holes");
-    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    const dismiss = screen.getByRole("button", { name: "Dismiss" });
+    dismiss.focus();
+    fireEvent.click(dismiss);
     expect(document.querySelector(".otl-whatsnew")?.textContent).toBe("");
+    // The button went with the line: the keyboard is on a heading, not at the top of the page.
+    expect(document.activeElement?.tagName).toMatch(/^H[12]$/);
   });
 
   it("says the time of the answer it is new against, not the time now", async () => {

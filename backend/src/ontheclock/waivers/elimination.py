@@ -172,7 +172,7 @@ def league_advice(
     if snapshot.team_id not in state.out:
         if advice.lock_hold == "ir":
             return advice  # nobody can be added, so there is nothing to bid on
-        started, _ = kickoffs(snapshot, games, now or read_at)
+        started, locked = kickoffs(snapshot, games, now or read_at)
         bids = partial(
             guillotine_bids,
             snapshot,
@@ -185,6 +185,7 @@ def league_advice(
             sleeper=sleeper,
             settled=settled,
             returns=advice.ir_returns,
+            locked=locked,
         )
         frozen = locked_players(snapshot, games, now or read_at)
         moves = bids(frozen=frozen)

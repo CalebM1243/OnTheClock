@@ -23,6 +23,7 @@ from pydantic import SecretStr
 from starlette.routing import BaseRoute, Mount, Route
 from starlette.websockets import WebSocketDisconnect
 
+from ontheclock.api.search import PAGES
 from ontheclock.config import Settings
 from ontheclock.main import create_app
 
@@ -32,6 +33,11 @@ from ontheclock.main import create_app
 PUBLIC: dict[tuple[str, str], str] = {
     ("GET", "/"): "redirects to the dashboard",
     ("GET", "/robots.txt"): "tells search engines which pages to list",
+    ("GET", "/sitemap.xml"): "the public pages, for search engines; only while listed",
+    **{
+        ("GET", page.path): "a public page, served with its full address in its head"
+        for page in PAGES
+    },
     ("GET", "/healthz"): "liveness; details only with the status token (#225)",
     ("GET", "/auth/google/start"): "starts Sign in with Google",
     ("GET", "/auth/google/callback"): "Google sends the person back here",
@@ -51,6 +57,16 @@ PUBLIC: dict[tuple[str, str], str] = {
     ("GET", "/oauth/connections"): "needs a browser session (answers 401 without one)",
     ("POST", "/oauth/disconnect"): "needs a browser session, this site's origin and a token",
     ("GET", "/admin/usage"): "redirects to sign-in; the page needs an operator session",
+    ("GET", "/api/v1/handcuffs"): "each NFL team's first two running backs, from public "
+    "depth charts, for the public handcuffs page; no account or league in it (#1378)",
+    ("GET", "/admin/problems"): "redirects to sign-in; the page needs an operator session",
+    ("POST", "/admin/problems/handled"): "redirects to sign-in; needs an operator session",
+    ("POST", "/admin/problems/reopen"): "redirects to sign-in; needs an operator session",
+    ("POST", "/admin/problems/delete"): "redirects to sign-in; needs an operator session",
+    ("GET", "/api/v1/problems/about"): "the server's version and whether reports are on, "
+    "for the report page (nothing else)",
+    ("POST", "/api/v1/problems"): "a report from someone who may be signed out: same origin "
+    "only, 12 kB, every field checked, limits per account, address and day (#1162)",
 }
 # Not an API route (the MCP app answers it itself): it must refuse a caller with no token.
 MCP_PATH = "/mcp"
@@ -70,7 +86,9 @@ def every_feature(tmp_path: Path) -> Settings:
     models.mkdir()
     dashboard = tmp_path / "dashboard"
     dashboard.mkdir()
-    (dashboard / "index.html").write_text("<!doctype html><title>dashboard</title>")
+    for page in PAGES:
+        (dashboard / page.file).parent.mkdir(exist_ok=True)
+        (dashboard / page.file).write_text("<!doctype html><title>dashboard</title>")
     return Settings(
         environment="test",
         api_token=SecretStr("s3cret-token"),
@@ -81,6 +99,7 @@ def every_feature(tmp_path: Path) -> Settings:
         google_client_id="client-id",
         google_client_secret=SecretStr("client-secret"),
         public_url="https://example.test",
+        search_listing=True,
         admin_emails="boss@example.com",
         client_ip_header="X-Real-IP",
         data_key=SecretStr("k" * 44),

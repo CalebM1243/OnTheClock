@@ -5,9 +5,12 @@
  * No browser globals here: the page passes its own `fetch`.
  */
 import { ask, noAnswerProblem, unanswered } from "../core/ask";
-import { BAD_ANSWER, NEEDS_HTTPS } from "../core/words";
+import { siteDown } from "../site/problem-words";
+import { BAD_ANSWER, NEEDS_HTTPS, TOO_MANY } from "../core/words";
 import type { ScoutingReport } from "../core/api.gen";
 import type { LeagueFetch, Platform } from "../league/load";
+
+export type { Platform };
 
 export type Scouted =
   | { readonly kind: "ok"; readonly report: ScoutingReport }
@@ -20,17 +23,27 @@ export const SCOUT_TIMEOUT_MS = 60_000;
 const NOT_FOUND: Record<Platform, string> = {
   sleeper: "That Sleeper league wasn't found. Check the link or number.",
   espn:
-    "No ESPN read of this league's past drafts yet. Open the league on ESPN with the " +
-    "extension, then look again.",
+    "We haven't read this league's past drafts yet. Open the league on ESPN with the " +
+    "extension on, then look again.",
 };
 const EXPIRED =
-  "The last ESPN read of this league's past drafts has expired. Open the league on ESPN with " +
-  "the extension, then look again.";
+  "We need a fresh look at this league's past drafts. Open the league on ESPN with the " +
+  "extension on, then look again.";
 const UNAVAILABLE: Record<Platform, string> = {
   sleeper: "Sleeper isn't answering, or something went wrong on our side. Try again soon.",
   espn: "Something went wrong on our side. Try again soon.",
 };
 const UNEXPECTED = BAD_ANSWER;
+
+/** A failed read: the site the server names, else what is usual for the platform. */
+async function unavailable(
+  answer: { readonly status: number; json: () => Promise<unknown> },
+  platform: Platform,
+): Promise<Scouted> {
+  const body = (await answer.json().catch(() => null)) as { detail?: unknown } | null;
+  const said = siteDown(answer.status, body?.detail);
+  return { kind: "problem", message: said ?? UNAVAILABLE[platform] };
+}
 
 /** A league's scouting report. Never throws; gives up after `timeoutMs`. */
 export async function loadScouting(
@@ -58,11 +71,9 @@ export async function loadScouting(
       if (answer.status === 410 && platform === "espn")
         return { kind: "problem", message: EXPIRED };
       if (answer.status === 429) {
-        return { kind: "problem", message: "Too many requests. Wait a minute and try again." };
+        return { kind: "problem", message: TOO_MANY };
       }
-      if (answer.status !== 200) {
-        return { kind: "problem", message: UNAVAILABLE[platform] };
-      }
+      if (answer.status !== 200) return unavailable(answer, platform);
       const body = await answer.json();
       return looksLikeReport(body)
         ? { kind: "ok", report: body }
