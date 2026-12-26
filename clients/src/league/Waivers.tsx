@@ -1128,9 +1128,9 @@ function irRoom(
 export const waiversPage: LeagueTab["panel"] = (props) => (
   <PicturesFrom platform={props.platform}>
     {props.platform === "espn" ? (
-        <EspnPanel {...props} />
-      ) : (
-        <ServerPanel {...props} platform={props.platform} />
-      )}
+      <EspnPanel {...props} />
+    ) : (
+      <ServerPanel {...props} platform={props.platform} />
+    )}
   </PicturesFrom>
 );

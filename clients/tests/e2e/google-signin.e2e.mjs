@@ -115,7 +115,13 @@ async function reachSignIn(page, base, path) {
 async function practiceSignsIn(page, base, path, device) {
     try {
         await page.route("**/auth/google/start**", (route) =>
-            route.fulfill({ status: 200, contentType: "text/html", body: "Google" }),
+            // It allows the fade between pages (#1503) as our pages do: the browser reports a
+            // fade that the other page refuses as an error. The real one leaves this site.
+            route.fulfill({
+                status: 200,
+                contentType: "text/html",
+                body: "<style>@view-transition { navigation: auto; }</style>Google",
+            }),
         );
         await page.goto(`${base}${path}`);
         await page.getByRole("button", { name: /^Sign in( and start)?$/ }).click();
