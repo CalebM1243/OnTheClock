@@ -304,7 +304,7 @@ describe("the page", () => {
       );
     }
     const all = [...verdictsIn.values()].flat();
-    expect(all.toSorted()).toEqual(PAGE.strategies.map((s) => s.id).toSorted());
+    expect([...all].sort()).toEqual(PAGE.strategies.map((s) => s.id).sort());
     const hurts = PAGE.strategies.filter((s) => seen(s) === "hurts").map((s) => s.id);
     expect(verdictsIn.get(`Clearly hurts ${hurts.length}`)).toEqual(hurts);
     expect(hurts).toEqual(
@@ -409,7 +409,7 @@ describe("the page", () => {
   it("groups cover every verdict exactly once", () => {
     const verdicts = GROUPS.flatMap((g) => g.verdicts);
     expect(new Set(verdicts).size).toBe(verdicts.length);
-    expect(verdicts.toSorted()).toEqual(Object.keys(SEEN_TEXT).toSorted());
+    expect([...verdicts].sort()).toEqual(Object.keys(SEEN_TEXT).sort());
   });
 });
 
