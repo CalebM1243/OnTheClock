@@ -745,7 +745,7 @@ function stoppedView(reason: StopReason, detail: string): ConnectionView {
     case "refused":
       return {
         tone: "problem",
-        label: "Refused",
+        label: "Update needed",
         detail: "This version is too old. Update the extension.",
         canRetry: true,
         needsSettings: false,
@@ -1341,16 +1341,16 @@ function marginReason(
       // Here the toss-up badge is absent (between turns, a stale answer, a dynasty draft):
       // at or inside the line say "level", not a decimal.
       if (!far) {
-        return `About level with ${runnerUp.name} with the rest of the draft played out.`;
+        return `About level with ${runnerUp.name} once we play out the rest of the draft.`;
       }
       const said = far ? String(Math.round(runnerUp.behindBest)) : ahead;
-      return `${far ? "About " : ""}${said} ${said === "1" ? "point" : "points"} a season ahead of ${runnerUp.name} with the rest of the draft played out.`;
+      return `${far ? "About " : ""}${said} ${said === "1" ? "point" : "points"} a season better than ${runnerUp.name} once we play out the rest of the draft.`;
     }
     // A name such as "Omar Cooper Jr." brings its own full stop.
     const stop = runnerUp.name.endsWith(".") ? "" : ".";
-    return `${ahead} ${ahead === "1" ? "point" : "points"} of team value ahead of the next option, ${runnerUp.name}${stop}`;
+    return `${ahead} ${ahead === "1" ? "point" : "points"} ahead of ${runnerUp.name}${stop}`;
   }
-  if (planned) return "Put first by playing out the rest of the draft.";
+  if (planned) return "Comes out best when we play out the rest of the draft.";
   if (best.nextBest !== null && onTheClock) {
     return `Your following pick should still add about ${points(best.nextBest)}.`;
   }
@@ -1424,8 +1424,8 @@ function researchNote(served: ServedAdvice): string | null {
     return `Adjusted by research on ${countOf(research.players, "player", "players")}${newest}.`;
   }
   return research.reason === null || research.reason === undefined
-    ? "Research is not being used; these come from projections alone."
-    : `Research is not being used: ${research.reason}.`;
+    ? "We aren't using research here. These come from projections alone."
+    : `We aren't using research here: ${research.reason}.`;
 }
 
 /** Advice with nothing in it, and why. */
@@ -1474,7 +1474,7 @@ function notHere(
 }
 
 export const NOT_CALIBRATED =
-  "Ages and later seasons are a first estimate, not calibrated yet. The order uses this season only.";
+  "How we count age and later seasons is a first estimate we haven't tested yet. The order uses this season only.";
 
 export function dynastyBanner(view: DynastyView | null | undefined): DynastyBanner | null {
   if (view === null || view === undefined) return null;
@@ -1515,7 +1515,7 @@ function adviceNotes(served: ServedAdvice): string[] {
   if (served.noOddsBecause !== null && served.noOddsBecause !== undefined) {
     notes.push(`Ranked by today's value only: ${served.noOddsBecause}.`);
   } else if (!draft.advice.lookedAhead && draft.advice.whyNotAhead) {
-    notes.push(`Not compared with your following pick: ${draft.advice.whyNotAhead}.`);
+    notes.push(`Your following pick isn't counted: ${draft.advice.whyNotAhead}.`);
   }
   return [...notes, ...sourceNotes(served)];
 }
@@ -1693,9 +1693,9 @@ function offSheet(
     // A row for somebody else is the last player's: his own is on its way.
     if (sent !== null) return noNumber(block, youLead, "Working out his price…", "");
     const why = ratesDefender(snapshot)
-      ? "No projection for him, or it is still being worked out"
+      ? "We have no projection for him, or we're still working it out"
       : unratedDefender(team);
-    return noNumber(block, youLead, "No number for him", why);
+    return noNumber(block, youLead, "No price for him", why);
   }
   const maxBid = team?.maxBid ?? null;
   const detail = notListed(sheet);
@@ -1832,6 +1832,15 @@ function blockPlayer(
   return { name: option.name, position: option.position, nflTeam };
 }
 
+/** In place of the name of a player with no row. */
+function strangerName(sheet: AuctionAdvice, snapshot: DraftSnapshot): string {
+  const sent = (sheet as { onBlock?: AuctionOption | null }).onBlock;
+  if (sent === null && !ratesDefender(snapshot)) return "A player we don't rate";
+  // A row for somebody else is the last player's: his own, with his name, is on its way.
+  if (sent) return "Next player up";
+  return "A player not on our list";
+}
+
 /** The player up for bids, from what the draft page last said, against the sheet. */
 function onBlockView(
   news: BlockNews | null,
@@ -1861,10 +1870,7 @@ function onBlockView(
     bid: block.bid,
     bidLine: bidLine(block, snapshot, mySlot),
     secondsLeft: left === null ? null : Math.max(0, left),
-    stranger:
-      sheet.onBlock === null && !ratesDefender(snapshot)
-        ? "A player we don't rate"
-        : "A player not on our list",
+    stranger: strangerName(sheet, snapshot),
     likelyPrice: option?.price ?? null,
     ...verdict,
   };
@@ -1882,7 +1888,7 @@ export function heatLine(heat: number): string | null {
   if (off < HEAT_SHOWN_PERCENT) return null;
   const percent = Math.round(off / 5) * 5;
   const way = heat > 1 ? "over" : "under";
-  return `This draft pays about ${percent}% ${way} usual prices. Likely prices count it.`;
+  return `This draft pays about ${percent}% ${way} usual prices. The likely prices include that.`;
 }
 
 /** What is said when an auction's sheet could not be read (see `message-repair.ts`): the
@@ -2721,13 +2727,13 @@ function oddsView(
   if (managerId === null) return noOdds("noTeam", CHOOSE_FOR_ODDS);
   const report = state.report;
   if (report === null || report.managerId !== managerId) {
-    const why = notHere(state.noReport, snapshot, "Simulating the picks before yours…");
+    const why = notHere(state.noReport, snapshot, "Working out the picks before yours…");
     return noOdds(why.status, why.reason);
   }
   const teams = snapshot.context.settings.teams;
   const notes = [...(report.history?.notes ?? [])];
   if (report.unknownPlayersDrafted > 0) {
-    notes.push(`${report.unknownPlayersDrafted} drafted players are unknown to the model.`);
+    notes.push(`${report.unknownPlayersDrafted} drafted players aren't on our list.`);
   }
   // Older servers don't send the flag.
   if ((report as { marksWaiting?: boolean }).marksWaiting === true) {

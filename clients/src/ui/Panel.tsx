@@ -404,7 +404,7 @@ function OtherDraft({ line }: { readonly line: OtherDraftLine | undefined }) {
       </span>
       <span class="otc-other-when">{line.when}</span>
       <button type="button" class="otc-linkbtn" onClick={line.onSwitch}>
-        Switch
+        Go to it
       </button>
     </p>
   );
@@ -806,7 +806,7 @@ function Nominate(props: {
       <p>
         {drains
           ? "Others should pay more for them than they are worth to you."
-          : "Nobody left to drain the others with, so put up who you want most."}
+          : "The others are short of money, so put up the player you want most."}
       </p>
       <div class="otc-table" data-cols="auction" role="table" aria-label="Put up next">
         <div class="otc-row-head otc-label" role="row">
@@ -1582,7 +1582,7 @@ const PRESENCE_CHOICES: readonly {
   readonly label: string;
   readonly title: string;
 }[] = [
-  { value: "auto", label: "Auto", title: "Let the model judge from this team's picks" },
+  { value: "auto", label: "Auto", title: "We judge from this team's picks" },
   { value: "autopick", label: "On autopick", title: "Sleeper or ESPN is picking for this team" },
   { value: "present", label: "Here", title: "This team's manager is picking in person" },
 ];

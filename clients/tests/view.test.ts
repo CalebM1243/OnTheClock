@@ -59,7 +59,7 @@ describe("buildView: on the clock", () => {
     expect(view.advice.best?.reasons).toEqual([
       "Only 7% likely to last to 4.06.",
       "Fills your TE slot.",
-      "11 points of team value ahead of the next option, Kyren Williams.",
+      "11 points ahead of Kyren Williams.",
     ]);
   });
 
@@ -275,12 +275,12 @@ describe("buildView: what can be missing or wrong", () => {
     advice.advice.advice.lookedAhead = false;
     advice.advice.advice.whyNotAhead = "this is the team's last pick";
     expect(buildView({ ...state, advice }, 7, NOW).advice.notes).toEqual([
-      "Not compared with your following pick: this is the team's last pick.",
-      "Research is not being used: it did not pass its check.",
+      "Your following pick isn't counted: this is the team's last pick.",
+      "We aren't using research here: it did not pass its check.",
     ]);
     advice.research.reason = null;
     expect(buildView({ ...state, advice }, 7, NOW).advice.notes[1]).toBe(
-      "Research is not being used; these come from projections alone.",
+      "We aren't using research here. These come from projections alone.",
     );
   });
 
@@ -468,7 +468,7 @@ describe("buildView: what can be missing or wrong", () => {
     };
     expect(buildView({ ...state, report }, 7, NOW).odds.notes).toEqual([
       "past drafts are still being read",
-      "2 drafted players are unknown to the model.",
+      "2 drafted players aren't on our list.",
     ]);
   });
 
@@ -608,12 +608,12 @@ describe("reasonsFor", () => {
         true,
       ).at(-1);
     // No badge is passed here, so a lead inside the line is said as level, with no number.
-    expect(why(3)).toBe("About level with Next Guy with the rest of the draft played out.");
+    expect(why(3)).toBe("About level with Next Guy once we play out the rest of the draft.");
     expect(why(3.5)).toBe(
-      "About 4 points a season ahead of Next Guy with the rest of the draft played out.",
+      "About 4 points a season better than Next Guy once we play out the rest of the draft.",
     );
-    expect(why(0)).toBe("Put first by playing out the rest of the draft.");
-    expect(why(null)).toBe("Put first by playing out the rest of the draft.");
+    expect(why(0)).toBe("Comes out best when we play out the rest of the draft.");
+    expect(why(null)).toBe("Comes out best when we play out the rest of the draft.");
   });
 
   it("words the chance to last by how likely it is", () => {
@@ -661,11 +661,11 @@ describe("reasonsFor", () => {
   it("says 1 point, not 1 points", () => {
     const runnerUp = { ...option, name: "Next Guy", behindBest: 1 };
     expect(reasonsFor({ ...option, stays: null }, runnerUp, true, null, null)).toContain(
-      "1 point of team value ahead of the next option, Next Guy.",
+      "1 point ahead of Next Guy.",
     );
     const junior = { ...runnerUp, name: "Omar Cooper Jr." };
     expect(reasonsFor({ ...option, stays: null }, junior, true, null, null)).toContain(
-      "1 point of team value ahead of the next option, Omar Cooper Jr.",
+      "1 point ahead of Omar Cooper Jr.",
     );
   });
 
@@ -1052,10 +1052,10 @@ describe("buildView: an auction", () => {
     expect(buildView(auctionState(), 7, NOW).advice.auction!.heat).toBeNull();
     expect(buildView(auctionState({ roomHeat: 1.08 }), 7, NOW).advice.auction!.heat).toBeNull();
     expect(buildView(auctionState({ roomHeat: 1.27 }), 7, NOW).advice.auction!.heat).toBe(
-      "This draft pays about 25% over usual prices. Likely prices count it.",
+      "This draft pays about 25% over usual prices. The likely prices include that.",
     );
     expect(heatLine(0.8)).toBe(
-      "This draft pays about 20% under usual prices. Likely prices count it.",
+      "This draft pays about 20% under usual prices. The likely prices include that.",
     );
     expect(heatLine(0.9)).toMatch(/about 10% under/);
     expect(heatLine(Number.NaN)).toBeNull();
@@ -1243,8 +1243,8 @@ describe("buildView: the player on the block", () => {
     expect(onBlock(up({ playerId: "zz", bid: 1 }, sheet))).toMatchObject({
       name: null,
       verdict: "letGo",
-      headline: "No number for him",
-      detail: "No projection for him, or it is still being worked out",
+      headline: "No price for him",
+      detail: "We have no projection for him, or we're still working it out",
       bidUpTo: null,
     });
     expect(onBlock(up({ playerId: "zz", bid: 1, bidderSlot: 7 }, sheet))).toMatchObject({
@@ -1292,6 +1292,7 @@ describe("buildView: the player on the block", () => {
       const other = auctionOption("yy", 7, 16);
       expect(card(other, false, {}, {})).toMatchObject({
         ...none,
+        stranger: "Next player up",
         headline: "Working out his price…",
         detail: "",
       });
@@ -1306,12 +1307,12 @@ describe("buildView: the player on the block", () => {
       expect(card(null, false, spots, { DB: 1, IDP_FLEX: 1 })).toMatchObject({
         ...none,
         stranger: "A player we don't rate",
-        headline: "No number for him",
+        headline: "No price for him",
         detail: "We don't rate defenders. You still need a DB and an IDP.",
       });
       expect(card(null, true, spots, { DB: 2 })).toMatchObject({
         headline: "You lead at $3",
-        detail: "No number for him. We don't rate defenders. You still need 2 DBs.",
+        detail: "No price for him. We don't rate defenders. You still need 2 DBs.",
       });
       expect(card(null, false, spots, { QB: 1 }).detail).toBe(
         "We don't rate defenders. Your defender spots are full.",
@@ -1322,7 +1323,7 @@ describe("buildView: the player on the block", () => {
       expect(card(null, true, {}, {})).toMatchObject({
         stranger: "A player not on our list",
         headline: "You lead at $3",
-        detail: "No number for him. No projection for him, or it is still being worked out",
+        detail: "No price for him. We have no projection for him, or we're still working it out",
       });
     });
 
