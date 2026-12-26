@@ -1154,13 +1154,17 @@ a week, leagues and players resampled:
 | No weekly projection from Sleeper on either side | +0.28 [+0.09, +0.48] | +0.33 +0.21 +0.47 +0.11 |
 | Only players no other team had or claimed that week | +0.28 [+0.06, +0.50] | +0.21 +0.43 +0.35 +0.14 |
 | Players who have played can't be dropped (ESPN's rule) | +0.15 [-0.01, +0.30] | -0.01 +0.33 +0.29 -0.03 |
+| Second replay, other leagues, built form (26 Dec 2026, 1,961 teams) | +0.11 [-0.01, +0.21] | +0.21 +0.07 +0.19 -0.03 |
 
-*The late looks gain about +0.3 a week; the lean above touches them little (+0.33 becomes +0.30 on the explored leagues).*
+*The first replay gave about +0.3 a week (the lean above touches it little: +0.33 becomes +0.30 on the explored leagues). A second replay written from scratch, on leagues the first had not used, found about +0.1: +0.07 [-0.07, +0.19] for the three looks and +0.11 for the built form. So the +0.3 is not confirmed.*
 
-About half the gain is dropping a **benched player whose game is over** for someone who
+In the first replay about half the gain was dropping a **benched player whose game is over** for someone who
 hasn't played; Sleeper allows it (managers did it 2,686 times in these leagues, never with
 a starter), so **Sleeper only**. It is rare: about 1.6 moves a season for a team, in 10% of
-weeks. Expect +0.1 to +0.4. **Not an edge:** against the competitive managers themselves the
+weeks. Expect 0 to +0.2, most of it from scratches announced after noon: the two replays
+agree on the news that arrives after noon (+0.12 and +0.08 [0.00, +0.16]), while the gain
+from trying again with the same news (+0.19 in the first) did not appear in the second
+(-0.01 [-0.13, +0.10]). **Not an edge:** against the competitive managers themselves the
 late looks are level (+0.08 [-0.99, +1.22]). What the table does not show: the first row
 used largely the same leagues as an earlier run on an older version (+0.31), so it is not a
 second confirmation; 2025, the largest season, gains least, and about zero there without
