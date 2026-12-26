@@ -193,10 +193,12 @@ def _moved_to(start: float, now: float, zone: str) -> str:
 
 
 def _link(note: DraftNote) -> str:
-    """What a tap on one draft's reminder opens: a Sleeper draft by its number, else the
-    Draft page."""
+    """What a tap on one draft's reminder opens: a Sleeper draft by its number, an ESPN one
+    by its league, for the Draft page to choose (clients/src/dashboard/draft-tap.ts)."""
     if note.platform == "sleeper" and note.draft_id:
         return f"/app/?draft={quote(note.draft_id, safe='')}"
+    if note.platform == "espn":
+        return f"/app/#draft/espn/{quote(note.league_id, safe='')}"
     return "/app/"
 
 

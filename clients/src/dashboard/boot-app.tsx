@@ -54,7 +54,24 @@ function addStyles(): void {
   document.head.append(style, panel, last);
 }
 
+/** A draft reminder tapped for an ESPN league names it after the `#`. */
+const followTap = (): Promise<void> =>
+  import("./draft-tap")
+    .then(({ followDraftTap }) =>
+      followDraftTap(window, browserStore(), (url, init) => fetch(url, init)),
+    )
+    .catch(() => undefined);
+
 export function bootApp(host: HTMLElement): void {
+  // Tapped with the page already open: only the `#` changes, so the page starts over.
+  addEventListener("hashchange", () => {
+    if (location.hash.startsWith("#draft/")) void followTap().then(() => location.reload());
+  });
+  if (location.hash.startsWith("#draft/")) void followTap().then(() => openApp(host));
+  else openApp(host);
+}
+
+function openApp(host: HTMLElement): void {
   // The page head names the front page's product; this page keeps the name it has always had.
   document.title = "Handcuff";
   addStyles();

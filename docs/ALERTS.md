@@ -539,7 +539,8 @@ turns it off.
   that falls between 9 PM and 9 AM): "Draft Saturday at 7:00 PM", then "Alpha. You pick
   4th." It names the day, never "tomorrow", which is wrong when it is read the next morning.
 * **An hour before**: "Your draft starts at 7:00 PM", then the same line. A Sleeper draft's
-  tap opens it on the Draft page. For ESPN both say to use a computer with the extension.
+  tap opens it on the Draft page, an ESPN one opens the Draft page on that league. For ESPN both
+  say to use a computer with the extension.
 * **Several drafts at once** share a message ("2 drafts coming up"), with the day and time
   on each league's line.
 * **A moved draft** says "Draft moved to Sat 6:00 PM" once something was already said, then
