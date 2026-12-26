@@ -59,7 +59,9 @@ export function useHeadingOnNew(view: unknown, title?: RefObject<HTMLElement | n
     const before = was.current;
     was.current = view;
     if (before === undefined || before === view || !isFree()) return;
-    if (title === undefined) focusHeading();
+    // Its code can still be on its way (the live draft's): then once it is here.
+    if (title === undefined && heading([document.body]) === null) keep("", [document.body]);
+    else if (title === undefined) focusHeading();
     else if (title.current !== null) put(title.current);
   }, [view, title]);
 }
