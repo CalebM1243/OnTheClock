@@ -110,6 +110,10 @@ function standIn(asked) {
                 return;
             }
         }
+        // The league waits for week 1: a 404 would mean it is gone (#1549), and a lineup that
+        // fails takes the alerts card with it (#1551).
+        if (path.startsWith("/api/v1/sleeper/leagues/"))
+            return void json({ detail: "lineup advice is for the regular season" }, 409);
         json({ detail: "Not found" }, 404);
     });
 }
@@ -203,7 +207,7 @@ async function main() {
             "one tap on Turn on alerts switches alerts on for every league",
         );
         await page.getByRole("checkbox", { name: /before kickoff/ }).check();
-        await page.getByRole("checkbox", { name: /claims run, Sunday and Monday night$/ }).check();
+        await page.getByRole("checkbox", { name: /before your trade deadline$/ }).check();
         await page.getByRole("button", { name: "Send a test alert" }).click();
         await page.getByText("Sent. It should arrive").waitFor();
         check(
@@ -278,6 +282,11 @@ async function main() {
         check(linked(), "a tapped waiver alert opens that league's Waivers tab");
         await page.getByRole("button", { name: "Lineup", exact: true }).click();
 
+        // Found on for this league, the card is one closed line on a phone; a tap opens it.
+        const line = page.locator("details.otl-alerts > summary");
+        await line.waitFor();
+        check(!(await page.locator(".otl-alerts[open]").count()), "alerts on are one closed line");
+        await line.click();
         await page.getByRole("button", { name: "Turn off" }).click();
         await page.getByRole("button", { name: "Turn on alerts" }).waitFor();
         check(

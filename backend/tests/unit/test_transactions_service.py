@@ -162,6 +162,11 @@ def _weeks_read(client: _Client) -> list[int]:
     return [int(p.rsplit("/", 1)[1]) for p in client.paths if "/matchups/" in p]
 
 
+def _weeks_graded(client: _Client) -> list[int]:
+    """The weeks whose moves are read too; the week after them is read for its pairings."""
+    return [int(p.rsplit("/", 1)[1]) for p in client.paths if "/transactions/" in p]
+
+
 @pytest.mark.parametrize(
     ("state", "weeks"),
     [
@@ -178,7 +183,8 @@ def test_the_weeks_read_follow_the_nfl_calendar(state: dict[str, Any], weeks: in
         answers[f"/league/{LEAGUE}/transactions/{week}"] = []
     client = _Client(answers, state)
     asyncio.run(_service(client).report(LEAGUE))
-    assert _weeks_read(client) == list(range(1, weeks + 1))
+    assert _weeks_graded(client) == list(range(1, weeks + 1))
+    assert _weeks_read(client) == list(range(1, min(weeks + 1, 18) + 1))
 
 
 @pytest.mark.parametrize(
@@ -207,7 +213,8 @@ def test_the_draft_report_is_not_ready_either_before_a_week_is_over() -> None:
 def test_week_two_without_a_scored_week_reads_only_week_one() -> None:
     client = _Client(_league(), {"season": "2026", "season_type": "regular", "week": 2})
     asyncio.run(_service(client).report(LEAGUE))
-    assert _weeks_read(client) == [1]
+    assert _weeks_graded(client) == [1]
+    assert _weeks_read(client) == [1, 2]
 
 
 def test_week_ten_with_nine_scored_weeks_reads_nine() -> None:
@@ -217,7 +224,8 @@ def test_week_ten_with_nine_scored_weeks_reads_nine() -> None:
         answers[f"/league/{LEAGUE}/transactions/{week}"] = []
     client = _Client(answers, {"season": "2026", "season_type": "regular", "week": 10})
     asyncio.run(_service(client).report(LEAGUE))
-    assert _weeks_read(client) == list(range(1, 10))
+    assert _weeks_graded(client) == list(range(1, 10))
+    assert _weeks_read(client) == list(range(1, 11))
 
 
 def test_a_league_that_cannot_be_read_is_not_ready() -> None:

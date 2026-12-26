@@ -12,8 +12,8 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
-from datetime import datetime
+from dataclasses import asdict, dataclass
+from datetime import datetime, timedelta
 from functools import partial
 from typing import Annotated, Literal
 
@@ -26,23 +26,38 @@ from ontheclock.adapters.errors import (
     PlatformUnavailableError,
     UnexpectedPayloadError,
 )
+from ontheclock.adapters.espn.players import SleeperPlayer
 from ontheclock.adapters.hrrr import Hrrr
+from ontheclock.api.listed import DEFENDER, listed_players, with_names
+from ontheclock.api.over_roster import OverRosterOut, over_roster_out
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.trades import EspnId, SleeperId, SleeperUser
 from ontheclock.api.waivers import (
     _caller_key,
     counted_if_less,
     current_league,
+    espn_notes,
+    get_espn_store_of,
     get_game_lines,
     get_waivers,
     league_place,
+    news_notes,
     no_espn_read,
 )
 from ontheclock.domain.models import DomainModel
-from ontheclock.features import STAND_IN, feature_on
+from ontheclock.features import GAME_CLOCK, STAND_IN, feature_on
 from ontheclock.league_copies import Kind, restored
-from ontheclock.lineups.advice import Advice, Swap, advise
+from ontheclock.lineups.advice import (
+    DEFENDER_SEATS,
+    Advice,
+    Swap,
+    advise,
+    doesnt_rate_defenders,
+    set_seats,
+)
+from ontheclock.lineups.around import TeamScore, around_league
 from ontheclock.lineups.espn import get_lineup_store_of
+from ontheclock.lineups.game_clock import Clock, GameClock
 from ontheclock.lineups.league import LineupWeek
 from ontheclock.lineups.live import live_week
 from ontheclock.lineups.odds import Spread, player_spread, spread_range
@@ -51,7 +66,7 @@ from ontheclock.lineups.rain import PLACES, rained
 from ontheclock.lineups.side_by_side import Side, side_by_side
 from ontheclock.lineups.sleeper import LineupService
 from ontheclock.lineups.subs import auto_subs
-from ontheclock.waivers.matchup import GameLines
+from ontheclock.waivers.matchup import GameLines, WeekLines
 from ontheclock.waivers.resting import LAST_WEEK, settled_notes
 from ontheclock.waivers.service import LeagueNotReadyError
 
@@ -67,6 +82,24 @@ router = APIRouter(
 ADVICE_SECONDS = 30.0
 """The longest the advice may take before the client is told to try again."""
 MAX_AT_ONCE = 2
+CLOCK_READ = timedelta(minutes=5)
+"""The oldest an ESPN read may be for a game clock to stand beside its points."""
+CLOCK_WEEK = timedelta(days=7)
+"""A week is being played until this long after its last kickoff."""
+
+
+class PlayerGameOut(DomainModel):
+    """His club's real game, to show: no number in the advice reads it."""
+
+    opponent: str
+    points: int
+    """His club's score."""
+    against: int
+    state: Literal["on", "over"]
+    time: str | None
+    """While it is on: "Q3 4:12", "Half" or "OT 6:20"."""
+    as_of: datetime
+    """When the score was read."""
 
 
 class LineupPlayerOut(DomainModel):
@@ -95,6 +128,13 @@ class LineupPlayerOut(DomainModel):
     )
     """When his game starts and he can no longer be moved; left out once it has, and when
     the week's schedule isn't known."""
+    unrated: bool = Field(default=False, exclude_if=lambda v: not v, json_schema_extra=OMITTED)
+    """A defender we have no numbers for: ``projected`` is only what he has scored so far,
+    and there is no range."""
+    game: PlayerGameOut | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    """Once his game has started, and only while the score could be read just now."""
 
 
 class LineupMoveOut(DomainModel):
@@ -167,6 +207,13 @@ class LineupSurviveOut(DomainModel):
     """This week decides the league."""
 
 
+class LineupNameOut(DomainModel):
+    """A player by name, as much as a line of text needs."""
+
+    name: str
+    position: str | None
+
+
 class LineupLiveOut(DomainModel):
     """Where the week stands once games have started."""
 
@@ -175,6 +222,14 @@ class LineupLiveOut(DomainModel):
     left: int
     """Players of the lineup below with some of their game left."""
     opponent_left: int | None
+    left_names: list[LineupNameOut] | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    """The players ``left`` counts."""
+    opponent_left_names: list[LineupNameOut] | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    """The players ``opponent_left`` counts; left out without that count."""
     rough: bool
     """A game is in progress, so the odds are rough."""
     unscored: bool = False
@@ -185,6 +240,32 @@ class LineupLiveOut(DomainModel):
     """Some score in ``points`` is real."""
     as_of: datetime | None = None
     """With ``unscored``: when the scores were read."""
+
+
+class TeamScoreOut(DomainModel):
+    team_id: str
+    name: str
+    points: float | None
+    left: int | None
+    """Starters with some of their game left, where all of them are known."""
+
+
+class LeagueGameOut(DomainModel):
+    first: TeamScoreOut
+    second: TeamScoreOut
+
+
+class AroundOut(DomainModel):
+    """The league's games this week, once the first NFL game has kicked off."""
+
+    games: list[LeagueGameOut]
+    """My game first, and I am its first side."""
+    ranked: list[TeamScoreOut]
+    """Teams whose opponent isn't known or who have none (guillotine), best score first."""
+    idle: list[str]
+    """Names of the teams without a game this week."""
+    as_of: datetime | None = None
+    """ESPN: when the scores were read."""
 
 
 AVERAGED_NOTE = "This week: average of Sleeper's and ESPN's projections."
@@ -240,9 +321,18 @@ class LineupOut(DomainModel):
     opponent_points: float | None
     holes: list[LineupHoleOut]
     changes: list[LineupSwapOut]
+    over_roster: OverRosterOut | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    """The team holds too many players: do this first."""
     upside: LineupUpsideOut | None
     close_calls: list[LineupSwapOut]
     best: list[LineupSeatOut]
+    set_seats: list[LineupSeatOut] = Field(
+        default_factory=list, exclude_if=lambda v: not v, json_schema_extra=OMITTED
+    )
+    """My lineup as it is set, when it isn't ``best``. The two can differ by a swap too
+    small to be in ``changes``."""
     best_ball: bool = Field(default=False, exclude_if=lambda v: not v, json_schema_extra=OMITTED)
     """A best ball league: the platform counts the best lineup, so none is ever "set"."""
     fine: bool
@@ -267,6 +357,10 @@ class LineupOut(DomainModel):
     )
     """Sleeper leagues with auto-subs on: whom to name for a Questionable starter; left out
     when there is no one to name and in every other league."""
+    around: AroundOut | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    """The league's other scores; left out before the week's first kickoff."""
     rain_pending: bool = Field(default=False, exclude_if=lambda v: not v, json_schema_extra=OMITTED)
     """The rain forecast was still being read, so this answer has no rain in it; ask again
     in a few seconds."""
@@ -276,16 +370,34 @@ class LineupOut(DomainModel):
     """From the league's first playoff week, when its bracket says where this team stands."""
 
 
+"""What a player who isn't in the week's players is called in a defender seat, and on the
+bench of a league whose defenders we don't rate."""
+
+
 def player_out(
-    week: LineupWeek, player_id: str | None, kickoffs: Mapping[str, datetime] | None = None
+    week: LineupWeek,
+    player_id: str | None,
+    kickoffs: Mapping[str, datetime] | None = None,
+    slot: str | None = None,
+    clocks: Mapping[str, Clock] | None = None,
 ) -> LineupPlayerOut | None:
+    """``slot``: the seat he is in, where he has one."""
     if player_id is None:
         return None
     known = week.players.get(player_id)
     if known is None:
+        # A defender we don't rate has no name here, only his points. Before his game (and
+        # for one who has none yet) the platform says 0, which isn't a score to show.
+        so_far = 0.0 if week.live is None else round(week.live.points.get(player_id, 0.0), 2)
+        defends = doesnt_rate_defenders(week) if slot is None else slot in DEFENDER_SEATS
         return LineupPlayerOut(
-            player_id=player_id, name=player_id, position=None, team=None,
-            injury=None, projected=0.0, low=0.0, high=0.0,
+            player_id=player_id,
+            name=DEFENDER if defends else player_id,
+            unrated=defends,
+            locked=week.live is not None and player_id in week.live.started,
+            position=None, team=None, injury=None,
+            projected=round(so_far, 1), low=round(so_far, 1), high=round(so_far, 1),
+            scored=so_far or None,
         )  # fmt: skip
     points = 0.0 if known.chance == 0.0 else max(known.this_week, 0.0)
     spread = player_spread(known.position, points)
@@ -313,14 +425,27 @@ def player_out(
         locked=live is not None and player_id in live.started,
         scored=None if scored is None else round(scored, 2),
         kickoff=None if known.team is None else (kickoffs or {}).get(known.team),
+        game=game_out(
+            (clocks or {}).get(known.team or ""),
+            scored is not None or (live is not None and player_id in live.started),
+        ),
     )
 
 
-def lineup_out(week: LineupWeek, kickoffs: Mapping[str, datetime] | None = None) -> LineupOut:
-    """``kickoffs``: the games still to start, by NFL team."""
+def game_out(clock: Clock | None, started: bool) -> PlayerGameOut | None:
+    return None if clock is None or not started else PlayerGameOut(**asdict(clock))
+
+
+def lineup_out(
+    week: LineupWeek,
+    kickoffs: Mapping[str, datetime] | None = None,
+    clocks: Mapping[str, Clock] | None = None,
+) -> LineupOut:
+    """``kickoffs``: the games still to start, by NFL team. ``clocks``: the real games'
+    scores, by NFL team (:mod:`ontheclock.lineups.game_clock`)."""
     advice: Advice = advise(week)
 
-    player = partial(player_out, week, kickoffs=kickoffs)
+    player = partial(player_out, week, kickoffs=kickoffs, clocks=clocks)
 
     def odds(value: float | None) -> float | None:
         return None if value is None else round(value, 4)
@@ -369,11 +494,18 @@ def lineup_out(week: LineupWeek, kickoffs: Mapping[str, datetime] | None = None)
     board = None
     if advice.scoreboard is not None:
         at = advice.scoreboard
+
+        def names(ids: tuple[str, ...]) -> list[LineupNameOut]:
+            found = (player(p) for p in ids)
+            return [LineupNameOut(name=p.name, position=p.position) for p in found if p]
+
         board = LineupLiveOut(
             points=round(at.points, 2),
             opponent_points=(None if at.opponent_points is None else round(at.opponent_points, 2)),
             left=at.left,
             opponent_left=at.opponent_left,
+            left_names=names(at.left_ids),
+            opponent_left_names=None if at.opponent_left is None else names(at.opponent_left_ids),
             rough=at.rough,
             unscored=at.unscored,
             ended=at.ended,
@@ -385,7 +517,11 @@ def lineup_out(week: LineupWeek, kickoffs: Mapping[str, datetime] | None = None)
         starter, sub = player(pair.starter), player(pair.sub)
         if starter is not None and sub is not None:
             pairs.append(AutoSubOut(starter=starter, sub=sub, before=pair.before))
+    held = set_seats(week) or []
+    if {p for _, p in held} == {p for _, p in advice.best}:
+        held = []
     return LineupOut(
+        over_roster=over_roster_out(week.over),
         auto_subs=pairs,
         live=board,
         survive=survive,
@@ -422,7 +558,8 @@ def lineup_out(week: LineupWeek, kickoffs: Mapping[str, datetime] | None = None)
         changes=[swap(s) for s in advice.changes],
         upside=upside,
         close_calls=[swap(s) for s in advice.close_calls],
-        best=[LineupSeatOut(slot=slot, player=player(p)) for slot, p in advice.best],
+        best=[LineupSeatOut(slot=slot, player=player(p, slot=slot)) for slot, p in advice.best],
+        set_seats=[LineupSeatOut(slot=slot, player=player(p, slot=slot)) for slot, p in held],
         fine=advice.fine,
         best_ball=week.best_ball,
         projections_at=week.projections_at,
@@ -496,7 +633,9 @@ def matchup_out(
         mine=side(sides.mine),
         theirs=side(sides.theirs),
         seats=[
-            MatchupSeatOut(slot=slot, mine=player(mine), theirs=player(theirs))
+            MatchupSeatOut(
+                slot=slot, mine=player(mine, slot=slot), theirs=player(theirs, slot=slot)
+            )
             for slot, mine, theirs in zip(
                 sides.slots, sides.mine.seats, sides.theirs.seats, strict=True
             )
@@ -516,12 +655,80 @@ def hrrr_of(app: FastAPI) -> Hrrr | None:
     return forecast
 
 
+def game_clock_of(app: FastAPI) -> GameClock:
+    clock: GameClock | None = getattr(app.state, "game_clock", None)
+    if clock is None:
+        # The client is looked up at each read, as for the game lines.
+        async def feed(season: int, week: int) -> object:
+            return await app.state.sleeper_client.get_raw_scores(season, week)
+
+        clock = GameClock(feed)
+        app.state.game_clock = clock
+    return clock
+
+
+async def shown_clocks(
+    request: Request, season: int, week: int, read_at: datetime | None, now: datetime
+) -> dict[str, Clock]:
+    """The real scores to show, by NFL team. ``read_at``: when the points beside them were
+    read (``None``: just now). An ESPN read older than :data:`CLOCK_READ` shows no game
+    still on: its points are from an earlier moment. The game clock is read for the week
+    being played: one whose schedule is here and in which a game has kicked off."""
+    if not feature_on(request, GAME_CLOCK):
+        return {}
+    games = await get_game_lines(request).week(season, week)
+    if games is None or not any(
+        now - CLOCK_WEEK < game.kickoff <= now for game in games.games.values()
+    ):
+        return {}
+    clocks = await game_clock_of(request.app).week(season, week)
+    if read_at is None or now - read_at <= CLOCK_READ:
+        return clocks
+    return {team: clock for team, clock in clocks.items() if clock.state == "over"}
+
+
+async def _clocks(request: Request, week: LineupWeek, now: datetime) -> dict[str, Clock]:
+    """:func:`shown_clocks`, asked for only once a player's game has started."""
+    live = week.live
+    if live is None or not (live.started or live.share):
+        return {}
+    return await shown_clocks(request, week.season, week.week, week.scored_at, now)
+
+
 def _slot(app: FastAPI) -> asyncio.Semaphore:
     slot: asyncio.Semaphore | None = getattr(app.state, "lineup_slot", None)
     if slot is None:
         slot = asyncio.Semaphore(MAX_AT_ONCE)
         app.state.lineup_slot = slot
     return slot
+
+
+def around_out(
+    week: LineupWeek, games: WeekLines | None, now: datetime, live: LineupLiveOut | None
+) -> AroundOut | None:
+    found = around_league(week, games, now)
+    if found is None:
+        return None
+
+    def side(team: TeamScore) -> TeamScoreOut:
+        return TeamScoreOut(
+            team_id=team.team_id, name=team.name, points=team.points, left=team.left
+        )
+
+    pairs = [LeagueGameOut(first=side(a), second=side(b)) for a, b in found.games]
+    if live is not None and live.known and pairs and pairs[0].first.team_id == week.mine.team_id:
+        # My own game says what the matchup card above it says.
+        ours, theirs = pairs[0].first, pairs[0].second
+        pairs[0] = LeagueGameOut(
+            first=ours.model_copy(update={"points": live.points, "left": live.left}),
+            second=theirs.model_copy(
+                update={"points": live.opponent_points, "left": live.opponent_left}
+            ),
+        )
+    return AroundOut(
+        games=pairs, ranked=[side(t) for t in found.ranked], idle=list(found.idle),
+        as_of=found.as_of,
+    )  # fmt: skip
 
 
 async def _rested(out: LineupOut, week: LineupWeek, lines: GameLines) -> LineupOut:
@@ -543,6 +750,8 @@ class _Now:
     lines: GameLines
     ahead: Mapping[str, datetime]
     """The games still to start, by NFL team."""
+    games: WeekLines | None
+    at: datetime
 
 
 async def _now(request: Request, week: LineupWeek) -> _Now:
@@ -552,7 +761,7 @@ async def _now(request: Request, week: LineupWeek) -> _Now:
     week = await rained(week, games, hrrr_of(request.app), now)
     kickoffs = {} if games is None else {t: g.kickoff for t, g in games.games.items()}
     ahead = {t: kickoff for t, kickoff in kickoffs.items() if kickoff > now}
-    return _Now(week, lines, ahead)
+    return _Now(week, lines, ahead, games, now)
 
 
 async def _worked_out[T](app: FastAPI, work: Callable[[], T]) -> T:
@@ -564,18 +773,27 @@ async def _worked_out[T](app: FastAPI, work: Callable[[], T]) -> T:
             raise HTTPException(status_code=503, detail="The advice took too long") from exc
 
 
-async def _answer(request: Request, week: LineupWeek) -> LineupOut:
+async def _answer(
+    request: Request, week: LineupWeek, listed: Mapping[str, SleeperPlayer]
+) -> LineupOut:
+    """``listed``: who names a player the week has only by his number. Sleeper's list for a
+    Sleeper league, nobody for ESPN, whose numbers are other people's there."""
     now = await _now(request, week)
-    out = await _worked_out(request.app, partial(lineup_out, now.week, now.ahead))
+    clocks = await _clocks(request, now.week, now.lines.now())
+    out = await _worked_out(request.app, partial(lineup_out, now.week, now.ahead, clocks))
+    out = out.model_copy(update={"around": around_out(now.week, now.games, now.at, out.live)})
+    out = with_names(out, listed)
     return await _rested(out, now.week, now.lines)
 
 
-async def _matchup(request: Request, week: LineupWeek) -> MatchupOut:
+async def _matchup(
+    request: Request, week: LineupWeek, listed: Mapping[str, SleeperPlayer]
+) -> MatchupOut:
     now = await _now(request, week)
     out = await _worked_out(request.app, partial(matchup_out, now.week, now.ahead))
     if out is None:
         raise HTTPException(status_code=409, detail=NO_MATCHUP)
-    return out
+    return with_names(out, listed)
 
 
 def get_lineups(request: Request) -> LineupService:
@@ -623,7 +841,10 @@ async def sleeper_lineup(
     user: SleeperUser,
     service: Annotated[LineupService, Depends(get_lineups)],
 ) -> LineupOut:
-    return await _answer(request, await _sleeper_week(request, league_id, user, service))
+    week = await _sleeper_week(request, league_id, user, service)
+    out = await _answer(request, week, listed_players(request.app))
+    notes = news_notes(service.waivers, week.season, week.week)
+    return out.model_copy(update={"notes": [*notes, *out.notes]}) if notes else out
 
 
 @router.get(
@@ -637,7 +858,8 @@ async def sleeper_matchup(
     user: SleeperUser,
     service: Annotated[LineupService, Depends(get_lineups)],
 ) -> MatchupOut:
-    return await _matchup(request, await _sleeper_week(request, league_id, user, service))
+    week = await _sleeper_week(request, league_id, user, service)
+    return await _matchup(request, week, listed_players(request.app))
 
 
 @router.get(
@@ -647,13 +869,17 @@ async def sleeper_matchup(
 )
 async def espn_lineup(request: Request, league_id: EspnId) -> LineupOut:
     await current_league(request, league_id)  # today's injury news, or 409
-    week = get_lineup_store_of(request.app).get(_caller_key(request), league_id)
+    caller = _caller_key(request)
+    week = get_lineup_store_of(request.app).get(caller, league_id)
     if week is None:
         raise await no_espn_read(request, league_id)
     brackets = getattr(request.app.state, "espn_playoff_odds", None)
     if brackets is not None:
-        week = with_espn_playoffs(week, brackets.get(_caller_key(request), league_id))
-    return await _answer(request, week)
+        week = with_espn_playoffs(week, brackets.get(caller, league_id))
+    out = await _answer(request, week, {})
+    kept = get_espn_store_of(request.app).get(caller, league_id)
+    notes = [] if kept is None else espn_notes(request.app, caller, kept)
+    return out.model_copy(update={"notes": [*notes, *out.notes]}) if notes else out
 
 
 @router.get(
@@ -662,4 +888,4 @@ async def espn_lineup(request: Request, league_id: EspnId) -> LineupOut:
     dependencies=[restored(Kind.WAIVERS)],
 )
 async def espn_matchup(request: Request, league_id: EspnId) -> MatchupOut:
-    return await _matchup(request, await _espn_week(request, league_id))
+    return await _matchup(request, await _espn_week(request, league_id), {})

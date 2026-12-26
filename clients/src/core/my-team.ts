@@ -9,8 +9,9 @@
  * that come out differ from the server's `openSlots`, the sheet lists the players by
  * position instead, so it never shows a lineup the server disagrees with.
  */
-import type { DraftSnapshot, Position, RosterEntry, TeamState } from "./api.gen";
+import type { DraftContext, DraftSnapshot, Position, RosterEntry, TeamState } from "./api.gen";
 import { pickLabel, slotName } from "./format";
+import { rookieDraft } from "./rookie";
 
 export interface SheetRow {
   /** The slot ("QB", "FLEX", "WR/RB", "bench") or, listed by position, the position. */
@@ -60,6 +61,23 @@ const ELIGIBLE: Readonly<Record<string, readonly Position[]>> = {
 };
 
 const BENCH = "BN";
+
+/** The picks a manager holds in this draft, made or not, traded ones counted. */
+function picksHeld(context: DraftContext, managerId: string): number {
+  const { rounds, teams } = context.settings;
+  const columns = Object.values(context.slotToManagerId);
+  if (columns.length < teams) return rounds;
+  let held = 0;
+  for (let round = 1; round <= rounds; round += 1) {
+    for (const original of columns) {
+      const traded = context.tradedPicks.find(
+        (pick) => pick.round === round && pick.originalManagerId === original,
+      );
+      if ((traded?.ownerManagerId ?? original) === managerId) held += 1;
+    }
+  }
+  return held;
+}
 
 const POSITION_ORDER: readonly string[] = ["QB", "RB", "WR", "TE", "K", "DEF", "DL", "LB", "DB"];
 
@@ -143,6 +161,10 @@ export function teamSheet(snapshot: DraftSnapshot, team: TeamState | undefined):
     playerId: entry?.player.playerKey ?? null,
     nflTeam: entry?.player.nflTeam ?? null,
   });
+  if (team !== undefined && rookieDraft(snapshot.context)) {
+    const rows = entries.map((entry) => row(entry.player.position ?? "?", entry));
+    return rookieSheet(rows, picksHeld(snapshot.context, team.managerId));
+  }
   const filled = fill(entries, slots);
   const matches = team === undefined || sameOpen(openAfter(slots, filled), team.openSlots);
   if (!matches) return byPosition(summary, entries, row);
@@ -155,6 +177,14 @@ export function teamSheet(snapshot: DraftSnapshot, team: TeamState | undefined):
   const bench = [...filled.bench, ...filled.overflow].map((entry) => row(slotName(BENCH), entry));
   const benchOpen = Math.max((slots[BENCH] ?? 0) - filled.bench.length, 0);
   return { summary, rows, bench, benchOpen, byPosition: false };
+}
+
+/** A rookie draft's sheet: the picks made, out of the picks held. */
+function rookieSheet(rows: readonly SheetRow[], held: number): TeamSheet {
+  const all = Math.max(held, rows.length);
+  const summary =
+    all === 0 ? "You have no picks in this draft" : `Your picks: ${rows.length} of ${all}`;
+  return { summary, rows, bench: [], benchOpen: 0, byPosition: true };
 }
 
 /** Everyone on the team, by position, in pick order within each. */
@@ -170,4 +200,16 @@ function byPosition(
   const sorted = [...entries].sort((a, b) => rank(a) - rank(b));
   const rows = sorted.map((entry) => row(entry.player.position ?? "?", entry));
   return { summary, rows, bench: [], benchOpen: 0, byPosition: true };
+}
+
+/** The narrowest open starting slot that would take this position, or null: the same
+ * open slots the "My team" bar's "Need …" counts. */
+export function openStarterFor(
+  openSlots: Readonly<Record<string, number | undefined>>,
+  position: Position,
+): string | null {
+  const open = Object.keys(openSlots).filter(
+    (slot) => (openSlots[slot] ?? 0) > 0 && (ELIGIBLE[slot]?.includes(position) ?? false),
+  );
+  return open.sort(bySpecificity)[0] ?? null;
 }

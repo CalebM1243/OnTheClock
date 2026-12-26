@@ -40,6 +40,9 @@ MAX_CALLER_UPLOAD_BYTES = 4_000_000
 """One account's share of them: its own oldest uploads go first, so a few made-up large
 leagues can't use up the total for everyone."""
 
+REFUSED_SECONDS = 24 * 3600.0
+"""How long the pages say that a league's newest read wasn't whole."""
+
 
 @dataclass(frozen=True)
 class LeagueShape:
@@ -94,6 +97,29 @@ class EspnWaiverStore:
         self._monotonic = monotonic
         self._max_upload_bytes = max_upload_bytes
         self._by_caller: OrderedDict[str, OrderedDict[str, Kept]] = OrderedDict()
+        self._refused: OrderedDict[tuple[str, str], float] = OrderedDict()
+
+    def refuse(self, caller: str, league_id: str) -> None:
+        """A read of this league came that wasn't whole (:mod:`ontheclock.waivers.espn_whole`):
+        what is kept stays, and the pages say so until a whole one comes, for a day."""
+        now = self._monotonic()
+        while self._refused and now - next(iter(self._refused.values())) >= REFUSED_SECONDS:
+            self._refused.popitem(last=False)
+        self._refused[caller, league_id] = now
+        self._refused.move_to_end((caller, league_id))
+        mine = [key for key in self._refused if key[0] == caller]
+        for key in mine[:-MAX_LEAGUES_PER_CALLER]:  # oldest first, as for the reads
+            del self._refused[key]
+        while len(self._refused) > MAX_CALLERS:
+            self._refused.popitem(last=False)
+
+    def refused(self, caller: str, league_id: str) -> bool:
+        """Whether the league's newest read, at most a day ago, was refused."""
+        at = self._refused.get((caller, league_id))
+        return at is not None and self._monotonic() - at < REFUSED_SECONDS
+
+    def any_refused(self, caller: str) -> bool:
+        return any(self.refused(*key) for key in list(self._refused) if key[0] == caller)
 
     def put(
         self,
@@ -114,6 +140,8 @@ class EspnWaiverStore:
         keep: float = WEEK_SECONDS,
     ) -> None:
         now = self._monotonic()
+        if not age:
+            self._refused.pop((caller, league_id), None)
         leagues = self._by_caller.setdefault(caller, OrderedDict())
         self._by_caller.move_to_end(caller)
         if snapshot is not None:
@@ -234,6 +262,8 @@ class EspnWaiverStore:
     def forget(self, caller: str) -> int:
         """Drop everything kept for ``caller`` (their account was deleted). How many
         leagues were dropped."""
+        for key in [k for k in self._refused if k[0] == caller]:
+            del self._refused[key]
         return len(self._by_caller.pop(caller, {}))
 
     def drop_league(self, caller: str, league_id: str) -> bool:

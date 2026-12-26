@@ -19,10 +19,16 @@ export const PHONE_WAIT_MS = 2000;
 export const PHONE_CALL_MS = 1200;
 
 /** Ask the server to end this browser's session (the cookie is HttpOnly: the page never
- * sees it). Throws when the server can't be reached; callers go on to `forgetOnDevice`. */
+ * sees it). Throws when the server can't be reached or refuses, so no page says "signed
+ * out" while the session lives. */
 export async function endSession(): Promise<void> {
-  await fetch("/auth/signout", { method: "POST", credentials: "same-origin" });
+  const answer = await fetch("/auth/signout", { method: "POST", credentials: "same-origin" });
+  if (!answer.ok) throw new Error(`/auth/signout answered ${answer.status}`);
 }
+
+/** What a page says when the session is still open at the server. */
+export const STILL_SIGNED_IN =
+  "Couldn't sign out, so this browser is still signed in. Try again when you're online.";
 
 /** The part of the browser that holds this phone's push subscription. */
 export interface PushHolder {
@@ -91,12 +97,13 @@ export function forgetOnDevice(store: TextStore): void {
 const waited = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
 
 /** Switch off this phone's alerts (waiting at most `PHONE_WAIT_MS`), then end the session
- * whatever happened, then forget on this device. Never throws. */
+ * whatever happened, then forget on this device. Never throws. False: the server never
+ * ended the session, so the caller must not say "signed out". */
 export async function signOutHere(
   store: TextStore,
   end: () => Promise<void> = endSession,
   removePhone: (token: string) => Promise<void> = removeThisPhone,
-): Promise<void> {
+): Promise<boolean> {
   try {
     await Promise.race([removePhone(loadRemembered(store).token), waited(PHONE_WAIT_MS)]);
   } catch {
@@ -104,8 +111,10 @@ export async function signOutHere(
   }
   try {
     await end();
+    return true;
   } catch {
-    // The server can't be reached: this device still forgets who was signed in.
+    // The server can't be reached: this device still forgets what it kept.
+    return false;
   } finally {
     forgetOnDevice(store);
   }

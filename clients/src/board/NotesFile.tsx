@@ -7,6 +7,7 @@ import type { JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
 import type { BoardOut } from "../core/api.gen";
+import { canShareFile, downloadFile, shareFile } from "../share/hand-over";
 import {
   MAX_FILE_BYTES,
   notesFileName,
@@ -24,27 +25,14 @@ import type { NoteActions } from "./views";
  * a share the page can't know where the person put the file. */
 async function offerFile(name: string, text: string): Promise<"shared" | "closed" | "downloaded"> {
   const file = new File([text], name, { type: "application/json" });
-  const nav = navigator as Navigator & {
-    canShare?: (data: { files: File[] }) => boolean;
-    share?: (data: { files: File[]; title: string }) => Promise<void>;
-  };
-  if (nav.share !== undefined && nav.canShare?.({ files: [file] })) {
+  if (canShareFile(file)) {
     try {
-      await nav.share({ files: [file], title: name });
-      return "shared";
-    } catch (error) {
-      if ((error as { name?: string }).name === "AbortError") return "closed"; // they closed it
-      // anything else: fall through to a plain download
+      return await shareFile(file, name);
+    } catch {
+      // anything else than a closed sheet: fall through to a plain download
     }
   }
-  const url = URL.createObjectURL(file);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = name;
-  document.body.append(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  downloadFile(file);
   return "downloaded";
 }
 

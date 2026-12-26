@@ -85,7 +85,7 @@ export function Tag(props: RowTag & { readonly onOpen?: () => void }): JSX.Eleme
 }
 
 /** Green with a plus, red with a minus, else plain. */
-function toneClass(points: string): string {
+export function toneClass(points: string): string {
   return points.startsWith("+") ? " ot-up" : points.startsWith("−") ? " ot-down" : "";
 }
 
