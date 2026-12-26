@@ -306,6 +306,9 @@ function measure({ scope, gap }) {
 
 /** What stays hidden under a bar that stays put when the page is scrolled to its end. */
 function covered() {
+    // To the very end first, in the same step as the measuring: a late answer can make the
+    // page taller after an earlier scroll, and its foot would be measured under the bar.
+    globalThis.scrollTo(0, document.documentElement.scrollHeight);
     const lines = [];
     const all = [...document.querySelectorAll("body *")];
     const bars = all.filter((e) => {
@@ -343,7 +346,8 @@ export async function crowdProblems(page, scope = null) {
     return page.evaluate(measure, { scope, gap: TAP_GAP });
 }
 
-/** Faults at the very end of the page: what a bar at the bottom covers for good. */
+/** Faults at the very end of the page: what a bar at the bottom covers for good. The first
+ * scroll lets anything that answers to scrolling settle; `covered` scrolls again itself. */
 export async function endProblems(page) {
     await page.evaluate(() => globalThis.scrollTo(0, document.documentElement.scrollHeight));
     await page.waitForTimeout(80);
