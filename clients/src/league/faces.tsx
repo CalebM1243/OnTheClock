@@ -1,5 +1,6 @@
 /** The pictures beside a graded move: up to three players, then "+N". */
 import type { JSX } from "preact";
+import { Tap } from "../player/Tap";
 
 import type { CardPlayerOut } from "../core/api.gen";
 import { Pic } from "./pics";
@@ -10,18 +11,18 @@ const MAX_SHOWN = 3;
 export function Face(props: {
   readonly name: string;
   readonly player: CardPlayerOut | undefined;
+  /** It opens his player view: not where the picture sits inside another button. */
+  readonly opens?: boolean;
 }): JSX.Element {
-  const { player } = props;
+  const player = {
+    playerId: props.player?.playerId ?? "",
+    name: props.name,
+    position: props.player?.position ?? null,
+    team: props.player?.team ?? null,
+  };
   return (
     <span class="otl-avatar">
-      <Pic
-        player={{
-          playerId: player?.playerId ?? "",
-          name: props.name,
-          position: player?.position ?? null,
-          team: player?.team ?? null,
-        }}
-      />
+      {props.opens === true ? <Tap player={player} /> : <Pic player={player} />}
     </span>
   );
 }

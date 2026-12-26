@@ -1,8 +1,8 @@
 /** The best lineup as a table: one row a seat, with the likely scores (the Lineup tab). */
 import type { JSX } from "preact";
+import { Tap } from "../player/Tap";
 
 import type { LineupOut, LineupPlayerOut } from "../core/api.gen";
-import { Pic } from "./pics";
 import { PlayerMeta } from "../ui/PlayerMeta";
 import { ifHePlays, range, shownPoints } from "./counted";
 import { SlotName } from "./slot-name";
@@ -243,8 +243,8 @@ export function BestLineupTable(props: { readonly lineup: LineupOut }): JSX.Elem
         {seats.map((seat, i) => (
           <tr key={`${seat.slot}-${i}`}>
             <td>
-              <span class="otl-seat">
-                <Slot seat={seat} /> {seat.player !== null && <Pic player={seat.player} />}
+              <span class="otl-seat ot-taps">
+                <Slot seat={seat} /> {seat.player !== null && <Tap player={seat.player} />}
                 <SeatWho seat={seat} current={current} most={most} />
               </span>
             </td>

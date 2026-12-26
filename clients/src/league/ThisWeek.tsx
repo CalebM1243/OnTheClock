@@ -160,8 +160,8 @@ function JobRow(props: {
   const { job } = props;
   return (
     <li data-row>
-      {/* The row opens its tab and each tag its sentence: buttons side by side, the row's own
-          stretched under the others. */}
+      {/* The row opens its tab, each picture its player and each tag its sentence: buttons
+          side by side, the row's own stretched under the others. */}
       <div class="otl-job">
         <button
           type="button"
@@ -169,7 +169,7 @@ function JobRow(props: {
           aria-label={jobLabel(job)}
           onClick={() => props.onOpen(job.from)}
         />
-        {props.short ? <BriefRow move={job} /> : <MoveRow move={job} />}
+        {props.short ? <BriefRow move={job} /> : <MoveRow move={job} alone />}
         <DoneButton
           mark={job.mark}
           what={job.first.text}

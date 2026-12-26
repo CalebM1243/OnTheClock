@@ -1,0 +1,240 @@
+// The player view in a real Chromium, on a phone and a desktop, dark and light: a tap on a
+// player's name on Lineup or Waivers opens it, on This week only his picture does (the rest
+// of the row opens its tab), Back closes it, and it passes the checks of audit.mjs.
+//
+//   npm run build:dashboard && node tests/e2e/player-view.e2e.mjs
+//
+// OTC_SHOTS=<folder> also saves a screenshot of each.
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { chromium } from "playwright-core";
+
+import { DESKTOP, PHONE, SMALL_PHONE, WAIT, check, pageProblems, serve } from "./audit.mjs";
+import { freePlayer, lineupAdvice, playerView, waiverAdvice } from "./league-fixture.mjs";
+
+const root = fileURLToPath(new URL("../..", import.meta.url));
+const SHOTS = process.env.OTC_SHOTS ?? null;
+const LEAGUE = "1180208371531350016";
+
+const watchdog = setTimeout(() => {
+    console.error("e2e: still running after two minutes, giving up");
+    process.exit(2);
+}, 120_000);
+
+const json = (route, body, status = 200) =>
+    route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+
+async function openLeague(browser, base, settings, colorScheme, free = false) {
+    const context = await browser.newContext({ ...settings, colorScheme });
+    const page = await context.newPage();
+    page.setDefaultTimeout(WAIT);
+    await page.route(/sleepercdn|espncdn/, (route) => route.abort());
+    await page.route("**/api/v1/**", (route) => {
+        const path = new URL(route.request().url()).pathname;
+        if (path.includes("/players/")) return json(route, free ? freePlayer().view : playerView());
+        if (free && path.endsWith("/swap")) return json(route, freePlayer().swap);
+        if (path.endsWith("/lineup")) return json(route, lineupAdvice(false));
+        if (path.endsWith("/waivers")) return json(route, waiverAdvice());
+        return json(route, { detail: "Not in this test." }, 404);
+    });
+    await page.addInitScript((league) => {
+        globalThis.localStorage.setItem(
+            "ontheclock.dashboard.v1",
+            JSON.stringify({ token: "k".repeat(24), draftId: null, slots: {} }),
+        );
+        globalThis.localStorage.setItem(
+            "ontheclock.league.v1",
+            JSON.stringify({ leagueId: league, username: "someone" }),
+        );
+    }, LEAGUE);
+    await page.goto(`${base}/league/`);
+    await page.locator(".otl-job").first().waitFor();
+    return page;
+}
+
+const tab = (page, name) =>
+    page.getByRole("group", { name: "Section" }).getByRole("button", { name, exact: true }).click();
+
+/** Presses the screen where the words are: a button lies stretched over them. */
+async function tapWords(page, selector) {
+    const words = page.locator(selector).first();
+    await words.scrollIntoViewIfNeeded();
+    const box = await words.boundingBox();
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+}
+
+/** A button inside a button (or a label or link) can't be reached with a keyboard. */
+const nested = (page) =>
+    page.locator(":is(button, a, label, summary) :is(button, a, input + button)").count();
+
+async function tour(browser, base, device, settings, scheme) {
+    const page = await openLeague(browser, base, settings, scheme);
+    const sheet = page.locator("dialog.otv");
+    const problems = [];
+    try {
+        if ((await nested(page)) > 0) problems.push("This week: a button inside a button");
+        await page.locator(".otl-job .ot-tap").first().click();
+        await sheet.locator(".otv-bars").waitFor();
+        await page.waitForTimeout(600); // the sheet fades in: contrast is read once it has
+        problems.push(...(await pageProblems(page, "dialog.otv", settings)));
+        // A long season opens at this week, with the last three he played in view.
+        const seen = await sheet.locator(".otv-bars").evaluate((bars) => {
+            const box = bars.getBoundingClientRect();
+            const cols = [...bars.querySelectorAll(".otv-col")].filter((col) => {
+                const at = col.getBoundingClientRect();
+                return at.left >= box.left - 1 && at.right <= box.right + 1;
+            });
+            return cols.map((col) => Number(col.querySelector(".otv-wk").textContent));
+        });
+        if (![13, 14, 15, 16].every((week) => seen.includes(week)) || seen.includes(1))
+            problems.push(`the weeks in view when it opens: ${seen.join(", ")}`);
+        if (SHOTS !== null)
+            await page.screenshot({ path: join(SHOTS, `player-${device}-${scheme}.png`) });
+        await page.goBack();
+        await sheet.waitFor({ state: "detached" });
+        if ((await page.locator(".otl-job").count()) === 0) problems.push("Back left the page");
+        // The words of a row on This week still open its tab.
+        await tapWords(page, ".otl-job-title");
+        await page.locator(".otl-lineup[data-wide], .otl-wv").first().waitFor();
+        if ((await sheet.count()) > 0) problems.push("a row's words opened the player");
+        // On Lineup and Waivers his name opens him, too.
+        for (const [name, words] of [
+            ["Lineup", ".otl-seat strong"],
+            ["Waivers", ".otl-row-words strong"],
+        ]) {
+            await tab(page, name);
+            await tapWords(page, words);
+            await sheet.locator(".otv-bars").waitFor();
+            await page.keyboard.press("Escape");
+            await sheet.waitFor({ state: "detached" });
+            if ((await nested(page)) > 0) problems.push(`${name}: a button inside a button`);
+        }
+    } catch (error) {
+        problems.push(error.message.split("\n")[0]);
+    } finally {
+        await page.context().close();
+    }
+    return problems.map((line) => `${device} ${scheme}: ${line}`);
+}
+
+/** A free player: whether he helps, with the button to the site still on a short screen. */
+async function freeTour(browser, base, device, settings, scheme) {
+    const viewport = { ...settings.viewport, height: Math.min(settings.viewport.height, 664) };
+    const page = await openLeague(browser, base, { ...settings, viewport }, scheme, true);
+    const sheet = page.locator("dialog.otv");
+    const problems = [];
+    try {
+        // Only This week was open, whose list doesn't have him: so he is asked about.
+        await page.evaluate(() => {
+            const kept = globalThis.localStorage;
+            for (const key of Object.keys(kept))
+                if (kept.getItem(key).includes('"moves"')) kept.removeItem(key);
+        });
+        await page.locator(".otl-job .ot-tap").first().click();
+        await sheet.getByRole("status", { name: "Would he help you?" }).waitFor();
+        await page.waitForTimeout(600);
+        problems.push(...(await pageProblems(page, "dialog.otv", settings)));
+        const site = await sheet.getByRole("link", { name: "Open your team" }).boundingBox();
+        const end = Math.round(site.y + site.height);
+        if (settings.viewport.width === 390 && end > viewport.height)
+            problems.push(`the button to the site ends at ${end} px of ${viewport.height}`);
+        if (SHOTS !== null)
+            await page.screenshot({ path: join(SHOTS, `free-${device}-${scheme}.png`) });
+    } catch (error) {
+        problems.push(error.message.split("\n")[0]);
+    } finally {
+        await page.context().close();
+    }
+    return problems.map((line) => `free player, ${device} ${scheme}: ${line}`);
+}
+
+/** It moves away before it is gone; a device that asks for less motion sees nothing move,
+ * the shade behind it included. */
+async function motion(browser, base, reducedMotion) {
+    const page = await openLeague(browser, base, { ...PHONE, reducedMotion }, "dark");
+    const names = () => page.evaluate(() => document.getAnimations().map((a) => a.animationName));
+    const sheet = page.locator("dialog.otv");
+    try {
+        // Held down, a tab fills in at once: the browser's own box over it is turned off.
+        const other = page.locator('.ot-tabbar button:not([aria-pressed="true"])').first();
+        const fill = () =>
+            other.evaluate((el) => {
+                const { backgroundColor, backgroundImage, webkitTapHighlightColor } =
+                    globalThis.getComputedStyle(el);
+                // The fill is a tint laid over the tab's own color (site/base.ts).
+                return [`${backgroundColor} ${backgroundImage}`, webkitTapHighlightColor];
+            });
+        const [loose] = await fill();
+        await other.hover();
+        await page.mouse.down();
+        const [held, box] = await fill();
+        await page.mouse.move(5, 5);
+        await page.mouse.up();
+        check(loose !== held && box === "rgba(0, 0, 0, 0)", `a held tab fills in (${held})`);
+        await page.locator(".otl-job .ot-tap").first().click();
+        await sheet.waitFor();
+        const coming = await names();
+        await sheet.locator(".otv-bars").waitFor();
+        await page.waitForTimeout(400);
+        const going = await page.evaluate(async () => {
+            document.querySelector(".otv-close").click();
+            for (let i = 0; i < 20 && !document.querySelector("dialog.otv[data-leaving]"); i++)
+                await new Promise((next) => setTimeout(next, 2));
+            return document.getAnimations().map((a) => a.animationName);
+        });
+        await sheet.waitFor({ state: "detached" });
+        if (reducedMotion === "reduce")
+            check(
+                coming.length + going.length === 0,
+                `with less motion nothing moves (${[...coming, ...going].join(", ")})`,
+            );
+        else
+            check(
+                going.includes("ot-sheet-out") && going.includes("ot-out"),
+                `the sheet and its shade leave together (${going.join(", ")})`,
+            );
+    } finally {
+        await page.context().close();
+    }
+}
+
+async function main() {
+    if (SHOTS !== null) mkdirSync(SHOTS, { recursive: true });
+    const server = await serve(join(root, "dist/dashboard"));
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const executablePath = process.env.OTC_CHROMIUM;
+    const browser = await chromium.launch({ ...(executablePath ? { executablePath } : {}) });
+    try {
+        const problems = [];
+        for (const [device, settings] of [
+            ["desktop", DESKTOP],
+            ["phone", PHONE],
+            ["360px", SMALL_PHONE],
+        ])
+            for (const scheme of ["dark", "light"]) {
+                problems.push(...(await tour(browser, base, device, settings, scheme)));
+                problems.push(...(await freeTour(browser, base, device, settings, scheme)));
+            }
+        check(
+            problems.length === 0,
+            `the player view opens, closes and passes the checks${problems.length ? `:\n  ${problems.join("\n  ")}` : ""}`,
+        );
+        await motion(browser, base, "no-preference");
+        await motion(browser, base, "reduce");
+    } finally {
+        await browser.close();
+        server.close();
+    }
+}
+
+main()
+    .then(() => {
+        clearTimeout(watchdog);
+        console.log("e2e: passed");
+    })
+    .catch((error) => {
+        console.error(error);
+        process.exit(1);
+    });

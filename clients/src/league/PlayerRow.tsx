@@ -4,9 +4,9 @@
  * Waivers all draw their rows with it, so a move looks the same on every tab.
  */
 import { Fragment, type ComponentChildren, type JSX } from "preact";
+import { Tap } from "../player/Tap";
 import { useState } from "preact/hooks";
 
-import { Pic } from "./pics";
 import type { PicPlayer } from "../ui/PlayerPic";
 import { PlayerMeta } from "../ui/PlayerMeta";
 
@@ -27,12 +27,14 @@ export function Half(props: {
   readonly marks?: readonly RowTag[];
   /** The second half: smaller and greyer, the player who makes way. */
   readonly out?: boolean;
+  /** The rest of the row does something else, so only his picture opens him. */
+  readonly alone?: boolean;
 }): JSX.Element {
   const { player } = props;
   const out = props.out === true;
   return (
-    <span class={out ? "otl-half otl-half-out" : "otl-half"}>
-      {player !== null && <Pic player={player} />}
+    <span class={`otl-half ot-taps${out ? " otl-half-out" : ""}`}>
+      {player !== null && <Tap player={player} alone={props.alone === true} />}
       {player === null && !out && (
         <span class="op-lead">
           <span class="otl-nobody" aria-hidden="true" />

@@ -395,6 +395,8 @@ def league_routes(openapi: Mapping[str, Any]) -> list[tuple[str, str, str, bool]
             continue
         if path.endswith("/trade-offers") or "/trade-offers/" in path:
             continue  # kept per signed-in account (issue #780), not a read of the league
+        if "{player_id}" in path:
+            continue  # a question about one player, not a page read
         for method, operation in operations.items():
             parameters = operation.get("parameters", [])
             if any(

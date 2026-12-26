@@ -6,6 +6,7 @@
  * projections, and nothing here ever changes a lineup on the platform.
  */
 import { AgainButton } from "../site/AgainButton";
+import { Tap } from "../player/Tap";
 import { Problem } from "../site/Problem";
 import { Icon } from "../site/Icon";
 import { GoLink, type Go } from "./GoLink";
@@ -43,7 +44,7 @@ import { BYE_HEADING, onBye } from "./playoff-week";
 import { hasStandings, isSettled } from "./guillotine-week";
 import { TeamDisc } from "../site/TeamDisc";
 import { Sure } from "./Sure";
-import { Pic, PicturesFrom } from "./pics";
+import { PicturesFrom } from "./pics";
 import { RainNote } from "./counted";
 import {
   dayAndTime,
@@ -883,8 +884,8 @@ function AutoSubs(props: {
       <ul class="otl-swaps">
         {pairs.map((pair) => (
           <li key={`${pair.starter.playerId}-${pair.sub.playerId}`} class="otl-swap">
-            <p class="otl-line otl-face-line">
-              <Pic player={pair.sub} />
+            <p class="otl-line otl-face-line ot-taps">
+              <Tap player={pair.sub} />
               <span>
                 Name <strong>{pair.sub.name}</strong> for <strong>{pair.starter.name}</strong>{" "}
                 <StatusTag status="Questionable" />. If he's ruled out, {pair.sub.name} goes in by

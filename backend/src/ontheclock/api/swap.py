@@ -37,6 +37,7 @@ from ontheclock.api.waivers import (
     get_waivers,
     league_place,
     waiver_player,
+    with_shown,
 )
 from ontheclock.domain.models import DomainModel
 from ontheclock.features import STAND_IN, feature_on
@@ -213,6 +214,22 @@ def _look_of(context: Context, name: str) -> PlayerAnswer:
     return PlayerAnswer.of(look(context, _found(context, name)), context.read_at)
 
 
+async def _as_pages_print(
+    request: Request,
+    service: WaiverService,
+    league_id: str,
+    context: Context,
+    lines: Lines,
+    answer: PlayerAnswer,
+) -> PlayerAnswer:
+    """``answer`` with the number the pages print for this week beside the one the advice
+    uses, where they differ (issue #1470)."""
+    shown = await service.shown_numbers(
+        league_id, context.season, answer.week, lines=lines, owner=feature_on(request, STAND_IN)
+    )
+    return with_shown(answer, shown)
+
+
 def get_swap_reads(request: Request) -> SwapReads:
     return swap_reads_of(request.app)
 
@@ -295,7 +312,8 @@ async def sleeper_player(
 ) -> PlayerAnswer:
     """One player's status in this league and his expected points, as the pages show them."""
     context = await _sleeper(request, league_id, user, service, lines, reads)
-    return _look_of(context, name)
+    answer = _look_of(context, name)
+    return await _as_pages_print(request, service, league_id, context, lines, answer)
 
 
 async def _espn(request: Request, league_id: str, lines: Lines) -> Context:

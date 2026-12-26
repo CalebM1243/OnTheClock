@@ -4,10 +4,10 @@
  * full (`MoveRow`).
  */
 import type { JSX } from "preact";
+import { Tap } from "../player/Tap";
 
 import { StatusTag } from "../ui/StatusTag";
 import { beforeText, type Move } from "./move-row";
-import { Pic } from "./pics";
 import { toneClass } from "./PlayerRow";
 
 /** What to know of the one the row is about: his position and tag, what is wrong, the bid,
@@ -54,13 +54,13 @@ function Worth(props: { readonly move: Move }): JSX.Element | null {
 export function BriefRow(props: { readonly move: Move }): JSX.Element {
   const { first, second, notes } = props.move;
   return (
-    <span class="otl-brief">
+    <span class="otl-brief ot-taps">
       {first.player === null ? (
         <span class="op-lead">
           <span class="otl-nobody" aria-hidden="true" />
         </span>
       ) : (
-        <Pic player={first.player} />
+        <Tap player={first.player} alone />
       )}
       <span class="otl-brief-top">
         <span class="otl-brief-words">

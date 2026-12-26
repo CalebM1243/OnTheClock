@@ -14,23 +14,69 @@ export const SHEET_CSS = `${SHEET_MOTION}
 @media (max-width: 699px) and (min-height: 560px) { .otv-head { position: sticky; top: 0; z-index: 3; } }
 .otv-grab { position: absolute; top: 8px; left: 50%; width: 36px; height: 4px; margin-left: -18px; border-radius: var(--ot-radius-pill); background: color-mix(in srgb, var(--ot-text) 45%, transparent); }
 .otv-head .op-pic { --d: 80px; }
+@media (max-width: 359px) { .otv-head { column-gap: var(--ot-space-3); } .otv-head .op-pic { --d: 56px; } }
 .otv-head h2 { font-family: var(--ot-font-head); font-size: min(var(--ot-text-title), 12vw); font-weight: 700; line-height: 1.02; overflow-wrap: anywhere; }
 .otv .otv-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--ot-space-2); margin-top: 6px; font-weight: 600; font-size: var(--ot-text-sm); color: var(--ot-text); }
 .otv-hurt { padding: 1px 7px; border-radius: var(--ot-radius-sm); background: var(--ot-bad-bg); color: var(--ot-bad); font-size: var(--ot-text-xs); font-weight: 700; line-height: 1.5; }
 .otv-hurt[data-quiet="true"] { background: var(--ot-raised); color: var(--ot-text); }
+.otv .otv-owner { margin-top: 6px; color: var(--ot-text); font-size: var(--ot-text-sm); font-weight: 600; overflow-wrap: anywhere; }
 .otv-close { align-self: start; display: grid; place-items: center; width: var(--ot-control); height: var(--ot-control); margin: -8px 0 0; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ot-text); cursor: pointer; }
 .otv-close svg { width: 22px; height: 22px; }
 .otv-close:hover { background: color-mix(in srgb, var(--ot-text) 14%, transparent); }
 .otv :is(button, a, [tabindex]):focus-visible { outline: 2px solid var(--ot-focus); outline-offset: 2px; }
+/* His numbers came: the waiting shapes fade off them, so nothing is empty in between. */
+.otv-body[data-came] :is(.otv-tile, .otv-chart) { position: relative; }
+.otv-body[data-came] :is(.otv-tile, .otv-chart)::after { content: ""; position: absolute; inset: 0; border-radius: var(--ot-radius-md); background: var(--ot-raised); opacity: 0; pointer-events: none; animation: otv-off var(--ot-fast) ease-out; }
+.otv-body[data-came] :is(.otv-bars, .otv-actions, .otv-source) { animation: ot-in var(--ot-fast) ease-out; }
+@keyframes otv-off { from { opacity: 1; } }
 .otv-body { display: flex; flex-direction: column; gap: var(--ot-space-5); padding: var(--ot-space-4) var(--ot-space-4) max(var(--ot-space-5), env(safe-area-inset-bottom)); }
 .otv-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(5.8em, 1fr)); gap: var(--ot-space-2); }
 .otv-tile { padding: var(--ot-space-3); border-radius: var(--ot-radius-md); background: var(--ot-tile); box-shadow: inset 0 0 0 1px var(--ot-tile-edge); min-width: 0; }
 .otv-tile dt { color: var(--ot-muted); font-size: var(--ot-text-sm); line-height: 1.25; }
 .otv-tile strong { display: block; margin-top: 2px; font-family: var(--ot-font-head); font-size: var(--ot-text-xl); font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
 .otv-tile span { display: block; color: var(--ot-text-2); font-size: var(--ot-text-xs); line-height: 1.35; overflow-wrap: anywhere; }
+.otv-tile span[data-live="true"] { color: var(--ot-good); }
+/* Two lines' height from the start, so the answer moves nothing when it comes. */
+.otv-help { min-height: calc(var(--ot-text-lg) * 1.3 + var(--ot-text-sm) * 1.6); }
+.otv .otv-help-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--ot-space-2); font-size: var(--ot-text-lg); font-weight: 700; line-height: 1.3; }
+.otv-help-line small { color: var(--ot-muted); font-size: var(--ot-text-sm); font-weight: 400; }
+.otv .otv-help-under { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--ot-space-2); color: var(--ot-text-2); font-size: var(--ot-text-sm); line-height: 1.6; overflow-wrap: anywhere; }
+.otv-help[data-wait] { border-radius: var(--ot-radius-md); background: var(--ot-raised); }
+/* A short phone still shows the button to the site under it. */
+@media (max-width: 699px) and (max-height: 720px) { .otv-body:has(.otv-help) { gap: var(--ot-space-3); } .otv-body:has(.otv-help) .otv-plot { height: 90px; } }
+.otv-chart-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 var(--ot-space-3); }
+.otv-chart h3 { font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; line-height: 1.3; }
+.otv .otv-read { color: var(--ot-text-2); font-size: var(--ot-text-sm); font-variant-numeric: tabular-nums; }
+.otv-read strong { color: var(--ot-text); }
+.otv-chart { --bar: color-mix(in srgb, var(--ot-text) var(--lift), var(--club)); }
+.otv-bars { margin: var(--ot-space-3) calc(-1 * var(--ot-space-4)) 0; padding: 0 var(--ot-space-4); overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; scroll-padding: 0 var(--ot-space-4); touch-action: pan-x pan-y; cursor: default; }
+/* A mouse needs something to drag. */
+@media (hover: hover) and (pointer: fine) { .otv-bars { scrollbar-width: thin; scrollbar-color: var(--ot-line-strong) transparent; } }
+.otv .otv-bars:focus-visible { outline-offset: -2px; }
+.otv-cols { display: flex; width: max-content; min-width: 100%; }
+/* Wide enough for "@NYG" at any text size. A long season shows part of the next week, so it can be seen to go on. */
+.otv-col { flex: 1 0 2.9em; min-width: 0; display: flex; flex-direction: column; align-items: stretch; text-align: center; font-size: var(--ot-text-xs); }
+.otv-bars[data-long="true"] .otv-col { flex-basis: max(2.9em, 44px); }
+.otv-plot { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 104px; padding: calc(var(--ot-text-sm) + 8px) 0 0; border-bottom: 1px solid var(--ot-axis); }
+.otv-bar { display: block; flex: none; box-sizing: border-box; width: 22px; border-radius: 2px 2px 0 0; background: var(--bar); }
+.otv-pts { padding-bottom: 3px; font-family: var(--ot-font-head); font-size: var(--ot-text-sm); font-weight: 700; line-height: 1.1; color: var(--ot-text); font-variant-numeric: tabular-nums; }
+.otv-col[data-ahead="true"] .otv-pts { color: var(--ot-muted); }
+.otv-col[data-ahead="true"] .otv-bar { background: color-mix(in srgb, var(--ot-other) 14%, transparent); border: 1.5px solid var(--ot-other); border-bottom: 0; }
+.otv-col[data-live="true"] .otv-bar { border-top: 2px dashed var(--ot-text); background-clip: padding-box; }
+.otv-col[data-picked="true"] .otv-plot { background: var(--ot-raised); }
+.otv-none { width: 8px; height: 2px; margin-bottom: 4px; background: var(--ot-muted); }
+.otv-wk { padding-top: 4px; line-height: 1.35; color: var(--ot-chart-label); font-variant-numeric: tabular-nums; }
+.otv-vs { min-height: 1.35em; line-height: 1.35; color: var(--ot-muted); white-space: nowrap; }
+.otv-col[data-picked="true"] .otv-wk { color: var(--ot-text); font-weight: 700; }
+.otv .otv-key { display: flex; align-items: center; gap: 6px; margin-top: var(--ot-space-2); color: var(--ot-muted); font-size: var(--ot-text-xs); }
+.otv-key i { width: 10px; height: 10px; border-radius: 2px; background: var(--bar); box-sizing: border-box; }
+.otv-key i[data-ahead="true"] { margin-left: var(--ot-space-2); background: none; border: 1.5px solid var(--ot-other); }
 .otv-actions { display: flex; flex-wrap: wrap; gap: var(--ot-space-2); }
 .otv-actions .ot-btn { flex: 1 1 150px; }
 .otv .otv-note { color: var(--ot-text-2); }
+.otv .otv-source { color: var(--ot-muted); font-size: var(--ot-text-xs); }
+.otv-wait i { display: block; height: 94px; border-radius: var(--ot-radius-md); background: var(--ot-raised); }
+.otv-wait-chart i { height: 260px; }
 /* A laptop: a panel down the right edge, from under the page's menu while that is in view. */
 @media (min-width: 700px) {
   .otv { inset: var(--otv-top, 0) 0 auto auto; width: 400px; height: fit-content; max-height: calc(100dvh - var(--otv-top, 0px)); border-radius: var(--ot-radius-lg) 0 0 var(--ot-radius-lg); box-shadow: 0 12px 40px rgb(0 0 0 / .35); animation-name: ot-side-in; }
@@ -42,5 +88,5 @@ export const SHEET_CSS = `${SHEET_MOTION}
   /* In a draft the advice stays as bright as it was: no shade on a computer. */
   .otv[data-place]::backdrop { background: transparent; }
 }
-@media (forced-colors: active) { .otv { border: 1px solid CanvasText; } .otv-close { border: 1px solid; } }
+@media (forced-colors: active) { .otv { border: 1px solid CanvasText; } .otv-bar, .otv-key i { forced-color-adjust: none; } .otv-close { border: 1px solid; } }
 `;

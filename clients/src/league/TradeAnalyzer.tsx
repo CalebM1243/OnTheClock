@@ -6,6 +6,7 @@
  * sent on the platform.
  */
 import { Icon } from "../site/Icon";
+import { takeTradeWish } from "../player/trade-wish";
 import { Problem } from "../site/Problem";
 import { NeedsKey } from "./NeedsKey";
 import { Stale } from "./Stale";
@@ -196,8 +197,8 @@ function Answer(props: {
 }
 
 /** The view shown: where no ideas are possible there is only the check. */
-function useView(canFind: boolean) {
-  const [chosen, setView] = useState<"check" | "find">("check");
+function useView(canFind: boolean, start: "check" | "find") {
+  const [chosen, setView] = useState<"check" | "find">(start);
   const view = canFind ? chosen : "check";
   return [view, setView] as const;
 }
@@ -215,11 +216,11 @@ function ideasOffered(league: TradeLeagueOut, now: number): boolean {
  * League pages). A league that gets none says so then, and only the check is left. */
 function useFind(props: TradeAnalyzerProps & { readonly league: TradeLeagueOut }) {
   const mine = props.league.teams.find((t) => t.mine);
-  const [named, setNamed] = useState<NamedPlayer | null>(null);
+  const [named, setNamed] = useState<NamedPlayer | null>(takeTradeWish);
   const [canFind, setCanFind] = useState(
     mine !== undefined && ideasOffered(props.league, Date.now()),
   );
-  const [view, setView] = useView(canFind);
+  const [view, setView] = useView(canFind, named === null ? "check" : "find");
   const [opened, setOpened] = useState(view === "find");
   if (view === "find" && !opened) setOpened(true);
   // The ideas bring the person's marked offers with them; until then they are read alone.

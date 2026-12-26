@@ -13,11 +13,12 @@ import { Icon } from "../site/Icon";
 import { Pic } from "../ui/pics";
 import type { SheetProps } from "./PlayerSheet";
 
-/** What the row already knows about him: all that the view shows. */
+/** What the row already knows about him: shown at once, before the server answers. */
 export interface TapPlayer extends PicPlayer {
   readonly injury?: string | null;
-  /** His numbers, as the page already holds them: the view asks the server nothing. */
-  readonly facts: Facts;
+  /** A page that already holds his numbers gives them here: the view then shows these and
+   * asks the server nothing (the prep pages). */
+  readonly facts?: Facts | undefined;
 }
 
 /** One tile of the view; a number the page doesn't have is left out, not shown empty. */
@@ -48,6 +49,11 @@ const LeavePlayer = createContext<() => void>(() => undefined);
 /** Closes the open view, if any (the draft: your turn has started). */
 export function useLeavePlayer(): () => void {
   return useContext(LeavePlayer);
+}
+
+/** Whether `Tap` draws him as a button here (its label then says his name). */
+export function useOpens(playerId: string): boolean {
+  return useContext(OpenPlayer) !== null && playerId !== "";
 }
 
 /** His picture as a button. Its touch area covers the row that holds it (a parent with
@@ -165,6 +171,9 @@ export function PlayerOpener(
 export const TAP_CSS = `
 .ot-taps { position: relative; }
 :is(#app, .ots-frame) .ot-tap { display: inline-block; flex: none; min-height: 0; margin: -8px; padding: 8px; border: 0; border-radius: var(--ot-radius-md); background: none; color: inherit; line-height: 0; cursor: pointer; }
+/* Two halves of one move lie close under each other: each picture keeps to its own. */
+:is(#app, .ots-frame) .otl-half .ot-tap { margin: -2px -8px; padding: 2px 8px; }
+:is(#app, .ots-frame) .otl-half-out .ot-tap { margin: -6px -8px; padding: 6px 8px; }
 .ot-tap::after { content: ""; position: absolute; inset: 0; border-radius: var(--ot-radius-md); transition: background-color var(--ot-fast); }
 .ot-tap[data-alone="true"] { position: relative; z-index: 2; }
 :is(#app, .ots-frame) .ot-tap:focus-visible { outline: none; }

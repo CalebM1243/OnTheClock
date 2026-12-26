@@ -10,7 +10,10 @@ import pytest
 from fastapi.testclient import TestClient
 
 from ontheclock.config import Settings
+from ontheclock.domain.enums import Position
 from ontheclock.main import create_app
+from ontheclock.waivers.live import LivePlayer
+from ontheclock.waivers.service import WaiverService
 from tests.conftest import FakeSleeperAPI
 from tests.swap_helpers import LEAGUE, MINE, ROUTE, install
 from tests.unit.test_waiver_elimination_sleeper import LEAGUE as CHOP
@@ -481,3 +484,50 @@ async def test_old_reads_are_let_go_and_only_a_few_are_kept() -> None:
         assert not reads._kept
     finally:
         monkey.undo()
+
+
+# ------------------------------------------------- part of a name, and the printed number
+
+
+@pytest.mark.parametrize(
+    ("asked", "names"),
+    [
+        ("theo the", ["Theo Theirs"]),
+        ("sam smi", ["Sam Smith"]),
+        ("smit", ["Sam Smith", "Sue Smith"]),
+        ("smith", ["Sam Smith", "Sue Smith"]),  # whole words, as before
+    ],
+)
+def test_part_of_a_name_finds_him(league: FakeSleeperAPI, asked: str, names: list[str]) -> None:
+    with _api() as api:
+        body = api.get(f"{ROUTE}/player", params={**USER, "name": asked}).json()
+    found = (
+        [c["name"] for c in body["detail"]["choices"]]
+        if "detail" in body
+        else [body["player"]["name"]]
+    )
+    assert found == names
+
+
+@pytest.mark.parametrize("asked", ["sm", "s th", "mith", "theo smi"])
+def test_part_of_a_name_needs_three_letters_and_the_start_of_each_word(
+    league: FakeSleeperAPI, asked: str
+) -> None:
+    with _api() as api:
+        assert api.get(f"{ROUTE}/player", params={**USER, "name": asked}).status_code == 404
+
+
+def test_a_players_printed_number_comes_beside_the_advices(
+    league: FakeSleeperAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Issue #1470: the card on Waivers prints what the other pages print for this week."""
+
+    async def shown(*args: object, **kwargs: object) -> dict[str, LivePlayer]:
+        return {"fa": LivePlayer("fa", "fa", Position.WR, "DEN", None, 99.0, 99.0, share=0.5)}
+
+    with _api() as api:
+        before = api.get(f"{ROUTE}/player", params={**USER, "name": "fa"}).json()
+        monkeypatch.setattr(WaiverService, "shown_numbers", shown)
+        after = api.get(f"{ROUTE}/player", params={**USER, "name": "fa"}).json()
+    assert after["player"].pop("shown") == {"projected": 99.0, "counted": 49.5}
+    assert after == before

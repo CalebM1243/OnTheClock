@@ -212,6 +212,9 @@ those months a move is fine, with a line in What's new saying where the thing we
 - **Team discs:** a fantasy team has its lettered disc in the same three sizes
   (`site/TeamDisc.tsx`), so a full-color disc with letters is always a team. `teamLetters` is the
   one function that makes them: "Sunday Scaries" is SS, the default "Team 10" is 10.
+- **Tapping a player** opens his player view, the same everywhere: a sheet on a phone, a panel
+  down the right edge of a laptop (`clients/src/player/`). A row draws `Tap` where it drew `Pic`, and gets the class
+  `ot-taps`; inside a button or a label keep `Pic`. The view is its own script, fetched at the first tap.
 - **Order of a page:** title, at most one line of text, then the thing the page is for within the
   first 300 px on a phone. Explanations go in a fold at the end.
 - **Loading:** grey shapes of what is coming, never a lone sentence. **Nothing to show:** a small

@@ -4,11 +4,11 @@
  * own styles (story.styles.ts).
  */
 import type { JSX } from "preact";
+import { Tap } from "../player/Tap";
 
 import type { StoryPlayerLineOut } from "../core/api.gen";
 import { TeamDisc } from "../site/TeamDisc";
 import { WIDE_FROM } from "../site/wide";
-import { Pic } from "./pics";
 import { pts } from "./pts";
 
 export interface LeadSide {
@@ -54,8 +54,8 @@ export function BestStarters({
       {best.map(
         (man, i) =>
           man !== undefined && (
-            <li key={sides[i]?.team}>
-              <Pic player={pictured(man)} />
+            <li key={sides[i]?.team} class="ot-taps">
+              <Tap player={pictured(man)} />
               <span class="otw-man">
                 <strong>{man.name}</strong>{" "}
                 <span class="otl-team-sub">{pts(man.points)} points</span>

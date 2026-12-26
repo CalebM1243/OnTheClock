@@ -1,11 +1,11 @@
 /** What the Trades tab's views share: a trade as two short lists of faces with an arrow
  * between them, and the number that picks a team's color. */
 import type { JSX } from "preact";
+import { Tap } from "../player/Tap";
 
 import type { TradePlayerOut } from "../core/api.gen";
 import { Icon } from "../site/Icon";
 import type { PicSize } from "../ui/PlayerPic";
-import { Pic } from "./pics";
 import { PlayerMeta } from "../ui/PlayerMeta";
 
 /** The team's number in its league: both sites number teams from 1. */
@@ -27,8 +27,8 @@ export function Faces(props: {
   return (
     <ul class="otl-tfaces">
       {props.players.map((p) => (
-        <li key={p.playerId}>
-          <Pic player={p} size={props.size ?? "m"} />
+        <li key={p.playerId} class="ot-taps">
+          <Tap player={p} size={props.size ?? "m"} />
           <span class="otl-tface-words">
             <strong>{p.name}</strong> <PlayerMeta player={p} />
           </span>

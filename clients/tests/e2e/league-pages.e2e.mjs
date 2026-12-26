@@ -289,8 +289,11 @@ async function layoutWorks(browser, base) {
                             ":scope > section, :scope > div > section, :scope > details, :scope > div > details",
                         ),
                     ].filter(
-                        // Only a card with something to tab to has a keyboard order.
+                        // Only a card with something to tab to has a keyboard order. The Waivers
+                        // roster comes last in the page on purpose, though it fills the space
+                        // under the moves on a wide screen.
                         (el) =>
+                            el.closest(".otl-wv-roster") === null &&
                             el.getBoundingClientRect().height > 0 &&
                             el.querySelector(
                                 "a[href], button, input, select, summary, [tabindex]",
@@ -673,7 +676,10 @@ function screens() {
                             .getByRole("button", { name: "Find a trade", exact: true })
                             .click();
                         // One tap on an idea answers it.
-                        await page.locator(".otl-ideas button").first().click();
+                        await page
+                            .getByRole("button", { name: /^Check this trade/ })
+                            .first()
+                            .click();
                         await page.getByRole("heading", { name: shown }).waitFor();
                     } else if (id === "waivers") {
                         // A remembered league is one bar; the chooser opens on request.

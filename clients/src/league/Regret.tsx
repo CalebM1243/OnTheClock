@@ -4,9 +4,9 @@
  * against the lineup it really started, plus the wins that gap cost.
  */
 import type { JSX } from "preact";
+import { Tap } from "../player/Tap";
 
 import type { RegretBlunderOut, RegretOut, RegretPlayerOut, RegretTeamOut } from "../core/api.gen";
-import { Pic } from "../ui/pics";
 import { TeamDisc } from "../site/TeamDisc";
 import { Icon } from "../site/Icon";
 import { More } from "./More";
@@ -294,7 +294,7 @@ function WeekFaces(props: {
       <ul class="otb-faces">
         {props.players.slice(0, FACES).map((player, at) => (
           <li key={`${at} ${player.name}`} class="ot-taps">
-            <Pic player={player} />
+            <Tap player={player} />
             <span class="otb-name" title={player.name}>
               {familyName(player.name, player.position)}
             </span>{" "}

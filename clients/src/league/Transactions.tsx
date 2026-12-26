@@ -497,8 +497,8 @@ function SideColumn(props: {
       ) : (
         <ul class="otl-players">
           {side.gets.map((name, i) => (
-            <li key={`${name}-${i}`}>
-              <Face name={name} player={side.getsPlayers?.[i]} />
+            <li key={`${name}-${i}`} class="ot-taps">
+              <Face name={name} player={side.getsPlayers?.[i]} opens />
               <span>{name}</span>
             </li>
           ))}

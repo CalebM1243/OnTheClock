@@ -8,7 +8,7 @@ import { afterDrops } from "./after-drops";
 import { Problem } from "../site/Problem";
 import { outOf } from "./guillotine-week";
 import { Figure } from "./TeamRow";
-import { Pic, PicturesFrom } from "./pics";
+import { PicturesFrom } from "./pics";
 import { Half, PlayerRow, Tag } from "./PlayerRow";
 import { PlayerMeta } from "../ui/PlayerMeta";
 import { GoLink, type Go } from "./GoLink";
@@ -25,7 +25,9 @@ import {
 } from "./marked";
 import { marking, pickupMark, startsOneDefense, streamMark } from "./this-week";
 import type { TextStore } from "../dashboard/remembered";
-import type { ComponentChildren, JSX } from "preact";
+import { cloneElement, type ComponentChildren, type JSX } from "preact";
+import { Tap } from "../player/Tap";
+import { FindPlayer } from "./FindPlayer";
 import { useContext, useEffect, useMemo, useState } from "preact/hooks";
 
 import type {
@@ -137,6 +139,7 @@ function ServerPanel(props: PanelProps & { readonly platform: ServerRead }): JSX
       onRetry={retry}
       onOpenTab={props.onOpenTab}
       go={{ platform, leagueId: choice.leagueId }}
+      find={<FindPlayer key={choice.leagueId} {...props} {...choice} />}
       marks={{ storage, token, platform, leagueId: choice.leagueId, username: choice.username }}
       onAgain={read.restart}
       // So there "new" can't be told either.
@@ -248,6 +251,15 @@ export function EspnPanel(props: PanelProps): JSX.Element {
       onRetry={read.refresh}
       onOpenTab={props.onOpenTab}
       go={{ platform: "espn", leagueId: league.leagueId }}
+      find={
+        <FindPlayer
+          key={league.leagueId}
+          {...props}
+          platform="espn"
+          leagueId={league.leagueId}
+          username={null}
+        />
+      }
       onAgain={read.restart}
       seen={{ storage, key: `espn:${league.leagueId}` }}
       marks={{ storage, token, platform: "espn", leagueId: league.leagueId, username: null }}
@@ -335,6 +347,8 @@ function Body(props: {
   readonly news?: JSX.Element | undefined;
   readonly seen?: SeenStore | undefined;
   readonly go?: Go;
+  /** The card that looks a player up by name (FindPlayer). */
+  readonly find?: JSX.Element;
   readonly now: number;
   readonly onKey: (key: string) => void;
   readonly onRetry: () => void;
@@ -366,6 +380,7 @@ function Body(props: {
         {...(props.sources ? { sources: props.sources } : {})}
         visit={props.visit}
         {...(props.go ? { go: props.go } : {})}
+        find={props.find}
       />,
     );
   if (loaded.kind === "needs-key")
@@ -681,6 +696,7 @@ function PlayingView(props: {
   readonly news?: JSX.Element | undefined;
   /** Where the moves are made, for the link under them. */
   readonly go?: Go | undefined;
+  readonly find?: JSX.Element | undefined;
   readonly onOpenTab?: ((id: string) => void) | undefined;
   /** Where the numbers come from, for the fold (ESPN). */
   readonly sources?: readonly string[];
@@ -717,6 +733,11 @@ function PlayingView(props: {
           now={props.now}
           defense={beside && defense}
           guillotine={tableFirst ? null : table}
+          find={
+            lookUp(advice, out) &&
+            props.find &&
+            cloneElement(props.find, { defenders: advice.hasDefenders })
+          }
         >
           {later}
           {/* A knocked-out team has no moves card to hold it. */}
@@ -810,12 +831,22 @@ function MovesColumn(props: {
   );
 }
 
+/** Whether there is anything to look a player up for: not for a team that is out, a league
+ * that is decided or has pickups switched off, or best ball, where nobody is picked up by hand. */
+function lookUp(advice: WaiverAdvice, out: boolean): boolean {
+  const { bestBall } = advice as { readonly bestBall?: boolean };
+  if (out || advice.addsOff === true) return false;
+  return bestBall !== true && advice.guillotine?.over !== true;
+}
+
 function WaiverAside(props: {
   readonly advice: WaiverAdvice;
   readonly now: number;
   /** This week's defense, where it stands beside the moves. */
   readonly defense: ComponentChildren;
   readonly guillotine: JSX.Element | null;
+  /** The card that looks a player up. */
+  readonly find: ComponentChildren;
   readonly children: ComponentChildren;
 }): JSX.Element {
   const { advice } = props;
@@ -823,6 +854,7 @@ function WaiverAside(props: {
     <>
       {props.defense}
       {props.guillotine}
+      {props.find}
       <TrendingSection advice={advice} now={props.now} />
       {props.children}
     </>
@@ -842,8 +874,8 @@ function RosterSection(props: { readonly advice: WaiverAdvice }): JSX.Element {
       )}
       <ul class="otl-rows">
         {advice.roster.map(asShown).map((player) => (
-          <li key={player.playerId}>
-            <Pic player={player} />
+          <li key={player.playerId} class="ot-taps">
+            <Tap player={player} />
             <span class="otl-row-words">
               <strong>{player.name}</strong>{" "}
               <PlayerMeta

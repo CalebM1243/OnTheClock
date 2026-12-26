@@ -4,6 +4,7 @@
  * numbers are made is folded at the end.
  */
 import type { JSX } from "preact";
+import { Tap } from "../player/Tap";
 import { useEffect, useRef } from "preact/hooks";
 
 import type { StartOut, TradeAnalysisOut, TradeSideOut } from "../core/api.gen";
@@ -12,7 +13,6 @@ import { TeamDisc } from "../site/TeamDisc";
 import type { Go } from "./GoLink";
 import { More } from "./More";
 import { NeedsKey } from "./NeedsKey";
-import { Pic } from "./pics";
 import { Figure, type Tone } from "./TeamRow";
 import { signed, type LoadedTrade } from "./trade-load";
 import type { OffersState } from "./TradeOffers";
@@ -274,8 +274,8 @@ function Starts(props: {
         <h4>{title}</h4>
         <ul class="otl-tfaces">
           {rows.map((s) => (
-            <li key={s.player.playerId}>
-              <Pic player={s.player} size="s" />
+            <li key={s.player.playerId} class="ot-taps">
+              <Tap player={s.player} size="s" />
               <span class="otl-tface-words">
                 <strong>{s.player.name}</strong>{" "}
                 <span class="otl-team-sub">

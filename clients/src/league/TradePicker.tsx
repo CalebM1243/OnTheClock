@@ -5,6 +5,7 @@
  * may show its roster from the start. Choosing and removing only change the picks.
  */
 import type { JSX } from "preact";
+import { Tap } from "../player/Tap";
 import { useEffect, useRef, useState } from "preact/hooks";
 
 import type { TradeLeagueOut, TradePlayerOut, TradeTeamOut } from "../core/api.gen";
@@ -178,8 +179,8 @@ function Chosen(
   return (
     <ul class="otl-chosen">
       {props.players.map((p) => (
-        <li key={p.playerId}>
-          <Pic player={p} />
+        <li key={p.playerId} class="ot-taps">
+          <Tap player={p} />
           <span class="otl-tface-words">
             <strong>{p.name}</strong>{" "}
             <PlayerMeta

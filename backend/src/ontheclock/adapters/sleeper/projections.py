@@ -63,7 +63,8 @@ What this cannot do is named in the result instead of guessed: a league rule for
 stat no projection has (a bonus for a 100-yard game, points per sack taken, points
 allowed) moves nobody's points. Rules for individual defensive players (``idp_*``)
 are never applied: those formats are not supported, and a table that lists them must
-not pay a receiver for the tackles he is projected to make.
+not pay a receiver for the tackles he is projected to make. Only a result that is shown
+as one counts them (:func:`result_points`).
 """
 
 from __future__ import annotations
@@ -150,6 +151,9 @@ DEFENDER_PAY: Mapping[str, float] = MappingProxyType(
 )
 """What ``pts_std`` pays per unit of an individual defender's stats. Not part of
 :data:`STANDARD`: no lineup slot here scores them."""
+
+_UNPAID_ALLOWED = "pts_allow_14_20"
+"""What :data:`STANDARD` pays for and the ``pts_std`` of a real game does not."""
 
 _CHECKED_POSITIONS = frozenset({Position.QB, Position.RB, Position.WR, Position.TE, Position.K})
 LONG_KICK = "fgm_50p"
@@ -497,6 +501,32 @@ def league_points(row: SleeperStatRow, table: Mapping[str, float]) -> float | No
     if standard is None:
         return None
     return _points(standard, scorable_stats(row), _differences(table), _long_kick_rate(table))
+
+
+def result_points(row: SleeperStatRow, table: Mapping[str, float]) -> float | None:
+    """What a player's week really counted for in the league: :func:`league_points` plus
+    :func:`unpaid_points`. For showing results only; no advice reads it."""
+    points = league_points(row, table)
+    return None if points is None else points + unpaid_points(row, table)
+
+
+def unpaid_points(row: SleeperStatRow, table: Mapping[str, float]) -> float:
+    """What the league paid for a result that :func:`league_points` leaves out; 0 for a
+    projection.
+
+    * :data:`STANDARD` pays a defense 1 point for allowing 14 to 20, but the ``pts_std``
+      of a real game pays 0 for it, so the league's difference is taken from 1 too much.
+    * A league that pays for an individual defender's stats (``idp_*``) pays them to
+      everyone who has them, a running back's tackle too, and a result's ``pts_std`` has
+      none of them (every week of 2025)."""
+    if row.category == "proj":
+        return 0.0
+    stats = row.stats
+    return STANDARD[_UNPAID_ALLOWED] * stats.get(_UNPAID_ALLOWED, 0.0) + math.fsum(
+        table[key] * amount
+        for key, amount in stats.items()
+        if key.startswith("idp_") and key in table
+    )
 
 
 def _points(

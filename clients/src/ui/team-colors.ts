@@ -93,3 +93,34 @@ const WASH: Readonly<Record<string, string>> = {
 export function teamWash(team: string | null): string {
   return WASH[(team ?? "").toUpperCase()] ?? teamColor(team).fill;
 }
+
+/** The darkest teams, and how much of the page's text color a bar of theirs takes on, in
+ * percent: enough to stand out from a dark card. On a light one they already do. */
+const LIFT: Readonly<Record<string, number>> = {
+  ARI: 22,
+  ATL: 21,
+  BAL: 22,
+  BUF: 32,
+  DAL: 17,
+  GB: 10,
+  HOU: 21,
+  IND: 11,
+  JAX: 13,
+  LAR: 17,
+  MIN: 17,
+  NE: 12,
+  NYG: 19,
+  PHI: 6,
+  SF: 28,
+  TB: 21,
+  WAS: 26,
+};
+const LIFT_NONE = 20;
+
+/** The team's color for a bar on a card, 3:1 or better against it on both page colors, as
+ * its two parts: the color, and how much of the text color goes in. */
+export function teamBar(team: string | null): { readonly fill: string; readonly lift: number } {
+  const key = (team ?? "").toUpperCase();
+  const known = Object.hasOwn(FILL, ALIAS[key] ?? key);
+  return { fill: teamWash(team), lift: known ? (LIFT[ALIAS[key] ?? key] ?? 0) : LIFT_NONE };
+}

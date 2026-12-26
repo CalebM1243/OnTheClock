@@ -1,0 +1,493 @@
+"""One player as the page's player view shows him: everything the server already knows
+about him in one league. Read-only, and no new advice: the numbers ahead are the Waivers
+page's (:mod:`ontheclock.waivers.swap`), the numbers behind are games that were played
+(:mod:`ontheclock.waivers.player_games`).
+
+* ``GET /api/v1/sleeper/leagues/{league_id}/players/{player_id}?user=``
+* ``GET /api/v1/espn/leagues/{league_id}/players/{player_id}``
+
+The parts stand alone: out of season there are no numbers ahead (``closed`` says why) but
+the games are still there, and a season that can't be read leaves the rest as it is."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import math
+from collections.abc import Awaitable, Callable, Mapping
+from dataclasses import dataclass, field
+from datetime import datetime
+from typing import Annotated, Any, Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Path, Request
+from pydantic import Field
+
+from ontheclock.adapters.errors import AdapterError
+from ontheclock.adapters.espn.mapping import defense_team
+from ontheclock.adapters.sleeper.seasons import obj
+from ontheclock.api.lineup import OMITTED, PlayerGameOut, game_out, shown_clocks
+from ontheclock.api.listed import listed_players
+from ontheclock.api.security import limit_client, require_token
+from ontheclock.api.swap import (
+    PlayerAnswer,
+    SleeperLeagueId,
+    SleeperUser,
+    _espn,
+    _sleeper,
+    get_swap_reads,
+)
+from ontheclock.api.waivers import (
+    EspnLeagueId,
+    Lines,
+    current_league,
+    get_waivers,
+    league_place,
+    shown_of,
+)
+from ontheclock.backtest.scoring import league_scoring
+from ontheclock.domain.models import DomainModel
+from ontheclock.features import STAND_IN, feature_on
+from ontheclock.inseason.seasons import finite_numbers
+from ontheclock.league_copies import Kind, restored
+from ontheclock.lineups.live import share_left
+from ontheclock.waivers.espn_form import league_scoring_of
+from ontheclock.waivers.espn_news import sleeper_id
+from ontheclock.waivers.espn_store import Kept
+from ontheclock.waivers.live import LivePlayer
+from ontheclock.waivers.matchup import WeekLines
+from ontheclock.waivers.player_games import (
+    PlayedWeek,
+    SeasonLine,
+    club_in,
+    opponent_of,
+    opponents_in,
+    played_weeks,
+    season_line,
+)
+from ontheclock.waivers.service import MAX_WEEK, WaiverService
+from ontheclock.waivers.stats import SeasonStats
+from ontheclock.waivers.swap import Context, look
+from ontheclock.waivers.swap_sleeper import SwapReads
+
+_log = logging.getLogger(__name__)
+
+router = APIRouter(
+    prefix="/api/v1",
+    tags=["waivers"],
+    dependencies=[Depends(require_token), Depends(limit_client)],
+)
+
+PlayerId = Annotated[str, Path(pattern=r"^-?[A-Za-z0-9]{1,20}$")]
+
+
+class PlayerGame(DomainModel):
+    week: int
+    points: float | None
+    """``None``: no points that week (a bye, or he didn't play)."""
+    bye: bool
+
+
+class PlayerSeason(DomainModel):
+    games: int
+    points: float
+    per_game: float
+    rank: int
+    """His place among his position's players by points so far."""
+    ranked: int
+
+
+class PlayerUnrated(DomainModel):
+    """A player on a roster whom our numbers leave out, as Sleeper's player list has him."""
+
+    position: str | None
+    team: str | None
+
+
+class PlayerMatchup(DomainModel):
+    """His team's game this week."""
+
+    opponent: str | None
+    home: bool
+    kickoff: datetime
+    started: bool
+    over: bool = False
+    """The game is over by the clock."""
+    scored: float | None = None
+    """What he has scored in it, in the league's scoring; ``None``: not started, or not
+    known (nobody in the league has him, or the scores were read before kickoff)."""
+    scored_at: datetime | None = None
+    """When ``scored`` was read, if his game was still on then (ESPN: the last visit);
+    ``None``: just now, or his final score."""
+    game: PlayerGameOut | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    """Once it has started, and only while the score could be read just now."""
+
+
+class PlayerView(DomainModel):
+    player_id: str
+    status: Literal["yours", "free", "taken"] | None
+    """``None``: not known, because the league has no week to advise now."""
+    owner: str | None
+    """The team that has him, by the name its manager gave it."""
+    ahead: PlayerAnswer | None
+    """What he is expected to score, as the Waivers page counts it; ``None`` out of season
+    or when this week's numbers leave him out."""
+    rest_points: float | None
+    """Expected points over every week after this one that the league still plays."""
+    rest_weeks: int
+    """How many weeks that is."""
+    closed: str | None
+    """Why there are no numbers ahead, in the words the other pages use."""
+    body_part: str | None
+    """What he hurt, when the injury report says."""
+    bye_week: int | None
+    matchup: PlayerMatchup | None
+    """``None`` on a bye, or when the schedule can't be read."""
+    games: list[PlayerGame]
+    """This season's weeks so far, week 1 first; empty when they can't be read."""
+    season: PlayerSeason | None
+    unrated: PlayerUnrated | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    """Set for a rostered player we have no numbers for at all (a defender, say)."""
+    opponents: dict[int, str] = Field(default_factory=dict)
+    """By week, played or ahead, who his team of that week plays: "vs KC" at home, "@ BUF"
+    away. A week is left out on a bye, when the schedule can't be read, or when he changed
+    clubs around it and nothing says which one he was with."""
+
+
+AVERAGED_SOURCE = "average of Sleeper's and ESPN's projections"
+
+Scored = Callable[[int], Awaitable[tuple[float | None, datetime | None]]]
+"""A player's points in a week, and when they were read (``None``: just now)."""
+
+
+@dataclass(frozen=True)
+class _Past:
+    games: tuple[PlayedWeek, ...] = ()
+    line: SeasonLine | None = None
+    team: str | None = None
+    clubs: Mapping[int, str | None] = field(default_factory=dict)
+    """By week behind us, the team he belonged to then."""
+
+
+def _past(stats: SeasonStats | None, key: str | None, club_now: str | None = None) -> _Past:
+    if stats is None or key is None:
+        return _Past()
+    games = played_weeks(stats, key)
+    team = stats.team_before(key, stats.weeks + 1)
+    if all(g.points is None for g in games):
+        return _Past(team=team)  # nothing to draw: seventeen empty weeks say nothing
+    clubs = {g.week: club_in(stats, key, g.week, club_now) for g in games if not g.bye}
+    return _Past(games, season_line(stats, key), team, clubs)
+
+
+def _club(context: Context | None, player_id: str) -> str | None:
+    known = None if context is None else context.players.get(player_id)
+    return None if known is None else known.team
+
+
+async def _or_closed(reading: Any) -> tuple[Context | None, str | None]:
+    """The league's context, or why it has none now (a 409's words). Other failures are
+    the page's to show."""
+    try:
+        return await reading, None
+    except HTTPException as exc:
+        if exc.status_code != 409:
+            raise
+        return None, str(exc.detail)
+
+
+async def _matchup(
+    games: WeekLines, team: str, now: datetime, scored: Scored, week: int
+) -> PlayerMatchup | None:
+    """His team's game, and once it has started what he has scored in it."""
+    game = games.games.get(team)
+    if game is None:
+        return None
+    found = PlayerMatchup(
+        opponent=opponent_of(games.games, team),
+        home=game.home,
+        kickoff=game.kickoff,
+        started=games.started(team, now),
+        over=share_left(game.kickoff, now) <= 0.0,
+    )
+    if not found.started:
+        return found
+    points, read_at = await scored(week)
+    if points is None or (read_at is not None and read_at <= game.kickoff):
+        return found
+    stopped = read_at is not None and share_left(game.kickoff, read_at) > 0.0
+    return found.model_copy(
+        update={"scored": round(points, 2), "scored_at": read_at if stopped else None}
+    )
+
+
+async def _view(
+    player_id: str,
+    context: Context | None,
+    closed: str | None,
+    past: _Past,
+    season: int | None,
+    lines: Any,
+    scored: Scored,
+) -> PlayerView:
+    known = None if context is None else context.players.get(player_id)
+    unrated = context is not None and known is None and not past.games and past.team is None
+    if unrated and context is not None and player_id not in context.mine | context.owners.keys():
+        raise HTTPException(status_code=404, detail="This league's numbers don't have him.")
+    status: Literal["yours", "free", "taken"] | None = None
+    owner = None
+    if context is not None:
+        owner = context.owners.get(player_id)
+        status = "yours" if player_id in context.mine else "free" if owner is None else "taken"
+    rest: list[float] = []
+    if context is not None and known is not None:
+        view = context.view
+        rest = [view.knowledge.outlook(player_id, w, view.week) for w in view.remaining[1:]]
+    team = past.team if known is None else known.team
+    matchup = None
+    if context is not None and season is not None and team is not None:
+        week = await lines.week(season, context.view.week)
+        if week is not None:
+            matchup = await _matchup(week, team, lines.now(), scored, context.view.week)
+    line = past.line
+    ahead = None if context is None or known is None else look(context, known)
+    # This week and later he is with the team he has now; before, with the one he played for.
+    clubs = {**past.clubs, **{w: team for w, _ in (() if ahead is None else ahead.weeks)}}
+    return PlayerView(
+        player_id=player_id,
+        status=status,
+        owner=owner,
+        ahead=None if context is None or ahead is None else PlayerAnswer.of(ahead, context.read_at),
+        rest_points=round(sum(rest), 1) if rest else None,
+        rest_weeks=len(rest),
+        closed=closed,
+        body_part=None if known is None or known.injury is None else known.body_part,
+        bye_week=None if known is None else known.bye_week,
+        matchup=matchup,
+        games=[
+            PlayerGame(
+                week=g.week, points=None if g.points is None else round(g.points, 1), bye=g.bye
+            )
+            for g in past.games
+        ],
+        season=None
+        if line is None
+        else PlayerSeason(
+            games=line.games,
+            points=round(line.points, 1),
+            per_game=round(line.points / line.games, 1),
+            rank=line.rank,
+            ranked=line.ranked,
+        ),
+        opponents={} if season is None else await opponents_in(lines, season, clubs),
+    )
+
+
+async def _with_game(
+    request: Request,
+    view: PlayerView,
+    context: Context | None,
+    season: int | None,
+    lines: Any,
+    read_at: datetime | None,
+) -> PlayerView:
+    """``view`` with the real score of his club's game, once it has started."""
+    matchup = view.matchup
+    if context is None or season is None or matchup is None or not matchup.started:
+        return view
+    clocks = await shown_clocks(request, season, context.view.week, read_at, lines.now())
+    # A club has one game a week, so the one playing his opponent is his.
+    clock = next((c for c in clocks.values() if c.opponent == matchup.opponent), None)
+    found = matchup.model_copy(update={"game": game_out(clock, started=True)})
+    return view.model_copy(update={"matchup": found})
+
+
+# -------------------------------------------------------------------------- Sleeper
+
+
+async def _sleeper_stats(
+    service: WaiverService, league_id: str
+) -> tuple[int | None, SeasonStats | None]:
+    """The league's season, and its games so far in the league's scoring. An extra: any
+    failure leaves the games out. Only the season Sleeper's calendar is on: the store holds
+    one season, and asking for another would empty it for every other page."""
+    try:
+        league, state = (
+            obj(raw)
+            for raw in await asyncio.gather(
+                service.client.get_raw(f"/league/{league_id}"), service.client.get_raw_nfl_state()
+            )
+        )
+        season = str(league.get("season") or "")
+        if not season.isdecimal():
+            return None, None
+        if str(state.get("season")) != season or state.get("season_type") == "pre":
+            return int(season), None
+        week = state.get("week") if state.get("season_type") == "regular" else MAX_WEEK
+        if not isinstance(week, int) or not 1 <= week <= MAX_WEEK:
+            return int(season), None
+        scoring = finite_numbers(league.get("scoring_settings"))
+        table = league_scoring(
+            scoring.get("rec", 0.0), scoring.get("bonus_rec_te", 0.0), table=scoring
+        )
+        return int(season), await service.season_stats(season, week, table)
+    except (AdapterError, ValueError) as exc:
+        _log.warning("a player's games could not be read (%s)", type(exc).__name__)
+        return None, None
+
+
+@router.get(
+    "/sleeper/leagues/{league_id}/players/{player_id}",
+    response_model=PlayerView,
+    dependencies=[Depends(league_place)],
+)
+async def sleeper_player_view(
+    request: Request,
+    league_id: SleeperLeagueId,
+    player_id: PlayerId,
+    user: SleeperUser,
+    service: Annotated[WaiverService, Depends(get_waivers)],
+    lines: Lines,
+    reads: Annotated[SwapReads, Depends(get_swap_reads)],
+) -> PlayerView:
+    """One player in this league: who has him, what he has scored and what he is expected
+    to score."""
+    context, closed = await _or_closed(_sleeper(request, league_id, user, service, lines, reads))
+    season, stats = await _sleeper_stats(service, league_id)
+    past = await asyncio.to_thread(_past, stats, player_id, _club(context, player_id))
+
+    async def scored(week: int) -> tuple[float | None, datetime | None]:
+        # Sleeper scores the players somebody has: for a free one there is nothing to read.
+        if context is None or player_id not in context.mine | context.owners.keys():
+            return None, None
+        return await _sleeper_scored(service, league_id, week, player_id), None
+
+    listed = listed_players(request.app).get(player_id)
+    view = await _view(player_id, context, closed, past, season, lines, scored)
+    if (
+        context is not None
+        and player_id not in context.players
+        and view.season is None
+        and not view.games
+        and listed is not None
+    ):
+        where = None if listed.position is None else listed.position.value
+        view = view.model_copy(update={"unrated": PlayerUnrated(position=where, team=listed.team)})
+    view = await _with_game(request, view, context, season, lines, None)
+    if view.ahead is None or context is None:
+        return view
+    shown = await service.shown_numbers(
+        league_id, season, context.view.week, lines=lines, owner=feature_on(request, STAND_IN)
+    )
+    return view.model_copy(update={"ahead": _averaged(view.ahead, shown.get(player_id))})
+
+
+def _averaged(ahead: PlayerAnswer, known: LivePlayer | None) -> PlayerAnswer:
+    """``ahead`` with this week's number as the Lineup tab shows it, where that is the
+    average of two sites' (issue #1470). Later weeks are as they were."""
+    if known is None:
+        return ahead
+    shown = shown_of(known)
+    points = shown.projected if shown.counted is None else shown.counted
+    weeks = [
+        w.model_copy(update={"points": points}) if w.week == ahead.week else w for w in ahead.weeks
+    ]
+    return ahead.model_copy(update={"weeks": weeks, "this_week_source": AVERAGED_SOURCE})
+
+
+async def _sleeper_scored(
+    service: WaiverService, league_id: str, week: int, player_id: str
+) -> float | None:
+    """His points in the week's matchups, which the Lineup page reads too. An extra: any
+    failure leaves them out."""
+    try:
+        entries = await service.client.get_raw(f"/league/{league_id}/matchups/{week}")
+    except AdapterError as exc:
+        _log.warning("a player's points could not be read (%s)", type(exc).__name__)
+        return None
+    for entry in entries if isinstance(entries, list) else []:
+        listed = entry.get("players_points") if isinstance(entry, dict) else None
+        points = listed.get(player_id) if isinstance(listed, dict) else None
+        if isinstance(points, int | float) and math.isfinite(points):
+            return float(points)
+    return None
+
+
+# ----------------------------------------------------------------------------- ESPN
+
+
+async def _espn_past(
+    request: Request, service: WaiverService, kept: Kept, player_id: str, club_now: str | None
+) -> _Past:
+    """His games, from the same season stats as a Sleeper league's, scored by the ESPN
+    league's own rules. An extra: no sure match, no rules or no stats, and there are none."""
+    snapshot = kept.snapshot
+    scoring = None if snapshot is None else league_scoring_of(snapshot)
+    if snapshot is None or scoring is None:
+        return _Past()
+    player = next((p for p in snapshot.players if str(p.id) == player_id), None)
+    if player is None:
+        return _Past()
+    try:
+        # As in EspnForm: another season, or a week ahead of the NFL's, would empty the
+        # store the Sleeper pages use.
+        state = await service.nfl_week()
+        if state is None or state[0] != str(snapshot.season) or snapshot.period > state[1]:
+            return _Past()
+        key = defense_team(player.id)
+        if key is None:
+            advice = getattr(request.app.state, "advice", None)
+            index = None if advice is None else await advice.players.index()
+            key = None if index is None else sleeper_id(player, index)
+        if key is None:
+            return _Past()
+        stats = await service.season_stats(state[0], state[1], scoring)
+    except (AdapterError, ValueError) as exc:
+        _log.warning("an ESPN player's games could not be read (%s)", type(exc).__name__)
+        return _Past()
+    return await asyncio.to_thread(_past, stats, key, club_now)
+
+
+@router.get(
+    "/espn/leagues/{league_id}/players/{player_id}",
+    response_model=PlayerView,
+    dependencies=[restored(Kind.WAIVERS)],
+)
+async def espn_player_view(
+    request: Request,
+    league_id: EspnLeagueId,
+    player_id: PlayerId,
+    service: Annotated[WaiverService, Depends(get_waivers)],
+    lines: Lines,
+) -> PlayerView:
+    """As :func:`sleeper_player_view`, for a league the extension read on ESPN."""
+    context, closed = await _or_closed(_espn(request, league_id, lines))
+    try:
+        kept = await current_league(request, league_id, this_week_only=False)
+    except HTTPException as exc:
+        if exc.status_code != 409:
+            raise
+        kept = None  # the season is over and the read is gone: ``closed`` says so
+    club = _club(context, player_id)
+    past = _Past() if kept is None else await _espn_past(request, service, kept, player_id, club)
+
+    async def scored(week: int) -> tuple[float | None, datetime | None]:
+        return (None, None) if kept is None else (_espn_scored(kept, week, player_id), kept.read_at)
+
+    season = None if kept is None else kept.season
+    view = await _view(player_id, context, closed, past, season, lines, scored)
+    read_at = None if kept is None else kept.read_at
+    return await _with_game(request, view, context, season, lines, read_at)
+
+
+def _espn_scored(kept: Kept, week: int, player_id: str) -> float | None:
+    """His points as ESPN had them at the last visit, as the Lineup page counts them (none
+    listed is 0); ``None`` when that visit read no scores, or was for another week."""
+    snapshot = kept.snapshot
+    if snapshot is None or not snapshot.actuals or snapshot.period != week:
+        return None
+    player = next((p for p in snapshot.players if str(p.id) == player_id), None)
+    return None if player is None else player.actual or 0.0
