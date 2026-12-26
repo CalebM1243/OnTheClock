@@ -19,10 +19,15 @@ import type {
 import {
   ESPN_404,
   ESPN_EXPIRED,
+  CONNECT_YAHOO,
+  connectYahoo,
   LOAD_TIMEOUT_MS,
   notReady,
+  YAHOO_404,
   type LeagueFetch,
   type Platform,
+  yahooIsDown,
+  YAHOO_DOWN,
 } from "./load";
 
 /** The server gives up looking for ideas after 30 seconds; wait a little longer. */
@@ -62,15 +67,22 @@ async function call(
     async (answer, { secure, sent }) => {
       if (answer.status === 401 && !secure)
         return { kind: "problem", message: NEEDS_HTTPS } as const;
-      const json =
-        answer.status === 200 || answer.status === 422 || answer.status === 409
-          ? await answer.json().catch(() => null)
-          : null;
+      if (answer.status === CONNECT_YAHOO)
+        return connectYahoo(await answer.json().catch(() => null));
+      const json = [200, 409, 422, 503].includes(answer.status)
+        ? await answer.json().catch(() => null)
+        : null;
       return { status: answer.status, json, sent };
     },
   );
   return unanswered(got) ? noAnswerProblem(got) : got;
 }
+
+const NOT_FOUND: Record<Platform, string> = {
+  espn: ESPN_404,
+  sleeper: "That league, or your team in it, wasn't found.",
+  yahoo: YAHOO_404,
+};
 
 function failure(status: number, sent: string, json: unknown, platform: Platform): Problem {
   switch (status) {
@@ -79,7 +91,7 @@ function failure(status: number, sent: string, json: unknown, platform: Platform
     case 404:
       return {
         kind: "problem",
-        message: platform === "espn" ? ESPN_404 : "That league, or your team in it, wasn't found.",
+        message: NOT_FOUND[platform],
       };
     case 410:
       return { kind: "problem", message: ESPN_EXPIRED };
@@ -93,6 +105,7 @@ function failure(status: number, sent: string, json: unknown, platform: Platform
     case 429:
       return { kind: "problem", message: "Too many tries from here. Wait a minute." };
     default:
+      if (yahooIsDown(status, json)) return { kind: "problem", message: YAHOO_DOWN };
       return { kind: "problem", message: siteDown(status, detail(json)) ?? errorText(status) };
   }
 }

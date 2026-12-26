@@ -6,7 +6,9 @@
 import { kindIn, type Kind } from "../site/league-kind";
 import { ask, noAnswerProblem, unanswered } from "../core/ask";
 import type { HostCheckable } from "../core/host-answer";
-import { siteDown } from "../site/problem-words";
+import { siteDown, YAHOO_AGAIN, YAHOO_DOWN, YAHOO_FIRST } from "../site/problem-words";
+
+export { YAHOO_DOWN };
 import { BAD_ANSWER, NEEDS_HTTPS, UNREACHABLE, errorText } from "../core/words";
 import type {
   EspnLeagueKept,
@@ -14,12 +16,14 @@ import type {
   SleeperUserLeague,
   TransactionCard,
   WaiverAdvice,
+  YahooLeagueListed,
+  YahooSetupOut,
 } from "../core/api.gen";
 import { keepEspnLeagues } from "../site/espn-names";
 import { playIn, type Play } from "./play";
 import { beforeWeekOne, noMatchupsSentence, seasonOverOf, seasonOverSentence } from "./season-over";
 
-import { leagueIdFromInput, seenMark, validUsername } from "./choice";
+import { leagueIdFromInput, seenMark, validUsername, YAHOO_LEAGUE } from "./choice";
 import { advicePath, ESPN_LEAGUES, formatPath } from "./paths";
 
 export * from "./choice";
@@ -137,7 +141,11 @@ export async function request<R>(
     timeoutMs,
     async (answer, { secure, sent }): Promise<R | Failure> => {
       const loaded =
-        answer.status === 503 ? await named(answer, sent, read) : await read(answer, sent);
+        answer.status === CONNECT_YAHOO
+          ? connectYahoo(await answer.json().catch(() => null))
+          : answer.status === 503
+            ? await named(answer, sent, read)
+            : await read(answer, sent);
       return isNeedsKey(loaded) && !secure ? { kind: "problem", message: NEEDS_HTTPS } : loaded;
     },
   );
@@ -152,6 +160,7 @@ async function named<R>(
   read: (answer: Answer, sentToken: string) => Promise<R | Failure>,
 ): Promise<R | Failure> {
   const json: unknown = await answer.json().catch(() => null); // once: a body reads only once
+  if (yahooIsDown(503, json)) return { kind: "problem", message: YAHOO_DOWN, retry: true };
   const found = await read({ status: 503, json: () => Promise.resolve(json) }, sent);
   const said = siteDown(503, (json as { detail?: unknown } | null)?.detail);
   const failed = found as { kind?: string; message?: string };
@@ -602,13 +611,14 @@ export function saveChoice(
   store.setItem(SLEEPER_CHOICE_KEY, JSON.stringify(choice));
 }
 
-export type Platform = "sleeper" | "espn";
+export type Platform = "sleeper" | "espn" | "yahoo";
 /** The ESPN league picked last (the League and scouting pages share it). */
 export const ESPN_CHOICE_KEY = "ontheclock.league.espn.v1";
 export const PLATFORM_KEY = "ontheclock.league.platform.v1";
 
 export function loadPlatform(store: { getItem(key: string): string | null }): Platform {
-  return store.getItem(PLATFORM_KEY) === "espn" ? "espn" : "sleeper";
+  const kept = store.getItem(PLATFORM_KEY);
+  return kept === "espn" || kept === "yahoo" ? kept : "sleeper";
 }
 
 /** Whether this browser was ever told which site the league is on. */
@@ -737,4 +747,200 @@ export function looksLikeRivalries(body: unknown): body is RivalriesOut {
     typeof value.seasons === "number" &&
     typeof value.leftOut === "number"
   );
+}
+
+/** The status of a Yahoo page while the person's Yahoo account isn't connected, or no
+ * longer lets us read it (`backend/src/ontheclock/api/yahoo_season.py`). */
+export const CONNECT_YAHOO = 424;
+
+/** Its words: one of the two sentences the server has for it, never anything else. */
+export function connectYahoo(json: unknown): { kind: "problem"; message: string } {
+  const said = (json as { detail?: unknown } | null)?.detail;
+  return { kind: "problem", message: said === YAHOO_AGAIN ? YAHOO_AGAIN : YAHOO_FIRST };
+}
+
+/** Whether a 503 is Yahoo's doing: the server's sentence then starts with its name. */
+export function yahooIsDown(status: number, json: unknown): boolean {
+  const said = (json as { detail?: unknown } | null)?.detail;
+  return status === 503 && typeof said === "string" && said.startsWith("Yahoo ");
+}
+
+export const YAHOO_404 =
+  "That league wasn't found for your Yahoo account. Choose your league again.";
+
+/** What a page says when its league isn't there: `espn` differs from page to page. */
+export function notFoundText(platform: Platform, espn: string): string {
+  if (platform === "yahoo") return YAHOO_404;
+  return platform === "sleeper" ? SLEEPER_404 : espn;
+}
+
+/** A Yahoo league's advice, read by the server with the person's own Yahoo connection. */
+export function loadYahooAdvice(
+  fetchFn: LeagueFetch,
+  baseUrl: string,
+  token: string,
+  leagueId: string,
+  refresh = false,
+  timeoutMs = LOAD_TIMEOUT_MS,
+): Promise<Loaded> {
+  const path =
+    `/api/v1/yahoo/leagues/${encodeURIComponent(leagueId)}/waivers` +
+    (refresh ? "?refresh=true" : "");
+  return request(fetchFn, baseUrl, token, path, (a, t) => readAnswer(a, t, YAHOO_404), timeoutMs);
+}
+
+/** The advice of the league a tab shows, wherever that league is. */
+export function loadLeagueAdvice(
+  fetchFn: LeagueFetch,
+  baseUrl: string,
+  token: string,
+  league: {
+    readonly platform: Platform;
+    readonly leagueId: string;
+    readonly username: string | null;
+  },
+  refresh = false,
+): Promise<Loaded> {
+  const { platform, leagueId, username } = league;
+  if (platform === "yahoo") return loadYahooAdvice(fetchFn, baseUrl, token, leagueId, refresh);
+  return platform === "espn" || username === null
+    ? loadEspnAdvice(fetchFn, baseUrl, token, leagueId)
+    : loadAdvice(fetchFn, baseUrl, token, leagueId, username, LOAD_TIMEOUT_MS, refresh);
+}
+
+export type LoadedYahooLeagues =
+  { readonly kind: "ok"; readonly leagues: readonly YahooLeagueListed[] } | Failure;
+
+/** The football leagues of the connected Yahoo account. Never throws. */
+export function loadYahooLeagues(
+  fetchFn: LeagueFetch,
+  baseUrl: string,
+  token: string,
+  timeoutMs = LOAD_TIMEOUT_MS,
+): Promise<LoadedYahooLeagues> {
+  return request<LoadedYahooLeagues>(
+    fetchFn,
+    baseUrl,
+    token,
+    "/api/v1/yahoo/leagues",
+    async (answer, sent) => {
+      if (answer.status === 502 || answer.status === 503) {
+        return { kind: "problem", message: YAHOO_DOWN };
+      }
+      if (answer.status !== 200) return failure(answer.status, sent, YAHOO_OFF);
+      const body = await answer.json();
+      return Array.isArray(body) && body.every(looksLikeYahooLeague)
+        ? { kind: "ok", leagues: body }
+        : { kind: "problem", message: UNEXPECTED };
+    },
+    timeoutMs,
+  );
+}
+
+export type LoadedYahooSetup = { readonly kind: "ok"; readonly setup: YahooSetupOut } | Failure;
+
+/** A Yahoo league's facts for the draft prep pages. Never throws. */
+export function loadYahooSetup(
+  fetchFn: LeagueFetch,
+  baseUrl: string,
+  token: string,
+  leagueId: string,
+  timeoutMs = LOAD_TIMEOUT_MS,
+): Promise<LoadedYahooSetup> {
+  return request<LoadedYahooSetup>(
+    fetchFn,
+    baseUrl,
+    token,
+    `/api/v1/yahoo/leagues/${encodeURIComponent(leagueId)}/setup`,
+    async (answer, sent) => {
+      if (answer.status === CONNECT_YAHOO) {
+        return connectYahoo(await answer.json().catch(() => null));
+      }
+      if (answer.status === 502 || answer.status === 503) {
+        return { kind: "problem", message: YAHOO_DOWN };
+      }
+      if (answer.status !== 200) return failure(answer.status, sent, YAHOO_404);
+      const body = (await answer.json()) as Partial<YahooSetupOut> | null;
+      return typeof body?.league?.teams === "number" && Array.isArray(body.unread)
+        ? { kind: "ok", setup: body as YahooSetupOut }
+        : { kind: "problem", message: UNEXPECTED };
+    },
+    timeoutMs,
+  );
+}
+
+/** What our numbers leave out of a Yahoo league. */
+export interface YahooNotes {
+  /** The league's name, for a device that was only told its number. "" when not said. */
+  readonly name: string;
+  /** Rostered players nobody we know matches, by Yahoo's name for them. */
+  readonly unmatched: readonly string[];
+  /** How many of its scoring rules our numbers don't have. */
+  readonly scoringNotRead: number;
+}
+
+/** `null` when the server can't say. Never throws. */
+export async function loadYahooNotes(
+  fetchFn: LeagueFetch,
+  baseUrl: string,
+  token: string,
+  leagueId: string,
+  timeoutMs = LOAD_TIMEOUT_MS,
+): Promise<YahooNotes | null> {
+  const got = await request<{ kind: "ok"; notes: YahooNotes | null }>(
+    fetchFn,
+    baseUrl,
+    token,
+    `/api/v1/yahoo/leagues/${encodeURIComponent(leagueId)}/format`,
+    async (answer) => {
+      if (answer.status !== 200) return { kind: "ok", notes: null };
+      const body = (await answer.json()) as Record<string, unknown> | null;
+      const names = Array.isArray(body?.unmatched) ? body.unmatched : [];
+      const rules = body?.scoringNotRead;
+      return {
+        kind: "ok",
+        notes: {
+          name: typeof body?.name === "string" ? body.name.trim() : "",
+          unmatched: names.filter((name): name is string => typeof name === "string"),
+          scoringNotRead: typeof rules === "number" && rules > 0 ? rules : 0,
+        },
+      };
+    },
+    timeoutMs,
+  );
+  return got.kind === "ok" ? got.notes : null;
+}
+
+export const YAHOO_OFF = "Yahoo leagues aren't available here yet.";
+
+function looksLikeYahooLeague(value: unknown): value is YahooLeagueListed {
+  if (typeof value !== "object" || value === null) return false;
+  const league = value as Record<string, unknown>;
+  return (
+    typeof league.leagueId === "string" &&
+    YAHOO_LEAGUE.test(league.leagueId) &&
+    typeof league.name === "string"
+  );
+}
+
+/** Whether the account behind an access key may use Yahoo leagues. Someone signed in with
+ * Google is told by the page's one account check instead (`site/account-probe.ts`). */
+export async function yahooForKey(
+  fetchFn: LeagueFetch,
+  baseUrl: string,
+  token: string,
+): Promise<boolean> {
+  const got = await request<{ kind: "ok"; on: boolean }>(
+    fetchFn,
+    baseUrl,
+    token,
+    "/api/v1/yahoo/account",
+    async (answer) => {
+      const body =
+        answer.status === 200 ? ((await answer.json()) as { available?: unknown }) : null;
+      return { kind: "ok", on: body?.available === true };
+    },
+    LOAD_TIMEOUT_MS,
+  );
+  return got.kind === "ok" && got.on;
 }

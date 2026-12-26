@@ -5,7 +5,7 @@
  * on the title's row; on a phone they are a bar at the bottom of the screen (`SiteBar`),
  * with Account in Guide's place (Guide moves to the footer).
  */
-import type { JSX } from "preact";
+import type { ComponentChildren, JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
 import { browserStore } from "../site/browser-store";
@@ -290,8 +290,11 @@ function useFold() {
 export function SiteFooter({
   current,
   from,
+  lead,
 }: {
   readonly current?: string;
+  /** What the footer opens with: where a page's data is from, if its source asks for that. */
+  readonly lead?: ComponentChildren;
   /** Where "Report a problem" says it was written from: a name from the fixed list. Left
    * out, it comes from the page's folder (never its address after the folder). */
   readonly from?: ProblemFrom;
@@ -309,6 +312,7 @@ export function SiteFooter({
         data-open={fold.open || undefined}
         aria-label="More Handcuff pages"
       >
+        {lead ? <p class="ot-sitefoot-lead">{lead}</p> : null}
         <div class="ot-theme-foot">
           <ThemeSwitch idPrefix="foot" />
         </div>

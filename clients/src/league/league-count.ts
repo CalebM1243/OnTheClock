@@ -27,7 +27,7 @@ interface Count {
   readonly sites?: Readonly<Partial<Record<Platform, number>>>;
 }
 
-function readCount(store: TextStore): Count | null {
+export function readCount(store: TextStore): Count | null {
   try {
     const kept = JSON.parse(store.getItem(COUNT_KEY) ?? "null") as Partial<
       Record<keyof Count, unknown>
@@ -77,6 +77,14 @@ export function sawList(store: TextStore, site: Platform, playing: number, now: 
 export function countAgain(store: TextStore): void {
   const kept = readCount(store);
   if (kept !== null) writeCount(store, { ...kept, at: 0 });
+}
+
+/** A site was disconnected: its leagues no longer count, and the rest is counted again. */
+export function countWithout(store: TextStore, site: Platform): void {
+  const kept = readCount(store);
+  if (kept === null) return;
+  const { [site]: gone = 0, ...sites } = kept.sites ?? {};
+  writeCount(store, { n: Math.max(0, kept.n - gone), at: 0, sites });
 }
 
 /** The leagues being played; once none is, the finished ones, each with its end to look at.

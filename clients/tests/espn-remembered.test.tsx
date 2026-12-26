@@ -189,6 +189,7 @@ describe("after the read is dropped", () => {
         choice={null}
         onSleeper={() => undefined}
         onEspn={() => undefined}
+        onYahoo={() => undefined}
       />,
     );
 

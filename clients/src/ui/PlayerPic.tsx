@@ -12,7 +12,7 @@ import { useState } from "preact/hooks";
 import { teamColor } from "./team-colors";
 
 /** Which site the ids are from; "none" asks nobody for anything and shows only letters. */
-export type PicSource = "sleeper" | "espn" | "none";
+export type PicSource = "sleeper" | "espn" | "yahoo" | "none";
 /** s 28 px (dense tables), m 40 px (lists), l 64 px (the few players that lead a page). */
 export type PicSize = "s" | "m" | "l";
 

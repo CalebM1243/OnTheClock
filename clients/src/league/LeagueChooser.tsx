@@ -33,6 +33,7 @@ import {
   type LoadedUserLeagues,
   type Platform,
   rememberEspnLeagues,
+  yahooForKey,
 } from "./load";
 import { Icon } from "../site/Icon";
 import { KeyForm } from "../site/KeyForm";
@@ -41,10 +42,18 @@ import { TeamDisc } from "../site/TeamDisc";
 import { EspnSteps, NotRenewed } from "./EspnSteps";
 import { NoLeagueYet, NotNow } from "./StartFoot";
 import { usernameProblem } from "../core/username";
-import { noLeaguesYet, otherPlatform, whatWasPasted, type Problem } from "./pasted";
+import {
+  noLeaguesYet,
+  otherPlatform,
+  whatWasPasted,
+  YAHOO_PASTED_ON,
+  type Problem,
+} from "./pasted";
 import type { TabHistory } from "./tab-history";
 import { GetExtension } from "../ui/GetExtension";
 import { useAccountProbe } from "../site/account-probe";
+import { siteName } from "./choice";
+import { YahooChooser } from "./YahooChooser";
 import { TeamPick, type Picked } from "./TeamPick";
 
 export interface ChooserProps {
@@ -57,10 +66,11 @@ export interface ChooserProps {
   /** `tapped`: the person pressed that site's button, so the keyboard stays on it. Left out
    * when the page switches on its own. */
   readonly onPlatform: (platform: Platform, tapped?: boolean) => void;
-  /** The Sleeper league in use, if any. */
+  /** The Sleeper or Yahoo league in use, if any. */
   readonly choice: LeagueChoice | null;
   readonly onSleeper: (choice: LeagueChoice) => void;
   readonly onEspn: (leagueId: string, byItself?: boolean) => void;
+  readonly onYahoo: (league: { readonly leagueId: string; readonly name: string }) => void;
   /** A site's list of leagues came back, with this many still being played. `true`: the
    * page of all leagues opens instead, so nothing is to be listed or picked here. */
   readonly onListed?: (site: Platform, playing: number) => boolean;
@@ -77,16 +87,20 @@ export interface ChooserProps {
 const SITES = {
   sleeper: { name: "Sleeper", needs: "Just your username" },
   espn: { name: "ESPN", needs: "Set up once on a computer" },
+  yahoo: { name: "Yahoo", needs: "Connect your Yahoo account" },
 } as const;
 
-function Platforms(props: ChooserProps): JSX.Element {
+function Platforms(props: ChooserProps & { readonly yahoo: boolean }): JSX.Element {
+  // Yahoo only where it is switched on, or already chosen (its page then says what is wrong).
+  const yahoo = props.yahoo || props.platform === "yahoo";
+  const names: readonly Platform[] = yahoo ? ["sleeper", "espn", "yahoo"] : ["sleeper", "espn"];
   return (
     <div
       class={props.start === true ? "otl-sites" : "otl-platforms"}
       role="group"
       aria-label="Platform"
     >
-      {(["sleeper", "espn"] as const).map((name) => (
+      {names.map((name) => (
         <button
           key={name}
           type="button"
@@ -108,12 +122,38 @@ function Platforms(props: ChooserProps): JSX.Element {
   );
 }
 
+/** Whether this account may choose a Yahoo league (the server's `yahoo_leagues` switch). */
+function useYahooOn(props: ChooserProps): boolean {
+  const { serverUrl, fetch, token } = props;
+  const probe = useAccountProbe();
+  const [withKey, setWithKey] = useState(false);
+  useEffect(() => {
+    setWithKey(false);
+    if (token === "") return undefined;
+    let live = true;
+    void yahooForKey(fetch, serverUrl, token).then((on) => {
+      if (live) setWithKey(on);
+    });
+    return () => {
+      live = false;
+    };
+  }, [fetch, serverUrl, token]);
+  return probe?.yahoo === true || withKey;
+}
+
 /** The chooser: platform switch, then the platform's list. */
 export function LeagueChooser(props: ChooserProps): JSX.Element {
+  const yahoo = useYahooOn(props);
   return (
     <div class="otl-chooser">
-      <Platforms {...props} />
-      {props.platform === "sleeper" ? <SleeperChooser {...props} /> : <EspnChooser {...props} />}
+      <Platforms {...props} yahoo={yahoo} />
+      {props.platform === "sleeper" ? (
+        <SleeperChooser {...props} yahoo={yahoo} />
+      ) : props.platform === "yahoo" ? (
+        <YahooChooser {...props} current={props.choice?.leagueId ?? null} />
+      ) : (
+        <EspnChooser {...props} />
+      )}
     </div>
   );
 }
@@ -136,7 +176,7 @@ function teamsText(league: SleeperUserLeague): string {
 const pasteOpen = (checking: boolean, done: LoadedUserLeagues | null): boolean =>
   checking || (done?.kind !== "needs-key" && foundNone(done));
 
-function SleeperChooser(props: ChooserProps): JSX.Element {
+function SleeperChooser(props: ChooserProps & { readonly yahoo: boolean }): JSX.Element {
   const [user, setUser] = useState(props.choice?.username ?? props.savedUser ?? "");
   // People write their name as "@name"; Sleeper's names have no "@".
   const typed = (written: string): void => {
@@ -190,6 +230,7 @@ function SleeperChooser(props: ChooserProps): JSX.Element {
       )}
       {problem?.where === true && <WhereIsIt />}
       <PasteLeague
+        yahoo={props.yahoo}
         open={pasteOpen(checking, done)}
         link={link}
         onLink={setLink}
@@ -474,6 +515,7 @@ function PasteLeague(props: {
   readonly known: readonly SleeperUserLeague[];
   readonly onProblem: (problem: Problem | null) => void;
   readonly onSleeper: (choice: LeagueChoice) => void;
+  readonly yahoo: boolean;
 }): JSX.Element {
   const { link } = props;
   return (
@@ -485,10 +527,13 @@ function PasteLeague(props: {
           event.preventDefault();
           const leagueId = leagueIdFromInput(link);
           if (leagueId === null) {
+            const pasted = whatWasPasted(link);
             props.onProblem(
-              otherPlatform(whatWasPasted(link)) ?? {
-                message: "Paste a Sleeper league link or its number.",
-              },
+              props.yahoo && pasted === "yahoo"
+                ? YAHOO_PASTED_ON
+                : (otherPlatform(pasted) ?? {
+                    message: "Paste a Sleeper league link or its number.",
+                  }),
             );
           } else if (props.user.trim() === "") {
             props.onProblem(null);
@@ -898,9 +943,12 @@ export function LeagueBar(
   const { button, headpick } = useOpeners(props.open);
   useWarmList();
   const sleeper = platform === "sleeper";
-  const [title, where] = sleeper
-    ? sleeperWords(props.choice, props.storage)
-    : espnWords(espn, names, props.storage);
+  const [title, where] =
+    platform === "espn"
+      ? espnWords(espn, names, props.storage)
+      : sleeper
+        ? sleeperWords(props.choice, props.storage)
+        : [props.choice?.name ?? "Your league", siteName(platform)];
   return (
     <section class="otl-bar" aria-label="League">
       {props.onAll !== undefined && <Back to="All leagues" onBack={props.onAll} />}
@@ -921,10 +969,10 @@ export function LeagueBar(
         <div class="otl-bar-text">
           {props.children}
           {/* An ESPN league's name and season take two lines: room for them while they load. */}
-          <p style={!sleeper && espn === null ? { minHeight: "2lh" } : undefined}>
+          <p style={platform === "espn" && espn === null ? { minHeight: "2lh" } : undefined}>
             <strong>{title}</strong> <span>{where}</span>
           </p>
-          {espn !== null && !sleeper && (
+          {espn !== null && platform === "espn" && (
             <OldRead
               readAt={espn.readAt}
               now={props.now}

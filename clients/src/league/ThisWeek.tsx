@@ -29,7 +29,14 @@ import { keptLineupLine } from "./stale-lineup";
 import { Loading } from "./Loading";
 import { Freshness, Since, useLiveRead, type Fresh, type LiveRead } from "./keep-current";
 import { isOld } from "./age";
-import { ageText, loadAdvice, loadChoice, loadEspnAdvice, type Failure, type Loaded } from "./load";
+import {
+  chosenLeague,
+  ageText,
+  loadAdvice,
+  loadEspnAdvice,
+  type Failure,
+  type Loaded,
+} from "./load";
 import { ChanceContext } from "./chance-seen";
 import { coverTexts } from "./cover";
 import { BYE_HEADING, onBye } from "./playoff-week";
@@ -73,7 +80,7 @@ import { autoRefreshMs, lookAgainText, LockNote } from "./Waivers";
  * way the Lineup and Waivers tabs are: read again when the phone wakes and every few minutes. */
 export function useAnswers(props: TabProps, leagueId: string) {
   const { serverUrl, fetch, token, platform, storage, now } = props;
-  const username = platform === "sleeper" ? (loadChoice(storage)?.username ?? null) : null;
+  const username = chosenLeague(storage, platform)?.username ?? null;
   const key = [serverUrl, token, platform, leagueId, username ?? ""].join("\u0000");
   const whose = { storage, token, platform, leagueId, username };
   const lineup = useLiveRead<LoadedLineup>({
@@ -856,7 +863,7 @@ function keepCard(
       storage={storage}
       platform={platform}
       leagueId={leagueId}
-      username={platform === "sleeper" ? (loadChoice(storage)?.username ?? null) : null}
+      username={chosenLeague(storage, platform)?.username ?? null}
       withKey={token !== ""}
       now={props.now()}
     />
@@ -866,7 +873,7 @@ function keepCard(
 function WeekLoaded(props: TabProps & { readonly leagueId: string }): JSX.Element {
   const { lineup, advice, again } = useAnswers(props, props.leagueId);
   const { serverUrl, fetch, token, platform, storage, leagueId } = props;
-  const username = platform === "sleeper" ? (loadChoice(storage)?.username ?? null) : null;
+  const username = chosenLeague(storage, platform)?.username ?? null;
   const mine = lineup.loaded?.kind === "ok" ? lineup.loaded.lineup : null;
   const last = useLastWeek(
     { serverUrl, fetch, token, platform, leagueId, username: username ?? "" },

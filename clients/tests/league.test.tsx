@@ -864,7 +864,7 @@ describe("ESPN leagues", () => {
     expect(loadPlatform(store)).toBe("sleeper");
     store.setItem("ontheclock.league.platform.v1", "espn");
     expect(loadPlatform(store)).toBe("espn");
-    store.setItem("ontheclock.league.platform.v1", "yahoo");
+    store.setItem("ontheclock.league.platform.v1", "newsite");
     expect(loadPlatform(store)).toBe("sleeper");
   });
 });

@@ -67,6 +67,7 @@ function view(fetch: LeagueFetch, store = new Store()) {
       choice={null}
       onSleeper={onSleeper}
       onEspn={vi.fn()}
+      onYahoo={() => undefined}
       onUserTyped={onUserTyped}
       start
     />,

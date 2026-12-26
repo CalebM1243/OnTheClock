@@ -8,7 +8,7 @@ import type { Guillotine } from "../core/api.gen";
 import { ordinal } from "../core/format";
 import type { LineupRiskOut, LineupSurviveOut } from "../core/api.gen";
 
-export const SITES = { sleeper: "Sleeper", espn: "ESPN" } as const;
+export const SITES = { sleeper: "Sleeper", espn: "ESPN", yahoo: "Yahoo" } as const;
 export type Site = keyof typeof SITES;
 
 /** Scores closer than this are the same score. */
