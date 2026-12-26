@@ -136,6 +136,7 @@ interface Server {
   readonly format?: object;
   readonly odds?: PlayoffOdds | null;
   readonly card?: TransactionCard | null;
+  readonly story?: object;
   readonly detail?: string;
 }
 
@@ -144,6 +145,7 @@ function server(ask: Server): LeagueFetch {
     if (url.includes("/format")) return reply(200, ask.format);
     if (url.includes("/users/me/leagues")) return reply(200, []);
     if (url.includes("/playoff-odds")) return ask.odds ? reply(200, ask.odds) : reply(503);
+    if (url.includes("/story")) return ask.story ? reply(200, ask.story) : reply(503);
     if (url.includes("/transactions")) return ask.card ? reply(200, ask.card) : reply(503);
     return reply(409, { detail: ask.detail ?? "this league is not playing this season" });
   };
@@ -194,6 +196,28 @@ describe("a league whose season is over", () => {
     fireEvent.click(await screen.findByRole("button", { name: /Left on your bench/ }));
     await waitFor(() => expect(screen.queryByText("Missed the playoffs")).toBeNull());
     screen.getByRole("button", { name: "Off-season" });
+  });
+
+  it("says where you came in a guillotine league (#1618)", async () => {
+    const story = {
+      ...{ week: 17, finishedWeeks: [17], games: [], awards: [], table: [], nextGames: [] },
+      ...{ recap: { headline: "", chat: "", ai: "", games: [] }, guillotine: true, mine: 3 },
+      champion: { team: 10, name: "Night Shift", points: null },
+      finishes: [{ team: 3, name: "Casey's Crew", place: 6, of: 17, outWeek: 12 }],
+    };
+    open(
+      {
+        format: { ...over, guillotine: true },
+        card: { ...CARD, luck: null, mine: 3 },
+        story,
+      },
+      "2027-01-20",
+    );
+    await screen.findByText("You finished 6th of 17, out in week 12");
+    expect(screen.getByText("Night Shift").parentElement?.textContent).toBe(
+      "Night Shift is the last one standing.",
+    );
+    expect(screen.queryByText(/won the title/)).toBeNull();
   });
 
   it("still leads somewhere when neither answer comes", async () => {

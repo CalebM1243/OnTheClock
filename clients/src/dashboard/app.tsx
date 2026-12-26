@@ -12,6 +12,7 @@
  * device only.
  */
 import { useSiteTheme } from "../ui/useSiteTheme";
+import { isSeasonOn } from "../league/kickoff";
 import { type PlayerTag } from "../core/tags";
 import { useTags } from "./useTags";
 import type { ComponentChildren, JSX } from "preact";
@@ -261,9 +262,11 @@ function Who(props: {
 
 /** Where to go from here, under the form: the rest of the site is in the menu and footer. */
 function PageLinks(): JSX.Element {
+  // Before a draft and after a season there is no week to speak of (issue #1618).
+  const league = isSeasonOn(Date.now()) ? "Your league this week" : "Your league";
   return (
     <p class="otd-privacy">
-      <a href="/app/league/">Your league this week</a>
+      <a href="/app/league/">{league}</a>
       <a href="/app/board/">Get ready for a draft</a>
     </p>
   );

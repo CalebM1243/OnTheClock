@@ -1,6 +1,6 @@
 /** What a finished season comes to for one team: how it ended, its record, and the one
  * number each look-back page has for it. From answers those pages already read. */
-import type { PlayoffOdds, TransactionCard } from "../core/api.gen";
+import type { PlayoffOdds, TransactionCard, WeekStory } from "../core/api.gen";
 import { ordinal } from "../core/format";
 import { teamLabel } from "./names";
 import { roundText } from "./oddsChart";
@@ -89,6 +89,36 @@ export function mySeason(
     finish: odds !== null ? endOf(odds, team) : noPlayoffs ? placeOf(card, team) : null,
     ...numbersOf(card, team),
   };
+}
+
+/** Your guillotine league's end when nobody outlasted you. */
+export const LAST_STANDING = "You won it";
+
+/** A guillotine league's end, from its last week (issue #1618): there is no bracket, so the
+ * recap says who is the last one standing and where your team came. */
+export interface ChopEnd {
+  readonly champion: Champion | null;
+  readonly mine: { readonly team: number; readonly name: string; readonly finish: string } | null;
+}
+
+export function chopEnd(story: WeekStory): ChopEnd | null {
+  if (!story.guillotine) return null;
+  const champion = story.champion && { team: story.champion.team, name: story.champion.name };
+  const found = story.finishes.find((f) => f.team === story.mine);
+  if (found === undefined) return champion === null ? null : { champion, mine: null };
+  const finish =
+    found.outWeek === null
+      ? LAST_STANDING
+      : `You finished ${ordinal(found.place)} of ${found.of}, out in week ${found.outWeek}`;
+  const name = found.name || teamLabel(undefined, found.team);
+  return { champion, mine: { team: found.team, name, finish } };
+}
+
+/** The person's season with a guillotine league's own words for how it ended. */
+export function withChop(mine: MySeason | null, chop: ChopEnd | null): MySeason | null {
+  if (!chop?.mine) return mine;
+  const bare = { record: null, luck: null, bench: null, moves: null };
+  return { ...bare, ...mine, ...chop.mine };
 }
 
 /** What is worth doing until kickoff, most useful first. True whichever season's numbers

@@ -16,11 +16,15 @@ import { Loading } from "./Loading";
 import { loadChoice, loadTransactions } from "./load";
 import { MORE, type MoreId } from "./more-meta";
 import { loadPlayoffOdds } from "./oddsLoad";
+import { loadStory } from "./story-load";
 import { SEASON_OVER, useOffSeason } from "./off-season";
 import { noPlayoffsSentence } from "./season-over";
 import {
   championOf,
+  chopEnd,
+  withChop,
   type Champion,
+  type ChopEnd,
   mySeason,
   NEXT_THINGS,
   type MySeason,
@@ -76,6 +80,26 @@ function useSeason(props: OffSeasonProps): Answers {
     };
   }, [serverUrl, fetch, token, platform, leagueId]);
   return got;
+}
+
+/** How a guillotine league ended. `waiting` until the league's kind and its recap are in. */
+function useChop(props: OffSeasonProps): { chop: ChopEnd | null; waiting: boolean } {
+  const { serverUrl, fetch, token, platform, leagueId, storage } = props;
+  const guillotine = useGuillotine(props);
+  const [got, setGot] = useState<ChopEnd | null | undefined>(undefined);
+  useEffect(() => {
+    if (guillotine !== true || leagueId === null) return undefined;
+    let live = true;
+    const username = loadChoice(storage)?.username ?? "";
+    void loadStory(fetch, serverUrl, token, platform, leagueId, null, username).then((told) => {
+      if (live) setGot(told.kind === "ok" ? chopEnd(told.story) : null);
+    });
+    return () => {
+      live = false;
+    };
+  }, [guillotine, serverUrl, fetch, token, platform, leagueId]);
+  const waiting = guillotine === null || (guillotine && leagueId !== null && got === undefined);
+  return { chop: guillotine === true ? (got ?? null) : null, waiting };
 }
 
 /** One row of a list: an icon, what it is, one line about it, and its number when it has one. */
@@ -139,22 +163,29 @@ function OverTitle(): JSX.Element {
 }
 
 /** Who won, in a line under your own season. */
-function WonBy(props: { readonly champion: Champion | null; readonly mine: number | undefined }) {
+function WonBy(props: {
+  readonly champion: Champion | null;
+  readonly mine: number | undefined;
+  readonly guillotine: boolean;
+}) {
   const { champion } = props;
   if (champion === null || champion.team === props.mine) return null;
   return (
     <p class="otl-off-champion">
       <TeamDisc team={champion.team} name={champion.name} size="s" />
       <span>
-        <strong>{champion.name}</strong> won the title.
+        <strong>{champion.name}</strong>{" "}
+        {props.guillotine ? "is the last one standing." : "won the title."}
       </span>
     </p>
   );
 }
 
 /** How the season ended: your team and the champion. */
-function Ended(props: OffSeasonProps & { readonly answers: Answers }): JSX.Element {
-  const { answers, onOpenTab } = props;
+function Ended(
+  props: OffSeasonProps & { readonly answers: Answers; readonly chop: ChopEnd | null },
+): JSX.Element {
+  const { answers, chop, onOpenTab } = props;
   if (answers.reading) {
     return (
       <section class="ots-card otl-leadcard otl-off-lead otl-off-wait">
@@ -163,13 +194,13 @@ function Ended(props: OffSeasonProps & { readonly answers: Answers }): JSX.Eleme
       </section>
     );
   }
-  const mine = mySeason(answers.odds, answers.card, answers.noPlayoffs);
-  const champion = championOf(answers.odds);
+  const mine = withChop(mySeason(answers.odds, answers.card, answers.noPlayoffs), chop);
+  const champion = chop?.champion ?? championOf(answers.odds);
   return (
     <section class="ots-card otl-leadcard otl-off-lead" aria-labelledby="otl-draft-title">
       <OverTitle />
       {mine !== null && <Mine mine={mine} />}
-      <WonBy champion={champion} mine={mine?.team} />
+      <WonBy champion={champion} mine={mine?.team} guillotine={chop !== null} />
       {mine === null && champion === null && (
         <p class="otl-off-text">
           {props.message === SEASON_OVER ? "All its games are played." : props.message}
@@ -332,14 +363,15 @@ export function OffSeason(props: OffSeasonProps): JSX.Element {
   const { onOpenTab } = props;
   const answers = useSeason(props);
   const guillotine = useGuillotine(props);
-  // Which rows there are depends on both.
-  const reading = answers.reading || guillotine === null;
+  const { chop, waiting } = useChop(props);
+  // Which rows there are depends on both, and the ending on the recap.
+  const reading = answers.reading || waiting;
   useOffSeason(props);
   return (
     <>
       <style>{OFF_SEASON_CSS}</style>
       <div class="otl-page otl-off">
-        <Ended {...props} answers={answers} />
+        <Ended {...props} answers={{ ...answers, reading }} chop={chop} />
         <div class="otl-off-cols">
           {onOpenTab !== undefined &&
             (reading ? (
@@ -347,7 +379,7 @@ export function OffSeason(props: OffSeasonProps): JSX.Element {
             ) : (
               <LookBack
                 answers={answers}
-                guillotine={guillotine}
+                guillotine={guillotine === true}
                 whoLeft={props.platform !== "espn"}
                 onOpen={onOpenTab}
               />
