@@ -2754,6 +2754,7 @@ export interface WeekStory {
   readonly table: readonly StoryTeamLineOut[];
   readonly teamsLeft: number | null;
   readonly week: number;
+  readonly written: WrittenOut | null;
 }
 
 export interface WhatIfByeOut {
@@ -2819,4 +2820,23 @@ export interface WhatIfTradeOut {
   readonly picks?: number;
   readonly sides: readonly WhatIfSideOut[];
   readonly week: number;
+}
+
+export interface WrittenGameOut {
+  readonly game: number;
+  readonly headline: string;
+  readonly text: string;
+}
+
+/**
+ * Claude's version (docs/STORY.md). A part that is `None`, and a game not listed,
+ * is shown with the built-in sentences.
+ */
+export interface WrittenOut {
+  readonly chat: string | null;
+  readonly games: readonly WrittenGameOut[];
+  readonly headline: string | null;
+  readonly state: "none" | "writing" | "ready" | "failed" | "limit";
+  readonly style: "roast" | "friendly" | null;
+  readonly watch: string | null;
 }

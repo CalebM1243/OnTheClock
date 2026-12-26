@@ -15059,6 +15059,16 @@
      "week": {
       "title": "Week",
       "type": "integer"
+     },
+     "written": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/WrittenOut"
+       },
+       {
+        "type": "null"
+       }
+      ]
      }
     },
     "required": [
@@ -15347,6 +15357,108 @@
      "sides"
     ],
     "title": "WhatIfTradeOut",
+    "type": "object"
+   },
+   "WrittenGameOut": {
+    "additionalProperties": false,
+    "properties": {
+     "game": {
+      "title": "Game",
+      "type": "integer"
+     },
+     "headline": {
+      "title": "Headline",
+      "type": "string"
+     },
+     "text": {
+      "title": "Text",
+      "type": "string"
+     }
+    },
+    "required": [
+     "game",
+     "headline",
+     "text"
+    ],
+    "title": "WrittenGameOut",
+    "type": "object"
+   },
+   "WrittenOut": {
+    "additionalProperties": false,
+    "description": "Claude's version (docs/STORY.md). A part that is ``None``, and a game not listed,\nis shown with the built-in sentences.",
+    "properties": {
+     "chat": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Chat"
+     },
+     "games": {
+      "items": {
+       "$ref": "#/components/schemas/WrittenGameOut"
+      },
+      "title": "Games",
+      "type": "array"
+     },
+     "headline": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Headline"
+     },
+     "state": {
+      "enum": [
+       "none",
+       "writing",
+       "ready",
+       "failed",
+       "limit"
+      ],
+      "title": "State",
+      "type": "string"
+     },
+     "style": {
+      "anyOf": [
+       {
+        "enum": [
+         "roast",
+         "friendly"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Style"
+     },
+     "watch": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Watch"
+     }
+    },
+    "required": [
+     "state",
+     "style"
+    ],
+    "title": "WrittenOut",
     "type": "object"
    }
   }
@@ -17201,6 +17313,28 @@
         }
        ],
        "title": "Week"
+      }
+     },
+     {
+      "description": "Ask for Claude's version in this style",
+      "in": "query",
+      "name": "style",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "enum": [
+          "roast",
+          "friendly"
+         ],
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Ask for Claude's version in this style",
+       "title": "Style"
       }
      }
     ],
@@ -20007,6 +20141,28 @@
        ],
        "description": "Sleeper username, to find your team",
        "title": "User"
+      }
+     },
+     {
+      "description": "Ask for Claude's version in this style",
+      "in": "query",
+      "name": "style",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "enum": [
+          "roast",
+          "friendly"
+         ],
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Ask for Claude's version in this style",
+       "title": "Style"
       }
      }
     ],

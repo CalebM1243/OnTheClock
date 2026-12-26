@@ -101,6 +101,8 @@ KEPT.push("ontheclock.share.leave-out.v1");
 KEPT.push("ontheclock.turnsignal.v1");
 /** "Not now" on the keep-it-on-your-phone card is about the phone, not the league (#1192). */
 KEPT.push("ontheclock.add-to-phone.v1");
+/** Which voice the week recap is read in: about the page, not a league (#1106). */
+KEPT.push("ontheclock.recap-voice");
 
 function sources(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {

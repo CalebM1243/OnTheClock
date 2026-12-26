@@ -35,6 +35,7 @@ export const STORY_CSS = `${LEAD_CSS}
 .otw-copied { color: var(--ot-muted); font-size: var(--ot-text-sm); } .otw-copied:empty { display: none; }
 .otw-lead .otw-copy { margin-top: var(--ot-space-4); }
 .otl-more + .otw-copy { margin-top: var(--ot-space-3); }
+.otw-said { display: flex; flex-wrap: wrap; gap: var(--ot-space-3); align-items: center; }
 .otw-copy .otl-refresh { min-height: 44px; }
 .otw-copy .ots-cardshare-open { margin: 0; }
 .otw-copy { display: flex; flex-wrap: wrap; gap: var(--ot-space-3); align-items: center; }
