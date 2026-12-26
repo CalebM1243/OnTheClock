@@ -288,12 +288,17 @@ export function practiceFrom(
 }
 
 /** Where to go from here, under the form: the rest of the site is in the menu and footer. */
-function PageLinks(props: { readonly practice: string | null }): JSX.Element {
+function PageLinks(props: {
+  /** False once the card above has a button to the League page: "See your week" and a row
+   * to the same page under it said one thing twice (issue #1534). */
+  readonly league: boolean;
+  readonly practice: string | null;
+}): JSX.Element {
   // Before a draft and after a season there is no week to speak of (issue #1618).
   const league = isSeasonOn(Date.now()) ? "Your league this week" : "Your league";
   return (
     <p class="otd-privacy">
-      <a href="/app/league/">{league}</a>
+      {props.league ? <a href="/app/league/">{league}</a> : null}
       <a href="/app/board/">Get ready for a draft</a>
       {props.practice === null ? null : <a href={props.practice}>Practice a draft</a>}
     </p>
@@ -523,7 +528,7 @@ function Setup(props: SetupProps): JSX.Element {
         <Place at="foot" away={placed} quiet>
           {who}
         </Place>
-        <PageLinks practice={practiceFrom(night, props)} />
+        <PageLinks league={night.stage !== "after"} practice={practiceFrom(night, props)} />
       </form>
       <SiteFooter />
     </div>
