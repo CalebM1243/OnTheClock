@@ -8,6 +8,7 @@ import type { JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
 import type { OfferOut, TradeAnalysisOut, TradePlayerOut, TradeSideOut } from "../core/api.gen";
+import { headingOnceKept } from "../site/AgainButton";
 import { GoLink, type Go } from "./GoLink";
 import { siteName } from "./platform-link";
 import type { OffersState } from "./TradeOffers";
@@ -41,8 +42,10 @@ export function SendRow(props: {
   // Back from the league, saying so is the next step.
   const offered = canMark && back.returned && !worse;
   const weeks = Math.max(analysis.weeksCounted, 1);
-  const mark = (): void => {
-    offers.mark(
+  // The button goes once the mark is kept: the keyboard goes on from "Next".
+  const mark = (event: Event): void => {
+    const button = event.currentTarget as HTMLElement;
+    const kept = offers.mark(
       {
         teamId: them.teamId,
         label: them.label,
@@ -54,6 +57,7 @@ export function SendRow(props: {
       },
       "offered",
     );
+    headingOnceKept(button, kept, button.closest(".otl-send"));
   };
   return (
     <div class="otl-send">
