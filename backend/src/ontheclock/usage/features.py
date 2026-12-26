@@ -92,6 +92,7 @@ COUNTED: Mapping[tuple[str, str], Feature] = {
         Feature.PRACTICE,
         "POST /practice",
         "POST /practice/from-draft",
+        "POST /practice/from-try",
         "GET /practice/leagues/{league_id}",
         "GET /practice/{draft_id}",
         "GET /practice/{draft_id}/players",
@@ -153,6 +154,11 @@ _UPLOAD = "sent by the extension, which also does it by itself"
 
 NOT_COUNTED: Mapping[tuple[str, str], str] = {
     **_not(
+        "the try without an account: counted on its own (usage.note_try, #1188)",
+        "GET /try",
+        "GET /try/{pack}/{path}",
+    ),
+    **_not(
         _UPLOAD,
         "POST /sleeper/drafts/{draft_id}/feed",
         "POST /espn/feeds",
@@ -188,6 +194,8 @@ NOT_COUNTED: Mapping[tuple[str, str], str] = {
         "GET /access",
         "GET /account",
         "DELETE /account",
+        "GET /account/league",
+        "PUT /account/league",
         "GET /account/connections",
         "DELETE /account/connections/{connection_id}",
         "DELETE /espn/leagues/{league_id}/share",

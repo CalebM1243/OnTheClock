@@ -8,7 +8,7 @@ import { looksLikeBoth } from "../src/league/both-load";
 import { LeagueApp } from "../src/league/LeagueApp";
 import { savePlatform, type LeagueFetch } from "../src/league/load";
 import { browserTabHistory } from "../src/league/tab-history";
-import { benchRows, isLower, playOrder } from "../src/league/Versus";
+import { against, benchRows, furthest, isLower, playOrder } from "../src/league/Versus";
 
 afterEach(() => {
   cleanup();
@@ -163,6 +163,70 @@ it("benches of different length run on", () => {
   ]);
 });
 
+describe("who is above and below what we expected (#1606)", () => {
+  const playing = man("Chase Brown", { scored: 24, projected: 28.1, low: 25, before: 14 });
+  const final = man("Xavier Worthy", { scored: 6, projected: 6, low: 6, high: 6, before: 10.2 });
+  const missed = man("Sam Sat", { scored: 0, projected: 0, low: 0, high: 0, before: 9.4 });
+  const close = man("Cal Close", { scored: 11, projected: 11, low: 11, high: 11, before: 10 });
+
+  it("counts his projection as it stands against the one before his game", () => {
+    expect(against(playing)).toBe(14.1);
+    expect(against(final)).toBe(-4.2);
+    expect(against(missed)).toBe(-9.4);
+    expect(against(close)).toBeNull(); // within a point
+    expect(against(man("Not Yet"))).toBeNull(); // before kickoff, or an older answer
+  });
+
+  it("names only those at least 3 off, either one alone, or none", () => {
+    const seats = [
+      { slot: "RB", mine: final, theirs: playing },
+      { slot: "WR", mine: close, theirs: null },
+    ];
+    expect(furthest(seats)).toMatchObject({
+      above: { player: playing, off: 14.1, whose: "theirs" },
+      below: { player: final, off: -4.2, whose: "yours" },
+    });
+    const twoUp = [{ slot: "RB", mine: playing, theirs: close }];
+    expect(furthest(twoUp)).toMatchObject({ above: { off: 14.1 }, below: null });
+    expect(furthest([{ slot: "RB", mine: close, theirs: null }])).toEqual({
+      above: null,
+      below: null,
+    });
+  });
+
+  const seats = [{ slot: "RB", mine: final, theirs: playing }];
+  const top = (): string => document.querySelector(".otvs-stood")?.textContent ?? "";
+
+  it("signs each starter's figure and says who stood furthest over the table", async () => {
+    await open({ both: { seats } });
+    await see();
+    expect(top()).toBe(
+      "Most above what we expected: C. Brown, +14.1 (theirs). Most below: X. Worthy, −4.2 (yours).",
+    );
+    const [row] = cells();
+    expect(row?.[0]).toContain("6.0against what we expected: −4.2");
+    expect(row?.[2]).toContain("24.0against what we expected: +14.1");
+    // A best ball league's sides are its best ones: the same figures.
+    cleanup();
+    await open({ both: { seats, mine: { ...BOTH.mine, shown: "best" } } });
+    await see();
+    expect(top()).toContain("+14.1");
+  });
+
+  it("says nothing over the table of an older read", async () => {
+    await open({ both: { seats, current: false } });
+    await see();
+    expect(top()).toBe("");
+    expect(document.querySelectorAll(".otvs-off")).toHaveLength(2);
+  });
+
+  it("draws an answer kept from before the figure, with no figures", async () => {
+    await open();
+    await see();
+    expect(document.querySelector(".otvs-off, .otvs-stood")).toBeNull();
+  });
+});
+
 describe("both lineups on the League page", () => {
   it("shows a row a slot, an empty one as Empty, and gives no advice", async () => {
     const asked = await open();
@@ -177,7 +241,7 @@ describe("both lineups on the League page", () => {
     expect(screen.getByText("Your set lineup")).toBeTruthy();
     expect(screen.queryByText(/isn't your best/)).toBeNull();
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Both lineups");
-    expect(document.title).toContain("Both lineups");
+    expect(document.title).toBe("Both lineups · League · Handcuff");
     expect(asked.filter((url) => url.includes("/lineup/matchup"))).toHaveLength(1);
   });
 

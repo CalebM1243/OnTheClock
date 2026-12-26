@@ -4650,6 +4650,42 @@
     "title": "LastWeekAnswer",
     "type": "object"
    },
+   "LeagueChoice": {
+    "additionalProperties": false,
+    "properties": {
+     "leagueId": {
+      "maxLength": 25,
+      "title": "Leagueid",
+      "type": "string"
+     },
+     "platform": {
+      "enum": [
+       "sleeper",
+       "espn"
+      ],
+      "title": "Platform",
+      "type": "string"
+     },
+     "username": {
+      "anyOf": [
+       {
+        "maxLength": 40,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Username"
+     }
+    },
+    "required": [
+     "platform",
+     "leagueId"
+    ],
+    "title": "LeagueChoice",
+    "type": "object"
+   },
    "LeagueFormat": {
     "additionalProperties": false,
     "description": "The calculator's league format, as read (same fields as the page's form).",
@@ -5728,6 +5764,18 @@
    "LineupPlayerOut": {
     "additionalProperties": false,
     "properties": {
+     "before": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Before",
+      "x-omitted": true
+     },
      "counted": {
       "anyOf": [
        {
@@ -9627,6 +9675,50 @@
      "teams"
     ],
     "title": "SaidPresence",
+    "type": "object"
+   },
+   "SavedLeagueOut": {
+    "additionalProperties": false,
+    "properties": {
+     "leagueId": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Leagueid"
+     },
+     "platform": {
+      "anyOf": [
+       {
+        "enum": [
+         "sleeper",
+         "espn"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Platform"
+     },
+     "username": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Username"
+     }
+    },
+    "title": "SavedLeagueOut",
     "type": "object"
    },
    "SayPresence": {
@@ -14473,6 +14565,61 @@
     ]
    }
   },
+  "/api/v1/account/league": {
+   "get": {
+    "description": "The league this account follows, as last chosen on any of its devices.",
+    "operationId": "saved_league_api_v1_account_league_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SavedLeagueOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Saved League",
+    "tags": [
+     "account"
+    ]
+   },
+   "put": {
+    "description": "Keep the league chosen on this device, for the account's other devices.",
+    "operationId": "save_league_api_v1_account_league_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/LeagueChoice"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Save League",
+    "tags": [
+     "account"
+    ]
+   }
+  },
   "/api/v1/alerts": {
    "get": {
     "operationId": "alerts_status_api_v1_alerts_get",
@@ -16694,6 +16841,28 @@
      }
     },
     "summary": "Practice From Draft",
+    "tags": [
+     "practice"
+    ]
+   }
+  },
+  "/api/v1/practice/from-try": {
+   "post": {
+    "description": "Go on with the draft tried at ``/app/try/``: a practice draft with the pack's own\npicks on its board, at the person's fifth turn. The picks come from the server's\npack, never from the browser.",
+    "operationId": "practice_from_try_api_v1_practice_from_try_post",
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PracticeState"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Practice From Try",
     "tags": [
      "practice"
     ]
@@ -19094,6 +19263,66 @@
     "summary": "Strategies",
     "tags": [
      "stats"
+    ]
+   }
+  },
+  "/api/v1/try": {
+   "get": {
+    "description": "The newest pack's id, how old its numbers are and its first board.",
+    "operationId": "first_api_v1_try_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response"
+     }
+    },
+    "summary": "First",
+    "tags": [
+     "try"
+    ]
+   }
+  },
+  "/api/v1/try/{pack}/{path}": {
+   "get": {
+    "description": "The board or the ending at ``path`` (1 to 4 of the digits 0 to 3).",
+    "operationId": "answer_api_v1_try__pack___path__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "pack",
+      "required": true,
+      "schema": {
+       "title": "Pack",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "path",
+      "required": true,
+      "schema": {
+       "title": "Path",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Answer",
+    "tags": [
+     "try"
     ]
    }
   },

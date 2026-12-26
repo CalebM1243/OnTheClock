@@ -50,12 +50,13 @@ export interface ChooserProps {
   readonly token: string;
   readonly onKey: (key: string) => void;
   readonly platform: Platform;
-  /** `tapped`: the person pressed that site's button, so the keyboard stays on it. */
+  /** `tapped`: the person pressed that site's button, so the keyboard stays on it. Left out
+   * when the page switches on its own. */
   readonly onPlatform: (platform: Platform, tapped?: boolean) => void;
   /** The Sleeper league in use, if any. */
   readonly choice: LeagueChoice | null;
   readonly onSleeper: (choice: LeagueChoice) => void;
-  readonly onEspn: (leagueId: string) => void;
+  readonly onEspn: (leagueId: string, byItself?: boolean) => void;
   /** A site's list of leagues came back, with this many still being played. `true`: the
    * page of all leagues opens instead, so nothing is to be listed or picked here. */
   readonly onListed?: (site: Platform, playing: number) => boolean;
@@ -580,7 +581,7 @@ function EspnChooser(props: ChooserProps): JSX.Element {
       rememberEspnLeagues(storage, result, token);
       if (result.kind === "ok" && opensAllEspn(props, result.leagues)) return;
       const [only, second] = start && result.kind === "ok" ? result.leagues : [];
-      if (only !== undefined && second === undefined) props.onEspn(only.leagueId);
+      if (only !== undefined && second === undefined) props.onEspn(only.leagueId, true);
       else setLeagues(result);
     });
     return () => {

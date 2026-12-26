@@ -417,3 +417,53 @@ describe("a seat found by the page is looked for again when the draft is opened"
     expect(clients).toHaveLength(1);
   });
 });
+
+const OTHER = "2000000000000000009";
+
+/** The demo's messages, for a board of `DRAFT` in league `leagueId`. */
+function boardOf(leagueId: string, options = {}) {
+  return demoMessages(demo(options)).map((message) => {
+    if (message.type !== "live") return message;
+    const { snapshot } = message;
+    const context = { ...snapshot.context, draftId: DRAFT, leagueId };
+    return { ...message, snapshot: { ...snapshot, context } };
+  });
+}
+
+function hear(client: Client, messages: ReturnType<typeof boardOf>): Promise<void> {
+  return act(() => {
+    client.options.onStatus({ phase: "open" });
+    for (const message of messages) client.options.onMessage(message);
+    return Promise.resolve();
+  });
+}
+
+describe("a draft of another league than the one chosen (#1573)", () => {
+  // The League page's row opens it by its address: nothing says which league it is but
+  // the board.
+  const byLeague: ReadLeague = (leagueId) =>
+    Promise.resolve(leagueId === OTHER ? read(6) : read(2, "1234"));
+
+  it("knows the team from the draft's own league, and keeps the chosen one", async () => {
+    const readLeague = vi.fn(byLeague);
+    const { store, last } = show(readLeague, { store: withToken() });
+    await hear(last(), boardOf(OTHER, { slot: null }));
+    await waitFor(() => expect(store.saved.slots).toEqual({ [DRAFT]: 6 }));
+    expect(readLeague).toHaveBeenCalledWith(OTHER, TOKEN, USER);
+    expect(screen.queryByText("Which team is yours?")).toBeNull();
+    // The league chosen on the League page is only ever read, never replaced.
+    expect(readLeague.mock.calls.map((c) => c[0])).toEqual([LEAGUE, OTHER]);
+  });
+
+  it("looks the team up again after a reload", async () => {
+    const first = show(byLeague, { store: withToken() });
+    await hear(first.last(), boardOf(OTHER, { slot: null }));
+    await waitFor(() => expect(first.store.saved.slots).toEqual({ [DRAFT]: 6 }));
+    cleanup();
+    const readLeague = vi.fn(byLeague);
+    const again = show(readLeague, { store: first.store });
+    await hear(again.last(), boardOf(OTHER));
+    await waitFor(() => expect(readLeague).toHaveBeenCalledWith(OTHER, TOKEN, USER));
+    expect(again.store.saved.slots).toEqual({ [DRAFT]: 6 });
+  });
+});

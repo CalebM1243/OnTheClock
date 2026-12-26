@@ -13,6 +13,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { SCREENS, splashName } from "./app-head-plugin.mjs";
 import { encodePng } from "./png.mjs";
 
 export const ICON_SIZES = [16, 32, 48, 128];
@@ -23,6 +24,10 @@ export const AMBER = [0xff, 0xb2, 0x24];
 export const CREAM = [0xf6, 0xf1, 0xe6];
 /** The tile behind the mark: the app's page color in dark mode (site/tokens.ts). */
 export const DARK = [0x1a, 0x12, 0x10];
+/** The app's page color in dark mode (site/tokens.ts): what shows while the app opens. */
+export const PAGE = [0x1a, 0x12, 0x10];
+export const MASKABLE_SIZE = 512;
+export const BADGE_SIZE = 96;
 
 /** Transparent space around the artwork, in pixels, at each size. */
 export function paddingFor(size) {
@@ -150,23 +155,55 @@ function drawMark(size) {
     return pixels;
 }
 
-/** The home-screen icon at `size`: the mark at 70% on the panel's dark square, edge to
- * edge (a phone rounds the square itself). */
-export function appIconPng(size) {
-    const art = Math.round(size * 0.7);
-    const mark = drawMark(art);
-    const pad = Math.floor((size - art) / 2);
-    const pixels = Buffer.alloc(size * size * 4);
-    for (let at = 0; at < pixels.length; at += 4) pixels.set([...DARK, 255], at);
+/** RGBA pixels of a `width` x `height` field of `back`, the mark `art` pixels wide in
+ * its middle. */
+function onField(width, height, back, mark, art) {
+    const pixels = Buffer.alloc(width * height * 4);
+    pixels.fill(Buffer.from([...back, 255]));
+    const left = Math.floor((width - art) / 2);
+    const top = Math.floor((height - art) / 2);
     for (let y = 0; y < art; y += 1)
         for (let x = 0; x < art; x += 1) {
             const from = (y * art + x) * 4;
-            const to = ((y + pad) * size + x + pad) * 4;
+            const to = ((y + top) * width + x + left) * 4;
             const alpha = mark[from + 3] / 255;
             for (let c = 0; c < 3; c += 1)
-                pixels[to + c] = Math.round(mark[from + c] * alpha + DARK[c] * (1 - alpha));
+                pixels[to + c] = Math.round(mark[from + c] * alpha + back[c] * (1 - alpha));
         }
-    return encodePng(size, size, pixels);
+    return pixels;
+}
+
+/** The home-screen icon at `size`: the mark at 70% on the logo's dark square, edge to
+ * edge (a phone rounds the square itself). */
+export function appIconPng(size, share = 0.7) {
+    const art = Math.round(size * share);
+    return encodePng(size, size, onField(size, size, DARK, drawMark(art), art));
+}
+
+/** Android cuts a "maskable" icon to its own shape, keeping only the middle circle (80%
+ * of the width): the mark is 88% of its usual size, so all of it is inside. */
+export function maskableIconPng() {
+    return appIconPng(MASKABLE_SIZE, 0.7 * 0.88);
+}
+
+/** The small icon in Android's status bar: the mark's shape in white on nothing (Android
+ * reads only which pixels are there). */
+export function badgePng() {
+    const pixels = drawMark(BADGE_SIZE);
+    for (let at = 0; at < pixels.length; at += 4)
+        if (pixels[at + 3] > 0) pixels.fill(255, at, at + 3);
+    return encodePng(BADGE_SIZE, BADGE_SIZE, pixels);
+}
+
+const marks = new Map();
+
+/** The picture an iPhone shows while the app opens: the mark, 96 points wide, in the
+ * middle of the page color. No words. */
+export function splashPng([width, height, ratio]) {
+    const art = 96 * ratio;
+    if (!marks.has(art)) marks.set(art, drawMark(art));
+    const [w, h] = [width * ratio, height * ratio];
+    return encodePng(w, h, onField(w, h, PAGE, marks.get(art), art));
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
@@ -182,4 +219,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         writeFileSync(join(app, `icon-${size}.png`), appIconPng(size));
         console.log(`wrote app icon-${size}.png`);
     }
+    writeFileSync(join(app, `icon-maskable-${MASKABLE_SIZE}.png`), maskableIconPng());
+    writeFileSync(join(app, `badge-${BADGE_SIZE}.png`), badgePng());
+    const site = fileURLToPath(new URL("../src/dashboard/public/", import.meta.url));
+    mkdirSync(join(site, "splash"), { recursive: true });
+    for (const screen of SCREENS) writeFileSync(join(site, splashName(screen)), splashPng(screen));
+    console.log(`wrote the maskable icon, the badge and ${SCREENS.length} opening pictures`);
 }

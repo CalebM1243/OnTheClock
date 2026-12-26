@@ -34,6 +34,7 @@ import {
   type PracticeState,
 } from "./load";
 import { DraftPlayers } from "../player/draft-players";
+import { FromTry } from "./FromTry";
 import { HandBoard } from "./Hand";
 import {
   copyOf,
@@ -461,6 +462,14 @@ function BeforeDraft(a: {
       onStarted={show}
       keptPicks={kept?.entered.length ?? 0}
     >
+      <FromTry
+        api={api}
+        search={props.search ?? ""}
+        onStarted={(draft) => {
+          show(draft);
+          props.onCarried?.();
+        }}
+      />
       {carry.problem === null ? null : (
         <ResumeTrouble message={carry.problem} onRetry={carry.retry} />
       )}

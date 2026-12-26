@@ -5,8 +5,9 @@
  * that, gives an access key; then a draft (its link or number). It then holds the
  * live channel itself.
  *
- * It is meant to be served by the backend, so the server is the page's own origin
- * and nothing is asked across origins. What it remembers (the token, the last
+ * It is meant to be served by the backend, so the server is the page's own origin.
+ * The one thing asked elsewhere is a followed Sleeper draft, read from Sleeper's public
+ * API (page-feed.ts). What it remembers (the token, the last
  * draft, the team per draft) is kept in this browser's local storage, on this
  * device only.
  */
@@ -24,8 +25,9 @@ import { ChannelClient, ESPN_FEED_ID, type ChannelOptions } from "../core/channe
 import type { Hello } from "../core/messages";
 import { sayPresence, type FetchLike } from "../core/presence";
 import { checkServerUrl } from "../core/server-url";
+import { closeAllOver } from "../league/tab-history";
 import { checkSeat } from "../core/seat-follow";
-import { draftInAddress, followInAddress, leaveInAddress, moveInAddress } from "./draft-address";
+import { followInAddress, landedInAddress, leaveInAddress, moveInAddress } from "./draft-address";
 import { draftIdFromInput } from "../core/sleeper";
 import { DraftStore } from "../core/state";
 import type { ByHandOffer, Refind } from "../core/view";
@@ -40,9 +42,11 @@ import { EspnDrafts, type EspnDraft, type ReadFeeds } from "./espn-drafts";
 import { wasRead } from "../league/draft-state";
 import { leagueIdFromInput } from "../league/load";
 import { SIGN_IN_FIRST_TO_FOLLOW, type Problem } from "../league/pasted";
+import { useBoardLeague } from "./followed";
 import { useLeagueKind, type LeagueKind } from "./league-kind";
 import { DraftBox, FollowLeague, submitDraft, type ReadLeague, Unread } from "./league-draft";
 import { browserReadFeeds, useRefind, type DraftShape } from "./espn-refind";
+import { pageFeed, type PageFeed, type PageFeedDeps } from "./page-feed";
 import {
   followed,
   loadRemembered,
@@ -102,6 +106,9 @@ export interface AppProps {
   /** The Sleeper username saved with that league: with it, a followed draft of that
    * league opens on the person's own team. Sent only to our own server. */
   readonly leagueUser?: string | null;
+  /** For reading a followed Sleeper draft here and handing it to the server
+   * (page-feed.ts). Without it the server reads Sleeper itself. */
+  readonly sleeperFeed?: PageFeedDeps;
   /** Reads the person's prep-board tags (badges in the panel); without it, none. */
   readonly loadTags?: (token: string) => Promise<readonly PlayerTag[] | null>;
 }
@@ -634,6 +641,32 @@ function followingEspn(was: Remembered, found: EspnDraft, token: string): Rememb
   return { ...was, draftId: found.feedId, token, slots };
 }
 
+/** The feeding of a followed Sleeper draft from this page; only where the channel may go. */
+function feedFor(props: AppProps, draftId: string, token: string): PageFeed | null {
+  const checked = checkServerUrl(props.serverUrl);
+  if (!checked.ok) return null;
+  return pageFeed(props.sleeperFeed, { draftId, baseUrl: checked.url, token });
+}
+
+/** Run `open` (which returns what undoes it) once `feed` has made its first hand-over,
+ * or at once with no feed. Returns what stops both. */
+function afterPrime(feed: PageFeed | null, open: () => (() => void) | undefined): () => void {
+  if (feed === null) {
+    const close = open();
+    return () => close?.();
+  }
+  let close: (() => void) | undefined;
+  let left = false;
+  void feed.ready.then(() => {
+    if (!left) close = open();
+  });
+  return () => {
+    left = true;
+    feed.stop();
+    close?.();
+  };
+}
+
 /** Hold the live channel of the draft being followed (none while `draftId` is null),
  * passing what it says to `store`. */
 function useChannel(
@@ -661,30 +694,33 @@ function useChannel(
     if (draftId === null) return undefined;
     opened.current += 1;
     store.dispatch({ kind: "reset" });
-    const made = openChannel(
-      store,
-      {
-        baseUrl: props.serverUrl,
-        draftId,
-        hello: helloFor(token, slot),
-        onStatus: (status) => store.dispatch({ kind: "status", status, at: Date.now() }),
-        onMessage: (message) => {
-          if (message.type === "moved") moved.current(message.draftId, message.slot);
-          else {
-            store.dispatch({ kind: "message", message, heardAt: Date.now() });
-            if (message.type === "live") live.current(message.snapshot.context);
-          }
-        },
+    const options: ChannelOptions = {
+      baseUrl: props.serverUrl,
+      draftId,
+      hello: helloFor(token, slot),
+      onStatus: (status) => {
+        feed?.follow(status);
+        store.dispatch({ kind: "status", status, at: Date.now() });
       },
-      props.createClient,
-    );
-    if (made === null) return undefined;
-    setClient(made);
-    const stop = run(made, store);
-    return () => {
-      stop();
-      setClient(null);
+      onMessage: (message) => {
+        if (message.type === "moved") moved.current(message.draftId, message.slot);
+        else {
+          store.dispatch({ kind: "message", message, heardAt: Date.now() });
+          if (message.type === "live") live.current(message.snapshot.context);
+        }
+      },
     };
+    const feed = feedFor(props, draftId, token);
+    return afterPrime(feed, () => {
+      const made = openChannel(store, options, props.createClient);
+      if (made === null) return undefined;
+      setClient(made);
+      const stop = run(made, store);
+      return () => {
+        stop();
+        setClient(null);
+      };
+    });
   }, [draftId, slot, token, props.serverUrl, props.createClient, store]);
 }
 
@@ -839,7 +875,7 @@ export function App(props: AppProps): JSX.Element {
 
   const now = { following, draftId, slot, remembered, update };
   const { refind, noteDraft } = useEspnRefind(props, store, now);
-  const team = useTeam(props, now);
+  const team = useTeam(props, now, store);
   const leave = useDraftAddress({ ...now, setFollowing });
 
   useChannel(props, store, opened, setClient, {
@@ -942,8 +978,10 @@ function useOrderChange(now: SeatNow): {
 
 /** What keeps the person's team right: their seat in a league's draft, and their
  * manager when the order changes. */
-function useTeam(props: AppProps, now: SeatNow) {
-  const seat = useSeat(props, now);
+function useTeam(props: AppProps, now: SeatNow, store: DraftStore) {
+  // The draft's own league, as its board names it: not always the one chosen (#1573).
+  const leagueId = useBoardLeague(store, now.draftId) ?? props.leagueId ?? null;
+  const seat = useSeat({ ...props, leagueId }, now);
   const order = useOrderChange(now);
   return {
     finding: seat.finding,
@@ -970,7 +1008,7 @@ function useDraftAddress(
   useEffect(() => {
     const onPop = (): void => {
       const { remembered, update, setFollowing } = latest.current;
-      const named = followed((draftInAddress(window.location.href) ?? "").trim());
+      const named = followed((landedInAddress(window.location, window.history) ?? "").trim());
       if (named === null) {
         setFollowing(false);
         return;
@@ -983,16 +1021,18 @@ function useDraftAddress(
   }, []);
   return () => {
     // Back one step when following added one (the page hears that Back too and shows the
-    // form again); else the address is cleaned where it is.
-    leaveInAddress(window.location, window.history);
-    now.setFollowing(false);
+    // form again); else the address is cleaned where it is. An open Find goes first.
+    closeAllOver(window, () => {
+      leaveInAddress(window.location, window.history);
+      now.setFollowing(false);
+    });
   };
 }
 
 /** How long the panel says "Finding your team…" before it asks, as it always has. */
 export const SEAT_WAIT_MS = 2_000;
 
-/** A followed Sleeper draft of the league chosen on the League page: ask the server for
+/** A followed Sleeper draft of the league `leagueId`: ask the server for
  * the saved username's seat in its draft order and take it. The follow itself has
  * started already; this only fills the team in. With no team remembered, `finding` says
  * the panel is still looking (for at most :data:`SEAT_WAIT_MS`, or until the answer
@@ -1025,9 +1065,9 @@ function useSeat(
     }
     let live = true;
     const asked = latest.current.slot;
-    const timer = setTimeout(() => setDone(draftId), SEAT_WAIT_MS);
+    const timer = setTimeout(() => setDone(`${draftId} ${leagueId}`), SEAT_WAIT_MS);
     const finish = (): void => {
-      if (live) setDone(draftId);
+      if (live) setDone(`${draftId} ${leagueId}`);
     };
     void readLeague(leagueId, token, leagueUser).then((got) => {
       finish();
@@ -1047,7 +1087,7 @@ function useSeat(
     if (!following) setSaid(null);
   }, [following]);
   const notice = said !== null && said.draftId === draftId && said.seat === slot ? said.text : null;
-  return { finding: asking && slot === null && done !== draftId, notice };
+  return { finding: asking && slot === null && done !== `${draftId} ${leagueId}`, notice };
 }
 
 /** The person picked a team by hand: it is kept, and never looked for again. The same

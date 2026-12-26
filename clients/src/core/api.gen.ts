@@ -871,6 +871,12 @@ export interface LastWeekAnswer {
   readonly week: number | null;
 }
 
+export interface LeagueChoice {
+  readonly leagueId: string;
+  readonly platform: "sleeper" | "espn";
+  readonly username: string | null;
+}
+
 /**
  * The calculator's league format, as read (same fields as the page's form).
  */
@@ -1051,6 +1057,7 @@ export interface LineupOut {
 }
 
 export interface LineupPlayerOut {
+  readonly before?: number;
   readonly counted: number | null;
   readonly game?: PlayerGameOut;
   readonly high: number;
@@ -1806,6 +1813,12 @@ export type RosterSlot = (typeof RosterSlot_VALUES)[number];
  */
 export interface SaidPresence {
   readonly teams: readonly TeamPresence[];
+}
+
+export interface SavedLeagueOut {
+  readonly leagueId: string | null;
+  readonly platform: "sleeper" | "espn" | null;
+  readonly username: string | null;
 }
 
 /**

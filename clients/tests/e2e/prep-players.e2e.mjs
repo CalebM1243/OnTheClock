@@ -192,11 +192,17 @@ async function tour(browser, base, spec, device, settings, scheme) {
         if (!page.url().includes(spec.path)) problems.push("Back left the page");
         await tap.click();
         await sheet.locator("h2").waitFor();
+        // Leaving takes a moment only, which a slow machine misses: the page notes it itself.
+        await sheet.evaluate((view) => {
+            new globalThis.MutationObserver(() => {
+                globalThis.sawLeaving = true;
+            }).observe(view, { attributeFilter: ["data-leaving"] });
+        });
         await page.keyboard.press("Escape");
-        if ((await page.locator("dialog.otv[data-leaving]").count()) === 0)
-            problems.push("the view is gone at once, without leaving");
         await page.keyboard.press("Escape"); // a second close has nothing left to do
         await sheet.waitFor({ state: "detached" });
+        if (!(await page.evaluate(() => globalThis.sawLeaving === true)))
+            problems.push("the view is gone at once, without leaving");
         if (!page.url().includes(spec.path)) problems.push("closing twice left the page");
         if (asked.length > 0) problems.push(`the view asked the server: ${asked[0]}`);
     } catch (error) {

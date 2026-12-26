@@ -12,6 +12,7 @@ import { Back } from "./Back";
 import { parseDeepLink } from "./deep-link";
 import { rememberEspn, rememberPlatform, rememberSleeper } from "../site/league-link";
 import type { OpenedLeague } from "./AllLeagues";
+import { useAccountLeague } from "./account-league";
 import { GoneLeague } from "./GoneLeague";
 import { useGoneWatch, type GoneWatch } from "./gone-watch";
 import { followLink, type LinkStore } from "./linked";
@@ -41,6 +42,7 @@ import {
   type LeagueChoice,
   type Platform,
 } from "./load";
+import { Loading } from "./Loading";
 import { KeyContext, LockContext } from "./NeedsKey";
 import { StartPage } from "./StartPage";
 import { OFF_SEASON } from "./off-season";
@@ -54,6 +56,7 @@ import { MORE_ID, MORE_TITLE_ID, MoreList } from "./MoreList";
 import { FIRST_TAB, MAIN_TABS, TABS, isMoreTab } from "./tabs";
 import type { LeagueAppProps } from "./types";
 import { PageHeader } from "../site/PageHeader";
+import { pageTitle } from "../site/name";
 import { PageTitle } from "../site/PageTitle";
 import type { ProblemFrom } from "../site/problem-from";
 import { SiteFooter } from "../ui/SiteNav";
@@ -159,11 +162,11 @@ function Tabs(props: {
   return <TabBar tabs={tabs} view={view} onPick={props.onPick} />;
 }
 
-/** The browser title follows the open page: "Lineup - Handcuff", "More - Handcuff". */
+/** The browser title follows the open page: "Lineup · League · Handcuff", "More · League · Handcuff". */
 function useTabTitle(view: string, first: string): void {
   useEffect(() => {
     if (typeof document === "undefined") return;
-    document.title = `${tabLabel(view, first)} - Handcuff`;
+    document.title = pageTitle(tabLabel(view, first), "League");
   }, [view, first]);
 }
 
@@ -459,6 +462,16 @@ export function LeagueApp(props: LeagueAppProps): JSX.Element {
   );
 }
 
+/** In the tabs' place until a league is chosen: a wait for the account's own, then the start
+ * page. */
+function NoLeagueYet(props: {
+  readonly waiting: boolean;
+  readonly chooser: ChooserProps;
+}): JSX.Element {
+  if (props.waiting) return <Loading>Looking for your league…</Loading>;
+  return <StartPage {...props.chooser} />;
+}
+
 /** The page of all leagues. A tap on one, or one picked in the chooser there, makes it the
  * chosen league and opens its own This week. */
 function EveryLeague(props: {
@@ -566,20 +579,24 @@ function TheLeague(props: {
   );
 }
 
-/** What a pick in the chooser saves. */
+/** What a pick in the chooser saves. `byHand` is called first, unless the page chose by
+ * itself. */
 function whatPicksDo(
   storage: TextStore,
+  byHand: () => void,
   picked: () => void,
 ): Pick<ChooserProps, "onSleeper" | "onEspn"> {
   return {
     onSleeper: (next) => {
       rememberSleeper(storage, next);
       countAgain(storage);
+      byHand();
       picked();
     },
-    onEspn: (leagueId) => {
+    onEspn: (leagueId, byItself) => {
       rememberEspn(storage, leagueId);
       countAgain(storage);
+      if (byItself !== true) byHand();
       picked();
     },
   };
@@ -608,6 +625,7 @@ function LeaguePage(
     setEpoch((n) => n + 1);
   };
   useAlertLinks(props, handedOver, show, changed);
+  const account = useAccountLeague(props, token, changed);
   useLeagueName(props, token, choice, setChoice);
 
   /** Another league: the open page reads it, and focus follows; all leagues gives way. */
@@ -636,8 +654,9 @@ function LeaguePage(
       if (next === "espn" && hasEspnLeague(storage, token)) setStarting(false);
       platformFocus.current = tapped && next !== platform ? next : null;
       setPlatform(next);
+      if (tapped) account.picked();
     },
-    ...whatPicksDo(storage, picked),
+    ...whatPicksDo(storage, account.picked, picked),
     ...rememberedUser(storage),
   };
   return (
@@ -648,7 +667,7 @@ function LeaguePage(
         {view === LEAGUES_ID ? (
           <EveryLeague key={epoch} chooser={chooser} storage={storage} />
         ) : needsLeague && watch.gone === null ? (
-          <StartPage {...chooser} />
+          <NoLeagueYet waiting={account.waiting} chooser={chooser} />
         ) : (
           <TheLeague
             {...{ chooser, both, view, first }}

@@ -5,10 +5,11 @@
  * page's own shortcuts (keydown, keypress and keyup stop at the box), and the box never
  * takes focus by itself. */
 import type { JSX } from "preact";
-import { useEffect, useRef } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef } from "preact/hooks";
 
 import type { Position } from "../core/api.gen";
 import { NO_FINDER, isFinding, type FinderState } from "../core/finder";
+import { focusIn } from "./MyTeam";
 
 export interface FinderProps {
   readonly state: FinderState;
@@ -87,6 +88,62 @@ function PositionButtons(props: {
   ) : null;
 }
 
+/** The box goes with the button that closed it, or with Back: a keyboard that stood in it
+ * goes to the "Find" button that opens it again. Where the box stays (an auction), a pressed
+ * "Close" leaves it on the box's own part of the page. */
+function useKeptPlace(id: string | undefined, closable: boolean) {
+  const part = useRef<HTMLElement>(null);
+  const closing = useRef(false);
+  useLayoutEffect(() => {
+    if (closing.current && !closable) part.current?.focus({ preventScroll: true });
+    closing.current = false;
+  }, [closable]);
+  useLayoutEffect(
+    () => () => {
+      const gone = part.current;
+      if (gone === null || id === undefined || !focusIn(gone)) return;
+      const root = gone.getRootNode() as Document | ShadowRoot;
+      root.querySelector<HTMLElement>(`[aria-controls="${id}"]`)?.focus({ preventScroll: true });
+    },
+    [id],
+  );
+  return { part, closing };
+}
+
+/** The buttons beside the box: "Clear" with something to clear, "Close" where asked for. */
+function Ways(props: {
+  readonly clear: ((byKeyboard: boolean) => void) | null;
+  readonly onClose: (() => void) | undefined;
+  readonly closing: { current: boolean };
+}): JSX.Element {
+  const { clear, onClose, closing } = props;
+  return (
+    <>
+      {clear === null ? null : (
+        <button
+          type="button"
+          class="otc-btn otc-find-clear"
+          onClick={(event) => clear(event.detail === 0)}
+        >
+          Clear
+        </button>
+      )}
+      {onClose === undefined ? null : (
+        <button
+          type="button"
+          class="otc-btn otc-find-clear"
+          onClick={() => {
+            closing.current = true;
+            onClose();
+          }}
+        >
+          Close
+        </button>
+      )}
+    </>
+  );
+}
+
 export function Finder({
   state,
   onChange,
@@ -98,6 +155,7 @@ export function Finder({
   onClose,
 }: FinderProps): JSX.Element {
   const box = useRef<HTMLInputElement>(null);
+  const { part, closing } = useKeptPlace(id, onClose !== undefined);
   useEffect(() => {
     if (focusOnOpen) box.current?.focus();
     // Gone from the page: it has no cursor any more.
@@ -109,7 +167,13 @@ export function Finder({
     if (event.key === "Escape" && isFinding(state)) onChange(NO_FINDER);
   };
   return (
-    <section class="otc-finder" id={id} aria-label={`Find a player in ${what}`}>
+    <section
+      ref={part}
+      class="otc-finder"
+      id={id}
+      aria-label={`Find a player in ${what}`}
+      tabIndex={-1}
+    >
       <div class="otc-finder-top">
         <input
           ref={box}
@@ -134,16 +198,19 @@ export function Finder({
           onKeyPress={stop}
           onKeyUp={stop}
         />
-        {isFinding(state) ? (
-          <button type="button" class="otc-btn otc-find-clear" onClick={() => onChange(NO_FINDER)}>
-            Clear
-          </button>
-        ) : null}
-        {onClose === undefined ? null : (
-          <button type="button" class="otc-btn otc-find-clear" onClick={onClose}>
-            Close
-          </button>
-        )}
+        <Ways
+          clear={
+            isFinding(state)
+              ? (byKeyboard) => {
+                  // A tap must not bring a phone's keyboard up.
+                  if (byKeyboard) box.current?.focus();
+                  onChange(NO_FINDER);
+                }
+              : null
+          }
+          onClose={onClose}
+          closing={closing}
+        />
       </div>
       <PositionButtons state={state} onChange={onChange} positions={positions} />
     </section>

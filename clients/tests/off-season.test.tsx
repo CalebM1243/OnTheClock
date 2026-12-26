@@ -153,7 +153,7 @@ describe("a league whose season is over", () => {
     screen.getByRole("heading", { name: "About 33 weeks to kickoff" });
     screen.getByRole("button", { name: "Off-season" });
     screen.getByRole("heading", { level: 1, name: "Off-season" });
-    await waitFor(() => expect(document.title).toBe("Off-season - Handcuff"));
+    await waitFor(() => expect(document.title).toBe("Off-season · League · Handcuff"));
     expect(screen.getByRole("link", { name: /Player tiers/ }).getAttribute("href")).toBe(
       "/app/board/",
     );

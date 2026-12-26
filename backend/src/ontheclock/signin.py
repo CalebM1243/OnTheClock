@@ -33,6 +33,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import logging
 import re
 import secrets
 import threading
@@ -45,9 +46,11 @@ from urllib.parse import urlencode
 
 import httpx
 
+from ontheclock import outside
 from ontheclock.config import Settings
 
 GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
+log = logging.getLogger(__name__)
 GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"  # noqa: S105 (a URL, not a secret)
 GOOGLE_ISSUERS = frozenset({"accounts.google.com", "https://accounts.google.com"})
 CALLBACK_PATH = "/auth/google/callback"
@@ -81,6 +84,11 @@ class SignInError(Exception):
     """A sign-in that can't go on. The message is safe to show the person."""
 
 
+class MissingFlowCookieError(SignInError):
+    """A browser's sign-in came back with no sign-in cookie at all: cookies are blocked,
+    or (on an iPhone) it was finished somewhere with cookies of its own."""
+
+
 @dataclass(frozen=True)
 class Flow:
     """A sign-in sent to Google and not back yet."""
@@ -92,6 +100,8 @@ class Flow:
     next_path: str = DEFAULT_NEXT
     tag: str | None = None
     """The ``from`` tag of the link a browser sign-in started on (usage counts)."""
+    tried: bool = False
+    """The browser sign-in started on the try-draft page (#1188)."""
     binding: str | None = None
     """SHA-256 of the browser's flow cookie (a browser sign-in)."""
     redirect: str | None = None
@@ -174,13 +184,22 @@ class SignIn:
     # ------------------------------------------------------------------ starting
 
     def start_web(
-        self, next_path: str | None, address: str = "", tag: str | None = None
+        self,
+        next_path: str | None,
+        address: str = "",
+        tag: str | None = None,
+        *,
+        tried: bool = False,
     ) -> tuple[str, str]:
         """A browser sign-in: Google's address to send it to, and the value of the
         flow cookie to set on it."""
         binding = secrets.token_urlsafe(32)
         url = self._start(
-            address, next_path=safe_next(next_path), tag=tag, binding=_digest(binding)
+            address,
+            next_path=safe_next(next_path),
+            tag=tag,
+            tried=tried,
+            binding=_digest(binding),
         )
         return url, binding
 
@@ -265,7 +284,8 @@ class SignIn:
             or flow.binding is None
             or not secrets.compare_digest(_digest(binding), flow.binding)
         ):
-            raise SignInError(
+            refusal = MissingFlowCookieError if binding is None else SignInError
+            raise refusal(
                 "This sign-in was started in another browser (or its cookie was blocked). "
                 "Start again here."
             )
@@ -291,12 +311,14 @@ class SignIn:
         except httpx.HTTPError as exc:
             raise SignInError("Google could not be reached. Try again in a minute.") from exc
         if answer.status_code != 200:
+            _note_refusal(answer)
             raise SignInError("Google did not accept the sign-in. Start again.")
         try:
             id_token = answer.json()["id_token"]
             claims = _claims(id_token)
         except (ValueError, KeyError, TypeError) as exc:
             raise SignInError("Google's answer could not be read. Start again.") from exc
+        outside.good(outside.GOOGLE)
         return self._check(claims, flow.nonce)
 
     def _check(self, claims: dict[str, Any], nonce: str) -> GoogleUser:
@@ -351,6 +373,22 @@ class SignIn:
     def __len__(self) -> int:
         with self._lock:
             return len(self._flows) + len(self._handoffs)
+
+
+_OURS = frozenset({"invalid_client", "deleted_client"})
+"""Google's words for a client of ours it no longer accepts. Anything else (an expired or
+wrong code, or ``unauthorized_client`` for a code made for another client) is one person's
+sign-in, not our trouble."""
+
+
+def _note_refusal(answer: httpx.Response) -> None:
+    try:
+        error = answer.json().get("error")
+    except (ValueError, AttributeError):
+        return
+    if isinstance(error, str) and error in _OURS:
+        log.error("Google does not accept this server's sign-in client (%s)", error)
+        outside.bad(outside.GOOGLE)
 
 
 def _claims(id_token: str) -> dict[str, Any]:

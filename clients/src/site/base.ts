@@ -18,7 +18,7 @@ ${RESET_CSS}
 /* No lone last word. */
 :where(.ots-card, .ots-page, .ots-title, .ots-empty, .ots-about, .ots-problem, .otl-calm) > p, .ots-meaning, .ots-footer, .otl-note, .otl-menu-text span { text-wrap: pretty; }
 #app:has(> .ots-frame) { display: block; height: auto; }
-.ots-frame { width: 100%; min-width: 0; max-width: 1080px; margin: 0 auto; padding: var(--ot-space-5) var(--ot-space-5) var(--ot-space-8); box-sizing: border-box; display: flex; flex-direction: column; gap: var(--ot-space-4); }
+.ots-frame { width: 100%; min-width: 0; max-width: 1080px; margin: 0 auto; padding: max(var(--ot-space-5), env(safe-area-inset-top)) max(var(--ot-space-5), env(safe-area-inset-right)) max(var(--ot-space-8), env(safe-area-inset-bottom)) max(var(--ot-space-5), env(safe-area-inset-left)); box-sizing: border-box; display: flex; flex-direction: column; gap: var(--ot-space-4); }
 .ots-header { display: flex; align-items: center; justify-content: space-between; gap: var(--ot-space-2) var(--ot-space-4); flex-wrap: wrap; padding-bottom: var(--ot-space-3); margin-bottom: var(--ot-space-1); border-bottom: 1px solid var(--ot-line); }
 .ots-header .ots-logoline { margin: 0; display: flex; align-items: center; }
 ${BRAND_CSS}@media (max-width: 720px) {
@@ -199,7 +199,7 @@ const BITS = `
 .ot-empty { padding: var(--ot-space-7) var(--ot-space-4); text-align: center; color: var(--ot-muted); border: 1px dashed var(--ot-line-strong); border-radius: var(--ot-radius-lg); }
 
 @media (max-width: 520px) {
-  .ots-frame { padding: var(--ot-space-3) var(--ot-space-3) var(--ot-space-7); gap: var(--ot-space-3); }
+  .ots-frame { padding: max(var(--ot-space-3), env(safe-area-inset-top)) max(var(--ot-space-3), env(safe-area-inset-right)) max(var(--ot-space-7), env(safe-area-inset-bottom)) max(var(--ot-space-3), env(safe-area-inset-left)); gap: var(--ot-space-3); }
 }
 `;
 

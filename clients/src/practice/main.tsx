@@ -4,6 +4,7 @@ import { fetchTags } from "../core/tags";
 import { DASHBOARD_CSS } from "../dashboard/styles";
 import { PicturesFrom } from "../ui/pics";
 import { PAGE_PANEL_CSS } from "../dashboard/sideways.styles";
+import { FROM_TRY_CSS } from "./from-try.styles";
 import { PracticeApp } from "./PracticeApp";
 import { PRACTICE_CSS } from "./styles";
 import { render } from "../site/mount";
@@ -11,7 +12,7 @@ import { render } from "../site/mount";
 const host = document.getElementById("app");
 if (host !== null) {
   const style = document.createElement("style");
-  style.textContent = DASHBOARD_CSS + PAGE_PANEL_CSS + PRACTICE_CSS + TAP_CSS;
+  style.textContent = DASHBOARD_CSS + PAGE_PANEL_CSS + PRACTICE_CSS + TAP_CSS + FROM_TRY_CSS;
   document.head.append(style);
   render(
     <PicturesFrom platform="sleeper">

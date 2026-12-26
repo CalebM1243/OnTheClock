@@ -114,7 +114,7 @@ describe("the first tab until the draft", () => {
     screen.getByRole("heading", { level: 1, name: "Your draft" });
     screen.getByRole("button", { name: "Your draft" });
     expect(screen.queryByRole("button", { name: "This week" })).toBeNull();
-    await waitFor(() => expect(document.title).toBe("Your draft - Handcuff"));
+    await waitFor(() => expect(document.title).toBe("Your draft · League · Handcuff"));
     const follow = screen.getByRole("link", { name: "Follow this league's draft" });
     expect(follow.getAttribute("href")).toBe("/app/?draft=9001");
     const practice = screen.getByRole("link", { name: "Practice in this league" });

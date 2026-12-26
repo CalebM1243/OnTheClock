@@ -123,6 +123,10 @@ class LineupPlayerOut(DomainModel):
         default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
     )
     """What he has scored; ``projected`` and the range then are for his final score."""
+    before: float | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    """His projection before his game; left out, like ``scored``, until his game counts."""
     kickoff: datetime | None = Field(
         default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
     )
@@ -401,9 +405,10 @@ def player_out(
         )  # fmt: skip
     points = 0.0 if known.chance == 0.0 else max(known.this_week, 0.0)
     spread = player_spread(known.position, points)
-    live, scored = week.live, None
+    live, scored, before = week.live, None, None
     if live is not None and (share := live.share.get(player_id)) is not None:
         scored = live.points.get(player_id, 0.0)
+        before = round(points, 1)
         spread = Spread(spread.mean * share, spread.variance * share)
         points = spread.mean
     low, high = spread_range(known.position, spread)
@@ -424,6 +429,7 @@ def player_out(
         rain=known.rain and scored is None,
         locked=live is not None and player_id in live.started,
         scored=None if scored is None else round(scored, 2),
+        before=before,
         kickoff=None if known.team is None else (kickoffs or {}).get(known.team),
         game=game_out(
             (clocks or {}).get(known.team or ""),

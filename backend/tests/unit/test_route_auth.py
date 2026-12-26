@@ -39,6 +39,7 @@ PUBLIC: dict[tuple[str, str], str] = {
         for page in PAGES
     },
     ("GET", "/healthz"): "liveness; details only with the status token (#225)",
+    ("GET", "/favicon.ico"): "the app's own icon, a public file (#1166)",
     ("GET", "/auth/google/start"): "starts Sign in with Google",
     ("GET", "/auth/google/callback"): "Google sends the person back here",
     ("POST", "/auth/extension/token"): "trades a one-time sign-in code for a key",
@@ -67,6 +68,10 @@ PUBLIC: dict[tuple[str, str], str] = {
     "for the report page (nothing else)",
     ("POST", "/api/v1/problems"): "a report from someone who may be signed out: same origin "
     "only, 12 kB, every field checked, limits per account, address and day (#1162)",
+    ("GET", "/api/v1/try"): "the try-draft's saved first board, for people without an "
+    "account; behind the switch try_draft, off by default (#1185)",
+    ("GET", "/api/v1/try/{pack}/{path}"): "one saved board or ending of the try-draft, "
+    "behind the same switch (#1185)",
 }
 # Not an API route (the MCP app answers it itself): it must refuse a caller with no token.
 MCP_PATH = "/mcp"

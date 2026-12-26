@@ -2,6 +2,8 @@
  * The site's headline font for the panel's headings. The panel sits on Sleeper's or ESPN's page, whose rules may refuse font addresses, so the worker reads the packed files and
  * the content script builds the faces from their bytes. No web_accessible_resources.
  */
+import { setFontSource } from "../share/canvas";
+
 export const CARD_FONT_MESSAGE = "card-font";
 export const CARD_FONT_FILES = {
   "600": "fonts/barlow-condensed-600-v1.woff2",
@@ -45,5 +47,6 @@ export function useCardFonts(): () => Promise<void> {
       });
     return added;
   };
+  setFontSource(load); // the draft grade's share card (#1181) draws with it too
   return load;
 }

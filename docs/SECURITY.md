@@ -157,6 +157,18 @@ It is the one place where a client writes into draft state that other people fol
   way to know). Before opening sign-up to people who aren't vetted, decide whether an
   account that contradicted a feed twice should lose the right to feed.
 
+## The try-draft (public routes, #1185)
+
+Two routes answer people with no account, behind the switch `try_draft` (off by default):
+`GET /api/v1/try` (the newest pack's id, the date of its numbers and the first board) and
+`GET /api/v1/try/{pack}/{path}` (one saved board or ending). They hand out bytes made
+ahead and kept in memory: no calculation, disk read, outside call or write for a visitor,
+no body or query, and the normal limit per address. At level `all` no key or cookie is
+looked at or set. Below it only a signed-in person the feature is on for gets an answer.
+Off, no pack, an old pack and a wrong path are the same 404. What is sent is listed field
+by field (`trydraft/pack.py`): names, positions, NFL teams and our own numbers; never
+what is kept for signing in, the seed or which models made it.
+
 ## Request bodies (all routes)
 
 Every request body is capped before anything reads it (`api/body_limit.py`): at most

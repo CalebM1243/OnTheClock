@@ -4,6 +4,8 @@ import { STATS_CSS } from "../stats/styles";
 import { SITE_NAV_CSS } from "../ui/SiteNav";
 import { LeagueApp } from "./LeagueApp";
 import { pageLinks } from "./deep-link";
+import { installOffer } from "./install";
+import { takeCarry } from "./iphone-carry";
 import { pageLeague } from "./page-league";
 import { pushBrowser } from "./phone-alerts";
 import { browserTabHistory } from "./tab-history";
@@ -27,6 +29,8 @@ if (host !== null) {
   document.head.append(style, morePages, nav);
   const links = pageLinks(window, navigator.serviceWorker);
   const push = pushBrowser(window);
+  // An iPhone's home-screen app starts with cookies but no storage: take up the league.
+  takeCarry(document, localStorage, (navigator as { standalone?: boolean }).standalone);
   render(
     <LeagueApp
       serverUrl={location.origin}
@@ -36,6 +40,7 @@ if (host !== null) {
       links={links}
       startHash={location.hash}
       push={push}
+      install={installOffer(window)}
       tabHistory={browserTabHistory(window)}
     />,
     host,

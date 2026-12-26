@@ -6,7 +6,7 @@
         <meta name="theme-color" content="#1a1210" media="(prefers-color-scheme: dark)" />
         <meta name="theme-color" content="#f5efe3" media="(prefers-color-scheme: light)" />
         <meta name="referrer" content="no-referrer" />
-        <title>Handcuff: user guide</title>
+        <title>User guide · Handcuff</title>
         <style>
             :root {
                 color-scheme: dark;
@@ -167,8 +167,9 @@
                 font-size: calc(13 * var(--ot-u));
             }
             .site-bar {
-                padding: 0 20px;
-                margin-top: 20px;
+                padding: 0 max(20px, env(safe-area-inset-right)) 0
+                    max(20px, env(safe-area-inset-left));
+                margin-top: max(20px, env(safe-area-inset-top));
             }
             .site-line {
                 display: flex;
@@ -233,7 +234,8 @@
                 }
             }
             .site-foot {
-                padding: 12px 20px 32px;
+                padding: 12px max(20px, env(safe-area-inset-right))
+                    max(32px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
                 display: flex;
                 flex-wrap: wrap;
                 justify-content: center;
@@ -266,8 +268,9 @@
             }
             @media (max-width: 559px) {
                 .site-bar {
-                    padding: 0 12px;
-                    margin-top: 12px;
+                    padding: 0 max(12px, env(safe-area-inset-right)) 0
+                        max(12px, env(safe-area-inset-left));
+                    margin-top: max(12px, env(safe-area-inset-top));
                 }
             }
             @media (min-width: 641px) and (max-height: 450px) {
@@ -735,7 +738,8 @@
                 league's own schedule and playoff settings. Grades compare the teams in your league
                 with each other. If you followed the advice, read your own grade as a bit generous:
                 it is judged by the same projections the advice picks by, and the tab says by how
-                much.
+                much. Share my grade makes a picture of your own grade to copy or save; no other
+                team is on it.
             </p>
             <h3>Auctions</h3>
             <p>
@@ -792,6 +796,35 @@
                 />
                 <figcaption>The web page on a phone.</figcaption>
             </figure>
+
+            <h3 id="add-to-phone">Keep it on your phone</h3>
+            <p>
+                Added to your Home Screen, Handcuff opens full screen from its own icon. On iPhone
+                it is also what makes kickoff alerts possible. Sign in first, then add it: your
+                sign-in comes along.
+            </p>
+            <p><strong>iPhone and iPad</strong></p>
+            <ol>
+                <li>
+                    In Safari, tap <strong>Share</strong> (on newer iPhones it is behind the
+                    <strong>•••</strong> button).
+                </li>
+                <li>
+                    Choose <strong>Add to Home Screen</strong>, then <strong>Add</strong>. Leave
+                    <strong>Open as Web App</strong> on.
+                </li>
+                <li>
+                    Open Handcuff from your Home Screen. If it asks, sign in once there (with an
+                    access key, enter your key once more).
+                </li>
+            </ol>
+            <p>Don't see Share? You may be inside another app. Open the page in Safari.</p>
+            <p><strong>Android</strong></p>
+            <p>
+                Press <strong>Add to home screen</strong> on the League page's card, if it offers
+                one. Otherwise open the browser's menu and choose
+                <strong>Add to Home screen</strong>.
+            </p>
 
             <h2 id="before">6. Before the draft</h2>
             <p>
@@ -1079,9 +1112,10 @@
                 </li>
                 <li>
                     iPhone or iPad only: Apple only allows alerts from an app on your Home Screen.
-                    The <strong>Phone alerts</strong> card shows the steps: Share, Add to Home
-                    Screen, then open Handcuff from there. It opens on the League page: if it asks,
-                    sign in there once more.
+                    Sign in first, then add it: your sign-in comes along. The
+                    <strong>Phone alerts</strong> card shows the steps: Share, Add to Home Screen,
+                    then open Handcuff from there. It opens on your league. If it asks, sign in once
+                    there (with an access key, enter your key once more).
                 </li>
                 <li>
                     Press <strong>Turn on alerts</strong>. That one tap also switches on

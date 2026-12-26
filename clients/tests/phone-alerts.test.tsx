@@ -77,12 +77,17 @@ function browser(over: Partial<PushBrowser> = {}): PushBrowser {
   };
 }
 
-function card(fetch: LeagueFetch, push: PushBrowser, platform: "sleeper" | "espn" = "sleeper") {
+function card(
+  fetch: LeagueFetch,
+  push: PushBrowser,
+  platform: "sleeper" | "espn" = "sleeper",
+  token = "t",
+) {
   return render(
     <PhoneAlerts
       serverUrl="https://s"
       fetch={fetch}
-      token="t"
+      token={token}
       browser={push}
       platform={platform}
       leagueId="123456"
@@ -135,6 +140,31 @@ describe("the phone alerts card", () => {
     card(server(ON).fetch, browser({ ios: true, supported: false }));
     await screen.findByText(/Add to Home Screen/);
     expect(screen.queryByText("Turn on alerts")).toBeNull();
+  });
+
+  it.each([
+    ["", "If it asks, sign in once there."],
+    ["t", "Enter your key once more in the app."],
+  ])(
+    "tells an iPhone what to do in the app (key %j), and puts no key in a cookie",
+    async (key, words) => {
+      const written: string[] = [];
+      vi.spyOn(document, "cookie", "set").mockImplementation((line) => void written.push(line));
+      card(server(ON).fetch, browser({ ios: true, supported: false }), "espn", key);
+      await screen.findByText(/only sends alerts to apps on your Home Screen/);
+      expect(document.body.textContent).toContain("Sign in first, then add it");
+      expect(document.body.textContent).toContain(words);
+      await waitFor(() => expect(written).toHaveLength(1));
+      expect(written[0]).toContain("otc_carry=lineup%2Fespn%2F123456;");
+    },
+  );
+
+  it("keeps no league where there are no steps to show", async () => {
+    const written = vi.spyOn(document, "cookie", "set");
+    card(server(ON).fetch, browser({ ios: true, installed: true }));
+    await screen.findByRole("button", { name: "Turn on alerts" });
+    card(server(ON).fetch, browser());
+    expect(written).not.toHaveBeenCalled();
   });
 
   it("offers the switch once the iPhone page is installed", async () => {

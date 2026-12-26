@@ -103,10 +103,11 @@ jobs:
           npm run package:extension
           test "$first" = "$(sha256sum "$zip" | cut -d' ' -f1)" || { echo "the zip changed between builds"; exit 1; }
 
-  # Three parts side by side (npm run test:e2e:<part>; tests/e2e-parts.test.ts checks that
-  # every browser check file is in one, and scripts/run-e2e.mjs finds the files): the accessibility pass and the League pages took
-  # about 2 minutes each of one 5.8 minute run, which had outgrown its 4 and then its
-  # 6 minute limit (12-23). Each part builds on its own, which takes seconds.
+  # Four parts side by side (npm run test:e2e:<part>; tests/e2e-parts.test.ts checks that
+  # every browser check file is in one, and scripts/run-e2e.mjs finds the files): the
+  # accessibility pass, the League pages, the slowest of the others and the rest. One run
+  # outgrew its 6 minute limit on 12-23, and the rest without "slow" did on 12-26. Each part
+  # builds on its own, which takes seconds.
   e2e:
     name: the extension and the dashboard in a real browser (${{ matrix.part }})
     runs-on: ubuntu-latest
@@ -114,7 +115,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [a11y, league, rest]
+        part: [a11y, league, slow, rest]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
