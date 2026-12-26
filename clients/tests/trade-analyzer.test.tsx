@@ -12,6 +12,7 @@ import type {
 import { TradeAnalyzer, deadlineNotice, teamName } from "../src/league/TradeAnalyzer";
 import { confidenceLine, verdictWords } from "../src/league/TradeAnswer";
 import type { LeagueFetch } from "../src/league/load";
+import { whyNoIdeas } from "../src/league/TradeIdeas";
 import { offerSentence } from "../src/league/TradeSend";
 import {
   analyzeTrade,
@@ -611,6 +612,22 @@ describe("trades worth offering", () => {
     show(server({ ...IDEAS, ideas: [], unavailable: "Trade ideas start in week 4." }).fetch);
     await findView();
     await screen.findByText("Trade ideas start in week 4.");
+  });
+
+  it("says what a bare reason is the reason for", async () => {
+    show(
+      server({
+        ...IDEAS,
+        hidden: true,
+        ideas: [],
+        unavailable: "The regular season is nearly over.",
+      }).fetch,
+    );
+    await findView();
+    await screen.findByText("No trade ideas right now. The regular season is nearly over.");
+    expect(whyNoIdeas("Trade ideas are only for redraft leagues.")).toBe(
+      "Trade ideas are only for redraft leagues.",
+    );
   });
 
   it("shows nothing for a hidden league", async () => {
@@ -1665,7 +1682,7 @@ describe("opening the tab (#1445)", () => {
     open(TRADE_LEAGUE, undefined, { ...IDEAS, hidden: true, ideas: [], unavailable });
     await ready();
     fireEvent.click(screen.getByRole("button", { name: ROW }));
-    const why = await screen.findByText(unavailable);
+    const why = await screen.findByText(`No trade ideas right now. ${unavailable}`);
     // The ideas' heading had the focus and is gone.
     await vi.waitFor(() => expect(document.activeElement).toBe(why));
     expect(screen.getByRole("heading", { name: "You give" })).toBeTruthy();

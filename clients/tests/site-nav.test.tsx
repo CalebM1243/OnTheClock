@@ -169,6 +169,12 @@ describe("an upright phone's header", () => {
     });
   });
 
+  it("counts the row's link as saying a title that ends with it", () => {
+    // "Sheet" is marked in the row right above: "Cheat sheet" under it says it twice.
+    expect(drawn("cheatsheet", "Cheat sheet")).toEqual({ here: "Prep", said: true });
+    expect(drawn("cheatsheet", "Your sheets")).toEqual({ here: "Prep", said: false });
+  });
+
   it("says League until a league's own name takes the place, and other pages keep our name", () => {
     expect(drawn("league", null).here).toBe("League");
     expect(drawn(null, "Get the Chrome extension")).toEqual({ here: null, said: false });
