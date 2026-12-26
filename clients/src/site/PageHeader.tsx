@@ -53,9 +53,8 @@ export function hereOf(page: SitePage | null): string | null {
 export function saidAbove(page: SitePage | null, title: string): boolean {
   const pages = sectionOf(page)?.pages ?? [];
   const link = pages.length > 1 ? pages.find((p) => p.page === page)?.label : undefined;
-  // A link may be short for the title: "Sheet" for "Cheat sheet".
-  const same = link !== undefined && title.toLowerCase().endsWith(link.toLowerCase());
-  return title === hereOf(page) || same;
+  if (title === hereOf(page) || title === link) return true;
+  return link !== undefined && title.toLowerCase().endsWith(` ${link.toLowerCase()}`);
 }
 
 /** The mark with our name, or with the section's on an upright phone, and the menu. */
