@@ -14,6 +14,7 @@
  * the player's actual points in `stats` (season, period, source 0, split 1).
  */
 import { finalPeriod, leagueName, READS, teamNames, type LeaguePage } from "./espn-waivers";
+import { intOrNull, recordOf } from "./guards";
 
 export { teamNames };
 
@@ -670,7 +671,7 @@ export function historySnapshot(
       ...(games.length > 0 ? { games: games.slice(0, MAX_GAMES) } : {}),
       ...schedulePart(pairings, bracket, finished, split.regularWeeks),
       ...split,
-      ...lastWeekPart(obj(league)),
+      ...lastWeekPart(recordOf(league)),
       teams: teamNames(league),
       ...ownPart(league, ownTeamId),
       ...(draft !== undefined && draft.picks.length > 0
