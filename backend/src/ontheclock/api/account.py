@@ -34,6 +34,7 @@ keys, has no account (409).
 from __future__ import annotations
 
 import asyncio
+import sqlite3
 from datetime import datetime
 from typing import Annotated, Literal
 
@@ -41,10 +42,17 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request,
 from pydantic import Field
 
 from ontheclock.account_data import AccountDataHolders
-from ontheclock.accounts import GOOGLE_KEY_HINT, Account, AccountNotFoundError, AccountStore
+from ontheclock.accounts import (
+    GOOGLE_KEY_HINT,
+    Account,
+    AccountNotFoundError,
+    AccountStore,
+    DeletedAccount,
+)
 from ontheclock.api.security import Caller, limit_client, require_token
 from ontheclock.domain.models import DomainModel
 from ontheclock.draft_readings import DraftReadings, Pace, Platform
+from ontheclock.imports import ImportStore
 from ontheclock.saved_league import LeagueChoice, SavedLeagues
 from ontheclock.signin import SESSION_COOKIE
 
@@ -134,6 +142,28 @@ async def account_data(request: Request) -> AccountDataOut:
     )
 
 
+def _kept_for_now() -> HTTPException:
+    return HTTPException(
+        status_code=503,
+        detail="Some of your data couldn't be deleted just now, so your account was "
+        "kept. Try again in a minute.",
+        headers={"Retry-After": "60"},
+    )
+
+
+def _delete_own(
+    store: AccountStore, imports: ImportStore | None, account_id: int
+) -> DeletedAccount:
+    """Delete the account. A delete needs a little room too: on a full disk, the space kept
+    beside the imported drafts for deleting is given back and it is run once more."""
+    try:
+        return store.delete_own(account_id)
+    except sqlite3.OperationalError as exc:
+        if "full" in str(exc).lower() and imports is not None and imports.release_reserve():
+            return store.delete_own(account_id)
+        raise
+
+
 @router.delete("/account", response_model=DeletedOut)
 async def delete_account(request: Request, body: DeleteRequest, response: Response) -> DeletedOut:
     """Delete the caller's account and everything kept for it. Can't be undone."""
@@ -143,16 +173,15 @@ async def delete_account(request: Request, body: DeleteRequest, response: Respon
     holders = _holders(request)
     forgotten = holders.forget(account.id)
     if forgotten.failed:
-        raise HTTPException(
-            status_code=503,
-            detail="Some of your data couldn't be deleted just now, so your account was "
-            "kept. Try again in a minute.",
-            headers={"Retry-After": "60"},
-        )
+        raise _kept_for_now()
     try:
-        deleted = await asyncio.to_thread(store.delete_own, account.id)
+        deleted = await asyncio.to_thread(
+            _delete_own, store, getattr(request.app.state, "imports", None), account.id
+        )
     except AccountNotFoundError as exc:
         raise HTTPException(status_code=404, detail="That account no longer exists.") from exc
+    except sqlite3.Error as exc:
+        raise _kept_for_now() from exc
     # A request let in just before the delete may have stored something since step 1.
     for name, count in holders.forget(account.id).counts.items():
         forgotten.counts[name] = forgotten.counts.get(name, 0) + count

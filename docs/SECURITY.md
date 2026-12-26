@@ -154,8 +154,9 @@ It is the one place where a client writes into draft state that other people fol
   draft are checked with the models the server's own reads use, and refused if they name
   another draft; the per-address limit and the account's draft allowance apply.
 * **Not done.** Feeds aren't tied to a league the account belongs to (the server has no
-  way to know). Before opening sign-up to people who aren't vetted, decide whether an
-  account that contradicted a feed twice should lose the right to feed.
+  way to know). Decided for open sign-up: no account loses the right to feed. What one
+  account feeds is shown to that account only, and what a check costs comes out of its own
+  turn for Sleeper calls.
 
 ## The try-draft (public routes, #1185)
 
@@ -248,10 +249,10 @@ tool PRs (300-333).
   transaction id are replaced, logos are placeholders, and no chat text is present.
   What is left is the league's real moves, lineups and scores with their dates, so a
   member of that league could recognize it; nobody else can tell which league it is.
-* **Accepted while sign-up is closed (the default).** Any invited account can make the server read any
-  public Sleeper league (about 35 to 110 Sleeper calls a read, cached 10 minutes); the
-  per-client limit and the background Sleeper share bound it. Revisit before open
-  sign-up.
+* **Accepted, also with open sign-up.** Any account can make the server read any public
+  Sleeper league (about 35 to 110 Sleeper calls a read, cached 10 minutes). Sleeper shows
+  these leagues to everyone, and calls are given out in turns between accounts
+  (`adapters/fair.py`), so one account's reads wait behind its own, not in front of others'.
 
 ## The full review before sharing (December 22, 2026)
 
@@ -274,7 +275,7 @@ machine was attacked with two accounts, a signed-in browser session and no key a
   chain (`css-what`), which only ever reads our own pages; later lifted to fixed versions by
   the `overrides` in `clients/package.json`.
 
-Known and accepted while sign-up is closed (the default); decide again before turning on open sign-up (`ONTHECLOCK_SIGNUP=open`, [DEPLOY.md](DEPLOY.md#opening-sign-up-to-anyone)):
+Known and accepted, also with open sign-up:
 
 * **Imported ESPN drafts are believed.** Any account can send past drafts for any league
   id, and the operator's export keeps the newest copy of a season. Nothing trains on them
@@ -421,3 +422,51 @@ API money.
   between them, so later ones get no checks that day. Money stays within the owner's
   caps either way. Raise `ONTHECLOCK_LIVE_NEWS_DAY_CAP` (or lower
   `_ACCOUNT_DAY_CAP`) if many people draft on the same day.
+
+## Open sign-up (review, December 26, 2026)
+
+What was checked before anyone may sign up (`ONTHECLOCK_SIGNUP=open`,
+[DEPLOY.md](DEPLOY.md#opening-sign-up-to-anyone)), on a production-mode server on the
+reviewer's own machine with one CPU, a stand-in for Sleeper and made-up leagues. Opening it
+is the owner's decision; it stays `invite` until then.
+
+1. **What was accepted while only invited people came in** is decided again above: reading
+   public Sleeper leagues, and feeding a draft, stay as they are. Imported drafts are still
+   believed, and still train nothing (point 4). The money caps for week recaps and live news
+   are shared by everyone, so strangers can use up a day's writing, never more money than
+   the caps; both are the owner's alone or off until switched.
+2. **Fifty accounts at once.** For 100 seconds they sent large leagues, opened lineups, trade
+   ideas and playoff odds, started practice drafts, followed live drafts, made cheat sheets
+   and turned on phones, all together. Another person's pages were all answered: most within
+   15 s, the slowest Lineup in 45 s, live draft advice in 13 s and then at once. The server
+   used 823 MB at most and refused what was over its limits with "busy, try again".
+   Accounts made and deleted in a loop use one of the day's places for each Google account.
+3. **What one account can take.** Each has its own allowance, and waiting work is taken in
+   turns between accounts:
+
+   | Shared thing | At most for one account |
+   | --- | --- |
+   | New accounts | 1 a day for each Google account; 50 a day and 200 in all for the server |
+   | Live drafts | 3 at once, 6 open channels |
+   | ESPN leagues kept | 10 |
+   | Shared past drafts | 10 MB of the server's 100 MB |
+   | Phones for alerts | 5 phones, 10 leagues |
+   | Marked trade ideas | 2,000 |
+   | Sleeper calls, lineups and simulations | its turn, one after another account's |
+
+4. **Imported drafts never reach a model.** Nothing reads them for training or for anyone
+   else's predictions; only the owner can export them. The rule above stands: compare
+   copies from different accounts before anything trains on them.
+5. **The extension and the privacy page.** The store build asks for `storage`, `identity`,
+   `activeTab` and `alarms`, runs only on Sleeper and ESPN football pages, holds no code from
+   elsewhere, and reads what the page says it reads. Every store in
+   [DATA_MAP.md](DATA_MAP.md) that is about a person has its line in the privacy page.
+6. **Packages and secrets.** `pip-audit` and `npm audit` found nothing, and the secret scan
+   of all 2,725 tracked files found none. Of the API's addresses, only the health check, the
+   handcuffs list, the report form with its "about" answer and the page error count answer
+   without a key, and the try-draft when it is switched on.
+
+**Still to do before opening it:** an address for removal requests in the privacy page
+("Before anyone else gets access", step 2), since a stranger has nobody who invited them;
+and the status token ([MONITORING.md](MONITORING.md)), so the health page's details (how
+many drafts are followed, the alerts) are the owner's alone.
