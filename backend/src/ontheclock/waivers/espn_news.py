@@ -60,6 +60,7 @@ _log = logging.getLogger(__name__)
 
 
 DEFENSIVE = frozenset({Position.DL, Position.LB, Position.DB})
+WEEKS_AHEAD = 2
 PAST_SEASON = 99
 """``EspnNews.week_now`` once the season is over: later than any week a league plays."""
 
@@ -137,8 +138,8 @@ class EspnNews:
                 kind == "post" or (kind == "regular" and now_week > week)
             ):
                 return News(True, {}, None, None)
-            if not 1 <= week <= MAX_WEEK:
-                return None
+            if now_season != str(season) or not 1 <= week <= _last_read(kind, now_week):
+                return None  # not being played yet: ESPN's own statuses are kept
             rows, read_at = await self._waivers.week_rows(str(season), week, max_age=max_age)
             players = None if self._players is None else await self._players.index()
         except Exception as exc:  # an extra: it must never fail the page
@@ -181,6 +182,14 @@ class EspnNews:
             week = state["week"]
         self._state = (season, kind, week, self._monotonic())
         return season, kind, week
+
+
+def _last_read(kind: str, now_week: int) -> int:
+    """The last week whose news is read: ESPN's week can be ahead of Sleeper's. All of them
+    while Sleeper's calendar has no week in the season."""
+    if kind == "regular" and now_week == 0:
+        return MAX_WEEK
+    return min(now_week + WEEKS_AHEAD, MAX_WEEK)
 
 
 def sleeper_id(player: EspnSnapshotPlayer, players: SleeperIndex) -> str | None:
