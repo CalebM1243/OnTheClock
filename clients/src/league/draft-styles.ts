@@ -11,6 +11,8 @@ export const DRAFT_CSS = `${CHARTKIT_CSS}
 .otv-keeper { fill: var(--ot-faint); }
 /* One line: where he went, then his team, whose name gives way first. */
 .otv-by { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.otv-by > .otl-whole { flex: none; }
+@container (max-width: 14em) { .otv-by { flex-wrap: wrap; } }
 .otv-by .ots-team { --d: 18px; }
 .otv-picks .op-lead { margin: 0; }
 /* Beside a round number the name needs the room: the points go on two lines. */
