@@ -1,7 +1,8 @@
 {
-  "board+later": 330,
-  "cheatsheet+later": 330,
-  "keepers+later": 330,
-  "league": 380,
-  "scouting+later": 330
+  ". +boot-app": 70,
+  "board+later": 340,
+  "cheatsheet+later": 340,
+  "keepers+later": 340,
+  "league": 410,
+  "scouting+later": 340
 }
