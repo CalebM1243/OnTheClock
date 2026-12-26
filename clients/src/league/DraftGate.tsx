@@ -147,6 +147,21 @@ function offPage(shared: TabProps, tab: string, known: Known | null): OffSeasonP
   return (message) => <OffSeasonLater {...shared} message={message} leagueId={leagueId} />;
 }
 
+/** This week of a league whose draft is still to come says when it is, over the tab. */
+function underDraftDate(
+  tab: JSX.Element,
+  coming: ComingDraft | undefined,
+  now: () => number,
+): JSX.Element {
+  if (coming === undefined) return tab;
+  return (
+    <>
+      <DraftSoon draft={coming} now={now()} />
+      {tab}
+    </>
+  );
+}
+
 export function DraftGate(
   props: TabProps & { readonly tab: string; readonly children: () => JSX.Element },
 ): JSX.Element {
@@ -165,15 +180,9 @@ export function DraftGate(
   }, [waiting]);
   if (known === null) return beside ? tab() : <Loading>Reading the league…</Loading>;
   const { state } = known;
-  if (state !== null && state.kind === "drafted" && known.coming !== undefined && id === "week") {
-    return (
-      <>
-        <DraftSoon draft={known.coming} now={shared.now()} />
-        {tab()}
-      </>
-    );
+  if (state === null || state.kind === "drafted") {
+    return underDraftDate(tab(), id === "week" ? known.coming : undefined, shared.now);
   }
-  if (state === null || state.kind === "drafted") return tab();
   if (state.kind === "over") return page(SEASON_OVER);
   const leagueId =
     shared.platform === "sleeper" ? (loadChoice(shared.storage)?.leagueId ?? null) : null;

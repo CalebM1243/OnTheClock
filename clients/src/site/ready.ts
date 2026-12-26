@@ -27,6 +27,7 @@ const MAX_PRACTICING = 5;
 const DAY = 86_400_000;
 
 export { daysBetween };
+
 /** A practice draft or printed sheet older than this is last season's: not counted. */
 const STALE_DAYS = 60;
 /** A printed sheet this old is printed again: the player numbers in it move. */
@@ -302,8 +303,6 @@ const SHEET_AGAIN = { href: "/app/cheatsheet/", label: "Print again" };
 
 /** Something the person can do now: what the count on every page counts. */
 export const isOpen = (item: Item): boolean => item.mark === "todo" || item.mark === "warn";
-
-export { daysBetween };
 
 /** "today", "yesterday", "3 days ago": calendar days, not blocks of 24 hours. */
 export function ago(then: number, now: number, timeZone?: string): string {
