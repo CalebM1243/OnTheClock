@@ -27,6 +27,7 @@ from ontheclock.trades.sleeper import sleeper_league
 from ontheclock.waivers.elimination_sleeper import elimination_state, is_guillotine, league_over
 from ontheclock.waivers.live import MAX_SEATS, LivePlayer
 from ontheclock.waivers.roster_size import OverRoster
+from ontheclock.waivers.rules import IDP_SLOTS
 from ontheclock.waivers.season_end import two_week_matchup
 from ontheclock.waivers.service import (
     LeagueNotReadyError,
@@ -100,10 +101,12 @@ class LineupService:
             league=league, rosters=rosters, users=users, matchups=matchups, week=week,
             players=players, projections_at=read_at, user_id=user_id,
         )  # fmt: skip
+        starts_defenders = not IDP_SLOTS.isdisjoint(made.seats)
         if game_day:
             check_lineups(league, rosters, matchups, len(made.seats))
         return replace(
             made,
+            defenders=await self._waivers.defenders(season, week) if starts_defenders else {},
             weekly_source=source,
             averaged=any(p.averaged for p in players.values()),
             league_name=str(league.get("name") or ""),

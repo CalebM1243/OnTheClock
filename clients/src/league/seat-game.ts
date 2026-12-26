@@ -9,12 +9,14 @@ export type SeatStage = "before" | "locked" | "playing" | "done";
 
 export function seatStage(player: LineupPlayerOut): SeatStage {
   if (typeof player.scored !== "number") return player.locked === true ? "locked" : "before";
+  // A defender we don't rate has no likely scores: the answer says when his game is over.
+  if (player.unrated === true) return player.finished === true ? "done" : "playing";
   // The likely scores close up on his points once nothing of his game is left.
   return player.low === player.high ? "done" : "playing";
 }
 
 /** A player we have no numbers for (`unrated`, a defender in a Sleeper league): before he has
- * points there is no number to show, and his game isn't known. */
+ * points there is no number to show. */
 export const notRated = (player: LineupPlayerOut): boolean =>
   player.unrated === true && typeof player.scored !== "number";
 
@@ -25,17 +27,24 @@ const SITS = new Set(["Out", "IR", "PUP", "Sus"]);
 export const satOut = (player: LineupPlayerOut): boolean =>
   player.scored === 0 && player.injury !== null && SITS.has(player.injury);
 
-/** What stands after his opponent: "Sun 3:05 PM", then "playing" and "final"; "" when the
+/** What stands after his opponent: "Sun 3:05 PM", then "playing" and "final" (or that a
+ * defender didn't play); "" when the
  * schedule isn't known. `current` is false while the scores are an older read, which can't
  * say who plays now. */
 export function seatWhen(player: LineupPlayerOut, current: boolean): string {
-  if (player.unrated === true) return ""; // his club's game isn't in the answer
+  // A defender whose club we couldn't read: his game isn't known.
+  if (player.unrated === true && player.team === null) return "";
   const stage = seatStage(player);
   if (stage === "before") {
     return typeof player.kickoff === "string" ? dayAndTime(player.kickoff) : "";
   }
-  // One sitting out has nothing left, but his club's game may not be over yet.
-  if (stage === "done") return satOut(player) && player.game?.state === "on" ? "" : "final";
+  // One sitting out has nothing left, but his club's game may not be over yet. A defender
+  // we don't rate has no other word for it.
+  if (stage === "done") {
+    if (!satOut(player)) return "final";
+    if (player.game?.state === "on") return "";
+    return player.unrated === true ? "didn't play" : "final";
+  }
   return stage === "playing" && current ? "playing" : "locked";
 }
 

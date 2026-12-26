@@ -6058,6 +6058,12 @@
       ],
       "title": "Counted"
      },
+     "finished": {
+      "default": false,
+      "title": "Finished",
+      "type": "boolean",
+      "x-omitted": true
+     },
      "game": {
       "anyOf": [
        {

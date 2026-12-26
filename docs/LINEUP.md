@@ -187,6 +187,10 @@ left, taken as 195 minutes from kickoff, and the page calls the odds rough.
   anyone on either roster still has to play. There are no lineup alerts, not even
   "couldn't check".
 * Before the first kickoff nothing above applies.
+- Sleeper leagues that start defenders: Sleeper's defensive players are read on their own
+  (name, club, position, injury status; their numbers are dropped, and the advice never sees
+  them). Their rows say when they play, then their points; one the team starts who is Out, on
+  IR, PUP or suspended, or on a bye, is listed under "Do now" with no pickup (#1655).
 
 ## Around the league
 

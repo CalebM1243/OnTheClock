@@ -1101,6 +1101,7 @@ export interface LineupOut {
 export interface LineupPlayerOut {
   readonly before?: number;
   readonly counted: number | null;
+  readonly finished?: boolean;
   readonly game?: PlayerGameOut;
   readonly high: number;
   readonly injury: string | null;

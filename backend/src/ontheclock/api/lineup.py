@@ -53,6 +53,7 @@ from ontheclock.lineups.advice import (
     Swap,
     advise,
     doesnt_rate_defenders,
+    out_defenders,
     set_seats,
 )
 from ontheclock.lineups.around import TeamScore, around_league
@@ -135,6 +136,8 @@ class LineupPlayerOut(DomainModel):
     unrated: bool = Field(default=False, exclude_if=lambda v: not v, json_schema_extra=OMITTED)
     """A defender we have no numbers for: ``projected`` is only what he has scored so far,
     and there is no range."""
+    finished: bool = Field(default=False, exclude_if=lambda v: not v, json_schema_extra=OMITTED)
+    """``unrated`` only: his club's game is over (the others' ranges say that)."""
     game: PlayerGameOut | None = Field(
         default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
     )
@@ -394,14 +397,23 @@ def player_out(
         # for one who has none yet) the platform says 0, which isn't a score to show.
         so_far = 0.0 if week.live is None else round(week.live.points.get(player_id, 0.0), 2)
         defends = doesnt_rate_defenders(week) if slot is None else slot in DEFENDER_SEATS
+        # Where Sleeper says who he is (:attr:`LineupWeek.defenders`), so are his club, his
+        # status and his game, and from kickoff on a 0 is his score.
+        who = week.defenders.get(player_id) if defends else None
+        team = None if who is None else who.team
+        live = week.live
+        begun = team is not None and live is not None and player_id in live.share
         return LineupPlayerOut(
             player_id=player_id,
-            name=DEFENDER if defends else player_id,
+            name=(DEFENDER if defends else player_id) if who is None else who.name,
             unrated=defends,
             locked=week.live is not None and player_id in week.live.started,
-            position=None, team=None, injury=None,
+            position=None if who is None else who.position, team=team,
+            injury=None if who is None else who.injury,
+            finished=defends and live is not None and player_id in live.finished,
+            kickoff=None if team is None else (kickoffs or {}).get(team),
             projected=round(so_far, 1), low=round(so_far, 1), high=round(so_far, 1),
-            scored=so_far or None,
+            scored=so_far if begun else so_far or None,
         )  # fmt: skip
     points = 0.0 if known.chance == 0.0 else max(known.this_week, 0.0)
     spread = player_spread(known.position, points)
@@ -560,13 +572,17 @@ def lineup_out(
                 fix=None if h.fix is None else swap(h.fix),
             )
             for h in advice.holes
+        ]
+        + [
+            LineupHoleOut(slot=slot, player=player(player_id), reason=reason, fix=None)
+            for slot, player_id, reason in out_defenders(week)
         ],
         changes=[swap(s) for s in advice.changes],
         upside=upside,
         close_calls=[swap(s) for s in advice.close_calls],
         best=[LineupSeatOut(slot=slot, player=player(p, slot=slot)) for slot, p in advice.best],
         set_seats=[LineupSeatOut(slot=slot, player=player(p, slot=slot)) for slot, p in held],
-        fine=advice.fine,
+        fine=advice.fine and not out_defenders(week),
         best_ball=week.best_ball,
         projections_at=week.projections_at,
         weekly_source=week.weekly_source,

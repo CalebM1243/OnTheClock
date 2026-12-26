@@ -50,6 +50,8 @@ export function setStarters(lineup: LineupOut): Starter[] {
   );
   const unfilled = lineup.holes.filter((hole) => hole.fix === null);
   const rated = ratedSeats(lineup.best);
+  // A defender who can't play has a hole of his own, and may stand in the best lineup too.
+  const stuck = new Set(unfilled.flatMap((hole) => (hole.player ? [hole.player.playerId] : [])));
   return lineup.best.flatMap((seat): Starter[] => {
     const { slot, player } = seat;
     if (player === null) {
@@ -60,7 +62,8 @@ export function setStarters(lineup: LineupOut): Starter[] {
     }
     if (!rated.includes(seat)) return [];
     const set = inPlaceOf.get(player.playerId);
-    return set === undefined ? [{ player, change: false }] : [{ player: set, change: true }];
+    if (set !== undefined) return [{ player: set, change: true }];
+    return [{ player, change: stuck.has(player.playerId) }];
   });
 }
 
@@ -68,8 +71,12 @@ export function setStarters(lineup: LineupOut): Starter[] {
  * scores. Once one has started, the counts are over the best lineup, as "of yours left" on
  * the matchup card is. `current` is false for an older read, which can't say who plays. */
 export function startersLine(lineup: LineupOut, current: boolean): string {
+  // A defender on a bye has no game, now or later: none of the counts holds him.
+  const byes = new Set(
+    lineup.holes.flatMap((h) => (h.reason === "on a bye" && h.player ? [h.player.playerId] : [])),
+  );
   const players = ratedSeats(lineup.best).flatMap(({ player }) =>
-    player === null ? [] : [player],
+    player === null || (player.unrated === true && byes.has(player.playerId)) ? [] : [player],
   );
   const stages = players.map(seatStage);
   const count = (stage: ReturnType<typeof seatStage>): number =>

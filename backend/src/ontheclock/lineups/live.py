@@ -55,6 +55,9 @@ def live_week(week: LineupWeek, games: WeekLines | None, now: datetime) -> Lineu
     if games is None:
         return replace(week, live=Live(started=week.locked, note=NO_SCHEDULE))
     started = week.locked | {p for p, x in week.players.items() if games.started(x.team, now)}
+    defenders = {p: week.defenders[p] for p in _rostered(week) & week.defenders.keys()}
+    defenders = {p: d for p, d in defenders.items() if p not in week.players}
+    started |= {p for p, d in defenders.items() if games.started(d.team, now)}
     if not started:
         return week
     # Scores are as old as the read they came with, so the game left is too.
@@ -70,7 +73,7 @@ def live_week(week: LineupWeek, games: WeekLines | None, now: datetime) -> Lineu
             return replace(week, live=Live(started=frozenset(started), note=NO_SCORES))
         share = {}
     points = {p: (week.scored or {}).get(p, 0.0) for p in share}
-    _count_unrated(week, share, points)
+    _count_unrated(week, share, points, games, at)
     # What is over and what began after the read come from the clock now, not the read.
     unscored: set[str] = set()
     ended: set[str] = set()
@@ -89,6 +92,7 @@ def live_week(week: LineupWeek, games: WeekLines | None, now: datetime) -> Lineu
             unscored.add(player_id)  # began after the read: no score in it
         elif over and share_left(game.kickoff, at) > 0.0:
             ended.add(player_id)  # on at the read, over now: the score stops mid-game
+    finished |= {p for p, d in defenders.items() if _over(games, d.team, now)}
     starters = _starters(week)
     if week.best_ball:  # anyone on a roster can count
         starters |= {p for t in (week.mine, week.opponent) if t is not None for p in t.active}
@@ -111,18 +115,42 @@ def live_week(week: LineupWeek, games: WeekLines | None, now: datetime) -> Lineu
     )
 
 
-def _count_unrated(week: LineupWeek, share: dict[str, float], points: dict[str, float]) -> None:
-    """A starter we don't rate (a defensive player) still scored for his team: his points
-    count as they stand and nothing is left to play (issue #1226)."""
-    for player_id in _starters(week):
-        if week.scored and player_id in week.scored and player_id not in week.players:
-            share[player_id], points[player_id] = 0.0, week.scored[player_id]
-
-
 def _to_play(week: LineupWeek, games: WeekLines, player_id: str, now: datetime) -> bool:
     player = week.players.get(player_id)
     game = None if player is None or player.team is None else games.games.get(player.team)
     return game is not None and share_left(game.kickoff, now) > 0.0
+
+
+def _over(games: WeekLines, team: str | None, now: datetime) -> bool:
+    game = None if team is None else games.games.get(team)
+    return game is not None and share_left(game.kickoff, now) <= 0.0
+
+
+def _count_unrated(
+    week: LineupWeek,
+    share: dict[str, float],
+    points: dict[str, float],
+    games: WeekLines,
+    at: datetime,
+) -> None:
+    """A starter we don't rate (a defensive player) still scored for his team: his points
+    count as they stand and nothing is left to play (issue #1226). Sleeper sends 0 for
+    everybody before kickoff, so a 0 counts only once his club's game has begun, where we
+    know his club."""
+    for player_id in _starters(week):
+        if not week.scored or player_id not in week.scored or player_id in week.players:
+            continue
+        defender = week.defenders.get(player_id)
+        if defender is not None and defender.team is not None and not week.scored[player_id]:
+            game = games.games.get(defender.team)
+            if game is None or game.kickoff > at:
+                continue
+        share[player_id], points[player_id] = 0.0, week.scored[player_id]
+
+
+def _rostered(week: LineupWeek) -> set[str]:
+    teams = [week.mine] if week.opponent is None else [week.mine, week.opponent]
+    return {p for t in teams for p in t.active}
 
 
 def _starters(week: LineupWeek) -> set[str]:

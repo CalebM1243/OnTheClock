@@ -655,7 +655,8 @@ class WaiverService:
         """This week's defensive players by id, one copy for everybody, read again as often
         as the projections are. Empty when it can't be read: the pages are then as they
         are without it."""
-        if not season.isdecimal():
+        # A week Sleeper has none for is not a failed read: it starts no rest for others.
+        if not season.isdecimal() or not 1 <= week <= 18:
             return {}
         async with self._defender_lock:
             kept = self._defenders.get((season, week))
@@ -675,7 +676,7 @@ class WaiverService:
                 if kept is not None and self._monotonic() - kept[0] < STALE_FALLBACK_SECONDS:
                     return kept[1]
                 return {}
-            found = defenders_in(rows)
+            found = defenders_in(rows, await _byes(self._lines, season))
             self._defenders[(season, week)] = (self._monotonic(), found)
             return found
 

@@ -1,13 +1,17 @@
 """What Sleeper says about defensive players this week: who they are, their club and injury
 status. The advice never sees them (they are kept beside its players, not among them); the
-Waivers and Trades pages say who they are (issue #1538)."""
+Waivers, Trades and Lineup pages say who they are, and Lineup says when one a person starts
+can't play (issues #1538, #1655)."""
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 from ontheclock.adapters.sleeper.projections import SleeperStatRow
+
+SITS_OUT = frozenset({"Out", "IR", "PUP", "Sus"})
+"""The statuses of a player who sits this week's game out, as Sleeper names them."""
 
 
 @dataclass(frozen=True)
@@ -16,9 +20,12 @@ class Defender:
     position: str | None
     team: str | None
     injury: str | None
+    bye_week: int | None = None
 
 
-def defenders_in(rows: Sequence[SleeperStatRow]) -> dict[str, Defender]:
+def defenders_in(
+    rows: Sequence[SleeperStatRow], byes: Mapping[str, int] | None
+) -> dict[str, Defender]:
     """Each row's player by id. The row's numbers are dropped."""
     found: dict[str, Defender] = {}
     for row in rows:
@@ -32,5 +39,6 @@ def defenders_in(rows: Sequence[SleeperStatRow]) -> dict[str, Defender]:
             player.position,
             team,
             player.injury_status or None,
+            (byes or {}).get(team or ""),
         )
     return found
