@@ -28,6 +28,60 @@ const show = (value: LineupOut) => render(<MatchupCard lineup={value} changes={0
 
 afterEach(cleanup);
 
+const decided = (round: string, mine: number, theirs: number): LineupOut =>
+  ({
+    ...lineup(round, "in"),
+    noOdds: null,
+    oddsIfTheyFix: null,
+    holes: [],
+    live: { known: true, points: mine, opponentPoints: theirs, left: 0, opponentLeft: 0 },
+  }) as unknown as LineupOut;
+
+describe("a playoff game once it is decided", () => {
+  const read = (value: LineupOut) => {
+    const { container } = show(value);
+    const card = container.querySelector(".otl-match");
+    return {
+      title: card?.hasAttribute("data-title"),
+      words: container.querySelector(".otl-odds-said")?.textContent,
+      lead: container.querySelector(".otl-odds-said strong")?.textContent,
+    };
+  };
+
+  it("says the title first, on a card of its own", () => {
+    expect(read(decided("final", 111.4, 104.8))).toEqual({
+      title: true,
+      words: "You won the title. Won by 6.6.",
+      lead: "You won the title.",
+    });
+  });
+
+  it("calls a lost final second place", () => {
+    expect(read(decided("final", 98.1, 104.8))).toMatchObject({
+      title: false,
+      words: "You finished second. Lost by 6.7.",
+    });
+  });
+
+  it("says where another win leads, and no more after a loss or a tie", () => {
+    expect(read(decided("semifinals", 90, 80)).words).toBe(
+      "You won by 10.0. You're through to the final.",
+    );
+    cleanup();
+    expect(read(decided("semifinals", 80, 90)).words).toBe("You lost by 10.0.");
+    cleanup();
+    expect(read(decided("final", 90, 90))).toMatchObject({ title: false, words: "You tied." });
+  });
+
+  it("never makes a title of a consolation game", () => {
+    const out = {
+      ...decided("final", 90, 80),
+      playoffs: { round: "final", state: "out", lastWeek: true },
+    } as LineupOut;
+    expect(read(out)).toMatchObject({ title: false, words: "You won by 10.0." });
+  });
+});
+
 describe("what a playoff week is (#1317)", () => {
   it("names the round over the score", () => {
     show(lineup("semifinals", "in"));
@@ -71,7 +125,12 @@ describe("what a playoff week is (#1317)", () => {
       fromNextWeek: false,
       addable: "now",
     };
-    const advice = { moves: [move], streams: [], lastWeek: true } as unknown as WaiverAdvice;
+    const advice = {
+      moves: [move],
+      alerts: [],
+      streams: [],
+      lastWeek: true,
+    } as unknown as WaiverAdvice;
     expect(pickupJobs(advice, null).pickups[0]?.span).toBe("this week");
   });
 });

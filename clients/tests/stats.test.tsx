@@ -15,7 +15,8 @@ import {
 } from "../src/stats/load";
 import { StatsApp } from "../src/stats/StatsApp";
 import { headToHead, pooledEdge } from "../src/stats/pooled";
-import { count, pct, points, rival, seconds, signed } from "../src/stats/StatsPage";
+import { rival } from "../src/stats/StatsPage";
+import { count, longDate, pct, points, seconds, signed } from "../src/stats/words";
 import type { TextStore } from "../src/dashboard/remembered";
 
 afterEach(cleanup);
@@ -194,20 +195,18 @@ describe("StatsApp", () => {
     render(<StatsApp serverUrl="https://x.test" storage={store} fetch={server().fetch} />);
     const pooled = pooledEdge(BOARD.edge)!;
     expect((await screen.findAllByText(signed(pooled.value))).length).toBeGreaterThan(0);
-    expect(document.body.textContent).toContain(`${signed(pooled.low)} and ${signed(pooled.high)}`);
+    expect(document.body.textContent).toContain(`${signed(pooled.low)} to ${signed(pooled.high)}`);
     for (const item of BOARD.highlights) expect(screen.getByText(item.title)).toBeTruthy();
-    expect(screen.getAllByText(/^Source: /).length).toBeGreaterThanOrEqual(3);
+    expect(screen.getAllByText("The test behind these numbers").length).toBeGreaterThanOrEqual(3);
     expect(document.querySelectorAll("svg.ots-chart").length).toBe(5 + 2 + 1);
     expect(document.querySelectorAll("svg title").length).toBeGreaterThan(10);
     const seasons = BOARD.seasons!.rows[0]!;
-    expect(screen.getByText("Head to head: weekly wins, playoffs and titles")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: /^Advice made the playoffs in/ })).toBeTruthy();
     expect(document.body.textContent).toContain(
       `${pct(seasons.title.advice, 1)} vs ${pct(seasons.title.manager, 1)}`,
     );
     const auction = BOARD.auction!.rows[0]!;
-    expect(
-      screen.getByText("Auction drafts: points per season over the real manager"),
-    ).toBeTruthy();
+    expect(screen.getByRole("heading", { name: /^Auction advice finished/ })).toBeTruthy();
     expect(document.body.textContent).toContain(
       `${signed(auction.points.value)} [${signed(auction.points.low)}, ${signed(auction.points.high)}]`,
     );
@@ -218,17 +217,17 @@ describe("StatsApp", () => {
   it("leaves the auction section out when the server has none", async () => {
     const fetch: StatsFetch = () => Promise.resolve(answer(200, { ...BOARD, auction: null }));
     render(<StatsApp serverUrl="https://x.test" storage={new Store()} fetch={fetch} />);
-    await screen.findByText("How fast advice arrives");
-    expect(screen.queryByText(/Auction drafts/)).toBeNull();
+    await screen.findByText("How fast the advice arrives");
+    expect(screen.queryByText(/^Auction advice finished/)).toBeNull();
     expect(document.querySelectorAll("svg.ots-chart").length).toBe(5 + 2);
   });
 
   it("leaves the head-to-head section out when the server has none", async () => {
     const fetch: StatsFetch = () => Promise.resolve(answer(200, { ...BOARD, seasons: null }));
     render(<StatsApp serverUrl="https://x.test" storage={new Store()} fetch={fetch} />);
-    await screen.findByText("How fast advice arrives");
-    expect(screen.queryByText("Head to head: weekly wins, playoffs and titles")).toBeNull();
-    expect(screen.queryByText(/made the playoffs: advice/)).toBeNull();
+    await screen.findByText("How fast the advice arrives");
+    expect(screen.queryByText(/^Advice made the playoffs in/)).toBeNull();
+    expect(screen.queryByText(/won the league title/)).toBeNull();
     expect(document.querySelectorAll("svg.ots-chart").length).toBe(5 + 1);
   });
 
@@ -239,7 +238,7 @@ describe("StatsApp", () => {
     const input = await screen.findByLabelText("Access key");
     fireEvent.input(input, { target: { value: ` ${TOKEN} ` } });
     fireEvent.submit(input.closest("form")!);
-    await screen.findByText("Points per season over the real manager");
+    await screen.findByText("By season, with and without pick odds");
     expect(JSON.parse(store.getItem(KEY)!)).toEqual({
       token: TOKEN,
       draftId: "123456",
@@ -261,7 +260,7 @@ describe("StatsApp", () => {
     render(
       <StatsApp serverUrl="https://x.test" storage={new Store()} fetch={server(true).fetch} />,
     );
-    expect(await screen.findByText("Who the other managers take")).toBeTruthy();
+    expect(await screen.findByText(/^The model's first five guesses/)).toBeTruthy();
   });
 
   it("over plain http shows no key form and keeps the key unsent", async () => {
@@ -283,7 +282,7 @@ describe("StatsApp", () => {
     };
     render(<StatsApp serverUrl="https://x.test" storage={new Store()} fetch={fetch} />);
     fireEvent.click(await screen.findByText("Try again"));
-    await waitFor(() => expect(screen.getByText("How fast advice arrives")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("How fast the advice arrives")).toBeTruthy());
   });
 });
 
@@ -292,16 +291,23 @@ describe("answers first, in plain words", () => {
     render(
       <StatsApp serverUrl="https://x.test" storage={new Store()} fetch={server(true).fetch} />,
     );
-    await screen.findByText("Who the other managers take");
+    await screen.findByText(/^The model's first five guesses/);
   }
 
   it("says who the real manager is under the main number", async () => {
     await shownBoard();
     expect(
-      screen.getByText(
-        "The real manager is whoever drafted that seat, of any skill. We have not shown that the draft advice beats the most active managers.",
-      ),
-    ).toBeTruthy();
+      screen
+        .getByText(
+          /The real manager is whoever drafted that team, of any skill\. We have not shown that the draft advice beats the most active managers\.$/,
+        )
+        .closest("details"),
+    ).toBeNull();
+    // How far another season could fall is in the first chart's fold.
+    const range = BOARD.edge.rows[0]!.withOddsAnySeason;
+    const words = screen.getByText(new RegExp("In any season, with its own breakouts"));
+    expect(words.textContent).toContain(`${signed(range.low)} to ${signed(range.high)}`);
+    expect(words.closest("details")).not.toBeNull();
   });
 
   it("uses plain words, not log-loss or the model's file name", async () => {
@@ -317,13 +323,25 @@ describe("answers first, in plain words", () => {
     expect(screen.getAllByText("Our model").length).toBeGreaterThan(0);
   });
 
+  it("shows no file names, commit ids or typed arrows, and says when it was updated", async () => {
+    await shownBoard();
+    expect(document.body.textContent).not.toMatch(/docs\/|backend\/|\.md|\.py|\bcommit\b|→/);
+    expect(screen.getByText(/^Updated 14 December 2026\. Every number measures/)).toBeTruthy();
+    expect(document.querySelector("[data-commit]")?.getAttribute("data-commit")).toBe(BOARD.commit);
+    expect(longDate("soon")).toBe("soon");
+    // Speed and caching are together, closed, at the end.
+    const speed = screen.getByText("Sleeper picks show up at once").closest("details");
+    expect(speed?.open).toBe(false);
+    expect(speed?.textContent).toContain("12 s to 0");
+  });
+
   it("writes counts with thousands separators", async () => {
     await shownBoard();
     const drafts = BOARD.edge.rows.reduce((sum, row) => sum + row.drafts, 0);
     const seats = BOARD.edge.rows.reduce((sum, row) => sum + row.seats, 0);
     const sub = document.querySelector(".ots-hero")?.textContent ?? "";
     expect(sub).toContain(`${drafts.toLocaleString("en-US")} real Sleeper drafts`);
-    expect(sub).toContain(`${seats.toLocaleString("en-US")} seats`);
+    expect(sub).toContain(`${seats.toLocaleString("en-US")} teams`);
     expect(count(1500)).toBe("1,500");
     expect(count(12)).toBe("12");
   });
@@ -332,7 +350,7 @@ describe("answers first, in plain words", () => {
     const fetch: StatsFetch = (url) =>
       Promise.resolve(url.endsWith("/api/v1/rewind") ? answer(200, []) : answer(200, BOARD));
     render(<StatsApp serverUrl="https://x.test" storage={new Store()} fetch={fetch} />);
-    await screen.findByText("Who the other managers take");
+    await screen.findByText(/^The model's first five guesses/);
     await waitFor(() => expect(screen.queryByText("Your past draft")).toBeNull());
     expect(screen.getAllByText("Strategies").length).toBeGreaterThan(0);
   });
@@ -344,7 +362,7 @@ describe("answers first, in plain words", () => {
       const { unmount } = render(
         <StatsApp serverUrl="https://x.test" storage={new Store()} fetch={fetch} />,
       );
-      await screen.findByText("Who the other managers take");
+      await screen.findByText(/^The model's first five guesses/);
       await new Promise((resolve) => setTimeout(resolve, 20));
       expect(screen.getAllByText("Your past draft").length).toBeGreaterThan(0);
       unmount();
@@ -369,14 +387,14 @@ describe("the headline is every season together", () => {
     expect(pooled.seasons).toEqual(["2025", "2026"]);
     const fetch: StatsFetch = () => Promise.resolve(answer(200, { ...BOARD, edge }));
     render(<StatsApp serverUrl="https://x.test" storage={new Store()} fetch={fetch} />);
-    await screen.findByText("Who the other managers take");
+    await screen.findByText("How fast the advice arrives");
     const hero = document.querySelector(".ots-hero")!;
     expect(hero.querySelector("h2")?.textContent).toContain(`+40`);
     expect(hero.querySelector("h2")?.textContent).not.toContain("+100");
     expect(hero.querySelector("h2")?.textContent).toContain(
-      `${signed(pooled.low)} and ${signed(pooled.high)}`,
+      `${signed(pooled.low)} to ${signed(pooled.high)}`,
     );
-    expect(hero.querySelector(".ots-kicker")?.textContent).toContain("2025 and 2026 together");
+    expect(hero.querySelector(".ots-sub")?.textContent).toContain("2025 and 2026 together");
   });
 
   it("with one season uses that season's own range, and with none shows nothing", () => {
@@ -385,14 +403,14 @@ describe("the headline is every season together", () => {
     expect(pooledEdge({ ...BOARD.edge, rows: [] })).toBeNull();
   });
 
-  it("the range is as prominent as the number", async () => {
-    await (async () => {
-      render(
-        <StatsApp serverUrl="https://x.test" storage={new Store()} fetch={server(true).fetch} />,
-      );
-      await screen.findByText("Who the other managers take");
-    })();
-    expect(document.querySelectorAll(".ots-hero h2 .ots-big").length).toBe(2);
+  it("prints the range as large as the number, with the bar under both", async () => {
+    render(
+      <StatsApp serverUrl="https://x.test" storage={new Store()} fetch={server(true).fetch} />,
+    );
+    await screen.findByText("How fast the advice arrives");
+    const big = [...document.querySelectorAll(".ots-hero h2 .ots-big")].map((e) => e.textContent);
+    expect(big).toEqual(["+79", "+11 to +147"]);
+    expect(document.querySelector(".ots-hero h2")?.lastElementChild?.className).toBe("ots-range");
   });
 });
 
@@ -401,7 +419,7 @@ describe("How we tested", () => {
     render(
       <StatsApp serverUrl="https://x.test" storage={new Store()} fetch={server(true).fetch} />,
     );
-    await screen.findByText("Who the other managers take");
+    await screen.findByText("How fast the advice arrives");
     const section = document.getElementById("how-we-tested")!;
     const text = section.textContent ?? "";
     expect(text).toContain("of any skill");
@@ -417,6 +435,22 @@ describe("How we tested", () => {
       expect(text).toContain(`${row.season}:`);
       expect(text).toContain(`won the title ${pct(row.title.advice, 1)} vs`);
     }
+  });
+});
+
+describe("the tables, for a keyboard and a screen reader (#1207)", () => {
+  it("gives every table a name and a box that takes the keyboard to scroll it", async () => {
+    const { fetch } = server(true);
+    render(<StatsApp serverUrl="https://x.test" storage={new Store()} fetch={fetch} />);
+    await waitFor(() => expect(document.querySelectorAll("table").length).toBeGreaterThan(2));
+    const names = [...document.querySelectorAll("table")].map((table) => {
+      const box = table.parentElement;
+      expect(box?.getAttribute("role")).toBe("region");
+      expect(box?.getAttribute("tabindex")).toBe("0");
+      expect(box?.getAttribute("aria-label")).toBe(table.caption?.textContent);
+      return table.caption?.textContent;
+    });
+    expect(new Set(names).size).toBe(names.length);
   });
 });
 
@@ -468,9 +502,9 @@ describe("seasons of different lengths and sizes", () => {
     render(
       <StatsApp serverUrl="https://x.test" storage={new Store()} fetch={server(true).fetch} />,
     );
-    await screen.findByText("Who the other managers take");
+    await screen.findByText("How fast the advice arrives");
     const hero = document.querySelector(".ots-hero")?.textContent ?? "";
-    expect(hero).toContain("points per 17 weeks on average, likely between");
+    expect(hero).toContain("points per 17 weeks on average");
     expect(hero).toContain("one season alone could end below zero");
     expect(hero).not.toContain("in any season between");
   });
@@ -485,7 +519,7 @@ describe("the How we tested link", () => {
       render(
         <StatsApp serverUrl="https://x.test" storage={new Store()} fetch={server(true).fetch} />,
       );
-      await screen.findByText("Who the other managers take");
+      await screen.findByText("How fast the advice arrives");
       await waitFor(() => expect(scroll).toHaveBeenCalled());
       expect(document.activeElement?.id).toBe("how-we-tested");
       const link = document.querySelector('.ots-hero a[href="#how-we-tested"]');
@@ -499,7 +533,7 @@ describe("the How we tested link", () => {
     render(
       <StatsApp serverUrl="https://x.test" storage={new Store()} fetch={server(true).fetch} />,
     );
-    await screen.findByText("Who the other managers take");
+    await screen.findByText("How fast the advice arrives");
     const text = document.getElementById("how-we-tested")?.textContent ?? "";
     expect(text).toContain("Scored on 13 weeks, with weeks 11 to 13 as the playoffs");
     expect(text).toContain("2025 did most of it");
@@ -520,7 +554,7 @@ describe("the How we tested link", () => {
         fetch={() => Promise.resolve(answer(200, seventeen))}
       />,
     );
-    await screen.findByText("Who the other managers take");
+    await screen.findByText("How fast the advice arrives");
     const later = document.getElementById("how-we-tested")?.textContent ?? "";
     expect(later).not.toContain("weeks 11 to 13");
     expect(later).toContain("weeks 15 to 17 as the playoffs");

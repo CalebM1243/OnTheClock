@@ -1,11 +1,10 @@
 /** The draft rewind page: glue between the browser and `RewindApp`. */
-import { render } from "preact";
-
 import { DASHBOARD_CSS } from "../dashboard/styles";
 import { LEAGUE_CSS } from "../league/styles";
 import { STATS_CSS } from "../stats/styles";
 import { RewindApp } from "./RewindApp";
 import { REWIND_CSS } from "./styles";
+import { render } from "../site/mount";
 
 const host = document.getElementById("app");
 if (host !== null) {

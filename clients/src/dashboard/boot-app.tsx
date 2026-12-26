@@ -1,19 +1,18 @@
 /** The draft page itself: glue between the browser and `App`. It is loaded only for
  * someone who is not a stranger (see main.tsx), so a stranger never downloads the
  * live-draft code. */
-import { render } from "preact";
-
 import { TAP_CSS } from "../player/Tap";
 import { fetchTags } from "../core/tags";
 import { loadSleeperLeague } from "../league/draft-state";
 import { loadChoice } from "../league/load";
 import { PicturesFrom } from "../ui/pics";
 import { endSession } from "../site/sign-out";
-import { PANEL_CSS } from "../ui/styles";
+import { PAGE_PANEL_CSS } from "./sideways.styles";
 import { SITE_NAV_CSS } from "../ui/SiteNav";
 import { App, type Account } from "./app";
 import { noteSignedIn } from "./front/stranger";
 import { DASHBOARD_CSS } from "./styles";
+import { render } from "../site/mount";
 import { watchedFetch } from "./watched-fetch";
 
 /** Who is signed in. The session is an HttpOnly cookie: this page never sees it. */
@@ -38,7 +37,7 @@ export function bootApp(host: HTMLElement): void {
   // The page head names the front page's product; this page keeps the name it has always had.
   document.title = "Handcuff";
   const style = document.createElement("style");
-  style.textContent = DASHBOARD_CSS + PANEL_CSS + SITE_NAV_CSS + TAP_CSS;
+  style.textContent = DASHBOARD_CSS + PAGE_PANEL_CSS + SITE_NAV_CSS + TAP_CSS;
   document.head.append(style);
   const choice = loadChoice(localStorage);
   render(

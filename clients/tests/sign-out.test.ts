@@ -9,6 +9,7 @@ import { SAVED_LEAGUE_KEYS } from "../src/site/saved-league";
 import {
   PHONE_WAIT_MS,
   SIGNED_IN_NOTE,
+  endSession,
   forgetOnDevice,
   removeThisPhone,
   signOutHere,
@@ -104,6 +105,17 @@ describe("signing out", () => {
     expect(store.getItem("ontheclock.front.signedin.v1")).toBeNull();
   });
 
+  it("says whether the server ended the session, and a refusal is not an end", async () => {
+    const off = () => Promise.resolve();
+    expect(await signOutHere(new Store(), off, off)).toBe(true);
+    expect(await signOutHere(new Store(), () => Promise.reject(new Error("offline")), off)).toBe(
+      false,
+    );
+    vi.stubGlobal("fetch", () => Promise.resolve(new Response("", { status: 503 })));
+    await expect(endSession()).rejects.toThrow("503");
+    vi.unstubAllGlobals();
+  });
+
   it("ends the session even when the phone step hangs, after at most 2 s", async () => {
     vi.useFakeTimers();
     const store = new Store();
@@ -142,6 +154,11 @@ const HARMLESS: readonly string[] = [
   "ontheclock.theme.v1",
   // Tab session storage: that a lost page part was already tried again once.
   "ontheclock.league.moreReloaded",
+  // Tab session storage: how far down a page was, for the way back.
+  "ontheclock.place",
+  // How this device likes it: a name left off shared pictures, and the sound for a turn.
+  "ontheclock.share.leave-out.v1",
+  "ontheclock.turnsignal.v1",
 ];
 
 describe("every ontheclock.* browser key", () => {

@@ -56,7 +56,7 @@ const GAP_MS = 700;
 /** One auction lot, nomination to sale (the high bid comes halfway). */
 const LOT_MS = 2400;
 /** The block card's name for a player the advice has no row for (Panel.tsx). */
-const NOT_ON_SHEET = "Not on your sheet";
+const NOT_ON_SHEET = "A player not on our list";
 const started = Date.now();
 const log = (...words) =>
     console.log(
@@ -109,7 +109,11 @@ async function chooseTeam(panel, slot) {
             log(`chose team ${slot} on the panel`);
             return true;
         }
-        if (/You're on the clock|You're up|is picking|Draft hasn't started|Your budget/.test(text))
+        if (
+            /You're on the clock|You're up|is picking|Draft hasn't started|you can bid on one player/.test(
+                text,
+            )
+        )
             return true;
         await new Promise((resolve) => setTimeout(resolve, 250));
     }

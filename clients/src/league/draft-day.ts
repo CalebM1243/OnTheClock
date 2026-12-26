@@ -72,7 +72,7 @@ export async function loadDraftDay(ask: DraftDayAsk): Promise<DraftDay | null> {
       // The username is only a convenience for the prep pages.
     }
     return keep(ask, setupFromSleeper(answer.value.league, league.id), {
-      dateMs: draftDate,
+      dateMs: draftDate ?? null, // an answer without one never breaks the page
       readAt: ask.now(),
       drafted,
     });
