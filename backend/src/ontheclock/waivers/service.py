@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import re
 import time
 from collections import OrderedDict
@@ -42,6 +43,7 @@ from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.domain.models import ScoringSettings
 from ontheclock.inseason.seasons import finite_numbers
 from ontheclock.sessions.tasks import looked_at
+from ontheclock.shared_read import SharedReads
 from ontheclock.waivers.addable import (
     Add,
     add_now_first,
@@ -128,6 +130,12 @@ and the numbers of the same week, with their age, are better than none for a day
 NOT_WHOLE_RETRY_SECONDS = 60.0
 """How long Sleeper isn't asked again for projections that came back not whole (several
 megabytes a time, asked for by every page)."""
+REREAD_WAIT_SECONDS = 8.0
+"""The longest a page or an alert waits for projections to be read again while the ones it
+has can still be shown. The read goes on without it, and the next ask gets what it brings."""
+NEWS_GOOD_SECONDS = 600.0
+"""The same for who is hurt, which the alerts go by: older than this they wait for the read
+(``STALE`` in :mod:`ontheclock.alerts_push.loop`)."""
 FORCED_MIN_SECONDS = 60.0
 """A Refresh reads this week's projections again only once they are this old, so a
 row of Refresh taps costs Sleeper one big read a minute at most."""
@@ -387,7 +395,7 @@ class WaiverService:
         self._defenders_failed = float("-inf")
         self._defender_lock = asyncio.Lock()
         self._kept: dict[tuple[str, int], _Kept] = {}
-        self._locks: dict[tuple[str, int], asyncio.Lock] = {}
+        self._reading = SharedReads[_Kept]()
         self._not_whole: dict[tuple[str, int], tuple[float, str]] = {}
         self._trending: tuple[Trending, float] | None = None
         self._trending_lock = asyncio.Lock()
@@ -530,7 +538,7 @@ class WaiverService:
         """Week ``week``'s projection rows and when they were read, from the kept copy
         while younger than ``max_age`` seconds. For alerts and for an ESPN league's injury
         news, so rows that no longer say who is hurt are :class:`NotWholeError`."""
-        kept = await self._rows(season, week, max_age=max_age)
+        kept = await self._rows(season, week, max_age=max_age, good_for=NEWS_GOOD_SECONDS)
         if not injuries_known(kept.rows, self._clock().date()):
             raise NotWholeError("nobody has an injury status")
         return kept.rows, kept.read_at
@@ -1521,38 +1529,48 @@ class WaiverService:
         *,
         max_age: float = PROJECTIONS_TTL_SECONDS,
         min_age: float | None = None,
+        good_for: float = STALE_FALLBACK_SECONDS,
     ) -> _Kept:
         """Week ``week``'s projections (0: the season's), kept up to ``max_age``
-        seconds; with ``min_age``, read again once that old (a Refresh)."""
+        seconds; with ``min_age``, read again once that old (a Refresh). ``good_for``: how
+        old the kept ones may be to be given when a new read is slow."""
         key = (season, week)
-        lock = self._locks.setdefault(key, asyncio.Lock())
-        async with lock:
-            kept = self._kept.get(key)
-            if kept is not None:
-                age = self._monotonic() - kept.at
-                if age < max_age and (min_age is None or age < min_age):
-                    return kept
-            try:
-                rows = await self._projections(key)
-            except NotWholeError:
-                if kept is not None and self._monotonic() - kept.at < NOT_WHOLE_FALLBACK_SECONDS:
-                    return kept
-                raise
-            except AdapterError:
-                # A failed re-read shows the copy kept (its read time says how old it
-                # is) rather than failing the advice, while it isn't too old.
-                if kept is not None and self._monotonic() - kept.at < STALE_FALLBACK_SECONDS:
-                    return kept
-                raise
-            now_at = self._monotonic()
-            if kept is not None and await asyncio.to_thread(_same_rows, kept.rows, rows):
-                # Same rows again: keep the old list (and what was built from it), but
-                # say they were read just now.
-                kept = _Kept(kept.rows, self._clock(), now_at, kept.stable_at)
-            else:
-                kept = _Kept(rows, self._clock(), now_at)
-            self._kept[key] = kept
+        kept = self._kept.get(key)
+        age = math.inf if kept is None else self._monotonic() - kept.at
+        if kept is not None and age < max_age and (min_age is None or age < min_age):
             return kept
+        read = self._reading.get(f"{season}/{week}", lambda: self._read_rows(key))
+        if kept is None or age >= good_for:
+            return await read
+        try:
+            return await asyncio.wait_for(read, REREAD_WAIT_SECONDS)
+        except TimeoutError:
+            return kept
+
+    async def _read_rows(self, key: tuple[str, int]) -> _Kept:
+        """One read for :meth:`_rows`, for everyone who asks meanwhile."""
+        kept = self._kept.get(key)
+        try:
+            rows = await self._projections(key)
+        except NotWholeError:
+            if kept is not None and self._monotonic() - kept.at < NOT_WHOLE_FALLBACK_SECONDS:
+                return kept
+            raise
+        except AdapterError:
+            # A failed re-read shows the copy kept (its read time says how old it
+            # is) rather than failing the advice, while it isn't too old.
+            if kept is not None and self._monotonic() - kept.at < STALE_FALLBACK_SECONDS:
+                return kept
+            raise
+        now_at = self._monotonic()
+        if kept is not None and await asyncio.to_thread(_same_rows, kept.rows, rows):
+            # Same rows again: keep the old list (and what was built from it), but
+            # say they were read just now.
+            kept = _Kept(kept.rows, self._clock(), now_at, kept.stable_at)
+        else:
+            kept = _Kept(rows, self._clock(), now_at)
+        self._kept[key] = kept
+        return kept
 
     async def _projections(self, key: tuple[str, int]) -> list[SleeperStatRow]:
         """One read for :meth:`_rows`; soon after one that wasn't whole, that error again."""
