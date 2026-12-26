@@ -170,28 +170,17 @@ function useScroll(weeks: readonly Week[]) {
   return { box, reveal };
 }
 
-export function WeekBars(props: {
+/** The heading, the week being read beside it, and under them what he did in that game. */
+function Head(props: {
   readonly weeks: readonly Week[];
-  /** His club, for the color of the weeks he played. */
-  readonly team: string | null;
+  readonly shown: Week | undefined;
 }): JSX.Element {
-  const { weeks } = props;
-  const [picked, setPicked] = useState(-1);
-  const { box, reveal } = useScroll(weeks);
-  const club = teamBar(props.team);
-  const top = Math.max(10, ...weeks.map((w) => w.points ?? 0));
+  const { weeks, shown } = props;
   const best = bestOf(weeks);
-  const shown = weeks[picked];
   // Before a week is picked, the line under the heading is his best week's.
   const did = (shown ?? best)?.line;
-  const pickAt = (event: { clientX: number; currentTarget: HTMLElement }): void => {
-    const all = event.currentTarget.querySelector(".otv-cols")?.getBoundingClientRect();
-    if (all === undefined || all.width === 0) return;
-    const at = Math.floor(((event.clientX - all.left) / all.width) * weeks.length);
-    setPicked(Math.min(weeks.length - 1, Math.max(0, at)));
-  };
   return (
-    <div class="otv-chart" style={{ "--club": club.fill, "--lift": `${club.lift}%` }}>
+    <>
       <div class="otv-chart-head">
         <h3 id="otv-weeks">Points each week</h3>
         <p class="otv-read" role="status">
@@ -213,6 +202,30 @@ export function WeekBars(props: {
           {did}
         </p>
       )}
+    </>
+  );
+}
+
+export function WeekBars(props: {
+  readonly weeks: readonly Week[];
+  /** His club, for the color of the weeks he played. */
+  readonly team: string | null;
+}): JSX.Element {
+  const { weeks } = props;
+  const [picked, setPicked] = useState(-1);
+  const { box, reveal } = useScroll(weeks);
+  const club = teamBar(props.team);
+  const top = Math.max(10, ...weeks.map((w) => w.points ?? 0));
+  const shown = weeks[picked];
+  const pickAt = (event: { clientX: number; currentTarget: HTMLElement }): void => {
+    const all = event.currentTarget.querySelector(".otv-cols")?.getBoundingClientRect();
+    if (all === undefined || all.width === 0) return;
+    const at = Math.floor(((event.clientX - all.left) / all.width) * weeks.length);
+    setPicked(Math.min(weeks.length - 1, Math.max(0, at)));
+  };
+  return (
+    <div class="otv-chart" style={{ "--club": club.fill, "--lift": `${club.lift}%` }}>
+      <Head weeks={weeks} shown={shown} />
       <div
         ref={box}
         class="otv-bars"
