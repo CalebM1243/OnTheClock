@@ -886,6 +886,10 @@ export function LeagueBar(
     readonly epoch: number;
     /** Opens the page of all leagues; absent for someone in one. */
     readonly onAll?: (() => void) | undefined;
+    /** The same for the "All leagues" row, which waits for the next page when the count
+     * of leagues came in after this one was drawn: it would move the page. The list
+     * offers all leagues meanwhile. */
+    readonly onAllRow?: (() => void) | undefined;
     /** Lets the phone's Back button close the list. */
     readonly tabHistory?: TabHistory | undefined;
     /** The page's name. */
@@ -903,7 +907,7 @@ export function LeagueBar(
     : espnWords(espn, names, props.storage);
   return (
     <section class="otl-bar" aria-label="League">
-      {props.onAll !== undefined && <Back to="All leagues" onBack={props.onAll} />}
+      {props.onAllRow !== undefined && <Back to="All leagues" onBack={props.onAllRow} />}
       {/* On a phone: the league's name in the header, in place of the row below. */}
       <button
         ref={headpick}

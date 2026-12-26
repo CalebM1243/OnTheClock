@@ -314,10 +314,25 @@ function useSeveral(
   choosing: boolean,
   view: string,
   openPage: (id: string) => void,
-): { readonly several: boolean; readonly onListed: (site: Platform, playing: number) => boolean } {
+  /** Changes with the league. */
+  epoch: number,
+): {
+  /** To the page of all leagues, from the list and from the row above the tabs. */
+  readonly ways: {
+    readonly onAll: (() => void) | undefined;
+    readonly onAllRow: (() => void) | undefined;
+  };
+  readonly onListed: (site: Platform, playing: number) => boolean;
+} {
+  const page = `${view}|${epoch}`;
   const { storage, fetch, serverUrl, now } = props;
   const [, redraw] = useState(0);
   const counted = useRef(false);
+  // The row above the tabs is drawn from what this browser knew when the open page was
+  // opened. A count that comes in while it shows would push the page down under a thumb
+  // (or pull it up), so the row joins or leaves with the next page.
+  const row = useRef({ page, several: hasSeveral(storage) });
+  if (row.current.page !== page) row.current = { page, several: hasSeveral(storage) };
   const connected = !choosing;
   useEffect(() => {
     if (!connected || counted.current || !countIsOld(storage, now())) return undefined;
@@ -345,7 +360,12 @@ function useSeveral(
     return hasSeveral(storage);
   };
   const onListed = useFirstFound(saw, choosing && view !== LEAGUES_ID, () => openPage(LEAGUES_ID));
-  return { several: hasSeveral(storage), onListed };
+  const toAll = (): void => openPage(LEAGUES_ID);
+  const ways = {
+    onAll: hasSeveral(storage) ? toAll : undefined,
+    onAllRow: row.current.several ? toAll : undefined,
+  };
+  return { ways, onListed };
 }
 
 /** The first connection: with no league chosen yet and two or more found, all of them open
@@ -590,6 +610,7 @@ function TheLeague(props: {
     readonly tabHistory: LeagueAppProps["tabHistory"];
   };
   readonly onAll: (() => void) | undefined;
+  readonly onAllRow: (() => void) | undefined;
   readonly view: string;
   readonly first: string;
   readonly onPick: (id: string) => void;
@@ -598,7 +619,7 @@ function TheLeague(props: {
   const { view, first } = props;
   return (
     <BothContext.Provider value={props.both}>
-      <LeagueBar {...props.chooser} {...props.bar} onAll={props.onAll}>
+      <LeagueBar {...props.chooser} {...props.bar} onAll={props.onAll} onAllRow={props.onAllRow}>
         <ViewTitle view={view} first={first} />
       </LeagueBar>
       <Tabs view={view} first={first} onPick={props.onPick} />
@@ -663,13 +684,13 @@ function LeaguePage(
     watch.reset(true);
   };
   const needsLeague = useNeedsLeague(props, token, platform, choice, starting);
-  const { several, onListed } = useSeveral(props, token, needsLeague, view, openPage);
+  const all = useSeveral(props, token, needsLeague, view, openPage, epoch);
   const platformFocus = useKeepPlatformFocus(platform, frame);
   const at = { platform, token, storage, serverUrl, fetch: watch.fetch, onKey: useKey };
   const ways = { view, onOpen: openPage, onReplace: show, ...page.says };
   const chooser: ChooserProps = {
     ...at,
-    onListed,
+    onListed: all.onListed,
     now: props.now,
     choice,
     onPlatform: (next: Platform, tapped = false): void => {
@@ -700,7 +721,7 @@ function LeaguePage(
             <TheLeague
               {...{ chooser, both, view, first }}
               bar={{ open: switching, onOpen: setSwitching, epoch, tabHistory: props.tabHistory }}
-              onAll={several ? () => openPage(LEAGUES_ID) : undefined}
+              {...all.ways}
               onPick={(id) => pick(id, frame.current)}
             >
               <Gone gone={watch.gone} storage={storage} reload={changed}>

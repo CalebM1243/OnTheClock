@@ -814,18 +814,22 @@ describe("when a second league is connected", () => {
     expect(hasSeveral(store)).toBe(false);
   });
 
-  it("counts an ESPN league that was read later in the week", async () => {
+  it("counts an ESPN league that was read later in the week, and shows the link from the next page on", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const at = server({
       [id(1)]: { site: "sleeper", name: "Office" },
       [espnId(2)]: { site: "espn", name: "Neighbors" },
     });
-    arrive(at, (store) => {
-      chosen(store);
-      counted(1, DAY)(store);
+    const store = arrive(at, (kept) => {
+      chosen(kept);
+      counted(1, DAY)(kept);
     });
     expect(allLink()).toBeNull();
     await vi.advanceTimersByTimeAsync(5000);
+    await vi.waitFor(() => expect(hasSeveral(store)).toBe(true));
+    // The open page is not pushed down by a row that comes in four seconds late.
+    expect(allLink()).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Waivers" }));
     await vi.waitFor(() => expect(allLink()).toBeTruthy());
   });
 

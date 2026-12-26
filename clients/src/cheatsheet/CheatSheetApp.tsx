@@ -49,13 +49,8 @@ import { About } from "../site/About";
 import { DraftsOnly } from "../site/DraftsOnly";
 import { LeagueBar, type LeagueBarProps } from "../site/LeagueBar";
 import { namedLeague } from "../site/named-league";
-import {
-  loadSetup,
-  saveSetup,
-  sheetSettings,
-  type LeagueSetup,
-  type RookieDraft,
-} from "../site/league-setup";
+import { saveSetup, sheetSettings, type LeagueSetup, type RookieDraft } from "../site/league-setup";
+import { loadSetupWithLeague } from "../site/league-link";
 import { leagueKey, loadReady, printedFor, rememberPrinted, type Printed } from "../site/ready";
 import { kindKnown, rememberKind, sourceIsDynasty } from "../site/league-kind";
 import { ThisSeasonOnly } from "../site/ThisSeasonOnly";
@@ -143,7 +138,9 @@ export function CheatSheetApp(props: CheatSheetProps): JSX.Element {
   const [text, setText] = useState(() => loadRemembered(storage).draftId ?? "");
   const [step, setStep] = useState<Step>({ kind: "idle" });
   const [mode, setMode] = useState<Mode>("settings");
-  const [setup, setSetup] = useState<LeagueSetup>(() => loadSetup(storage));
+  // With no league saved by a prep page yet, the League page's league stands in, as on the
+  // Board, Scouting and Practice: every prep page starts from the same league.
+  const [setup, setSetup] = useState<LeagueSetup>(() => loadSetupWithLeague(storage));
   const tags = useTags(props.loadTags, token);
   const dynasty = useDynastyLeague(props, token, setup.source);
   const changeSetup = (next: LeagueSetup): void => {
@@ -155,7 +152,7 @@ export function CheatSheetApp(props: CheatSheetProps): JSX.Element {
   const server = (): Server => serverOf(props, token);
   const keep = (key: string): void => {
     saveRemembered(storage, { ...loadRemembered(storage), token: key });
-    setSetup(loadSetup(storage));
+    setSetup(loadSetupWithLeague(storage));
     setToken(key);
     setStep({ kind: "idle" });
   };

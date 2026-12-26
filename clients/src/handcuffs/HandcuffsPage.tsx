@@ -186,7 +186,15 @@ function EveryTeam({ list }: { readonly list: Handcuffs | null }): JSX.Element {
   );
 }
 
-export function HandcuffsPage({ list }: { readonly list: Handcuffs | null }): JSX.Element {
+export function HandcuffsPage(props: {
+  readonly list: Handcuffs | null;
+  /** The list was asked for and did not come. */
+  readonly missing?: boolean;
+}): JSX.Element {
+  const { list } = props;
+  // No teams to search, and none on their way: the search box's room would stay an empty
+  // gap under the title. While the list is still being read the room is kept.
+  const nothingToFind = props.missing === true || list?.teams.length === 0;
   return (
     <div class="ots-frame">
       <PageHeader
@@ -195,7 +203,7 @@ export function HandcuffsPage({ list }: { readonly list: Handcuffs | null }): JS
         line="A handcuff is the backup behind your starting running back. Tested on real drafts and real results."
       />
       <div class="ots-page">
-        <Find teams={list?.teams ?? []} />
+        {nothingToFind ? null : <Find teams={list?.teams ?? []} />}
         <Answer />
         <HowOften />
         <PickedUpLate />
