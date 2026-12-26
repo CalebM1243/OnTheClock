@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 
 import { WAIT, check, serve } from "./audit.mjs";
 import { launchBrowser } from "./browser.mjs";
-import { PHONES, phone, settled } from "./phone-screens.mjs";
+import { PHONES, phone, settled, switchLeague } from "./phone-screens.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 setTimeout(() => {
@@ -47,7 +47,7 @@ try {
     await settled(page);
     await page.waitForTimeout(2000);
 
-    await page.getByRole("button", { name: "Switch league" }).tap();
+    await switchLeague(page).tap();
     await still(page, true);
     check(!(await ring(page)), "no ring in the list of leagues opened by a tap");
     await page.keyboard.press("Tab");

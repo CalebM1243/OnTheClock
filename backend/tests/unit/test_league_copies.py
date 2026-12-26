@@ -7,7 +7,9 @@ import asyncio
 import json
 import logging
 import sqlite3
+import threading
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -319,6 +321,42 @@ def test_the_league_list_and_the_waiver_page_grade_no_season(
     # Only what was asked for. The list looks at the league and lets it go again, so the
     # waiver page opens it once more; after that the file is not opened again.
     assert opened == [{Kind.WAIVERS}, {Kind.WAIVERS}, {Kind.PRACTICE}]
+
+
+def test_the_list_names_a_league_that_another_page_is_opening(
+    tmp_path: Path, accounts: dict[str, dict[str, str]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """After a restart the League page asks for the list and for the league at once. Whichever
+    comes first, the list has the league: without it the page said its read had expired."""
+    jake = accounts["jake"]
+    with server(tmp_path) as api:
+        _send(api, jake)
+    opening, go_on = threading.Event(), threading.Event()
+    load = LeagueCopies.load
+
+    def slow(self: LeagueCopies, account: int, wanted: set[tuple[str, Kind]]) -> list[Copy]:
+        opening.set()
+        assert go_on.wait(20)
+        return load(self, account, wanted)
+
+    monkeypatch.setattr(LeagueCopies, "load", slow)
+    queued = Restorer._turn
+    waiting = threading.Event()
+
+    def turn(self: Restorer, account: int, *, background: bool) -> Any:
+        if opening.is_set():
+            waiting.set()  # the list has looked at the memory and now waits its turn
+        return queued(self, account, background=background)
+
+    monkeypatch.setattr(Restorer, "_turn", turn)
+    with server(tmp_path) as api, ThreadPoolExecutor(2) as pool:
+        page = pool.submit(api.get, ROUTES + "waivers", headers=jake)
+        assert opening.wait(20)
+        listed = pool.submit(api.get, "/api/v1/espn/leagues", headers=jake)
+        assert waiting.wait(20)
+        go_on.set()
+        assert page.result(30).status_code == 200
+        assert [one["leagueId"] for one in listed.result(30).json()] == [LEAGUE]
 
 
 def test_an_upload_that_cant_be_graded_is_tried_once(

@@ -14,4 +14,9 @@ export function errorText(status: number): string {
   return `Something went wrong on our side. Try again in a minute. (${status})`;
 }
 
+export const TOO_MANY = "Too many tries. Wait a minute, then try again.";
+
 export const BUSY = "We're busy right now. Try again in a minute.";
+
+/** A site's name as it writes it, from the word the server sends. */
+export const sourceName = (source: string): string => (source === "rotowire" ? "RotoWire" : source);

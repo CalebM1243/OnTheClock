@@ -749,8 +749,16 @@ describe("this matchup, for the Lineup tab", () => {
   };
 
   it("names the other team and the matchup's length", () => {
-    expect(matchupOf(league, schedule, 3)).toEqual({ opponentTeamId: 5, matchupWeeks: 2 });
-    expect(matchupOf(league, schedule, 5)).toEqual({ opponentTeamId: 3, matchupWeeks: 2 });
+    expect(matchupOf(league, schedule, 3)).toEqual({
+      opponentTeamId: 5,
+      matchupWeeks: 2,
+      games: [[5, 3]],
+    });
+    expect(matchupOf(league, schedule, 5)).toEqual({
+      opponentTeamId: 3,
+      matchupWeeks: 2,
+      games: [[5, 3]],
+    });
   });
 
   it("says nothing it cannot read", () => {

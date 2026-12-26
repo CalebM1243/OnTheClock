@@ -1,6 +1,9 @@
 {
-  ". +boot-app": 1000,
+  ". +boot-app": 1200,
   "board+later": 100,
-  "dynasty+later": 100,
-  "practice": 1000
+  "dynasty+later": 200,
+  "keepers+later": 300,
+  "league": 200,
+  "practice": 1200,
+  "scouting+later": 300
 }

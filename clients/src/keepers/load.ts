@@ -7,6 +7,7 @@ import { readableDetail } from "../site/problem-words";
 import { ask, noAnswerProblem, unanswered } from "../core/ask";
 import { BAD_ANSWER, NEEDS_HTTPS, errorText } from "../core/words";
 import type { FoundPlayer, KeeperPlanOut, LeagueReadOut } from "../core/api.gen";
+import { cleanSlots, ESPN_SLOTS, type Slots, usualStarters } from "../cheatsheet/settings";
 import { allFlexOf, benchOf, hasKicker, lineupOf, type LeagueSetup } from "../site/league-setup";
 
 export type KeepersFetch = (
@@ -45,6 +46,10 @@ export interface Format {
   readonly reversalRound: number;
   readonly budget: number;
   readonly maxKeepers: number;
+  /** The league's lineup and bench, when its starters are not the usual ones. */
+  readonly slots?: Slots;
+  /** 6 when a passing touchdown pays that (else the usual 4). */
+  readonly passTd?: 6;
 }
 
 export const DEFAULT_FORMAT: Format = {
@@ -143,6 +148,8 @@ export function requestBody(format: Format, candidates: readonly Candidate[]): o
     kicker: format.kicker,
     draftType: format.draftType,
     maxKeepers: format.maxKeepers,
+    ...(format.slots === undefined ? {} : { slots: format.slots }),
+    ...(format.passTd === undefined ? {} : { passTd: format.passTd }),
   };
   const auction = format.draftType === "auction";
   if (!auction && format.slot > 0) league.slot = format.slot;
@@ -323,7 +330,7 @@ export function formatFrom(raw: unknown): Format {
   const d = DEFAULT_FORMAT;
   if (typeof raw !== "object" || raw === null) return d;
   const v = raw as Record<string, unknown>;
-  return {
+  const format: Format = {
     teams: within(v.teams, 2, 20, d.teams),
     lineup: LINEUPS.find((l) => l === v.lineup) ?? d.lineup,
     scoring: SCORINGS.find((s) => s === v.scoring) ?? d.scoring,
@@ -339,6 +346,14 @@ export function formatFrom(raw: unknown): Format {
     reversalRound: within(v.reversalRound, 0, 40, d.reversalRound),
     budget: within(v.budget, 1, 1000, d.budget),
     maxKeepers: within(v.maxKeepers, 1, 6, d.maxKeepers),
+  };
+  const slots = typeof v.slots === "object" ? cleanSlots(v.slots) : ESPN_SLOTS;
+  // `cleanSlots` answers ESPN's lineup itself (the same object) for one that is none.
+  const own = slots !== ESPN_SLOTS && !usualStarters(slots, format);
+  return {
+    ...format,
+    ...(own ? { slots } : {}),
+    ...(v.passTd === 6 ? { passTd: 6 as const } : {}),
   };
 }
 
@@ -412,6 +427,8 @@ export function formatFromSetup(setup: LeagueSetup, extras: KeeperExtras): Forma
     reversalRound: auction || extras.linear ? 0 : extras.reversalRound,
     budget: setup.budget,
     maxKeepers: extras.maxKeepers,
+    slots: setup.slots,
+    passTd: setup.passTd,
   });
 }
 
@@ -431,8 +448,11 @@ export function formatFromLink(search: string, base: Format): Format {
     const text = q.get(name);
     return text !== null && /^\d{1,4}$/.test(text) ? Number(text) : undefined;
   };
+  // A link's settings are that draft's own: its lineup is the one the link names, not
+  // "Your league"'s spots.
+  const { slots: _slots, passTd: _passTd, ...rest } = base;
   return formatFrom({
-    ...base,
+    ...rest,
     teams: num("teams") ?? base.teams,
     bench: num("bench") ?? base.bench,
     slot: num("slot") ?? base.slot,

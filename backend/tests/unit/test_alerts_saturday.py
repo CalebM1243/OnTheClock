@@ -402,3 +402,12 @@ def test_a_questionable_starter_on_a_bye_keeps_todays_words_and_numbers() -> Non
     assert saturday_lines(found, advise(found), kickoffs) == [
         "Player A has no game this week. Start Player B (+12.9)."
     ]
+
+
+def test_a_starter_whose_team_the_whole_schedule_leaves_out_is_on_a_bye() -> None:
+    teams = {f"T{i}": SUNDAY for i in range(24)}
+    kickoffs = slate(BUF=SUNDAY, MIA=SUNDAY, **teams).kickoffs
+    found = week([*_star(17.9, "KC"), player("B", "MIA", 12.9)], ["A"])
+    assert saturday_lines(found, advise(found), kickoffs) == [
+        "Player A is on a bye. Start Player B (+12.9)."
+    ]

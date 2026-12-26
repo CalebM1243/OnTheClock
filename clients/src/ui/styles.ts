@@ -217,7 +217,7 @@ export const PANEL_CSS = `
 }
 /* Beside the team rails there is room: his number stands to the right of his name. */
 .otc:is([data-rails="team"], [data-rails="both"]) .otc-card-lead { padding: 16px 24px 20px; gap: 10px; }
-.otc:is([data-rails="team"], [data-rails="both"]) .otc-lead { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 24px; --otc-name: calc(56 * var(--otc-u)); --otc-key: calc(64 * var(--otc-u)); --otc-face: 96px; }
+.otc:is([data-rails="team"], [data-rails="both"]) .otc-lead { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 24px; --otc-name: min(calc(56 * var(--otc-u)), max(56px, 5vw)); --otc-key: min(calc(64 * var(--otc-u)), max(64px, 6vw)); --otc-face: 96px; }
 .otc:is([data-rails="team"], [data-rails="both"]) .otc-lead-who { gap: 20px; }
 .otc:is([data-rails="team"], [data-rails="both"]) .otc-lead-band { flex-direction: column; flex-wrap: nowrap; align-items: flex-end; gap: 4px; padding: 0; border: 0; }
 .otc:is([data-rails="team"], [data-rails="both"]) .otc-lead .otc-best-value { flex-direction: column; align-items: flex-end; gap: 0; }

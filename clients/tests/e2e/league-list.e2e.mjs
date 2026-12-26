@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 
 import { WAIT, check, serve } from "./audit.mjs";
 import { launchBrowser } from "./browser.mjs";
-import { PHONES, phone, settled } from "./phone-screens.mjs";
+import { PHONES, phone, settled, switchLeague } from "./phone-screens.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const SHOTS = process.env.OTC_SHOTS;
@@ -18,7 +18,7 @@ const watchdog = setTimeout(() => {
 }, 60_000);
 const SCREENS = { ...PHONES, "1366 px": { viewport: { width: 1366, height: 800 } } };
 
-const button = (page) => page.getByRole("button", { name: "Switch league" });
+const button = switchLeague;
 const list = (page) => page.getByRole("dialog", { name: "Your leagues" });
 const behind = (page) =>
     page.evaluate(() =>
