@@ -109,6 +109,29 @@ try {
     await page.keyboard.press("Enter");
     check(!(await row.evaluate((d) => d.open)), "the row has the focus: Enter closes it");
     await context.close();
+
+    // A slow style or picture keeps the page loading after its script has run, and the
+    // browser's own jump to the link then takes the focus off the row. It must come back.
+    const slow = await browser.newContext(phone);
+    await slow.route(/\.(css|woff2|png|svg)$/, async (route) => {
+        await new Promise((done) => setTimeout(done, 300));
+        await route.continue();
+    });
+    page = await slow.newPage();
+    await page.goto(`${url}#zero-rb`);
+    const kept = await page
+        .waitForFunction(() =>
+            globalThis.document
+                .getElementById("zero-rb")
+                ?.closest("details")
+                ?.contains(globalThis.document.activeElement),
+        )
+        .then(
+            () => true,
+            () => false,
+        );
+    check(kept, "a page still loading leaves the linked row with the focus");
+    await slow.close();
 } finally {
     await browser.close();
     server.close();

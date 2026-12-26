@@ -30,6 +30,7 @@ import { isHostAnswer, mayBeHostAnswer, SERVER_OFF_DRAFT } from "../core/host-an
 import { isUrgent, MAX_LINE_CHARS } from "../core/espn";
 import type { Timers } from "../core/channel";
 import { serverFor, type ServerSettings } from "./settings";
+import { isRecord } from "../core/guards";
 
 export const ESPN_PORT_NAME = "ontheclock-espn-capture";
 export const FEED_ID = /^espn-[0-9a-f]{32}$/;
@@ -96,10 +97,6 @@ function readLines(message: Record<string, unknown>): CaptureToWorker | null {
 
 /** Most past seasons a start may carry (the server takes five). */
 export const MAX_HISTORY = 5;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function readStart(message: Record<string, unknown>): CaptureToWorker | null {
   const { room, league, players, history } = message;

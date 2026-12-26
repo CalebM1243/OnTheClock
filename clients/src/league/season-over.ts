@@ -94,14 +94,3 @@ export async function seasonOverOf(answer: Answer): Promise<string | null> {
     return null;
   }
 }
-
-/** The "starts once week N has been played" sentence of a 409 answer; `null` for any
- * other answer. Its pages show it as a calm notice with nothing to try again. */
-export async function startsOnceOf(answer: Answer): Promise<string | null> {
-  if (answer.status !== 409) return null;
-  try {
-    return startsSentence(await answer.json());
-  } catch {
-    return null;
-  }
-}
