@@ -2,6 +2,7 @@
 import type { JSX } from "preact";
 
 import type { TransactionCard } from "../core/api.gen";
+import { ScrubFrame, ScrubLine, weekX, type ScrubRow } from "./chart-scrub";
 import { ChartBox, LineLegend, niceTicks, tickText } from "./chartkit";
 import { DivergingBars } from "./DivergingBars";
 import { teamLabel } from "./names";
@@ -71,7 +72,7 @@ function NetBars(props: ChartsProps): JSX.Element {
 const H = 280;
 const PAD = { left: 52, right: 26, top: 14, bottom: 30 };
 
-interface Line {
+export interface Line {
   readonly team: number;
   readonly values: readonly number[];
 }
@@ -146,6 +147,19 @@ function RaceLines(props: {
   );
 }
 
+/** What the card says for one week: each colored line's running total by then. */
+export function raceRows(
+  shown: readonly Line[],
+  nameOf: (team: number) => string,
+  at: number,
+): readonly ScrubRow[] {
+  return shown.flatMap((line) => {
+    const value = line.values[at];
+    if (value === undefined) return [];
+    return [{ team: line.team, name: nameOf(line.team), value: signed(value), kind: "other" }];
+  });
+}
+
 function Race(props: ChartsProps): JSX.Element | null {
   const { card } = props;
   const series = teamSeries(card);
@@ -167,21 +181,45 @@ function Race(props: ChartsProps): JSX.Element | null {
   return (
     <section class={props.folded ? "otl-graph" : "ots-card"} aria-labelledby="otl-race-title">
       <h2 id="otl-race-title">How the gains built up, week by week</h2>
-      <ChartBox height={H} label={summary}>
-        {(w) => (
-          <RaceLines
-            w={w}
-            weeks={weeks}
-            series={series}
-            shown={shown}
-            ticks={ticks}
-            lo={lo}
-            hi={hi}
-            colourOf={colourOf}
-            endOf={endOf}
-          />
+      <ScrubFrame
+        count={weeks}
+        sides={PAD}
+        title={(at) => `Points gained after week ${at + 1}`}
+        rows={(at) => raceRows(shown, (team) => label(card.teamNames, team), at)}
+      >
+        {(at) => (
+          <ChartBox height={H} label={summary}>
+            {(w) => (
+              <>
+                <RaceLines
+                  w={w}
+                  weeks={weeks}
+                  series={series}
+                  shown={shown}
+                  ticks={ticks}
+                  lo={lo}
+                  hi={hi}
+                  colourOf={colourOf}
+                  endOf={endOf}
+                />
+                {at !== null && (
+                  <ScrubLine
+                    x={weekX(at, weeks, w, PAD)}
+                    top={PAD.top}
+                    bottom={H - PAD.bottom}
+                    dots={shown.flatMap((s, i) => {
+                      const value = s.values[at];
+                      if (value === undefined) return [];
+                      const y = PAD.top + ((hi - value) / (hi - lo)) * (H - PAD.top - PAD.bottom);
+                      return [{ team: s.team, y, kind: "other" as const, colour: colourOf(i) }];
+                    })}
+                  />
+                )}
+              </>
+            )}
+          </ChartBox>
         )}
-      </ChartBox>
+      </ScrubFrame>
       <LineLegend
         items={shown.map((s, i) => ({
           key: s.team,

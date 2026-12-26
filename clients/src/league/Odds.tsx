@@ -1,6 +1,6 @@
 /** The Playoff odds tab: weekly playoff and title chances of the Sleeper league chosen
  * on the Waivers tab, or of the ESPN league the extension last sent. */
-import { SCRUB_CSS } from "./odds-scrub";
+import { SCRUB_CSS } from "./chart-scrub";
 import type { JSX } from "preact";
 
 import { chosenLeague } from "./load";

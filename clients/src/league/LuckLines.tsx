@@ -7,6 +7,7 @@ import { useState } from "preact/hooks";
 
 import type { LuckOut, LuckTeamOut } from "../core/api.gen";
 import { TeamDisc, teamLetters } from "../site/TeamDisc";
+import { ScrubFrame, ScrubLine, weekX, type ScrubRow } from "./chart-scrub";
 import { ChartBox, LineLegend, mainLines, niceTicks, spreadLabels, tickText } from "./chartkit";
 import { teamLabel as plainLabel } from "./names";
 import { signed } from "./signed-wins";
@@ -23,7 +24,7 @@ const COLOURS: Readonly<Record<Kind, string>> = {
   unlucky: "var(--ot-loss)",
 };
 
-interface Named {
+export interface Named {
   readonly team: LuckTeamOut;
   readonly kind: Kind;
 }
@@ -132,6 +133,41 @@ function Lines(props: {
   );
 }
 
+/** What the card says for one week: each strong line's luck by then. */
+export function weekRows(strong: readonly Named[], label: Label, at: number): readonly ScrubRow[] {
+  return strong.flatMap(({ team, kind }) => {
+    const value = team.byWeek[at];
+    if (value === undefined) return [];
+    const plain = kind === "mine" || kind === "picked" ? kind : "other";
+    const name = kind === "mine" ? "You" : label(team.team);
+    return [{ team: team.team, name, value: signed(value), kind: plain }];
+  });
+}
+
+/** The line at the marked week, with a dot in its own color on each strong line. */
+function WeekMarks(props: {
+  readonly luck: LuckOut;
+  readonly strong: readonly Named[];
+  readonly at: number;
+  readonly width: number;
+}): JSX.Element {
+  const { luck, strong, at, width } = props;
+  const { y } = scaleOf(luck.teams);
+  const dots = strong.flatMap(({ team, kind }) => {
+    const value = team.byWeek[at];
+    if (value === undefined) return [];
+    return [{ team: team.team, y: y(value), kind: "other" as const, colour: COLOURS[kind] }];
+  });
+  return (
+    <ScrubLine
+      x={weekX(at, luck.weeks.length, width, PAD)}
+      top={PAD.top}
+      bottom={HEIGHT - PAD.bottom}
+      dots={dots}
+    />
+  );
+}
+
 /** The chart, the strong lines by name, and every team to tap. `teams` come luckiest first. */
 export function LuckLines(props: {
   readonly luck: LuckOut;
@@ -147,9 +183,23 @@ export function LuckLines(props: {
   const summary = `Cumulative luck by week. ${label(best.team)} ends at ${signed(best.luck)}, ${label(worst.team)} at ${signed(worst.luck)}.`;
   return (
     <>
-      <ChartBox height={HEIGHT} label={summary}>
-        {(width) => <Lines luck={luck} strong={strong} label={label} width={width} />}
-      </ChartBox>
+      <ScrubFrame
+        count={luck.weeks.length}
+        sides={PAD}
+        title={(at) => `Wins from luck after week ${luck.weeks[at] ?? ""}`}
+        rows={(at) => weekRows(strong, label, at)}
+      >
+        {(at) => (
+          <ChartBox height={HEIGHT} label={summary}>
+            {(width) => (
+              <>
+                <Lines luck={luck} strong={strong} label={label} width={width} />
+                {at !== null && <WeekMarks luck={luck} strong={strong} at={at} width={width} />}
+              </>
+            )}
+          </ChartBox>
+        )}
+      </ScrubFrame>
       <LineLegend
         items={strong.map(({ team, kind }) => ({
           key: team.team,
