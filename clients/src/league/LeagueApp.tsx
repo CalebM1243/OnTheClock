@@ -786,9 +786,8 @@ function LeaguePage(
             <NoLeagueYet waiting={account.waiting} chooser={chooser} />
           ) : (
             <TheLeague
-              {...{ chooser, both, view, first }}
+              {...{ chooser, both, view, first, toAll }}
               bar={{ open: switching, onOpen: setSwitching, epoch, tabHistory: props.tabHistory }}
-              toAll={toAll}
               onPick={(id) => pick(id, frame.current)}
             >
               <WithYahoo {...at} leagueId={yahooId} onName={named}>

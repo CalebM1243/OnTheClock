@@ -132,6 +132,16 @@ def test_each_asker_gets_their_own_team_from_one_read_of_the_league(
     assert league.calls.count(f"/league/{LEAGUE}/rosters") == 1
 
 
+def test_a_team_with_no_moves_is_still_the_askers(league: FakeSleeperAPI) -> None:
+    league.responses["/user/bob"] = {"user_id": "2", "username": "bob"}
+    for week in (1, 2, 3):
+        league.responses[f"/league/{LEAGUE}/transactions/{week}"] = []
+    with _api() as api:
+        card = api.get(ROUTE, params={"user": "bob"}).json()
+    assert card["teams"] == []
+    assert card["mine"] == 2
+
+
 def test_a_league_before_week_one_has_no_card(league: FakeSleeperAPI) -> None:
     for week in (1, 2, 3):
         league.responses[f"/league/{LEAGUE}/matchups/{week}"] = []

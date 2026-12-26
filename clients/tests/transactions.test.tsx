@@ -339,6 +339,31 @@ describe("transactions", () => {
     expect(screen.queryByText("mystery_code")).toBeNull();
   });
 
+  it("marks your own team, but not in the recap's text for a group chat", async () => {
+    const team = CARD.profiles[0]!.team;
+    const own = `Team ${team} (you)`;
+    const card = { ...CARD, teamNames: {}, mine: team };
+    const show = (as: "managers" | "recap"): void => {
+      cleanup();
+      render(
+        <Transactions
+          serverUrl="https://example.test"
+          fetch={() => Promise.resolve(answer(200, card))}
+          token={TOKEN}
+          platform="sleeper"
+          leagueId={LEAGUE}
+          onKey={() => undefined}
+          as={as}
+        />,
+      );
+    };
+    show("managers");
+    expect((await screen.findAllByText(own)).length).toBeGreaterThan(0);
+    show("recap");
+    await screen.findByRole("button", { name: /Copy as text/ });
+    expect(screen.queryByText(own)).toBeNull();
+  });
+
   it("says so when a card has no profiles", async () => {
     const old = { ...CARD, profiles: undefined };
     const fetch: LeagueFetch = () => Promise.resolve(answer(200, old));
