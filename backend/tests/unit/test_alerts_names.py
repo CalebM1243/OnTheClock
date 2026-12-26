@@ -206,12 +206,12 @@ def test_an_espn_league_is_called_by_the_persons_team(store: PushStore) -> None:
     store.add(1, device("p"))
     found = week(a_out(), ["A"])
     mine = replace(found.mine, label="  Team Rocket\n")
-    world.reads["e1"] = Read(replace(found, mine=mine), note="As of ESPN at Sun 9:00 AM.")
+    world.reads["e1"] = Read(replace(found, mine=mine), note="From ESPN, Sun 9:00 AM.")
     world.reads["s1"] = named("Alpha")
     store.watch(1, League("espn", "e1", ""))
     store.watch(1, League("sleeper", "s1", "someone"))
     world.run_to(SUNDAY)
-    note = "As of ESPN at Sun 9:00 AM."
+    note = "From ESPN, Sun 9:00 AM."
     assert world.bodies == [f"Team Rocket:\n{OUT}\n{note}\nAlpha:\n{OUT}"]
 
 
@@ -322,7 +322,7 @@ def test_the_real_sleeper_reader_passes_the_leagues_name() -> None:
 
 STUCK = "Player C is out. No one on your bench can fill in."
 UNREAD = "Couldn't check your Sleeper lineup. Look before kickoff."
-AGE = "As of ESPN at Sat 8:10 PM."
+AGE = "From ESPN, Sat 8:10 PM."
 
 
 def due(number: str, *lines: str) -> _Due:

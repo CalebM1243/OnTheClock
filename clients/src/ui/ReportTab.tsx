@@ -39,7 +39,7 @@ function Odds({ row, guillotine }: { readonly row: ReportTeamRow; readonly guill
           <dd class="num">{row.winRate}</dd>
         </div>
         <div>
-          <dt>Place by points (80%)</dt>
+          <dt>Place by points, 8 seasons in 10</dt>
           <dd class="num">{row.finish}</dd>
         </div>
       </dl>
@@ -64,7 +64,7 @@ function Odds({ row, guillotine }: { readonly row: ReportTeamRow; readonly guill
         </div>
       ) : null}
       <div>
-        <dt>Finish (80%)</dt>
+        <dt>Finish, 8 seasons in 10</dt>
         <dd class="num">{row.finish}</dd>
       </div>
     </dl>
@@ -122,7 +122,7 @@ function LineupTable({
       <caption class="otc-sr">{`${name}: each lineup spot against the league`}</caption>
       <thead class="otc-sr">
         <tr>
-          <th scope="col">Slot</th>
+          <th scope="col">Lineup spot</th>
           <th scope="col">Player</th>
           <th scope="col">Projected points, and place in the league</th>
         </tr>
@@ -174,8 +174,8 @@ function Details(props: {
       {props.actions}
       <p class="otc-report-line">
         Projected {row.points} points{" "}
-        {counts.guillotine ? `if it played all ${counts.weeks} weeks` : "in the regular season"}{" "}
-        (80% of seasons: {row.pointsRange}).
+        {counts.guillotine ? `if it played all ${counts.weeks} weeks` : "in the regular season"} (
+        {row.pointsRange} in 8 seasons of 10).
       </p>
       <LineupTable lineup={row.lineup} name={row.name} />
       {row.market !== null ? (
@@ -304,7 +304,7 @@ function TeamLine({ row, counts }: { readonly row: ReportTeamRow; readonly count
         <Grade row={row} />
         <span class="otc-report-name">
           {row.name}
-          {row.mine ? <span class="otc-badge">You</span> : null}
+          {row.mine && row.name !== "You" ? <span class="otc-badge">You</span> : null}
         </span>
         <span class="otc-report-stat num">
           <span class="otc-sr">

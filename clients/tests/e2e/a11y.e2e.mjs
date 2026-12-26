@@ -103,7 +103,7 @@ const ACCOUNT = {
     sessions: [
         { kind: "web", createdAt: "2026-12-14T22:00:00Z", expiresAt: "2027-01-13T22:00:00Z" },
     ],
-    kept: [{ what: "ESPN leagues read for waiver advice (server memory only)", count: 2 }],
+    kept: [{ what: "ESPN leagues read for waiver advice (gone when we restart)", count: 2 }],
 };
 const answering = (status, body) => (page) =>
     page.route("**/api/v1/account", (route) =>

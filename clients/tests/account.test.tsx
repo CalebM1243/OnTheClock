@@ -459,8 +459,12 @@ describe("the page's cards", () => {
       );
     });
     render(<AccountApp serverUrl={BASE} storage={store} fetch={fetch} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+    const button = await screen.findByRole("button", { name: "Sign out" });
+    button.focus();
+    fireEvent.click(button);
     await screen.findByLabelText("Access key");
+    // The button is gone, so the keyboard goes on from the sign-in page's heading.
+    await waitFor(() => expect(document.activeElement?.tagName).toBe("H1"));
     expect(posts).toEqual(["/auth/signout"]);
     expect(store.getItem(KEY) ?? "").toBe("");
     expect(store.getItem("ontheclock.setup.v1") ?? "").toBe("");
@@ -532,14 +536,14 @@ describe("the page's cards", () => {
       );
     render(<AccountApp serverUrl={BASE} storage={keyed()} fetch={fetch} />);
     await screen.findByText(
-      "We keep something about you in 1 of 4 places. Some counts couldn't be read just now.",
+      "Besides your account, we keep 1 kind of thing about you. We couldn't check all of them just now.",
     );
     const outer = document.querySelector<HTMLDetailsElement>(".ota-fold");
     expect(outer?.open).toBe(false);
     const inner = outer?.querySelector<HTMLDetailsElement>("details");
     expect(inner?.open).toBe(false);
     expect(inner?.textContent).toContain(
-      "Nothing is kept in the other 2 places we could keep something",
+      "2 more kinds of things we could keep, and don't have from you",
     );
     // Shown outside the inner fold: the count and the failed one.
     const shown = [...(outer?.querySelectorAll(":scope > dl dt") ?? [])].map((d) => d.textContent);
@@ -559,9 +563,7 @@ describe("the page's cards", () => {
       );
     render(<AccountApp serverUrl={BASE} storage={keyed()} fetch={fetch} />);
     await screen.findByText("We keep nothing about you beyond this account.");
-    expect(
-      screen.getByText("Nothing is kept in any of the 1 places we could keep something"),
-    ).toBeTruthy();
+    expect(screen.getByText("1 kind of thing we could keep, and don't have from you")).toBeTruthy();
   });
 
   it("tells an access-key account that signing out forgets the key on this device", async () => {

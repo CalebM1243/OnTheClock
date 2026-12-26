@@ -186,7 +186,12 @@ describe("the practice page", () => {
         }}
       />,
     );
-    fireEvent.click(await screen.findByRole("button", { name: "Start the practice draft" }));
+    const start = await screen.findByRole("button", { name: "Start the practice draft" });
+    start.focus();
+    fireEvent.click(start);
+    // Busy, not disabled: a disabled button would drop the keyboard.
+    await waitFor(() => expect(start.getAttribute("aria-disabled")).toBe("true"));
+    expect(document.activeElement).toBe(start);
     await screen.findByText("You're on the clock.");
     expect(storage.data["ontheclock.practice.v1"]).toBe(DRAFT);
     await waitFor(() => expect(opened).toEqual([{ draftId: DRAFT, slot: 3 }]));
@@ -747,7 +752,7 @@ describe("practicing an ESPN league", () => {
         teams: 12, lineup: "1qb", scoring: "ppr", bench: 6, flex: 1, tePremium: 0, kicker: true,
         draftType: "snake", slot: null, budget: 200, reversalRound: 0, formatName: "", maxKeepers: 2,
         draftDate: null, drafted: false, leagueBudget: null, leagueTeams: null,
-        passTd: 4, scoringLeftOut: [], catchPoints: 1,
+        passTd: 4, scoringLeftOut: [], catchPoints: 1, defenders: 0,
         slots: { QB: 1, RB: 2, WR: 2, TE: 1, FLEX: 1, K: 1, DEF: 1, BN: 6 },
       },
       leagueName: "Office league", players: [], costSeason: null, roundsEarlier: 0,

@@ -12,6 +12,7 @@
  * device only.
  */
 import { useSiteTheme } from "../ui/useSiteTheme";
+import { isSeasonOn } from "../league/kickoff";
 import { type PlayerTag } from "../core/tags";
 import { useTags } from "./useTags";
 import type { ComponentChildren, JSX } from "preact";
@@ -30,6 +31,7 @@ import { draftIdFromInput } from "../core/sleeper";
 import { DraftStore } from "../core/state";
 import type { ByHandOffer, Refind } from "../core/view";
 import { SiteFooter } from "../ui/SiteNav";
+import { useHeadingOnNew } from "../site/AgainButton";
 import { GoogleOrKey, SignInRanOut } from "../site/KeyForm";
 import { PageHeader } from "../site/PageHeader";
 import type { Readings } from "../site/draft-reading";
@@ -261,9 +263,11 @@ function Who(props: {
 
 /** Where to go from here, under the form: the rest of the site is in the menu and footer. */
 function PageLinks(): JSX.Element {
+  // Before a draft and after a season there is no week to speak of (issue #1618).
+  const league = isSeasonOn(Date.now()) ? "Your league this week" : "Your league";
   return (
     <p class="otd-privacy">
-      <a href="/app/league/">Your league this week</a>
+      <a href="/app/league/">{league}</a>
       <a href="/app/board/">Get ready for a draft</a>
     </p>
   );
@@ -737,6 +741,7 @@ function useSignOut(
   setRemembered: (next: Remembered) => void,
 ): { readonly left: number; readonly signOut: () => void } {
   const [left, setLeft] = useState(0);
+  useHeadingOnNew(left);
   const signOut = (): void => {
     void signOutThen(props.signOut, props.storage, setAccount).then(() => {
       // Read back without saving: what was cleared stays cleared.
@@ -1027,6 +1032,7 @@ export function App(props: AppProps): JSX.Element {
 
   useKeptDraft(props.storage, store, { following, draftId, slot, account });
 
+  useHeadingOnNew(following && draftId !== null);
   if (!following || draftId === null) {
     return (
       <SetupScreen

@@ -252,6 +252,8 @@ const LEAGUE_BAR = `
 .ots-drafts-only strong { color: var(--ot-text); }
 .ots-drafts-only a { display: inline-block; padding: 5px 0; margin: -5px 0; color: var(--ot-link); text-decoration: underline; }
 @media (pointer: coarse) { .ots-drafts-only a { padding: 13px 0; margin: -8px 0; } }
+/* On a phone the links stay in one line of their own. */
+@media (max-width: 520px) { .ots-drafts-only strong { display: block; } .ots-drafts-only a { margin: -14px -2px; padding: 14px 2px; } }
 @media (max-width: 520px) { .ots-card .ots-drafts-only { margin-left: 0; margin-right: 0; } }
 @media print { .ots-drafts-only { display: none; } }
 .ots-league-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: var(--ot-space-3); padding-bottom: var(--ot-space-2); }
@@ -268,6 +270,10 @@ const LEAGUE_BAR = `
 .ots-ready-fix { min-height: 24px; padding: 0 4px; margin: 0 -4px; border: 0; background: none; color: var(--ot-link); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
 .ots-ready-text a, .ots-ready-fix { display: inline-block; padding-top: 4px; padding-bottom: 4px; margin-top: -4px; margin-bottom: -4px; min-height: 24px; box-sizing: border-box; }
 @media (pointer: coarse) { .ots-ready-text a, .ots-ready-fix { min-height: 44px; min-width: 44px; padding-top: 12px; padding-bottom: 12px; margin-top: -12px; margin-bottom: -12px; } .ots-ready li + li { margin-top: var(--ot-space-3); } }
+.ots-ready-remind label { display: flex; align-items: center; gap: var(--ot-space-3); min-height: 44px; font-weight: 700; }
+.ots-ready-remind input { width: 22px; height: 22px; flex: none; accent-color: var(--ot-accent-mark); }
+.ots-ready-remind input[aria-disabled="true"] { opacity: 0.6; }
+.ots-ready .ots-ready-remind .ots-ready-hint { margin-top: calc(-1 * var(--ot-space-2)); padding-left: calc(22px + var(--ot-space-3)); font-size: var(--ot-text-xs); color: var(--ot-muted); }
 .ots-ready ul { list-style: none; margin: 0 0 var(--ot-space-2); padding: 0; display: flex; flex-direction: column; gap: var(--ot-space-2); }
 .ots-ready li { display: flex; gap: var(--ot-space-2); font-size: var(--ot-text-sm); }
 .ots-ready-mark { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 1.5em; color: var(--ot-muted); }

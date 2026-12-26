@@ -623,9 +623,16 @@ def _closed(request: Request, league_id: str, card: TransactionCard) -> Transact
 
 
 def _marked(card: TransactionCard, team: int | None) -> TransactionCard:
-    """The card with whose team is the person's, when that team is in it."""
-    known = any(t.team == team for t in card.teams)
-    return card.model_copy(update={"mine": team if known else None})
+    """The card with whose team is the person's, when that team is in it. ``card.teams`` has
+    only teams with a trade or pickup, so the season's other parts are looked at too."""
+    in_it = {t.team for t in card.teams}
+    if card.luck is not None:
+        in_it.update(t.team for t in card.luck.teams)
+    if card.regret is not None:
+        in_it.update(t.team for t in card.regret.teams)
+    if card.whatif is not None:
+        in_it.update(card.whatif.teams)
+    return card.model_copy(update={"mine": team if team in in_it else None})
 
 
 def _mine(request: Request, league_id: str, card: TransactionCard) -> TransactionCard:

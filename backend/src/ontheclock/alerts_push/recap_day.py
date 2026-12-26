@@ -12,12 +12,12 @@ import asyncio
 import json
 import logging
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Protocol
 
 from ontheclock.adapters.fair import alert_turn
-from ontheclock.alerts_push.loop import PLATFORMS, in_zone, link_to
+from ontheclock.alerts_push.loop import PLATFORMS, NotYetError, in_zone, link_to
 from ontheclock.alerts_push.store import League, PushStore
 from ontheclock.alerts_push.turns import Turns
 from ontheclock.alerts_push.webpush import Delivery, Sender
@@ -33,7 +33,14 @@ FROM_HOUR, TO_HOUR = 9, 21
 READ_SECONDS = 60.0
 RUN_SECONDS = 150.0
 TTL_SECONDS = 2 * 24 * 3600
-LOOK_AGAIN = {"sleeper": timedelta(hours=1), "espn": timedelta(minutes=15)}
+WAIT_SECONDS = 3300.0
+"""Leagues ready to be told wait this long for the account's others whose reads were put
+off, so they are told in one message."""
+LOOK_AGAIN = {
+    "sleeper": timedelta(hours=1),
+    "espn": timedelta(minutes=15),
+    "yahoo": timedelta(hours=1),
+}
 """How long after a read a league that had nothing to tell may be read again."""
 READS_A_CHECK = 5
 """A check starts no more accounts once it has read this many Sleeper leagues; the next goes
@@ -45,6 +52,9 @@ class Weekly:
     season: int
     week: int
     headline: str
+    """Empty when the week isn't read for one (Yahoo: it would take dozens of calls)."""
+    name: str = field(default="", repr=False)
+    """The league's name, when the store doesn't keep it."""
 
 
 class Schedule(Protocol):
@@ -81,18 +91,23 @@ class RecapAlerts:
         readers: dict[str, RecapReader],
         *,
         active: Callable[[int], bool],
+        delivered: Callable[[int], None] | None = None,
     ) -> None:
+        """``delivered``: told the account each time a message reaches a phone."""
         self.store = store
         self.sender = sender
         self.lines = lines
         self.readers = readers
         self.active = active
+        self.delivered = delivered
         self._turns = Turns()
         self._next: dict[tuple[int, str, str], datetime] = {}
         """When each league read lately may be read again (:data:`LOOK_AGAIN`). Forgotten
         by a restart, which only costs a read."""
         self._asked = 0
         """Sleeper leagues read in this check."""
+        self._waiting: dict[int, float] = {}
+        """When each account with a read put off began to wait."""
 
     async def tick(self, now: datetime) -> None:
         slate: Slate | None = None
@@ -141,6 +156,7 @@ class RecapAlerts:
         season, week = slate.season, slate.week - 1
         clock = asyncio.get_running_loop()
         due: list[tuple[League, Weekly]] = []
+        put_off = False
         for league in leagues:
             if league.recap_week >= stamp(season, week):
                 continue
@@ -148,15 +164,24 @@ class RecapAlerts:
                 break
             self._asked += league.platform == "sleeper"
             key = (account, league.platform, league.league_id)
-            self._next[key] = now + LOOK_AGAIN[league.platform]
             try:
                 async with asyncio.timeout_at(min(clock.time() + READ_SECONDS, end)):
                     told = await self.readers[league.platform](account, league)
+            except NotYetError:
+                put_off = True
+                continue
             except Exception as exc:  # a later check tries again
+                self._next[key] = now + LOOK_AGAIN[league.platform]
                 log.warning("phone alerts: a week recap wasn't read (%s)", type(exc).__name__)
                 continue
             if told is not None and (told.season, told.week) == (season, week):
                 due.append((league, told))
+            else:
+                self._next[key] = now + LOOK_AGAIN[league.platform]
+        if not put_off:
+            self._waiting.pop(account, None)
+        elif now.timestamp() - self._waiting.setdefault(account, now.timestamp()) < WAIT_SECONDS:
+            return
         if not due:
             return
         mark = stamp(season, week)
@@ -171,15 +196,26 @@ class RecapAlerts:
 
     async def _deliver(self, account: int, due: list[tuple[League, Weekly]], week: int) -> None:
         league, first = due[0]
+        names = [
+            x.title or told.name or f"{PLATFORMS.get(x.platform, x.platform)} league"
+            for x, told in due
+        ]
         body = f"Week {week} recap is ready."
         if len(due) > 1:
-            names = [x.title or f"{PLATFORMS.get(x.platform, x.platform)} league" for x, _ in due]
             body = f"Week {week} recaps are ready: {', '.join(names)}."
+        title = first.headline
+        if not title:
+            title = f"Your week {week} recap is ready"
+            body = f"{', '.join(names)}: see how it went."
+        tag = f"recap-{stamp(first.season, week)}"
+        if league.platform == "yahoo":
+            # Read at a later check than the others: under one tag it would replace theirs.
+            tag += f"-{self.store.tag_of(league.platform, league.league_id)}"
         message = {
-            "title": first.headline,
+            "title": title,
             "body": body,
             "url": link_to(league, "week-recap"),
-            "tag": f"recap-{stamp(first.season, week)}",
+            "tag": tag,
         }
         payload = json.dumps(message, ensure_ascii=False).encode()
         outcomes = []
@@ -188,6 +224,8 @@ class RecapAlerts:
             outcomes.append(outcome)
             if outcome is Delivery.GONE:
                 await asyncio.to_thread(self.store.remove, account, device.endpoint)
+        if Delivery.SENT in outcomes and self.delivered is not None:
+            await asyncio.to_thread(self.delivered, account)
         if outcomes and Delivery.SENT not in outcomes and Delivery.FAILED in outcomes:
             # Nothing got through: leave it due, so the next check tries again.
             for item, _ in due:

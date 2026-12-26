@@ -23,13 +23,17 @@ describe("the page title", () => {
     expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
   });
 
-  it("is drawn by the shared header on every page but League", () => {
+  it("is drawn by the shared header on every page but League and the extension's", () => {
     const pages = Object.entries(
       import.meta.glob("../src/*/*App.tsx", { query: "?raw", import: "default", eager: true }),
     );
     expect(pages.length).toBeGreaterThan(8);
     const own = pages.filter(([, code]) => code.includes("<PageTitle"));
-    expect(own.map(([file]) => file)).toEqual(["../src/league/LeagueApp.tsx"]);
+    // The extension's page has its title beside the drawing, in the same piece.
+    expect(own.map(([file]) => file).sort()).toEqual([
+      "../src/getext/GetExtensionApp.tsx",
+      "../src/league/LeagueApp.tsx",
+    ]);
   });
 
   it("has at most one line under it", () => {

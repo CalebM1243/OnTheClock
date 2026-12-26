@@ -1,13 +1,15 @@
 /**
- * "Send it", under the answer to a trade the person's own team would give in: the way to the
+ * "Next", under the answer to a trade the person's own team would give in: the way to the
  * league on ESPN or Sleeper, the offer as one sentence to paste there, and "I offered this".
- * The app never sends a trade itself.
+ * The trade may also be one they were sent, so a line says where that is answered. The app
+ * never sends or answers a trade itself.
  */
 import type { JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
 import type { OfferOut, TradeAnalysisOut, TradePlayerOut, TradeSideOut } from "../core/api.gen";
 import { GoLink, type Go } from "./GoLink";
+import { siteName } from "./platform-link";
 import type { OffersState } from "./TradeOffers";
 import { names } from "./TradePieces";
 
@@ -55,7 +57,8 @@ export function SendRow(props: {
   };
   return (
     <div class="otl-send">
-      <h3>Send it</h3>
+      <h3>Next</h3>
+      <p class="otl-team-sub">Is it their offer? Answer it in {siteName(go.platform)}.</p>
       <div class="otl-send-row">
         <GoLink go={go} plain={worse || offered} onGo={back.left} />
         <CopyOffer sentence={offerSentence(you)} />

@@ -5077,6 +5077,11 @@
       ],
       "title": "Catchpoints"
      },
+     "defenders": {
+      "default": 0,
+      "title": "Defenders",
+      "type": "integer"
+     },
      "draftDate": {
       "anyOf": [
        {
@@ -5310,7 +5315,8 @@
      "platform": {
       "enum": [
        "sleeper",
-       "espn"
+       "espn",
+       "yahoo"
       ],
       "title": "Platform",
       "type": "string"
@@ -5595,7 +5601,8 @@
      "platform": {
       "enum": [
        "sleeper",
-       "espn"
+       "espn",
+       "yahoo"
       ],
       "title": "Platform",
       "type": "string"
@@ -5623,7 +5630,8 @@
      "platform": {
       "enum": [
        "sleeper",
-       "espn"
+       "espn",
+       "yahoo"
       ],
       "title": "Platform",
       "type": "string"
@@ -8763,6 +8771,11 @@
    "PracticeTeams": {
     "additionalProperties": false,
     "properties": {
+     "defenders": {
+      "default": 0,
+      "title": "Defenders",
+      "type": "integer"
+     },
      "teams": {
       "items": {
        "$ref": "#/components/schemas/PracticeTeam"
@@ -11526,6 +11539,11 @@
       "title": "Bestball",
       "type": "boolean",
       "x-omitted": true
+     },
+     "defenders": {
+      "default": 0,
+      "title": "Defenders",
+      "type": "integer"
      },
      "draftId": {
       "anyOf": [
@@ -14909,7 +14927,8 @@
      "platform": {
       "enum": [
        "sleeper",
-       "espn"
+       "espn",
+       "yahoo"
       ],
       "title": "Platform",
       "type": "string"
@@ -15590,6 +15609,11 @@
       "title": "Bestball",
       "type": "boolean",
       "x-omitted": true
+     },
+     "defenders": {
+      "default": 0,
+      "title": "Defenders",
+      "type": "integer"
      },
      "draftId": {
       "anyOf": [

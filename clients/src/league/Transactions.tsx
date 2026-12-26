@@ -25,7 +25,7 @@ import {
   type Highlight,
 } from "./insights";
 import { listed } from "../core/idp";
-import { teamLabel, type TeamNames as Names } from "./names";
+import { markMine, teamLabel, type TeamNames as Names } from "./names";
 import { Figure, toneOf, type Tone } from "./TeamRow";
 import { ShowAll } from "./ShowAll";
 import { Profiles } from "./Profiles";
@@ -75,38 +75,46 @@ export function Transactions(props: TransactionsProps): JSX.Element {
   if (loaded?.kind !== "ok") {
     return <NoCard loaded={loaded} page={props.as} onRetry={() => setAttempt((n) => n + 1)} />;
   }
+  // The recap is text for a group chat, where "(you)" would be wrong.
+  const card = props.as === "recap" ? loaded.card : marked(loaded.card);
   if (props.as === "managers") {
-    const names = loaded.card.teamNames;
+    const names = card.teamNames;
     return (
       <Profiles
-        profiles={loaded.card.profiles ?? []}
+        profiles={card.profiles ?? []}
         label={(t) => teamLabel(names, t)}
-        bestBall={isBestBall(loaded.card)}
-        records={loaded.card.luck?.teams}
+        bestBall={isBestBall(card)}
+        records={card.luck?.teams}
       />
     );
   }
   if (props.as === "luck") {
-    const names = loaded.card.teamNames;
+    const names = card.teamNames;
     return (
-      <LuckPanel luck={loaded.card.luck} label={(t) => teamLabel(names, t)} platform={platform} />
-    );
-  }
-  if (props.as === "regret") {
-    return (
-      <RegretPanel
-        regret={loaded.card.regret}
-        label={(team) => teamLabel(loaded.card.teamNames, team)}
+      <LuckPanel
+        luck={card.luck}
+        label={(t) => teamLabel(names, t)}
+        platform={platform}
+        mine={card.mine}
       />
     );
   }
-  if (props.as === "whatif") {
-    const whatif = loaded.card.whatif ?? null;
-    if (whatif === null) return <NoWhatIf card={loaded.card} platform={platform} />;
-    return <WhatIf whatif={whatif} names={loaded.card.teamNames} />;
+  if (props.as === "regret") {
+    return <RegretPanel regret={card.regret} label={(team) => teamLabel(card.teamNames, team)} />;
   }
-  if (props.as === "recap") return <RecapPanel {...props} card={loaded.card} />;
-  return <CardView card={loaded.card} />;
+  if (props.as === "whatif") {
+    const whatif = card.whatif ?? null;
+    if (whatif === null) return <NoWhatIf card={card} platform={platform} />;
+    return <WhatIf whatif={whatif} names={card.teamNames} mine={card.mine} />;
+  }
+  if (props.as === "recap") return <RecapPanel {...props} card={card} />;
+  return <CardView card={card} />;
+}
+
+/** The card with "(you)" on the person's own team. */
+function marked(card: TransactionCard): TransactionCard {
+  const teamNames = markMine(card.teamNames, card.mine);
+  return teamNames === card.teamNames ? card : { ...card, teamNames: { ...teamNames } };
 }
 
 /** What if without a trade to undo, or without the games to replay. */

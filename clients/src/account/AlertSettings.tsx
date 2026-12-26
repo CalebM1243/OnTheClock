@@ -26,6 +26,7 @@ import {
   type Device,
   type PushBrowser,
 } from "../league/phone-alerts";
+import { useHeadingOnNew } from "../site/AgainButton";
 import { SLEEPER_USER_KEY } from "../site/league-link";
 
 export const KICKOFF_LABEL = "Before kickoff and Saturday evening";
@@ -34,18 +35,21 @@ export const RECAP_LABEL = "Week recap";
 export const DRAFTS_LABEL = "Before my drafts";
 export const ALL_LABEL = "All my leagues";
 export const ALL_NOTE =
-  "Adds each league you join. Turning it on turns draft reminders on too; off drops the " +
-  "leagues it added.";
+  "A league you join later is added by itself. Turning this on also turns on draft " +
+  "reminders. Turning it off takes out the leagues it added.";
 export const LEAGUES_HEAD = "Leagues";
 export const NO_LEAGUE =
   "No league is chosen yet. Turn on all my leagues, or tick one on its Lineup tab.";
 export const LEFT_OUT = "Ten leagues is the most. Left out: ";
+export const YAHOO_BY_HAND = "A new Yahoo league is turned on from its Lineup tab.";
+export const YAHOO_WAIVERS = "Before your trade deadline";
+export const YAHOO_ALSO = "Yahoo leagues get the trade deadline only.";
 export const SLEEPER_NOTE = "To include your Sleeper leagues, open one on the League page first.";
-export const THIS_OFF = "Turn off this phone";
-export const ALL_OFF = "Turn off on all phones";
+export const THIS_OFF = "Turn off this device";
+export const ALL_OFF = "Turn off on all devices";
 export const ONE_OFF = "Turn off alerts";
 export const UNREAD = "Couldn't check your alerts.";
-export const UNSURE_PHONE = "Couldn't check whether alerts are on for this phone.";
+export const UNSURE_PHONE = "Couldn't check whether alerts are on for this device.";
 export const UNSURE_SAVED = "Couldn't tell whether that was saved.";
 
 const NOTES = {
@@ -194,6 +198,7 @@ function Button(props: {
     <button
       type="button"
       class="ot-btn"
+      data-wrap="true"
       aria-disabled={props.busy || undefined}
       onClick={() => !props.busy && props.onPress()}
     >
@@ -219,7 +224,7 @@ function phoneActions(page: AlertSettingsProps, settings: Settings, view: View) 
         if ((status.allLeagues ?? null) !== null || (status.leagues ?? []).length > 0) return null;
         return send("all", allBody(sleeperName(page.storage), true, false));
       },
-      { done: "Alerts are on for this phone." },
+      { done: "Alerts are on for this device." },
     );
   const turnOff = (held: Device): void =>
     change(async () => {
@@ -277,13 +282,13 @@ function PhoneState(props: {
     <p>This browser can't receive alerts. Try Chrome or Safari on a phone.</p>
   ) : device === null ? (
     <>
-      <p>Alerts are off on this phone.</p>
+      <p>Alerts are off on this device.</p>
       <Button busy={busy} onPress={() => status.publicKey !== null && turnOn(status.publicKey)}>
         Turn on alerts
       </Button>
     </>
   ) : (
-    <p>Alerts are on for this phone.</p>
+    <p>Alerts are on for this device.</p>
   );
 }
 
@@ -327,6 +332,13 @@ function ThisPhone(props: {
   );
 }
 
+/** What the waiver switch says: Yahoo leagues have no waiver messages yet. */
+function waiverNote(included: readonly WatchedOut[]): string {
+  const yahoo = included.filter((l) => l.platform === "yahoo").length;
+  if (yahoo === 0) return NOTES.waivers;
+  return yahoo === included.length ? YAHOO_WAIVERS : `${NOTES.waivers}. ${YAHOO_ALSO}`;
+}
+
 /** One switch for each kind, for every league that isn't left out. */
 function Kinds(props: { readonly settings: Settings; readonly status: AlertsOut }): JSX.Element {
   const { status, settings } = props;
@@ -350,7 +362,13 @@ function Kinds(props: { readonly settings: Settings; readonly status: AlertsOut 
             id={kind}
             settings={settings}
             label={LABELS[kind]}
-            note={some ? `On for ${on} of ${included.length} leagues.` : NOTES[kind]}
+            note={
+              some
+                ? `On for ${on} of ${included.length} leagues.`
+                : kind === "waivers"
+                  ? waiverNote(included)
+                  : NOTES[kind]
+            }
             checked={included.length > 0 ? on > 0 : chosen[kind]}
             onChange={(next) =>
               change(() => send("kinds", { kind, on: next }), { box: { key: kind, on: next } })
@@ -422,6 +440,9 @@ function Leagues(props: {
       {all &&
         sleeperName(page.storage) === "" &&
         !leagues.some((l) => l.platform === "sleeper") && <p class="ots-meaning">{SLEEPER_NOTE}</p>}
+      {all && leagues.some((l) => l.platform === "yahoo") && (
+        <p class="ots-meaning">{YAHOO_BY_HAND}</p>
+      )}
       {leagues.length === 0 && <p class="ots-meaning">{NO_LEAGUE}</p>}
       {leagues.length > 0 && <p class="ots-meaning">Untick a league to leave it out.</p>}
       {leagues.map((league, i) => {
@@ -454,18 +475,31 @@ function Leagues(props: {
   );
 }
 
+/** Which buttons the card shows; not known while it loads. */
+function shownAs(view: View | "loading" | null): string | undefined {
+  if (view === "loading") return undefined;
+  if (view === null) return "unread";
+  if (view.unsure) return "unsure";
+  return `${view.device !== null} ${view.status.devices > 0}`;
+}
+
 export function AlertSettings(props: AlertSettingsProps): JSX.Element {
   const settings = useSettings(props);
   const { view, note, pressed, busy, retry } = settings;
   const card = useRef<HTMLElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   const ready = view !== "loading";
+  // "Turn on", "Turn off" and "Try again" go away once they have worked.
+  useHeadingOnNew(shownAs(view), heading);
   useEffect(() => {
     // The card arrives after the page, so the browser can't find `#alerts` by itself.
     if (ready && location.hash === "#alerts") card.current?.scrollIntoView();
   }, [ready]);
   return (
     <section class="ots-card ota-alerts" id="alerts" aria-labelledby="ota-alerts" ref={card}>
-      <h2 id="ota-alerts">Phone alerts</h2>
+      <h2 id="ota-alerts" ref={heading}>
+        Phone alerts
+      </h2>
       {view === "loading" && <p class="ots-status">Loading…</p>}
       {view === null && (
         <>

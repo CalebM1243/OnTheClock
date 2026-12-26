@@ -46,12 +46,14 @@ from ontheclock.adapters.sleeper.whole import SeasonSleeperClient
 from ontheclock.adapters.yahoo.source import YahooFeed, YahooFeeds
 from ontheclock.alerts_push import espn as espn_alerts
 from ontheclock.alerts_push import loop as alert_loop
+from ontheclock.alerts_push import yahoo as yahoo_alerts
 from ontheclock.alerts_push.all_leagues import AppFinder
 from ontheclock.alerts_push.deadline_day import DeadlineAlerts, SleeperDeadlines, espn_deadlines
 from ontheclock.alerts_push.draft_day import AppDraftFinder, DraftReminders
 from ontheclock.alerts_push.recap_day import RecapAlerts, RecapReader, Weekly, weekly_of
 from ontheclock.alerts_push.store import PUSH_FILE, League, PushStore, opened_push_store
 from ontheclock.alerts_push.webpush import Delivery, Sender
+from ontheclock.alerts_push.yahoo_drafts import YahooDraftReminders
 from ontheclock.api import (
     access,
     account,
@@ -128,7 +130,7 @@ from ontheclock.damaged import (
 from ontheclock.domain.enums import Platform
 from ontheclock.domain.models import DraftContext
 from ontheclock.draft_readings import DraftReadings, pruning
-from ontheclock.features import EXPERT_MIX, STAND_IN, Features
+from ontheclock.features import EXPERT_MIX, STAND_IN, YAHOO_LEAGUES, Features
 from ontheclock.gone_accounts import forget_gone
 from ontheclock.imports import IMPORTS_FILE, ImportStore
 from ontheclock.inseason import service as captures
@@ -200,8 +202,10 @@ from ontheclock.waivers.espn_numbers import FOLDER as ESPN_NUMBERS_FOLDER
 from ontheclock.waivers.espn_numbers import EspnNumbers
 from ontheclock.waivers.espn_store import EspnWaiverStore, Kept
 from ontheclock.waivers.matchup import GameLines
+from ontheclock.waivers.service import WaiverService
 from ontheclock.waivers.stand_in import StandIn
 from ontheclock.waivers.wednesday import WednesdayStore
+from ontheclock.yahoo_accounts import YahooAccounts
 
 log = logging.getLogger(__name__)
 
@@ -739,13 +743,16 @@ def _alert_loop(app: FastAPI) -> contextlib.AbstractAsyncContextManager[None]:
 
     # "Alert me for all my leagues": the card and the daily look find leagues with this.
     finder = AppFinder(service, espn_kept)
+    delivered = _delivered(app)
     reminders = DraftReminders(
         ready.store,
         ready.sender,
         AppDraftFinder(service, _espn_pages(app), time.time),
         active=active,
+        delivered=delivered,
     )
     app.state.alerts = replace(ready, finder=finder, drafts=reminders)
+    yahoo = _yahoo_alert_reader(app, service, lines)
     sleeper_waivers = alert_loop.SleeperWaiverReader(service, lines, owner)
     espn_waivers = _espn_waiver_reader(app)
     return alert_loop.running(
@@ -756,6 +763,7 @@ def _alert_loop(app: FastAPI) -> contextlib.AbstractAsyncContextManager[None]:
             {
                 "sleeper": alert_loop.SleeperReader(service, LineupService(service)),
                 "espn": _espn_alert_reader(app),
+                "yahoo": yahoo,
             },
             active=active,
             waiver_readers={
@@ -767,7 +775,11 @@ def _alert_loop(app: FastAPI) -> contextlib.AbstractAsyncContextManager[None]:
             rain=hrrr_of(app),
             finder=finder,
             drafts=reminders,
-            delivered=_delivered(app),
+            delivered=delivered,
+            yahoo_drafts=YahooDraftReminders(
+                ready.store, ready.sender, yahoo, active=active, delivered=delivered
+            ),
+            yahoo_saturday=yahoo.saturday,
             deadlines=DeadlineAlerts(
                 ready.store,
                 ready.sender,
@@ -775,15 +787,18 @@ def _alert_loop(app: FastAPI) -> contextlib.AbstractAsyncContextManager[None]:
                 {
                     "sleeper": SleeperDeadlines(service.client),
                     "espn": espn_deadlines(_espn_kept(app)),
+                    "yahoo": yahoo_alerts.YahooDeadlines(yahoo, ready.store),
                 },
                 active=active,
+                delivered=delivered,
             ),
             recaps=RecapAlerts(
                 ready.store,
                 ready.sender,
                 lines,
-                _recap_readers(app),
+                {**_recap_readers(app), "yahoo": yahoo_alerts.YahooRecaps(yahoo)},
                 active=active,
+                delivered=delivered,
             ),
         )
     )
@@ -906,6 +921,25 @@ async def _reading(
         return
     async with restorer.reading(app, account_id, league_id, (kind,), background=True):
         yield
+
+
+def _yahoo_alert_reader(
+    app: FastAPI, service: WaiverService, lines: GameLines
+) -> yahoo_alerts.YahooReader:
+    features: Features = app.state.features
+
+    def accounts() -> YahooAccounts | None:
+        found: YahooAccounts | None = getattr(app.state, "yahoo_accounts", None)
+        return found
+
+    reader = app.state.yahoo_alert_reader = yahoo_alerts.YahooReader(
+        accounts,
+        service,
+        lambda person: yahoo_season.services_for(app, person, lines).lineups,
+        allowed=lambda account_id: features.on_for_id(account_id, YAHOO_LEAGUES),
+        clock=lines.now,
+    )
+    return reader
 
 
 def _espn_kept(app: FastAPI) -> espn_alerts.KeptReader:
@@ -1035,6 +1069,9 @@ def _add_alerts_holder(app: FastAPI, holders: AccountDataHolders) -> None:
         return 0 if held is None else held.kept(account_id)
 
     def alerts_forget(account_id: int) -> int:
+        reader: yahoo_alerts.YahooReader | None = getattr(app.state, "yahoo_alert_reader", None)
+        if reader is not None:
+            reader.forget(account_id)
         held = store()
         return 0 if held is None else held.delete_account(account_id)
 
@@ -1257,7 +1294,7 @@ def _add_prediction_marks(app: FastAPI, holders: AccountDataHolders) -> None:
 
     holders.register(
         "autopick-marks",
-        "Which teams you marked as on autopick in drafts (server memory only)",
+        "Which teams you marked as on autopick in drafts (gone when we restart)",
         count=marks_count,
         forget=marks_forget,
     )
@@ -1433,7 +1470,7 @@ def _add_yahoo_data(app: FastAPI, holders: AccountDataHolders) -> None:
 
     holders.register(
         "yahoo-live-drafts",
-        "Yahoo drafts being followed live (server memory only)",
+        "Yahoo drafts being followed live (gone when we restart)",
         count=yahoo_count,
         forget=yahoo_forget,
     )

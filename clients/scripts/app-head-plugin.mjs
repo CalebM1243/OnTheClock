@@ -19,21 +19,29 @@ export const SCREENS = [
     [440, 956, 3], // 16 Pro Max, 17 Pro Max
 ];
 
+/** The phone's two settings: each has its own opening picture, in the color of the page that
+ * follows it. */
+export const SPLASH_MODES = ["dark", "light"];
+
 /** The file of a screen's opening picture, under the built folder. */
-export function splashName([width, height, ratio]) {
-    return `splash/${width * ratio}x${height * ratio}.png`;
+export function splashName([width, height, ratio], mode = "dark") {
+    const end = mode === "light" ? "-light" : "";
+    return `splash/${width * ratio}x${height * ratio}${end}.png`;
 }
 
 /** The head's lines for a page `up` folders away from the built folder (like `../`). */
 function tags(up) {
-    const splash = SCREENS.map((screen) => {
-        const [width, height, ratio] = screen;
-        return (
-            `<link rel="apple-touch-startup-image" href="${up}${splashName(screen)}" ` +
-            `media="(device-width:${width}px) and (device-height:${height}px) and ` +
-            `(-webkit-device-pixel-ratio:${ratio}) and (orientation:portrait)">`
-        );
-    });
+    const splash = SCREENS.flatMap((screen) =>
+        SPLASH_MODES.map((mode) => {
+            const [width, height, ratio] = screen;
+            return (
+                `<link rel="apple-touch-startup-image" href="${up}${splashName(screen, mode)}" ` +
+                `media="(prefers-color-scheme:${mode}) and (device-width:${width}px) and ` +
+                `(device-height:${height}px) and (-webkit-device-pixel-ratio:${ratio}) and ` +
+                `(orientation:portrait)">`
+            );
+        }),
+    );
     return [
         `<link rel="manifest" href="${up}manifest.webmanifest">`,
         `<link rel="apple-touch-icon" href="${up}icons/icon-180.png">`,

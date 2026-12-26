@@ -3,16 +3,15 @@
 
 from __future__ import annotations
 
-import asyncio
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 
-from ontheclock.adapters.errors import PlatformUnavailableError
 from ontheclock.adapters.sleeper import SleeperClient
 from ontheclock.adapters.sleeper.weeks import NO_MATCHUPS
 from ontheclock.rivalry.compute import Game, Rivalries, rivalries
 from ontheclock.rivalry.sleeper import read_games
+from ontheclock.shared_read import SharedReads
 
 KEEP_SECONDS = 600.0
 MAX_KEPT = 50
@@ -52,32 +51,16 @@ class RivalryService:
         self._client = client
         self._monotonic = monotonic
         self._kept: dict[str, _Kept] = {}
-        self._reading: dict[str, asyncio.Future[LeagueRivalries]] = {}
+        self._reading = SharedReads[LeagueRivalries]()
 
     async def report(self, league_id: str) -> LeagueRivalries:
         kept = self._kept.get(league_id)
         if kept is not None and self._monotonic() - kept.at < KEEP_SECONDS:
             return kept.value
-        running = self._reading.get(league_id)
-        if running is not None:  # someone is reading this league: share the answer
-            return await asyncio.shield(running)
-        future: asyncio.Future[LeagueRivalries] = asyncio.get_running_loop().create_future()
-        self._reading[league_id] = future
-        try:
-            value = await self._read(league_id)
-        except Exception as exc:
-            future.set_exception(exc)
-            future.exception()  # seen: nobody else may be waiting
-            raise
-        except BaseException:
-            # The reader was cancelled (its browser went away): the callers sharing its
-            # read get an error of their own rather than a cancellation, and none hangs.
-            future.set_exception(PlatformUnavailableError("the read was interrupted; try again"))
-            future.exception()  # seen: nobody else may be waiting
-            raise
-        finally:
-            del self._reading[league_id]
-        future.set_result(value)
+        return await self._reading.get(league_id, lambda: self._read_and_keep(league_id))
+
+    async def _read_and_keep(self, league_id: str) -> LeagueRivalries:
+        value = await self._read(league_id)
         if len(self._kept) >= MAX_KEPT:
             self._kept.pop(next(iter(self._kept)))
         self._kept[league_id] = _Kept(value, self._monotonic())

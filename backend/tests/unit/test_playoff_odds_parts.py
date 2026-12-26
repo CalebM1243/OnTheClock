@@ -353,7 +353,7 @@ def test_a_failed_read_reaches_every_asker_and_is_not_kept() -> None:
         _run(service.report(LEAGUE, None))
 
 
-def test_a_cancelled_read_leaves_no_waiter_hanging() -> None:
+def test_one_who_leaves_does_not_stop_the_read_for_the_others() -> None:
     client = FakeClient()
     client.gates[f"/league/{LEAGUE}/rosters"] = asyncio.Event()
     service = _service(client)
@@ -364,8 +364,9 @@ def test_a_cancelled_read_leaves_no_waiter_hanging() -> None:
         second = asyncio.create_task(service.report(LEAGUE, None))
         await asyncio.sleep(0)
         first.cancel()
-        with pytest.raises(asyncio.CancelledError):
-            await asyncio.wait_for(second, timeout=5)
+        client.gates[f"/league/{LEAGUE}/rosters"].set()
+        report, _ = await asyncio.wait_for(second, timeout=5)
+        assert report.teams
 
     _run(go())
 

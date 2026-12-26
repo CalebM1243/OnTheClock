@@ -6,6 +6,7 @@
 import type { JSX } from "preact";
 import { useEffect, useId, useRef, useState } from "preact/hooks";
 
+import { useHeadingOnNew } from "../site/AgainButton";
 import { IphoneSteps } from "../site/IphoneSteps";
 import { keepCarry } from "./iphone-carry";
 import type { LeagueFetch, Platform } from "./load";
@@ -40,6 +41,9 @@ function hold(busy: boolean): {
 export const LEAGUE_LABEL = "Alert me before kickoff for this league";
 export const SETTINGS_HREF = "/app/account/#alerts";
 export const SETTINGS_LINK = "Choose which alerts you get";
+
+export const YAHOO_NOTE =
+  "A Yahoo lineup is read Saturday evening and about 45 minutes before kickoff.";
 
 export interface PhoneAlertsProps {
   readonly serverUrl: string;
@@ -392,6 +396,7 @@ function League(props: {
         </p>
       )}
       {props.platform === "espn" && <p class="otl-note">{ESPN_NOTE}</p>}
+      {props.platform === "yahoo" && <p class="otl-note">{YAHOO_NOTE}</p>}
     </div>
   );
 }
@@ -456,7 +461,7 @@ function Switch(props: {
           {...hold(busy)}
           onClick={() => !busy && props.alerts.retry()}
         >
-          Finish
+          Alert me for my leagues
         </button>
       )}
       {!state.almost && (
@@ -465,7 +470,7 @@ function Switch(props: {
             alerts={props.alerts}
             platform={props.platform}
             watching={state.watching}
-            saturday={state.watching || state.all === true}
+            saturday={props.platform !== "yahoo" && (state.watching || state.all === true)}
           />
           <p class="otl-note">
             <a href={SETTINGS_HREF}>{SETTINGS_LINK}</a>
@@ -552,9 +557,13 @@ export function PhoneAlerts(props: PhoneAlertsProps): JSX.Element | null {
   const alerts = usePhoneAlerts(props);
   const { state } = alerts;
   const folded = useFolded(state);
+  const heading = useRef<HTMLHeadingElement>(null);
+  // "Turn on", "Turn off", "Finish" and "Try again" go away once they have worked.
+  const almost = state.kind === "on" && state.almost;
+  useHeadingOnNew(state.kind === "loading" ? undefined : `${state.kind} ${almost}`, heading);
   if (state.kind === "loading" || state.kind === "hidden") return null;
   const title = (
-    <h2 id="otl-alerts-title" tabIndex={-1}>
+    <h2 id="otl-alerts-title" tabIndex={-1} ref={heading}>
       Phone alerts
     </h2>
   );

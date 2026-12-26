@@ -9,6 +9,7 @@ import { part } from "../site/later";
 import type { LiveDraftProps } from "./live-part";
 
 const live = part(
+  "live",
   () => import("./live-part"),
   (code) => code.PANEL_CSS,
   <Loading shape="rows">Opening the draft…</Loading>,
@@ -16,6 +17,7 @@ const live = part(
 );
 
 export const loadLive = live.load;
+export const whenLive = live.whenHere;
 
 /** The followed draft, once its code is here. */
 export function LiveDraftLater(props: LiveDraftProps): JSX.Element {

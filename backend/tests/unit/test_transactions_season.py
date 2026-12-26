@@ -211,3 +211,37 @@ def test_a_league_without_playoffs_counts_every_week() -> None:
     assert table is not None
     assert table.weeks == tuple(range(1, 16))
     assert {t.team: (t.wins, t.points_for) for t in table.teams} == {1: (0, 150.0), 2: (15, 180.0)}
+
+
+def _scored(number: int, points: tuple[float, float, float, float]) -> Week:
+    return Week(
+        week=number,
+        teams=tuple(
+            TeamWeek(
+                roster_id=team,
+                matchup_id=(team + 1) // 2,
+                points=points[team - 1],
+                starters=(f"p{team}",) if points[team - 1] else (),
+            )
+            for team in range(1, 5)
+        ),
+    )
+
+
+def test_a_game_of_two_empty_teams_is_a_tie_as_in_sleepers_standings() -> None:
+    weeks = [_scored(1, (90.0, 80.0, 70.0, 60.0)), _scored(2, (90.0, 80.0, 0.0, 0.0))]
+    table = luck_of(sleeper_schedule(_season(weeks, playoff_week_start=15)))
+    assert table is not None
+    records = {t.team: (t.wins, t.losses, t.ties) for t in table.teams}
+    assert records == {1: (2, 0, 0), 2: (0, 2, 0), 3: (1, 0, 1), 4: (0, 1, 1)}
+    unplayed = [*weeks, _scored(3, (0.0, 0.0, 0.0, 0.0))]
+    assert {g.week for g in sleeper_schedule(_season(unplayed)).games} == {1, 2}
+
+
+def test_a_zero_in_the_last_week_leaves_the_median_game_in() -> None:
+    weeks = [_scored(1, (90.0, 80.0, 70.0, 0.0))]
+    schedule = sleeper_schedule(_season(weeks, playoff_week_start=15, league_average_match=1))
+    table = luck_of(schedule)
+    assert table is not None
+    records = {t.team: (t.wins, t.losses, t.ties) for t in table.teams}
+    assert records == {1: (2, 0, 0), 2: (1, 1, 0), 3: (1, 1, 0), 4: (0, 2, 0)}

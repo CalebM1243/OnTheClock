@@ -17,6 +17,7 @@ import type { LeagueTab, TabProps } from "./types";
 type Pages = Readonly<Record<MoreId, LeagueTab>>;
 
 const more = part<Pages>(
+  "more",
   () => import("./more-pages").then((module) => module.PAGES),
   (pages) =>
     Object.values(pages)
@@ -52,6 +53,7 @@ export function MorePage(props: TabProps & { readonly page: MoreId }): JSX.Eleme
 }
 
 const allLeagues = part(
+  "leagues",
   () => import("./AllLeagues"),
   (module) => module.ALL_LEAGUES_CSS,
   <Loading shape="rows">Finding your leagues…</Loading>,
@@ -75,6 +77,7 @@ export function AllLeaguesPage(props: AllLeaguesProps): JSX.Element {
 }
 
 const sheet = part(
+  "sheet",
   () => import("./LeagueSheet"),
   () => "", // in the list itself
 );

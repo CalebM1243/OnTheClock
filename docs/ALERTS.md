@@ -12,7 +12,7 @@ test alert**, and **Alert me before kickoff for this league**. The **Account** p
 (`/app/account/#alerts`) has everything, all year, also before a draft and after the season
 when the Lineup tab is closed:
 
-- this phone: turn on, test, turn off; **Turn off on all phones** when there are others (one
+- this phone: turn on, test, turn off; **Turn off on all devices** when there are others (one
   tap turns everything off, and what was chosen is kept). Opening a page never turns a
   phone on: the pages ask whether the server keeps it, and only a tap saves it;
 - one switch for each kind: **Before kickoff and Saturday evening**, **Waivers and trade
@@ -241,6 +241,15 @@ started, the read failed or ran out of time) the alert says nothing for it, and 
 Waivers read at any other kickoff. A spot a bench player can fill is told at his kickoff as
 before. Sleeper and ESPN, waiver messages on or off.
 
+**Defenders on Sleeper (issue #1688).** We don't rate individual defensive players
+there, so the alerts only say that one can't play: a starter who is Out, on IR, PUP or
+suspended is told at his own kickoff, and an empty defender spot or a starter on a bye at the
+first Sunday kickoff, once. "T.J. Watt is out. On your bench: Alex Singleton (LB)." names at
+most two bench defenders who fit the spot, can play and haven't started, in no order of merit.
+With none: "Pick up a defender on Sleeper.", with no free player named. The
+Saturday message says the same lines. When Sleeper's defender list wasn't read, only empty
+spots are told. ESPN sends its own numbers for defenders, so its messages are as above.
+
 A starter on a bye whom nobody on the bench can replace (often the only kicker or defense) has
 no kickoff either, and is told the same way: once, at that kickoff, and only with a free player
 to name. "Player A is on a bye. No one on your bench can fill in. Add free agent Player B."
@@ -396,7 +405,7 @@ The code is `backend/src/ontheclock/alerts_push/deadline_day.py`.
 The server can't read ESPN itself, so it uses what the extension sent the last time the
 league was open on ESPN, worked out as the Lineup tab does it (Sleeper's injury news since
 then, and the averaged weekly numbers). Every alert ends
-with that age, "As of ESPN at Sat 8:10 PM.", in your phone's time zone (Eastern,
+with that age, "From ESPN, Sat 8:10 PM.", in your phone's time zone (Eastern,
 marked ET, if unknown). A change made on ESPN after that read isn't seen until the next one
 (the extension reads a kept league every 5 to 30 minutes while Chrome runs; opening the
 league on ESPN reads it at once).
@@ -530,7 +539,8 @@ turns it off.
   that falls between 9 PM and 9 AM): "Draft Saturday at 7:00 PM", then "Alpha. You pick
   4th." It names the day, never "tomorrow", which is wrong when it is read the next morning.
 * **An hour before**: "Your draft starts at 7:00 PM", then the same line. A Sleeper draft's
-  tap opens it on the Draft page. For ESPN both say to use a computer with the extension.
+  tap opens it on the Draft page, an ESPN one opens the Draft page on that league. For ESPN both
+  say to use a computer with the extension.
 * **Several drafts at once** share a message ("2 drafts coming up"), with the day and time
   on each league's line.
 * **A moved draft** says "Draft moved to Sat 6:00 PM" once something was already said, then

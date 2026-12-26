@@ -9,10 +9,13 @@ import { AgainButton } from "./AgainButton";
 import type { JSX } from "preact";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 
+import type { DraftReminderProps } from "./DraftReminder";
+import { DraftReminderLater } from "./DraftReminderLater";
 import { RereadLater } from "./RereadLater";
 import type { TextStore } from "../dashboard/remembered";
 import { readLeague, type KeepersFetch } from "../keepers/load";
 import { GoogleButton } from "../ui/GoogleButton";
+import { IDP_NOTICE } from "../core/idp";
 import { currentPath, googleStartHref, useAccountProbe } from "./account-probe";
 import { loadSetupWithLeague, sendLeagueToLeaguePage } from "./league-link";
 import { loadChoice, type LeagueFetch } from "../league/load";
@@ -429,6 +432,7 @@ function Todo(props: {
   readonly offer: Offer | null;
   readonly open: boolean;
   readonly onFix: (at: Fix) => void;
+  readonly remind: DraftReminderProps;
 }): JSX.Element {
   const { todo, offer } = props;
   return (
@@ -447,6 +451,7 @@ function Todo(props: {
         items={todo.items}
         onFix={props.onFix}
       />
+      {props.open && todo.list !== null ? <DraftReminderLater {...props.remind} /> : null}
     </div>
   );
 }
@@ -465,6 +470,23 @@ function Change(props: PartProps & { readonly form: ReturnType<typeof useLeagueF
 }
 
 type Open = "todo" | "form" | null;
+
+/** What the page, and a league that starts defenders, has to say under the row. */
+function Notes(props: {
+  readonly note: LeagueBarProps["note"];
+  readonly defenders: number;
+}): JSX.Element {
+  return (
+    <>
+      {props.note === undefined ? null : <p class="ots-league-note">{props.note}</p>}
+      {props.defenders > 0 ? (
+        <p class="ots-league-note" role="note">
+          {IDP_NOTICE}
+        </p>
+      ) : null}
+    </>
+  );
+}
 
 export function LeagueBar(props: LeagueBarProps): JSX.Element {
   const { setup } = props;
@@ -519,7 +541,7 @@ export function LeagueBar(props: LeagueBarProps): JSX.Element {
         </button>
       </div>
       <Said message={said} />
-      {props.note === undefined ? null : <p class="ots-league-note">{props.note}</p>}
+      <Notes note={props.note} defenders={setup.defenders} />
       {tag ? (
         <Todo
           todo={todo}
@@ -527,6 +549,7 @@ export function LeagueBar(props: LeagueBarProps): JSX.Element {
           offer={offer}
           open={open === "todo"}
           onFix={fix}
+          remind={props}
         />
       ) : null}
       <UnreadFill {...part} open={open === "form"} onForm={() => fix("fill")} />

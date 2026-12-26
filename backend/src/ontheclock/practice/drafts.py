@@ -61,6 +61,7 @@ from ontheclock.practice.league import (
 )
 from ontheclock.practice.market import DEFAULT_SHIFT, shifted_universe
 from ontheclock.practice.source import PracticeSource
+from ontheclock.prediction.dataset import IDP_SLOTS
 from ontheclock.prediction.live import LivePredictor, LiveState
 from ontheclock.prediction.priors import Starts
 from ontheclock.prediction.simulate import simulate_availability
@@ -881,8 +882,13 @@ class Leaguemate:
     spots_left: int | None = None
 
 
+def shown_name(manager: Manager) -> str:
+    """The team's name as the advice and the report beside the page say it, or "You"."""
+    return YOU if manager.display_name == YOU else manager.name
+
+
 def team_names(context: DraftContext) -> dict[str, str]:
-    return {m.platform_id: m.display_name or m.platform_id for m in context.managers}
+    return {m.platform_id: shown_name(m) for m in context.managers}
 
 
 def _recent_pick(pick: DraftPick, me: Manager, names: Mapping[str, str]) -> RecentPick:
@@ -921,7 +927,7 @@ def leaguemates(engine: DraftEngine) -> tuple[Leaguemate, ...]:
         out.append(
             Leaguemate(
                 slot=m.draft_slot or 0,
-                name=m.display_name or f"Team {m.draft_slot}",
+                name=shown_name(m),
                 budget_left=None if team is None else team.budget_left,
                 spots_left=None if team is None else team.roster_spots_left,
             )
@@ -1416,10 +1422,7 @@ class PracticeDrafts:
             raise PracticeError("That team isn't in this league. Choose your team again.")
         context, other = _take_spot(context, settings.team, settings.slot)
         me = context.manager(settings.team)
-        names = {
-            m.platform_id: (YOU if m is me else m.display_name or f"Team {m.draft_slot}")
-            for m in context.managers
-        }
+        names = {m.platform_id: (YOU if m is me else m.name) for m in context.managers}
         managers = tuple(
             m.model_copy(update={"display_name": names[m.platform_id]}) for m in context.managers
         )
@@ -1457,11 +1460,17 @@ class PracticeDrafts:
             raise PracticeError(str(exc), exc.code) from exc
         context, other = _take_spot(context, str(kept.team_id), slot)
         if other is not None:
-            left_out.swapped_with = context.manager(other).display_name or "another team"
+            left_out.swapped_with = context.manager(other).name
         return context, context.manager(str(kept.team_id))
 
     async def peek_league(self, league_id: str) -> list[tuple[str, str]]:
         """The league's teams as ``(team id, name)``, for choosing which is yours."""
+        teams, _ = await self.peek_league_lineup(league_id)
+        return teams
+
+    async def peek_league_lineup(self, league_id: str) -> tuple[list[tuple[str, str]], int]:
+        """The league's teams as in :meth:`peek_league`, and how many starting spots take
+        individual defenders (0 in a league that starts none)."""
         if self._sleeper is None:
             raise PracticeError("Sleeper leagues can't be read here")
         with redacting_logs():
@@ -1472,11 +1481,14 @@ class PracticeDrafts:
                 )  # fmt: skip
             except LeagueNotUsableError as exc:
                 raise PracticeError(str(exc), exc.code) from exc
-        return [
-            (m.platform_id, m.display_name or m.team_name or f"Team {m.platform_id}")
+        teams = [
+            # By username first: the page finds the person's own team by theirs.
+            (m.platform_id, m.display_name or m.name)
             # "Team 2" before "Team 10".
             for m in sorted(context.managers, key=lambda m: (len(m.platform_id), m.platform_id))
         ]
+        defenders = sum(context.roster.slots.get(slot, 0) for slot in IDP_SLOTS)
+        return teams, defenders
 
 
 __all__ = [

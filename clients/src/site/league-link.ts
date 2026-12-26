@@ -68,8 +68,8 @@ export function leagueOnLeaguePage(store: Store): Source {
  * read from it, and the bar says so. */
 function namingLeague(setup: LeagueSetup, source: Source): LeagueSetup {
   if (sameSource(setup.source, source)) return setup;
-  // The old league's draft spot and order say nothing about this one.
-  return { ...setup, source, settingsRead: false, slot: 0, linear: false };
+  // The old league's draft spot, order and defender spots say nothing about this one.
+  return { ...setup, source, settingsRead: false, slot: 0, linear: false, defenders: 0 };
 }
 
 /** After a choice on the League page: the record names that league too. */
@@ -132,7 +132,6 @@ export function sendLeagueToLeaguePage(store: Store): void {
   });
 }
 
-/** A Yahoo league chosen on the League page. The draft prep pages don't read Yahoo yet. */
 /** Yahoo's name for the chosen league, for one kept by number alone. */
 export function nameYahoo(store: Store, leagueId: string, name: string): void {
   const known = loadYahooChoice(store);
@@ -140,6 +139,7 @@ export function nameYahoo(store: Store, leagueId: string, name: string): void {
   saveYahooChoice(store, { leagueId, name });
 }
 
+/** A Yahoo league chosen on the League page. The draft prep pages don't read Yahoo yet. */
 export function rememberYahoo(
   store: Store,
   league: { readonly leagueId: string; readonly name: string },

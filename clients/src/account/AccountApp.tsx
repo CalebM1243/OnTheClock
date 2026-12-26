@@ -6,6 +6,7 @@
  * Deleting asks the person to type the account's name first (the server checks it
  * too). Afterwards the key this page remembered is forgotten, since it no longer works.
  */
+import { useHeadingOnNew } from "../site/AgainButton";
 import { SignInPage, useSignedOut } from "../site/SignInGate";
 import { plainProblem } from "../site/Problem";
 import { Problem } from "../site/Problem";
@@ -94,6 +95,8 @@ export function AccountApp(props: AccountAppProps): JSX.Element {
   };
 
   const gated = useSignedOut(token, loaded?.kind === "needs-key");
+  const what = deleted !== null ? "deleted" : gated ? "sign-in" : "account";
+  useKeptPlace(loaded === null ? undefined : what, gated && signedOut);
   if (gated && deleted === null)
     return <Gate loaded={loaded} justSignedOut={signedOut} onKey={useKey} />;
   return (
@@ -136,6 +139,13 @@ export function AccountApp(props: AccountAppProps): JSX.Element {
       <SiteFooter current="/app/account/" />
     </div>
   );
+}
+
+/** A button that signs in or out, deletes, or asks again goes away with what it was on: the
+ * keyboard goes on from the page's heading. `what` is not known while the account is read. */
+function useKeptPlace(what: string | undefined, justSignedOut: boolean): void {
+  useHeadingOnNew(what);
+  useHeadingOnNew(justSignedOut);
 }
 
 /** Sign out, and call `done` only once the session has really ended; `stuck` when it
@@ -368,8 +378,6 @@ function OnYourDevices(props: {
       </dl>
       <p class="ota-more">
         <a href={EXTENSION_PAGE}>Get the Chrome extension</a>
-      </p>
-      <p class="ota-more">
         <a href="/app/guide/#add-to-phone">Put it on your phone</a>
       </p>
       {props.onOthers !== null && (
@@ -455,7 +463,7 @@ function WhatWeKeep(props: { readonly data: AccountDataOut }): JSX.Element {
   const line =
     holding === 0 && failed === 0
       ? "We keep nothing about you beyond this account."
-      : `We keep something about you in ${holding} of ${kept.length} places.${failed > 0 ? " Some counts couldn't be read just now." : ""}`;
+      : `Besides your account, we keep ${holding} ${holding === 1 ? "kind of thing" : "kinds of things"} about you.${failed > 0 ? " We couldn't check all of them just now." : ""}`;
   return (
     <section class="ots-card" aria-labelledby="ota-kept">
       <h2 id="ota-kept">What we keep about you</h2>
@@ -467,8 +475,8 @@ function WhatWeKeep(props: { readonly data: AccountDataOut }): JSX.Element {
           <details class="ota-fold">
             <summary>
               {shown.length === 0
-                ? `Nothing is kept in any of the ${empty.length} places we could keep something`
-                : `Nothing is kept in the other ${empty.length} places we could keep something`}
+                ? `${empty.length} ${empty.length === 1 ? "kind of thing" : "kinds of things"} we could keep, and don't have from you`
+                : `${empty.length} more ${empty.length === 1 ? "kind of thing" : "kinds of things"} we could keep, and don't have from you`}
             </summary>
             <KeptList items={empty} />
           </details>

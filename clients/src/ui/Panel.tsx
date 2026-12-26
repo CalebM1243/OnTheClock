@@ -404,7 +404,7 @@ function OtherDraft({ line }: { readonly line: OtherDraftLine | undefined }) {
       </span>
       <span class="otc-other-when">{line.when}</span>
       <button type="button" class="otc-linkbtn" onClick={line.onSwitch}>
-        Switch
+        Go to it
       </button>
     </p>
   );
@@ -806,7 +806,7 @@ function Nominate(props: {
       <p>
         {drains
           ? "Others should pay more for them than they are worth to you."
-          : "Nobody left to drain the others with, so put up who you want most."}
+          : "The others are short of money, so put up the player you want most."}
       </p>
       <div class="otc-table" data-cols="auction" role="table" aria-label="Put up next">
         <div class="otc-row-head otc-label" role="row">
@@ -1004,6 +1004,15 @@ function AuctionSheet(props: {
 
 /** A true minus sign: a hyphen sits too low and too short beside figures. */
 const MINUS = "\u2212";
+
+function FillDefenders({ text }: { readonly text: string | null }) {
+  if (text === null) return null;
+  return (
+    <section class="otc-dynasty otc-fill" aria-label="Defenders">
+      <span class="otc-dynasty-title">{text}</span>
+    </section>
+  );
+}
 
 /** Which dynasty draft this is, and, until the numbers are calibrated, that they
  * are a first estimate. */
@@ -1375,6 +1384,7 @@ function AdviceList(props: {
   if (advice.status === "ready" && advice.auction !== null) {
     return (
       <>
+        <FillDefenders text={advice.fillDefenders} />
         <Dynasty banner={advice.dynasty} />
         <AuctionSheet sheet={advice.auction} notes={advice.notes} finder={finder} />
       </>
@@ -1404,6 +1414,7 @@ function AdviceOptions(props: {
   const list = useBoxOnTop(finder.expanded, null, false);
   return (
     <div class="otc-fade" ref={list} data-open={finder.expanded || undefined}>
+      <FillDefenders text={advice.fillDefenders} />
       <Dynasty banner={advice.dynasty} />
       {plan === null ? (
         <BestCard advice={advice} mine={mine} finder={finder} />
@@ -1582,7 +1593,7 @@ const PRESENCE_CHOICES: readonly {
   readonly label: string;
   readonly title: string;
 }[] = [
-  { value: "auto", label: "Auto", title: "Let the model judge from this team's picks" },
+  { value: "auto", label: "Auto", title: "We judge from this team's picks" },
   { value: "autopick", label: "On autopick", title: "Sleeper or ESPN is picking for this team" },
   { value: "present", label: "Here", title: "This team's manager is picking in person" },
 ];

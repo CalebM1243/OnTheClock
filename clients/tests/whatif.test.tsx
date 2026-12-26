@@ -152,10 +152,11 @@ describe("the what-if table", () => {
   };
 
   it("opens on the season without the trades, and says what they changed first", () => {
-    render(<WhatIf whatif={WHATIF} names={{ "1": "Little Lambs" }} />);
+    render(<WhatIf whatif={WHATIF} names={{ "1": "Little Lambs" }} mine={1} />);
     expect(finding()).toBe(
-      "Without the trade, Team 2 would be in the playoffs and Little Lambs would be out.",
+      "Without the trade, Team 2 would be in the playoffs and you would be out.",
     );
+    expect(screen.getByText("You would be 1-1, not 2-0.")).toBeTruthy();
     expect(leader()).toBe("Team 2");
     expect(row("Team 2")).toEqual(["+2 wins, into the playoffs", "0-2", "2-0"]);
     expect(row("Little Lambs")).toEqual(["-1 win, out of the playoffs", "2-0", "1-1"]);
@@ -167,12 +168,13 @@ describe("the what-if table", () => {
   });
 
   it("goes back to the real season as each trade is switched on", () => {
-    render(<WhatIf whatif={WHATIF} names={{ "1": "Little Lambs" }} />);
+    render(<WhatIf whatif={WHATIF} names={{ "1": "Little Lambs" }} mine={1} />);
     const box = screen.getByRole<HTMLInputElement>("checkbox");
     expect(box.checked).toBe(false);
     fireEvent.click(box);
     expect(box.checked).toBe(true);
     expect(finding()).toBe("Every trade counts: this is the season as it was.");
+    expect(document.querySelector(".otw-you")).toBeNull();
     expect(leader()).toBe("Little Lambs");
     expect(document.querySelector("[data-changed]")).toBeNull();
   });
@@ -185,16 +187,19 @@ describe("the what-if table", () => {
       "Without the trade, Team 2 would have made the playoffs and Team 1 would have missed them.",
     );
     expect(screen.getByText("Missed the playoffs")).toBeTruthy();
+    expect(document.querySelector(".otw-you")).toBeNull(); // whose team it is isn't known
     cleanup();
-    render(<WhatIf whatif={{ ...PLAYED, playoffTeams: null }} />);
+    render(<WhatIf whatif={{ ...PLAYED, playoffTeams: null }} mine={3} />);
     expect(finding()).toBe("Without the trade, 3 records would be different.");
+    expect(screen.getByText("You would be 0-2, not 1-1.")).toBeTruthy();
     cleanup();
     render(<WhatIf whatif={{ ...PLAYED, playoffTeams: 3 }} />);
     expect(finding()).toBe(
       "Without the trade, the same teams would make the playoffs, but 3 records would be different.",
     );
     cleanup();
-    render(<WhatIf whatif={{ ...PLAYED, cells: [] }} />);
+    render(<WhatIf whatif={{ ...PLAYED, cells: [] }} mine={3} />);
+    expect(screen.getByText("Your record would still be 1-1.")).toBeTruthy();
     expect(finding()).toBe("Without the trade, every record would be the same.");
   });
 

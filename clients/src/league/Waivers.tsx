@@ -19,10 +19,11 @@ import {
   isMarked,
   MarkNote,
   MarkedLeague,
+  OneDefense,
   MarksContext,
   type MarkedJob,
 } from "./marked";
-import { marking, pickupMark, streamMark } from "./this-week";
+import { marking, pickupMark, startsOneDefense, streamMark } from "./this-week";
 import type { TextStore } from "../dashboard/remembered";
 import type { ComponentChildren, JSX } from "preact";
 import { useContext, useEffect, useMemo, useState } from "preact/hooks";
@@ -78,7 +79,7 @@ import {
 } from "./NewsAlerts";
 import { KeyForm } from "../site/KeyForm";
 import type { LeagueTab, TabProps } from "./types";
-import { keptAdvice } from "./kept";
+import { keptAdvice, keptLineup } from "./kept";
 import { Loading } from "./Loading";
 import { chosenEspnLeague, keepOpenedEspnLeague } from "./espn-choice";
 import { WhatChanged, useNews, waiverItemHolds, whatChangedWaivers } from "./what-changed";
@@ -136,7 +137,7 @@ function ServerPanel(props: PanelProps & { readonly platform: ServerRead }): JSX
       onRetry={retry}
       onOpenTab={props.onOpenTab}
       go={{ platform, leagueId: choice.leagueId }}
-      marks={{ storage, token, platform, leagueId: choice.leagueId }}
+      marks={{ storage, token, platform, leagueId: choice.leagueId, username: choice.username }}
       onAgain={read.restart}
       // So there "new" can't be told either.
       seen={
@@ -249,7 +250,7 @@ export function EspnPanel(props: PanelProps): JSX.Element {
       go={{ platform: "espn", leagueId: league.leagueId }}
       onAgain={read.restart}
       seen={{ storage, key: `espn:${league.leagueId}` }}
-      marks={{ storage, token, platform: "espn", leagueId: league.leagueId }}
+      marks={{ storage, token, platform: "espn", leagueId: league.leagueId, username: null }}
       sources={espnSources(loaded, league.readAt, now())}
       visit={league.readAt}
     />
@@ -304,6 +305,7 @@ interface Marked {
   readonly token: string;
   readonly platform: "sleeper" | "espn" | "yahoo";
   readonly leagueId: string;
+  readonly username: string | null;
 }
 
 /** One league's advice, with its marks. */
@@ -314,10 +316,14 @@ function marked(
   page: JSX.Element,
 ): JSX.Element {
   if (marks === undefined) return page;
+  const kept = keptLineup(marks).find(now)?.answer;
+  const one = kept?.kind === "ok" && startsOneDefense(kept.lineup);
   return (
-    <MarkedLeague {...marks} advice={advice} now={now}>
-      {page}
-    </MarkedLeague>
+    <OneDefense.Provider value={one}>
+      <MarkedLeague {...marks} advice={advice} now={now}>
+        {page}
+      </MarkedLeague>
+    </OneDefense.Provider>
   );
 }
 
@@ -897,20 +903,36 @@ function useWaiverMarks(advice: WaiverAdvice) {
   return { moves, marked, all: marked.length > 0 && marked.length === listed };
 }
 
+/** "Instead of the Steelers claim above, ..." where a move above already adds another
+ * defense and the league starts one; "" otherwise. */
+function insteadOf(moves: readonly WaiverMove[], stream: WaiverStream | undefined): string {
+  const move = moves.find((m) => m.add.position === "DEF" && m.addable !== "no");
+  if (move === undefined || stream === undefined || stream.addable === "no") return "";
+  if (move.add.playerId === stream.add.playerId) return "";
+  const nickname = move.add.name.split(" ").at(-1) ?? move.add.name;
+  const kind = move.addable === "claim" ? "claim" : "pickup";
+  const when = stream.addable === "now" ? "now" : "this week";
+  return `Instead of the ${nickname} ${kind} above, if you'd rather have one ${when}. You need only one.`;
+}
+
 /** This week's defense swaps from the betting line, apart from the moves above. Shown
  * whenever the lines were read, so "no swap" reads differently from "no lines". */
 function StreamSection({ advice }: { readonly advice: WaiverAdvice }) {
   const marks = useContext(MarksContext);
+  const one = useContext(OneDefense);
   // A server from before the stream sends neither field.
   if (!advice.linesAt) return null;
   const streams = advice.streams.filter(
     (stream) => marks === null || !isMarked(marks, streamJob(stream)),
   );
+  const moves = advice.moves.filter((m) => marks === null || !isMarked(marks, moveJob(m)));
+  const instead = one ? insteadOf(moves, streams[0]) : "";
   // Every defense listed is marked done: it stands with the done moves, and no card here.
   if (streams.length === 0 && advice.streams.length > 0) return null;
   return (
     <section class="ots-card" aria-labelledby="otl-stream-title">
       <h2 id="otl-stream-title">A defense for week {advice.week}</h2>
+      {instead !== "" && <p>{instead}</p>}
       {streams.length === 0 ? (
         <p>{noStreamText(advice)}</p>
       ) : (

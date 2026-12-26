@@ -144,6 +144,7 @@ def test_a_team_with_nobody_on_it_wins_no_award_and_is_not_ranked() -> None:
     assert (points[2], points[3], points[4]) == (0.0, None, None)
     ranked = {line.team for line in facts.table if line.rank is not None}
     assert ranked == {1, 2}
+    assert [(g.first.team, g.second.team) for g in facts.games] == [(1, 2)]
 
 
 def test_a_game_against_an_emptied_team_gives_no_win_awards() -> None:

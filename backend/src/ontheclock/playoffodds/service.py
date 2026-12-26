@@ -31,6 +31,7 @@ from ontheclock.playoffodds.convert import NotASeasonError, games_of
 from ontheclock.playoffodds.lineup_basis import TeamLine, fill_all, lineup_forecast
 from ontheclock.playoffodds.title import BASIS_LINEUP, BracketReport, bracket_report, parse_bracket
 from ontheclock.playoffodds.weekly import SeasonGames, TeamOdds, odds_after, swing_weeks
+from ontheclock.shared_read import SharedReads
 
 MAX_WEEK = 18
 BRACKET_SECONDS = 15.0
@@ -163,7 +164,7 @@ class OddsService:
         self._kept: dict[str, _Kept] = {}
         self._users: dict[str, str | None] = {}
         """Sleeper username (lower case) -> user id, or ``None`` for no such user."""
-        self._reading: dict[str, asyncio.Future[_Kept]] = {}
+        self._reading = SharedReads[_Kept]()
         """Reads in flight, per league: a second asker for the same league shares the
         answer, and a slow league holds up nobody else."""
 
@@ -193,23 +194,10 @@ class OddsService:
         keep = KEEP_SECONDS if kept is None or kept.report.bracket is None else PLAYOFF_KEEP_SECONDS
         if kept is not None and self._monotonic() - kept.at < keep:
             return kept
-        running = self._reading.get(league_id)
-        if running is not None:
-            return await asyncio.shield(running)
-        future: asyncio.Future[_Kept] = asyncio.get_running_loop().create_future()
-        self._reading[league_id] = future
-        try:
-            kept = await self._read(league_id)
-        except Exception as exc:
-            future.set_exception(exc)
-            future.exception()  # seen: nobody else may be waiting
-            raise
-        except BaseException:
-            future.cancel()  # the reader was cancelled: waiters must not hang
-            raise
-        finally:
-            del self._reading[league_id]
-        future.set_result(kept)
+        return await self._reading.get(league_id, lambda: self._read_and_keep(league_id))
+
+    async def _read_and_keep(self, league_id: str) -> _Kept:
+        kept = await self._read(league_id)
         self._kept.pop(league_id, None)
         if len(self._kept) >= MAX_KEPT:
             self._kept.pop(next(iter(self._kept)))

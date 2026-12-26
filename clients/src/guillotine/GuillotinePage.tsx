@@ -116,7 +116,7 @@ function OwnOdds(): JSX.Element {
           See what Handcuff does
         </a>
       ) : (
-        <a class="ot-btn" data-kind="primary" href={href}>
+        <a class="ot-btn" data-kind="primary" data-wrap="true" href={href}>
           See your own league's odds
         </a>
       )}

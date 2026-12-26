@@ -40,6 +40,7 @@ REMOVERS = ("forget", "delete_account", "end_client")
 HOLDERS: dict[str, str] = {
     "ontheclock.adapters.espn.source.EspnFeeds": "espn-live-drafts",
     "ontheclock.adapters.yahoo.source.YahooFeeds": "yahoo-live-drafts",
+    "ontheclock.alerts_push.yahoo.YahooReader": "phone-alerts",
     "ontheclock.alerts_push.store.PushStore": "phone-alerts",
     "ontheclock.board.notes.NoteStore": "board-notes",
     "ontheclock.connector.store.ConnectorStore": "claude-connector",

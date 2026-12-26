@@ -813,3 +813,31 @@ async def test_a_league_id_beats_a_league_name_that_contains_it(
             )
             assert "choose_a_league" not in named
             assert routes.calls[-1][1].split("/")[3] == "sleeper"
+
+
+@pytest.mark.parametrize(
+    ("addable", "said"),
+    [
+        ("now", "now"),
+        ("claim", "by a waiver claim"),
+        ("no", "not today"),
+        ("unknown", None),
+        (None, None),
+    ],
+)
+async def test_waiver_advice_says_how_a_player_can_be_added(
+    open_env: OpenEnv, routes: Routes, addable: str | None, said: str | None
+) -> None:
+    """``addable`` is how he can be had: "now" was sent as why he can't be."""
+    route = waivers_route()
+    route["moves"][0]["addable"] = addable
+    route["lookAgain"] = "2026-12-27T17:00:00Z"
+    routes.answers["waivers"] = Answer(200, route)
+    async with open_env() as env, connected(env) as client:
+        data = body(await client.call_tool("waiver_advice", league_kwargs("sleeper")))
+    (move,) = data["moves"]
+    assert "cannot_add_because" not in move
+    assert move["can_be_added"] == said
+    assert (
+        "Look again Sunday at noon Eastern: late news often changes the moves." in (data["notes"])
+    )

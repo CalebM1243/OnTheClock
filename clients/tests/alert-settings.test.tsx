@@ -179,8 +179,12 @@ describe("the account page's phone alerts", () => {
     const s = server();
     const changed = vi.fn();
     card(s.fetch, phone(), changed);
-    await press(await screen.findByText(ONE_OFF));
+    const off = await screen.findByText(ONE_OFF);
+    expect(document.activeElement).toBe(document.body); // not taken as the page opens
+    off.focus();
+    await press(off);
     await screen.findByText("Turn on alerts");
+    await waitFor(() => expect(document.activeElement?.textContent).toBe("Phone alerts"));
     expect(s.sent.some((x) => x.path === "/devices/remove")).toBe(true);
     expect(screen.queryByText(ALL_OFF)).toBeNull();
     expect(changed).toHaveBeenCalled();
@@ -207,7 +211,7 @@ describe("the account page's phone alerts", () => {
     const s = server({ devices: 0, leagues: [], allLeagues: null });
     card(s.fetch, phone(null));
     await press(await screen.findByText("Turn on alerts"));
-    await screen.findByText("Alerts are on for this phone.", { selector: ".ots-meaning" });
+    await screen.findByText("Alerts are on for this device.", { selector: ".ots-meaning" });
     expect(s.sent.map((x) => x.path)).toContain("/all");
     s.held.devices = 1;
     await press(await screen.findByText("Send a test alert"));

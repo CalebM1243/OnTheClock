@@ -10,6 +10,7 @@ import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import type { TextStore } from "../dashboard/remembered";
+import { focusHeading } from "../site/AgainButton";
 import { Icon } from "../site/Icon";
 import { IphoneSteps } from "../site/IphoneSteps";
 import { Logo } from "../ui/common";
@@ -67,8 +68,12 @@ export function KeepOnPhone(props: KeepOnPhoneProps): JSX.Element | null {
   useEffect(() => install.watch(() => setChanges((n) => n + 1)), [install]);
   if (hidden || !install.phone || install.standalone || install.added()) return null;
   if (gamesOn(props.now)) return null;
-  const notNow = (): void => {
+  const hide = (): void => {
+    focusHeading(); // the button goes with the card
     setHidden(true);
+  };
+  const notNow = (): void => {
+    hide();
     try {
       storage.setItem(NOT_NOW_KEY, "1");
     } catch {
@@ -77,7 +82,7 @@ export function KeepOnPhone(props: KeepOnPhoneProps): JSX.Element | null {
   };
   const ask = (): void => {
     // Yes and no both end the card: the browser's question can't be asked twice.
-    void install.ask().then((yes) => (yes ? setHidden(true) : notNow()));
+    void install.ask().then((yes) => (yes ? hide() : notNow()));
   };
   const oneTap = !install.ios && install.canAsk();
   const why = install.ios ? "Needed for kickoff alerts" : "Opens full screen from its own icon";

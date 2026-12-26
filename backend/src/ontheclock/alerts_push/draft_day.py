@@ -55,7 +55,7 @@ only minutes away is still told."""
 MOCK_STATUS = "pre_draft"
 """Sleeper's word for a draft that hasn't started."""
 EXTENSION_LINE = "ESPN: use a computer with the Handcuff extension."
-VISIT_LINE = "ESPN dates are as of your last ESPN visit."
+VISIT_LINE = "Open your league on ESPN to check its date."
 
 
 @dataclass(frozen=True)
@@ -193,10 +193,12 @@ def _moved_to(start: float, now: float, zone: str) -> str:
 
 
 def _link(note: DraftNote) -> str:
-    """What a tap on one draft's reminder opens: a Sleeper draft by its number, else the
-    Draft page."""
+    """What a tap on one draft's reminder opens: a Sleeper draft by its number, an ESPN one
+    by its league, for the Draft page to choose (clients/src/dashboard/draft-tap.ts)."""
     if note.platform == "sleeper" and note.draft_id:
         return f"/app/?draft={quote(note.draft_id, safe='')}"
+    if note.platform == "espn":
+        return f"/app/#draft/espn/{quote(note.league_id, safe='')}"
     return "/app/"
 
 
@@ -254,11 +256,14 @@ class DraftReminders:
         finder: DraftFinder,
         *,
         active: Callable[[int], bool],
+        delivered: Callable[[int], None] | None = None,
     ) -> None:
+        """``delivered``: told the account each time a message reaches a phone."""
         self.store = store
         self.sender = sender
         self.finder = finder
         self.active = active
+        self.delivered = delivered
         self._locks: defaultdict[int, asyncio.Lock] = defaultdict(asyncio.Lock)
         """One per account: a look from the card and the round each read the records
         and write the whole list back."""
@@ -406,22 +411,41 @@ class DraftReminders:
         now: float,
         zone: str,
     ) -> None:
-        told = message(due, now, zone)
-        # Two messages for one time must not share a tag: the phone would keep only the later,
-        # without a sound. The league is named as the store hashes it.
-        first = min((note for _, note in due), key=lambda note: note.start)
-        told["tag"] += f"-{self.store.tag_of(first.platform, first.league_id)}"
-        payload = json.dumps(told, ensure_ascii=False).encode()
-        ttl = max(60, int(min(note.start for _, note in due) - now))
-        outcomes = []
-        for device in await asyncio.to_thread(self.store.devices, account):
-            outcome = await self.sender.send(device, payload, ttl=ttl)
-            outcomes.append(outcome)
-            if outcome is Delivery.GONE:
-                await asyncio.to_thread(self.store.remove, account, device.endpoint)
-        if outcomes and Delivery.SENT not in outcomes and Delivery.FAILED in outcomes:
+        if not await deliver(
+            self.store, self.sender, account, due, now, zone, delivered=self.delivered
+        ):
             # Nothing got through: leave it due, so the next check tries again.
             await asyncio.to_thread(self.store.keep_drafts, account, before)
+
+
+async def deliver(
+    store: PushStore,
+    sender: Sender,
+    account: int,
+    due: list[tuple[str, DraftNote]],
+    now: float,
+    zone: str,
+    *,
+    delivered: Callable[[int], None] | None = None,
+) -> bool:
+    """Send the reminders due to the account's phones. ``False``: nothing got through and
+    it is worth another try."""
+    told = message(due, now, zone)
+    # Two messages for one time must not share a tag: the phone would keep only the later,
+    # without a sound. The league is named as the store hashes it.
+    first = min((note for _, note in due), key=lambda note: note.start)
+    told["tag"] += f"-{store.tag_of(first.platform, first.league_id)}"
+    payload = json.dumps(told, ensure_ascii=False).encode()
+    ttl = max(60, int(min(note.start for _, note in due) - now))
+    outcomes = []
+    for device in await asyncio.to_thread(store.devices, account):
+        outcome = await sender.send(device, payload, ttl=ttl)
+        outcomes.append(outcome)
+        if outcome is Delivery.GONE:
+            await asyncio.to_thread(store.remove, account, device.endpoint)
+    if Delivery.SENT in outcomes and delivered is not None:
+        await asyncio.to_thread(delivered, account)
+    return not outcomes or Delivery.SENT in outcomes or Delivery.FAILED not in outcomes
 
 
 class AppDraftFinder:

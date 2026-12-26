@@ -95,6 +95,10 @@ export function MarkedLeague(props: {
   return <MarksContext.Provider value={marks}>{props.children}</MarksContext.Provider>;
 }
 
+/** Whether this league is known to start one defense, for the Waivers tab, which has no
+ * lineup of its own: from the lineup answer this device kept. */
+export const OneDefense = createContext(false);
+
 /** We see Sleeper's lineups and free adds within a minute, but not its pending claims; an
  * ESPN league we see only when it is read again. */
 export const canMark = (platform: Platform, claim: boolean): boolean =>

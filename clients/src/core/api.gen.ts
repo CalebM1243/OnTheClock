@@ -947,6 +947,7 @@ export interface LeagueFormat {
   readonly bench: number;
   readonly budget: number;
   readonly catchPoints: number | null;
+  readonly defenders: number;
   readonly draftDate: number | null;
   readonly draftRounds?: number;
   readonly draftType: "snake" | "linear" | "auction";
@@ -981,7 +982,7 @@ export interface LeagueIn {
   readonly kickoff: boolean | null;
   readonly leagueId: string;
   readonly on: boolean;
-  readonly platform: "sleeper" | "espn";
+  readonly platform: "sleeper" | "espn" | "yahoo";
   readonly recap: boolean | null;
   readonly timeZone: string;
   readonly username: string;
@@ -1031,13 +1032,13 @@ export interface LeaguesOut {
 export interface LeaveIn {
   readonly leagueId: string;
   readonly out: boolean;
-  readonly platform: "sleeper" | "espn";
+  readonly platform: "sleeper" | "espn" | "yahoo";
 }
 
 export interface LeftOutOut {
   readonly leagueId: string;
   readonly name: string;
-  readonly platform: "sleeper" | "espn";
+  readonly platform: "sleeper" | "espn" | "yahoo";
 }
 
 export interface LikelyPick {
@@ -1609,6 +1610,7 @@ export interface PracticeTeam {
 }
 
 export interface PracticeTeams {
+  readonly defenders: number;
   readonly teams: readonly PracticeTeam[];
 }
 
@@ -2154,6 +2156,7 @@ export interface ShownHabit {
 
 export interface SleeperLeagueFormat {
   readonly bestBall?: boolean;
+  readonly defenders: number;
   readonly draftId: string | null;
   readonly draftSlot: number | null;
   readonly draftStart: number | null;
@@ -2732,7 +2735,7 @@ export interface WatchedOut {
   readonly leagueId: string;
   readonly muted: boolean;
   readonly name: string;
-  readonly platform: "sleeper" | "espn";
+  readonly platform: "sleeper" | "espn" | "yahoo";
   readonly recap: boolean;
   readonly waivers: boolean;
 }
@@ -2867,6 +2870,7 @@ export interface YahooConnect {
 
 export interface YahooLeagueFormat {
   readonly bestBall?: boolean;
+  readonly defenders: number;
   readonly draftId: string | null;
   readonly draftSlot: number | null;
   readonly draftStart: number | null;

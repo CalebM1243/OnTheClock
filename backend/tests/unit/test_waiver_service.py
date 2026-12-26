@@ -13,6 +13,7 @@ from ontheclock.adapters.errors import PlatformUnavailableError
 from ontheclock.waivers import service as service_module
 from ontheclock.waivers.service import (
     FORCED_MIN_SECONDS,
+    NEWS_GOOD_SECONDS,
     PROJECTIONS_TTL_SECONDS,
     STALE_FALLBACK_SECONDS,
     TRENDING_RETRY_SECONDS,
@@ -123,6 +124,72 @@ def test_a_failed_re_read_shows_the_kept_copy_while_under_an_hour_old() -> None:
             await service._rows("2026", 15, max_age=300)
         with pytest.raises(PlatformUnavailableError):  # nothing kept: the failure shows
             await service._rows("2026", 16)
+
+    asyncio.run(run())
+
+
+class _Hanging(_Client):
+    def __init__(self) -> None:
+        super().__init__()
+        self.answer = asyncio.Event()
+        self.answer.set()
+
+    async def get_week_projections(self, season: str, week: int) -> Any:
+        rows = await super().get_week_projections(season, week)
+        await self.answer.wait()
+        return rows
+
+
+def test_a_slow_re_read_shows_the_kept_copy_and_the_next_ask_the_new_one(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Sleeper's projections hang: every page used to wait behind the one before it until
+    its time was up, and got an error though it had numbers five minutes old."""
+    monkeypatch.setattr(service_module, "REREAD_WAIT_SECONDS", 0.01)
+    client, now = _Hanging(), [0.0]
+    service = _service(client, now)
+
+    async def run() -> None:
+        first = await service._rows("2026", 15, max_age=300)
+        client.answer.clear()
+        now[0] = 300
+        async with asyncio.timeout(5):
+            pages = await asyncio.gather(
+                *(service._rows("2026", 15, max_age=300) for _ in range(3))
+            )
+        assert all(page is first for page in pages)
+        assert client.week_calls == 2  # one read for the three of them
+        client.answer.set()
+        async with asyncio.timeout(5):
+            assert (await service._rows("2026", 15, max_age=300)).at == 300
+        assert client.week_calls == 2  # it was that read, never given up
+
+    asyncio.run(run())
+
+
+def test_a_slow_re_read_is_waited_for_when_the_kept_copy_is_too_old(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(service_module, "REREAD_WAIT_SECONDS", 0.01)
+    client, now = _Hanging(), [0.0]
+    service = _service(client, now)
+
+    async def ask(good_for: float) -> bool:
+        """Whether the ask is still waiting for the read after the short wait."""
+        asked = asyncio.create_task(service._rows("2026", 15, max_age=300, good_for=good_for))
+        done, _ = await asyncio.wait({asked}, timeout=0.1)
+        asked.cancel()
+        return not done
+
+    async def run() -> None:
+        await service._rows("2026", 15, max_age=300)
+        client.answer.clear()
+        now[0] = NEWS_GOOD_SECONDS
+        assert await ask(NEWS_GOOD_SECONDS)  # the alerts: who is hurt must be newer
+        assert not await ask(STALE_FALLBACK_SECONDS)  # a page shows its age
+        now[0] = STALE_FALLBACK_SECONDS
+        assert await ask(STALE_FALLBACK_SECONDS)
+        client.answer.set()
 
     asyncio.run(run())
 

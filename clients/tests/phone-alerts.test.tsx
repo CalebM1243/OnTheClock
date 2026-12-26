@@ -130,13 +130,23 @@ describe("the phone alerts card", () => {
         unsubscribe,
       }),
     );
-    fireEvent.click(await screen.findByText("Turn on alerts"));
+    const press = async (words: string): Promise<void> => {
+      const button = await screen.findByText(words);
+      button.focus();
+      fireEvent.click(button);
+    };
+    // Each goes away once it has worked: the keyboard goes on from the card's heading.
+    const onHeading = () =>
+      waitFor(() => expect(document.activeElement?.textContent).toBe("Phone alerts"));
+    await press("Turn on alerts");
     const testButton = await screen.findByText<HTMLButtonElement>("Send a test alert");
+    await onHeading();
     await waitFor(() => expect(testButton.disabled).toBe(false));
     fireEvent.click(testButton);
     await screen.findByText(TEST_SENT);
-    fireEvent.click(screen.getByText("Turn off"));
+    await press("Turn off");
     await screen.findByText("Turn on alerts");
+    await onHeading();
     expect(unsubscribe).toHaveBeenCalled();
     // One tap on "Turn on alerts" also switches on alerts for every league.
     expect(sent.map((s) => s.path)).toEqual([
@@ -681,7 +691,7 @@ describe("alerts on a weak signal", () => {
       await screen.findByText(ALMOST);
       expect(s.held.device).toBe(true);
       expect(s.held.all).toBeNull();
-      await tap("Finish");
+      await tap("Alert me for my leagues");
       await screen.findByText("Alerts are on for this phone.");
       expect(s.held.all).toBe(true);
       cleanup();
@@ -696,7 +706,7 @@ describe("alerts on a weak signal", () => {
       fireEvent.click(await screen.findByText("Turn on alerts"));
       await screen.findByText(ALMOST);
       await screen.findByText(/We can't connect/);
-      const finish = screen.getByText<HTMLButtonElement>("Finish");
+      const finish = screen.getByText<HTMLButtonElement>("Alert me for my leagues");
       await waitFor(() => expect(finish.disabled).toBe(false));
       fireEvent.click(finish);
       await screen.findByText("Alerts are on for this phone.");
@@ -794,7 +804,7 @@ describe("alerts on a weak signal", () => {
     await screen.findByText("Alerts are on for this phone.");
     expect(s.seen).toEqual(["GET ", "POST /devices/check"]);
     expect(screen.queryByText("Try again")).toBeNull();
-    expect(screen.queryByText("Finish")).toBeNull();
+    expect(screen.queryByText("Alert me for my leagues")).toBeNull();
   });
 });
 
@@ -870,7 +880,7 @@ describe("alerts card: review findings", () => {
       card(fetch, phone());
       fireEvent.click(await screen.findByText("Turn on alerts"));
       await screen.findByText(ALMOST);
-      await tap("Finish");
+      await tap("Alert me for my leagues");
       await screen.findByText("Alerts are on for this phone.");
       expect(s.held.all).toBeNull();
       cleanup();

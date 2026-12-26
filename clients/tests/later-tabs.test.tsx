@@ -59,6 +59,22 @@ describe("a tab in a script of its own", () => {
   });
 });
 
+describe("a tab whose script never arrives", () => {
+  it("reloads the page once, however often the other tabs load", async () => {
+    const reload = vi.fn();
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true }));
+    vi.stubGlobal("location", { pathname: "/app/league/", reload });
+    for (let visit = 0; visit < 3; visit++) {
+      const { lineupTab, loadTabs } = await tabs(() => false);
+      await loadTabs(); // Waivers and Trades arrive
+      render(<>{lineupTab.panel(PROPS)}</>);
+      await screen.findByText(/The app was updated/);
+      cleanup();
+    }
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("the first download of the League page", () => {
   it("holds none of the three tabs", async () => {
     const { readFileSync, existsSync } = await import("node:fs");

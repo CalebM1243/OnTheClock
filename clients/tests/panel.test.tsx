@@ -320,7 +320,7 @@ describe("Panel", () => {
   it("with nothing to drain, suggests the players worth most to put up and buy", () => {
     show(auctionState({ nominate: [] }));
     const nominate = screen.getByLabelText("Players to nominate");
-    expect(within(nominate).getByText(/^Nobody left to drain/)).toBeTruthy();
+    expect(within(nominate).getByText(/^The others are short of money/)).toBeTruthy();
     expect(
       rowOf(nominate, "Player a1")
         .map((cell) => cell.textContent)

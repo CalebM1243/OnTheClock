@@ -114,7 +114,7 @@ const SCREEN_WORDS: ReadonlyArray<readonly [string, string]> = [
   ["Before my drafts", "src/account/AlertSettings.tsx"],
   ["Alert me before kickoff for this league", "src/league/PhoneAlerts.tsx"],
   ["Waivers and trade deadline", "src/account/AlertSettings.tsx"],
-  ["Turn off on all phones", "src/account/AlertSettings.tsx"],
+  ["Turn off on all devices", "src/account/AlertSettings.tsx"],
   ["Not my team?", "src/ui/MyTeam.tsx"],
   ["Likely still there", "src/ui/Panel.tsx"],
   ["Copy diagnostics", "src/ui/Panel.tsx"],

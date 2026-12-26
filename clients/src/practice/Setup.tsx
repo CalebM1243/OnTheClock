@@ -30,7 +30,7 @@ import {
   endHandDrafts,
   espnLeagues,
   leagueIdFromInput,
-  leagueTeams,
+  leagueRead,
   startPractice,
   type Client,
   type EspnLeague,
@@ -109,6 +109,8 @@ interface SleeperRead {
   readonly problem: string | null;
   /** The server won't copy it because it is a dynasty league. */
   readonly dynasty: boolean;
+  /** Its starting spots for individual defenders: a practice draft has none (#1126). */
+  readonly defenders: number;
   /** Turned away: the sign-in under the form is the one next step. */
   readonly locked: boolean;
 }
@@ -118,6 +120,7 @@ const unread = (id: string | null): SleeperRead => ({
   team: null,
   problem: null,
   dynasty: false,
+  defenders: 0,
   locked: false,
 });
 
@@ -130,7 +133,7 @@ function useSleeperLeague(api: Client, leagueId: string | null, user: string | n
     let live = true;
     setRead(unread(leagueId));
     if (leagueId === null) return;
-    void leagueTeams(api, leagueId).then((answer) => {
+    void leagueRead(api, leagueId).then((answer) => {
       if (!live) return;
       if (!answer.ok) {
         const locked = answer.status === 401 || answer.status === 403;
@@ -138,11 +141,11 @@ function useSleeperLeague(api: Client, leagueId: string | null, user: string | n
         setRead({ ...unread(leagueId), locked, problem, dynasty: answer.code === "dynasty" });
         return;
       }
-      const teams = answer.value;
+      const { teams, defenders } = answer.value;
       const team = teamOf(teams, user);
       // The person's own team stands first.
       const own = [...teams].sort((a, b) => Number(b.teamId === team) - Number(a.teamId === team));
-      setRead({ ...unread(leagueId), teams: own, team });
+      setRead({ ...unread(leagueId), teams: own, team, defenders });
     });
     return () => {
       live = false;
@@ -682,7 +685,7 @@ function StartButton(props: { readonly button: StartState }): JSX.Element {
   const start = (
     <button
       type="submit"
-      disabled={!button.signedOut && button.busy}
+      aria-disabled={(!button.signedOut && button.busy) || undefined}
       data-busy={button.busy}
       data-waiting={button.waiting}
     >
@@ -805,7 +808,7 @@ function knownDynasty(key: string): boolean {
 function cantCopyHere(
   place: Place,
   setup: LeagueSetup,
-  sleeper: { readonly dynasty: boolean; readonly teams: readonly Team[] | null },
+  sleeper: Pick<SleeperRead, "dynasty" | "teams" | "defenders">,
   espn: Found,
 ): CantCopy | null {
   if (place.kind === "sleeper") {
@@ -814,7 +817,10 @@ function cantCopyHere(
     const listed = sleeper.teams?.length ?? 0;
     const odd = listed > MOST || (listed >= 4 && listed < FEWEST);
     const dynasty = sleeper.dynasty || knownDynasty(place.id);
-    return cantCopy(dynasty, odd ? listed : own, own);
+    const size = odd ? listed : own;
+    // Defenders: the offered draft is the league's own size, read or saved.
+    const known = sleeper.defenders > 0 ? (size ?? (listed || undefined)) : size;
+    return cantCopy(dynasty, known, own, sleeper.defenders);
   }
   return place.kind === "espn" ? cantCopy(false, espn.league?.teams, undefined) : null;
 }

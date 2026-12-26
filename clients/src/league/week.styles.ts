@@ -177,7 +177,8 @@ export const WEEK_CSS = `${MARKED_CSS}
 .otl-tag-tap { display: flex; margin: -12px 0; padding: 12px 0; border: 0; background: none; font: inherit; cursor: pointer; }
 .otl-job-bys { box-sizing: border-box; flex: 1 0 100%; display: flex; flex-direction: column; gap: 2px; padding-left: 50px; }
 .otl-jobs { container-type: inline-size; }
-@container (min-width: 480px) {
+/* In em too: with large text two columns would run into the points. */
+@container (min-width: 480px) and (min-width: 24em) {
   .otl-job-main[data-two="true"] { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
   .otl-half-out > .otl-half-words:first-child { padding-left: 0; }
   .otl-half-out .op-pic { --d: 40px; margin: 0; }

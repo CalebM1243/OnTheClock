@@ -32,7 +32,7 @@ export const PRACTICE_CSS = `
 .ots-drafts-only { margin-top: var(--ot-space-2); }
 .otp-setup select { height: 48px; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-field); background: var(--ot-surface); color: var(--ot-text); padding: 0 12px; font: inherit; }
 /* The label above, like the team's; beside it in a league, on a phone too. */
-.otp-setup .otp-pick-spot { width: max(184px, 10 * var(--ot-text-base)); max-width: 100%; } :is(#app, .ots-frame) .otp-setup .otp-pick-spot select { width: 100%; min-width: 0; text-overflow: ellipsis; }
+.otp-setup .otp-pick-spot { width: max(232px, 13 * var(--ot-text-base)); max-width: 100%; } :is(#app, .ots-frame) .otp-setup .otp-pick-spot select { width: 100%; min-width: 0; text-overflow: ellipsis; }
 .otp-go { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ot-space-3); } .otp-go button[type="submit"] { height: auto; min-height: 50px; padding-block: var(--ot-space-2); white-space: normal; } .otp-go h2 { margin: 0; font-family: var(--ot-font-head); font-size: var(--ot-text-lg); }
 .otp-change > summary { min-height: 44px; display: flex; align-items: center; padding: 0 12px; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-line-strong); font-weight: 600; cursor: pointer; } .otp-change > :not(summary) { margin-top: var(--ot-space-3); }
 .otp-change select, .otp-go [data-choose] select { width: 100% } .otp-setup select[aria-invalid="true"] { border-color: var(--ot-bad); } .otp-go [data-choose] label { display: grid; gap: var(--ot-space-1); } .otp-go [data-choose] .otd-problem { margin: var(--ot-space-2) 0 0; color: var(--ot-bad); font-weight: 600; }

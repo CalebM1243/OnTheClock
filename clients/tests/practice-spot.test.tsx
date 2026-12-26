@@ -216,6 +216,15 @@ describe("the draft spot above Start", () => {
     expect(spot().selectedOptions[0]?.textContent).toBe("Spot 3");
   });
 
+  it("draws no board for a league from a link that is not Your league", async () => {
+    page({ teams: 12, slot: 5 }, server().fetch, SLEEPER);
+    await screen.findByText("Which team is yours?");
+    expect(screen.queryByRole("heading", { name: /^From spot/ })).toBeNull();
+    cleanup();
+    page({ slot: 5, source: { kind: "sleeper", id: SLEEPER } }, server().fetch, SLEEPER);
+    await screen.findByRole("heading", { name: "From spot 5 of 10" });
+  });
+
   it("is what the drawn board shows, and a click on a column there chooses it", () => {
     const { container } = page({ teams: 12, slot: 0 }, server().fetch);
     screen.getByText("Choose a draft spot to see your picks.");

@@ -11,6 +11,7 @@ import {
   PLATFORM_KEY,
   savePlatform,
   YAHOO_CHOICE_KEY,
+  YAHOO_LEAGUE,
 } from "../league/choice";
 import { DRAFTS_KEY } from "../league/draft-note";
 import { KIND_KEY } from "../league/kind";
@@ -70,6 +71,27 @@ function forgetKinds(store: Store): void {
   store.setItem(KIND_KEY, JSON.stringify(Object.fromEntries(left)));
 }
 
+/** Lines the League pages keep by league: the team picked for odds and for rivalries, the
+ * chance last seen and what was marked done. Other leagues' lines stay. */
+function forgetLines(store: Store): void {
+  const keep = (key: string, stays: (name: string) => boolean): void => {
+    const map = fieldsIn(store, key);
+    if (map === null) return;
+    if (Array.isArray(map)) {
+      const left = map.filter((e) => !isFields(e) || e.platform !== "yahoo");
+      store.setItem(key, JSON.stringify(left));
+      return;
+    }
+    const left = Object.entries(map).filter(([name]) => stays(name));
+    store.setItem(key, JSON.stringify(Object.fromEntries(left)));
+  };
+  const byId = (name: string): boolean => !YAHOO_LEAGUE.test(name);
+  keep("ontheclock.league.odds-team.v1", byId);
+  keep("ontheclock.league.rivalry-team.v1", byId);
+  keep("ontheclock.league.chance.v1", (name) => !name.startsWith("yahoo|"));
+  keep("ontheclock.league.done.v1", () => true);
+}
+
 /** The League page's site: the other league saved here, or none chosen yet. */
 function leaveYahoo(store: Store): void {
   if (loadPlatform(store) !== "yahoo") return;
@@ -92,6 +114,7 @@ export function forgetYahoo(
     forgetReady(here);
     forgetDrafts(here);
     forgetKinds(here);
+    forgetLines(here);
     leaveYahoo(here);
     dropCarry(jar);
     dropTabLeague();

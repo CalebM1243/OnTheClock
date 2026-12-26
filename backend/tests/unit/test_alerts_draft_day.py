@@ -27,7 +27,7 @@ from ontheclock.alerts_push.draft_day import (
     merged,
     message,
 )
-from ontheclock.alerts_push.store import DraftNote, PushStore, Setting
+from ontheclock.alerts_push.store import DraftNote, League, PushStore, Setting
 from ontheclock.alerts_push.webpush import Delivery, Subscription
 from ontheclock.practice.espn import KeptLeague
 from ontheclock.sealing import DataKey
@@ -234,12 +234,12 @@ async def test_messages_for_one_time_never_share_a_tag(store: PushStore) -> None
     assert not any("sleeper" in m["tag"] for m in fakes.sent)
 
 
-def test_an_espn_or_yahoo_reminder_opens_the_draft_page() -> None:
+def test_an_espn_reminder_opens_the_draft_page_on_its_league() -> None:
     start = at("America/Chicago", 28, 19).timestamp()
-    for platform in ("espn", "yahoo"):
+    for platform, opens in (("espn", "/app/#draft/espn/471000000001"), ("yahoo", "/app/")):
         note = DraftNote(platform, "471000000001", name="Alpha", start=start)
         url = message([("hour", note)], start - 3600, "America/Chicago")["url"]
-        assert url == "/app/"
+        assert url == opens
 
 
 async def test_two_drafts_the_same_evening_share_a_message(store: PushStore) -> None:
@@ -304,7 +304,7 @@ async def test_an_espn_date_from_an_old_visit_says_so(store: PushStore) -> None:
         "Draft Saturday at 6:00 PM\n"
         "Gamma. You pick 1st.\n"
         "ESPN: use a computer with the Handcuff extension.\n"
-        "ESPN dates are as of your last ESPN visit."
+        "Open your league on ESPN to check its date."
     ]
 
 
@@ -505,3 +505,64 @@ async def test_the_reads_stop_at_the_time_limit(
     await fakes.reminders().tick(at(zone, 28, 18))
     assert clock.time() - began < 2.5  # one read limit for each draft would be 5
     assert len(fakes.sent) == 1  # said from what was last read
+
+
+async def test_the_pick_is_still_told_when_only_a_league_has_the_username(
+    store: PushStore,
+) -> None:
+    """The daily look falls back on a watched league's username; so must the read just
+    before the message, or "You pick 4th" is lost."""
+    zone = "America/Chicago"
+    store.add(1, PHONE)
+    store.watch(1, League("sleeper", "1", "jo", zone=zone))
+    store.update_setting(
+        1, lambda s: Setting(chosen=False, drafts=True, username="", zone=zone), create=True
+    )
+    start = at(zone, 28, 19)
+
+    class Client:
+        async def get_raw_nfl_state(self) -> dict[str, str]:
+            return {"season": "2027"}
+
+        async def get_user(self, username: str) -> Any:
+            assert username == "jo"
+            return SimpleNamespace(user_id="7")
+
+        async def get_user_leagues(self, user_id: str, season: str) -> list[Any]:
+            return [
+                SimpleNamespace(
+                    sport="nfl", status="pre_draft", draft_id="91", league_id="1", name="Alpha"
+                )
+            ]
+
+        async def get_draft(self, draft_id: str, *, fresh: bool) -> Any:
+            return SimpleNamespace(
+                status="pre_draft",
+                start_time=int(start.timestamp() * 1000),
+                type="snake",
+                draft_order={"7": 4},
+            )
+
+    async def no_espn(account: int) -> list[tuple[KeptLeague, float]]:
+        return []
+
+    finder = AppDraftFinder(SimpleNamespace(client=Client()), no_espn, lambda: 0.0)  # type: ignore[arg-type]
+    fakes = Fakes(store)
+    reminders = DraftReminders(store, fakes, finder, active=lambda _: True)  # type: ignore[arg-type]
+    await reminders.tick(at(zone, 28, 18))
+    assert [m["body"] for m in fakes.sent] == ["Alpha. You pick 4th."]
+
+
+async def test_a_reminder_that_arrives_is_noted_as_use(store: PushStore) -> None:
+    zone = "America/Chicago"
+    on(store, zone)
+    fakes, told = Fakes(store), list[int]()
+    fakes.drafts = [draft(at(zone, 28, 19))]
+    reminders = fakes.reminders()
+    reminders.delivered = told.append
+    fakes.outcome = Delivery.FAILED
+    await reminders.tick(at(zone, 28, 18))
+    assert told == []
+    fakes.outcome = Delivery.SENT
+    await reminders.tick(at(zone, 28, 18, 5))
+    assert told == [1]

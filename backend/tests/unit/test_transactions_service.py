@@ -312,13 +312,13 @@ def test_fifty_drafts_are_kept() -> None:
     assert LEAGUE in service._drafts
 
 
-def test_a_cancelled_read_cancels_its_waiters_and_is_forgotten() -> None:
+def test_one_who_leaves_does_not_stop_the_read_for_the_others() -> None:
     service = _service(_Client({}))
-    started = asyncio.Event()
+    started, release = asyncio.Event(), asyncio.Event()
 
     async def slow(league_id: str) -> Card:
         started.set()
-        await asyncio.sleep(60)
+        await release.wait()
         return Card((), (), 1)
 
     service._read = slow  # type: ignore[method-assign]
@@ -331,10 +331,9 @@ def test_a_cancelled_read_cancels_its_waiters_and_is_forgotten() -> None:
         first.cancel()
         with pytest.raises(asyncio.CancelledError):
             await first
-        with pytest.raises(asyncio.CancelledError):
-            await second
-        assert service._reading == {}
-        assert service._kept == {}
+        release.set()
+        card = await asyncio.wait_for(second, 5)
+        assert await service.report("1") is card  # and it is kept
 
     asyncio.run(run())
 
@@ -427,6 +426,24 @@ def test_a_cornerback_who_also_plays_receiver_counts_as_a_receiver() -> None:
     # What if: without the trade his team loses his points.
     assert card.whatif is not None
     assert any(effect != 0 for cell in card.whatif.cells for effect in cell.effects)
+
+
+def test_a_defender_the_player_list_knows_counts_in_the_best_lineup() -> None:
+    """Week 1: the linebacker who sat scored 3 more than the one who started."""
+    known = {p: SleeperPlayer(p, f"Line {p}", Position.LB, "KC") for p in ("bad2", "other")}
+
+    class Without(_Client):
+        async def get_season_projections(self, season: str) -> list[_Row]:
+            return [_Row(p) for p in POINTS if p not in known]
+
+    answers = _league()
+    answers[f"/league/{LEAGUE}"]["roster_positions"] = ["RB", "IDP_FLEX", "BN"]
+    answers[f"/league/{LEAGUE}/matchups/1"][0]["starters"] = ["bad1", "bad2"]
+    service = TransactionService(Without(answers), listed=lambda: known)  # type: ignore[arg-type]
+    card = asyncio.run(service.report(LEAGUE))
+    assert card.regret is not None
+    weeks = next(t.weeks for t in card.regret.teams if t.team == 1)
+    assert weeks[0].regret == 3.0
 
 
 def test_a_defender_only_the_player_list_knows_is_not_rated() -> None:
