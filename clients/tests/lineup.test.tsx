@@ -915,13 +915,13 @@ describe("how sure the lineup advice is", () => {
 
   it("says tested, with the number, for a Sleeper league", () => {
     expect(sure(LINEUP, "sleeper")).toBe(
-      "How sure: tested. About +0.9 points a week against competitive managers, if you check before every kickoff.",
+      "How sure: tested. About +0.7 points a week against competitive managers, if you check before every kickoff.",
     );
   });
 
   it("says only that the method gained on Sleeper for an ESPN league", () => {
     expect(sure(LINEUP, "espn")).toBe(
-      "How sure: the same method gained about 0.9 points a week on Sleeper leagues. Not tested on ESPN leagues.",
+      "How sure: the same method gained about 0.7 points a week on Sleeper leagues. Not tested on ESPN leagues.",
     );
   });
 
