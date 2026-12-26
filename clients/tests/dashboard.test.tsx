@@ -612,6 +612,9 @@ describe("signing in", () => {
     signedIn({ google: false, signedIn: true, email: "friend@example.com" }, { signOut });
     expect(await screen.findByText("friend@example.com")).toBeTruthy();
     const button = await screen.findByRole("button", { name: "Sign out" });
+    // Nothing has failed: the line names the person and the way out, with no warning.
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByText(/still signed in/)).toBeNull();
     button.focus();
     fireEvent.click(button);
     expect(await screen.findByLabelText("Access key", { exact: false })).toBeTruthy();

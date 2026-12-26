@@ -239,10 +239,12 @@ function Who(props: {
         <button type="button" class="otd-link" onClick={props.onSignOut}>
           Sign out
         </button>
-        <span class="otd-problem" role="alert">
-          {" "}
-          {STILL_SIGNED_IN}
-        </span>
+        {account.stillIn && (
+          <span class="otd-problem" role="alert">
+            {" "}
+            {STILL_SIGNED_IN}
+          </span>
+        )}
       </p>
     );
   }
