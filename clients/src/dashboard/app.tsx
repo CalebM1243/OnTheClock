@@ -20,7 +20,7 @@ import { useTags } from "./useTags";
 import type { ComponentChildren, JSX } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 
-import type { DraftContext, Presence } from "../core/api.gen";
+import type { DraftContext, Presence, SleeperUserLeague } from "../core/api.gen";
 import { ChannelClient, ESPN_FEED_ID, type ChannelOptions } from "../core/channel";
 import type { Hello } from "../core/messages";
 import { sayPresence, type FetchLike } from "../core/presence";
@@ -31,7 +31,7 @@ import { followInAddress, landedInAddress, leaveInAddress, moveInAddress } from 
 import { draftIdFromInput } from "../core/sleeper";
 import { DraftStore } from "../core/state";
 import type { ByHandOffer, Refind } from "../core/view";
-import { LivePanel } from "../ui/LivePanel";
+import { LivePanel, type LivePanelProps } from "../ui/LivePanel";
 import { DraftPlayers } from "../player/draft-players";
 import { SiteFooter } from "../ui/SiteNav";
 import { GoogleOrKey } from "../site/KeyForm";
@@ -47,6 +47,7 @@ import { SIGN_IN_FIRST_TO_FOLLOW, type Problem } from "../league/pasted";
 import { useBoardLeague } from "./followed";
 import { useLeagueKind, type LeagueKind } from "./league-kind";
 import { DraftBox, submitDraft, type ReadLeague, Unread } from "./league-draft";
+import { otherDraft } from "./other-draft";
 import { useDraftNight, type DraftNight, type LoadLeagues } from "./draft-night";
 import { whoKey } from "./draft-record-store";
 import { EspnStart } from "./EspnStart";
@@ -365,6 +366,7 @@ interface SetupProps {
   readonly loadLeagues: LoadLeagues | undefined;
   readonly loadEspn: AppProps["loadEspn"];
   readonly loadDay: AppProps["loadDay"];
+  readonly onList: (leagues: readonly SleeperUserLeague[]) => void;
   /** A draft followed by name, and the league it is of. */
   readonly onFollowLeague: (draftId: string, token: string, leagueId: string) => void;
   readonly storage: TextStore;
@@ -394,6 +396,7 @@ function useNight(
     loadEspn: props.loadEspn,
     loadReadings: props.loadReadings,
     loadDay: props.loadDay,
+    onList: props.onList,
     who: props.account ? whoKey(props.account.signedIn ? props.account.email : null) : null,
     // The finished draft's number is not put back in the box (what was typed stays).
     onFinished: (done) => now.setDraft((typed) => (typed === done ? "" : typed)),
@@ -969,6 +972,7 @@ export function App(props: AppProps): JSX.Element {
   const { refind, noteDraft } = useEspnRefind(props, store, now);
   const [team, start] = useFollowedSeat(props, now, setFollowing, store);
   const leave = useDraftAddress({ ...now, setFollowing });
+  const drafts = useOtherDrafts();
 
   useChannel(props, store, opened, setClient, {
     draftId: following ? draftId : null,
@@ -995,7 +999,10 @@ export function App(props: AppProps): JSX.Element {
         }}
         remembered={remembered}
         account={account}
-        onSignOut={signOut}
+        onSignOut={() => {
+          drafts.drop();
+          signOut();
+        }}
         readLeague={props.readLeague}
         loadReadings={props.loadReadings}
         leagueId={props.leagueId ?? null}
@@ -1003,6 +1010,7 @@ export function App(props: AppProps): JSX.Element {
         loadLeagues={props.loadLeagues}
         loadEspn={props.loadEspn}
         loadDay={props.loadDay}
+        onList={drafts.keep}
         onFollowLeague={start}
         pasted={pastedNumber(props.pasteFromAddress)}
         onGo={start}
@@ -1014,6 +1022,7 @@ export function App(props: AppProps): JSX.Element {
       <LivePanel
         wholePage
         ownPage
+        {...drafts.line(draftId, (to, leagueId) => start(to, remembered.token, leagueId))}
         turnSignal={{ storage: props.storage }}
         theme={siteTheme}
         store={store}
@@ -1121,6 +1130,37 @@ function useDraftAddress(
       leaveInAddress(window.location, window.history);
       now.setFollowing(false);
     });
+  };
+}
+
+/** The leagues the Draft page read, kept while a draft is followed, so another one of
+ * them about to draft can be mentioned there. A page opened straight onto a draft has
+ * read none, and says nothing. */
+function useOtherDrafts(): {
+  readonly keep: (leagues: readonly SleeperUserLeague[]) => void;
+  /** Forgets them: they were that person's. */
+  readonly drop: () => void;
+  readonly line: (
+    followed: string,
+    follow: (draftId: string, leagueId: string) => void,
+  ) => Pick<LivePanelProps, "otherDraft">;
+} {
+  const leagues = useRef<readonly SleeperUserLeague[]>([]);
+  return {
+    keep: (read) => {
+      leagues.current = read;
+    },
+    drop: () => {
+      leagues.current = [];
+    },
+    line: (followed, follow) => ({
+      otherDraft: (now) => {
+        const other = otherDraft(leagues.current, followed, now);
+        if (other === null) return null;
+        const { name, when, draftId, leagueId } = other;
+        return { name, when, onSwitch: () => follow(draftId, leagueId) };
+      },
+    }),
   };
 }
 

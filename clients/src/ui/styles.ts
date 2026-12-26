@@ -47,7 +47,10 @@ export const PANEL_CSS = `
 .otc-brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: calc(20 * var(--otc-u)); line-height: 1.2; }
 .otc-brand svg { color: var(--accent-text); flex-shrink: 0; }
 .otc-brand[data-league] { flex: 1 1 0; min-width: 72px; }
-.otc-league { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.otc-league, .otc-other-name { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.otc-other { flex: 1 0 100%; display: flex; align-items: center; gap: 4px; margin: 0; min-width: 0; font-size: calc(13 * var(--otc-u)); line-height: 1.3; }
+.otc-other-when { white-space: nowrap; }
+.otc-other .otc-linkbtn { flex-shrink: 0; margin-left: auto; color: var(--text); font-weight: 650; }
 .otc-head-right { display: flex; align-items: center; gap: 12px; }
 .otc-status { display: flex; align-items: center; gap: 6px; font-size: calc(13 * var(--otc-u)); color: var(--muted); }
 .otc-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); }
