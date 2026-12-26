@@ -62,6 +62,25 @@ try {
         ["crowded", "tight"].every((kind) => seeded.some((line) => line.startsWith(kind))),
         `the check finds seeded faults (${seeded.length})`,
     );
+    // And a foot that a bottom bar covers for good, also when the page grows after the
+    // first scroll to its end (a late answer): the measuring scrolls there again itself.
+    const head = `<!doctype html><meta name="viewport" content="width=device-width">`;
+    const bar = `<nav style="position:fixed;inset:auto 0 0;height:60px;background:#000"></nav>`;
+    const tall = `${head}<div id="body" style="height:2000px"></div><a href="#">Terms</a>`;
+    await page.setContent(`${tall}${bar}`);
+    const under = await endProblems(page);
+    check(
+        under.length === 1 && under[0].startsWith("covered"),
+        `it finds a covered foot (${under.join("; ")})`,
+    );
+    await page.setContent(
+        `${tall}<div style="height:60px"></div>${bar}
+         <script>addEventListener("scroll", () =>
+             setTimeout(() => (document.getElementById("body").style.height = "2040px"), 20),
+             { once: true });</script>`,
+    );
+    const grown = await endProblems(page);
+    check(grown.length === 0, `a page that grows as it is measured is clear (${grown.join("; ")})`);
     await context.close();
 
     const faults = [];
