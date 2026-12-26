@@ -32,7 +32,8 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import Field
 
 from ontheclock.accounts import Account, AccountStore
-from ontheclock.api.auth import _message_page, page
+from ontheclock.api.auth import _message_page
+from ontheclock.api.pages import page
 from ontheclock.api.security import (
     Caller,
     ClientRateLimit,
@@ -295,7 +296,8 @@ async def consent(request: Request) -> Response:
             status=403,
             again=False,
         )
-    sleeper = fields.get("sleeper", "").strip()
+    # Left empty: a name saved before is forgotten. Not on the form: nothing changes.
+    sleeper = fields["sleeper"].strip() if "sleeper" in fields else None
     if sleeper and not valid_sleeper_name(sleeper):
         return _message_page(
             "Refused", "A Sleeper username is letters, digits and _ only.", status=400, again=False
@@ -307,7 +309,7 @@ async def consent(request: Request) -> Response:
         )
     if fields.get("decision") != "allow":
         return _back_to_app(auth, pending, error="access_denied")
-    code = auth.issue_code(pending, account.id, sleeper or None)
+    code = auth.issue_code(pending, account.id, sleeper)
     return _back_to_app(auth, pending, code=code)
 
 

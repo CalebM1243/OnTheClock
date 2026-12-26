@@ -12,7 +12,7 @@ import {
   type LeagueFetch,
 } from "../src/league/load";
 import { Rivalries, gameSides } from "../src/league/Rivalries";
-import { extremes, recordText, streakText, versus } from "../src/league/rivalry";
+import { extremes, overall, recordText, streakText, versus } from "../src/league/rivalry";
 
 afterEach(cleanup);
 
@@ -96,6 +96,11 @@ describe("versus", () => {
     expect(victim?.opponent).toBe(2);
     expect(extremes(versus([pair(1, 2, 1, 0)], 1))).toEqual({ nemesis: null, victim: null });
     expect(extremes(versus([pair(1, 2, 2, 2)], 1))).toEqual({ nemesis: null, victim: null });
+  });
+
+  it("adds up the record against everyone", () => {
+    expect(overall(versus(DATA.pairs, 1))).toEqual({ wins: 5, losses: 4, ties: 1 });
+    expect(overall([])).toEqual({ wins: 0, losses: 0, ties: 0 });
   });
 
   it("writes records", () => {
@@ -195,29 +200,29 @@ describe("the Rivalries tab", () => {
   it("calls nobody you until a team is picked, then shows its records and remembers it", async () => {
     const store = new Store();
     render(<Rivalries {...props(store, () => Promise.resolve(answer(200, DATA)))} />);
-    await waitFor(() =>
-      expect(screen.getByText("Your record against each leaguemate")).toBeTruthy(),
-    );
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Your record" })).toBeTruthy());
     expect(screen.getByText(/Pick your team above/)).toBeTruthy();
     expect(screen.queryByText("Nemesis")).toBeNull();
     expect(document.body.textContent).not.toContain("(you)");
     expect(screen.getByText(/3 games with managers/)).toBeTruthy();
-    fireEvent.change(screen.getByLabelText("Your team"), { target: { value: "1" } });
+    fireEvent.change(screen.getByLabelText("Team"), { target: { value: "1" } });
     await waitFor(() => expect(highlight("Nemesis")).toMatch(/Team 3.*1-3-1/));
-    fireEvent.change(screen.getByLabelText("Your team"), { target: { value: "3" } });
+    fireEvent.change(screen.getByLabelText("Team"), { target: { value: "3" } });
     await waitFor(() => expect(screen.getByText("Favorite victim")).toBeTruthy());
-    expect(store.getItem("ontheclock.league.rivalry-team.v1")).toBe("3");
+    expect(store.getItem("ontheclock.league.rivalry-team.v1")).toBe(
+      JSON.stringify({ [LEAGUE]: 3 }),
+    );
     expect(screen.getByText("Closest games")).toBeTruthy();
     expect(screen.getByText("Biggest blowouts")).toBeTruthy();
   });
 
   it("shows team names in the picker, the table, the highlights and the game lists", async () => {
     const store = new Store();
-    store.setItem("ontheclock.league.rivalry-team.v1", "2");
+    store.setItem("ontheclock.league.rivalry-team.v1", JSON.stringify({ [LEAGUE]: 2 }));
     const { container } = render(
       <Rivalries {...props(store, () => Promise.resolve(answer(200, NAMED)))} />,
     );
-    const select = await screen.findByLabelText<HTMLSelectElement>("Your team");
+    const select = await screen.findByLabelText<HTMLSelectElement>("Team");
     expect([...select.options].map((o) => o.text)).toEqual([
       "Little Lambs",
       "Team 2",
@@ -236,19 +241,59 @@ describe("the Rivalries tab", () => {
     const old = JSON.parse(JSON.stringify(DATA)) as Record<string, unknown>;
     delete old.teamNames;
     const store = new Store();
-    store.setItem("ontheclock.league.rivalry-team.v1", "1");
+    store.setItem("ontheclock.league.rivalry-team.v1", JSON.stringify({ [LEAGUE]: 1 }));
     render(<Rivalries {...props(store, () => Promise.resolve(answer(200, old)))} />);
-    expect(await screen.findByText("Your record against each leaguemate")).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Your record" })).toBeTruthy();
     expect(highlight("Nemesis")).toMatch(/Team 3.*1-3-1/);
   });
 
   it("starts on the person's own team when ESPN told us which it is", async () => {
     const store = new Store();
-    store.setItem("ontheclock.league.rivalry-team.v1", "1");
+    store.setItem("ontheclock.league.rivalry-team.v1", JSON.stringify({ [LEAGUE]: 1 }));
     const mine = { ...DATA, myTeam: 3 };
     render(<Rivalries {...props(store, () => Promise.resolve(answer(200, mine)))} />);
-    const select = await screen.findByLabelText<HTMLSelectElement>("Your team");
+    const select = await screen.findByLabelText<HTMLSelectElement>("Team");
     expect(select.value).toBe("3");
+    expect(screen.getByRole("heading", { name: "Your record" })).toBeTruthy();
+    // Another team's figures are never called yours.
+    fireEvent.change(select, { target: { value: "1" } });
+    expect(screen.getByRole("heading", { name: "Team 1's record" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Everyone they have played" })).toBeTruthy();
+    expect(screen.queryByText("your record")).toBeNull();
+    expect(screen.queryByText("Team 1 (you)")).toBeNull();
+  });
+
+  it("doesn't use the team picked in one league as yours in another", async () => {
+    const store = new Store();
+    const view = (leagueId: string) =>
+      render(
+        <Rivalries
+          {...props(store, () => Promise.resolve(answer(200, DATA)))}
+          leagueId={leagueId}
+        />,
+      );
+    view(LEAGUE);
+    fireEvent.change(await screen.findByLabelText("Team"), { target: { value: "3" } });
+    cleanup();
+    view("1290208371531350017");
+    const other = await screen.findByLabelText<HTMLSelectElement>("Team");
+    expect(other.value).toBe("");
+  });
+
+  it("asks the server with the username this league was chosen with", async () => {
+    const store = new Store();
+    saveChoice(store, { leagueId: LEAGUE, username: "someone" });
+    const asked: string[] = [];
+    render(
+      <Rivalries
+        {...props(store, (url) => {
+          asked.push(url);
+          return Promise.resolve(answer(200, DATA));
+        })}
+      />,
+    );
+    await screen.findByLabelText("Team");
+    expect(asked[0]).toContain("/rivalries?user=someone");
   });
 
   it("offers a retry after a problem", async () => {
@@ -280,6 +325,6 @@ describe("the Rivalries tab", () => {
     );
     await openTab("Rivalries");
     await waitFor(() => expect(screen.getByText("Biggest blowouts")).toBeTruthy());
-    expect(urls.some((u) => u.endsWith(`/sleeper/leagues/${LEAGUE}/rivalries`))).toBe(true);
+    expect(urls.some((u) => u.includes(`/sleeper/leagues/${LEAGUE}/rivalries?user=`))).toBe(true);
   });
 });

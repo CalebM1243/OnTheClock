@@ -293,6 +293,16 @@ def test_the_sleeper_route_ranks_the_league_and_names_the_teams(
         assert len(fake_sleeper.calls) == calls  # kept for a few minutes
 
 
+def test_the_power_rankings_say_which_team_is_the_persons(fake_sleeper: FakeSleeperAPI) -> None:
+    _fill(fake_sleeper)
+    fake_sleeper.responses["/user/bo"] = {"user_id": "b", "username": "bo"}
+    url = f"/api/v1/sleeper/leagues/{LEAGUE}/power"
+    with _api() as api:
+        assert api.get(url, params={"user": "bo"}).json()["myTeam"] == 2
+        assert "myTeam" not in api.get(url).json()  # never kept in the shared answer
+        assert "myTeam" not in api.get(url, params={"user": "nobody"}).json()
+
+
 def test_a_league_before_week_one_is_not_ready(fake_sleeper: FakeSleeperAPI) -> None:
     _fill(fake_sleeper)
     for week in (1, 2, 3):

@@ -10,21 +10,19 @@ page) shares one look, defined in `clients/src/site/`:
 - `base.ts`: `SITE_CSS`, the shared pieces built only from those tokens. `DASHBOARD_CSS`
   starts with it, so a page that includes the dashboard's styles gets it for free.
 - `PageHeader.tsx`: the header (logo, "OnTheClock / page name", the site menu). The menu
-  itself is `SITE_PAGES` in `clients/src/ui/SiteNav.tsx`: five links (League, Draft, Prep, Results, Guide),
-  with Prep and Results each a group of pages. A new page goes into a group there (or into
+  itself is `SITE_PAGES` in `clients/src/ui/SiteNav.tsx`: five links (League, Draft, Prep, How it did, Guide),
+  with Prep and How it did each a group of pages. A new page goes into a group there (or into
   `SITE_FOOTER`). A page of a group passes only `page="..."` to `PageHeader`: the header is
   named by the group and a row of links to the group's pages sits under it (`.ots-pages`).
   Pages keep their own addresses and code.
-  On a phone (720 px and below) the 5 links sit behind one "Menu" button on the title's
-  row (`aria-expanded`/`aria-controls`, Escape closes it and returns focus to the button).
-  The list opens in the page flow, one link per row, each 44 px high. Wider, nothing changes.
-  The title and the button always share one line (60 px or less): keep a page's title short
-  ("scouting", "dynasty"); one that still doesn't fit is cut with an ellipsis, not wrapped.
+  On a phone (720 px and below, or a touch screen under 450 px high) the row gives way to a
+  bar fixed to the bottom (`SiteBar`: League, Draft, Prep, How it did, Account; Guide moves to
+  the footer). It is hidden while a field has the keyboard, is not on a running draft, and
+  is 48 px high on a phone held sideways. The League page shows the league's name at the top
+  right, which opens the league choice.
 - `SiteFooter` (in `SiteNav.tsx`, list `SITE_FOOTER`): Dynasty trades, Account, Privacy, Terms,
-  last in every page's frame; hidden when printing. The guide, privacy and terms pages have no
-  script (their security policy allows none), so they carry the same menu (a row on desktop,
-  a `<details>` named "Menu" on a phone) and footer as plain HTML.
-  `tests/static-menu.test.ts` compares those links with `SITE_PAGES` and `SITE_FOOTER`, and
+  last in every page's frame; hidden when printing. The guide, privacy and terms pages get
+  the same menu, bar and footer from the build (below), and
   `tests/e2e/site-frame.e2e.mjs` opens every page and checks menu, footer and header height.
 
 The draft panel (`clients/src/ui/styles.ts`) keeps its own variables on `.otc` because the
@@ -32,9 +30,34 @@ extension puts it in a shadow root; the values match the tokens.
 
 ## Guide, Privacy and Terms
 
-These three pages are plain HTML with no script, so they carry their own copy of the site header
-and footer. `tests/static-menu.test.ts` compares their menu, logo and name with the app's; the
-build (`scripts/static-pages-plugin.mjs`) removes their comments and indentation.
+These three pages are plain HTML that reads without script. The build draws the app's own header
+and footer into them (`scripts/site-chrome-plugin.mjs`, from `src/site/chrome.tsx`), and one small
+script (`src/site/chrome-main.tsx`) draws them again for the light and dark switch and the Account
+dot. `tests/plain-pages.test.ts` checks them; the build (`scripts/static-pages-plugin.mjs`) also
+removes their comments and indentation. Words follow [WORDS.md](WORDS.md), which
+`tests/one-voice.test.ts` checks on every page.
+
+## Page top
+
+Header, then the section's row of links, then the title and its one line:
+
+```
+[logo] Handcuff ........ menu (bar at the bottom on a phone)
+Board  Practice  Keepers  Scouting  Sheet      <- Prep and How it did only
+Keepers                                        <- the one h1, 32 px
+For leagues where you keep players.            <- at most one line
+```
+
+On an upright phone, for someone who already uses the app (`data-known`, theme-init.js), the
+header says where you are beside the mark, not our name: the league's name on the League page
+(a button that switches leagues), else the section (`hereOf`). A title that the header or the
+row of links already says is then only there to be heard (`saidAbove`). First-time visitors,
+the Guide and a computer keep the whole name.
+
+A page hands its title and line to `PageHeader`; only the League page, which sets its title
+beside the league's name, draws `PageTitle` itself. Guide, Privacy and Terms copy the same
+top in plain HTML, use only sizes from the scale, and have a 12 px side margin on a phone.
+`tests/e2e/site-frame.e2e.mjs` checks this.
 
 ## Chips and position tags
 
@@ -103,7 +126,7 @@ and the rest of the card opens Lineup, which has the full table. From
 900 px wide, the jobs sit left and "Your starters" (`Starters.tsx`) on the right, both as tall
 as the taller one.
 
-The Lineup tab opens with `MatchupCard` (its heading is the card's title), then Fix first, Changes
+The Lineup tab opens with `MatchupCard` (its heading is the card's title), then Do now, Changes
 to make, the amber button inside that group, the "How sure are we?" fold (`Sure.tsx`), Best lineup,
 Close calls, the riskier-pick card and the notes. The page is one list in this order, so the
 keyboard order is the order read. From 900 px wide a grid puts Best lineup in a second column
@@ -112,6 +135,13 @@ the rest in the first. On Waivers the news alerts stay on top, full width; below
 are on the left and the defense to stream and trending players on the right, so the page's order
 and the order seen agree. Rows in these cards are lines between rows, not boxes in a box; a
 news alert is a row like the others, two to a line from 1200 px wide.
+
+Under 900 px (`useShort()`) This week and Lineup say things once and in fewer lines. This week
+draws each move with `BriefRow.tsx`, and "Your starters" waits for the first kickoff while there
+are lineup moves to make. Lineup has the small `MatchupCard`, one "Do now" card for the spots to
+fix, the changes and the auto-subs with one amber button, then Best lineup, and "Other options"
+with the close calls and the riskier or safer pick as closed lines. Phone alerts is one closed line
+once it is on for the league. The order of the moves is the same at every width.
 
 Lineup, Waivers and This week each end their list with a link to the league's team page on
 ESPN or Sleeper (`GoLink.tsx`, address in `platform-link.ts`, from the league id only). The pages
@@ -150,6 +180,18 @@ for adding players could not be confirmed from a public source, so both links us
 - Sizes, corners and shared pieces: see the visual standard below. `tests/shared-pieces.test.ts`
   fails on a page rule that restyles a shared class, a fixed `font-size` or a fixed `border-radius`.
 
+## During the season
+
+From 15 August to the end of the fantasy playoffs (week 17), no page, tab or button moves,
+changes its name or goes away. People use the app every week then, and things that move
+are among the strongest complaints about other fantasy apps (#1361).
+
+Allowed in those months: mending a fault (also when the mend has to move a button, one
+that is covered on a phone for example), wording inside a page, and new things that move
+nothing. A pull request that has to break the rule says why in its description. Outside
+those months a move is fine, with a line in What's new saying where the thing went
+(`clients/src/site/whats-new-list.ts`).
+
 ## The visual standard
 
 - **Space:** steps of 4 px. 16 px at the page's edge on a phone, 12 between cards, 24 before a new
@@ -178,6 +220,14 @@ for adding players could not be confirmed from a public source, so both links us
 - **Amber:** the one next action, the chosen tab and your own numbers. Nothing else.
 - **Motion:** 120 to 200 ms, only on what the person touched or what just arrived; none when the
   device asks for less motion.
+
+**Text grows with the phone.** Every `--ot-text-*` is a number of `--ot-u`, which is 1 px at
+the default text size and follows the iPhone's text size setting or the browser's font size,
+up to twice (`site/tokens.ts`). So never write a text size in px, rem or a `font:` shorthand
+with a number: write `var(--ot-text-*)` or `calc(N * var(--ot-u))` (tests check it). Let
+boxes with text grow (`min-height`, not `height`), let rows wrap, and put a wide table in its
+own scroll box. `tests/e2e/large-text.e2e.mjs` opens each page at twice the size. Don't set a
+font size on `html`: it would undo the setting.
 
 ## When something doesn't load
 
@@ -208,3 +258,18 @@ other explanation, source, caveat and "how sure" line of a tab or card goes in i
 `site/About.tsx` ("About these numbers", with the age of the numbers in its label). Notes are grey,
 never amber. A warning that changes what someone should do (locked players, old data, no answer
 from ESPN) stays in view. `tests/e2e/small-print.e2e.mjs` counts the words on the League tabs.
+
+## Text sizes: sentences and labels
+
+Two sizes carry nearly all text, and which one a line gets depends on what it is (#1831):
+
+- **A sentence someone reads** is `--ot-text-base` (15): a reason, an explanation, what a move
+  gains, an empty or waiting state's text, a notice, a form hint, what a fold says once open.
+- **A label or a figure's caption** is `--ot-text-sm` (13): column heads, the position and club
+  under a name, "projected 130.4", tags, a fold's summary, timestamps, the footer. Tab and menu
+  labels are 13 on a phone and 15 on a laptop (`site/wide.ts`).
+
+A player's name is never a label: it is larger or heavier than the line under it. Nothing is
+below 12. The live draft panel keeps its own sizes, set for a glance. `tests/text-size.test.ts`
+holds the rule for the shared classes, and `tests/e2e/text-size.e2e.mjs` checks that under 45% of
+the characters on This week, Lineup, Waivers and the trade ideas are 13 px or smaller.

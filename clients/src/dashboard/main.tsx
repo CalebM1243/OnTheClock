@@ -5,6 +5,7 @@
  * on draft night never downloads the front page.
  */
 import { isStranger } from "./front/stranger";
+import { browserStore } from "../site/browser-store";
 
 /** Tells the boot guard (public/boot-guard.js) that the piece is on its way, so a slow
  * download is waited for, not taken for a lost script; a failed one hands it back. */
@@ -20,7 +21,7 @@ function loading<T>(host: HTMLElement, piece: Promise<T>): Promise<T> {
 
 const host = document.getElementById("app");
 if (host !== null) {
-  if (isStranger(localStorage, location.search)) {
+  if (isStranger(browserStore(), location.search)) {
     void loading(host, import("./front/open")).then(({ openFront }) => openFront(host));
   } else {
     void loading(host, import("./boot-app")).then(({ bootApp }) => bootApp(host));

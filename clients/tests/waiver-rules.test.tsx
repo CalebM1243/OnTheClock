@@ -2,7 +2,7 @@ import { cleanup, render, screen } from "@testing-library/preact";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { WaiverAdvice, WaiverAlert, WaiverPlayer } from "../src/core/api.gen";
-import { AdviceView } from "../src/league/LeagueApp";
+import { AdviceView } from "../src/league/Waivers";
 import { actionText, limitText } from "../src/league/news-alerts";
 
 afterEach(cleanup);
@@ -115,6 +115,14 @@ describe("position limits and defensive players", () => {
     cleanup();
     render(<AdviceView advice={{ ...ADVICE, hasDefenders: true }} now={0} onRefresh={() => {}} />);
     expect(screen.getByText(line)).toBeTruthy();
+  });
+
+  it("doesn't say ESPN's defenders have no projections (#1654)", () => {
+    const go = { platform: "espn", leagueId: "1" } as const;
+    const advice = { ...ADVICE, hasDefenders: true };
+    render(<AdviceView advice={advice} now={0} onRefresh={() => {}} go={go} />);
+    expect(screen.getByText("We never suggest dropping a defensive player.")).toBeTruthy();
+    expect(screen.queryByText(/don't have projections for defensive/)).toBeNull();
   });
 });
 

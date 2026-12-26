@@ -15,6 +15,7 @@ notifications.
 | **Models** | the server has no models it can read (`models` is not `present`), so predictions fall back to ADP order | same |
 | **Errors** | the server logged 3 or more errors in the last hour: an exception in a request, a websocket, a feed or a background task, or a "failed" line of its own | the server itself (`backend/src/ontheclock/monitor.py`), shown on `/healthz` |
 | **Slow advice** | in the last hour, at least 5 pieces of advice were timed and more than one in ten had people waiting over 8 s for it: from a new board on the live channel to the first advice on that board (waiting for the odds, a full queue and picks coming faster than the advice all count) | same |
+| **Unused accounts** | the daily check removed nobody because the clock, the data or the number due looked wrong (`unusedAccounts` is `stopped` on `/healthz`). Only while `ONTHECLOCK_FORGET_AFTER_DAYS` is set. See the log for `unused accounts:` lines ([DEPLOY.md](DEPLOY.md#unused-accounts)) | the server itself (`unused_accounts.py`) |
 | **Weekly files late** | the Wednesday forecast's files and Sleeper's weekly stand-in (`/data/own_week`) were not fully refreshed in over 36 hours (`weeklyFiles` is `late` on `/healthz`; 2 hours after a first start, 36 hours after 1 August). Look at the server log for `weekly stand-in:` lines: not enough disk (the two numbers are logged), or a download that failed. The dated Wednesday copies are overwritten at their source, so each missed week is lost | the server itself (`waivers/stand_in.py`), shown on `/healthz` |
 | **Data damaged** | a side file on the volume (notes, imports or accounts) was not a database and was moved aside as `<name>.damaged-<time>` in the last 7 days, or a store is off because its file is locked or the disk is full (`data` is `damaged` on `/healthz`). The server started without it | the server itself (`damaged.py`), shown on `/healthz` |
 | **No accounts** | the accounts file holds no account, so every key answers 401 (`accounts` is `none`): the file was lost or replaced, or this is a new server | same |
@@ -24,12 +25,41 @@ notifications.
 | **Deploy** | an automatic deploy failed, was rolled back, or did not run because a check failed on main | `deploy.yml`, after each deploy |
 | **ESPN mock** | the nightly live ESPN mock draft failed two drafting runs in a row: ESPN changed its draft page, or our board, panel or advice fell behind it ([ESPN_MOCK_TEST.md](ESPN_MOCK_TEST.md)) | `espn-mock.yml`, nightly |
 | **Sleeper mock** | the nightly live Sleeper check failed two runs in a row: Sleeper changed its API or draft page addresses, stopped letting the extension read it, or our board fell out of step with Sleeper's ([SLEEPER_MOCK_TEST.md](SLEEPER_MOCK_TEST.md)) | `sleeper-mock.yml`, nightly |
+| **Restarting** | this commit's server started 3 times in 24 hours (`startsToday`), so it crashes and is started again, which looks well from outside. A deploy is a new commit and doesn't count | the server itself (`watched.py`), shown on `/healthz` |
+| **Memory nearly full** | memory in use was over 85% of its limit at 4 checks in a row (`memory` is `high`) | same |
+| **Daily captures** | `captures-health.yml` failed ([CAPTURES.md](CAPTURES.md)) | the workflow's last job |
+| **Sleeper league pages** | `sleeper-leagues.yml` failed two runs in a row | same |
+| **Package audit** | `audit.yml` failed on main | same |
+| **Monthly build** | `monthly-build.yml` failed. On the 3rd of each month it makes everything a change needs to go out from nothing (no cache, newest base images): the server's image, both test suites, the extension's zip and the deploy tools. GitHub's machines and the base images change also when nobody merges. The live server is not affected, but no change can go out until it is repaired. It deploys nothing | same |
+| **ESPN untested** | the nightly ESPN mock was skipped seven nights in a row between 1 July and 15 September: no test account is set up | `espn-mock.yml` |
 
-The in-season captures have their own daily check (`captures-health.yml`,
-[CAPTURES.md](CAPTURES.md)).
+**The sites we depend on.** `/healthz` shows `outside`: for each of Sleeper, Sleeper's
+numbers and calendar, the NFL schedule file, ESPN's numbers, the rain forecast and
+Google sign-in, `ok`, `failed` or `not tried yet` (`backend/src/ontheclock/outside.py`). The
+server asks Sleeper itself every three hours, and every ten minutes while something is
+wrong. The alert waits until a site has been failing for its time: Sleeper 1 hour from
+Thursday to Monday in season, else 6; Sleeper's numbers 6 hours; the schedule
+file, ESPN and rain 48 hours, as a stand-in does their work; Google sign-in at once. From
+February to April an empty projections list is normal and not looked at.
+
+**Dated reminders.** The few things only the owner can do, with their days, are in
+`deploy/reminders.json`. `reminders.yml` opens one issue (label `reminder`) on each day, or
+up to 30 days late, never twice, and adds one comment if it is still open after two weeks.
+Close it when it's done.
+
+**Nobody watching.** If the health check itself stops, no issue can say so. So after 24
+hours without it, the server sends the owner's phones (those with phone alerts on, for an
+address in `ONTHECLOCK_ADMIN_EMAILS`) "Nobody is checking the server", once, then weekly,
+never at night. Only the health check counts: its requests name themselves
+`otc-server-alert`, and carry the status token when one is set.
+
+**Try the way to your mail.** Actions > server health > Run workflow, tick "Send a test
+alarm". An issue opens, and the next check closes it.
 
 `/healthz` is public, so it shows the server's own alerts only as short names:
-`"health": "ok"` or `"degraded"`, and `"alerts": ["errors", "slowAdvice", "placesFull"]` (`placesFull`: a draft was refused in the
+`"health": "ok"` or `"degraded"`, and `"alerts": ["errors", "slowAdvice", "placesFull", "pages"]` (`pages`:
+browsers reported five or more broken pages in the last hour, #1345; `/admin/usage` lists them.
+`placesFull`: a draft was refused in the
 last 15 minutes because the server follows as many as it allows, docs/CAPACITY.md). It never
 shows messages or draft ids (the planner's counts below are the only counts, and only
 for readers with the status token). The details are in the server's logs.
@@ -100,9 +130,10 @@ details to everyone, token or not. To turn it off, delete the Railway variable.
 ## How the alert reaches you
 
 `deploy/server_alert.py` keeps **one open issue per kind**: `server-alert` for the
-server, `deploy-alert` for deploys, `espn-mock-alert` for the nightly ESPN mock draft and
+server, `deploy-alert` for deploys, `espn-mock-alert` for the nightly ESPN mock draft,
 `sleeper-mock-alert` for the nightly Sleeper check (both open only after a second failure
-in a row).
+in a row) and `check-alert`, one for each daily, weekly or monthly check. Each is assigned to the
+repository's owner, and starts with what people notice, then what to do.
 
 - **Trouble starts:** an issue opens, saying what is wrong and linking here. GitHub
   emails it.
@@ -111,8 +142,8 @@ in a row).
   was down and now only slow), one comment says so.
 - **All is well again:** a comment says when, and the issue closes itself.
 
-You get these emails because you watch the repository, which is the default for its
-owner. To check, open the repository on GitHub and look at the **Watch** button. It
+You get these emails because the issues are assigned to you, and because you watch the
+repository, which is the default for its owner. To check, open the repository on GitHub and look at the **Watch** button. It
 should show "All Activity", or "Custom" with Issues ticked.
 
 ## When an alert fires
@@ -173,7 +204,7 @@ How it is kept safe:
 - **The other scheduled checks ride along.** Cron skipped those too (on 12-16 the
   nightly ESPN mock's first night never started, and the captures check ran 17 hours
   late). Each link of the chain starts the nightly mock drafts, the daily captures and
-  League pages checks or the weekly dependency audit once if its time passed 45 minutes ago with no run
+  League pages checks, the weekly dependency audit or the monthly build once if its time passed 45 minutes ago with no run
   since (`health_chain.py overdue`; their times are in `DAILY`, which a test keeps
   equal to each workflow's `cron:` line). The 45 minutes is a balance: on a day cron is more than an hour late, one extra run of that workflow can happen.
 - **Quiet months.** GitHub switches a public repository's scheduled workflows off after
@@ -185,10 +216,18 @@ How it is kept safe:
   on restarts its 60-day count, nor that the chain's own self-started runs keep going
   once the schedule is off. So on **1 August 2027** check by hand (also a step in issue
   #244): in the Actions tab no scheduled workflow says it is disabled, and each has a
-  run in the last two days (the weekly audit: eight days; captures health runs April to
+  run in the last two days (the weekly audit: eight days; the monthly build: a month; captures health runs April to
   January).
 - To stop the checks, disable the "server health" workflow in the Actions tab (or
   remove the wait timer: the chain then stops after its current run).
+
+## Copies of the disk
+
+Nothing here watches Railway's copies of the volume
+([DEPLOY.md](DEPLOY.md#copies-of-the-disk-and-putting-one-back)). To see that the last one
+is less than two days old: in Railway, the service's volume, **Backups**, the newest row's
+time. Look when the plan changes and after any change to the volume, since a wiped or
+replaced volume starts without copies.
 
 ## Changing it
 

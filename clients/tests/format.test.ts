@@ -69,6 +69,12 @@ describe("format", () => {
     expect(clockText(52)).toBe("0:52");
     expect(clockText(125.9)).toBe("2:05");
     expect(clockText(-4)).toBe("0:00");
+    // Slow drafts: from an hour up, hours and minutes; from a day, days and hours (#1216).
+    expect(clockText(3599)).toBe("59:59");
+    expect(clockText(3600)).toBe("1 h 0 min");
+    expect(clockText(28799)).toBe("7 h 59 min");
+    expect(clockText(86400)).toBe("1 d 0 h");
+    expect(clockText(97200)).toBe("1 d 3 h");
   });
 
   it("names slots and teams", () => {

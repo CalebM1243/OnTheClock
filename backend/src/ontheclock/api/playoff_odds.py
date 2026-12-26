@@ -207,7 +207,8 @@ def _lines_of(lineups: LineupService, lines: GameLines) -> LineRead:
                 made[team] = team_line(live)
                 if live.live is not None and live.live.note is not None:
                     note = (
-                        "Some games' scores could not be read: the chances are from before kickoff."
+                        "We couldn't read some games' scores, "
+                        "so the chances are from before kickoff."
                     )
             return made, note
 

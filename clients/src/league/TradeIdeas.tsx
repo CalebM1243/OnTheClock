@@ -21,7 +21,9 @@ import {
   type NamedPlayer,
 } from "./trade-load";
 import { Loading } from "./Loading";
+import { NeedsKey } from "./NeedsKey";
 import { More } from "./More";
+import { siteName } from "./platform-link";
 import { Figure, TeamRow, toneOf } from "./TeamRow";
 import { hasOffers, MarkButtons, OffersPanel, type OffersState } from "./TradeOffers";
 import { names, Swap, teamNumber } from "./TradePieces";
@@ -91,6 +93,13 @@ function useIdeas(props: TradeIdeasProps): [LoadedTradeIdeas | null, () => void]
   return [loaded, () => setAttempt((n) => n + 1)];
 }
 
+/** Said before a reason that doesn't say what it is the reason for ("The regular season is
+ * nearly over."). One that names the ideas ("Trade ideas start in week 3") stands alone. */
+export const NO_IDEAS = "No trade ideas right now.";
+export function whyNoIdeas(why: string): string {
+  return /trade ideas/i.test(why) ? why : `${NO_IDEAS} ${why}`;
+}
+
 /** No ideas here (after the deadline, the last weeks, dynasty). They were asked for, so why
  * there are none is said, and the person's open offers still need their answers. */
 function NoIdeas(props: {
@@ -107,7 +116,7 @@ function NoIdeas(props: {
     <div aria-live="polite">
       {typeof why === "string" && (
         <p ref={reason} tabIndex={-1} class="otl-note">
-          {why}
+          {whyNoIdeas(why)}
         </p>
       )}
       {hasOffers(offers) && <OffersPanel state={offers} />}
@@ -122,8 +131,8 @@ export function TradeIdeas(props: TradeIdeasProps): JSX.Element | null {
     return <NoIdeas why={loaded.found.unavailable} offers={props.offers} />;
   }
   return (
-    <section class="otl-found" aria-labelledby="otl-ideas-title" aria-live="polite">
-      <h2 id="otl-ideas-title" tabIndex={-1}>
+    <section class="otl-offers-found" aria-labelledby="otl-ideas-title" aria-live="polite">
+      <h2 id="otl-ideas-title" tabIndex={-1} data-page-heading>
         {named === null ? "Trades worth offering" : `Offers for ${named.name}`}
       </h2>
       {named !== null && (
@@ -132,12 +141,11 @@ export function TradeIdeas(props: TradeIdeasProps): JSX.Element | null {
         </button>
       )}
       {loaded === null && <Loading onAgain={retry}>Looking through every team's roster…</Loading>}
-      {loaded !== null && loaded.kind !== "ok" && (
+      {loaded?.kind === "needs-key" && <NeedsKey wrongKey={loaded.wrongKey} />}
+      {loaded !== null && loaded.kind !== "ok" && loaded.kind !== "needs-key" && (
         <>
           <p class="otd-problem" role="alert">
-            {loaded.kind === "needs-key"
-              ? "Enter your access key on the Waivers tab first."
-              : plainProblem(loaded.message).sentence}
+            {plainProblem(loaded.message).sentence}
           </p>
           <button type="button" class="ot-btn" onClick={retry}>
             Look again
@@ -213,18 +221,18 @@ function Trust(props: {
       {props.named ? (
         <p>
           Offers for a player you name gained about half a point a week in tests, less than the
-          ideas we pick, and that gain isn't proven. Planned numbers are in the analyzer's own
-          points, not a promise.
+          ideas we pick, and that gain isn't proven. The points beside an idea are our estimate, not
+          a promise.
         </p>
       ) : (
         <p>
-          Planned numbers are points a week by the analyzer's own value, scaled like its points, not
-          a promise. In tests on past seasons the first idea gained its user about 1.5 points a week
-          (about two thirds of what was planned) and cost the other team about 1, and about 1 time
-          in 4 it cost the user more than 2. The second and third ideas were only checked on the
-          data the method was tuned on: they gained about 1.3 and 2 points and cost the other team
-          about 1 and 1.5. All of this was measured in a similar setting to this page, not an
-          identical one.
+          The points beside an idea are our estimate for one week, marked down like the points on a
+          trade you check. They aren't a promise. In tests on past seasons the first idea gained its
+          user about 1.5 points a week (about two thirds of what was planned) and cost the other
+          team about 1, and about 1 time in 4 it cost the user more than 2. Trust the second and
+          third ideas less: they were only checked on the same seasons we built this from. There
+          they gained about 1.3 and 2 points and cost the other team about 1 and 1.5. The tests
+          worked much like this page, but not exactly.
         </p>
       )}
       {props.found.ideas.some((i) => i.tendency !== null) && (
@@ -239,11 +247,11 @@ function Trust(props: {
         Most accepted offers are accepted fast: about 7 in 10 within a day and 19 in 20 within
         three. After three days, try another offer.
       </p>
-      {props.platform === "espn" && (
+      {(props.platform === "espn" || props.platform === "yahoo") && (
         <p>
-          The test numbers above come from Sleeper leagues. On ESPN leagues this was only tested on
-          made-up leagues. Ideas are for redraft leagues. The analyzer values players its own way,
-          so it may show a different gain.
+          The test numbers above come from Sleeper leagues. On {siteName(props.platform)} leagues
+          this was only tested on made-up leagues. Ideas are for redraft leagues. The analyzer
+          values players its own way, so it may show a different gain.
         </p>
       )}
     </More>

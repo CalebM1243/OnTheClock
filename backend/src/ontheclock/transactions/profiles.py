@@ -22,6 +22,7 @@ import statistics
 from collections.abc import Mapping
 from dataclasses import dataclass
 
+from ontheclock.transactions.extras import MoveKey, move_key
 from ontheclock.transactions.grade import (
     MoveGrade,
     MoveKind,
@@ -83,12 +84,16 @@ def profiles_of(
     grades: tuple[MoveGrade, ...],
     names: Mapping[str, str],
     card: RegretCard | None = None,
+    money: frozenset[MoveKey] = frozenset(),
 ) -> tuple[Profile, ...]:
     """``card``: the Lineup regret tab's numbers, which the lineup figures here are
-    taken from, so the two tabs always agree (issue #814)."""
+    taken from, so the two tabs always agree (issue #814). ``money``: the trades waiver
+    money moved in. The shark and victim badges leave those out, and trades with picks:
+    their points count the players only, so they have no winner (issue #1579)."""
     teams = sorted({t for week in data.rosters.values() for t in week})
     trades = dict.fromkeys(teams, 0)
     net = dict.fromkeys(teams, 0.0)
+    judged = dict.fromkeys(teams, 0.0)
     pickups = dict.fromkeys(teams, 0)
     hits = dict.fromkeys(teams, 0)
     regrets: dict[int, DropRegret] = {}
@@ -99,6 +104,8 @@ def profiles_of(
             if grade.move.kind is MoveKind.TRADE:
                 trades[side.team] += 1
                 net[side.team] += graded.gain
+                if not grade.move.picks and move_key(grade.move) not in money:
+                    judged[side.team] += graded.gain
                 continue
             if side.gets:
                 pickups[side.team] += 1
@@ -117,7 +124,7 @@ def profiles_of(
         )
         for team in teams
     ]  # fmt: skip
-    badges = _badges(rows)
+    badges = _badges(rows, {team: round(value, 1) for team, value in judged.items()})
     return tuple(
         Profile(**{**p.__dict__, "badges": badges.get(p.team, ())}) for p in rows
     )  # fmt: skip
@@ -153,7 +160,7 @@ def _lineups(
     return efficiency, bench, weeks
 
 
-def _badges(rows: list[Profile]) -> dict[int, tuple[str, ...]]:
+def _badges(rows: list[Profile], judged: Mapping[int, float]) -> dict[int, tuple[str, ...]]:
     out: dict[int, list[str]] = {p.team: [] for p in rows}
 
     def lead(code: str, pool: list[Profile], key, minimum) -> None:  # type: ignore[no-untyped-def]
@@ -166,8 +173,8 @@ def _badges(rows: list[Profile]) -> dict[int, tuple[str, ...]]:
 
     lead(BADGE_TRADER, rows, lambda p: p.trades, MIN_TRADES_FOR_BADGE)
     lead(BADGE_WIRE_HAWK, rows, lambda p: p.pickups, MIN_PICKUPS_FOR_BADGE)
-    lead(BADGE_TRADE_SHARK, rows, lambda p: p.trade_net, MIN_TRADE_EDGE)
-    lead(BADGE_TRADE_VICTIM, rows, lambda p: -p.trade_net, MIN_TRADE_EDGE)
+    lead(BADGE_TRADE_SHARK, rows, lambda p: judged[p.team], MIN_TRADE_EDGE)
+    lead(BADGE_TRADE_VICTIM, rows, lambda p: -judged[p.team], MIN_TRADE_EDGE)
     lead(
         BADGE_SNIPER,
         [p for p in rows if p.pickups >= MIN_PICKUPS_FOR_BADGE],

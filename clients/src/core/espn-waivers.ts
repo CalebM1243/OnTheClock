@@ -16,6 +16,8 @@
  * Nothing here talks to anything; `espn-league.ts` does, and the tests check these
  * on their own.
  */
+import { espnPicture } from "./team-pictures";
+import { isRecord } from "./guards";
 
 export interface LeaguePage {
   readonly leagueId: string;
@@ -88,10 +90,6 @@ export function freeAgentsRequest(
 
 type Json = Record<string, unknown>;
 
-function isObject(value: unknown): value is Json {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 function int(value: unknown): number | null {
   return Number.isInteger(value) ? (value as number) : null;
 }
@@ -102,7 +100,7 @@ function list(value: unknown): unknown[] {
 
 /** The league's current scoring period, or null. */
 export function currentPeriod(league: unknown): number | null {
-  if (!isObject(league)) return null;
+  if (!isRecord(league)) return null;
   const period = int(league.scoringPeriodId);
   return period !== null && period >= 1 && period <= 25 ? period : null;
 }
@@ -110,11 +108,11 @@ export function currentPeriod(league: unknown): number | null {
 /** The team whose owners include `accountId` (ESPN's `{GUID}` from the page's own
  * SWID cookie; compared here, never sent), or null. */
 export function ownTeam(league: unknown, accountId: string | null): number | null {
-  if (accountId === null || !isObject(league)) return null;
+  if (accountId === null || !isRecord(league)) return null;
   const wanted = accountId.trim().toUpperCase();
   if (!/^\{[0-9A-F-]{36}\}$/.test(wanted)) return null;
   for (const team of list(league.teams).slice(0, 64)) {
-    if (!isObject(team)) continue;
+    if (!isRecord(team)) continue;
     const owners = list(team.owners).filter((o): o is string => typeof o === "string");
     if (owners.some((o) => o.trim().toUpperCase() === wanted)) return int(team.id);
   }
@@ -163,6 +161,8 @@ export interface WaiverSnapshot {
    * Lineup tab's win odds); absent when the schedule couldn't be read. */
   readonly opponentTeamId?: number;
   readonly matchupWeeks?: number;
+  /** Every game of this matchup by team number, for the league's other scores. */
+  readonly games?: [number, number][];
   /** The last scoring period, playoffs included: no week after it is valued. */
   readonly finalScoringPeriod: number | null;
   /** The league's first scoring period (a Knockout league may start mid-season). */
@@ -209,6 +209,8 @@ export interface SnapshotTeam {
   /** ESPN's team name (never a manager's), and the record so far: the trade
    * analyzer's labels and playoff odds. */
   readonly name?: string;
+  /** The team's picture, only when ESPN's own picture servers hold it. */
+  readonly logo?: string;
   readonly wins?: number;
   readonly losses?: number;
   readonly ties?: number;
@@ -228,13 +230,13 @@ const IR_SLOT = 21;
 
 /** The team's starters (not bench or IR), with ESPN's `lineupLocked`. */
 export function startingLineup(league: Json, teamId: number): SnapshotSeat[] {
-  const team = list(league.teams).find((t) => isObject(t) && int(t.id) === teamId);
-  const roster = isObject(team) && isObject(team.roster) ? team.roster : {};
+  const team = list(league.teams).find((t) => isRecord(t) && int(t.id) === teamId);
+  const roster = isRecord(team) && isRecord(team.roster) ? team.roster : {};
   const out: SnapshotSeat[] = [];
   for (const entry of list(roster.entries).slice(0, 60)) {
-    if (!isObject(entry) || !isObject(entry.playerPoolEntry)) continue;
+    if (!isRecord(entry) || !isRecord(entry.playerPoolEntry)) continue;
     const player = entry.playerPoolEntry.player;
-    const playerId = isObject(player) ? int(player.id) : null;
+    const playerId = isRecord(player) ? int(player.id) : null;
     const slotId = int(entry.lineupSlotId);
     if (playerId === null || slotId === null) continue;
     if (slotId === BENCH_SLOT || slotId === IR_SLOT) continue;
@@ -248,7 +250,7 @@ export function startingLineup(league: Json, teamId: number): SnapshotSeat[] {
  * stats), or null when there is nothing yet. */
 function scored(player: Json, season: number, period: number): number | null {
   for (const stat of list(player.stats).slice(0, 40)) {
-    if (!isObject(stat)) continue;
+    if (!isRecord(stat)) continue;
     if (stat.seasonId !== season || stat.statSourceId !== 0) continue;
     if (stat.scoringPeriodId !== period || stat.statSplitTypeId !== 1) continue;
     const value = stat.appliedTotal;
@@ -268,7 +270,7 @@ function projection(
   field: "appliedTotal" | "appliedAverage" = "appliedTotal",
 ): number | null {
   for (const stat of list(player.stats).slice(0, 40)) {
-    if (!isObject(stat)) continue;
+    if (!isRecord(stat)) continue;
     if (stat.seasonId !== season || stat.statSourceId !== 1) continue;
     if (stat.scoringPeriodId !== period || stat.statSplitTypeId !== (period === 0 ? 0 : 1)) {
       continue;
@@ -282,7 +284,7 @@ function projection(
 }
 
 function playerFrom(raw: unknown, season: number, period: number): SnapshotPlayer | null {
-  if (!isObject(raw)) return null;
+  if (!isRecord(raw)) return null;
   const id = int(raw.id);
   const position = int(raw.defaultPositionId);
   if (id === null || position === null) return null;
@@ -313,8 +315,8 @@ function availability(entry: Json): { status?: string; waiverProcessDate?: numbe
 }
 
 function slotCounts(settings: Json): Record<string, number> {
-  const rosterSettings = isObject(settings.rosterSettings) ? settings.rosterSettings : {};
-  const counts = isObject(rosterSettings.lineupSlotCounts) ? rosterSettings.lineupSlotCounts : {};
+  const rosterSettings = isRecord(settings.rosterSettings) ? settings.rosterSettings : {};
+  const counts = isRecord(rosterSettings.lineupSlotCounts) ? rosterSettings.lineupSlotCounts : {};
   const out: Record<string, number> = {};
   for (const [slot, count] of Object.entries(counts).slice(0, 40)) {
     const n = int(count);
@@ -324,14 +326,14 @@ function slotCounts(settings: Json): Record<string, number> {
 }
 
 /** `{ name }` from `settings.name`, or nothing: whole characters, at most 100. */
-function leagueName(settings: Json): { name?: string } {
+export function leagueName(settings: Json): { name?: string } {
   const given = typeof settings.name === "string" ? settings.name.trim() : "";
   const name = Array.from(given).slice(0, 100).join("").trim();
   return name === "" ? {} : { name };
 }
 
 export function keeperCount(settings: Json): { keeperCount?: number } {
-  const draft = isObject(settings.draftSettings) ? settings.draftSettings : {};
+  const draft = isRecord(settings.draftSettings) ? settings.draftSettings : {};
   const count = int(draft.keeperCount);
   return count !== null && count >= 0 && count <= 100 ? { keeperCount: count } : {};
 }
@@ -339,8 +341,8 @@ export function keeperCount(settings: Json): { keeperCount?: number } {
 /** ESPN's name for each team: `name`, else "location nickname", cut at 60. */
 export function teamNames(league: unknown): { id: number; name: string }[] {
   const out: { id: number; name: string }[] = [];
-  for (const team of (isObject(league) ? list(league.teams) : []).slice(0, 32)) {
-    if (!isObject(team)) continue;
+  for (const team of (isRecord(league) ? list(league.teams) : []).slice(0, 32)) {
+    if (!isRecord(team)) continue;
     const id = int(team.id);
     if (id === null) continue;
     const given = typeof team.name === "string" ? team.name.trim() : "";
@@ -356,7 +358,7 @@ export function teamNames(league: unknown): { id: number; name: string }[] {
 export function recordOf(
   team: Json,
 ): Partial<Pick<SnapshotTeam, "wins" | "losses" | "ties" | "pointsFor">> {
-  const record = isObject(team.record) && isObject(team.record.overall) ? team.record.overall : {};
+  const record = isRecord(team.record) && isRecord(team.record.overall) ? team.record.overall : {};
   const out: { wins?: number; losses?: number; ties?: number; pointsFor?: number } = {};
   for (const key of ["wins", "losses", "ties"] as const) {
     const n = int(record[key]);
@@ -374,7 +376,7 @@ export function seasonShape(settings: Json): {
   regularWeeks: number | null;
   playoffTeams: number | null;
 } {
-  const schedule = isObject(settings.scheduleSettings) ? settings.scheduleSettings : {};
+  const schedule = isRecord(settings.scheduleSettings) ? settings.scheduleSettings : {};
   const weeks = int(schedule.matchupPeriodCount);
   const teams = int(schedule.playoffTeamCount);
   return {
@@ -390,31 +392,48 @@ export function matchupOf(
   league: Json,
   schedule: unknown,
   teamId: number,
-): Pick<WaiverSnapshot, "opponentTeamId" | "matchupWeeks"> {
-  const status = isObject(league.status) ? league.status : {};
+): Pick<WaiverSnapshot, "opponentTeamId" | "matchupWeeks" | "games"> {
+  const status = isRecord(league.status) ? league.status : {};
   const period = int(status.currentMatchupPeriod);
   if (period === null) return {};
   const weeks = matchupWeeks(league, period);
+  const games = gamesIn(schedule, period);
   const other = opponentIn(schedule, period, teamId);
   return {
     ...(weeks === null ? {} : { matchupWeeks: weeks }),
     ...(other === null ? {} : { opponentTeamId: other }),
+    ...(games.length === 0 ? {} : { games }),
   };
 }
 
+/** More than any league plays in one matchup (the server takes no more). */
+const MAX_GAMES = 32;
+
 function matchupWeeks(league: Json, period: number): number | null {
-  const settings = isObject(league.settings) ? league.settings : {};
-  const shape = isObject(settings.scheduleSettings) ? settings.scheduleSettings : {};
-  const periods = isObject(shape.matchupPeriods) ? shape.matchupPeriods : {};
+  const settings = isRecord(league.settings) ? league.settings : {};
+  const shape = isRecord(settings.scheduleSettings) ? settings.scheduleSettings : {};
+  const periods = isRecord(shape.matchupPeriods) ? shape.matchupPeriods : {};
   const weeks = list(periods[String(period)]).length;
   return weeks >= 1 && weeks <= 18 ? weeks : null;
 }
 
+/** The matchup's games with a team on both sides; a bye has one. */
+function gamesIn(schedule: unknown, period: number): [number, number][] {
+  const games: [number, number][] = [];
+  for (const game of list(isRecord(schedule) ? schedule.schedule : null).slice(0, 1000)) {
+    if (!isRecord(game) || game.matchupPeriodId !== period) continue;
+    const home = isRecord(game.home) ? int(game.home.teamId) : null;
+    const away = isRecord(game.away) ? int(game.away.teamId) : null;
+    if (home !== null && away !== null && games.length < MAX_GAMES) games.push([home, away]);
+  }
+  return games;
+}
+
 function opponentIn(schedule: unknown, period: number, teamId: number): number | null {
-  for (const game of list(isObject(schedule) ? schedule.schedule : null).slice(0, 1000)) {
-    if (!isObject(game) || game.matchupPeriodId !== period) continue;
-    const home = isObject(game.home) ? int(game.home.teamId) : null;
-    const away = isObject(game.away) ? int(game.away.teamId) : null;
+  for (const game of list(isRecord(schedule) ? schedule.schedule : null).slice(0, 1000)) {
+    if (!isRecord(game) || game.matchupPeriodId !== period) continue;
+    const home = isRecord(game.home) ? int(game.home.teamId) : null;
+    const away = isRecord(game.away) ? int(game.away.teamId) : null;
     if (home === teamId) return away;
     if (away === teamId) return home;
   }
@@ -428,13 +447,13 @@ export function finalPeriod(league: Json): number | null {
 
 /** A week number from `status`, or null. */
 function statusWeek(league: Json, key: string): number | null {
-  const status = isObject(league.status) ? league.status : {};
+  const status = isRecord(league.status) ? league.status : {};
   const period = int(status[key]);
   return period !== null && period >= 1 && period <= 25 ? period : null;
 }
 
 function scoringType(settings: Json): string | null {
-  const scoring = isObject(settings.scoringSettings) ? settings.scoringSettings : {};
+  const scoring = isRecord(settings.scoringSettings) ? settings.scoringSettings : {};
   return typeof scoring.scoringType === "string" ? scoring.scoringType.slice(0, 40) : null;
 }
 
@@ -442,15 +461,15 @@ function scoringType(settings: Json): string | null {
 const MAX_SCORING_ITEMS = 400;
 
 function scoringItems(settings: Json): ScoringItem[] {
-  const scoring = isObject(settings.scoringSettings) ? settings.scoringSettings : {};
+  const scoring = isRecord(settings.scoringSettings) ? settings.scoringSettings : {};
   return list(scoring.scoringItems)
     .slice(0, MAX_SCORING_ITEMS)
     .flatMap((raw) => {
-      if (!isObject(raw)) return [];
+      if (!isRecord(raw)) return [];
       const statId = int(raw.statId);
       const points = raw.points;
       if (statId === null || statId < 0 || !isPoints(points)) return [];
-      const overrides = Object.entries(isObject(raw.pointsOverrides) ? raw.pointsOverrides : {})
+      const overrides = Object.entries(isRecord(raw.pointsOverrides) ? raw.pointsOverrides : {})
         .filter(
           (entry): entry is [string, number] => /^\d{1,3}$/.test(entry[0]) && isPoints(entry[1]),
         )
@@ -467,7 +486,7 @@ function isPoints(value: unknown): value is number {
 }
 
 function leagueType(league: Json): number | null {
-  const status = isObject(league.status) ? league.status : {};
+  const status = isRecord(league.status) ? league.status : {};
   const type = int(status.createdAsLeagueType);
   return type !== null && type >= 0 && type <= 100 ? type : null;
 }
@@ -475,7 +494,7 @@ function leagueType(league: Json): number | null {
 /** Whether ESPN says the league has drafted (`draftDetail.drafted`); null when it
  * doesn't say either way. */
 export function draftedOf(league: unknown): boolean | null {
-  const detail = isObject(league) && isObject(league.draftDetail) ? league.draftDetail : {};
+  const detail = isRecord(league) && isRecord(league.draftDetail) ? league.draftDetail : {};
   return typeof detail.drafted === "boolean" ? detail.drafted : null;
 }
 
@@ -484,7 +503,7 @@ const MAX_SPENT = 100_000;
 
 /** The team's FAAB counter, or null. */
 function spentOf(team: Json): number | null {
-  const counter = isObject(team.transactionCounter) ? team.transactionCounter : {};
+  const counter = isRecord(team.transactionCounter) ? team.transactionCounter : {};
   const spent = int(counter.acquisitionBudgetSpent);
   return spent === null ? null : Math.min(MAX_SPENT, Math.max(-MAX_SPENT, spent));
 }
@@ -492,8 +511,8 @@ function spentOf(team: Json): number | null {
 /** The last scoring period of a matchup period (`scheduleSettings.matchupPeriods`),
  * or the matchup period itself when the league doesn't say. */
 function lastWeekOf(settings: Json, matchupPeriod: number): number {
-  const schedule = isObject(settings.scheduleSettings) ? settings.scheduleSettings : {};
-  const periods = isObject(schedule.matchupPeriods) ? schedule.matchupPeriods : {};
+  const schedule = isRecord(settings.scheduleSettings) ? settings.scheduleSettings : {};
+  const periods = isRecord(schedule.matchupPeriods) ? schedule.matchupPeriods : {};
   const weeks = list(periods[String(matchupPeriod)]).map(int);
   const last = Math.max(0, ...weeks.filter((w): w is number => w !== null));
   return last >= 1 ? last : matchupPeriod;
@@ -528,7 +547,7 @@ function standingOf(
 
 /** `settings.tradeSettings.deadlineDate` (epoch ms), or null. */
 export function tradeDeadline(settings: Json): number | null {
-  const trade = isObject(settings.tradeSettings) ? settings.tradeSettings : {};
+  const trade = isRecord(settings.tradeSettings) ? settings.tradeSettings : {};
   const at = int(trade.deadlineDate);
   // Outside 2000 to 2100 is not a date (0: none).
   return at !== null && at >= 946_684_800_000 && at <= 4_102_444_800_000 ? at : null;
@@ -547,8 +566,8 @@ function rosterOf(team: Json, season: number, period: number) {
   const reserve: number[] = [];
   const starters: number[] = [];
   const locked: number[] = [];
-  for (const entry of (isObject(team.roster) ? list(team.roster.entries) : []).slice(0, 60)) {
-    const pool = isObject(entry) && isObject(entry.playerPoolEntry) ? entry.playerPoolEntry : {};
+  for (const entry of (isRecord(team.roster) ? list(team.roster.entries) : []).slice(0, 60)) {
+    const pool = isRecord(entry) && isRecord(entry.playerPoolEntry) ? entry.playerPoolEntry : {};
     const player = playerFrom(pool.player, season, period);
     if (player === null) continue;
     players.push(player);
@@ -563,12 +582,12 @@ function rosterOf(team: Json, season: number, period: number) {
 /** Every team's roster (IR slots marked) and the players on them. */
 function teamsFrom(league: Json, teamId: number, season: number, period: number): Teams {
   const players = new Map<number, SnapshotPlayer>();
-  const settings = isObject(league.settings) ? league.settings : {};
+  const settings = isRecord(league.settings) ? league.settings : {};
   const teams: WaiverSnapshot["teams"] = [];
   let faabSpent = 0;
   for (const team of list(league.teams).slice(0, 32)) {
-    const id = isObject(team) ? int(team.id) : null;
-    if (id === null || !isObject(team)) continue;
+    const id = isRecord(team) ? int(team.id) : null;
+    if (id === null || !isRecord(team)) continue;
     const roster = rosterOf(team, season, period);
     const locked = id === teamId ? new Set(roster.locked) : null;
     for (const player of roster.players) {
@@ -595,19 +614,19 @@ export function waiverSnapshot(
   schedule: unknown = null,
 ): { snapshot: WaiverSnapshot } | { problem: string } {
   const period = currentPeriod(league);
-  if (!isObject(league) || period === null) return { problem: "no current week in the league" };
-  const settings = isObject(league.settings) ? league.settings : {};
+  if (!isRecord(league) || period === null) return { problem: "no current week in the league" };
+  const settings = isRecord(league.settings) ? league.settings : {};
   const { teams, players, faabSpent } = teamsFrom(league, teamId, season, period);
   if (!teams.some((t) => t.id === teamId)) return { problem: "your team isn't in the league" };
-  const entries = isObject(freeAgents) ? list(freeAgents.players) : [];
+  const entries = isRecord(freeAgents) ? list(freeAgents.players) : [];
   for (const entry of entries.slice(0, 2 * FREE_AGENTS)) {
-    if (!isObject(entry)) continue;
+    if (!isRecord(entry)) continue;
     const player = playerFrom(entry.player, season, period);
     if (player !== null && !players.has(player.id)) {
       players.set(player.id, { ...player, ...availability(entry) });
     }
   }
-  const acquisition = isObject(settings.acquisitionSettings) ? settings.acquisitionSettings : {};
+  const acquisition = isRecord(settings.acquisitionSettings) ? settings.acquisitionSettings : {};
   const budget = int(acquisition.acquisitionBudget);
   const faab = acquisition.isUsingAcquisitionBudget === true && budget !== null && budget >= 0;
   return {
@@ -620,7 +639,7 @@ export function waiverSnapshot(
       lineupSlotCounts: slotCounts(settings),
       faabBudget: faab ? budget : null,
       faabSpent,
-      teams: withNames(teams, teamNames(league)),
+      teams: withPictures(withNames(teams, teamNames(league)), league),
       // Rostered players went in first, so a cut only ever drops free agents.
       players: [...players.values()].slice(0, MAX_SNAPSHOT_PLAYERS),
       ...seasonShape(settings),
@@ -636,6 +655,21 @@ export function waiverSnapshot(
       actuals: true,
     },
   };
+}
+
+/** Each team's `logo`, only when it is on ESPN's own picture servers. */
+function withPictures(teams: SnapshotTeam[], league: Json): SnapshotTeam[] {
+  const logos = new Map<number, string>();
+  for (const team of list(league.teams).slice(0, 32)) {
+    if (!isRecord(team)) continue;
+    const id = int(team.id);
+    const logo = espnPicture(team.logo);
+    if (id !== null && logo !== null) logos.set(id, logo);
+  }
+  return teams.map((t) => {
+    const logo = logos.get(t.id);
+    return logo === undefined ? t : { ...t, logo };
+  });
 }
 
 function withNames(teams: SnapshotTeam[], names: { id: number; name: string }[]): SnapshotTeam[] {

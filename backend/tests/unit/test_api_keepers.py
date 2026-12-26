@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 
 from ontheclock.adapters.sleeper.client import DEFAULT_PROJECTIONS_URL
 from ontheclock.api import keepers as keepers_api
+from ontheclock.api.turns import TooManyWaiting, Turns
 from ontheclock.config import Settings
 from ontheclock.main import create_app
 from ontheclock.sessions import advice as advice_module
@@ -139,18 +140,61 @@ def test_a_reversal_round_moves_the_pick(fake_sleeper: FakeSleeperAPI) -> None:
     assert picks == [23, 28, 23]
 
 
-def test_a_busy_calculator_answers_503_instead_of_waiting(
-    fake_sleeper: FakeSleeperAPI, monkeypatch: pytest.MonkeyPatch
+def test_an_account_with_many_calculations_waiting_is_asked_to_wait(
+    fake_sleeper: FakeSleeperAPI,
 ) -> None:
-    monkeypatch.setattr(keepers_api, "SLOT_WAIT", 0.05)
     body = {"league": LEAGUE, "candidates": [{"playerId": "9005", "round": 9}]}
     with _api(fake_sleeper) as api:
-        api.app.state.keeper_slot = asyncio.Semaphore(0)  # type: ignore[attr-defined]
+        api.app.state.keeper_turns = Turns(at_once=2, per_account=0)  # type: ignore[attr-defined]
         answer = api.post("/api/v1/keepers", json=body)
-        assert answer.status_code == 503
-        assert answer.headers["Retry-After"] == "2"
-        api.app.state.keeper_slot = asyncio.Semaphore(1)  # type: ignore[attr-defined]
+        assert answer.status_code == 429
+        assert answer.headers["Retry-After"] == "5"
+        assert "keeper calculations" in answer.json()["detail"]
+        assert "leagues" not in answer.json()["detail"]
+        del api.app.state.keeper_turns  # type: ignore[attr-defined]
         assert api.post("/api/v1/keepers", json=body).status_code == 200
+
+
+def test_the_keeper_turns_are_three_for_each_account(fake_sleeper: FakeSleeperAPI) -> None:
+    body = {"league": LEAGUE, "candidates": [{"playerId": "9005", "round": 9}]}
+    with _api(fake_sleeper) as api:
+        assert api.post("/api/v1/keepers", json=body).status_code == 200
+        turns = api.app.state.keeper_turns  # type: ignore[attr-defined]
+        assert isinstance(turns, Turns)
+        assert turns._per_account == 3 == keepers_api.KEEPER_WAITING
+
+
+def test_keeper_turns_are_shared_between_accounts(
+    fake_sleeper: FakeSleeperAPI,
+) -> None:
+    """One account has three running or waiting; a fourth is refused and another
+    account's runs in turn."""
+
+    async def scenario() -> tuple[list[str], list[str]]:
+        turns = Turns(at_once=2, per_account=keepers_api.KEEPER_WAITING)
+        order: list[str] = []
+
+        def work(name: str) -> str:
+            import time
+
+            time.sleep(0.05)
+            order.append(name)
+            return name
+
+        mine = [asyncio.create_task(turns.run("a", work, f"a{n}")) for n in range(3)]
+        await asyncio.sleep(0)
+        refused = []
+        try:
+            await turns.run("a", work, "a-extra")
+        except TooManyWaiting:
+            refused.append("a-extra")
+        other = await turns.run("b", work, "b0")
+        await asyncio.gather(*mine)
+        return order, [other, *refused]
+
+    order, answered = asyncio.run(scenario())
+    assert answered == ["b0", "a-extra"]
+    assert order.index("b0") < order.index("a2")
 
 
 LEAGUE_ID = "1180000000000000001"

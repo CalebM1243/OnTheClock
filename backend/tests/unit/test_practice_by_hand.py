@@ -285,7 +285,7 @@ def test_settings_that_cant_be_entered_by_hand_are_refused() -> None:
 
 
 async def test_by_hand_needs_your_place_in_the_first_round() -> None:
-    with pytest.raises(PracticeError, match="which place"):
+    with pytest.raises(PracticeError, match="Choose your draft spot first"):
         await drafts().create(
             PracticeSettings(teams=4, bench=6, mode="byHand"), owner=None, client="c"
         )
@@ -307,7 +307,7 @@ async def test_a_practice_draft_never_ends_a_by_hand_draft() -> None:
 async def test_a_practice_draft_is_refused_when_only_by_hand_drafts_would_make_room() -> None:
     held = drafts(limits=PracticeLimits(per_client=1))
     mine = await hand(held)
-    with pytest.raises(PracticeError, match="by hand is still open"):
+    with pytest.raises(PracticeError, match="entering another draft by hand"):
         await held.create(PracticeSettings(teams=4, bench=6, slot=2), owner=None, client="c")
     assert held.get(mine.draft_id) is mine
 
@@ -327,13 +327,15 @@ async def test_a_new_by_hand_draft_replaces_a_practice_draft_first_then_the_olde
     assert held.get(h3.draft_id) is h3
 
 
-async def test_other_drafts_cant_undo() -> None:
-    practice = await drafts().create(
-        PracticeSettings(teams=4, bench=6, slot=2), owner=None, client="c"
+async def test_an_auction_cant_undo() -> None:
+    auction = await drafts().create(
+        PracticeSettings(teams=4, bench=6, slot=2, draft_type="auction"),
+        owner=None,
+        client="c",
     )
-    with pytest.raises(PracticeError, match="by hand"):
-        await practice.undo()
-    assert not (await practice.view()).by_hand
+    with pytest.raises(PracticeError, match="auction"):
+        await auction.undo()
+    assert not (await auction.view()).can_undo
 
 
 # ------------------------------------------------------ a recorded 12-team draft

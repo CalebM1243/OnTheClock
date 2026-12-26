@@ -1,6 +1,6 @@
 /** The rewind page's styles, over the stats and league pages' frame, cards and forms. */
 export const REWIND_CSS = `
-.otw-start { display: grid; gap: var(--ot-space-5); align-items: center; } .otw-start > p { margin: 0; color: var(--ot-text-2); }
+.otw-start { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ot-space-5); align-items: center; } .otw-start > p { margin: 0; color: var(--ot-text-2); }
 .otw-form { display: flex; flex-direction: column; align-items: flex-start; gap: var(--ot-space-3); margin: 0; } .otw-form label { width: 100%; max-width: 420px; }
 @media (min-width: 760px) { .otw-start:has(.otw-art) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); padding: var(--ot-space-6); } }
 /* The drawing: your picks and the advice's in two columns, brighter where they part. */
@@ -17,7 +17,7 @@ export const REWIND_CSS = `
 .otw-back { align-self: flex-start; min-height: 44px; padding: 0 var(--ot-space-3); border-radius: var(--ot-radius-md); border: 1px solid var(--ot-line); background: transparent; color: var(--ot-text-2); font: inherit; font-size: var(--ot-text-sm); cursor: pointer; }
 .ots-card h2.otw-kicker { margin: 0 0 var(--ot-space-3); font: 700 var(--ot-text-lg)/1.2 var(--ot-font-head); color: var(--ot-text); }
 .otw-lineups { display: flex; flex-wrap: wrap; margin: 0 0 var(--ot-space-4); }
-.otw-lineups button { min-width: 0; font-size: var(--ot-text-sm); }
+.otw-lineups button { min-width: 0; font-size: var(--ot-text-sm); white-space: normal; }
 .otw-headline { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px var(--ot-space-3); margin: 0 0 var(--ot-space-4); color: var(--ot-text-2); }
 .otw-big { font: 700 var(--ot-text-hero)/.9 var(--ot-font-head); font-variant-numeric: tabular-nums; color: var(--ot-text); }
 .otw-summary { background: linear-gradient(150deg, color-mix(in srgb, var(--ot-accent) 20%, var(--ot-surface)), var(--ot-surface) 58%); box-shadow: var(--ot-lead-shadow); }
@@ -40,8 +40,8 @@ export const REWIND_CSS = `
 .otw-strip-read { margin: var(--ot-space-2) 0 0; min-height: 2.6em; color: var(--ot-text-2); font-size: var(--ot-text-xs); line-height: 1.4; }
 .otw-fold { margin-top: var(--ot-space-3); }
 .otw-fold > summary { color: var(--ot-muted); font-size: var(--ot-text-xs); letter-spacing: .04em; }
-.otw-notes { margin: var(--ot-space-2) 0 0; padding-left: 18px; color: var(--ot-muted); font-size: var(--ot-text-sm); display: flex; flex-direction: column; gap: 4px; }
-.otw-hint { color: var(--ot-muted); font-size: var(--ot-text-sm); }
+.otw-notes { margin: var(--ot-space-2) 0 0; padding-left: 18px; color: var(--ot-muted); font-size: var(--ot-text-base); display: flex; flex-direction: column; gap: 4px; }
+.otw-hint { color: var(--ot-muted); font-size: var(--ot-text-base); }
 .otw-picks { list-style: none; margin: var(--ot-space-3) 0 0; padding: 0; display: flex; flex-direction: column; }
 .otw-pick { padding: var(--ot-space-3) 0; border-bottom: 1px solid var(--ot-line); display: grid; grid-template-columns: 150px 1fr; gap: var(--ot-space-2) var(--ot-space-4); align-items: start; }
 .otw-sides { display: grid; gap: var(--ot-space-2) var(--ot-space-5); } @media (min-width: 900px) { .otw-sides { grid-template-columns: 1fr 1fr; } }

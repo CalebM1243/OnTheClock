@@ -37,6 +37,9 @@ export interface PresenceDeps {
   readonly token: string;
   readonly setTimeout: (callback: () => void, ms: number) => unknown;
   readonly clearTimeout: (handle: unknown) => void;
+  /** Who to ask about a refused key, on a page; the extension's own words otherwise
+   * (they change with the rest of its text, after 29 December). */
+  readonly askForKey?: string;
 }
 
 export function isPresence(value: unknown): value is Presence {
@@ -68,9 +71,12 @@ export function readSaid(value: unknown): TeamPresence[] | null {
   return out;
 }
 
-function problemFor(status: number): string {
+function problemFor(
+  status: number,
+  askForKey = "ask the person who invited you for a new one",
+): string {
   if (status === 401 || status === 403)
-    return "We couldn't accept your access key or sign-in. Check you copied all of the key (it starts with otc_), or ask the person who invited you for a new one.";
+    return `We couldn't accept your access key or sign-in. Check you copied all of the key (it starts with otc_), or ${askForKey}.`;
   if (status === 404) return "We aren't following this draft or team right now.";
   if (status === 429) return BUSY;
   return errorText(status);
@@ -96,7 +102,7 @@ export async function sayPresence(
       signal: controller.signal,
     });
     if (!reply.ok && (await hostAnswered(reply))) return { ok: false, detail: SERVER_OFF };
-    if (!reply.ok) return { ok: false, detail: problemFor(reply.status) };
+    if (!reply.ok) return { ok: false, detail: problemFor(reply.status, deps.askForKey) };
     const teams = readSaid(await reply.json());
     if (teams === null) return { ok: false, detail: BAD_ANSWER };
     return { ok: true, teams };

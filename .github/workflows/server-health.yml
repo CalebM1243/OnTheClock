@@ -19,6 +19,11 @@ on:
   schedule:
     - cron: "7,22,37,52 * * * *"
   workflow_dispatch:
+    inputs:
+      test:
+        description: "Send a test alarm (opens an issue; the next check closes it)"
+        type: boolean
+        default: false
   workflow_run:
     workflows: [deploy]
     types: [completed]
@@ -71,6 +76,14 @@ jobs:
           # once that is set (issue #225, docs/MONITORING.md). Empty: details are public.
           OTC_STATUS_TOKEN: ${{ secrets.OTC_STATUS_TOKEN }}
         run: python3 deploy/server_alert.py health "$OTC_URL"
+      - name: Send a test alarm
+        # After the check, so it is the next check that closes it.
+        if: github.event_name == 'workflow_dispatch' && inputs.test
+        timeout-minutes: 2
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: python3 deploy/server_alert.py test "$RUN_URL"
 
   next:
     name: "monitor: start the next check after the wait timer"

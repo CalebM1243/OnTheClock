@@ -342,9 +342,11 @@ def test_sleeper_failing_is_not_an_error(store: PushStore) -> None:
 
 def test_espn_lists_only_this_seasons_leagues(store: PushStore) -> None:
     kept = [
-        SimpleNamespace(league_id="1", season=2026, upload=b"x"),
-        SimpleNamespace(league_id="2", season=2027, upload=b"x"),
-        SimpleNamespace(league_id="3", season=2027, upload=b""),
+        SimpleNamespace(league_id="1", season=2026, upload=b"x", shape=None),
+        SimpleNamespace(league_id="2", season=2027, upload=b"x", shape=None),
+        SimpleNamespace(
+            league_id="3", season=2027, upload=b"", shape=SimpleNamespace(name="Home\nLeague")
+        ),
     ]
 
     async def espn(account: int) -> list[Any]:
@@ -353,6 +355,7 @@ def test_espn_lists_only_this_seasons_leagues(store: PushStore) -> None:
     finder = AppFinder(SimpleNamespace(client=None), espn)  # type: ignore[arg-type]
     found = asyncio.run(finder.espn(1)) or []
     assert [(x.league_id, x.ready) for x in found] == [("2", True), ("3", False)]
+    assert [x.title for x in found] == ["", "Home League"]
 
 
 def test_refresh_takes_the_username_from_a_league_ticked_by_hand(store: PushStore) -> None:
@@ -489,7 +492,16 @@ def test_a_league_turned_off_on_the_tab_stays_off_and_back_on(
     client.post(f"{ALERTS}/all", json={"on": True, "username": "jo_s"}, headers=jake)
     league = {"platform": "sleeper", "leagueId": "11", "username": "jo_s", "on": False}
     assert client.post(f"{ALERTS}/leagues", json=league, headers=jake).json()["leagues"] == [
-        {"platform": "sleeper", "leagueId": "12", "waivers": False, "found": True}
+        {
+            "platform": "sleeper",
+            "leagueId": "12",
+            "waivers": False,
+            "found": True,
+            "recap": False,
+            "kickoff": True,
+            "muted": False,
+            "name": "League 12",
+        }
     ]
     # Opening the card later (and the daily look) don't bring it back.
     store = client.app.state.alerts.store  # type: ignore[attr-defined]
@@ -762,7 +774,7 @@ def test_the_signing_key_reset_clears_the_settings_too(store: PushStore) -> None
     store.signing_key()
     with store._writing() as db:
         db.execute("UPDATE server SET data = ? WHERE name = 'vapid'", (b"not sealed at all",))
-    store.signing_key()  # can't be opened: a new key, and what was kept under it is dropped
+    store.drop_unreadable()  # a new key, and what was kept under the old one is dropped
     assert store._db.execute("SELECT COUNT(*) FROM account_alerts").fetchone()[0] == 0
 
 

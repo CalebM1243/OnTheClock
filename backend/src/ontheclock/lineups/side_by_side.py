@@ -66,7 +66,10 @@ def _side(roster: _Roster, team: LineupTeam, best_ball: LineupWeek | None) -> Si
         by_seat = [p for _, p in roster.seating(current)]
     else:
         current, placed, _ = _set_lineup(roster, team, team.starters)
-        by_seat = [None if p == EMPTY else p for p in placed]
+        # ESPN sends the other team's starters without their seats, and may let one play
+        # where his listed position doesn't fit: he takes a seat left empty.
+        unseated = iter([p for p in current if p not in placed])
+        by_seat = [next(unseated, None) if p == EMPTY else p for p in placed]
     live = roster.week.live
     counted = live is not None and live.scores and bool(live.started or live.share)
     starting = {*current, *by_seat}

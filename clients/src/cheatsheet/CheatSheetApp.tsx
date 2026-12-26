@@ -43,18 +43,15 @@ import { SettingsForm } from "./SettingsForm";
 import { roundPick } from "../core/round-pick";
 import { drafted } from "../core/drafted";
 import { NO_ROOKIES } from "../core/no-rookies";
+import { useHeadingOnNew } from "../site/AgainButton";
 import { PageHeader } from "../site/PageHeader";
-import { KeyForm } from "../site/KeyForm";
+import { KeyForm, SignInRanOut } from "../site/KeyForm";
 import { About } from "../site/About";
+import { DraftsOnly } from "../site/DraftsOnly";
 import { LeagueBar, type LeagueBarProps } from "../site/LeagueBar";
 import { namedLeague } from "../site/named-league";
-import {
-  loadSetup,
-  saveSetup,
-  sheetSettings,
-  type LeagueSetup,
-  type RookieDraft,
-} from "../site/league-setup";
+import { saveSetup, sheetSettings, type LeagueSetup, type RookieDraft } from "../site/league-setup";
+import { loadSetupWithLeague } from "../site/league-link";
 import { leagueKey, loadReady, printedFor, rememberPrinted, type Printed } from "../site/ready";
 import { kindKnown, rememberKind, sourceIsDynasty } from "../site/league-kind";
 import { ThisSeasonOnly } from "../site/ThisSeasonOnly";
@@ -80,6 +77,8 @@ interface Made {
   readonly for?: { readonly key: string; readonly printed: Printed };
   /** The sheet is for a rookie draft: rookies only, its rounds and the person's picks. */
   readonly rookie?: RookieDraft;
+  /** The league's starting spots for defenders, which the sheet has no rounds for. */
+  readonly defenders?: number;
 }
 
 type Step =
@@ -142,8 +141,11 @@ export function CheatSheetApp(props: CheatSheetProps): JSX.Element {
   const [text, setText] = useState(() => loadRemembered(storage).draftId ?? "");
   const [step, setStep] = useState<Step>({ kind: "idle" });
   const [mode, setMode] = useState<Mode>("settings");
-  const [setup, setSetup] = useState<LeagueSetup>(() => loadSetup(storage));
+  // With no league saved by a prep page yet, the League page's league stands in, as on the
+  // Board, Scouting and Practice: every prep page starts from the same league.
+  const [setup, setSetup] = useState<LeagueSetup>(() => loadSetupWithLeague(storage));
   const tags = useTags(props.loadTags, token);
+  useHeadingOnNew(step.kind === "sheet");
   const dynasty = useDynastyLeague(props, token, setup.source);
   const changeSetup = (next: LeagueSetup): void => {
     // Kept as typed (a lineup with no starters says so and can't be sent); what is saved
@@ -154,7 +156,7 @@ export function CheatSheetApp(props: CheatSheetProps): JSX.Element {
   const server = (): Server => serverOf(props, token);
   const keep = (key: string): void => {
     saveRemembered(storage, { ...loadRemembered(storage), token: key });
-    setSetup(loadSetup(storage));
+    setSetup(loadSetupWithLeague(storage));
     setToken(key);
     setStep({ kind: "idle" });
   };
@@ -245,6 +247,7 @@ function madeFrom(
   const spotNotKnown = setup.slot === 0 && !setup.auction && rookie === undefined;
   const base = {
     ...(rookie === undefined ? {} : { rookie }),
+    ...(rookie === undefined && setup.defenders > 0 ? { defenders: setup.defenders } : {}),
     sheet,
     slot: settings.slot,
     spotNotKnown,
@@ -351,7 +354,11 @@ function StepView(props: StepProps): JSX.Element {
 function SheetSource(props: StepProps): JSX.Element {
   const { setup, mode } = props;
   const chosen = setup.source.kind !== "typed" && setup.settingsRead;
-  const modes = <ModeSwitch mode={mode} onMode={props.onMode} />;
+  // A Yahoo league's sheet is made from its settings: no Sleeper draft is offered.
+  const modes =
+    setup.source.kind === "yahoo" && mode === "settings" ? null : (
+      <ModeSwitch mode={mode} onMode={props.onMode} />
+    );
   const bar = (
     <LeagueBar setup={setup} onChange={props.onSetup} storage={props.storage} {...props.bar} />
   );
@@ -360,11 +367,12 @@ function SheetSource(props: StepProps): JSX.Element {
       <>
         {!chosen && modes}
         {bar}
+        <DraftsOnly setup={setup} storage={props.storage} />
         <SettingsForm
           setup={setup}
           onSetup={props.onSetup}
           onMake={props.onSettings}
-          {...(chosen ? { folded: modes } : {})}
+          {...(chosen && modes !== null ? { folded: modes } : {})}
         />
       </>
     );
@@ -429,7 +437,14 @@ function Progress(props: StepProps): JSX.Element | null {
   if (step.kind === "problem") {
     return <Problem what="the cheat sheet" message={step.message} />;
   }
-  if (step.kind === "needs-key") return <KeyForm wrongKey={step.wrongKey} onKey={props.onKey} />;
+  if (step.kind === "needs-key") {
+    return (
+      <>
+        <SignInRanOut />
+        <KeyForm wrongKey={step.wrongKey} onKey={props.onKey} />
+      </>
+    );
+  }
   if (step.kind === "teams") {
     return (
       <TeamPicker
@@ -735,22 +750,40 @@ export function sheetTitle(made: Made): string {
   return noSpot ? name : `${name}, pick ${made.slot}`;
 }
 
-/** An auction's money. */
-const moneyWords = (auction: { readonly budgetLeft: number; readonly maxBid: number }): string =>
-  `, $${auction.budgetLeft} to spend, no bid above $${auction.maxBid}`;
+/** An auction's money. What is kept for defenders was taken off before the server priced
+ * the sheet, so it is added back to say what there is to spend. */
+function moneyWords(
+  auction: { readonly budgetLeft: number; readonly maxBid: number },
+  defenders: number,
+): string {
+  const kept = defenders > 0 ? `, $${defenders} of it kept for your defenders` : "";
+  return `, $${auction.budgetLeft + defenders} to spend${kept}, no bid above $${auction.maxBid}`;
+}
 
-/** The draft in one line. */
+/** The draft in one line, and what the sheet leaves to the reader: both printed. */
 function SheetFacts({ made }: { readonly made: Made }): JSX.Element {
   const { snapshot, advice: served } = made.sheet;
   const { teams, rounds, draftType } = snapshot.context.settings;
   const auction = served.advice.auction;
-  const { rookie } = made;
+  const { rookie, defenders = 0 } = made;
+  const all = (rookie?.rounds ?? rounds) + defenders;
   return (
-    <p>
-      {teams} teams, {rookie?.rounds ?? rounds} rounds,{" "}
-      {rookie === undefined ? draftType : "rookies only"}
-      {auction !== null && moneyWords(auction)}
-    </p>
+    <>
+      <p>
+        {teams} teams, {all} rounds
+        {defenders > 0 && `: ${rounds} here, ${defenders} for your defenders`},{" "}
+        {rookie === undefined ? draftType : "rookies only"}
+        {auction !== null && moneyWords(auction, defenders)}
+      </p>
+      {defenders > 0 && (
+        <p>
+          Pick your {defenders === 1 ? "defender" : `${defenders} defenders`} yourself.{" "}
+          {auction === null
+            ? "Others start taking them in the middle rounds, so players last longer than this sheet says."
+            : `This sheet keeps $${defenders} for them${defenders === 1 ? "" : ", $1 each"}.`}
+        </p>
+      )}
+    </>
   );
 }
 

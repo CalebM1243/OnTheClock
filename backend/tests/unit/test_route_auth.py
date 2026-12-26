@@ -23,6 +23,7 @@ from pydantic import SecretStr
 from starlette.routing import BaseRoute, Mount, Route
 from starlette.websockets import WebSocketDisconnect
 
+from ontheclock.api.search import PAGES
 from ontheclock.config import Settings
 from ontheclock.main import create_app
 
@@ -32,9 +33,17 @@ from ontheclock.main import create_app
 PUBLIC: dict[tuple[str, str], str] = {
     ("GET", "/"): "redirects to the dashboard",
     ("GET", "/robots.txt"): "tells search engines which pages to list",
+    ("GET", "/sitemap.xml"): "the public pages, for search engines; only while listed",
+    **{
+        ("GET", page.path): "a public page, served with its full address in its head"
+        for page in PAGES
+    },
     ("GET", "/healthz"): "liveness; details only with the status token (#225)",
+    ("GET", "/favicon.ico"): "the app's own icon, a public file (#1166)",
     ("GET", "/auth/google/start"): "starts Sign in with Google",
     ("GET", "/auth/google/callback"): "Google sends the person back here",
+    ("GET", "/auth/yahoo/callback"): "Yahoo sends the person back here; needs the one-use "
+    "state and the cookie of the browser that left",
     ("POST", "/auth/extension/token"): "trades a one-time sign-in code for a key",
     ("GET", "/auth/me"): "says whether this browser is signed in (no data otherwise)",
     ("POST", "/auth/signout"): "ends this browser's own session",
@@ -50,6 +59,23 @@ PUBLIC: dict[tuple[str, str], str] = {
     ("POST", "/oauth/revoke"): "ends a connection only for the token it is sent",
     ("GET", "/oauth/connections"): "needs a browser session (answers 401 without one)",
     ("POST", "/oauth/disconnect"): "needs a browser session, this site's origin and a token",
+    ("GET", "/admin/usage"): "redirects to sign-in; the page needs an operator session",
+    ("GET", "/api/v1/handcuffs"): "each NFL team's first two running backs, from public "
+    "depth charts, for the public handcuffs page; no account or league in it (#1378)",
+    ("GET", "/admin/problems"): "redirects to sign-in; the page needs an operator session",
+    ("POST", "/admin/problems/handled"): "redirects to sign-in; needs an operator session",
+    ("POST", "/admin/problems/reopen"): "redirects to sign-in; needs an operator session",
+    ("POST", "/admin/problems/delete"): "redirects to sign-in; needs an operator session",
+    ("POST", "/api/v1/page-errors"): "a page that broke, maybe for someone signed out: same "
+    "origin or a right key, 1 kB, fixed lists only, limits per address and day (#1345)",
+    ("GET", "/api/v1/problems/about"): "the server's version and whether reports are on, "
+    "for the report page (nothing else)",
+    ("POST", "/api/v1/problems"): "a report from someone who may be signed out: same origin "
+    "only, 12 kB, every field checked, limits per account, address and day (#1162)",
+    ("GET", "/api/v1/try"): "the try-draft's saved first board, for people without an "
+    "account; behind the switch try_draft, off by default (#1185)",
+    ("GET", "/api/v1/try/{pack}/{path}"): "one saved board or ending of the try-draft, "
+    "behind the same switch (#1185)",
 }
 # Not an API route (the MCP app answers it itself): it must refuse a caller with no token.
 MCP_PATH = "/mcp"
@@ -69,7 +95,9 @@ def every_feature(tmp_path: Path) -> Settings:
     models.mkdir()
     dashboard = tmp_path / "dashboard"
     dashboard.mkdir()
-    (dashboard / "index.html").write_text("<!doctype html><title>dashboard</title>")
+    for page in PAGES:
+        (dashboard / page.file).parent.mkdir(exist_ok=True)
+        (dashboard / page.file).write_text("<!doctype html><title>dashboard</title>")
     return Settings(
         environment="test",
         api_token=SecretStr("s3cret-token"),
@@ -80,6 +108,7 @@ def every_feature(tmp_path: Path) -> Settings:
         google_client_id="client-id",
         google_client_secret=SecretStr("client-secret"),
         public_url="https://example.test",
+        search_listing=True,
         admin_emails="boss@example.com",
         client_ip_header="X-Real-IP",
         data_key=SecretStr("k" * 44),
@@ -134,6 +163,7 @@ SAMPLES = (
     "someone",
     "sleeper",
     "sleeper:4046",
+    "471000006288",
     "2025",
     "0" * 64,
 )

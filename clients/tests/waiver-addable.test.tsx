@@ -5,7 +5,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { WaiverAdvice, WaiverMove, WaiverPlayer } from "../src/core/api.gen";
 import { PicturesFrom } from "../src/league/pics";
 import { howToAdd } from "../src/league/move-row";
-import { AdviceView, lookAgainText } from "../src/league/Waivers";
+import { AdviceView } from "../src/league/Waivers";
+import { lookAgainText } from "../src/league/waiver-words";
 
 afterEach(cleanup);
 

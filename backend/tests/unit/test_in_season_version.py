@@ -369,7 +369,11 @@ def test_the_second_step_is_judged_only_after_a_pass() -> None:
     text = report.text(passed, own_numbers=False, sealed=True)
     assert "VERDICT: PASS. So the docs may say" in text
     assert "second step, the version minus the plain Sunday look" in text
-    assert "lower floor and the forecast held too" in text
+    assert (
+        "VERDICT: PASS: the lower floor and the forecast together held (the forecast alone is not"
+        " judged)"
+    ) in text
+    assert "held too" not in text
     assert "file an issue" in text
     assert "sealed leagues" in text
     assert "dummy: " in text
@@ -387,6 +391,105 @@ def test_the_second_step_is_judged_only_after_a_pass() -> None:
     assert "the version stays on until 2027's check" in report.text(
         wide, own_numbers=False, sealed=False
     )
+
+
+def test_what_the_forecast_adds_is_printed_whatever_the_verdict() -> None:
+    """Issue #1845: reported only; the steps and the dummy read the arms they read before."""
+    line = "   the version minus the same without the forecast: "
+    for gains in (
+        {lg.VERSION: 3.0, lg.SUN: 2.0, lg.NO_FORECAST: 2.5},  # passes
+        {lg.VERSION: 0.0, lg.SUN: 2.0, lg.NO_FORECAST: -0.5, lg.DUMMY: -4.0},  # misses
+        {lg.VERSION: 3.0, lg.DUMMY: 3.0, lg.NO_FORECAST: 2.5},  # void
+    ):
+        for own in (False, True):
+            text = report.text(_made_rows(gains, noise=0.0), own_numbers=own, sealed=True)
+            assert text.splitlines()[-1].startswith(line + "+0.50 ")
+            assert text.count("without the forecast") == 1
+    # the arm decides nothing: the verdict is the same whatever it scores
+    base = {lg.VERSION: 3.0, lg.SUN: 2.0}
+    texts = [
+        report.text(
+            _made_rows(base | {lg.NO_FORECAST: g}, noise=0.0), own_numbers=False, sealed=True
+        )
+        for g in (-50.0, 50.0)
+    ]
+    assert texts[0].splitlines()[:-1] == texts[1].splitlines()[:-1]
+    found = [
+        report.judge(report.seats(_made_rows(base | {lg.NO_FORECAST: g})), own_numbers=False)
+        for g in (-50.0, 50.0)
+    ]
+    for step in ("first", "second", "dummy"):
+        one, other = getattr(found[0], step), getattr(found[1], step)
+        assert (one.value, one.low, one.high) == pytest.approx((other.value, other.low, other.high))
+    assert found[0].passed is found[1].passed
+    # rows saved before the arm existed still make a report
+    old = _made_rows(base, 3)
+    for row in old:
+        for saved in ("arms", "starts", "moves"):
+            del row["seats"][0][saved][lg.NO_FORECAST]
+    assert (line + "not given") in report.text(old, own_numbers=False, sealed=False)
+
+
+def test_the_reported_only_arm_moves_no_other_line_of_the_report() -> None:
+    """The ranges count each start above an average start at the position, over every arm.
+    So one more arm would shift every range a little (seen on 2025 leagues: the second
+    step's low end +0.33 became +0.31). It is left out of all lines but its own."""
+    gains = {lg.VERSION: 3.0, lg.SUN: 2.0, lg.OWN: 1.0, lg.REAL: 1.0, lg.DUMMY: -2.0}
+
+    def made() -> list[dict[str, Any]]:
+        found = _made_rows(gains, noise=1.0)
+        for n, row in enumerate(found):  # the version starts another player than the rest
+            seat = row["seats"][0]
+            seat["arms"][lg.VERSION] = {f"v{n}": seat["arms"][lg.VERSION][f"p{n}"]}
+            seat["starts"][lg.VERSION] = {f"v{n}": 10}
+            seat["positions"][f"v{n}"] = "RB"
+        return found
+
+    without = made()
+    for row in without:
+        for saved in ("arms", "starts", "moves"):
+            del row["seats"][0][saved][lg.NO_FORECAST]
+    with_arm = made()
+    for n, row in enumerate(with_arm):
+        seat = row["seats"][0]
+        # in every other league the arm starts a far weaker player of its own
+        if n % 2:
+            seat["arms"][lg.NO_FORECAST] = {f"only{n}": 20.0 + n}
+            seat["starts"][lg.NO_FORECAST] = {f"only{n}": 10}
+            seat["positions"] = {f"only{n}": "RB", **seat["positions"]}
+    before = report.text(without, own_numbers=False, sealed=False).splitlines()
+    after = report.text(with_arm, own_numbers=False, sealed=False).splitlines()
+    assert before[-1].endswith("without the forecast: not given")
+    assert "without the forecast: " in after[-1]
+    assert "not given" not in after[-1]
+    assert before[:-1] == after[:-1]
+    for own in (False, True):
+        one = report.judge(report.seats(without), own_numbers=own)
+        other = report.judge(report.seats(with_arm, leave_out=lg.NO_FORECAST), own_numbers=own)
+        assert one == other
+    # all seats and their other arms are still there
+    kept = report.seats(with_arm, leave_out=lg.NO_FORECAST)
+    assert len(kept.results) == len(with_arm)
+    assert all(lg.NO_FORECAST not in r.seasons for r in kept.results)
+    assert all(not any(p.startswith("only") for p in r.positions) for r in kept.results)
+    assert any(p.startswith("only") for r in report.seats(with_arm).results for p in r.positions)
+
+
+def test_the_no_forecast_arm_is_the_version_on_wednesdays_plain_numbers(
+    season: lg.Season, rows: dict[str, Any]
+) -> None:
+    found = lg.Scorings(season)(made.league())
+    by_name = {v.name: v for v in lg.versions(found, season)}
+    names = [v.name for v in lg.versions(found, season)]
+    assert names[-1] == lg.NO_FORECAST  # last, so the arms before it are replayed as before
+    assert lg.ARMS[-1] == lg.NO_FORECAST
+    arm, version, plain = by_name[lg.NO_FORECAST], by_name[lg.VERSION], by_name[lg.SUN]
+    assert arm.helper == version.helper == lg.NEW
+    assert arm.wed is plain.wed is found.wed  # no forecast
+    assert arm.sun is version.sun is found.sun
+    for seat in rows["seats"]:
+        assert lg.NO_FORECAST in seat["arms"]
+        assert lg.NO_FORECAST in seat["moves"]
 
 
 def test_a_failed_leak_check_judges_the_version_without_sleepers_number() -> None:
@@ -454,9 +557,9 @@ def _estimate(low: float = 1.0, high: float = 2.0) -> rg.Estimate:
         ({"first": (0.31, 3.0)}, "VERDICT: PASS. So", "NOT SHOWN"),
         ({"first": (-1.0, 1.6)}, "the version stays on", "below +1.6"),
         ({"first": (-1.0, 1.59)}, "below +1.6", "the version stays on"),
-        ({"second": (0.0, 3.0)}, "not shown, and nothing changes", "forecast held too"),
-        ({"second": (0.1, 3.0)}, "not shown, and nothing changes", "forecast held too"),
-        ({"second": (0.11, 3.0)}, "forecast held too", "nothing changes"),
+        ({"second": (0.0, 3.0)}, "not shown, and nothing changes", "together held"),
+        ({"second": (0.1, 3.0)}, "not shown, and nothing changes", "together held"),
+        ({"second": (0.11, 3.0)}, "forecast together held", "nothing changes"),
         ({"real": (0.0, 3.0)}, "minus the real manager", "file an issue"),
         ({"real": (0.3, 3.0)}, "minus the real manager", "file an issue"),
         ({"real": (0.31, 3.0)}, "above +0.3: file an issue", "VOID"),

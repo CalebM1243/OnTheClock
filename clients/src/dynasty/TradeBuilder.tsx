@@ -63,6 +63,8 @@ export function TradeBuilder(props: TradeBuilderProps): JSX.Element {
       })
       .finally(() => setBusy(false));
   };
+  // Any change to the sides clears the answer, so these are the picks it was about.
+  const laterPicks = sides.some((side) => side.picks.some((p) => p.season > props.thisYear));
   const empty = sides.every((s) => s.players.length + s.picks.length === 0);
   const { onInTrade } = props;
   useEffect(() => onInTrade?.(!empty), [empty]);
@@ -84,7 +86,7 @@ export function TradeBuilder(props: TradeBuilderProps): JSX.Element {
       <button type="button" class="otdy-check" disabled={empty || busy} onClick={check}>
         {busy ? "Checking…" : "Check the trade"}
       </button>
-      {checked === null ? null : <Verdict checked={checked} />}
+      {checked === null ? null : <Verdict checked={checked} laterPicks={laterPicks} />}
     </div>
   );
 }
@@ -332,7 +334,7 @@ export function pickValue(values: DynastyTradeValues, pick: PickChoice): number 
   return row?.value ?? 0;
 }
 
-function Verdict(props: { readonly checked: Checked }): JSX.Element {
+function Verdict(props: { readonly checked: Checked; readonly laterPicks: boolean }): JSX.Element {
   const { checked } = props;
   if (checked.kind !== "ok")
     return (
@@ -346,7 +348,7 @@ function Verdict(props: { readonly checked: Checked }): JSX.Element {
     <div class="otdy-verdict" role="status">
       <p class="otdy-headline">{headline(checked.trade)}</p>
       <TradeBars trade={checked.trade} />
-      <p class="ots-meaning">{detail(checked.trade)}</p>
+      <p class="ots-meaning">{detail(checked.trade, props.laterPicks)}</p>
     </div>
   );
 }
@@ -384,7 +386,8 @@ export function headline(trade: DynastyTradeOut): string {
     : `You give more, by ${pct}%. ${totals}`;
 }
 
-export function detail(trade: DynastyTradeOut): string {
+/** `laterPicks`: the trade holds a pick of a later season than the next rookie draft. */
+export function detail(trade: DynastyTradeOut, laterPicks?: boolean): string {
   const parts: string[] = [];
   if (trade.favored === null)
     parts.push(
@@ -398,6 +401,12 @@ export function detail(trade: DynastyTradeOut): string {
     );
   if (trade.unknown.length > 0)
     parts.push(`${trade.unknown.length} player(s) aren't on the dynasty list and count 0.`);
-  parts.push("Picks are valued without a discount for being a year or two away.");
+  // Measured on real trades (docs/DYNASTY_TRADES.md, "Real trades"): superflex only.
+  parts.push(
+    laterPicks && trade.format === "sf"
+      ? "Later years' picks aren't marked down here. Superflex managers usually pay about " +
+          "a sixth less for them."
+      : "Picks are valued without a discount for being a year or two away.",
+  );
   return parts.join(" ");
 }

@@ -5,6 +5,8 @@ import { demoMessages, type DemoOptions } from "../src/demo/scenario";
 /** A clock and timers the test moves by hand. */
 export class FakeTimers implements Timers {
   time = 0;
+  /** How long the phone slept: the wall clock went on, these timers did not. */
+  asleep = 0;
   private next = 1;
   private readonly pending = new Map<number, { at: number; callback: () => void }>();
 
@@ -20,6 +22,10 @@ export class FakeTimers implements Timers {
 
   now(): number {
     return this.time;
+  }
+
+  wall(): number {
+    return this.time + this.asleep;
   }
 
   get waiting(): number {

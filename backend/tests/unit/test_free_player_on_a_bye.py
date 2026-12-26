@@ -106,7 +106,7 @@ def test_an_espn_free_agent_on_a_bye_is_offered_from_next_week() -> None:
     byes = {"DET": 4}
     [move] = espn_advice(snapshot, datetime(2027, 9, 29, 12, tzinfo=UTC), byes=byes).moves
     assert (move.add.player_id, move.from_next_week) == ("9", True)
-    assert evening_line(_move(move, {})).endswith("over the next weeks, from next week).")
+    assert evening_line(_move(move, {})).endswith("over the next 4 weeks, from next week).")
 
 
 def _free(team: str | None, bye: int | None) -> tuple[str, ...]:

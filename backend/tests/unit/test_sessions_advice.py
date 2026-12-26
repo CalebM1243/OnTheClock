@@ -12,7 +12,7 @@ import contextlib
 import json
 import logging
 import threading
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any, cast
@@ -139,6 +139,12 @@ class Clock:
 
 class Odds:
     """Stands in for the prediction service."""
+
+    def hold_while(self, busy: Callable[[], bool]) -> None:
+        pass
+
+    def wake(self) -> None:
+        pass
 
     def __init__(self) -> None:
         self.error: Exception | None = PredictionUnavailableError(

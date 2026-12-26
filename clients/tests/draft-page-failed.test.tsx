@@ -40,28 +40,42 @@ function open(props: Partial<AppProps>, storage = signedInBefore()) {
   );
 }
 
-const block = () => screen.queryByText("We couldn't load your draft.", { exact: false });
+const block = () => screen.queryByText("We couldn't load your draft", { exact: false });
 const retry = () => fireEvent.click(screen.getByRole("button", { name: "Try again" }));
 const offline = () => Promise.reject(new Error("offline"));
 
 describe("the Draft page that can't read", () => {
-  it("says so for the league's read, and reloads at 'Try again'", async () => {
-    const reload = vi.spyOn(window.location, "reload").mockImplementation(() => undefined);
-    open({
-      readLeague: (_id, _token, _user, onFail) => {
-        onFail?.();
-        return Promise.resolve(null);
-      },
+  it("says so for the league's read, and reads again at 'Try again'", async () => {
+    const readLeague = vi.fn((_id: string, _token: string, _user?: string, onFail?: () => void) => {
+      onFail?.();
+      return Promise.resolve(null);
     });
+    open({ readLeague });
     await waitFor(() => expect(block()).not.toBeNull());
+    const before = readLeague.mock.calls.length;
     retry();
-    expect(reload).toHaveBeenCalledOnce();
+    await waitFor(() => expect(readLeague.mock.calls.length).toBeGreaterThan(before));
   });
 
   it("says so for the sign-in check, with no key box", async () => {
     open({ loadAccount: offline });
     await waitFor(() => expect(block()).not.toBeNull());
     expect(screen.queryByLabelText("Access key", { exact: false })).toBeNull();
+  });
+
+  it("keeps the card's place, not the link box, until the sign-in check answers", async () => {
+    let answer: (account: Account) => void = () => undefined;
+    const loadAccount = () => new Promise<Account>((done) => (answer = done));
+    open({ loadAccount });
+    const box = () => screen.queryByLabelText("Draft link or number", { exact: false });
+    const folded = () => box()?.closest("details") !== null;
+    expect(box() === null || folded()).toBe(true);
+    answer(SIGNED_OUT);
+    await waitFor(() => expect(box() !== null && !folded()).toBe(true));
+    cleanup();
+    // Somebody new: the box is the page, and stays.
+    open({ loadAccount: () => new Promise(() => undefined) }, new Store());
+    expect(box() !== null && !folded()).toBe(true);
   });
 
   it("asks as before when nobody was here, or they are signed out", async () => {

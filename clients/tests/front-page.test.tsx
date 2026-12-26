@@ -1,9 +1,11 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { Front, FrontPage, signInWords } from "../src/dashboard/front/FrontPage";
+import { Front, FRONT_CSS, FrontPage, signInWords } from "../src/dashboard/front/FrontPage";
+import { BRAND_CSS } from "../src/site/Brand";
 import { SIGNED_IN_HINT, isStranger, noteSignedIn } from "../src/dashboard/front/stranger";
 import { signupOf, type AccountProbe } from "../src/site/account-probe";
+import { SITE_ACCOUNT, SITE_FOOTER, SITE_PAGES } from "../src/ui/SiteNav";
 
 afterEach(cleanup);
 
@@ -77,8 +79,9 @@ describe("who is a stranger", () => {
     const store = new Store();
     noteSignedIn(store, true);
     expect(isStranger(store, "")).toBe(false);
+    // A sign-in that ran out is not a stranger's browser: the page says it ended.
     noteSignedIn(store, false);
-    expect(isStranger(store, "")).toBe(true);
+    expect(isStranger(store, "")).toBe(false);
     store.fail = true;
     expect(() => noteSignedIn(store, true)).not.toThrow();
   });
@@ -94,7 +97,7 @@ describe("the sign-up words", () => {
 
   it("differ for open, invite only and full", () => {
     const words = (["open", "invite", "full"] as const).map(signInWords);
-    expect(new Set(words.map((w) => w.button)).size).toBe(3);
+    expect(new Set(words.map((w) => w.note)).size).toBe(3);
     expect(words[0]!.note).toContain("No invite needed");
     expect(words[1]!.note).toContain("invite only");
     expect(words[2]!.note).toContain("full");
@@ -106,13 +109,15 @@ describe("the sign-up words", () => {
     const buttons = screen.getAllByRole("link", { name: "Sign in with Google" });
     expect(buttons).toHaveLength(2);
     const button = buttons[0]!;
-    expect(button.getAttribute("href")).toBe("/auth/google/start?next=%2Fapp%2F");
+    expect(button.getAttribute("href")).toBe("/auth/google/start?next=%2Fapp%2Fleague%2F");
     cleanup();
     page(probe("invite"));
-    expect(screen.getAllByRole("link", { name: /invite only/ })).toHaveLength(2);
+    expect(document.body.textContent).toMatch(/invite only/i);
+    expect(screen.getAllByRole("link", { name: "Sign in with Google" })).toHaveLength(2);
     cleanup();
     page(probe("full"));
-    expect(screen.getAllByRole("link", { name: /full for new people/ })).toHaveLength(2);
+    expect(document.body.textContent).toMatch(/full for new people/i);
+    expect(screen.getAllByRole("link", { name: "Sign in with Google" })).toHaveLength(2);
   });
 });
 
@@ -228,17 +233,10 @@ describe("the front page", () => {
     const practice = screen.getByRole("link", { name: /Try a practice draft/ });
     expect(practice.getAttribute("href")).toBe("/auth/google/start?next=%2Fapp%2Fpractice%2F");
     expect(practice.textContent).toContain("after you sign in");
-    const nav = screen.getByRole("navigation", { name: "More about Handcuff" });
-    const links = [...nav.querySelectorAll("a")].map((a) => [
-      a.textContent,
-      a.getAttribute("href"),
-    ]);
-    expect(links).toEqual([
-      ["Guide", "guide/"],
-      ["Privacy", "privacy/"],
-      ["Terms", "terms/"],
-      ["Contact", "privacy/#contact"],
-    ]);
+    const foot = screen.getByRole("contentinfo", { name: "More Handcuff pages" });
+    const links = [...foot.querySelectorAll("a")];
+    expect(links.map((a) => a.textContent)).toEqual(SITE_FOOTER.map((item) => item.label));
+    expect(links.at(-1)?.getAttribute("href")).toBe("/app/problem/?from=front");
   });
 
   it("shows the phone note on a phone only", () => {
@@ -285,12 +283,14 @@ describe("the front page", () => {
   });
 
   it("says nothing about invites until the server has answered, and fills the same two lines after", () => {
-    expect(signInWords(null)).toEqual({ button: "Sign in with Google", note: "", underFree: "" });
+    expect(signInWords(null)).toEqual({ note: "", underFree: "" });
     page(null);
     expect(document.body.textContent).not.toMatch(/invite/i);
-    // The logo mark's colours come from style rules, not attributes, so the page drawn at
-    // build time (which keeps only the variables the rules read) paints it right.
-    expect(document.querySelector('.otf-mark [fill*="var("]')).toBeNull();
+    // The mark's colors are in the page's rules, not only in its attributes, so a page drawn
+    // at build time (which keeps only the variables the rules read) paints it right.
+    expect(FRONT_CSS).toContain(BRAND_CSS);
+    for (const post of ["starter", "backup"])
+      expect(FRONT_CSS).toContain(`{ fill: var(--ot-mark-${post}); }`);
     cleanup();
     page(probe("open"));
     expect(document.body.textContent).toContain("No invite needed.");
@@ -366,7 +366,7 @@ describe("Front", () => {
     render(
       <Front picture="p.jpg" phone={false} probe={ask} onSignedIn={onSignedIn} onKey={vi.fn()} />,
     );
-    await screen.findAllByRole("link", { name: /full for new people/ });
+    await screen.findAllByText(/full for new people/i);
     expect(onSignedIn).not.toHaveBeenCalled();
   });
 
@@ -379,5 +379,44 @@ describe("Front", () => {
     await waitFor(() => expect(ask).toHaveBeenCalled());
     expect(onSignedIn).not.toHaveBeenCalled();
     expect(screen.getAllByRole("link", { name: /Sign in with Google/ }).length).toBeGreaterThan(0);
+  });
+});
+
+describe("the menu on the front page", () => {
+  it("is at the top with the same links as every page's menu", () => {
+    page(probe("open"));
+    const menu = screen.getByRole("navigation", { name: "Handcuff pages" });
+    const links = [...menu.querySelectorAll("a")].map((a) => [
+      a.getAttribute("href"),
+      a.textContent,
+    ]);
+    const theirs = [...SITE_PAGES, SITE_ACCOUNT].map((p) => [p.href, p.label]);
+    expect(links).toEqual(theirs);
+  });
+});
+
+describe("trying a draft without an account", () => {
+  const account = {
+    google: true,
+    signedIn: false,
+    signup: "invite" as const,
+    frontResults: false,
+  };
+
+  it("comes first, sign-in second, when the server offers it", () => {
+    page({ ...account, tryDraft: true });
+    const [intro] = document.querySelectorAll(".otf-intro");
+    const links = [...(intro?.querySelectorAll("a") ?? [])];
+    expect(links.map((a) => a.getAttribute("href"))).toEqual([
+      "try/",
+      "/auth/google/start?next=%2Fapp%2Fleague%2F",
+    ]);
+    expect(links[0]?.textContent).toBe("Try a draft nowNo account, about a minute");
+    expect(links.map((a) => a.className)).toEqual(["otf-primary", "otd-google"]);
+  });
+
+  it("is not there otherwise", () => {
+    page(account);
+    expect(document.querySelector('a[href="try/"]')).toBeNull();
   });
 });

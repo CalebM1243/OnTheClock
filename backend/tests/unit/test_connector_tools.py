@@ -391,6 +391,20 @@ async def test_league_rosters_lists_teams_best_players_first(
         assert [t["team"] for t in one["teams"]] == ["Team 2"]
 
 
+async def test_a_league_with_pickups_and_trades_off_says_so(
+    open_env: OpenEnv, routes: Routes
+) -> None:
+    routes.answers["waivers"] = Answer(200, {**waivers_route(), "moves": [], "addsOff": True})
+    routes.answers["trade-league"] = Answer(200, {**rosters_route(), "tradesOff": True})
+    async with open_env() as env, connected(env) as client:
+        waivers = body(await client.call_tool("waiver_advice", league_kwargs("sleeper")))
+        rosters = body(await client.call_tool("league_rosters", league_kwargs("sleeper")))
+    said = json.dumps(waivers)
+    assert "This league has pickups switched off, so nobody can be added now." in said
+    assert "No waiver move improves the lineup" not in said
+    assert "This league has trades switched off now." in json.dumps(rosters)
+
+
 @pytest.mark.parametrize("platform", ["espn", "sleeper"])
 async def test_check_trade_matches_names_and_posts_the_ids(
     open_env: OpenEnv, routes: Routes, platform: str
@@ -799,3 +813,31 @@ async def test_a_league_id_beats_a_league_name_that_contains_it(
             )
             assert "choose_a_league" not in named
             assert routes.calls[-1][1].split("/")[3] == "sleeper"
+
+
+@pytest.mark.parametrize(
+    ("addable", "said"),
+    [
+        ("now", "now"),
+        ("claim", "by a waiver claim"),
+        ("no", "not today"),
+        ("unknown", None),
+        (None, None),
+    ],
+)
+async def test_waiver_advice_says_how_a_player_can_be_added(
+    open_env: OpenEnv, routes: Routes, addable: str | None, said: str | None
+) -> None:
+    """``addable`` is how he can be had: "now" was sent as why he can't be."""
+    route = waivers_route()
+    route["moves"][0]["addable"] = addable
+    route["lookAgain"] = "2026-12-27T17:00:00Z"
+    routes.answers["waivers"] = Answer(200, route)
+    async with open_env() as env, connected(env) as client:
+        data = body(await client.call_tool("waiver_advice", league_kwargs("sleeper")))
+    (move,) = data["moves"]
+    assert "cannot_add_because" not in move
+    assert move["can_be_added"] == said
+    assert (
+        "Look again Sunday at noon Eastern: late news often changes the moves." in (data["notes"])
+    )

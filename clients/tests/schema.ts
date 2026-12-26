@@ -107,9 +107,13 @@ export function channelProblems(message: Record<string, unknown>): string[] {
   switch (type) {
     case "live": {
       // The channel's own fields on top of the /live body (not in the OpenAPI document).
-      const { takesHints, beatSeconds, ...draft } = body;
+      const { takesHints, beatSeconds, sentAt, ...draft } = body;
       return [
         ...(takesHints === true ? [] : ["takesHints: should be true"]),
+        ...(sentAt === undefined ||
+        (typeof sentAt === "string" && Number.isFinite(Date.parse(sentAt)))
+          ? []
+          : ["sentAt: should be a time"]),
         ...(typeof beatSeconds === "number" && beatSeconds > 0
           ? []
           : ["beatSeconds: should be a number of seconds"]),

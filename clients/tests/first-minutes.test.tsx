@@ -5,8 +5,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { BoardOut, BoardPlayer } from "../src/core/api.gen";
 import type { TextStore } from "../src/dashboard/remembered";
-import { BeforeDraft } from "../src/league/BeforeDraft";
-import { aroundPick, loadDraftDay, SHOWN } from "../src/league/draft-day";
+import { BeforeDraft, BeforeDraftTab } from "../src/league/BeforeDraft";
+import { aroundPick, standInWords, loadDraftDay, SHOWN } from "../src/league/draft-day";
 import { EspnSteps } from "../src/league/EspnSteps";
 import { LeagueApp } from "../src/league/LeagueApp";
 import { loadChoice, saveChoice, type LeagueFetch } from "../src/league/load";
@@ -161,8 +161,9 @@ describe("the page before a draft", () => {
   function page(fetch: LeagueFetch, more: Partial<Parameters<typeof BeforeDraft>[0]> = {}) {
     const store = new Store();
     saveChoice(store, { leagueId: LEAGUE, username: "casey", name: "Office" });
+    const Page = more.tab === undefined ? BeforeDraft : BeforeDraftTab;
     return render(
-      <BeforeDraft
+      <Page
         serverUrl="https://x.test"
         storage={store}
         fetch={fetch}
@@ -170,6 +171,7 @@ describe("the page before a draft", () => {
         now={() => NOW}
         platform="sleeper"
         state={{ kind: "pre-draft", draftId: "9001" }}
+        tab="week"
         leagueId={LEAGUE}
         espnId={null}
         {...more}
@@ -181,7 +183,7 @@ describe("the page before a draft", () => {
 
   it("says when, who and which pick, with practice as the one amber button", async () => {
     page(server().fetch);
-    await screen.findByRole("heading", { name: "Your draft is in 13 days" });
+    await screen.findByRole("heading", { name: "Draft in 13 days" });
     expect(screen.getByText("casey")).toBeTruthy();
     expect(screen.getByText("3rd")).toBeTruthy();
     expect(screen.getByText("pick of 12")).toBeTruthy();
@@ -193,6 +195,32 @@ describe("the page before a draft", () => {
     expect(within(around).queryByText("Player 1")).toBeNull();
   });
 
+  it("heads one column with the usual picks", async () => {
+    page(server().fetch);
+    expect(await screen.findByText("Usual pick")).toBeTruthy();
+    expect(await screen.findAllByText("usual pick")).not.toHaveLength(0); // for screen readers
+  });
+
+  it.each([
+    ["lineup", "Your lineup opens after your draft"],
+    ["waivers", "Waivers open after your draft"],
+    ["trade", "Trades open after your draft"],
+  ])("%s says when it opens, and leads to the draft", async (tab, heading) => {
+    const onOpenTab = vi.fn();
+    page(server().fetch, { tab, onOpenTab });
+    screen.getByRole("heading", { name: heading });
+    expect(await screen.findByText(/Your draft is in 13 days.*(AM|PM)/)).toBeTruthy();
+    expect(amber()).toEqual(["Go to your draft"]);
+    fireEvent.click(screen.getByRole("button", { name: "Go to your draft" }));
+    expect(onOpenTab).toHaveBeenCalledWith("week");
+  });
+
+  it("without a date the closed tabs say so", async () => {
+    page(server({ draftDate: null }).fetch, { tab: "trade", onOpenTab: vi.fn() });
+    expect(await screen.findByText(/Your draft has no date on Sleeper yet\./)).toBeTruthy();
+    expect(amber()).toEqual(["Go to your draft"]);
+  });
+
   it("without an order: says so, and shows who usually goes first", async () => {
     page(server({ slot: null }).fetch);
     expect(await screen.findByText("Draft order not set yet")).toBeTruthy();
@@ -201,7 +229,7 @@ describe("the page before a draft", () => {
 
   it("on the day: following the draft is the one amber button", async () => {
     page(server({ draftDate: NOW + 3 * 3600 * 1000 }).fetch);
-    await screen.findByRole("heading", { name: "Your draft is today" });
+    await screen.findByRole("heading", { name: "Draft today" });
     expect(amber()).toEqual(["Follow this league's draft"]);
     expect(
       screen.getByRole("link", { name: "Follow this league's draft" }).getAttribute("href"),
@@ -213,7 +241,7 @@ describe("the page before a draft", () => {
     expect(await screen.findByText("No date set on Sleeper yet.")).toBeTruthy();
     cleanup();
     page(() => reply({}, 503));
-    await screen.findByRole("heading", { name: "Your draft hasn't happened yet" });
+    await screen.findByRole("heading", { name: "Not drafted yet" });
     expect(amber()).toEqual(["Practice in this league"]);
   });
 
@@ -283,13 +311,11 @@ describe("finding the team", () => {
     expect(await screen.findByRole("button", { name: "Switch league" })).toBeTruthy();
   });
 
-  it("asks when there are several, or when the only one is over", async () => {
+  it("shows them all when there are several, and asks when the only one is over", async () => {
     const store = app([listed("pre_draft"), listed("in_season", "1180208371531350017")]);
     find();
-    await screen.findByRole("list", { name: "Your Sleeper leagues" });
+    await screen.findByRole("heading", { level: 1, name: "Your leagues" });
     expect(loadChoice(store)).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Not you?" }));
-    expect(screen.getByLabelText("Your Sleeper username")).toBeTruthy();
     cleanup();
     const over = app([listed("complete")]);
     find();
@@ -323,5 +349,18 @@ describe("finding the team", () => {
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(screen.getByLabelText("Your Sleeper username")).toBe(box);
     expect(store.getItem("ontheclock.league.espn.v1")).toBeNull();
+  });
+});
+
+describe("whose numbers the usual picks are", () => {
+  it.each([
+    [{ season: "2027", standsInFor: null }, null],
+    [{ season: "2026", standsInFor: "2027" }, "By 2026 projections, until 2027's are out."],
+    [
+      { season: "2026", standsInFor: "2027", unread: true },
+      "By 2026 projections, because 2027's couldn't be read.",
+    ],
+  ])("says so only when another season's stand in: %o", (more, words) => {
+    expect(standInWords({ ...BOARD, ...more })).toBe(words);
   });
 });

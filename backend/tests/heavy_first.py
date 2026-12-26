@@ -19,6 +19,7 @@ import zlib
 # list (34 files) left the four parts at 304, 461, 471 and 395 s of tests, the slowest
 # part ending after 138 s of four workers: now about 105 s for each.
 HEAVY_FILES = {
+    "unit/test_try_draft.py": 140,
     "unit/test_prediction_seats.py": 81,
     "unit/test_prediction_pipeline.py": 68,
     "unit/test_prediction_pipeline_commands.py": 63,

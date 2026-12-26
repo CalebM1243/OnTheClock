@@ -140,11 +140,11 @@ describe("a followed draft opens on the person's own team", () => {
     const readLeague = vi.fn<ReadLeague>(() => Promise.resolve(read(9)));
     const store = withToken();
     const { last } = show(readLeague, { store, draft: null });
-    fireEvent.click(await screen.findByRole("button", { name: "Follow Office's draft" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Open the draft" }));
     await waitFor(() => expect(store.saved.slots).toEqual({ [DRAFT]: 9 }));
     await waitFor(() => expect(last().options.hello).toMatchObject({ slot: 9 }));
-    // The button's own read asks nothing about the person.
-    expect(readLeague.mock.calls[0]?.slice(0, 3)).toEqual([LEAGUE, TOKEN, undefined]);
+    // The card asks with the username, for the person's own spot.
+    expect(readLeague.mock.calls[0]?.slice(0, 3)).toEqual([LEAGUE, TOKEN, USER]);
   });
 });
 
@@ -238,7 +238,7 @@ describe("a team the person chose always wins", () => {
     const { last, store } = show(readLeague, { store: withToken() });
     last().feed({ slot: null });
     await screen.findByText("Finding your team…");
-    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    fireEvent.click(screen.getByRole("button", { name: "Your drafts" }));
     await screen.findByRole("button", { name: "Follow the draft" });
     await act(() => {
       answer(read(7));
@@ -262,12 +262,13 @@ describe("what the lookup leaves alone", () => {
       Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ feeds: [feed] }) });
     const { last } = show(readLeague, { store: withToken(), draft: null, readFeeds });
     fireEvent.click(await screen.findByRole("button", { name: /Work/ }));
+    const asked = readLeague.mock.calls.length;
     await screen.findByTestId("otc-panel");
     last().feed({ slot: null });
     expect(await screen.findByText("Which team is yours?")).toBeTruthy();
     expect(screen.queryByText("Finding your team…")).toBeNull();
-    // The Draft page's own button read of the league may ask; nothing asks for a seat.
-    expect(readLeague.mock.calls.filter((call) => call[2] !== undefined)).toEqual([]);
+    // The Draft page's card asked about its own league; the ESPN draft asks nothing more.
+    expect(readLeague).toHaveBeenCalledTimes(asked);
   });
 });
 
@@ -296,7 +297,7 @@ describe("a seat found by the page is looked for again when the draft is opened"
     expect(saved(store).looked).toEqual([DRAFT]);
     await waitFor(() => expect(clients).toHaveLength(2));
     expect(last().options.hello).toMatchObject({ slot: 9 });
-    expect(await screen.findByText("Your seat changed from 7 to 9 in Sleeper.")).toBeTruthy();
+    expect(await screen.findByText("Your draft spot changed from 7 to 9 in Sleeper.")).toBeTruthy();
     expect(screen.queryByText("Finding your team…")).toBeNull();
     expect(readLeague).toHaveBeenCalledTimes(1);
   });
@@ -339,7 +340,7 @@ describe("a seat found by the page is looked for again when the draft is opened"
     const store = remembered(true);
     const { last } = show(readLeague, { store });
     last().feed();
-    fireEvent.click(await screen.findByRole("button", { name: "Settings" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Your drafts" }));
     await screen.findByRole("button", { name: "Follow the draft" });
     await act(() => {
       answer(read(9));
@@ -364,7 +365,7 @@ describe("a seat found by the page is looked for again when the draft is opened"
   const moved = async (store: Store) => {
     const shown = show(() => Promise.resolve(read(9)), { store });
     shown.last().feed();
-    await screen.findByText("Your seat changed from 7 to 9 in Sleeper.");
+    await screen.findByText("Your draft spot changed from 7 to 9 in Sleeper.");
     return shown;
   };
 
@@ -388,14 +389,14 @@ describe("a seat found by the page is looked for again when the draft is opened"
       looked: [DRAFT],
     });
     const { last } = await moved(store);
-    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    fireEvent.click(screen.getByRole("button", { name: "Your drafts" }));
     const box = await screen.findByLabelText("Draft link or number");
     fireEvent.input(box, { target: { value: "8002" } });
     fireEvent.click(screen.getByRole("button", { name: "Follow the draft" }));
     await screen.findByTestId("otc-panel");
     last().feed();
     expect(screen.queryByText(/Your seat changed/)).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    fireEvent.click(screen.getByRole("button", { name: "Your drafts" }));
     fireEvent.input(await screen.findByLabelText("Draft link or number"), {
       target: { value: DRAFT },
     });
@@ -415,5 +416,55 @@ describe("a seat found by the page is looked for again when the draft is opened"
     await waitFor(() => expect(saved(store).looked).toBeUndefined());
     expect(saved(store).slots).toEqual({ [DRAFT]: 7 });
     expect(clients).toHaveLength(1);
+  });
+});
+
+const OTHER = "2000000000000000009";
+
+/** The demo's messages, for a board of `DRAFT` in league `leagueId`. */
+function boardOf(leagueId: string, options = {}) {
+  return demoMessages(demo(options)).map((message) => {
+    if (message.type !== "live") return message;
+    const { snapshot } = message;
+    const context = { ...snapshot.context, draftId: DRAFT, leagueId };
+    return { ...message, snapshot: { ...snapshot, context } };
+  });
+}
+
+function hear(client: Client, messages: ReturnType<typeof boardOf>): Promise<void> {
+  return act(() => {
+    client.options.onStatus({ phase: "open" });
+    for (const message of messages) client.options.onMessage(message);
+    return Promise.resolve();
+  });
+}
+
+describe("a draft of another league than the one chosen (#1573)", () => {
+  // The League page's row opens it by its address: nothing says which league it is but
+  // the board.
+  const byLeague: ReadLeague = (leagueId) =>
+    Promise.resolve(leagueId === OTHER ? read(6) : read(2, "1234"));
+
+  it("knows the team from the draft's own league, and keeps the chosen one", async () => {
+    const readLeague = vi.fn(byLeague);
+    const { store, last } = show(readLeague, { store: withToken() });
+    await hear(last(), boardOf(OTHER, { slot: null }));
+    await waitFor(() => expect(store.saved.slots).toEqual({ [DRAFT]: 6 }));
+    expect(readLeague).toHaveBeenCalledWith(OTHER, TOKEN, USER);
+    expect(screen.queryByText("Which team is yours?")).toBeNull();
+    // The league chosen on the League page is only ever read, never replaced.
+    expect(readLeague.mock.calls.map((c) => c[0])).toEqual([LEAGUE, OTHER]);
+  });
+
+  it("looks the team up again after a reload", async () => {
+    const first = show(byLeague, { store: withToken() });
+    await hear(first.last(), boardOf(OTHER, { slot: null }));
+    await waitFor(() => expect(first.store.saved.slots).toEqual({ [DRAFT]: 6 }));
+    cleanup();
+    const readLeague = vi.fn(byLeague);
+    const again = show(readLeague, { store: first.store });
+    await hear(again.last(), boardOf(OTHER));
+    await waitFor(() => expect(readLeague).toHaveBeenCalledWith(OTHER, TOKEN, USER));
+    expect(again.store.saved.slots).toEqual({ [DRAFT]: 6 });
   });
 });

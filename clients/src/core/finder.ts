@@ -4,6 +4,7 @@
  * of cases (`tests/fixtures/name-search-cases.json`). It never changes a number or a
  * rank: a filter only chooses which rows are drawn. */
 import type { Position } from "./api.gen";
+import { bareId } from "./player-id";
 
 const SUFFIXES = new Set(["jr", "sr", "ii", "iii", "iv", "v"]);
 
@@ -91,10 +92,6 @@ export interface Found<T extends Findable, E extends Findable> {
 }
 
 /** An id without the "sleeper:" key prefix some lists carry. */
-function bare(id: string): string {
-  return id.startsWith("sleeper:") ? id.slice("sleeper:".length) : id;
-}
-
 export function find<T extends Findable, E extends Findable & { readonly playerId: string }>(
   state: FinderState,
   rows: readonly T[],
@@ -106,8 +103,8 @@ export function find<T extends Findable, E extends Findable & { readonly playerI
   if (state.query.trim() === "") {
     return { rows: hits, elsewhere: [], gone: [], none: hits.length === 0 };
   }
-  const listed = new Set(rows.map((row) => bare(idOf(row))));
-  const elsewhere = matching(extra, state).filter((row) => !listed.has(bare(row.playerId)));
+  const listed = new Set(rows.map((row) => bareId(idOf(row))));
+  const elsewhere = matching(extra, state).filter((row) => !listed.has(bareId(row.playerId)));
   const gone = matching(taken, state);
   return { rows: hits, elsewhere, gone, none: !hits.length && !elsewhere.length && !gone.length };
 }

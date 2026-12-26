@@ -77,3 +77,16 @@ def test_nobody_to_compare_with() -> None:
     assert side_by_side(replace(played, out=True)) is None
     knockout = Knockout((played.opponent,))
     assert side_by_side(replace(played, opponent=None, knockout=knockout)) is None
+
+
+def test_a_starter_in_a_seat_his_position_does_not_fit_is_not_lost() -> None:
+    """ESPN sends the other team's starters without their seats. One it lets play two
+    positions may sit where his listed one doesn't fit; his points are in the total."""
+    sent = matchup(["q1", "w1", "r1"], ["q2", "r2", "r4"])  # two backs: one is in the WR seat
+    assert sent.opponent is not None
+    unordered = replace(sent, opponent=replace(sent.opponent, in_slot_order=False))
+    sides = side_by_side(unordered)
+    assert sides is not None
+    assert sides.theirs.seats == ("q2", "r4", "r2")
+    assert sides.theirs.bench == ("w2",)
+    assert sides.theirs.projected == pytest.approx(18 + 11 + 7)

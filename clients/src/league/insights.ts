@@ -34,11 +34,19 @@ export function teamSeries(card: TransactionCard): Series[] {
   const totals = new Map<number, number[]>();
   for (const team of card.teams) totals.set(team.team, new Array<number>(weeks).fill(0));
   for (const move of card.moves) {
+    // The team totals leave these out too.
+    if (halfRated(move)) continue;
     for (const side of move.sides) {
       const row = totals.get(side.team);
       if (row === undefined) continue;
       addSide(row, side);
     }
+  }
+  // The moves' points come rounded, so a line can end a tenth off the total the page
+  // lists for the team: it ends on that total.
+  for (const { team, total } of card.teams) {
+    const row = totals.get(team) ?? [];
+    if (Math.abs((row[weeks - 1] ?? Infinity) - total) < 1) row[weeks - 1] = total;
   }
   return [...totals].map(([team, values]) => ({ team, values }));
 }
@@ -53,20 +61,33 @@ function addSide(row: number[], side: Side): void {
   }
 }
 
+/** What changed hands in a move besides players. */
+type Extras = Pick<CardMoveOut, "picks" | "money">;
+
 /** A trade with draft picks or waiver money in it: the points leave them out, so it has
  * no winner. */
-export function hasExtras(move: CardMoveOut): boolean {
+export function hasExtras(move: Extras): boolean {
   return (move.picks ?? 0) > 0 || move.money === true;
 }
 
+/** A trade with a player we don't rate beside players we do: no winner, in no total. */
+export function halfRated(move: Pick<CardMoveOut, "leftOut">): boolean {
+  return (move.leftOut?.length ?? 0) > 0;
+}
+
 /** What else changed hands, in words ("" when only players did). */
-export function extrasWords(move: CardMoveOut): string {
+export function extrasWords(move: Extras): string {
   const picks = move.picks ?? 0;
   const parts = [
     ...(picks > 0 ? [picks === 1 ? "1 draft pick" : `${picks} draft picks`] : []),
     ...(move.money === true ? ["waiver money"] : []),
   ];
   return parts.join(" and ");
+}
+
+/** What one team got when it got no player, without the number of picks. */
+export function nothingBut(move: Extras): string {
+  return extrasWords(move).replace(/^\d+ draft picks?/, "draft picks") || "nothing";
 }
 
 export interface Highlight {
@@ -91,23 +112,25 @@ export interface Leaderboard {
 }
 
 export function leaderboard(card: TransactionCard): Leaderboard {
-  // Picks and money are not in the points, so those trades say nothing about who won.
-  const extras = sidesOf(card, "trade").filter(({ move }) => hasExtras(move));
-  const traders = card.teams
-    .filter((t) => t.moves > 0)
-    .map((t) => ({
-      team: t.team,
-      trades: extras
-        .filter(({ side }) => side.team === t.team)
-        .reduce((left, { side }) => left - side.gain, t.trades),
-    }));
-  const byTrades = [...traders].sort((a, b) => b.trades - a.trades);
+  const traders = card.teams.filter((t) => t.moves > 0);
+  // A trade with picks, money or a player we don't rate in it has no winner, so it names no
+  // best or worst trader.
+  const net = new Map<number, number>();
+  for (const move of card.moves) {
+    if (move.kind !== "trade" || hasExtras(move) || halfRated(move)) continue;
+    for (const side of move.sides) net.set(side.team, (net.get(side.team) ?? 0) + side.gain);
+  }
+  const byTrades = traders
+    .map((t) => ({ team: t.team, trades: Math.round((net.get(t.team) ?? 0) * 10) / 10 }))
+    .sort((a, b) => b.trades - a.trades);
   const best = byTrades[0];
   const worst = byTrades[byTrades.length - 1];
   const pickups = sidesOf(card, "pickup")
     .filter((p) => p.side.gets.length > 0)
     .sort((a, b) => b.side.gain - a.side.gain);
-  const trades = card.moves.filter((m) => m.kind === "trade" && !hasExtras(m));
+  const trades = card.moves.filter(
+    (m) => m.kind === "trade" && !hasExtras(m) && m.unrated !== true && !halfRated(m),
+  );
   const biggest = [...trades].sort((a, b) => Math.abs(b.swing) - Math.abs(a.swing))[0];
   return {
     bestTrader: best && best.trades > 0 ? { team: best.team, points: best.trades } : null,

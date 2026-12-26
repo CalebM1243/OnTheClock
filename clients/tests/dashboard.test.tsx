@@ -209,7 +209,7 @@ describe("the dashboard", () => {
     expect(link.getAttribute("href")).toBe("/app/privacy/");
   });
 
-  it("has the menu and footer, and only two links of its own under the form", () => {
+  it("has the menu and footer, and only three links of its own under the form", () => {
     show();
     expect(screen.getByRole("navigation", { name: "Handcuff pages" })).toBeTruthy();
     expect(screen.getByRole("contentinfo")).toBeTruthy();
@@ -217,6 +217,7 @@ describe("the dashboard", () => {
     expect([...form.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual([
       "/app/league/",
       "/app/board/",
+      "/app/practice/",
     ]);
   });
 
@@ -305,7 +306,7 @@ describe("the dashboard", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
     expect(last().retried).toBe(1);
 
-    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    fireEvent.click(screen.getByRole("button", { name: "Your drafts" }));
     await screen.findByRole("button", { name: "Follow the draft" });
     expect(last().stopped).toBe(1);
     // The form comes back filled in.
@@ -358,6 +359,28 @@ describe("the dashboard", () => {
     await waitFor(() => expect(client.stopped).toBe(1));
     window.dispatchEvent(new Event("offline"));
     expect(client.offlines).toBe(1); // no longer listening
+  });
+
+  it("tries at once when the phone changes from Wi-Fi to mobile data", async () => {
+    const connection = Object.assign(new EventTarget(), { type: "wifi" }); // (Safari has none)
+    Object.defineProperty(navigator, "connection", { value: connection, configurable: true });
+    try {
+      const { last, unmount } = show();
+      await follow("123");
+      const client = last();
+      connection.dispatchEvent(new Event("change")); // a new guess at its speed
+      expect(client.onlines).toBe(0);
+      connection.type = "cellular";
+      connection.dispatchEvent(new Event("change"));
+      expect(client.onlines).toBe(1);
+      unmount();
+      await waitFor(() => expect(client.stopped).toBe(1));
+      connection.type = "wifi";
+      connection.dispatchEvent(new Event("change"));
+      expect(client.onlines).toBe(1); // no longer listening
+    } finally {
+      Reflect.deleteProperty(navigator, "connection");
+    }
   });
 
   it("tries at once when the page is looked at again", async () => {
@@ -423,7 +446,7 @@ describe("the dashboard", () => {
       show();
       await follow("123");
       await waitFor(() => expect(held.size).toBe(1));
-      fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+      fireEvent.click(screen.getByRole("button", { name: "Your drafts" }));
       await screen.findByRole("button", { name: "Follow the draft" });
       expect(held.size).toBe(0);
     } finally {
@@ -571,8 +594,13 @@ describe("signing in", () => {
       signedIn: true,
       email: "friend@example.com",
     });
-    expect(await screen.findByText("friend@example.com")).toBeTruthy();
-    expect(screen.queryByLabelText("Access token", { exact: false })).toBeNull();
+    await screen.findByRole("link", { name: "Get ready for a draft" });
+    await settleAll();
+    // Account names who is signed in and has the way out: this page doesn't repeat it (#1832).
+    expect(screen.queryByText("friend@example.com")).toBeNull();
+    expect(screen.queryByText(/Signed in as/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Sign out" })).toBeNull();
+    expect(screen.queryByLabelText("Access key", { exact: false })).toBeNull();
     fill("Draft link or number", "123");
     fireEvent.click(screen.getByRole("button", { name: "Follow the draft" }));
     await screen.findByTestId("otc-panel");
@@ -580,25 +608,67 @@ describe("signing in", () => {
     expect(store.saved).toMatchObject({ token: "" });
   });
 
-  it("signs out at the server and offers sign-in again", async () => {
+  it("signs out at the server and offers the way in again, where the session isn't Google's", async () => {
     const signOut = vi.fn(() => Promise.resolve());
-    signedIn({ google: true, signedIn: true, email: "friend@example.com" }, { signOut });
-    fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+    signedIn({ google: false, signedIn: true, email: "friend@example.com" }, { signOut });
+    expect(await screen.findByText("friend@example.com")).toBeTruthy();
+    const button = await screen.findByRole("button", { name: "Sign out" });
+    // Nothing has failed: the line names the person and the way out, with no warning.
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByText(/still signed in/)).toBeNull();
+    button.focus();
+    fireEvent.click(button);
+    expect(await screen.findByLabelText("Access key", { exact: false })).toBeTruthy();
+    // The button is gone, so the keyboard goes on from the page's heading.
+    await waitFor(() => expect(document.activeElement?.tagName).toBe("H1"));
     expect(signOut).toHaveBeenCalledOnce();
-    expect(await screen.findByRole("link", { name: "Sign in with Google" })).toBeTruthy();
+  });
+
+  it("stays signed in, and says why, when the server never heard the sign-out", async () => {
+    const signOut = () => Promise.reject(new TypeError("offline"));
+    signedIn({ google: false, signedIn: true, email: "friend@example.com" }, { signOut });
+    fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("still signed in");
+    expect(screen.getByRole("button", { name: "Sign out" })).toBeTruthy();
   });
 
   it("clears the saved setup on sign out", async () => {
     const { store } = signedIn(
-      { google: true, signedIn: true, email: "friend@example.com" },
+      { google: false, signedIn: true, email: "friend@example.com" },
       { signOut: () => Promise.resolve() },
     );
     store.setItem("ontheclock.setup.v1", '{"teams":12}');
     store.setItem("ontheclock.league.espn.v1", "424242");
     fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
-    await screen.findByRole("link", { name: "Sign in with Google" });
+    await screen.findByLabelText("Access key", { exact: false });
     expect(store.getItem("ontheclock.setup.v1") ?? "").toBe("");
     expect(store.getItem("ontheclock.league.espn.v1") ?? "").toBe("");
+  });
+
+  it("forgets the key and drafts in the page too, not only in storage", async () => {
+    const store = new Store();
+    store.setItem(
+      "ontheclock.dashboard.v1",
+      JSON.stringify({ token: "otc_the-first-persons-key", draftId: "123", slots: { "123": 4 } }),
+    );
+    render(
+      <App
+        serverUrl="https://draft.example"
+        storage={store}
+        loadAccount={() =>
+          Promise.resolve({ google: false, signedIn: true, email: "a@example.com" })
+        }
+        signOut={() => Promise.resolve()}
+      />,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+    await waitFor(() =>
+      expect(screen.getByLabelText<HTMLInputElement>("Access key", { exact: false }).value).toBe(
+        "",
+      ),
+    );
+    expect(screen.getByLabelText<HTMLInputElement>("Draft link or number").value).toBe("");
+    expect(store.getItem("ontheclock.dashboard.v1") ?? "").not.toContain("otc_");
   });
 
   it("asks for a key on a server without Google, or one that can't say", async () => {

@@ -359,7 +359,7 @@ export class LeagueReader {
     }
     this.deps.log?.("history: this league's season is over, reading the final");
     const schedule = await this.json(scheduleUrl(page), {});
-    this.historyOutcome = await this.readHistory(page, league, last + 1, schedule);
+    this.historyOutcome = await this.readHistory(page, league, last + 1, schedule, team);
     // The games of the Rivalries tab, after the history (the server keeps them as long
     // as the history). If only this fails the league is still marked over.
     this.rivalriesOutcome = await this.readRivalries(page, league, team, schedule);
@@ -430,7 +430,7 @@ export class LeagueReader {
     // ESPN's week counter stands at 19 all winter: never read past the league's last week.
     const last = finalPeriod(got.league as Json);
     const before = last === null ? got.period : Math.min(got.period, last + 1);
-    this.historyOutcome = await this.readHistory(page, got.league, before, got.schedule);
+    this.historyOutcome = await this.readHistory(page, got.league, before, got.schedule, got.team);
     this.deps.log?.(this.historyOutcome);
     this.rivalriesOutcome = await this.readRivalries(page, got.league, got.team, got.schedule);
     this.deps.log?.(this.rivalriesOutcome);
@@ -459,6 +459,7 @@ export class LeagueReader {
     league: unknown,
     period: number,
     schedule: unknown,
+    team: number,
   ): Promise<string> {
     const last = this.history;
     const fresh =
@@ -497,6 +498,7 @@ export class LeagueReader {
       drafted,
       parsePairings(schedule),
       parseBracket(schedule),
+      team,
     );
     if ("problem" in made) return `history: ${made.problem}`;
     const result = await this.sendHistory(page.leagueId, made.snapshot);

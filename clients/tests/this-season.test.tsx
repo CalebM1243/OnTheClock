@@ -70,17 +70,17 @@ describe("a league's kind, as this device was told", () => {
 
 describe("the More list", () => {
   it("puts the dynasty roster under its own heading, above The race, in a dynasty league alone", () => {
-    const [own, race, back] = moreRows(false, true);
+    const [own, race, back] = moreRows("usual", true);
     expect(own?.title).toBe("Your players");
     expect(own?.items.map((i) => i.tab.label)).toEqual(["Your dynasty roster"]);
     expect(own?.items[0]?.about).toBe("What your players are worth over the next seasons.");
-    expect(race).toEqual(moreGroups(false)[0]);
-    expect(back).toEqual(moreGroups(false)[1]);
-    expect(moreRows(false, false)).toBe(moreGroups(false));
-    expect(moreRows(true, true).map((g) => g.items[0]?.tab.id)).toEqual([
+    expect(race).toEqual(moreGroups("usual")[0]);
+    expect(back).toEqual(moreGroups("usual")[1]);
+    expect(moreRows("usual", false)).toBe(moreGroups("usual"));
+    expect(moreRows("guillotine", true).map((g) => g.items[0]?.tab.id)).toEqual([
       "dynasty-roster",
       "whos-left",
-      moreGroups(true)[1]?.items[0]?.tab.id,
+      moreGroups("guillotine")[1]?.items[0]?.tab.id,
     ]);
   });
 

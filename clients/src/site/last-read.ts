@@ -1,10 +1,10 @@
 /**
- * What the last read of a Sleeper league gave, so a later read can keep it up to
+ * What the last read of a Sleeper or Yahoo league gave, so a later read can keep it up to
  * date (a draft order set since, above all) without writing over what the person typed: a
  * field is updated only while it still holds what the read before gave (#1508).
  */
 import type { TextStore } from "../dashboard/remembered";
-import { cleanSetup, DEFAULT_SETUP, type LeagueSetup } from "./league-setup";
+import { cleanSetup, DEFAULT_SETUP, saveSetup, type LeagueSetup } from "./league-setup";
 
 export const LAST_READ_KEY = "ontheclock.read.v1";
 /** A read older than this is made again when a prep page opens. */
@@ -34,7 +34,9 @@ interface LastRead {
 
 /** The league's key here, or null for one this can't keep up to date. */
 export function readKey(source: LeagueSetup["source"]): string | null {
-  return source.kind === "sleeper" ? `sleeper:${source.id}` : null;
+  return source.kind === "sleeper" || source.kind === "yahoo"
+    ? `${source.kind}:${source.id}`
+    : null;
 }
 
 function all(store: TextStore): Record<string, LastRead> {
@@ -126,4 +128,23 @@ export function newsOf(
     return last !== null && f in last.gave && words(setup[f]) === words(last.gave[f]);
   };
   return Object.fromEntries(FIELDS.filter(takes).map((f) => [f, made[f]]));
+}
+
+/** A page other than a prep page learned the saved league's draft spot (#1637): kept unless
+ * the person typed one. `setup` is "Your league" as saved; gives it back as it now is. */
+export function learnSpot(
+  store: TextStore,
+  setup: LeagueSetup,
+  patch: Partial<LeagueSetup>,
+): LeagueSetup {
+  const spot = newsOf(store, setup, patch).slot;
+  const key = readKey(setup.source);
+  if (spot === undefined || key === null) return setup;
+  const next = { ...setup, slot: spot };
+  saveSetup(store, next);
+  // Only the spot is this read's: what else the read before gave stays as it was.
+  const last = lastRead(store, key);
+  const made = { at: 0, drafted: false, ...last, gave: { ...last?.gave, slot: spot } };
+  write(store, key, made);
+  return next;
 }

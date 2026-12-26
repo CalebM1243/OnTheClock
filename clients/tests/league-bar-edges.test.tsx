@@ -288,8 +288,10 @@ describe("filling in from Sleeper", () => {
     const { now, store } = bar(fetch);
     press("Change");
     fill(LEAGUE, "  someone ");
-    const button = screen.getByRole<HTMLButtonElement>("button", { name: "Reading…" });
-    expect(button.disabled).toBe(true);
+    // Said to be off, but not switched off: that would take a keyboard's place away.
+    const button = screen.getByRole("button", { name: "Reading…" });
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.submit(button.closest("form")!);
     expect(count("/keepers/sleeper/")).toBe(1);
     await act(() => open());
     await waitFor(() => expect(now().source.kind).toBe("sleeper"));
@@ -441,7 +443,7 @@ describe("a league named on the League page", () => {
   });
 
   it("can be filled in with one press, which waits for the answer", async () => {
-    const { fetch, state, on } = server();
+    const { fetch, state, on, count } = server();
     on.sleeper.status = 503;
     const memory = new Memory();
     memory.setItem(USER_KEY, "someone");
@@ -453,11 +455,41 @@ describe("a league named on the League page", () => {
     let open: () => void = () => undefined;
     state.gate = new Promise((done) => (open = done));
     press("Fill in from this league");
-    const button = screen.getAllByRole<HTMLButtonElement>("button", { name: "Reading…" })[0]!;
-    expect(button.disabled).toBe(true);
+    const button = screen.getAllByRole("button", { name: "Reading…" })[0]!;
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    button.focus();
+    const asked = count("/keepers/sleeper/");
+    fireEvent.click(button);
+    expect(count("/keepers/sleeper/")).toBe(asked);
     await act(() => open());
     await waitFor(() => expect(now()).toMatchObject({ settingsRead: true, teams: 12 }));
     expect(screen.queryByRole("button", { name: "Fill in from this league" })).toBeNull();
+    // The button has gone: the keyboard is on the row's own button.
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Done" }));
+  });
+
+  it("is read again by itself once the lost connection is back", async () => {
+    vi.spyOn(Math, "random").mockReturnValue(0);
+    const { fetch, count } = server();
+    let lost = true;
+    const memory = new Memory();
+    memory.setItem(USER_KEY, "someone");
+    const { now } = bar(
+      ((url: string) =>
+        lost
+          ? Promise.reject(new TypeError("lost"))
+          : (fetch as (url: string) => unknown)(url)) as never,
+      named,
+      memory,
+    );
+    await waitFor(() => expect(said()).toContain("We can't connect."));
+    lost = false;
+    await settle();
+    expect(count("/keepers/sleeper/")).toBe(0);
+    window.dispatchEvent(new Event("online"));
+    await waitFor(() => expect(now().settingsRead).toBe(true));
+    expect(said()).not.toContain("We can't connect.");
+    vi.restoreAllMocks();
   });
 
   it("asks for the username by opening the form at the right place", async () => {

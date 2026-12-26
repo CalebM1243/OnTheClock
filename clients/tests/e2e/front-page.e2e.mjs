@@ -7,6 +7,7 @@
 //
 // Nothing here reaches the internet. Every wait has a limit, and the whole run is stopped
 // after two minutes whatever happens.
+/* global localStorage, sessionStorage */
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -95,7 +96,7 @@ async function main() {
         const heading = page.getByRole("heading", { level: 1 });
         await heading.waitFor();
         const button = page.getByRole("link", { name: /Sign in with Google/ }).first();
-        await page.getByText("Sign in with Google (invite only)").first().waitFor();
+        await page.getByText("Use the Google account you were invited with.").first().waitFor();
         check(
             (await page.title()) === "Handcuff: Fantasy Football Helper",
             "the page is titled for the front page",
@@ -139,13 +140,16 @@ async function main() {
             "it says it works with Sleeper and ESPN, only reads, is free and is not theirs",
         );
         for (const [name, href] of [
-            ["Guide", "guide/"],
-            ["Privacy", "privacy/"],
-            ["Terms", "terms/"],
-            ["Contact", "privacy/#contact"],
+            ["Guide", "/app/guide/"],
+            ["Privacy", "/app/privacy/"],
+            ["Terms", "/app/terms/"],
+            ["Contact", "/app/privacy/#contact"],
         ]) {
             check(
-                (await page.getByRole("link", { name, exact: true }).getAttribute("href")) === href,
+                (await page
+                    .locator("footer.ot-sitefoot")
+                    .getByRole("link", { name, exact: true })
+                    .getAttribute("href")) === href,
                 `the ${name} link is there`,
             );
         }
@@ -197,9 +201,30 @@ async function main() {
             (await run.page
                 .getByRole("link", { name: "Sign in with Google", exact: true })
                 .first()
-                .getAttribute("href")) === "/auth/google/start?next=%2Fapp%2F",
+                .getAttribute("href")) === "/auth/google/start?next=%2Fapp%2Fleague%2F",
             "the button starts Google sign-in and comes back to the app",
         );
+
+        // A link with a tag (issue #1160): the sign-in link carries it, nothing is stored.
+        const kept = () =>
+            run.page.evaluate(() => [
+                Object.entries(localStorage),
+                // How far down the page was, and its path without the address's `?` part.
+                Object.entries(sessionStorage).filter(([key]) => key !== "ontheclock.place"),
+                document.cookie,
+            ]);
+        const withoutTag = JSON.stringify(await kept());
+        await run.page.goto(`${run.url}/?from=Reddit`);
+        const tagged = run.page.getByRole("link", { name: "Sign in with Google", exact: true });
+        await tagged.first().waitFor();
+        check(
+            (await tagged.first().getAttribute("href")) ===
+                "/auth/google/start?next=%2Fapp%2Fleague%2F&from=reddit",
+            "a link's tag goes on the sign-in link",
+        );
+        check(JSON.stringify(await kept()) === withoutTag, "the tag is not stored in the browser");
+        const place = await run.page.evaluate(() => sessionStorage.getItem("ontheclock.place"));
+        check(!/reddit/i.test(place ?? ""), "nor in the place kept for a reload");
         await phone2.close();
 
         // The words don't jump when the server's answer arrives late: before it, the button
@@ -317,14 +342,14 @@ async function main() {
         phone3.setDefaultTimeout(WAIT);
         run = await open({ signedIn: false, google: true, signup: "full" }, phone3);
         await run.page
-            .getByText(/Sign in with Google \(full for new people\)/)
+            .getByText(/Full for new people\. Have an account\? Sign in\./)
             .first()
             .waitFor();
         await run.page
             .getByText(/full for new people right now/)
             .first()
             .waitFor();
-        check(true, "full: the button and the line say it is full for new people");
+        check(true, "full: both lines beside the buttons say it is full for new people");
         await phone3.close();
         const phone4 = await browser.newContext({
             viewport: { width: 390, height: 844 },
@@ -378,7 +403,8 @@ async function main() {
             signedIn,
         );
         await run.page.getByRole("button", { name: "Follow the draft" }).waitFor();
-        await run.page.getByText("Signed in as").waitFor();
+        // The page names nobody when signed in with Google (Account does, #1832).
+        await run.page.getByRole("link", { name: "Get ready for a draft" }).waitFor();
         check(
             (await run.page.title()) === "Handcuff" &&
                 (await run.page
@@ -403,14 +429,11 @@ async function main() {
         });
         linked.setDefaultTimeout(WAIT);
         run = await open(invited, linked, "/?draft=123456789");
-        await run.page
-            .getByText(/Connecting|Waiting|Opening|draft/i)
-            .first()
-            .waitFor();
+        await run.page.getByRole("heading", { name: "Sign in to follow this draft" }).waitFor();
         check(
             (await run.page.getByRole("heading", { name: /help you win your league/ }).count()) ===
                 0 && (await run.page.title()) === "Handcuff",
-            "a link to a draft opens the draft page",
+            "a link to a draft asks a signed-out visitor to sign in (#1382)",
         );
         check(
             run.requests.some((url) => DRAFT_CODE.test(url)),

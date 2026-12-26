@@ -1,5 +1,6 @@
 /** Your keepers read from your Sleeper league: by one tap where the list is empty and the
  * league is known, or from the fold, where the league and the username can be typed. */
+import { isSleeperId } from "../site/sleeper-id";
 import type { JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
@@ -19,11 +20,14 @@ import {
   candidatesFromRead,
   leagueIdFrom,
   readLeague,
+  readYahooKeepers,
   type Candidate,
   type Failure,
   type KeeperExtras,
   type KeepersFetch,
 } from "./load";
+import { rememberRead } from "../site/last-read";
+import { YAHOO_CONNECT_PAGE } from "../site/problem-words";
 import { knownLeague, knownUser, onEspn, type KnownLeague } from "./known-league";
 
 /** Where a read was asked for, which is where its answer is told. */
@@ -31,13 +35,24 @@ type Place = "list" | "fold";
 
 type Said =
   | { readonly kind: "busy" }
-  | { readonly kind: "done" | "problem"; readonly text: string }
+  | { readonly kind: "done" | "problem"; readonly text: string; readonly connect?: boolean }
   /** The list has players of the person's own: they choose. */
-  | { readonly kind: "ask"; readonly mine: number; readonly read: number };
+  | {
+      readonly kind: "ask";
+      readonly mine: number;
+      readonly read: number;
+      readonly site: KnownLeague["site"];
+    };
 
 export interface LeagueReader {
   readonly said: (place: Place) => Said | null;
-  readonly read: (place: Place, id: string, user: string, earlier: number) => void;
+  readonly read: (
+    place: Place,
+    id: string,
+    user: string,
+    earlier: number,
+    site?: KnownLeague["site"],
+  ) => void;
   /** The answer to "replace them?". */
   readonly answer: (replace: boolean) => void;
   /** "Your league" was changed: what was read from the one before goes with it. */
@@ -74,49 +89,46 @@ export function useLeagueReader(props: ReaderProps): LeagueReader {
   // A read's number: an answer for a league left since it was asked is dropped.
   const asked = useRef(0);
 
-  const take = (place: Place, read: LeagueReadOut, id: string, user: string): void => {
-    const { storage, setup, extras, onSetup, onCandidates } = now.current;
-    try {
-      storage.setItem(SLEEPER_USER_KEY, user);
-    } catch {
-      // The username is only a convenience.
-    }
-    const [nextSetup, nextExtras] = setupAfterRead(read, id, setup, extras);
-    before.current ??= extras;
-    saveSetup(storage, nextSetup);
-    sendLeagueToLeaguePage(storage);
-    onSetup(nextSetup, nextExtras);
-    const found = candidatesFromRead(read);
+  const take = (place: Place, got: Got): void => {
+    before.current ??= now.current.extras;
+    const [found, text] = takeRead(now.current, got);
     lastRead.current = found;
-    onCandidates(found);
-    const size = sizeNote(read.league.leagueTeams ?? read.league.teams);
-    setTold({ place, said: { kind: "done", text: `${size}${readSummary(read, found)}` } });
+    setTold({ place, said: { kind: "done", text } });
   };
 
-  const read = (place: Place, id: string, user: string, earlier: number): void => {
+  const read: LeagueReader["read"] = (place, id, user, earlier, site = "sleeper") => {
     if (busy.current) return;
     busy.current = true;
     waiting.current = null;
     setTold({ place, said: { kind: "busy" } });
     const { fetch, serverUrl, token } = now.current;
     const mineAsked = ++asked.current;
-    void readLeague(fetch, serverUrl, token, id, user, earlier).then((loaded) => {
+    const reading =
+      site === "yahoo"
+        ? readYahooKeepers(fetch, serverUrl, token, id)
+        : readLeague(fetch, serverUrl, token, id, user, earlier);
+    void reading.then((loaded) => {
       if (mineAsked !== asked.current) return;
       busy.current = false;
-      const problem = (text: string): void => setTold({ place, said: { kind: "problem", text } });
+      const problem = (text: string, connect = false): void =>
+        setTold({ place, said: { kind: "problem", text, connect } });
       if (loaded.kind === "needs-key") {
         now.current.onKeyProblem(loaded);
         setTold(null);
         return;
       }
-      if (loaded.kind === "problem") return void problem(asSentence(loaded.message));
+      if (loaded.kind === "problem") {
+        const why = asSentence(loaded.message);
+        const byHand = site === "yahoo" ? " Or add your players by name." : "";
+        return void problem(`${why}${byHand}`, loaded.connect === true);
+      }
       const found = candidatesFromRead(loaded.value).length;
-      if (found === 0) return void problem(nobodyText(loaded.value));
+      if (found === 0) return void problem(nobodyText(loaded.value, site));
       const mine = now.current.candidates;
-      const go = (): void => take(place, loaded.value, id, user.trim());
+      const go = (): void => take(place, { read: loaded.value, id, user: user.trim(), site });
       if (mine.length === 0 || mine === lastRead.current) return void go();
       waiting.current = go;
-      setTold({ place, said: { kind: "ask", mine: mine.length, read: found } });
+      setTold({ place, said: { kind: "ask", mine: mine.length, read: found, site } });
     });
   };
 
@@ -149,6 +161,38 @@ export function useLeagueReader(props: ReaderProps): LeagueReader {
   };
 }
 
+/** A read of a league that found players, and how it was asked for. */
+interface Got {
+  readonly read: LeagueReadOut;
+  readonly id: string;
+  readonly user: string;
+  readonly site: KnownLeague["site"];
+}
+
+/** Put a read on the page; the players found and what to say of them. */
+function takeRead(props: ReaderProps, { read, id, user, site }: Got): [Candidate[], string] {
+  const { storage, setup, extras, onSetup, onCandidates } = props;
+  const patch = patchOf(read, id, site);
+  if (site === "sleeper") {
+    try {
+      storage.setItem(SLEEPER_USER_KEY, user);
+    } catch {
+      // The username is only a convenience.
+    }
+  } else {
+    // What Yahoo gave, so a later read can bring a draft spot set since (last-read.ts).
+    rememberRead(storage, patch, read.league.drafted);
+  }
+  const [nextSetup, nextExtras] = setupAfterRead(read, patch, setup, extras);
+  saveSetup(storage, nextSetup);
+  sendLeagueToLeaguePage(storage);
+  onSetup(nextSetup, nextExtras);
+  const found = candidatesFromRead(read);
+  onCandidates(found);
+  const size = sizeNote(read.league.leagueTeams ?? read.league.teams);
+  return [found, `${size}${readSummary(read, found, site)}`];
+}
+
 function leagueKey({ source }: LeagueSetup): string {
   return source.kind === "typed" ? "typed" : `${source.kind} ${source.id}`;
 }
@@ -165,10 +209,15 @@ function asSentence(text: string): string {
   return /[.!?]$/.test(start) ? start : `${start}.`;
 }
 
-function nobodyText(read: LeagueReadOut): string {
-  return read.players.length === 0
-    ? "Your team has no players on Sleeper yet, so add them by name."
-    : "None of your players has a projection yet, so there is nobody to compare.";
+const SITE_NAME = { sleeper: "Sleeper", yahoo: "Yahoo" } as const;
+
+function nobodyText(read: LeagueReadOut, site: KnownLeague["site"]): string {
+  if (read.players.length === 0) {
+    const add = site === "yahoo" ? "Add your players by name." : "so add them by name.";
+    const none = `Your team has no players on ${SITE_NAME[site]} yet`;
+    return site === "yahoo" ? `${none}. ${add}` : `${none}, ${add}`;
+  }
+  return "None of your players has a projection yet, so there is nobody to compare.";
 }
 
 const FOLD_ID = "otk-read";
@@ -194,7 +243,7 @@ export function FillIn(props: {
   const { reader, empty } = props;
   const league = knownLeague(props.storage, props.setup);
   const said = reader.said("list");
-  const fill = (to: KnownLeague): void => reader.read("list", to.id, to.user, 0);
+  const fill = (to: KnownLeague): void => reader.read("list", to.id, to.user, 0, to.site);
   const tapped = useRef(false);
   const note = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
@@ -234,16 +283,24 @@ export function FillIn(props: {
         {said?.kind === "busy" ? "Reading your players…" : "Fill in my players"}
       </button>
       <p id="otk-fill-from" class="otk-fill-from">
-        {league.name === null ? "From your Sleeper league" : `From ${league.name} on Sleeper`}
+        {league.name === null
+          ? `From your ${SITE_NAME[league.site]} league`
+          : `From ${league.name} on ${SITE_NAME[league.site]}`}
       </p>
       {said?.kind === "problem" && (
         <div class="otk-fill-problem">
           <p class="otk-problem" role="alert">
             {said.text}
           </p>
-          <button type="button" class="ot-btn" onClick={openFold}>
-            Change league or username
-          </button>
+          {league.site === "sleeper" ? (
+            <button type="button" class="ot-btn" onClick={openFold}>
+              Change league or username
+            </button>
+          ) : said.connect === true ? (
+            <a class="ot-btn" href={YAHOO_CONNECT_PAGE}>
+              Connect Yahoo
+            </a>
+          ) : null}
         </div>
       )}
     </div>
@@ -259,7 +316,8 @@ function Replace(props: {
     <div class="otk-replace" role="group" aria-labelledby="otk-replace-text">
       <p id="otk-replace-text" role="status">
         Your list already has {mine === 1 ? "a player" : `${mine} players`}. Replace{" "}
-        {mine === 1 ? "him" : "them"} with {read === 1 ? "the one" : `the ${read}`} from Sleeper?
+        {mine === 1 ? "him" : "them"} with {read === 1 ? "the one" : `the ${read}`} from{" "}
+        {SITE_NAME[props.said.site]}?
       </p>
       <button type="button" class="ot-btn" onClick={() => props.reader.answer(true)}>
         Replace my list
@@ -300,7 +358,7 @@ export function LeagueLoad(props: {
   readonly reader: LeagueReader;
   /** Nobody is listed yet: a known league's one-tap button stands over the list. */
   readonly empty: boolean;
-}): JSX.Element {
+}): JSX.Element | null {
   const { storage, setup, reader } = props;
   // The boxes follow the league named in "Your league" until the person types in them.
   const [typed, setLeague] = useState<string | null>(null);
@@ -311,6 +369,8 @@ export function LeagueLoad(props: {
   const user = typedUser ?? known?.user ?? knownUser(storage, null);
   const id = leagueIdFrom(league);
   const said = reader.said("fold");
+  // A Yahoo league is read by the button over the list: no Sleeper boxes for it.
+  if (known?.site === "yahoo" || setup.source.kind === "yahoo") return null;
   return (
     <details id={FOLD_ID} class="ots-card otk-fold otk-format" open={said !== null}>
       <summary>{foldName(props.empty && known !== null, onEspn(storage, setup))}</summary>
@@ -319,7 +379,7 @@ export function LeagueLoad(props: {
         <TextField
           label="Your Sleeper username"
           id={USER_ID}
-          value={user}
+          value={isSleeperId(user) ? "" : user}
           max={40}
           onChange={setUser}
         />
@@ -350,23 +410,34 @@ export function LeagueLoad(props: {
 /** How many of your players the list leaves out for want of a projection, said (#1456).
  * Defenses (their ids are team codes, not numbers) are left as before. */
 function unlistedLine(read: LeagueReadOut): string {
-  const n = read.players.filter((p) => p.name === null && /^\d+$/.test(p.playerId)).length;
+  // A number is Sleeper's id, "yahoo:" one only Yahoo knows; a team code is a defense.
+  const n = read.players.filter(
+    (p) => p.name === null && /^(?:yahoo:)?\d+$/.test(p.playerId),
+  ).length;
   if (n === 0) return "";
   return n === 1
     ? " 1 of your players has no projection yet, so he isn't listed."
     : ` ${n} of your players have no projection yet, so they aren't listed.`;
 }
 
-/** The league and keeper rules a Sleeper read gives, over what is set now. */
+/** The setup a read of a Sleeper or Yahoo league gives. */
+function patchOf(read: LeagueReadOut, id: string, site: KnownLeague["site"]): Partial<LeagueSetup> {
+  const patch = setupFromSleeper(read.league, id, read.leagueName);
+  if (site === "sleeper") return patch;
+  const name = (read.leagueName ?? "").trim().slice(0, 60);
+  return { ...patch, source: name === "" ? { kind: "yahoo", id } : { kind: "yahoo", id, name } };
+}
+
+/** The league and keeper rules a read gives, over what is set now. */
 function setupAfterRead(
   read: LeagueReadOut,
-  id: string,
+  patch: Partial<LeagueSetup>,
   setup: LeagueSetup,
   extras: KeeperExtras,
 ): [LeagueSetup, KeeperExtras] {
   const l = read.league;
   return [
-    cleanSetup({ ...setup, ...setupFromSleeper(l, id, read.leagueName) }, setup),
+    cleanSetup({ ...setup, ...patch }, setup),
     {
       maxKeepers: l.maxKeepers ?? extras.maxKeepers,
       reversalRound: l.reversalRound,
@@ -375,8 +446,16 @@ function setupAfterRead(
   ];
 }
 
-export function readSummary(read: LeagueReadOut, candidates: readonly Candidate[]): string {
+export function readSummary(
+  read: LeagueReadOut,
+  candidates: readonly Candidate[],
+  site: KnownLeague["site"] = "sleeper",
+): string {
   const unlisted = unlistedLine(read);
+  if (site === "yahoo" && read.costSeason === null) {
+    const cost = read.league.draftType === "auction" ? "price" : "round";
+    return `Yahoo doesn't say what a keeper costs, so fill in each ${cost}.${unlisted}`;
+  }
   if (read.costSeason === null) {
     return `No finished draft was found for this league, so fill in each cost.${unlisted}`;
   }

@@ -48,10 +48,13 @@ describe("the sign-in screen (#1304)", () => {
     expect(screen.queryByRole("tab")).toBeNull();
   });
 
-  it.each(["invite", "full"])("says it is invite only when sign-up is %s", async (signup) => {
+  it.each([
+    ["invite", "Handcuff is invite only for now."],
+    ["full", "Handcuff is full for new people right now."],
+  ])("says who may join when sign-up is %s", async (signup, words) => {
     server(true, signup);
     gate("league");
-    await screen.findByText("Handcuff is invite only for now.");
+    await screen.findByText(words);
   });
 
   it("is the key field alone on a server without Google sign-in", async () => {

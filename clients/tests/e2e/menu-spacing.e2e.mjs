@@ -1,6 +1,6 @@
 /**
- * Nothing you can tap in the open phone menu, or in the footer, overlaps another or sits
- * closer than 8 px to it: at every phone width, and with larger text.
+ * Nothing you can tap in the phone's bottom bar overlaps another, and nothing in the footer
+ * sits closer than 8 px to it: at every phone width, and with larger text.
  */
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -47,18 +47,16 @@ async function main() {
                     await page.addStyleTag({
                         content: ":root:root:root { --ot-text-sm: 20px; --ot-text-base: 22px; }",
                     });
-                await page.getByRole("button", { name: "Menu" }).click();
+                await page.locator(".ot-bar a").first().waitFor();
                 const where = `${width} px${larger ? ", larger text" : ""}`;
-                const menu = await page.evaluate(crowded, {
-                    selector: ".ot-sitenav-list a, .ot-sitenav-list .ot-theme-opt",
-                    gap: GAP,
-                });
-                check(menu.length === 0, `menu at ${where}: nothing crowded ${menu.join("; ")}`);
+                // The bar's places fill it side by side, as an app's do: each up to the next.
+                const bar = await page.evaluate(crowded, { selector: ".ot-bar a", gap: 0 });
+                check(bar.length === 0, `bar at ${where}: nothing overlaps ${bar.join("; ")}`);
                 const out = await page.evaluate(
                     (wide) => document.documentElement.scrollWidth > wide + 1,
                     width,
                 );
-                check(!out, `menu at ${where}: nothing sticks out sideways`);
+                check(!out, `page at ${where}: nothing sticks out sideways`);
                 await page.close();
             }
         // The footer's copy of the switch, beside its links, on a computer.

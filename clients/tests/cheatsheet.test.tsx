@@ -589,6 +589,48 @@ describe("the page", () => {
     ],
   });
 
+  it("counts the defender rounds it leaves to the reader", () => {
+    const made = {
+      slot: 3,
+      defenders: 11,
+      sheet: {
+        snapshot: { ...snapshot, context: context() },
+        advice,
+        availability: report(),
+        noOddsBecause: null,
+        board: [],
+      },
+    } as unknown as Parameters<typeof Sheet>[0]["made"];
+    render(<Sheet made={made} />);
+    const sheet = screen.getByRole("article", { name: "Draft cheat sheet" });
+    expect(sheet.textContent).toContain("15 rounds: 4 here, 11 for your defenders");
+    expect(sheet.textContent).toContain("Pick your 11 defenders yourself.");
+  });
+
+  it("says what an auction keeps for defenders, and bids the live draft's most", () => {
+    const made = {
+      slot: 3,
+      defenders: 7,
+      sheet: {
+        snapshot: { ...snapshot, context: context() },
+        advice: {
+          ...advice,
+          advice: { ...advice.advice, auction: { budgetLeft: 193, maxBid: 179, options: [] } },
+        },
+        availability: report(),
+        noOddsBecause: null,
+        board: [],
+      },
+    } as unknown as Parameters<typeof Sheet>[0]["made"];
+    render(<Sheet made={made} />);
+    const sheet = screen.getByRole("article", { name: "Draft cheat sheet" });
+    expect(sheet.textContent).toContain(
+      "$200 to spend, $7 of it kept for your defenders, no bid above $179",
+    );
+    expect(sheet.textContent).toContain("This sheet keeps $7 for them, $1 each.");
+    expect(sheet.textContent).not.toContain("middle rounds");
+  });
+
   it("prints a rookie draft's sheet: its rounds, your picks and one list by place", () => {
     const made = {
       slot: 3,
@@ -647,8 +689,10 @@ describe("the page", () => {
     expect(screen.getByText("1. Alpha")).toBeTruthy();
     expect(screen.getByText("3. Cee")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Your team"), { target: { value: "3" } });
+    screen.getByText("Make my sheet").focus();
     fireEvent.click(screen.getByText("Make my sheet"));
     await screen.findByLabelText("Draft cheat sheet");
+    await waitFor(() => expect(document.activeElement?.tagName).toBe("H1"));
     expect(screen.getAllByText("Alpha Back")[0]).toBeTruthy();
     expect(screen.getAllByText("Quinn Arm")[0]).toBeTruthy();
     expect(calls.some((c) => c.includes("slot=3"))).toBe(true);
@@ -1081,6 +1125,19 @@ describe("a draft spot that isn't known", () => {
     fireEvent.click(screen.getByText("Make my sheet"));
     const sheet = await screen.findByLabelText("Draft cheat sheet");
     expect(sheet.querySelector("h2")?.textContent).toBe(name);
+  });
+
+  it("starts from the League page's league when no prep page has saved one, as the Board does", () => {
+    const store = memory();
+    const name = "Sunday Crew";
+    store.setItem(
+      "ontheclock.league.v1",
+      JSON.stringify({ leagueId: "1180208371531350016", username: "someone", name }),
+    );
+    render(<CheatSheetApp serverUrl="https://otc.example" storage={store} fetch={fn} />);
+    expect(screen.getByText(name)).toBeTruthy();
+    // It stands in for this visit: nothing is saved by opening the page.
+    expect(loadSetup(store).source).toEqual({ kind: "typed" });
   });
 
   it("says nothing when the spot is known", async () => {

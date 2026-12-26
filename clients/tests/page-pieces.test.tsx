@@ -23,6 +23,19 @@ describe("the page title", () => {
     expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
   });
 
+  it("is drawn by the shared header on every page but League and the extension's", () => {
+    const pages = Object.entries(
+      import.meta.glob("../src/*/*App.tsx", { query: "?raw", import: "default", eager: true }),
+    );
+    expect(pages.length).toBeGreaterThan(8);
+    const own = pages.filter(([, code]) => code.includes("<PageTitle"));
+    // The extension's page has its title beside the drawing, in the same piece.
+    expect(own.map(([file]) => file).sort()).toEqual([
+      "../src/getext/GetExtensionApp.tsx",
+      "../src/league/LeagueApp.tsx",
+    ]);
+  });
+
   it("has at most one line under it", () => {
     const { container } = render(<PageTitle line="One line.">Title</PageTitle>);
     expect(container.querySelectorAll("p")).toHaveLength(1);
@@ -32,7 +45,9 @@ describe("the page title", () => {
 describe("loading", () => {
   it("draws shapes hidden from screen readers and announces only the sentence", () => {
     const { container } = render(<Loading>Reading the league…</Loading>);
-    expect(container.querySelector(".ots-skel")?.getAttribute("aria-hidden")).toBe("true");
+    const shapes = container.querySelectorAll(".ots-skel-bar, .ots-skel-disc");
+    expect(shapes.length).toBeGreaterThan(0);
+    for (const shape of shapes) expect(shape.closest("[aria-hidden='true']")).not.toBeNull();
     expect(screen.getByRole("status").textContent).toBe("Reading the league…");
   });
 });

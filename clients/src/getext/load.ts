@@ -47,10 +47,23 @@ export function isPhone(agent: string, coarse: boolean): boolean {
   return coarse || /Android|iPhone|iPad|iPod|Mobile/i.test(agent);
 }
 
+/** Safari or Firefox on a computer: the extension is for Chrome. Edge, Brave and Opera say
+ * "Chrome/" and get nothing said, since whether it works in them was not tried. An iPad asks
+ * as a Mac, so `phone` (from `isPhone`, which goes by touch) is asked first. */
+export function needsChrome(agent: string, phone: boolean): boolean {
+  if (phone) return false;
+  if (/Firefox\//.test(agent)) return true;
+  return /Version\//.test(agent) && /Safari\//.test(agent) && !/Chrom(e|ium)\//.test(agent);
+}
+
 export interface ShareDeps {
   readonly url: string;
+  /** What is shared, for the share sheet (default: the extension). */
+  readonly title?: string;
   readonly share?: ((data: { title: string; url: string }) => Promise<void>) | undefined;
   readonly copy?: ((text: string) => Promise<void>) | undefined;
+  /** Where the link is to be opened, in words (default: "on your computer"). */
+  readonly where?: string;
 }
 
 /** Offer the link through the browser's share sheet; copy it when there is none. Says
@@ -58,20 +71,21 @@ export interface ShareDeps {
 export async function shareLink(deps: ShareDeps): Promise<string> {
   if (deps.share !== undefined) {
     try {
-      await deps.share({ title: "Handcuff for Chrome", url: deps.url });
+      await deps.share({ title: deps.title ?? "Handcuff for Chrome", url: deps.url });
       return "Link shared.";
     } catch (error) {
       // Closing the share sheet is not a failure; anything else falls back to copying.
       if ((error as { name?: string } | null)?.name === "AbortError") return "";
     }
   }
+  const where = deps.where ?? "on your computer";
   if (deps.copy !== undefined) {
     try {
       await deps.copy(deps.url);
-      return "Link copied. Open it on your computer.";
+      return `Link copied. Open it ${where}.`;
     } catch {
       // fall through
     }
   }
-  return `Open this on your computer: ${deps.url}`;
+  return `Open this ${where}: ${deps.url}`;
 }

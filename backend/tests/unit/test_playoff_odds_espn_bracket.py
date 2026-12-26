@@ -176,6 +176,7 @@ def test_a_finished_bracket_shows_one_champion() -> None:
     listed = [_b(4, 4, 1, W), _b(4, 3, 2, W), _b(5, 4, 3, W)]
     bracket = _report(_snapshot(4, 4, [*semis, *final], listed))
     assert bracket.round == "done"
+    assert bracket.final_week == 5
     by = _by_team(bracket)
     assert by[4].state == "champion"
     assert by[4].title == 1.0

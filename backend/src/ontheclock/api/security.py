@@ -36,6 +36,7 @@ from starlette.requests import HTTPConnection
 from ontheclock.account_data import caller_key
 from ontheclock.accounts import Account, AccountStore, key_hash, looks_like_session
 from ontheclock.adapters.fair import note_account
+from ontheclock.addresses import address_block
 from ontheclock.config import Settings
 from ontheclock.features import Features
 from ontheclock.signin import SESSION_COOKIE
@@ -330,8 +331,8 @@ def request_address(request: HTTPConnection) -> str:
     if header:
         sent = request.headers.get(header, "").strip()
         if sent and len(sent) <= MAX_ADDRESS_LENGTH and "," not in sent:
-            return sent
-    return request.client.host if request.client else "unknown"
+            return address_block(sent)
+    return address_block(request.client.host) if request.client else "unknown"
 
 
 def client_address(request: Request) -> str:

@@ -8,7 +8,7 @@
  * page or the prep board saved last (in that order), so nobody sets it up again; those old
  * keys are read, never deleted.
  */
-import type { LeagueFormat, RosterSlot, SheetSettings } from "../core/api.gen";
+import type { LeagueFormat, RosterSlot, SheetSettings, YahooSetupOut } from "../core/api.gen";
 import type { TextStore } from "../dashboard/remembered";
 import {
   cleanSettings,
@@ -57,7 +57,8 @@ export function sizeNote(teams: number): string {
 export type Source =
   | { readonly kind: "typed" }
   | { readonly kind: "sleeper"; readonly id: string; readonly name?: string }
-  | { readonly kind: "espn"; readonly id: string; readonly name?: string };
+  | { readonly kind: "espn"; readonly id: string; readonly name?: string }
+  | { readonly kind: "yahoo"; readonly id: string; readonly name?: string };
 
 export type Lineup = "1qb" | "sf" | "2qb";
 export type Scoring = "ppr" | "half" | "std";
@@ -95,6 +96,9 @@ export interface LeagueSetup {
   readonly formatName?: string;
   /** A league whose coming Sleeper draft takes rookies only (issue #1578). */
   readonly rookie?: RookieDraft | undefined;
+  /** Starting spots for individual defenders (DL, LB, DB, IDP flex) in a filled-in Sleeper
+   * league; 0 when none or not read. We don't rate defenders, so the pages say so. */
+  readonly defenders: number;
 }
 
 export interface RookieDraft {
@@ -125,6 +129,7 @@ export const DEFAULT_SETUP: LeagueSetup = {
   budget: 200,
   slot: 0,
   slots: cleanSlots(undefined),
+  defenders: 0,
 };
 
 // ------------------------------------------------------------ what the slots say
@@ -172,7 +177,10 @@ const whole = (v: unknown, low: number, high: number, fallback: number): number 
 function sourceOf(raw: unknown): Source {
   if (typeof raw === "object" && raw !== null) {
     const v = raw as { kind?: unknown; id?: unknown; name?: unknown };
-    if ((v.kind === "sleeper" || v.kind === "espn") && typeof v.id === "string") {
+    if (
+      (v.kind === "sleeper" || v.kind === "espn" || v.kind === "yahoo") &&
+      typeof v.id === "string"
+    ) {
       if (/^\d{1,25}$/.test(v.id)) {
         const name = typeof v.name === "string" ? v.name.trim().slice(0, MAX_LEAGUE_NAME) : "";
         return name === "" ? { kind: v.kind, id: v.id } : { kind: v.kind, id: v.id, name };
@@ -210,6 +218,8 @@ function wholeFields(v: Record<string, unknown>): Partial<LeagueSetup> {
   if (slot >= 0) out.slot = slot;
   const real = whole(v.leagueTeams, 1, 64, 0);
   if (real > 0) out.leagueTeams = real;
+  const defenders = whole(v.defenders, 0, 20, -1);
+  if (defenders >= 0) out.defenders = defenders;
   return out;
 }
 
@@ -334,6 +344,14 @@ export function saveSetup(store: TextStore, setup: LeagueSetup): void {
 
 // ------------------------------------------------------ what each page reads
 
+/** The budget the sheet prices: an auction keeps $1 of it for each defender spot, as the
+ * live draft does, since the sheet has no players for them. */
+function auctionMoney(setup: LeagueSetup): number {
+  if (!setup.auction || setup.rookie !== undefined) return setup.budget;
+  const left = setup.budget - setup.defenders;
+  return left >= 1 ? left : setup.budget;
+}
+
 /** The cheat sheet's settings (the platform and every field it sends). */
 export function sheetSettings(setup: LeagueSetup): SheetSettings {
   const slots = setup.slots;
@@ -350,7 +368,7 @@ export function sheetSettings(setup: LeagueSetup): SheetSettings {
     // 0 (not known) becomes the sheet's usual spot, 1.
     slot: setup.slot,
     slots,
-    budget: setup.budget,
+    budget: auctionMoney(setup),
     passTd: setup.passTd,
     pool: setup.rookie === undefined ? "all" : "rookies",
   });
@@ -395,7 +413,7 @@ export const LINEUP_WORDS: Record<Lineup, string> = {
 export const isScoring = (v: unknown): v is Scoring => v === "ppr" || v === "half" || v === "std";
 export const scoringWords = (scoring: Scoring): string => SCORING_WORDS[scoring];
 
-const SITE_NAMES = { sleeper: "Sleeper", espn: "ESPN" } as const;
+const SITE_NAMES = { sleeper: "Sleeper", espn: "ESPN", yahoo: "Yahoo" } as const;
 
 /** The league by name, never by its number: "Your league" for settings that were typed. */
 export function leagueLabel(source: Source): string {
@@ -439,11 +457,14 @@ export function describeSetup(setup: LeagueSetup): string {
 
 /** The pages hold a passing touchdown of 4 or 6 points: the nearer one (5 goes to 4, the
  * usual), and the words for a league that pays something else or didn't say. */
-export function passTdFrom(points: number | null): { value: 4 | 6; note: string } {
+export function passTdFrom(
+  points: number | null,
+  site = "Sleeper",
+): { value: 4 | 6; note: string } {
   if (points === null) {
     return {
       value: 4,
-      note: `Sleeper didn't say what a passing touchdown pays: 4 points is used, check it.`,
+      note: `${site} didn't say what a passing touchdown pays: 4 points is used, check it.`,
     };
   }
   const value = points > 5 ? 6 : 4;
@@ -502,8 +523,9 @@ function leftOutNote(l: LeagueFormat): string {
     .join(" ");
 }
 
-/** The words after a Sleeper fill: what was read, and what had to be changed to fit. */
-export function sleeperFillNote(l: LeagueFormat): string {
+/** The words after a Sleeper (or Yahoo) fill: what was read, and what had to be changed
+ * to fit. */
+export function sleeperFillNote(l: LeagueFormat, site = "Sleeper"): string {
   const lineup =
     sleeperSlots(l) === null
       ? "Your lineup is one these pages can't hold, so the usual 2 RB, 2 WR, 1 TE is used: check it."
@@ -513,9 +535,9 @@ export function sleeperFillNote(l: LeagueFormat): string {
       ? `Your league's auction budget is $${l.leagueBudget}; these pages take up to $1000, so $${l.budget} is used.`
       : "";
   return [
-    "Filled in from your Sleeper league.",
+    `Filled in from your ${site} league.`,
     lineup,
-    passTdFrom(l.passTd).note,
+    passTdFrom(l.passTd, site).note,
     budget,
     leftOutNote(l),
   ]
@@ -556,8 +578,9 @@ export function setupFromSleeper(
  * these were read). */
 export function sleeperFormat(
   l: LeagueFormat,
-): Pick<LeagueSetup, "slots" | "passTd" | "formatRead"> {
+): Pick<LeagueSetup, "slots" | "passTd" | "formatRead" | "defenders"> {
   return {
+    defenders: l.defenders ?? 0,
     slots: sleeperSlots(l) ?? usualSlots(l),
     passTd: passTdFrom(l.passTd).value,
     formatRead: true,
@@ -572,4 +595,34 @@ function usualSlots(l: LeagueFormat): Slots {
     bench: l.bench,
   });
   return l.kicker ? slots : { ...slots, K: 0 };
+}
+
+const UNREAD_WORDS: Record<YahooSetupOut["unread"][number], string> = {
+  slot: "your draft spot",
+  draft_date: "the draft's date",
+  budget: "the auction budget ($200 is used)",
+};
+
+/** The words after a Yahoo fill, naming what Yahoo didn't say. */
+export function yahooFillNote(read: YahooSetupOut): string {
+  const unread = read.unread.map((u) => UNREAD_WORDS[u]);
+  const left = read.scoringNotRead;
+  return [
+    sleeperFillNote(read.league, "Yahoo"),
+    unread.length === 0 ? "" : `Yahoo didn't say ${listed(unread)}.`,
+    left === 0
+      ? ""
+      : `These pages leave out ${left} of your league's scoring ${left === 1 ? "rule" : "rules"}.`,
+  ]
+    .filter((part) => part !== "")
+    .join(" ");
+}
+
+/** The setup a Yahoo league read gives: the same facts as Sleeper's, from Yahoo. */
+export function setupFromYahoo(read: YahooSetupOut, id: string): Partial<LeagueSetup> {
+  const name = read.leagueName.trim().slice(0, MAX_LEAGUE_NAME);
+  return {
+    ...setupFromSleeper(read.league, id),
+    source: name === "" ? { kind: "yahoo", id } : { kind: "yahoo", id, name },
+  };
 }

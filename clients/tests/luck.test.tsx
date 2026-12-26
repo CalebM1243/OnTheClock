@@ -158,20 +158,23 @@ describe("schedule luck", () => {
     }
   });
 
-  it("draws at most three strong lines: luckiest, unluckiest and the one tapped", () => {
+  it("draws at most four strong lines: luckiest, unluckiest, yours and the one tapped", () => {
     const teams = [3, 2, 1, 0, -1, -2].map((luck, i) => team(i + 1, luck, [0, luck]));
-    const kinds = (picked: number | null): string[] =>
-      strongLines(teams, picked).map((l) => `${l.team.team} ${l.kind}`);
-    expect(kinds(null)).toEqual(["1 lucky", "6 unlucky"]);
-    expect(kinds(4)).toEqual(["1 lucky", "4 picked", "6 unlucky"]);
-    // The one tapped keeps its color when it is the luckiest; a team that left the league is ignored.
-    expect(kinds(1)).toEqual(["1 picked", "6 unlucky"]);
-    expect(kinds(99)).toEqual(["1 lucky", "6 unlucky"]);
-    expect(strongLines(teams.slice(0, 1), null)).toHaveLength(1);
+    const kinds = (mine: number | null, picked: number | null): string[] =>
+      strongLines(teams, mine, picked).map((l) => `${l.team.team} ${l.kind}`);
+    expect(kinds(null, null)).toEqual(["1 lucky", "6 unlucky"]);
+    expect(kinds(3, 4)).toEqual(["1 lucky", "3 mine", "4 picked", "6 unlucky"]);
+    // Yours keeps its color when it is the luckiest; a team that left the league is ignored.
+    expect(kinds(1, 99)).toEqual(["1 mine", "6 unlucky"]);
+    expect(kinds(6, 6)).toEqual(["1 lucky", "6 mine"]);
+    expect(strongLines(teams.slice(0, 1), null, null)).toHaveLength(1);
   });
 
   it("names the strong lines at their ends, and a tap adds a team or takes it away", () => {
-    const { container } = render(<LuckLines luck={LUCK} label={(t) => `Team ${t}`} />);
+    const { container } = render(
+      <LuckLines luck={LUCK} mine={4} label={(t) => `Team ${t}${t === 4 ? " (you)" : ""}`} />,
+    );
+    expect(screen.getByText("Team 4 (you)")).toBeTruthy();
     const ends = (): (string | null)[] =>
       [...container.querySelectorAll(".otl-luckline text")].map((t) => t.textContent);
     expect(ends()).toEqual(["7", "4"]);
@@ -210,6 +213,25 @@ describe("schedule luck", () => {
   });
 });
 
+const TRADE = {
+  kind: "trade" as const,
+  week: 3,
+  winner: null,
+  swing: 5,
+  sides: [1, 2].map((team) => ({
+    team,
+    gets: ["One"],
+    gives: ["Two"],
+    gain: 5,
+    weeks: 2,
+    firstWeek: 3,
+    getsPlayers: [],
+    givesPlayers: [],
+    trail: [5],
+    trailWeeks: [3],
+  })),
+};
+
 describe("empty Luck and What if pages by platform", () => {
   it("never shows a build command, even for an ESPN league with no history", async () => {
     for (const as of ["luck", "whatif"] as const) {
@@ -228,18 +250,30 @@ describe("empty Luck and What if pages by platform", () => {
   it("never mentions ESPN, the extension or npm in a Sleeper league", async () => {
     for (const as of ["luck", "whatif"] as const) {
       const { container } = render(<Transactions {...sleeper} as={as} />);
-      await screen.findByText(/No (finished games|what-if standings)/);
+      await screen.findByText(/don't play each other|Nothing to undo yet/);
       expect(container.textContent).not.toMatch(/ESPN|extension|npm/i);
       cleanup();
     }
   });
 
+  it("asks for no played week after a trade of three teams, which can't be undone", async () => {
+    const [side] = TRADE.sides;
+    const three = { ...TRADE, sides: [1, 2, 3].map((team) => ({ ...side, team })) };
+    const card = { ...CARD, moves: [three], whatif: null };
+    render(<Transactions {...props(serving(card))} as="whatif" />);
+    expect(await screen.findByText("Nothing to undo yet")).toBeTruthy();
+    expect(screen.queryByText("No games to replay yet")).toBeNull();
+  });
+
   it("keeps the extension hint for ESPN, without a build command", async () => {
     for (const as of ["luck", "whatif"] as const) {
       const { container } = render(
-        <Transactions {...props(serving({ ...CARD, luck: null, whatif: null }))} as={as} />,
+        <Transactions
+          {...props(serving({ ...CARD, moves: [TRADE], luck: null, whatif: null }))}
+          as={as}
+        />,
       );
-      await screen.findByText(/No (finished games|what-if standings)/);
+      await screen.findByText(/No (finished games|games to replay)/);
       expect(container.textContent).toMatch(/extension/);
       expect(container.textContent).not.toMatch(/npm/);
       cleanup();

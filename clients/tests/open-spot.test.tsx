@@ -134,7 +134,7 @@ describe("on the card", () => {
     expect(reasons(view)).toContain(
       "WR is still open, but no WR left helps your team more than this pick.",
     );
-    expect(reasons(view).some((line) => line.includes("ahead of the next option"))).toBe(false);
+    expect(reasons(view).some((line) => line.includes("points ahead of "))).toBe(false);
   });
 
   it("is not there early in the draft, for a starter, or with a full lineup", () => {

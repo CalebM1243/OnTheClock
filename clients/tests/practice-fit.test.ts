@@ -19,6 +19,7 @@ describe("the practice settings Your league gives", () => {
     expect(/flex: int = Field\(default=1, ge=0, le=(\d+)\)/.exec(server)?.[1]).toBe(
       String(LIMITS.flex),
     );
+    expect(LIMITS.rounds).toBe(constant("MAX_ROUNDS"));
     const tep = /te_premium: float = Field\(default=0.0, ge=0.0, le=([\d.]+)\)/.exec(server)?.[1];
     expect(Number(tep)).toBe(LIMITS.tePremium);
   });
@@ -33,32 +34,40 @@ describe("the practice settings Your league gives", () => {
     });
     const sent = settingsFromSetup(wide);
     expect(sent.bench).toBe(LIMITS.bench);
-    expect(sent.flex).toBe(LIMITS.flex);
+    expect(sent.slots?.BN).toBe(LIMITS.bench);
+    expect(sent.slots?.FLEX).toBe(6);
     expect(sent.budget).toBe(LIMITS.budget[0]);
-    expect(fitNotes(wide)).toEqual([
-      "20 bench spots (yours has 30)",
-      "3 flex spots (yours has 6)",
-      "a $50 budget",
-      "2 RB, 2 WR, 1 TE and 1 DEF to start, whatever your league starts",
-    ]);
+    expect(fitNotes(wide)).toEqual(["20 bench spots (yours has 30)", "a $50 budget"]);
     const top = settingsFromSetup({ ...wide, budget: 1000 });
     expect(top.budget).toBe(1000);
     expect(fitNotes({ ...wide, budget: 5000 })).toContain("a $1000 budget");
     expect(settingsFromSetup({ ...wide, budget: 5000 }).budget).toBe(1000);
   });
 
+  it("cut the bench so starters and bench fit what the server takes", () => {
+    const deep = cleanSetup({ slots: { QB: 2, RB: 6, WR: 8, TE: 2, FLEX: 2, BN: 30 } });
+    const sent = settingsFromSetup(deep);
+    const total = Object.values(sent.slots ?? {}).reduce((n, c) => n + c, 0);
+    expect(total).toBeLessThanOrEqual(LIMITS.rounds);
+    expect(sent.slots?.BN).toBe(16);
+    expect(fitNotes(deep)).toEqual(["16 bench spots (yours has 30)"]);
+  });
+
+  it("send the league's own lineup and passing touchdown value", () => {
+    const three = cleanSetup({
+      passTd: 6,
+      slots: { QB: 1, RB: 2, WR: 3, TE: 1, DEF: 1, BN: 6 },
+    });
+    expect(settingsFromSetup(three)).toMatchObject({
+      passTd: 6,
+      slots: { QB: 1, RB: 2, WR: 3, TE: 1, DEF: 1, BN: 6 },
+    });
+    expect(fitNotes(three)).toEqual([]);
+  });
+
   it("send the usual budget for a snake draft, whatever an old auction left", () => {
     const snake = { ...DEFAULT_SETUP, auction: false, budget: 1 };
     expect(settingsFromSetup(snake).budget).toBe(200);
     expect(fitNotes(snake)).not.toContain("a $50 budget");
-  });
-
-  it("say what a practice draft does not use: the starters it fixes and 6-point passing", () => {
-    expect(fitNotes(DEFAULT_SETUP)).toEqual([]);
-    const three = cleanSetup({ slots: { QB: 1, RB: 2, WR: 3, TE: 1, DEF: 1, BN: 6 } });
-    expect(fitNotes(three)).toEqual([
-      "2 RB, 2 WR, 1 TE and 1 DEF to start, whatever your league starts",
-    ]);
-    expect(fitNotes({ ...DEFAULT_SETUP, passTd: 6 })).toEqual(["4-point passing touchdowns"]);
   });
 });

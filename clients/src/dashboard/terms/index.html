@@ -6,7 +6,7 @@
         <meta name="theme-color" content="#1a1210" media="(prefers-color-scheme: dark)" />
         <meta name="theme-color" content="#f5efe3" media="(prefers-color-scheme: light)" />
         <meta name="referrer" content="no-referrer" />
-        <title>Handcuff terms of use</title>
+        <title>Terms of use · Handcuff</title>
         <style>
             :root {
                 color-scheme: dark;
@@ -22,6 +22,14 @@
                 --ot-accent-mark: #ffb224;
                 --ot-mark-starter: #ffb224;
                 --ot-mark-backup: #f6f1e6;
+                /* The text size asked for, as on the other pages (site/tokens.ts). */
+                --ot-u: clamp(1px, calc(1rem / 16), 2px);
+            }
+            @supports (font: -apple-system-body) and (-webkit-touch-callout: default) {
+                :root {
+                    font: -apple-system-body;
+                    --ot-u: clamp(1px, calc(1rem / 17), 2px);
+                }
             }
             @media (prefers-color-scheme: light) {
                 :root:not([data-theme="dark"]) {
@@ -62,16 +70,24 @@
                 background: var(--ot-bg);
                 color: var(--ot-text);
                 font:
-                    16px/1.6 system-ui,
+                    calc(15 * var(--ot-u)) / 1.6 system-ui,
                     -apple-system,
                     "Segoe UI",
                     Roboto,
                     sans-serif;
             }
             main {
-                max-width: 44rem;
+                /* A web address at double text size is wider than a phone (#1018). */
+                overflow-wrap: break-word;
+                max-width: 1080px;
+                box-sizing: border-box;
                 margin: 0 auto;
-                padding: 2rem 1.25rem 4rem;
+                padding: 16px max(20px, env(safe-area-inset-right))
+                    max(4rem, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+            }
+            /* The text keeps a reading width, starting at the page's left edge (#1384). */
+            main > * {
+                max-width: 680px;
             }
             h1,
             h2 {
@@ -83,15 +99,16 @@
                 text-wrap: balance;
             }
             h1 {
-                font-size: 1.6rem;
-                line-height: 1.25;
+                font-size: calc(32 * var(--ot-u, 1px));
+                line-height: 1.1;
+                margin: 0 0 8px;
             }
             h2 {
-                font-size: 1.15rem;
+                font-size: calc(20 * var(--ot-u, 1px));
                 margin-top: 2rem;
                 color: var(--ot-text);
             }
-            a {
+            main a {
                 color: var(--ot-link);
                 /* A finger-sized target without moving the text: inline padding. */
                 padding: 12px 0;
@@ -102,181 +119,17 @@
             .updated {
                 color: var(--ot-muted);
             }
-
-            .site-bar,
-            .site-foot {
-                max-width: 1080px;
-                margin: 0 auto;
-                box-sizing: border-box;
-                font-size: 14px;
-            }
-            .site-bar {
-                padding: 0 20px;
-                margin-top: 36px;
-            }
-            .site-line {
-                display: flex;
-                flex-wrap: wrap;
-                align-items: center;
-                justify-content: space-between;
-                gap: 8px 16px;
-                padding-bottom: 12px;
-                border-bottom: 1px solid var(--ot-line);
-            }
-            .site-bar .site-name {
-                display: inline-flex;
-                align-items: center;
-                gap: 10px;
-                padding: 0;
-                min-height: 40px;
-                font-size: 20px;
-                font-weight: 700;
-                letter-spacing: -0.01em;
-                color: var(--ot-text);
-                text-decoration: none;
-            }
-            .site-name svg {
-                color: var(--ot-accent-mark);
-            }
-            .site-name b {
-                font-weight: inherit;
-            }
-            .site-row {
-                display: flex;
-                gap: 2px;
-            }
-            .site-bar nav a {
-                display: inline-flex;
-                align-items: center;
-                min-height: 40px;
-                padding: 0 10px;
-                border-radius: 8px;
-                color: var(--ot-text-2);
-                font-weight: 500;
-                text-decoration: none;
-            }
-            .site-bar nav a:hover {
-                color: var(--ot-text);
-                background: var(--ot-raised);
-            }
-            .site-bar nav a[aria-current="page"] {
-                color: var(--ot-text);
-                background: var(--ot-raised);
-                font-weight: 650;
-                box-shadow: inset 0 -2px 0 var(--ot-accent-mark);
-            }
-            @media (forced-colors: active) {
-                :is(.site-bar nav, .site-foot) a[aria-current="page"] {
-                    background: Highlight;
-                    color: HighlightText;
-                    forced-color-adjust: none;
-                }
-            }
-            .site-foot {
-                padding: 12px 20px 32px;
-                display: flex;
-                flex-wrap: wrap;
-                justify-content: center;
-                gap: 2px 4px;
-                border-top: 1px solid var(--ot-line);
-            }
-            .site-foot a {
-                display: inline-flex;
-                align-items: center;
-                min-height: 44px;
-                padding: 0 12px;
-                color: var(--ot-muted);
-                text-decoration: none;
-            }
-            .site-foot a:hover {
-                color: var(--ot-text);
-            }
-            .site-bar nav a.site-account {
-                margin-left: 10px;
-                position: relative;
-            }
-            .site-row a.site-account::before {
-                content: "";
-                position: absolute;
-                left: -6px;
-                top: 10px;
-                bottom: 10px;
-                width: 1px;
-                background: #3a4553;
-            }
-            .site-fold nav a.site-account {
-                margin: 8px 0 0;
-                border-top: 1px solid #2a323d;
-                border-radius: 0 0 8px 8px;
-            }
-            .site-fold {
-                display: none;
-            }
-            @media (max-width: 559px) {
-                .site-bar {
-                    padding: 0 12px;
-                    margin-top: 12px;
-                }
-            }
-            @media (min-width: 641px) and (max-height: 450px) {
-                .site-bar {
-                    margin-top: env(safe-area-inset-top, 0px);
-                }
-                .site-line {
-                    padding-bottom: 0;
-                    min-height: 48px;
-                    box-sizing: border-box;
-                }
-            }
-            @media (max-width: 720px) {
-                .site-line {
-                    padding-bottom: 8px;
-                }
-                .site-row {
-                    display: none;
-                }
-                .site-fold {
-                    display: block;
-                }
-                .site-fold[open] {
-                    flex: 1 1 100%;
-                }
-                .site-fold summary {
-                    display: flex;
-                    width: fit-content;
-                    margin-left: auto;
-                    align-items: center;
-                    min-height: 44px;
-                    box-sizing: border-box;
-                    padding: 0 14px;
-                    border: 1px solid var(--ot-line-strong);
-                    border-radius: 10px;
-                    background: var(--ot-btn);
-                    font-weight: 600;
-                    cursor: pointer;
-                }
-                .site-fold nav {
-                    margin-top: 8px;
-                    display: flex;
-                    flex-direction: column;
-                }
-                .site-fold nav a {
-                    min-height: 44px;
-                }
-            }
             .toc {
                 display: none;
             }
             /* A computer: the frame is the app's (site/wide.ts), with the headings at the side. */
             @media (min-width: 1200px) {
-                main,
-                .site-bar,
-                .site-foot {
+                main {
                     max-width: clamp(1180px, 92vw, 1480px);
                 }
                 main {
                     box-sizing: border-box;
-                    padding: 2rem 20px 4rem 326px;
+                    padding: 16px 20px 4rem 326px;
                 }
                 main > :not(.toc) {
                     max-width: 36rem;
@@ -302,7 +155,7 @@
                     padding: 8px 12px;
                     border-radius: 8px;
                     color: var(--ot-text-2);
-                    font-size: 14px;
+                    font-size: calc(14 * var(--ot-u, 1px));
                     line-height: 1.4;
                     text-decoration: none;
                 }
@@ -312,102 +165,25 @@
                 }
             }
             @media print {
-                .toc,
-                .site-bar,
-                .site-foot {
+                .toc {
                     display: none;
+                }
+            }
+            /* A phone: the same side margin as every other page (#1384). */
+            @media (max-width: 720px) {
+                main {
+                    /* The title where every page has it. */
+                    padding-top: 12px;
+                }
+                main {
+                    padding-left: max(12px, env(safe-area-inset-left));
+                    padding-right: max(12px, env(safe-area-inset-right));
                 }
             }
         </style>
     </head>
     <body>
-        <header class="site-bar">
-            <div class="site-line">
-                <a class="site-name" href="/app/"
-                    ><svg
-                        width="24"
-                        height="24"
-                        viewBox="12 12 72 72"
-                        fill="none"
-                        aria-hidden="true"
-                        focusable="false"
-                    >
-                        <mask
-                            id="ott-a"
-                            maskUnits="userSpaceOnUse"
-                            x="0"
-                            y="0"
-                            width="96"
-                            height="96"
-                        >
-                            <rect width="96" height="96" fill="white" />
-                            <path d="M24 48Q48 21 72 48Q48 75 24 48Z" fill="black" />
-                        </mask>
-                        <g mask="url(#ott-a)">
-                            <rect
-                                x="17"
-                                y="16"
-                                width="17"
-                                height="64"
-                                rx="8.5"
-                                fill="var(--ot-mark-starter, #ffb224)"
-                            />
-                            <rect
-                                x="62"
-                                y="16"
-                                width="17"
-                                height="64"
-                                rx="8.5"
-                                fill="var(--ot-mark-backup, #f6f1e6)"
-                            />
-                        </g>
-                        <mask
-                            id="ott-b"
-                            maskUnits="userSpaceOnUse"
-                            x="0"
-                            y="0"
-                            width="96"
-                            height="96"
-                        >
-                            <path d="M29.5 48Q48 26 66.5 48Q48 70 29.5 48Z" fill="white" />
-                            <path
-                                d="M41 48H55M44 44v8M52 44v8"
-                                stroke="black"
-                                stroke-width="2.6"
-                                stroke-linecap="round"
-                            />
-                        </mask>
-                        <rect
-                            x="24"
-                            y="30"
-                            width="48"
-                            height="36"
-                            fill="var(--ot-mark-starter, #ffb224)"
-                            mask="url(#ott-b)"
-                        /></svg
-                    ><b>Handcuff</b></a
-                >
-                <nav class="site-row" aria-label="Handcuff pages">
-                    <a href="/app/league/">League</a>
-                    <a href="/app/">Draft</a>
-                    <a href="/app/board/">Prep</a>
-                    <a href="/app/stats/">Results</a>
-                    <a href="/app/guide/">Guide</a>
-                    <a class="site-account" href="/app/account/">Account</a>
-                </nav>
-                <details class="site-fold">
-                    <summary>Menu</summary>
-                    <nav aria-label="Handcuff pages">
-                        <a href="/app/league/">League</a>
-                        <a href="/app/">Draft</a>
-                        <a href="/app/board/">Prep</a>
-                        <a href="/app/stats/">Results</a>
-                        <a href="/app/guide/">Guide</a>
-                        <a class="site-account" href="/app/account/">Account</a>
-                    </nav>
-                </details>
-            </div>
-        </header>
+        <!--chrome:head-->
         <main>
             <nav class="toc" aria-label="On this page">
                 <ul>
@@ -459,13 +235,14 @@
             <h2 id="your-account">Your account</h2>
             <ul>
                 <li>
-                    For now Handcuff is by invitation only. Keep your access key and sign-in to
-                    yourself; you are responsible for what is done with them.
+                    Keep your access key and sign-in to yourself; you are responsible for what is
+                    done with them.
                 </li>
                 <li>
                     You can delete your account and data yourself at any time on the
                     <a href="/app/account/">account page</a>.
                 </li>
+                <li hidden data-forget-unused></li>
                 <li>
                     The operator may limit, suspend or close an account that breaks these terms, or
                     to keep Handcuff working for everyone.
@@ -511,12 +288,12 @@
             </p>
 
             <h2 id="questions">Questions</h2>
-            <p>Ask the person who invited you, or the operator who gave you access.</p>
+            <p>
+                Use <a href="/app/problem/?from=terms">Report a problem</a>, or see
+                <a href="/app/privacy/#contact">Contact</a>.
+            </p>
         </main>
-        <footer class="site-foot" aria-label="More Handcuff pages">
-            <a href="/app/dynasty/">Dynasty trades</a>
-            <a href="/app/privacy/">Privacy</a>
-            <a href="/app/terms/" aria-current="page">Terms</a>
-        </footer>
+        <!--chrome:foot-->
+        <script type="module" src="../../site/chrome-main.tsx"></script>
     </body>
 </html>

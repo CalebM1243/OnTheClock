@@ -5,19 +5,27 @@
  * league can be filled in from Sleeper (its link and your username) or from an ESPN league the extension read; ESPN's scoring isn't read, so it stays "check this"
  * until the person has looked at it.
  */
+import { NewSeasonLater } from "./NewSeasonLater";
 import { AgainButton } from "./AgainButton";
+import { passes, useAskAgain } from "./ask-again";
 import type { JSX } from "preact";
-import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 
+import type { DraftReminderProps } from "./DraftReminder";
+import { DraftReminderLater } from "./DraftReminderLater";
 import { RereadLater } from "./RereadLater";
 import type { TextStore } from "../dashboard/remembered";
 import { readLeague, type KeepersFetch } from "../keepers/load";
+import { GoogleButton } from "../ui/GoogleButton";
+import { IDP_NOTICE } from "../core/idp";
 import { currentPath, googleStartHref, useAccountProbe } from "./account-probe";
 import { loadSetupWithLeague, sendLeagueToLeaguePage } from "./league-link";
-import { loadChoice, type LeagueFetch } from "../league/load";
+import { loadChoice, loadYahooSetup, type LeagueFetch } from "../league/load";
+import { platformLink } from "../league/platform-link";
 import { useLeagueForm } from "./league-form-later";
 import { useComeBack } from "./come-back";
 import { namedLeague } from "./named-league";
+import { useDraftReadings } from "./draft-reading";
 import { leftOf, readyFor, ReadyItems, ReadyTag } from "./GetReady";
 import { rememberRead } from "./last-read";
 import { loadReady, rememberFacts, setupItems, type Fix, type Item } from "./ready";
@@ -31,6 +39,8 @@ import {
 } from "./espn-known";
 import {
   setupFromSleeper,
+  setupFromYahoo,
+  yahooFillNote,
   sleeperFillNote,
   sleeperFormat,
   sizeNote,
@@ -104,19 +114,20 @@ function failureWords(
 /** What a fill or read says. When the server wants a key, Sign in with Google is offered
  * too (when the server has it on), as on the other pages. */
 export function Said(props: { readonly message: string }): JSX.Element | null {
+  const probe = useAccountProbe();
+  const onPractice = currentPath().startsWith("/app/practice/");
   // Practice's own Start button is its sign-in: one button to a page.
-  const google = useAccountProbe()?.google === true && !currentPath().startsWith("/app/practice/");
+  const google = probe?.google === true && !onPractice;
+  const atStart =
+    props.message === KEY_WORDS && probe?.google === true && !probe.signedIn && onPractice;
   if (props.message === "") return null;
+  const href = googleStartHref(currentPath());
   return (
     <>
       <p class="ots-league-note" role="status">
-        {props.message}
+        {atStart ? "Press Sign in and start to read your league." : props.message}
       </p>
-      {props.message === KEY_WORDS && google ? (
-        <a class="otd-google" style={{ padding: "0 16px" }} href={googleStartHref(currentPath())}>
-          Sign in with Google
-        </a>
-      ) : null}
+      {props.message === KEY_WORDS && google ? <GoogleButton href={href} /> : null}
     </>
   );
 }
@@ -168,6 +179,46 @@ export async function readSleeperInto(
   });
   props.onFacts();
   return `${sizeNote(answer.value.league.leagueTeams ?? answer.value.league.teams)}${sleeperFillNote(answer.value.league)}`;
+}
+
+/** Read a Yahoo league into the setup; the words to show afterwards. */
+export async function readYahooInto(
+  props: LeagueBarProps & Pick<Shared, "onFacts">,
+  set: SetupSetter,
+  id: string,
+  /** An automatic read only lands if this still holds when the answer arrives. */
+  stillWanted: () => boolean = () => true,
+): Promise<string> {
+  const got = await loadYahooSetup(props.fetch, props.serverUrl, props.token, id);
+  if (!stillWanted()) return "";
+  if (got.kind !== "ok") return "message" in got ? got.message : KEY_WORDS;
+  const league = got.setup.league;
+  const patch = setupFromYahoo(got.setup, id);
+  set(patch);
+  rememberRead(props.storage, patch, league.drafted);
+  rememberFacts(props.storage, `yahoo:${id}`, {
+    teams: league.leagueTeams ?? league.teams,
+    dateMs: league.draftDate,
+    readAt: Date.now(),
+    drafted: league.drafted,
+  });
+  props.onFacts();
+  return `${sizeNote(league.leagueTeams ?? league.teams)}${yahooFillNote(got.setup)}`;
+}
+
+/** Yahoo asks for this line wherever its data shows. */
+function FromYahoo({ id }: { readonly id: string }): JSX.Element {
+  return (
+    <p class="ots-league-note">
+      <a
+        href={platformLink("yahoo", id) ?? "https://football.fantasysports.yahoo.com/"}
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        Fantasy data provided by Yahoo Fantasy
+      </a>
+    </p>
+  );
 }
 
 export const USERNAME = /^[A-Za-z0-9_]{1,40}$/;
@@ -324,6 +375,7 @@ export function knownUser(storage: LeagueBarProps["storage"], leagueId: string):
 function UnreadFill(props: PartProps & { readonly open: boolean; readonly onForm: () => void }) {
   const { setup, set } = props;
   const [busy, setBusy] = useState(false);
+  const [lost, setLost] = useState(false);
   const fill = async (auto = false): Promise<void> => {
     const { source } = setup;
     if (source.kind === "typed") return;
@@ -338,11 +390,21 @@ function UnreadFill(props: PartProps & { readonly open: boolean; readonly onForm
         return now.source.kind === "sleeper" && now.source.id === source.id && !now.settingsRead;
       };
       if (USERNAME.test(user)) {
-        props.say(await readSleeperInto(props, set, source.id, user, auto ? same : undefined));
+        const words = await readSleeperInto(props, set, source.id, user, auto ? same : undefined);
+        setLost(passes(words));
+        props.say(words);
       } else {
         props.say('Type your Sleeper username below and press "Fill in from Sleeper".');
         props.onForm();
       }
+    } else if (source.kind === "yahoo") {
+      const same = (): boolean => {
+        const now = loadSetupWithLeague(props.storage);
+        return now.source.kind === "yahoo" && now.source.id === source.id && !now.settingsRead;
+      };
+      const words = await readYahooInto(props, set, source.id, auto ? same : undefined);
+      setLost(passes(words));
+      props.say(words);
     } else {
       const got = await loadKnownEspn(props.fetch, props.serverUrl, props.token);
       const league = got.find((l) => l.leagueId === source.id);
@@ -356,14 +418,20 @@ function UnreadFill(props: PartProps & { readonly open: boolean; readonly onForm
     setBusy(false);
   };
   const { source } = setup;
-  const named = source.kind === "sleeper" && !setup.settingsRead ? source.id : null;
+  const named =
+    (source.kind === "sleeper" || source.kind === "yahoo") && !setup.settingsRead
+      ? source.id
+      : null;
   // A league named on the League page is read by itself once, when the name is known.
   useEffect(() => {
     if (named === null) return;
-    if (USERNAME.test(knownUser(props.storage, named))) {
+    // Yahoo knows who is asking, so it needs no name.
+    if (source.kind === "yahoo" || USERNAME.test(knownUser(props.storage, named))) {
       void fill(true).finally(() => props.onSettled?.());
     } else props.onSettled?.();
   }, [named]);
+  // And again once the connection is back: until then the page works with guessed numbers.
+  useAskAgain("the league's settings", named !== null && lost ? () => void fill(true) : undefined);
   if (setup.settingsRead || !props.open) return null;
   return (
     <div class="ots-league-fill">
@@ -374,8 +442,10 @@ function UnreadFill(props: PartProps & { readonly open: boolean; readonly onForm
         type="button"
         class="ot-btn"
         data-field="fill"
-        disabled={busy}
-        onClick={() => void fill()}
+        aria-disabled={busy}
+        onClick={() => {
+          if (!busy) void fill();
+        }}
       >
         {busy ? "Reading…" : "Fill in from this league"}
       </button>
@@ -407,7 +477,11 @@ function useTodo(props: LeagueBarProps, offer: Offer | null, looked: number) {
   // A sheet printed or a practice finished on another page shows when the person is back.
   const back = useComeBack();
   const ready = useMemo(() => loadReady(storage), [storage, setup, looked, back]);
-  const list = readyFor({ setup, ready });
+  // Asked only for a chosen league: a typed one has no list to put the answer in.
+  const { fetch, serverUrl, token } = props;
+  const chosen = setup.source.kind !== "typed";
+  const readings = useDraftReadings(fetch, serverUrl, token, chosen);
+  const list = readyFor({ setup, ready, readings });
   // After the draft (or for typed settings) only what the settings themselves lack is left.
   const items: readonly Item[] =
     list?.items ?? setupItems(setup).filter((item) => item.mark === "todo");
@@ -416,10 +490,11 @@ function useTodo(props: LeagueBarProps, offer: Offer | null, looked: number) {
 
 function Todo(props: {
   readonly todo: ReturnType<typeof useTodo>;
-  readonly platform: "espn" | "sleeper";
+  readonly platform: "espn" | "sleeper" | "yahoo";
   readonly offer: Offer | null;
   readonly open: boolean;
   readonly onFix: (at: Fix) => void;
+  readonly remind: DraftReminderProps;
 }): JSX.Element {
   const { todo, offer } = props;
   return (
@@ -438,6 +513,10 @@ function Todo(props: {
         items={todo.items}
         onFix={props.onFix}
       />
+      {/* The reminders know the drafts of Sleeper and ESPN leagues only. */}
+      {props.open && todo.list !== null && props.platform !== "yahoo" ? (
+        <DraftReminderLater {...props.remind} />
+      ) : null}
     </div>
   );
 }
@@ -456,6 +535,26 @@ function Change(props: PartProps & { readonly form: ReturnType<typeof useLeagueF
 }
 
 type Open = "todo" | "form" | null;
+
+/** What the page, and a league that starts defenders, has to say under the row, and where a
+ * Yahoo league's data is from. */
+function Notes(props: {
+  readonly note: LeagueBarProps["note"];
+  readonly defenders: number;
+  readonly source: LeagueSetup["source"];
+}): JSX.Element {
+  return (
+    <>
+      {props.note === undefined ? null : <p class="ots-league-note">{props.note}</p>}
+      {props.defenders > 0 ? (
+        <p class="ots-league-note" role="note">
+          {IDP_NOTICE}
+        </p>
+      ) : null}
+      {props.source.kind === "yahoo" ? <FromYahoo id={props.source.id} /> : null}
+    </>
+  );
+}
 
 export function LeagueBar(props: LeagueBarProps): JSX.Element {
   const { setup } = props;
@@ -486,8 +585,9 @@ export function LeagueBar(props: LeagueBarProps): JSX.Element {
     setAim(null);
   }, [aim, form.form]);
   const tag = todo.left > 0 || todo.list !== null;
+  const { row, onFocusIn } = useKeptPlace();
   return (
-    <section class="ots-league" aria-label="Your league" ref={section}>
+    <section class="ots-league" aria-label="Your league" ref={section} onFocusIn={onFocusIn}>
       <div class="ots-league-line">
         <div>
           <strong>
@@ -499,6 +599,7 @@ export function LeagueBar(props: LeagueBarProps): JSX.Element {
           <ReadyTag left={todo.left} open={open === "todo"} onToggle={() => toggle("todo")} />
         ) : null}
         <button
+          ref={row}
           type="button"
           class="ot-btn"
           aria-expanded={open === "form"}
@@ -508,7 +609,7 @@ export function LeagueBar(props: LeagueBarProps): JSX.Element {
         </button>
       </div>
       <Said message={said} />
-      {props.note === undefined ? null : <p class="ots-league-note">{props.note}</p>}
+      <Notes note={props.note} defenders={setup.defenders} source={setup.source} />
       {tag ? (
         <Todo
           todo={todo}
@@ -516,14 +617,32 @@ export function LeagueBar(props: LeagueBarProps): JSX.Element {
           offer={offer}
           open={open === "todo"}
           onFix={fix}
+          remind={props}
         />
       ) : null}
       <UnreadFill {...part} open={open === "form"} onForm={() => fix("fill")} />
+      <NewSeasonLater {...part} />
       <SleeperRefresh {...part} />
       <RereadLater {...part} />
       {open === "form" ? <Change {...part} form={form} /> : null}
     </section>
   );
+}
+
+/** Some buttons in the row leave once they have done their work ("Use my ESPN league", "PPR
+ * is right"): a keyboard standing on one goes to the row's own button, not to nowhere. */
+function useKeptPlace() {
+  const row = useRef<HTMLButtonElement>(null);
+  const stood = useRef<EventTarget | null>(null);
+  useLayoutEffect(() => {
+    if (!(stood.current instanceof HTMLElement) || stood.current.isConnected) return;
+    stood.current = null;
+    if (document.activeElement === document.body) row.current?.focus({ preventScroll: true });
+  });
+  const onFocusIn = (event: FocusEvent): void => {
+    stood.current = event.target;
+  };
+  return { row, onFocusIn };
 }
 
 /** Runs `open` each time the page counts one of its asks up. */

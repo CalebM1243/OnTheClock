@@ -19,7 +19,7 @@ from tests.unit.test_alerts_espn import read as espn_read
 from tests.unit.test_espn_injury_news import SNAPSHOT, WEEK
 from tests.unit.test_espn_sleeper_word import ROUTE, _app, _raw, _snapshot
 
-TEXT = "This league's season ended after week 17. The look-back tabs still work."
+TEXT = "This league's season ended after week 17. The pages under More still work."
 
 
 @pytest.mark.parametrize(

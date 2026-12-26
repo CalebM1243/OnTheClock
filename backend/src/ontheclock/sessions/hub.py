@@ -221,6 +221,15 @@ class DraftSession:
         return self._ended.is_set()
 
     @property
+    def stopped_short(self) -> bool:
+        """The feed ended and the draft isn't over: it gave up, or it was let go in the
+        middle of the draft. Asking again should start a new one."""
+        if not self.ended:
+            return False
+        engine = self._engine
+        return self.error is not None or engine is None or engine.status is not DraftStatus.COMPLETE
+
+    @property
     def is_ready(self) -> bool:
         return self._engine is not None and self._source.synced
 
@@ -384,7 +393,7 @@ class DraftHub:
         if not session.ended:
             return idle >= limits.idle_seconds
         kept = now - (session.ended_at if session.ended_at is not None else now)
-        if session.error is not None:
+        if session.stopped_short:
             return kept >= limits.retry_seconds
         return kept >= limits.ended_ttl_seconds or idle >= limits.idle_seconds
 

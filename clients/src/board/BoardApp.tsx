@@ -40,6 +40,7 @@ import type { Kept } from "./keeping-read";
 import { PageHeader } from "../site/PageHeader";
 import { Loading } from "../league/Loading";
 import { KeyForm } from "../site/KeyForm";
+import { DraftsOnly } from "../site/DraftsOnly";
 import { LeagueBar } from "../site/LeagueBar";
 import {
   boardFormat,
@@ -65,6 +66,7 @@ export interface BoardAppProps {
 const RATE_WAIT_MS = 65_000;
 
 type View = "tiers" | "gaps" | "movers" | "notes";
+/** The page's views, in the order of their buttons. */
 export const VIEWS: readonly { readonly id: View; readonly label: string }[] = [
   { id: "tiers", label: "Tiers" },
   { id: "gaps", label: "Bargains & overpriced" },
@@ -263,6 +265,7 @@ export function BoardApp(props: BoardAppProps): JSX.Element {
           token={token}
           fetch={fetch}
         />
+        <DraftsOnly setup={setup} storage={storage} />
         <ViewChoice shown={shown} noGaps={noGaps} onView={setView} />
         {setup.rookie !== undefined && (
           <PoolLine rookies={rookies} onChange={() => setEvery((on) => !on)} />

@@ -1,7 +1,7 @@
 """Places for advice: how many drafts the server advises at once (issue #1108).
 
 Advice for a snake draft costs the server CPU on every pick (docs/CAPACITY.md has what a
-server holds). Past that, the 20th draft makes every draft slow. So there is one limit,
+server holds). Past that, one draft more makes every draft slow. So there is one limit,
 ``ONTHECLOCK_MAX_ADVISED_DRAFTS``: a draft takes a *place* the first time someone
 following it asks for advice, and keeps it until the draft ends. A draft that finds
 every place taken is told so at once (the live channel sends ``busy``), keeps its

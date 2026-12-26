@@ -969,7 +969,8 @@ how old the projections are (with a Refresh button). It is read-only: it never m
 a claim. The moves are not yet shown to beat real managers: a one-line "How sure" under the
 moves says "not proven to beat competitive managers" (the late guillotine bid rule says it was
 tested on made-up leagues), with the longer explanation folded under "How these are worked
-out". A week-old ESPN read (409) is plain text with a quiet "Look again" button, not an error.
+out". An ESPN league a week behind (409) or no longer kept (410) shows `EspnAgain.tsx`: open
+the league on ESPN on a computer, or send the link there from a phone. Never an error.
 
 **Who is looked at.** The best four free players at each position by their points this
 week, plus, separately, the best four of those with nothing this week: those whose game has
@@ -1021,11 +1022,15 @@ noon Eastern, #719) on 2,605 teams of competitive managers in leagues never used
 | The version less Wednesday-only advice | **+3.24 [+2.49, +4.09]** | +2.63 +2.22 +3.65 +4.45 |
 | The version less the earlier helper used on Wednesday and Sunday | +1.23 [+0.61, +1.91] | +0.56 +0.87 +1.69 +1.80 |
 | The version less the real managers | +0.03 [-0.99, +1.14] | +0.49 -1.19 +0.50 +0.32 |
+| The version less the same managers' rosters under the app's lineup rule (pickups alone; rebuild of 26 Dec 2026, 1,961 teams that never traded) | -0.85 [-1.62, -0.09] | -0.59 -1.92 -0.45 -0.46 |
+
+A second replay written from scratch on the same leagues gave +3.15, +1.21 and +0.01 for the three rows above. The row "less the real managers" compares the app's pickups and the app's lineup rule with the managers' pickups and their own lineups; that lineup rule alone is worth +0.86 [+0.56, +1.15] on the managers' own rosters in the rebuild.
 
 *The replay behind this table left a small lean toward our side: read the figures 0.1 to 0.3 a week lower (see "What the Sunday look is worth").*
 
-So it is about 3 points a week over Wednesday-only advice and level with competitive
-managers: **not an edge over them**. The floor alone is not confirmed. The test had no
+So it is about 3 points a week over Wednesday-only advice. Pickups and the app's lineups
+together are level with competitive managers' own teams; on pickups alone the app is still
+about 1 point a week behind them. It is **not an edge over them**. The floor alone is not confirmed. The test had no
 midweek Sleeper number or injury tag, which the live page has, so the live gain may be
 smaller. #646 checks it on 2027.
 
@@ -1074,6 +1079,11 @@ be added (`waivers/addable.py`). Each move, defense swap and trending player say
 be told, **check that the player isn't on waivers**
 (the page names the added player).
 
+A claim also says when it runs (`claimRuns`; the row reads "Runs Wed 2:00 AM") where that is sure:
+on ESPN the player's own `waiverProcessDate`; on Sleeper the league's next weekly run, for a player
+his team's game put on waivers. It is left out with daily waivers, and for one dropped so lately
+that he is still held back at that run.
+
 * **Sleeper.** A player whose game has kicked off since the league's last weekly run
   (`waiver_day_of_week` at 3 AM Eastern; with daily waivers, `daily_waivers_hour`,
   Pacific) is a claim; a player with no game that week (a bye) counts from the week's last
@@ -1086,8 +1096,20 @@ be told, **check that the player isn't on waivers**
   free agents. Missing settings, unreadable transactions or no schedule: unknown.
   **Pickups switched off** (`disable_adds` 1): the answer says `addsOff` and leaves out the
   moves, the defense, the trending players and any pickup in the news; the news on the team's
-  own players and the roster stay. Waivers says "Your league has pickups switched off". The
+  own players and the roster stay. Waivers says "Your league has pickups switched off", and no
+  phone message about waivers is sent. The
   commissioner can change it any day, so it is read each time and no page says for how long.
+  **Too many players** (more than the league's spots outside injured reserve and the taxi
+  squad, once drafted): Sleeper locks the lineup and pickups, so the lineup and waiver
+  answers carry `overRoster`: how many, whom to drop (the helper's cheapest drop one after
+  another; in a dynasty league the lowest trade value; never a kept player, and nobody
+  when the trade values can't be read), and who may go to a free injured-reserve or taxi
+  spot instead (`waivers/roster_size.py`). Trade values cover only quarterbacks, running
+  backs, receivers and tight ends: in a dynasty league a kicker or defense beyond the
+  league's spots for one is named first, and one the lineup needs, or a defender, never.
+  The taxi squad is offered only before week 1: leagues close it on a day of their own, and
+  what Sleeper's `taxi_deadline` numbers mean isn't documented. The Lineup page waits five
+  seconds for the names, then says only how many. The moves and their numbers don't change.
 * **ESPN.** ESPN's own `status` for the player: `FREEAGENT` or `WAIVERS`. A
   `waiverProcessDate` that has passed since the read counts as free. A free agent whose
   game has started since the read, and any read from an older extension, is unknown.
@@ -1247,7 +1269,7 @@ range is a little wider):
 | Next week only (live Sleeper before) | -0.51 [-0.70, -0.31] |
 | None after this week (live ESPN before) | -0.37 [-0.60, -0.13] |
 
-**News alerts** (`waivers/alerts.py`, `alerts` in the answer, the first card on the
+**Player news** (`waivers/alerts.py`, `alerts` in the answer, the first card on the
 page; Sleeper and ESPN alike). Free data only: the injury status in this week's
 projections (or ESPN's snapshot) and Sleeper's trending adds.
 
@@ -1267,11 +1289,11 @@ projections (or ESPN's snapshot) and Sleeper's trending adds.
   inactives", and none when the later weeks cost nothing. A Questionable player a platform
   has at 0 is healthy at his per-game number, so his stake is not 0 (as for one ruled out).
   Each alert carries `in_set_lineup` (ESPN's slots, Sleeper's starters; `null` when
-  unknown) and `started`: "Bench player: no change needed" is said only for a player known
+  unknown) and `started`: "No effect on your lineup" stands alone only for a player known
   to be on the bench who would not start healthy; one in the set lineup is told "He's in your
   lineup. See the Lineup tab." The answer's `played` lists roster players whose game has
   started, and once any has, "Your roster this week" is ordered by the number shown and marks
-  them "played or playing".
+  them "Locked" (the answer knows a game has started, not that it is over).
 * *Rising*: a trending free player whose move clears the helper's claim floor. His
   stake is what adding him (best drop) brings over the same weeks, so both kinds rank
   on one scale.
@@ -1294,6 +1316,15 @@ season). By the week he first missed, his manager had added a player at his posi
 next three weeks fell 3.4 against the prior three, versus 1.7 for same-week adders and
 0.8 for teams that added nobody (mostly teams with depth, which is what a small stake
 says). Descriptive, not causal: the groups differ in more than timing.
+
+**What became of your claims** (issue #1715, Sleeper only; `claims`, `waivers/claims.py`): This
+week says which of your claims in the last run went through and who got the others, until 36 hours
+after the run or the next kickoff. It comes from the transactions read for the lines above, so
+Sleeper is asked for nothing more (for a lost claim, once a day, for the team names). In 60
+finished leagues of 2025, Sleeper wrote the reason on every failed claim. Only "This player was
+claimed by another owner." beside another team's completed claim in the same run is called lost
+(876 of 1,282 failed claims). The rest are left out: no room on the roster, over the budget, a drop
+that has started playing, or no winner to be seen. The winner's bid was never the lower one.
 
 ## ESPN leagues
 
@@ -1366,6 +1397,10 @@ what the server made of it.
   your team (a visit can't end those), not past the season's end, and not while the
   background reading is switched off. The mark goes away by itself when the cause does and is
   put back when the worker starts. No notification, no new permission.
+* **A read without a schedule**: the extension reads the schedule in a request of its own.
+  When ESPN doesn't give it, the read names no opponent, so the server keeps the opponent of
+  the last read of the same week and team (`waivers/last_schedule.py`). Rosters and scores
+  are the new ones. A bye stays a bye, and a new week starts without an opponent.
 * **How many free agents**: 250, in one request (about 0.9 MB from ESPN, at most every 30
   minutes). Replaying 218 Sleeper leagues of 2025 as a stand-in (most owned across 240
   leagues; 4,153 team-weeks with a suggested move), the helper's best pickup was outside
@@ -1558,6 +1593,19 @@ Shapes checked read-only on two real leagues on 15 December 2026 (league setting
 rosters with projections, the free-agent filter); the first full run of the extension
 on a live league is still to be checked.
 
+### An ESPN read with something missing
+
+The extension leaves out what ESPN's answer lacks, so a renamed field looked like a league
+whose players score 0, whose lineups are empty or whose games never start.
+`waivers/espn_whole.py` refuses such a read (422; the extension says nothing, as opening the
+league again doesn't help): no NFL team, name, projection or season projection for nearly
+everybody, no lineup on any team from week 2 on, rosters or teams cut off, the person's own
+roster empty, or another that had players in a read of the last day (not in a Knockout
+league). The last whole read of the week stays, and the pages say how old it is; without one
+they ask to try again in a minute (502). A read without injury
+statuses or without free agents is taken, and the page says so. One roster that comes back
+partly is not noticed: it looks like a short bench.
+
 ### The floor on ESPN league pages (issue #671)
 
 ESPN pages keep ESPN's numbers for this week and for every QB, RB, WR and TE, with a floor
@@ -1654,7 +1702,7 @@ same thing about weeks nobody has played (#1037).
 ## After the league's last week (issue #813)
 
 Once the league's last week is behind us the waiver and lineup tabs say so in one
-plain sentence ("This league's season ended after week N. The look-back tabs still work.",
+plain sentence ("This league's season ended after week N. The pages under More still work.",
 a 409) instead of advising on week 18, and the phone alerts stay silent. ESPN leagues
 are judged from the schedule (the last week in it) or, when the extension hasn't sent
 one, from ESPN's own week passing the end; Sleeper leagues from `playoff_week_start`
@@ -1855,11 +1903,15 @@ teams of competitive managers in real Sleeper leagues, 2022-2025.
 | The version less Wednesday-only advice | +3.24 [+2.49, +4.09] | +2.63 +2.22 +3.65 +4.45 |
 | The version less today's helper used on Wednesday and Sunday | +1.23 [+0.61, +1.91] | +0.56 +0.87 +1.69 +1.80 |
 | The version less the real managers | +0.03 [-0.99, +1.14] | +0.49 -1.19 +0.50 +0.32 |
+| The version less the same managers' rosters under the app's lineup rule (pickups alone; rebuild of 26 Dec 2026, 1,961 teams that never traded) | -0.85 [-1.62, -0.09] | -0.59 -1.92 -0.45 -0.46 |
+
+A second replay written from scratch on the same leagues gave +3.15, +1.21 and +0.01 for the three rows above. The row "less the real managers" compares the app's pickups and the app's lineup rule with the managers' pickups and their own lineups; that lineup rule alone is worth +0.86 [+0.56, +1.15] on the managers' own rosters in the rebuild.
 
 *The replay behind this table left a small lean toward our side: read the figures 0.1 to 0.3 a week lower (see "What the Sunday look is worth").*
 
-**What may be claimed:** about 3 points a week over Wednesday-only advice, and level with
-competitive managers. It is **not** an edge over them.
+**What may be claimed:** about 3 points a week over Wednesday-only advice. Pickups and the
+app's lineups together are level with competitive managers' own teams; on pickups alone the
+app is still about 1 point a week behind them. It is **not** an edge over them.
 
 **Not known:** the live page already has Sleeper's midweek number and injury tag. Nobody
 saved those for past seasons, so the tests compared with a Wednesday number that had
@@ -1936,7 +1988,7 @@ ESPN league was ever read. Past drafts and the league's shape don't change befor
   above (no player on any team in week 1; an empty read later says nothing, so a week). The
   scouting read has only the flag. A read over a week old says "hadn't happened when ESPN was
   last read".
-- With `drafted: false` the waivers and scouting reads live 45 days
+- With `drafted: false` the waivers and scouting reads live 100 days
   (`UNDRAFTED_SECONDS`), kept on disk as the kinds `waivers_pre` and `scouting_pre`
   (`ontheclock.league_copies`). One place decides each life: `ontheclock.keep_seconds`
   (`keep_for`). The next read, with `drafted: true`, puts the week back.
@@ -1957,7 +2009,9 @@ asks first where the league is and shows a card instead of the tab (`DraftGate`)
 - **Sleeper:** `GET /api/v1/sleeper/leagues/{id}/format` also answers `name`, `status`
   (`pre_draft`, `drafting`, `in_season`, `complete`, else null), `draftId` (digits only, else
   null) and, only before or during the draft, `hasPlayers` (any roster lists a player, so a
-  dynasty league's rookie draft keeps its tabs; null when Sleeper can't say). The list at
+  dynasty league's rookie draft keeps its tabs; null when Sleeper can't say). When a league
+  with players has its draft still to come, `draftStart` is its date (epoch ms, null without
+  one); This week says when it is (issue #1406). The list at
   `/sleeper/users/{name}/leagues` carries `status` and `draftId` too. A league that can't be
   read gets its tabs as before: nothing is guessed.
 - **ESPN keeper league before its draft** (issue #1635): `/espn/leagues` adds `kept` (the

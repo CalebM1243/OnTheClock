@@ -18,14 +18,17 @@ export const WIDE_CSS = `
 @media ${WIDE_FROM} {
   .ots-frame { max-width: ${FRAME_WIDE}; }
   :where(.ots-frame) :where(p) { max-width: 85ch; }
+  /* On a laptop the top menu and a page's tabs are read from further off: the body size. */
+  .ot-sitenav.ot-sitenav, .ots-pages.ots-pages a, .ot-tabbar.ot-tabbar button { font-size: var(--ot-text-base); }
   .ots-frame > .ot-sitefoot { align-items: center; justify-content: flex-start; margin-inline: 0; }
   .ots-frame > .ot-sitefoot a:first-of-type { margin-left: -12px; }
+  .ot-sitefoot > .ot-sitefoot-mark { width: auto; margin: 0 var(--ot-space-3) 0 0; }
   .ot-sitefoot > .ot-theme-foot { order: 1; width: auto; margin: 0 0 0 auto; }
 }
 @media ${TWO_FROM} {
   .ots-beside { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--ot-space-4); align-items: start; }
   .ots-beside > :last-child { position: sticky; top: var(--ot-space-4); }
-  .ots-list2.ots-list2 { columns: 2; column-gap: var(--ot-space-8); }
+  .ots-list2.ots-list2 { columns: calc(1px + var(--ot-large, 0px)) 2; column-gap: var(--ot-space-8); }
   .ots-list2.ots-list2 > li:nth-child(n) { break-inside: avoid; border-top: 1px solid var(--ot-line); padding-block: 10px; }
 }
 /* What can be pressed answers the pointer, also where no page said how. */
@@ -37,3 +40,6 @@ export const WIDE_CSS = `
   .ots-frame :is(.otd-setup, .otf-actions, .otf-key) :is(button, a):hover:not(:disabled) { filter: brightness(1.12); }
 }
 `;
+
+/** A draft on a phone on its side, or in a window as short: the advice stands side by side. */
+export const SIDEWAYS_DRAFT = "(min-width: 640px) and (max-height: 450px)";

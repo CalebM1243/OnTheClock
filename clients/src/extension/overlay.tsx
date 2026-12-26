@@ -10,6 +10,9 @@
  * Everything it depends on is passed in, so the tests run it without a browser
  * extension around it.
  */
+import type { LookPast } from "../core/find-past";
+import { LookPastContext } from "../ui/FurtherDown";
+import { Finds } from "./finds";
 import { tagsById, type PlayerTag } from "../core/tags";
 import { render } from "preact";
 
@@ -19,11 +22,14 @@ import type { ChannelStatus } from "../core/channel";
 import type { ChannelMessage } from "../core/messages";
 import { buildDiagnostics, type WorkerFacts } from "../core/diagnostics";
 import type { PresenceResult } from "../core/presence";
+import { setOutbox, watchStrays } from "../core/reports";
 import { draftIdFromUrl } from "../core/sleeper";
 import { DraftStore } from "../core/state";
 import { LivePanel } from "../ui/LivePanel";
+import { PanelGuard } from "../ui/PanelGuard";
 import { PANEL_CSS } from "../ui/styles";
-import { DOCK_STYLE_ID, dockWidth, dockedHostCss, pageCss, type DockSpec } from "./dock";
+import { DOCK_STYLE_ID, dockPlace, dockedHostCss, pageCss, type DockSpec } from "./dock";
+import { ROOM_CSS } from "./room.styles";
 import type { ToPage, ToWorker } from "./protocol";
 import {
   forgetSlot,
@@ -44,6 +50,8 @@ export interface WorkerPort {
 }
 
 export { draftIdFromUrl };
+
+const SLEEPER_ID = /^\d{1,25}$/;
 
 export interface OverlayDeps {
   readonly document: Document;
@@ -85,6 +93,11 @@ export interface OverlayDeps {
   /** Make room on the page for the open panel instead of floating over it (ESPN:
    * its offer controls and pick list sit under the panel otherwise). */
   readonly dock?: DockSpec;
+  /** For telling the server the panel broke (#1345): where the extension's own scripts
+   * are, and which site's draft page this is. Left out: nothing is told. */
+  readonly reports?: { readonly base: string; readonly site: "espn" | "sleeper" };
+  /** The panel is about to be drawn (the page's own scripts fetch its heading font). */
+  readonly onMount?: () => void;
   /** The extension's version, for the diagnostics text. */
   readonly build?: string;
   /** Puts text on the clipboard; true when it worked. Default: the page's clipboard. */
@@ -108,6 +121,8 @@ const HOST_CSS_FOLDED =
 
 export class Overlay {
   private readonly store = new DraftStore();
+  private readonly finds = new Finds();
+  private looker: { readonly key: string; readonly look: LookPast } | null = null;
   private draftId: string | null = null;
   private notice: string | null = null;
   private slot: number | null = null;
@@ -124,6 +139,9 @@ export class Overlay {
   /** The column of the person's own team on the latest board that placed it. */
   private ownColumn: number | null = null;
   private collapsed = false;
+  private hidden = false;
+  private stopFaults: (() => void) | null = null;
+  private untold: ToWorker | null = null;
   private theme: PanelThemeChoice = "device";
   private host: HTMLElement | null = null;
   private root: ShadowRoot | null = null;
@@ -152,6 +170,7 @@ export class Overlay {
    * changes without the page loading again, so it is looked at once a second. */
   start(): void {
     if (this.urlTimer !== null || this.dead) return;
+    this.listenForFaults();
     this.urlTimer = this.deps.setInterval(() => this.sync(), URL_CHECK_MS);
     // A dropped network comes back: connect now instead of after the back-off. Here,
     // so every draft page (Sleeper and ESPN alike) has it.
@@ -163,11 +182,34 @@ export class Overlay {
   /** Remove everything and stop for good. */
   stop(): void {
     this.dead = true;
+    this.stopFaults?.();
+    if (this.deps.reports !== undefined) setOutbox(null);
     if (this.urlTimer !== null) this.deps.clearInterval(this.urlTimer);
     this.urlTimer = null;
     this.deps.document.defaultView?.removeEventListener("online", this.onOnline);
     this.deps.document.defaultView?.removeEventListener("offline", this.onOffline);
     this.unmount();
+  }
+
+  /** Faults of the panel go to the worker, which holds the server's address and key. */
+  private listenForFaults(): void {
+    const reports = this.deps.reports;
+    const view = this.deps.document.defaultView;
+    if (reports === undefined) return;
+    setOutbox({
+      base: reports.base,
+      page: () => `panel-${reports.site}`,
+      pageError: (report) => this.tell({ kind: "pageError", report }),
+      shared: (card, how) => this.tell({ kind: "shared", card, how }),
+    });
+    if (view !== null) this.stopFaults = watchStrays(view);
+  }
+
+  /** Over the open port, never one opened for this. A panel that breaks as it is first
+   * drawn has no port yet: its report waits for it. */
+  private tell(message: ToWorker): void {
+    if (this.port !== null) this.say(message);
+    else this.untold = message;
   }
 
   get mounted(): boolean {
@@ -316,6 +358,7 @@ export class Overlay {
     this.unsettled = chosen;
     this.ownColumn = null;
     this.collapsed = collapsed;
+    this.deps.onMount?.();
     const host = this.deps.document.createElement("div");
     host.id = HOST_ID;
     this.host = host;
@@ -356,6 +399,7 @@ export class Overlay {
     if (this.root !== null) render(null, this.root);
     this.host?.remove();
     this.host = null;
+    this.hidden = false;
     this.root = null;
     this.deps.document.defaultView?.removeEventListener("resize", this.onResize);
     this.undock();
@@ -367,41 +411,58 @@ export class Overlay {
     this.layout();
     render(
       <>
-        <style>{PANEL_CSS}</style>
-        <LivePanel
-          store={this.store}
-          slot={this.slot}
-          notice={this.seatNotice ?? this.notice}
-          collapsed={this.collapsed}
-          theme={this.theme === "device" ? undefined : this.theme}
-          onChooseSlot={(slot) => this.chooseSlot(slot)}
-          onSayPresence={(slot, presence) => this.sayPresence(slot, presence)}
-          onRetry={() => this.retry()}
-          onCopyDiagnostics={() => this.copyDiagnostics()}
-          onCollapse={(collapsed) => this.setCollapsed(collapsed)}
-          onOpenSettings={() => this.say({ kind: "openSettings" })}
-          onGoByHand={(offer) => this.say({ kind: "openPractice", ...offer })}
-          tags={this.tags}
-          {...(this.deps.now ? { now: this.deps.now } : {})}
-        />
+        <style>{PANEL_CSS + ROOM_CSS}</style>
+        {/* A fault in the panel stays in the panel: the draft room's page goes on. */}
+        <PanelGuard
+          words="The Handcuff panel stopped working"
+          retry="Restart the panel"
+          frame={{ theme: this.theme === "device" ? undefined : this.theme }}
+          onHide={() => this.hide()}
+        >
+          <LookPastContext.Provider value={this.lookPast()}>
+            <LivePanel
+              store={this.store}
+              slot={this.slot}
+              notice={this.seatNotice ?? this.notice}
+              collapsed={this.collapsed}
+              theme={this.theme === "device" ? undefined : this.theme}
+              onChooseSlot={(slot) => this.chooseSlot(slot)}
+              onSayPresence={(slot, presence) => this.sayPresence(slot, presence)}
+              onRetry={() => this.retry()}
+              onCopyDiagnostics={() => this.copyDiagnostics()}
+              onCollapse={(collapsed) => this.setCollapsed(collapsed)}
+              onOpenSettings={() => this.say({ kind: "openSettings" })}
+              onGoByHand={(offer) => this.say({ kind: "openPractice", ...offer })}
+              tags={this.tags}
+              {...(this.deps.now ? { now: this.deps.now } : {})}
+            />
+          </LookPastContext.Provider>
+        </PanelGuard>
       </>,
       this.root,
     );
   }
 
+  /** A broken panel put out of the way: the page gets its room back. */
+  private hide(): void {
+    this.undock();
+    if (this.host !== null) this.host.style.display = "none";
+    this.hidden = true;
+  }
+
   /** Place the panel: folded in the corner, docked beside the page, or floating. */
   private layout(): void {
-    if (this.host === null) return;
-    const width =
+    if (this.host === null || this.hidden) return;
+    const place =
       this.deps.dock === undefined || this.collapsed
         ? null
-        : dockWidth(this.deps.document.defaultView?.innerWidth ?? Number.NaN, this.deps.dock);
-    if (width === null) {
+        : dockPlace(this.deps.document.defaultView?.innerWidth ?? Number.NaN, this.deps.dock);
+    if (place === null) {
       this.undock();
       this.host.style.cssText = this.collapsed ? HOST_CSS_FOLDED : HOST_CSS_OPEN;
       return;
     }
-    this.host.style.cssText = dockedHostCss(width);
+    this.host.style.cssText = dockedHostCss(place);
     const doc = this.deps.document;
     let style = doc.getElementById(DOCK_STYLE_ID);
     if (style === null) {
@@ -409,7 +470,7 @@ export class Overlay {
       style.id = DOCK_STYLE_ID;
       (doc.head ?? doc.documentElement).append(style);
     }
-    const css = pageCss(width);
+    const css = pageCss(place);
     if (style.textContent !== css) style.textContent = css;
   }
 
@@ -505,6 +566,24 @@ export class Overlay {
     this.say({ kind: "presence", slot, presence });
   }
 
+  /** Only a Sleeper draft's sheet can be looked up (its id is all digits). The same
+   * function for as long as the team is, so a redraw doesn't ask again. */
+  private lookPast(): LookPast | undefined {
+    const { draftId, slot } = this;
+    if (draftId === null || slot === null || !SLEEPER_ID.test(draftId)) return undefined;
+    const key = `${draftId}|${slot}`;
+    if (this.looker?.key !== key) {
+      const look: LookPast = (name) =>
+        this.finds.ask((ask) => {
+          if (this.port === null) return false;
+          this.say({ kind: "find", ask, slot, name });
+          return true;
+        });
+      this.looker = { key, look };
+    }
+    return this.looker.look;
+  }
+
   private setCollapsed(collapsed: boolean): void {
     this.collapsed = collapsed;
     void rememberCollapsed(this.deps.storage, collapsed).catch(() => undefined);
@@ -595,6 +674,7 @@ export class Overlay {
         this.followSeat(message.message);
       } else if (message.kind === "presence") this.presenceAnswered(message.result);
       else if (message.kind === "facts") this.facts = message.facts;
+      else if (message.kind === "found") this.finds.answer(message.ask, message.rows);
       else if (message.kind === "tags") {
         this.tags = tagsById(message.tags);
         this.draw();
@@ -605,6 +685,9 @@ export class Overlay {
     });
     this.startPing();
     this.say({ kind: "watch", draftId: this.draftId, slot: this.slot });
+    const untold = this.untold;
+    this.untold = null;
+    if (untold !== null) this.say(untold);
   }
 
   /** Whether the draft shown is over: nothing more comes from the server. */

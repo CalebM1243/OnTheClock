@@ -80,6 +80,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 
 from ontheclock.adapters.epoch import from_epoch_ms
 from ontheclock.adapters.errors import (
+    AdapterError,
     NotFoundError,
     PlatformUnavailableError,
     UnexpectedPayloadError,
@@ -269,8 +270,10 @@ class SleeperDraftSource:
         self._next_draft_check = 0.0
         self._pending: list[DraftEvent] = []
         self._synced = asyncio.Event()
+        # True once the final picks were read from Sleeper: no feed counts any more.
+        self._finished = False
+        # True once this stream has read the picks in full.
         self._polled = False
-        """True once this stream has read the picks in full."""
         self._slowdown = 1.0
         self._start_slowdown = 1.0
         self._all_read_at = -math.inf
@@ -365,7 +368,7 @@ class SleeperDraftSource:
         if viewer in self._viewers or self._shared:
             return
         self._viewers.add(viewer)
-        if self._shared:
+        if self._shared and not self._finished:
             self._reread = True
             self._synced.clear()
             self._wake.set()
@@ -524,12 +527,17 @@ class SleeperDraftSource:
         cls, client: SleeperClient, league_id: str, *, config: PollingConfig | None = None
     ) -> SleeperDraftSource:
         """The source for a league's current draft: one that is under way if there is
-        one, else one still to come, else the most recent finished one. The order
-        Sleeper lists them in is not relied on."""
+        one, else the one the league names as its own (a draft set up and never used can
+        be left beside it), else one still to come, else the most recent finished one.
+        The order Sleeper lists them in is not relied on."""
         drafts = await client.get_league_drafts(league_id)
         if not drafts:
             raise NotFoundError(f"league {league_id} has no drafts")
-        return cls(client, max(drafts, key=_currency).draft_id, config=config)
+        current = max(drafts, key=_currency)
+        if len(drafts) > 1 and _STATUS_RANK.get(current.status, 0) < _STATUS_RANK["drafting"]:
+            named = await _named_draft(client, league_id)
+            current = next((d for d in drafts if d.draft_id == named), current)
+        return cls(client, current.draft_id, config=config)
 
     # ------------------------------------------------------------ one-shot reads
 
@@ -672,8 +680,8 @@ class SleeperDraftSource:
         unreachable, or an answer we can't read) are retried with backoff and reported
         as :class:`SourceDegraded` / :class:`SourceRecovered`, until
         ``give_up_after_failures`` in a row, which raises
-        :class:`PlatformUnavailableError`. Running past ``max_watch_seconds`` raises
-        :class:`WatchTimeoutError`.
+        :class:`PlatformUnavailableError`. ``max_watch_seconds`` without news of the
+        draft raises :class:`WatchTimeoutError`.
 
         A single pick that doesn't fit the board (the commissioner added a round and we
         haven't re-read the draft yet) never ends the stream: it is held back, the draft
@@ -682,16 +690,15 @@ class SleeperDraftSource:
         a client can warn that the board is incomplete; :class:`SourceRecovered` follows
         once no pick is missing (and the platform is reachable).
         """
-        deadline = self._monotonic() + self._config.max_watch_seconds
+        self._news_came()
         context = await self.load_context()
         self._context = context
         self._seen.clear()
         self._unmapped.clear()
         self._stuck.clear()
-        self._empty_polls = 0
-        self._polled = False
+        self._empty_polls, self._polled = 0, False
         self._synced.clear()
-        self._block, self._picks_mark, self._picks_tries = None, None, 0
+        self._finished, self._block, self._picks_mark, self._picks_tries = False, None, None, 0
         self._block_said = (None, None)
         self._checked_moment = 0
         self._doubted, self._claim = False, None
@@ -702,11 +709,8 @@ class SleeperDraftSource:
 
         failures = 0
         while True:
-            if self._monotonic() >= deadline:
-                raise WatchTimeoutError(
-                    f"stopped watching draft {self._draft_id} after "
-                    f"{self._config.max_watch_seconds:.0f}s without it completing"
-                )
+            if self._monotonic() >= self._deadline:
+                raise WatchTimeoutError("nothing has happened in it for a long time")
             had_stuck_picks = bool(self._stuck)
             self._last_tick_at = self._monotonic()
             self._wake.clear()  # a hint from now on is about a pick this read may miss
@@ -739,10 +743,18 @@ class SleeperDraftSource:
             if done or not self._reread:
                 self._synced.set()
             if done:
+                self._finished = True
                 return
             if any(isinstance(e, PickMade | PicksInvalidated) for e in events):
-                self._follow_ups.clear()  # the pick a hint was about is in
+                self._news_came()
             await self._wait_for_next_read()
+
+    def _news_came(self) -> None:
+        """The draft was opened, or a pick was made or taken back: the pick a hint was
+        about is in, and ``max_watch_seconds`` runs from here (a slow draft goes on for
+        weeks)."""
+        self._follow_ups.clear()
+        self._deadline = self._monotonic() + self._config.max_watch_seconds
 
     async def _wait_for_next_read(self) -> None:
         wait = self._next_wait()
@@ -1226,6 +1238,15 @@ def _made(pick: SleeperPick) -> _Made:
     pressed the button, which may arrive late."""
     team = pick.roster_id if pick.roster_id is not None else pick.draft_slot
     return pick.player_id, team, pick.metadata.amount
+
+
+async def _named_draft(client: SleeperClient, league_id: str) -> str | None:
+    """The league's own ``draft_id``; ``None`` when it names none or can't be read."""
+    try:
+        return (await client.get_league(league_id)).draft_id
+    except AdapterError as exc:
+        log.info("league %s: its own draft is not known (%s)", league_id, exc)
+        return None
 
 
 def _currency(draft: SleeperDraft) -> tuple[int, str, int]:

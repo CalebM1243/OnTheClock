@@ -2,6 +2,8 @@
  * into the figures beside it. */
 import type { JSX } from "preact";
 
+import { seatName } from "./cover";
+
 /** Slots with a long name, as fantasy sites shorten them. */
 const SHORT_SLOT: Readonly<Record<string, string>> = {
   SUPER_FLEX: "SFLX",
@@ -11,7 +13,7 @@ const SHORT_SLOT: Readonly<Record<string, string>> = {
 };
 
 export function SlotName(props: { readonly slot: string }): JSX.Element {
-  const name = props.slot.replace("_", " ");
+  const name = seatName(props.slot);
   const short = SHORT_SLOT[props.slot];
   if (short === undefined) return <>{name}</>;
   return (

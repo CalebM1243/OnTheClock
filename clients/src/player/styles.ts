@@ -1,11 +1,13 @@
+import { SHEET_MOTION } from "../ui/leave";
+
 /** The player view (PlayerSheet.tsx): its script brings these with it. */
-export const SHEET_CSS = `
+export const SHEET_CSS = `${SHEET_MOTION}
 /* A laptop keeps its scroll bar: taking it away would move the page sideways. */
 @media (max-width: 699px) { html:has(dialog.otv[open]) { overflow: hidden; } }
-.otv { position: fixed; inset: auto 0 0; width: 100%; max-width: none; max-height: min(88vh, 88dvh); margin: 0; padding: 0; box-sizing: border-box; border: 0; overflow: auto; overscroll-behavior: contain; border-radius: var(--ot-radius-lg) var(--ot-radius-lg) 0 0; background: var(--ot-surface); color: var(--ot-text); font-family: var(--ot-font); font-size: var(--ot-text-base); line-height: 1.45; animation: otv-up var(--ot-slow) ease-out; }
+.otv { position: fixed; inset: auto 0 0; width: 100%; max-width: none; max-height: min(88vh, 88dvh); margin: 0; padding: 0; box-sizing: border-box; border: 0; overflow: auto; overscroll-behavior: contain; border-radius: var(--ot-radius-lg) var(--ot-radius-lg) 0 0; background: var(--ot-surface); color: var(--ot-text); font-family: var(--ot-font); font-size: var(--ot-text-base); line-height: 1.45; animation: ot-sheet-in var(--ot-slow) cubic-bezier(.2,.7,.2,1); }
 .otv::backdrop { background: rgb(0 0 0 / .55); animation: ot-in var(--ot-slow) ease-out; }
-@keyframes otv-up { from { opacity: 0; transform: translateY(16px); } }
-@keyframes otv-side { from { opacity: 0; transform: translateX(16px); } }
+.otv[data-leaving] { animation: ot-sheet-out .15s ease-in forwards; }
+.otv[data-leaving]::backdrop { animation: ot-out .15s ease-in forwards; }
 .otv :is(h2, h3, p, dl, dd) { margin: 0; }
 .otv-head { position: relative; touch-action: none; display: grid; grid-template-columns: auto minmax(0, 1fr) var(--ot-control); gap: 0 var(--ot-space-4); align-items: center; padding: var(--ot-space-5) var(--ot-space-3) var(--ot-space-4) var(--ot-space-4); background: linear-gradient(100deg, color-mix(in srgb, color-mix(in srgb, var(--team) 50%, var(--ot-surface)) var(--ot-team-wash), var(--ot-surface)), color-mix(in srgb, color-mix(in srgb, var(--team) 14%, var(--ot-surface)) var(--ot-team-wash), var(--ot-surface)) 82%); }
 /* Close stays in reach while the rest scrolls. */
@@ -20,7 +22,6 @@ export const SHEET_CSS = `
 .otv-close svg { width: 22px; height: 22px; }
 .otv-close:hover { background: color-mix(in srgb, var(--ot-text) 14%, transparent); }
 .otv :is(button, a, [tabindex]):focus-visible { outline: 2px solid var(--ot-focus); outline-offset: 2px; }
-.otv-body:not([data-wait]) { animation: ot-in var(--ot-fast) ease-out; }
 .otv-body { display: flex; flex-direction: column; gap: var(--ot-space-5); padding: var(--ot-space-4) var(--ot-space-4) max(var(--ot-space-5), env(safe-area-inset-bottom)); }
 .otv-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(5.8em, 1fr)); gap: var(--ot-space-2); }
 .otv-tile { padding: var(--ot-space-3); border-radius: var(--ot-radius-md); background: var(--ot-tile); box-shadow: inset 0 0 0 1px var(--ot-tile-edge); min-width: 0; }
@@ -32,7 +33,8 @@ export const SHEET_CSS = `
 .otv .otv-note { color: var(--ot-text-2); }
 /* A laptop: a panel down the right edge, from under the page's menu while that is in view. */
 @media (min-width: 700px) {
-  .otv { inset: var(--otv-top, 0) 0 auto auto; width: 400px; height: fit-content; max-height: calc(100dvh - var(--otv-top, 0px)); border-radius: var(--ot-radius-lg) 0 0 var(--ot-radius-lg); box-shadow: 0 12px 40px rgb(0 0 0 / .35); animation-name: otv-side; }
+  .otv { inset: var(--otv-top, 0) 0 auto auto; width: 400px; height: fit-content; max-height: calc(100dvh - var(--otv-top, 0px)); border-radius: var(--ot-radius-lg) 0 0 var(--ot-radius-lg); box-shadow: 0 12px 40px rgb(0 0 0 / .35); animation-name: ot-side-in; }
+  .otv[data-leaving] { animation-name: ot-side-out; }
   .otv::backdrop { background: rgb(0 0 0 / .32); }
   .otv-grab { display: none; }
   .otv[data-place="left"] { inset: var(--otv-top, 0) auto auto 0; border-radius: var(--ot-radius-lg); max-height: calc(100dvh - 16px); }

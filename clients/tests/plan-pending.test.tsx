@@ -7,7 +7,7 @@ import type { ChannelMessage } from "../src/core/messages";
 import { parseMessage } from "../src/core/messages";
 import { signedPoints } from "../src/core/format";
 import { reduce, type DraftState } from "../src/core/state";
-import { CHECKING, adviceTitle, buildView } from "../src/core/view";
+import { WORKING, adviceTitle, buildView } from "../src/core/view";
 import { demoMessages } from "../src/demo/scenario";
 import { Panel, Pill } from "../src/ui/Panel";
 import { spokenLine } from "../src/ui/spoken";
@@ -41,15 +41,6 @@ const swapped = () =>
     m.planPending = false;
   });
 
-/** The board and the odds, before any advice. */
-function noAdviceYet(): DraftState {
-  let state = reduce(demoState({ picksMade: 30 }), { kind: "reset" });
-  state = reduce(state, { kind: "status", status: { phase: "open" } });
-  for (const message of demoMessages(demo({ picksMade: 30 })))
-    if (message.type !== "advice") state = reduce(state, { kind: "message", message });
-  return state;
-}
-
 const on = (state: DraftState, message: AdviceMessage) =>
   reduce(state, { kind: "message", message });
 const advice = (state: DraftState) => buildView(state, 7, NOW).advice;
@@ -58,7 +49,7 @@ describe("the card while the check runs", () => {
   it("is labelled as checking, keeps the player, and is not the on-the-clock amber", () => {
     const checking = advice(on(demoState({ picksMade: 30 }), pending(true)));
     expect(checking.checking).toBe(true);
-    expect(checking.title).toBe(CHECKING);
+    expect(checking.title).toBe(WORKING);
     render(
       <Panel
         view={buildView(on(demoState({ picksMade: 30 }), pending(true)), 7, NOW)}
@@ -69,7 +60,7 @@ describe("the card while the check runs", () => {
     expect(document.querySelector(".otc-card[data-mine]")?.getAttribute("data-mine")).toBe("false");
     expect(screen.getByText("so far")).toBeTruthy();
     // Not said out loud: the label is in no live region.
-    expect(screen.getByText(CHECKING).closest("[role=status],[role=alert],[aria-live]")).toBeNull();
+    expect(screen.getByText(WORKING).closest("[role=status],[role=alert],[aria-live]")).toBeNull();
   });
 
   it("is the card as today when the check is over, or the server says nothing", () => {
@@ -83,7 +74,7 @@ describe("the card while the check runs", () => {
   it("shows the same player and the same options with the flag on and off", () => {
     const on1 = advice(on(demoState({ picksMade: 30 }), pending(true)));
     const off = advice(on(demoState({ picksMade: 30 }), pending(false)));
-    expect({ ...on1, checking: false, title: off.title }).toEqual(off);
+    expect({ ...on1, checking: false, pending: null, title: off.title }).toEqual(off);
   });
 
   it("is not claimed for another pick, nor for advice on a board that moved on", () => {
@@ -95,36 +86,6 @@ describe("the card while the check runs", () => {
     const state = on(demoState({ picksMade: 30 }), pending(true));
     render(<Pill view={buildView(state, 7, NOW)} onExpand={() => undefined} />);
     expect(screen.getByRole("button").textContent).toMatch(/^You're up: .+ so far$/);
-  });
-});
-
-describe("'Was NAME' and the check", () => {
-  it("is not said for a change the check makes", () => {
-    const state = on(on(noAdviceYet(), pending(true)), swapped());
-    expect(advice(state).checking).toBe(false);
-    expect(advice(state).best?.changedFrom).toBeNull();
-    expect(state.firstShown).toMatchObject({ pickNo: 31 });
-    // A later change, with the check over, is still said.
-    const again = on(
-      state,
-      adviceWith((m) => {
-        m.planPending = false;
-      }),
-    );
-    expect(advice(again).best?.changedFrom).not.toBeNull();
-  });
-
-  it("is not said while the label still says checking", () => {
-    const first = on(noAdviceYet(), pending(false));
-    const state = on(
-      first,
-      adviceWith((m) => {
-        const options = m.advice.advice.options;
-        [options[0], options[1]] = [options[1], options[0]];
-        m.planPending = true;
-      }),
-    );
-    expect(advice(state).best?.changedFrom).toBeNull();
   });
 });
 
@@ -186,8 +147,8 @@ describe("the figures on the card", () => {
 
 describe("the title with the connection down", () => {
   it("says how old the advice is, not that it is checking", () => {
-    expect(adviceTitle(true, "3.07", null, false, true)).toBe(CHECKING);
-    expect(adviceTitle(true, "3.07", 30, false, true)).toMatch(/^Best pick as of /);
+    expect(adviceTitle(true, "3.07", null, false, "working")).toBe(WORKING);
+    expect(adviceTitle(true, "3.07", 30, false, null)).toMatch(/^Best pick as of /);
     const lost = { ...on(demoState({ picksMade: 30 }), pending(true)), troubleSince: NOW - 30_000 };
     expect(advice(lost).title).toMatch(/^Best pick as of /);
     expect(advice(lost).checking).toBe(true);

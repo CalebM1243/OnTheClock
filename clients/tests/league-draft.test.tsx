@@ -205,10 +205,12 @@ describe("the draft page", () => {
     });
     type("Access key", "dashboard-token-0123456789");
     const button = await screen.findByRole("button", {
-      name: "Follow Office <b>League</b>'s draft",
+      name: "Open the draft",
     });
+    button.focus();
     fireEvent.click(button);
     await waitFor(() => expect(created).toEqual([{ draftId: "778" }]));
+    await waitFor(() => expect(document.activeElement?.textContent).toBe("Live draft"));
   });
 
   it("offers nothing for a league that has drafted, or when none is chosen", async () => {

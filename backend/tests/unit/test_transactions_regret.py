@@ -40,6 +40,7 @@ def test_regret_is_best_minus_started_with_the_swap_named() -> None:
     assert blunder.benched == ("Ray Back 12.0", "Walt Wide 9.0")
     assert blunder.started == ("Wes Wide 3.0", "Rex Back 5.0")  # worst first
     assert blunder.regret == 13.0
+    assert [(p.player_id, p.points) for p in blunder.benched_players] == [("rb2", 12), ("wr2", 9)]
     assert not card.opponents_known
 
 
@@ -234,3 +235,11 @@ def test_the_card_lists_the_eight_biggest_blunders() -> None:
     card = lineup_regret(data, {})
     assert [b.team for b in card.blunders] == [10, 9, 8, 7, 6, 5, 4, 3]
     assert [t.team for t in card.teams][:3] == [10, 9, 8]
+
+
+def test_a_blunders_players_carry_what_draws_them() -> None:
+    data = season({"rb1": 5, "rb2": 12, "wr1": 3, "wr2": 3}, {1: {"rb1", "wr1"}})
+    (blunder,) = lineup_regret(data, NAMES, about=lambda p: (POS[p].value, "KC")).blunders
+    (sat,), (played,) = blunder.benched_players, blunder.started_players
+    assert (sat.name, sat.position, sat.team) == ("Ray Back", "RB", "KC")
+    assert (played.player_id, played.points) == ("rb1", 5.0)

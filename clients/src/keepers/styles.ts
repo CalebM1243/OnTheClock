@@ -20,7 +20,7 @@ export const KEEPERS_CSS = `
 @media (max-width: 520px) { .otk-list label { flex-direction: column; align-items: flex-start; gap: 2px; } }
 .otk-fill { display: flex; flex-direction: column; align-items: stretch; gap: var(--ot-space-2); margin-bottom: var(--ot-space-4); }
 .otk-fill-from { margin: 0; color: var(--ot-muted); font-size: var(--ot-text-sm); overflow-wrap: anywhere; }
-.otk-problem { margin: var(--ot-space-3) 0 0; padding: 4px 0 4px 10px; border-left: 3px solid var(--ot-bad); color: var(--ot-text); font-size: var(--ot-text-sm); }
+.otk-problem { margin: var(--ot-space-3) 0 0; padding: 4px 0 4px 10px; border-left: 3px solid var(--ot-bad); color: var(--ot-text); font-size: var(--ot-text-base); }
 .otk-fill-problem, .otk-replace { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ot-space-2); } .otk-fill-problem p, .otk-replace p { flex: 1 0 100%; margin: 0; }
 .otk-replace { margin: var(--ot-space-3) 0; }
 .ots-card .otk-filled { margin: 0 0 var(--ot-space-3); } .otk-filled:focus:not(:focus-visible) { outline: none; }

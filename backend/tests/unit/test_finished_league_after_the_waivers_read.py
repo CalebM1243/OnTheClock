@@ -4,11 +4,17 @@ tabs say plainly that the season is over, also after a restart."""
 
 from __future__ import annotations
 
+from functools import partial
 from pathlib import Path
 from typing import Any
 
+import pytest
 from fastapi.testclient import TestClient
 
+from ontheclock.alerts_push.loop import Read
+from ontheclock.alerts_push.store import League
+from ontheclock.main import _espn_alert_reader
+from ontheclock.waivers.matchup import Slate
 from ontheclock.waivers.season_end import season_over_text
 from tests.unit.test_league_copies import (  # noqa: F401
     LEAGUE,
@@ -141,3 +147,28 @@ def test_a_finished_league_answers_plainly_when_its_tab_is_asked_first_after_a_r
         said = api.get(ROUTES + "waivers", headers=jake)
     assert said.status_code == 409
     assert "season ended after week 14" in said.json()["detail"]
+
+
+@pytest.mark.parametrize(
+    ("over", "week", "expected"),
+    [(True, 15, "ended"), (True, 14, "missing"), (False, 15, "missing")],
+    ids=["after its last week", "in its last week", "still playing"],
+)
+def test_the_phone_alerts_know_it_too_after_a_restart(
+    tmp_path: Path,
+    accounts: dict[str, dict[str, str]],  # noqa: F811
+    over: bool,
+    week: int,
+    expected: str,
+) -> None:
+    jake, season = accounts["jake"], _snapshot("history")["season"]
+    with server(tmp_path) as api:
+        _send(api, jake, over=over)
+    with server(tmp_path) as api:
+        app: Any = api.app
+        account = next(a for a in app.state.accounts.accounts() if a.name == "jake")
+        read = partial(_espn_alert_reader(app), account.id, League("espn", LEAGUE))
+        assert api.portal is not None
+        found = api.portal.call(read, Slate(season=season, week=week, kickoffs={}))
+    ended = Read(last_week=season * 100 + 14)
+    assert found == (ended if expected == "ended" else Read(missing=True, unopened=True))

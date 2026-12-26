@@ -8,7 +8,7 @@ import type { JSX } from "preact";
 import type { Guillotine, LineupOut, LineupSurviveOut } from "../core/api.gen";
 import { ProblemRow } from "../site/Problem";
 import { TeamDisc } from "../site/TeamDisc";
-import { chance } from "./Lineup";
+import { chance } from "./lineup-words";
 import { Loading } from "./Loading";
 import { aimWords, isSettled } from "./guillotine-week";
 import { NoLeague, useChosenLeague } from "./Moves";
@@ -108,7 +108,10 @@ function Loaded(props: TabProps & { readonly leagueId: string }): JSX.Element {
   if (advice.loaded === null || lineup.loaded === null) {
     return <Loading>Reading who&apos;s left…</Loading>;
   }
-  if (advice.loaded.kind !== "ok") return <ProblemRow part="Who's left" onRetry={again} />;
+  if (advice.loaded.kind !== "ok") {
+    const message = "message" in advice.loaded ? advice.loaded.message : undefined;
+    return <ProblemRow part="Who's left" message={message} onRetry={again} />;
+  }
   if (!theirs) return <p class="ots-status">This isn&apos;t a guillotine league.</p>;
   return <WhosLeft league={theirs} lineup={mine} />;
 }

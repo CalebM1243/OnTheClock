@@ -52,6 +52,7 @@ broken, or an `ontheclock` command in a doc doesn't match the real command line.
 
 | Doc | What it covers |
 |---|---|
+| [WORDS.md](WORDS.md) | One name for each thing, how numbers and dates are written, how buttons, errors and empty pages sound |
 | [DESIGN-SYSTEM.md](DESIGN-SYSTEM.md) | The shared look of every dashboard page: tokens, header and menu, buttons, tabs, chart colours, and the rules for a new page |
 
 ## Draft features
@@ -75,12 +76,14 @@ broken, or an `ontheclock` command in a doc doesn't match the real command line.
 | [LINEUP.md](LINEUP.md) | Lineup advice with win odds against this week's opponent |
 | [ALERTS.md](ALERTS.md) | Phone alerts: the home-screen app, Web Push, what is kept and how to test it |
 | [CONNECTOR.md](CONNECTOR.md) | The Claude connector (`/mcp`): what it reads, adding and removing it, the kill switch, how it signs in |
+| [YAHOO_SEASON.md](YAHOO_SEASON.md) | Yahoo leagues: how they connect, what is read and kept, the switch (off) |
 | [TRADES.md](TRADES.md) | The trade analyzer: a proposed trade's value to both teams before it is sent |
 | [RIVALRIES.md](RIVALRIES.md) | Head-to-head rivalries across seasons |
 | [TRANSACTIONS.md](TRANSACTIONS.md) | The transaction report card: every trade and pickup graded, and What if |
 | [LUCK.md](LUCK.md) | Schedule luck |
 | [PLAYOFF_ODDS.md](PLAYOFF_ODDS.md) | Playoff and title odds week by week |
 | [POWER_RANKINGS.md](POWER_RANKINGS.md) | Weekly power rankings |
+| [STORY.md](STORY.md) | The checked facts of one finished week, the base of the weekly recap |
 
 Adding a doc: put it in this folder, add a line here in the same pull request, and link
 it from the part of [ARCHITECTURE.md](ARCHITECTURE.md) it belongs to.

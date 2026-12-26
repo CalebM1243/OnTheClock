@@ -90,6 +90,11 @@ describe("buildAwards", () => {
     expect(awards[1]?.stat).toBe("-18.0 pts");
   });
 
+  it("says 1 win, not 1 wins", () => {
+    const [luckiest] = buildAwards({ luck: [{ team: "A", wins: 1, expectedWins: 0.4 }] });
+    expect(luckiest?.stat).toBe("1 win");
+  });
+
   it("adds bench, luck and draft awards when given", () => {
     const awards = buildAwards({
       bench: [
@@ -110,6 +115,7 @@ describe("buildAwards", () => {
     expect(by.bench?.detail).toBe("Cost 3 wins.");
     expect(by.unluckiest?.winner).toBe("A");
     expect(by.luckiest?.winner).toBe("B");
+    expect(by.luckiest?.stat).toBe("9 wins");
     expect(by.steal?.winner).toBe("A");
     expect(by.bust?.winner).toBe("B");
   });
@@ -241,6 +247,35 @@ describe("team names", () => {
   });
 });
 
+describe("your own team", () => {
+  it("is marked in the cards and plain in the text to paste", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    const teamName = (team: number): string => (team === 5 ? "Gurus" : `Team ${team}`);
+    const { container } = render(<Recap input={{ transactions: CARD, teamName }} you={3} />);
+    const yours = container.querySelector(".otr-yours") as HTMLElement;
+    expect(yours.querySelector("h3")?.textContent).toBe("Your awards");
+    expect(yours.textContent).toContain("Team 3");
+    expect(yours.textContent).toContain("Best trade");
+    const others = [...container.querySelectorAll(".otr-grid .otr-winner")];
+    expect(others.length).toBeGreaterThan(0);
+    expect(others.map((w) => w.textContent)).not.toContain("Team 3");
+    expect(container.querySelectorAll(".otl-leadcard")).toHaveLength(1);
+    fireEvent.click(screen.getByText("Copy as text"));
+    await waitFor(() => expect(writeText).toHaveBeenCalled());
+    expect(writeText.mock.calls[0]?.[0]).toContain("Team 3");
+    expect(writeText.mock.calls[0]?.[0]).not.toContain("(you)");
+  });
+});
+
+describe("a season with no award of yours", () => {
+  it("leads with the first award", () => {
+    const { container } = render(<Recap input={{ transactions: CARD }} you={99} />);
+    expect(container.querySelector(".otr-yours")).toBeNull();
+    expect(container.querySelector(".otl-leadcard .otl-kicker")?.textContent).toBe("Best trade");
+  });
+});
+
 describe("Recap copy failures", () => {
   it("says so when there is no clipboard", () => {
     Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
@@ -254,7 +289,7 @@ describe("Recap copy failures", () => {
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     render(<Recap input={{ transactions: CARD }} />);
     fireEvent.click(screen.getByText("Copy as text"));
-    await waitFor(() => expect(screen.getByText(/Couldn't copy/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/didn't allow copying/)).toBeTruthy());
   });
 });
 
@@ -314,9 +349,9 @@ describe("recap boundaries", () => {
       bench: [{ team: "A", pointsLeft: 0.04, winsCost: 0 }],
     });
     const text = recapText(awards);
-    expect(text).toContain("Most points left on the bench: A (0.0 pts)\n".slice(0, -1));
+    expect(text).toContain("Most bench points wasted: A (0.0 pts)\n".slice(0, -1));
     expect(text.endsWith("A (0.0 pts)")).toBe(true);
-    expect(text).toContain("Most active manager: Team 1 (3 moves) Never met");
+    expect(text).toContain("Most active manager: Team 1 (3 moves) Changed their");
     const zero = buildAwards({ transactions: tradeCard(0.04, -0.04) });
     expect(zero[0]?.stat).toBe("+0.0 pts");
   });

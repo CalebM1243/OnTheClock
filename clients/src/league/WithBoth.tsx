@@ -5,8 +5,9 @@ import { useContext, useEffect, useLayoutEffect, useRef, useState } from "preact
 
 import type { LineupOut } from "../core/api.gen";
 import { Back } from "./Back";
-import { BothContext, hasBoth } from "./both";
+import { BOTH_LABEL, BothContext, hasBoth } from "./both";
 import type { LeagueFetch, Platform } from "./load";
+import type { LiveRead } from "./keep-current";
 import { Loading } from "./Loading";
 import type { VersusProps } from "./Versus";
 
@@ -19,6 +20,11 @@ export interface WithBothProps {
   readonly username: string | null;
   /** The tab's own answer; `null` until it is in. */
   readonly lineup: LineupOut | null;
+  /** The tab's read of it. While the answer is the last visit's (`kept`), the lineups wait
+   * for the new one, or say that it was lost: the tab's own word on that is hidden here. */
+  readonly read: Pick<LiveRead<unknown>, "kept" | "failed" | "checking" | "why" | "refresh">;
+  /** A spot nobody on the bench fits has a pickup listed, as the tab's own card says. */
+  readonly pickup: boolean;
   /** The name of the tab, for the way back. */
   readonly tab: string;
   readonly onOpenTab?: ((id: string) => void) | undefined;
@@ -61,7 +67,7 @@ function VersusLater(props: VersusProps): JSX.Element {
   if (failed)
     return (
       <>
-        <Back to={props.tab} onBack={props.onBack} />
+        <Back to={props.tab} title={BOTH_LABEL} onBack={props.onBack} />
         <p class="otd-problem" role="alert">
           Couldn't load both lineups. Reload and try again.
         </p>

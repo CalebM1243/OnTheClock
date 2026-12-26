@@ -48,6 +48,7 @@ from ontheclock.sessions.kept import KeptCopies
 from ontheclock.sessions.predictions import PredictionService
 from ontheclock.valuation.blend import blend_rows
 from tests.factories import make_context
+from tests.unit.test_sessions_advice import Odds
 
 SCRAPED = date(2027, 8, 20)
 TODAY = date(2027, 8, 25)
@@ -346,7 +347,7 @@ def service(
     store = ProjectionStore((sleeper or Sleeper()).fetch, kept=kept)
     return AdviceService(
         store,
-        cast(PredictionService, None),
+        Odds().service,
         today=lambda: today,
         experts=experts,
     )
@@ -481,6 +482,12 @@ async def test_the_served_advice_is_on_the_mix_and_says_so_only_when_switched_on
 
         def words(self, *args: Any) -> tuple[()]:
             return ()
+
+        def hold_while(self, busy: object) -> None:
+            pass
+
+        def wake(self) -> None:
+            pass
 
     async def served(experts: ExpertMix | None) -> dict[str, Any]:
         advice = AdviceService(
@@ -626,7 +633,7 @@ async def test_the_server_reads_the_ranks_as_it_starts(monkeypatch: pytest.Monke
         app,
         Settings(advice_consensus="all", espn_player_list=False),
         ProjectionStore(Sleeper().fetch),
-        cast(PredictionService, None),
+        Odds().service,
         cast(SleeperClient, None),
     )
     try:

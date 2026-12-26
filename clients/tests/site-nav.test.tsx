@@ -1,5 +1,5 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, render, screen } from "@testing-library/preact";
+import { afterEach, describe, expect, it } from "vitest";
 
 import { PageHeader } from "../src/site/PageHeader";
 import {
@@ -7,6 +7,7 @@ import {
   SITE_ACCOUNT,
   SITE_FOOTER,
   SITE_PAGES,
+  SiteBar,
   SiteNav,
   sectionOf,
 } from "../src/ui/SiteNav";
@@ -14,8 +15,22 @@ import {
 afterEach(cleanup);
 
 describe("SiteNav", () => {
-  it("has five links: League, Draft, Prep, Results, Guide", () => {
-    expect(SITE_PAGES.map((s) => s.label)).toEqual(["League", "Draft", "Prep", "Results", "Guide"]);
+  it("never calls a place Results: that would mean last week's score (#1533)", () => {
+    const labels = [...SITE_PAGES.map((s) => s.label), ...ALL_PAGES.map((p) => p.label)];
+    expect(labels.filter((label) => /results/i.test(label))).toEqual([]);
+    // The group has the name of its first page, the one its link opens.
+    const group = SITE_PAGES.find((s) => s.href === "/app/stats/");
+    expect(group?.label).toBe(group?.pages[0]?.label);
+  });
+
+  it("has five links: League, Draft, Prep, How it did, Guide", () => {
+    expect(SITE_PAGES.map((s) => s.label)).toEqual([
+      "League",
+      "Draft",
+      "Prep",
+      "How it did",
+      "Guide",
+    ]);
     render(<SiteNav current={null} />);
     const links = screen.getAllByRole("link", { hidden: true });
     // The five page links, then Account set apart at the end.
@@ -50,7 +65,9 @@ describe("SiteNav", () => {
     expect(new Set(hrefs).size).toBe(hrefs.length);
     expect(hrefs.every((h) => h.startsWith("/app/") && h.endsWith("/"))).toBe(true);
     // Every footer page is a page of the site and in no section; the rest are in one.
-    for (const f of SITE_FOOTER.filter((f) => !/account|privacy|terms/.test(f.href)))
+    for (const f of SITE_FOOTER.filter(
+      (f) => !/account|guide|new|privacy|terms|problem/.test(f.href),
+    ))
       expect(ALL_PAGES.find((p) => p.href === f.href)).toBeDefined();
     expect(SITE_PAGES.find((s) => s.label === "Prep")?.pages.map((p) => p.label)).toEqual([
       "Board",
@@ -59,82 +76,11 @@ describe("SiteNav", () => {
       "Scouting",
       "Sheet",
     ]);
-    expect(SITE_PAGES.find((s) => s.label === "Results")?.pages.map((p) => p.label)).toEqual([
+    expect(SITE_PAGES.find((s) => s.label === "How it did")?.pages.map((p) => p.label)).toEqual([
       "How it did",
       "Strategies",
       "Your past draft",
     ]);
-  });
-
-  it("has one Menu button, closed by default, that opens and closes the list", () => {
-    render(<SiteNav current="league" />);
-    const button = screen.getByRole("button", { name: "Menu" });
-    expect(button.getAttribute("aria-expanded")).toBe("false");
-    const list = document.getElementById(button.getAttribute("aria-controls") ?? "");
-    expect(list).not.toBeNull();
-    expect(list?.classList.contains("is-open")).toBe(false);
-    fireEvent.click(button);
-    expect(button.getAttribute("aria-expanded")).toBe("true");
-    expect(list?.classList.contains("is-open")).toBe(true);
-    // The current page stays marked inside the open list.
-    expect(list?.querySelector('a[aria-current="page"]')?.getAttribute("href")).toBe(
-      "/app/league/",
-    );
-    fireEvent.click(button);
-    expect(button.getAttribute("aria-expanded")).toBe("false");
-  });
-
-  it("Escape closes the list and returns focus to the button", () => {
-    render(<SiteNav current={null} />);
-    const button = screen.getByRole("button", { name: "Menu" });
-    fireEvent.click(button);
-    screen.getAllByRole("link", { hidden: true })[2]?.focus();
-    fireEvent.keyDown(document, { key: "Escape" });
-    expect(button.getAttribute("aria-expanded")).toBe("false");
-    expect(document.activeElement).toBe(button);
-  });
-
-  it("once closed, Escape does nothing: focus is not pulled to the button", () => {
-    render(
-      <div>
-        <SiteNav current="league" />
-        <input aria-label="elsewhere" />
-      </div>,
-    );
-    const button = screen.getByRole("button", { name: "Menu" });
-    fireEvent.click(button);
-    fireEvent.click(button);
-    const field = screen.getByLabelText("elsewhere");
-    field.focus();
-    fireEvent.keyDown(document, { key: "Escape" });
-    expect(document.activeElement).toBe(field);
-    expect(button.getAttribute("aria-expanded")).toBe("false");
-  });
-
-  it("stops listening for Escape when it is removed from the page", async () => {
-    const { unmount } = render(<SiteNav current="league" />);
-    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
-    const before = vi.spyOn(document, "removeEventListener");
-    unmount();
-    await waitFor(() => expect(before).toHaveBeenCalledWith("keydown", expect.any(Function)));
-    before.mockRestore();
-  });
-
-  it("other keys, Enter included, leave an open list open", () => {
-    render(<SiteNav current="league" />);
-    const button = screen.getByRole("button", { name: "Menu" });
-    fireEvent.click(button);
-    for (const key of ["Enter", "Tab", " "]) fireEvent.keyDown(document, { key });
-    expect(button.getAttribute("aria-expanded")).toBe("true");
-  });
-
-  it("is a plain button, so it never submits the form it sits in", () => {
-    render(
-      <form>
-        <SiteNav current="panel" />
-      </form>,
-    );
-    expect(screen.getByRole("button", { name: "Menu" }).getAttribute("type")).toBe("button");
   });
 });
 
@@ -160,10 +106,10 @@ describe("PageHeader", () => {
     expect(menu.querySelector('[aria-current="page"]')?.textContent).toBe("Prep");
   });
 
-  it("does the same for Results, including the past-draft page", () => {
+  it("does the same for How it did, including the past-draft page", () => {
     render(<PageHeader page="rewind" />);
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Your past draft");
-    const row = screen.getByRole("navigation", { name: "Results pages" });
+    const row = screen.getByRole("navigation", { name: "How it did pages" });
     expect(row.querySelector('[aria-current="page"]')?.textContent).toBe("Your past draft");
   });
 
@@ -173,5 +119,79 @@ describe("PageHeader", () => {
     expect(screen.queryByRole("navigation", { name: /pages$/ })?.getAttribute("aria-label")).toBe(
       "Handcuff pages",
     );
+  });
+});
+
+describe("the phone's bar", () => {
+  const at = (path: string) => {
+    history.replaceState(null, "", path);
+    render(<SiteBar />);
+    return screen.getByRole("navigation", { name: "Handcuff places" });
+  };
+
+  it("has five places, Account in Guide's", () => {
+    const bar = at("/app/");
+    expect([...bar.querySelectorAll("a")].map((a) => a.textContent)).toEqual([
+      "League",
+      "Draft",
+      "Prep",
+      "How it did",
+      "Account",
+    ]);
+  });
+
+  it.each([
+    ["/app/", "Draft"],
+    ["/app/league/", "League"],
+    ["/app/keepers/", "Prep"],
+    ["/app/rewind/", "How it did"],
+    ["/app/account/", "Account"],
+  ])("marks where %s is", (path, label) => {
+    const bar = at(path);
+    const marked = bar.querySelectorAll('[aria-current="page"]');
+    expect([...marked].map((a) => a.textContent)).toEqual([label]);
+  });
+
+  it.each(["/app/guide/", "/app/dynasty/"])("marks nothing on %s", (path) => {
+    expect(at(path).querySelector('[aria-current="page"]')).toBeNull();
+  });
+});
+
+describe("an upright phone's header", () => {
+  const drawn = (page: Parameters<typeof PageHeader>[0]["page"], heading?: string | null) => {
+    render(<PageHeader page={page} {...(heading === undefined ? {} : { heading })} />);
+    const header = document.querySelector(".ots-header");
+    const found = {
+      here:
+        header?.hasAttribute("data-here") === true
+          ? (header.querySelector(".ots-here")?.textContent ?? "")
+          : null,
+      said: document.querySelector(".ots-title")?.hasAttribute("data-said"),
+    };
+    cleanup();
+    return found;
+  };
+
+  it("names the section, and the page isn't named again where the header or the row does", () => {
+    expect(drawn("practice")).toEqual({ here: "Prep", said: true });
+    expect(drawn("panel", "Draft")).toEqual({ here: "Draft", said: true });
+    expect(drawn("stats")).toEqual({ here: "How it did", said: true });
+    expect(drawn("account", "Account")).toEqual({ here: "Account", said: true });
+    expect(drawn("strategies", "Which draft strategies work?")).toEqual({
+      here: "How it did",
+      said: false,
+    });
+  });
+
+  it("counts the row's link as saying a title that ends with it", () => {
+    // "Sheet" is marked in the row right above: "Cheat sheet" under it says it twice.
+    expect(drawn("cheatsheet", "Cheat sheet")).toEqual({ here: "Prep", said: true });
+    expect(drawn("cheatsheet", "Your sheets")).toEqual({ here: "Prep", said: false });
+  });
+
+  it("says League until a league's own name takes the place, and other pages keep our name", () => {
+    expect(drawn("league", null).here).toBe("League");
+    expect(drawn(null, "Get the Chrome extension")).toEqual({ here: null, said: false });
+    expect(drawn("guide", null).here).toBeNull();
   });
 });

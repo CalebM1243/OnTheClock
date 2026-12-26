@@ -987,6 +987,22 @@ def with_past(past: Past, limits: PredictionLimits = QUICK) -> tuple[Workshop, P
     return workshop, PredictionService(workshop.predictor_for, limits, history=past)
 
 
+@pytest.mark.parametrize(("used", "words"), [(1, "(1 draft)"), (2, "(2 drafts)")])
+async def test_a_practice_draft_counts_past_drafts_in_plain_english(used: int, words: str) -> None:
+    async def past(_context: DraftContext) -> Starts:
+        report = HistoryReport(
+            managers_total=4, managers_matched=1, drafts_used=used, seasons=("2026",)
+        )
+        return {"m1": np.log(np.array([0.9, 0.1]))}, report
+
+    _workshop, service = with_past(past)  # type: ignore[arg-type]
+    try:
+        _priors, note = await service.starting_styles(Followed().context)
+    finally:
+        await service.close()
+    assert note == f"1 of 4 leaguemates have past drafts {words}"
+
+
 def style_of(report: AvailabilityReport, manager_id: str) -> tuple[float, ...]:
     (outlook,) = [o for o in report.opponents if o.manager_id == manager_id]
     return tuple(round(p, 3) for p in outlook.style_probabilities)

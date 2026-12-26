@@ -3,7 +3,6 @@ projections (no real league)."""
 
 from __future__ import annotations
 
-import asyncio
 from collections.abc import Callable
 from types import SimpleNamespace
 from typing import Any, cast
@@ -218,23 +217,12 @@ def test_player_search_takes_two_to_forty_letters(fake_sleeper: FakeSleeperAPI) 
         assert api.get(f"{URL}/players", params={"q": "u" * 41}).status_code == 422
 
 
-def test_two_calculations_run_at_once() -> None:
+def test_two_calculations_run_at_once_and_an_account_has_three() -> None:
     state = SimpleNamespace()
     request = cast("Request", SimpleNamespace(app=SimpleNamespace(state=state)))
-
-    async def take() -> list[bool]:
-        slot = keepers_api._semaphore(request)
-        assert keepers_api._semaphore(request) is slot
-        got = []
-        for _ in range(3):
-            try:
-                await asyncio.wait_for(slot.acquire(), timeout=0.01)
-                got.append(True)
-            except TimeoutError:
-                got.append(False)
-        return got
-
-    assert asyncio.run(take()) == [True, True, False]
+    turns = keepers_api._turns(request)
+    assert keepers_api._turns(request) is turns
+    assert (turns._slots._value, turns._per_account) == (2, 3)
 
 
 # ------------------------------------------------------------- the league read

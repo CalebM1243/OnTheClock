@@ -125,6 +125,13 @@ export interface OwnChance {
   readonly detail: string;
   /** The same sentence for a screen reader, whole. */
   readonly spoken: string;
+  /** `detail` as parts to lay out, before the bracket: how it moved, then the facts. */
+  readonly parts?: ChanceParts;
+}
+
+export interface ChanceParts {
+  readonly move: { readonly text: string; readonly way: "up" | "down" | "same" } | null;
+  readonly facts: readonly { readonly figure: string; readonly word: string }[];
 }
 
 /**
@@ -174,6 +181,35 @@ function detailOf(odds: PlayoffOdds, row: OddsTeamOut, metric: Metric, settled: 
     if (made !== undefined) parts.push(`Playoffs: ${chanceWords(made, false)}.`);
   }
   return parts.filter((p) => p !== "").join(" ");
+}
+
+/** What `detailOf` says, as a move and small facts. */
+function partsOf(
+  odds: PlayoffOdds,
+  row: OddsTeamOut,
+  metric: Metric,
+  settled: boolean,
+): ChanceParts {
+  const curve = curveOf(row, metric);
+  const now = curve.at(-1) ?? 0;
+  const text = settled ? "" : moveText(now, curve.at(-2)).replace(/\.$/, "");
+  const way = text.startsWith("Up") ? "up" : text.startsWith("Down") ? "down" : "same";
+  const other = metric === "playoffs" ? row.title.at(-1) : row.playoffs.at(-1);
+  const out = settled && now <= 0;
+  const facts = [
+    ...(other === undefined || out
+      ? []
+      : [
+          {
+            figure: percent(other),
+            word: metric === "playoffs" ? "title chance" : "playoff chance",
+          },
+        ]),
+    ...(metric === "playoffs"
+      ? [{ figure: `${odds.playoffTeams} of ${odds.teams.length}`, word: "make the playoffs" }]
+      : []),
+  ];
+  return { move: text === "" ? null : { text, way }, facts };
 }
 
 /** How a round reads in a sentence: "the semifinals", "the final", "round 2". */
@@ -310,5 +346,6 @@ export function ownChance(
   const spoken = settled
     ? `${subject}: ${big === "Made it" ? "made the playoffs" : "missed the playoffs"}. ${detail}`
     : `${subject} ${about}: ${big}. ${detail}`;
-  return { team, isMine, big, about, detail, spoken };
+  const parts = partsOf(odds, row, metric, settled);
+  return { team, isMine, big, about, detail, spoken, parts };
 }

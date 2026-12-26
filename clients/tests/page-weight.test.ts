@@ -1,6 +1,6 @@
 /** The page-weight check (scripts/page-weight.mjs) and the guide's lazy pictures. */
 import { randomBytes } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { gzipSync } from "node:zlib";
@@ -8,8 +8,11 @@ import { gzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 
 import {
+  fold,
   laterImports,
+  limits,
   pageWeights,
+  raiseFor,
   referencedFiles,
   staticImports,
   // @ts-expect-error plain .mjs script with no type file
@@ -103,5 +106,64 @@ describe("the user guide's pictures", () => {
       expect(image).toContain('loading="lazy"');
       expect(image).toContain('decoding="async"');
     }
+  });
+});
+
+describe("limits and their raises", () => {
+  function folder(raises: Record<string, object>): string {
+    const dir = mkdtempSync(join(tmpdir(), "weights-"));
+    writeFileSync(join(dir, "page-weight.json"), JSON.stringify({ a: 1000, b: 500 }));
+    mkdirSync(join(dir, "page-weight-raises"));
+    for (const [name, raise] of Object.entries(raises))
+      writeFileSync(join(dir, "page-weight-raises", name), JSON.stringify(raise));
+    return dir;
+  }
+
+  it("is the json's number alone when nothing is raised", () => {
+    expect(limits(folder({}))).toEqual({ a: 1000, b: 500 });
+  });
+
+  it("adds every raise, of an old page or a new one, and can leave one file out", () => {
+    const dir = folder({ "one.json": { a: 70 }, "two.json": { a: 30, c: 200 } });
+    expect(limits(dir)).toEqual({ a: 1100, b: 500, c: 200 });
+    expect(limits(dir, "two.json")).toEqual({ a: 1070, b: 500 });
+  });
+
+  it("refuses a raise that is not a whole number above 0", () => {
+    for (const a of ["70", 1.5, 0, -100])
+      expect(() => limits(folder({ "bad.json": { a } }))).toThrow(/bad\.json/);
+  });
+
+  it("raises only a page that is over, by all the change added to it", () => {
+    // 40 bytes of slack before, 101 added: 61 over, raised by 101 (to the next 10).
+    expect(raiseFor({ a: 1061, b: 450 }, { a: 960, b: 400 }, { a: 1000, b: 500 })).toEqual({
+      a: 110,
+    });
+    // A new page has no limit and no size before.
+    expect(raiseFor({ c: 95 }, {}, {})).toEqual({ c: 100 });
+    // Over already before this change: at least back within the limit.
+    expect(raiseFor({ a: 1100 }, { a: 1095 }, { a: 1000 })).toEqual({ a: 100 });
+  });
+
+  it("keeps two changes, each raised on its own, within the limit together", () => {
+    const before = { a: 960 };
+    const first = raiseFor({ a: 1061 }, before, { a: 1000 }).a as number;
+    const second = raiseFor({ a: 1020 }, before, { a: 1000 }).a as number;
+    expect(960 + 101 + 60).toBeLessThanOrEqual(1000 + first + second);
+  });
+
+  it("folds the raises into the json without changing a limit", () => {
+    const dir = folder({ "one.json": { a: 70 } });
+    fold(dir);
+    expect(JSON.parse(readFileSync(join(dir, "page-weight.json"), "utf8"))).toEqual({
+      a: 1070,
+      b: 500,
+    });
+    expect(readdirSync(join(dir, "page-weight-raises"))).toEqual([]);
+    expect(limits(dir)).toEqual({ a: 1070, b: 500 });
+  });
+
+  it("can read the repository's own limits", () => {
+    expect(limits(resolve("scripts")).league).toBeGreaterThan(0);
   });
 });

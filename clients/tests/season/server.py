@@ -25,7 +25,10 @@ import uvicorn  # noqa: E402
 
 import ontheclock.signin  # noqa: E402
 import ontheclock.waivers.matchup  # noqa: E402
+from ontheclock.adapters.sleeper import whole  # noqa: E402
 from ontheclock.adapters.sleeper.client import SleeperClient  # noqa: E402
+
+whole.MIN_PROJECTED = whole.MIN_INJURED = 0  # a made-up season has fewer players
 
 STAND_IN = os.environ["STAND_IN"]
 SleeperClient.__init__.__kwdefaults__["weekly_projections_url"] = STAND_IN

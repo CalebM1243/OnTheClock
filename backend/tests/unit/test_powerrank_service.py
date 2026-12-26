@@ -4,7 +4,7 @@ reads, and the payloads it refuses."""
 from __future__ import annotations
 
 import asyncio
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -144,7 +144,7 @@ def test_two_readers_share_one_read_and_one_failure() -> None:
     asyncio.run(go())
 
 
-def test_a_cancelled_read_does_not_leave_its_waiters_hanging() -> None:
+def test_one_who_leaves_does_not_stop_the_read_for_the_others() -> None:
     client = FakeClient()
     client.gate = asyncio.Event()
     service = _service(client)
@@ -156,10 +156,11 @@ def test_a_cancelled_read_does_not_leave_its_waiters_hanging() -> None:
         await asyncio.sleep(0)
         first.cancel()
         async with asyncio.timeout(5):
-            results = await asyncio.gather(first, second, return_exceptions=True)
-        assert all(isinstance(r, asyncio.CancelledError) for r in results)
-        client.gate = None
-        assert (await service.league("1")).weekly  # the next read starts afresh
+            with pytest.raises(asyncio.CancelledError):
+                await first
+            cast(asyncio.Event, client.gate).set()
+            assert (await second).weekly
+        assert client.paths.count("/league/1") == 1
 
     asyncio.run(go())
 
@@ -226,3 +227,14 @@ def test_week_ten_reads_the_nine_scored_weeks() -> None:
     client.get_raw = nine  # type: ignore[method-assign]
     asyncio.run(_service(client).league("1"))
     assert len(_weeks(client)) == 9
+
+
+def test_a_team_with_nobody_on_it_has_no_score() -> None:
+    rows = [
+        {"roster_id": 1, "points": 10.0, "players": ["a"]},
+        {"roster_id": 2, "points": 0.0, "players": ["b"]},
+        {"roster_id": 3, "points": 0.0, "players": []},
+        {"roster_id": 4, "points": 0.0, "players": None},
+    ]
+    league = weeks_from_sleeper({1: rows}, [], [])
+    assert league.weekly == {1: {1: 10.0, 2: 0.0}}

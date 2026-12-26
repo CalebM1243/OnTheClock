@@ -65,6 +65,7 @@ from ontheclock.projection import cli as projection_cli
 from ontheclock.recommend import keepers_cli
 from ontheclock.research import cli as research_cli
 from ontheclock.sanity import cli as sanity_cli
+from ontheclock.story import cli as story_cli
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -86,6 +87,7 @@ def main(argv: list[str] | None = None) -> int:
     news_cli.add_parser(platforms)
     fantasypros_cli.add_parser(platforms)
     ffc_cli.add_parser(platforms)
+    story_cli.add_parser(platforms)
 
     args = parser.parse_args(argv)
     logging.basicConfig(
@@ -108,6 +110,7 @@ def main(argv: list[str] | None = None) -> int:
         "news": news_cli.run,
         "fantasypros": fantasypros_cli.run,
         "ffc": ffc_cli.run,
+        "story": story_cli.run,
     }
     try:
         return runs[args.platform](args)

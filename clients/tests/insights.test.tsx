@@ -105,7 +105,10 @@ describe("leaderboard", () => {
   });
 
   it("shows no trader tiles when nobody gained or lost", () => {
-    const flat = { ...CARD, teams: CARD.teams.map((t) => ({ ...t, trades: 0 })) };
+    const flat: TransactionCard = {
+      ...CARD,
+      moves: CARD.moves.map((m) => ({ ...m, sides: m.sides.map((x) => ({ ...x, gain: 0 })) })),
+    };
     const board = leaderboard(flat);
     expect(board.bestTrader).toBeNull();
     expect(board.worstTrader).toBeNull();
@@ -117,6 +120,23 @@ describe("leaderboard", () => {
     const single = { ...CARD, teams: [{ team: 1, trades: 5, waivers: 0, total: 5, moves: 1 }] };
     expect(leaderboard(single).bestTrader?.team).toBe(1);
     expect(leaderboard(single).worstTrader).toBeNull();
+  });
+
+  it("judges a trader on the trades without picks or money only", () => {
+    const sold = { ...CARD.moves[0]!, sides: [side(1, 40, 3, [40]), side(2, -40, 3, [-40])] };
+    const paid = { ...CARD.moves[0]!, sides: [side(2, 30, 3, [30]), side(1, -30, 3, [-30])] };
+    const picks = { ...sold, picks: 2 };
+    const money = { ...paid, money: true };
+    const board = leaderboard({ ...CARD, moves: [...CARD.moves, picks, money] });
+    expect(board.bestTrader).toEqual({ team: 1, points: 10 });
+    expect(board.worstTrader).toEqual({ team: 2, points: -10 });
+  });
+
+  it("shows no trader tiles when every trade had picks", () => {
+    const moves = CARD.moves.map((m) => (m.kind === "trade" ? { ...m, picks: 1 } : m));
+    const board = leaderboard({ ...CARD, moves });
+    expect(board.bestTrader).toBeNull();
+    expect(board.worstTrader).toBeNull();
   });
 
   it("has no best pickup when every pickup lost points, and no trade when none", () => {

@@ -77,7 +77,7 @@ is published: no rebuild on anyone's computer.
 >
 > Its numbers are suggestions, and what we claim is limited to what past leagues showed
 > (see the guide's "Which numbers are tested"): lineup checks before kickoff gained about
-> 0.9 points a week on past Sleeper leagues (about half that with ESPN's lineup spots), and the draft
+> 0.7 points a week on past Sleeper leagues (about 0.5 with ESPN's lineup spots), and the draft
 > advice is compared with real managers of any skill. Waiver and trade moves are not
 > shown to beat active managers.
 >
@@ -151,8 +151,18 @@ server sends only data.)
 - Authentication information: **yes** (the sign-in session the extension keeps;
   never a Sleeper or ESPN password or cookie).
 - Website content: **yes** (draft boards, rosters, weekly lineups and points, player lists,
-  team names, trades, pickups and standings on Sleeper and ESPN fantasy football pages; the
+  team names, team picture addresses, trades, pickups and standings on Sleeper and ESPN
+  fantasy football pages; the
   privacy policy lists each read, and docs/DATA_MAP.md what the server does with it).
+- "Report a problem" (optional, only when a person presses it): the text they write plus the
+  page, app version, browser and window size shown above the Send button, and the account
+  if signed in. It counts under what the ticks above already cover; the notice says so.
+  Only the operator reads it, and it is deleted with the account.
+- Usage notes: the server notes which parts of the app an account used on which day
+  (no times, leagues or players; deleted after 35 days and with the account; no outside
+  analytics). Before the first upload, check this against Chrome's current wording for
+  "User activity" (today it names clicks, keystrokes, mouse movement and scrolling, none
+  of which is collected) and tick it if it covers this.
 - Not collected: health, financial and payment, personal communications, location,
   web history, user activity (clicks, keystrokes, mouse movement).
 

@@ -17,14 +17,21 @@ from ontheclock.adapters.errors import (
     PlatformUnavailableError,
     UnexpectedPayloadError,
 )
+from ontheclock.adapters.no_bracket import BracketNotSharedError
 from ontheclock.adapters.sleeper import SleeperClient
 from ontheclock.adapters.sleeper.seasons import obj, to_league_season
-from ontheclock.adapters.sleeper.team_names import read_team_names
-from ontheclock.adapters.sleeper.weeks import read_week, with_set_scores
+from ontheclock.adapters.sleeper.team_names import read_team_names, rosters_by_owner
+from ontheclock.adapters.sleeper.weeks import (
+    NO_MATCHUPS,
+    read_week,
+    with_set_scores,
+    without_matchups,
+)
 from ontheclock.playoffodds.convert import NotASeasonError, games_of
 from ontheclock.playoffodds.lineup_basis import TeamLine, fill_all, lineup_forecast
 from ontheclock.playoffodds.title import BASIS_LINEUP, BracketReport, bracket_report, parse_bracket
 from ontheclock.playoffodds.weekly import SeasonGames, TeamOdds, odds_after, swing_weeks
+from ontheclock.shared_read import SharedReads
 
 MAX_WEEK = 18
 BRACKET_SECONDS = 15.0
@@ -43,8 +50,11 @@ _SEASON = re.compile(r"\d{4}")
 
 
 NO_PLAYOFFS = "This league has no playoffs, so there are no playoff odds."
-"""What a league with playoffs switched off (``playoff_week_start`` 0) is told. The start of
-the sentence is also in ``clients/src/league/season-over.ts``."""
+"""What a league with playoffs switched off (``playoff_week_start`` or ``playoff_teams`` 0)
+is told. The start of the sentence is also in ``clients/src/league/season-over.ts``."""
+
+
+NO_MATCHUPS_NO_ODDS = f"{NO_MATCHUPS}, so there are no playoff odds."
 
 
 class OddsNotReadyError(ValueError):
@@ -154,7 +164,7 @@ class OddsService:
         self._kept: dict[str, _Kept] = {}
         self._users: dict[str, str | None] = {}
         """Sleeper username (lower case) -> user id, or ``None`` for no such user."""
-        self._reading: dict[str, asyncio.Future[_Kept]] = {}
+        self._reading = SharedReads[_Kept]()
         """Reads in flight, per league: a second asker for the same league shares the
         answer, and a slow league holds up nobody else."""
 
@@ -163,11 +173,11 @@ class OddsService:
         kept = await self._league(league_id)
         mine = None
         if user:
-            owner = await self._user_id(user)
+            owner = await self.user_id(user)
             mine = kept.owners.get(owner) if owner is not None else None
         return kept.report, mine
 
-    async def _user_id(self, user: str) -> str | None:
+    async def user_id(self, user: str) -> str | None:
         key = user.lower()
         if key not in self._users:
             try:
@@ -184,23 +194,10 @@ class OddsService:
         keep = KEEP_SECONDS if kept is None or kept.report.bracket is None else PLAYOFF_KEEP_SECONDS
         if kept is not None and self._monotonic() - kept.at < keep:
             return kept
-        running = self._reading.get(league_id)
-        if running is not None:
-            return await asyncio.shield(running)
-        future: asyncio.Future[_Kept] = asyncio.get_running_loop().create_future()
-        self._reading[league_id] = future
-        try:
-            kept = await self._read(league_id)
-        except Exception as exc:
-            future.set_exception(exc)
-            future.exception()  # seen: nobody else may be waiting
-            raise
-        except BaseException:
-            future.cancel()  # the reader was cancelled: waiters must not hang
-            raise
-        finally:
-            del self._reading[league_id]
-        future.set_result(kept)
+        return await self._reading.get(league_id, lambda: self._read_and_keep(league_id))
+
+    async def _read_and_keep(self, league_id: str) -> _Kept:
+        kept = await self._read(league_id)
         self._kept.pop(league_id, None)
         if len(self._kept) >= MAX_KEPT:
             self._kept.pop(next(iter(self._kept)))
@@ -215,7 +212,7 @@ class OddsService:
         settings = obj(league.get("settings"))
         start = _week(settings.get("start_week")) or 1
         playoff_start = _week(settings.get("playoff_week_start")) or 0
-        if _week(settings.get("playoff_week_start")) == 0:
+        if 0 in (_week(settings.get("playoff_week_start")), _week(settings.get("playoff_teams"))):
             raise OddsNotReadyError(NO_PLAYOFFS)
         # Weeks are read one call each from ``start``: a start outside the NFL season
         # (or a setting that is not a number) would read thousands of empty weeks.
@@ -250,6 +247,8 @@ class OddsService:
             if not isinstance(matchups, list):
                 raise UnexpectedPayloadError("a week is not a list")
             weeks[number] = (with_set_scores(matchups), [])
+        if without_matchups(rows for rows, _ in weeks.values()):
+            raise OddsNotReadyError(NO_MATCHUPS_NO_ODDS)
         try:
             # The season is built from the weeks as read above, so text ("3") means the
             # same to the matchup reads and to the odds.
@@ -276,7 +275,9 @@ class OddsService:
                     league_id, league_season, settings, divisions, through, start
                 ),
             )
-        return _Kept(replace(report, team_names=names), _owners(rosters), self._monotonic())
+        return _Kept(
+            replace(report, team_names=names), rosters_by_owner(rosters), self._monotonic()
+        )
 
     async def _bracket(
         self,
@@ -294,8 +295,12 @@ class OddsService:
             raw = await asyncio.wait_for(
                 self._client.get_raw(f"/league/{league_id}/winners_bracket"), BRACKET_SECONDS
             )
+        except BracketNotSharedError as exc:
+            note = str(exc)
         except (PlatformUnavailableError, NotFoundError, UnexpectedPayloadError, TimeoutError):
-            note = "The league's own bracket could not be read: it is rebuilt from the seeds."
+            note = (
+                "We couldn't read the league's own bracket, so this one is rebuilt from the seeds."
+            )
         try:
             games, done, ids = games_of(league_season, divisions)
             if through is not None:
@@ -345,7 +350,7 @@ class OddsService:
             )
         except Exception as exc:
             log.info("no lineups for the title odds of league %s: %s", league_id, exc)
-            return {}, "The lineups could not be read: the chances use points so far."
+            return {}, "We couldn't read the lineups, so the chances use points so far."
         if read_week_number != week:
             return {}, "The lineups were read for another week: the chances use points so far."
         return lines, read_note
@@ -370,19 +375,6 @@ def _week(value: Any) -> int | None:
     if isinstance(value, str) and value.strip().isdecimal() and len(value.strip()) <= 3:
         return int(value.strip())
     return value if isinstance(value, int) else None
-
-
-def _owners(rosters: list[Any]) -> dict[str, int]:
-    """Each owner's and co-owner's Sleeper user id -> their roster id."""
-    out: dict[str, int] = {}
-    for roster in rosters:
-        if not isinstance(roster, dict) or not isinstance(roster.get("roster_id"), int):
-            continue
-        co_owners = roster.get("co_owners")
-        for owner in [roster.get("owner_id"), *(co_owners if isinstance(co_owners, list) else [])]:
-            if isinstance(owner, str):
-                out[owner] = int(roster["roster_id"])
-    return out
 
 
 def _divisions(league: Mapping[str, Any], rosters: list[Any]) -> dict[int, int]:

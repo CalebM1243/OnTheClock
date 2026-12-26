@@ -12,7 +12,16 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Annotated, Any, Literal, Self
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    HTTPException,
+    Path,
+    Query,
+    Request,
+    Response,
+)
 from pydantic import Field, ValidationError, model_validator
 
 from ontheclock.adapters.errors import (
@@ -22,6 +31,8 @@ from ontheclock.adapters.errors import (
     UnexpectedPayloadError,
 )
 from ontheclock.adapters.sleeper import SleeperClient, SleeperDraftSource
+from ontheclock.api.account import note_draft_reading
+from ontheclock.api.draft_clock import DraftClocks, without_no_limit
 from ontheclock.api.security import (
     Caller,
     DraftAllowance,
@@ -34,7 +45,9 @@ from ontheclock.domain.events import AuctionBlock, AuctionBlockChanged
 from ontheclock.domain.models import DomainModel, DraftContext, DraftPick, ExtensionModel
 from ontheclock.engine import DraftEngine, DraftSnapshot
 from ontheclock.features import EXPERT_MIX, feature_on
+from ontheclock.practice.drafts import search_form
 from ontheclock.prediction.live import AvailabilityReport, PredictionUnavailableError
+from ontheclock.recommend.auction import AuctionOption
 from ontheclock.recommend.live import AdviceUnavailableError
 from ontheclock.sessions import DraftHub, DraftSession, SessionNotReadyError, TooManySessionsError
 from ontheclock.sessions.advice import (
@@ -184,6 +197,11 @@ class LiveDraft(DomainModel):
     feed_error: str | None = None
     """Why the feed stopped, for ``stopped``."""
     snapshot: DraftSnapshot
+    pause_start_minute: int | None = None
+    """Sleeper's nightly pause of a slow draft, in minutes after midnight UTC: the pick
+    clock stands still from here to ``pauseEndMinute`` (which may be the next day). Both
+    ``None`` when there is no pause."""
+    pause_end_minute: int | None = None
 
 
 class AuctionBlockNow(DomainModel):
@@ -216,7 +234,7 @@ class AuctionBlockNow(DomainModel):
 def feed_state(session: DraftSession) -> Literal["following", "finished", "stopped"]:
     if not session.ended:
         return "following"
-    return "finished" if session.error is None else "stopped"
+    return "stopped" if session.stopped_short else "finished"
 
 
 @router.get(
@@ -241,10 +259,15 @@ async def live_draft(
     feed = feed_state(session)
     if since == engine.version and feed == "following":
         return Response(status_code=204)
+    channels = getattr(request.app.state, "live_channels", None)
+    clocks: DraftClocks | None = None if channels is None else channels.clocks
+    pause = None if clocks is None else await clocks.pause(engine)
     return LiveDraft(
         feed=feed,
         feed_error=None if session.error is None else str(session.error),
-        snapshot=engine.snapshot(),
+        snapshot=without_no_limit(engine.snapshot()),
+        pause_start_minute=None if pause is None else pause[0],
+        pause_end_minute=None if pause is None else pause[1],
     )
 
 
@@ -291,7 +314,16 @@ class FeedTaken(DomainModel):
         503: {"description": "The server is following as many drafts as it allows."},
     },
 )
-async def feed_draft(request: Request, draft_id: SleeperIdPath, hub: Hub) -> FeedTaken:
+async def feed_draft(
+    request: Request,
+    draft_id: SleeperIdPath,
+    hub: Hub,
+    background: BackgroundTasks,
+    by: Annotated[
+        Literal["page"] | None,
+        Query(description="`page`: the draft page read them, not the extension."),
+    ] = None,
+) -> FeedTaken:
     """The picks of this draft as the extension read them from Sleeper. While they keep
     coming the server makes (almost) no Sleeper calls of its own for the draft, so this is
     what lets many drafts run at once. Starts the draft's feed if there is none; nothing
@@ -331,7 +363,14 @@ async def feed_draft(request: Request, draft_id: SleeperIdPath, hub: Hub) -> Fee
         )
         if isinstance(caller, Caller):
             session.watched_by(caller.key)  # before the feed: it may make the draft shared
-        return FeedTaken(taken=session.feed(feed.picks, feed.draft, feed.traded_picks))
+        taken = session.feed(feed.picks, feed.draft, feed.traded_picks)
+        # The note says that the extension works, so the draft page's own reads don't count.
+        if taken and feed.picks and by != "page":
+            done = isinstance(feed.draft, dict) and feed.draft.get("status") == "complete"
+            note_draft_reading(
+                request, background, "sleeper", draft_id, len(feed.picks), complete=done
+            )
+        return FeedTaken(taken=taken)
     except (UnexpectedPayloadError, AdapterError) as exc:
         if held is not None:
             held[0].forget(held[1], draft_id)
@@ -474,6 +513,30 @@ async def draft_presence(
 # ----------------------------------------------------------------------- advice
 
 
+async def _advised(
+    request: Request, session: DraftSession, advice: AdviceService, manager_id: str
+) -> ServedAdvice:
+    """The advice for a team, with what can go wrong said as HTTP."""
+    try:
+        served = await advice.advice(
+            session,
+            manager_id,
+            client=client_address(request),
+            owner=feature_on(request, EXPERT_MIX),
+        )
+    except AdviceNotSetUpError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except AdviceUnavailableError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except ProjectionsUnavailableError as exc:
+        raise HTTPException(
+            status_code=503, detail=str(exc), headers={"Retry-After": "60"}
+        ) from exc
+    except (AdviceBusyError, PredictionBusyError) as exc:
+        raise HTTPException(status_code=503, detail=str(exc), headers={"Retry-After": "2"}) from exc
+    return served
+
+
 @router.get(
     "/drafts/{draft_id}/advice",
     response_model=ServedAdvice,
@@ -509,23 +572,7 @@ async def draft_advice(
         raise HTTPException(status_code=404, detail=f"no team in slot {slot} of this draft")
     if since == engine.version:
         return Response(status_code=204)
-    try:
-        served = await advice.advice(
-            session,
-            manager_id,
-            client=client_address(request),
-            owner=feature_on(request, EXPERT_MIX),
-        )
-    except AdviceNotSetUpError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
-    except AdviceUnavailableError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
-    except ProjectionsUnavailableError as exc:
-        raise HTTPException(
-            status_code=503, detail=str(exc), headers={"Retry-After": "60"}
-        ) from exc
-    except (AdviceBusyError, PredictionBusyError) as exc:
-        raise HTTPException(status_code=503, detail=str(exc), headers={"Retry-After": "2"}) from exc
+    served = await _advised(request, session, advice, manager_id)
     return served.top(top)
 
 
@@ -568,3 +615,49 @@ async def draft_report(
         ) from exc
     except AdviceBusyError as exc:
         raise HTTPException(status_code=503, detail=str(exc), headers={"Retry-After": "2"}) from exc
+
+
+FOUND_ROWS = 8
+"""Rows one look-up past the sheet's list returns at most."""
+
+
+class AuctionFoundRows(DomainModel):
+    """Players of an auction's sheet found by name, those past its list included."""
+
+    engine_version: int
+    """The board these rows were worked out on (``advice.engineVersion``)."""
+    rows: tuple[AuctionOption, ...]
+
+
+@router.get(
+    "/drafts/{draft_id}/find",
+    response_model=AuctionFoundRows,
+    responses={
+        409: {"description": "There is no auction advice for this draft."},
+        503: {"description": "Advice is not set up or not ready yet."},
+    },
+)
+async def auction_sheet_rows(
+    request: Request,
+    draft_id: SleeperIdPath,
+    hub: Hub,
+    advice: Advice,
+    slot: Annotated[int, Query(ge=1, le=64, description="The team's column on the board.")],
+    name: Annotated[str, Query(min_length=3, max_length=60, description="Part of a name.")],
+) -> AuctionFoundRows:
+    """In an auction: up to eight players still for sale whose name holds ``name``, from
+    the whole of the team's sheet. ``/advice`` and the live channel send only its first
+    players. Nothing is worked out that ``/advice`` would not."""
+    session, engine = await followed(request, hub, draft_id)
+    manager_id = engine.context.slot_to_manager_id.get(slot)
+    if manager_id is None:
+        raise HTTPException(status_code=404, detail=f"no team in slot {slot} of this draft")
+    served = await _advised(request, session, advice, manager_id)
+    sheet = served.advice.auction
+    if sheet is None:
+        raise HTTPException(status_code=409, detail="this draft is not an auction")
+    wanted = search_form(name)
+    return AuctionFoundRows(
+        engine_version=served.advice.engine_version,
+        rows=sheet.named(lambda other: wanted != "" and wanted in search_form(other), FOUND_ROWS),
+    )

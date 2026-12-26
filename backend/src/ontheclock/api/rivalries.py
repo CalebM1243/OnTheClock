@@ -27,6 +27,7 @@ from ontheclock.adapters.errors import (
 from ontheclock.api.espn import _body, _parse
 from ontheclock.api.league_names import team_names_of_league
 from ontheclock.api.look_back import ANY_SEASON, history_is_current
+from ontheclock.api.my_team import MyUser, sleeper_my_team
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.waivers import _caller_account, _caller_key, league_place
 from ontheclock.domain.models import DomainModel
@@ -92,7 +93,7 @@ class RivalriesOut(DomainModel):
     left_out: int
     """Games not counted because a team's manager is not in the league now."""
     my_team: int | None = None
-    """The person's own team, when the platform told us (ESPN)."""
+    """The person's own team, when it is known."""
     team_names: dict[str, str] = Field(default_factory=dict)
     """Team number -> the name its manager gave the team. Teams without one are left out:
     show "Team N". Never a manager's own name."""
@@ -131,9 +132,13 @@ def get_service(request: Request) -> RivalryService:
 async def sleeper_rivalries(
     league_id: Annotated[str, Path(pattern=r"^\d{1,25}$")],
     service: Annotated[RivalryService, Depends(get_service)],
+    request: Request,
+    user: MyUser = None,
 ) -> RivalriesOut:
     try:
-        return RivalriesOut.of(await service.report(league_id))
+        out = RivalriesOut.of(await service.report(league_id))
+        mine = await sleeper_my_team(request.app.state.sleeper_client, league_id, user)
+        return out.model_copy(update={"my_team": mine if mine in out.teams else None})
     except NotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except RivalriesNotReadyError as exc:

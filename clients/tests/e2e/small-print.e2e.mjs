@@ -47,7 +47,7 @@ async function answer(page) {
         // As the server says it. A 404 put "Couldn't check your alerts." on Lineup or not,
         // by how fast it came, so the count of its words changed from run to run.
         if (path === "/api/v1/alerts") return json(route, { available: false });
-        return json(route, { detail: "Not in this test." }, 404);
+        return json(route, { detail: "Not in this test." }, 503);
     });
 }
 
@@ -104,6 +104,8 @@ async function main() {
         await page.reload();
         for (const [tab, limit] of LIMITS) {
             await page.getByRole("button", { name: tab, exact: true }).first().click();
+            // The tab answers the tap before its page is drawn: not the last tab's fold.
+            await page.locator("h1").filter({ hasText: tab }).waitFor();
             await page.locator(".ots-about").first().waitFor();
             // Count the page as it stays, not while it still looks for a pickup or the alerts.
             await page.waitForLoadState("networkidle");

@@ -21,7 +21,7 @@ from ontheclock.adapters.errors import NotFoundError, UnexpectedPayloadError
 from ontheclock.adapters.sleeper import SleeperClient
 from ontheclock.adapters.sleeper.seasons import finished_week, obj
 from ontheclock.adapters.sleeper.team_names import read_team_names
-from ontheclock.adapters.sleeper.weeks import read_week, with_set_scores
+from ontheclock.adapters.sleeper.weeks import read_week, with_set_scores, without_matchups
 from ontheclock.rivalry.compute import Game
 
 MAX_SEASONS = 6
@@ -40,6 +40,8 @@ class SeasonGames:
     """The current season's team numbers."""
     team_names: Mapping[int, str] = field(default_factory=dict)
     """Team number -> the name its manager gave it (teams without one are left out)."""
+    unpaired: bool = False
+    """Teams have scored, and none of them played another."""
 
 
 def _number(value: Any) -> float | None:
@@ -125,6 +127,7 @@ async def read_games(
     names: Mapping[int, str] = {}
     by_owner: dict[str, int] = {}
     seasons_read = 0
+    unpaired = True
     next_id: str | None = league_id
     limit = asyncio.Semaphore(WEEK_READS_AT_ONCE)
     state: Mapping[str, Any] | None = None
@@ -164,6 +167,7 @@ async def read_games(
             state = obj(await client.get_raw_nfl_state())
         weeks = regular_weeks(league, state)
         got = await asyncio.gather(*(week_of(next_id, league, n) for n in range(1, weeks + 1)))
+        unpaired = unpaired and without_matchups(got)
         for number, matchups in enumerate(got, start=1):
             if not isinstance(matchups, list):
                 raise UnexpectedPayloadError("a week is not a list")
@@ -173,4 +177,6 @@ async def read_games(
         seasons_read += 1
         previous = _text(league.get("previous_league_id"))
         next_id = None if previous in (None, "0") else previous
-    return SeasonGames(tuple(games), left_out, seasons_read, tuple(sorted(current)), names)
+    return SeasonGames(
+        tuple(games), left_out, seasons_read, tuple(sorted(current)), names, unpaired=unpaired
+    )

@@ -4,7 +4,7 @@
  * no test waits for real.
  */
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/preact";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { LineupOut, LineupPlayerOut } from "../src/core/api.gen";
 import { Lineup } from "../src/league/Lineup";
@@ -13,6 +13,10 @@ import { LeagueApp } from "../src/league/LeagueApp";
 import { clockText } from "../src/league/keep-current";
 import type { LeagueFetch } from "../src/league/load";
 import { startOn } from "./more-tabs";
+import { loadTabs } from "../src/league/later-tabs";
+
+// Time stands still in these tests: the tabs are here from the start.
+beforeAll(loadTabs);
 
 const TOKEN = "league-token-0123456789";
 const LEAGUE = "1180208371531350016";
@@ -248,13 +252,39 @@ describe("an open Lineup page reads again (#1001)", () => {
     expect(state.urls.filter((u) => u.includes("/lineup"))).toHaveLength(2);
   });
 
+  const about = (): string => document.querySelector(".ots-about summary")?.textContent ?? "";
+
   it("counts the age up each minute", async () => {
     const { fetch } = server();
     open(fetch);
     await time(0);
-    expect(screen.getByText("About these numbers · updated 0 min ago")).toBeTruthy();
+    expect(about()).toBe("About these numbers · updated just now");
     await time(MIN + 100);
-    expect(screen.getByText("About these numbers · updated 1 min ago")).toBeTruthy();
+    expect(about()).toBe("About these numbers · updated 1 min ago");
+  });
+
+  it("says beside Refresh that it is checking, then for a minute that it has", async () => {
+    let release: (a: ReturnType<typeof answer>) => void = () => undefined;
+    let calls = 0;
+    const fetch: LeagueFetch = (url) => {
+      if (url.includes("/waivers")) return Promise.resolve(answer(404));
+      calls += 1;
+      if (calls === 1) return Promise.resolve(answer(200, BASE));
+      return new Promise((resolve) => (release = resolve));
+    };
+    open(fetch);
+    await time(0);
+    const refresh = screen.getByRole("button", { name: "Refresh" });
+    fireEvent.click(refresh);
+    await time(0);
+    expect(about()).toBe("About these numbers · checking for news");
+    expect(refresh.getAttribute("data-busy")).toBe("true");
+    await act(() => release(answer(200, BASE)));
+    await time(0);
+    expect(about()).toBe("About these numbers · checked just now");
+    expect(refresh.getAttribute("data-busy")).toBe("false");
+    await time(MIN + 100);
+    expect(about()).toMatch(/^About these numbers · updated \d+ min ago$/);
   });
 
   it("never lets an answer for the league before a switch land on the new one", async () => {
@@ -345,8 +375,11 @@ describe("the Waivers tab keeps current too (#1001)", () => {
     let calls = 0;
     let down = false;
     const fetch: LeagueFetch = (url) => {
-      // The draft gate's own state read is not a Waivers read.
+      // The draft gate's own state read is not a Waivers read, nor are the team pictures.
+      if (url.endsWith("/pictures")) return Promise.resolve(answer(200, { pictures: {} }));
       if (url.includes("/format")) return Promise.resolve(answer(200, { status: "in_season" }));
+      // Nor are the lists of leagues, counted quietly after a while.
+      if (!url.includes("/waivers")) return Promise.resolve(answer(404, {}));
       calls += 1;
       return down ? Promise.reject(new Error("offline")) : Promise.resolve(answer(200, ADVICE));
     };

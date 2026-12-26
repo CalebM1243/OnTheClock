@@ -7,8 +7,10 @@ import type { ChannelMessage } from "../src/core/messages";
 import { reduce, type DraftState } from "../src/core/state";
 import {
   FIRST_LOOK_NOTE,
+  GONE_BY_THEN,
   GONE_PICKS,
   IF_GONE,
+  LIKELY_GONE_UNDER,
   LIKELY_YOURS,
   PLAN_ROWS,
   buildView,
@@ -16,6 +18,7 @@ import {
 } from "../src/core/view";
 import { demoDynasty, demoMessages, demoNews } from "../src/demo/scenario";
 import { Panel } from "../src/ui/Panel";
+import { spokenLine } from "../src/ui/spoken";
 import { NOW, demo, demoState } from "./helpers";
 
 afterEach(cleanup);
@@ -70,7 +73,105 @@ describe("planOf", () => {
     [[30], [0], null, false],
     [[], [], null, false],
   ])("chances %j", (chances, rows, likely, apart) => {
-    expect(planOf(chances)).toEqual({ rows, likely, apart });
+    expect(planOf(chances)).toEqual({ rows, likely, apart, unlikely: [] });
+  });
+});
+
+describe("planOf, with next to no chance among the first three", () => {
+  it("is under 5 percent", () => {
+    expect(LIKELY_GONE_UNDER).toBe(5);
+  });
+
+  it.each([
+    [[0, 0, 0, 89], [3], 3, [0, 1, 2]],
+    [[0, 0, 1, 84], [3], 3, [0, 1, 2]],
+    [[3, 30, 80], [1, 2], 2, [0]],
+    // 5 keeps its row, 4 does not
+    [[4, 5, 20], [1, 2], null, [0]],
+    // the likely one takes the last of the three places
+    [[2, 40, 60, 20, 90], [1, 2, 4], 4, [0]],
+    [[0, 0, 0, 10, 20, 30, 80], [3, 4, 6], 6, [0, 1, 2]],
+    // later ones with next to no chance are passed over
+    [[0, 50, 0, 2, 6, 7, 8], [1, 4, 5], null, [0, 2]],
+    [[0, 1, 2, 3, 4], [], null, [0, 1, 2]],
+    [[0, 30, 40, 50, 60], [1, 2, 3], null, [0]],
+    [[0, 0, 0, 40, 60], [3, 4], null, [0, 1, 2]],
+    [[2], [], null, [0]],
+  ])("chances %j", (chances, rows, likely, unlikely) => {
+    expect(planOf(chances)).toEqual({ rows, likely, apart: false, unlikely });
+  });
+});
+
+describe("the short list without those likely gone", () => {
+  const draw = (state: DraftState) =>
+    render(<Panel onChooseSlot={() => {}} onRetry={() => {}} view={buildView(state, 7, NOW)} />);
+
+  it("keeps true ranks, names the rest in one line, and loses nobody", () => {
+    const state = between([0, 0, 1, 2, 89, 50]);
+    const advice = view(state);
+    const wanted = state.advice!.advice.advice.options.map((option) => option.name);
+    expect(advice.plan?.rows.map((row) => row.rank)).toEqual([5, 6]);
+    expect(advice.plan?.likely).toBe(0);
+    expect(advice.plan?.apart).toBeNull();
+    expect(advice.plan?.unlikely).toEqual(wanted.slice(0, 3));
+    expect(advice.others.map((row) => row.rank)).toEqual([1, 2, 3, 4]);
+    expect(names([...advice.plan!.rows, ...advice.others]).sort()).toEqual([...wanted].sort());
+    expect(advice.best?.name).toBe(wanted[0]);
+
+    draw(state);
+    expect(document.querySelectorAll(".otc-plan-row")).toHaveLength(2);
+    expect(screen.queryByText(IF_GONE)).toBeNull();
+    expect(document.querySelector(".otc-plan-unlikely")?.textContent).toBe(
+      `${GONE_BY_THEN} ${wanted.slice(0, 3).join(", ")}.`,
+    );
+    // Last on the card.
+    expect(document.querySelector(".otc-plan")?.lastElementChild?.className).toContain(
+      "otc-plan-unlikely",
+    );
+  });
+
+  it("has only the line when all are under 5, with everybody in the table", () => {
+    const state = between([0, 1, 2, 4]);
+    const advice = view(state);
+    expect(advice.plan?.rows).toEqual([]);
+    expect(advice.plan?.note).toBeNull();
+    expect(advice.plan?.afterLabel).toBe("All options");
+    expect(advice.others.map((row) => row.rank)).toEqual([1, 2, 3, 4]);
+
+    draw(state);
+    expect(document.querySelector(".otc-plan-rows")).toBeNull();
+    expect(screen.getByText(new RegExp(GONE_BY_THEN))).toBeTruthy();
+    expect(screen.getByRole("table", { name: "All options" })).toBeTruthy();
+  });
+
+  it("gives one of them his row back once his chance passes it", () => {
+    expect(view(between([0, 0, 0, 89])).plan?.rows.map((row) => row.rank)).toEqual([4]);
+    const back = view(between([0, 6, 0, 89])).plan;
+    expect(back?.rows.map((row) => row.rank)).toEqual([2, 4]);
+    expect(back?.unlikely).toHaveLength(2);
+  });
+
+  it("has no line when all three have a chance, or with no odds", () => {
+    draw(between([22, 39, 90]));
+    expect(screen.queryByText(new RegExp(GONE_BY_THEN))).toBeNull();
+    cleanup();
+    const noOdds = adviceOf(26);
+    (noOdds as any).noOddsBecause = "no model";
+    draw(reduce(between(null), { kind: "message", message: noOdds }));
+    expect(screen.queryByText(new RegExp(GONE_BY_THEN))).toBeNull();
+  });
+
+  it("still says the one first on the list is gone, and reads the advice's new first", () => {
+    const state = takeFirst(between(null, 26), 27);
+    const message = structuredClone(state.advice!) as AdviceMessage;
+    (message.advice.advice as any).options = message.advice.advice.options.map((option, i) => ({
+      ...option,
+      pHere: i < 3 ? 0 : 0.9,
+    }));
+    const after = buildView({ ...state, advice: message }, 7, NOW);
+    expect(after.advice.gone).toContain("He was first on your list.");
+    expect(spokenLine(after)).toContain(`Best pick now: ${after.advice.listed[0]!.name}`);
+    expect(after.advice.plan?.unlikely[0]).toBe(after.advice.listed[0]!.name);
   });
 });
 

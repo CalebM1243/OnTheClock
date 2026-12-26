@@ -1,6 +1,6 @@
 /**
- * How luck built up: a line for each team, week by week. The luckiest, the unluckiest and
- * the one you tap are drawn strong, with their letters at the end; the rest are faint.
+ * How luck built up: a line for each team, week by week. The luckiest, the unluckiest, yours
+ * and the one you tap are drawn strong, with their letters at the end; the rest are faint.
  */
 import type { JSX } from "preact";
 import { useState } from "preact/hooks";
@@ -12,11 +12,12 @@ import { teamLabel as plainLabel } from "./names";
 import { signed } from "./signed-wins";
 
 type Label = (team: number) => string;
-type Kind = "picked" | "lucky" | "unlucky";
+type Kind = "mine" | "picked" | "lucky" | "unlucky";
 
 const HEIGHT = 280;
 const PAD = { left: 48, right: 36, top: 14, bottom: 30 };
 const COLOURS: Readonly<Record<Kind, string>> = {
+  mine: "var(--ot-accent-mark)",
   picked: "var(--ot-series-2)",
   lucky: "var(--ot-gain)",
   unlucky: "var(--ot-loss)",
@@ -27,19 +28,27 @@ interface Named {
   readonly kind: Kind;
 }
 
-/** The lines drawn strong, luckiest first (at most three). The one picked keeps its own color
- * even when it is the luckiest. */
+/** The lines drawn strong, luckiest first (at most four). Yours keeps its own color even when
+ * it is the luckiest, and so does the one picked. */
 export function strongLines(
   teams: readonly LuckTeamOut[],
+  mine: number | null,
   picked: number | null,
 ): readonly Named[] {
   const ranked = teams.map((t) => t.team);
-  const main = mainLines(ranked, null, picked);
+  const main = mainLines(ranked, mine, picked);
   return teams
     .filter((t) => main.has(t.team))
     .map((team) => ({
       team,
-      kind: team.team === picked ? "picked" : team.team === ranked[0] ? "lucky" : "unlucky",
+      kind:
+        team.team === mine
+          ? "mine"
+          : team.team === picked
+            ? "picked"
+            : team.team === ranked[0]
+              ? "lucky"
+              : "unlucky",
     }));
 }
 
@@ -124,13 +133,17 @@ function Lines(props: {
 }
 
 /** The chart, the strong lines by name, and every team to tap. `teams` come luckiest first. */
-export function LuckLines(props: { readonly luck: LuckOut; readonly label?: Label }): JSX.Element {
-  const { luck } = props;
+export function LuckLines(props: {
+  readonly luck: LuckOut;
+  readonly label?: Label;
+  readonly mine?: number | null;
+}): JSX.Element {
+  const { luck, mine = null } = props;
   const label = props.label ?? ((team: number) => plainLabel(undefined, team));
   const [picked, setPicked] = useState<number | null>(null);
   const best = luck.teams[0] as LuckTeamOut;
   const worst = luck.teams[luck.teams.length - 1] as LuckTeamOut;
-  const strong = strongLines(luck.teams, picked);
+  const strong = strongLines(luck.teams, mine, picked);
   const summary = `Cumulative luck by week. ${label(best.team)} ends at ${signed(best.luck)}, ${label(worst.team)} at ${signed(worst.luck)}.`;
   return (
     <>
@@ -158,7 +171,7 @@ export function LuckLines(props: { readonly luck: LuckOut; readonly label?: Labe
             title={label(team)}
             onClick={() => setPicked(picked === team ? null : team)}
           >
-            <TeamDisc team={team} name={label(team)} size="s" />
+            <TeamDisc team={team} name={label(team)} mine={team === mine} size="s" />
           </button>
         ))}
       </div>

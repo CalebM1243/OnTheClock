@@ -15,7 +15,7 @@ afterEach(cleanup);
 const SERVER = "https://ontheclock.example";
 const TOKEN = "league-token-0123456789";
 const LEAGUE = "1180208371531350016";
-const OVER = "This league's season ended after week 17. The look-back tabs still work.";
+const OVER = "This league's season ended after week 17. The pages under More still work.";
 const REGULAR = "Waiver advice is for leagues in the regular season.";
 
 const answer = (status: number, body: unknown = {}) => ({

@@ -1,5 +1,5 @@
 import { fireEvent, waitFor } from "@testing-library/preact";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { BlockNews } from "../src/core/auction-block";
 import { demoAuctionMessages, demoMessages } from "../src/demo/scenario";
@@ -13,6 +13,7 @@ import {
   type WorkerPort,
 } from "../src/extension/overlay";
 import { DOCK_GAP, DOCK_STYLE_ID, ESPN_DOCK, PANEL_WIDTH, pageCss } from "../src/extension/dock";
+import { ROOM_CSS } from "../src/extension/room.styles";
 import type { ToPage, ToWorker } from "../src/extension/protocol";
 import { FakeStorage, FakeTimers, demo, settle } from "./helpers";
 
@@ -917,7 +918,7 @@ describe("Overlay docked beside the page (ESPN)", () => {
 
   it("makes room on the page for the open panel", async () => {
     const r = await espn(1920);
-    expect(pageStyle()).toBe(pageCss(PANEL_WIDTH));
+    expect(pageStyle()).toBe(pageCss({ width: PANEL_WIDTH, gap: DOCK_GAP }));
     expect(r.host?.style.width).toBe(`${PANEL_WIDTH}px`);
     expect(document.querySelectorAll(`#${DOCK_STYLE_ID}`)).toHaveLength(1);
   });
@@ -926,7 +927,21 @@ describe("Overlay docked beside the page (ESPN)", () => {
     const r = await espn(1366);
     const width = 1366 - ESPN_DOCK.minPageWidth - 2 * DOCK_GAP;
     expect(r.host?.style.width).toBe(`${width}px`);
-    expect(pageStyle()).toBe(pageCss(width));
+    expect(pageStyle()).toBe(pageCss({ width, gap: DOCK_GAP }));
+  });
+
+  it("asks for its heading font as it is drawn, and not before", async () => {
+    setWidth(1920);
+    const onMount = vi.fn();
+    extraDeps = { draftId: () => null, onMount };
+    const none = rig();
+    await none.start();
+    expect(onMount).not.toHaveBeenCalled();
+    extraDeps = { draftId: () => FEED, defaultSlot: () => 4, onMount };
+    const r = rig();
+    await r.start();
+    expect(onMount).toHaveBeenCalledTimes(1);
+    expect(r.overlay.panel?.querySelector("style")?.textContent).toContain(ROOM_CSS);
   });
 
   it("follows the window as it is resized, and floats when it gets too narrow", async () => {
@@ -940,7 +955,7 @@ describe("Overlay docked beside the page (ESPN)", () => {
     expect(r.host?.style.cssText).toContain("max-width");
     setWidth(1920);
     window.dispatchEvent(new Event("resize"));
-    expect(pageStyle()).toBe(pageCss(PANEL_WIDTH));
+    expect(pageStyle()).toBe(pageCss({ width: PANEL_WIDTH, gap: DOCK_GAP }));
   });
 
   it("gives the page its width back when folded, and takes it again when opened", async () => {
@@ -955,7 +970,7 @@ describe("Overlay docked beside the page (ESPN)", () => {
     expect(pageStyle()).toBeNull();
     (r.overlay.panel?.querySelector(".otc-pill") as HTMLButtonElement).click();
     await settle();
-    expect(pageStyle()).toBe(pageCss(PANEL_WIDTH));
+    expect(pageStyle()).toBe(pageCss({ width: PANEL_WIDTH, gap: DOCK_GAP }));
   });
 
   it("draws in the colours the person chose for the panel, from the first draw", async () => {
@@ -993,7 +1008,7 @@ describe("Overlay docked beside the page (ESPN)", () => {
     const r = await espn(1920);
     document.getElementById(DOCK_STYLE_ID)?.remove();
     r.overlay.sync();
-    expect(pageStyle()).toBe(pageCss(PANEL_WIDTH));
+    expect(pageStyle()).toBe(pageCss({ width: PANEL_WIDTH, gap: DOCK_GAP }));
     r.overlay.stop();
     expect(pageStyle()).toBeNull();
     window.dispatchEvent(new Event("resize"));

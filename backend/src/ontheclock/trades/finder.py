@@ -112,7 +112,7 @@ def hidden(league: TradeLeague) -> bool:
 
 
 def _closed(league: TradeLeague) -> bool:
-    """Whether trades have closed (Sleeper gives a week, ESPN a time)."""
+    """Whether trades have closed (Sleeper gives a week, ESPN a time, Yahoo a day)."""
     if league.deadline_week is not None and league.week > league.deadline_week:
         return True
     return league.deadline_at is not None and datetime.now(UTC) > league.deadline_at

@@ -36,6 +36,7 @@ const espn = (more: Partial<EspnLeagueKept>): EspnLeagueKept => ({
   guillotine: false,
   drafted: false,
   seasonOver: false,
+  pictures: {},
   leagueKind: "keeper",
   ...more,
 });
@@ -81,14 +82,14 @@ describe("how many players an ESPN team keeps", () => {
 describe("the League page of an ESPN league", () => {
   it.each(["keeper", "redraft"] as const)("remembers that it is a %s one", async (leagueKind) => {
     const store = open(espn({ leagueKind }));
-    await screen.findByRole("heading", { name: "Your draft hasn't happened yet" });
+    await screen.findByRole("heading", { name: "Not drafted yet" });
     await waitFor(() => expect(startsFresh(store, "espn:4242")).toBe(leagueKind === "redraft"));
     expect(kindKnown(store, "espn:4242")).toBe(true);
   });
 
   it("remembers nothing when an older extension sent no number", async () => {
     const store = open(espn({ leagueKind: null }));
-    await screen.findByRole("heading", { name: "Your draft hasn't happened yet" });
+    await screen.findByRole("heading", { name: "Not drafted yet" });
     expect(kindKnown(store, "espn:4242")).toBe(false);
   });
 });

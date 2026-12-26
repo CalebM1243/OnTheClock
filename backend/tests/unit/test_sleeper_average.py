@@ -28,6 +28,7 @@ from ontheclock.adapters.sleeper.projections import (
     league_table,
 )
 from ontheclock.api.lineup import AVERAGED_NOTE, lineup_out
+from ontheclock.api.waivers import shown_of
 from ontheclock.domain.enums import Position
 from ontheclock.domain.models import ScoringSettings
 from ontheclock.lineups.sleeper import LineupService
@@ -612,3 +613,43 @@ def test_the_server_wires_the_average_to_its_own_player_list() -> None:
     off = create_app(Settings(_env_file=None, sleeper_projection_average=False))
     off.state.sleeper_client = _Client(_rows())
     assert get_waivers_of(off)._average is None
+
+
+# ---- the number the Waivers tab prints (issue #1470) ------------------------------------
+def _shown(service: WaiverService) -> dict[str, LivePlayer]:
+    return asyncio.run(service.shown_numbers("1", 2026, 16))
+
+
+def test_the_waivers_tab_prints_the_lineups_number_for_every_rostered_player() -> None:
+    service, _ = _service(espn=_Espn(_espn_rows()))
+    lineup = _lineup(service)  # Lineup first: its copy of ESPN's week is the one used
+    advised = asyncio.run(service.advice("1", "me"))
+    shown = _shown(service)
+    assert advised.roster
+    assert shown["q"].averaged
+    listed = [p for p in advised.roster if p.player_id in lineup.players]
+    assert {p.player_id for p in listed} >= {"q", "h12", "h8"}
+    for player in listed:
+        theirs = lineup.players[player.player_id]
+        printed = shown_of(shown.get(player.player_id, player))
+        assert printed == shown_of(theirs), player.player_id
+
+
+def test_the_waivers_tab_never_reads_espn_itself() -> None:
+    espn = _Espn(_espn_rows())
+    service, projections = _service(espn=espn)
+    assert _shown(service) == {}
+    assert espn.calls == 0
+    assert projections is not None
+    assert projections.reads == 0
+
+
+def test_no_number_is_printed_with_the_average_off() -> None:
+    assert _shown(_service()[0]) == {}
+
+
+@pytest.mark.parametrize("espn", [_Espn(_espn_rows(), fail=True), _Espn([])], ids=["down", "odd"])
+def test_espn_unreadable_leaves_sleepers_number(espn: _Espn) -> None:
+    service, _ = _service(espn=espn)
+    _lineup(service)
+    assert _shown(service) == {}

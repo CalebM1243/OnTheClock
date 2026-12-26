@@ -8,10 +8,16 @@ export function PageTitle(props: {
   readonly line?: string | undefined;
   /** An id for the heading, for the code that moves focus to it after a jump. */
   readonly id?: string | undefined;
+  /** The header or the row of links says this very name just above. An upright phone then
+   * doesn't draw it again (ui/SiteNav.tsx); it is still the page's heading. */
+  readonly said?: boolean | undefined;
 }): JSX.Element {
   return (
-    <div class="ots-title">
-      <h1 id={props.id} tabIndex={props.id === undefined ? undefined : -1}>
+    <div class="ots-title" data-said={props.said === true ? "" : undefined}>
+      <h1
+        id={props.id}
+        {...(props.id === undefined ? {} : { tabIndex: -1, "data-page-heading": "" })}
+      >
         {props.children}
       </h1>
       {props.line !== undefined && <p>{props.line}</p>}

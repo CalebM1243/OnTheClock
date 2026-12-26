@@ -77,6 +77,10 @@ export const COLOR = {
   tileEdge: "transparent",
   /** The edge of a filled amber button. */
   accentEdge: "#ffb224",
+  /** The amber fill of a bar that says a number: 3:1 on every surface, so its end shows. */
+  meter: "#ffb224",
+  /** Parts it from a green part beside it, where the two are alike to some eyes. */
+  meterGap: "#00000000",
   /** How strong a team's color is behind its player, against the dark page's strength. White
    * turns a full wash to candy pink or to mud. */
   teamWash: "100%",
@@ -127,7 +131,9 @@ export const POSITION = {
   orange: "#ff9f6b",
 } as const;
 
-/** Font sizes, in px. Body is 15; nothing is smaller than 12. */
+/** Font sizes, in px at the default text size: each is that many `--ot-u`, so it grows with
+ * the text size a person asks their phone or browser for. Body is 15; nothing is smaller
+ * than 12. */
 export const TYPE = {
   xs: 12,
   sm: 13,
@@ -197,6 +203,8 @@ export const LIGHT = {
     tile: "var(--ot-inset)",
     tileEdge: "var(--ot-line)",
     accentEdge: "#e2950c",
+    meter: "#ba6c00",
+    meterGap: "#fffdf9",
     teamWash: "55%",
     waiting: "#f4ead9",
     leadTop: "var(--ot-inset)",
@@ -261,9 +269,13 @@ const LIGHT_VARS = colorVars(LIGHT);
 export const TOKENS_CSS = `
 :root {
   color-scheme: dark;
+  /* 1 px at the default text size, up to 2 px at 200%. */
+  --ot-u: clamp(1px, calc(1rem / 16), 2px);
+  /* 0px up to 140% text, then more than any width: turns a rule off or on for large text. */
+  --ot-large: clamp(0px, calc((var(--ot-u) - 1.4px) * 9999), 999px);
   ${DARK_VARS}
   ${Object.entries(TYPE)
-    .map(([name, px]) => `--ot-text-${name}: ${px}px;`)
+    .map(([name, px]) => `--ot-text-${name}: calc(${px} * var(--ot-u));`)
     .join(" ")}
   ${SPACE.map((px, i) => `--ot-space-${i}: ${px}px;`).join(" ")}
   --ot-radius-sm: ${RADIUS.sm}px; --ot-radius-md: ${RADIUS.md}px; --ot-radius-lg: ${RADIUS.lg}px; --ot-radius-pill: ${RADIUS.pill}px;
@@ -271,6 +283,10 @@ export const TOKENS_CSS = `
   --ot-fast: 120ms; --ot-slow: 200ms;
   --ot-font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --ot-font-head: "Barlow Condensed", "Barlow Condensed Fallback", "Arial Narrow", sans-serif;
+}
+/* An iPhone gives its text size setting only through its own text style, 17 px by default. */
+@supports (font: -apple-system-body) and (-webkit-touch-callout: default) {
+  :root { font: -apple-system-body; --ot-u: clamp(1px, calc(1rem / 17), 2px); }
 }
 @media (prefers-color-scheme: light) {
   :root:not([data-theme="dark"]) { color-scheme: light; ${LIGHT_VARS} }
@@ -283,13 +299,19 @@ export const TOKENS_CSS = `
 }
 `;
 
+/* The focus ring is for keys: site/touch.ts says when the last thing done was a tap. A box
+ * that is typed in keeps its ring. */
+export const TOUCHED_CSS = `:root[data-touched] :not(input, select, textarea):focus-visible, :root[data-touched] :focus-visible::after { outline: none !important; }`;
+
 /** The page-wide basics every page starts from: the page's colours and type, links, focus
  * rings, headings and the screen-reader-only class. Separate from the shared look (base.ts)
  * so a page that has a look of its own, like the front page, doesn't download that. */
 export const RESET_CSS = `
-html, body { margin: 0; min-height: 100%; background: var(--ot-bg); color: var(--ot-text); font: 400 var(--ot-text-base)/1.5 var(--ot-font); -webkit-font-smoothing: antialiased; }
+html, body { margin: 0; min-height: 100%; background: var(--ot-bg); color: var(--ot-text); -webkit-font-smoothing: antialiased; }
+body { font: 400 var(--ot-text-base)/1.5 var(--ot-font); }
 :where(a) { color: var(--ot-link); text-underline-offset: 2px; }
 :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible { outline: 2px solid var(--ot-focus); outline-offset: 2px; }
+${TOUCHED_CSS}
 :where(h1, h2, h3, h4) { line-height: 1.25; text-wrap: balance; }
 :where(input[type="checkbox"], input[type="radio"]) { accent-color: var(--ot-accent-mark); width: 18px; height: 18px; }
 .ot-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }

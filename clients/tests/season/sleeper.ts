@@ -206,7 +206,7 @@ export class Sleeper {
   }
 
   private owner(team: number): string {
-    return team === MINE ? USER_ID : String(780000000000000100 + team);
+    return team === MINE ? USER_ID : `7800000000000001${String(team).padStart(2, "0")}`;
   }
 
   private users() {

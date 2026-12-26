@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 from ontheclock.domain.enums import Position, RosterSlot
+from ontheclock.transactions.extras import MoveKey, move_key
 from ontheclock.transactions.grade import Move, MoveKind, SeasonData, Side, grade_season
 from ontheclock.transactions.profiles import (
     BADGE_SHARP,
     BADGE_SLOPPY,
     BADGE_SNIPER,
+    BADGE_TRADE_SHARK,
+    BADGE_TRADE_VICTIM,
     BADGE_TRADER,
     BADGE_WIRE_HAWK,
     profiles_of,
@@ -92,6 +95,32 @@ def test_trades_count_for_both_sides_and_net_value() -> None:
     assert out[1].trades == out[2].trades == 1
     assert out[1].trade_net > 0 > out[2].trade_net
     assert out[1].trade_net == -out[2].trade_net
+
+
+def test_the_shark_and_victim_badges_skip_trades_with_picks_or_money() -> None:
+    # Team 1 gets the star and team 2 gets picks or waiver money back (issue #1579).
+    pts = {w: {"a": 40.0, "b": 2.0, "c": 1.0} for w in (1, 2)}
+    rosters = {1: {1: {"b"}, 2: {"a"}}, 2: {1: {"a"}, 2: {"b"}}}
+    data = _data(rosters, pts)
+    sides = (
+        Side(1, frozenset({"a"}), frozenset({"b"})),
+        Side(2, frozenset({"b"}), frozenset({"a"})),
+    )
+    players_only = Move(MoveKind.TRADE, 2, sides)
+    with_picks = Move(MoveKind.TRADE, 2, sides, picks=2)
+
+    def badges(move: Move, money: frozenset[MoveKey] = frozenset()) -> dict[int, tuple[str, ...]]:
+        grades = grade_season(data, [move]).grades
+        return {p.team: p.badges for p in profiles_of(data, grades, NAMES, money=money)}
+
+    plain = badges(players_only)
+    assert BADGE_TRADE_SHARK in plain[1]
+    assert BADGE_TRADE_VICTIM in plain[2]
+    for skipped in (badges(with_picks), badges(players_only, frozenset({move_key(players_only)}))):
+        assert BADGE_TRADE_SHARK not in skipped[1]
+        assert BADGE_TRADE_VICTIM not in skipped[2]
+    out = {p.team: p for p in profiles_of(data, grade_season(data, [with_picks]).grades, NAMES)}
+    assert out[1].trade_net > 0 > out[2].trade_net  # the table keeps every trade
 
 
 def _many(profile_count: int) -> SeasonData:

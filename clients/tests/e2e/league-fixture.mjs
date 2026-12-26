@@ -3,6 +3,7 @@
 // seeded generator so runs are identical. `extremes: true` gives the same league with
 // the values charts find hardest: very long team names, huge and tiny numbers, all of
 // one sign, ties and a team with nothing at all.
+import { readFileSync } from "node:fs";
 import { TRADES_CARD } from "./trades-fixture.mjs";
 
 const NAMES = Object.values(TRADES_CARD.teamNames);
@@ -83,6 +84,12 @@ function profiles(extremes, rnd) {
     }));
 }
 
+/** One player of a costly week, as the page draws him: face, name and points. */
+function swapped(i, points) {
+    const [name, position] = PLAYERS[i];
+    return { playerId: String(100 + i), name, position, team: "DET", points };
+}
+
 function regret(extremes, rnd) {
     const teams = Array.from({ length: TEAMS }, (_, i) => {
         const weeks = Array.from({ length: WEEKS }, (_, w) => {
@@ -121,6 +128,11 @@ function regret(extremes, rnd) {
                 ...(extremes ? [`${PLAYERS[n][0]} 31.2`, `${PLAYERS[n + 1][0]} 17.0`] : []),
             ],
             started: [`${PLAYERS[n + 2][0]} 2.6`],
+            benchedPlayers: [
+                swapped(n + 10, extremes ? 48.9 : 24.1),
+                ...(extremes ? [swapped(n, 31.2), swapped(n + 1, 17)] : []),
+            ],
+            startedPlayers: [swapped(n + 2, 2.6)],
             lostWin: t.weeks[n + 1].lostWin,
         })),
     };
@@ -222,6 +234,7 @@ export function draftReport(extremes = false) {
                 slot: pickNo,
                 round,
                 team: seat,
+                club: "DET",
                 name: `${name}${pickNo > PLAYERS.length ? ` ${pickNo}` : ""}`,
                 position,
                 amount: null,
@@ -229,6 +242,7 @@ export function draftReport(extremes = false) {
                 value,
                 expected,
                 over: tenth(value - expected),
+                playerId: String(pickNo),
             });
         }
     const teamDrafts = Array.from({ length: TEAMS }, (_, i) => {
@@ -257,6 +271,7 @@ export function draftReport(extremes = false) {
         teams: TEAMS,
         weeksGraded: WEEKS,
         readAt: "2026-12-16T01:00:00Z",
+        myTeam: 12,
         teamNames: Object.fromEntries(names.map((n, i) => [String(i + 1), n])),
         picks,
         curve: picks.map((p) => ({ slot: p.pickNo, expected: p.expected })),
@@ -280,6 +295,7 @@ export function powerRankings(extremes = false) {
         leagueAveragePoints: 112.4,
         leagueRecentPoints: 115.8,
         includesPlayoffs: false,
+        myTeam: 4,
         readAt: "2026-12-16T01:00:00Z",
         teams: order.map((i, r) => {
             const history = Array.from({ length: WEEKS }, (_, w) =>
@@ -342,7 +358,10 @@ export function waiverAdvice() {
         projectionsAt: "2026-12-15T16:00:00Z",
         starters: ["1", "2", "3", "4", "5"],
         roster: Array.from({ length: 15 }, (_, i) =>
-            player(i, i === 6 ? { injury: "Out", team: null } : {}),
+            player(
+                i,
+                i === 6 ? { injury: "Out", team: null } : { shown: { projected: tenth(8 + i) } },
+            ),
         ),
         moves: [0, 1, 2]
             .map((i) => ({
@@ -353,6 +372,9 @@ export function waiverAdvice() {
                 overLimit: null,
                 toIr: null,
                 fromNextWeek: i === 2,
+                weeks: 3,
+                ...(i === 0 ? { addable: "claim", claimRuns: "2026-12-16T08:00:00Z" } : {}),
+                ...(i === 2 ? { fills: "TE" } : {}),
             }))
             .map((move, i) => (i === 1 ? { ...move, drop: null, toIr: player(7) } : move)),
         irReturns: [{ player: player(13), drop: player(12), toIr: null, noRoom: false }],
@@ -366,6 +388,33 @@ export function waiverAdvice() {
             drop: i < 2 ? player(i + 10) : null,
             toIr: null,
         })),
+    };
+}
+
+/** What became of the claims of Wednesday 16 December's run: one won, one lost, long names. */
+export function claimResults() {
+    const player = (playerId, name, position, team) => ({ playerId, name, position, team });
+    return {
+        ranAt: "2026-12-16T08:00:00Z",
+        until: "2026-12-17T20:00:00Z",
+        claims: [
+            {
+                player: player("11", "Marquez Valdes-Scantling", "WR", "KC"),
+                won: true,
+                bid: 11,
+                dropped: player("12", "Equanimeous St. Brown", "WR", "NO"),
+                winner: null,
+                winnerBid: null,
+            },
+            {
+                player: player("KC", "Kansas City Chiefs", "DEF", "KC"),
+                won: false,
+                bid: 5,
+                dropped: null,
+                winner: "The Longest Named Team In The County",
+                winnerBid: 14,
+            },
+        ],
     };
 }
 
@@ -394,6 +443,7 @@ export function keeperLeague() {
             points: tenth(280 - i * 22),
             round: i + 2,
             price: null,
+            draftDate: null,
             drafted: true,
         })),
         costSeason: "2026",
@@ -610,6 +660,17 @@ export function playoffOddsInPlayoffs(extremes = false) {
     };
 }
 
+/** The same league with its title won: yours went out in the semifinals. */
+export function playoffOddsOver(extremes = false) {
+    const base = playoffOddsInPlayoffs(extremes);
+    const ends = { 9: ["champion", null], 2: ["out", "final"], 4: ["out", "semifinals"] };
+    const teams = base.bracket.teams.map((row) => {
+        const [state, outRound] = ends[row.team] ?? ["out", row.outRound];
+        return { ...row, title: state === "champion" ? 1 : 0, state, outRound, opponent: null };
+    });
+    return { ...base, bracket: { ...base.bracket, round: "done", week: null, teams } };
+}
+
 /** Head-to-head records of every pair of teams, with the names managers gave the teams
  * (very long ones in the extremes league, and an emoji one). */
 export function rivalries(extremes = false) {
@@ -649,7 +710,7 @@ export function rivalries(extremes = false) {
         games: 120,
         seasons: 2,
         leftOut: 0,
-        myTeam: null,
+        myTeam: 4,
         teamNames: Object.fromEntries(names.map((n, i) => [String(i + 1), n])),
         readAt: null,
     };
@@ -848,7 +909,23 @@ export function lineupAdvice(extremes = false, guillotine = false, fine = false)
         oddsChange,
         moves: [],
     });
+    const side = (id, name, points, left) => ({ teamId: String(id), name, points, left });
     const advice = {
+        around: {
+            games: [
+                {
+                    first: side(1, "Your team", 41.2, 5),
+                    second: side(2, "Gridiron Gurus", 38.9, 4),
+                },
+                {
+                    first: side(3, "The Extraordinarily Long Team Name Of The Century", 101.35, 0),
+                    second: side(4, "Team 4", 77, 0),
+                },
+            ],
+            ranked: [side(5, "Hail Marys", 88.4, 1), side(6, "Bench Warmers", null, null)],
+            idle: ["Endzone Elders"],
+            asOf: "2026-11-08T19:00:00Z",
+        },
         week: 9,
         team: "Your team",
         opponent: extremes ? "The Extraordinarily Long Team Name Of The Century" : "Gridiron Gurus",
@@ -999,4 +1076,27 @@ export function guillotineLeague(extremes = false, out = false) {
         weeksLeft: 4,
         youAreOut: out,
     };
+}
+
+/** A finished week's story, made by the backend from a made-up 12-team league (the facts,
+ * the built-in sentences, both copies); `extremes` has a 90-character name without a space
+ * and an emoji one. */
+export function weekStory(extremes = false) {
+    const all = JSON.parse(readFileSync(new URL("./story-fixture.json", import.meta.url), "utf8"));
+    return { ...(extremes ? all.extremes : all.normal), mine: 4 };
+}
+
+/** A board with only what the page before a draft shows: who usually goes when. */
+export function usualPicks() {
+    const names = ["Amon-Ra St. Brown", "Marquez Valdes-Scantling", "Bijan Robinson"];
+    const players = Array.from({ length: 24 }, (_, i) => ({
+        playerId: String(5000 + i),
+        name: names[i % 3],
+        position: ["WR", "WR", "RB"][i % 3],
+        team: ["DET", "KC", "ATL"][i % 3],
+        adp: i + 1.4,
+        value: 100 - i,
+        rank: i + 1,
+    }));
+    return { historyDays: 3, players, replacement: {}, season: "2027", teams: 12, ppr: 1 };
 }

@@ -416,6 +416,25 @@ def test_a_dynasty_league_hides_trade_ideas(league: FakeSleeperAPI) -> None:
     assert (body["hidden"], body["ideas"]) == (True, [])
 
 
+def test_trades_switched_off_are_said_and_get_no_ideas(
+    league: FakeSleeperAPI,
+) -> None:
+    raw = league.responses[f"/league/{LEAGUE}"]
+    raw["settings"]["trade_deadline"] = 18
+    with _api() as api:
+        on = api.get(f"{ROUTE}/trade-league").json()
+    raw["settings"]["disable_trades"] = 1
+    with _api() as api:
+        off = api.get(f"{ROUTE}/trade-league").json()
+        ideas = api.post(f"{ROUTE}/trade-ideas", json={"team": "1"}).json()
+    on["projectionsAt"] = off["projectionsAt"]  # when each was read
+    assert "tradesOff" not in on
+    assert on["deadlineWeek"] == 18
+    assert off == {**on, "tradesOff": True, "deadlineWeek": None}
+    assert (ideas["hidden"], ideas["ideas"]) == (True, [])
+    assert ideas["unavailable"] == "Your league has trades switched off."
+
+
 @pytest.mark.parametrize("body", [{"team": "7"}, {"team": "x"}, {"team": "1", "extra": 1}, {}])
 def test_bad_trade_idea_requests(league: FakeSleeperAPI, body: dict[str, Any]) -> None:
     with _api() as api:

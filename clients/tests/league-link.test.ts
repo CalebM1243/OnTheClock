@@ -5,6 +5,7 @@ import {
   ESPN_CHOICE_KEY,
   loadChoice,
   loadPlatform,
+  loadYahooChoice,
   saveChoice,
   savePlatform,
 } from "../src/league/load";
@@ -16,6 +17,7 @@ import {
   rememberEspn,
   rememberPlatform,
   rememberSleeper,
+  rememberYahoo,
   writeLeagueToSetup,
 } from "../src/site/league-link";
 import { DEFAULT_SETUP, describeSetup, loadSetup, saveSetup } from "../src/site/league-setup";
@@ -175,5 +177,30 @@ describe("choosing on the League page", () => {
     expect(loadPlatform(s)).toBe("espn");
     expect(loadSetup(s).source).toEqual({ kind: "espn", id: "123456" });
     expect(loadSetup(s).settingsRead).toBe(false);
+  });
+});
+
+describe("a Yahoo league", () => {
+  const YAHOO = "461000006288";
+
+  it("chosen on the League page is Your league too", () => {
+    const s = new Memory();
+    rememberPlatform(s, "yahoo");
+    rememberYahoo(s, { leagueId: YAHOO, name: "Made up" });
+    expect(loadSetup(s)).toMatchObject({
+      source: { kind: "yahoo", id: YAHOO, name: "Made up" },
+      settingsRead: false,
+    });
+  });
+
+  it("filled in on a prep page is the League page's too, and keeps its name", () => {
+    const s = new Memory();
+    saveSetup(s, { ...DEFAULT_SETUP, source: { kind: "yahoo", id: YAHOO, name: "Made up" } });
+    sendLeagueToLeaguePage(s);
+    expect(loadPlatform(s)).toBe("yahoo");
+    expect(loadYahooChoice(s)).toMatchObject({ leagueId: YAHOO, name: "Made up" });
+    saveSetup(s, { ...DEFAULT_SETUP, source: { kind: "yahoo", id: YAHOO } });
+    sendLeagueToLeaguePage(s);
+    expect(loadYahooChoice(s)?.name).toBe("Made up");
   });
 });

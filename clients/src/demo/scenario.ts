@@ -492,6 +492,9 @@ const DEMO_RESEARCH: NonNullable<ServedAdvice["research"]> = {
   reason: null,
 };
 
+/** No two picks in a row here: the chances are about the following pick itself. */
+const followedBy = (pick: number | null) => ({ followingPickNo: pick, waitingPickNo: pick });
+
 export function demoAdvice(options: DemoOptions): ServedAdvice {
   const { picksMade, slot } = options;
   const snapshot = demoSnapshot(options);
@@ -548,7 +551,7 @@ export function demoAdvice(options: DemoOptions): ServedAdvice {
       managerId: `m${slot}`,
       onTheClock,
       pickNo: next,
-      followingPickNo: following,
+      ...followedBy(following),
       oddsEngineVersion: options.version ?? picksMade,
       replacement: REPLACEMENT,
       waiver: REPLACEMENT,
@@ -674,6 +677,8 @@ export function demoMessages(
       feedError: null,
       takesHints: true,
       beatSeconds: 5,
+      pauseStartMinute: null,
+      pauseEndMinute: null,
       snapshot: demoSnapshot(options),
     },
     { type: "availability", report: demoReport(options) },
@@ -779,7 +784,7 @@ export function demoAuctionMessages(
         ...served,
         onTheClock: false,
         pickNo: null,
-        followingPickNo: null,
+        ...followedBy(null),
         oddsEngineVersion: null,
         advice: { ...served.advice, options: [] },
         auction: {
@@ -938,6 +943,7 @@ export function demoDraftReport(): ReportMessage {
       roundWeeks: [],
       reseed: false,
       medianGame: false,
+      guillotine: false,
       divisions: 0,
       teams: order.map((slot, i) => demoTeamReport(i + 1, slot)),
     },

@@ -77,6 +77,7 @@ happens on a worker thread, on a copy of the draft's engine:
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 import multiprocessing
 import os
@@ -89,7 +90,7 @@ from collections import Counter, OrderedDict
 from collections.abc import Awaitable, Callable, Iterable, Mapping
 from concurrent.futures import Future, ProcessPoolExecutor, ThreadPoolExecutor
 from concurrent.futures.process import BrokenProcessPool
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import NamedTuple, Protocol
@@ -132,8 +133,14 @@ from ontheclock.sessions.kept import KeptCopies
 from ontheclock.sessions.news import NewsChecks
 from ontheclock.sessions.places import AdvicePlaces
 from ontheclock.sessions.planning import Planning, PlanRequest
-from ontheclock.sessions.predictions import PlanningBasis, PredictionService, Words
+from ontheclock.sessions.predictions import (
+    PlanningBasis,
+    PredictionService,
+    PredictionSupersededError,
+    Words,
+)
 from ontheclock.sessions.tasks import looked_at, stop_tasks
+from ontheclock.sessions.urgency import UrgentGate, make_room, picks_away
 
 log = logging.getLogger(__name__)
 
@@ -585,7 +592,11 @@ class _Job:
     report: AvailabilityReport | None
     stamp: tuple[int, int, int]
     client: str | None
-    task: asyncio.Task[ServedAdvice]
+    urgency: Callable[[], int]
+    """Picks until its team's turn, as the board stands when asked."""
+    task: asyncio.Task[ServedAdvice] = field(init=False)
+    has_worker: bool = False
+    put_off: bool = False
 
 
 @dataclass(eq=False)
@@ -939,6 +950,12 @@ class AdviceService:
         )
         self._processes = _ProcessWorkers(self.limits.workers) if in_processes else None
         self._kept: OrderedDict[tuple[str, str, Words], _Kept] = OrderedDict()
+        planning = self.planning
+        self._gate = UrgentGate(self.limits.workers, held=lambda: planning.busy)
+        # A final answer is wanted: odds and advice for teams far from their turn wait.
+        predictions.hold_while(lambda: planning.busy)
+        planning.on_end(self._gate.wake)
+        planning.on_end(predictions.wake)
         self._running: dict[tuple[str, str, Words], _Job] = {}
         self._jobs: set[_Job] = set()
         self._by_client: Counter[str] = Counter()
@@ -1071,7 +1088,11 @@ class AdviceService:
         except asyncio.CancelledError:
             current = asyncio.current_task()
             if job.task.cancelled() and not (current is not None and current.cancelling()):
-                raise AdviceBusyError("the server is shutting down") from None
+                raise AdviceBusyError(
+                    "the server is shutting down"
+                    if self._closed
+                    else "the server is busy with other advice; try again in a moment"
+                ) from None
             raise
         return planned(served)
 
@@ -1114,6 +1135,7 @@ class AdviceService:
             words=words,
             request=request,
             report=report,
+            client=client,
         )
 
     def _espn_places(self, context: DraftContext) -> Mapping[str, float] | None:
@@ -1279,7 +1301,12 @@ class AdviceService:
         births: Mapping[str, date] | None = None,
         places: Mapping[str, float] | None = None,
     ) -> _Job:
-        if len(self._jobs) >= self.limits.capacity:
+
+        def urgency() -> int:
+            return picks_away(session.engine, manager_id)
+
+        place = make_room(self._jobs, self.limits.capacity, urgency, client)
+        if place is None:
             raise AdviceBusyError("the server is busy with other advice; try again in a moment")
         if client is not None and self._by_client[client] >= self.limits.per_client:
             raise AdviceBusyError(
@@ -1287,51 +1314,63 @@ class AdviceService:
             )
         store = self._projections
         assert store is not None  # noqa: S101 - advice() checked
-        # The copy is the worker's alone; the feed keeps updating the original.
-        engine = session.engine.copy()
+        place()
         key = (session.draft_id, manager_id, words)
-        pool: ProcessPoolExecutor | None = None
-        if self._processes is not None:
-            work, pool = self._processes.submit(
-                payload,
-                engine,
-                manager_id,
-                researched,
-                report,
-                no_odds_because,
-                self._settings,
-                births,
-                places,
-            )
-        else:
+
+        def submit() -> tuple[Future[ServedAdvice], ProcessPoolExecutor | None]:
+            # The copy is the worker's alone; the feed keeps updating the original.
+            engine = session.engine.copy()
+            rest = (researched, report, no_odds_because, self._settings, births, places)
+            if self._processes is not None:
+                return self._processes.submit(payload, engine, manager_id, *rest)
             assert self._pool is not None  # noqa: S101 - one or the other
-            work = self._pool.submit(
-                self._work,
-                store,
-                engine,
-                manager_id,
-                payload,
-                researched,
-                report,
-                no_odds_because,
-                self._settings,
-                births,
-                places,
-            )
-        self.calculations += 1
-        task = asyncio.create_task(self._result_of(work, pool), name=f"advice-{session.draft_id}")
+            args = (store, engine, manager_id, payload, *rest)
+            return self._pool.submit(self._work, *args), None
+
         stamp = (
             payload.stamp,
             researched.stamp if researched is not None else 0,
             self._births_read if births else 0,
         )
-        job = _Job(engine.version, report, stamp, client, task)
+        job = _Job(session.engine.version, report, stamp, client, urgency)
+        job.task = asyncio.create_task(
+            self._in_turn(session, job, submit), name=f"advice-{session.draft_id}"
+        )
         self._running[key] = job
         self._jobs.add(job)
         if client is not None:
             self._by_client[client] += 1
-        task.add_done_callback(lambda _done: self._finished(session, key, job))
+        job.task.add_done_callback(lambda _done: self._finished(session, key, job))
         return job
+
+    async def _in_turn(
+        self,
+        session: DraftSession,
+        job: _Job,
+        submit: Callable[[], tuple[Future[ServedAdvice], ProcessPoolExecutor | None]],
+    ) -> ServedAdvice:
+        """Wait for a worker (the team that picks soonest goes first), then work it out."""
+        await self._gate.acquire(job.urgency, job.client)
+        loop = asyncio.get_running_loop()
+
+        def release(_done: object) -> None:
+            # When the worker has really finished, also if nobody wants the result.
+            with contextlib.suppress(RuntimeError):  # no loop after shutdown
+                loop.call_soon_threadsafe(self._gate.release, job.client)
+
+        try:
+            if session.engine.version != job.version:
+                # Nobody is shown advice on a board that has moved on: leave the worker to
+                # the one for the board as it is now.
+                raise PredictionSupersededError("the board has moved on; ask again")
+            work, pool = submit()
+        except BaseException:
+            self._gate.release(job.client)
+            raise
+        job.has_worker = True
+        self.calculations += 1
+        work.add_done_callback(release)
+        return await self._result_of(work, pool)
 
     def _finished(self, session: DraftSession, key: tuple[str, str, Words], job: _Job) -> None:
         if self._running.get(key) is job:
@@ -1345,7 +1384,7 @@ class AdviceService:
             return
         error = job.task.exception()  # looked at, so a result nobody waited for is quiet
         if error is not None:
-            if not isinstance(error, (AdviceUnavailableError, KeyError)):
+            if not isinstance(error, (AdviceUnavailableError, PredictionSupersededError, KeyError)):
                 log.error("advice for draft %s failed (%s)", key[0], type(error).__name__)
             return
         kept = self._kept.get(key)

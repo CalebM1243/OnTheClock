@@ -11,15 +11,18 @@ from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path, Request
+from pydantic import Field
 
 from ontheclock.adapters.errors import (
     NotFoundError,
     PlatformUnavailableError,
     UnexpectedPayloadError,
 )
+from ontheclock.api.league_names import own_team
 from ontheclock.api.look_back import history_is_current
+from ontheclock.api.my_team import MyUser, sleeper_my_team
 from ontheclock.api.security import limit_client, require_token
-from ontheclock.api.waivers import _caller_key, league_place
+from ontheclock.api.waivers import OMITTED, _caller_key, league_place
 from ontheclock.domain.models import DomainModel
 from ontheclock.league_copies import Kind, restored
 from ontheclock.powerrank.blurb import blurb
@@ -58,6 +61,10 @@ class PowerRankings(DomainModel):
     league_average_points: float
     league_recent_points: float
     teams: list[PowerTeamOut]
+    my_team: int | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    """The person's own team, when it is known."""
     read_at: datetime | None = None
     includes_playoffs: bool = False
     """The ranking counts playoff weeks (the league's regular season is shorter than
@@ -133,9 +140,13 @@ def get_store(request: Request) -> PowerStore:
 async def sleeper_power(
     league_id: Annotated[str, Path(pattern=r"^\d{1,25}$")],
     service: Annotated[PowerService, Depends(get_service)],
+    request: Request,
+    user: MyUser = None,
 ) -> PowerRankings:
     try:
-        return ranked(await service.league(league_id), datetime.now(UTC))
+        out = ranked(await service.league(league_id), datetime.now(UTC))
+        mine = await sleeper_my_team(request.app.state.sleeper_client, league_id, user)
+        return out.model_copy(update={"my_team": mine})
     except NotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except PowerNotReadyError as exc:
@@ -164,4 +175,6 @@ def espn_power(
             status_code=404,
             detail="No ESPN read of this league yet: open it on ESPN with the extension.",
         )
-    return ranked(kept.league, kept.read_at)
+    out = ranked(kept.league, kept.read_at)
+    mine = own_team(request.app, _caller_key(request), league_id)
+    return out.model_copy(update={"my_team": mine})

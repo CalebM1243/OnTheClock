@@ -1,10 +1,11 @@
-/** A league whose commissioner has pickups switched off (issue #1565): no League tab
+/** A league whose commissioner has pickups or trades switched off (issue #1565): no League tab
  * tells anyone to add a player, and what is not about pickups stays. */
 import { cleanup, render, screen } from "@testing-library/preact";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type {
   LineupOut,
+  TradeLeagueOut,
   WaiverAdvice,
   WaiverAlert,
   WaiverMove,
@@ -13,7 +14,8 @@ import type {
 import { coverTexts } from "../src/league/cover";
 import { ThisWeekView } from "../src/league/ThisWeek";
 import { AdviceView } from "../src/league/Waivers";
-import { workOut } from "../src/league/this-week";
+import { deadlineNotice } from "../src/league/TradeAnalyzer";
+import { nothingToDo, workOut } from "../src/league/this-week";
 
 afterEach(cleanup);
 
@@ -160,12 +162,33 @@ describe("the Waivers tab", () => {
     expect(
       screen.getByRole("heading", { name: "Your league has pickups switched off" }),
     ).toBeTruthy();
-    expect(text()).toContain("Your commissioner can turn them back on in Sleeper.");
+    expect(text()).toContain("Your commissioner can turn pickups back on in Sleeper.");
     expect(text()).toContain(HURT.name);
     expect(text()).toContain("Your roster, projected points this week");
     expect(text().replace("pickups switched off", "")).not.toMatch(PICKUP_WORDS);
     expect(document.querySelector(".otl-go")).toBeNull();
     expect(text()).not.toMatch(/all season/i);
+  });
+
+  it("in a league that keeps its players, says over the moves what they count", () => {
+    const line = /This league keeps its players\. These moves count this season only/;
+    waivers({ ...ADVICE, alerts: [], keepsPlayers: true });
+    expect(text()).toMatch(line);
+    expect(text().search(line)).toBeLessThan(text().indexOf(MOVE.add.name ?? "?"));
+    cleanup();
+    for (const quiet of [ADVICE, { ...ADVICE, keepsPlayers: true, moves: [] }]) {
+      waivers(quiet);
+      expect(text()).not.toMatch(line);
+      cleanup();
+    }
+  });
+
+  it("says a defender is not rated, never 0.0", () => {
+    const linebacker = { ...HURT, playerId: "9001", name: "Andrew Backer", projected: 0 };
+    waivers({ ...OFF, alerts: [], roster: [{ ...linebacker, position: "LB", unrated: true }] });
+    expect(text()).toContain("Andrew Backer");
+    expect(text()).toContain("not rated");
+    expect(text()).not.toContain("0.0");
   });
 
   it("says only that there is no injury news on a quiet week", () => {
@@ -179,6 +202,23 @@ describe("the Waivers tab", () => {
     waivers({ ...OFF, irReturns: [back] });
     expect(text()).toContain(`Move ${HURT.name} out of IR. He may not stay there.`);
     expect(text()).not.toContain("add anyone");
+  });
+
+  it("shows a guillotine league's teams without money or waiver rank", () => {
+    const league = {
+      weeksLeft: 3,
+      finalWeek: 17,
+      youAreOut: false,
+      outWeek: null,
+      over: false,
+      usesFaab: true,
+      teamsOut: 9,
+      out: [],
+      teams: [{ teamId: "1", name: "Gravy", mine: true, budgetLeft: 40, waiverRank: 2 }],
+    } as unknown as NonNullable<WaiverAdvice["guillotine"]>;
+    waivers({ ...OFF, guillotine: league });
+    expect(screen.getByRole("heading", { name: "The teams still in" })).toBeTruthy();
+    expect(text()).not.toMatch(/\$40|Waiver rank|Money left/);
   });
 
   it("is as it was in a league with pickups", () => {
@@ -208,11 +248,25 @@ describe("This week", () => {
     expect(text()).not.toMatch(PICKUP_WORDS);
   });
 
+  it("shows no heading over nothing when the drop is all there is to do", () => {
+    const overRoster = { count: 1, drop: [], ir: [], taxi: [], pickupsOnly: false };
+    week({ ...LINEUP, holes: [], changes: [], overRoster }, OFF);
+    expect(text()).not.toContain("Nothing to do right now.");
+    expect(document.querySelector("#otl-week-title")?.className).toBe("ot-sr");
+  });
+
   it("names no pickup for a spot nobody can fill", () => {
     week(LINEUP, OFF);
     expect(text()).toContain("No one on your bench fits.");
     expect(text()).not.toMatch(PICKUP_WORDS);
     expect(coverTexts(LINEUP.holes, OFF)).toEqual([""]);
+  });
+
+  it("does not wait for the lineup to check pickups there are none of", () => {
+    const at = (advice: WaiverAdvice): boolean => workOut(null, { kind: "ok", advice }).waiting;
+    expect(at(OFF)).toBe(false);
+    expect(at(ADVICE)).toBe(true);
+    expect(nothingToDo(null, OFF, 0)).toBe(false);
   });
 
   it("gives injured reserve its own reason", () => {
@@ -221,5 +275,19 @@ describe("This week", () => {
       workOut(null, { kind: "ok", advice: { ...advice, irReturns: [back] } }).ir[0]?.notes[0];
     expect(notes(OFF)).toBe("He may not stay in IR");
     expect(notes(ADVICE)).toBe("You can't add anyone until this is done");
+  });
+});
+
+describe("Trades", () => {
+  const league = { week: 14, deadlineWeek: null, deadlineAt: null } as unknown as TradeLeagueOut;
+
+  it("says trades are off in place of the deadline", () => {
+    expect(deadlineNotice({ ...league, tradesOff: true }, 0)).toBe(
+      "Your league has trades switched off.",
+    );
+    expect(deadlineNotice(league, 0)).toBeNull();
+    expect(deadlineNotice({ ...league, deadlineWeek: 13 }, 0)).toBe(
+      "Your league's trade deadline has passed.",
+    );
   });
 });

@@ -1,0 +1,85 @@
+/** What the Draft page needs only once a draft is followed: the panel, its Board tab, the
+ * player view and the record it keeps, half of the page's code. Import this only with
+ * `import()` (live-later.tsx). The connection itself (core/channel.ts) stays with the page, so
+ * it opens without waiting. */
+import type { JSX } from "preact";
+import { useMemo } from "preact/hooks";
+
+import { ESPN_FEED_ID } from "../core/ids";
+import { findPast, type LookPast } from "../core/find-past";
+import type { FetchLike } from "../core/presence";
+import { checkServerUrl } from "../core/server-url";
+import type { TagsFetch } from "../core/tags";
+import { DraftPlayers } from "../player/draft-players";
+import { LookPastContext } from "../ui/FurtherDown";
+import { LivePanel, type LivePanelProps } from "../ui/LivePanel";
+import { liveBoard } from "./live-board";
+
+export { draftRecordOf } from "./draft-record";
+export { PAGE_PANEL_CSS as PANEL_CSS } from "./sideways.styles";
+
+/** What the page itself was given and the panel asks with. */
+export interface LiveApp {
+  readonly serverUrl: string;
+  readonly fetch?: FetchLike;
+}
+
+export interface LiveDraftProps extends Omit<
+  LivePanelProps,
+  "wholePage" | "ownPage" | "board" | "keepersPage" | "teamPage"
+> {
+  readonly app: LiveApp;
+  readonly token: string;
+  readonly draftId: string;
+}
+
+/** How the panel asks the server for a name past an auction sheet's first players. An
+ * ESPN draft has no such read. */
+function useLookUp(
+  props: LiveApp,
+  token: string,
+  draftId: string | null,
+  slot: number | null,
+): LookPast | undefined {
+  const { serverUrl, fetch: given } = props;
+  return useMemo(() => {
+    const checked = checkServerUrl(serverUrl);
+    if (!checked.ok || draftId === null || slot === null || ESPN_FEED_ID.test(draftId))
+      return undefined;
+    // Same origin only: a signed-in page's cookie goes with it, nowhere else.
+    // The page's own fetch, which a GET suits as well as the PUT it is typed for.
+    const get = (given ?? fetch) as unknown as TagsFetch;
+    const ask: TagsFetch = (url, init) =>
+      get(url, { ...init, credentials: "same-origin" } as typeof init);
+    return (name) => findPast(ask, checked.url, token, draftId, slot, name);
+  }, [serverUrl, given, token, draftId, slot]);
+}
+
+/** The live draft's place on the page. Gives the panel its way to ask. */
+function LookUp(at: {
+  readonly app: LiveApp;
+  readonly token: string;
+  readonly draftId: string;
+  readonly slot: number | null;
+  readonly children: JSX.Element;
+}): JSX.Element {
+  const look = useLookUp(at.app, at.token, at.draftId, at.slot);
+  return (
+    <DraftPlayers place="rail">
+      <h1 class="ot-sr">Live draft</h1>
+      <LookPastContext.Provider value={look}>{at.children}</LookPastContext.Provider>
+    </DraftPlayers>
+  );
+}
+/** Where the draft panel's links lead on the website. */
+const SITE_PAGES = { keepersPage: "keepers/", teamPage: "/app/league/" };
+
+/** The followed draft. */
+export function LiveDraft(props: LiveDraftProps): JSX.Element {
+  const { app, token, draftId, ...panel } = props;
+  return (
+    <LookUp app={app} token={token} draftId={draftId} slot={panel.slot}>
+      <LivePanel wholePage ownPage {...panel} {...SITE_PAGES} board={liveBoard} />
+    </LookUp>
+  );
+}

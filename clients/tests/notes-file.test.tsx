@@ -423,12 +423,12 @@ describe("saving and loading on My notes", () => {
     await open({ ...api, fetch });
     down = true;
     fireEvent.click(screen.getByRole("button", { name: "Save my notes to a file" }));
-    await screen.findByText(/could not be read just now, so nothing was done/);
+    await screen.findByText(/couldn't be read just now, so nothing was done/);
     expect(shared).toBeNull();
     choose(
       notesFileText([note(1, "avoid", "old", "2027-07-01T00:00:00Z")], () => undefined, SAVED),
     );
-    await screen.findByText(/could not be read just now, so nothing was done/);
+    await screen.findByText(/couldn't be read just now, so nothing was done/);
     expect(screen.queryByRole("group", { name: "Load these notes?" })).toBeNull();
     expect(api.puts()).toBe(0);
   });

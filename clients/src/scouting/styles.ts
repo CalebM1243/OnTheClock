@@ -2,7 +2,7 @@
 export const SCOUTING_CSS = `
 .osc-form { grid-template-columns: 1fr auto; }
 @media (max-width: 640px) { .osc-form { grid-template-columns: 1fr; } }
-.osc-notes { margin: var(--ot-space-2) 0 0; padding-left: 20px; color: var(--ot-text-2); font-size: var(--ot-text-sm); }
+.osc-notes { margin: var(--ot-space-2) 0 0; padding-left: 20px; color: var(--ot-text-2); font-size: var(--ot-text-base); }
 .osc-notes li + li { margin-top: 4px; }
 .ots-card h2.osc-headline { margin: 0; font-size: var(--ot-text-xl); line-height: 1.25; font-weight: 650; letter-spacing: -0.01em; }
 .osc-fold { margin-top: var(--ot-space-2); }
@@ -21,7 +21,7 @@ summary.osc-row .osc-slot { margin-left: -10px; }
 @media (max-width: 640px) { .osc-dots { display: none; } }
 .osc-dots i { width: 14px; height: 4px; border-radius: 2px; background: var(--ot-line-strong); }
 .osc-dots-1 i:nth-child(-n+1), .osc-dots-2 i:nth-child(-n+2), .osc-dots-3 i { background: var(--ot-accent-mark); }
-.osc-habits { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; font-size: var(--ot-text-sm); color: var(--ot-text); }
+.osc-habits { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; font-size: var(--ot-text-base); color: var(--ot-text); }
 .osc-habits li { padding: var(--ot-space-2) 0; border-top: 1px solid var(--ot-line); line-height: 1.4; }
 .ots-card .osc-quiet { margin: 0; color: var(--ot-muted); font-size: var(--ot-text-xs); }
 .osc-nopattern > summary { display: flex; align-items: center; gap: 4px; line-height: 1.4; }

@@ -535,6 +535,10 @@ def test_nothing_in_the_row_changes_questions_5_and_7_or_the_props_row(season: l
         return hashlib.sha256(json.dumps(norm(x), sort_keys=True).encode()).hexdigest()
 
     seven = lg.league_rows(made.league(), season, lg.Scorings(season))
+    # the reported-only arm of issue #1845 only adds keys: without them the row is the old one
+    for seat in seven["seats"]:
+        for saved in ("arms", "starts", "moves"):
+            del seat[saved][lg.NO_FORECAST]
     assert digest(seven) == GOLDEN_QUESTION_7
     row_731 = sunday_props.league_rows(
         made.league(), season, lg.Scorings(season), _priced(season, STAR, 3.0)

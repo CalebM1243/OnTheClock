@@ -14,6 +14,7 @@
  */
 import { parseGames, type HistoryGame } from "./espn-history";
 import { READS, type LeaguePage } from "./espn-waivers";
+import { intOrNull, recordOf } from "./guards";
 
 export const MAX_RIVALRY_PAST = 5;
 const OWNER = /^\{[0-9A-F-]{36}\}$/;
@@ -30,16 +31,8 @@ export interface RivalrySnapshot {
   readonly leftOut: number;
 }
 
-type Json = Record<string, unknown>;
-
-function obj(value: unknown): Json {
-  return typeof value === "object" && value !== null ? (value as Json) : {};
-}
 function list(value: unknown): unknown[] {
   return Array.isArray(value) ? value : [];
-}
-function int(value: unknown): number | null {
-  return typeof value === "number" && Number.isInteger(value) ? value : null;
 }
 
 export function seasonGamesUrl(page: LeaguePage, season: number): string {
@@ -52,9 +45,9 @@ export function seasonGamesUrl(page: LeaguePage, season: number): string {
 /** Team number -> its owner's ESPN id (upper case), for teams that have one. */
 export function teamOwners(league: unknown): Map<number, string> {
   const out = new Map<number, string>();
-  for (const raw of list(obj(league).teams).slice(0, 64)) {
-    const team = obj(raw);
-    const id = int(team.id);
+  for (const raw of list(recordOf(league).teams).slice(0, 64)) {
+    const team = recordOf(raw);
+    const id = intOrNull(team.id);
     const owner = typeof team.primaryOwner === "string" ? team.primaryOwner : list(team.owners)[0];
     if (id === null || typeof owner !== "string") continue;
     const upper = owner.trim().toUpperCase();
@@ -65,7 +58,7 @@ export function teamOwners(league: unknown): Map<number, string> {
 
 /** The earlier seasons ESPN lists for the league, newest first. */
 export function rivalryPastSeasons(league: unknown, season: number): number[] {
-  const listed = list(obj(obj(league).status).previousSeasons);
+  const listed = list(recordOf(recordOf(league).status).previousSeasons);
   const years = listed.filter(
     (y): y is number => typeof y === "number" && Number.isInteger(y) && y >= 2000 && y < season,
   );
@@ -79,7 +72,9 @@ export function regularGames(
   payload: unknown,
   teamOf: ReadonlyMap<number, number>,
 ): { games: HistoryGame[]; leftOut: number } {
-  const regular = int(obj(obj(obj(payload).settings).scheduleSettings).matchupPeriodCount);
+  const regular = intOrNull(
+    recordOf(recordOf(recordOf(payload).settings).scheduleSettings).matchupPeriodCount,
+  );
   const games: HistoryGame[] = [];
   let leftOut = 0;
   for (const game of parseGames(payload)) {
@@ -119,8 +114,8 @@ export function rivalrySnapshot(
   myTeam: number | null,
 ): RivalrySnapshot | null {
   const owners = teamOwners(current);
-  const teams = list(obj(current).teams)
-    .map((t) => int(obj(t).id))
+  const teams = list(recordOf(current).teams)
+    .map((t) => intOrNull(recordOf(t).id))
     .filter((id): id is number => id !== null && id >= 0 && id <= 1000)
     .slice(0, 32);
   if (teams.length === 0) return null;

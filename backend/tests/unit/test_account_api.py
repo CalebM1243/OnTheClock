@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import asyncio
+import sqlite3
 from collections import OrderedDict
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -14,7 +16,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from ontheclock.account_data import AccountDataHolders, caller_key
-from ontheclock.accounts import AccountNotFoundError, AccountStore
+from ontheclock.accounts import AccountNotFoundError, AccountStore, DeletedAccount
 from ontheclock.config import Settings
 from ontheclock.main import create_app
 from ontheclock.signin import SESSION_COOKIE
@@ -88,6 +90,7 @@ def test_the_server_registers_every_per_account_store(app: FastAPI) -> None:
         "autopick-marks",
         "board-notes",
         "claude-connector",
+        "draft-reading",
         "draft-rewinds",
         "espn-league-copies",
         "espn-lineups",
@@ -104,8 +107,13 @@ def test_the_server_registers_every_per_account_store(app: FastAPI) -> None:
         "phone-alerts",
         "practice-drafts",
         "practice-espn-leagues",
+        "problem-reports",
+        "saved-league",
         "trade-offers",
+        "usage-days",
+        "week-recaps",
         "yahoo-live-drafts",
+        "yahoo-sign-in",
     )
 
 
@@ -125,7 +133,7 @@ def test_an_account_sees_what_is_kept_about_it(
     assert body["sessions"] == []
     assert body["kept"] == [
         {
-            "what": "Which teams you marked as on autopick in drafts (server memory only)",
+            "what": "Which teams you marked as on autopick in drafts (gone when we restart)",
             "count": 0,
         },
         {"what": "Your notes and tags on players (prep board)", "count": 0},
@@ -133,6 +141,7 @@ def test_an_account_sees_what_is_kept_about_it(
             "what": "Apps connected to your account (Claude), and your saved Sleeper username",
             "count": 0,
         },
+        {"what": "When your browser last read a draft room, and how many picks", "count": 0},
         {"what": "Past drafts you rewound against the advice", "count": 0},
         {"what": "Your last ESPN league page reads, encrypted (kept up to two weeks)", "count": 0},
         {"what": "ESPN leagues read for lineup advice", "count": 0},
@@ -155,8 +164,19 @@ def test_an_account_sees_what_is_kept_about_it(
         {"what": "Phone alerts: your phones and the leagues you turned on, encrypted", "count": 0},
         {"what": "Practice drafts being held", "count": 0},
         {"what": "ESPN leagues sent for practice drafts", "count": 0},
+        {"what": "Problem reports you sent", "count": 0},
+        {"what": "The league you follow, so your other devices know it", "count": 0},
         {"what": "Trade ideas you marked as offered or not interested", "count": 0},
-        {"what": "Yahoo drafts being followed live (server memory only)", "count": 0},
+        {
+            "what": "Days you used the app in the last 35 days, and which parts",
+            "count": 0,
+        },
+        {"what": "Written week recaps of ESPN leagues", "count": 0},
+        {"what": "Yahoo drafts being followed live (gone when we restart)", "count": 0},
+        {
+            "what": "Your connection to Yahoo, encrypted (it can only read your fantasy leagues)",
+            "count": 0,
+        },
     ]
     assert answer.headers["Cache-Control"] == "no-store"
 
@@ -228,6 +248,42 @@ def test_a_body_is_required(api: TestClient, keys: dict[str, str]) -> None:
     assert api.request("DELETE", ACCOUNT, headers=_bearer(keys["jake"])).status_code == 422
     too_long = _delete(api, "x" * 65, _bearer(keys["jake"]))
     assert too_long.status_code == 422
+
+
+def _full_disk(app: FastAPI, monkeypatch: pytest.MonkeyPatch, *, times: int) -> None:
+    store: AccountStore = app.state.accounts
+    delete, left = store.delete_own, [times]
+
+    def full(account_id: int) -> DeletedAccount:
+        if left[0]:
+            left[0] -= 1
+            raise sqlite3.OperationalError("database or disk is full")
+        return delete(account_id)
+
+    monkeypatch.setattr(store, "delete_own", full)
+
+
+def test_an_account_can_be_deleted_on_a_full_disk(
+    app: FastAPI, api: TestClient, keys: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    room = [True]
+    imports = SimpleNamespace(release_reserve=room.pop, delete_account=lambda _: 0)
+    monkeypatch.setattr(app.state, "imports", imports)
+    _full_disk(app, monkeypatch, times=1)
+    assert _delete(api, "jake", _bearer(keys["jake"])).status_code == 200
+    assert room == []
+
+
+def test_with_no_room_left_at_all_the_account_is_kept_to_try_again(
+    app: FastAPI, api: TestClient, keys: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    imports = SimpleNamespace(release_reserve=lambda: False, delete_account=lambda _: 0)
+    monkeypatch.setattr(app.state, "imports", imports)
+    _full_disk(app, monkeypatch, times=1)
+    kept = _delete(api, "jake", _bearer(keys["jake"]))
+    assert kept.status_code == 503
+    assert kept.headers["Retry-After"] == "60"
+    assert _delete(api, "jake", _bearer(keys["jake"])).status_code == 200
 
 
 def test_if_any_data_cant_be_deleted_the_account_is_kept_to_try_again(

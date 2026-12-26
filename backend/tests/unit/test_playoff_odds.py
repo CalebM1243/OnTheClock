@@ -571,3 +571,25 @@ def test_a_league_without_playoffs_says_so(fake_sleeper: Any) -> None:
         response = api.get(ROUTE)
     assert response.status_code == 409
     assert response.json()["detail"] == "This league has no playoffs, so there are no playoff odds."
+
+
+def test_a_league_whose_teams_never_play_each_other_has_no_odds(fake_sleeper: Any) -> None:
+    _fake_league(fake_sleeper)
+    for path, rows in fake_sleeper.responses.items():
+        if "/matchups/" in path:
+            for row in rows:
+                row["matchup_id"] = None
+    with _api() as client:
+        response = client.get(f"/api/v1/sleeper/leagues/{LEAGUE}/playoff-odds")
+    assert response.status_code == 409
+    assert response.json()["detail"] == (
+        "Teams in this league don't play each other, so there are no playoff odds."
+    )
+
+
+def test_a_league_no_team_can_reach_the_playoffs_of_says_so(fake_sleeper: Any) -> None:
+    _fake_league(fake_sleeper)
+    fake_sleeper.responses[f"/league/{LEAGUE}"]["settings"]["playoff_teams"] = 0
+    with _api() as client:
+        response = client.get(f"/api/v1/sleeper/leagues/{LEAGUE}/playoff-odds")
+    assert response.json()["detail"].startswith("This league has no playoffs")

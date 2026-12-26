@@ -9,10 +9,13 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
+from ontheclock.transactions.draft import grade_draft
 from ontheclock.transactions.espn import (
     EspnHistorySnapshot,
+    espn_draft_names,
     espn_draft_picks,
     espn_input,
+    espn_other_positions,
     espn_schedule,
 )
 
@@ -186,6 +189,32 @@ def test_a_pick_is_not_a_keeper_and_a_draft_is_a_snake_unless_said() -> None:
         None,
         False,
     )
+
+
+def test_a_pick_cut_before_week_1_counts_and_a_defender_does_not() -> None:
+    players = [
+        {"id": 11, "fullName": "Ann", "defaultPositionId": 2},
+        {"id": 12, "fullName": "Backer", "defaultPositionId": 11},
+        {"id": 21, "fullName": "Punter", "defaultPositionId": 7},
+    ]
+    drafted = [(1, 2, 99), (2, 1, 11), (3, 1, 12), (4, 2, 21)]  # nobody rostered 99
+    draft = [{"pick": n, "round": 1, "team": t, "player": p} for n, t, p in drafted]
+    body = _base() | {"draft": draft, "players": players}
+    snapshot = EspnHistorySnapshot.model_validate(body)
+    data, _, names = espn_input(snapshot)
+    card = grade_draft(
+        data,
+        espn_draft_picks(snapshot),
+        espn_draft_names(snapshot, names),
+        others=espn_other_positions(snapshot),
+    )
+    assert card is not None
+    assert [(p.name, p.unrated) for p in card.picks] == [
+        ("Dropped before week 1", False),
+        ("Ann", False),
+        ("Backer", True),
+        ("Punter", True),
+    ]
 
 
 def test_the_schedule_leaves_out_unplayed_games_only() -> None:

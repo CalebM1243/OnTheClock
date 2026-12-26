@@ -28,5 +28,6 @@ export function BeforeDraftLater(props: BeforeDraftProps): JSX.Element {
       </p>
     );
   if (code === null) return <Loading>Reading your draft…</Loading>;
-  return <code.BeforeDraft {...props} />;
+  const Page = props.tab === "week" ? code.BeforeDraft : code.BeforeDraftTab;
+  return <Page {...props} />;
 }

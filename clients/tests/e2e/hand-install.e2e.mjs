@@ -98,6 +98,12 @@ async function main() {
                 }),
             [serverUrl, "hand-e2e-token-0123456789", mine],
         );
+        // A first install opens the settings page by itself, in whatever empty tab there is:
+        // let that finish, or it can take the tab opened next.
+        const welcome = () => context.pages().find((page) => page.url().endsWith("/options.html"));
+        for (let i = 0; welcome() === undefined && i < 400; i += 1)
+            await new Promise((resolve) => setTimeout(resolve, 50));
+        await welcome()?.waitForLoadState();
         const options = await context.newPage();
         await options.goto(`chrome-extension://${extensionId}/options.html`);
         await options.locator("#attention").waitFor({ state: "visible" });

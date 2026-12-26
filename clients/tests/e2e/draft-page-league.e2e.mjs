@@ -1,6 +1,6 @@
 // The Draft page before draft night (issue #1128), in Chromium at 390 px: with a Sleeper
-// league chosen and the Board never opened it claims no date and counts nothing, and the
-// ESPN note sits under the link box; with an ESPN league that was read it names no install
+// league chosen and the Board never opened it claims no date and counts nothing, and says
+// nothing about ESPN; with an ESPN league that was read it names no install
 // link; with no league the page is as it was.
 //
 //   npm run build:dashboard && node tests/e2e/draft-page-league.e2e.mjs
@@ -91,11 +91,17 @@ async function ownLeague(browser, base, saved) {
     await page.locator(".otd-setup").waitFor({ timeout: WAIT });
     return { context, page };
 }
+/** The button's own color: read after its fade, which starts from amber when a league arrives. */
 const background = (page, selector) =>
     page
         .locator(selector)
         .first()
-        .evaluate((e) => globalThis.getComputedStyle(e).backgroundColor);
+        .evaluate((e) => {
+            const style = globalThis.getComputedStyle(e);
+            void style.backgroundColor; // brings the page's styles up to date, so a due fade starts
+            for (const fade of e.getAnimations()) fade.finish(); // never wait: headless may not draw
+            return style.backgroundColor;
+        });
 
 const browser = await chromium.launch({ executablePath: process.env.OTC_CHROMIUM });
 const server = await serve(join(root, "dist/dashboard"));
@@ -118,10 +124,14 @@ try {
         /Get ready for your draft/.test(said),
         "Sleeper, never read: the line leads to the Board",
     );
-    await sleeper.page.locator(".otd-espn").waitFor({ timeout: WAIT });
-    const box = await top(sleeper.page, "input[name=draft]");
-    const espn = await top(sleeper.page, ".otd-espn");
-    check(espn > box, `Sleeper: the ESPN note (${espn}) is under the link box (${box})`);
+    // The feeds were asked and answered (the "Get ready" line comes after them): a person on
+    // Sleeper is told nothing about ESPN or its extension (#1832).
+    await sleeper.page.waitForTimeout(300);
+    check(
+        (await sleeper.page.locator(".otd-espn").count()) === 0 && !/ESPN|extension/.test(said),
+        "Sleeper: no ESPN note and no install link",
+        said,
+    );
     check(
         (await layoutProblems(sleeper.page, ".otd-setup", PHONE.viewport.width)).length === 0,
         "Sleeper: nothing wider than the screen",
@@ -169,6 +179,12 @@ try {
         "ontheclock.league.v1": choice,
     });
     await own.page.locator(".otd-follow-league").waitFor({ timeout: WAIT });
+    // The Follow button fades from amber to plain when the link box's button appears.
+    await own.page.evaluate(async () => {
+        const submit = globalThis.document.querySelector("button[type=submit]");
+        void globalThis.getComputedStyle(submit).backgroundColor; // starts the fade, if due
+        for (const fade of submit.getAnimations()) fade.finish();
+    });
     const amber = await background(own.page, ".otd-follow-league");
     const plain = await background(own.page, "button[type=submit]");
     check(amber !== plain, "saved key and a league: the link box's button is not amber", plain);
@@ -177,7 +193,7 @@ try {
         "saved key: sign-in at the foot",
     );
     const footTop = await top(own.page, ".otd-who-foot");
-    const submitTop = await top(own.page, "button[type=submit]");
+    const submitTop = await top(own.page, ".otd-other");
     check(footTop > submitTop, "saved key: the sign-in is below the Follow button");
     check(
         (await layoutProblems(own.page, ".otd-setup", PHONE.viewport.width)).length === 0,

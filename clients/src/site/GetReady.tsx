@@ -5,6 +5,7 @@
  */
 import type { JSX } from "preact";
 
+import type { Readings } from "./draft-reading";
 import { Icon } from "./Icon";
 import type { LeagueSetup } from "./league-setup";
 import {
@@ -26,6 +27,8 @@ export interface GetReadyProps {
   readonly timeZone?: string;
   /** The Draft page's line: the league's name, when the person has several. */
   readonly name?: string;
+  /** When draft rooms were last read, once the server has answered. */
+  readonly readings?: Readings | undefined;
 }
 
 const MARKS = { done: "check", todo: "circle", warn: "triangle-alert", note: "clock" } as const;
@@ -61,6 +64,13 @@ function Row(props: { readonly item: Item; readonly onFix: (at: Fix) => void }):
   );
 }
 
+/** The last room read for the league's platform. */
+function roomOf({ setup, readings }: GetReadyProps) {
+  // We can't read a Yahoo draft room, so none is asked for.
+  if (readings === undefined || setup.source.kind === "yahoo") return {};
+  return { room: readings[setup.source.kind === "sleeper" ? "sleeper" : "espn"] };
+}
+
 /** The list for the league in `setup`, or null when there is none to show: settings that
  * were only typed, or a league that has drafted. */
 export function readyFor(props: GetReadyProps): Ready | null {
@@ -74,6 +84,7 @@ export function readyFor(props: GetReadyProps): Ready | null {
     printed: ready.printed[key],
     practicedAt: ready.practiced[key],
     now: props.now ?? Date.now(),
+    ...roomOf(props),
     ...(props.timeZone === undefined ? {} : { timeZone: props.timeZone }),
   });
   return list.show ? list : null;
@@ -103,7 +114,7 @@ export function ReadyTag(props: {
 
 /** The list itself: the draft date, each thing done or to do, and what draft night takes. */
 export function ReadyItems(props: {
-  readonly platform: "espn" | "sleeper";
+  readonly platform: "espn" | "sleeper" | "yahoo";
   /** The draft date line; null after the draft, when only the settings are left. */
   readonly date: string | null;
   readonly items: readonly Item[];
@@ -122,7 +133,7 @@ export function ReadyItems(props: {
           <Row key={item.text} item={item} onFix={props.onFix} />
         ))}
       </ul>
-      {date === null ? null : (
+      {date === null || props.platform === "yahoo" ? null : (
         <p class="ots-league-note">
           {props.platform === "espn"
             ? "On draft night, open the ESPN draft room on your computer. The panel appears by itself."

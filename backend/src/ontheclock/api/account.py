@@ -34,17 +34,29 @@ keys, has no account (409).
 from __future__ import annotations
 
 import asyncio
+import sqlite3
 from datetime import datetime
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response
 from pydantic import Field
 
 from ontheclock.account_data import AccountDataHolders
-from ontheclock.accounts import GOOGLE_KEY_HINT, Account, AccountNotFoundError, AccountStore
+from ontheclock.accounts import (
+    GOOGLE_KEY_HINT,
+    Account,
+    AccountNotFoundError,
+    AccountStore,
+    DeletedAccount,
+)
 from ontheclock.api.security import Caller, limit_client, require_token
 from ontheclock.domain.models import DomainModel
+from ontheclock.draft_readings import DraftReadings, Pace, Platform
+from ontheclock.features import YAHOO_LEAGUES, feature_on
+from ontheclock.imports import ImportStore
+from ontheclock.saved_league import LeagueChoice, SavedLeagues
 from ontheclock.signin import SESSION_COOKIE
+from ontheclock.yahoo_accounts import YahooAccounts
 
 router = APIRouter(
     prefix="/api/v1",
@@ -132,6 +144,28 @@ async def account_data(request: Request) -> AccountDataOut:
     )
 
 
+def _kept_for_now() -> HTTPException:
+    return HTTPException(
+        status_code=503,
+        detail="Some of your data couldn't be deleted just now, so your account was "
+        "kept. Try again in a minute.",
+        headers={"Retry-After": "60"},
+    )
+
+
+def _delete_own(
+    store: AccountStore, imports: ImportStore | None, account_id: int
+) -> DeletedAccount:
+    """Delete the account. A delete needs a little room too: on a full disk, the space kept
+    beside the imported drafts for deleting is given back and it is run once more."""
+    try:
+        return store.delete_own(account_id)
+    except sqlite3.OperationalError as exc:
+        if "full" in str(exc).lower() and imports is not None and imports.release_reserve():
+            return store.delete_own(account_id)
+        raise
+
+
 @router.delete("/account", response_model=DeletedOut)
 async def delete_account(request: Request, body: DeleteRequest, response: Response) -> DeletedOut:
     """Delete the caller's account and everything kept for it. Can't be undone."""
@@ -141,16 +175,15 @@ async def delete_account(request: Request, body: DeleteRequest, response: Respon
     holders = _holders(request)
     forgotten = holders.forget(account.id)
     if forgotten.failed:
-        raise HTTPException(
-            status_code=503,
-            detail="Some of your data couldn't be deleted just now, so your account was "
-            "kept. Try again in a minute.",
-            headers={"Retry-After": "60"},
-        )
+        raise _kept_for_now()
     try:
-        deleted = await asyncio.to_thread(store.delete_own, account.id)
+        deleted = await asyncio.to_thread(
+            _delete_own, store, getattr(request.app.state, "imports", None), account.id
+        )
     except AccountNotFoundError as exc:
         raise HTTPException(status_code=404, detail="That account no longer exists.") from exc
+    except sqlite3.Error as exc:
+        raise _kept_for_now() from exc
     # A request let in just before the delete may have stored something since step 1.
     for name, count in holders.forget(account.id).counts.items():
         forgotten.counts[name] = forgotten.counts.get(name, 0) + count
@@ -164,3 +197,89 @@ async def delete_account(request: Request, body: DeleteRequest, response: Respon
             for name, count in forgotten.counts.items()
         ],
     )
+
+
+class SavedLeagueOut(DomainModel):
+    platform: Literal["sleeper", "espn", "yahoo"] | None = None
+    league_id: str | None = None
+    username: str | None = None
+
+
+async def _keeps_yahoo(request: Request, account_id: int) -> bool:
+    """A Yahoo league is kept and given out only while the ``yahoo_leagues`` feature is on
+    for the caller and their account is connected to Yahoo."""
+    accounts: YahooAccounts | None = getattr(request.app.state, "yahoo_accounts", None)
+    if accounts is None or not feature_on(request, YAHOO_LEAGUES):
+        return False
+    return await asyncio.to_thread(accounts.connected_at, account_id) is not None
+
+
+@router.get("/account/league", response_model=SavedLeagueOut)
+async def saved_league(request: Request, response: Response) -> SavedLeagueOut:
+    """The league this account follows, as last chosen on any of its devices."""
+    store, account = await _own_account(request)
+    response.headers["Cache-Control"] = "no-store"
+    choice = await asyncio.to_thread(SavedLeagues(store).get, account.id)
+    if choice is None or (
+        choice.platform == "yahoo" and not await _keeps_yahoo(request, account.id)
+    ):
+        return SavedLeagueOut()
+    return SavedLeagueOut(**choice.model_dump())
+
+
+@router.put("/account/league", status_code=204)
+async def save_league(request: Request, choice: LeagueChoice) -> None:
+    """Keep the league chosen on this device, for the account's other devices."""
+    store, account = await _own_account(request)
+    leagues = SavedLeagues(store)
+    not_connected = HTTPException(status_code=409, detail="Yahoo isn't connected for this account.")
+    # A device that still remembers a Yahoo league must not bring it back after Disconnect.
+    if choice.platform == "yahoo" and not await _keeps_yahoo(request, account.id):
+        raise not_connected
+    await asyncio.to_thread(leagues.save, account.id, choice)
+    # Disconnected while it was being saved: the league goes with the connection.
+    if choice.platform == "yahoo" and not await _keeps_yahoo(request, account.id):
+        await asyncio.to_thread(leagues.forget_platform, account.id, "yahoo")
+        raise not_connected
+
+
+def note_draft_reading(
+    request: Request,
+    background: BackgroundTasks,
+    platform: Platform,
+    draft_id: str,
+    picks: int,
+    *,
+    complete: bool,
+) -> None:
+    """Keep that this account's browser read a draft room (issue #1358), after the answer
+    has gone out and off the event loop: picks never wait for it, or fail with it."""
+    caller = getattr(request.state, "caller", None)
+    store: AccountStore | None = getattr(request.app.state, "accounts", None)
+    if not isinstance(caller, Caller) or caller.account is None or store is None:
+        return
+    pace: Pace | None = getattr(request.app.state, "draft_reading_pace", None)
+    if pace is None:
+        pace = request.app.state.draft_reading_pace = Pace()
+    if pace.due(caller.account.id, platform, draft_id, complete=complete):
+        background.add_task(DraftReadings(store).save, caller.account.id, platform, picks)
+
+
+class DraftReadingOut(DomainModel):
+    at: datetime
+    picks: int
+
+
+class DraftReadingsOut(DomainModel):
+    espn: DraftReadingOut | None = None
+    sleeper: DraftReadingOut | None = None
+
+
+@router.get("/account/draft-reading", response_model=DraftReadingsOut)
+async def draft_reading(request: Request, response: Response) -> DraftReadingsOut:
+    """When this account's browser last read a draft room on each platform."""
+    store, account = await _own_account(request)
+    response.headers["Cache-Control"] = "no-store"
+    found = await asyncio.to_thread(DraftReadings(store).get, account.id)
+    out = {name: DraftReadingOut(at=at, picks=picks) for name, (at, picks) in found.items()}
+    return DraftReadingsOut.model_validate(out)

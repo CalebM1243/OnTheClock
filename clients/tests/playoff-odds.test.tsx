@@ -276,11 +276,7 @@ describe("loading playoff odds", () => {
       message: "This league has no playoffs, so there are no playoff odds.",
     });
     const said = "Playoff odds are not worked out for leagues with two-week matchups.";
-    expect(await at(409, { detail: said })).toEqual({
-      kind: "stale",
-      message: said,
-      waiting: true,
-    });
+    expect(await at(409, { detail: said })).toEqual({ kind: "stale", message: said });
     expect((await at(404)).kind).toBe("problem");
     expect((await at(401)).kind).toBe("needs-key");
     expect(await at(200, { nope: 1 })).toEqual({
@@ -410,7 +406,12 @@ describe("the playoff odds view", () => {
     const now = container.querySelector(".otl-now");
     expect(now?.textContent).toContain("15%");
     expect(now?.textContent).toContain("to make the playoffs, after week 3");
-    expect(now?.textContent).toContain("Down from 20% last week. 2 of 4 make it. Title: 5%.");
+    expect(now?.querySelector(".otl-now-move")?.textContent).toBe("▼ Down from 20% last week");
+    expect([...(now?.querySelectorAll(".otl-now-fact") ?? [])].map((f) => f.textContent)).toEqual([
+      "5% title chance",
+      "2 of 4 make the playoffs",
+    ]);
+    expect(now?.getAttribute("aria-label")).toContain("Down from 20% last week.");
     expect(now?.getAttribute("aria-label")).toContain("Your chance to make the playoffs");
     expect(now?.textContent).toContain("15%");
     // it is above the chart and its buttons, and the explanation is below the chart
@@ -545,7 +546,7 @@ describe("the league page's playoff odds tab", () => {
     markSeen(store, TOKEN);
     app(store, () => Promise.resolve(answer(200, [])));
     await openTab("Playoff odds");
-    await screen.findByText(/The last ESPN read has expired/);
+    await screen.findByRole("heading", { name: "It's been over a week" });
   });
 });
 

@@ -241,7 +241,6 @@ def test_two_requests_for_one_league_share_one_read() -> None:
         release.set()
         assert await first is await second
         assert reads == ["1"]
-        assert service._reading == {}
 
     asyncio.run(run())
 

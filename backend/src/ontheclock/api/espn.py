@@ -56,6 +56,7 @@ from ontheclock.adapters.espn.source import (
     EspnFeeds,
     TooManyFeedsError,
 )
+from ontheclock.api.account import note_draft_reading
 from ontheclock.api.channel import LiveChannels
 from ontheclock.api.imports import keep_history
 from ontheclock.api.security import (
@@ -422,7 +423,7 @@ async def say_goodbye(request: Request, feed_id: FeedIdPath, feeds: Feeds) -> Re
     },
 )
 async def push_frames(
-    request: Request, feed_id: FeedIdPath, feeds: Feeds, hub: Hub
+    request: Request, feed_id: FeedIdPath, feeds: Feeds, hub: Hub, background: BackgroundTasks
 ) -> FramesApplied | Response:
     """The draft room's lines, in the order they arrived, from the extension that
     started the feed."""
@@ -455,6 +456,10 @@ async def push_frames(
         # Keeps the feed counted as one of the account's drafts while its room talks.
         # Never refused here: the feed was counted when it started.
         allowance.use(caller, feed_id)
+    if batch.lines and result.picks > 0:
+        note_draft_reading(
+            request, background, "espn", feed_id, result.picks, complete=result.complete
+        )
     try:
         # Keeps the session followed while its draft room talks, viewers or not.
         await hub.open(feed_id)

@@ -51,9 +51,65 @@ class Rules(unittest.TestCase):
         for name, jobs in cases.items():
             with self.subTest(name):
                 # The browser tests read what the clients tests read.
-                jobs = jobs - {"browser"} | ({"browser"} if "clients" in jobs else set())
+                jobs = jobs - {"browser"} | (
+                    {"browser"} if "clients" in jobs else set()
+                )
                 # "season" has its own list: see the test below.
                 self.assertEqual(jobs_for(name) - {"season"}, jobs - {"season"})
+
+    def test_a_doc_runs_only_what_reads_it(self) -> None:
+        pages = {"clients", "browser"}
+        self.assertEqual(jobs_for("docs/DESIGN-SYSTEM.md") - {"season"}, pages)
+        self.assertEqual(
+            jobs_for("clients/src/league/ThisWeek.tsx") - {"season"}, pages | {"docker"}
+        )
+        # Every doc a backend test builds a path to runs the backend tests.
+        named = set()
+        for test in (REPO / "backend" / "tests").rglob("*.py"):
+            text = test.read_text(encoding="utf-8")
+            named.update(re.findall(r'/ "docs" / "([^"]+)"', text))
+        # And every doc the server's data names as a source, which a test opens.
+        for data in (REPO / "backend" / "src").rglob("*.json"):
+            text = data.read_text(encoding="utf-8")
+            named.update(re.findall(r'"source": *"docs/([^"]+)"', text))
+        self.assertIn("ARCHITECTURE.md", named)
+        for name in named:
+            path = f"docs/{name}"
+            if (REPO / path).is_dir():
+                path += "/file"
+            with self.subTest(path):
+                self.assertIn("backend-tests", jobs_for(path))
+
+    def test_what_the_chaos_drivers_import_runs_chaos(self) -> None:
+        clients = REPO / "clients"
+        todo = list((clients / "tests" / "chaos").glob("*.ts"))
+        seen: set[Path] = set()
+        while todo:
+            file = todo.pop().resolve()
+            if file in seen:
+                continue
+            seen.add(file)
+            name = file.relative_to(REPO).as_posix()
+            with self.subTest(name):
+                self.assertIn("chaos", jobs_for(name))
+            text = file.read_text(encoding="utf-8")
+            for spec in re.findall(
+                r'(?:from |import\(|^import )"(\.[^"]+)"', text, re.M
+            ):
+                base = file.parent / spec
+                found = [
+                    p
+                    for p in (
+                        base,
+                        Path(f"{base}.ts"),
+                        Path(f"{base}.tsx"),
+                        base / "index.ts",
+                    )
+                    if p.is_file()
+                ]
+                self.assertTrue(found, f"{name} imports {spec}, which was not found")
+                todo.append(found[0])
+        self.assertIn((clients / "src" / "core" / "channel.ts").resolve(), seen)
 
     def test_what_runs_the_short_season(self) -> None:
         for name in (

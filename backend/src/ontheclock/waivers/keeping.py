@@ -45,14 +45,7 @@ async def kept_players(
     """Who is worth keeping, by Sleeper id: the first of the dynasty trade values, as
     many as the league's teams have starting spots (dynasty) or keepers. Nobody when the
     chart can't be read in time."""
-    if read is None:
-        return frozenset()
-    quarterbacks = sum(s in (RosterSlot.QB, RosterSlot.SUPER_FLEX) for s in seats)
-    fmt = TradeFormat.SUPERFLEX if quarterbacks > 1 else TradeFormat.ONE_QB
-    try:
-        chart = await asyncio.wait_for(read(fmt), CHART_SECONDS)
-    except TimeoutError:
-        return frozenset()
+    chart = await read_chart(read, seats)
     if chart is None:
         return frozenset()
     if settings.get("type") == DYNASTY:
@@ -60,3 +53,16 @@ async def kept_players(
     else:
         each = max(0, int(settings.get("max_keepers", DEFAULT_MAX_KEEPERS)))
     return frozenset(p.player_id for p in chart.players[: teams * each])
+
+
+async def read_chart(read: ReadChart | None, seats: Sequence[RosterSlot]) -> Chart | None:
+    """The dynasty trade values for a league with these seats; ``None`` when they can't
+    be read in time."""
+    if read is None:
+        return None
+    quarterbacks = sum(s in (RosterSlot.QB, RosterSlot.SUPER_FLEX) for s in seats)
+    fmt = TradeFormat.SUPERFLEX if quarterbacks > 1 else TradeFormat.ONE_QB
+    try:
+        return await asyncio.wait_for(read(fmt), CHART_SECONDS)
+    except TimeoutError:
+        return None

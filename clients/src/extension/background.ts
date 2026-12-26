@@ -1,4 +1,5 @@
 /** The background service worker: glue between `chrome` and `DraftRelay`. */
+import { CARD_FONT_MESSAGE, readCardFonts } from "./card-font";
 import {
   DEV_BUILD_FILE,
   DEV_RELOAD_ALARM,
@@ -41,6 +42,7 @@ import {
 import { LEAGUES_KEY, readLeagues } from "./espn-background-state";
 import { leaguePageFromUrl } from "../core/espn-waivers";
 import { hintForPage, PAGE_HINT_KEY, PAGE_READ_KEY, type PageHint } from "./page-hint";
+import { tellServer } from "./tell-server";
 import { PORT_NAME } from "./protocol";
 import { DraftRelay } from "./relay";
 import { SERVER_KEYS, loadServerSettings, serverFor } from "./settings";
@@ -78,6 +80,13 @@ const relay = new DraftRelay({
       }
     }),
   log: (text) => console.warn(`Handcuff: ${text}`),
+  tell: (message) =>
+    void tellServer(message, {
+      storage: chrome.storage.local,
+      server: serverNow,
+      version: chrome.runtime.getManifest().version,
+      fetch: (url, init) => fetch(url, { ...init, credentials: "omit", cache: "no-store" }),
+    }),
   over: (port, over) => draftPages.over(port as chrome.runtime.Port, over),
   fetch: (url, init) => fetch(url, { ...init, credentials: "omit", cache: "no-store" }),
   fetchTags: (url, init) => fetch(url, { ...init, credentials: "omit", cache: "no-store" }),
@@ -179,6 +188,14 @@ void freshness.show().catch(() => undefined);
 chrome.alarms.onAlarm.addListener((alarm) => {
   onFreshnessAlarm(alarm.name, freshness);
 });
+// The panel asks for its headings' font (see card-font.ts).
+chrome.runtime.onMessage.addListener((message: unknown, sender, reply) => {
+  if (sender.id !== chrome.runtime.id) return false;
+  if ((message as { kind?: unknown } | null)?.kind !== CARD_FONT_MESSAGE) return false;
+  void readCardFonts((path) => chrome.runtime.getURL(path)).then(reply, () => reply(null));
+  return true; // the answer comes later
+});
+
 // The settings page asks for a look when it opens.
 chrome.runtime.onMessage.addListener((message: unknown, sender, reply) => {
   // Only the extension's own settings page (which opens in a tab), not a content script.

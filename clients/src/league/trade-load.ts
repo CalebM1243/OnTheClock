@@ -5,7 +5,7 @@
  * (`POST .../trade-ideas`). Read-only: none ever proposes a trade on the platform.
  * No browser globals here: the page passes its own `fetch`.
  */
-import { readableDetail } from "../site/problem-words";
+import { readableDetail, siteDown } from "../site/problem-words";
 import { ask, noAnswerProblem, unanswered } from "../core/ask";
 import { BAD_ANSWER, NEEDS_HTTPS, errorText } from "../core/words";
 import type {
@@ -19,10 +19,15 @@ import type {
 import {
   ESPN_404,
   ESPN_EXPIRED,
+  CONNECT_YAHOO,
+  connectYahoo,
   LOAD_TIMEOUT_MS,
   notReady,
+  YAHOO_404,
   type LeagueFetch,
   type Platform,
+  yahooIsDown,
+  YAHOO_DOWN,
 } from "./load";
 
 /** The server gives up looking for ideas after 30 seconds; wait a little longer. */
@@ -62,15 +67,22 @@ async function call(
     async (answer, { secure, sent }) => {
       if (answer.status === 401 && !secure)
         return { kind: "problem", message: NEEDS_HTTPS } as const;
-      const json =
-        answer.status === 200 || answer.status === 422 || answer.status === 409
-          ? await answer.json().catch(() => null)
-          : null;
+      if (answer.status === CONNECT_YAHOO)
+        return connectYahoo(await answer.json().catch(() => null));
+      const json = [200, 409, 422, 503].includes(answer.status)
+        ? await answer.json().catch(() => null)
+        : null;
       return { status: answer.status, json, sent };
     },
   );
   return unanswered(got) ? noAnswerProblem(got) : got;
 }
+
+const NOT_FOUND: Record<Platform, string> = {
+  espn: ESPN_404,
+  sleeper: "That league, or your team in it, wasn't found.",
+  yahoo: YAHOO_404,
+};
 
 function failure(status: number, sent: string, json: unknown, platform: Platform): Problem {
   switch (status) {
@@ -79,7 +91,7 @@ function failure(status: number, sent: string, json: unknown, platform: Platform
     case 404:
       return {
         kind: "problem",
-        message: platform === "espn" ? ESPN_404 : "That league, or your team in it, wasn't found.",
+        message: NOT_FOUND[platform],
       };
     case 410:
       return { kind: "problem", message: ESPN_EXPIRED };
@@ -93,7 +105,8 @@ function failure(status: number, sent: string, json: unknown, platform: Platform
     case 429:
       return { kind: "problem", message: "Too many tries from here. Wait a minute." };
     default:
-      return { kind: "problem", message: errorText(status) };
+      if (yahooIsDown(status, json)) return { kind: "problem", message: YAHOO_DOWN };
+      return { kind: "problem", message: siteDown(status, detail(json)) ?? errorText(status) };
   }
 }
 
@@ -181,7 +194,8 @@ export async function loadTradeIdeas(
   const got = await call(fetchFn, baseUrl, token, path, body, timeoutMs);
   if ("kind" in got) return got;
   if (got.status === 503) {
-    return { kind: "problem", message: "We couldn't look for trades just now." };
+    const said = siteDown(got.status, detail(got.json));
+    return { kind: "problem", message: said ?? "We couldn't look for trades just now." };
   }
   if (got.status !== 200) return failure(got.status, got.sent, got.json, platform);
   return looksLikeIdeas(got.json)
@@ -236,10 +250,12 @@ export function looksLikeAnalysis(body: unknown): body is TradeAnalysisOut {
   return Array.isArray(value.sides) && value.sides.length === 2 && typeof value.week === "number";
 }
 
-/** "+12.5" / "-3.0": a points change with its sign. */
+/** "+12.5" / "−3.0": a points change with its sign (a true minus sign, not a hyphen). What
+ * rounds to nothing has no sign. */
 export function signed(value: number): string {
-  const rounded = value.toFixed(1);
-  return value > 0 ? `+${rounded}` : rounded;
+  const rounded = Math.abs(value).toFixed(1);
+  if (Number(rounded) === 0) return rounded;
+  return value > 0 ? `+${rounded}` : `−${rounded}`;
 }
 
 export const OFFERS_SIGNED_IN = "Offers are kept for signed-in accounts only.";

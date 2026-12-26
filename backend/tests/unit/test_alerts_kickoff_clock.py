@@ -56,7 +56,7 @@ def test_the_title_and_body_hold_no_count_of_minutes(store: PushStore) -> None: 
     for payload in world.raw:  # the real messages, not the test-recorded titles
         message = json.loads(payload)
         assert not re.search(r"\d+ ?min", message["title"] + message["body"])
-    assert json.loads(world.raw[0])["title"] == "Kickoff at 1:00 PM ET"
+    assert json.loads(world.raw[0])["title"] == "Fix your lineup by 1:00 PM ET"
 
 
 def test_a_league_zone_is_used(store: PushStore) -> None:  # noqa: F811
@@ -64,7 +64,7 @@ def test_a_league_zone_is_used(store: PushStore) -> None:  # noqa: F811
     world.watch("1", Read(week(a_out(), ["A"])))
     store.watch(1, League("sleeper", "1", "someone", zone="America/Chicago"))
     world.run_to(SUNDAY)
-    assert json.loads(world.raw[0])["title"] == "Kickoff at 12:00 PM"
+    assert json.loads(world.raw[0])["title"] == "Fix your lineup by 12:00 PM"
 
 
 def test_two_leagues_due_together_use_the_first_leagues_zone(store: PushStore) -> None:  # noqa: F811
@@ -76,4 +76,4 @@ def test_two_leagues_due_together_use_the_first_leagues_zone(store: PushStore) -
         store.watch(1, League("sleeper", league_id, "someone", zone=zone))
     world.run_to(SUNDAY)
     assert len(world.raw) == 1
-    assert json.loads(world.raw[0])["title"] == "Kickoff at 12:00 PM"
+    assert json.loads(world.raw[0])["title"] == "Fix your lineup by 12:00 PM"

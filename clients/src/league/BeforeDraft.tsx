@@ -1,5 +1,6 @@
 /**
- * What a league that hasn't played week 1 shows in place of its tabs: the person's own draft.
+ * What the first tab shows until the league has drafted: the person's own draft. Lineup,
+ * Waivers and Trades say when they open and lead here (`BeforeDraftTab`).
  * When it is, which spot is theirs, one button (practice in this league; the draft itself
  * once it is on or today), the players who usually go around their pick, and what is left
  * to do before the night. Until the league's own numbers are read, or when they can't be,
@@ -9,14 +10,14 @@ import { practiceHref } from "../site/practice-link";
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
-import type { BoardPlayer } from "../core/api.gen";
 import { ordinal } from "../core/format";
+import { Empty } from "../site/Empty";
 import { Icon, type IconName } from "../site/Icon";
 import { TeamDisc } from "../site/TeamDisc";
 import { describeSetup, type LeagueSetup } from "../site/league-setup";
 import { ago, dateWords, daysBetween, leagueKey, loadReady, readyList } from "../site/ready";
 import { PlayerCell } from "../ui/PlayerPic";
-import { loadAroundPick, loadDraftDay, SHOWN, type DraftDay } from "./draft-day";
+import { loadAroundPick, loadDraftDay, SHOWN, type AroundList, type DraftDay } from "./draft-day";
 import { STATE_TIMEOUT_MS, type LeagueState } from "./draft-state";
 import { loadChoice, oldReadText } from "./load";
 import type { TabProps } from "./types";
@@ -25,13 +26,16 @@ type Waiting = Extract<LeagueState, { kind: "pre-draft" | "drafting" }>;
 
 export interface BeforeDraftProps extends Pick<
   TabProps,
-  "serverUrl" | "storage" | "fetch" | "token" | "platform" | "now"
+  "serverUrl" | "storage" | "fetch" | "token" | "platform" | "now" | "onOpenTab"
 > {
+  /** The tab this stands in: "week", "lineup", "waivers" or "trade". */
+  readonly tab: string;
   readonly state: Waiting;
   readonly leagueId: string | null;
   readonly espnId: string | null;
 }
 
+type Dated = Pick<DraftDay, "facts">;
 type Read = { readonly day: DraftDay | null; readonly waiting: boolean };
 
 /** The league's draft date, spot and settings; `waiting` until they are in, for a short
@@ -67,14 +71,29 @@ function useDraftDay(props: BeforeDraftProps): Read {
 }
 
 /** Whole days until the draft; null without a date, or once it is past. */
-function daysLeft(day: DraftDay | null, now: number): number | null {
+function daysLeft(day: Dated | null, now: number): number | null {
   const date = day?.facts.dateMs ?? null;
   if (date === null) return null;
   const days = daysBetween(now, date);
   return days < 0 ? null : days;
 }
 
-function headline(props: BeforeDraftProps, day: DraftDay | null): string {
+/** The card's big line: one line on a narrow phone, so 20 characters at most (#1633). */
+function headline(props: BeforeDraftProps, day: Dated | null): string {
+  if (props.state.kind === "drafting") return "Draft on now";
+  const days = daysLeft(day, props.now());
+  if (days === null) return "Not drafted yet";
+  return days === 0 ? "Draft today" : days === 1 ? "Draft tomorrow" : `Draft in ${days} days`;
+}
+
+/** A read kept for weeks before the draft: the draft may have happened since. */
+function oldReadAt(state: Waiting): string | null {
+  const readAt = state.kind === "pre-draft" ? (state.readAt ?? null) : null;
+  return oldReadText(readAt, Date.now()) === "" ? null : readAt;
+}
+
+/** The same, as a sentence, for the other tabs' one line. */
+function inWords(props: BeforeDraftProps, day: Dated | null): string {
   const { state } = props;
   if (state.kind === "drafting") return "Your draft is on now";
   const days = daysLeft(day, props.now());
@@ -87,9 +106,14 @@ function headline(props: BeforeDraftProps, day: DraftDay | null): string {
     : "Your draft hasn't happened yet";
 }
 
-function dateLine(props: BeforeDraftProps, day: DraftDay | null): string {
+function dateLine(props: BeforeDraftProps, day: Dated | null): string {
   if (props.state.kind === "drafting") return "Handcuff can help while it runs.";
   const site = props.platform === "espn" ? "ESPN" : "Sleeper";
+  const old = daysLeft(day, props.now()) === null ? oldReadAt(props.state) : null;
+  if (old !== null) {
+    const read = new Date(old).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+    return `As ${site} stood on ${read}.`;
+  }
   if (day === null) return "Until week 1, Handcuff helps you draft.";
   const date = day.facts.dateMs;
   if (date === null) return `No date set on ${site} yet.`;
@@ -104,7 +128,7 @@ function MySpot(props: { readonly setup: LeagueSetup; readonly name: string }): 
   const kind = describeSetup({ ...setup, slot: 0 });
   return (
     <div class="otl-spot">
-      <TeamDisc team={spot || 1} name={name} mine size="l" />
+      <TeamDisc team={spot || 1} name={name} mine size="l" plain />
       <span class="otl-team-words">
         <strong class="otl-spot-name">{name}</strong>
         <span class="otl-league-meta">{kind}</span>
@@ -150,16 +174,19 @@ function DraftLinks(
   );
 }
 
+/** Whose team the card is about: the Sleeper user, or the ESPN team as the Practice page
+ * names it, else the league. */
+function teamName(props: BeforeDraftProps, day: DraftDay | null): string {
+  if (props.platform === "sleeper") return loadChoice(props.storage)?.username ?? "";
+  const league = day?.setup.source.kind === "espn" ? day.setup.source.name : undefined;
+  return day?.team ?? league ?? "Your team";
+}
+
 function Lead(props: BeforeDraftProps & { readonly read: Read }): JSX.Element {
   const { read, state, platform } = props;
   const drafting = state.kind === "drafting";
   const today = drafting || daysLeft(read.day, props.now()) === 0;
-  const name =
-    platform === "sleeper"
-      ? (loadChoice(props.storage)?.username ?? "")
-      : read.day?.setup.source.kind === "espn"
-        ? (read.day.setup.source.name ?? "Your team")
-        : "Your team";
+  const name = teamName(props, read.day);
   const practicedAt = read.day === null ? undefined : practiced(props, read.day);
   return (
     <section class="ots-card otl-topcard otl-draft-lead" aria-labelledby="otl-draft-title">
@@ -193,27 +220,32 @@ function practiced(props: BeforeDraftProps, day: DraftDay): number | undefined {
  * is set; the league's best in an auction). */
 function AroundPick(props: BeforeDraftProps & { readonly day: DraftDay }): JSX.Element | null {
   const { day, fetch, serverUrl, token } = props;
-  const [players, setPlayers] = useState<readonly BoardPlayer[] | null>(null);
+  const [list, setList] = useState<AroundList | null>(null);
   useEffect(() => {
     let live = true;
     void loadAroundPick({ fetch, serverUrl, token }, day.setup).then((found) => {
-      if (live) setPlayers(found);
+      if (live) setList(found);
     });
     return () => {
       live = false;
     };
   }, [day, fetch, serverUrl, token]);
+  const players = list?.players ?? null;
   if (players !== null && players.length === 0) return null;
   const { auction, slot } = day.setup;
   return (
     <section class="ots-card otl-around" aria-labelledby="otl-around-title">
-      <h2 id="otl-around-title">
-        {auction
-          ? "The top players in your scoring"
-          : slot === 0
-            ? "Who usually goes first"
-            : "Who usually goes around your pick"}
-      </h2>
+      <div class="otl-around-head">
+        <h2 id="otl-around-title">
+          {auction
+            ? "The top players in your scoring"
+            : slot === 0
+              ? "Who usually goes first"
+              : "Who usually goes around your pick"}
+        </h2>
+        {auction ? null : <span aria-hidden="true">Usual pick</span>}
+      </div>
+      {list?.standIn && <p class="otl-note">{list.standIn}</p>}
       {players === null ? (
         <span class="ots-skel" aria-hidden="true">
           {Array.from({ length: SHOWN }, (_, i) => (
@@ -227,8 +259,8 @@ function AroundPick(props: BeforeDraftProps & { readonly day: DraftDay }): JSX.E
               <PlayerCell player={player} source="sleeper" />
               {auction || player.adp === null ? null : (
                 <span class="otl-usual">
-                  <strong>{ordinal(Math.max(1, Math.round(player.adp)))}</strong>
-                  <span>usual pick</span>
+                  <span class="otl-sr">usual pick </span>
+                  {Math.max(1, Math.round(player.adp))}
                 </span>
               )}
             </li>
@@ -341,13 +373,15 @@ export function BeforeDraft(props: BeforeDraftProps): JSX.Element {
   const read = useDraftDay(props);
   if (read.waiting) {
     return (
-      <div class="ots-loading" data-loading>
+      <div class="ots-loading">
         <span class="ots-skel" aria-hidden="true">
           <i />
           <i />
           <i />
         </span>
-        <p role="status">Reading your draft…</p>
+        <p role="status" data-loading tabIndex={-1}>
+          Reading your draft…
+        </p>
       </div>
     );
   }
@@ -358,5 +392,71 @@ export function BeforeDraft(props: BeforeDraftProps): JSX.Element {
       {read.day === null || drafting ? null : <AroundPick {...props} day={read.day} />}
       {drafting ? null : <Todos {...props} day={read.day} />}
     </div>
+  );
+}
+
+const OPENS: Readonly<Record<string, { readonly heading: string; readonly then: string }>> = {
+  lineup: {
+    heading: "Your lineup opens after your draft",
+    then: "Then it shows who to start each week.",
+  },
+  waivers: {
+    heading: "Waivers open after your draft",
+    then: "Then they show who to pick up.",
+  },
+  trade: {
+    heading: "Trades open after your draft",
+    then: "Then you can check an offer before you send it.",
+  },
+};
+
+/** How far off the draft is, and its date on a line of its own when there is one. */
+function When(props: BeforeDraftProps & { readonly day: Dated | null }): JSX.Element {
+  const { day, state, platform } = props;
+  if (state.kind === "pre-draft" && day !== null) {
+    if (daysLeft(day, props.now()) !== null) {
+      return (
+        <>
+          {inWords(props, day)}
+          <br />
+          {dateLine(props, day)}
+        </>
+      );
+    }
+    const site = platform === "espn" ? "ESPN" : "Sleeper";
+    const none = day.facts.dateMs === null;
+    return <>{none ? `Your draft has no date on ${site} yet.` : dateLine(props, day)}</>;
+  }
+  return <>{inWords(props, day)}.</>;
+}
+
+function keptDay(props: BeforeDraftProps): Dated | null {
+  const id = props.platform === "espn" ? props.espnId : props.leagueId;
+  const facts = loadReady(props.storage).facts[`${props.platform}:${id}`];
+  return facts === undefined ? null : { facts };
+}
+
+/** Lineup, Waivers and Trades until the draft: when they open, and the way to the draft. */
+export function BeforeDraftTab(props: BeforeDraftProps): JSX.Element {
+  const { onOpenTab, tab } = props;
+  const read = useDraftDay(props);
+  // The date kept from the last read stands until this one is in.
+  const kept = keptDay(props);
+  const day = read.day ?? kept;
+  const opens = OPENS[tab] ?? { heading: "This page opens after your draft", then: "" };
+  const home =
+    onOpenTab === undefined
+      ? null
+      : { label: "Go to your draft", onClick: () => onOpenTab("week") };
+  return (
+    <Empty
+      heading={opens.heading}
+      headingId="otl-draft-title"
+      {...(home === null ? {} : { action: home })}
+    >
+      {read.waiting && day === null ? "Reading when your draft is…" : <When {...props} day={day} />}
+      <br />
+      {opens.then}
+    </Empty>
   );
 }

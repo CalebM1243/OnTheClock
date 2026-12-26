@@ -1,14 +1,18 @@
 /** What "Change" opens in the league row: the league's numbers, and the ways to fill them in
- * from a Sleeper or an ESPN league. Loaded on its own (league-form-later.ts). */
+ * from a Sleeper, an ESPN or a Yahoo league. Loaded on its own (league-form-later.ts). */
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
+import type { YahooLeagueListed } from "../core/api.gen";
 import { leagueIdFrom } from "../keepers/load";
+import { loadYahooLeagues } from "../league/load";
+import { useAccountProbe } from "./account-probe";
 import { loadKnownRead, type EspnKnown } from "./espn-known";
 import {
   applyEspn,
   KEY_WORDS,
   readSleeperInto,
+  readYahooInto,
   Said,
   savedUser,
   USERNAME,
@@ -30,6 +34,7 @@ import {
   type Scoring,
 } from "./league-setup";
 import type { Fix } from "./ready";
+import { isSleeperId } from "./sleeper-id";
 
 /** A number box that keeps what is typed: the value is taken over once what stands in the
  * box is a whole (or decimal) number in range, so typing "12" goes through "1" without
@@ -229,7 +234,7 @@ function SleeperFill(props: PartProps & { readonly onKeyNote: (on: boolean) => v
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        void fill();
+        if (!busy) void fill();
       }}
     >
       <label>
@@ -238,9 +243,13 @@ function SleeperFill(props: PartProps & { readonly onKeyNote: (on: boolean) => v
       </label>
       <label>
         Your Sleeper username
-        <input value={user} onInput={(e) => setUser(e.currentTarget.value)} autoComplete="off" />
+        <input
+          value={isSleeperId(user) ? "" : user}
+          onInput={(e) => setUser(e.currentTarget.value)}
+          autoComplete="off"
+        />
       </label>
-      <button type="submit" class="ot-btn" disabled={busy}>
+      <button type="submit" class="ot-btn" aria-disabled={busy}>
         {busy ? "Reading…" : "Fill in from Sleeper"}
       </button>
       <Said message={message} />
@@ -288,6 +297,51 @@ function EspnFill(
   );
 }
 
+/** "Fill in from Yahoo", for each league of a connected Yahoo account. Asked only of a
+ * server that has Yahoo on for this account, or for a league that is a Yahoo one already:
+ * while Yahoo is switched off nothing is asked and nothing shows. */
+function YahooFill(props: PartProps) {
+  const [leagues, setLeagues] = useState<readonly YahooLeagueListed[]>([]);
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+  const wanted = useAccountProbe()?.yahoo === true || props.setup.source.kind === "yahoo";
+  useEffect(() => {
+    if (!wanted) return undefined;
+    let live = true;
+    void loadYahooLeagues(props.fetch, props.serverUrl, props.token).then((got) => {
+      if (live && got.kind === "ok") setLeagues(got.leagues);
+    });
+    return () => {
+      live = false;
+    };
+  }, [wanted, props.fetch, props.serverUrl, props.token]);
+  if (leagues.length === 0) return null;
+  const fill = async (id: string): Promise<void> => {
+    setBusy(true);
+    setMessage("");
+    setMessage(await readYahooInto(props, props.set, id));
+    setBusy(false);
+  };
+  return (
+    <div class="ots-league-espn">
+      {leagues.map((league) => (
+        <button
+          type="button"
+          class="ot-btn"
+          key={league.leagueId}
+          aria-disabled={busy}
+          onClick={() => {
+            if (!busy) void fill(league.leagueId);
+          }}
+        >
+          {leagues.length === 1 ? "Fill in from Yahoo" : `Fill in from Yahoo: ${league.name}`}
+        </button>
+      ))}
+      <Said message={message} />
+    </div>
+  );
+}
+
 export function LeagueForm(props: PartProps): JSX.Element {
   const { setup, set } = props;
   const [sleeperKeyNote, setSleeperKeyNote] = useState(false);
@@ -307,7 +361,20 @@ export function LeagueForm(props: PartProps): JSX.Element {
       <div class="ots-league-fill" data-field="fill league">
         <strong class="ots-league-note">Fill in from a league</strong>
         <EspnFill {...props} quietKey={sleeperKeyNote} />
-        <SleeperFill {...props} onKeyNote={setSleeperKeyNote} />
+        {setup.source.kind === "yahoo" ? (
+          <>
+            <YahooFill {...props} />
+            <details>
+              <summary>Fill in from another site</summary>
+              <SleeperFill {...props} onKeyNote={setSleeperKeyNote} />
+            </details>
+          </>
+        ) : (
+          <>
+            <SleeperFill {...props} onKeyNote={setSleeperKeyNote} />
+            <YahooFill {...props} />
+          </>
+        )}
       </div>
     </>
   );

@@ -1,9 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 
 import { ESPN_CHOICE_KEY, loadChoice, loadPlatform, saveChoice } from "../src/league/load";
-import { pageLeague } from "../src/league/page-league";
+import { pageLeague, tabLeague } from "../src/league/page-league";
 import { rememberEspn, rememberPlatform, rememberSleeper } from "../src/site/league-link";
-import { clearSavedLeague } from "../src/site/saved-league";
+import { clearSavedLeague, TAB_LEAGUE_KEY } from "../src/site/saved-league";
 import { loadSetup, saveSetup } from "../src/site/league-setup";
 
 const A = { leagueId: "1180208371531350016", username: "me", name: "League A" };
@@ -110,5 +110,66 @@ describe("the League page open in two windows", () => {
     rememberPlatform(two, "espn");
     rememberSleeper(one, C);
     expect(store.getItem(ESPN_CHOICE_KEY)).toBe("4242");
+  });
+});
+
+describe("a reload of the League page with another league chosen in another window", () => {
+  beforeEach(() => sessionStorage.clear());
+
+  /** One tab: opens the page, and leaves it as a browser does. */
+  const open = (store: ReturnType<typeof browser>, reloaded: boolean) =>
+    tabLeague(window, store, () => reloaded);
+  const leave = () => window.dispatchEvent(new Event("pagehide"));
+
+  it("comes back to the league that was on screen, and leaves the saved one alone", () => {
+    const store = browser();
+    rememberSleeper(store, A);
+    open(store, false);
+    rememberSleeper(store, B);
+    rememberEspn(store, "4242");
+    rememberPlatform(store, "espn");
+    leave();
+    const again = open(store, true);
+    expect(loadPlatform(again)).toBe("sleeper");
+    expect(loadChoice(again)).toEqual(A);
+    expect(loadPlatform(store)).toBe("espn");
+    expect(loadChoice(store)).toEqual(B);
+  });
+
+  it("opens the saved league when it is opened, not reloaded", () => {
+    const store = browser();
+    rememberSleeper(store, A);
+    open(store, false);
+    rememberSleeper(store, B);
+    leave();
+    expect(loadChoice(open(store, false))).toEqual(B);
+    expect(sessionStorage.getItem(TAB_LEAGUE_KEY)).toBeNull();
+  });
+
+  it("does not bring back a league forgotten in another window", () => {
+    const store = browser();
+    rememberSleeper(store, A);
+    open(store, false);
+    clearSavedLeague(store);
+    leave();
+    expect(loadChoice(open(store, true))).toBeNull();
+  });
+
+  it("takes the league chosen elsewhere when this page had none", () => {
+    const store = browser();
+    open(store, false);
+    rememberSleeper(store, A);
+    leave();
+    expect(loadChoice(open(store, true))).toEqual(A);
+  });
+
+  it("keeps no note once the person signs out, and survives a damaged one", () => {
+    const store = browser();
+    rememberSleeper(store, A);
+    sessionStorage.setItem(TAB_LEAGUE_KEY, "{oops");
+    expect(loadChoice(open(store, true))).toEqual(A);
+    sessionStorage.setItem(TAB_LEAGUE_KEY, "{}");
+    clearSavedLeague(store);
+    expect(sessionStorage.getItem(TAB_LEAGUE_KEY)).toBeNull();
   });
 });

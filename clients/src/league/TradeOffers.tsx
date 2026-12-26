@@ -12,6 +12,7 @@ import type { JSX } from "preact";
 import { useCallback, useEffect, useState } from "preact/hooks";
 
 import type { OfferOut, OffersOut, Status } from "../core/api.gen";
+import { headingOnceKept } from "../site/AgainButton";
 import { More } from "./More";
 import { Figure, TeamRow, toneOf } from "./TeamRow";
 import { Swap, teamNumber } from "./TradePieces";
@@ -36,8 +37,9 @@ export interface OffersState {
   readonly problem: string | null;
   /** The ideas call brought the person's offers. */
   readonly seen: (offers: OffersOut) => void;
-  readonly mark: (entry: MarkEntry, status: Status) => void;
-  readonly undo: (id: string) => void;
+  /** Both say whether it was kept. */
+  readonly mark: (entry: MarkEntry, status: Status) => Promise<boolean>;
+  readonly undo: (id: string) => Promise<boolean>;
 }
 
 interface Env {
@@ -66,33 +68,45 @@ export function useOffers(env: Env, readFor: string | null): OffersState {
       live = false;
     };
   }, [fetch, serverUrl, token, platform, leagueId, readFor, version]);
-  const done = useCallback((r: { readonly kind: string }, message?: string): void => {
+  const done = useCallback((r: { readonly kind: string }, message?: string): boolean => {
     if (r.kind === "ok") {
       setProblem(null);
       setVersion((n) => n + 1);
     } else {
       setProblem(message ?? "That couldn't be saved. Try again.");
     }
+    return r.kind === "ok";
   }, []);
   return {
     offers,
     version,
     problem,
     seen: setOffers,
-    mark: (entry, status): void => {
-      void markTradeOffer(fetch, serverUrl, token, platform, leagueId, {
+    mark: (entry, status) =>
+      markTradeOffer(fetch, serverUrl, token, platform, leagueId, {
         ...entry,
         gives: [...entry.gives],
         gets: [...entry.gets],
         status,
-      }).then((r) => done(r, r.kind === "problem" ? r.message : undefined));
-    },
-    undo: (id): void => {
-      void undoTradeOffer(fetch, serverUrl, token, platform, leagueId, id).then((r) =>
+      }).then((r) => done(r, r.kind === "problem" ? r.message : undefined)),
+    undo: (id) =>
+      undoTradeOffer(fetch, serverUrl, token, platform, leagueId, id).then((r) =>
         done(r, r.kind === "problem" ? r.message : undefined),
-      );
-    },
+      ),
   };
+}
+
+/** A marked idea leaves the list, and its two buttons with it: the keyboard goes on from the
+ * heading of the ideas. */
+function markIdea(event: Event, kept: Promise<boolean>): void {
+  headingOnceKept(event.currentTarget as HTMLElement, kept);
+}
+
+/** In "Your offers" an answer or "Undo" takes its own button away. The list's heading stays,
+ * unless the last offer is taken back: then the page's does. */
+function markOffer(event: Event, kept: Promise<boolean>, last = false): void {
+  const button = event.currentTarget as HTMLElement;
+  headingOnceKept(button, kept, last ? null : button.closest(".otl-offers"));
 }
 
 /** "I offered this" and "Not interested" for one idea or analyzed trade. */
@@ -109,7 +123,7 @@ export function MarkButtons(props: {
         type="button"
         class="ot-btn"
         aria-label={`I offered this: ${what}`}
-        onClick={() => state.mark(entry, "offered")}
+        onClick={(event) => markIdea(event, state.mark(entry, "offered"))}
       >
         I offered this
       </button>
@@ -118,7 +132,7 @@ export function MarkButtons(props: {
         class="ot-btn"
         data-kind="quiet"
         aria-label={`Not interested: ${what}`}
-        onClick={() => state.mark(entry, "not_interested")}
+        onClick={(event) => markIdea(event, state.mark(entry, "not_interested"))}
       >
         Not interested
       </button>
@@ -169,7 +183,7 @@ export function OffersPanel(props: { readonly state: OffersState }): JSX.Element
       )}
       <ul class="otl-offer-list">
         {offers.offers.map((o) => (
-          <Offer key={o.id} offer={o} state={state} />
+          <Offer key={o.id} offer={o} state={state} only={offers.offers.length === 1} />
         ))}
       </ul>
       <More label="How offers are kept">
@@ -183,7 +197,12 @@ export function OffersPanel(props: { readonly state: OffersState }): JSX.Element
 }
 
 /** One marked trade: whom, how it stands, the two sides, and what can still be said. */
-function Offer(props: { readonly offer: OfferOut; readonly state: OffersState }): JSX.Element {
+function Offer(props: {
+  readonly offer: OfferOut;
+  readonly state: OffersState;
+  /** The only one in the list, which goes with it. */
+  readonly only: boolean;
+}): JSX.Element {
   const { offer: o, state } = props;
   return (
     <li>
@@ -192,9 +211,14 @@ function Offer(props: { readonly offer: OfferOut; readonly state: OffersState })
           team={teamNumber(o.teamId)}
           name={o.label}
           right={
-            <Figure tone={toneOf(o.yourWeekly)} under="a week planned">
-              {signed(o.yourWeekly)}
-            </Figure>
+            // The number kept with an offer that wasn't judged left a player out.
+            [...o.gives, ...o.gets].some((p) => p.unrated === true) ? (
+              <span class="otl-team-sub">Not judged</span>
+            ) : (
+              <Figure tone={toneOf(o.yourWeekly)} under="a week planned">
+                {signed(o.yourWeekly)}
+              </Figure>
+            )
           }
         >
           <span class="otl-team-sub">
@@ -206,15 +230,28 @@ function Offer(props: { readonly offer: OfferOut; readonly state: OffersState })
       <div class="otl-mark">
         {o.status === "offered" && (
           <>
-            <button type="button" class="ot-btn" onClick={() => state.mark(entryOf(o), "accepted")}>
+            <button
+              type="button"
+              class="ot-btn"
+              onClick={(event) => markOffer(event, state.mark(entryOf(o), "accepted"))}
+            >
               They accepted
             </button>
-            <button type="button" class="ot-btn" onClick={() => state.mark(entryOf(o), "refused")}>
+            <button
+              type="button"
+              class="ot-btn"
+              onClick={(event) => markOffer(event, state.mark(entryOf(o), "refused"))}
+            >
               They said no
             </button>
           </>
         )}
-        <button type="button" class="ot-btn" data-kind="quiet" onClick={() => state.undo(o.id)}>
+        <button
+          type="button"
+          class="ot-btn"
+          data-kind="quiet"
+          onClick={(event) => markOffer(event, state.undo(o.id), props.only)}
+        >
           Undo
         </button>
       </div>

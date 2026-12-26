@@ -88,6 +88,15 @@ class DatasetConfig:
 
 
 IDP_SLOTS = frozenset({RosterSlot.DL, RosterSlot.LB, RosterSlot.DB, RosterSlot.IDP_FLEX})
+
+
+def defender_spots(slots: Iterable[str]) -> int:
+    """How many starting spots take individual defenders (DL, LB, DB, IDP flex), counted
+    in a ``roster_positions`` list. A team defense (``DEF``) is not one of them."""
+    names = {slot.value for slot in IDP_SLOTS}
+    return sum(1 for slot in slots if slot in names)
+
+
 KNOWN_LEAGUE_TYPES = frozenset({0, 1, 2})
 """Sleeper's documented league types (redraft, keeper, dynasty)."""
 

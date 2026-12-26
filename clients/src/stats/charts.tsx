@@ -1,8 +1,7 @@
 /**
  * The stats page's charts: plain SVG drawn by Preact (no chart library, nothing the
- * page's strict CSP would refuse). Two series colors only, checked for color-blind
- * separation and contrast on the page's dark surface: ours (amber) and the comparison
- * (blue). Each mark carries a native tooltip (`<title>`), and every chart sits next to
+ * page's strict CSP would refuse). Ours is amber, what it is compared with is neutral,
+ * and our own numbers the other way round are pale amber. Each mark carries a native tooltip (`<title>`), and every chart sits next to
  * a table of the same numbers.
  *
  * A chart is drawn at the width it is shown at (one SVG unit = one CSS pixel), so text
@@ -13,7 +12,11 @@ import type { ComponentChildren, JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
 export const OURS = "var(--ot-series-1)";
-export const OTHER = "var(--ot-series-2)";
+/** What the advice is compared with (the real manager, the baseline): neutral. */
+export const OTHER = "var(--ot-text-2)";
+/** Our own numbers the other way round (without pick odds, flat limits): paler amber, still
+ * 3:1 on a card in light mode; its dots are hollow, so the shade alone never tells. */
+export const FADED = "color-mix(in srgb, var(--ot-series-1) 82%, var(--ot-surface))";
 const SURFACE = "var(--ot-surface)";
 const INK = "var(--ot-text)";
 const MUTED = "var(--ot-muted)";
@@ -23,8 +26,6 @@ export const DEFAULT_WIDTH = 640;
 export const STACK_BELOW = 520;
 const RIGHT_PAD = 64;
 const LEFT_PAD = 22;
-/** Room for the longest row name ("Sleeper 10×15 mock, slot 3"). */
-const LABEL_ROOM = 200;
 
 /** Where things go in a chart of a given width. */
 export interface Geometry {
@@ -40,7 +41,7 @@ export interface Geometry {
 export function geometry(width: number): Geometry {
   const w = Math.max(240, Math.round(width));
   const stacked = w < STACK_BELOW;
-  const plotLeft = stacked ? LEFT_PAD : LABEL_ROOM;
+  const plotLeft = stacked ? LEFT_PAD : Math.min(200, Math.round(w * 0.3));
   return {
     width: w,
     stacked,
@@ -221,7 +222,7 @@ function IntervalMark(props: {
 }): JSX.Element {
   const { g, row, y, format } = props;
   const [lo, hi] = props.range;
-  const color = row.series === "ours" ? OURS : OTHER;
+  const color = row.series === "ours" ? OURS : FADED;
   const rowH = ROW_H + g.labelRow;
   return (
     <g
@@ -260,9 +261,9 @@ function IntervalMark(props: {
       <circle
         cx={scaleX(g, row.value, lo, hi)}
         cy={y}
-        r={6}
-        fill={color}
-        stroke={SURFACE}
+        r={row.series === "ours" ? 6 : 4.5}
+        fill={row.series === "ours" ? color : SURFACE}
+        stroke={row.series === "ours" ? SURFACE : color}
         stroke-width={2}
       />
       <text
@@ -457,7 +458,12 @@ export function PairedBars(props: {
 
 /** The two series' names, each by its color (identity is never color alone: the
  * bars are in the same order everywhere and every value is labeled). */
-export function Legend(props: { readonly names: readonly [string, string] }): JSX.Element {
+export function Legend(props: {
+  readonly names: readonly [string, string];
+  /** The second series' color: pale amber for our own numbers again (the default, as
+   * `IntervalChart` draws them), `OTHER` for what the advice is compared with. */
+  readonly second?: string;
+}): JSX.Element {
   return (
     <div class="ots-legend">
       <span>
@@ -465,7 +471,12 @@ export function Legend(props: { readonly names: readonly [string, string] }): JS
         {props.names[0]}
       </span>
       <span>
-        <i style={`background:${OTHER}`} />
+        {/* Hollow like its dots, so the two shades never have to be told apart. */}
+        {props.second === undefined ? (
+          <i data-hollow style={`color:${FADED}`} />
+        ) : (
+          <i style={`background:${props.second}`} />
+        )}
         {props.names[1]}
       </span>
     </div>

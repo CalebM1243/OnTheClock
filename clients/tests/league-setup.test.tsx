@@ -60,6 +60,21 @@ describe("the saved setup", () => {
     expect(sheetSettings({ ...DEFAULT_SETUP, slot: 6 }).slot).toBe(6);
   });
 
+  it.each([
+    [true, 0, 200, 200],
+    [true, 1, 200, 199],
+    [true, 7, 200, 193],
+    [true, 7, 100, 93],
+    [false, 7, 200, 200],
+    // Too small to keep anything from: the server's own refusal stands.
+    [true, 7, 5, 5],
+  ])(
+    "keeps $1 a defender from an auction's money (%s, %i, $%i)",
+    (auction, defenders, budget, sent) => {
+      expect(sheetSettings({ ...DEFAULT_SETUP, auction, defenders, budget }).budget).toBe(sent);
+    },
+  );
+
   it("starts from ESPN's usual league when nothing was saved", () => {
     expect(loadSetup(new Memory())).toEqual(DEFAULT_SETUP);
     expect(describeSetup(DEFAULT_SETUP)).toBe("10 teams · PPR · 1 QB · snake");
@@ -923,7 +938,7 @@ describe("one setup for the prep pages", () => {
 
 describe("a Sleeper league's lineup read over a saved setup", () => {
   const L = {
-    teams: 12, lineup: "1qb", scoring: "ppr", bench: 6, flex: 2, tePremium: 0, kicker: false,
+    teams: 12, lineup: "1qb", scoring: "ppr", bench: 6, flex: 2, tePremium: 0, kicker: false, defenders: 0,
     draftType: "snake", slot: null, budget: 200, reversalRound: 0, maxKeepers: 2,
     slots: { QB: 1, RB: 2, WR: 3, TE: 1, FLEX: 1, WRRB_FLEX: 1, BN: 6 }, passTd: 6,
     draftDate: null, drafted: false,
@@ -1083,6 +1098,7 @@ describe("what the prep pages don't count of a Sleeper league", () => {
     slots: { QB: 1, RB: 2, WR: 2, TE: 1, FLEX: 1, K: 1, BN: 6 }, passTd: 4,
     draftDate: null, drafted: false,
     scoringLeftOut: [], catchPoints: null, leagueTeams: null, leagueBudget: null, formatName: "",
+    defenders: 0,
   }; // prettier-ignore
   const said = (change: Partial<LeagueFormat>): string =>
     sleeperFillNote({ ...PLAIN, ...change }).replace("Filled in from your Sleeper league.", "");

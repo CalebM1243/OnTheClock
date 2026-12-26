@@ -113,11 +113,12 @@ def test_a_refused_browser_sign_in_offers_another_try_and_a_missing_setup_does_n
     google: FakeGoogle,
 ) -> None:
     google.email = "stranger@example.com"
-    assert "Sign in again" in browser_sign_in(api, google).text
+    assert "Use another account" in browser_sign_in(api, google).text
     api.app.state.signin = None  # type: ignore[attr-defined]
     page = api.get("/auth/google/start")
     assert page.status_code == 404
     assert "Sign in again" not in page.text
+    assert "Use another account" not in page.text
 
 
 def test_only_the_operators_account_is_told_it_may_open_the_admin_page(

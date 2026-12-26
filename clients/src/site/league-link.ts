@@ -14,11 +14,12 @@ import {
   loadChoice,
   loadPlatform,
   saveChoice,
+  loadYahooChoice,
+  saveYahooChoice,
   savePlatform,
   type LeagueChoice,
   type Platform,
 } from "../league/load";
-import { chooseLinked, type DeepLink } from "../league/deep-link";
 import { loadSetup, saveSetup, type LeagueSetup, type Source } from "./league-setup";
 
 interface Store {
@@ -37,7 +38,17 @@ function attempt(run: () => void): void {
   }
 }
 
-const sameSource = (a: Source, b: Source): boolean =>
+/** The Sleeper username this browser was told, on the League page or a prep page, or null. */
+export function sleeperUserOf(store: Pick<Store, "getItem">): string | null {
+  try {
+    const user = loadChoice(store)?.username ?? store.getItem(SLEEPER_USER_KEY) ?? "";
+    return user.trim() === "" ? null : user.trim();
+  } catch {
+    return null;
+  }
+}
+
+export const sameSource = (a: Source, b: Source): boolean =>
   a.kind === b.kind && (a.kind === "typed" || (b.kind !== "typed" && a.id === b.id));
 
 /** The league the League page has chosen now, as a source (typed when there is none). */
@@ -49,6 +60,12 @@ export function leagueOnLeaguePage(store: Store): Source {
     const { leagueId: id, name } = choice;
     return name === undefined ? { kind: "sleeper", id } : { kind: "sleeper", id, name };
   }
+  if (platform === "yahoo") {
+    const choice = loadYahooChoice(store);
+    if (choice === null) return { kind: "typed" };
+    const { leagueId: id, name } = choice;
+    return name === undefined ? { kind: "yahoo", id } : { kind: "yahoo", id, name };
+  }
   const id = store.getItem(ESPN_CHOICE_KEY);
   return id !== null && /^\d{1,20}$/.test(id) ? { kind: "espn", id } : { kind: "typed" };
 }
@@ -57,8 +74,8 @@ export function leagueOnLeaguePage(store: Store): Source {
  * read from it, and the bar says so. */
 function namingLeague(setup: LeagueSetup, source: Source): LeagueSetup {
   if (sameSource(setup.source, source)) return setup;
-  // The old league's draft spot and order say nothing about this one.
-  return { ...setup, source, settingsRead: false, slot: 0, linear: false };
+  // The old league's draft spot, order and defender spots say nothing about this one.
+  return { ...setup, source, settingsRead: false, slot: 0, linear: false, defenders: 0 };
 }
 
 /** After a choice on the League page: the record names that league too. */
@@ -70,12 +87,6 @@ export function writeLeagueToSetup(store: Store): void {
     const next = namingLeague(setup, source);
     if (next !== setup) saveSetup(store, next);
   });
-}
-
-/** A league a tapped alert opened: chosen on the League page and in "Your league". */
-export function rememberLinked(store: Store, link: DeepLink): void {
-  chooseLinked(store, link);
-  writeLeagueToSetup(store);
 }
 
 /** A platform picked on the League page: kept there and in "Your league". */
@@ -105,6 +116,14 @@ export function loadSetupWithLeague(store: Store): LeagueSetup {
   return source.kind === "typed" ? setup : namingLeague(setup, source);
 }
 
+/** A Yahoo league for the League page. The one already chosen there keeps its name. */
+function sendYahoo(store: Store, leagueId: string, named: string | undefined): void {
+  const known = loadYahooChoice(store);
+  const name = named ?? (known?.leagueId === leagueId ? known.name : undefined) ?? "";
+  saveYahooChoice(store, { leagueId, name });
+  savePlatform(store, "yahoo");
+}
+
 /** After a league was filled in on a prep page: it is the League page's league too. */
 export function sendLeagueToLeaguePage(store: Store): void {
   attempt(() => {
@@ -112,6 +131,8 @@ export function sendLeagueToLeaguePage(store: Store): void {
     if (source.kind === "espn") {
       savePlatform(store, "espn");
       store.setItem(ESPN_CHOICE_KEY, source.id);
+    } else if (source.kind === "yahoo") {
+      sendYahoo(store, source.id, source.name);
     } else if (source.kind === "sleeper") {
       const known = loadChoice(store);
       // A league other than the known one was just filled in with the name typed then.
@@ -125,4 +146,27 @@ export function sendLeagueToLeaguePage(store: Store): void {
       }
     }
   });
+}
+
+/** Yahoo's name for the chosen league, which a second device is not told by the account: kept
+ * in this browser only, and in "Your league" where that names the same league. */
+export function nameYahoo(store: Store, leagueId: string, name: string): void {
+  attempt(() => {
+    const known = loadYahooChoice(store);
+    if (known?.leagueId !== leagueId || known.name === name) return;
+    saveYahooChoice(store, { leagueId, name });
+    const setup = loadSetup(store);
+    const { source } = setup;
+    if (source.kind === "yahoo" && source.id === leagueId)
+      saveSetup(store, { ...setup, source: { ...source, name } });
+  });
+}
+
+/** A Yahoo league chosen on the League page: kept there and in "Your league". */
+export function rememberYahoo(
+  store: Store,
+  league: { readonly leagueId: string; readonly name: string },
+): void {
+  saveYahooChoice(store, league);
+  writeLeagueToSetup(store);
 }

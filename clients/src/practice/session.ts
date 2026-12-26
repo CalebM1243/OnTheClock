@@ -1,0 +1,159 @@
+/** What the page around the panel needs from the panel's live channel (the whole board, the
+ * report, the bid it advises), "Finish for me", and the finished draft kept for later. */
+import { useCallback, useEffect, useState } from "preact/hooks";
+
+import type { DraftReport, DraftSnapshot } from "../core/api.gen";
+import type { DraftState } from "../core/state";
+import type { PanelView } from "../core/view";
+import type { TextStore } from "../dashboard/remembered";
+import { advisedPlayer } from "./Advised";
+import { useAlone, type Alone, type Top } from "./alone";
+import { advisedBid, type Mode } from "./Autopilot";
+import type { Sender } from "./Board";
+import type { PracticeState } from "./load";
+import {
+  freshLast,
+  loadLast,
+  loadPast,
+  pastOf,
+  rememberPast,
+  saveLast,
+  type PastDraft,
+} from "./past-list";
+
+export interface Told {
+  readonly snapshot: DraftSnapshot | null;
+  readonly report: DraftReport | null;
+  /** The server said why there is no report. */
+  readonly noReport: boolean;
+  /** The most the panel says to bid on the player up (0: let him go). */
+  readonly bid: number | null;
+  /** The panel's first choice for the person's turn in a snake draft. */
+  readonly top: Top | null;
+}
+
+const NOTHING: Told = { snapshot: null, report: null, noReport: false, bid: null, top: null };
+
+export interface Session {
+  readonly told: Told;
+  readonly tell: (told: Told) => void;
+  readonly auto: {
+    readonly on: boolean;
+    readonly mode: Mode | null;
+    readonly start: () => void;
+    /** In an auction: pass on this player, and on every one out of reach after him. */
+    readonly skip: () => void;
+    /** The sale it was started at. */
+    readonly from: number;
+    /** The sales between which "Skip ahead" last passed, once it stopped by itself. */
+    readonly skipped: { readonly from: number; readonly to: number } | null;
+    /** `why`: said to the person; null when they stopped it themselves. */
+    readonly stop: (why: string | null) => void;
+    /** Skipping ahead has reached a player (or a turn) for the person. */
+    readonly arrive: () => void;
+  };
+  readonly alone: Alone;
+  readonly past: readonly PastDraft[];
+  /** This draft as kept, once its report is in. */
+  readonly result: PastDraft | null;
+}
+
+/** Passes on what the panel's channel says, only when it changed (the panel draws again
+ * every second for its clock). */
+export function Tell(props: {
+  readonly view: PanelView;
+  readonly state: DraftState;
+  readonly draft: PracticeState;
+  readonly onTell: (told: Told) => void;
+}): null {
+  const { state, onTell } = props;
+  const snapshot = state.live?.snapshot ?? null;
+  const report = state.draftReport?.report ?? null;
+  const noReport = state.noDraftReport !== null;
+  const bid = advisedBid(props.view, props.draft);
+  const { picksMade, auction } = props.draft;
+  const boardPicks = snapshot?.picksMade ?? null;
+  const first = auction === null ? advisedPlayer(props.view, props.draft, boardPicks) : null;
+  const { playerId = null, name = "" } = first ?? {};
+  useEffect(() => {
+    const top = playerId === null ? null : { picksMade, playerId, name };
+    onTell({ snapshot, report, noReport, bid, top });
+  }, [onTell, snapshot, report, noReport, bid, playerId, name, picksMade]);
+  return null;
+}
+
+export function useSession(storage: TextStore, draft: PracticeState, sender: Sender): Session {
+  const [told, tell] = useState(NOTHING);
+  const [mode, setMode] = useState<Mode | null>(null);
+  const [started, setStarted] = useState(0);
+  const [skipped, setSkipped] = useState<Session["auto"]["skipped"]>(null);
+  const on = mode !== null;
+  const [past, setPast] = useState(() => loadPast(storage));
+  const { draftId, complete, byHand } = draft;
+  const { problem, setProblem } = sender;
+  useEffect(() => {
+    if (complete || problem !== null) setMode(null);
+  }, [complete, problem]);
+  // The next draft starts with nothing heard and nobody at the wheel.
+  useEffect(
+    () => () => {
+      tell(NOTHING);
+      setMode(null);
+    },
+    [draftId],
+  );
+  const alone = useAlone(storage, draft, told.top, on);
+  const mine = draft.mine.length;
+  const [from, setFrom] = useState(0);
+  useEffect(() => {
+    // Picks taken back can't leave more "picked for you" than there are players.
+    const before = mine < from ? loadLast(storage, draftId) : null;
+    if (before !== null && before.helped > mine) saveLast(storage, { ...before, helped: mine });
+    // Players that came while it ran were picked for the person.
+    if (on && mine > from) {
+      const last = loadLast(storage, draftId) ?? freshLast(draftId);
+      saveLast(storage, { ...last, helped: last.helped + mine - from });
+    }
+    setFrom(mine);
+  }, [mine, on]);
+  const { report } = told;
+  useEffect(() => {
+    if (!complete || byHand || report?.draftId !== draftId) return;
+    const own = report.teams.find((team) => team.managerId === draft.managerId);
+    if (own === undefined) return;
+    setPast(rememberPast(storage, pastOf(draft, own, loadLast(storage, draftId), Date.now())));
+  }, [report, complete, draftId]);
+  const stop = useCallback(
+    (why: string | null) => {
+      setMode(null);
+      if (why !== null) setProblem(why);
+    },
+    [setProblem],
+  );
+  const run = (next: Mode): void => {
+    setProblem(null);
+    setStarted(draft.picksMade);
+    setSkipped(null);
+    setMode(next);
+  };
+  return {
+    told,
+    tell,
+    auto: {
+      on,
+      mode,
+      from: started,
+      skipped,
+      start: () => run("finish"),
+      skip: () => run("skip"),
+      stop,
+      arrive: () => {
+        setMode(null);
+        setSkipped({ from: started, to: draft.picksMade });
+      },
+    },
+    alone,
+    past,
+    result: past.find((d) => d.draftId === draftId) ?? null,
+  };
+}

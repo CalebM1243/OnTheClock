@@ -27,7 +27,7 @@ depth is worth about nothing and a three-for-one isn't won by piling up bench pl
 * **Rookie picks.** The same three seasons for the rookies taken at each place of the
   2021-2024 rookie-draft ADP tables (about 50,000 rookie drafts), fitted with a sum of two
   decays. An unknown slot is the round's average. Picks a year or two away are not
-  discounted (no trade data to measure a discount on).
+  discounted (see "Real trades" below).
 
 Rebuild: `ontheclock dynasty trade-fit --adp <dynasty adp tables> --stats <stats folder>
 --games 2026=13 --out backend/src/ontheclock/dynasty/trade_chart.json`.
@@ -67,11 +67,34 @@ Tried and not kept: per-position multipliers on the player curve (1-3% lower hel
 error, unstable by season: RBs +84% one year); a power-law curve (worse than the
 exponential on held-out seasons).
 
+## Real trades
+
+Checked on 25 December 2026 on completed dynasty trades from May to August: 13,097 of 2025 and
+4,178 of 2026 on Sleeper, and 5,134 of 2019-2020 from the public SafeLeagues set. The measure and
+the pass rule were written down first. Players were placed by that month's startup drafts (by the
+season's for 2019-2020). The lead is how far one side is ahead on the chart, as a share of the
+bigger side, with its 95% range; 0 means the chart prices that kind of trade as managers do.
+
+| Kind of trade | 2025 | 2026 | 2019-2020 |
+|---|---|---|---|
+| One player for two or more pieces, 1QB | +2% [-2, +6] | -7% [-11, -2] | 0% [-5, +4] |
+| The same, superflex | -1% [-3, 0] | -7% [-10, -4] | -6% [-9, -3] |
+| Later seasons' picks for players, superflex | +17% [+14, +19] | +17% [+12, +23] | +19% [+11, +26] |
+| The same, 1QB | +5% [-2, +12] | +2% [-6, +11] | -3% [-13, +6] |
+| This season's picks for players, superflex | -21% [-25, -18] | +8% [+2, +13] | -20% [-28, -11] |
+| The same, 1QB | -26% [-33, -19] | -14% [-23, -4] | -20% [-34, -7] |
+
+* **Superflex managers pay about a sixth less for later seasons' picks than the chart says.** The
+  trade check says so when a superflex trade holds one. The values stay: in the 2019-2020 trades
+  the picks went on to score 85 points above replacement against 65 for the players (+20
+  [+3, +35]). That rests on two rookie classes and mostly on 2019.
+* **This season's picks follow the strength of the rookie class**, which a fixed curve can't. A
+  correction fitted on 2025 failed on 2026 and was dropped.
+* Only 18% to 26% of the 2025 and 2026 trades are "about even" on the chart, so a lead doesn't
+  mean the other manager would refuse.
+
 ## What is not validated
 
-* **Real trades.** The crawl holds drafts, not trades, so the chart has not been checked
-  against what real dynasty managers accept. Sleeper league transactions could give that
-  (a PC crawl job); not built.
 * Seasons past the third count nothing (for young players and picks alike).
 * League size: curves are for 12 teams; picks in other sizes are read by overall rookie
   place. Half/standard scoring uses the PPR curves.

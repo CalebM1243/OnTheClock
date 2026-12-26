@@ -6,12 +6,16 @@
  * Teams are display names only (never league ids or league names), so the shared text
  * carries nothing that identifies the league beyond what the person chooses to post.
  */
+import { plural } from "./plural";
 import type { TransactionCard } from "../core/api.gen";
 import { hasExtras } from "./insights";
+import type { Finish } from "./finish";
 
 /** Points a team's bench scored above what its starters did, summed over the season. */
 export interface BenchRegret {
   readonly team: string;
+  /** The team's number in the league. */
+  readonly teamNo?: number;
   readonly pointsLeft: number;
   /** Games lost that a better lineup would have won. */
   readonly winsCost: number;
@@ -20,8 +24,19 @@ export interface BenchRegret {
 /** A team's record against what its scores earn against every team every week. */
 export interface Luck {
   readonly team: string;
+  /** The team's number in the league. */
+  readonly teamNo?: number;
   readonly wins: number;
   readonly expectedWins: number;
+}
+
+/** A team's regular-season record and points. */
+export interface SeasonRecord {
+  readonly team: number;
+  readonly wins: number;
+  readonly losses: number;
+  readonly ties: number;
+  readonly pointsFor: number;
 }
 
 /** A draft pick's real points against what its draft slot usually returns. */
@@ -40,6 +55,9 @@ export interface RecapInput {
   readonly bench?: readonly BenchRegret[];
   readonly luck?: readonly Luck[];
   readonly draft?: readonly DraftPickResult[];
+  /** How the league ended, once it has. */
+  readonly finish?: Finish | null;
+  readonly records?: readonly SeasonRecord[];
   /** Display name for a team number in the transactions card. */
   readonly teamName?: (team: number) => string;
 }
@@ -54,7 +72,11 @@ export interface Award {
   /** The winner's number in the league, when known: it picks the disc's color. */
   readonly team?: number;
   readonly stat: string;
+  /** Small under the figure: what would make it too wide beside the name. */
+  readonly under?: string;
   readonly detail: string;
+  /** The person's own team: its disc wears the ring. */
+  readonly mine?: string;
 }
 
 const signed = (value: number, unit: string): string =>
@@ -91,8 +113,15 @@ function bestTrade(week: number | undefined, side: Side | undefined, name: Namer
     winner: name(side.team),
     team: side.team,
     stat: signed(side.gain, "pts"),
-    detail: `Week ${week}: got ${side.gets.join(", ") || "nothing"} for ${side.gives.join(", ") || "nothing"}.`,
+    detail: sentence(
+      `Week ${week}: got ${side.gets.join(", ") || "nothing"} for ${side.gives.join(", ") || "nothing"}`,
+    ),
   };
+}
+
+/** Ends with one full stop, also after a name that has its own ("Jr."). */
+function sentence(text: string): string {
+  return text.endsWith(".") ? text : `${text}.`;
 }
 
 function worstTrade(week: number | undefined, side: Side | undefined, name: Namer): Maybe {
@@ -104,7 +133,9 @@ function worstTrade(week: number | undefined, side: Side | undefined, name: Name
     winner: name(side.team),
     team: side.team,
     stat: signed(side.gain, "pts"),
-    detail: `Week ${week}: got ${side.gets.join(", ") || "nothing"} for ${side.gives.join(", ") || "nothing"}.`,
+    detail: sentence(
+      `Week ${week}: got ${side.gets.join(", ") || "nothing"} for ${side.gives.join(", ") || "nothing"}`,
+    ),
   };
 }
 
@@ -122,7 +153,7 @@ function pickupAward(card: TransactionCard, name: Namer): Maybe {
     winner: name(side.team),
     team: side.team,
     stat: signed(pick.swing, "pts"),
-    detail: `Week ${pick.week}: picked up ${side.gets.join(", ")}.`,
+    detail: sentence(`Week ${pick.week}: picked up ${side.gets.join(", ")}`),
   };
 }
 
@@ -138,7 +169,7 @@ function marketAwards(card: TransactionCard, name: Namer): Maybe[] {
           winner: name(market.team),
           team: market.team,
           stat: signed(market.total, "pts"),
-          detail: `${market.moves} moves, trades and pickups together.`,
+          detail: `${plural(market.moves, "move")}, trades and pickups together.`,
         }
       : undefined,
     busy !== undefined && busy.moves >= 3
@@ -148,10 +179,48 @@ function marketAwards(card: TransactionCard, name: Namer): Maybe[] {
           tone: "violet",
           winner: name(busy.team),
           team: busy.team,
-          stat: `${busy.moves} moves`,
-          detail: "Never met a roster they didn't want to change.",
+          stat: plural(busy.moves, "move"),
+          detail: "Changed their roster more than anyone.",
         }
       : undefined,
+  ];
+}
+
+/** The champion and your own finish, ahead of the awards. */
+function finishAwards(input: RecapInput, name: Namer): Maybe[] {
+  const { finish } = input;
+  if (!finish) return [];
+  const shown = (team: number): { stat: string; detail: string } => {
+    const r = input.records?.find((x) => x.team === team);
+    if (r === undefined) return { stat: "", detail: "" };
+    return {
+      stat: `${r.wins}-${r.losses}${r.ties > 0 ? `-${r.ties}` : ""}`,
+      detail: `${r.pointsFor.toFixed(1)} points in the regular season.`,
+    };
+  };
+  const { champion, mine } = finish;
+  return [
+    {
+      id: "champion",
+      title: "Champion",
+      tone: "gold",
+      winner: input.teamName ? name(champion.team) : champion.name,
+      team: champion.team,
+      // Your own title is one card, not two that say the same.
+      ...(mine?.team === champion.team ? { mine: name(champion.team) } : {}),
+      ...shown(champion.team),
+    },
+    mine === null || mine.team === champion.team
+      ? undefined
+      : {
+          id: "your-season",
+          title: "Your season",
+          tone: "blue",
+          winner: mine.state,
+          team: mine.team,
+          mine: name(mine.team),
+          ...shown(mine.team),
+        },
   ];
 }
 
@@ -160,9 +229,10 @@ function benchAward(bench: readonly BenchRegret[]): Maybe {
   if (worst === undefined || worst.pointsLeft <= 0) return undefined;
   return {
     id: "bench",
-    title: "Most points left on the bench",
+    title: "Most bench points wasted",
     tone: "red",
     winner: worst.team,
+    ...(worst.teamNo === undefined ? {} : { team: worst.teamNo }),
     stat: `${worst.pointsLeft.toFixed(1)} pts`,
     detail:
       worst.winsCost > 0 ? `Cost ${worst.winsCost} win${worst.winsCost === 1 ? "" : "s"}.` : "",
@@ -177,7 +247,9 @@ function luckAward(luck: readonly Luck[], sign: 1 | -1): Maybe {
     title: sign === 1 ? "Luckiest team" : "Unluckiest team",
     tone: sign === 1 ? "green" : "blue",
     winner: pick.team,
-    stat: `${pick.wins} wins, earned ${pick.expectedWins.toFixed(1)}`,
+    ...(pick.teamNo === undefined ? {} : { team: pick.teamNo }),
+    stat: plural(pick.wins, "win"),
+    under: `earned ${pick.expectedWins.toFixed(1)}`,
     detail:
       sign === 1
         ? "More wins than their scores earned."
@@ -204,6 +276,7 @@ export function buildAwards(input: RecapInput): Award[] {
   const name = input.teamName ?? ((team: number): string => `Team ${team}`);
   const card = input.transactions;
   const all: Maybe[] = [
+    ...finishAwards(input, name),
     ...(card === undefined ? [] : tradeAwards(card, name)),
     ...(card === undefined ? [] : [pickupAward(card, name)]),
     ...(card === undefined ? [] : marketAwards(card, name)),
@@ -216,10 +289,13 @@ export function buildAwards(input: RecapInput): Award[] {
   return all.filter((a): a is Award => a !== undefined);
 }
 
-/** The awards as plain text for pasting into a group chat. */
+/** The awards as plain text for pasting into a group chat. "Your season" would be anyone's
+ * there, so that line is under the team's name. */
 export function recapText(awards: readonly Award[]): string {
-  const lines = awards.map(
-    (a) => `${a.title}: ${a.winner} (${a.stat})${a.detail ? ` ${a.detail}` : ""}`,
-  );
+  const lines = awards.map((a) => {
+    const figure = [a.stat, a.under].filter(Boolean).join(", ");
+    const title = a.id === "your-season" ? (a.mine ?? a.title) : a.title;
+    return `${title}: ${a.winner}${figure ? ` (${figure})` : ""}${a.detail ? ` ${a.detail}` : ""}`;
+  });
   return ["Season recap", "", ...lines].join("\n");
 }

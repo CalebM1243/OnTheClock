@@ -6,7 +6,7 @@ import asyncio
 import json
 import random
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import replace
 from datetime import UTC, datetime
 from itertools import combinations
@@ -22,6 +22,7 @@ from ontheclock.api.waivers import get_espn_store_of
 from ontheclock.config import Settings
 from ontheclock.domain.enums import Position
 from ontheclock.main import create_app
+from ontheclock.waivers import guillotine_bids as bids
 from ontheclock.waivers.alerts import AlertAction, following
 from ontheclock.waivers.elimination import elimination_state, league_advice
 from ontheclock.waivers.espn import EspnWaiverSnapshot, SleeperStatus, espn_advice
@@ -33,7 +34,7 @@ from ontheclock.waivers.guillotine_bids import (
     horizon,
     simple_claims,
 )
-from ontheclock.waivers.live import LivePlayer
+from ontheclock.waivers.live import LiveAdvice, LivePlayer
 from ontheclock.waivers.matchup import GameLines, WeekLines
 from ontheclock.waivers.replay import SeatView, best_lineup, lineup_seats
 
@@ -212,6 +213,94 @@ def test_a_free_player_who_has_played_counts_from_next_week() -> None:
         ("901", 24.0, False),
         ("902", 7.5, False),
     ]
+
+
+LOCKED = {"100": 0, "101": 2, "102": 2, "103": 4, "104": 4}
+"""The person's QB, RBs and WRs, by ESPN's slot id; the TE (105) is still to play."""
+
+
+def _in_the_last_week(free: tuple[tuple[int, int, float], ...]) -> EspnWaiverSnapshot:
+    """The last week, once everyone in ``LOCKED`` has played."""
+    raw = _snapshot(free=free, finalScoringPeriod=16).model_dump(by_alias=True)
+    lineup = [{"playerId": int(p), "slotId": s, "locked": True} for p, s in LOCKED.items()]
+    raw["lineup"] = [*lineup, {"playerId": 105, "slotId": 6, "locked": False}]
+    return EspnWaiverSnapshot.model_validate(raw)
+
+
+Played = Callable[[EspnWaiverSnapshot], LiveAdvice]
+
+
+@pytest.fixture
+def played(monkeypatch: pytest.MonkeyPatch) -> Played:
+    """The page's advice once the games of everyone in ``LOCKED`` have started."""
+    clubs = {nfl_team(1 + int(p) % 30) for p in LOCKED}
+    monkeypatch.setattr(WeekLines, "started", lambda self, team, now: team in clubs)
+    read = datetime(2026, 12, 27, tzinfo=UTC)
+    return lambda snapshot: league_advice(snapshot, read, WeekLines(games={}, read_at=read), read)
+
+
+def test_nobody_is_claimed_for_a_slot_a_played_starter_holds(played: Played) -> None:
+    # The RB and the QB are better than the ones who played, whose slots are taken.
+    assert played(_in_the_last_week(((900, 2, 24.0), (901, 1, 30.0)))).moves == ()
+
+
+def test_a_slot_still_open_this_week_gets_a_claim(played: Played) -> None:
+    advice = played(_in_the_last_week(((900, 2, 24.0), (902, 4, 12.0))))
+    # Only the TE's slot is open: 12 points for 9.
+    assert [(m.add.player_id, round(m.gain, 2)) for m in advice.moves] == [("902", 3.0)]
+
+
+def test_a_taken_slot_is_open_again_next_week(played: Played) -> None:
+    raw = _in_the_last_week(((900, 2, 24.0),)).model_dump(by_alias=True)
+    snapshot = EspnWaiverSnapshot.model_validate(raw | {"finalScoringPeriod": 17})
+    (move,) = played(snapshot).moves
+    # The RB (24 for 12) helps in week 17 alone, where a player counts for 0.92 of his game.
+    assert (move.add.player_id, round(move.gain, 2)) == ("900", 11.04)
+
+
+@pytest.mark.parametrize(
+    ("free", "claims"),
+    [((902, 3, 14.5), []), ((900, 2, 20.0), [("900", "101")])],
+    ids=["a WR who helps next week only", "a better RB"],
+)
+def test_no_claim_whose_drop_costs_more_than_it_adds(
+    monkeypatch: pytest.MonkeyPatch, free: tuple[int, int, float], claims: list[tuple[str, str]]
+) -> None:
+    """Two weeks left, and all but the first RB (14 points) have played, the spare RB (3)
+    too: he is the only one free to go. The WR adds 2.5 points next week and costs 14 now
+    and 11 then. The RB (20 for 14) is worth it in both weeks."""
+    clubs = {nfl_team(1 + i % 30) for i in (100, 102, 103, 104, 105, 106)}
+    monkeypatch.setattr(WeekLines, "started", lambda self, team, now: team in clubs)
+    raw = _full_league().model_dump(by_alias=True)
+    players = [p for p in raw["players"] if p["id"] < 900]
+    slots = {100: 0, 101: 2, 102: 2, 103: 4, 104: 4, 105: 6}
+    lineup = [{"playerId": p, "slotId": s, "locked": p != 101} for p, s in slots.items()]
+    change = {"players": [*players, _player(*free)], "lineup": lineup, "finalScoringPeriod": 17}
+    snapshot = EspnWaiverSnapshot.model_validate(raw | change)
+    read = datetime(2026, 12, 27, tzinfo=UTC)
+    advice = league_advice(snapshot, read, WeekLines(games={}, read_at=read), read)
+    assert [(m.add.player_id, m.drop and m.drop.player_id) for m in advice.moves] == claims
+
+
+def test_few_free_players_are_looked_at_when_none_is_worth_his_drop(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    looks = 0
+
+    def never(*_: object) -> bool:
+        nonlocal looks
+        looks += 1
+        return False
+
+    monkeypatch.setattr(bids, "_worth_its_drop", never)
+    raw = _full_league().model_dump(by_alias=True)
+    players = [p for p in raw["players"] if p["id"] < 900]
+    free = [_player(1000 + i, 2, 24.0) for i in range(100)]
+    snapshot = EspnWaiverSnapshot.model_validate(raw | {"players": [*players, *free]})
+    state = elimination_state(snapshot)
+    assert state is not None
+    assert guillotine_bids(snapshot, state) == ()
+    assert looks == bids.MOST_LOOKED_AT
 
 
 def test_the_page_knows_which_games_have_kicked_off(monkeypatch: pytest.MonkeyPatch) -> None:

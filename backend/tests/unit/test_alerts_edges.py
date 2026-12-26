@@ -128,13 +128,13 @@ def test_nothing_is_written_for_a_league_no_longer_kept(
     assert rows(store, "sent") == 0
 
 
-def test_a_new_signing_key_forgets_everything(tmp_path: Path) -> None:
+def test_a_new_signing_key_for_a_lost_data_key_forgets_everything(tmp_path: Path) -> None:
     path = tmp_path / "a.sqlite3"
     with contextlib.closing(PushStore(path, key=DataKey("d" * 44))) as first:
         first.signing_key()
         _with_a_record(first)
     with contextlib.closing(PushStore(path, key=DataKey("e" * 44))) as second:
-        second.signing_key()
+        second.drop_unreadable()
         assert [rows(second, t) for t in ("devices", "leagues", "sent")] == [0, 0, 0]
 
 
@@ -164,7 +164,7 @@ def test_the_title_counts_to_the_earliest_kickoff(store: PushStore) -> None:  # 
     world.watch("1", Read(week(later, ["C"])))
     world.watch("2", Read(week([player("A", "BUF", 12.0, "Out"), fine()[1]], ["A"])))
     world.run_to(world.now)
-    assert [s["title"] for s in world.sent] == ["Kickoff at 1:00 PM ET @30"]
+    assert [s["title"] for s in world.sent] == ["Fix your lineup by 1:00 PM ET @30"]
 
 
 def test_the_same_line_in_two_leagues_is_said_once(store: PushStore) -> None:  # noqa: F811

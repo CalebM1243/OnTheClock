@@ -36,7 +36,7 @@ function answering(body: () => unknown, status = 200) {
   );
 }
 
-function show(read: ReadFeeds, store = new Store()) {
+function show(read: ReadFeeds, store = new Store(), leagueId: string | null = null) {
   const clients: ChannelOptions[] = [];
   const createClient = (options: ChannelOptions): ClientLike => {
     clients.push(options);
@@ -49,6 +49,7 @@ function show(read: ReadFeeds, store = new Store()) {
       storage={store}
       createClient={createClient}
       readFeeds={read}
+      leagueId={leagueId}
     />,
   );
   return { clients, store };
@@ -127,7 +128,7 @@ describe("the phone's list of ESPN drafts", () => {
     const read = answering(() => ({ feeds }));
     show(read);
     await pass(1000);
-    expect(screen.getByText(/Open your ESPN draft on your computer/)).toBeTruthy();
+    expect(screen.getByText(/In an ESPN league\? Your draft shows up here/)).toBeTruthy();
     visibility("hidden");
     await pass(LOOK_EVERY_MS * 4);
     expect(read).toHaveBeenCalledTimes(1);
@@ -138,6 +139,44 @@ describe("the phone's list of ESPN drafts", () => {
     expect(screen.getByRole("button", { name: /Work League/ })).toBeTruthy();
     await pass(LOOK_EVERY_MS);
     expect(read).toHaveBeenCalledTimes(3);
+  });
+
+  it("says nothing of ESPN to a person whose chosen league is on Sleeper (#1832)", async () => {
+    show(
+      answering(() => ({ feeds: [] })),
+      new Store(),
+      "1190000000000000101",
+    );
+    await pass(1000);
+    expect(screen.getByLabelText("Draft link or number")).toBeTruthy();
+    expect(screen.queryByText(/Open your ESPN draft on your computer/)).toBeNull();
+    expect(screen.queryByText(/Get the extension/)).toBeNull();
+    expect(document.querySelector(".otd-espn")).toBeNull();
+  });
+
+  it("still offers that person an ESPN draft that is live", async () => {
+    show(
+      answering(() => ({ feeds: [FEED] })),
+      new Store(),
+      "1190000000000000101",
+    );
+    await pass(1000);
+    expect(screen.getByText("Your ESPN draft is live. Follow it")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Work League/ })).toBeTruthy();
+  });
+
+  it("keeps the ESPN sentence for a person whose league is on ESPN", async () => {
+    const store = new Store();
+    store.setItem("ontheclock.league.platform.v1", "espn");
+    show(
+      answering(() => ({ feeds: [] })),
+      store,
+    );
+    await pass(1000);
+    const said = document.querySelector(".otd-espn")?.textContent;
+    expect(said).toMatch(/^Your ESPN draft shows up here once our Chrome extension/);
+    // Someone already on ESPN is not asked whether they are.
+    expect(said).not.toContain("In an ESPN league?");
   });
 
   it("stops after half an hour until asked", async () => {

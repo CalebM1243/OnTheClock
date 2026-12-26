@@ -5,7 +5,11 @@
  */
 import { kindIn, type Kind } from "../site/league-kind";
 import { ask, noAnswerProblem, unanswered } from "../core/ask";
+import { daysBetween } from "../core/days";
 import type { HostCheckable } from "../core/host-answer";
+import { siteDown, YAHOO_AGAIN, YAHOO_DOWN, YAHOO_FIRST } from "../site/problem-words";
+
+export { YAHOO_DOWN };
 import { BAD_ANSWER, NEEDS_HTTPS, UNREACHABLE, errorText } from "../core/words";
 import type {
   EspnLeagueKept,
@@ -13,8 +17,17 @@ import type {
   SleeperUserLeague,
   TransactionCard,
   WaiverAdvice,
+  YahooLeagueListed,
+  YahooSetupOut,
 } from "../core/api.gen";
-import { seasonOverOf, seasonOverSentence, startsOnceOf } from "./season-over";
+import { keepEspnLeagues } from "../site/espn-names";
+import { noMovesIn, playIn, type NoMoves, type Play } from "./play";
+import { beforeWeekOne, noMatchupsSentence, seasonOverOf, seasonOverSentence } from "./season-over";
+
+import { leagueIdFromInput, seenMark, validUsername, YAHOO_LEAGUE } from "./choice";
+import { advicePath, ESPN_LEAGUES, formatPath } from "./paths";
+
+export * from "./choice";
 
 export type LeagueFetch = (
   url: string,
@@ -57,7 +70,7 @@ export const LOAD_TIMEOUT_MS = 30_000;
 export const BEFORE_WEEK_ONE = "Your season starts with week 1. This page opens then.";
 
 /** What a page says of a league whose season Sleeper's state has moved past. */
-export const SEASON_OVER_TEXT = "This season is over. The look-back pages under More still work.";
+export const SEASON_OVER_TEXT = "This season is over. The pages under More still work.";
 
 /** The start of what the server says of a drafted league before week 1 when it knows the
  * day of the first game ("Your season starts with week 1. The first game is Thursday,
@@ -80,6 +93,11 @@ export interface NotReady {
   readonly mode: "over" | "waiting" | "again";
 }
 
+/** What a Sleeper league that hasn't drafted is told by Lineup, Waivers and Trades when the
+ * league's state didn't arrive in time to hide them (issue #1228): nothing to look again for. */
+export const NOT_DRAFTED_TEXT =
+  "This league hasn't drafted yet. Lineup and pickups start once it has.";
+
 /** A 409's words (its parsed JSON, read once): the calm sentence only when the server says
  * the season hasn't begun; the season-over sentences as they are; otherwise the server's
  * own words (an ESPN read a week behind), with a way to look again. */
@@ -93,25 +111,13 @@ export function notReady(json: unknown): NotReady {
   const said = text.trim().toLowerCase();
   if (said === "this league's season is over") return { message: SEASON_OVER_TEXT, mode: "over" };
   if (BEFORE_SEASON_DETAILS.has(said)) return { message: BEFORE_WEEK_ONE, mode: "waiting" };
+  if (said === "this league hasn't drafted yet")
+    return { message: NOT_DRAFTED_TEXT, mode: "waiting" };
   if (said.startsWith(WEEK_ONE_DATED)) return { message: text, mode: "waiting" };
   return { message: text, mode: "again" };
 }
 export const LOST_REQUEST = UNREACHABLE;
 export const TOO_MANY = "Too many tries from here. Wait a minute.";
-const LEAGUE_ID = /^\d{6,25}$/;
-const LEAGUE_IN_LINK = /\/leagues\/(\d{6,25})(?:[/?#]|$)/;
-const USERNAME = /^[A-Za-z0-9_]{1,40}$/;
-
-/** A Sleeper league id from a league link or the bare number; `null` otherwise. */
-export function leagueIdFromInput(input: string): string | null {
-  const text = input.trim();
-  if (LEAGUE_ID.test(text)) return text;
-  return LEAGUE_IN_LINK.exec(text)?.[1] ?? null;
-}
-
-export function validUsername(input: string): boolean {
-  return USERNAME.test(input.trim());
-}
 
 export type Answer = HostCheckable;
 
@@ -135,11 +141,32 @@ export async function request<R>(
     {},
     timeoutMs,
     async (answer, { secure, sent }): Promise<R | Failure> => {
-      const loaded = await read(answer, sent);
+      const loaded =
+        answer.status === CONNECT_YAHOO
+          ? connectYahoo(await answer.json().catch(() => null))
+          : answer.status === 503
+            ? await named(answer, sent, read)
+            : await read(answer, sent);
       return isNeedsKey(loaded) && !secure ? { kind: "problem", message: NEEDS_HTTPS } : loaded;
     },
   );
   return unanswered(got) ? noAnswerProblem(got) : got;
+}
+
+/** A 503 that was Sleeper's or ESPN's says so, in place of "Something went wrong on our
+ * side". A page's own words for it stay. */
+async function named<R>(
+  answer: Answer,
+  sent: string,
+  read: (answer: Answer, sentToken: string) => Promise<R | Failure>,
+): Promise<R | Failure> {
+  const json: unknown = await answer.json().catch(() => null); // once: a body reads only once
+  if (yahooIsDown(503, json)) return { kind: "problem", message: YAHOO_DOWN, retry: true };
+  const found = await read({ status: 503, json: () => Promise.resolve(json) }, sent);
+  const said = siteDown(503, (json as { detail?: unknown } | null)?.detail);
+  const failed = found as { kind?: string; message?: string };
+  if (said === null || failed.kind !== "problem" || failed.message !== errorText(503)) return found;
+  return { ...(found as object), message: said } as R | Failure;
 }
 
 /** A Sleeper league's advice, read by the server. Never throws. */
@@ -152,10 +179,7 @@ export function loadAdvice(
   timeoutMs = LOAD_TIMEOUT_MS,
   refresh = false,
 ): Promise<Loaded> {
-  const path =
-    `/api/v1/sleeper/leagues/${encodeURIComponent(leagueId)}/waivers` +
-    `?user=${encodeURIComponent(username.trim())}` +
-    (refresh ? "&refresh=true" : "");
+  const path = advicePath("sleeper", leagueId, username.trim()) + (refresh ? "&refresh=true" : "");
   return request(fetchFn, baseUrl, token, path, (a, t) => readAnswer(a, t, SLEEPER_404), timeoutMs);
 }
 
@@ -167,7 +191,7 @@ export function loadEspnAdvice(
   leagueId: string,
   timeoutMs = LOAD_TIMEOUT_MS,
 ): Promise<Loaded> {
-  const path = `/api/v1/espn/leagues/${encodeURIComponent(leagueId)}/waivers`;
+  const path = advicePath("espn", leagueId, null);
   const read = async (answer: Answer, sent: string): Promise<Loaded> => {
     if (answer.status !== 409) return readAnswer(answer, sent, ESPN_404);
     const over = await seasonOverOf(answer);
@@ -181,7 +205,7 @@ export function loadEspnAdvice(
 export type LoadedUserLeagues =
   { readonly kind: "ok"; readonly leagues: readonly SleeperUserLeague[] } | Failure;
 
-export const NO_SLEEPER_USER = "No Sleeper user by that name. Check the username.";
+export const NO_SLEEPER_USER = "No Sleeper user by that name. Your team's name won't work here.";
 export const SLEEPER_DOWN =
   "Sleeper isn't answering right now. Paste your league's link below, or try again in a minute.";
 
@@ -192,8 +216,13 @@ export function loadUserLeagues(
   token: string,
   username: string,
   timeoutMs = LOAD_TIMEOUT_MS,
+  /** Also last season's leagues that weren't renewed (`lastSeason`): for the league list
+   * only, since none of them is a league being played. */
+  withLast = false,
 ): Promise<LoadedUserLeagues> {
-  const path = `/api/v1/sleeper/users/${encodeURIComponent(username.trim())}/leagues`;
+  const path =
+    `/api/v1/sleeper/users/${encodeURIComponent(username.trim())}/leagues` +
+    (withLast ? "?last=true" : "");
   return request<LoadedUserLeagues>(
     fetchFn,
     baseUrl,
@@ -232,14 +261,13 @@ function isNeedsKey(value: unknown): boolean {
 
 const ESPN_SEEN_KEY = "ontheclock.league.espn.seen.v1";
 
-/** A short mark of an access key (not the key): the "seen" note belongs to one account,
- * so another account in the same browser never reads it. */
-function seenMark(token: string): string {
-  let hash = 5381;
-  for (let i = 0; i < token.length; i += 1) {
-    hash = ((hash * 33) ^ token.charCodeAt(i)) >>> 0;
-  }
-  return hash.toString(36);
+/** The league the list opened with while the site is open, for a browser that has not picked. */
+const shownFirst = new WeakMap<object, string | null>();
+
+/** The ESPN league the pages show, as far as this browser knows without asking. */
+export function espnLeagueNow(store: { getItem(key: string): string | null }): string | null {
+  const kept = store.getItem(ESPN_CHOICE_KEY);
+  return kept !== null && kept !== "" ? kept : (shownFirst.get(store) ?? null);
 }
 
 /** Note that ESPN leagues have been listed here for this account (issue #813): an empty
@@ -250,6 +278,15 @@ export function rememberEspnLeagues(
   token: string,
 ): void {
   if (result.kind !== "ok" || result.leagues.length === 0) return;
+  shownFirst.set(store, result.leagues[0]?.leagueId ?? null);
+  keepEspnLeagues(
+    store,
+    result.leagues.map((l) => ({
+      id: l.leagueId,
+      season: l.season,
+      ...(l.name ? { name: l.name } : {}),
+    })),
+  );
   try {
     store.setItem(ESPN_SEEN_KEY, seenMark(token));
   } catch {
@@ -271,21 +308,25 @@ export function espnLeagueWasKnown(
 }
 
 export const EXPIRED_VISIT =
-  "The last ESPN read has expired. Open your league on ESPN with the extension.";
+  "What we read from ESPN has expired. Open your league on ESPN with the extension.";
 /** What a 410 from the league pages says: a read was kept and has run out (issue #997). */
 export const ESPN_EXPIRED =
-  "The last ESPN read of this league has expired. Open the league on ESPN in a browser with " +
+  "What we read of this league has expired. Open the league on ESPN in a browser with " +
   "the Handcuff extension.";
 
 const WEEK_MS = 7 * 24 * 3600 * 1000;
 
 /** "Last read on ESPN 9 days ago. ..." for a read more than a week old (kept for weeks
- * because the league hasn't drafted, issue #997); "" for a newer one or an unreadable time. */
-export function oldReadText(readAt: string | null, now: number): string {
+ * because the league hasn't drafted, issue #997); "" for a newer one or an unreadable time.
+ * `ended`: the season of a finished league, where only the next season can be read (#1616). */
+export function oldReadText(readAt: string | null, now: number, ended?: number): string {
   if (readAt === null) return "";
   const at = Date.parse(readAt);
   if (Number.isNaN(at) || now - at <= WEEK_MS) return "";
-  const days = Math.floor((now - at) / (24 * 3600 * 1000));
+  if (ended !== undefined) {
+    return `Renewed for ${ended + 1}? Open the new season on ESPN on your computer, and it is here too.`;
+  }
+  const days = daysBetween(at, now);
   return `Last read on ESPN ${days} days ago. Open the league on your computer to refresh it.`;
 }
 
@@ -333,7 +374,7 @@ function readEspnLeagues(
     fetchFn,
     baseUrl,
     token,
-    "/api/v1/espn/leagues",
+    ESPN_LEAGUES,
     async (answer, sent) => {
       if (answer.status !== 200) return failure(answer.status, sent, ESPN_404);
       const body = await answer.json();
@@ -370,11 +411,21 @@ export async function loadEspnNames(
   return names;
 }
 
-/** What a Sleeper league says of itself: whether it is a guillotine one, and whether it keeps
+/** What a Sleeper league says of itself: how it is played, and whether it keeps
  * players. */
 export interface SleeperKind {
-  readonly guillotine: boolean;
+  readonly play: Play;
   readonly kind: Kind | null;
+  /** Starting spots that take individual defenders (0: none, or not said). */
+  readonly defenders: number;
+  /** Trades or pickups that are off and were never made this season. */
+  readonly noMoves: NoMoves;
+}
+
+/** The answer's count of defender spots. */
+function defendersIn(body: unknown): number {
+  const count = (body as { defenders?: unknown } | null)?.defenders;
+  return typeof count === "number" && count > 0 ? count : 0;
 }
 
 /** A Sleeper league's kind; `null` when the server can't say, so a page is never hidden on a
@@ -390,11 +441,17 @@ export async function loadSleeperKind(
     fetchFn,
     baseUrl,
     token,
-    `/api/v1/sleeper/leagues/${encodeURIComponent(leagueId)}/format`,
+    formatPath(leagueId),
     async (answer) => {
-      const body = (await answer.json()) as { guillotine?: unknown } | null;
+      const body: unknown = await answer.json();
       if (answer.status !== 200) return { kind: "ok", found: null };
-      return { kind: "ok", found: { guillotine: body?.guillotine === true, kind: kindIn(body) } };
+      const found = {
+        play: playIn(body),
+        kind: kindIn(body),
+        defenders: defendersIn(body),
+        noMoves: noMovesIn(body),
+      };
+      return { kind: "ok", found };
     },
     timeoutMs,
   );
@@ -419,8 +476,7 @@ export const ESPN_REOPEN =
   "your computer (with the Handcuff extension). Once the NFL regular season is over there " +
   "are no more moves to show.";
 export const ESPN_404 =
-  "No ESPN read of this league yet. Open the league on ESPN in a browser with the " +
-  "Handcuff extension.";
+  "We haven't read this league yet. Open it on ESPN in a browser with the " + "Handcuff extension.";
 
 /** Why the trades card has nothing for an ESPN league, and what to do. */
 export const ESPN_HISTORY_404 =
@@ -447,6 +503,20 @@ export function staleFrom(json: unknown): Failure {
   return { kind: "stale", message: said.message };
 }
 
+/** A look-back page's 409: calm before week 1 (issue #1403), else a problem saying `none`. */
+export async function lookBack409(
+  answer: { json(): Promise<unknown> },
+  none: string,
+): Promise<Failure> {
+  const json: unknown = await answer.json().catch(() => null);
+  const never = noMatchupsSentence(json);
+  if (never !== null) return { kind: "stale", message: never };
+  const said = beforeWeekOne(json, none);
+  return said === null
+    ? { kind: "problem", message: none }
+    : { kind: "stale", message: said, waiting: true };
+}
+
 export function failure(status: number, token: string, notFound: string): Failure {
   switch (status) {
     case 401:
@@ -454,7 +524,7 @@ export function failure(status: number, token: string, notFound: string): Failur
     case 404:
       return { kind: "problem", message: notFound };
     case 410:
-      return { kind: "problem", message: ESPN_EXPIRED };
+      return { kind: "stale", message: ESPN_EXPIRED };
     case 409:
       return { kind: "problem", message: notReady(null).message };
     case 429:
@@ -483,7 +553,7 @@ export function looksLikeAdvice(body: unknown): body is WaiverAdvice {
   );
 }
 
-/** "12 min old", "3 h old", or "" when unknown. `now` in ms. */
+/** "just now", "12 min old", "3 h old", or "" when unknown. `now` in ms. */
 /** What the page says about a news window the server reported ("" for none). */
 export function newsWindowText(window: string | null, refreshSeconds: number | null): string {
   if (window === null || refreshSeconds === null) return "";
@@ -509,6 +579,7 @@ export function ageText(when: string | null, now: number): string {
   const at = Date.parse(when);
   if (Number.isNaN(at)) return "";
   const minutes = Math.max(0, Math.round((now - at) / 60_000));
+  if (minutes === 0) return "just now";
   if (minutes < 60) return `${minutes} min old`;
   const hours = Math.round(minutes / 60);
   // "1483 h old" means nothing at a glance: past two days, count days.
@@ -556,13 +627,14 @@ export function saveChoice(
   store.setItem(SLEEPER_CHOICE_KEY, JSON.stringify(choice));
 }
 
-export type Platform = "sleeper" | "espn";
+export type Platform = "sleeper" | "espn" | "yahoo";
 /** The ESPN league picked last (the League and scouting pages share it). */
 export const ESPN_CHOICE_KEY = "ontheclock.league.espn.v1";
 export const PLATFORM_KEY = "ontheclock.league.platform.v1";
 
 export function loadPlatform(store: { getItem(key: string): string | null }): Platform {
-  return store.getItem(PLATFORM_KEY) === "espn" ? "espn" : "sleeper";
+  const kept = store.getItem(PLATFORM_KEY);
+  return kept === "espn" || kept === "yahoo" ? kept : "sleeper";
 }
 
 /** Whether this browser was ever told which site the league is on. */
@@ -580,6 +652,22 @@ export function savePlatform(
   store.setItem(PLATFORM_KEY, platform);
 }
 
+/** `?user=` for a Sleeper read that says which team is the person's. */
+export function mineQuery(platform: Platform, username: string | undefined): string {
+  return platform === "sleeper" && username !== undefined && validUsername(username)
+    ? `?user=${encodeURIComponent(username)}`
+    : "";
+}
+
+/** The Sleeper username this browser chose the league with, if it is this league. */
+export function usernameFor(
+  store: { getItem(key: string): string | null },
+  leagueId: string,
+): string | undefined {
+  const choice = loadChoice(store);
+  return choice?.leagueId === leagueId ? choice.username : undefined;
+}
+
 export type LoadedCard =
   { readonly kind: "ok"; readonly card: TransactionCard } | Exclude<Loaded, { kind: "ok" }>;
 
@@ -591,9 +679,11 @@ export function loadTransactions(
   token: string,
   platform: Platform,
   leagueId: string,
+  /** A Sleeper username: the answer then says which team is theirs (`mine`). */
+  username?: string,
   timeoutMs = LOAD_TIMEOUT_MS,
 ): Promise<LoadedCard> {
-  const path = `/api/v1/${platform}/leagues/${encodeURIComponent(leagueId)}/transactions`;
+  const path = `/api/v1/${platform}/leagues/${encodeURIComponent(leagueId)}/transactions${mineQuery(platform, username)}`;
   const notFound = platform === "sleeper" ? SLEEPER_404 : ESPN_HISTORY_404;
   return request<LoadedCard>(
     fetchFn,
@@ -601,11 +691,8 @@ export function loadTransactions(
     token,
     path,
     async (answer, sent) => {
-      if (answer.status === 409) {
-        const starts = await startsOnceOf(answer);
-        if (starts !== null) return { kind: "stale", message: starts, waiting: true };
-        return { kind: "problem", message: "No week of this league has been played yet." };
-      }
+      if (answer.status === 409)
+        return lookBack409(answer, "No week of this league has been played yet.");
       if (answer.status !== 200) return failure(answer.status, sent, notFound);
       const body = await answer.json();
       return looksLikeCard(body)
@@ -638,8 +725,9 @@ export function loadRivalries(
   platform: Platform,
   leagueId: string,
   timeoutMs = LOAD_TIMEOUT_MS,
+  username?: string,
 ): Promise<LoadedRivalries> {
-  const path = `/api/v1/${platform}/leagues/${encodeURIComponent(leagueId)}/rivalries`;
+  const path = `/api/v1/${platform}/leagues/${encodeURIComponent(leagueId)}/rivalries${mineQuery(platform, username)}`;
   const notFound = platform === "sleeper" ? SLEEPER_404 : ESPN_RIVALRIES_404;
   return request<LoadedRivalries>(
     fetchFn,
@@ -647,11 +735,8 @@ export function loadRivalries(
     token,
     path,
     async (answer, sent) => {
-      if (answer.status === 409) {
-        const starts = await startsOnceOf(answer);
-        if (starts !== null) return { kind: "stale", message: starts, waiting: true };
-        return { kind: "problem", message: "No game of this league has been played yet." };
-      }
+      if (answer.status === 409)
+        return lookBack409(answer, "No game of this league has been played yet.");
       if (answer.status !== 200) return failure(answer.status, sent, notFound);
       const body = await answer.json();
       return looksLikeRivalries(body)
@@ -678,4 +763,200 @@ export function looksLikeRivalries(body: unknown): body is RivalriesOut {
     typeof value.seasons === "number" &&
     typeof value.leftOut === "number"
   );
+}
+
+/** The status of a Yahoo page while the person's Yahoo account isn't connected, or no
+ * longer lets us read it (`backend/src/ontheclock/api/yahoo_season.py`). */
+export const CONNECT_YAHOO = 424;
+
+/** Its words: one of the two sentences the server has for it, never anything else. */
+export function connectYahoo(json: unknown): { kind: "problem"; message: string } {
+  const said = (json as { detail?: unknown } | null)?.detail;
+  return { kind: "problem", message: said === YAHOO_AGAIN ? YAHOO_AGAIN : YAHOO_FIRST };
+}
+
+/** Whether a 503 is Yahoo's doing: the server's sentence then starts with its name. */
+export function yahooIsDown(status: number, json: unknown): boolean {
+  const said = (json as { detail?: unknown } | null)?.detail;
+  return status === 503 && typeof said === "string" && said.startsWith("Yahoo ");
+}
+
+export const YAHOO_404 =
+  "That league wasn't found for your Yahoo account. Choose your league again.";
+
+/** What a page says when its league isn't there: `espn` differs from page to page. */
+export function notFoundText(platform: Platform, espn: string): string {
+  if (platform === "yahoo") return YAHOO_404;
+  return platform === "sleeper" ? SLEEPER_404 : espn;
+}
+
+/** A Yahoo league's advice, read by the server with the person's own Yahoo connection. */
+export function loadYahooAdvice(
+  fetchFn: LeagueFetch,
+  baseUrl: string,
+  token: string,
+  leagueId: string,
+  refresh = false,
+  timeoutMs = LOAD_TIMEOUT_MS,
+): Promise<Loaded> {
+  const path =
+    `/api/v1/yahoo/leagues/${encodeURIComponent(leagueId)}/waivers` +
+    (refresh ? "?refresh=true" : "");
+  return request(fetchFn, baseUrl, token, path, (a, t) => readAnswer(a, t, YAHOO_404), timeoutMs);
+}
+
+/** The advice of the league a tab shows, wherever that league is. */
+export function loadLeagueAdvice(
+  fetchFn: LeagueFetch,
+  baseUrl: string,
+  token: string,
+  league: {
+    readonly platform: Platform;
+    readonly leagueId: string;
+    readonly username: string | null;
+  },
+  refresh = false,
+): Promise<Loaded> {
+  const { platform, leagueId, username } = league;
+  if (platform === "yahoo") return loadYahooAdvice(fetchFn, baseUrl, token, leagueId, refresh);
+  return platform === "espn" || username === null
+    ? loadEspnAdvice(fetchFn, baseUrl, token, leagueId)
+    : loadAdvice(fetchFn, baseUrl, token, leagueId, username, LOAD_TIMEOUT_MS, refresh);
+}
+
+export type LoadedYahooLeagues =
+  { readonly kind: "ok"; readonly leagues: readonly YahooLeagueListed[] } | Failure;
+
+/** The football leagues of the connected Yahoo account. Never throws. */
+export function loadYahooLeagues(
+  fetchFn: LeagueFetch,
+  baseUrl: string,
+  token: string,
+  timeoutMs = LOAD_TIMEOUT_MS,
+): Promise<LoadedYahooLeagues> {
+  return request<LoadedYahooLeagues>(
+    fetchFn,
+    baseUrl,
+    token,
+    "/api/v1/yahoo/leagues",
+    async (answer, sent) => {
+      if (answer.status === 502 || answer.status === 503) {
+        return { kind: "problem", message: YAHOO_DOWN };
+      }
+      if (answer.status !== 200) return failure(answer.status, sent, YAHOO_OFF);
+      const body = await answer.json();
+      return Array.isArray(body) && body.every(looksLikeYahooLeague)
+        ? { kind: "ok", leagues: body }
+        : { kind: "problem", message: UNEXPECTED };
+    },
+    timeoutMs,
+  );
+}
+
+export type LoadedYahooSetup = { readonly kind: "ok"; readonly setup: YahooSetupOut } | Failure;
+
+/** A Yahoo league's facts for the draft prep pages. Never throws. */
+export function loadYahooSetup(
+  fetchFn: LeagueFetch,
+  baseUrl: string,
+  token: string,
+  leagueId: string,
+  timeoutMs = LOAD_TIMEOUT_MS,
+): Promise<LoadedYahooSetup> {
+  return request<LoadedYahooSetup>(
+    fetchFn,
+    baseUrl,
+    token,
+    `/api/v1/yahoo/leagues/${encodeURIComponent(leagueId)}/setup`,
+    async (answer, sent) => {
+      if (answer.status === CONNECT_YAHOO) {
+        return connectYahoo(await answer.json().catch(() => null));
+      }
+      if (answer.status === 502 || answer.status === 503) {
+        return { kind: "problem", message: YAHOO_DOWN };
+      }
+      if (answer.status !== 200) return failure(answer.status, sent, YAHOO_404);
+      const body = (await answer.json()) as Partial<YahooSetupOut> | null;
+      return typeof body?.league?.teams === "number" && Array.isArray(body.unread)
+        ? { kind: "ok", setup: body as YahooSetupOut }
+        : { kind: "problem", message: UNEXPECTED };
+    },
+    timeoutMs,
+  );
+}
+
+/** What our numbers leave out of a Yahoo league. */
+export interface YahooNotes {
+  /** The league's name, for a device that was only told its number. "" when not said. */
+  readonly name: string;
+  /** Rostered players nobody we know matches, by Yahoo's name for them. */
+  readonly unmatched: readonly string[];
+  /** How many of its scoring rules our numbers don't have. */
+  readonly scoringNotRead: number;
+}
+
+/** `null` when the server can't say. Never throws. */
+export async function loadYahooNotes(
+  fetchFn: LeagueFetch,
+  baseUrl: string,
+  token: string,
+  leagueId: string,
+  timeoutMs = LOAD_TIMEOUT_MS,
+): Promise<YahooNotes | null> {
+  const got = await request<{ kind: "ok"; notes: YahooNotes | null }>(
+    fetchFn,
+    baseUrl,
+    token,
+    `/api/v1/yahoo/leagues/${encodeURIComponent(leagueId)}/format`,
+    async (answer) => {
+      if (answer.status !== 200) return { kind: "ok", notes: null };
+      const body = (await answer.json()) as Record<string, unknown> | null;
+      const names = Array.isArray(body?.unmatched) ? body.unmatched : [];
+      const rules = body?.scoringNotRead;
+      return {
+        kind: "ok",
+        notes: {
+          name: typeof body?.name === "string" ? body.name.trim() : "",
+          unmatched: names.filter((name): name is string => typeof name === "string"),
+          scoringNotRead: typeof rules === "number" && rules > 0 ? rules : 0,
+        },
+      };
+    },
+    timeoutMs,
+  );
+  return got.kind === "ok" ? got.notes : null;
+}
+
+export const YAHOO_OFF = "Yahoo leagues aren't available here yet.";
+
+function looksLikeYahooLeague(value: unknown): value is YahooLeagueListed {
+  if (typeof value !== "object" || value === null) return false;
+  const league = value as Record<string, unknown>;
+  return (
+    typeof league.leagueId === "string" &&
+    YAHOO_LEAGUE.test(league.leagueId) &&
+    typeof league.name === "string"
+  );
+}
+
+/** Whether the account behind an access key may use Yahoo leagues. Someone signed in with
+ * Google is told by the page's one account check instead (`site/account-probe.ts`). */
+export async function yahooForKey(
+  fetchFn: LeagueFetch,
+  baseUrl: string,
+  token: string,
+): Promise<boolean> {
+  const got = await request<{ kind: "ok"; on: boolean }>(
+    fetchFn,
+    baseUrl,
+    token,
+    "/api/v1/yahoo/account",
+    async (answer) => {
+      const body =
+        answer.status === 200 ? ((await answer.json()) as { available?: unknown }) : null;
+      return { kind: "ok", on: body?.available === true };
+    },
+    LOAD_TIMEOUT_MS,
+  );
+  return got.kind === "ok" && got.on;
 }

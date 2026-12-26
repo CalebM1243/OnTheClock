@@ -36,6 +36,7 @@ from ontheclock.adapters.sleeper.schemas import (
 )
 from ontheclock.domain.enums import DynastyDraftKind, RosterSlot
 from ontheclock.domain.models import DomainModel, dynasty_draft_kind
+from ontheclock.prediction.dataset import defender_spots
 from ontheclock.recommend.keepers import MAX_KEEPERS
 from ontheclock.sanity.leagues import MAX_TEAMS
 
@@ -98,6 +99,8 @@ class LeagueFormat(DomainModel):
     D/ST has its own count. Positions the pages don't hold (defenders) are left out."""
     pass_td: float | None = None
     """Points for a passing touchdown (``None``: Sleeper didn't say)."""
+    defenders: int = 0
+    """Starting spots for individual defenders (DL, LB, DB, IDP flex); we don't rate them."""
     draft_type: Kind
     reversal_round: int = 0
     slot: int | None = None
@@ -257,6 +260,7 @@ def format_of(
         kicker=kicker,
         slots=slots_of(league.roster_positions),
         pass_td=pass_td_of(league.scoring_settings),
+        defenders=min(defender_spots(league.roster_positions), 20),
         draft_type=draft_type,
         reversal_round=reversal,
         slot=slot if slot is not None and 1 <= slot <= teams else None,

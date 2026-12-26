@@ -48,7 +48,7 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     player_pictures: bool = True
     """``ONTHECLOCK_PLAYER_PICTURES=off`` takes the player pictures and team logos out of the
-    pages: the content policy stops allowing the two image servers, so no picture is
+    pages: the content policy stops allowing the image servers, so no picture is
     requested and every player shows his letters on his team's color."""
     sleeper_base_url: str = "https://api.sleeper.app/v1"
     sleeper_timeout_seconds: float = 10.0
@@ -63,6 +63,9 @@ class Settings(BaseSettings):
     """Wait before the first retry of a failed Sleeper call; it doubles per retry."""
     sleeper_max_wait_seconds: float = Field(default=5.0, ge=0)
     """A Sleeper call that would wait longer than this for its turn fails instead."""
+    sleeper_page_wait_seconds: float = Field(default=8.0, ge=0, le=12)
+    """How long a League page's first Sleeper call waits for its turn before the page is
+    refused; once it has been given one, its other calls wait up to twice this."""
     sleeper_share_reads: bool = True
     """The season pages and alerts keep Sleeper's answers for a few seconds and share
     them (``adapters/sleeper/shared.py``). Off: every page asks Sleeper itself (the load
@@ -118,6 +121,9 @@ class Settings(BaseSettings):
     Waivers or Lineup page would (this and next week's projections, the season's, this
     season's weekly stats, the schedule, ESPN's week), so the first page after a deploy
     doesn't wait for them. Off: the first page reads them itself."""
+    usage_counts: bool = True
+    """Note which parts of the app each account used on which day, for totals only
+    (:mod:`ontheclock.usage`; needs ``accounts_db``). Off: nothing new is noted."""
     espn_waiver_form: bool = True
     """ESPN waiver pages: corrected kicker and defense values from Sleeper's weekly stats,
     and the lower claim floor (docs/WAIVERS.md, "ESPN leagues"). Off: ESPN's own numbers
@@ -149,9 +155,9 @@ class Settings(BaseSettings):
     draft takes a place when someone following it first asks for advice and keeps it
     until it ends (through reloads and restarts); a draft that finds none keeps its
     board, is told "Busy right now" and asks again every 30 s, so the drafts that have
-    a place stay fast. 0: no limit. Auctions need no place. Not set: 20 for each
-    advice worker (the CPUs advice runs on), at most 60: what docs/CAPACITY.md
-    measured with advice in about a second."""
+    a place stay fast. 0: no limit. Auctions need no place. Not set: 100 for each
+    advice worker (the CPUs advice runs on), at most 300: half of what docs/CAPACITY.md
+    measured with the person on the clock advised in about two seconds."""
     planner_seconds: float = Field(default=12.0, ge=0, le=30)
     """``ONTHECLOCK_PLANNER_SECONDS``: how long the whole-draft planner may take to
     reorder the advice for a pick on the clock (snake redrafts). 0 turns it off."""
@@ -185,6 +191,20 @@ class Settings(BaseSettings):
     """Dollars all checks on one day (UTC) may cost at most."""
     live_news_month_cap: Decimal = Field(default=Decimal("20"), ge=0, le=500)
     """Dollars all checks in one month (UTC) may cost at most."""
+    story_ai: bool = False
+    """Claude's version of the weekly recap (docs/STORY.md). **When on, this costs
+    money**, on the Anthropic account of ``ANTHROPIC_API_KEY``. Off by default; it stays
+    off without ``story_dir``, a key and a price list under 45 days old."""
+    story_dir: Path | None = None
+    """Where the written recaps and their spend (``spend.json``) are kept."""
+    story_model: str = "claude-haiku-5-5"
+    """``ontheclock story try`` writes the same weeks with each model to choose by."""
+    story_week_cap: Decimal = Field(default=Decimal("0.50"), ge=0, le=5)
+    """Dollars one league's week may cost, both styles together. A request is only
+    sent when its ceiling fits, so a dearer model needs a higher cap."""
+    story_account_day_cap: Decimal = Field(default=Decimal("1"), ge=0, le=50)
+    story_day_cap: Decimal = Field(default=Decimal("3"), ge=0, le=50)
+    story_month_cap: Decimal = Field(default=Decimal("20"), ge=0, le=500)
     channel_connections: int = Field(default=300, ge=1, le=10_000)
     """Live channels (websockets) open at once, all clients together."""
     channel_connections_per_client: int = Field(default=20, ge=1, le=1000)
@@ -257,6 +277,10 @@ class Settings(BaseSettings):
     """Where the server keeps a copy of Sleeper's season projections and player list, on
     the volume, so a restart while Sleeper is down still has them. The image's
     entrypoint sets it to ``/data/kept``. Not set: nothing is kept."""
+    try_draft_pack: bool = False
+    """Make the saved answers of the try-draft (:mod:`ontheclock.trydraft`) now and then,
+    in quiet time. Needs ``kept_dir``, pick models and advice. Off until the routes
+    that show them are live."""
     own_week_dir: Path | None = None
     """Where the server keeps the public files behind the stand-in for Sleeper's weekly
     numbers, and the preseason ranks, which are for the owner's personal use (about
@@ -306,10 +330,25 @@ class Settings(BaseSettings):
     where Google sends people back after sign-in, and the only origin whose pages may
     use a sign-in cookie. Not set: ``https://`` + Railway's ``RAILWAY_PUBLIC_DOMAIN``
     if there is one (see :attr:`public_origin`)."""
+    search_listing: bool = False
+    """Let search engines list the public pages (:mod:`ontheclock.api.search`). Off, every
+    answer says "noindex" and nothing is listed. On, only the pages a stranger can read are,
+    and only under ``public_url``, which must then be set (:attr:`search_problem`)."""
     google_client_id: str | None = None
     """The Google OAuth client's id (Google Cloud console, "Credentials"). With
     ``google_client_secret`` and ``accounts_db`` it turns on Sign in with Google."""
     google_client_secret: SecretStr | None = None
+    yahoo_client_id: str | None = None
+    """The Yahoo developer app's client id (docs/YAHOO_SEASON.md). With
+    ``yahoo_client_secret``, ``accounts_db``, ``data_key`` and a public address people can
+    connect their Yahoo leagues, once the ``yahoo_leagues`` feature is on."""
+    yahoo_client_secret: SecretStr | None = None
+    yahoo_api_url: str = "https://fantasysports.yahooapis.com/fantasy/v2"
+    yahoo_login_url: str = "https://api.login.yahoo.com"
+    """Both only ever differ in tests, where a made-up Yahoo answers."""
+    yahoo_calls_per_minute: float = Field(default=60, gt=0, le=600)
+    """Every call to Yahoo's Fantasy API this process makes, all users together. Yahoo
+    doesn't say how many it allows; it answers HTTP 999 past that."""
     signup: Literal["invite", "open"] = "invite"
     """Who may make an account by signing in with Google. ``invite`` (the default): only
     the operator's emails and the invite list. ``open``: anyone with a Google account,
@@ -320,6 +359,10 @@ class Settings(BaseSettings):
     """Accounts after which an open sign-up says the server is full."""
     new_accounts_per_day: int = Field(default=50, ge=1, le=MAX_ACCOUNTS_LIMIT)
     """New accounts an open sign-up makes per UTC day."""
+    forget_after_days: int = Field(default=0, ge=0, le=3650)
+    """Remove accounts the open sign-up made that nothing has used for this many days
+    (:mod:`ontheclock.unused_accounts`, docs/DEPLOY.md). 0, the default: never. At least
+    300; 400 is suggested, so that someone who plays every season is never removed."""
     league_copies_total_mb: int | None = Field(default=None, ge=1, le=100_000)
     """The most the saved ESPN league pages (``espn_leagues.sqlite3``) hold in all, in MB.
     Not set: 50, or 20 on a volume of 1 GB or less (:attr:`small_volume`). One account
@@ -412,6 +455,7 @@ class Settings(BaseSettings):
         "models_token",
         "status_token",
         "google_client_secret",
+        "yahoo_client_secret",
         "import_salt",
         mode="before",
     )
@@ -507,6 +551,13 @@ class Settings(BaseSettings):
             raise ValueError("ONTHECLOCK_CONNECTOR must be 'off' or 'owner'")
         return text
 
+    @field_validator("forget_after_days")
+    @classmethod
+    def _long_enough_to_forget(cls, value: int) -> int:
+        if value and value < 300:
+            raise ValueError("ONTHECLOCK_FORGET_AFTER_DAYS must be 0 (never) or at least 300")
+        return value
+
     @field_validator("features", mode="before")
     @classmethod
     def _feature_levels_are_allowed(cls, value: object) -> object:
@@ -514,7 +565,7 @@ class Settings(BaseSettings):
         parse_levels(text)  # raises FeatureSettingError (a ValueError) with the reason
         return text
 
-    @field_validator("google_client_id", "public_url", mode="before")
+    @field_validator("google_client_id", "yahoo_client_id", "public_url", mode="before")
     @classmethod
     def _blank_is_none(cls, value: object) -> object:
         if isinstance(value, str):
@@ -565,6 +616,20 @@ class Settings(BaseSettings):
             return "set ONTHECLOCK_GOOGLE_CLIENT_ID and ONTHECLOCK_GOOGLE_CLIENT_SECRET"
         if self.accounts_db is None:
             return "set ONTHECLOCK_ACCOUNTS_DB"
+        if self.public_origin is None:
+            return "set ONTHECLOCK_PUBLIC_URL to this server's https:// address"
+        return None
+
+    @property
+    def yahoo_problem(self) -> str | None:
+        """Why nobody can connect a Yahoo account, or ``None`` when they can (once the
+        ``yahoo_leagues`` feature is on for them)."""
+        if self.yahoo_client_id is None or self.yahoo_client_secret is None:
+            return "set ONTHECLOCK_YAHOO_CLIENT_ID and ONTHECLOCK_YAHOO_CLIENT_SECRET"
+        if self.accounts_db is None:
+            return "set ONTHECLOCK_ACCOUNTS_DB"
+        if self.data_key is None:
+            return "set ONTHECLOCK_DATA_KEY (a Yahoo sign-in is only kept encrypted)"
         if self.public_origin is None:
             return "set ONTHECLOCK_PUBLIC_URL to this server's https:// address"
         return None
@@ -637,6 +702,25 @@ class Settings(BaseSettings):
                 "ONTHECLOCK_ADVICE_CONSENSUS=all can't be used with ONTHECLOCK_SIGNUP=open: "
                 "on an open server the expert ranks stay with the operator. Use "
                 "ONTHECLOCK_ADVICE_CONSENSUS=owner (only the operator's drafts use them) or off"
+            )
+        return None
+
+    @property
+    def search_problem(self) -> str | None:
+        """Why search engines can't be let in, if they can't: a listed address is hard to
+        take back, so it must be the site's own, not the host's."""
+        if not self.search_listing:
+            return None
+        origin = self.public_origin
+        if self.public_url is None or origin is None or not origin.startswith("https://"):
+            return (
+                "ONTHECLOCK_SEARCH_LISTING=true needs ONTHECLOCK_PUBLIC_URL set to the "
+                "site's own https:// address: that is the address search engines will list"
+            )
+        if origin.endswith(".railway.app"):
+            return (
+                "ONTHECLOCK_SEARCH_LISTING=true can't be used with a railway.app address: "
+                "set ONTHECLOCK_PUBLIC_URL to the site's own domain first"
             )
         return None
 

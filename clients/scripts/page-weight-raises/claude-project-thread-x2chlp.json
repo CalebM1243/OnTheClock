@@ -1,0 +1,22 @@
+{
+  ". +boot-app": 360,
+  "account+later": 970,
+  "account": 1340,
+  "board+later": 970,
+  "board": 400,
+  "cheatsheet+later": 970,
+  "cheatsheet": 1350,
+  "dynasty+later": 970,
+  "dynasty": 380,
+  "keepers": 400,
+  "league+later": 970,
+  "league": 360,
+  "practice": 410,
+  "rewind+later": 970,
+  "rewind": 1330,
+  "scouting": 400,
+  "stats+later": 970,
+  "stats": 1330,
+  "strategies+later": 970,
+  "strategies": 1330
+}

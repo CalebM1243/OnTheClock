@@ -274,6 +274,17 @@ async function main() {
         await panel.click('[role="tab"]', { text: "Opponents" });
         await panel.see("Team 1");
         check(true, "the three views show");
+        // The headings' font comes from the extension's own files, through the worker: the
+        // page's rules about where fonts may come from do not matter.
+        const fonts = await page.evaluate(() =>
+            [...document.fonts]
+                .filter((face) => /Barlow Condensed/.test(face.family))
+                .map((face) => `${face.weight} ${face.status}`),
+        );
+        check(
+            JSON.stringify(fonts) === JSON.stringify(["600 loaded", "700 loaded"]),
+            `the panel's headline font is there (${fonts})`,
+        );
 
         // The player finder: what is typed into it stays in the panel. The page's own
         // listeners (Sleeper has keyboard shortcuts) hear no key at all.

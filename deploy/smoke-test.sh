@@ -59,7 +59,7 @@ echo "--- the dashboard is served with its own policy"
 page_headers="$(curl -sSI -m 5 "$base/app/")"
 grep -qi "^content-security-policy: default-src 'none'; script-src 'self'" <<<"$page_headers" \
     || fail "the dashboard's CSP is missing"
-script="$(curl -sS -m 5 "$base/app/" | grep -o 'assets/[^"]*\.js' | head -1)"
+script="$(curl -sS -m 5 "$base/app/" | grep -o 'assets/[^" ]*\.js' | head -1)"
 [ -n "$script" ] || fail "the page names no script"
 [ "$(code "$base/app/$script")" = 200 ] || fail "the dashboard's script is not served"
 

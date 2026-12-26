@@ -4,11 +4,18 @@ import { Problem } from "../site/Problem";
 import type { JSX } from "preact";
 
 import { GetExtension } from "../ui/GetExtension";
-import { EXPIRED_VISIT, espnLeagueWasKnown, loadChoice, type Failure, type Platform } from "./load";
+import {
+  chosenLeague,
+  EXPIRED_VISIT,
+  espnLeagueWasKnown,
+  type Failure,
+  type Platform,
+} from "./load";
 import type { TabProps } from "./types";
 import { Loading } from "./Loading";
 import { NeedsKey } from "./NeedsKey";
-import { useEspnChoice } from "./espn-choice";
+import { Stale } from "./Stale";
+import { chosenEspnLeague, useEspnChoice } from "./espn-choice";
 
 /** What a tab is told about its league: an id; `undefined` while ESPN leagues load; `null`
  * for none; or the failed read of the ESPN league list, with the way to try it again. */
@@ -22,7 +29,9 @@ export type ChosenLeague = string | null | undefined | LeagueTrouble;
  * league the extension last sent (or this browser chose, when the list can't be read). */
 export function useChosenLeague(props: TabProps): ChosenLeague {
   const espn = useEspnChoice(props);
-  if (props.platform === "sleeper") return loadChoice(props.storage)?.leagueId ?? null;
+  if (props.platform !== "espn") {
+    return chosenLeague(props.storage, props.platform)?.leagueId ?? null;
+  }
   switch (espn.kind) {
     case "looking":
       return undefined;
@@ -59,14 +68,18 @@ export function NoLeague(props: {
       />
     );
   }
+  if (
+    props.platform === "espn" &&
+    props.storage !== undefined &&
+    props.token !== undefined &&
+    espnLeagueWasKnown(props.storage, props.token)
+  ) {
+    return <Stale message={EXPIRED_VISIT} leagueId={chosenEspnLeague(props.storage)} />;
+  }
   return (
     <p class="ots-status">
       {props.platform === "sleeper" ? (
         "Choose your league above."
-      ) : props.storage !== undefined &&
-        props.token !== undefined &&
-        espnLeagueWasKnown(props.storage, props.token) ? (
-        EXPIRED_VISIT
       ) : (
         <>
           No ESPN league yet: open your league on ESPN with the extension.

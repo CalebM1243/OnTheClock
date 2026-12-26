@@ -23,7 +23,8 @@ export type KeepersFetch = (
 
 export type Failure =
   | { readonly kind: "needs-key"; readonly wrongKey: boolean }
-  | { readonly kind: "problem"; readonly message: string };
+  /** `connect`: Yahoo wants connecting (again), on the Account page. */
+  | { readonly kind: "problem"; readonly message: string; readonly connect?: boolean };
 export type Loaded<T> = { readonly kind: "ok"; readonly value: T } | Failure;
 
 export const LOAD_TIMEOUT_MS = 40_000;
@@ -88,6 +89,12 @@ function failure(status: number, sent: string, detail: string | null): Failure {
     case 502:
     case 503:
       return { kind: "problem", message: readableDetail(status, detail) ?? errorText(status) };
+    case 424:
+      return {
+        kind: "problem",
+        message: readableDetail(status, detail) ?? "Connect your Yahoo account again.",
+        connect: true,
+      };
     case 429:
       return { kind: "problem", message: "Too many tries from here. Wait a minute." };
     default:
@@ -223,6 +230,18 @@ export function readLeague(
 ): Promise<Loaded<LeagueReadOut>> {
   const query = new URLSearchParams({ user: user.trim(), roundsEarlier: String(roundsEarlier) });
   const path = `/api/v1/keepers/sleeper/${encodeURIComponent(leagueId)}?${query.toString()}`;
+  return call(fetchFn, baseUrl, token, path, undefined, looksLikeRead);
+}
+
+/** Your Yahoo team's players, read with your own Yahoo connection. Yahoo doesn't say what
+ * a keeper costs, so every cost comes back empty. */
+export function readYahooKeepers(
+  fetchFn: KeepersFetch,
+  baseUrl: string,
+  token: string,
+  leagueId: string,
+): Promise<Loaded<LeagueReadOut>> {
+  const path = `/api/v1/yahoo/leagues/${encodeURIComponent(leagueId)}/keepers`;
   return call(fetchFn, baseUrl, token, path, undefined, looksLikeRead);
 }
 

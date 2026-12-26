@@ -14,10 +14,20 @@ import {
   type LeagueWeek,
   type MyLeague,
 } from "../src/league/all-leagues";
-import { COUNT_KEY, countIsOld, hasSeveral, rememberCount } from "../src/league/league-count";
+import {
+  COUNT_KEY,
+  countAgain,
+  countIsOld,
+  hasSeveral,
+  myUsername,
+  rememberCount,
+  sawList,
+} from "../src/league/league-count";
 import { forgetWeeks } from "../src/league/AllLeagues";
+import { keptHeight, ORDER_KEY, readOrder } from "../src/league/card-order";
 import { LeagueApp } from "../src/league/LeagueApp";
-import { RAIN_RETRY_MS } from "../src/league/Lineup";
+import { loadLeagueSheet } from "../src/league/more-loader";
+import { RAIN_RETRY_MS } from "../src/league/lineup-words";
 import { ESPN_REOPEN, loadChoice, saveChoice, TOO_MANY } from "../src/league/load";
 
 const id = (n: number): string => `11802083715313500${n + 10}`;
@@ -226,7 +236,7 @@ describe("the page of all leagues", () => {
   it("opens a league's own This week on a tap, whose first job is the same", async () => {
     const at = server({ [id(1)]: change("One", SUNDAY), [id(2)]: change("Two", FRIDAY) });
     const store = visit(at);
-    await waitFor(() => expect(sum()).toBe("All 2 leagues need something"));
+    await waitFor(() => expect(sum()).toBe("Both leagues need something"));
     expect(loadChoice(store)?.leagueId).toBe(id(80)); // looking chooses nothing
     fireEvent.click(screen.getByRole("button", { name: "Two" }));
     expect(loadChoice(store)?.leagueId).toBe(id(2));
@@ -245,7 +255,7 @@ describe("the page of all leagues", () => {
       waivers: () => (up ? [200, waivers()] : [500]),
     };
     visit(server({ [id(1)]: broken, [id(2)]: change("Fine", SUNDAY) }));
-    await waitFor(() => expect(sum()).toBe("1 of 2 leagues needs something"));
+    await waitFor(() => expect(sum()).toBe("1 league needs something, 1 not read this week"));
     expect(said("Broken")).toContain("We couldn't load this league.");
     expect(said("Fine")).toContain("Start Fine Starter");
     up = true;
@@ -279,6 +289,13 @@ describe("the page of all leagues", () => {
 
   it("adds no card when the league used last is in the list", async () => {
     visit(server({ [id(80)]: change("Chosen", SUNDAY), [id(2)]: change("B", SUNDAY) }));
+    await waitFor(() => expect(names()).toHaveLength(2));
+    expect(document.querySelector(".ola-last")).toBeNull();
+  });
+
+  it("adds no card for last year's league once it is renewed (#1617)", async () => {
+    const renewed = { ...change("Chosen", SUNDAY), listed: { previousLeagueId: id(80) } };
+    visit(server({ [id(81)]: renewed, [id(2)]: change("B", SUNDAY) }));
     await waitFor(() => expect(names()).toHaveLength(2));
     expect(document.querySelector(".ola-last")).toBeNull();
   });
@@ -317,7 +334,7 @@ describe("the page of all leagues", () => {
     });
     const at = server({ [id(1)]: one("A"), [id(2)]: one("B") });
     visit(at, true, () => now);
-    await waitFor(() => expect(sum()).toBe("All 2 leagues need something"));
+    await waitFor(() => expect(sum()).toBe("Both leagues need something"));
     changed = true;
     now += 3 * 86_400_000;
     document.dispatchEvent(new Event("visibilitychange"));
@@ -351,6 +368,19 @@ describe("the page of all leagues", () => {
     await waitFor(() => expect(sum()).toBe("Your leagues didn't fully load"));
   });
 
+  it("calls a team without a name yours, and a named one by its name", async () => {
+    const mine = (team: string) => (): Reply => [200, { ...lineup("One", SUNDAY), team }];
+    visit(
+      server({
+        [id(1)]: { site: "sleeper", name: "Unnamed", lineup: mine("Team 10") },
+        [id(2)]: { site: "sleeper", name: "Named", lineup: mine("Gridiron Gurus") },
+      }),
+    );
+    await waitFor(() => expect(sum()).toBe("Both leagues need something"));
+    const teams = [...document.querySelectorAll(".ola-match .ola-words strong")];
+    expect(teams.map((one) => one.textContent).sort()).toEqual(["Gridiron Gurus", "You"]);
+  });
+
   it("never says all set when a part is missing", async () => {
     const part: League = { site: "sleeper", name: "Part", waivers: () => [500] };
     visit(server({ [id(1)]: part, [id(2)]: { site: "sleeper", name: "Calm" } }));
@@ -366,12 +396,16 @@ describe("the page of all leagues", () => {
       [id(2)]: { site: "sleeper", name: "Done", listed: { status: "complete" } },
       [id(3)]: change("Now", SUNDAY),
       [id(4)]: { site: "sleeper", name: "No date", listed: { status: "pre_draft" } },
+      [id(5)]: { site: "sleeper", name: "Tonight", listed: { status: "drafting" } },
     });
     visit(at);
     await waitFor(() => expect(sum()).toBe("1 league needs something"));
-    await waitFor(() => expect(names().slice(0, 3)).toEqual(["Now", "Later", "No date"]));
+    await waitFor(() =>
+      expect(names().slice(0, 4)).toEqual(["Now", "Later", "No date", "Tonight"]),
+    );
     expect(said("Later")).toMatch(/Drafts \w{3}, Jan [89], \d+:00 [AP]M/);
     expect(said("No date")).toContain("Hasn't drafted yet");
+    expect(said("Tonight")).toContain("Drafting now");
     const fold = screen.getByText("1 finished league").closest("details") as HTMLElement;
     expect(fold.hasAttribute("open")).toBe(false);
     expect(within(fold).getByText("Done")).toBeTruthy();
@@ -423,6 +457,82 @@ describe("the page of all leagues", () => {
     expect(said("Old")).toContain("10 days old");
   });
 
+  const live = (more: object) => ({
+    asOf: "2026-12-24T17:22:00Z",
+    ended: false,
+    known: true,
+    left: 3,
+    opponentLeft: 2,
+    opponentPoints: 18.5,
+    points: 38.9,
+    rough: false,
+    unscored: false,
+    ...more,
+  });
+  const playing = (site: League["site"], more: object, over: Partial<LineupOut> = {}): League => ({
+    site,
+    name: "Game",
+    lineup: () => [200, lineup("Game", null, { live: live(more), ...over })],
+  });
+  const STALE = /scores from \w{3} \d+:22 [AP]M/;
+
+  it.each([
+    ["games began since the read", { unscored: true }],
+    ["games ended since the read", { ended: true }],
+  ])("says when an ESPN card's scores are from once %s", async (_when, more) => {
+    visit(server({ [espnId(1)]: playing("espn", more), [id(2)]: change("Two", SUNDAY) }));
+    await waitFor(() => expect(said("Game")).toMatch(STALE));
+    expect(said("Game")).not.toContain("Live");
+    screen.getByText(STALE, { exact: false });
+  });
+
+  it("says older scores when the read has no time", async () => {
+    const at = playing("espn", { unscored: true, asOf: null });
+    visit(server({ [espnId(1)]: at, [id(2)]: change("Two", SUNDAY) }));
+    await waitFor(() => expect(said("Game")).toContain("ESPN · older scores"));
+  });
+
+  it("says it once, not the read's age too, when the read is over a day old", async () => {
+    const at = {
+      ...playing("espn", { unscored: true }),
+      listed: { readAt: "2026-12-22T12:00:00Z" },
+    };
+    visit(server({ [espnId(1)]: at, [id(2)]: change("Two", SUNDAY) }));
+    await waitFor(() => expect(said("Game")).toMatch(STALE));
+    expect(said("Game")).not.toContain("days old");
+  });
+
+  it.each([
+    ["live", "espn", {}, {}, "Live"],
+    ["before kickoff", "espn", { known: false }, {}, ""],
+    ["a two-week matchup", "sleeper", { left: 0, opponentLeft: 0 }, { noOdds: "Two weeks." }, ""],
+    ["a Sleeper league", "sleeper", {}, {}, "Live"],
+  ] as const)("says no age of the scores: %s", async (_what, site, more, over, word) => {
+    const n = site === "espn" ? espnId(1) : id(1);
+    visit(server({ [n]: playing(site, more, over), [id(2)]: change("Two", SUNDAY) }));
+    await waitFor(() => expect(sum()).toMatch(/need|set|Nothing/));
+    expect(said("Game")).toContain(word);
+    expect(said("Game")).not.toMatch(/scores/);
+  });
+
+  it("says no age of the scores once a guillotine week is settled", async () => {
+    const team = {
+      chance: 1,
+      holes: 0,
+      left: 0,
+      name: "A",
+      points: 90,
+      projected: 90,
+      rosterId: 1,
+    };
+    const survive = { teams: [team, { ...team, rosterId: 2 }], teamsLeft: 2 };
+    const over = { survive } as unknown as Partial<LineupOut>;
+    const at = playing("espn", { ended: true }, over);
+    visit(server({ [espnId(1)]: at, [id(2)]: change("Two", SUNDAY) }));
+    await waitFor(() => expect(said("Game")).toContain("38.9"));
+    expect(said("Game")).not.toMatch(/scores/);
+  });
+
   it("waits a minute when there were too many tries, then goes on by itself", async () => {
     vi.useFakeTimers();
     let full = true;
@@ -437,7 +547,7 @@ describe("the page of all leagues", () => {
     full = false;
     await vi.advanceTimersByTimeAsync(BUSY_MS);
     expect(said("One")).toContain("Start One Starter");
-    expect(sum()).toBe("All 2 leagues need something");
+    expect(sum()).toBe("Both leagues need something");
   });
 
   it("asks once more when the rain wasn't in yet, as the league's own page does", async () => {
@@ -506,15 +616,25 @@ describe("the page of all leagues", () => {
   });
 
   it("is the first way to switch from two leagues on", async () => {
+    await loadLeagueSheet(); // its script loads in real time, which the fake clock doesn't wait for
     vi.useFakeTimers();
     const at = server({ [id(80)]: change("One", SUNDAY), [id(2)]: change("Two", SUNDAY) });
     visit(at, false);
     await vi.advanceTimersByTimeAsync(10_000);
+    await vi.dynamicImportSettled(); // the list's own script, on its way since the page opened
+    // Found out in the middle of a visit: the line would push the tabs down (#1689).
+    const line = { name: "Back to All leagues" };
+    expect(screen.queryByRole("button", line)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Waivers" }));
+    expect(screen.queryByRole("button", line)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Switch league" }));
-    fireEvent.click(screen.getByRole("button", { name: /All your leagues/ }));
-    await vi.advanceTimersByTimeAsync(100);
+    // The menu's choice and the page behind it are loaded when asked for.
+    const all = await vi.waitFor(() => screen.getByRole("button", { name: /All your leagues/ }));
+    fireEvent.click(all);
+    await vi.waitFor(() => expect(names()).toEqual(["One", "Two"]));
     expect(screen.getByRole("heading", { level: 1, name: "Your leagues" })).toBeTruthy();
-    expect(names()).toEqual(["One", "Two"]);
+    fireEvent.click(screen.getByRole("button", { name: "One" }));
+    await vi.waitFor(() => screen.getByRole("button", line));
   });
 });
 
@@ -523,6 +643,7 @@ describe("what is known of the leagues", () => {
     platform: "sleeper",
     leagueId: name,
     name,
+    teams: null,
     username: "me",
     undrafted: false,
     draftAt: null,
@@ -567,5 +688,357 @@ describe("what is known of the leagues", () => {
     expect(hasSeveral(store)).toBe(false);
     store.setItem(COUNT_KEY, "{broken");
     expect(hasSeveral(store)).toBe(false);
+  });
+});
+
+describe("team pictures on Your leagues (#1454)", () => {
+  it("draws no picture of the chosen league on another league's knocked-out team", async () => {
+    const at = server({
+      [id(1)]: {
+        site: "sleeper",
+        name: "Last One Standing",
+        lineup: () => [200, lineup("Mine", null, { teamId: "1", knockedOut: { week: 9 } })],
+      },
+    });
+    const asked: string[] = [];
+    const fetch = (url: string) => {
+      if (!url.endsWith("/pictures")) return at.fetch(url);
+      asked.push(url);
+      return Promise.resolve({
+        status: 200,
+        json: () => Promise.resolve({ pictures: { "1": "abc" } }),
+      });
+    };
+    visit({ ...at, fetch });
+    await waitFor(() => expect(said("Last One Standing")).toContain("Out in week 9"));
+    await waitFor(() => expect(asked).toHaveLength(1));
+    await new Promise((done) => setTimeout(done, 20));
+    expect(document.querySelector(".ola-match .ots-team")).not.toBeNull();
+    expect(document.querySelector(".ola-match img")).toBeNull();
+  });
+});
+
+describe("a tapped alert about several leagues", () => {
+  it("opens Your leagues and reads them again", async () => {
+    const at = server({ [id(1)]: { site: "sleeper", name: "Office" } });
+    const store = new Store();
+    store.setItem("ontheclock.dashboard.v1", JSON.stringify({ token: TOKEN }));
+    store.setItem(COUNT_KEY, JSON.stringify({ n: 3, at: NOW }));
+    saveChoice(store, { leagueId: id(80), username: "me", name: "Chosen" });
+    let tap: (hash: string) => void = () => undefined;
+    const links = (open: (hash: string) => void) => {
+      tap = open;
+      return () => undefined;
+    };
+    render(
+      <LeagueApp
+        serverUrl="https://x.test"
+        storage={store}
+        fetch={at.fetch}
+        now={() => NOW}
+        links={links}
+      />,
+    );
+    await waitFor(() => expect(names()).toEqual(["Office"]));
+    const before = at.weeks();
+    tap("#leagues");
+    await waitFor(() => expect(at.weeks()).toBeGreaterThan(before));
+    expect(loadChoice(store)?.leagueId).toBe(id(80)); // nothing was picked for them
+  });
+});
+
+describe("where the cards stand on a later visit (#1644)", () => {
+  const three = (): Readonly<Record<string, League>> => ({
+    [id(1)]: { site: "sleeper", name: "Calm" },
+    [id(2)]: change("Sunday", SUNDAY),
+    [espnId(3)]: { ...change("Friday", FRIDAY), site: "espn" },
+  });
+  const KEYS = [`espn:${espnId(3)}`, `sleeper:${id(2)}`, `sleeper:${id(1)}`];
+  const WIDE = globalThis.innerWidth;
+  const kept = (playing: unknown) => JSON.stringify({ playing });
+  const lastTime = (tall: Record<string, number> = {}, wide = WIDE) =>
+    kept({ keys: KEYS, wide, tall });
+
+  /** A visit that finds `saved` on the device. With `weeks` false no league's week ever answers. */
+  function again(saved: string | null, weeks = true, leagues = three()): Store {
+    const at = server(leagues);
+    const store = new Store();
+    store.setItem("ontheclock.dashboard.v1", JSON.stringify({ token: TOKEN }));
+    saveChoice(store, { leagueId: id(80), username: "me", name: "Chosen" });
+    store.setItem(COUNT_KEY, JSON.stringify({ n: 3, at: NOW }));
+    if (saved !== null) store.setItem(ORDER_KEY, saved);
+    const fetch = (url: string) =>
+      !weeks && /\/(lineup|waivers)/.test(url)
+        ? new Promise<never>(() => undefined)
+        : at.fetch(url);
+    render(<LeagueApp serverUrl="https://x.test" storage={store} fetch={fetch} now={() => NOW} />);
+    return store;
+  }
+  const held = (name: string): string =>
+    cards().find((c) => c.querySelector("h2")?.textContent === name)?.style.height ?? "";
+
+  afterEach(() => vi.restoreAllMocks());
+
+  it("lists them as the sites do on a first visit, and keeps where they ended up", async () => {
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(188);
+    const store = again(null);
+    await waitFor(() => expect(names()).toEqual(["Friday", "Sunday", "Calm"]));
+    await waitFor(() => expect(readOrder(store, "playing")?.keys).toEqual(KEYS));
+    const order = readOrder(store, "playing");
+    expect(order?.wide).toBe(WIDE);
+    expect(order?.tall).toEqual(Object.fromEntries(KEYS.map((key) => [key, 188])));
+  });
+
+  it("draws them where they ended up last time before any week is in", async () => {
+    again(lastTime(), false);
+    await waitFor(() => expect(cards()).toHaveLength(3));
+    expect(names()).toEqual(["Friday", "Sunday", "Calm"]);
+    expect(sum()).toContain("Checking");
+  });
+
+  it("without a note they wait in the sites' order", async () => {
+    again(null, false);
+    await waitFor(() => expect(cards()).toHaveLength(3));
+    expect(names()).toEqual(["Calm", "Sunday", "Friday"]);
+  });
+
+  it("holds a waiting card at the height it had, in a window of the same width only", async () => {
+    again(lastTime({ [KEYS[2] as string]: 96, [KEYS[0] as string]: 188 }), false);
+    await waitFor(() => expect(cards()).toHaveLength(3));
+    expect([held("Friday"), held("Sunday"), held("Calm")]).toEqual(["188px", "", "96px"]);
+    cleanup();
+    again(lastTime({ [KEYS[0] as string]: 188 }, WIDE + 300), false);
+    await waitFor(() => expect(cards()).toHaveLength(3));
+    expect(held("Friday")).toBe("");
+  });
+
+  it("lets a card be as tall as its week once that is in", async () => {
+    again(lastTime({ [KEYS[0] as string]: 400, [KEYS[2] as string]: 400 }));
+    await waitFor(() => expect(said("Calm")).toContain("All set"));
+    await waitFor(() => expect(said("Friday")).toContain("Friday Starter"));
+    expect([held("Friday"), held("Calm")]).toEqual(["", ""]);
+  });
+
+  it("moves them once more when the week has changed since", async () => {
+    const before = [...KEYS].reverse();
+    const store = again(kept({ keys: before, wide: WIDE, tall: {} }));
+    await waitFor(() => expect(names()).toEqual(["Friday", "Sunday", "Calm"]));
+    await waitFor(() => expect(readOrder(store, "playing")?.keys).toEqual(KEYS));
+  });
+
+  it("puts a league it did not know last, and forgets one that is gone", async () => {
+    const note = kept({ keys: [`sleeper:${id(9)}`, KEYS[0]], wide: WIDE, tall: {} });
+    again(note, false);
+    await waitFor(() => expect(cards()).toHaveLength(3));
+    expect(names()).toEqual(["Friday", "Calm", "Sunday"]);
+  });
+
+  it("leaves the cards under a finger where they are, and still notes the order", async () => {
+    let answer: (reply: unknown) => void = () => undefined;
+    const at = server(three());
+    const store = new Store();
+    store.setItem("ontheclock.dashboard.v1", JSON.stringify({ token: TOKEN }));
+    saveChoice(store, { leagueId: id(80), username: "me", name: "Chosen" });
+    store.setItem(COUNT_KEY, JSON.stringify({ n: 3, at: NOW }));
+    // The last league's lineup waits until the person has touched the page.
+    const fetch = (url: string) =>
+      url.includes(`${espnId(3)}/lineup`)
+        ? new Promise((done) => (answer = done)).then(() => at.fetch(url))
+        : at.fetch(url);
+    render(<LeagueApp serverUrl="https://x.test" storage={store} fetch={fetch} now={() => NOW} />);
+    await waitFor(() => expect(said("Sunday")).toContain("Sunday Starter"));
+    fireEvent.pointerDown(globalThis.window);
+    answer(null);
+    await waitFor(() => expect(readOrder(store, "playing")?.keys).toEqual(KEYS));
+    expect(names()).toEqual(["Calm", "Sunday", "Friday"]);
+  });
+
+  it.each([
+    ["not JSON", "{"],
+    ["a list", "[1]"],
+    ["no keys", kept({ wide: WIDE, tall: {} })],
+    ["keys that are not text", kept({ keys: [1, 2], wide: WIDE, tall: {} })],
+    ["no width", kept({ keys: KEYS, tall: {} })],
+    ["no heights", kept({ keys: KEYS, wide: WIDE, tall: null })],
+  ])("reads a damaged note (%s) as none", (_, saved) => {
+    const store = new Store();
+    store.setItem(ORDER_KEY, saved);
+    expect(readOrder(store, "playing")).toBeNull();
+  });
+
+  it("drops heights that are not sizes, and keeps the two lists apart", () => {
+    const store = new Store();
+    const playing = { keys: KEYS, wide: WIDE, tall: { a: 120, b: "tall", c: 0, d: -4 } };
+    const finished = { keys: ["sleeper:1"], wide: 390, tall: {} };
+    store.setItem(ORDER_KEY, JSON.stringify({ playing, finished }));
+    expect(readOrder(store, "playing")?.tall).toEqual({ a: 120 });
+    expect(readOrder(store, "finished")?.keys).toEqual(["sleeper:1"]);
+    expect(keptHeight(readOrder(store, "playing"), "a", WIDE)).toBe(120);
+    expect(keptHeight(readOrder(store, "playing"), "a", WIDE + 1)).toBeNull();
+    expect(keptHeight(readOrder(store, "playing"), "zz", WIDE)).toBeNull();
+    expect(keptHeight(null, "a", WIDE)).toBeNull();
+  });
+
+  it("works where nothing can be kept", async () => {
+    const at = server(three());
+    const store = new Store();
+    store.setItem("ontheclock.dashboard.v1", JSON.stringify({ token: TOKEN }));
+    saveChoice(store, { leagueId: id(80), username: "me", name: "Chosen" });
+    store.setItem(COUNT_KEY, JSON.stringify({ n: 3, at: NOW }));
+    const plain = store.setItem;
+    store.setItem = (key: string, value: string): void => {
+      if (key === ORDER_KEY) throw new Error("blocked");
+      plain(key, value);
+    };
+    render(
+      <LeagueApp serverUrl="https://x.test" storage={store} fetch={at.fetch} now={() => NOW} />,
+    );
+    await waitFor(() => expect(names()).toEqual(["Friday", "Sunday", "Calm"]));
+    expect(store.getItem(ORDER_KEY)).toBeNull();
+  });
+});
+
+describe("last week's line", () => {
+  it("never holds up another league's card", async () => {
+    const at = server({ [id(1)]: change("One", SUNDAY), [id(2)]: change("Two", SUNDAY) });
+    const plain = at.fetch;
+    // The news of the week before never comes.
+    visit({
+      ...at,
+      fetch: (url: string) =>
+        url.includes("/last-week") ? new Promise<never>(() => undefined) : plain(url),
+    });
+    await waitFor(() => expect(said("Two")).toContain("Two Starter"));
+    expect(said("One")).toContain("One Starter");
+  });
+});
+
+describe("when a second league is connected", () => {
+  const DAY = 86_400_000;
+  const two = () =>
+    server({ [id(1)]: { site: "sleeper", name: "Office" }, [id(2)]: change("Sunday", SUNDAY) });
+
+  /** A signed-in visit with nothing chosen yet, or with what `before` saved. */
+  function arrive(
+    at: ReturnType<typeof server>,
+    before: (store: Store) => void = () => undefined,
+  ): Store {
+    const store = new Store();
+    store.setItem("ontheclock.dashboard.v1", JSON.stringify({ token: TOKEN }));
+    before(store);
+    render(
+      <LeagueApp serverUrl="https://x.test" storage={store} fetch={at.fetch} now={() => NOW} />,
+    );
+    return store;
+  }
+
+  const counted = (n: number, age: number) => (store: Store) =>
+    store.setItem(COUNT_KEY, JSON.stringify({ n, at: NOW - age }));
+  const chosen = (store: Store): void =>
+    saveChoice(store, { leagueId: id(1), username: "me", name: "Office" });
+  const lists = (at: ReturnType<typeof server>): number =>
+    at.urls.filter((url) => url.endsWith("/api/v1/espn/leagues")).length;
+  const allLink = () => screen.queryByRole("button", { name: /All leagues/ });
+  const yourLeagues = () => screen.queryByRole("heading", { level: 1, name: "Your leagues" });
+
+  async function search(): Promise<void> {
+    fireEvent.input(await screen.findByLabelText("Your Sleeper username"), {
+      target: { value: "me" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Find my leagues" }));
+  }
+
+  it("opens Your leagues for a first connection that finds two, with the link from then on", async () => {
+    const at = two();
+    const store = arrive(at);
+    await search();
+    await waitFor(() => expect(names()).toEqual(["Sunday", "Office"]));
+    expect(yourLeagues()).toBeTruthy();
+    expect(hasSeveral(store)).toBe(true);
+    expect(loadChoice(store)).toBeNull(); // nothing was picked for them
+    fireEvent.click(screen.getByRole("button", { name: "Office" }));
+    await waitFor(() => expect(allLink()).toBeTruthy());
+    expect(loadChoice(store)?.leagueId).toBe(id(1));
+  });
+
+  it("opens the only league as before, with no link", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const at = server({ [id(1)]: { site: "sleeper", name: "Office" } });
+    const store = arrive(at);
+    await search();
+    await vi.waitFor(() => expect(loadChoice(store)?.leagueId).toBe(id(1)));
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(yourLeagues()).toBeNull();
+    expect(allLink()).toBeNull();
+    expect(hasSeveral(store)).toBe(false);
+  });
+
+  it("counts an ESPN league that was read later in the week", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const at = server({
+      [id(1)]: { site: "sleeper", name: "Office" },
+      [espnId(2)]: { site: "espn", name: "Neighbors" },
+    });
+    arrive(at, (store) => {
+      chosen(store);
+      counted(1, DAY)(store);
+    });
+    expect(allLink()).toBeNull();
+    await vi.advanceTimersByTimeAsync(5000);
+    // The line above the tabs waits for the next visit; "Switch league" has the way at once.
+    fireEvent.click(screen.getByRole("button", { name: "Switch league" }));
+    await vi.waitFor(() => screen.getByRole("button", { name: /All your leagues/ }));
+    expect(allLink()).toBeNull();
+  });
+
+  it.each([
+    [0, 1],
+    [3, 0],
+  ])("a count of %i from yesterday is asked again %i times", async (n, asked) => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const at = two();
+    arrive(at, (store) => {
+      chosen(store);
+      counted(n, DAY)(store);
+    });
+    // Only the page itself may ask: a count of three opens on Your leagues, which lists.
+    const before = n > 1 ? 1 : 0;
+    await vi.advanceTimersByTimeAsync(60_000);
+    await vi.waitFor(() => expect(lists(at)).toBe(before + asked));
+  });
+
+  it("asks nothing while there is no league to show", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const at = two();
+    arrive(at);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(at.urls.filter((url) => url.includes("/users/"))).toEqual([]);
+  });
+
+  it("raises the count from a list that came back, and only a full count lowers it", () => {
+    const store = new Store();
+    sawList(store, "sleeper", 1, NOW);
+    expect(hasSeveral(store)).toBe(false);
+    sawList(store, "espn", 1, NOW);
+    expect(hasSeveral(store)).toBe(true);
+    sawList(store, "espn", 0, NOW);
+    expect(hasSeveral(store)).toBe(true);
+    expect(countIsOld(store, NOW)).toBe(false);
+    countAgain(store);
+    expect(countIsOld(store, NOW)).toBe(true);
+    expect(hasSeveral(store)).toBe(true); // the link stays while it is counted again
+    rememberCount(store, { leagues: [], failed: [], needsKey: null }, NOW);
+    expect(hasSeveral(store)).toBe(false);
+  });
+
+  it("lists under the chosen league's name, else the one searched for", () => {
+    const store = new Store();
+    expect(myUsername(store)).toBeNull();
+    store.setItem("ontheclock.league.sleeperUser", "not a name!");
+    expect(myUsername(store)).toBeNull();
+    store.setItem("ontheclock.league.sleeperUser", "typed");
+    expect(myUsername(store)).toBe("typed");
+    chosen(store);
+    expect(myUsername(store)).toBe("me");
   });
 });

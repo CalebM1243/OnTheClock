@@ -1,0 +1,36 @@
+/** The off-season page (OffSeason.tsx): its lead card and its two lists. The rows are the
+ * More list's own; a row that leaves the page is a link and looks the same. */
+export const OFF_SEASON_CSS = `
+.otl-off-lead { display: flex; flex-direction: column; align-items: stretch; gap: var(--ot-space-3); }
+.otl-off-lead h2 { margin: 0; font-size: var(--ot-text-xl); }
+.otl-off-lead > .ot-btn { align-self: stretch; text-align: center; }
+.otl-off-lead p { margin: 0; }
+.otl-off-wait { min-height: 236px; }
+.otl-off-text { color: var(--ot-text-2); }
+.otl-off-finish { font-family: var(--ot-font-head); font-size: min(var(--ot-text-xl), 11vw); line-height: 1.15; }
+.otl-off-champion { display: flex; align-items: center; gap: var(--ot-space-3); border-top: 1px solid var(--ot-line); padding-top: var(--ot-space-3); }
+.otl-off-cols { display: grid; gap: var(--ot-space-3); }
+.ots-frame .otl-off .otl-menu a, .ots-frame .otl-off .otl-menu button { display: flex; align-items: center; gap: var(--ot-space-3); min-height: 60px; padding: var(--ot-space-2) 0; box-sizing: border-box; border-bottom: 1px solid var(--ot-line); color: var(--ot-text); text-decoration: none; }
+.ots-frame .otl-off .otl-menu li:last-child > * { border-bottom: 0; }
+.otl-off .otl-menu { gap: var(--ot-space-2); }
+/* Large text on a small phone: the words need the picture's room. */
+.otl-off .otl-menu ul { container-type: inline-size; }
+@container (max-width: 10em) { .otl-off .otl-menu-tile { display: none; } }
+@media (min-width: 700px) {
+.otl-off-lead > .ot-btn { align-self: flex-start; }
+.otl-off-lead .otl-half-team { max-width: 760px; }
+}
+@media (min-width: 900px) { .otl-off-cols { grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); grid-auto-flow: column; gap: var(--ot-space-4); align-items: start; } }
+/* Two cards side by side: one row under another in each, as on a phone. The More list's
+   four columns would leave a word a line. */
+@media (min-width: 900px) {
+.otl-off .otl-menu.otl-menu { gap: var(--ot-space-2); padding: var(--ot-space-4); }
+.otl-off .otl-menu ul { display: flex; margin: 0; }
+.ots-frame .otl-off .otl-menu button { height: auto; border-radius: 0; }
+.ots-frame .otl-off .otl-menu button:hover { background: none; }
+.otl-off .otl-menu-go { display: inline-flex; }
+}
+.ots-new-season { display: flex; flex-direction: column; gap: var(--ot-space-2); }
+.ots-new-season p { margin: 0; }
+@media (hover: hover) { .ots-frame .otl-off .otl-menu :is(a, button):hover strong { text-decoration: underline; } }
+`;

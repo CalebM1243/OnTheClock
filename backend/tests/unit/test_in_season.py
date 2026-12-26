@@ -512,6 +512,124 @@ def test_only_the_2025_weights_decide_a_verdict() -> None:
         assert ("counted as passed" in text) is passed
 
 
+VOID_LINE = (
+    "   VERDICT: VOID. The dummy passed, so this question's test is broken and decides nothing."
+)
+
+
+def _void(q: report.Question) -> None:
+    """Issue #1839: the dummy passed, so there is no verdict and nothing it calls for."""
+    assert q.dummy_passes
+    assert not q.passed
+    lines = report._lines(q, chance=True)
+    assert lines[4] == VOID_LINE
+    text = "\n".join(lines)
+    assert text.count("VERDICT") == 1
+    assert "PASSES, so this question's test is broken" in text
+    assert q.then not in text
+    for word in ("VERDICT: PASS", "NOT SHOWN", "counted as passed", "So "):
+        assert word not in text
+
+
+def _sound(q: report.Question, verdict: str) -> None:
+    """The dummy failed: the lines are the ones printed before issue #1839."""
+    assert not q.dummy_passes
+    lines = report._lines(q, chance=True)
+    assert lines[4] == verdict
+    assert "VOID" not in "\n".join(lines)
+    assert sum(line.endswith(": fails, as it must") for line in lines) == 1
+
+
+def _dummy_gains(found: list[dict[str, Any]], gain: float) -> list[dict[str, Any]]:
+    """The dummy starts a player worth ``gain`` more than making no moves."""
+    for row in found:
+        for seat in row[VERDICT]:
+            dealt = {**seat["arms"]["nothing"], f"d{row['league']}": gain}
+            seat["arms"] = {**seat["arms"], "dummy": dealt}
+            seat["starts"] = {**seat["starts"], "dummy": dict.fromkeys(dealt, 14)}
+            seat["positions"] = {**seat["positions"], f"d{row['league']}": "WR"}
+    return found
+
+
+def _question_1(found: list[dict[str, Any]]) -> report.Question:
+    return report.question_1(
+        report.waiver_report(found, VERDICT), report.waiver_report(found, PAGE)
+    )
+
+
+def test_a_passing_dummy_makes_question_1_void() -> None:
+    # whether the helper itself passes or not
+    _void(_question_1(_dummy_gains(_waivers(5.0, 5.0), 5.0)))
+    _void(_question_1(_dummy_gains(_waivers(-5.0, -5.0), 5.0)))
+    passed = _question_1(_dummy_gains(_waivers(5.0, 5.0), -5.0))
+    assert passed.passed
+    _sound(passed, "   VERDICT: PASS. So the Waivers tab keeps ranking moves.")
+    _sound(
+        _question_1(_dummy_gains(_waivers(-5.0, -5.0), -5.0)),
+        "   VERDICT: NOT SHOWN. So the Waivers tab stops ranking moves and lists free agents by "
+        "expected points.",
+    )
+
+
+def test_question_5_says_it_has_no_dummy_of_its_own() -> None:
+    found = _waivers(5.0, 5.0)
+    five = report.question_5(
+        report.waiver_report(found, VERDICT), report.waiver_report(found, PAGE)
+    )
+    assert five.dummy is None
+    assert not five.dummy_passes
+    lines = report._lines(five, chance=True)
+    assert lines[-1] == "   no dummy of its own; question 1's dummy uses the same second look"
+    assert lines[4] == (
+        "   VERDICT: PASS. So the page asks you to look again after Friday's injury reports."
+    )
+
+
+def test_a_passing_dummy_makes_question_2_void() -> None:
+    found = _idea_rows(2.0, 5.0)
+    for row in found:
+        row[VERDICT][0]["dummy"] = dict(row[VERDICT][0]["idea"])
+    _void(report.question_2(found))
+    _sound(report.question_2(_idea_rows(2.0, 5.0)), "   VERDICT: PASS. So the list stays.")
+    _sound(
+        report.question_2(_idea_rows(-1.0, -5.0)),
+        '   VERDICT: NOT SHOWN. So "Trades worth offering" comes off the page.',
+    )
+
+
+def test_a_passing_dummy_makes_question_3_void(monkeypatch: pytest.MonkeyPatch) -> None:
+    _sound(
+        report.question_3(_scaled(SHOWN_SCALE)),
+        f"   VERDICT: PASS. So shown points are scaled by {SHOWN_SCALE}.",
+    )
+    slope = report._slope
+    # a shuffle that leaves every gap where it was: the dummy is the real slope
+    monkeypatch.setattr(report, "_slope", lambda trades, shuffled=False: slope(trades))
+    _void(report.question_3(_scaled(SHOWN_SCALE)))
+
+
+@pytest.mark.timeout(180)  # two passes over thousands of trades, as the test above it
+def test_a_passing_dummy_makes_question_4_void(monkeypatch: pytest.MonkeyPatch) -> None:
+    rng = np.random.default_rng(2)
+    found = []
+    for n in range(3000):
+        blend = float(rng.uniform(1, 200))
+        wins = rng.random() < 1 / (1 + math.exp(-0.1466 * blend / (8 * math.sqrt(2))))
+        found.append(_row(n, blend, 20.0 if wins else -20.0))
+    _sound(report.question_4(found), "   VERDICT: PASS. So the confidence shown stays.")
+    strength, over = report._strength, report._over_shuffled
+    monkeypatch.setattr(report, "_strength", lambda trades, shuffled=False: strength(trades))
+    monkeypatch.setattr(report, "_over_shuffled", lambda trades, dummy=False: over(trades))
+    _void(report.question_4(found))
+
+
+def test_a_void_question_is_void_however_it_is_made() -> None:
+    found = _waivers(5.0, 5.0)
+    one = report.question_1(report.waiver_report(found, VERDICT), report.waiver_report(found, PAGE))
+    assert one.passed
+    _void(replace(one, dummy_passes=True))
+
+
 def test_a_league_with_odd_scoring_is_left_out() -> None:
     found = _waivers(1.0, 1.0)
     found[0][VERDICT][0]["arms"] = {**found[0][VERDICT][0]["arms"], "real": {"a": 400.0}}

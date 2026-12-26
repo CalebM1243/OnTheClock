@@ -640,9 +640,21 @@ async def test_gives_up_after_repeated_failures(
 
 async def test_stops_after_max_watch_time(driver: Driver, sleeper_client: SleeperClient) -> None:
     driver.fake.responses[DRAFT] = driver.fake.responses[DRAFT] | {"status": "pre_draft"}
-    with pytest.raises(WatchTimeoutError, match="after 300s"):
+    with pytest.raises(WatchTimeoutError, match="for a long time"):
         await collect(driver.source(sleeper_client, max_watch_seconds=300))
     assert driver.now == 300  # stopped on the first check past the deadline
+
+
+async def test_every_pick_starts_the_watch_again(
+    driver: Driver, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
+) -> None:
+    """A slow draft goes on for weeks: the time runs from its last pick."""
+    driver.fake.responses[PICKS] = all_picks[:10]
+    for at, count in ((250, 11), (500, 12), (750, 13)):
+        driver.at(at, set_picks(all_picks[:count]))
+    with pytest.raises(WatchTimeoutError):
+        await collect(driver.source(sleeper_client, max_watch_seconds=300))
+    assert 1050 <= driver.now < 1100
 
 
 async def test_consumer_can_stop_early(driver: Driver, sleeper_client: SleeperClient) -> None:
@@ -1675,3 +1687,38 @@ async def test_settings_that_cant_be_used_near_the_start_are_reported(
             if isinstance(event, SourceDegraded):
                 break
     assert any(isinstance(e, SourceDegraded) for e in events)
+
+
+@pytest.mark.parametrize(
+    ("named", "live", "chosen"),
+    [
+        ("11", False, "11"),  # the league's own draft, not the one set up and never used
+        ("22", False, "22"),  # a dynasty league's next rookie draft is its own
+        (None, False, "22"),
+        ("11", True, "33"),  # a draft under way comes first
+    ],
+)
+async def test_for_league_takes_the_leagues_own_draft(
+    fake_sleeper: FakeSleeperAPI,
+    sleeper_client: SleeperClient,
+    named: str | None,
+    live: bool,
+    chosen: str,
+) -> None:
+    def draft(draft_id: str, status: str) -> dict[str, object]:
+        return {
+            "draft_id": draft_id,
+            "status": status,
+            "type": "snake",
+            "season": "2026",
+            "sport": "nfl",
+            "settings": {"teams": 12, "rounds": 15},
+        }
+
+    drafts = [draft("11", "complete"), draft("22", "pre_draft")]
+    if live:
+        drafts.append(draft("33", "drafting"))
+    fake_sleeper.responses["/league/9/drafts"] = drafts
+    fake_sleeper.responses["/league/9"] = {"league_id": "9", "season": "2026", "draft_id": named}
+    source = await SleeperDraftSource.for_league(sleeper_client, "9")
+    assert source.draft_id == chosen

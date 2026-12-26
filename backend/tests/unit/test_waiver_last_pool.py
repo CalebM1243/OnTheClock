@@ -3,8 +3,7 @@
 from __future__ import annotations
 
 import json
-import time
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, tzinfo
 from pathlib import Path
 from typing import Any
 
@@ -102,13 +101,26 @@ def test_a_kept_free_agent_whose_game_has_started_since_is_not_there_to_add() ->
         assert _said(api.post(ROUTE, json=_without_pool()).json()) == "unknown"
 
 
-def test_a_kept_player_whose_waivers_have_run_since_is_there_to_add() -> None:
+def test_a_kept_player_whose_waivers_have_run_since_is_there_to_add(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ahead = timedelta()
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz: tzinfo | None = None) -> Clock:
+            return super().now(tz) + ahead
+
+    # The server's clock and the schedule's, moved together. The run is minutes off, so a
+    # slow machine can't reach it before the first read does.
+    monkeypatch.setattr("ontheclock.api.waivers.datetime", Clock)
     with _api() as api:
-        api.app.state.game_lines = _Lines()  # type: ignore[attr-defined]
-        run = datetime.now(UTC) + timedelta(seconds=1)
+        schedule = api.app.state.game_lines = _Lines()  # type: ignore[attr-defined]
+        schedule.now = lambda: Clock.now(UTC)  # type: ignore[method-assign]
+        run = datetime.now(UTC) + timedelta(minutes=10)
         waiting = _free_player(status="WAIVERS", waiverProcessDate=int(run.timestamp() * 1000))
         assert _said(api.post(ROUTE, json=waiting).json()) == "claim"
-        time.sleep(max(0.0, (run - datetime.now(UTC)).total_seconds()) + 0.05)
+        ahead = timedelta(minutes=20)
         assert _said(api.post(ROUTE, json=_without_pool()).json()) == "now"
         assert _said(api.post(ROUTE, json=_without_pool()).json()) == "now"
 
