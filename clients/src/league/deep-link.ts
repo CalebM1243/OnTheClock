@@ -1,8 +1,9 @@
 /**
  * The address a tapped alert opens: `/app/league/#leagues`, or `#lineup` (or `#waivers`,
  * `#trade`, `#week-recap`), with the
- * league as `#lineup/sleeper/{league}/{username}` or `#lineup/espn/{league}`. It is after the `#`,
- * so no league or username reaches a server's request log. No browser globals here.
+ * league as `#lineup/sleeper/{league}/{username}` or `#lineup/espn/{league}`. Site search adds
+ * `#player/{name}`: Waivers, looking that player up. It is after the `#`,
+ * so no league, username or name reaches a server's request log. No browser globals here.
  */
 import {
   ESPN_CHOICE_KEY,
@@ -47,6 +48,21 @@ export interface DeepLink {
   readonly platform: "sleeper" | "espn" | "yahoo" | null;
   readonly leagueId: string | null;
   readonly username: string | null;
+  /** A player's name to look up on that tab (`#player/{name}`). */
+  readonly find?: string;
+}
+
+/** As long as a name the look-up card takes. */
+const NAME_MOST = 80;
+
+/** The name in `#player/{name}`; null when it isn't one. */
+function nameIn(part: string | undefined): string | null {
+  try {
+    const name = decodeURIComponent(part ?? "").trim();
+    return name === "" || name.length > NAME_MOST ? null : name;
+  } catch {
+    return null; // a stray % sign
+  }
 }
 
 /** What a league number looks like where the address carries nothing else. */
@@ -54,6 +70,11 @@ const NUMBERED = { espn: /^\d{1,20}$/, yahoo: YAHOO_LEAGUE } as const;
 
 export function parseDeepLink(hash: string): DeepLink | null {
   const [tab, platform, leagueId, username] = hash.replace(/^#/, "").split("/");
+  if (tab === "player") {
+    const find = nameIn(platform);
+    if (find === null || leagueId !== undefined) return null;
+    return { tab: "waivers", platform: null, leagueId: null, username: null, find };
+  }
   if (tab === undefined || !LINKED_TABS.has(tab)) return null;
   const none = { tab, platform: null, leagueId: null, username: null } as const;
   if (platform === "sleeper") {

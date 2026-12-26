@@ -1,6 +1,7 @@
 // The player view in a real Chromium, on a phone and a desktop, dark and light: a tap on a
 // player's name on Lineup or Waivers opens it, on This week only his picture does (the rest
-// of the row opens its tab), Back closes it, and it passes the checks of audit.mjs.
+// of the row opens its tab), Back closes it, and it passes the checks of audit.mjs. A name
+// typed into site search opens Waivers, looks him up and opens his view.
 //
 //   npm run build:dashboard && node tests/e2e/player-view.e2e.mjs
 //
@@ -26,7 +27,22 @@ const watchdog = setTimeout(() => {
 const json = (route, body, status = 200) =>
     route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
 
-async function openLeague(browser, base, settings, colorScheme, free = false) {
+/** The server's answer to a name: one player, on another team. */
+const found = () => ({
+    player: playerView().ahead.player,
+    status: "taken",
+    owner: "Gridiron Gang",
+    addable: null,
+    inReserve: false,
+    notes: [],
+    weeks: [],
+    week: 16,
+    thisWeekSource: "",
+    laterWeeksSource: "",
+    projectionsAt: null,
+});
+
+async function openLeague(browser, base, settings, colorScheme, free = false, at = "/league/") {
     const context = await browser.newContext({ ...settings, colorScheme });
     const page = await context.newPage();
     page.setDefaultTimeout(WAIT);
@@ -35,6 +51,7 @@ async function openLeague(browser, base, settings, colorScheme, free = false) {
         const path = new URL(route.request().url()).pathname;
         if (path.includes("/players/")) return json(route, free ? freePlayer().view : playerView());
         if (free && path.endsWith("/swap")) return json(route, freePlayer().swap);
+        if (path.endsWith("/player")) return json(route, found());
         if (path.endsWith("/lineup")) return json(route, lineupAdvice(false));
         if (path.endsWith("/waivers")) return json(route, waiverAdvice());
         return json(route, { detail: "Not in this test." }, 404);
@@ -49,8 +66,12 @@ async function openLeague(browser, base, settings, colorScheme, free = false) {
             JSON.stringify({ leagueId: league, username: "someone" }),
         );
     }, LEAGUE);
-    await page.goto(`${base}/league/`);
-    await page.locator(".otl-job").first().waitFor();
+    // The pages are served without their /app/ folder here; search names them with it.
+    await page.route("**/app/**", (route) =>
+        route.continue({ url: route.request().url().replace("/app/", "/") }),
+    );
+    await page.goto(base + at);
+    if (!at.includes("#")) await page.locator(".otl-job").first().waitFor();
     return page;
 }
 
@@ -200,6 +221,70 @@ async function motion(browser, base, reducedMotion) {
     }
 }
 
+/** A name from site search: Waivers opens, he is looked up and his view opens by itself. */
+async function search(browser, base) {
+    const { name } = playerView().ahead.player;
+    const waivers = (page) =>
+        page.getByRole("group", { name: "Section" }).getByRole("button", { name: "Waivers" });
+    // From another page: the address alone.
+    const fresh = await openLeague(
+        browser,
+        base,
+        DESKTOP,
+        "dark",
+        false,
+        "/league/#player/someone",
+    );
+    try {
+        await fresh.locator("dialog.otv .otv-bars").waitFor();
+        check(
+            (await waivers(fresh).getAttribute("aria-pressed")) === "true" &&
+                (await fresh.getByRole("searchbox").inputValue()) === "someone" &&
+                !fresh.url().includes("#"),
+            "a searched name's address opens Waivers and his view, and leaves the address bar",
+        );
+    } finally {
+        await fresh.context().close();
+    }
+    // On the League page itself: Ctrl+K, a name, Enter.
+    const page = await openLeague(browser, base, DESKTOP, "dark", false, "/app/league/");
+    try {
+        await page.evaluate(() => (globalThis.stayed = true));
+        for (let tries = 0; tries < 20; tries += 1) {
+            await page.keyboard.press("Control+k");
+            if ((await page.locator("dialog.ot-jump").count()) > 0) break;
+            await page.waitForTimeout(250);
+        }
+        await page.getByRole("combobox", { name: "Where to?" }).fill("qqq");
+        const last = page.locator("dialog.ot-jump [role=option]").last();
+        check(
+            ((await last.textContent()) ?? "").includes("Look up \u201cqqq\u201d"),
+            "search offers to look a typed name up",
+        );
+        await page.keyboard.press("Enter");
+        const sheet = page.locator("dialog.otv");
+        await sheet.locator(".otv-bars").waitFor();
+        check(
+            ((await sheet.getAttribute("aria-label")) ?? (await sheet.textContent())).includes(
+                name,
+            ),
+            "Enter looks him up and opens his view",
+        );
+        check(
+            await page.evaluate(() => globalThis.stayed === true),
+            "without loading the page again",
+        );
+        await page.keyboard.press("Escape");
+        await sheet.waitFor({ state: "detached" });
+        check(
+            (await page.locator(".otl-find .otl-find-state").textContent()) === "On Gridiron Gang",
+            "behind the view, the card says where he is",
+        );
+    } finally {
+        await page.context().close();
+    }
+}
+
 async function main() {
     if (SHOTS !== null) mkdirSync(SHOTS, { recursive: true });
     const server = await serve(join(root, "dist/dashboard"));
@@ -221,6 +306,7 @@ async function main() {
             problems.length === 0,
             `the player view opens, closes and passes the checks${problems.length ? `:\n  ${problems.join("\n  ")}` : ""}`,
         );
+        await search(browser, base);
         await motion(browser, base, "no-preference");
         await motion(browser, base, "reduce");
     } finally {
