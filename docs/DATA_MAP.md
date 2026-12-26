@@ -182,6 +182,10 @@ The website keeps `ontheclock.league.last.v1`: the last short line under a few L
 (your place, your record) for a few leagues, so that More can say how you stand before a
 page is opened. It belongs to one sign-in and goes at sign-out.
 
+The website also keeps `ontheclock.league.order.v1`: the order the cards of "Your leagues"
+ended up in on the last visit (league numbers only) and how tall each card was, so the next
+visit draws them in place. It goes at sign-out too.
+
 ## Findings of this audit
 
 | #   | Finding                                                                                                                                                                          | Status                                                                                         |
