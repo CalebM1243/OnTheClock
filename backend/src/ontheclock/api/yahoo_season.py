@@ -323,6 +323,8 @@ class _YahooWaivers(WaiverService):
         self.__dict__.update(copy.copy(shared.__dict__))
         self._client = client
         self._moves_kept = type(self._moves_kept)()
+        self._best_ball_kept = type(self._best_ball_kept)()
+        self._league_read = type(self._league_read)()
 
 
 Answer = TypeVar("Answer", bound=BaseModel)
