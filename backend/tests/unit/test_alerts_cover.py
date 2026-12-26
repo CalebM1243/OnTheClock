@@ -542,3 +542,41 @@ def test_a_second_late_out_is_looked_up_after_the_first_used_the_reads(store: Pu
     assert len(world.waivers_asked) == before + 1
     assert len(world.sent) == 3
     assert "Add free agent" in world.bodies[2]
+
+
+# ------------------ a starter on a bye nobody can cover: told like an empty spot, once and early
+
+
+def _bye_world(store: PushStore, answer: WaiverRead, **teams: datetime) -> Sunday:
+    """A starter whose team has no game, and nobody on the bench who can fill in."""
+    games = slate(BUF=EARLY, MIA=LATE, **teams)
+    world = Sunday(store, games, EARLY - timedelta(minutes=60))
+    world.watch("1", Read(week([player("A", "KC", 0.0)], ["A"])))
+    world.waivers["1"] = answer
+    return world
+
+
+WHOLE_WEEK = {f"T{i}": LATE for i in range(24)}
+ON_BYE = "Player A is on a bye. No one on your bench can fill in. Add free agent Now."
+
+
+def test_a_bye_nobody_covers_is_told_once_at_the_first_kickoff(store: PushStore) -> None:
+    world = _bye_world(store, _answer([_mv("Now", team="MIA")]), **WHOLE_WEEK)
+    world.run_to(EARLY)
+    assert world.bodies == [ON_BYE]
+    world.run_to(LATE)
+    assert world.bodies == [ON_BYE]  # not again at the 4:25 kickoff
+    assert world.waivers_asked == ["1"]
+
+
+def test_a_bye_with_nobody_free_to_name_says_nothing(store: PushStore) -> None:
+    world = _bye_world(store, _answer([_mv("Claim", team="MIA", addable="claim")]), **WHOLE_WEEK)
+    world.run_to(LATE)
+    assert world.bodies == []
+
+
+def test_a_short_schedule_is_not_taken_for_a_bye(store: PushStore) -> None:
+    world = _bye_world(store, _answer([_mv("Now", team="MIA")]))
+    world.run_to(LATE)
+    assert world.bodies == []
+    assert world.waivers_asked == []

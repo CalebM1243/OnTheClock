@@ -309,6 +309,11 @@ def _remote(base: str, token: str, action: str, name: str | None) -> int:
             f"dropped {data['emails']} emails, {data['googleIds']} Google ids and "
             f"{data['invites']} invite-list entries that the server's data key can't open"
         )
+        if data.get("alertsRestart"):
+            print(
+                f"phone alerts: forgot {data.get('phones', 0)} phones and made a new signing "
+                "key. Restart the service; people then turn alerts on again on each phone"
+            )
     else:
         print(f"{data['name']}: {'disabled' if data['disabled'] else 'enabled'}")
     return 0

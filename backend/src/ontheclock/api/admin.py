@@ -22,6 +22,7 @@ from pydantic import Field, SecretStr
 
 from ontheclock.account_data import AccountDataHolders
 from ontheclock.accounts import Account, AccountError, AccountNotFoundError, AccountStore
+from ontheclock.alerts_push.store import PushStore
 from ontheclock.api.security import Gate, bearer, limit_client, request_address
 from ontheclock.domain.models import DomainModel
 from ontheclock.imports import ImportStore
@@ -119,14 +120,26 @@ class DroppedOut(DomainModel):
     emails: int
     google_ids: int
     invites: int
+    phones: int = 0
+    alerts_restart: bool = False
+    """Phone alerts got a new signing key: they are back after the next restart."""
 
 
 @router.post("/sign-in-data/drop-unreadable", response_model=DroppedOut)
-def drop_unreadable(store: Store) -> DroppedOut:
+def drop_unreadable(request: Request, store: Store) -> DroppedOut:
     """For a data key lost for good: forget the sealed emails, Google ids and invite-list
-    entries this server can't open (security review, PR 160). Counts only."""
+    entries this server can't open (security review, PR 160), and the phones that were
+    turned on under it (#1297). Counts only."""
     dropped = store.drop_unreadable()
-    return DroppedOut(emails=dropped.emails, google_ids=dropped.google_ids, invites=dropped.invites)
+    alerts: PushStore | None = getattr(request.app.state, "alerts_store", None)
+    phones = None if alerts is None else alerts.drop_unreadable()
+    return DroppedOut(
+        emails=dropped.emails,
+        google_ids=dropped.google_ids,
+        invites=dropped.invites,
+        phones=phones or 0,
+        alerts_restart=phones is not None,
+    )
 
 
 @router.get("/accounts", response_model=list[AccountOut])

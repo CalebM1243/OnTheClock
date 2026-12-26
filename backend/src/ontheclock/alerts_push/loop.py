@@ -272,7 +272,7 @@ class SleeperWaiverReader:
         if schedule is None or settings.get("disable_adds") == 1:
             return EveningLook()
         run = next_run(now, *schedule)
-        if not is_due(now, run):
+        if not is_due(now, run, league.zone):
             return EveningLook(run)
         read = await self._read(account, league, slate, frozenset(), previous=True)
         return EveningLook(run, read=read)
@@ -408,15 +408,21 @@ def _urgent_first(due: list[_Due]) -> list[_Due]:
     return [item for group in sorted(groups.values(), key=urgency) for item in group]
 
 
+def open_link(leagues: list[League], tab: str) -> str:
+    """What a tap opens: "Your leagues" for a message about two leagues or more, so none
+    it lists is left behind, else the one league's ``tab``."""
+    if len({_key(league) for league in leagues}) > 1:
+        return ALL_LEAGUES_LINK
+    return link_to(leagues[0], tab)
+
+
 def _lineup_link(due: list[_Due]) -> str:
     """What a tap on a lineup message opens: "Your leagues" for two leagues or more, else
     the league's Lineup tab, or its Waivers tab when all there is to do is add a free
     agent."""
-    if len({_key(item.league) for item in due}) > 1:
-        return ALL_LEAGUES_LINK
-    league = due[0].league
-    ranks = {_rank(ln) for item in due if _key(item.league) == _key(league) for ln in item.lines}
-    return link_to(league, "waivers" if 1 in ranks and not ranks & {0, 2} else "lineup")
+    ranks = {_rank(ln) for item in due for ln in item.lines}
+    tab = "waivers" if 1 in ranks and not ranks & {0, 2} else "lineup"
+    return open_link([item.league for item in due], tab)
 
 
 def _to_change(due: list[_Due]) -> bool:
@@ -598,14 +604,7 @@ class AlertLoop:
         slate = await self.lines.upcoming()
         if slate is None:
             return
-        reading = bool(
-            due_kickoffs(slate, now) or late_look(slate, now) or saturday_look(slate, now)
-        )
-        if not (reading or tonight(now) is not None):
-            return
-        slot = asyncio.Semaphore(AT_ONCE)
-        loop = asyncio.get_running_loop()
-        started = loop.time()
+        reading = bool(due_kickoffs(slate, now) or late_look(slate, now))
         accounts: list[int] = []
         leagues: dict[int, list[League]] = {}
         for account in await asyncio.to_thread(self.store.listening):
@@ -618,7 +617,14 @@ class AlertLoop:
                 log.exception("phone alerts: an account couldn't be read")
                 continue
             accounts.append(account)
-            leagues[account] = [x for x in found if x.platform in self.readers and reading]
+            leagues[account] = [
+                x
+                for x in found
+                if x.platform in self.readers and (reading or saturday_look(slate, now, x.zone))
+            ]
+        slot = asyncio.Semaphore(AT_ONCE)
+        loop = asyncio.get_running_loop()
+        started = loop.time()
         due: dict[int, list[_Due]] = {account: [] for account in accounts}
         got: dict[int, dict[tuple[str, str], Read]] = {account: {} for account in accounts}
 
@@ -745,10 +751,6 @@ class AlertLoop:
         next check, until the window ends). What a kickoff alert just said for the same
         league isn't repeated. It never marks anything told for a Sunday kickoff: a change
         still open then is alerted as usual."""
-        look = saturday_look(slate, self.clock())
-        if look is None:
-            return
-        mark = look.kickoff.timestamp() + SATURDAY_MARK
         said: dict[tuple[str, str], set[str]] = {}
         for item in sent:
             said.setdefault(_key(item.league), set()).update(
@@ -757,8 +759,10 @@ class AlertLoop:
         due: list[_Due] = []
         for league in await self._playing(account, slate):
             read = reads.get(_key(league))
-            if read is None:
+            look = saturday_look(slate, self.clock(), league.zone)
+            if read is None or look is None:
                 continue
+            mark = look.kickoff.timestamp() + SATURDAY_MARK
             told = await asyncio.to_thread(self.store.told, account, league, mark)
             if told.count:
                 continue
@@ -894,14 +898,14 @@ class AlertLoop:
         stops at a time budget (the first league always gets its turn) and what is due is
         sent; a league not reached is still due at the next check."""
         now = self.clock()
-        end = tonight(now)
-        if end is None:
-            return
         due: list[_Due] = []
         runs: dict[tuple[str, str], datetime] = {}
         clock = asyncio.get_running_loop().time
         started, tried = clock(), 0
         for league in await self._playing(account, slate):
+            end = tonight(now, league.zone)
+            if end is None:
+                continue
             if tried and clock() - started > EVENING_READ_SECONDS:
                 break
             tried += 1

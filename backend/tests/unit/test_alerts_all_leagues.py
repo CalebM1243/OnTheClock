@@ -765,7 +765,7 @@ def test_the_signing_key_reset_clears_the_settings_too(store: PushStore) -> None
     store.signing_key()
     with store._writing() as db:
         db.execute("UPDATE server SET data = ? WHERE name = 'vapid'", (b"not sealed at all",))
-    store.signing_key()  # can't be opened: a new key, and what was kept under it is dropped
+    store.drop_unreadable()  # a new key, and what was kept under the old one is dropped
     assert store._db.execute("SELECT COUNT(*) FROM account_alerts").fetchone()[0] == 0
 
 

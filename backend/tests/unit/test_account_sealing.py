@@ -208,7 +208,13 @@ def test_the_operator_drops_unreadable_data_through_the_server(
         assert api.post(url).status_code == 401
         answer = api.post(url, headers=admin_headers())
         assert answer.status_code == 200
-        assert answer.json() == {"emails": 1, "googleIds": 1, "invites": 1}
+        assert answer.json() == {
+            "emails": 1,
+            "googleIds": 1,
+            "invites": 1,
+            "phones": 0,
+            "alertsRestart": False,
+        }
         assert FRIEND not in answer.text
     monkeypatch.setenv("ONTHECLOCK_ADMIN_TOKEN", ADMIN)
     with respx.mock(assert_all_called=True) as mock:

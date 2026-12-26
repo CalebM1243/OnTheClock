@@ -17,9 +17,10 @@ import pytest
 from ontheclock.alerts_push.all_leagues import AppFinder, refresh
 from ontheclock.alerts_push.decide import (
     MIN_POINTS,
-    _empty_here,
     _first_kickoff,
+    _no_game_here,
     _remind_due,
+    _Week,
     alert_for,
     saturday_lines,
     stuck_alert_due,
@@ -256,17 +257,18 @@ def test_an_empty_spot_is_told_only_when_nothing_can_fill_it_and_only_at_the_fir
 ):
     one, late = at(SUN, "13:00"), at(SUN, "16:25")
     kickoffs = {"BUF": one, "MIA": late}
-    assert _empty_here(empty_hole(), kickoffs, one) is True
-    assert _empty_here(empty_hole(), kickoffs, late) is False
+    look = _Week(week([player("A", "BUF", 12.0, "Out")], ["A"]), kickoffs)
+    assert _no_game_here(look, empty_hole(), one) is True
+    assert _no_game_here(look, empty_hole(), late) is False
     # a bench player who can fill it: the ordinary alert covers it, not the empty one
     found = week([player("B", "MIA", 8.4)], ["EMPTY"])
     [hole] = advise(found).holes
     assert hole.player is None
     assert hole.fix is not None
-    assert _empty_here(hole, kickoffs, one) is False
-    # a spot held by a player is not an empty one
+    assert _no_game_here(look, hole, one) is False
+    # a spot held by a player with a game is not an empty one
     held = Hole("RB", "A", "Out", None)
-    assert _empty_here(held, kickoffs, one) is False
+    assert _no_game_here(look, held, one) is False
 
 
 def test_the_stuck_check_skips_a_league_that_is_out_or_has_used_its_alerts() -> None:

@@ -284,8 +284,8 @@ async def test_leagues_due_together_share_a_message(store: PushStore, fakes: Fak
         "Be ta: Monday, after the last game of week 11.",
     ]
     assert fakes.sent[0]["title"] == "Trades close Monday"
-    # The league that closes first is named first, and the tap opens it.
-    assert fakes.sent[0]["url"] == "/app/league/#trade/espn/77"
+    # The league that closes first is named first; several open "Your leagues".
+    assert fakes.sent[0]["url"] == "/app/league/#leagues"
 
 
 async def test_leagues_that_close_on_different_days(store: PushStore, fakes: Fakes) -> None:

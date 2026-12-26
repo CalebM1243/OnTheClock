@@ -164,6 +164,10 @@ forecast within 24 hours counts less ("Rain" above), as the tab does. Nothing to
 message, and a starter nobody on the bench can replace is named only beside something that
 can be done.
 
+Where 8 PM Eastern is between 10 PM and 8 AM on the person's phone (Europe, say), the
+message goes at 9 PM their time before it instead, and so does the evening waiver message
+below. An unknown zone is Eastern, and the kickoff message is never held back (issue #1649).
+
 An ESPN Questionable starter at 0 whom Sleeper projects (issues #924, #932) counts 0.63
 (and the rain share) of Sleeper's number, like the Lineup tab: he is an ordinary starter,
 and a cover is named by the usual swap rule ("Start Player B over Player A (+1.6).").
@@ -223,6 +227,10 @@ your bench can fill in. Add free agent Cam Ward." When none can (none fits, clai
 started, the read failed or ran out of time) the alert says nothing for it, and there is no
 Waivers read at any other kickoff. A spot a bench player can fill is told at his kickoff as
 before. Sleeper and ESPN, waiver messages on or off.
+
+A starter on a bye whom nobody on the bench can replace (often the only kicker or defense) has
+no kickoff either, and is told the same way: once, at that kickoff, and only with a free player
+to name. "Player A is on a bye. No one on your bench can fill in. Add free agent Player B."
 
 ## The Sunday waiver alert
 
@@ -419,8 +427,11 @@ nothing to go by: one warning a day in the log, and `/healthz` shows `schedule: 
 
 The signing key is made on the first start and kept in `phone_alerts.sqlite3` beside the
 accounts file, sealed with `ONTHECLOCK_DATA_KEY`. There is nothing to set up. Without the
-accounts file or the data key the feature is off and the card says so. Changing the data
-key makes a new signing key, and each phone has to turn alerts on again.
+accounts file or the data key the feature is off and the card says so. With a changed data
+key the feature is off and nothing is deleted: setting the old key back brings every phone
+back. If the old key is lost, `ontheclock admin accounts drop-unreadable` makes a new
+signing key, and after a restart each phone has to turn alerts on again. A damaged
+`phone_alerts.sqlite3` is moved aside and a new one started at the same start.
 
 The encryption is written on `cryptography` and `httpx`, which the server already had,
 and checked byte for byte against the RFC 8291 example; `pywebpush` would have added
@@ -504,10 +515,13 @@ turns it off.
 * **Several drafts at once** share a message ("2 drafts coming up"), with the day and time
   on each league's line.
 * **A moved draft** says "Draft moved to Sat 6:00 PM" once something was already said, then
-  reminds for the new time. A cancelled or finished draft says nothing.
+  reminds for the new time; between 9 PM and 9 AM it waits for the morning, unless the new
+  time is less than 3 hours off. A draft now starting within the hour gets the hour's message
+  at once. A cancelled or finished draft says nothing.
 * **Where the date comes from**: the daily look (Sleeper: your leagues that haven't
-  drafted; ESPN: the league pages the extension sent). The draft is read again when a
-  reminder is due, never more often. An ESPN date from a visit over 7 days old says so.
+  drafted; ESPN: the league pages the extension sent). A Sleeper draft due within a day is
+  read again every 15 minutes and when a reminder is due; others only when due. An ESPN date
+  from a visit over 7 days old says so.
   Mock and practice drafts are never reminded about.
 * **A server that was stopped** still sends the hour-before message up to the start, and
   the day-before one until 3 hours before.

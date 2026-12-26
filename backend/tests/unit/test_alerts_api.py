@@ -19,12 +19,14 @@ from ontheclock.accounts import AccountStore
 from ontheclock.alerts_push.store import MAX_DEVICES, PUSH_FILE, opened_push_store
 from ontheclock.alerts_push.webpush import Sender, Subscription
 from ontheclock.config import Settings
+from ontheclock.damaged import DataHealth
 from ontheclock.main import create_app
 from ontheclock.sealing import DataKey, SealError
 from tests.unit.test_alerts_webpush import AUTH, UA_PUBLIC
 
 DATA_KEY = "d" * 44
 TOKEN = "t" * 40
+ADMIN = "a" * 40
 ALERTS = "/api/v1/alerts"
 
 
@@ -273,18 +275,89 @@ def test_a_phone_added_while_the_account_is_deleted_is_not_kept(
         assert db.execute("SELECT COUNT(*) FROM devices").fetchone()[0] == 0
 
 
-def test_a_changed_data_key_makes_a_new_signing_key(tmp_path: Path) -> None:
+def test_a_changed_data_key_deletes_no_phone(tmp_path: Path) -> None:
     path = tmp_path / PUSH_FILE
     device = Subscription.checked(_endpoint("x"), UA_PUBLIC, AUTH)
     with opened_push_store(path, DataKey(DATA_KEY)) as store:
         assert store is not None
         first = store.signing_key().public
         store.add(1, device)
+        assert store.drop_unreadable() is None  # the key opens: nothing changes
     with opened_push_store(path, DataKey("e" * 44)) as store:
         assert store is not None
-        assert store.devices(1) == []  # sealed with the other key
-        assert store.signing_key().public != first
+        with pytest.raises(SealError):
+            store.signing_key()
+        assert store.count(1) == 1
+    with opened_push_store(path, DataKey(DATA_KEY)) as store:
+        assert store is not None
+        assert store.signing_key().public == first
+        assert store.devices(1) == [device]
+
+
+def test_dropping_a_lost_data_keys_phones_makes_a_new_signing_key(tmp_path: Path) -> None:
+    path = tmp_path / PUSH_FILE
+    with opened_push_store(path, DataKey(DATA_KEY)) as store:
+        assert store is not None
+        first = store.signing_key().public
+        store.add(1, Subscription.checked(_endpoint("x"), UA_PUBLIC, AUTH))
+    with opened_push_store(path, DataKey("e" * 44)) as store:
+        assert store is not None
+        assert store.drop_unreadable() == 1
         assert store.count(1) == 0
+        assert store.signing_key().public != first
+        assert store.drop_unreadable() is None
+
+
+def test_a_wrong_data_key_turns_alerts_off_and_keeps_every_phone(
+    tmp_path: Path, accounts_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    other = "e" * 44
+    with AccountStore(accounts_path, key=DataKey(DATA_KEY)) as accounts:
+        auth = {"Authorization": f"Bearer {accounts.create('jake')[1]}"}
+    with TestClient(_app(accounts_path)) as api:
+        api.post(f"{ALERTS}/devices", json=_device(), headers=auth)
+    with TestClient(_app(accounts_path, data_key=other)) as api:
+        assert api.get("/healthz").json()["data"] == "damaged"
+        assert api.get(ALERTS, headers=auth).json()["available"] is False
+        assert api.post(f"{ALERTS}/devices", json=_device(), headers=auth).status_code == 503
+    assert "phone alerts are off" in caplog.text
+    assert "web.push.apple.com" not in caplog.text
+    with TestClient(_app(accounts_path)) as api:
+        assert api.get(ALERTS, headers=auth).json()["devices"] == 1
+
+
+def test_the_operator_drops_a_lost_keys_phones_and_alerts_are_back_after_a_restart(
+    tmp_path: Path, accounts_path: Path
+) -> None:
+    other = "e" * 44
+    admin = {"Authorization": f"Bearer {ADMIN}"}
+    url = "/api/v1/admin/sign-in-data/drop-unreadable"
+    with AccountStore(accounts_path, key=DataKey(DATA_KEY)) as accounts:
+        auth = {"Authorization": f"Bearer {accounts.create('jake')[1]}"}
+    with TestClient(_app(accounts_path)) as api:
+        api.post(f"{ALERTS}/devices", json=_device(), headers=auth)
+    with TestClient(_app(accounts_path, data_key=other, admin_token=ADMIN)) as api:
+        answer = api.post(url, headers=admin).json()
+        assert (answer["phones"], answer["alertsRestart"]) == (1, True)
+    with TestClient(_app(accounts_path, data_key=other, admin_token=ADMIN)) as api:
+        assert api.get(ALERTS, headers=auth).json()["available"] is True
+        assert api.get(ALERTS, headers=auth).json()["devices"] == 0
+        assert api.post(url, headers=admin).json()["alertsRestart"] is False
+
+
+@pytest.mark.parametrize("name", [PUSH_FILE, "espn_leagues.sqlite3"])
+def test_a_damaged_file_is_replaced_at_the_same_start(accounts_path: Path, name: str) -> None:
+    with AccountStore(accounts_path, key=DataKey(DATA_KEY)) as accounts:
+        auth = {"Authorization": f"Bearer {accounts.create('jake')[1]}"}
+    path = accounts_path.parent / name
+    path.write_bytes(b"\x00garbage" * 2000)
+    with TestClient(_app(accounts_path)) as api:
+        assert api.get(ALERTS, headers=auth).json()["available"] is True
+        assert api.app.state.league_restorer is not None  # type: ignore[attr-defined]
+        data = api.get("/healthz").json()["data"]
+        assert data == ("damaged" if name == PUSH_FILE else "ok")
+        gone = api.request("DELETE", "/api/v1/account", headers=auth, json={"confirm": "jake"})
+        assert gone.status_code == 200, gone.text
 
 
 def test_phones_are_still_deleted_once_the_data_key_is_gone(tmp_path: Path) -> None:
@@ -301,14 +374,24 @@ def test_phones_are_still_deleted_once_the_data_key_is_gone(tmp_path: Path) -> N
         assert store.delete_account(1) == 1
 
 
-def test_a_file_that_is_no_database_turns_the_feature_off(
-    tmp_path: Path, caplog: pytest.LogCaptureFixture
-) -> None:
+def test_a_file_that_is_no_database_is_moved_aside(tmp_path: Path) -> None:
     path = tmp_path / PUSH_FILE
     path.write_bytes(b"not a database at all, " * 100)
-    with opened_push_store(path, DataKey(DATA_KEY)) as store:
+    health = DataHealth()
+    with opened_push_store(path, DataKey(DATA_KEY), health) as store:
+        assert store is not None
+        assert store.count(1) == 0
+    assert list(tmp_path.glob(PUSH_FILE + ".damaged-*"))
+    assert not health.off
+
+
+def test_a_file_that_cannot_be_opened_turns_the_feature_off(tmp_path: Path) -> None:
+    path = tmp_path / PUSH_FILE
+    path.mkdir()  # not damage: nothing is moved
+    health = DataHealth()
+    with opened_push_store(path, DataKey(DATA_KEY), health) as store:
         assert store is None
-    assert "phone alerts are off" in caplog.text
+    assert health.off == {"phone alerts"}
     with opened_push_store(None, DataKey(DATA_KEY)) as store:
         assert store is None
 

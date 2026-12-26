@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any
 
 from ontheclock.alerts_push.webpush import Subscription, VapidKey
+from ontheclock.damaged import DataHealth, opened_or_replaced, verify
 from ontheclock.sealing import DataKey, SealError
 from ontheclock.sqlite_erase import erase_deleted, erase_earlier, erase_log
 
@@ -71,6 +72,7 @@ CREATE TABLE IF NOT EXISTS drafts (
 );
 """
 _KEY_CONTEXT = "phone-alerts\nsigning-key"
+_SIGNING_KEY = "SELECT data FROM server WHERE name = 'vapid'"
 
 
 @dataclass(frozen=True)
@@ -203,6 +205,7 @@ class PushStore:
         self._db = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
         try:
             self._db.execute(f"PRAGMA busy_timeout={BUSY_TIMEOUT_MS}")
+            verify(self._db)  # junk or a cut-short file raises sqlite3.DatabaseError here
             erase_deleted(self._db)
             self._db.execute("PRAGMA journal_mode=WAL")
             self._db.executescript(_SCHEMA)
@@ -243,24 +246,49 @@ class PushStore:
             erase_log(self._db)
 
     def signing_key(self) -> VapidKey:
-        """The server's key, made on the first call and kept. If the data key was
-        changed the old one can't be opened: a new one is made, and the subscriptions
-        made under it (which only it could use) are dropped."""
+        """The server's key, made on the first call and kept. Raises
+        :class:`~ontheclock.sealing.SealError` when the data key can't open it, and
+        deletes nothing: with the old data key set back, every phone works again
+        (#1297)."""
         with self._writing() as db:
-            row = db.execute("SELECT data FROM server WHERE name = 'vapid'").fetchone()
-            if row is not None:
-                try:
-                    return VapidKey.from_bytes(self._key.open_bytes(row[0], _KEY_CONTEXT))
-                except (SealError, ValueError):
-                    log.warning("phone alerts: the signing key can't be opened; making a new one")
-                    for table in ("devices", "leagues", "sent", "account_alerts", "drafts"):
-                        db.execute(f"DELETE FROM {table}")  # noqa: S608
-            made = VapidKey.new()
-            db.execute(
-                "INSERT OR REPLACE INTO server VALUES ('vapid', ?)",
-                (self._key.seal_bytes(made.to_bytes(), _KEY_CONTEXT),),
-            )
-            return made
+            row = db.execute(_SIGNING_KEY).fetchone()
+            return self._new_key(db) if row is None else self._opened_key(row[0])
+
+    def drop_unreadable(self) -> int | None:
+        """For a data key lost for good. If the signing key can't be opened, make a new
+        one and forget what was kept under the old one; returns how many phones that was.
+        ``None``, and nothing changes, when the key opens (or there is no data key)."""
+        if not self.usable:
+            return None
+        with self._writing() as db:
+            row = db.execute(_SIGNING_KEY).fetchone()
+            if row is None:
+                return None
+            try:
+                self._opened_key(row[0])
+                return None
+            except SealError:
+                pass
+            phones = int(db.execute("SELECT COUNT(*) FROM devices").fetchone()[0])
+            for table in ("devices", "leagues", "sent", "account_alerts", "drafts"):
+                db.execute(f"DELETE FROM {table}")  # noqa: S608
+            self._new_key(db)
+        self._erase()
+        return phones
+
+    def _opened_key(self, data: bytes) -> VapidKey:
+        try:
+            return VapidKey.from_bytes(self._key.open_bytes(data, _KEY_CONTEXT))
+        except ValueError as exc:
+            raise SealError("the phone alerts signing key can't be read") from exc
+
+    def _new_key(self, db: sqlite3.Connection) -> VapidKey:
+        made = VapidKey.new()
+        db.execute(
+            "INSERT OR REPLACE INTO server VALUES ('vapid', ?)",
+            (self._key.seal_bytes(made.to_bytes(), _KEY_CONTEXT),),
+        )
+        return made
 
     @staticmethod
     def _context(account: int, device: str) -> str:
@@ -896,16 +924,18 @@ class PushStore:
 
 
 @contextlib.contextmanager
-def opened_push_store(path: Path | None, key: DataKey | None) -> Iterator[PushStore | None]:
+def opened_push_store(
+    path: Path | None, key: DataKey | None, health: DataHealth | None = None
+) -> Iterator[PushStore | None]:
     """The store for the server's life. ``None``: nothing is kept (no accounts file, or
     no data key and no file from before), or the file can't be opened. Phone alerts are
-    then off; the rest of the server works."""
+    then off; the rest of the server works. A damaged file is moved aside and a new one
+    opened; ``health`` says so on ``/healthz``."""
     store = None
     if path is not None and (key is not None or path.exists()):
-        try:
-            store = PushStore(path, key=key)
-        except (sqlite3.Error, OSError) as exc:
-            log.error("phone alerts are off: the file can't be opened (%s)", type(exc).__name__)
+        store = opened_or_replaced(
+            lambda: PushStore(path, key=key), path, "phone alerts", health or DataHealth()
+        )
     try:
         yield store
     finally:
