@@ -367,7 +367,9 @@ On Monday, as on Sunday, moves that can be made now come first, so a claim that 
 the run can't hide the second move from the alert.
 
 What they are worth (docs/WAIVERS.md, "The late looks"): about +0.3 points a week on top of
-the Wednesday and Sunday-noon version, and **level with competitive managers, not an edge**.
+the Wednesday and Sunday-noon version. Pickups and the app's lineups together are **level
+with competitive managers' own teams, not an edge**; on pickups alone the app is still about
+1 point a week behind them.
 
 On ESPN the moves are the Waivers tab's answer from the extension's last read with
 Sleeper's newer injury news, ending with that read's age. A read more than 24 hours old, or
