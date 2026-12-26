@@ -297,11 +297,13 @@ def _total_pts(g: GameFacts) -> tuple[str, str] | None:
 
 
 NAME_LIMIT = 18
-"""A team name longer than this is cut in the group chat copy (the facts keep it whole): a
-line with a 90-character name does not fit a phone."""
+"""A team name longer than this is cut in the group chat copy when its lines would not all
+fit otherwise (the facts keep it whole): a line with a 90-character name does not fit a
+phone."""
 
 PAGE_NAME_LIMIT = 28
-"""The same on the page, whose rows show the whole name right above the sentence."""
+"""The same on the page, whose rows show the whole name right above the sentence, and in
+the group chat copy while all its lines fit (:func:`chat_of`)."""
 
 
 def _clean(name: str) -> str:
@@ -535,26 +537,45 @@ def lead_line(facts: WeekFacts, limit: int = PAGE_NAME_LIMIT) -> str | None:
     return f"Lowest score: {names}, {_pts(low.entries[0].points)} points."
 
 
-def chat_copy(facts: WeekFacts, games: Sequence[GameText], awards: Sequence[str]) -> str:
-    """Plain text for the league's group chat, under :data:`CHAT_LIMIT` characters: the
-    week, one line per game, then the awards, as many as fit."""
-    names = short_names(facts)
-    lead = lead_line(facts, NAME_LIMIT)
+def _chat_lines(
+    facts: WeekFacts, games: Sequence[GameText], awards: Sequence[str], limit: int
+) -> list[str]:
+    """Every line the group chat copy would like to have, names cut past ``limit``."""
+    names = short_names(facts, limit)
+    lead = lead_line(facts, limit)
     lines = [f"WEEK {facts.week}", *([lead] if lead else [])]
     for g in games:
         game = facts.games[g.game]
         a, b = game.first, game.second
         a_pts, b_pts = _game_pts(game)
         lines.append(
-            f"{g.headline}: {names.get(a.team) or _plain(a.name)} {a_pts}, "
-            f"{names.get(b.team) or _plain(b.name)} {b_pts}{_chat_half(game)}"
+            f"{g.headline}: {names.get(a.team) or _plain(a.name, limit)} {a_pts}, "
+            f"{names.get(b.team) or _plain(b.name, limit)} {b_pts}{_chat_half(game)}"
         )
     if lead and lead.startswith("Lowest score:"):
         awards = [a for a in awards if not a.startswith("Low score:")]  # already said
-    lines += list(awards[:2])
+    return lines + list(awards[:2])
+
+
+def chat_copy(
+    facts: WeekFacts, games: Sequence[GameText], awards: Sequence[str], limit: int = NAME_LIMIT
+) -> str:
+    """Plain text for the league's group chat, under :data:`CHAT_LIMIT` characters: the
+    week, one line per game, then the awards, as many as fit."""
+    lines = _chat_lines(facts, games, awards, limit)
     while len("\n".join(lines)) > CHAT_LIMIT and len(lines) > 2:
         lines.pop()
     return "\n".join(lines)[:CHAT_LIMIT]
+
+
+def chat_of(facts: WeekFacts) -> str:
+    """The group chat copy of a week. Names are as whole as the page shows them when no
+    line has to go for that; otherwise they are cut shorter, so the lines stay."""
+    wide = PAGE_NAME_LIMIT
+    lines = _chat_lines(facts, game_texts(facts, wide), award_lines(facts, wide), wide)
+    if len("\n".join(lines)) <= CHAT_LIMIT:
+        return "\n".join(lines)
+    return chat_copy(facts, game_texts(facts), award_lines(facts))
 
 
 def _chat_half(g: GameFacts) -> str:
@@ -650,7 +671,7 @@ def recap_of(facts: WeekFacts) -> Recap:
         games,
         awards,
         None if (watch := watch_line(facts)) is None else _tidy(watch),
-        _tidy(chat_copy(facts, game_texts(facts), award_lines(facts))),
+        _tidy(chat_of(facts)),
         _tidy(ai_copy(facts)),
         lead,
     )
