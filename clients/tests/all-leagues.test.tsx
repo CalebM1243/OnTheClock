@@ -24,6 +24,7 @@ import {
   sawList,
 } from "../src/league/league-count";
 import { forgetWeeks } from "../src/league/AllLeagues";
+import { keptHeight, ORDER_KEY, readOrder } from "../src/league/card-order";
 import { LeagueApp } from "../src/league/LeagueApp";
 import { loadLeagueSheet } from "../src/league/more-loader";
 import { RAIN_RETRY_MS } from "../src/league/lineup-words";
@@ -743,6 +744,157 @@ describe("a tapped alert about several leagues", () => {
     tap("#leagues");
     await waitFor(() => expect(at.weeks()).toBeGreaterThan(before));
     expect(loadChoice(store)?.leagueId).toBe(id(80)); // nothing was picked for them
+  });
+});
+
+describe("where the cards stand on a later visit (#1644)", () => {
+  const three = (): Readonly<Record<string, League>> => ({
+    [id(1)]: { site: "sleeper", name: "Calm" },
+    [id(2)]: change("Sunday", SUNDAY),
+    [espnId(3)]: { ...change("Friday", FRIDAY), site: "espn" },
+  });
+  const KEYS = [`espn:${espnId(3)}`, `sleeper:${id(2)}`, `sleeper:${id(1)}`];
+  const WIDE = globalThis.innerWidth;
+  const kept = (playing: unknown) => JSON.stringify({ playing });
+  const lastTime = (tall: Record<string, number> = {}, wide = WIDE) =>
+    kept({ keys: KEYS, wide, tall });
+
+  /** A visit that finds `saved` on the device. With `weeks` false no league's week ever answers. */
+  function again(saved: string | null, weeks = true, leagues = three()): Store {
+    const at = server(leagues);
+    const store = new Store();
+    store.setItem("ontheclock.dashboard.v1", JSON.stringify({ token: TOKEN }));
+    saveChoice(store, { leagueId: id(80), username: "me", name: "Chosen" });
+    store.setItem(COUNT_KEY, JSON.stringify({ n: 3, at: NOW }));
+    if (saved !== null) store.setItem(ORDER_KEY, saved);
+    const fetch = (url: string) =>
+      !weeks && /\/(lineup|waivers)/.test(url)
+        ? new Promise<never>(() => undefined)
+        : at.fetch(url);
+    render(<LeagueApp serverUrl="https://x.test" storage={store} fetch={fetch} now={() => NOW} />);
+    return store;
+  }
+  const held = (name: string): string =>
+    cards().find((c) => c.querySelector("h2")?.textContent === name)?.style.height ?? "";
+
+  afterEach(() => vi.restoreAllMocks());
+
+  it("lists them as the sites do on a first visit, and keeps where they ended up", async () => {
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(188);
+    const store = again(null);
+    await waitFor(() => expect(names()).toEqual(["Friday", "Sunday", "Calm"]));
+    await waitFor(() => expect(readOrder(store, "playing")?.keys).toEqual(KEYS));
+    const order = readOrder(store, "playing");
+    expect(order?.wide).toBe(WIDE);
+    expect(order?.tall).toEqual(Object.fromEntries(KEYS.map((key) => [key, 188])));
+  });
+
+  it("draws them where they ended up last time before any week is in", async () => {
+    again(lastTime(), false);
+    await waitFor(() => expect(cards()).toHaveLength(3));
+    expect(names()).toEqual(["Friday", "Sunday", "Calm"]);
+    expect(sum()).toContain("Checking");
+  });
+
+  it("without a note they wait in the sites' order", async () => {
+    again(null, false);
+    await waitFor(() => expect(cards()).toHaveLength(3));
+    expect(names()).toEqual(["Calm", "Sunday", "Friday"]);
+  });
+
+  it("holds a waiting card at the height it had, in a window of the same width only", async () => {
+    again(lastTime({ [KEYS[2] as string]: 96, [KEYS[0] as string]: 188 }), false);
+    await waitFor(() => expect(cards()).toHaveLength(3));
+    expect([held("Friday"), held("Sunday"), held("Calm")]).toEqual(["188px", "", "96px"]);
+    cleanup();
+    again(lastTime({ [KEYS[0] as string]: 188 }, WIDE + 300), false);
+    await waitFor(() => expect(cards()).toHaveLength(3));
+    expect(held("Friday")).toBe("");
+  });
+
+  it("lets a card be as tall as its week once that is in", async () => {
+    again(lastTime({ [KEYS[0] as string]: 400, [KEYS[2] as string]: 400 }));
+    await waitFor(() => expect(said("Calm")).toContain("All set"));
+    await waitFor(() => expect(said("Friday")).toContain("Friday Starter"));
+    expect([held("Friday"), held("Calm")]).toEqual(["", ""]);
+  });
+
+  it("moves them once more when the week has changed since", async () => {
+    const before = [...KEYS].reverse();
+    const store = again(kept({ keys: before, wide: WIDE, tall: {} }));
+    await waitFor(() => expect(names()).toEqual(["Friday", "Sunday", "Calm"]));
+    await waitFor(() => expect(readOrder(store, "playing")?.keys).toEqual(KEYS));
+  });
+
+  it("puts a league it did not know last, and forgets one that is gone", async () => {
+    const note = kept({ keys: [`sleeper:${id(9)}`, KEYS[0]], wide: WIDE, tall: {} });
+    again(note, false);
+    await waitFor(() => expect(cards()).toHaveLength(3));
+    expect(names()).toEqual(["Friday", "Calm", "Sunday"]);
+  });
+
+  it("leaves the cards under a finger where they are, and still notes the order", async () => {
+    let answer: (reply: unknown) => void = () => undefined;
+    const at = server(three());
+    const store = new Store();
+    store.setItem("ontheclock.dashboard.v1", JSON.stringify({ token: TOKEN }));
+    saveChoice(store, { leagueId: id(80), username: "me", name: "Chosen" });
+    store.setItem(COUNT_KEY, JSON.stringify({ n: 3, at: NOW }));
+    // The last league's lineup waits until the person has touched the page.
+    const fetch = (url: string) =>
+      url.includes(`${espnId(3)}/lineup`)
+        ? new Promise((done) => (answer = done)).then(() => at.fetch(url))
+        : at.fetch(url);
+    render(<LeagueApp serverUrl="https://x.test" storage={store} fetch={fetch} now={() => NOW} />);
+    await waitFor(() => expect(said("Sunday")).toContain("Sunday Starter"));
+    fireEvent.pointerDown(globalThis.window);
+    answer(null);
+    await waitFor(() => expect(readOrder(store, "playing")?.keys).toEqual(KEYS));
+    expect(names()).toEqual(["Calm", "Sunday", "Friday"]);
+  });
+
+  it.each([
+    ["not JSON", "{"],
+    ["a list", "[1]"],
+    ["no keys", kept({ wide: WIDE, tall: {} })],
+    ["keys that are not text", kept({ keys: [1, 2], wide: WIDE, tall: {} })],
+    ["no width", kept({ keys: KEYS, tall: {} })],
+    ["no heights", kept({ keys: KEYS, wide: WIDE, tall: null })],
+  ])("reads a damaged note (%s) as none", (_, saved) => {
+    const store = new Store();
+    store.setItem(ORDER_KEY, saved);
+    expect(readOrder(store, "playing")).toBeNull();
+  });
+
+  it("drops heights that are not sizes, and keeps the two lists apart", () => {
+    const store = new Store();
+    const playing = { keys: KEYS, wide: WIDE, tall: { a: 120, b: "tall", c: 0, d: -4 } };
+    const finished = { keys: ["sleeper:1"], wide: 390, tall: {} };
+    store.setItem(ORDER_KEY, JSON.stringify({ playing, finished }));
+    expect(readOrder(store, "playing")?.tall).toEqual({ a: 120 });
+    expect(readOrder(store, "finished")?.keys).toEqual(["sleeper:1"]);
+    expect(keptHeight(readOrder(store, "playing"), "a", WIDE)).toBe(120);
+    expect(keptHeight(readOrder(store, "playing"), "a", WIDE + 1)).toBeNull();
+    expect(keptHeight(readOrder(store, "playing"), "zz", WIDE)).toBeNull();
+    expect(keptHeight(null, "a", WIDE)).toBeNull();
+  });
+
+  it("works where nothing can be kept", async () => {
+    const at = server(three());
+    const store = new Store();
+    store.setItem("ontheclock.dashboard.v1", JSON.stringify({ token: TOKEN }));
+    saveChoice(store, { leagueId: id(80), username: "me", name: "Chosen" });
+    store.setItem(COUNT_KEY, JSON.stringify({ n: 3, at: NOW }));
+    const plain = store.setItem;
+    store.setItem = (key: string, value: string): void => {
+      if (key === ORDER_KEY) throw new Error("blocked");
+      plain(key, value);
+    };
+    render(
+      <LeagueApp serverUrl="https://x.test" storage={store} fetch={at.fetch} now={() => NOW} />,
+    );
+    await waitFor(() => expect(names()).toEqual(["Friday", "Sunday", "Calm"]));
+    expect(store.getItem(ORDER_KEY)).toBeNull();
   });
 });
 

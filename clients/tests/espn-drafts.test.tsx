@@ -128,7 +128,7 @@ describe("the phone's list of ESPN drafts", () => {
     const read = answering(() => ({ feeds }));
     show(read);
     await pass(1000);
-    expect(screen.getByText(/Open your ESPN draft on your computer/)).toBeTruthy();
+    expect(screen.getByText(/In an ESPN league\? Your draft shows up here/)).toBeTruthy();
     visibility("hidden");
     await pass(LOOK_EVERY_MS * 4);
     expect(read).toHaveBeenCalledTimes(1);
@@ -173,7 +173,10 @@ describe("the phone's list of ESPN drafts", () => {
       store,
     );
     await pass(1000);
-    expect(document.querySelector(".otd-espn")?.textContent).toMatch(/ESPN draft/);
+    const said = document.querySelector(".otd-espn")?.textContent;
+    expect(said).toMatch(/^Your ESPN draft shows up here once our Chrome extension/);
+    // Someone already on ESPN is not asked whether they are.
+    expect(said).not.toContain("In an ESPN league?");
   });
 
   it("stops after half an hour until asked", async () => {
