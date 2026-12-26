@@ -359,7 +359,8 @@ def _sleeper_limits(
     drafts: list[DraftHub] = []
     pages = FairTurns(
         _page_limits(limiter, background, drafts),
-        max_wait_seconds=settings.sleeper_max_wait_seconds,
+        max_wait_seconds=settings.sleeper_page_wait_seconds,
+        finish_wait_seconds=2 * settings.sleeper_page_wait_seconds,
     )
     return limiter, background, pages, drafts
 
@@ -2242,11 +2243,11 @@ def _advice_service(
 
 
 def advised_drafts_limit(settings: Settings) -> int:
-    """Drafts advised at once (0: no limit): the setting, else 20 per advice worker, at
-    most 60 (docs/CAPACITY.md)."""
+    """Drafts advised at once (0: no limit): the setting, else 100 per advice worker,
+    at most 300 (docs/CAPACITY.md)."""
     if settings.max_advised_drafts is not None:
         return settings.max_advised_drafts
-    return min(60, 20 * (settings.advice_workers or advice_cores()))
+    return min(300, 100 * (settings.advice_workers or advice_cores()))
 
 
 def _expert_mix(settings: Settings) -> ExpertMix | None:

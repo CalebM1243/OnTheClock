@@ -44,6 +44,9 @@ from ontheclock.sessions.tasks import looked_at
 from ontheclock.waivers.addable import (
     Add,
     add_now_first,
+    last_week_adds_matter,
+    last_week_moves_matter,
+    moves_matter,
     sleeper_addable,
     sleeper_claim_runs,
     sunday_played,
@@ -1358,16 +1361,8 @@ class WaiverService:
         weeks: list[WeekLines] | None = None
         if this is not None and (last is not None or week == 1):
             weeks = [w for w in (last, this) if w is not None]
-        moves = [
-            value(m)
-            for m in await settled(
-                *(self._transactions(league_id, n) for n in (week - 1, week) if n >= 1)
-            )
-        ]
-        transactions: list[object] | None = None
-        if all(m is not None for m in moves):
-            transactions = [move for found in moves if found is not None for move in found]
         now = lines.now()
+        transactions = await self._recent_moves(league_id, week, settings, weeks, this, now)
         free = [p for p in players if p not in rostered]
         teams = {p: players[p].team for p in free}
         states = sleeper_addable(free, teams, settings, transactions, weeks, now)
@@ -1375,6 +1370,30 @@ class WaiverService:
         listed = {p for r in rosters if isinstance(r, dict) for p in _players(r)}
         states.update({p: Add.UNKNOWN for p in states.keys() & listed})
         return states, add_now_first(now, this), sunday_played(now, this)
+
+    async def _recent_moves(
+        self,
+        league_id: str,
+        week: int,
+        settings: Mapping[str, float],
+        weeks: Sequence[WeekLines] | None,
+        this: WeekLines | None,
+        now: datetime,
+    ) -> list[object] | None:
+        """This week's transactions, and last week's where they can still change who is on
+        waivers (each week is a call); ``None``: one couldn't be read."""
+        if not moves_matter(settings, weeks):
+            return []
+        if week > 1 and last_week_moves_matter(settings, this, now):
+            last, found = await asyncio.gather(
+                self._transactions(league_id, week - 1), self._transactions(league_id, week)
+            )
+            return None if last is None or found is None else [*last, *found]
+        found = await self._transactions(league_id, week)
+        if found is None or week == 1 or not last_week_adds_matter(settings, this, found, now):
+            return found
+        last = await self._transactions(league_id, week - 1)
+        return None if last is None else [*last, *found]
 
     async def claim_runs(
         self, league_id: str, advice: LiveAdvice, lines: GameLines

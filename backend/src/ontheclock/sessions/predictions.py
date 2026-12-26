@@ -15,8 +15,11 @@ people asking about the same pick must not start a room full of simulations. So:
 * the last report per draft and team is kept and served until the draft's state
   changes, so polling costs nothing between picks. A draft that can't be predicted is
   remembered the same way, so asking again costs no worker;
+* **the team that picks soonest goes first** (:mod:`.urgency`): a free worker takes the
+  waiting simulation whose team is nearest its turn, not the oldest;
 * **the queue is short**: at most ``workers + max_queued`` simulations are running or
-  waiting. Past that a request is told to come back, and nothing is queued for it, so
+  waiting. Past that a request is told to come back, and nothing is queued for it (unless
+  its team picks sooner than one that waits, which then gives its place up), so
   the wait of a request that does get a place is a few simulations at most;
 * **one client can't fill the queue**: a client may have ``per_client`` simulations of
   its own running or waiting. Joining one that someone else started is free;
@@ -88,6 +91,7 @@ from ontheclock.prediction.simulate import MAX_RUNS, SimulationStopped
 from ontheclock.sessions.history import Array, HistorySource, no_history
 from ontheclock.sessions.hub import DraftSession
 from ontheclock.sessions.tasks import stop_tasks
+from ontheclock.sessions.urgency import UrgentGate, make_room, picks_away
 
 log = logging.getLogger(__name__)
 
@@ -326,6 +330,9 @@ class _Job:
 
     client: str | None
     """Who started it; it counts against that client until it is done."""
+    urgency: Callable[[], int] = lambda: 0
+    """Picks until its team's turn, as the board stands when asked."""
+    put_off: bool = False
     task: asyncio.Task[AvailabilityReport] = field(init=False)
     waiting: int = 0
     """Requests waiting for the result right now."""
@@ -411,7 +418,7 @@ class PredictionService:
         self._pool = ThreadPoolExecutor(
             max_workers=self.limits.workers, thread_name_prefix="prediction"
         )
-        self._free = asyncio.Semaphore(self.limits.workers)
+        self._free = UrgentGate(self.limits.workers)
         self._drafts: OrderedDict[str, _Draft] = OrderedDict()
         self._jobs: set[_Job] = set()
         self._reading_turn = asyncio.Semaphore(1)
@@ -766,6 +773,15 @@ class PredictionService:
     def __len__(self) -> int:
         return len(self._drafts)
 
+    def hold_while(self, busy: Callable[[], bool]) -> None:
+        """While ``busy()``, simulations for teams far from their turn wait
+        (:class:`~ontheclock.sessions.urgency.UrgentGate`). :meth:`wake` when it ends."""
+        self._free.held = busy
+
+    def wake(self) -> None:
+        """Start what waited, as far as it may start now."""
+        self._free.wake()
+
     @property
     def pending(self) -> int:
         """Simulations running or waiting for a worker."""
@@ -878,6 +894,7 @@ class PredictionService:
             # (Listed but over, or being dropped: it has not been cleared away yet. Its
             # result, if it had one, would have been found above.)
             job = self._start(draft, key, client, predictor_for)
+        self.wake()  # its team may have come near since it began to wait
         job.waiting += 1
         try:
             # Shielded: one impatient request must not cancel what others wait for.
@@ -894,6 +911,8 @@ class PredictionService:
                 raise PredictionBusyError(
                     "the server is shutting down"
                     if self._closed
+                    else "the server is busy with other predictions; try again in a moment"
+                    if job.put_off
                     else "the draft's feed restarted; try again in a moment"
                 ) from None
             raise
@@ -935,7 +954,13 @@ class PredictionService:
     def _start(
         self, draft: _Draft, key: ReportKey, client: str | None, predictor_for: PredictorFactory
     ) -> _Job:
-        if len(self._jobs) >= self.limits.capacity:
+        session, manager_id = draft.session, key[0]
+
+        def urgency() -> int:
+            return picks_away(session.engine, manager_id)
+
+        place = make_room(self._jobs, self.limits.capacity, urgency, client)
+        if place is None:
             raise PredictionBusyError(
                 "the server is busy with other predictions; try again in a moment"
             )
@@ -943,7 +968,8 @@ class PredictionService:
             raise PredictionBusyError(
                 "your earlier predictions are still being worked out; try again in a moment"
             )
-        job = _Job(client)
+        place()
+        job = _Job(client, urgency)
         job.task = asyncio.create_task(
             self._simulate(draft, key, job, predictor_for),
             name=f"prediction-{draft.session.draft_id}",
@@ -982,14 +1008,14 @@ class PredictionService:
     ) -> AvailabilityReport:
         manager_id, words = key
         await self._listed(draft)
-        await self._free.acquire()
+        await self._free.acquire(job.urgency, job.client)
         loop = asyncio.get_running_loop()
 
         def release(_done: object) -> None:
             # On the worker thread, when it has really finished (or at once if the
             # work never started). After shutdown there is no loop to tell.
             with contextlib.suppress(RuntimeError):
-                loop.call_soon_threadsafe(self._free.release)
+                loop.call_soon_threadsafe(self._free.release, job.client)
 
         try:
             # Taken now, not when the request came in: this is the board as it stands
@@ -1013,7 +1039,7 @@ class PredictionService:
                 draft.memo,
             )
         except BaseException:
-            self._free.release()
+            self._free.release(job.client)
             raise
         job.has_worker = True
         self.simulations += 1

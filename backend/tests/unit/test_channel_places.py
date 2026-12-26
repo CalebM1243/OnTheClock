@@ -228,9 +228,9 @@ async def test_the_default_leaves_a_small_server_as_it_is(advised: Advised) -> N
 
 @pytest.mark.parametrize(
     ("setting", "workers", "expected"),
-    [(None, 1, 20), (None, 2, 40), (None, 3, 60), (None, 8, 60), (0, 1, 0), (7, 4, 7)],
+    [(None, 1, 100), (None, 2, 200), (None, 3, 300), (None, 8, 300), (0, 1, 0), (7, 4, 7)],
 )
-def test_the_limit_is_the_setting_else_twenty_per_advice_worker(
+def test_the_limit_is_the_setting_else_a_hundred_per_advice_worker(
     setting: int | None, workers: int, expected: int
 ) -> None:
     from ontheclock.config import Settings
