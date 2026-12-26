@@ -31,8 +31,6 @@ class Feature(IntFlag):
     REPORT_CARDS = auto()
     DRAFT_REPORT = auto()
     WEEK_RECAP = auto()
-    """No route of its own yet: the League page's recap reads the report cards' answer.
-    The weekly recap's routes (#1104) go here when they land."""
     PREP_BOARD = auto()
     CHEAT_SHEET = auto()
     KEEPERS = auto()
@@ -117,6 +115,7 @@ COUNTED: Mapping[tuple[str, str], Feature] = {
     **_both("GET", f"{_LEAGUE}/scouting", Feature.SCOUTING),
     **_both("GET", f"{_LEAGUE}/transactions", Feature.REPORT_CARDS),
     **_both("GET", f"{_LEAGUE}/draft-report", Feature.DRAFT_REPORT),
+    **_both("GET", f"{_LEAGUE}/story", Feature.WEEK_RECAP),
     **_each(Feature.DRAFT_REPORT, "GET /sleeper/drafts/{draft_id}/report"),
     **_each(
         Feature.PREP_BOARD,
@@ -180,12 +179,14 @@ NOT_COUNTED: Mapping[tuple[str, str], str] = {
         "a lookup on the way to a page, or one a page makes by itself",
         "GET /sleeper/drafts/{draft_id}/context",
         "GET /sleeper/drafts/{draft_id}/picks",
+        "GET /sleeper/drafts/{draft_id}/find",
         "GET /sleeper/leagues/{league_id}/draft",
         "GET /sleeper/leagues/{league_id}/format",
         "GET /sleeper/users/{username}/leagues",
         "GET /espn/leagues",
         "GET /espn/leagues/{league_id}/share",
         "GET /practice/espn-leagues",
+        "GET /sleeper/leagues/{league_id}/last-week",
     ),
     **_not(
         "the account and its settings",
@@ -209,6 +210,11 @@ NOT_COUNTED: Mapping[tuple[str, str], str] = {
         "about the app, not a part of it",
         "GET /stats",
         "GET /strategies",
+        "GET /handcuffs",
+        "GET /problems/about",
+        "POST /problems",
+        # Reading your own reports is not using a fantasy feature.
+        "GET /problems/mine",
     ),
 }
 

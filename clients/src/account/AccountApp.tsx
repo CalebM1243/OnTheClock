@@ -10,14 +10,15 @@ import { SignInPage, useSignedOut } from "../site/SignInGate";
 import { plainProblem } from "../site/Problem";
 import { Problem } from "../site/Problem";
 import { Fragment, type JSX } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 
+import { BrowserFirst } from "../ui/BrowserFirst";
 import type { AccountDataOut, DeletedOut, ImportedLeagueOut, KeptOut } from "../core/api.gen";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import { startHref, useAccountProbe } from "../site/account-probe";
 import { PageHeader } from "../site/PageHeader";
 import { Loading } from "../league/Loading";
-import { forgetOnDevice, signOutHere } from "../site/sign-out";
+import { forgetOnDevice, signOutHere, STILL_SIGNED_IN } from "../site/sign-out";
 import { EXTENSION_PAGE } from "../getext/load";
 import { GetExtension } from "../ui/GetExtension";
 import { SiteFooter } from "../ui/SiteNav";
@@ -66,13 +67,11 @@ export function AccountApp(props: AccountAppProps): JSX.Element {
 
   const alerts = useAlerts(props, token, loaded?.kind === "ok" && deleted === null);
 
-  const signOut = (): void => {
-    void signOutHere(storage).then(() => {
-      setToken("");
-      setSignedOut(true);
-      setAttempt((n) => n + 1);
-    });
-  };
+  const { stuck, signOut } = useSignOut(storage, () => {
+    setToken("");
+    setSignedOut(true);
+    setAttempt((n) => n + 1);
+  });
   const useKey = (key: string): void => {
     saveRemembered(storage, { ...loadRemembered(storage), token: key });
     setSignedOut(false);
@@ -96,6 +95,11 @@ export function AccountApp(props: AccountAppProps): JSX.Element {
         <Deleted result={deleted} />
       ) : (
         <>
+          {stuck && (
+            <p class="otd-problem" role="alert">
+              {STILL_SIGNED_IN}
+            </p>
+          )}
           <Body
             loaded={loaded}
             alerts={alerts}
@@ -120,10 +124,22 @@ export function AccountApp(props: AccountAppProps): JSX.Element {
       <p class="ota-links">
         <a href="../privacy/">Privacy policy</a>
         <a href="../terms/">Terms of use</a>
+        <a href="../guide/">User guide</a>
       </p>
       <SiteFooter current="/app/account/" />
     </div>
   );
+}
+
+/** Sign out, and call `done` only once the session has really ended; `stuck` when it
+ * couldn't be, so the page stays as it was and says so. */
+function useSignOut(storage: TextStore, done: () => void) {
+  const [stuck, setStuck] = useState(false);
+  const signOut = (): void => {
+    setStuck(false);
+    void signOutHere(storage).then((ended) => (ended ? done() : setStuck(true)));
+  };
+  return { stuck, signOut };
 }
 
 /** The sign-in screen: nobody is signed in here. */
@@ -552,9 +568,15 @@ function DeleteSection(props: {
 
 function Deleted(props: { readonly result: DeletedOut }): JSX.Element {
   const { result } = props;
+  // The button that was pressed is gone, and a live region born with its words is often
+  // not read out: the keyboard and a screen reader are taken to the heading instead.
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => heading.current?.focus(), []);
   return (
-    <section class="ots-card" aria-labelledby="ota-done" role="status">
-      <h2 id="ota-done">Your account is deleted</h2>
+    <section class="ots-card" aria-labelledby="ota-done">
+      <h2 id="ota-done" ref={heading} tabIndex={-1}>
+        Your account is deleted
+      </h2>
       <ul class="ots-notes">
         <li>Your account, its name, email and key fingerprint are gone.</li>
         <li>
@@ -581,8 +603,10 @@ function Deleted(props: { readonly result: DeletedOut }): JSX.Element {
 function GoogleLink(): JSX.Element | null {
   if (useAccountProbe()?.google !== true) return null;
   return (
-    <a class="otd-google" href={startHref("/app/account/")}>
-      Sign in with Google
-    </a>
+    <BrowserFirst href={startHref("/app/account/")}>
+      <a class="otd-google" href={startHref("/app/account/")}>
+        Sign in with Google
+      </a>
+    </BrowserFirst>
   );
 }

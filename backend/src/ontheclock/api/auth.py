@@ -109,7 +109,8 @@ def _limited(request: Request) -> bool:
 
 
 def page(title: str, body: str, *, status: int = 200, extra_css: str = "") -> HTMLResponse:
-    """A small server-made page (``body`` is HTML the caller has escaped)."""
+    """A small server-made page (``body`` is HTML the caller has escaped; ``extra_css``
+    is the page's own rules, written by us)."""
     text = f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -478,7 +479,11 @@ def admin_page(
     if isinstance(checked, Response):
         return checked
     store, token = checked
-    return _admin_html(store, form_token(token), note, page, request.app.state.features)
+    reports = getattr(request.app.state, "problems", None)
+    waiting = reports.open_count() if reports is not None and reports.on else None
+    return _admin_html(
+        store, form_token(token), note, page, request.app.state.features, open_reports=waiting
+    )
 
 
 def _admin_html(
@@ -487,6 +492,8 @@ def _admin_html(
     note: str | None,
     page_number: int = 0,
     features: Features | None = None,
+    *,
+    open_reports: int | None = None,
 ) -> HTMLResponse:
     def form(action: str, label: str, fields: dict[str, str], *, quiet: bool = True) -> str:
         hidden = "".join(
@@ -554,7 +561,12 @@ def _admin_html(
         else ""
     )
     note_html = f'<p class="note" role="status">{html.escape(note)}</p>' if note else ""
-    body = f"""<h1>Handcuff admin</h1>{note_html}
+    reports_html = (
+        ""
+        if open_reports is None
+        else f'<p><a href="/admin/problems">Problem reports: {open_reports} open</a></p>'
+    )
+    body = f"""<h1>Handcuff admin</h1>{note_html}{reports_html}
 <p><a href="/admin/usage">Usage: sign-ups, active people and what they use</a></p>
 <h2>Invite list</h2>
 <p>People whose Google email is here can sign in. Removing one signs them out at once.

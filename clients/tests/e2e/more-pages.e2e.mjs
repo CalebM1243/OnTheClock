@@ -45,7 +45,7 @@ async function onMore() {
         );
     });
     await context.route("**/api/v1/**", (route) =>
-        route.fulfill({ status: 404, json: { detail: "Not in this test." } }),
+        route.fulfill({ status: 503, json: { detail: "Not in this test." } }),
     );
     const page = await context.newPage();
     page.setDefaultTimeout(WAIT);
@@ -93,7 +93,7 @@ try {
             );
         });
         await context.route("**/api/v1/**", (route) =>
-            route.fulfill({ status: 404, json: { detail: "Not in this test." } }),
+            route.fulfill({ status: 503, json: { detail: "Not in this test." } }),
         );
         await context.route(SCRIPT, (route) => {
             // Every fetch fails until the page has been loaded again.
@@ -112,7 +112,7 @@ try {
         await page.getByRole("button", { name: "More", exact: true }).click();
         await page.getByRole("button", { name: "Luck", exact: true }).click();
         if (trouble === "cut off") {
-            await page.getByText("This page didn't load.").waitFor();
+            await page.getByText(/We couldn.t load/).waitFor();
             check(loads === 1, "cut off: the app stays up, with no reload of its own");
             await page.getByRole("button", { name: "Try again" }).click();
         }

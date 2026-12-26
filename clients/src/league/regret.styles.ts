@@ -3,7 +3,7 @@ export const REGRET_CSS = `
 .ots-card .otb-lead { margin: var(--ot-space-3) 0 0; color: var(--ot-text-2); }
 .otb-cost { color: var(--ot-bad); }
 .otb-who { font-size: var(--ot-text-sm); color: var(--ot-text-2); overflow-wrap: anywhere; }
-.otb-scroll { overflow-x: auto; border-radius: var(--ot-radius-sm); }
+.otb-scroll { position: relative; overflow-x: auto; border-radius: var(--ot-radius-sm); }
 .otb-scroll:focus-visible { outline: 2px solid var(--ot-focus); outline-offset: 2px; }
 .ots-frame .otb-grid { display: table; width: 100%; border-collapse: separate; border-spacing: 2px; font-size: var(--ot-text-xs); font-variant-numeric: tabular-nums; }
 .ots-frame .otb-grid th { font-weight: 600; color: var(--ot-muted); padding: 0; text-align: center; white-space: nowrap; border: 0; text-transform: none; letter-spacing: 0; }

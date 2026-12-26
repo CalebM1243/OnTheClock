@@ -10,6 +10,9 @@
  * draft, the team per draft) is kept in this browser's local storage, on this
  * device only.
  */
+import { findPast, type LookPast } from "../core/find-past";
+import type { TagsFetch } from "../core/tags";
+import { LookPastContext } from "../ui/FurtherDown";
 import { useSiteTheme } from "../ui/useSiteTheme";
 import { type PlayerTag } from "../core/tags";
 import { useTags } from "./useTags";
@@ -47,8 +50,9 @@ import {
   type Remembered,
   type TextStore,
 } from "./remembered";
-import { signOutHere } from "../site/sign-out";
+import { signOutHere, STILL_SIGNED_IN } from "../site/sign-out";
 import { SIGNED_IN_NOTE } from "../site/signed-in-note";
+import { liveBoard } from "./live-board";
 import { keepScreenOn } from "./wakelock";
 
 export { loadRemembered, saveRemembered, type Remembered, type TextStore };
@@ -70,6 +74,8 @@ export interface Account {
   readonly google: boolean;
   readonly signedIn: boolean;
   readonly email: string | null;
+  /** A sign-out the server never heard: the session is still open. */
+  readonly stillIn?: boolean;
 }
 
 export interface AppProps {
@@ -211,6 +217,12 @@ function Who(props: {
         <button type="button" class="otd-link" onClick={props.onSignOut}>
           Sign out
         </button>
+        {account.stillIn && (
+          <span class="otd-problem" role="alert">
+            {" "}
+            {STILL_SIGNED_IN}
+          </span>
+        )}
       </p>
     );
   }
@@ -441,11 +453,16 @@ function openChannel(
   }
 }
 
+/** Tells of a change from Wi-Fi to mobile data, where the browser has it (Android's do). */
+type Network = Pick<EventTarget, "addEventListener" | "removeEventListener"> & {
+  readonly type?: string;
+};
+
 /** Start `client`, and have it try at once (not after its back-off, up to 30 s) when
- * the phone says its network is back, or when the page is looked at again: a phone
- * that slept in a pocket drops the connection, and a browser slows a hidden page's
- * timers, so the board could still be the old one when the person looks to pick.
- * The screen is kept on meanwhile (a locked phone drops the connection too), until
+ * the phone says its network is back or another one, or when the page is looked at
+ * again: a phone that slept in a pocket drops the connection, and a browser slows a
+ * hidden page's timers, so the board could still be the old one when the person looks
+ * to pick. The screen is kept on meanwhile (a locked phone drops the connection too), until
  * `store` hears that the draft is over. Returns what stops all of it. */
 function run(client: ClientLike, store: DraftStore): () => void {
   client.start();
@@ -456,6 +473,14 @@ function run(client: ClientLike, store: DraftStore): () => void {
   };
   window.addEventListener("online", online);
   window.addEventListener("offline", offline);
+  const network = (navigator as Navigator & { connection?: Network }).connection;
+  let through = network?.type;
+  const moved = (): void => {
+    if (network?.type === through) return; // only a new guess at its speed
+    through = network?.type;
+    client.online();
+  };
+  network?.addEventListener("change", moved);
   document.addEventListener("visibilitychange", shown);
   let releaseScreen: (() => void) | null = keepScreenOn();
   const letScreenSleep = (): void => {
@@ -470,6 +495,7 @@ function run(client: ClientLike, store: DraftStore): () => void {
     letScreenSleep();
     window.removeEventListener("online", online);
     window.removeEventListener("offline", offline);
+    network?.removeEventListener("change", moved);
     document.removeEventListener("visibilitychange", shown);
     client.stop();
   };
@@ -506,14 +532,36 @@ function useAccount(
 
 type AccountChange = (was: Account | null | undefined) => Account | null | undefined;
 
-/** End the session at the server, then show the page signed out (whatever it said). */
+/** End the session at the server, then show the page signed out. A session the server
+ * never ended stays shown, with why, so it can be tried again. */
 async function signOutThen(
   signOut: AppProps["signOut"],
   store: TextStore,
   setAccount: (change: AccountChange) => void,
 ): Promise<void> {
-  await signOutHere(store, async () => signOut?.());
-  setAccount((was) => (was ? { ...was, signedIn: false, email: null } : was));
+  const ended = await signOutHere(store, async () => signOut?.());
+  setAccount((was) => {
+    if (!was) return was;
+    return ended ? { ...was, signedIn: false, email: null } : { ...was, stillIn: true };
+  });
+}
+
+/** Signing out of this page. `left` counts it: the form starts empty again, with nothing
+ * of the person who left (their key and drafts are in this page's memory too). */
+function useSignOut(
+  props: AppProps,
+  setAccount: Parameters<typeof signOutThen>[2],
+  setRemembered: (next: Remembered) => void,
+): { readonly left: number; readonly signOut: () => void } {
+  const [left, setLeft] = useState(0);
+  const signOut = (): void => {
+    void signOutThen(props.signOut, props.storage, setAccount).then(() => {
+      // Read back without saving: what was cleared stays cleared.
+      setRemembered(loadRemembered(props.storage));
+      setLeft((n) => n + 1);
+    });
+  };
+  return { left, signOut };
 }
 
 /** What is remembered once the draft is followed under the id `to`, as the team in
@@ -717,7 +765,7 @@ export function openPractice(offer: ByHandOffer): void {
 function useRemembered(
   store: TextStore,
   named: string | null,
-): [Remembered, (next: Remembered) => void] {
+): [Remembered, (next: Remembered) => void, (next: Remembered) => void] {
   const [remembered, setRemembered] = useState(() => {
     const loaded = loadRemembered(store);
     return named === null ? loaded : { ...loaded, draftId: named };
@@ -726,22 +774,64 @@ function useRemembered(
     setRemembered(next);
     saveRemembered(store, next, remembered);
   };
-  return [remembered, update];
+  return [remembered, update, setRemembered];
 }
+
+/** How the panel asks the server for a name past an auction sheet's first players. An
+ * ESPN draft has no such read. */
+function useLookUp(
+  props: AppProps,
+  token: string,
+  draftId: string | null,
+  slot: number | null,
+): LookPast | undefined {
+  const { serverUrl, fetch: given } = props;
+  return useMemo(() => {
+    const checked = checkServerUrl(serverUrl);
+    if (!checked.ok || draftId === null || slot === null || ESPN_FEED_ID.test(draftId))
+      return undefined;
+    // Same origin only: a signed-in page's cookie goes with it, nowhere else.
+    // The page's own fetch, which a GET suits as well as the PUT it is typed for.
+    const get = (given ?? fetch) as unknown as TagsFetch;
+    const ask: TagsFetch = (url, init) =>
+      get(url, { ...init, credentials: "same-origin" } as typeof init);
+    return (name) => findPast(ask, checked.url, token, draftId, slot, name);
+  }, [serverUrl, given, token, draftId, slot]);
+}
+
+/** The live draft's place on the page. Gives the panel its way to ask. */
+function LookUp(at: {
+  readonly app: AppProps;
+  readonly token: string;
+  readonly draftId: string;
+  readonly slot: number | null;
+  readonly children: JSX.Element;
+}): JSX.Element {
+  const look = useLookUp(at.app, at.token, at.draftId, at.slot);
+  return (
+    <DraftPlayers place="rail">
+      <h1 class="ot-sr">Live draft</h1>
+      <LookPastContext.Provider value={look}>{at.children}</LookPastContext.Provider>
+    </DraftPlayers>
+  );
+}
+/** Where the draft panel's links lead on the website. */
+const SITE_PAGES = { keepersPage: "keepers/", teamPage: "/app/league/" };
+
+/** The draft named in the address, if it is one: nonsense there is as good as nothing. */
+const useNamed = (address: AppProps["draftFromAddress"]) =>
+  useMemo(() => (address ? followed(address.trim()) : null), [address]);
 
 export function App(props: AppProps): JSX.Element {
   const store = useMemo(() => new DraftStore(), []);
-  // A draft named in the address, if it is one: nonsense there is as good as nothing.
-  const named = useMemo(
-    () => (props.draftFromAddress ? followed(props.draftFromAddress.trim()) : null),
-    [props.draftFromAddress],
-  );
-  const [remembered, update] = useRemembered(props.storage, named);
+  const named = useNamed(props.draftFromAddress);
+  const [remembered, update, setRemembered] = useRemembered(props.storage, named);
   // Only a draft named in the address is followed by itself: a sent link should just work.
   const [following, setFollowing] = useState(named !== null);
   const [client, setClient] = useState<ClientLike | null>(null);
   const [account, setAccount] = useAccount(props.loadAccount);
   const opened = useRef(0); // channels opened: a late answer about an earlier one is dropped
+  const { left, signOut } = useSignOut(props, setAccount, setRemembered);
   const draftId = remembered.draftId;
   const slot = draftId === null ? null : (remembered.slots[draftId] ?? null);
   const tags = useTags(props.loadTags, following ? remembered.token : null);
@@ -766,6 +856,7 @@ export function App(props: AppProps): JSX.Element {
   if (!following || draftId === null) {
     return (
       <Setup
+        key={left}
         serverUrl={props.serverUrl}
         storage={props.storage}
         readFeeds={props.readFeeds}
@@ -776,7 +867,7 @@ export function App(props: AppProps): JSX.Element {
         }}
         remembered={remembered}
         account={account}
-        onSignOut={() => void signOutThen(props.signOut, props.storage, setAccount)}
+        onSignOut={signOut}
         readLeague={props.readLeague}
         leagueId={props.leagueId ?? null}
         pasted={pastedNumber(props.pasteFromAddress)}
@@ -788,10 +879,11 @@ export function App(props: AppProps): JSX.Element {
     );
   }
   return (
-    <DraftPlayers place="rail">
-      <h1 class="ot-sr">Live draft</h1>
+    <LookUp app={props} token={remembered.token} draftId={draftId} slot={slot}>
       <LivePanel
         wholePage
+        ownPage
+        turnSignal={{ storage: props.storage }}
         theme={siteTheme}
         store={store}
         refind={refind}
@@ -799,7 +891,8 @@ export function App(props: AppProps): JSX.Element {
         findingTeam={team.finding}
         notice={team.notice}
         tags={tags}
-        keepersPage="keepers/"
+        {...SITE_PAGES}
+        board={liveBoard}
         onGoByHand={openPractice}
         onChooseSlot={(chosen) => chooseSlot(store, now, chosen, team.forget)}
         onSayPresence={(team, presence) => {
@@ -809,7 +902,7 @@ export function App(props: AppProps): JSX.Element {
         onRetry={() => client?.retry()}
         onOpenSettings={leave}
       />
-    </DraftPlayers>
+    </LookUp>
   );
 }
 
