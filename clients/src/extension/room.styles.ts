@@ -13,7 +13,8 @@ const UNSEEN =
  * lines of reasons, the rest behind "Why", and the table's headings on one line. */
 const SHORT_TURN = `
   .otc-card-lead[data-turn="true"] { --otc-name: 28px; --otc-key: 28px; }
-  .otc-card-lead[data-turn="true"] .otc-reasons-row[data-open="false"] > ul { gap: 0; min-height: 2.7em; max-height: 2.7em; overflow: hidden; }
+  .otc-card-lead[data-turn="true"] .otc-reasons-row[data-open="false"] > ul { gap: 0; min-height: 2.7em; max-height: 2.7em; overflow: hidden; flex-wrap: wrap; }
+  .otc-card-lead[data-turn="true"] .otc-reasons-row[data-open="false"] > ul > li { width: 100%; }
   .otc-card-lead[data-turn="true"][data-was="true"] .otc-reasons-row[data-open="false"] > ul { min-height: 1.35em; max-height: 1.35em; }
   .otc-card-lead[data-turn="true"] .otc-was { margin-top: -8px; line-height: 20px; }
   .otc-card-lead[data-turn="true"] .otc-reasons-row[data-open="false"] ~ .otc-why { display: none; }

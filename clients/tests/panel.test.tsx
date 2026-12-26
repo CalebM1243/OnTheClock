@@ -60,6 +60,14 @@ describe("Panel", () => {
     expect(screen.queryByText("Show more")).toBeNull();
   });
 
+  it("draws the best pick as shapes while the first advice is worked out", () => {
+    const { container } = show({ ...demoState(), advice: null, noAdvice: null });
+    expect(screen.getByText("You're on the clock")).toBeTruthy();
+    expect(container.querySelector(".otc-shape-card")).toBeTruthy();
+    expect(container.querySelector('.otc-shape[data-is="clock"]')).toBeNull(); // the real one shows
+    expect(container.querySelector(".otc-spinner")).toBeNull();
+  });
+
   it("switches between its three views", () => {
     show(demoState({ picksMade: 26 }));
     expect(screen.getByRole("tab", { name: "Advice" }).getAttribute("aria-selected")).toBe("true");
@@ -169,9 +177,19 @@ describe("Panel", () => {
     const connecting = show(
       reduce(EMPTY_STATE, { kind: "status", status: { phase: "connecting", attempt: 1 } }),
     );
-    expect(screen.getByText("Connecting to the draft…")).toBeTruthy();
+    expect(screen.getByText("Connecting to the draft…").getAttribute("role")).toBe("status");
     expect(screen.queryByText("Try again")).toBeNull();
+    // The clock, the tabs and the best pick are drawn as shapes, for the eye only.
+    const shapes = connecting.container.querySelector(".otc-shapes");
+    expect(shapes?.getAttribute("aria-hidden")).toBe("true");
+    expect(shapes?.querySelector('[data-is="clock"]')).toBeTruthy();
+    expect(shapes?.querySelector(".otc-shape-card")).toBeTruthy();
     connecting.unmount();
+    const again = show(
+      reduce(EMPTY_STATE, { kind: "status", status: { phase: "connecting", attempt: 3 } }),
+    );
+    expect(screen.getByText("Reconnecting to the draft…")).toBeTruthy();
+    again.unmount();
     const offline = show(
       reduce(EMPTY_STATE, {
         kind: "status",
